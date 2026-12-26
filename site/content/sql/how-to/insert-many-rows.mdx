@@ -1,0 +1,126 @@
+---
+title: Bulk insert rows on Postgres, MySQL and SQLite
+navTitle: Insert many rows
+description: Insert a batch of rows in one statement with @bunnery/sql's insertMany and insertIgnoreMany, or as one JSON parameter on Postgres, and skip duplicates safely.
+related:
+  - /sql/how-to/upsert-a-row/
+  - /sql/quick-start/
+  - /jobs/how-to/add-many-jobs-at-once/
+---
+
+Inserting a thousand rows one statement at a time is a thousand trips to the database. One statement with many rows is one trip. @bunnery/sql writes that statement for each database, including the version that skips rows already there. This page imports a list of products into SQLite twice, and adds a batch to Postgres as a single parameter.
+
+## In one statement
+
+In a folder with @bunnery/sql installed:
+
+```sh title="Terminal"
+bun add @bunnery/sql
+```
+
+Create `bulk.ts`:
+
+```ts title="bulk.ts" from="examples/docs/sql/how-to/insert-many-rows/bulk.ts"
+import { openSqlClient } from "@bunnery/sql/connection";
+import { detectAdapter, dialectFor } from "@bunnery/sql/dialect";
+
+const url = "./shop.sqlite";
+const adapter = detectAdapter(url);
+const dialect = dialectFor(adapter);
+const sql = openSqlClient(adapter, { url }, "The shop database");
+
+await sql.unsafe(`CREATE TABLE IF NOT EXISTS products (
+  sku ${dialect.idType} NOT NULL PRIMARY KEY,
+  name ${dialect.longTextType} NOT NULL,
+  cents INTEGER NOT NULL
+)`);
+
+// A file of products, as rows.
+const products: [string, string, number][] = [
+  ["tea-01", "Green tea", 450],
+  ["tea-02", "Black tea", 400],
+  ["mug-01", "Blue mug", 1200],
+];
+
+// One statement for every row; rows already there are skipped.
+const columns = ["sku", "name", "cents"];
+const insert = dialect.insertIgnoreMany("products", columns, products.length);
+await sql.unsafe(insert, products.flat());
+
+const counts: { n: number }[] = await sql.unsafe(
+  "SELECT COUNT(*) AS n FROM products",
+);
+console.log(`Products: ${counts[0]?.n}`);
+await sql.close();
+```
+
+Run it twice:
+
+```sh title="Terminal"
+bun bulk.ts
+bun bulk.ts
+```
+
+```text title="You should see"
+Products: 3
+Products: 3
+```
+
+The second run inserted nothing: every `sku` was already there, and those rows were skipped rather than failing the statement.
+
+- **`insertIgnoreMany(table, columns, rows)`** writes one `INSERT` with `rows` sets of values, skipping each row whose key exists: `INSERT OR IGNORE` on SQLite, `INSERT IGNORE` on MySQL and MariaDB, `ON CONFLICT DO NOTHING` on Postgres.
+- **`insertMany(table, columns, rows)`** is the same insert without skipping, for rows you know are new. A duplicate fails it, and `dialect.isUniqueViolation(error)` tells you that is why.
+- **The values** go in row by row, flattened: `products.flat()` passes every column of the first row, then the second, and so on.
+
+## How big a batch
+
+Each value is a parameter, and each database has a ceiling on parameters in one statement: 65,535 on Postgres and MySQL, 32,766 on SQLite. Split a long list into batches below that, such as 500 rows of a few columns each.
+
+## On Postgres, one parameter
+
+Postgres can read the rows out of one JSON parameter, which has no such ceiling.
+
+**You will need** a Postgres database with the `products` table for this part.
+
+Create `postgres.ts`:
+
+```ts title="postgres.ts" from="examples/docs/sql/how-to/insert-many-rows/postgres.ts"
+import process from "node:process";
+import { openSqlClient } from "@bunnery/sql/connection";
+import { dialectFor } from "@bunnery/sql/dialect";
+
+const url = process.env.DATABASE_URL ?? "";
+const dialect = dialectFor("postgres");
+const sql = openSqlClient("postgres", { url }, "The shop database");
+
+// On Postgres the whole batch can travel as one parameter:
+// a JSON array of rows, however many there are.
+const insert = dialect.insertFromJson?.(
+  "products",
+  ["sku", "name", "cents"],
+  ["text", "text", "integer"],
+);
+if (insert) {
+  const rows = [
+    { sku: "tea-03", name: "White tea", cents: 650 },
+    { sku: "mug-02", name: "Red mug", cents: 1200 },
+  ];
+  await sql.unsafe(insert, [JSON.stringify(rows)]);
+  console.log(`Added ${rows.length} products in one statement`);
+}
+await sql.close();
+```
+
+```sh title="Terminal" needs="Postgres"
+DATABASE_URL=postgres://user:password@127.0.0.1:5432/shop bun postgres.ts
+```
+
+```text title="You should see" needs="Postgres"
+Added 2 products in one statement
+```
+
+`insertFromJson` exists only on Postgres, so it is `undefined` on the other dialects: check before you call it, and fall back to `insertMany`.
+
+## Next
+
+[Upsert a row on Postgres, MySQL and SQLite](/sql/how-to/upsert-a-row/) updates a row that exists instead of skipping it.

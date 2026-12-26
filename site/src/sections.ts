@@ -739,16 +739,25 @@ export const sections: Section[] = [
       { title: "Start here", pages: ["quick-start", "ai-agents"] },
       {
         title: "One idea at a time",
-        pages: ["schema-sync", "cursors", "connections"],
+        pages: ["schema-sync", "migrations-or-sync", "cursors", "connections"],
       },
       {
         title: "How to",
         pages: [
+          "how-to/upsert-a-row",
+          "how-to/insert-many-rows",
+          "how-to/store-json",
+          "how-to/paginate-an-api",
+          "how-to/change-a-column-type",
           "how-to/check-the-schema-in-ci",
+          "how-to/retry-deadlocks",
           "how-to/use-your-own-error-class",
         ],
       },
-      { title: "When it goes wrong", pages: ["mistakes"] },
+      {
+        title: "When it goes wrong",
+        pages: ["mistakes", "how-to/fix-mysql-public-key-retrieval"],
+      },
       {
         title: "Reference",
         pages: [

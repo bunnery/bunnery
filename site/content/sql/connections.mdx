@@ -2,6 +2,9 @@
 title: Connect to SQLite, Postgres, MySQL or MariaDB
 navTitle: Connections
 description: Open a database from one URL setting with @bunnery/sql, see what changes between engines, and retry a statement when another writer holds a lock.
+related:
+  - /sql/how-to/retry-deadlocks/
+  - /sql/how-to/fix-mysql-public-key-retrieval/
 ---
 
 Your app probably uses SQLite on a laptop and Postgres or MySQL in production. With @bunnery/sql, one setting picks which: a file path for SQLite, a server's URL for the others. The code that reads it does not change.

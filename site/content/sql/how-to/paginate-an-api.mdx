@@ -1,0 +1,184 @@
+---
+title: Keyset pagination for a Bun REST API
+navTitle: Paginate an API
+description: Return a page of rows and a next cursor from a Bun route with @bunnery/sql, bind the cursor to the list it was made for, and answer 400 for any other.
+related:
+  - /sql/cursors/
+  - /common/quick-start/
+  - /common/how-to/test-without-a-server/
+---
+
+An API that lists orders should not send ten thousand at once. It sends a page, and a **cursor**: a token the client sends back to get the next one. A cursor that says "after this order" stays right while orders are added, where "page 3" shifts. This page serves a shop's orders newest first, three to a page, and refuses a cursor that was made for another shop's list.
+
+## The list
+
+In a folder with both packages installed:
+
+```sh title="Terminal"
+bun add @bunnery/sql @bunnery/common
+```
+
+Create `orders.ts`. It makes a table in memory, adds eight orders, and lists one page:
+
+```ts title="orders.ts" from="examples/docs/sql/how-to/paginate-an-api/orders.ts"
+import { openSqlClient } from "@bunnery/sql/connection";
+import {
+  decodePageCursor,
+  encodePageCursor,
+  keysetAfter,
+} from "@bunnery/sql/cursor";
+import { detectAdapter, dialectFor } from "@bunnery/sql/dialect";
+
+const url = ":memory:";
+const adapter = detectAdapter(url);
+const dialect = dialectFor(adapter);
+export const sql = openSqlClient(adapter, { url }, "The orders");
+
+await sql.unsafe(`CREATE TABLE orders (
+  id ${dialect.idType} NOT NULL PRIMARY KEY,
+  shop ${dialect.idType} NOT NULL,
+  placed_at ${dialect.timeType} NOT NULL
+)`);
+// The index the pages walk: one range read per page.
+await sql.unsafe("CREATE INDEX ix_orders_shop ON orders (shop, placed_at, id)");
+
+// Seven orders for one shop, an hour apart, and one for another.
+const insert = dialect.insertMany("orders", ["id", "shop", "placed_at"], 1);
+const start = Date.UTC(2026, 11, 1);
+for (let n = 1; n <= 7; n++) {
+  await sql.unsafe(insert, [`o${n}`, "ada", start + n * 3_600_000]);
+}
+await sql.unsafe(insert, ["o8", "lin", start]);
+
+export interface Order {
+  id: string;
+  shop: string;
+  placed_at: number;
+}
+
+const PREFIX = "or1."; // change it when the order changes
+const SIZE = 3;
+
+/** One page of a shop's orders, newest first. */
+export async function listOrders(shop: string, cursor?: string) {
+  const params: unknown[] = [shop];
+  const bind = (value: unknown) => {
+    params.push(value);
+    return dialect.placeholder(params.length);
+  };
+  let after = "";
+  if (cursor) {
+    // Throws ConfigError for a cursor this list did not make,
+    // including one made for another shop.
+    const [at, id] = decodePageCursor(
+      cursor,
+      PREFIX,
+      "orders",
+      [shop],
+      ["number", "string"],
+    ) as [number, string];
+    const seek = keysetAfter(dialect, bind, {
+      columns: ["placed_at"],
+      values: [at],
+      idColumn: "id",
+      id,
+      direction: "desc",
+    });
+    after = `AND ${seek}`;
+  }
+  const rows: Order[] = await sql.unsafe(
+    `SELECT id, shop, placed_at FROM orders
+     WHERE shop = ${dialect.placeholder(1)} ${after}
+     ORDER BY placed_at DESC, id DESC LIMIT ${SIZE}`,
+    params,
+  );
+  const last = rows.at(-1);
+  const next =
+    rows.length === SIZE && last
+      ? encodePageCursor(PREFIX, "orders", [shop], [last.placed_at, last.id])
+      : null;
+  return { orders: rows.map((row) => row.id), next };
+}
+```
+
+- **`encodePageCursor(prefix, kind, walk, key)`** makes the cursor from the last row of the page: `key` is its place in the order, `[placed_at, id]`, and `walk` is what the list was filtered on, `[shop]`.
+- **`decodePageCursor`** reads it back, and throws a `ConfigError` when it is not one of this list's: malformed, from another list, or made with another `walk`.
+- **`keysetAfter(…, { direction: "desc" })`** writes the `WHERE` that starts after that row, in the form each database reads as one range of the index.
+- **`id`** breaks ties: two orders placed in the same millisecond still have one order, so none is skipped or shown twice.
+
+## The route
+
+Create `app.ts`:
+
+```ts title="app.ts" from="examples/docs/sql/how-to/paginate-an-api/app.ts"
+import { BunHttpAdapter, ConfigError } from "@bunnery/common";
+import { listOrders } from "./orders";
+
+export const app = new BunHttpAdapter();
+
+app.get("/shops/:shop/orders", async (req, res) => {
+  const cursor = req.query.cursor;
+  try {
+    const page = await listOrders(
+      req.params.shop,
+      typeof cursor === "string" ? cursor : undefined,
+    );
+    res.json(page);
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error;
+    res.status(400).json({ error: "That cursor is not valid here" });
+  }
+});
+```
+
+A bad cursor is the client's mistake, so the route answers `400`, not `500`.
+
+## Walk the pages
+
+Create `try.ts`. It sends requests through the app without opening a port:
+
+```ts title="try.ts" from="examples/docs/sql/how-to/paginate-an-api/try.ts"
+import { app } from "./app";
+
+// Walk every page, as a client would.
+let path: string | null = "/shops/ada/orders";
+let first = "";
+while (path) {
+  const response = await app.fetch(path);
+  const page = (await response.json()) as {
+    orders: string[];
+    next: string | null;
+  };
+  console.log(page.orders.join(", "));
+  first ||= page.next ?? "";
+  path = page.next
+    ? `/shops/ada/orders?cursor=${encodeURIComponent(page.next)}`
+    : null;
+}
+
+// Ada's cursor, sent with another shop's list.
+const other = `/shops/lin/orders?cursor=${encodeURIComponent(first)}`;
+const refused = await app.fetch(other);
+console.log(refused.status, await refused.text());
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+o7, o6, o5
+o4, o3, o2
+o1
+400 {"error":"That cursor is not valid here"}
+```
+
+## Things to know
+
+- **A cursor is not a secret.** It is the last row's place, written in base64. Bind it to the filter with `walk`, as here, and check in the query that the caller may see what the filter names.
+- **Change the prefix when the order changes**, such as `or2.`, so a client holding an old cursor is refused rather than given the wrong page.
+- **The order's columns are numbers**, here a time, then the id. Order by a number, such as a time or a sequence, rather than by text.
+
+## Next
+
+[Keyset pagination for SQLite, Postgres and MySQL](/sql/cursors/) explains how the cursor and the seek work.

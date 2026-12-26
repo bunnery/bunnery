@@ -1,0 +1,91 @@
+---
+title: Store JSON columns on any SQL database in Bun
+navTitle: Store JSON
+description: "Keep JSON in a column with @bunnery/sql on Postgres, MySQL, MariaDB and SQLite: jsonType or JSONB, each value encoded once and read back exactly once."
+related:
+  - /sql/how-to/upsert-a-row/
+  - /sql/quick-start/
+  - /sql/connections/
+---
+
+A column of JSON is handy for settings and other data whose shape changes often. But each database stores it its own way, and each client hands it back differently: SQLite gives you the text, Bun's MySQL client gives you an object, and Postgres stores a value bound as plain text as a JSON _string_ unless the text is cast. Get one step wrong and a value comes back encoded twice, or a string that looks like JSON comes back as an object. This page stores a user's settings and reads them back unchanged, with code that runs on all four.
+
+## Save and read a document
+
+In a folder with @bunnery/sql installed:
+
+```sh title="Terminal"
+bun add @bunnery/sql
+```
+
+Create `json.ts`:
+
+```ts title="json.ts" from="examples/docs/sql/how-to/store-json/json.ts"
+import process from "node:process";
+import { openSqlClient } from "@bunnery/sql/connection";
+import { detectAdapter, dialectFor } from "@bunnery/sql/dialect";
+
+const url = process.env.DATABASE_URL ?? "./prefs.sqlite";
+const adapter = detectAdapter(url);
+const dialect = dialectFor(adapter);
+const sql = openSqlClient(adapter, { url }, "The app database");
+
+// jsonType: a document stored and read back whole.
+await sql.unsafe(`CREATE TABLE IF NOT EXISTS users (
+  id ${dialect.idType} NOT NULL PRIMARY KEY,
+  prefs ${dialect.jsonType}
+)`);
+
+interface Prefs {
+  theme: "light" | "dark";
+  tags: string[];
+  note: string;
+}
+const prefs: Prefs = {
+  theme: "dark",
+  tags: ["beta", "admin"],
+  note: '{"looks": "like JSON"}', // a string, kept as a string
+};
+
+// Postgres needs the JSON text cast; elsewhere it is a plain "?".
+const p = (n: number) => dialect.placeholder(n);
+const save = `INSERT INTO users (id, prefs)
+  VALUES (${p(1)}, ${dialect.jsonParameter(p(2))})
+  ${dialect.upsertOnConflict(["id"])}
+  prefs = ${dialect.upsertIncoming("prefs")}`;
+await sql.unsafe(save, ["ada", dialect.jsonIn(prefs)]);
+
+const rows: { prefs: unknown }[] = await sql.unsafe(
+  `SELECT prefs FROM users WHERE id = ${p(1)}`,
+  ["ada"],
+);
+const back = dialect.jsonOut<Prefs | null>(rows[0]?.prefs, null);
+console.log(`theme ${back?.theme}, tags ${back?.tags.join(" and ")}`);
+console.log(`note is a ${typeof back?.note}: ${back?.note}`);
+await sql.close();
+```
+
+```sh title="Terminal"
+bun json.ts
+```
+
+```text title="You should see"
+theme dark, tags beta and admin
+note is a string: {"looks": "like JSON"}
+```
+
+Set `DATABASE_URL` to a Postgres, MySQL or MariaDB database and the same file prints the same lines.
+
+## What each part does
+
+- **`dialect.jsonType`** is the column's type for a document you store and read whole: `JSON` on Postgres, MySQL and MariaDB, `TEXT` on SQLite.
+- **`dialect.documentType`** is the type for one the database looks inside, in an index or a `WHERE`: `JSONB` on Postgres, the same as `jsonType` elsewhere.
+- **`dialect.jsonIn(value)`** turns the value into JSON text, once. Bind it as the parameter.
+- **`dialect.jsonParameter(placeholder)`** wraps that parameter where the engine needs it: `$2::text::json` on Postgres, so it stores the document rather than a string holding it, and a bare `?` elsewhere.
+- **`dialect.jsonOut(value, fallback)`** reads the column back, decoding it exactly once whatever the client returned, and gives `fallback` for `NULL`.
+
+So the note, a string that looks like JSON, comes back as the same string, not as an object.
+
+## Next
+
+[Upsert a row on Postgres, MySQL and SQLite](/sql/how-to/upsert-a-row/) explains the `upsertOnConflict` and `upsertIncoming` the save uses.

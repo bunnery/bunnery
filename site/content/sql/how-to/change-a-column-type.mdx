@@ -1,0 +1,130 @@
+---
+title: Change a column's type on a live database
+navTitle: Change a column type
+description: "Retype a column with @bunnery/sql's sync: see it as a blocking change in the dry run first, then apply it with alterColumns in a maintenance window."
+related:
+  - /sql/schema-sync/
+  - /sql/migrations-or-sync/
+  - /sql/how-to/check-the-schema-in-ci/
+---
+
+Changing a column's type, from `INTEGER` to `BIGINT` say, is not like adding a column. The database rewrites the whole table, and while it does, nothing can read or write it. On a big table that is minutes of an app that cannot answer. So @bunnery/sql's schema sync never makes this change on its own. It lists it, marked as blocking, and makes it only when you ask with `alterColumns: true`. This page sees the change in a plan, then applies it.
+
+**You will need** a Postgres, MySQL or MariaDB database. SQLite cannot change a column's type in place.
+
+## The schema
+
+In a folder with @bunnery/sql installed:
+
+```sh title="Terminal"
+bun add @bunnery/sql
+```
+
+Create `schema.ts`. An order's total in cents was an `INTEGER`, which stops at 2,147,483,647, and must become a `BIGINT`:
+
+```ts title="schema.ts" from="examples/docs/sql/how-to/change-a-column-type/schema.ts"
+import type { SqlDialect } from "@bunnery/sql/dialect";
+import type { SchemaDefinition } from "@bunnery/sql/schema";
+
+// `cents` was INTEGER; totals over 21 million dollars
+// need BIGINT.
+export function ordersSchema(
+  dialect: SqlDialect,
+  cents: "INTEGER" | "BIGINT",
+): SchemaDefinition {
+  return {
+    tables: [
+      {
+        name: "orders",
+        primaryKey: ["id"],
+        columns: [
+          { name: "id", type: dialect.idType, suffix: "NOT NULL" },
+          { name: "cents", type: cents, suffix: "NOT NULL" },
+        ],
+      },
+    ],
+    indexes: [],
+  };
+}
+```
+
+## See it first
+
+Create `retype.ts`. It makes the table the old way, then syncs to the new type:
+
+```ts title="retype.ts" from="examples/docs/sql/how-to/change-a-column-type/retype.ts"
+import process from "node:process";
+import { openSqlClient } from "@bunnery/sql/connection";
+import { detectAdapter, dialectFor } from "@bunnery/sql/dialect";
+import { createSchema } from "@bunnery/sql/schema";
+import { resolveSyncOptions, syncSqlSchema } from "@bunnery/sql/sync";
+import { ordersSchema } from "./schema";
+
+const url = process.env.DATABASE_URL ?? "";
+const adapter = detectAdapter(url);
+const dialect = dialectFor(adapter);
+const sql = openSqlClient(adapter, { url }, "The shop database");
+const backend = {
+  all: <T>(text: string, params: unknown[]): Promise<T[]> =>
+    sql.unsafe(text, params),
+  run: (text: string) => sql.unsafe(text),
+};
+
+// The table as it was first made.
+const before = ordersSchema(dialect, "INTEGER");
+for (const statement of createSchema(before, dialect)) {
+  await sql.unsafe(statement);
+}
+
+// --apply retypes the column; without it, a plan only.
+const alterColumns = process.argv.includes("--apply");
+const changes = await syncSqlSchema(
+  backend,
+  dialect,
+  ordersSchema(dialect, "BIGINT"),
+  resolveSyncOptions({ alterColumns }),
+);
+for (const change of changes) {
+  const state = change.applied ? "done" : "not applied";
+  const lock = change.blocking ? ", blocks the table" : "";
+  console.log(`${change.kind} ${change.target}: ${state}${lock}`);
+}
+if (changes.length === 0) console.log("Nothing to change.");
+await sql.close();
+```
+
+```sh title="Terminal" needs="Postgres or MySQL"
+export DATABASE_URL=postgres://user:password@127.0.0.1:5432/shop
+bun retype.ts
+```
+
+```text title="You should see" needs="Postgres or MySQL"
+alter-column cents: not applied, blocks the table
+```
+
+The sync found the change and made every other one it had, but left this one alone.
+
+## Apply it
+
+Pick a quiet time, or stop the app's writers, then:
+
+```sh title="Terminal" needs="Postgres or MySQL"
+bun retype.ts --apply
+bun retype.ts
+```
+
+```text title="You should see" needs="Postgres or MySQL"
+alter-column cents: done, blocks the table
+Nothing to change.
+```
+
+## Things to know
+
+- **Every other change still runs** without `alterColumns`: new columns and indexes are made, so an app can deploy now and retype later.
+- **A collation change** on MySQL and MariaDB rewrites the table the same way, and waits for `alterColumns` too.
+- **On a table too big to block**, add a new column of the new type, copy the values across in batches, and switch the app to it: the sync makes the new column, and the copy is a script of yours. [Database migrations or schema sync in Bun](/sql/migrations-or-sync/) explains the split.
+- **A column whose type the database reports differently** from how it was declared, such as `BIGSERIAL` read back as `bigint`, takes `retype: false` in the schema, so the sync never proposes a change for it.
+
+## Next
+
+[Check a database schema before you deploy](/sql/how-to/check-the-schema-in-ci/) stops a deploy while the database is behind your code.
