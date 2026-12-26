@@ -1,0 +1,170 @@
+---
+title: Stop SMS pumping on a one-time code route
+navTitle: SMS pumping
+description: Cap how many codes your Bun app texts to one number, one address and one area code, so fraudsters cannot run up your SMS bill through your sign-in page.
+related:
+  - /security/how-to/stop-password-guessing/
+  - /security/how-to/limit-per-user/
+  - /security/rate-limits/
+---
+
+A route that texts a sign-in code costs you money each time it is called. SMS pumping is fraud that calls it thousands of times, for numbers in an expensive area the fraudsters share the fees of, each request from a fresh address. A limit per address does not see it. In this guide @bunnery/security limits a code route per number, per address and per area code, and the presets that do it are already on: you mark the route and say which number it texts.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir sms-app
+cd sms-app
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Write the server
+
+Create `server.ts`. The `profile` option marks `/send-code` as a code route, and `identify` tells the guard the number:
+
+```ts title="server.ts" from="examples/docs/security/how-to/stop-sms-pumping/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
+
+interface Body {
+  phone: string;
+}
+
+const isSendCode = (request: Request) =>
+  new URL(request.url).pathname === "/send-code";
+
+const security = createSecurity({
+  policy: {
+    limits: [
+      // Replaces the preset of the same id, 100 an hour,
+      // to show it in a few requests.
+      {
+        id: "otp.prefix",
+        limit: 5,
+        window: "1h",
+        key: "destinationPrefix",
+        profile: "otp",
+      },
+    ],
+  },
+  // The number the code goes to.
+  identify: async (request) => {
+    if (!isSendCode(request)) return undefined;
+    const copy = request.clone();
+    const { phone } = (await copy.json()) as Body;
+    return { destination: phone };
+  },
+  secret: Bun.env.SECURITY_SECRET,
+});
+
+async function app(request: Request) {
+  const { phone } = (await request.json()) as Body;
+  // Your SMS provider sends the code here.
+  return new Response(`Code sent to ${phone}\n`);
+}
+
+const options = {
+  trustProxy: "loopback",
+  profile: (request: Request) => {
+    return isSendCode(request) ? "otp" : undefined;
+  },
+} as const;
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, app, options),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Ask for codes
+
+Create `try.ts`. Ada asks for her code four times. Then a pumper asks for codes to twelve numbers that start `+88216`, from twelve addresses. Then Grace asks once:
+
+```ts title="try.ts" from="examples/docs/security/how-to/stop-sms-pumping/try.ts"
+const url = "http://localhost:3000/send-code";
+
+async function sendCode(phone: string, from: string) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "X-Forwarded-For": from },
+    body: JSON.stringify({ phone }),
+  });
+  await response.body?.cancel();
+  return response.status;
+}
+
+// Ada asks for a code four times.
+const ada: number[] = [];
+for (let i = 0; i < 4; i++)
+  ada.push(await sendCode("+447700900123", "203.0.113.5"));
+console.log(`Ada: ${ada.join(" ")}`);
+
+// A pumper texts twelve numbers in one area, each from
+// an address of its own.
+const pumped: number[] = [];
+for (let i = 10; i < 22; i++) {
+  const phone = `+88216000${i}`;
+  pumped.push(await sendCode(phone, `198.51.100.${i}`));
+}
+console.log(`Pumper: ${pumped.join(" ")}`);
+
+// Grace's number is in another area.
+const grace = await sendCode("+15550100", "192.0.2.8");
+console.log(`Grace: ${grace}`);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Ada: 200 200 200 429
+Pumper: 200 200 200 200 200 429 429 429 429 429 429 429
+Grace: 200
+```
+
+- **Ada's fourth request** is refused by `otp.destination`: three codes to one number in ten minutes.
+- **The pumper's sixth number** is refused by `otp.prefix`, though it is a new number from a new address: five codes an hour to numbers starting `+88216`, as this page sets it.
+- **Grace's number** starts differently, so she gets her code.
+
+## The limits on a code route
+
+These are on in every policy, and count only on routes marked `otp`:
+
+| Limit                 | Counts                                                         | Default          |
+| --------------------- | -------------------------------------------------------------- | ---------------- |
+| `otp.ip`              | each address                                                   | 5 a minute       |
+| `otp.ip-hour`         | each address                                                   | 10 an hour       |
+| `otp.destination`     | each number or e-mail address                                  | 3 in ten minutes |
+| `otp.destination-day` | each number or e-mail address                                  | 10 a day         |
+| `otp.prefix`          | each area: a number's first six characters, an e-mail's domain | 100 an hour      |
+
+To change one, add a limit with its id, as `server.ts` does: it replaces the preset. Choose `otp.prefix`'s number from your own traffic: the busiest area code your real users text in an hour, with room to spare.
+
+## What the code does
+
+- **`profile`** names the route's kind. On a @bunnery/common app, `securityProfile("otp")` on the route does the same.
+- **`identify`** reads the number from a copy of the body (`request.clone()`), so your handler can still read it.
+- **Numbers are never stored.** The guard keeps a keyed hash of each one, under `secret`. Without a `secret`, a random one is made for each process; set one with `openssl rand -base64 48` before you run several.
+
+## Before you go live
+
+1. **Name your real proxy** in place of `"loopback"`, so each address is the visitor's. [Rate limit real visitors behind a proxy](/security/behind-a-proxy/) shows how.
+2. **Ask your SMS provider for its own limits** by country too: a cap there stops what gets past these.
+
+## Next
+
+[Stop credential stuffing on a Bun login](/security/how-to/stop-password-guessing/) covers the sign-in route beside this one.

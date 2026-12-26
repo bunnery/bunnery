@@ -1,0 +1,136 @@
+---
+title: Set a different rate limit per route in Bun
+navTitle: A limit per route
+description: Give your login, your search and the rest of your Bun API each their own rate limit, matched by method and path, with @bunnery/security's routes field.
+related:
+  - /security/rate-limits/
+  - /common/rate-limits/
+  - /nest/security/
+---
+
+One limit for a whole API is either too tight for cheap pages or too loose for expensive ones. A login should allow a few tries a minute, a search a few more, and the rest of the API many more. In this guide each of the three gets its own rate limit (a cap on how many requests one visitor may send in a time window), and routes no limit names stay open.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir routes-app
+cd routes-app
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Write the server
+
+Create `server.ts`. Each limit has a `routes` field that says which requests it counts:
+
+```ts title="server.ts" from="examples/docs/security/how-to/limit-one-route/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
+
+const security = createSecurity({
+  policy: {
+    internal: false,
+    limits: [
+      {
+        id: "login",
+        limit: 3,
+        window: "1m",
+        routes: ["POST /login"],
+      },
+      {
+        id: "search",
+        limit: 5,
+        window: "1m",
+        routes: ["GET /search"],
+      },
+      // Every other route of the API: /api/orders, ...
+      {
+        id: "api",
+        limit: 8,
+        window: "1m",
+        routes: ["/api/*"],
+      },
+    ],
+  },
+});
+
+const app = () => new Response("OK\n");
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, app),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+`internal: false` makes the guard count your own computer as a visitor. Without it, requests from your computer are never limited. You remove it before you go live.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Call each route ten times
+
+Create `try.ts`:
+
+```ts title="try.ts" from="examples/docs/security/how-to/limit-one-route/try.ts"
+// Calls one route ten times and counts the answers.
+async function hammer(method: string, path: string) {
+  const counts = { ok: 0, refused: 0 };
+  for (let i = 0; i < 10; i++) {
+    const url = `http://localhost:3000${path}`;
+    const response = await fetch(url, { method });
+    await response.body?.cancel();
+    if (response.status === 429) counts.refused++;
+    else counts.ok++;
+  }
+  const { ok, refused } = counts;
+  const result = `${ok} OK, ${refused} refused`;
+  console.log(`${method} ${path}: ${result}`);
+}
+
+await hammer("POST", "/login");
+await hammer("GET", "/search");
+await hammer("GET", "/api/orders");
+await hammer("GET", "/");
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+POST /login: 3 OK, 7 refused
+GET /search: 5 OK, 5 refused
+GET /api/orders: 8 OK, 2 refused
+GET /: 10 OK, 0 refused
+```
+
+Each route stops at its own limit, and the home page, which no limit names, answers every time. A refused request gets `429 Too Many Requests`, with a `Retry-After` header that says how many seconds to wait.
+
+## How `routes` matches
+
+- **`"POST /login"`** counts one method on one path. `GET` also covers `HEAD`.
+- **`"/login"`**, with no method, counts every method on that path.
+- **`"/api/*"`** counts every path under `/api/`, on whole segments: `/api/orders` and `/api/orders/7`, not `/apiary`.
+- **Paths are compared** without case, and with a trailing slash ignored.
+- **A limit with no `routes`** counts every request.
+- **Several limits can cover one route**, and each counts on its own. A request refused by any one of them is refused.
+
+Each visitor is counted by address here. To count by account as well, see [Rate limit each signed-in user](/security/how-to/limit-per-user/).
+
+## Before you go live
+
+1. **Remove `internal: false`**, so your own machine and network are trusted again.
+2. **Name your proxy**, so each visitor is counted, not the proxy. [Rate limit real visitors behind a proxy](/security/behind-a-proxy/) shows how.
+
+## Next
+
+[Rate limit an API in Bun with @bunnery/security](/security/rate-limits/) explains how a limit counts, and [Rate limit each signed-in user](/security/how-to/limit-per-user/) counts accounts.

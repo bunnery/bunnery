@@ -93,15 +93,29 @@ export const sections: Section[] = [
       },
       {
         title: "How to: rate limits",
-        pages: ["how-to/limit-by-api-key"],
+        pages: [
+          "how-to/limit-one-route",
+          "how-to/limit-per-user",
+          "how-to/limit-by-api-key",
+        ],
       },
       {
         title: "How to: sign-in and sign-up",
-        pages: ["how-to/stop-password-guessing"],
+        pages: [
+          "how-to/stop-password-guessing",
+          "how-to/stop-sms-pumping",
+          "how-to/block-disposable-email-sign-ups",
+          "how-to/refuse-breached-passwords",
+        ],
       },
       {
         title: "How to: request hygiene",
-        pages: ["how-to/protect-a-webhook"],
+        pages: [
+          "how-to/limit-request-body-size",
+          "how-to/add-security-headers",
+          "how-to/stop-csrf-attacks",
+          "how-to/protect-a-webhook",
+        ],
       },
       {
         title: "How to: bots, scanners and networks",
@@ -136,7 +150,10 @@ export const sections: Section[] = [
           "how-to/send-security-alerts",
         ],
       },
-      { title: "When it goes wrong", pages: ["mistakes"] },
+      {
+        title: "When it goes wrong",
+        pages: ["how-to/find-out-why-a-request-was-blocked", "mistakes"],
+      },
       {
         title: "Reference",
         pages: [

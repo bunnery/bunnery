@@ -32,10 +32,14 @@ describe("same text", () => {
   test("a page that drifts from its file fails, and --write puts the file back", () => {
     const drifted = page.replace("limit: 3,", "limit: 4,");
     expect(drifted).not.toBe(page);
+    // The block's opening line: the page moves as its prose changes.
+    const fence =
+      page.split("\n").findIndex((line) => line.includes(`from="${SERVER}"`)) +
+      1;
     const check = checkPage(QUICK, drifted, read);
     expect(check.problems).toHaveLength(1);
     expect(check.problems[0]).toStartWith(
-      `${QUICK}:26: differs from ${SERVER}: at its line 10 the page has "        limit: 4,", the file "        limit: 3,"`,
+      `${QUICK}:${fence}: differs from ${SERVER}: at its line 10 the page has "        limit: 4,", the file "        limit: 3,"`,
     );
     expect(check.text).toBe(page);
   });

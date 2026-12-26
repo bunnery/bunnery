@@ -1,0 +1,136 @@
+---
+title: Limit request body size and upload types in Bun
+navTitle: Body size and upload types
+description: Refuse a too-large upload before Bun reads it, accept only images on an avatar route, and cap header and query sizes, with @bunnery/security's request shape.
+related:
+  - /common/uploads/
+  - /security/request-rules/
+  - /security/go-live/
+---
+
+A server that reads any body it is sent can be made to read gigabytes, and a route that stores avatars should not store a PDF. @bunnery/security checks each request's shape (its size, its type, its headers) before your code runs, from the headers alone. In this guide every route takes a body of at most 10 kB, and the avatar route takes images of up to 100 kB.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir upload-app
+cd upload-app
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Write the server
+
+Create `server.ts`. The policy's `shape` sets a size for every route, and a larger one with its types for the avatar route:
+
+```ts title="server.ts" from="examples/docs/security/how-to/limit-request-body-size/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { hardenServe, withSecurity } from "@bunnery/security/serve";
+
+const security = createSecurity({
+  policy: {
+    shape: {
+      // Every route: a body of at most 10 kB.
+      maxBodySize: 10_000,
+      routes: [
+        {
+          routes: ["POST /avatar"],
+          maxBodySize: 100_000,
+          contentTypes: ["image/png", "image/jpeg"],
+        },
+      ],
+    },
+  },
+});
+
+const app = () => new Response("Saved\n");
+
+const server = Bun.serve(
+  hardenServe({
+    port: 3000,
+    fetch: withSecurity(security, app),
+  }),
+);
+
+console.log(`Listening on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Send bodies of each size and type
+
+Create `try.ts`. It posts five bodies, each with its size and its `Content-Type`:
+
+```ts title="try.ts" from="examples/docs/security/how-to/limit-request-body-size/try.ts"
+const kB = (n: number) => new Uint8Array(n * 1000);
+
+const sends: [string, string, Uint8Array][] = [
+  ["/avatar", "image/png", kB(50)],
+  ["/avatar", "image/png", kB(200)],
+  ["/avatar", "application/pdf", kB(50)],
+  ["/notes", "text/plain", kB(5)],
+  ["/notes", "text/plain", kB(50)],
+];
+
+for (const [path, type, body] of sends) {
+  const url = `http://localhost:3000${path}`;
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": type },
+    body,
+  });
+  await response.body?.cancel();
+  const size = `${body.length / 1000} kB ${type}`;
+  const { status, statusText } = response;
+  const answer = `${status} ${statusText}`;
+  console.log(`${path}, ${size}: ${answer}`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/avatar, 50 kB image/png: 200 OK
+/avatar, 200 kB image/png: 413 Payload Too Large
+/avatar, 50 kB application/pdf: 415 Unsupported Media Type
+/notes, 5 kB text/plain: 200 OK
+/notes, 50 kB text/plain: 413 Payload Too Large
+```
+
+- **`413`** means the body is larger than the route allows.
+- **`415`** means the route does not take that type of body.
+- **`/notes`** has no rule of its own, so the policy's 10 kB applies.
+
+## What the code does
+
+- **`maxBodySize`** is in bytes. The guard compares it with the request's `Content-Length` header, so a large body is refused before any of it is read.
+- **`routes`** matches as a limit's `routes` does: `"POST /avatar"`, a path alone, or a prefix such as `"/uploads/*"`.
+- **`contentTypes`** lists the types a route takes. `"image/*"` takes every image type.
+- **`hardenServe`** sets Bun's own cap on a body, 1 MiB unless you choose another. It covers a body sent without a `Content-Length`, which the guard cannot measure in advance.
+
+The type is the one the request names. A program can name `image/png` and send anything, so check the file itself when you store it: [Upload files to a Bun server](/common/uploads/) reads the real type from its first bytes.
+
+## The other limits on a request's shape
+
+These apply to every request, with no setting:
+
+- a path over 2,048 bytes, or a query over 8,192 bytes, is refused with `414`;
+- a query with more than 256 parameters, or nested deeper than 5, with `400`;
+- more than 100 headers, or a header over 8 KiB (a cookie over 16 KiB), with `431`;
+- `TRACE` and `CONNECT` requests, and an encoded slash (`%2F`) in a path, are refused.
+
+To try the checks without refusing anything, add `mode: "dryRun"` to `shape`: it logs each refusal it would make. `shape: false` turns them off.
+
+## Next
+
+[Upload files to a Bun server](/common/uploads/) stores the files, and [Block requests by path or User-Agent](/security/request-rules/) refuses requests by what they ask for.

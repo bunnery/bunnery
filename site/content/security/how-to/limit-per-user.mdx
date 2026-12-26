@@ -1,0 +1,141 @@
+---
+title: Rate limit each signed-in user in Bun
+navTitle: A limit per user
+description: Count requests per account, per team or per session instead of per address, so people behind one office network do not share a limit. With code to copy.
+related:
+  - /security/rate-limits/
+  - /security/how-to/limit-one-route/
+  - /security/how-to/limit-by-api-key/
+  - /auth/
+---
+
+A rate limit counted by address treats everyone behind one office network, or one mobile carrier, as a single visitor: one busy colleague uses up the limit for all of them. Once people are signed in, count them by account instead. In this guide each account gets its own limit and each team a shared one, while everyone calls from the same address.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir users-app
+cd users-app
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Write the server
+
+Create `server.ts`. `identify` tells the guard who is calling, and each limit's `key` says what it counts by:
+
+```ts title="server.ts" from="examples/docs/security/how-to/limit-per-user/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
+
+const security = createSecurity({
+  policy: {
+    limits: [
+      // Each account: 3 requests a minute.
+      {
+        id: "per-user",
+        key: "user",
+        limit: 3,
+        window: "1m",
+      },
+      // Each team, all its accounts together: 5.
+      {
+        id: "per-team",
+        key: "tenant",
+        limit: 5,
+        window: "1m",
+      },
+    ],
+  },
+  // Who is calling. Your sign-in sets these; here,
+  // two headers stand in for a session.
+  identify: (request) => ({
+    user: request.headers.get("x-user") ?? undefined,
+    tenant: request.headers.get("x-team") ?? undefined,
+  }),
+});
+
+const app = () => new Response("OK\n");
+
+const options = { trustProxy: "loopback" } as const;
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, app, options),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Call as three people in one office
+
+Create `try.ts`. Ada and Grace are on team red, and Alan on team blue. All three call from `203.0.113.20`:
+
+```ts title="try.ts" from="examples/docs/security/how-to/limit-per-user/try.ts"
+// Everyone calls from one office address.
+const office = "203.0.113.20";
+
+async function call(user: string, team: string) {
+  const response = await fetch("http://localhost:3000/", {
+    headers: {
+      "X-Forwarded-For": office,
+      "X-User": user,
+      "X-Team": team,
+    },
+  });
+  await response.body?.cancel();
+  console.log(`${user} (${team}): ${response.status}`);
+}
+
+for (let i = 0; i < 4; i++) await call("ada", "red");
+await call("grace", "red");
+await call("grace", "red");
+await call("alan", "blue");
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+ada (red): 200
+ada (red): 200
+ada (red): 200
+ada (red): 429
+grace (red): 200
+grace (red): 429
+alan (blue): 200
+```
+
+- **Ada's fourth call** is refused by `per-user`. Her own limit is 3 a minute.
+- **Grace's first call** passes, though she shares Ada's address.
+- **Grace's second call** is refused by `per-team`: team red has made 6 calls, and its limit is 5. Ada's refused call counts too.
+- **Alan** is on another team, with counts of his own.
+
+## What the code does
+
+- **`identify`** returns who is calling: `user`, `session`, `tenant` or `apiKey`. Read them from your session, not from a header a visitor can set: the headers here only stand in for one.
+- **`key: "user"`** counts each account. `"session"` counts each signed-in session, and `"tenant"` each team or customer.
+- **A request without that part** is not counted by the limit. A visitor who is not signed in passes `per-user`, so keep a limit by address beside it. Every policy has one already: `per-ip`, 600 requests a minute per address and route.
+- **`key: ["ip", "user"]`** counts each account from each address on its own. Use it on a login, where the account is the one being guessed.
+- **The guard never stores the ids.** It keeps a keyed hash of each one, under the `secret` you give `createSecurity`.
+
+## Before you go live
+
+1. **Read `user` from your session.** With @bunnery/auth, its session middleware puts the signed-in user on the request.
+2. **Set `secret`**, made with `openssl rand -base64 48`, and the same in every process.
+3. **Name your real proxy** in place of `"loopback"`. [Rate limit real visitors behind a proxy](/security/behind-a-proxy/) shows how.
+
+## Next
+
+[Set a different rate limit per route](/security/how-to/limit-one-route/) gives each route its own numbers, and [Limit requests by API key](/security/how-to/limit-by-api-key/) counts the programs that call you.

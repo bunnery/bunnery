@@ -1,0 +1,124 @@
+---
+title: Add security headers to a Bun server
+navTitle: Security headers
+description: Send Content-Security-Policy, HSTS, X-Frame-Options and the rest from every Bun answer, remove X-Powered-By, and change any header you need to, in one option.
+related:
+  - /common/quick-start/
+  - /security/how-to/stop-csrf-attacks/
+  - /security/go-live/
+---
+
+Browsers protect your visitors better when your answers ask them to: not to show your pages inside another site's frame, not to guess a file's type, to use HTTPS from now on. Each request is a header on the answer, and an app that forgets one leaves that door open. In this guide @bunnery/security adds them all to every answer of a @bunnery/common app, removes the headers that tell an attacker what your server runs, and lets you change the ones your site needs differently.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir headers-app
+cd headers-app
+bun init -y
+bun add @bunnery/security @bunnery/common
+```
+
+## 2. Write the server
+
+Create `server.ts`. `installSecurity` adds the headers to every answer. Its `headers` option changes two of them, and the route sets an `X-Powered-By` header of its own:
+
+```ts title="server.ts" from="examples/docs/security/how-to/add-security-headers/server.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
+import { installSecurity } from "@bunnery/security/http";
+
+const security = createSecurity<BunRequest>({ policy: {} });
+
+// Only this site's own files, and no framing.
+const csp = "default-src 'self'; frame-ancestors 'none'";
+
+const app = new BunHttpAdapter();
+await installSecurity(app, security, {
+  headers: {
+    contentSecurityPolicy: csp,
+    // Your images come from another site.
+    crossOriginResourcePolicy: "cross-origin",
+  },
+});
+
+app.get("/", (_req, res) => {
+  res.setHeader("X-Powered-By", "my-framework");
+  res.send("Hello!\n");
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Look at the answer
+
+Create `try.ts`. It prints every header of the answer, in order, leaving out the date and the length:
+
+```ts title="try.ts" from="examples/docs/security/how-to/add-security-headers/try.ts"
+const response = await fetch("http://localhost:3000/");
+await response.body?.cancel();
+
+const skip = new Set(["date", "content-length"]);
+const names = [...response.headers.keys()].sort();
+for (const name of names) {
+  if (skip.has(name)) continue;
+  console.log(`${name}: ${response.headers.get(name)}`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+content-security-policy: default-src 'self'; frame-ancestors 'none'
+content-type: text/plain;charset=utf-8
+cross-origin-opener-policy: same-origin
+cross-origin-resource-policy: cross-origin
+permissions-policy: camera=(), microphone=(), geolocation=(), payment=()
+referrer-policy: strict-origin-when-cross-origin
+x-content-type-options: nosniff
+x-frame-options: DENY
+```
+
+The route's `X-Powered-By` is gone: the guard removes it, and `Server`, from every answer.
+
+## What each header does
+
+| Header                                              | What it asks the browser                                                                                                                          |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Content-Security-Policy`                           | Which sources a page may load scripts, styles and frames from. The default is `frame-ancestors 'none'` alone: no other site may frame your pages. |
+| `X-Frame-Options: DENY`                             | The same, for older browsers.                                                                                                                     |
+| `X-Content-Type-Options: nosniff`                   | Use the type the answer names, never guess one from its contents.                                                                                 |
+| `Referrer-Policy`                                   | Send only your origin, not the whole address, when a visitor follows a link to another site.                                                      |
+| `Cross-Origin-Opener-Policy` and `-Resource-Policy` | Keep other sites' windows and pages from reaching yours.                                                                                          |
+| `Permissions-Policy`                                | Turn off the camera, microphone, location and payment for your pages.                                                                             |
+| `Strict-Transport-Security`                         | Use HTTPS for your site for a year. It is sent only on answers over HTTPS, so you do not see it here.                                             |
+
+An answer that sets a cookie and says nothing about caching also gets `Cache-Control: no-store`, so a shared cache never keeps another visitor's cookie.
+
+## Changing a header
+
+- **A string** replaces the default: `contentSecurityPolicy: "default-src 'self'"`.
+- **`false`** leaves a header out: `frameOptions: false`.
+- **A header your route sets itself** wins over the default. Pass `override: true` to always send the guard's.
+- **`remove: ["X-Powered-By", "Server", "Via"]`** names the headers to strip.
+- **`headers: false`** turns the whole set off.
+
+A strict `Content-Security-Policy` is the header most likely to break a page, since it refuses every source you have not named. Start with the default, then name your page's own sources.
+
+## Next
+
+[Protect a Bun app from CSRF attacks](/security/how-to/stop-csrf-attacks/) covers the other check `installSecurity` turns on by default.

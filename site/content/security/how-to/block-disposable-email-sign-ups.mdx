@@ -1,0 +1,157 @@
+---
+title: Block disposable e-mail sign-ups in Bun
+navTitle: Disposable e-mail
+description: Refuse sign-ups and invites from throwaway e-mail domains and reserved addresses wherever your Bun app makes an account, and ban the address that keeps trying.
+related:
+  - /security/how-to/refuse-breached-passwords/
+  - /security/how-to/stop-sms-pumping/
+  - /security/bans/
+---
+
+Throwaway e-mail addresses let one person make hundreds of accounts: to claim a free trial again and again, or to spam from them. In this guide @bunnery/security refuses addresses at domains you list, at domains reserved for examples and tests, and at your own staff domain, wherever your code creates an account. An address that keeps sending them is banned.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir signup-app
+cd signup-app
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Write the server
+
+Create `server.ts`. The policy's `identifiers` lists what to refuse, and a counted rule bans the address that is refused three times in an hour. The sign-up route calls `security.check()` with the e-mail address:
+
+```ts title="server.ts" from="examples/docs/security/how-to/block-disposable-email-sign-ups/server.ts"
+import { createSecurity, SecurityRefusal } from "@bunnery/security";
+import { requestSecurity } from "@bunnery/security/http";
+import { withSecurity } from "@bunnery/security/serve";
+
+interface Body {
+  email: string;
+}
+
+const security = createSecurity({
+  policy: {
+    identifiers: {
+      patterns: [
+        {
+          id: "mailinator",
+          kind: "email",
+          pattern: "*@mailinator.com",
+          reason: "disposable",
+        },
+        // Every address at any subdomain of burner.io.
+        { kind: "domain", pattern: "*.burner.io" },
+      ],
+      // Nobody signs up with your own staff domain.
+      ownDomains: ["my-company.com"],
+    },
+    // Three refused addresses in an hour: banned a day.
+    countedRules: [
+      {
+        id: "disposable-signups",
+        event: "pattern.hit",
+        threshold: 3,
+        window: "1h",
+        duration: "1d",
+      },
+    ],
+  },
+});
+
+async function app(request: Request) {
+  const { email } = (await request.json()) as Body;
+  const facts = requestSecurity(request)?.facts;
+  try {
+    await security.check(facts, "email", email);
+  } catch (error) {
+    if (!(error instanceof SecurityRefusal)) throw error;
+    const { status, code, message } = error;
+    return Response.json({ code, message }, { status });
+  }
+  // Create the account here.
+  return new Response(`Welcome, ${email}!\n`);
+}
+
+const options = { trustProxy: "loopback" } as const;
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, app, options),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Sign up with each kind of address
+
+Create `try.ts`. A person signs up twice, then a bot tries three refused addresses and one good one:
+
+```ts title="try.ts" from="examples/docs/security/how-to/block-disposable-email-sign-ups/try.ts"
+const url = "http://localhost:3000/signup";
+
+async function signUp(email: string, from: string) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "X-Forwarded-For": from },
+    body: JSON.stringify({ email }),
+  });
+  const text = await response.text();
+  const { ok, status } = response;
+  const answer = ok ? text.trim() : JSON.parse(text).code;
+  console.log(`${email}: ${status} ${answer}`);
+}
+
+const person = "203.0.113.5";
+await signUp("ada@mail.org", person);
+await signUp("grace@example.com", person);
+
+const bot = "198.51.100.9";
+await signUp("x1@mailinator.com", bot);
+await signUp("x2@a.burner.io", bot);
+await signUp("boss@my-company.com", bot);
+await signUp("alan@mail.org", bot);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+ada@mail.org: 200 Welcome, ada@mail.org!
+grace@example.com: 400 invalid_identifier
+x1@mailinator.com: 400 invalid_identifier
+x2@a.burner.io: 400 invalid_identifier
+boss@my-company.com: 400 invalid_identifier
+alan@mail.org: 403 banned
+```
+
+- **`grace@example.com`** is refused with no rule of yours: `example.*` and the `.test`, `.invalid`, `.localhost` and `.example` domains are reserved for documentation and tests, and never belong to a real person.
+- **The bot's third refusal** trips the counted rule, so its next sign-up is refused with `403` whatever the address. The server prints each match as it happens.
+
+## What the code does
+
+- **`patterns`** match with `*` (any run of characters) and `?` (one), and need at least four other characters, so a pattern cannot match everything. `kind: "email"` compares the whole address, `kind: "domain"` its domain.
+- **`ownDomains`** refuses your company's domain, so nobody can make an outside account that looks like staff.
+- **One message for every refusal**, "This value cannot be used.", so a bot cannot learn which list it hit. The matching rule is in the refusal's `rule`, and in the server's log, for you.
+- **Call `check()` where the account is made**, not only on the sign-up route: a team invite or an account an admin creates makes one too. Without a request, as in a job, pass `undefined` for the facts.
+
+## Keep the list current
+
+Throwaway domains come and go by the week. Keep the policy in a file you can update without a restart, and add domains as you see them: [Keep your security policy in a JSON file](/security/how-to/keep-the-policy-in-a-file/) shows how. `kind` also takes `"phone"` and `"username"`, for the same checks on those.
+
+## Next
+
+[Refuse breached passwords at sign-up in Bun](/security/how-to/refuse-breached-passwords/) checks the password on the same form.

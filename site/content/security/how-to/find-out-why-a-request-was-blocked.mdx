@@ -1,0 +1,182 @@
+---
+title: Find out why a request was blocked in Bun
+navTitle: Why was it blocked?
+description: Ask @bunnery/security which rule refused a request and how it saw the visitor, from a handler or a script, without counting the request against any limit.
+related:
+  - /security/dry-run/
+  - /security/mistakes/
+  - /security/request-rules/
+---
+
+Someone writes in: "your site says Forbidden". To help, you need to know which rule refused them, and what address the guard thought they had. In this guide @bunnery/security tells you both ways: the server prints the rules behind each refusal as it happens, and a short script asks about any address and path, step by step, without counting the question against a limit.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir why-app
+cd why-app
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Write the policy
+
+Create `policy.ts`, which both the server and the script read. It blocks one range of addresses, limits a search to two a minute, and refuses one scanning tool:
+
+```ts title="policy.ts" from="examples/docs/security/how-to/find-out-why-a-request-was-blocked/policy.ts"
+import type { SecurityPolicy } from "@bunnery/security";
+
+export const policy: SecurityPolicy = {
+  internal: false,
+  lists: [
+    {
+      ip: "203.0.113.0/24",
+      action: "block",
+      reason: "scanners",
+    },
+  ],
+  limits: [
+    {
+      id: "search",
+      limit: 2,
+      window: "1m",
+      routes: ["GET /search"],
+    },
+  ],
+  requestRules: {
+    rules: [
+      {
+        id: "no-sqlmap",
+        when: { header: "user-agent", contains: "sqlmap" },
+        action: "block",
+      },
+    ],
+  },
+};
+```
+
+`internal: false` makes the guard treat your own computer as a visitor, so the limit applies to it. You remove it before you go live.
+
+## 3. Print each refusal
+
+Create `server.ts`. `onDecision` is called with every decision, and prints the rules behind each refusal:
+
+```ts title="server.ts" from="examples/docs/security/how-to/find-out-why-a-request-was-blocked/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
+import { policy } from "./policy";
+
+const security = createSecurity({
+  policy,
+  // Every decision: print the refusals and their rules.
+  onDecision: (decision, facts) => {
+    if (decision.action === "allow") return;
+    const rules = decision.hits.map((hit) => hit.rule);
+    const request = `${facts.method} ${facts.path}`;
+    console.log(`refused ${request}: ${rules.join(", ")}`);
+  },
+});
+
+const app = () => new Response("OK\n");
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, app),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+Create `try.ts`, which searches three times and then calls as a scanning tool:
+
+```ts title="try.ts" from="examples/docs/security/how-to/find-out-why-a-request-was-blocked/try.ts"
+const site = "http://localhost:3000";
+
+const get = (path: string, agent = "curl/8") =>
+  fetch(site + path, { headers: { "User-Agent": agent } });
+
+for (let i = 0; i < 3; i++) {
+  const response = await get("/search?q=shoes");
+  console.log(`/search: ${response.status}`);
+}
+
+const response = await get("/", "sqlmap/1.8");
+console.log(`sqlmap on /: ${response.status}`);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/search: 200
+/search: 200
+/search: 429
+sqlmap on /: 403
+```
+
+The server's terminal now names each refusal's rules:
+
+```text
+refused GET /search: limit:search
+refused GET /: rule:no-sqlmap, probe:scanner-agents
+```
+
+`probe:scanner-agents` is one of the guard's own rules for scanning tools, which ships in dry run: it records what it would do, and refuses nothing on its own.
+
+## 4. Ask about any request
+
+Create `why.ts`. `explain()` makes the same decision the server would, and lists every check it made:
+
+```ts title="why.ts" from="examples/docs/security/how-to/find-out-why-a-request-was-blocked/why.ts"
+import { createSecurity, requestFacts } from "@bunnery/security";
+import { policy } from "./policy";
+
+const security = createSecurity({ policy });
+
+// bun why.ts <address> <path> [user-agent]
+const args = Bun.argv.slice(2);
+const [ip = "192.0.2.1", path = "/", ua = "curl/8"] = args;
+
+const request = new Request(`http://localhost${path}`, {
+  headers: { "User-Agent": ua },
+});
+const facts = requestFacts(request, { peer: ip });
+const { decision, steps } = await security.explain(facts);
+
+const { action, status = 200 } = decision;
+console.log(`${action} ${status}`);
+for (const step of steps) console.log(`  ${step.outcome}`);
+```
+
+Ask about an address in the blocked range:
+
+```sh title="Terminal"
+bun why.ts 203.0.113.9 /search
+```
+
+```text title="You should see"
+block 403
+  the client is 203.0.113.9 (socket)
+  matched ip:203.0.113.0/24 → block: decided
+```
+
+The first step is how the guard saw the visitor: the address, and where it came from (`socket` is the connection itself, `trusted-proxy` a header from a proxy you named). When a visitor behind a proxy is blocked as a group, this line shows the proxy's address. The rest are the checks, in the order they ran, up to the one that decided.
+
+## What `explain()` changes
+
+Nothing. It reads each limit's count without adding to it and writes no ban, so you can ask as often as you like. In a separate script, as here, the counts start at zero: a limit shows as not reached. For the counts a running server holds, call `explain()` inside it, from a route only your staff can reach, with `requestSecurity(request).facts` from `@bunnery/security/http`.
+
+## Next
+
+[Test a security rule without blocking anyone](/security/dry-run/) records every refusal a policy would make, before it makes any.
