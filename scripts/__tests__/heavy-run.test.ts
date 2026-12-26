@@ -1439,6 +1439,140 @@ describe("heavy-run.sh: adaptive mode (HEAVY_MODE=auto, the default)", () => {
     SLOW,
   );
 
+  /** The lines the step-down below adds to scripts/heavy-run.sh. */
+  const STEP_DOWN =
+    'if [ "$ASKED" = auto ] && [ "$MODE" = direct ] && { reserved || locked "$PRESENT"; }; then\n' +
+    '  MODE=slot TAG="auto>slot"\n' +
+    '  WHY="$WHY: direct by history, but an exclusive job is waiting or running"\n' +
+    "fi\n";
+  const STEPPED_DOWN =
+    "auto → slot (median 0m02s, 0.3 cores, n=3: direct by history, but an exclusive job is waiting or running)";
+
+  /**
+   * A light job (direct by its history) started while an exclusive job runs
+   * in every slot: whether it started before the exclusive job ended, the
+   * slot it ran in, and what it said. `script` is a copy of the wrapper.
+   */
+  async function lightBesideExclusive(
+    box: Box,
+    script?: string,
+  ): Promise<{ startedBeside: number; slot: string; stderr: string }> {
+    await box.seed(jobCommand("light", 0), LIGHT);
+    const exclusive = box.runJob("e", "@e-done", {
+      env: { HEAVY_EXCLUSIVE: "1" },
+      script,
+    });
+    await box.phaseIs(exclusive, "running");
+    await until("the exclusive job to start", () => box.starts("e") === 1);
+    const light = box.runJob("light", 0, { script });
+    // Either it runs at once, or it waits at the head of the line and naps.
+    await until(
+      "the light job to run or to wait",
+      () => box.starts("light") === 1 || childOf(light, "sleep"),
+    );
+    const startedBeside = box.starts("light");
+    box.finish("e-done");
+    const results = await Promise.all([exclusive.done, light.done]);
+    expect(results.map((r) => r.code)).toEqual([0, 0]);
+    return {
+      startedBeside,
+      slot: box.jobs().get("light")!.slot,
+      stderr: results[1].stderr,
+    };
+  }
+
+  scenario(
+    "light history takes a slot while an exclusive job runs, and starts after it [slow, ~3 s]",
+    async (box) => {
+      const { startedBeside, slot, stderr } = await lightBesideExclusive(box);
+      expect(startedBeside).toBe(0);
+      expect(stderr).toContain(STEPPED_DOWN);
+      expect(slot).toBe("1");
+      const jobs = box.jobs();
+      expect(jobs.get("light")!.start).toBeGreaterThanOrEqual(
+        jobs.get("e")!.end!,
+      );
+      expect(box.lines().at(-1)!.slice(8)).toEqual(["1", "auto"]);
+    },
+    SLOW,
+  );
+
+  scenario(
+    "negative control: without the step-down, the light job runs beside the exclusive one [slow, ~2 s]",
+    async (box) => {
+      const source = readFileSync(HEAVY_RUN, "utf8");
+      expect(source.split(STEP_DOWN)).toHaveLength(2);
+      const mutated = join(box.dir, "heavy-run.mutated.sh");
+      writeFileSync(mutated, source.replace(STEP_DOWN, ""));
+      const { startedBeside, slot, stderr } = await lightBesideExclusive(
+        box,
+        mutated,
+      );
+      expect(startedBeside).toBe(1);
+      expect(slot).toBe("direct");
+      expect(stderr).toContain("auto → direct (median 0m02s, 0.3 cores, n=3)");
+    },
+    SLOW,
+  );
+
+  scenario(
+    "light history takes a slot while an exclusive job waits, and starts after it [slow, ~4 s]",
+    async (box) => {
+      await box.seed(jobCommand("light", 0), LIGHT);
+      const release1 = await box.holdLock(box.lock("bunnery-heavy.lock"));
+      const exclusive = box.runJob("e", "@e-done", {
+        env: { HEAVY_EXCLUSIVE: "1" },
+      });
+      await box.phaseIs(exclusive, "waiting-slots");
+      const light = box.runJob("light", 0);
+      await box.phaseIs(light, "head");
+      await until("it to look and nap", () => childOf(light, "sleep"));
+      expect(box.starts("light")).toBe(0);
+
+      // The slot frees: the exclusive job takes every slot, and the light
+      // job still waits for it to end.
+      await release1();
+      await box.phaseIs(exclusive, "running");
+      await until("the exclusive job to start", () => box.starts("e") === 1);
+      expect(box.starts("light")).toBe(0);
+      box.finish("e-done");
+      const results = await Promise.all([exclusive.done, light.done]);
+      expect(results.map((r) => r.code)).toEqual([0, 0]);
+      expect(results[1].stderr).toContain(STEPPED_DOWN);
+      const jobs = box.jobs();
+      expect(box.order()).toEqual(["e", "light"]);
+      expect(jobs.get("light")!.slot).toBe("1");
+      expect(jobs.get("light")!.start).toBeGreaterThanOrEqual(
+        jobs.get("e")!.end!,
+      );
+    },
+    SLOW,
+  );
+
+  scenario(
+    "HEAVY_MODE=direct still runs at once beside a running exclusive job",
+    async (box) => {
+      await box.seed(jobCommand("now", 0), LIGHT);
+      const exclusive = box.runJob("e", "@e-done", {
+        env: { HEAVY_EXCLUSIVE: "1" },
+      });
+      await box.phaseIs(exclusive, "running");
+      await until("the exclusive job to start", () => box.starts("e") === 1);
+      // The exclusive job stays running throughout: a job that waited for it
+      // would never end, and the case would time out.
+      const result = await box.runJob("now", 0, {
+        env: { HEAVY_MODE: "direct" },
+      }).done;
+      expect(result.code).toBe(0);
+      expect(result.stderr).toContain("direct (HEAVY_MODE=direct)");
+      expect(result.stderr).not.toContain("direct by history");
+      expect(box.jobs().get("now")!.slot).toBe("direct");
+      expect(box.jobs().get("e")!.end).toBeUndefined();
+      box.finish("e-done");
+      expect((await exclusive.done).code).toBe(0);
+    },
+  );
+
   scenario("HEAVY_EXCLUSIVE=1 wins over light history", async (box) => {
     const light = jobCommand("light", 0);
     const env = { HEAVY_EXCLUSIVE: "1" };
@@ -1526,10 +1660,12 @@ describe("heavy-run.sh: adaptive mode (HEAVY_MODE=auto, the default)", () => {
       await box.seed(jobCommand("d", "@d-done"), LIGHT);
       const s = box.runJob("s", "@s-done", { env });
       await box.phaseIs(s, "running");
-      const x = box.runJob("x", "@x-done", { env });
-      await box.phaseIs(x, "waiting-slots");
+      // The light job first: started while the exclusive one waits, it would
+      // wait for a slot rather than run at once.
       const d = box.runJob("d", "@d-done", { env });
       await box.phaseIs(d, "direct");
+      const x = box.runJob("x", "@x-done", { env });
+      await box.phaseIs(x, "waiting-slots");
 
       const queue = await box.queue();
       expect(row(queue, "@s-done")).toMatch(

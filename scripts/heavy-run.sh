@@ -29,7 +29,9 @@
 #   - median cores at or above HEAVY_EXCLUSIVE_CORES (75% of the cores):
 #     exclusive, since it takes the machine anyway;
 #   - median under HEAVY_DIRECT_SECONDS (60) AND under HEAVY_DIRECT_CORES (2):
-#     direct, since a short light job is not worth a place in the line;
+#     direct, since a short light job is not worth a place in the line,
+#     except while an exclusive job is waiting or running: then a slot, so
+#     it waits for the exclusive job to end;
 #   - otherwise a slot, or direct when no slot is free but the job fits: the
 #     head of the line goes direct when the 1-minute load, plus the cores of
 #     jobs started in the last minute (which the load does not show yet), plus
@@ -463,6 +465,25 @@ if [ -n "$TICKET" ]; then
   record queued
 fi
 
+# Whether a lock file is held by anyone: probing takes it briefly.
+locked() {
+  local probe free=0
+  exec {probe}>"$1"
+  flock -n -x "$probe" && free=1
+  exec {probe}>&-
+  [ "$free" -eq 0 ]
+}
+# Whether an exclusive job is waiting for the slots (it holds the reserve).
+reserved() { locked "$RESERVE"; }
+
+# A job that auto would run at once waits for a slot instead while an
+# exclusive job is waiting or running: an exclusive job asked for the machine
+# to itself, and a short job that runs beside it, however light its history,
+# skews what it measures. An explicit HEAVY_MODE=direct still runs at once.
+if [ "$ASKED" = auto ] && [ "$MODE" = direct ] && { reserved || locked "$PRESENT"; }; then
+  MODE=slot TAG="auto>slot"
+  WHY="$WHY: direct by history, but an exclusive job is waiting or running"
+fi
 if [ "$ASKED" = auto ]; then say "auto → $MODE ($WHY)"; else say "$MODE ($WHY)"; fi
 if [ "$MODE" = direct ]; then
   export HEAVY_SLOT=direct HEAVY_WAITED=0
@@ -481,14 +502,6 @@ streak_set() {
   exec {l}>&-
 }
 streak() { cat "$STREAK" 2>/dev/null || echo 0; }
-# Whether a lock file is held by anyone: probing takes it briefly.
-locked() {
-  local probe free=0
-  exec {probe}>"$1"
-  flock -n -x "$probe" && free=1
-  exec {probe}>&-
-  [ "$free" -eq 0 ]
-}
 # Whether an ordinary job is waiting: each holds WAITING shared while it waits.
 ordinary_waiting() { locked "$WAITING"; }
 
@@ -525,8 +538,6 @@ if [ "$EXCLUSIVE" = 1 ]; then
   export HEAVY_SLOT=all HEAVY_WAITED=$(( $(date +%s) - start ))
   run_job running "$@"
 fi
-
-reserved() { locked "$RESERVE"; }
 
 # Whether this job may run at once although no slot is free (auto only, see
 # the header): its median cores, the load and the cores of jobs started in the
