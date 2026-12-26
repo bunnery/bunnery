@@ -535,6 +535,14 @@ The silent ones come first, then the loud ones.
     with `definition.visit((entry) => …)`. Add one through a registry queue
     view typed by its schema, `jobs.queue<z.input<typeof Schema>,
     TResult>("jobs").add(name, data)`. (`lib/BunJobs.ts`)
+33. **A worker in a container killed mid-job on `docker stop`.** Docker
+    sends the image's `STOPSIGNAL` (SIGTERM unless set), then SIGKILL after
+    the stop timeout, 10 s unless `-t`, `--stop-timeout` or Compose's
+    `stop_grace_period` says otherwise. Give `runSummoned` that timeout as
+    `grace` (e.g. `STOP_GRACE_MS` beside `stop_grace_period`), or keep your
+    own `worker.close({ timeout })` well inside it, and start the worker in
+    exec form, `CMD ["bun", "worker.ts"]`, since a shell as PID 1 may not
+    pass the signal on. (`lib/summon/worker.ts`)
 
 ## Testing
 

@@ -59,7 +59,12 @@ describe("summonCloseRule, the plan's platform table", () => {
     // platform, grace, child-process decision, in-process decision
     { name: "Railway (0 s)", grace: 0, child: "force", inProcess: "force" },
     { name: "Fly (5 s)", grace: 5_000, child: "force", inProcess: 3_750 },
-    { name: "Cloud Run (10 s)", grace: 10_000, child: 4_250, inProcess: 8_750 },
+    {
+      name: "Cloud Run, Docker's default stop timeout (10 s)",
+      grace: 10_000,
+      child: 4_250,
+      inProcess: 8_750,
+    },
     {
       name: "ECS/Heroku/k8s (30 s)",
       grace: 30_000,

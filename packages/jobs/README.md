@@ -9219,8 +9219,13 @@ flight get: the budget is `grace − 250` ms, of which a `"child-process"` or
 `"worker-thread"` target reserves 4,500 ms and every target `tailReserve`
 (1,000 ms). What remains goes to the jobs, as the close's `timeout` (at
 exactly zero left, a graceful close with `timeout: 0`); only when those
-reserves exceed the budget is the close forced. The platforms' default graces,
-from their docs (September 2026):
+reserves exceed the budget is the close forced. A worker a summoner started
+(with `--bun-jobs-summon-id=`) first keeps, out of the same budget, up to
+1,000 ms (never more than a quarter of it) for writing its exit mark, so its
+jobs get that much less than the table says: 7.75 s of a 10 s grace in
+process, 2.75 s of Fly's 5 s. The figures below are for a worker the platform
+starts itself. The platforms' default graces, from their docs (September 2026;
+Docker's from its CLI and Compose references):
 
 | Platform | Stop signal | Grace | Child-process target | In-process target |
 |---|---|---|---|---|
@@ -9228,6 +9233,7 @@ from their docs (September 2026):
 | Fly Machines | SIGINT | 5 s | `force` | jobs get 3.75 s |
 | Cloud Run jobs, worker pools | SIGTERM | 10 s | jobs get 4.25 s | jobs get 8.75 s |
 | Heroku, AWS Batch | SIGTERM | 30 s | jobs get 24.25 s | jobs get 28.75 s |
+| Docker (`docker stop`, Compose) | the image's `STOPSIGNAL`, SIGTERM unless set | 10 s | jobs get 4.25 s | jobs get 8.75 s |
 | Kubernetes pod | SIGTERM | 30 s | jobs get 24.25 s | jobs get 28.75 s |
 | ECS, Fargate | SIGTERM | 30 s | jobs get 24.25 s | jobs get 28.75 s |
 | Render | SIGTERM | 30 s | jobs get 24.25 s | jobs get 28.75 s |
@@ -9242,8 +9248,22 @@ from their docs (September 2026):
   `RAILWAY_DEPLOYMENT_DRAINING_SECONDS`, a pod's
   `terminationGracePeriodSeconds`, ECS's `stopTimeout` (up to 120 s), Render's
   up to 300 s for services (whether a one-off job's cancellation honours it is
-  unverified). A 5 s grace against a 5-minute job abandons it: it is
-  recovered as stalled and runs twice.
+  unverified), Docker's `docker stop -t` / `docker run --stop-timeout` and
+  Compose's `stop_grace_period` (each in seconds). A 5 s grace against a
+  5-minute job abandons it: it is recovered as stalled and runs twice.
+- **On Docker**, `docker stop` (and `docker compose down` or `stop`) sends the
+  image's `STOPSIGNAL` (SIGTERM unless the Dockerfile or Compose's
+  `stop_signal` sets another), waits the stop timeout, 10 s by default, then
+  sends SIGKILL. Set `grace` to that timeout in ms: `STOP_GRACE_MS=30000`
+  beside `stop_grace_period: 30s`. A worker you close yourself, with no
+  `runSummoned`, fits its `worker.close({ timeout })` inside the same budget
+  the table gives: about 8.75 s of a 10 s stop for an in-process target,
+  4.25 s for a child-process one. Start the worker in exec form,
+  `CMD ["bun", "worker.ts"]`: in shell form (`CMD bun worker.ts`) a shell
+  can be PID 1 and not pass the signal on (that depends on the image's
+  `/bin/sh`), and then the worker never hears it and is killed at the
+  timeout. `docker kill` sends SIGKILL at once, with no
+  grace.
 - **A custom target** reserves 5,000 ms either way, since it may ignore
   `force`: on Fly's default it needs 6 s even forced, and the hard backstop
   ends it first — never sooner than 1 s after the close began.
