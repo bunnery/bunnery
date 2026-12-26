@@ -91,7 +91,9 @@ for (const backend of BACKENDS) {
 
         const renders = await h.call("GET", "/queues/renders/summon");
         expect(renders.status).toBe(200);
-        expect(renders.body).toMatchObject({
+        // A copy: Bun 1.4.2's toMatchObject writes its asymmetric matchers into
+        // the value it receives, and the body is read again below.
+        expect(structuredClone(renders.body)).toMatchObject({
           queue: "renders",
           local: false,
           inert: false,
@@ -127,7 +129,7 @@ for (const backend of BACKENDS) {
         expect(renders.body.group.circuit).toBeUndefined();
 
         const thumbs = (await h.call("GET", "/queues/thumbs/summon")).body;
-        expect(thumbs).toMatchObject({
+        expect(structuredClone(thumbs)).toMatchObject({
           local: false,
           failures: 5,
           circuitOpenUntil: expect.any(Number),

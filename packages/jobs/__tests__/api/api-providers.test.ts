@@ -1876,7 +1876,9 @@ describe("a summon status's providerId and readiness", () => {
     const { id, before, rest, summoner, verdict } =
       await validateAgainstFailedController();
     // The baseline is real state, not an empty marker.
-    expect(before).toMatchObject({
+    // A copy: Bun 1.4.2's toMatchObject writes its asymmetric matchers into
+    // the value it receives, and `before` is read again below.
+    expect(structuredClone(before)).toMatchObject({
       failures: 1,
       last: { outcome: "failed", detail: "CONFIG" },
       backoffUntil: expect.any(Number),
