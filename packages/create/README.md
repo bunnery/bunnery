@@ -12,6 +12,7 @@ encryption come in by choice, and the app can be a NestJS one instead.
 ## Contents
 
 - [Requirements](#requirements)
+- [Making an app](#making-an-app)
 - [What a new app has](#what-a-new-app-has)
 - [What it can add](#what-it-can-add)
 - [Dependencies](#dependencies)
@@ -21,6 +22,53 @@ encryption come in by choice, and the app can be a NestJS one instead.
 
 The command runs on Bun 1.4.2 or later. The app it makes needs Bun 1.5.0 or
 later, for the `bun lint` and `bun fmt` its scripts run (`bun upgrade`).
+
+## Making an app
+
+```sh
+bun create bunnery my-app
+bun create bunnery my-app --with jobs,cache --yes
+bun create bunnery my-api --base nest --auth --json
+```
+
+At a terminal it asks what the options did not answer: the directory, the
+base, the packages, and whether to write `AGENTS.md`, start a git
+repository and install the dependencies. It asks nothing in CI, in a coding
+agent's terminal, when either side is not a terminal, or with `--yes`,
+`--no-interactive` or `--json`: it takes the defaults, says which, and
+prints the one command that makes the same app without questions.
+
+| Option | What it does |
+| --- | --- |
+| `--base <name>` | the app's base: `common` (the default) or `nest` |
+| `--with <list>` | add packages, comma-separated, or `all`; `--jobs`, `--cache`, `--sql`, `--auth`, `--ui` and `--encryption` add one each |
+| `--without <list>` | leave out a part every app has: `security` |
+| `--env` | also write a `.env`, with the defaults filled in and the secrets left empty |
+| `--agent-rules`, `--no-agent-rules` | write `AGENTS.md`, instructions for coding agents (the default), or leave it out |
+| `--no-install` | do not run `bun install` |
+| `--no-git` | do not start a git repository |
+| `--force` | write into a directory that has files; the app's files replace theirs, the others stay |
+| `--yes` | take the defaults for anything not given, and never ask |
+| `--no-interactive` | never ask, and fail when the directory is not given |
+| `--dry-run` | say what it would write, and write nothing |
+| `--json` | print the result, or the refusal, as one JSON document |
+| `--help`, `--version` | |
+
+Options are long only: Bun itself refuses a short one such as `-y` before
+the command runs. Colour follows the terminal, and honours `NO_COLOR`,
+`FORCE_COLOR` and `TERM=dumb`.
+
+After writing the files it runs `bun install`, then `bun run gen:client`
+to generate the typed client's map from the installed app, then
+`git init` (not inside a repository that already exists, and without a
+commit). Each runs only when asked for and only when the program is found,
+with no shell. Then it prints the next steps.
+
+It checks everything before it writes anything. The exit code is 0 when the
+app is made, 1 when something failed (a directory with files in it, a
+failed install: the message says what to do), 2 for a wrong option or a
+set it refuses, such as `--ui --without security` without `jobs`, and 130
+when a question is cancelled.
 
 ## What a new app has
 
@@ -63,7 +111,8 @@ Every app has @bunnery/security unless it is left out. The base is a
 ## Dependencies
 
 One: [`@clack/prompts`](https://www.npmjs.com/package/@clack/prompts), which
-draws the questions the command asks at a terminal. It is pinned to one
+draws the questions the command asks at a terminal, chosen over prompts of
+our own for its keyboard handling and its look. It is pinned to one
 exact version, so a release of it never changes what a published version of
 this package does, and it is loaded only when the command asks something:
 a run with every answer given loads none of it.

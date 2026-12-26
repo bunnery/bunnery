@@ -33,12 +33,19 @@ section and the snippets for the marked places (`// bunnery:imports`,
 A generated app is a plain Bun project: `src/app.ts` exports
 `createApp()`, which installs security first and then declares the routes;
 tests call `app.fetch()`; `bun run gen:client` regenerates the typed
-client's map after a route changes.
+client's map after a route changes. The command (`lib/cli.ts`) reads its
+options (`lib/args.ts`), decides whether it may ask (`lib/modes.ts`), asks
+through `@clack/prompts` (`lib/prompts.ts`), calls `scaffold()`, then runs
+`bun install`, `bun run gen:client` and `git init` (`lib/steps.ts`).
 
 ## Pitfalls
 
 - The package is being built: check its README for what has landed before
   suggesting a flag.
+- Run it with `--yes` (or a directory and `--no-interactive`) from a script
+  or an agent: it asks nothing there anyway, and says which defaults it
+  took. `--json` gives the result to read back, `--dry-run` the files it
+  would write. Options are long only (`--yes`, never `-y`).
 - `auth` always brings `sql`: an app with auth stores its users there.
 - `ui` without security and without `jobs` is refused: it would have
   nothing to show.
