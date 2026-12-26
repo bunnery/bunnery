@@ -130,6 +130,8 @@ driver for a temporary SQLite file, since memory cannot be shared.
 | [`unrecoverable-errors.ts`](./06-failures/unrecoverable-errors.ts) | `UnrecoverableJobError`: dead now, attempts left or not |
 | [`dead-letter-queue.ts`](./06-failures/dead-letter-queue.ts) | `deadLetterQueue` / `deadLetter`, a consumer for `DeadLetter`s, re-driving with `retryAll` |
 | [`timeouts-and-cancellation.ts`](./06-failures/timeouts-and-cancellation.ts) | `ctx.signal`, graceful `close`, a consumer process killed with `SIGKILL` and its job recovered as stalled |
+| [`http-frozen.ts`](./06-failures/http-frozen.ts) | A remote executor frozen with `SIGSTOP` mid-job over `binding: "http"`: the attempt held, silent, until the job's `timeout` ends it with `JobTimeoutError`; the control (the same executor unfrozen answers in time) and the executor working again once thawed |
+| [`http-stream-frozen.ts`](./06-failures/http-stream-frozen.ts) | The same over `binding: "http-stream"`: the heartbeats stop, and the attempt fails with `RemoteAttemptLostError` within `heartbeat.livenessTimeoutMs` plus one keepalive, counted; the control (a pause shorter than the liveness timeout loses nothing); behind a balancer, the next attempt done on another executor |
 
 ### 07 — The runner
 
