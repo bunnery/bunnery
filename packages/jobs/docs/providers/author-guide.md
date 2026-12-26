@@ -1011,6 +1011,17 @@ The executor at the other end is
 [the executor guide](../remote/executor-guide.md)'s; what your `send`
 carries, byte for byte, is [the protocol](../remote/PROTOCOL.md).
 
+**Test it** with `runExecuteConformance(provider, { config, platform })`
+from `@bunnery/jobs/provider/testing`, over `fakeExecutePlatform({ unwrap,
+wrap, limits })`: a fake of your platform whose far side is a real executor.
+`unwrap` turns what your `send` delivered into the executor's request and
+`wrap` packs the executor's answer as your platform would, so the kit
+checks your facet's wrapping both ways, its error kinds, its declared
+limits, its abort and, with `streaming: true`, that it streams. The package
+README's
+[Testing a provider](../../README.md#testing-a-provider-providertesting)
+lists the options.
+
 ### A session facet
 
 A platform with a long-lived two-way channel (a WebSocket, a duplex

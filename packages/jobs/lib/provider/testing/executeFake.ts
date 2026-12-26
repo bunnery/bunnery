@@ -5,8 +5,9 @@ import { randomHex } from "./run";
 /**
  * A local stand-in for the platform an execute provider carries requests
  * through: an HTTP server on a loopback port whose far side is a real
- * remote executor, with handlers the kit drives. Internal to
- * `./provider/testing` until its name is approved.
+ * remote executor running three handlers the kit drives: `echo` answers its
+ * data, `slow` waits `data.ms` (200 by default, cut short by the attempt's
+ * signal), `stream` logs a line and waits `data.ms` (400) before it answers.
  */
 
 /** A failure of the platform itself (not of the executor behind it) the fake can answer with. */

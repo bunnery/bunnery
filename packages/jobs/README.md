@@ -5666,6 +5666,47 @@ Example: [`02-queues/custom-provider.ts`](https://github.com/bunnery/bunnery/blo
 ([`02-queues/helpers/nimbus-platform.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/helpers/nimbus-platform.ts))
 conforming, and a copy calling the global `fetch` failing `summon.routing.through-ctx-fetch`.
 
+**An execute facet** is tested the same way, with
+`runExecuteConformance(provider, { config, platform })` over
+`fakeExecutePlatform(options)`: a stand-in for the platform on a loopback
+port whose far side is a real remote executor. The kit hands the facet
+signed requests and checks that the bytes arrive unchanged both ways (a
+tampered answer must be caught), that the executor's non-2xx answers come
+back as responses while the platform's own failures become `ProviderError`s
+of the right kind, that the declared limits are true, that an abort stops
+the call, that a `streaming: true` facet streams, and that calls run side
+by side under `maxConcurrency`.
+
+```ts
+import { assertConformance, fakeExecutePlatform, runExecuteConformance } from "@bunnery/jobs/provider/testing";
+
+const platform = fakeExecutePlatform({
+  limits: { maxDurationMs: 900_000, maxMessageBytes: 6_291_456 },
+  unwrap: async (request) => toExecutorRequest(await request.json()), // the platform's invoke payload, unpacked
+  wrap: async (response) => Response.json(await toInvokeResult(response)), // and the executor's answer, packed
+});
+try {
+  assertConformance(await runExecuteConformance(acme, { config: { api: platform.url, token: "test-token" }, platform }));
+} finally {
+  await platform.close();
+}
+```
+
+| Option | Meaning |
+|---|---|
+| `unwrap(request)` | The request as the platform received it, turned into the executor's: the inverse of the facet's wrapping. Defaults to the request as it came. |
+| `wrap(response, request)` | The executor's response, turned into what the platform sends back. Defaults to the response as it is. |
+| `limits` | The platform's real `maxDurationMs`, `maxMessageBytes` and `maxConcurrency`, which the facet's declared limits must not exceed. |
+| `faults` | How the platform answers each of its own failures (`auth`, `throttled`, `misconfigured`, `transient`), when the shape matters to the provider; otherwise 403, 429 with `Retry-After: 1`, 404 and 503 with a JSON body. |
+| `executorMaxBodyBytes` | The executor's body cap. Default 1 MiB. |
+| `passThrough` | `true` when the platform is the executor's own endpoint, reached directly: it has no failures of its own, and that check is skipped. |
+
+Its executor runs three job names: `echo` answers its data, `slow` waits
+`data.ms` (200 ms) and stops on the attempt's signal, `stream` logs a line
+and waits `data.ms` (400 ms). `platform.inject(fault)`, `answer(status)`
+and `tamper()` set up the next call, and `requests()`, `responses()` and
+`peakInFlight()` show what happened.
+
 ### Signing AWS calls: `./provider/auth`
 
 A provider for an AWS service signs its calls with `signAwsRequest`

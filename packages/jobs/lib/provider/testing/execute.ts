@@ -30,8 +30,7 @@ import { describeThrown } from "./run";
 /**
  * The execute kit, host side: runs a provider's execute facet against a
  * fake of its platform ({@link fakeExecutePlatform}) whose far side is a
- * real remote executor, and reports every check in a fixed order. Internal
- * to `./provider/testing` until its name is approved.
+ * real remote executor, and reports every check in a fixed order.
  *
  * The facet only moves bytes: every request the kit hands it is already
  * signed, and every answer is verified, so these checks are about whether
