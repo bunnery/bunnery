@@ -1,0 +1,135 @@
+---
+title: Rotate request signing keys without downtime
+navTitle: Rotate signing keys
+description: Register a new key beside the old one, let callers move over at their pace, then revoke the old key. Both verify meanwhile, and the result names which one.
+related:
+  - /signatures/how-to/send-signed-webhooks/
+  - /signatures/how-to/use-private-key-jwt/
+  - /signatures/how-to/verify-signed-webhooks/
+---
+
+A signing key should not live forever: a key that is replaced now and then limits what a leak can do, and one that may have leaked must go at once. Replacing it must not refuse a single request. Each signature names its key by `keyid`, so your server can hold the old key and the new one side by side, accept both while the caller moves over, and then drop the old one. In this guide one script plays both sides and goes through each step.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir rotate-keys
+cd rotate-keys
+bun init -y
+bun add @bunnery/signatures
+```
+
+## 2. Go through a rotation
+
+Create `rotate.ts`:
+
+```ts title="rotate.ts" from="examples/docs/signatures/how-to/rotate-signing-keys/rotate.ts"
+import { signRequest } from "@bunnery/signatures";
+import { verifyRequestSignature } from "@bunnery/signatures/server";
+import { createPublicKey } from "node:crypto";
+import type { JsonWebKey, KeyObject } from "node:crypto";
+
+/** One of the caller's keys: its id and its key pair. */
+interface CallerKey {
+  keyId: string;
+  pair: CryptoKeyPair;
+}
+
+const { subtle } = crypto;
+const algorithm = { name: "Ed25519" };
+async function newKey(keyId: string): Promise<CallerKey> {
+  const pair = (await subtle.generateKey(algorithm, true, [
+    "sign",
+    "verify",
+  ])) as CryptoKeyPair;
+  return { keyId, pair };
+}
+
+// Your side: the caller's live public keys, by key id.
+const registered = new Map<string, KeyObject>();
+const keys = (keyId: string) => registered.get(keyId);
+const options = { alg: "ed25519", keys } as const;
+
+async function register({ keyId, pair }: CallerKey) {
+  const { publicKey } = pair;
+  const jwk = await subtle.exportKey("jwk", publicKey);
+  const key = jwk as JsonWebKey;
+  const format = "jwk";
+  registered.set(keyId, createPublicKey({ key, format }));
+}
+
+// The caller signs a request; your server checks it.
+async function call(label: string, caller: CallerKey) {
+  const { keyId, pair } = caller;
+  const url = "https://api.example.com/orders";
+  const signed = await signRequest(new Request(url), {
+    alg: "ed25519",
+    key: pair.privateKey,
+    keyId,
+  });
+  const parts = {
+    method: signed.method,
+    url: signed.url,
+    headers: signed.headers,
+    body: null,
+  };
+  const result = verifyRequestSignature(parts, options);
+  const kept = result.ok && `accepted, ${result.keyId}`;
+  console.log(label, kept || result.code);
+}
+
+const old = await newKey("orders-2026");
+await register(old);
+await call("Old key:", old);
+
+// 1. Register the new key beside the old one.
+const next = await newKey("orders-2027");
+await register(next);
+await call("Both live, old key:", old);
+await call("Both live, new key:", next);
+
+// 2. When only the new key is in use, revoke the old one.
+registered.delete(old.keyId);
+await call("Revoked, old key:", old);
+await call("Revoked, new key:", next);
+```
+
+```sh title="Terminal"
+bun rotate.ts
+```
+
+```text title="You should see"
+Old key: accepted, orders-2026
+Both live, old key: accepted, orders-2026
+Both live, new key: accepted, orders-2027
+Revoked, old key: signature-unknown-key
+Revoked, new key: accepted, orders-2027
+```
+
+- **`keys(keyId)`** answers the public key a signature names, or `undefined` for one that is unknown or revoked. That one function is all a rotation changes.
+- **While both are registered**, a request signed with either key is accepted, so the caller can switch servers, or apps, one at a time.
+- **`result.keyId`** says which key a request was signed with. Count it, and you know when nobody uses the old key any more.
+- **Once the old key is deleted**, a request signed with it is refused with `signature-unknown-key`.
+
+## The order of the steps
+
+1. **The caller makes a new key pair**, with a new key id, and sends you the public half. The private half never leaves the caller.
+2. **You register it beside the old one.** Nothing changes for the caller yet.
+3. **The caller signs with the new key**, on each of its servers in turn.
+4. **You watch `result.keyId`** until the old id stops appearing, for longer than a signature lives (a minute by default).
+5. **You revoke the old key**, and the caller deletes its private half.
+
+When the old key may have leaked, skip the wait: revoke it at once, and the caller's requests signed with it are refused until it has switched.
+
+## Where the keys live
+
+- **Read the registered keys from your store**, not from code: a database table, a file or your host's secret settings, so a rotation needs no deploy. Keep `keys(keyId)` a quick lookup in memory, and reload it when the store changes.
+- **Give each key an id that says what it is**, such as the caller's name and the year. An id names one key for good: never reuse it for a new one.
+- **The same works the other way round.** When your app signs, as in [Send signed webhooks from a Bun server](/signatures/how-to/send-signed-webhooks/), publish the new public key beside the old one first, sign with the new one once receivers have it, then remove the old one.
+- **Client assertions rotate the same way.** `verifyClientAssertion` takes the client's live keys as a list; list both while it moves over, as in [Authenticate with private_key_jwt, not a secret](/signatures/how-to/use-private-key-jwt/).
+
+## Next
+
+[Common mistakes](/signatures/mistakes/) lists each refusal and how to fix it.

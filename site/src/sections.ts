@@ -1157,6 +1157,21 @@ export const sections: Section[] = [
     ],
     menu: [
       { title: "Start here", pages: ["quick-start", "ai-agents"] },
+      {
+        title: "One idea at a time",
+        pages: ["http-message-signatures", "dpop"],
+      },
+      {
+        title: "How to",
+        pages: [
+          "how-to/sign-with-a-shared-secret",
+          "how-to/verify-signed-webhooks",
+          "how-to/send-signed-webhooks",
+          "how-to/use-private-key-jwt",
+          "how-to/stop-replayed-requests",
+          "how-to/rotate-signing-keys",
+        ],
+      },
       { title: "When it goes wrong", pages: ["mistakes"] },
       {
         title: "Reference",

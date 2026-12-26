@@ -28,11 +28,11 @@ A header does not parse, the request carries several signatures and the server n
 
 ## `signature-unknown-key`
 
-The `keyid` the caller signed with is not one the server's `keys()` knows, or the key is of another algorithm. Check the id the caller sends against the one registered.
+The `keyid` the caller signed with is not one the server's `keys()` knows, or the key is of another algorithm. Check the id the caller sends against the one registered. To replace a key without refusing anything, see [Rotate request signing keys without downtime](/signatures/how-to/rotate-signing-keys/).
 
 ## `signature-replay`
 
-The server has seen this nonce before: the request was sent twice. A retry must be signed again; `signRequests()` for @bunnery/client does that on every attempt.
+The server has seen this nonce before: the request was sent twice. A retry must be signed again; `signRequests()` for @bunnery/client does that on every attempt. With several servers, share the nonces: [Stop replayed requests with a nonce store in Bun](/signatures/how-to/stop-replayed-requests/).
 
 ## `the replay store is full`
 

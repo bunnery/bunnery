@@ -1,0 +1,252 @@
+---
+title: Verify RFC 9421 signed webhooks in Bun
+navTitle: Verify signed webhooks
+description: "Check a signed webhook on a Bun router behind a proxy: the public URL, the raw body's digest and a nonce store, so a forged or repeated delivery is refused."
+related:
+  - /signatures/quick-start/
+  - /signatures/how-to/send-signed-webhooks/
+  - /security/how-to/protect-a-webhook/
+  - /nest/how-to/verify-a-webhook/
+---
+
+A webhook endpoint is open to anyone who finds its address. When the sender signs each delivery with RFC 9421 HTTP message signatures, your endpoint can check that a delivery is the sender's, unchanged and new. In this guide a @bunnery/common app behind a proxy checks signed deliveries, and refuses a copy, a changed body and an unsigned call.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. The sender's public key here is made on your computer; a real sender gives you theirs. For a provider that signs with its own HMAC header instead, see [Verify a webhook signature in NestJS on Bun](/nest/how-to/verify-a-webhook/).
+
+## 1. Make a project and a key pair
+
+```sh title="Terminal"
+mkdir signed-webhooks
+cd signed-webhooks
+bun init -y
+bun add @bunnery/common @bunnery/signatures
+```
+
+Create `keys.ts`. It plays the sender, making its key pair and saving it in `.env`:
+
+```ts title="keys.ts" from="examples/docs/signatures/how-to/verify-signed-webhooks/keys.ts"
+// Plays the sender: makes its Ed25519 key pair, and saves
+// both halves in .env. A real sender gives you the public
+// half only, and keeps the private one.
+const { subtle } = crypto;
+const algorithm = { name: "Ed25519" };
+const pair = (await subtle.generateKey(algorithm, true, [
+  "sign",
+  "verify",
+])) as CryptoKeyPair;
+
+async function jwk(key: CryptoKey) {
+  const exported = await subtle.exportKey("jwk", key);
+  return JSON.stringify(exported);
+}
+
+const lines = [
+  `SENDER_PUBLIC_KEY=${await jwk(pair.publicKey)}`,
+  `SENDER_PRIVATE_KEY=${await jwk(pair.privateKey)}`,
+];
+await Bun.write(".env", `${lines.join("\n")}\n`);
+console.log("Saved the key pair in .env");
+```
+
+```sh title="Terminal"
+bun keys.ts
+```
+
+```text title="You should see"
+Saved the key pair in .env
+```
+
+## 2. Write the receiver
+
+Create `receiver.ts`:
+
+```ts title="receiver.ts" from="examples/docs/signatures/how-to/verify-signed-webhooks/receiver.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import {
+  memoryReplayStore,
+  verifyRequestSignature,
+} from "@bunnery/signatures/server";
+import { createPublicKey } from "node:crypto";
+import type { JsonWebKey } from "node:crypto";
+
+// The sender's public key, under the id it signs with.
+const saved = Bun.env.SENDER_PUBLIC_KEY ?? "{}";
+const jwk = JSON.parse(saved) as JsonWebKey;
+const format = "jwk";
+const senderKey = createPublicKey({ key: jwk, format });
+
+function keys(keyId: string) {
+  return keyId === "payments-1" ? senderKey : undefined;
+}
+const options = { alg: "ed25519", keys } as const;
+
+const replay = memoryReplayStore();
+
+// The address the sender calls: the proxy's.
+const publicOrigin = "http://localhost:4000";
+
+const app = new BunHttpAdapter();
+
+app.post("/webhooks/payments", async (req, res) => {
+  const refuse = (status: number, code: string) =>
+    res.status(status).json({ code });
+
+  const parts = {
+    method: req.method,
+    url: publicOrigin + req.originalUrl,
+    headers: req.headersObj,
+    body: req.buffer ?? null,
+  };
+  const result = verifyRequestSignature(parts, options);
+  if (!result.ok) return refuse(401, result.code);
+
+  const id = `sig:${result.keyId}:${result.nonce}`;
+  let fresh: boolean;
+  try {
+    fresh = await replay.claim(id, result.nonceTtlMs);
+  } catch {
+    // The store is full: refuse, never forget a nonce.
+    return refuse(503, "try-again-later");
+  }
+  if (!fresh) return refuse(401, "signature-replay");
+
+  res.json({ received: req.body });
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000");
+```
+
+- **`publicOrigin`** is the address the sender calls, here the proxy's. The signature covers the full URL, and behind a proxy the request your app sees has the app's own address. Build the URL from your own setting and `req.originalUrl`, never from `Host` or `X-Forwarded-*`, which the caller sets.
+- **`req.buffer`** is the body's bytes as they arrived, which @bunnery/common keeps for you. The check hashes those bytes, so pass them rather than the parsed `req.body`.
+- **`req.headersObj`** is the request's `Headers`. `req.headers` is a plain object, which the check cannot read.
+- **`replay.claim`** accepts each nonce once. `memoryReplayStore` throws when it is full of nonces that are still live, rather than forget one; the route answers 503 then, and never lets the delivery through.
+
+```sh title="Terminal"
+bun receiver.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+## 3. Start the proxy
+
+Your app usually sits behind a proxy or a load balancer that passes each request on to the app's own address. Create `proxy.ts`, a stand-in for one, and run it in a second terminal, in the same folder:
+
+```ts title="proxy.ts" from="examples/docs/signatures/how-to/verify-signed-webhooks/proxy.ts"
+// A stand-in for the proxy in front of your app, which
+// passes each request on to the app's own address.
+const app = "http://localhost:3000";
+
+const server = Bun.serve({
+  port: 4000,
+  fetch(request) {
+    const { pathname, search } = new URL(request.url);
+    const target = app + pathname + search;
+    return fetch(new Request(target, request));
+  },
+});
+
+console.log(`Proxy on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun proxy.ts
+```
+
+```text title="You should see"
+Proxy on http://localhost:4000/
+```
+
+## 4. Send deliveries
+
+Create `send.ts`, and run it in a third terminal, in the same folder. It plays the sender: it signs a delivery for the proxy's address, sends it twice, then sends it with the amount changed, and once with no signature:
+
+```ts title="send.ts" from="examples/docs/signatures/how-to/verify-signed-webhooks/send.ts"
+import { signRequest } from "@bunnery/signatures";
+import type { JsonWebKey } from "node:crypto";
+
+// Plays the sender, with its private key.
+const saved = Bun.env.SENDER_PRIVATE_KEY ?? "{}";
+const jwk = JSON.parse(saved) as JsonWebKey;
+const key = await crypto.subtle.importKey(
+  "jwk",
+  jwk,
+  { name: "Ed25519" },
+  false,
+  ["sign"],
+);
+
+const url = "http://localhost:4000/webhooks/payments";
+const event = { type: "payment.settled", amount: 1250 };
+
+const webhook = (body: unknown) =>
+  new Request(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+const keyId = "payments-1";
+const sign = { alg: "ed25519", key, keyId } as const;
+
+// Sends a signed request as it is: URL, headers and body.
+async function deliver(label: string, request: Request) {
+  const response = await fetch(request.url, {
+    method: request.method,
+    headers: request.headers,
+    body: await request.clone().arrayBuffer(),
+  });
+  const body = await response.json();
+  console.log(label, response.status, body);
+}
+
+const signed = await signRequest(webhook(event), sign);
+await deliver("Signed:", signed);
+await deliver("Sent again:", signed);
+
+// The same signature, with the amount changed on the way.
+const changed = { ...event, amount: 999_999 };
+const body = JSON.stringify(changed);
+await deliver("Changed:", new Request(signed, { body }));
+
+// No signature at all.
+await deliver("Unsigned:", webhook(event));
+```
+
+```sh title="Terminal"
+bun send.ts
+```
+
+```text title="You should see"
+Signed: 200 {
+  received: {
+    type: "payment.settled",
+    amount: 1250,
+  },
+}
+Sent again: 401 {
+  code: "signature-replay",
+}
+Changed: 401 {
+  code: "signature-digest",
+}
+Unsigned: 401 {
+  code: "signature-missing",
+}
+```
+
+- **The first delivery** was accepted: it was checked against the address the sender called, not the one the app saw.
+- **The same delivery again** was refused, because its nonce had been claimed. A copy taken from a log or on the way is useless.
+- **The changed amount** did not match the body's digest, which the signature covers.
+- **The unsigned call** had no signature to check.
+
+## Before you go live
+
+- **Share the nonces between your servers.** With more than one instance, `memoryReplayStore` in each lets a copy through on another. Use `replayStore(cache)` on a shared @bunnery/cache, as [Stop replayed requests with a nonce store in Bun](/signatures/how-to/stop-replayed-requests/) shows.
+- **Answer the sender quickly**, and do the slow work afterwards. A sender that times out sends the delivery again, signed afresh with a new nonce, so treat each event's own id as the way to spot a repeated event.
+- **Keep the refusal codes out of public answers if you prefer.** They help the sender fix its signing; a plain `401` is enough for a stranger.
+
+## Next
+
+[Send signed webhooks from a Bun server](/signatures/how-to/send-signed-webhooks/) is the sender's side of this page.
