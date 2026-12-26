@@ -40,6 +40,60 @@ describe("a source function", () => {
     i18n.close();
   });
 
+  it("may answer directly, as a synchronous bun:sqlite query does: an object, JSON text or notModified", async () => {
+    const { Database } = await import("bun:sqlite");
+    const db = new Database(":memory:");
+    db.run("CREATE TABLE messages (locale TEXT, key TEXT, text TEXT)");
+    for (const [key, text] of Object.entries(FR)) {
+      db.run("INSERT INTO messages VALUES ('fr', ?, ?)", [key, text]);
+    }
+    const query = db.query<{ key: string; text: string }, [string]>(
+      "SELECT key, text FROM messages WHERE locale = ?",
+    );
+    let round = 0;
+    const i18n = createI18n({
+      catalogues: [SHOP],
+      messages: {
+        // No `async`: the rows, read synchronously, are the answer.
+        fr: (lang) => {
+          round++;
+          if (round === 2) return { notModified: true } as const;
+          return Object.fromEntries(
+            query.all(lang).map((row) => [row.key, row.text]),
+          );
+        },
+        de: () => JSON.stringify({ "shop.hello": "Hallo" }),
+      },
+    });
+    const { seen } = await warnings(async () => {
+      await i18n.ready("fr");
+      await i18n.ready("de");
+      await i18n.refresh("fr");
+    });
+    expect(i18n.forLocale("fr").t(SHOP.hello)).toBe("Bonjour");
+    expect(i18n.forLocale("fr").t(SHOP.items, { count: 2 })).toBe("2 articles");
+    expect(i18n.forLocale("de").t(SHOP.hello)).toBe("Hallo");
+    expect(round).toBe(2);
+    expect(seen).toEqual([]);
+    i18n.close();
+    db.close();
+  });
+
+  it("a source that throws synchronously keeps the fallback and is logged, as a rejection is", async () => {
+    const i18n = createI18n({
+      catalogues: [SHOP],
+      messages: {
+        fr: () => {
+          throw new Error("the table is missing");
+        },
+      },
+    });
+    const { seen } = await warnings(() => i18n.ready("fr"));
+    expect(i18n.forLocale("fr").t(SHOP.hello)).toBe("Hello");
+    expect(seen.join("\n")).toContain("did not load");
+    i18n.close();
+  });
+
   it("offers its locale, and loads once however many ask at once", async () => {
     let calls = 0;
     const i18n = createI18n({

@@ -75,7 +75,8 @@ export interface SourceHelpers<K extends string = string> {
  * first time the locale is needed and again when its copy is stale. The
  * function may answer an object, JSON text, a `fetch` `Response` (its ETag
  * kept, a `304` keeping the copy), or `{ notModified: true }` to keep the
- * copy it has.
+ * copy it has, directly (a `bun:sqlite` query, `readFileSync`) or as a
+ * promise.
  */
 export type MessagesSource<K extends string = string> =
   Messages<K> | string | SourceLoader<K>;
@@ -84,7 +85,11 @@ export type MessagesSource<K extends string = string> =
 type SourceLoader<K extends string> = (
   lang: string,
   helpers: SourceHelpers<K>,
-) => Promise<Messages<K> | string | Response | { readonly notModified: true }>;
+) => SourceResult<K> | Promise<SourceResult<K>>;
+
+/** What a source function answers: messages, their JSON text, a `Response`, or "not modified". */
+type SourceResult<K extends string> =
+  Messages<K> | string | Response | { readonly notModified: true };
 
 /** Whether a locale's source is a function that loads its messages. */
 function isLoader<K extends string>(
@@ -824,8 +829,10 @@ export function createI18n<
         }
       }
       const answer = await readSourceAnswer(
+        // A source may answer directly (a synchronous `bun:sqlite` query) or
+        // with a promise.
         await untilAborted(
-          state.fn(tag, helpersFor(tag, state, signal)),
+          Promise.resolve(state.fn(tag, helpersFor(tag, state, signal))),
           signal,
         ),
         signal,

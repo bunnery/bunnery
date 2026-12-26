@@ -9,10 +9,13 @@
  *
  * - A source answers an object, JSON text, or a `fetch` `Response`. A
  *   response's ETag is kept and handed back, and a `304` keeps the copy.
+ *   It may answer directly, as a synchronous `bun:sqlite` query does, or
+ *   with a promise.
  * - `subscribe()` is told each language whose text changed, and
  *   `ready(locale)` waits for it, for text that is sent once (an e-mail).
  * - A load that fails keeps the last good copy, with one warning.
  */
+import { Database } from "bun:sqlite";
 import { createI18n, defineMessages } from "@bunnery/i18n";
 import { checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
@@ -110,6 +113,35 @@ checkEqual(
   warnings.at(-1),
   "createI18n: the messages of fr did not load; the last copy is kept",
 );
+
+/* ------------------------------------------------------------------ */
+step("A synchronous source: a bun:sqlite table");
+
+// bun:sqlite has no async API: the source answers the rows directly, with
+// no `async` and no promise.
+const db = new Database(":memory:");
+db.run("CREATE TABLE messages (locale TEXT, key TEXT, text TEXT)");
+db.run("INSERT INTO messages VALUES ('de', 'mail.shipped', ?)", [
+  "Ihre Bestellung wurde versandt",
+]);
+const rows = db.query<{ key: string; text: string }, [string]>(
+  "SELECT key, text FROM messages WHERE locale = ?",
+);
+const fromTable = createI18n({
+  catalogues: [MAIL],
+  messages: {
+    de: (lang) =>
+      Object.fromEntries(rows.all(lang).map((row) => [row.key, row.text])),
+  },
+});
+await fromTable.ready("de");
+checkEqual(
+  "German, from the table",
+  fromTable.forLocale("de").t(MAIL.shipped),
+  "Ihre Bestellung wurde versandt",
+);
+fromTable.close();
+db.close();
 
 console.warn = warn;
 i18n.close();
