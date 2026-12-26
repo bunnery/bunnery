@@ -1,0 +1,10 @@
+# Build output of the reference executors, written in place.
+rust/target/
+cpp/build/
+java/build/
+kotlin/build/
+csharp/bin/
+csharp/obj/
+go/bin/
+swift/.build/
+python/__pycache__/
