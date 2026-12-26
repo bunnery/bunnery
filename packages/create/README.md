@@ -109,7 +109,7 @@ for you.
 | `cache` | @bunnery/cache | a cache for values and whole responses |
 | `sql` | @bunnery/sql | a SQL database with its schema kept in step |
 | `auth` | @bunnery/auth | sign-up, sign-in and sessions with better-auth (brings `sql`) |
-| `ui` | @bunnery/ui | admin dashboards: the security console, and the jobs console with `jobs` |
+| `ui` | @bunnery/ui | admin dashboards: the security console, and the jobs console with `jobs` (brings `auth`) |
 | `encryption` | @bunnery/encryption | requests and replies encrypted end to end with public keys |
 
 Every app has @bunnery/security unless it is left out. The base is a
@@ -153,6 +153,25 @@ the driver.
   attempt is counted once. The tests get a secret made for the run, and
   hash passwords at the lowest cost (`src/passwords.ts`), so their sign-ins
   take milliseconds; the app itself hashes at `Bun.password`'s.
+- **`ui`** (brings `auth`, and so `sql`): the sign-in pages at `/auth`
+  (`src/admin.ts`: sign up, sign in, forgot password), the security console
+  at `/admin/security` over @bunnery/security's control plane at
+  `/admin/security-api` (`src/securityConsole.ts`), and with `jobs` the jobs
+  console at `/admin/jobs` over @bunnery/jobs' management API at
+  `/admin/jobs-api` (`src/jobsConsole.ts`). The signed-in better-auth user
+  is the operator, and `SECURITY_OWNERS` names who may use the consoles:
+  sign up at `/auth/sign-up`, read your id from `GET /me`, put it in
+  `SECURITY_OWNERS` and restart. Unset, every console call is answered
+  `403`; a browser that is not signed in is sent to the sign-in page. A
+  change the security console guards asks for a session signed in within
+  10 minutes, through its own sign-in-again page. The control plane is kept
+  in memory with keys made at each start, so what is set up in it is gone
+  on a restart: for one that lasts, give it `sqliteStore()` from
+  `@bunnery/security/store` and two Ed25519 keys from the environment
+  (`openssl genpkey -algorithm ed25519`). The typed client is generated
+  from `src/documents.ts`, which leaves the admin routes out. Without
+  security, only the jobs console is made, and `--ui --without security`
+  without `jobs` is refused.
 - **`encryption`**: `src/encryption.ts`, `GET /encryption-keys` (the
   public key a client encrypts with) and `POST /secure/echo`, which takes
   encrypted requests only and answers encrypted: a plain request is a

@@ -36,6 +36,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
+import { resolveSelection } from "../lib/selection";
 import { startRegistry } from "../../../scripts/lib/registry";
 import { REPO } from "./inRepo";
 import { OPTION_SETS, QUICK_SETS } from "./sets";
@@ -117,9 +118,11 @@ async function startSecrets(
   env: Record<string, string>,
 ): Promise<Record<string, string> | string> {
   const secrets: Record<string, string> = {};
-  if (set.modules.includes("auth"))
+  // What the app has, the modules a set's modules bring included (ui brings auth).
+  const { modules } = resolveSelection(set);
+  if (modules.includes("auth"))
     secrets.BETTER_AUTH_SECRET = randomBytes(48).toString("base64");
-  if (set.modules.includes("encryption")) {
+  if (modules.includes("encryption")) {
     const keygen = await run(
       [process.execPath, "x", "@bunnery/encryption", "keygen"],
       app,

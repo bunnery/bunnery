@@ -87,12 +87,18 @@ export function resolveSelection(input: SelectionInput): Selection {
 
   const implied: ImpliedModule[] = [];
   const chosen = new Set(asked);
-  for (const info of MODULES) {
-    if (!chosen.has(info.name)) continue;
-    for (const needed of info.implies) {
-      if (!chosen.has(needed)) {
-        chosen.add(needed);
-        implied.push({ module: needed, by: info.name });
+  // Until nothing more comes in: what a module brings may bring more (ui
+  // brings auth, which brings sql).
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const info of MODULES) {
+      if (!chosen.has(info.name)) continue;
+      for (const needed of info.implies) {
+        if (!chosen.has(needed)) {
+          chosen.add(needed);
+          implied.push({ module: needed, by: info.name });
+          grew = true;
+        }
       }
     }
   }

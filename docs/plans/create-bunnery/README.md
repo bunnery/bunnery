@@ -728,3 +728,34 @@ Changes from the sections above, each decided before it was built:
     `src/passwords.ts` (`passwordHashing()`, `hashPasswordsForTests()`,
     called from `test/setup.ts`), with no setting a deployment could turn
     on. Measured at a load of 40–55: the test 1.3 s against 4.8–5.7 s.
+- **The admin consoles (C8)**, as built, on the user's decisions of
+  2026-12-26:
+  - `ui` implies `auth` (and so `sql`); the implications are now worked
+    out until nothing more comes in. `--ui --without security` without
+    `jobs` is still refused; with `jobs` it makes the jobs console alone.
+  - The better-auth session is the operator. `src/admin.ts` serves
+    @bunnery/ui's sign-in pages at `/auth` (`authUi`, sign-up on, landing on
+    `/admin/security`, or `/admin/jobs` without security), whose
+    `unauthorized` the consoles share. `src/securityConsole.ts`:
+    `createSecurityApi` at `/admin/security-api` on `memoryStore()`, both
+    Ed25519 keys and the bans secret made at start, `authOperator`,
+    `authOperatorNames`, `sessionStepUp` (10 minutes) over `stepUpHandler`
+    at its default path, `securityUi` at `/admin/security`.
+    `src/jobsConsole.ts`: `createJobsApi` at `/admin/jobs-api` and `jobsUi`
+    at `/admin/jobs`; the jobs context publishes its events with ui.
+  - `SECURITY_OWNERS` (optional, better-auth user ids) operates both
+    consoles: the security API's `owners`, and the jobs API's `authorize`
+    (401 signed out, 403 otherwise). Unset, the security API is given
+    `authorize: () => false`, so every console call is 403. The pages'
+    `authorize` is `authorizeUi(auth, [{ allow: ["*"] }])`: any signed-in
+    user gets the shell, and the APIs decide.
+  - The typed client is generated from `src/documents.ts`
+    (`generateOpenApi` with a `filter` leaving `/admin/`, `/auth/` and
+    `/api/auth-step-up/` out) through the ui installer's own `gen:client`
+    and `check:client` (`clientScripts()` in `lib/installers/common.ts`),
+    since a mounted router cannot be left out of the documents yet
+    (bunnery/bunnery#1435; with the consoles in it the map was 1.3 MB).
+    The in-repo `generateClient(app, check)` runs whatever the composed
+    app's script says.
+  - `createJobsApi` takes an untyped `BunJobs` (bunnery/bunnery#1434), so
+    `src/jobsConsole.ts` casts the context, with a comment linking it.

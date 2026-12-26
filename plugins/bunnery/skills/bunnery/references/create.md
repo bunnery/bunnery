@@ -35,7 +35,8 @@ section and the snippets for the marked places (`// bunnery:imports`,
 `test/setup.ts`.
 A module (`templates/modules/<module>/`) puts its part on the app in an
 `install…(app)` function called from `createApp()` (`installJobs`,
-`installCache`, `installDatabase`, `installAuth`, `installEncryption`),
+`installCache`, `installDatabase`, `installAuth`, `installEncryption`;
+`ui` has `installSignIn`, `installSecurityConsole`, `installJobsConsole`),
 which adds its routes and registers what it opens with `onClose(app, fn)`
 from `src/lifecycle.ts`. With auth, `createApp()` opens the database and
 makes better-auth (`createAuth(db)`) before security is installed, because
@@ -58,8 +59,15 @@ through `@clack/prompts` (`lib/prompts.ts`), calls `scaffold()`, then runs
   took. `--json` gives the result to read back, `--dry-run` the files it
   would write. Options are long only (`--yes`, never `-y`).
 - `auth` always brings `sql`: an app with auth stores its users there.
-- `ui` without security and without `jobs` is refused: it would have
-  nothing to show.
+- `ui` brings `auth` (and so `sql`). Without security and without `jobs`
+  it is refused: it would have nothing to show.
+- A generated ui app's consoles (`/admin/security`, `/admin/jobs`) answer
+  `403` to everyone until `SECURITY_OWNERS` names a better-auth user id
+  (from `GET /me` after signing up at `/auth/sign-up`). Its security
+  control plane lives in memory with keys made at start; its typed client
+  is generated from `src/documents.ts`, which leaves the `/admin/`,
+  `/auth/` and `/api/auth-step-up/` routes out: keep a new admin route
+  under those prefixes.
 - `scaffold()` writes files only. It does not install dependencies, run
   `git init` or generate the client map; after it, run `bun install` and
   `bun run gen:client` in the app.

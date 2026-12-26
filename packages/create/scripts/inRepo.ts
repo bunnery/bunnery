@@ -9,7 +9,13 @@
  * the checkout had a format check that checked nothing.
  */
 import type { OptionSet } from "./sets";
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { scaffold } from "../lib/scaffold";
@@ -34,24 +40,31 @@ export function removeComposed(): void {
 /** bun-client's command, run from this checkout. */
 export const BUN_CLIENT = join(REPO, "packages/client/lib/codegen/cli.ts");
 
+/** How every app's `gen:client` begins, up to the generator's own arguments. */
+const GENERATOR_PREFIX =
+  "BUN_OPTIONS=--preload=./test/setup.ts bun-client generate ";
+
 /**
- * The app's `gen:client` (or with `check`, `check:client`) as this checkout
- * runs it: bun-client from the repository, with the tests' settings
- * preloaded as the app's script does.
+ * The `gen:client` (or with `check`, `check:client`) of the app in `app`, as
+ * this checkout runs it: bun-client from the repository, with the tests'
+ * settings preloaded as the app's script does, and the script's own
+ * arguments.
  */
-export function generateClient(check = false): string[] {
+export function generateClient(app: string, check = false): string[] {
+  const manifest = JSON.parse(
+    readFileSync(join(app, "package.json"), "utf8"),
+  ) as { scripts: Record<string, string> };
+  const script = manifest.scripts[check ? "check:client" : "gen:client"] ?? "";
+  if (!script.startsWith(GENERATOR_PREFIX))
+    throw new Error(
+      `${app}: its gen:client does not start "${GENERATOR_PREFIX}"`,
+    );
   return [
     "bun",
     "--preload=./test/setup.ts",
     BUN_CLIENT,
     "generate",
-    "--module",
-    "src/app.ts",
-    "--export",
-    "createApp",
-    "--out",
-    "src/client/api.gen.ts",
-    ...(check ? ["--check"] : []),
+    ...script.slice(GENERATOR_PREFIX.length).split(" "),
   ];
 }
 

@@ -8,6 +8,7 @@ import { encryptionModule } from "./encryption";
 import { jobsModule } from "./jobs";
 import { sqlModule } from "./sql";
 import { securityCore } from "./security";
+import { uiModule } from "./ui";
 
 /** The installer of each base; a base without one cannot be scaffolded by this version yet. */
 export const BASE_INSTALLERS: Readonly<Partial<Record<BaseName, Installer>>> = {
@@ -27,5 +28,6 @@ export const MODULE_INSTALLERS: Readonly<
   cache: cacheModule,
   sql: sqlModule,
   auth: authModule,
+  ui: uiModule,
   encryption: encryptionModule,
 };

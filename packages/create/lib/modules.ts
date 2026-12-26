@@ -104,8 +104,8 @@ export const MODULES: readonly ModuleInfo[] = [
     name: "ui",
     package: "@bunnery/ui",
     summary:
-      "admin dashboards: the security console, and the jobs console with jobs",
-    implies: [],
+      "admin dashboards: the security console, and the jobs console with jobs (brings auth)",
+    implies: ["auth"],
   },
   {
     name: "encryption",

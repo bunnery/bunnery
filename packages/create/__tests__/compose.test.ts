@@ -88,11 +88,26 @@ describe("the selection", () => {
     expect(error.message).toContain("--with jobs");
     expect(error.message).toContain("drop --without security");
     // Either way out is accepted.
-    expect(resolveSelection({ modules: ["ui"] }).modules).toEqual(["ui"]);
+    expect(resolveSelection({ modules: ["ui"] }).modules).toEqual([
+      "sql",
+      "auth",
+      "ui",
+    ]);
     expect(
       resolveSelection({ modules: ["ui", "jobs"], without: ["security"] })
         .modules,
-    ).toEqual(["jobs", "ui"]);
+    ).toEqual(["jobs", "sql", "auth", "ui"]);
+  });
+
+  it("brings what a brought module needs: ui brings auth, which brings sql", () => {
+    expect(resolveSelection({ modules: ["ui"] }).implied).toEqual([
+      { module: "auth", by: "ui" },
+      { module: "sql", by: "auth" },
+    ]);
+    // Asked for, auth is not reported; what it brings still is.
+    expect(resolveSelection({ modules: ["ui", "auth"] }).implied).toEqual([
+      { module: "sql", by: "auth" },
+    ]);
   });
 
   it("names a set by its key", () => {

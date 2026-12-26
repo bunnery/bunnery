@@ -51,7 +51,7 @@ async function eachMap(check: boolean, stale: string[]): Promise<void> {
     if (!set) throw new Error(`no option set ${key}`);
     const app = await composeInRepo(set, "maps");
     const generated = join(app, "src/client/api.gen.ts");
-    const result = await run(generateClient(), app);
+    const result = await run(generateClient(app), app);
     if (result.code !== 0)
       throw new Error(`${key}: bun-client generate failed:\n${result.output}`);
     const targets =

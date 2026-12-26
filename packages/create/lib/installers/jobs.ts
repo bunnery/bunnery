@@ -10,10 +10,11 @@ export const jobsModule: Installer = (selection) => ({
   dependencies: ["@bunnery/jobs"],
   snippets: {
     imports: ['import { installJobs } from "./jobs";'],
-    // The ui module mounts the jobs console over the context, so it keeps it.
+    // The ui module mounts the jobs console over the context, so it keeps
+    // it, and the console shows the jobs' events live.
     install: [
       selection.modules.includes("ui")
-        ? "const jobs = await installJobs(app);"
+        ? "const jobs = await installJobs(app, { publishEvents: true });"
         : "await installJobs(app);",
     ],
     env: [`${JOBS_URL}: z.string().min(1).optional(),`],

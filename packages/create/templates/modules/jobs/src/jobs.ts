@@ -66,10 +66,15 @@ export function jobsDriver(
  */
 export async function installJobs(
   app: BunHttpAdapter,
+  options: {
+    /** Whether the jobs publish their events (a job added, finished, failed), which the jobs console shows live. Default `false`. */
+    readonly publishEvents?: boolean;
+  } = {},
 ): Promise<BunJobs<AppJobs>> {
   const jobs = new BunJobs<AppJobs>({
     namespace: "app",
     driver: jobsDriver(),
+    publishEvents: options.publishEvents ?? false,
     logger: createLogger({ level: env.LOG_LEVEL, name: "jobs" }),
   });
 

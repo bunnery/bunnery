@@ -31,7 +31,7 @@ describe("each option set's app", () => {
         ["lint", ["bun", "lint"]],
         ["format:check", ["bun", "fmt", "--check"]],
         ["test", ["bun", "test"]],
-        ["check:client", generateClient(true)],
+        ["check:client", generateClient(app, true)],
       ];
       const failed: string[] = [];
       for (const [name, cmd] of steps) {

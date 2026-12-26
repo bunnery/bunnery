@@ -10,6 +10,25 @@ import type { Installer } from "../installer";
 export const GENERATE =
   "BUN_OPTIONS=--preload=./test/setup.ts bun-client generate --module src/app.ts --export createApp";
 
+/**
+ * The `gen:client` and `check:client` scripts over `generate`, the generator's
+ * command up to its source (`--module … --export …`).
+ */
+export function clientScripts(
+  generate: string,
+): Record<"gen:client" | "check:client", { command: string; about: string }> {
+  return {
+    "gen:client": {
+      command: `${generate} --out src/client/api.gen.ts`,
+      about: "writes the typed client's map from the routes",
+    },
+    "check:client": {
+      command: `${generate} --out src/client/api.gen.ts --check`,
+      about: "fails if the typed client's map is stale",
+    },
+  };
+}
+
 /** The base every `common` app starts from. */
 export const commonBase: Installer = () => ({
   templates: ["shared", "base-common"],
@@ -34,14 +53,7 @@ export const commonBase: Installer = () => ({
       command: "bun fmt --check",
       about: "fails if a file is not formatted",
     },
-    "gen:client": {
-      command: `${GENERATE} --out src/client/api.gen.ts`,
-      about: "writes the typed client's map from the routes",
-    },
-    "check:client": {
-      command: `${GENERATE} --out src/client/api.gen.ts --check`,
-      about: "fails if the typed client's map is stale",
-    },
+    ...clientScripts(GENERATE),
   },
   env: {
     title: "App",
