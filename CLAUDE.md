@@ -391,7 +391,9 @@ So plain `bun test` is still the one-process run, as is
   scheduling — an entry for a deleted file is ignored, and a file with no
   entry runs **first**, not last. A malformed file (`{}`, a merge conflict)
   fails `bun run test`, and `--update-timings` merges rather than repairs, so
-  the script deletes the file before measuring.
+  the script (`scripts/test-timings.ts`) measures into a fresh file and
+  replaces `bun-timings.json` only after a passing run, under the load guard
+  ([The gate and its timings](#the-gate-and-its-timings)).
 - **`--parallel` implies `--isolate`**, a fresh global per file, so it cannot
   catch one file leaking into another. `bun test --randomize --seed=N`
   (serial) is the check for that, with @bunnery/ui's `domLeak.test.ts`; keep
@@ -444,8 +446,18 @@ So plain `bun test` is still the one-process run, as is
     `bun run test` and failed the shard that held both (seed 4).
   - **The serial seeded run with all five URLs runs once per merge window**,
     not per PR: `HEAVY_EXCLUSIVE=1`, `bun test --randomize --seed=N` with the
-    five `BUN_JOBS_TEST_*_URL`s set. @bunnery/ui keeps its serial
-    `--randomize` seeds in its own gate, unchanged.
+    five `BUN_JOBS_TEST_*_URL`s set.
+- **@bunnery/ui's order check is `bun run test:seeded`** too (2026-12-25),
+  in place of its serial `--randomize` seeds: the same runner
+  (`scripts/seeded-shards.ts`, which both packages' `scripts/test-seeded.ts`
+  configure), 4 shards side by side, balanced by its
+  `bun-timings.seeded.json`, after one type check of its three projects. A
+  serial seed was one process at 0.3 cores for about 10 minutes; a sharded
+  one took 4m08s at 1.6 cores (2026-12-25, load 14, shards 3m01s to 4m07s;
+  before its seeded timings existed the shards spread from 2m27s to 5m16s).
+  A 4-shard seed sees a given pair of files together about a third as often
+  as one serial run, so a gate runs three seeds (`scripts/gate.ts`), each
+  printed. The e2e files take part.
 - **@bunnery/auth's order check is its own `bun run test:seeded`** too
   (`packages/auth/scripts/test-seeded.ts`): one serial `--randomize` run
   of every file except better-auth's adapter conformance kit
@@ -590,17 +602,26 @@ So plain `bun test` is still the one-process run, as is
   - The single lock this replaced queued 14 jobs for up to 40 minutes at a
     load of about 6 on 16 cores — seconds-long runs waiting behind long ones.
 
-**Running the examples.** Each `examples/*/run-all.ts` runs four examples at a
-time (two in `bun-ui/jobs`, where each drives Chrome). `--jobs N` or
-`EXAMPLE_JOBS=N` changes the width; `--serial` restores one-at-a-time, whose
-output is identical to the old runner's. Measured on `examples/jobs`: 220 s
-serial against 146 s pooled on one backend.
+**Running the examples.** Each `examples/*/run-all.ts` is a few lines of
+configuration over one runner, `scripts/examples-runner.ts` (its width, its
+`RUN_ALONE` list, what to skip), and runs four examples at a time (two in
+`examples/ui/jobs`, where each drives Chrome; one in `examples/ui/auth` and
+`examples/ui/security`). `--jobs N` or `EXAMPLE_JOBS=N` changes the width;
+`--serial` restores one-at-a-time. Measured on `examples/jobs`: 220 s serial
+against 146 s pooled on one backend. `--phase pooled` runs the pool alone and
+`--phase alone` the `RUN_ALONE` examples alone (the gate runs every
+directory's pool side by side, then the alone examples last); without it a
+run is both. The pool starts the examples with no entry in the directory's
+`example-timings.json` first, then the rest longest first, as `bun test
+--parallel` does; `--update-timings` merges each passing example's time into
+it (a skipped or failed one is not recorded, a removed file's entry is
+dropped). A `RUN_ALONE` entry for a file that no longer exists exits 2.
 
 A handful of examples are held back and run alone afterwards, listed in
 `RUN_ALONE` in the runner. The bar for that list is that the example **asserts
 on a duration** — a sweep cadence, a lock expiry, a blocking read's wake budget
 — not merely that it is slow: starved of CPU those read as broken. Being slow
-is what `SLOW_FIRST` is for, which only reorders. Measured the other way too:
+is what `example-timings.json` is for, which only reorders. Measured the other way too:
 running several **backends** at once, rather than several examples, gave 5
 failures across 8 backends, always in those files. So the backends stay serial.
 
@@ -840,6 +861,94 @@ the lock no longer lists, which then shadows the hoisted one (2026-10-20: a
 nested `@nestjs/*` 11 under @bunnery/ui failed the typecheck after develop moved
 to 12). Run `bun prune` after the install, or `rm -rf packages/<ws>/node_modules
 && bun install`. A fresh worktree is not affected.
+
+### The gate and its timings
+
+**`bun scripts/gate.ts` runs the whole pre-merge gate** from one list, through
+the heavy-run wrapper, and ends with a table of every check: its kind, status,
+wall time, cores and counts (tests passed and failed, examples, consumer
+cells), also written as `summary.tsv` beside the logs. It exits 1 when any
+check failed.
+
+```bash
+bun scripts/gate.ts --dry-run              # the plan: each check's kind, ticket and command
+bun scripts/gate.ts --list                 # the checks
+bun scripts/gate.ts --only 'test-ui,cc-*'  # some checks: names, or prefixes ending in *
+bun scripts/gate.ts --session comb3        # the tickets' prefix (default: gate)
+bun scripts/gate.ts --log-dir <dir>        # default ../_scratch/bunnery/gate/<tree>/
+```
+
+- **Its order.** The light checks (type check, lint and format in every
+  directory, the generated-file checks, the timings rule below) run directly,
+  one after another. Then every latency-bound check at once (the seeded order
+  checks, each examples directory's pool, the suites that wait on servers or
+  Chrome: 0.3 to 1.2 cores each), with the CPU-bound ones (consumer-check, the
+  matrix columns, the larger suites) fed one at a time behind them; then
+  @bunnery/jobs' suite with its servers, exclusive; then each directory's
+  `RUN_ALONE` examples; then the consumer-checks that pack @bunnery/ui
+  (`cc-ui`, `cc-common`), last, since packing writes its `dist/`, which every
+  UI check would serve. A check's kind comes from the wrapper's history
+  once it has three successful runs (median cores under 2: latency-bound).
+  A check waits (`after`) only for one in its own phase or an earlier one:
+  the gate refuses any other plan before it starts, and fails, by name, the
+  checks still waiting once nothing runs, rather than stalling.
+- **Its tickets come from the tree**, `<session>-<check>-<tree>`, the tree
+  being the working tree's git tree id, uncommitted and untracked files
+  included. A changed tree runs everything again; on an unchanged one each
+  finished check is reported `reused-pass` (or `reused-FAIL`) from its log.
+- **Nest is checked once per version.** The gate's Nest columns pin 11.2.7,
+  12.2.0 and 11.2.12, so each column's consumer-check sees another Nest; the
+  lock's (12.4.2) is the root `cc-nest`. Do not add the lock as a column.
+
+**The timings rule** (the user's, 2026-12-25: the sharding stays current
+without being asked). A timings file only orders and balances, so a stale one
+fails no test; `scripts/__tests__/timings-fresh.test.ts` (in
+`bun run test:scripts`, and the gate's `timings` check) fails instead, naming
+each stale file and the command that refreshes it. Its thresholds, in
+`scripts/gate.ts`, were measured by simulating each runner's order over 200
+random choices of untimed files on the timings of 2026-12-25:
+
+| File | Stale when untimed is over | Because |
+|---|---|---|
+| a suite's `bun-timings.json` (parallel order) | 10%, and at least 5 files | at 10% untimed @bunnery/ui's 16-worker run grows by at most 3.5% at p90 and @bunnery/jobs' by 0.5%; at 20% by 11% and 2%; at 30% by 19% and 4.5% |
+| a package's `bun-timings.seeded.json` (shard balance) | 2%, and at least 3 files | an untimed file counts as the median, so a heavy new one lands anywhere: @bunnery/jobs' longest of 4 shards against the fair share at p90 is 1.11 fully timed, 1.17 at 2%, 1.24 at 3%, 1.29 at 5%, 1.44 at 10% |
+| an examples directory's `example-timings.json` (pool order) | 10%, and at least 3 files | it orders a pool as a parallel run's file does |
+
+**Refresh a file with the command the test prints, exclusive, and commit it
+with the change that made it stale:**
+
+```bash
+HEAVY_EXCLUSIVE=1 HEAVY_TICKET=<session>-timings-<pkg> /tmp/claude-1000/bunnery-heavy-run.sh \
+  nice -n 10 timeout 3600 bun run test:timings > <log> 2>&1          # in packages/<pkg>
+# likewise: bun run test:seeded --update-timings (packages/jobs, packages/ui),
+# bun run-all.ts --update-timings (each examples directory, with the URLs set,
+# so no example sits out), bun run test:scripts:timings (the root)
+```
+
+**The load guard** (`scripts/load-guard.ts`, the user's rule of 2026-12-25).
+A file measured on a busy machine records the machine, not the tests, and
+mis-balances every run after it. So every writer above:
+
+- **waits before it measures** for the 1-minute load to fall to the core
+  count, saying once that it waits, for up to 15 minutes (a job that just
+  ended stays in the 1-minute average for a minute or two), and measures
+  nothing if it stays over;
+- **reads the load again when the run ends** and takes off the run's own
+  share, its processes' CPU time over its wall time, since its own processes
+  count in that load (measured on 2026-12-25: 1.6 to 7.7 cores for a
+  package's `test:timings` at 16 workers, 0.7 to 4.9 for an examples
+  directory, 1.0 for @bunnery/jobs' seeded run);
+- prints the readings with the core count, and **writes nothing when the
+  start, or the end less its own share, was over the core count**.
+
+A refusal exits **75** (`EX_TEMPFAIL`, as the heavy-run wrapper does when it
+gives up) and says to run it again exclusive. A 75 is not a test failure; run
+it again on a quieter machine. That is why refreshes run with
+`HEAVY_EXCLUSIVE=1`, and even then the wrapper cannot see unwrapped runs: on
+2026-12-25 they held the load at 72 to 115 on 16 cores, and a later round,
+exclusive but with the guard only refusing, wrote 10 of its 22 files; 9
+refused at loads of 17 to 53, and 3 failed on tests that time out or race
+under load.
 
 ### Nest versions
 
@@ -1209,6 +1318,16 @@ on. These later decisions sit beside them:
   turn a background notification started has come back "cancelled" without
   the user seeing it (2026-10-08): treat that as unseen, not as a no, and ask
   again at their next message.
+- **Every use case of a new or changed feature has a runnable example**
+  (the user, 2026-12-25): each option value, each refusal a user handles,
+  the plain and Nest variants, the mount and embed variants. A part passes
+  the coverage audit before it is accepted: a use case is covered by a
+  runnable example, or a site page whose checked code under `examples/docs`
+  calls the API and asserts the behaviour. Tests do not count, and an
+  example that only sets an option is partial. The audit of everything since
+  4.0.0 found about 1,080 use cases, 30% covered. Brief every agent with it;
+  one examples agent closes the backlog before 4.4.0 and reports an example
+  that does not behave as documented to main, who routes the fix.
 - **Scan the staged diff for secrets before a commit**, and let a hit stop
   it (`&&`, never `;`). Examples and tests use obvious placeholders
   (`demo-token-not-a-real-secret`), never key-shaped fakes: GitHub's push
@@ -1637,8 +1756,8 @@ serial `--randomize` process:
 - The suite must pass under `bun test --randomize`, not just in file order.
 
 **Pre-merge gate:** `bun scripts/typecheck.ts`; `bun run lint`,
-`bun run format:check` and `bun run check:client` in the package; `bun run test` plus `bun test --randomize` with a couple of seeds
-(serial — the only check left for order leaks, since `--parallel` isolates
+`bun run format:check` and `bun run check:client` in the package; `bun run test` plus `bun run test:seeded`, three seeds
+(serial shards — the only check left for order leaks, since `--parallel` isolates
 files); and
 `bun run-all.ts` in every `examples/ui/<ui>` and in `examples/nest`
 (and `examples/common/13-api-docs` for a `/docs` change).
@@ -1993,6 +2112,19 @@ in the package `.gitignore`, `./scripts/**/*` in its `tsconfig.json`
   `/tmp`), so two sessions' runs cannot collide; it is removed when the run
   passes and kept, its path printed, when it fails. `--work <dir>` still
   names one yourself (wiped at the start, kept at the end).
+  **`--reuse`** (2026-12-25, the user's yes) skips the checks when nothing
+  they read changed: the run still packs and installs (1 to 6 s), then keys
+  the verdict by a sha256 over the files inside the package's tarball and
+  each workspace dependency's (not the archives, whose timestamps change on
+  every pack), every installed package's path and `name@version` in each
+  consumer (TypeScript included), `consumer-check.json`, the source of
+  `consumer-check.ts` and `pack-guard.ts`, the TypeScript that parses the
+  declarations, Bun's version and revision, and the options. A run whose key
+  has a stored pure pass (no problem even without a baseline) answers with
+  that result, marked `reused`; only pure passes are stored, under
+  `~/.cache/consumer-check/reuse/`, so a failure is always checked again.
+  One changed byte of a shipped declaration is a new key
+  (`scripts/__tests__/consumer-check.test.ts`). `scripts/gate.ts` passes it.
   **One consumer per optional-peer set** (@bunnery/ui plan BU-1): entries without
   `peers` are checked in `consumer/`, which has none of the package's optional
   peers; each distinct sorted `peers` set gets a `consumer-peers-<set>/` with
