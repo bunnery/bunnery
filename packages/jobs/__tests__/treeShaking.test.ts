@@ -101,6 +101,12 @@ const LAMBDA_APP = `import { lambdaInvoke } from "${MANIFEST.name}/providers/aws
 /** The Lambda provider's identity. */
 const LAMBDA_TEXT = "@bunnery/jobs:lambda";
 
+/** An app taking only `flyMachines`. */
+const FLY_APP = `import { flyMachines } from "${MANIFEST.name}/providers/fly";\nexport const fly = flyMachines;\n`;
+
+/** The Fly provider's identity. */
+const FLY_TEXT = "@bunnery/jobs:fly";
+
 /** The local provider's identity: no part of an AWS provider. */
 const LOCAL_TEXT = "@bunnery/jobs:local";
 
@@ -270,6 +276,7 @@ describe("./providers/aws", () => {
     expect(code).toContain(ECS_TEXT);
     expect(code).toContain(SIGNER_TEXT);
     expect(code).not.toContain(LAMBDA_TEXT);
+    expect(code).not.toContain(FLY_TEXT);
     expect(code).not.toContain(LOCAL_TEXT);
     expect(code).not.toContain(CONTROLLER_TEXT);
   });
@@ -279,6 +286,7 @@ describe("./providers/aws", () => {
     expect(code).toContain(LAMBDA_TEXT);
     expect(code).toContain(SIGNER_TEXT);
     expect(code).not.toContain(ECS_TEXT);
+    expect(code).not.toContain(FLY_TEXT);
     expect(code).not.toContain(LOCAL_TEXT);
     expect(code).not.toContain(CONTROLLER_TEXT);
   });
@@ -349,5 +357,36 @@ describe("./provider/auth", () => {
     );
     const code = await bundle(dir, SIGNER_APP);
     expect(code).toContain(CHAIN_TEXT);
+  });
+});
+
+describe("./providers/fly", () => {
+  it("bundles flyMachines without SigV4, an AWS provider or the summon controller", async () => {
+    const code = await bundle(copyPackage(MANIFEST.sideEffects), FLY_APP);
+    expect(code).toContain(FLY_TEXT);
+    expect(code).not.toContain(SIGNER_TEXT);
+    expect(code).not.toContain(ECS_TEXT);
+    expect(code).not.toContain(LAMBDA_TEXT);
+    expect(code).not.toContain(LOCAL_TEXT);
+    expect(code).not.toContain(CONTROLLER_TEXT);
+  });
+
+  it("negative control: a Fly provider that reaches the signer bundles it", async () => {
+    const dir = copyPackage(MANIFEST.sideEffects);
+    const fly = join(
+      dir,
+      "node_modules",
+      ...MANIFEST.name.split("/"),
+      "lib",
+      "providers",
+      "fly",
+      "machines.ts",
+    );
+    writeFileSync(
+      fly,
+      `${readFileSync(fly, "utf8")}\nimport { signAwsRequest as planted } from "../../provider/auth/index";\nconsole.log(planted);\n`,
+    );
+    const code = await bundle(dir, FLY_APP);
+    expect(code).toContain(SIGNER_TEXT);
   });
 });

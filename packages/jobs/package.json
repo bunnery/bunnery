@@ -66,6 +66,11 @@
       "types": "./dts/providers/aws.d.ts",
       "default": "./lib/providers/aws.ts"
     },
+    "./providers/fly": {
+      "@bunnery/source": "./lib/providers/fly.ts",
+      "types": "./dts/providers/fly.d.ts",
+      "default": "./lib/providers/fly.ts"
+    },
     "./providers/https": {
       "@bunnery/source": "./lib/providers/https.ts",
       "types": "./dts/providers/https.d.ts",

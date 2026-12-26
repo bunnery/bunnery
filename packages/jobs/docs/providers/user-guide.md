@@ -43,10 +43,12 @@ Providers are npm packages named `bun-jobs-provider-<platform>` (or
 import: there is no registry and nothing to register.
 
 Some ship in @bunnery/jobs itself, built on the same public API:
-`localCompute` (`./provider`, on this host; [below](#summoning-on-this-host-localcompute))
-and `./providers/aws`'s `ecsRunTask` (an ECS task per unit) and
+`localCompute` (`./provider`, on this host; [below](#summoning-on-this-host-localcompute)),
+`./providers/aws`'s `ecsRunTask` (an ECS task per unit) and
 `lambdaInvoke` (a Lambda invocation per unit; see
-[On AWS](../../README.md#on-aws-providersaws)).
+[On AWS](../../README.md#on-aws-providersaws)), and `./providers/fly`'s
+`flyMachines` (a Fly Machine per unit, woken from a pool or created; see
+[On Fly](../../README.md#on-fly-providersfly)).
 
 ## 3. Checking compatibility
 

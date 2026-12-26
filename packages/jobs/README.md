@@ -98,6 +98,7 @@ Besides this README, every export carries JSDoc, and the
   - [One unit for several queues: `group.unit: "shared"`](#one-unit-for-several-queues-groupunit-shared)
   - [Summon policy](#summon-policy)
   - [On AWS: `./providers/aws`](#on-aws-providersaws)
+  - [On Fly: `./providers/fly`](#on-fly-providersfly)
   - [When the summoner fails: provider errors](#when-the-summoner-fails-provider-errors)
   - [Testing a provider: `./provider/testing`](#testing-a-provider-providertesting)
   - [Signing AWS calls: `./provider/auth`](#signing-aws-calls-providerauth)
@@ -194,6 +195,7 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/provider` | the compute provider plugin API (`defineComputeProvider`, `ProviderError`): see [Compute providers](#compute-providers) |
 | `@bunnery/jobs/provider/testing` | the provider conformance kit, for a provider's own tests: see [Testing a provider](#testing-a-provider-providertesting) |
 | `@bunnery/jobs/providers/aws` | summoning workers on AWS: `ecsRunTask`, an ECS task per unit, and `lambdaInvoke`, a Lambda invocation per unit: see [On AWS](#on-aws-providersaws) |
+| `@bunnery/jobs/providers/fly` | summoning workers on Fly: `flyMachines`, a Machine of a pool woken, or one created, per unit: see [On Fly](#on-fly-providersfly) |
 | `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4) and `resolveAwsCredentials` (AWS's credential chain): see [Signing AWS calls](#signing-aws-calls-providerauth) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](#remote-executors-createremoteexecutor) |
 | `@bunnery/jobs/container-entry` | the runner a `container` target's image runs; you never import it yourself: see [A container per attempt](#a-container-per-attempt--kind-container-) |
@@ -5287,6 +5289,95 @@ export async function handler(
   Virtual Machines (MVM) created by Firecracker"
   ([Security Overview of AWS Lambda](https://docs.aws.amazon.com/pdfs/whitepapers/latest/security-overview-aws-lambda/security-overview-aws-lambda.pdf)).
   Not per job (an invocation's worker runs many jobs), and egress `"open"`.
+
+### On Fly: `./providers/fly`
+
+A first-party summoner for [Fly Machines](https://docs.fly.io/machines/overview),
+through the Machines REST API with a token (`fly tokens deploy`), so no SDK
+is installed. Bun only.
+
+#### Fly Machines: `flyMachines`
+
+A Fly Machine per summoned unit, in one of two modes.
+
+- **`"wake"`, the default**: a pool of Machines you created beforehand and
+  left stopped. Each summon starts the first stopped one, under a lease
+  (`POST …/lease`, its nonce on the start), so two controllers never start
+  the same Machine. A start usually takes under a second. The pool's size
+  is the most units there can be.
+- **`"create"`**: a Machine per unit, created from `config` with the summon
+  arguments after `config.init.cmd` and `auto_destroy` set, so Fly destroys
+  it when the worker exits. Slower to start, but every unit gets the
+  arguments, so it can serve [a shared unit](#one-unit-for-several-queues-groupunit-shared).
+
+```ts
+import { BunJobs } from "@bunnery/jobs";
+import { flyMachines } from "@bunnery/jobs/providers/fly";
+
+const jobs = new BunJobs({
+  driver: { type: "sql", url: process.env.DATABASE_URL! },
+  summon: {
+    // Wake one of three stopped Machines.
+    emails: {
+      summoner: flyMachines({
+        app: "jobs-workers",
+        machines: ["148ed193b95389", "e784a1b2c3d4e5", "9080e6f5a1d287"],
+      }),
+    },
+    // Or create one per unit.
+    reports: {
+      summoner: flyMachines({
+        app: "jobs-workers",
+        mode: "create",
+        region: "ams",
+        config: {
+          image: "registry.fly.io/jobs-workers:latest",
+          init: { cmd: ["bun", "worker.ts"] },
+          stop_config: { signal: "SIGTERM", timeout: 30_000_000_000 },
+        },
+      }),
+    },
+  },
+});
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `app` | required | The Fly app the Machines belong to. |
+| `token` | `FLY_API_TOKEN` | The Machines API token, sent as `Authorization: Bearer …`. Read from the environment once, when the provider is configured. |
+| `mode` | `"wake"` | `"wake"` or `"create"`. |
+| `machines` | required in `"wake"` | The pool's Machine ids, tried in order. |
+| `config` | required in `"create"` | The Machine config each unit is created with, as the Machines API takes it: `image` and `init.cmd` (the worker's command) are required, and `env` gets the policy's `env` added. |
+| `region` | the app's | `"create"` only: where Machines are created. |
+| `endpoint` | `https://api.machines.dev` | Another origin, for tests. |
+| `bootBudget` | `60_000` | How long a unit may take to register its worker, in ms. |
+
+- **A pool Machine gets no summon arguments.** Its command and environment
+  were fixed when it was created, so its worker runs `runSummoned(worker)`
+  without them, in `"exit-on-idle"` mode, and a policy's `env` is refused
+  when the controller is built. Set `runSummoned`'s `grace` in the worker
+  file, since no summoner passes it.
+- **Fly stops a Machine with SIGINT and kills it 5 s later**, by default.
+  Raise `kill_timeout` (up to 300 s) or, in `"create"` mode,
+  `config.stop_config.timeout` (in nanoseconds), and set `grace` to match. In
+  `"create"` mode the summoner reads `stop_config` and passes its grace on.
+- **Exit 0 on a drain**, which `runSummoned` does: Fly's default restart
+  policy restarts only a non-zero exit, so an exit 0 leaves a pool Machine
+  stopped for the next wake.
+- **No `services`** on a worker Machine: Fly Proxy may stop a Machine with
+  services while its worker runs. `validate()` warns about one, and fails on
+  a pool Machine the app does not have.
+- **No dedupe.** Neither a start nor a create takes an idempotency key; in
+  `"wake"` mode the lease keeps two callers off one Machine.
+- **A full region or a spent quota**: Fly does not document these answers.
+  An answer whose error names insufficient resources or capacity is
+  `unavailable`, a `402` is `quota`, and a `429` is `throttled` (a second
+  when it sends no `Retry-After`: the Machines API allows one call per
+  second per action on a Machine).
+- **Isolation**: it declares `"microvm"`. Fly: "Application code runs in
+  Firecracker microVMs", "based on strong hardware virtualization"
+  ([Fly.io architecture](https://docs.fly.io/reference/architecture)). Not
+  per job (a Machine's worker runs many jobs), and egress `"open"`.
 
 ### When the summoner fails: provider errors
 

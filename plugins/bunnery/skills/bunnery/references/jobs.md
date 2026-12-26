@@ -476,6 +476,16 @@ The silent ones come first, then the loud ones.
     the function's `BunJobs` with no `summon` policies, set the function's
     async retries to 0 (no dedupe), and leave the policy's `env` empty
     (refused). (`lib/providers/aws/lambda.ts`, `lib/summon/worker.ts`)
+28. **A `flyMachines` wake pool given what it cannot pass.** In `"wake"`
+    mode (the default) a pool Machine's command and environment were fixed
+    when it was created: it gets no summon arguments, so a policy's `env`
+    is refused, a shared unit (`group.unit: "shared"`) is refused, and its
+    worker runs `runSummoned(worker)` on its own options; set `grace` there
+    to match the Machine's `kill_timeout` (Fly's default is SIGINT, then
+    5 s). For a shared unit or per-unit arguments use `mode: "create"`, with
+    `config.image` and `config.init.cmd` (the worker's command). Give a
+    worker Machine no `services`, and let it exit 0 on a drain so it stays
+    stopped for the next wake. (`lib/providers/fly/machines.ts`)
 
 ## Testing
 
@@ -567,6 +577,7 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/provider` | the compute provider plugin API (`defineComputeProvider`, `ProviderError`): see [Compute providers](https://bunnery.kingsleyweb.net/jobs/reference/summon-policy.md) |
 | `@bunnery/jobs/provider/testing` | the provider conformance kit, for a provider's own tests: see [Testing a provider](https://bunnery.kingsleyweb.net/jobs/reference/summon-policy.md) |
 | `@bunnery/jobs/providers/aws` | summoning workers on AWS: `ecsRunTask`, an ECS task per unit, and `lambdaInvoke`, a Lambda invocation per unit: see [On AWS](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
+| `@bunnery/jobs/providers/fly` | summoning workers on Fly: `flyMachines`, a Machine of a pool woken, or one created, per unit: see [On Fly](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4) and `resolveAwsCredentials` (AWS's credential chain): see [Signing AWS calls](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](https://bunnery.kingsleyweb.net/jobs/reference/targets.md) |
 | `@bunnery/jobs/container-entry` | the runner a `container` target's image runs; you never import it yourself: see [A container per attempt](https://bunnery.kingsleyweb.net/jobs/reference/targets.md) |
@@ -823,6 +834,12 @@ Types: `ConformanceCheck`, `ConformanceOptions`, `ConformanceReport`, `FakeFault
 Values: `SUMMON_PAYLOAD_KEY`, `ecsRunTask`, `lambdaInvoke`
 
 Types: `EcsRunTaskOptions`, `LambdaInvokeOptions`
+
+### `@bunnery/jobs/providers/fly`
+
+Values: `flyMachines`
+
+Types: `FlyMachinesOptions`
 
 ### `@bunnery/jobs/providers/https`
 
