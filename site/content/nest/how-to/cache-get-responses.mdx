@@ -1,0 +1,225 @@
+---
+title: Cache NestJS GET responses on Bun
+navTitle: Cache GET responses
+description: "Cache whole answers of NestJS GET routes on Bun with BunCacheInterceptor: set a time to live, answer 304 with ETags, and clear entries by tag on a change."
+related:
+  - /nest/cache/
+  - /cache/http-caching/
+  - /cache/tags/
+---
+
+A route that reads a database on every request does the same slow work for every visitor, even when the answer has not changed. @bunnery/nest's `BunCacheInterceptor` keeps a route's whole answer, status, headers and body, and sends it again without running your controller. In this page a price route answers from its cache on the second call, answers `304 Not Modified` to a browser that has it already, and starts again after a sale changes every price.
+
+## When to use it
+
+Use the interceptor when the whole answer of a `GET` route can be shared for a while: a price list, a product page, a public feed. To remember what one service method returns, and use it in several routes, use `@Cacheable` instead, as [Cache NestJS service results on Bun](/nest/cache/) shows.
+
+## Try it
+
+Make a project with @bunnery/cache:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/cache
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The service holds the prices, and takes a tenth of a second to find one, as a database would:
+
+```ts title="prices.service.ts" from="examples/docs/nest/how-to/cache-get-responses/prices.service.ts"
+import { Injectable } from "@nestjs/common";
+
+@Injectable()
+export class PricesService {
+  /** Prices in cents, by item. */
+  private readonly cents = new Map([
+    ["apple", 300],
+    ["pear", 450],
+  ]);
+
+  /** A slow lookup, as a real database would be. */
+  async find(item: string) {
+    await Bun.sleep(100);
+    return { item, cents: this.cents.get(item) ?? 0 };
+  }
+
+  /** Takes ten percent off every price. */
+  sale() {
+    for (const [item, cents] of this.cents) {
+      this.cents.set(item, Math.round(cents * 0.9));
+    }
+  }
+}
+```
+
+The controller caches its `GET` route:
+
+```ts title="prices.controller.ts" from="examples/docs/nest/how-to/cache-get-responses/prices.controller.ts"
+import type { Cache } from "@bunnery/nest/cache";
+import {
+  BunCacheInterceptor,
+  CacheTags,
+  CacheTTL,
+  InjectCache,
+} from "@bunnery/nest/cache";
+import {
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  UseInterceptors,
+} from "@nestjs/common";
+import { PricesService } from "./prices.service";
+
+@Controller("prices")
+@UseInterceptors(BunCacheInterceptor)
+export class PricesController {
+  constructor(
+    private readonly prices: PricesService,
+    @InjectCache() private readonly cache: Cache,
+  ) {}
+
+  @Get(":item")
+  @CacheTTL(60_000)
+  @CacheTags("prices")
+  find(@Param("item") item: string) {
+    return this.prices.find(item);
+  }
+
+  @Post("sale")
+  @HttpCode(200)
+  async sale() {
+    this.prices.sale();
+    await this.cache.invalidateTags(["prices"]);
+    return { sale: true };
+  }
+}
+```
+
+- **`@UseInterceptors(BunCacheInterceptor)`** caches the controller's `GET` routes. Its other methods pass through.
+- **`@CacheTTL(60_000)`** keeps an answer for one minute, in milliseconds.
+- **`@CacheTags("prices")`** labels each stored answer, so one call can drop them all.
+- **`invalidateTags(["prices"])`** drops every answer labelled `prices`, whatever its address.
+
+The module makes the cache, kept in this process's memory:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/cache-get-responses/app.module.ts"
+import { memoryDriver } from "@bunnery/cache";
+import { BunCacheModule } from "@bunnery/nest/cache";
+import { Module } from "@nestjs/common";
+import { PricesController } from "./prices.controller";
+import { PricesService } from "./prices.service";
+
+const cache = BunCacheModule.forRoot({ driver: memoryDriver() });
+
+@Module({
+  imports: [cache],
+  controllers: [PricesController],
+  providers: [PricesService],
+})
+export class AppModule {}
+```
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It asks for the apple's price twice, then once more with the `ETag` the first answer carried, as a browser does. Then it starts a sale, and asks again:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/cache-get-responses/try.ts"
+const base = "http://localhost:3000/prices";
+
+async function show(label: string, init?: RequestInit) {
+  const answer = await fetch(`${base}/apple`, init);
+  const cache = answer.headers.get("x-cache");
+  const body = await answer.text();
+  console.log(label, answer.status, cache, body);
+  await Bun.sleep(50); // the cache stores just after this
+  return answer.headers.get("etag") ?? "";
+}
+
+const etag = await show("first: ");
+await show("second:");
+const headers = { "If-None-Match": etag };
+await show("etag:  ", { headers });
+
+await fetch(`${base}/sale`, { method: "POST" });
+await show("sale:  ");
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+first:  200 MISS {"item":"apple","cents":300}
+second: 200 HIT {"item":"apple","cents":300}
+etag:   304 HIT
+sale:   200 MISS {"item":"apple","cents":270}
+```
+
+The `X-Cache` header says where each answer came from. `MISS` ran the controller and stored the answer, and `HIT` came from the cache. The third call sent no body at all: `304` tells the browser to use its own copy. After the sale, the cache had nothing for the apple, so the controller ran again.
+
+## What the important lines do
+
+- **It runs after your guards.** A request a guard refuses gets its `403`, cached route or not. So a route behind a sign-in check can be cached here, where middleware in `main.ts` would answer before the guard.
+- **Only some answers are stored**: a `200`, `203` or `204` to a `GET`. An error, such as a `404` from a `NotFoundException`, is never stored, and neither is an answer marked `Cache-Control: private` or `no-store`.
+- **A `POST`, `PUT` or `DELETE` that succeeds drops its own address.** A `PUT /prices/apple` would drop `GET /prices/apple` with no code. A tag reaches answers at other addresses, as the sale does here.
+- **Without `@CacheTTL`**, an answer's own `Cache-Control: max-age` sets its lifetime, and with none, the cache's `ttl`.
+- **`@NoCache()`** on a method leaves that route out. `BunCacheInterceptor.with({ varyBy: ["accept-language"] })` keeps one answer per language.
+
+## Before you go live
+
+1. **Share one cache between servers.** Memory belongs to one process, so each copy of your app has its own. [Keep the NestJS cache in Redis on Bun](/nest/how-to/cache-with-redis/) shares one.
+2. **Put the visitor in the key on a personal route.** A request with a cookie or an `Authorization` header is not stored unless the route has `@CacheKey`. That key must then name the visitor, or one visitor's answer reaches another.
+
+## Next
+
+[Keep the NestJS cache in Redis on Bun](/nest/how-to/cache-with-redis/) shares the cache between every copy of your app.
+
+To label answers in more ways, read [Clear related cache entries at once in Bun](/cache/tags/).

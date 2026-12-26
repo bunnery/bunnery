@@ -201,7 +201,7 @@ The sign-up answered before the email was sent. The worker sent it in the backgr
 
 ## Run something every night
 
-`@Cron("0 3 * * *")` on a method runs it at three every morning, once across all copies of your app, as a job. `@Every("5 minutes")` runs it every five minutes. Both come from `@bunnery/nest/jobs`, and are stored by the same driver as your jobs. [Run a task every night in Bun](/jobs/how-to/run-a-task-every-night/) explains the timetable.
+`@Cron("0 3 * * *")` on a method runs it at three every morning, once across all copies of your app. [Run cron jobs in NestJS on Bun](/nest/how-to/schedule-cron-jobs/) shows it, with `@Every` for a run every few minutes.
 
 ## Check job names and payloads when you compile
 

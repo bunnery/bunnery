@@ -218,11 +218,11 @@ The second bread answer is the remembered one: `lookups` stayed at `1`, and it c
 
 ## Before you go live
 
-**Share the cache between copies of your app.** A memory cache belongs to one process. When several copies of your app run, each has its own, and `@CacheEvict` in one does not reach the others. Use @bunnery/cache's Redis or SQL driver instead, with the same `BunCacheModule.forRoot({ driver })`.
+**Share the cache between copies of your app.** A memory cache belongs to one process. When several copies of your app run, each has its own, and `@CacheEvict` in one does not reach the others. Use @bunnery/cache's Redis or SQL driver instead, with the same `BunCacheModule.forRoot({ driver })`. [Keep the NestJS cache in Redis on Bun](/nest/how-to/cache-with-redis/) shows it.
 
 ## Cache whole answers
 
-`@Cacheable` remembers what a service method returns. To remember a route's whole answer instead, put `@UseInterceptors(BunCacheInterceptor)` on the controller, from the same `@bunnery/nest/cache`. It replaces `@nestjs/cache-manager`'s `CacheInterceptor`, and reads its `@CacheKey()` and `@CacheTTL()`.
+`@Cacheable` remembers what a service method returns. To remember a route's whole answer instead, with `ETag` and `304` answers, read [Cache NestJS GET responses on Bun](/nest/how-to/cache-get-responses/).
 
 ## Next
 

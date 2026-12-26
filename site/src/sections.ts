@@ -653,17 +653,38 @@ export const sections: Section[] = [
         ],
       },
       {
-        title: "How to",
+        title: "Move from another library",
         pages: [
           "how-to/move-from-express",
-          "how-to/server-sent-events",
-          "how-to/verify-a-webhook",
-          "how-to/serve-static-files",
-          "how-to/encrypt-a-gateway",
-          "how-to/add-sign-in-pages",
-          "how-to/let-executors-dial-in",
+          "how-to/move-from-socket-io",
+          "how-to/upgrade-to-nestjs-12",
         ],
       },
+      {
+        title: "Requests and responses",
+        pages: ["how-to/server-sent-events", "how-to/serve-static-files"],
+      },
+      {
+        title: "Deploy",
+        pages: [
+          "how-to/client-ip-behind-a-proxy",
+          "how-to/reload-on-save",
+          "how-to/run-in-docker",
+          "how-to/serve-over-https",
+          "how-to/shut-down-gracefully",
+        ],
+      },
+      {
+        title: "Security and sign-in",
+        pages: ["how-to/add-sign-in-pages", "how-to/verify-a-webhook"],
+      },
+      { title: "WebSockets", pages: ["how-to/encrypt-a-gateway"] },
+      { title: "Background jobs", pages: ["how-to/schedule-cron-jobs"] },
+      {
+        title: "Cache and rate limits",
+        pages: ["how-to/cache-get-responses", "how-to/cache-with-redis"],
+      },
+      { title: "How to", pages: ["how-to/let-executors-dial-in"] },
       { title: "When it goes wrong", pages: ["mistakes"] },
       {
         title: "Reference",
