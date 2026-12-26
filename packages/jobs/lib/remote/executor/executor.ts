@@ -50,6 +50,7 @@ import type { StreamFormat } from "../protocol/http-stream";
 import type { AttemptEvent, SettledOutcome, TimeLimit } from "./attempt";
 import type { Signer } from "./http";
 import type {
+  ExecutorDial,
   ExecutorSessionCore,
   LiveExecutorSession,
   ResumableSession,
@@ -93,7 +94,13 @@ import {
   REMOTE_CANARY_JOB,
 } from "./canary";
 import { answer, problem, readBounded } from "./http";
-import { acceptExecutorSession, OutcomeRetention } from "./session";
+import {
+  acceptExecutorSession,
+  createExecutorDial,
+  OutcomeRetention,
+} from "./session";
+import type { ExecutorDialer } from "./dial";
+import { DIAL_EXECUTOR } from "./dial";
 import { VERIFY_UPGRADE } from "./upgrade";
 import type { UpgradeVerdict } from "./upgrade";
 import { StreamLog, StreamRegistry } from "./stream";
@@ -1734,6 +1741,8 @@ export function createRemoteExecutorWith(
     );
   };
 
+  /** This executor's id in the hellos it dials with: random per process. */
+  const dialId = `x_${crypto.randomUUID()}`;
   const executor = handle as RemoteExecutor;
   Object.defineProperties(executor, {
     acceptSession: {
@@ -1747,6 +1756,26 @@ export function createRemoteExecutorWith(
     },
     readiness: { value: readiness },
     drain: { value: drain },
+    [DIAL_EXECUTOR]: {
+      // Sessions this executor dials to a listening worker: its hello
+      // carries the handshake document, under one id for the process.
+      value: {
+        open: (name?: string): ExecutorDial =>
+          createExecutorDial(
+            sessionCore,
+            {
+              executor: dialId,
+              ...((name ?? options.name) === undefined
+                ? {}
+                : { name: name ?? options.name }),
+            },
+            (session) => sessions.add(session),
+            (session) => sessions.delete(session),
+          ),
+        draining: () => draining,
+        log,
+      } satisfies ExecutorDialer,
+    },
     [VERIFY_UPGRADE]: {
       // The signed GET's check, for a channel opened by an HTTP request (a
       // WebSocket upgrade): its own keys and nonce cache, so a replayed
