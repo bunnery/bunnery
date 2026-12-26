@@ -23,10 +23,14 @@ import {
   columnCompilerOptions,
   consumerManifest,
   failures,
+  installedDigest,
   planConsumers,
   resolveWorkDir,
+  reuseKey,
+  reusePath,
   runCheck,
   scanLeaks,
+  tarballDigest,
   withoutOtherPeers,
 } from "../consumer-check";
 
@@ -825,4 +829,190 @@ describe("runCheck: an entry's consumerLib", () => {
       runCheck({ packageDir: dir, work: join(root, "work-bad"), columns }),
     ).rejects.toThrow("@fixture/split/dom: consumerLib");
   });
+});
+
+describe("--reuse: the key", () => {
+  const root = mkdtempSync(join(tmpdir(), "cc-reuse-key-"));
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+  const tar = (dir: string, out: string, mtime: string) =>
+    Bun.spawnSync({
+      cmd: ["tar", "--mtime", mtime, "-czf", out, "-C", dir, "."],
+    }).exitCode;
+
+  it("a tarball's digest is its files', not its timestamps'; a changed byte changes it", () => {
+    writeTree(join(root, "files"), { "a.txt": "one\n", "sub/b.txt": "two\n" });
+    expect(tar(join(root, "files"), join(root, "1.tgz"), "2020-01-01")).toBe(0);
+    expect(tar(join(root, "files"), join(root, "2.tgz"), "2024-06-01")).toBe(0);
+    expect(readFileSync(join(root, "1.tgz"))).not.toEqual(
+      readFileSync(join(root, "2.tgz")),
+    );
+    const scratch = join(root, "scratch");
+    const digest = tarballDigest(join(root, "1.tgz"), scratch);
+    expect(tarballDigest(join(root, "2.tgz"), scratch)).toBe(digest);
+    writeFileSync(join(root, "files", "sub/b.txt"), "twO\n");
+    expect(tar(join(root, "files"), join(root, "3.tgz"), "2020-01-01")).toBe(0);
+    expect(tarballDigest(join(root, "3.tgz"), scratch)).not.toBe(digest);
+    expect(readdirSync(scratch)).toEqual([]);
+  });
+
+  it("an installed digest changes with any version, nested copies and scoped packages included", () => {
+    const consumer = join(root, "consumer");
+    const manifest = (name: string, version: string) =>
+      JSON.stringify({ name, version });
+    writeTree(consumer, {
+      "node_modules/a/package.json": manifest("a", "1.0.0"),
+      "node_modules/@s/b/package.json": manifest("@s/b", "2.0.0"),
+      "node_modules/a/node_modules/c/package.json": manifest("c", "3.0.0"),
+      "node_modules/.bin/tsc": "",
+    });
+    const digest = installedDigest(consumer);
+    expect(installedDigest(consumer)).toBe(digest);
+    for (const [file, name, version] of [
+      ["node_modules/a/package.json", "a", "1.0.1"],
+      ["node_modules/@s/b/package.json", "@s/b", "2.0.1"],
+      ["node_modules/a/node_modules/c/package.json", "c", "3.0.1"],
+    ] as const) {
+      const before = readFileSync(join(consumer, file), "utf8");
+      writeFileSync(join(consumer, file), manifest(name, version));
+      expect(installedDigest(consumer), file).not.toBe(digest);
+      writeFileSync(join(consumer, file), before);
+    }
+    expect(installedDigest(consumer)).toBe(digest);
+  });
+
+  it("the key changes with every input", () => {
+    const inputs = {
+      tarballs: ["t1"],
+      installed: ["i1"],
+      config: "{}",
+      typescript: "",
+      columns: [],
+    };
+    const key = reuseKey(inputs);
+    expect(reuseKey({ ...inputs })).toBe(key);
+    for (const changed of [
+      { tarballs: ["t2"] },
+      { installed: ["i2"] },
+      { config: "{ }" },
+      { typescript: "5.9.3" },
+      { columns: ["bundler/strict"] },
+    ])
+      expect(
+        reuseKey({ ...inputs, ...changed }),
+        JSON.stringify(changed),
+      ).not.toBe(key);
+  });
+});
+
+describe("runCheck: --reuse", () => {
+  const root = mkdtempSync(join(tmpdir(), "cc-reuse-"));
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+  const pkg = join(root, "pkg");
+  const store = join(root, "store");
+  writeTree(pkg, {
+    "package.json": JSON.stringify({
+      name: "@fixture/reuse",
+      version: "1.0.0",
+      type: "module",
+      exports: { ".": { types: "./index.d.ts", default: "./index.js" } },
+    }),
+    "index.js": "export const value = 1;\n",
+    "index.d.ts": "export declare const value: number;\n",
+    "consumer-check.json": JSON.stringify({
+      entries: [{ spelling: "@fixture/reuse", values: ["value"] }],
+    }),
+  });
+  const columns = ["bundler/strict"];
+  let n = 0;
+  const check = () =>
+    runCheck({
+      packageDir: pkg,
+      work: join(root, `work-${n++}`),
+      columns,
+      reuse: store,
+    });
+
+  it("stores a pass, and answers an unchanged package from it", async () => {
+    const first = await check();
+    expect(first.reused).toBeUndefined();
+    expect(failures(first).failed).toEqual([]);
+    expect(first.reuseKey).toMatch(/^[0-9a-f]{64}$/);
+    expect(
+      existsSync(reusePath(store, "@fixture/reuse", first.reuseKey!)),
+    ).toBe(true);
+    const second = await check();
+    expect(second.reused).toBe(true);
+    expect(second.reuseKey).toBe(first.reuseKey);
+    expect(second.cells).toEqual(first.cells);
+  }, 180_000);
+
+  it("negative control: one changed byte of a shipped declaration is a new key, checked again", async () => {
+    const before = await check();
+    expect(before.reused).toBe(true);
+    // One byte, and still a passing declaration: only the key can tell.
+    writeFileSync(
+      join(pkg, "index.d.ts"),
+      "export declare const value: number;\r",
+    );
+    const changed = await check();
+    expect(changed.reused).toBeUndefined();
+    expect(changed.reuseKey).not.toBe(before.reuseKey);
+    expect(failures(changed).failed).toEqual([]);
+    expect(
+      existsSync(reusePath(store, "@fixture/reuse", changed.reuseKey!)),
+    ).toBe(true);
+  }, 180_000);
+
+  it("negative control: a changed declaration is checked again, fails, and is never stored", async () => {
+    writeFileSync(
+      join(pkg, "index.d.ts"),
+      "export declare const value: any;\n",
+    );
+    const broken = await check();
+    expect(broken.reused).toBeUndefined();
+    expect(failures(broken).failed.length).toBeGreaterThan(0);
+    expect(
+      existsSync(reusePath(store, "@fixture/reuse", broken.reuseKey!)),
+    ).toBe(false);
+    const again = await check();
+    expect(again.reused).toBeUndefined();
+    expect(again.reuseKey).toBe(broken.reuseKey);
+  }, 180_000);
+
+  it("negative control: a changed consumer-check.json is a new key", async () => {
+    writeFileSync(
+      join(pkg, "index.d.ts"),
+      "export declare const value: number;\n",
+    );
+    const restored = await check();
+    expect(restored.reused).toBe(true);
+    writeFileSync(
+      join(pkg, "consumer-check.json"),
+      JSON.stringify({
+        entries: [
+          { spelling: "@fixture/reuse", values: ["value"], browser: true },
+        ],
+      }),
+    );
+    const widened = await check();
+    expect(widened.reused).toBeUndefined();
+    expect(widened.reuseKey).not.toBe(restored.reuseKey);
+  }, 180_000);
+
+  it("is off without the option, and with a custom plan", async () => {
+    const plain = await runCheck({
+      packageDir: pkg,
+      work: join(root, `work-${n++}`),
+      columns,
+    });
+    expect(plain.reuseKey).toBeUndefined();
+    const planned = await runCheck({
+      packageDir: pkg,
+      work: join(root, `work-${n++}`),
+      columns,
+      reuse: store,
+      plan: formerPlan,
+    });
+    expect(planned.reuseKey).toBeUndefined();
+  }, 180_000);
 });
