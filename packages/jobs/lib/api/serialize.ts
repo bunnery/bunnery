@@ -36,6 +36,7 @@ import type {
   ApiErrorCode,
   ProviderDto,
   QueueDemandDto,
+  RemoteHealthDto,
   SummonCapabilitiesDto,
   SummonCheckDto,
   SummonGroupStatusDto,
@@ -1473,6 +1474,18 @@ export function toWorkerDto(
                 : { names: [...worker.target.remote.names] }),
               lastSeenAt: worker.target.remote.lastSeenAt,
               failures: worker.target.remote.failures,
+              ...(worker.target.remote.health === undefined
+                ? {}
+                : { health: remoteHealthDto(worker.target.remote.health) }),
+              ...(worker.target.remote.sessions === undefined
+                ? {}
+                : {
+                    sessions: {
+                      open: worker.target.remote.sessions.open,
+                      resumed: worker.target.remote.sessions.resumed,
+                      lost: worker.target.remote.sessions.lost,
+                    },
+                  }),
             },
           }),
     };
@@ -1553,6 +1566,52 @@ function toWorkerControlDto(
             ...(control.lastError.seq === undefined
               ? {}
               : { seq: control.lastError.seq }),
+          },
+        }),
+  };
+}
+
+/** A remote target's health, field by field: nothing the record carries beyond the contract goes out. */
+function remoteHealthDto(
+  health: NonNullable<NonNullable<WorkerTargetInfo["remote"]>["health"]>,
+): RemoteHealthDto {
+  return {
+    state: health.state,
+    ...(health.reason === undefined ? {} : { reason: health.reason }),
+    ...(health.rttMs === undefined ? {} : { rttMs: health.rttMs }),
+    ...(health.capacity === undefined
+      ? {}
+      : {
+          capacity: {
+            inFlight: health.capacity.inFlight,
+            max: health.capacity.max,
+            accepting: health.capacity.accepting,
+          },
+        }),
+    ...(health.canary === undefined
+      ? {}
+      : {
+          canary: {
+            at: health.canary.at,
+            ok: health.canary.ok,
+            latencyMs: health.canary.latencyMs,
+            ...(health.canary.detail === undefined
+              ? {}
+              : { detail: health.canary.detail }),
+          },
+        }),
+    ...(health.platform === undefined
+      ? {}
+      : {
+          platform: {
+            ok: health.platform.ok,
+            ...(health.platform.detail === undefined
+              ? {}
+              : { detail: health.platform.detail }),
+            ...(health.platform.latencyMs === undefined
+              ? {}
+              : { latencyMs: health.platform.latencyMs }),
+            at: health.platform.at,
           },
         }),
   };

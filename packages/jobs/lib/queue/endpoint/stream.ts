@@ -50,6 +50,11 @@ export interface StreamJob {
   log: (message: LogMessage) => Promise<void>;
   /** Its outcome: a result, a failure, or a rejection. */
   outcome: (outcome: RemoteOutcome) => void;
+  /**
+   * The executor confirmed it and then left it out of its heartbeats for
+   * `attemptSilenceMs`: it may have lost it. Called once.
+   */
+  silent?: () => void;
 }
 
 /** How a stream ended. */
@@ -99,13 +104,34 @@ export interface ReadStreamOptions {
   window: TextFrameWindow;
   /** Called with each verified frame's arrival, epoch ms: the executor answers. */
   heard?: (op: string, at: number) => void;
+  /**
+   * How long nothing may arrive before the stream counts as cut, in ms.
+   * Unset, it waits as long as the response does.
+   */
+  livenessTimeoutMs?: number;
+  /** How long a confirmed job may be missing from the heartbeats, in ms. Unset, never. */
+  attemptSilenceMs?: number;
 }
 
 /** The lines of a body: each SSE event's data, or each NDJSON line. */
 async function* frameLines(
-  body: ReadableStream<Uint8Array>,
+  reader: {
+    /** The next chunk, or the end. */
+    read: () => Promise<{ done: boolean; value?: Uint8Array }>;
+  },
   format: StreamFormat,
 ): AsyncGenerator<string, void, undefined> {
+  const body = {
+    async *[Symbol.asyncIterator]() {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done || value === undefined) {
+          return;
+        }
+        yield value;
+      }
+    },
+  };
   const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
   const parser =
     format === "sse"
@@ -160,8 +186,41 @@ export async function readInvokeStream(
   const pseqs = new Map<string, number>();
   let bad = 0;
   let first = window.delivered === 0;
+  const reader = body.getReader();
+  /** Set when nothing arrived for `livenessTimeoutMs`: the reader was cancelled for it. */
+  let quiet = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  /** (Re)starts the liveness clock: called as each frame arrives. */
+  const arm = (): void => {
+    const limit = options.livenessTimeoutMs;
+    if (limit === undefined) {
+      return;
+    }
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      quiet = true;
+      void reader.cancel().catch(() => {});
+    }, limit);
+  };
+  /** When each confirmed job was last known to run there: its `accepted`, then each heartbeat listing it. */
+  const listed = new Map<string, number>();
+  /** Tells the jobs missing from the heartbeats too long, once each. */
+  const checkSilence = (now: number): void => {
+    const limit = options.attemptSilenceMs;
+    if (limit === undefined) {
+      return;
+    }
+    for (const [id, at] of listed) {
+      if (now - at >= limit) {
+        listed.delete(id);
+        jobs.get(id)?.silent?.();
+      }
+    }
+  };
+  arm();
   try {
-    for await (const line of frameLines(body, options.format)) {
+    for await (const line of frameLines(reader, options.format)) {
+      arm();
       const decoded = await decodeTextFrame(line, {
         keys: options.keys,
         sid: options.sid,
@@ -172,7 +231,7 @@ export async function readInvokeStream(
       if (!decoded.ok) {
         bad += 1;
         if (first || bad >= MAX_BAD_FRAMES) {
-          await body.cancel().catch(() => {});
+          await reader.cancel().catch(() => {});
           return {
             kind: "refused",
             reason: `its stream's frames do not verify (${decoded.reason}: ${decoded.detail}): the two sides do not share the key, or something on the way changed the stream`,
@@ -187,7 +246,7 @@ export async function readInvokeStream(
         continue;
       }
       if (verdict.verdict === "gap") {
-        await body.cancel().catch(() => {});
+        await reader.cancel().catch(() => {});
         return {
           kind: "cut",
           reason: `frame ${verdict.expected} is missing (frame ${verdict.received} came next)`,
@@ -205,6 +264,7 @@ export async function readInvokeStream(
         case "accepted": {
           const job = jobs.get(message.job);
           if (job !== undefined && message.fence === job.fence) {
+            listed.set(message.job, Date.now());
             job.accepted(message as AcceptedMessage);
           }
           break;
@@ -233,12 +293,13 @@ export async function readInvokeStream(
             job !== undefined &&
             (message.fence === undefined || message.fence === job.fence)
           ) {
+            listed.delete(message.job);
             job.outcome(message as RemoteOutcome);
           }
           break;
         }
         case "close": {
-          await body.cancel().catch(() => {});
+          await reader.cancel().catch(() => {});
           return message.code === "COMPLETE"
             ? { kind: "complete" }
             : {
@@ -249,18 +310,43 @@ export async function readInvokeStream(
                   : { retryAfterMs: message.retryAfterMs }),
               };
         }
+        case "heartbeat": {
+          const now = Date.now();
+          for (const running of message.running) {
+            if (listed.has(running.job)) {
+              listed.set(running.job, now);
+            }
+          }
+          break;
+        }
         default:
-          // `heartbeat`, `problem` and the rest: heard, nothing to apply here.
+          // `problem` and the rest: heard, nothing to apply here.
           break;
       }
+      checkSilence(Date.now());
     }
   } catch (error) {
-    return {
-      kind: "cut",
-      reason: `reading it failed: ${error instanceof Error ? error.message : String(error)}`,
-    };
+    return quiet
+      ? quietEnd(options.livenessTimeoutMs)
+      : {
+          kind: "cut",
+          reason: `reading it failed: ${error instanceof Error ? error.message : String(error)}`,
+        };
+  } finally {
+    clearTimeout(timer);
+    void reader.cancel().catch(() => {});
   }
-  return { kind: "cut", reason: "it ended without a close" };
+  return quiet
+    ? quietEnd(options.livenessTimeoutMs)
+    : { kind: "cut", reason: "it ended without a close" };
+}
+
+/** The end of a stream that went quiet for the liveness timeout. */
+function quietEnd(limit: number | undefined): StreamEnd {
+  return {
+    kind: "cut",
+    reason: `nothing arrived on it for ${limit}ms, though the executor sends a heartbeat more often`,
+  };
 }
 
 /** How far apart, at most, frames that a path held arrive, in ms. */

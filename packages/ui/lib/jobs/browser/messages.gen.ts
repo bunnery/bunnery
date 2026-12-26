@@ -2197,6 +2197,7 @@ export type JobsUiMessageKey =
   | "jobs.workerTable.completed"
   | "jobs.workerTable.completedHint"
   | "jobs.workerTable.countsNotReported"
+  | "jobs.workerTable.executor"
   | "jobs.workerTable.failed"
   | "jobs.workerTable.failedHint"
   | "jobs.workerTable.heartbeat"
@@ -2225,11 +2226,29 @@ export type JobsUiMessageKey =
   | "jobs.workerTable.stateStopped"
   | "jobs.workerTable.stateStopping"
   | "jobs.workerTable.worker"
+  | "jobs.workerTarget.binding"
+  | "jobs.workerTarget.canaryFailed"
+  | "jobs.workerTarget.canaryNone"
+  | "jobs.workerTarget.canaryPassed"
+  | "jobs.workerTarget.capacity"
+  | "jobs.workerTarget.capacityCounts"
+  | "jobs.workerTarget.capacityCountsFull"
   | "jobs.workerTarget.cardTitle"
   | "jobs.workerTarget.containers"
   | "jobs.workerTarget.differs"
+  | "jobs.workerTarget.endpoint"
   | "jobs.workerTarget.file"
   | "jobs.workerTarget.fixedNote"
+  | "jobs.workerTarget.health"
+  | "jobs.workerTarget.healthDegraded"
+  | "jobs.workerTarget.healthDegradedHint"
+  | "jobs.workerTarget.healthHealthy"
+  | "jobs.workerTarget.healthHealthyHint"
+  | "jobs.workerTarget.healthUnhealthy"
+  | "jobs.workerTarget.healthUnhealthyHint"
+  | "jobs.workerTarget.healthUnknown"
+  | "jobs.workerTarget.healthUnknownHint"
+  | "jobs.workerTarget.healthUnknownState"
   | "jobs.workerTarget.hintChildProcess"
   | "jobs.workerTarget.hintContainer"
   | "jobs.workerTarget.hintCustom"
@@ -2237,6 +2256,7 @@ export type JobsUiMessageKey =
   | "jobs.workerTarget.hintInProcess"
   | "jobs.workerTarget.hintWorkerThread"
   | "jobs.workerTarget.image"
+  | "jobs.workerTarget.instance"
   | "jobs.workerTarget.instanceCount"
   | "jobs.workerTarget.instances"
   | "jobs.workerTarget.kindChildProcess"
@@ -2245,6 +2265,7 @@ export type JobsUiMessageKey =
   | "jobs.workerTarget.kindEndpoint"
   | "jobs.workerTarget.kindInProcess"
   | "jobs.workerTarget.kindWorkerThread"
+  | "jobs.workerTarget.lastCanary"
   | "jobs.workerTarget.more"
   | "jobs.workerTarget.name"
   | "jobs.workerTarget.named"
@@ -2263,16 +2284,29 @@ export type JobsUiMessageKey =
   | "jobs.workerTarget.processorFile"
   | "jobs.workerTarget.processorFunction"
   | "jobs.workerTarget.processorRemote"
+  | "jobs.workerTarget.reasonBreakerOpen"
+  | "jobs.workerTarget.reasonBuffering"
+  | "jobs.workerTarget.reasonCanaryFailed"
+  | "jobs.workerTarget.reasonCanarySlow"
+  | "jobs.workerTarget.reasonNoCapacity"
+  | "jobs.workerTarget.reasonNoInAttemptReporting"
+  | "jobs.workerTarget.reasonNotFunctionallyProbed"
+  | "jobs.workerTarget.remoteInstancePending"
+  | "jobs.workerTarget.remotePending"
+  | "jobs.workerTarget.remoteTable"
   | "jobs.workerTarget.reuseNeverHint"
   | "jobs.workerTarget.reuseNeverLabel"
   | "jobs.workerTarget.reuseWorkerHint"
   | "jobs.workerTarget.reuseWorkerLabel"
   | "jobs.workerTarget.runsIn"
   | "jobs.workerTarget.runtime"
+  | "jobs.workerTarget.sessions"
+  | "jobs.workerTarget.sessionsCounts"
   | "jobs.workerTarget.sparesKept"
   | "jobs.workerTarget.table"
   | "jobs.workerTarget.unknownKind"
   | "jobs.workerTarget.unknownYet"
+  | "jobs.workers.anyHealth"
   | "jobs.workers.anyHost"
   | "jobs.workers.anyQueue"
   | "jobs.workers.anyService"
@@ -2284,12 +2318,14 @@ export type JobsUiMessageKey =
   | "jobs.workers.deniedDescription"
   | "jobs.workers.deniedTitle"
   | "jobs.workers.filter"
+  | "jobs.workers.health"
   | "jobs.workers.host"
   | "jobs.workers.hostIgnored"
   | "jobs.workers.hostsHidden"
   | "jobs.workers.loadError"
   | "jobs.workers.loading"
   | "jobs.workers.noMatchDescription"
+  | "jobs.workers.noMatchHealthDescription"
   | "jobs.workers.noMatchTitle"
   | "jobs.workers.noSearchDescription"
   | "jobs.workers.noSearchTitle"
@@ -4704,6 +4740,7 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.workerTable.completed": { args: [], tags: [] },
   "jobs.workerTable.completedHint": { args: [], tags: [] },
   "jobs.workerTable.countsNotReported": { args: [], tags: [] },
+  "jobs.workerTable.executor": { args: [], tags: [] },
   "jobs.workerTable.failed": { args: [], tags: [] },
   "jobs.workerTable.failedHint": { args: [], tags: [] },
   "jobs.workerTable.heartbeat": { args: [], tags: [] },
@@ -4732,11 +4769,32 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.workerTable.stateStopped": { args: [], tags: [] },
   "jobs.workerTable.stateStopping": { args: [], tags: [] },
   "jobs.workerTable.worker": { args: [], tags: [] },
+  "jobs.workerTarget.binding": { args: [], tags: [] },
+  "jobs.workerTarget.canaryFailed": { args: ["ms"], tags: [] },
+  "jobs.workerTarget.canaryNone": { args: [], tags: [] },
+  "jobs.workerTarget.canaryPassed": { args: ["ms"], tags: [] },
+  "jobs.workerTarget.capacity": { args: [], tags: [] },
+  "jobs.workerTarget.capacityCounts": { args: ["inFlight", "max"], tags: [] },
+  "jobs.workerTarget.capacityCountsFull": {
+    args: ["inFlight", "max"],
+    tags: [],
+  },
   "jobs.workerTarget.cardTitle": { args: [], tags: [] },
   "jobs.workerTarget.containers": { args: [], tags: [] },
   "jobs.workerTarget.differs": { args: [], tags: [] },
+  "jobs.workerTarget.endpoint": { args: [], tags: [] },
   "jobs.workerTarget.file": { args: [], tags: [] },
   "jobs.workerTarget.fixedNote": { args: [], tags: [] },
+  "jobs.workerTarget.health": { args: [], tags: [] },
+  "jobs.workerTarget.healthDegraded": { args: [], tags: [] },
+  "jobs.workerTarget.healthDegradedHint": { args: [], tags: [] },
+  "jobs.workerTarget.healthHealthy": { args: [], tags: [] },
+  "jobs.workerTarget.healthHealthyHint": { args: [], tags: [] },
+  "jobs.workerTarget.healthUnhealthy": { args: [], tags: [] },
+  "jobs.workerTarget.healthUnhealthyHint": { args: [], tags: [] },
+  "jobs.workerTarget.healthUnknown": { args: [], tags: [] },
+  "jobs.workerTarget.healthUnknownHint": { args: [], tags: [] },
+  "jobs.workerTarget.healthUnknownState": { args: ["state"], tags: [] },
   "jobs.workerTarget.hintChildProcess": { args: [], tags: [] },
   "jobs.workerTarget.hintContainer": { args: [], tags: [] },
   "jobs.workerTarget.hintCustom": { args: [], tags: [] },
@@ -4744,6 +4802,7 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.workerTarget.hintInProcess": { args: [], tags: [] },
   "jobs.workerTarget.hintWorkerThread": { args: [], tags: [] },
   "jobs.workerTarget.image": { args: [], tags: [] },
+  "jobs.workerTarget.instance": { args: [], tags: [] },
   "jobs.workerTarget.instanceCount": { args: ["count"], tags: [] },
   "jobs.workerTarget.instances": { args: [], tags: [] },
   "jobs.workerTarget.kindChildProcess": { args: [], tags: [] },
@@ -4752,6 +4811,7 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.workerTarget.kindEndpoint": { args: [], tags: [] },
   "jobs.workerTarget.kindInProcess": { args: [], tags: [] },
   "jobs.workerTarget.kindWorkerThread": { args: [], tags: [] },
+  "jobs.workerTarget.lastCanary": { args: [], tags: [] },
   "jobs.workerTarget.more": { args: ["count"], tags: [] },
   "jobs.workerTarget.name": { args: [], tags: [] },
   "jobs.workerTarget.named": { args: ["name"], tags: [] },
@@ -4776,16 +4836,32 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.workerTarget.processorFile": { args: [], tags: [] },
   "jobs.workerTarget.processorFunction": { args: [], tags: [] },
   "jobs.workerTarget.processorRemote": { args: [], tags: [] },
+  "jobs.workerTarget.reasonBreakerOpen": { args: [], tags: [] },
+  "jobs.workerTarget.reasonBuffering": { args: [], tags: [] },
+  "jobs.workerTarget.reasonCanaryFailed": { args: [], tags: [] },
+  "jobs.workerTarget.reasonCanarySlow": { args: [], tags: [] },
+  "jobs.workerTarget.reasonNoCapacity": { args: [], tags: [] },
+  "jobs.workerTarget.reasonNoInAttemptReporting": { args: [], tags: [] },
+  "jobs.workerTarget.reasonNotFunctionallyProbed": { args: [], tags: [] },
+  "jobs.workerTarget.remoteInstancePending": { args: [], tags: [] },
+  "jobs.workerTarget.remotePending": { args: [], tags: [] },
+  "jobs.workerTarget.remoteTable": { args: ["key"], tags: [] },
   "jobs.workerTarget.reuseNeverHint": { args: [], tags: [] },
   "jobs.workerTarget.reuseNeverLabel": { args: [], tags: [] },
   "jobs.workerTarget.reuseWorkerHint": { args: [], tags: [] },
   "jobs.workerTarget.reuseWorkerLabel": { args: [], tags: [] },
   "jobs.workerTarget.runsIn": { args: [], tags: [] },
   "jobs.workerTarget.runtime": { args: [], tags: [] },
+  "jobs.workerTarget.sessions": { args: [], tags: [] },
+  "jobs.workerTarget.sessionsCounts": {
+    args: ["lost", "open", "resumed"],
+    tags: [],
+  },
   "jobs.workerTarget.sparesKept": { args: [], tags: [] },
   "jobs.workerTarget.table": { args: ["key"], tags: [] },
   "jobs.workerTarget.unknownKind": { args: ["kind"], tags: [] },
   "jobs.workerTarget.unknownYet": { args: [], tags: [] },
+  "jobs.workers.anyHealth": { args: [], tags: [] },
   "jobs.workers.anyHost": { args: [], tags: [] },
   "jobs.workers.anyQueue": { args: [], tags: [] },
   "jobs.workers.anyService": { args: [], tags: [] },
@@ -4797,12 +4873,14 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.workers.deniedDescription": { args: [], tags: [] },
   "jobs.workers.deniedTitle": { args: [], tags: [] },
   "jobs.workers.filter": { args: [], tags: [] },
+  "jobs.workers.health": { args: [], tags: [] },
   "jobs.workers.host": { args: [], tags: [] },
   "jobs.workers.hostIgnored": { args: ["host"], tags: ["code"] },
   "jobs.workers.hostsHidden": { args: [], tags: [] },
   "jobs.workers.loadError": { args: [], tags: [] },
   "jobs.workers.loading": { args: [], tags: [] },
   "jobs.workers.noMatchDescription": { args: [], tags: [] },
+  "jobs.workers.noMatchHealthDescription": { args: [], tags: [] },
   "jobs.workers.noMatchTitle": { args: [], tags: [] },
   "jobs.workers.noSearchDescription": { args: ["search"], tags: [] },
   "jobs.workers.noSearchTitle": { args: [], tags: [] },

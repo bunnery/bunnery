@@ -10,9 +10,11 @@
 
 import type { ConfiguredProvider } from "../../provider/define";
 import type {
+  DuplexSession,
   ExecuteCallContext,
   ExecuteEndpoint,
   ExecuteFacet,
+  ExecuteOpenContext,
   TransportCapabilities,
 } from "../../provider/execute";
 import type { Logger } from "../../shared/logger";
@@ -20,7 +22,7 @@ import type { RemoteTlsOptions } from "./target";
 import { executeReadiness, providerSecrets } from "../../provider/configure";
 import { providerCallContext } from "../../provider/context";
 import { ProviderError } from "../../provider/errors";
-import { redactingLogger } from "../../provider/redact";
+import { redactDetail, redactingLogger } from "../../provider/redact";
 import { warnUnmappedThrow } from "../../provider/version";
 import { httpsFacet, isLoopback } from "../../providers/https/facet";
 import { ConfigError } from "../../shared/errors";
@@ -154,6 +156,8 @@ export class EndpointTransport {
   #conflicted = false;
   /** The target's `tls`, applied to every `fetch` a facet makes through its context. */
   readonly #fetch: typeof fetch;
+  /** The target's `tls` as given, for a session facet that dials itself. */
+  readonly #tls: Readonly<RemoteTlsOptions> | undefined;
 
   constructor(
     /** The target's URL, if it gave one. */
@@ -168,6 +172,7 @@ export class EndpointTransport {
     this.#url = url;
     this.#provider = provider;
     this.#fetch = fetchWithTls(tls);
+    this.#tls = tls;
     this.#logger = logger;
     if (provider === undefined) {
       // A plain url: the built-in https facet, as `httpsExecute` builds it.
@@ -193,6 +198,48 @@ export class EndpointTransport {
     );
   }
 
+  /** The facet's shape, settling the facet first: a {@link TransportFailed} when it cannot be. */
+  async shape(): Promise<"exchange" | "session"> {
+    const facet = await this.#ready();
+    return facet.capabilities.shape === "session" ? "session" : "exchange";
+  }
+
+  /** Whether the facet carries sessions (`shape: "session"`), once known. */
+  sessions(): boolean {
+    return this.#facet?.capabilities.shape === "session";
+  }
+
+  /**
+   * Opens one session through the facet's `open()`. A throw is a
+   * {@link TransportFailed}, as `exchange`'s is; an abort rethrows its reason.
+   */
+  async open(signal: AbortSignal): Promise<DuplexSession> {
+    const endpoint = await this.endpoint(signal);
+    const facet = await this.#ready();
+    if (typeof facet.open !== "function") {
+      throw new TransportFailed({
+        kind: "refused",
+        status: null,
+        problem: "PROVIDER_MISCONFIGURED",
+        reason: "its provider's execute facet has no open()",
+        cause: undefined,
+      });
+    }
+    try {
+      return await facet.open({
+        ...this.#context(signal),
+        kind: "job",
+        endpoint: { url: endpoint.url.href, label: endpoint.label },
+        ...(this.#tls === undefined ? {} : { tls: this.#tls }),
+      } satisfies ExecuteOpenContext);
+    } catch (error) {
+      if (signal.aborted) {
+        throw signal.reason;
+      }
+      throw this.#failure(error, "open");
+    }
+  }
+
   /** The binding the facet declares, once known. */
   binding(): string {
     return this.#facet?.capabilities.binding ?? "http";
@@ -201,6 +248,57 @@ export class EndpointTransport {
   /** Whether the facet can carry a streamed answer: it declares `streaming`. */
   streams(): boolean {
     return this.#facet?.capabilities.streaming === true;
+  }
+
+  /**
+   * Asks the platform itself whether it is up, through the facet's
+   * `probe()`: its answer with the time it took, or `undefined` when the
+   * facet has none or is not ready. A probe that throws is `ok: false`,
+   * with its message.
+   */
+  async probe(signal: AbortSignal): Promise<
+    | {
+        /** Whether the platform reports itself up. */
+        ok: boolean;
+        /** What it said. */
+        detail?: string;
+        /** How long the probe took, in ms. */
+        latencyMs?: number;
+      }
+    | undefined
+  > {
+    const probe = this.#facet?.probe;
+    if (typeof probe !== "function") {
+      return undefined;
+    }
+    const started = performance.now();
+    // What the record shows is redacted of the provider's secrets.
+    const secrets =
+      this.#provider === undefined ? [] : providerSecrets(this.#provider);
+    try {
+      const answer = await probe(
+        this.#context(AbortSignal.any([signal, AbortSignal.timeout(10_000)])),
+      );
+      return {
+        ok: answer?.ok === true,
+        ...(typeof answer?.detail === "string"
+          ? { detail: redactDetail(answer.detail, secrets) }
+          : {}),
+        latencyMs:
+          typeof answer?.latencyMs === "number"
+            ? answer.latencyMs
+            : Math.round(performance.now() - started),
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        detail: redactDetail(
+          error instanceof Error ? error.message : String(error),
+          secrets,
+        ),
+        latencyMs: Math.round(performance.now() - started),
+      };
+    }
   }
 
   /** The facet's capabilities, once known. */

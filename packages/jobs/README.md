@@ -3892,8 +3892,9 @@ as `endpoint`, and, once it has answered, `remote` with the transport's
 `binding` (`"http"`, or a provider's own), what the executor said about
 itself (its `name`, `protocol`, `runtime` and `names`), when it last
 answered (`lastSeenAt`) and how many transport failures in a row it has had
-(`failures`). The management API serves `endpoint` only with
-`serialize.exposeEndpoints`.
+(`failures`), its `health` (below) and, over sessions, `sessions`: how many
+are `open`, and how many were `resumed` and `lost`. The management API
+serves `endpoint` only with `serialize.exposeEndpoints`.
 
 #### Through a provider
 
@@ -3935,6 +3936,90 @@ const worker = jobs.remoteWorker("media", {
   `facets: ["execute"]`.
 
 Writing one for a platform: [Writing a compute provider](docs/providers/author-guide.md#14-an-execute-facet).
+
+#### Over a session: one connection for many attempts
+
+A provider whose execute facet declares `shape: "session"` carries the
+attempts over long-lived two-way channels it opens with `open()` (a
+WebSocket, a platform's duplex stream) instead of one request per attempt.
+The worker holds `sessions` of them (1 by default, at most 64) and spreads
+its attempts over them. Each channel begins with a signed `hello` and the
+executor's signed `welcome`, and every frame after is signed and numbered,
+so the channel itself need not be trusted. On the executor's side,
+`executor.acceptSession(io)` serves one channel
+([below](#remote-executors-createremoteexecutor)). The facet dials out
+(`direction: "forward"`, or through a broker) and has no `send`; one that
+waits for the executor to dial in (`"reverse"`) is refused with a
+`ConfigError`, as this version does not carry that yet.
+
+- **A silent channel is dropped.** The executor sends a `heartbeat` listing
+  what runs at least every `heartbeat.keepaliveMs` (10 s by default, 1 to
+  50 s; it uses its own `heartbeatMs` when that is longer), and the worker
+  pings a quiet one. Nothing at all for `heartbeat.livenessTimeoutMs`
+  (default 2.5 × the keepalive, at least twice it) drops the channel with a
+  `warn`, counts it `lost`, and asks the executor about its attempts as for a
+  lost answer. A streamed HTTP answer follows the same rule.
+- **An attempt left out of the heartbeats is asked about.** A job the
+  executor confirmed and then stops listing for `heartbeat.attemptSilenceMs`
+  (default 3 × the keepalive, at least twice it) is asked about, as for a
+  lost answer.
+- **A refused `hello` opens the breaker at once.** The executor closes the
+  channel with the reason: `SIGNATURE_INVALID` (the two sides do not share
+  the key), `SIGNATURE_TIMESTAMP` (the clocks disagree), `REPLAYED` or
+  `UNSUPPORTED_PROTOCOL`, which the outage's log line names.
+- **A draining executor takes nothing new.** When it drains it tells each
+  session, and the worker sends that session's next attempts elsewhere, or
+  opens a fresh one.
+
+#### Health: the canary and readiness
+
+The worker judges each executor on more than its answers, and says what it
+found as `remote.health` on the record: `state` (`healthy`, `degraded`,
+`unhealthy` or `unknown`), the `reason` when not healthy, the last round
+trip (`rttMs`), the executor's `capacity`, the last `canary`
+(`{ at, ok, latencyMs, detail? }`) and, with `probePlatform`, the
+platform's own answer (`platform`).
+
+- **The canary.** After each handshake, before any real work, the worker
+  sends the executor's built-in test job (`bun-jobs:canary`, about 300 ms),
+  which runs the executor's `health.check`. It proves the handlers' process
+  works, not only that the address answers. A failing canary is a transport
+  failure: attempts wait in their claims until one passes, with one `warn`
+  naming the check and an `info` line once it is healthy again. Then it runs
+  every `health.canaryIntervalMs` (5 min): two periodic canaries failing in a
+  row, or one that takes longer than `health.canaryTimeoutMs` (10 s), open
+  the breaker, and the breaker's half-open probe is a canary too.
+- **The cost.** On a platform billed per call, each periodic canary is one
+  invocation, about 288 a day per executor. `canaryIntervalMs: 0` keeps only
+  the one before work starts, and `canary: false` turns it off (the worker
+  then knows the executor answers, not that it works:
+  `not-functionally-probed`).
+- **Readiness.** Every `health.readinessIntervalMs` (1 min; `0` turns it
+  off) the worker asks the executor whether it takes new work. A not-ready
+  answer (a check failing, every slot taken, a drain) stops new attempts
+  without counting a failure (`no-capacity`), with one `warn`, and is asked
+  again every 5 s until it is ready.
+- **The platform's probe.** With `health.probePlatform: true`, a provider
+  whose facet has `probe()` is asked too, its answer on `platform` with its
+  declared secrets redacted. Without one it is a `ConfigError`.
+
+The reasons: `canary-failed`, `canary-slow` (over half `canaryTimeoutMs`),
+`buffering` (something on the way holds streamed answers back),
+`no-in-attempt-reporting` (`binding: "http"`), `no-capacity`,
+`breaker-open` and `not-functionally-probed`. `unknown` means nothing has
+judged it yet: before the first answer, or with neither a canary nor
+readiness. A worker that publishes events sends a `state` event with each
+change (`remote degraded (canary-failed)`, `remote healthy`), which the jobs
+UI's Workers page shows.
+
+```ts
+jobs.remoteWorker("media", {
+  url: "https://media.example.com/jobs",
+  secret,
+  heartbeat: { keepaliveMs: 5_000 },
+  health: { canaryIntervalMs: 0, readinessIntervalMs: 30_000 },
+});
+```
 
 Three of its settings can be changed while it runs, through a config
 override like any other (see [Controlling workers from another process](#controlling-workers-from-another-process)):
@@ -5155,6 +5240,7 @@ timer handled for long jobs and streams.
 | `idempotencyTtl` | `600_000` | How long outcomes and fences are kept; `0` turns both off. |
 | `store` | in memory | Where outcomes and fences are kept. |
 | `nonces` | in memory | Where seen signatures are kept, to refuse a replay. |
+| `heartbeatMs` | `5_000` | How often a streamed answer or a session says what runs, from 1 s to 60 s; a session uses the worker's `keepaliveMs` when that is longer. |
 | `target` | none | Runs every job somewhere else instead of in `handlers`: see [Each job in a container](#each-job-in-a-container-target). |
 
 **Mount it where the body is untouched.** The signature covers the exact
@@ -5210,6 +5296,32 @@ namespace, a Durable Object, Redis) when that matters, and write handlers to
 be idempotent either way. The nonce cache that refuses replays is per
 instance too: a replay sent to another instance is not caught unless
 `nonces` is shared.
+
+**Readiness and a clean shutdown.** `executor.readiness()` says whether it
+takes new work now, `{ ready, reason?, capacity }`, with `reason` `"busy"`
+(every slot taken), `"checks-failed"` (a `health.check` failing) or
+`"draining"`; `/readyz` answers the same, `200` or `503` with the reason.
+`executor.drain({ graceMs? })` is the shutdown: from the call on, a new
+attempt is answered `DRAINING`, which its worker leaves waiting in its claim
+with no failure counted, `/readyz` answers `503 draining`, and once what runs
+has finished (at most `graceMs`, 30 s by default) every session is closed.
+Call it from the platform's stop signal, then stop the server.
+
+```ts
+process.on("SIGTERM", async () => {
+  await executor.drain({ graceMs: 20_000 });
+  await server.stop();
+});
+```
+
+**Sessions.** `executor.acceptSession(io)` serves one two-way channel to a
+worker whose provider opens sessions: `io` is
+`{ capabilities: { encoding: "text" }, label, send, frames, close }` (send a
+frame, the frames received, and close), and it returns
+`{ label, closed, close }`. A `hello` that does not verify, or comes from a
+clock too far off, is refused by closing the channel with the code as its
+reason. A WebSocket server is about twenty lines:
+[the session example](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/09-integrations/remote-worker-session.ts).
 
 ### Serving it: `serveHttp`
 
@@ -7148,7 +7260,7 @@ const actions = JOBS_API_ACTIONS.filter(
     action === "providers.validate",
 );
 export const api = createJobsApi({ jobs, basePath: "/admin/jobs", authorize, actions });
-// GET  /admin/jobs/providers → { api: { core: "0.1", summon: "0.2", execute: "0.1" }, providers: [{ id: "bun-jobs-provider-acme@1.0.0~1", facets: ["summon"], … }] }
+// GET  /admin/jobs/providers → { api: { core: "0.1", summon: "0.2", execute: "0.2" }, providers: [{ id: "bun-jobs-provider-acme@1.0.0~1", facets: ["summon"], … }] }
 // POST /admin/jobs/providers/bun-jobs-provider-acme@1.0.0~1/validate
 //   → { id, ok: false, checks: [], error: { kind: "auth", detail: "InvalidToken" } }
 ```

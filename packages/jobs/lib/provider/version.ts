@@ -30,10 +30,12 @@ export const COMPUTE_PROVIDER_API: {
   /**
    * The execute facet: how a remote worker's signed requests reach the
    * platform its executor runs on. `0.1` carries the exchange shape (one
-   * request, one response).
+   * request, one response); `0.2` added the session shape (`open()`, a
+   * long-lived two-way channel of frames) and `probe()`, both additive: a
+   * provider written for `0.1` runs unchanged.
    */
-  readonly execute: "0.1";
-} = Object.freeze({ core: "0.1", summon: "0.2", execute: "0.1" } as const);
+  readonly execute: "0.2";
+} = Object.freeze({ core: "0.1", summon: "0.2", execute: "0.2" } as const);
 
 /** The facets this build implements, besides the core. */
 const FACETS = ["summon", "execute"] as const;

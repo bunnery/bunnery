@@ -33,7 +33,10 @@
  * - a provider whose config validates asynchronously: the worker waits;
  * - each refusal: a `url` beside a provider that locates, no `url` for one
  *   that does not, something that is not a configured execute provider, a
- *   `"session"` facet, a facet without `send`, and a malformed binding;
+ *   `"session"` facet without `open()`, one with `send` too, one the
+ *   executor dials into (`direction: "reverse"`, not carried yet), an
+ *   exchange facet without `send`, and a malformed binding (a working
+ *   session facet is 09-integrations/remote-worker-session.ts);
  * - `binding: "http-stream"` through a facet that does not stream: refused
  *   at the handshake, the job waiting in its claim; and the target's `tls`
  *   reaching the facet's `ctx.fetch`.
@@ -521,7 +524,7 @@ try {
       "a configured provider with an execute facet",
     ],
     [
-      'a "session" facet, which this version does not carry',
+      'a "session" facet without open()',
       () =>
         providerWith(() => ({
           capabilities: {
@@ -533,10 +536,50 @@ try {
             }).capabilities,
             shape: "session",
             duplex: true,
+            streaming: true,
           },
-          open: () => undefined,
         }))(),
-      "carries the exchange shape only",
+      'has shape "session" and needs an open function',
+    ],
+    [
+      'a "session" facet that also has send, an exchange member',
+      () =>
+        providerWith(() => ({
+          capabilities: {
+            ...exchangeTransport({
+              binding: "acme-ws",
+              maxDurationMs: 1_000,
+              maxMessageBytes: 1_000,
+              send: plainSend,
+            }).capabilities,
+            shape: "session",
+            duplex: true,
+            streaming: true,
+          },
+          open: async () => undefined as never,
+          send: plainSend,
+        }))(),
+      "must not have send, an exchange member",
+    ],
+    [
+      'a "session" facet the executor dials into (direction "reverse"), not carried yet',
+      () =>
+        providerWith(() => ({
+          capabilities: {
+            ...exchangeTransport({
+              binding: "acme-ws",
+              maxDurationMs: 1_000,
+              maxMessageBytes: 1_000,
+              send: plainSend,
+            }).capabilities,
+            shape: "session",
+            duplex: true,
+            streaming: true,
+            direction: "reverse",
+          },
+          open: async () => undefined as never,
+        }))(),
+      'has direction "reverse" (the executor dials in), which this @bunnery/jobs does not carry yet',
     ],
     [
       "an exchange facet without send",

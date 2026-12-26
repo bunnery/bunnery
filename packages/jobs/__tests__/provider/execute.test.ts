@@ -135,13 +135,47 @@ describe("the registration check", () => {
     ).toThrow(/must not have listen/);
   });
 
-  it("refuses the session shape: this build carries exchanges only", () => {
+  it("takes the session shape with open, forward or brokered", () => {
+    const open = async () => {
+      throw new Error("not called");
+    };
+    const session = { ...CAPABILITIES, shape: "session", duplex: true };
+    for (const direction of ["forward", "brokered"]) {
+      const configured = configure({
+        capabilities: { ...session, direction },
+        open,
+        probe: async () => ({ ok: true }),
+      });
+      expect(configured.execute?.capabilities.shape).toBe("session");
+    }
+  });
+
+  it("refuses a session without open, with send, half duplex or dialling in", () => {
+    const open = async () => {
+      throw new Error("not called");
+    };
+    const session = { ...CAPABILITIES, shape: "session", duplex: true };
+    expect(() => configure({ capabilities: session })).toThrow(
+      /has shape "session" and needs an open function/,
+    );
+    expect(() => configure({ capabilities: session, open, send })).toThrow(
+      /must not have send, an exchange member/,
+    );
+    expect(() =>
+      configure({ capabilities: { ...session, duplex: false }, open }),
+    ).toThrow(/which is duplex: true/);
     expect(() =>
       configure({
-        capabilities: { ...CAPABILITIES, shape: "session" },
-        open: () => {},
+        capabilities: { ...session, direction: "reverse" },
+        open,
       }),
-    ).toThrow(/carries the exchange shape only/);
+    ).toThrow(/direction "reverse" \(the executor dials in\)/);
+    expect(() =>
+      configure({ capabilities: session, open, listen: () => {} }),
+    ).toThrow(/direction "reverse"/);
+    expect(() =>
+      configure({ capabilities: CAPABILITIES, send, probe: "x" }),
+    ).toThrow(/probe that is not a function/);
   });
 
   it("refuses each malformed capability, naming it", () => {
@@ -149,7 +183,7 @@ describe("the registration check", () => {
       Partial<Record<keyof TransportCapabilities, unknown>>,
       RegExp,
     ][] = [
-      [{ shape: "stream" }, /needs a shape of "exchange"/],
+      [{ shape: "stream" }, /needs a shape of "exchange" or "session"/],
       [{ direction: "reverse" }, /direction must be "forward"/],
       [{ streaming: "no" }, /needs streaming, a boolean/],
       [{ confidential: undefined }, /needs confidential, a boolean/],

@@ -108,7 +108,7 @@ describe("defineComputeProvider: the definition", () => {
     expect(COMPUTE_PROVIDER_API).toEqual({
       core: "0.1",
       summon: "0.2",
-      execute: "0.1",
+      execute: "0.2",
     });
     expect(Object.isFrozen(COMPUTE_PROVIDER_API)).toBe(true);
   });
@@ -192,7 +192,7 @@ describe("defineComputeProvider: the definition", () => {
         execute,
       }),
     ).toThrow(
-      /written for execute 1\.0, and this @bunnery\/jobs speaks execute 0\.1: upgrade @bunnery\/jobs/,
+      /written for execute 1\.0, and this @bunnery\/jobs speaks execute 0\.2: upgrade @bunnery\/jobs/,
     );
     expect(() =>
       defineComputeProvider({

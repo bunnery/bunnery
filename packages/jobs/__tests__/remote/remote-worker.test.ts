@@ -119,7 +119,12 @@ function context(logger = noopLogger) {
   return jobs;
 }
 
-/** A fast-polling remote worker of `media`, running. */
+/**
+ * A fast-polling remote worker of `media`, running. The canary and the
+ * readiness question are off unless `extra.health` says otherwise, so what
+ * the proxy sees is the attempts' own traffic; remote-health.test.ts covers
+ * them.
+ */
 function remote(
   jobs: BunJobs,
   url: string,
@@ -134,6 +139,7 @@ function remote(
       secret,
       binding: "http",
       transportRetry: { attempts: 3, maxDelay: 20 },
+      health: { canary: false, readinessIntervalMs: 0 },
       ...extra,
     },
     { pollInterval: 5, maxBlock: 10, lockDuration: 2_000, ...options },

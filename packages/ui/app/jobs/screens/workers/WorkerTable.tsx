@@ -23,7 +23,15 @@ import {
   summonUnitHint,
   summonUnitLabel,
 } from "./summon";
-import { targetBadgeLabel, targetHint } from "./target";
+import {
+  healthHint,
+  healthLabel,
+  healthReasonText,
+  healthTone,
+  remoteHealthOf,
+  targetBadgeLabel,
+  targetHint,
+} from "./target";
 import { WORKER_STATE_LABEL_KEYS, WORKER_TABLE_TEXT } from "./text";
 
 /**
@@ -125,6 +133,11 @@ function heartbeatHint(
  * column. It sits after them, in the neutral tone, and its tooltip says it is
  * how the worker was built, so it does not read as a condition.
  *
+ * A remote worker whose executor is not healthy gets a health badge right
+ * after the target, toned by its state, its reason on hover. A healthy one
+ * gets none: every executor that is working would otherwise add a green
+ * badge to its row, and the Target card on the worker page says it anyway.
+ *
  * A summoned worker's badge comes last, under the same present-or-nothing
  * rule: a worker with no `summon` was not summoned or is too old to say, so
  * it shows nothing rather than a "not summoned" it never claimed. It names
@@ -141,6 +154,7 @@ function StateCell({ worker }: { worker: WorkerDto }) {
   const t = useText(WORKER_TABLE_TEXT);
   const state = workerState(worker);
   const badge = STATE_BADGE[state];
+  const remoteHealth = remoteHealthOf(worker);
   return (
     <>
       <Badge
@@ -173,6 +187,20 @@ function StateCell({ worker }: { worker: WorkerDto }) {
         >
           <span className="visually-hidden">{t("runsIn")} </span>
           {targetBadgeLabel(worker.target)}
+        </Badge>
+      )}{" "}
+      {remoteHealth !== undefined && remoteHealth.state !== "healthy" && (
+        <Badge
+          tone={healthTone(remoteHealth.state)}
+          title={
+            remoteHealth.reason === undefined
+              ? healthHint(remoteHealth.state)
+              : `${healthHint(remoteHealth.state)} ${healthReasonText(remoteHealth.reason)}`
+          }
+          testId="worker-remote-health"
+        >
+          <span className="visually-hidden">{t("executor")} </span>
+          {healthLabel(remoteHealth.state)}
         </Badge>
       )}{" "}
       {worker.summon !== undefined && (

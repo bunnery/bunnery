@@ -7,8 +7,12 @@ import { ConfigError } from "../shared/errors";
  * requests to the platform its executor runs on.
  *
  * @bunnery/jobs builds every request, signs it, and verifies every answer;
- * the facet only moves the bytes. This build carries the **exchange** shape:
- * one signed HTTP-shaped request, one response (`send`).
+ * the facet only moves the bytes. Two shapes:
+ *
+ * - **exchange**: one signed HTTP-shaped request, one response (`send`);
+ * - **session**: a long-lived two-way channel of frames (`open`), which
+ *   carries many attempts, their progress and the executor's heartbeats.
+ *   Every frame is MAC'd by @bunnery/jobs; the facet only moves them.
  */
 
 /**
@@ -25,12 +29,16 @@ export interface TransportCapabilities {
    */
   readonly binding: string;
   /**
-   * `"exchange"`: one request, one response, through `send`. `"session"`, a
-   * long-lived duplex channel of frames, is not carried by this version of
-   * @bunnery/jobs, and is refused when the provider is configured.
+   * `"exchange"`: one request, one response, through `send`. `"session"`: a
+   * long-lived duplex channel of frames, through `open`.
    */
   readonly shape: "exchange" | "session";
-  /** Who dials: the worker (`"forward"`), the executor (`"reverse"`), or both reach a broker (`"brokered"`). An exchange is `"forward"`. */
+  /**
+   * Who dials: the worker (`"forward"`), the executor (`"reverse"`), or both
+   * reach a broker (`"brokered"`). An exchange is `"forward"`; a session is
+   * `"forward"` or `"brokered"` (an executor dialling in is not carried by
+   * this version, and is refused when the provider is configured).
+   */
   readonly direction: "forward" | "reverse" | "brokered";
   /** Whether the executor can send something while an attempt runs. `false` for unary HTTP, which then has no word from the executor until the answer. */
   readonly streaming: boolean;
@@ -89,6 +97,86 @@ export interface ExecuteEndpoint {
   readonly label?: string;
 }
 
+/** How a session's channel ended. */
+export interface TransportClose {
+  /** `true` when either side closed it on purpose; `false` when it dropped. */
+  readonly clean: boolean;
+  /** The transport's own close code, when it has one (a WebSocket's 1000, say). */
+  readonly code?: number | string;
+  /** Free text from the transport, safe to log. */
+  readonly reason?: string;
+}
+
+/**
+ * One open session channel, gateway side: what {@link ExecuteFacet.open}
+ * resolves. The facet only carries frames; @bunnery/jobs MACs, numbers and
+ * reads every one.
+ */
+export interface DuplexSession {
+  /** A secret-free label for the Workers page and logs, e.g. `"wss://exec.example.com"`. */
+  readonly label: string;
+  /**
+   * Sends one frame. Resolves once the transport has taken it (not when the
+   * executor has it); rejects when the channel is gone. Frames go out in the
+   * order of the calls.
+   */
+  readonly send: (frame: Uint8Array) => Promise<void>;
+  /** The executor's frames, in order, each one whole. Ends when the channel does. */
+  readonly frames: AsyncIterable<Uint8Array>;
+  /** Settles once, when the channel ends for any reason. */
+  readonly closed: Promise<TransportClose>;
+  /** Closes the channel. Idempotent. */
+  readonly close: (options?: {
+    /** The transport's close code, when it has one. */
+    readonly code?: number | string;
+    /** Free text, safe to log. */
+    readonly reason?: string;
+  }) => Promise<void>;
+  /** Bytes taken by `send` and not yet written to the network, for back-pressure. `0` when unknown. */
+  readonly bufferedBytes: () => number;
+  /**
+   * Reopens the channel to the same executor, when the transport can (a
+   * sticky route). Without it, @bunnery/jobs opens a new channel with
+   * `open()`.
+   */
+  readonly reconnect?: () => Promise<DuplexSession>;
+}
+
+/** What `open` receives beyond the common call context. */
+export interface ExecuteOpenContext extends ProviderCallContext {
+  /** What the channel carries: job attempts, from a remote worker. */
+  readonly kind: "job";
+  /** The endpoint to open the channel to, from the target's `url` or `locate()`. */
+  readonly endpoint: ExecuteEndpoint;
+  /**
+   * The target's TLS options, for a facet that dials TLS itself (a
+   * WebSocket client). `ctx.fetch` already carries them for HTTP.
+   */
+  readonly tls?: {
+    /** PEM certificate(s) to trust instead of the system's. */
+    readonly ca?: string | readonly string[];
+    /** The name to check the certificate against. */
+    readonly serverName?: string;
+    /** A client certificate, PEM, for mutual TLS. */
+    readonly cert?: string;
+    /** The client certificate's private key, PEM. */
+    readonly key?: string;
+  };
+}
+
+/**
+ * What {@link ExecuteFacet.probe} found: whether the platform itself is up
+ * (the function deployed, the service running), apart from the executor.
+ */
+export interface PlatformProbe {
+  /** Whether the platform reports it up. */
+  readonly ok: boolean;
+  /** What it said, safe to log and to show on the Workers page. */
+  readonly detail?: string;
+  /** How long the probe took, in ms, when measured. */
+  readonly latencyMs?: number;
+}
+
 /** What `send` receives beyond the common call context. */
 export interface ExecuteCallContext extends ProviderCallContext {
   /** What the request carries: a job attempt, sent by a remote worker. */
@@ -131,6 +219,22 @@ export interface ExecuteFacet {
     request: Request,
     context: ExecuteCallContext,
   ) => Promise<Response>;
+  /**
+   * Opens one session channel to the executor. Required for the session
+   * shape, and refused on an exchange. @bunnery/jobs sends `hello` first,
+   * and holds as many channels as the target's `sessions` says.
+   *
+   * Throw a `ProviderError` when the platform refused or could not be
+   * reached: its kind says how the worker counts it.
+   */
+  readonly open?: (context: ExecuteOpenContext) => Promise<DuplexSession>;
+  /**
+   * Asks the platform, not the executor, whether it is up: a control-plane
+   * read such as a function's state. Called only when the target's
+   * `health.probePlatform` is `true`, on its readiness interval; its answer
+   * is shown on the Workers page and never decides where work goes.
+   */
+  readonly probe?: (context: ProviderCallContext) => Promise<PlatformProbe>;
   /**
    * Finds the endpoint, when the config names one rather than giving a URL:
    * a function's URL, a service's address. Optional: without it the
@@ -252,12 +356,48 @@ function positiveWhole(value: unknown): boolean {
   return Number.isSafeInteger(value) && (value as number) >= 1;
 }
 
+/** The session shape's members: `open`, no `send`, a direction this build dials. */
+function checkSessionMembers(
+  identity: ProviderIdentity | undefined,
+  candidate: Partial<ExecuteFacet> & Record<string, unknown>,
+  capabilities: Partial<TransportCapabilities>,
+): void {
+  if (capabilities.direction === "reverse" || candidate.listen !== undefined) {
+    throw malformed(
+      identity,
+      'has direction "reverse" (the executor dials in), which this @bunnery/jobs does not carry yet: dial forward with open(), or through a broker',
+    );
+  }
+  if (
+    capabilities.direction !== "forward" &&
+    capabilities.direction !== "brokered"
+  ) {
+    throw malformed(
+      identity,
+      'has shape "session", whose direction must be "forward" or "brokered"',
+    );
+  }
+  if (typeof candidate.open !== "function") {
+    throw malformed(identity, 'has shape "session" and needs an open function');
+  }
+  if (candidate.send !== undefined) {
+    throw malformed(
+      identity,
+      'has shape "session" and must not have send, an exchange member',
+    );
+  }
+  if (capabilities.duplex !== true) {
+    throw malformed(identity, 'has shape "session", which is duplex: true');
+  }
+}
+
 /** A binding id's shape. */
 const BINDING = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
 /**
  * Internal: the registration check. An exchange needs `send` and must not
- * have the session members; a session is not carried by this build. Every
+ * have the session members; a session needs `open`, must not have `send`,
+ * and dials forward or through a broker. Every
  * capability is checked once, so a remote worker never meets a shape it
  * cannot read.
  *
@@ -279,24 +419,33 @@ export function checkExecuteFacet(
     throw malformed(identity, "needs capabilities");
   }
   if (capabilities.shape === "session") {
-    throw malformed(
-      identity,
-      'has shape "session", and this @bunnery/jobs carries the exchange shape only: implement send() with shape "exchange", or use a @bunnery/jobs that carries sessions',
-    );
-  }
-  if (capabilities.shape !== "exchange") {
-    throw malformed(identity, 'needs a shape of "exchange"');
-  }
-  if (typeof candidate.send !== "function") {
-    throw malformed(identity, 'has shape "exchange" and needs a send function');
-  }
-  for (const member of ["open", "listen"] as const) {
-    if (candidate[member] !== undefined) {
+    checkSessionMembers(identity, candidate, capabilities);
+  } else if (capabilities.shape === "exchange") {
+    if (typeof candidate.send !== "function") {
       throw malformed(
         identity,
-        `has shape "exchange" and must not have ${member}, a session member`,
+        'has shape "exchange" and needs a send function',
       );
     }
+    for (const member of ["open", "listen"] as const) {
+      if (candidate[member] !== undefined) {
+        throw malformed(
+          identity,
+          `has shape "exchange" and must not have ${member}, a session member`,
+        );
+      }
+    }
+    if (capabilities.direction !== "forward") {
+      throw malformed(
+        identity,
+        'has shape "exchange", whose direction must be "forward"',
+      );
+    }
+  } else {
+    throw malformed(identity, 'needs a shape of "exchange" or "session"');
+  }
+  if (candidate.probe !== undefined && typeof candidate.probe !== "function") {
+    throw malformed(identity, "has a probe that is not a function");
   }
   if (
     candidate.locate !== undefined &&
@@ -317,12 +466,6 @@ export function checkExecuteFacet(
     throw malformed(
       identity,
       'needs a binding of 1-32 lowercase letters, digits and dashes, e.g. "http"',
-    );
-  }
-  if (capabilities.direction !== "forward") {
-    throw malformed(
-      identity,
-      'has shape "exchange", whose direction must be "forward"',
     );
   }
   for (const flag of [

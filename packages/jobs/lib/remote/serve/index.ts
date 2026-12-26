@@ -170,7 +170,9 @@ function tlsOf(tls: unknown): ServeHttpTlsOptions | undefined {
  * @throws {ConfigError} for an unusable option, before anything listens.
  */
 export function serveHttp(
-  executor: RemoteExecutor,
+  // Only its fetch handler is called, so a wrapper around the executor's
+  // handler serves too.
+  executor: RemoteExecutor | ((request: Request) => Promise<Response>),
   options: ServeHttpOptions = {},
 ): RemoteHttpServer {
   if (typeof executor !== "function") {

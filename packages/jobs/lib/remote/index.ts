@@ -29,10 +29,14 @@ export { REMOTE_CANARY_JOB } from "./executor/canary";
 export { createRemoteExecutor } from "./executor/executor";
 export { createRemoteExecutorStore } from "./executor/store";
 export type {
+  ExecutorSession,
+  ExecutorSessionClose,
+  ExecutorSessionIO,
   RemoteContext,
   RemoteExecutor,
   RemoteExecutorHealthOptions,
   RemoteExecutorOptions,
+  RemoteExecutorReadiness,
   RemoteExecutorRecord,
   RemoteExecutorStore,
   RemoteExecutorStoreOptions,

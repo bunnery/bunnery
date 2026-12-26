@@ -122,6 +122,7 @@ export type WorkerTarget =
 export type { ContainerTarget } from "./container/target";
 export type {
   RemoteEndpointTarget,
+  RemoteHealthOptions,
   RemoteHeartbeatOptions,
   RemoteTlsOptions,
 } from "./endpoint/target";
@@ -728,6 +729,16 @@ interface Runner {
    * how many containers to keep. Defaults to 1.
    */
   concurrency?: () => number;
+  /**
+   * Told when a remote target's health changes (`endpoint` targets only),
+   * so the worker can publish it. Defaults to nothing.
+   */
+  onRemoteHealth?: (health: {
+    /** The new state. */
+    state: string;
+    /** Why, when not healthy. */
+    reason?: string;
+  }) => void;
 }
 
 /**
@@ -1459,6 +1470,9 @@ export function buildTargetExecutor(
       workerId: worker.workerId,
       workerKey: worker.workerKey ?? worker.workerId,
       logger: worker.logger,
+      ...(worker.onRemoteHealth === undefined
+        ? {}
+        : { onHealth: worker.onRemoteHealth }),
     });
   }
 

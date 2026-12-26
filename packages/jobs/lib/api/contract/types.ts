@@ -3034,6 +3034,86 @@ export interface WorkerTargetInfoDto {
     lastSeenAt: number;
     /** Transport failures in a row; `0` while the executor is answering. */
     failures: number;
+    /**
+     * How the executor is doing, and the evidence for it. Absent on a worker
+     * from before health was reported.
+     */
+    health?: RemoteHealthDto;
+    /**
+     * For an executor reached over sessions (a provider's long-lived
+     * connection): how many are open, and how many were resumed or lost
+     * since the worker started. Absent otherwise.
+     */
+    sessions?: {
+      /** Open now. */
+      open: number;
+      /** Resumed after a drop. */
+      resumed: number;
+      /** Lost: dropped with no resumption. */
+      lost: number;
+    };
+  };
+}
+
+/**
+ * A remote executor's health, as a worker sees it (`remote.health` on its
+ * target): the state, why, and the evidence.
+ */
+export interface RemoteHealthDto {
+  /**
+   * `"healthy"`; `"degraded"` (working, with a caveat: `reason`);
+   * `"unhealthy"` (no work is sent: the breaker is open); or `"unknown"`
+   * (nothing proved yet). Show a state you do not know as the raw string.
+   */
+  state: "healthy" | "degraded" | "unhealthy" | "unknown";
+  /**
+   * Why, when not `healthy`: `"breaker-open"`, `"canary-failed"`,
+   * `"no-capacity"` (it says it is not ready), `"canary-slow"` (more than
+   * half the canary's timeout), `"buffering"` (something on the way holds
+   * streams back), `"not-functionally-probed"` (no canary runs: only its
+   * readiness answers) or `"no-in-attempt-reporting"` (answered once, at the
+   * end). Show a reason you do not know as the raw string.
+   */
+  reason?:
+    | "buffering"
+    | "no-in-attempt-reporting"
+    | "canary-failed"
+    | "canary-slow"
+    | "no-capacity"
+    | "breaker-open"
+    | "not-functionally-probed";
+  /** The last readiness question's round trip, in ms. */
+  rttMs?: number;
+  /** The capacity the executor last reported. */
+  capacity?: {
+    /** Attempts running there. */
+    inFlight: number;
+    /** The most it runs at once. */
+    max: number;
+    /** Whether it takes new work. */
+    accepting: boolean;
+  };
+  /** The last canary: a synthetic job through the executor's whole path. */
+  canary?: {
+    /** When it ended, epoch ms. */
+    at: number;
+    /** Whether it passed. */
+    ok: boolean;
+    /** How long it took, in ms. */
+    latencyMs: number;
+    /** Why it failed. */
+    detail?: string;
+  };
+  /** The platform's own answer, when the target asks it (`health.probePlatform`). */
+  platform?: {
+    /** Whether the platform reports itself up. */
+    ok: boolean;
+    /** What it said. */
+    detail?: string;
+    /** How long the probe took, in ms. */
+    latencyMs?: number;
+    /** When it was asked, epoch ms. */
+    at: number;
   };
 }
 

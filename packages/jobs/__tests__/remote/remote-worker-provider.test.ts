@@ -175,11 +175,15 @@ function acmeProvider(
   };
 }
 
-/** A fast-polling remote worker of `media` through `provider`, running. */
+/**
+ * A fast-polling remote worker of `media` through `provider`, running. The
+ * canary and the readiness question are off unless `canary` is set, so the
+ * facet's calls are the attempts' own; the health tests cover them.
+ */
 function remote(
   jobs: BunJobs,
   provider: ReturnType<typeof acmeProvider>["provider"],
-  extra: { attempts?: number; concurrency?: number } = {},
+  extra: { attempts?: number; concurrency?: number; canary?: boolean } = {},
 ) {
   const worker = jobs.remoteWorker(
     "media",
@@ -187,6 +191,9 @@ function remote(
       provider,
       secret: SECRET,
       transportRetry: { attempts: extra.attempts ?? 3, maxDelay: 20 },
+      ...(extra.canary === true
+        ? {}
+        : { health: { canary: false, readinessIntervalMs: 0 } }),
     },
     {
       pollInterval: 5,
@@ -202,6 +209,20 @@ function remote(
 }
 
 describe("a remote worker through a provider's execute facet", () => {
+  it("sends the canary through the facet after the handshake, before the job", async () => {
+    const platform = acmeProvider({ resize: async () => ({ bytes: 7 }) });
+    const jobs = context();
+    const worker = remote(jobs, platform.provider, { canary: true });
+    const job = await jobs.queue("media").add("resize", {});
+    await settles(jobs, job.id, "completed");
+    expect(platform.calls.map((call) => call.op)).toEqual([
+      "handshake",
+      "invoke",
+      "invoke",
+    ]);
+    expect(worker.target.remote?.health?.canary?.ok).toBe(true);
+  });
+
   it("signs, lets the facet send, and verifies: the job completes", async () => {
     const platform = acmeProvider({ resize: async () => ({ bytes: 7 }) });
     const { logger, events } = createTestLogger();
@@ -622,9 +643,11 @@ describe("httpsExecute", () => {
     void worker.run();
     const job = await jobs.queue("media").add("resize", {});
     await settles(jobs, job.id, "completed");
-    // No probe, and the one invoke does not ask for a stream.
-    expect(accepts).toHaveLength(1);
-    expect(accepts[0]).not.toContain("text/event-stream");
+    // The canary and the job, neither asking for a stream.
+    expect(accepts).toHaveLength(2);
+    for (const accept of accepts) {
+      expect(accept).not.toContain("text/event-stream");
+    }
     expect(worker.target.remote?.binding).toBe("http");
   });
 

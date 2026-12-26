@@ -132,6 +132,12 @@ On NestJS, mount the router on @bunnery/nest's adapter:
 permissions each element needs, testing with `router.fetch()` and the
 [security notes](guides/jobs.md#security-notes).
 
+A remote worker's executor health shows on the Workers page: a badge beside
+the worker's state when it is not healthy, and a Health filter (Healthy,
+Degraded, Unhealthy, Unknown) applied in the browser. Its Target card has the
+health state and why, the last canary, the executor's capacity and, over
+sessions, how many are open, resumed and lost.
+
 ## The security UI: `/security`
 
 The management UI of `@bunnery/security`'s control plane

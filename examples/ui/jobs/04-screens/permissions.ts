@@ -2059,8 +2059,8 @@ const GATES = [
     reads: ["queues.list"],
   },
   {
-    name: "workers page: Queue, Service and State filters",
-    row: "Workers page Queue, Service and State filters",
+    name: "workers page: Queue, Service, State and Health filters",
+    row: "Workers page Queue, Service, State and Health filters",
     map: "boot",
     on: "Workers: nav and /workers",
     reads: ["workers.list"],
@@ -5463,7 +5463,7 @@ checkEqual(
   [
     workersPage["Workers: nav and /workers"],
     workersPage["workers page: queue links"],
-    workersPage["workers page: Queue, Service and State filters"],
+    workersPage["workers page: Queue, Service, State and Health filters"],
     workersPage["workers page: Host filter"],
     workersPage["worker table: key links"],
     workersPage["worker table: Completed / Failed columns"],

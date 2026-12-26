@@ -197,7 +197,11 @@ export interface WorkerEventPayloads {
      * it.
      */
     previous?: WorkerState;
-    /** Why, where there is anything to add. */
+    /**
+     * Why, where there is anything to add. A remote worker also announces a
+     * change in its executor's health this way, its own state unchanged
+     * (`previous` equal to `state`): `"remote degraded (buffering)"`.
+     */
     reason?: string;
     /** When it changed, epoch ms. */
     at: number;

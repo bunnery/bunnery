@@ -104,8 +104,9 @@ is the host's, and copying it would make the check meaningless.
 ### `COMPUTE_PROVIDER_API`
 
 The plugin API versions this build of @bunnery/jobs speaks: `{ core: "0.1",
-summon: "0.2", execute: "0.1" }`. Execute `0.1` is the exchange shape: one
-signed request, one response. Summon `0.2` added `SummonRequest.queues`, `.group` and
+summon: "0.2", execute: "0.2" }`. Execute `0.1` is the exchange shape: one
+signed request, one response; `0.2` added the session shape (`open()`) and
+`probe()`, additively, so a facet written for `0.1` runs unchanged. Summon `0.2` added `SummonRequest.queues`, `.group` and
 `.demands` and `SummonReleaseRequest.queues` and `.group`, all additive: a provider
 written for `0.1` runs unchanged, negotiated at `0.1`. At definition, a different major is a `ConfigError`. At
 registration (when a controller is handed a provider), a newer minor, the
@@ -419,6 +420,73 @@ one. Usually made with [`exchangeTransport`](#exchangetransport).
   remote worker's target takes no `url`.
 - `runtime`: optional. The package entry the executor side uses, for the
   docs and the UI. Never imported by the host.
+- `open`: optional, required for the session shape. `(ctx) =>
+  Promise<DuplexSession>`: opens one long-lived two-way channel to the
+  executor (a [`DuplexSession`](#duplexsession)), given an
+  [`ExecuteOpenContext`](#executeopencontext). The worker holds the
+  target's `sessions` of them open and sends every operation over them; the
+  frames are signed by the worker, so the facet only carries them. A
+  session facet has no `send`.
+- `probe`: optional. `(ctx) => Promise<PlatformProbe>`: asks the platform
+  itself whether it is up (a [`PlatformProbe`](#platformprobe)). Called only
+  when the target's `health.probePlatform` is `true`, on its readiness
+  interval; its answer is shown on the Workers page and never decides where
+  work goes. A throw is shown as `ok: false` with its message, redacted of
+  the provider's secrets.
+
+### `DuplexSession`
+
+One open two-way channel, from a session facet's `open()`. Each frame is a
+whole protocol frame: the facet keeps frame boundaries and never splits or
+joins them.
+
+- `label`: a secret-free name for this channel, for logs and the Workers
+  page.
+- `send`: `(frame) => Promise<void>`: sends one frame (UTF-8 bytes of a
+  text frame). Resolves once the transport has taken it; rejects once the
+  channel is closed.
+- `frames`: an async iterable of the frames the executor sends, in order.
+  It ends when the channel closes.
+- `closed`: resolves with a [`TransportClose`](#transportclose) once the
+  channel has closed, from either side or by dropping. Never rejects.
+- `close`: `(options?) => Promise<void>`: closes the channel on purpose,
+  with an optional `code` and `reason` the other side sees.
+- `bufferedBytes`: `() => number`: the bytes sent and not yet written to the
+  wire, which the worker reads to slow down before the transport's buffer
+  grows.
+- `reconnect`: optional. `() => Promise<DuplexSession>`: a fresh channel to
+  the same executor, for a transport that can resume one it lost.
+
+### `TransportClose`
+
+How a [`DuplexSession`](#duplexsession) closed.
+
+- `clean`: `true` when either side closed it on purpose; `false` when it
+  dropped.
+- `code`: optional. The close code, a number (a WebSocket's) or a protocol
+  code such as `"DRAINING"`.
+- `reason`: optional. The close reason, secret-free.
+
+### `ExecuteOpenContext`
+
+What `open()` receives: a [`ProviderCallContext`](#providercallcontext)
+plus these.
+
+- `kind`: `"job"`: the channel carries a remote worker's attempts.
+- `endpoint`: the [`ExecuteEndpoint`](#executeendpoint) to connect to.
+- `tls`: optional. The target's `tls` options (`ca`, `serverName`,
+  `cert`, `key`), for a transport that opens its own connection rather
+  than going through `ctx.fetch`.
+
+### `PlatformProbe`
+
+The platform's answer to `probe()`.
+
+- `ok`: whether the platform reports itself up.
+- `detail`: optional. What it said, secret-free (it is redacted again of the
+  provider's declared secrets before it is stored).
+- `latencyMs`: optional. How long the probe took, in ms. Defaults to the
+  time the call took.
 
 ### `TransportCapabilities`
 
@@ -431,10 +499,13 @@ executor's, and refuses what cannot fit before sending it.
   lowercase letters, digits and dashes. The worker record's
   `remote.binding`.
 - `shape`: `"exchange"` (one request, one response, through `send`) or
-  `"session"`. This version carries only `"exchange"`: a `"session"` facet
-  is refused when the provider is configured.
-- `direction`: `"forward"` (the worker dials), `"reverse"` or `"brokered"`.
-  An exchange is `"forward"`.
+  `"session"` (a long-lived two-way channel, through `open`). A session is
+  `duplex: true`.
+- `direction`: `"forward"` (the worker dials), `"reverse"` (the executor
+  dials in) or `"brokered"` (both dial a broker). An exchange is
+  `"forward"`; a session is `"forward"` or `"brokered"`. This version does
+  not carry `"reverse"`: such a facet is refused when the provider is
+  configured.
 - `streaming`: whether the executor can send while an attempt runs.
 - `duplex`: whether the worker can send mid-attempt on the same channel.
   `false` for an exchange.

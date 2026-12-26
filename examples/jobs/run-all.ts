@@ -63,6 +63,11 @@ const RUN_ALONE = [
   // The buffering probe reads frames sent 100 ms apart arriving together as a
   // buffering proxy: starved of CPU, a live path can look like one.
   "09-integrations/remote-streaming.ts",
+  // A canary over half its 1 s timeout reads slow, one over it opens the
+  // breaker, and a 450 ms delay must land between the two.
+  "09-integrations/remote-health.ts",
+  // A session silent for 2 s is dropped while its heartbeats come each second.
+  "09-integrations/remote-worker-session.ts",
 ];
 
 /**

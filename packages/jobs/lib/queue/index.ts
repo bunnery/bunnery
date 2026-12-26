@@ -214,6 +214,7 @@ export {
   type ChildProcessTarget,
   type ContainerTarget,
   type RemoteEndpointTarget,
+  type RemoteHealthOptions,
   type RemoteHeartbeatOptions,
   type RemoteTlsOptions,
   defineProcessor,

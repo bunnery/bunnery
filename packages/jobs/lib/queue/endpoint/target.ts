@@ -19,8 +19,11 @@ import type { ConfiguredProvider } from "../../provider/define";
 import type { ExecuteFacet } from "../../provider/execute";
 import type {
   HandshakeEnvelope,
+  HealthEnvelope,
   InvokeEnvelope,
   RemoteAttemptStatus,
+  RemoteCapacity,
+  RemoteHealthCheck,
   RemoteOutcome,
   StatusEnvelope,
 } from "../../remote/types";
@@ -33,7 +36,7 @@ import type {
 } from "../workerTarget";
 import type { TransportFailure } from "./transport";
 import type { StreamFormat } from "../../remote/protocol/http-stream";
-import type { StreamJob } from "./stream";
+import type { StreamEnd, StreamJob } from "./stream";
 import type { SerializedError } from "@bunnery/common";
 import { Buffer } from "node:buffer";
 import { deserializeError } from "@bunnery/common";
@@ -65,6 +68,8 @@ import {
   RemoteMessageTooLargeError,
   UnrecoverableJobError,
 } from "../../shared/errors";
+import { EndpointHealth } from "./health";
+import { EndpointSessions, SessionRefused } from "./sessions";
 import { EndpointTransport, TransportFailed } from "./transport";
 import { heldTogether, readInvokeStream, TextFrameWindow } from "./stream";
 
@@ -148,6 +153,21 @@ export interface RemoteEndpointTarget {
   /** Timing of the attempts' liveness. */
   heartbeat?: RemoteHeartbeatOptions;
   /**
+   * How the worker checks that the executor works, not only that it
+   * answers: the canary (a synthetic job, about 300 ms, run after the first
+   * handshake and then every `canaryIntervalMs`), the executor's readiness,
+   * and the platform's own probe. What they find is the record's
+   * `remote.health`.
+   */
+  health?: RemoteHealthOptions;
+  /**
+   * How many sessions to hold open to the executor, for a provider whose
+   * facet carries sessions (one long-lived two-way channel carrying many
+   * attempts). From `1` to `64`; defaults to `1`. Ignored by the `http` and
+   * `http-stream` bindings.
+   */
+  sessions?: number;
+  /**
    * How the executor answers. Unset, it streams (`"http-stream"`: progress,
    * logs and a confirmation that the job started arrive as the job runs)
    * when its handshake says it can and nothing between the two holds a
@@ -221,6 +241,61 @@ export interface RemoteHeartbeatOptions {
    * the attempt.
    */
   acceptTimeoutMs?: number;
+  /**
+   * How long a session may go quiet in one direction before a `ping` is
+   * sent, in ms. Defaults to `10_000`, from `1_000` to `50_000`: under the
+   * 30 s idle timeout of common load balancers. The executor's heartbeat
+   * interval is at least this.
+   */
+  keepaliveMs?: number;
+  /**
+   * How long nothing may arrive from the executor, on a session or a
+   * streamed answer, before the channel counts as cut, in ms. Defaults to
+   * 2.5 × `keepaliveMs`; at least 2 × `keepaliveMs`. A cut stream is asked
+   * for again; a cut session's attempts are asked about with `status`.
+   */
+  livenessTimeoutMs?: number;
+  /**
+   * How long a confirmed attempt may be missing from the executor's
+   * heartbeats before it counts as lost, in ms. Defaults to 3 ×
+   * `keepaliveMs`; at least 2 × `keepaliveMs`. A lost attempt is asked about
+   * with `status` before it is sent again or failed.
+   */
+  attemptSilenceMs?: number;
+}
+
+/** How a remote target checks the executor's health. */
+export interface RemoteHealthOptions {
+  /**
+   * Whether to run the canary: a synthetic job (`bun-jobs:canary`) that
+   * goes through the executor's whole path, about 300 ms. Defaults to `true`
+   * when the executor advertises it. `false` leaves the health at
+   * `not-functionally-probed`.
+   */
+  canary?: boolean;
+  /**
+   * How often the canary runs once the executor has proved itself, in ms.
+   * Defaults to `300_000` (5 minutes): one invocation each time on a
+   * platform billed per call. `0` runs it only before work starts: after
+   * the first handshake, after one that follows a failure, and as the
+   * breaker's probe.
+   */
+  canaryIntervalMs?: number;
+  /** How long one canary may take, in ms. Defaults to `10_000`. One taking more than half of it is `canary-slow`. */
+  canaryTimeoutMs?: number;
+  /**
+   * How often to ask the executor whether it is ready (its `health`
+   * operation: the author's checks and its capacity), in ms. Defaults to
+   * `60_000`; `0` never asks. An executor that says it is not ready gets no
+   * new attempts until it says it is, and that is not counted as a failure.
+   */
+  readinessIntervalMs?: number;
+  /**
+   * Whether to ask the platform itself (the provider facet's `probe()`) on
+   * the readiness interval, for the Workers page. Defaults to `false`. Its
+   * answer is shown, and never decides where work goes.
+   */
+  probePlatform?: boolean;
 }
 
 /** An `"endpoint"` target after validation, with its defaults. Internal. */
@@ -262,6 +337,27 @@ export interface ResolvedEndpointTarget {
   binding: "http" | "http-stream" | undefined;
   /** What `fetch` is given as `tls`, or `undefined` for its defaults. */
   tls: Readonly<RemoteTlsOptions> | undefined;
+  /** How long a session may be quiet before a `ping`, in ms. */
+  keepaliveMs: number;
+  /** How long nothing may arrive before a channel counts as cut, in ms. */
+  livenessTimeoutMs: number;
+  /** How long a confirmed attempt may be missing from the heartbeats, in ms. */
+  attemptSilenceMs: number;
+  /** The health checks, with their defaults. */
+  health: {
+    /** Run the canary, when the executor has one. */
+    canary: boolean;
+    /** The periodic canary's interval, in ms; `0` for none. */
+    canaryIntervalMs: number;
+    /** One canary's timeout, in ms. */
+    canaryTimeoutMs: number;
+    /** The readiness question's interval, in ms; `0` for none. */
+    readinessIntervalMs: number;
+    /** Ask the platform too. */
+    probePlatform: boolean;
+  };
+  /** Sessions to hold, for a session-shaped provider. */
+  sessions: number;
 }
 
 /**
@@ -289,7 +385,51 @@ const ENDPOINT_KEYS: ReadonlySet<string> = new Set([
   "transportRetry",
   "binding",
   "tls",
+  "health",
+  "sessions",
 ]);
+
+/** The keys `heartbeat` takes. */
+const HEARTBEAT_KEYS: readonly string[] = [
+  "acceptTimeoutMs",
+  "keepaliveMs",
+  "livenessTimeoutMs",
+  "attemptSilenceMs",
+];
+
+/** The keys `health` takes. */
+const HEALTH_KEYS: readonly string[] = [
+  "canary",
+  "canaryIntervalMs",
+  "canaryTimeoutMs",
+  "readinessIntervalMs",
+  "probePlatform",
+];
+
+/** An options object of known keys, or a `ConfigError` naming what is wrong. */
+function checkObject(
+  value: unknown,
+  name: string,
+  keys: readonly string[],
+): void {
+  if (value === undefined) {
+    return;
+  }
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw new ConfigError(
+      `target { kind: "endpoint" } ${name} must be { ${keys.map((key) => `${key}?`).join(", ")} }`,
+      { target: "endpoint" },
+    );
+  }
+  for (const [key, entry] of Object.entries(value)) {
+    if (entry !== undefined && !keys.includes(key)) {
+      throw new ConfigError(
+        `target { kind: "endpoint" } ${name} does not take ${key}: it takes ${keys.join(", ")}`,
+        { target: "endpoint", key },
+      );
+    }
+  }
+}
 
 /** The keys `tls` takes. */
 const TLS_KEYS: ReadonlySet<string> = new Set([
@@ -542,28 +682,55 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
   }
 
   const heartbeat = target.heartbeat;
-  if (
-    heartbeat !== undefined &&
-    (heartbeat === null ||
-      typeof heartbeat !== "object" ||
-      Array.isArray(heartbeat))
-  ) {
-    throw new ConfigError(
-      'target { kind: "endpoint" } heartbeat must be { acceptTimeoutMs? }',
-      { target: "endpoint" },
-    );
-  }
-  for (const key of Object.keys(heartbeat ?? {})) {
-    if (
-      key !== "acceptTimeoutMs" &&
-      (heartbeat as Record<string, unknown>)[key] !== undefined
-    ) {
+  checkObject(heartbeat, "heartbeat", HEARTBEAT_KEYS);
+  const keepaliveMs =
+    heartbeat?.keepaliveMs === undefined
+      ? 10_000
+      : bounded(
+          positive(heartbeat.keepaliveMs, "heartbeat.keepaliveMs", 1_000),
+          "heartbeat.keepaliveMs",
+          50_000,
+        );
+  const livenessTimeoutMs =
+    heartbeat?.livenessTimeoutMs === undefined
+      ? Math.round(keepaliveMs * 2.5)
+      : positive(
+          heartbeat.livenessTimeoutMs,
+          "heartbeat.livenessTimeoutMs (at least 2 × keepaliveMs)",
+          keepaliveMs * 2,
+        );
+  const attemptSilenceMs =
+    heartbeat?.attemptSilenceMs === undefined
+      ? keepaliveMs * 3
+      : positive(
+          heartbeat.attemptSilenceMs,
+          "heartbeat.attemptSilenceMs (at least 2 × keepaliveMs)",
+          keepaliveMs * 2,
+        );
+
+  const health = target.health;
+  checkObject(health, "health", HEALTH_KEYS);
+  for (const flag of ["canary", "probePlatform"] as const) {
+    if (health?.[flag] !== undefined && typeof health[flag] !== "boolean") {
       throw new ConfigError(
-        `target { kind: "endpoint" } heartbeat does not take ${key}: it takes acceptTimeoutMs`,
-        { target: "endpoint", key },
+        `target { kind: "endpoint" } health.${flag} must be true or false`,
+        { target: "endpoint", key: flag },
       );
     }
   }
+  if (
+    health?.probePlatform === true &&
+    typeof provider?.execute.probe !== "function"
+  ) {
+    throw new ConfigError(
+      'target { kind: "endpoint" } health.probePlatform needs a provider whose execute facet has probe()',
+      { target: "endpoint", key: "probePlatform" },
+    );
+  }
+  const sessions =
+    target.sessions === undefined
+      ? 1
+      : bounded(positive(target.sessions, "sessions"), "sessions", 64);
 
   const retry = target.transportRetry;
   if (
@@ -614,6 +781,30 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
       heartbeat?.acceptTimeoutMs === undefined
         ? 5_000
         : positive(heartbeat.acceptTimeoutMs, "heartbeat.acceptTimeoutMs"),
+    keepaliveMs,
+    livenessTimeoutMs,
+    attemptSilenceMs,
+    health: {
+      canary: health?.canary ?? true,
+      canaryIntervalMs:
+        health?.canaryIntervalMs === undefined
+          ? 300_000
+          : positive(health.canaryIntervalMs, "health.canaryIntervalMs", 0),
+      canaryTimeoutMs:
+        health?.canaryTimeoutMs === undefined
+          ? 10_000
+          : positive(health.canaryTimeoutMs, "health.canaryTimeoutMs"),
+      readinessIntervalMs:
+        health?.readinessIntervalMs === undefined
+          ? 60_000
+          : positive(
+              health.readinessIntervalMs,
+              "health.readinessIntervalMs",
+              0,
+            ),
+      probePlatform: health?.probePlatform ?? false,
+    },
+    sessions,
     names,
     introspectTtl:
       target.introspectTtl === undefined
@@ -645,8 +836,26 @@ const RETRY_BASE = 100;
 const MAX_ANSWER_BYTES = 64 * 1024 * 1024;
 /** How long a best-effort `cancel` or a `status` question may take, in ms. */
 const SIDE_TIMEOUT = 2_000;
-/** How long the buffering probe's canary may take, in ms. */
-const CANARY_TIMEOUT = 10_000;
+/** While the executor says it is not ready, how often to ask again, at most, in ms. */
+const NOT_READY_RECHECK_MS = 5_000;
+
+/** How one canary went. */
+interface CanaryOutcome {
+  /** Whether it passed: its nonce echoed, every author check passing. */
+  ok: boolean;
+  /** How long it took, in ms. */
+  latencyMs: number;
+  /** Why it failed, secret-free. */
+  detail?: string;
+  /** It ran out of `canaryTimeoutMs`. */
+  timedOut?: boolean;
+  /** The executor turned it away (busy, draining): no evidence either way. */
+  skipped?: boolean;
+  /** Its frames or answer did not verify: the breaker is already open. */
+  refused?: boolean;
+  /** Streamed, and its progress frames arrived together: the path buffers. */
+  held?: boolean;
+}
 
 /** An outcome that settles the attempt: a result or a failure. */
 type SettledOutcome = Exclude<RemoteOutcome, { op: "rejected" }>;
@@ -677,6 +886,8 @@ interface Handshake {
   resume: boolean;
   /** Whether it advertised `canary`: it runs the probe's synthetic job. */
   canary: boolean;
+  /** Whether it advertised `health`: it answers the readiness question. */
+  health: boolean;
   /** When it was received, on this clock. */
   at: number;
 }
@@ -904,6 +1115,13 @@ export interface EndpointWorker {
   workerKey: string;
   /** Its logger. */
   logger: Logger;
+  /** Told when the endpoint's health changes. */
+  onHealth?: (health: {
+    /** The new state. */
+    state: string;
+    /** Why, when not healthy. */
+    reason?: string;
+  }) => void;
 }
 
 /**
@@ -982,6 +1200,28 @@ export class RemoteTarget implements WorkerTargetExecutor {
   #probedAt = 0;
   /** A probe in progress, shared. */
   #streamProbe: Promise<void> | undefined;
+  /** The endpoint's health: canaries, readiness, the platform's probe. */
+  readonly #health: EndpointHealth;
+  /** The session pool, once the facet turns out to carry sessions. */
+  #sessions: EndpointSessions | undefined;
+  /**
+   * Whether the executor has passed a canary since the worker started or
+   * last stopped trusting it; `true` at once when no canary runs. A
+   * handshake while it is `false` runs one before any attempt is sent.
+   */
+  #proven = false;
+  /** The periodic canary's timer. */
+  #canaryTimer: ReturnType<typeof setInterval> | undefined;
+  /** The next readiness question's timer. */
+  #readinessTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Attempts waiting for the executor to say it is ready again. */
+  #readyWaiters: (() => void)[] = [];
+  /** A canary in progress, shared. */
+  #canaryRun: Promise<CanaryOutcome> | undefined;
+  /** The health last announced. */
+  #announced: { state: string; reason?: string } = { state: "unknown" };
+  /** What has been warned about and not yet recovered from. */
+  readonly #warned = new Set<"canary" | "readiness">();
 
   constructor(
     /** The validated target. */
@@ -992,6 +1232,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
     this.#target = target;
     this.#worker = worker;
     this.#keys = keysOf(target.secret);
+    this.#health = new EndpointHealth(target.health.canaryTimeoutMs);
     this.#transport = new EndpointTransport(
       target.url,
       target.provider,
@@ -1027,7 +1268,54 @@ export class RemoteTarget implements WorkerTargetExecutor {
       ...(names === undefined ? {} : { names: [...names] }),
       lastSeenAt: this.#lastSeenAt,
       failures: this.#failures,
+      health: this.#health.info(this.#healthInputs(handshake)),
+      ...(this.#sessions === undefined
+        ? {}
+        : { sessions: this.#sessions.counts() }),
     };
+  }
+
+  /** What the health state is computed from, besides its own evidence. */
+  #healthInputs(handshake: Handshake | undefined) {
+    return {
+      breakerOpen: this.#open !== undefined,
+      handshaken: handshake !== undefined,
+      canary: handshake !== undefined && this.#canaries(handshake),
+      buffered: this.#buffered === true,
+      reports: handshake !== undefined && this.#streams(handshake),
+    };
+  }
+
+  /** Whether the canary runs against this executor. */
+  #canaries(handshake: Handshake): boolean {
+    return this.#target.health.canary && handshake.canary;
+  }
+
+  /** Announces a change of health, once per change. */
+  #healthChanged(): void {
+    const { state, reason } = this.#health.state(
+      this.#healthInputs(this.#handshake),
+    );
+    if (state === this.#announced.state && reason === this.#announced.reason) {
+      return;
+    }
+    this.#announced = { state, ...(reason === undefined ? {} : { reason }) };
+    try {
+      this.#worker.onHealth?.(this.#announced);
+    } catch {
+      // A listener's failure is not the endpoint's.
+    }
+  }
+
+  /** A warned condition is over; when none is left, says so once. */
+  #recovered(what: "canary" | "readiness"): void {
+    if (!this.#warned.delete(what) || this.#warned.size > 0) {
+      return;
+    }
+    this.#worker.logger.info(
+      `The remote executor at ${this.#origin} is healthy again`,
+      { endpoint: this.#origin },
+    );
   }
 
   /**
@@ -1100,6 +1388,14 @@ export class RemoteTarget implements WorkerTargetExecutor {
   close(): void {
     clearTimeout(this.#flushTimer);
     this.#flushTimer = undefined;
+    clearInterval(this.#canaryTimer);
+    this.#canaryTimer = undefined;
+    clearTimeout(this.#readinessTimer);
+    this.#readinessTimer = undefined;
+    for (const waiter of this.#readyWaiters.splice(0)) {
+      waiter();
+    }
+    void this.#sessions?.close();
     this.#closed.abort(new Error("The endpoint target is closed"));
   }
 
@@ -1179,6 +1475,11 @@ export class RemoteTarget implements WorkerTargetExecutor {
     let accepted = false;
     for (;;) {
       handshake = await this.#ready(signal);
+      if (this.#health.notReady !== undefined) {
+        // The executor said it is not ready: no new attempt until it is.
+        await this.#whenReady(signal);
+        continue;
+      }
       await this.#probeIfDue(handshake, signal);
       const budget = this.#timeout() ?? handshake.maxDurationMs;
       const started = Date.now();
@@ -1489,6 +1790,10 @@ export class RemoteTarget implements WorkerTargetExecutor {
       deadline,
       this.#closed.signal,
     ]);
+    if (this.#transport.sessions()) {
+      await this.#postSession(envelope, request, fetchSignal);
+      return;
+    }
     const streamed = this.#streams(handshake);
     const acceptTimer =
       (handshake.status || streamed) && this.#target.acceptTimeoutMs < remaining
@@ -1699,6 +2004,132 @@ export class RemoteTarget implements WorkerTargetExecutor {
    * marked with what the executor said. A lost answer counts toward the
    * breaker only when the executor could not be asked either.
    */
+  /**
+   * One invoke over a session: its jobs' frames routed as a stream's are,
+   * and the invoke ended the way a stream ends.
+   */
+  async #postSession(
+    envelope: InvokeEnvelope,
+    request: InFlight,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const { deliveries } = request;
+    const jobs = new Map<string, StreamJob>(
+      deliveries.map((entry) => [
+        entry.attempt.record.id,
+        this.#streamJob(entry),
+      ]),
+    );
+    const now = Date.now();
+    const remaining = Math.min(
+      ...deliveries.map((entry) => entry.deadline - now),
+    );
+    const acceptTimer =
+      this.#target.acceptTimeoutMs < remaining
+        ? setTimeout(() => {
+            void this.#checkAccepted(request);
+          }, this.#target.acceptTimeoutMs)
+        : undefined;
+    let end: StreamEnd;
+    try {
+      end = await this.#pool().invoke(envelope, jobs, signal);
+    } catch (error) {
+      if (request.controller.signal.aborted || this.#closed.signal.aborted) {
+        return;
+      }
+      if (error instanceof TransportFailed) {
+        const failure = tryFailureOf(error.failure);
+        if (failure.kind === "refused") {
+          this.#trip(failure.reason, failure.status, failure.problem);
+        }
+        for (const entry of deliveries) {
+          entry.finish(failure);
+        }
+        return;
+      }
+      const reason = messageOf(error);
+      if (error instanceof SessionRefused && error.refused) {
+        this.#trip(reason, null, "SIGNATURE_INVALID");
+        for (const entry of deliveries) {
+          entry.finish({
+            kind: "refused",
+            status: null,
+            problem: "SIGNATURE_INVALID",
+            reason,
+          });
+        }
+        return;
+      }
+      await this.#lost([...deliveries], {
+        kind: "retry",
+        status: null,
+        reason: `no session could carry it: ${reason}`,
+      });
+      return;
+    } finally {
+      clearTimeout(acceptTimer);
+    }
+    this.#lastSeenAt = Date.now();
+    const live = deliveries.filter((entry) => !entry.done);
+    if (end.kind === "complete") {
+      this.#succeeded();
+    }
+    if (live.length === 0 || request.controller.signal.aborted) {
+      return;
+    }
+    switch (end.kind) {
+      case "refused": {
+        this.#trip(end.reason, null, "SIGNATURE_INVALID");
+        for (const entry of live) {
+          entry.finish({
+            kind: "refused",
+            status: null,
+            problem: "SIGNATURE_INVALID",
+            reason: end.reason,
+          });
+        }
+        return;
+      }
+      case "closed": {
+        const busy = end.code === "BUSY" || end.code === "DRAINING";
+        await this.#lost(
+          live,
+          {
+            kind: "retry",
+            status: null,
+            problem: end.code,
+            reason: `it closed the session early (${end.code})`,
+            ...(busy ? { busy: true } : {}),
+            ...(end.retryAfterMs === undefined
+              ? {}
+              : { retryAfterMs: end.retryAfterMs }),
+          },
+          !busy,
+        );
+        return;
+      }
+      case "cut": {
+        await this.#lost(live, {
+          kind: "retry",
+          status: null,
+          reason: `its session was cut: ${end.reason}`,
+        });
+        return;
+      }
+      default: {
+        await this.#lost(
+          live,
+          {
+            kind: "retry",
+            status: null,
+            reason: "its session has no outcome for the job",
+          },
+          false,
+        );
+      }
+    }
+  }
+
   async #lost(
     deliveries: Delivery[],
     failure: Extract<TryFailure, { kind: "retry" }>,
@@ -1811,6 +2242,20 @@ export class RemoteTarget implements WorkerTargetExecutor {
         attempt: entry.attempt.record.attemptsMade,
       })),
     };
+    if (this.#transport.sessions()) {
+      const answered = await this.#sessions?.status(
+        envelope.jobs,
+        AbortSignal.any([
+          this.#closed.signal,
+          AbortSignal.timeout(SIDE_TIMEOUT),
+        ]),
+      );
+      if (answered === undefined) {
+        return undefined;
+      }
+      this.#lastSeenAt = Date.now();
+      return this.#statesOf(deliveries, answered);
+    }
     const body = JSON.stringify(envelope);
     try {
       const response = await this.#transport.exchange("status", {
@@ -1854,23 +2299,31 @@ export class RemoteTarget implements WorkerTargetExecutor {
         return undefined;
       }
       this.#lastSeenAt = Date.now();
-      const states = new Map<string, RemoteAttemptStatus>();
-      for (const entry of parsed.value.jobs) {
-        const asked = deliveries.find(
-          (delivery) =>
-            delivery.attempt.record.id === entry.job &&
-            delivery.attempt.record.attemptsMade === entry.attempt &&
-            entry.queue.ns === this.#worker.namespace &&
-            entry.queue.queue === this.#worker.queue,
-        );
-        if (asked !== undefined) {
-          states.set(entry.job, entry);
-        }
-      }
-      return states;
+      return this.#statesOf(deliveries, parsed.value.jobs);
     } catch {
       return undefined;
     }
+  }
+
+  /** The answer's states of the asked deliveries, by job id; the rest is ignored. */
+  #statesOf(
+    deliveries: readonly Delivery[],
+    jobs: readonly RemoteAttemptStatus[],
+  ): Map<string, RemoteAttemptStatus> {
+    const states = new Map<string, RemoteAttemptStatus>();
+    for (const entry of jobs) {
+      const asked = deliveries.find(
+        (delivery) =>
+          delivery.attempt.record.id === entry.job &&
+          delivery.attempt.record.attemptsMade === entry.attempt &&
+          entry.queue.ns === this.#worker.namespace &&
+          entry.queue.queue === this.#worker.queue,
+      );
+      if (asked !== undefined) {
+        states.set(entry.job, entry);
+      }
+    }
+    return states;
   }
 
   /** What a non-200 answer means for the attempt. */
@@ -1999,6 +2452,10 @@ export class RemoteTarget implements WorkerTargetExecutor {
 
   /** Whether attempts are sent for a streamed answer under this handshake. */
   #streams(handshake: Handshake): boolean {
+    if (this.#transport.sessions()) {
+      // A session reports as the attempt runs, whatever the binding says.
+      return true;
+    }
     if (
       this.#target.binding === "http" ||
       !handshake.stream ||
@@ -2027,7 +2484,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
     if (
       this.#target.binding === "http" ||
       !handshake.stream ||
-      !handshake.canary ||
+      !this.#canaries(handshake) ||
       !this.#transport.streams() ||
       (this.#buffered !== undefined &&
         !(this.#buffered && handshake.at > this.#probedAt))
@@ -2053,23 +2510,24 @@ export class RemoteTarget implements WorkerTargetExecutor {
 
   /**
    * Sends the canary for a streamed answer and records whether its frames
-   * arrived as they were sent. A path that held them makes the worker ask
-   * for unary answers (unless the target insists on `http-stream`), and says
-   * so; one found live again ends that.
+   * arrived as they were sent, and how it went. A path that held them makes
+   * the worker ask for unary answers (unless the target insists on
+   * `http-stream`), and says so; one found live again ends that.
    */
   async #probeStream(handshake: Handshake): Promise<void> {
-    this.#probedAt = handshake.at;
-    const found = handshake.canary
-      ? await this.#canary(handshake).catch(() => undefined)
-      : undefined;
-    const was = this.#buffered;
-    if (found === undefined) {
+    const run = await this.#prove(handshake).catch(() => undefined);
+    if (run === undefined || !run.ok) {
       // No answer to go by: keep streaming; an attempt left unconfirmed
       // asks again.
       this.#buffered ??= false;
-      return;
     }
-    this.#buffered = found === "held";
+    this.#healthChanged();
+  }
+
+  /** Records what a streamed canary found of the path. */
+  #noteBuffering(held: boolean): void {
+    const was = this.#buffered;
+    this.#buffered = held;
     if (this.#buffered && was !== true) {
       this.#worker.logger.warn(
         this.#target.binding === "http-stream"
@@ -2086,28 +2544,81 @@ export class RemoteTarget implements WorkerTargetExecutor {
   }
 
   /**
-   * One canary, streamed: `"live"` when its progress frames arrived apart,
-   * `"held"` when they came together with its result, `undefined` when it
-   * did not complete with its nonce.
+   * One canary, shared by everything that asks at once, its result kept as
+   * the health's evidence: streamed when the answers stream (which is also
+   * the buffering probe), else answered once.
    */
-  async #canary(handshake: Handshake): Promise<"live" | "held" | undefined> {
+  #prove(handshake: Handshake): Promise<CanaryOutcome> {
+    this.#canaryRun ??= (async () => {
+      const streamed =
+        this.#target.binding !== "http" &&
+        handshake.stream &&
+        this.#transport.streams();
+      if (streamed) {
+        this.#probedAt = handshake.at;
+      }
+      const run = await this.#canary(handshake, streamed);
+      if (!run.skipped) {
+        this.#health.canary = {
+          at: Date.now(),
+          ok: run.ok,
+          latencyMs: run.latencyMs,
+          ...(run.detail === undefined ? {} : { detail: run.detail }),
+        };
+      }
+      if (streamed && run.ok) {
+        this.#noteBuffering(run.held === true);
+      }
+      return run;
+    })().finally(() => {
+      this.#canaryRun = undefined;
+    });
+    return this.#canaryRun;
+  }
+
+  /** Says once that a canary failure stops the work. */
+  #warnCanary(detail: string): void {
+    if (this.#warned.has("canary")) {
+      return;
+    }
+    this.#warned.add("canary");
+    this.#worker.logger.warn(
+      `The remote executor at ${this.#origin} failed its canary: ${detail}. It takes no work until a canary passes`,
+      { endpoint: this.#origin },
+    );
+  }
+
+  /**
+   * One canary: a synthetic invoke of `bun-jobs:canary`, whose handler
+   * sends three progress values 100 ms apart, runs the author's checks and
+   * echoes the nonce. It passes when the nonce comes back and every check
+   * passes; streamed, it also says whether the progress arrived apart.
+   */
+  async #canary(
+    handshake: Handshake,
+    streamed: boolean,
+  ): Promise<CanaryOutcome> {
+    const timeoutMs = this.#target.health.canaryTimeoutMs;
+    const started = performance.now();
+    const elapsed = (): number => Math.round(performance.now() - started);
     const now = Date.now();
     const id = requestId("inv");
     const nonce = crypto.randomUUID();
     const fence = `canary:${now}`;
+    const jobId = `canary-${id}`;
     const envelope: InvokeEnvelope = {
       v: WORKER_PROTOCOL_VERSION,
       op: "invoke",
       id,
       kind: "job",
       now,
-      deadlineAt: now + CANARY_TIMEOUT,
+      deadlineAt: now + timeoutMs,
       namespace: this.#worker.namespace,
       queue: this.#worker.queue,
       worker: { id: this.#worker.workerId, key: this.#worker.workerKey },
       jobs: [
         {
-          id: `canary-${id}`,
+          id: jobId,
           name: REMOTE_CANARY_JOB,
           data: { nonce, steps: 3, stepMs: 100 },
           attempt: 1,
@@ -2118,74 +2629,481 @@ export class RemoteTarget implements WorkerTargetExecutor {
       ],
     };
     const body = JSON.stringify(envelope);
-    const signal = AbortSignal.any([
-      this.#closed.signal,
-      AbortSignal.timeout(CANARY_TIMEOUT),
-    ]);
-    const response = await this.#transport.exchange("invoke", {
-      method: "POST",
-      signal,
-      headers: {
-        ...this.#target.headers,
-        "content-type": "application/json",
-        accept: STREAM_ACCEPT,
-        [REMOTE_HEADERS.protocol]: String(handshake.protocol),
-        [REMOTE_HEADERS.id]: id,
-        [REMOTE_HEADERS.signature]: await signEnvelopeWith(
-          nodeHmacSha256,
-          body,
-          { direction: "request", secret: this.#target.secret },
-        ),
-      },
-      body,
+    const timeout = AbortSignal.timeout(timeoutMs);
+    const signal = AbortSignal.any([this.#closed.signal, timeout]);
+    const failed = (detail: string): CanaryOutcome => ({
+      ok: false,
+      latencyMs: elapsed(),
+      detail,
+      ...(timeout.aborted ? { timedOut: true } : {}),
     });
+    /** What the outcome says, once one came. */
+    const judge = (
+      outcome: RemoteOutcome | undefined,
+      held?: boolean,
+    ): CanaryOutcome => {
+      if (outcome === undefined) {
+        return failed(
+          timeout.aborted
+            ? `no answer within ${timeoutMs}ms`
+            : "its answer has no outcome for the canary",
+        );
+      }
+      if (outcome.op === "rejected") {
+        return outcome.code === "BUSY" || outcome.code === "DRAINING"
+          ? { ok: false, skipped: true, latencyMs: elapsed() }
+          : failed(`it turned the canary away (${outcome.code})`);
+      }
+      if (outcome.op === "fail") {
+        return failed(
+          `the canary failed: ${outcome.error?.message ?? outcome.status ?? "no detail"}`,
+        );
+      }
+      const result = outcome.result as
+        { nonce?: unknown; checks?: RemoteHealthCheck[] } | undefined;
+      if (result?.nonce !== nonce) {
+        return failed("the canary's answer does not echo its nonce");
+      }
+      const failing = (result.checks ?? []).filter(
+        (check) => check.status !== "pass",
+      );
+      if (failing.length > 0) {
+        return failed(`its check ${checksText(failing)} failed`);
+      }
+      return {
+        ok: true,
+        latencyMs: elapsed(),
+        ...(held === undefined ? {} : { held }),
+      };
+    };
+    if (this.#transport.sessions()) {
+      let outcome: RemoteOutcome | undefined;
+      let end: StreamEnd;
+      try {
+        end = await this.#pool().invoke(
+          envelope,
+          new Map([
+            [
+              jobId,
+              {
+                fence,
+                accepted: () => {},
+                progress: async () => {},
+                log: async () => {},
+                outcome: (answer) => {
+                  outcome = answer;
+                },
+              } satisfies StreamJob,
+            ],
+          ]),
+          signal,
+        );
+      } catch (error) {
+        return failed(
+          timeout.aborted
+            ? `no answer within ${timeoutMs}ms`
+            : `no session could carry it: ${messageOf(error)}`,
+        );
+      }
+      if (outcome === undefined && end.kind === "refused") {
+        return { ...failed(end.reason), refused: true };
+      }
+      if (outcome === undefined && end.kind !== "complete") {
+        return failed(
+          timeout.aborted
+            ? `no answer within ${timeoutMs}ms`
+            : end.kind === "closed"
+              ? `it closed the session (${end.code})`
+              : `its session was cut: ${end.reason}`,
+        );
+      }
+      return judge(outcome, false);
+    }
+    let response: Response;
+    try {
+      response = await this.#transport.exchange("invoke", {
+        method: "POST",
+        signal,
+        headers: {
+          ...this.#target.headers,
+          "content-type": "application/json",
+          ...(streamed ? { accept: STREAM_ACCEPT } : {}),
+          [REMOTE_HEADERS.protocol]: String(handshake.protocol),
+          [REMOTE_HEADERS.id]: id,
+          [REMOTE_HEADERS.signature]: await signEnvelopeWith(
+            nodeHmacSha256,
+            body,
+            { direction: "request", secret: this.#target.secret },
+          ),
+        },
+        body,
+      });
+    } catch (error) {
+      if (error instanceof TransportFailed) {
+        if (error.failure.kind === "refused") {
+          this.#trip(
+            error.failure.reason,
+            error.failure.status,
+            error.failure.problem,
+          );
+          return { ...failed(error.failure.reason), refused: true };
+        }
+        return failed(error.failure.reason);
+      }
+      return failed(
+        timeout.aborted
+          ? `no answer within ${timeoutMs}ms`
+          : `the request failed: ${messageOf(error)}`,
+      );
+    }
     const format =
       response.status === 200
         ? streamFormatOf(response.headers.get("content-type"))
         : null;
-    if (format === null) {
-      await response.body?.cancel().catch(() => {});
+    if (format !== null) {
+      const progress: number[] = [];
+      let resultAt: number | undefined;
+      let outcome: RemoteOutcome | undefined;
+      const end = await readInvokeStream(response, {
+        sid: id,
+        keys: this.#keys,
+        mac: nodeHmacSha256,
+        format,
+        window: new TextFrameWindow(),
+        livenessTimeoutMs: this.#target.livenessTimeoutMs,
+        jobs: new Map([
+          [
+            jobId,
+            {
+              fence,
+              accepted: () => {},
+              progress: async () => {
+                progress.push(Date.now());
+              },
+              log: async () => {},
+              outcome: (answer) => {
+                resultAt = Date.now();
+                outcome = answer;
+              },
+            } satisfies StreamJob,
+          ],
+        ]),
+      });
+      if (end.kind === "refused") {
+        this.#trip(end.reason, 200, "SIGNATURE_INVALID");
+        return { ...failed(end.reason), refused: true };
+      }
+      this.#lastSeenAt = Date.now();
+      return judge(
+        outcome,
+        resultAt === undefined ? undefined : heldTogether(progress, resultAt),
+      );
+    }
+    let text: string;
+    try {
+      text = await readAnswer(response);
+    } catch (error) {
+      return failed(`its answer could not be read: ${messageOf(error)}`);
+    }
+    if (response.status !== 200) {
+      const failure = this.#statusFailure(response, text);
+      if (failure.kind === "refused") {
+        this.#trip(failure.reason, failure.status, failure.problem);
+        return { ...failed(failure.reason), refused: true };
+      }
+      return failure.busy === true
+        ? { ok: false, skipped: true, latencyMs: elapsed() }
+        : failed(failure.reason);
+    }
+    const verified = await verifyEnvelopeWith(
+      nodeHmacSha256,
+      text,
+      response.headers.get(REMOTE_HEADERS.signature),
+      { direction: "response", secret: this.#target.secret },
+    );
+    if (!verified.ok) {
+      const reason = `its answer's signature does not verify (${verified.code}): the two sides do not share the key, or something on the way changed the answer`;
+      this.#trip(reason, 200, verified.code);
+      return { ...failed(reason), refused: true };
+    }
+    let parsed: ReturnType<typeof parseRemoteResponse>;
+    try {
+      parsed = parseRemoteResponse(JSON.parse(text));
+    } catch {
+      parsed = { ok: false, issues: [{ path: "", message: "Not valid JSON" }] };
+    }
+    if (
+      !parsed.ok ||
+      parsed.value.op !== "invoke-result" ||
+      parsed.value.id !== id
+    ) {
+      return failed("its answer to the canary is not its invoke result");
+    }
+    this.#lastSeenAt = Date.now();
+    if (parsed.value.capacity !== undefined) {
+      this.#health.capacity = parsed.value.capacity;
+    }
+    return judge(
+      parsed.value.outcomes.find((candidate) => candidate.job === jobId),
+    );
+  }
+
+  /** Starts the periodic canary and the readiness question, once proven. */
+  #arm(handshake: Handshake): void {
+    const { canaryIntervalMs, readinessIntervalMs, probePlatform } =
+      this.#target.health;
+    if (
+      this.#canaryTimer === undefined &&
+      canaryIntervalMs > 0 &&
+      this.#canaries(handshake)
+    ) {
+      this.#canaryTimer = setInterval(() => {
+        void this.#periodicCanary();
+      }, canaryIntervalMs);
+      this.#canaryTimer.unref?.();
+    }
+    if (
+      this.#readinessTimer === undefined &&
+      readinessIntervalMs > 0 &&
+      (handshake.health || probePlatform)
+    ) {
+      // Without a canary, readiness is the only evidence: ask at once.
+      this.#scheduleReadiness(
+        this.#canaries(handshake) ? readinessIntervalMs : 0,
+      );
+    }
+  }
+
+  /**
+   * The periodic canary. One failure is `degraded`, and counts as a
+   * transport failure; two in a row, or one that times out, open the
+   * breaker. Running attempts carry on.
+   */
+  async #periodicCanary(): Promise<void> {
+    const handshake = this.#handshake;
+    if (
+      handshake === undefined ||
+      this.#open !== undefined ||
+      this.#closed.signal.aborted ||
+      // One still running counts once: a tick during it is skipped.
+      this.#canaryRun !== undefined
+    ) {
+      return;
+    }
+    const run = await this.#prove(handshake);
+    if (run.skipped === true || this.#closed.signal.aborted) {
+      return;
+    }
+    if (run.ok) {
+      this.#health.canaryFailures = 0;
+      this.#recovered("canary");
+      this.#healthChanged();
+      return;
+    }
+    this.#health.canaryFailures += 1;
+    const detail = run.detail ?? "no detail";
+    if (run.refused !== true) {
+      this.#failed(`its canary failed: ${detail}`, null);
+    }
+    if (run.timedOut === true || this.#health.canaryFailures >= 2) {
+      this.#proven = false;
+      this.#warnCanary(detail);
+      this.#trip(
+        run.timedOut === true
+          ? `its canary timed out: ${detail}`
+          : `its canary failed twice in a row, the last: ${detail}`,
+        null,
+      );
+    }
+    this.#healthChanged();
+  }
+
+  /** Asks the readiness question after `ms`, then again on its interval. */
+  #scheduleReadiness(ms: number): void {
+    clearTimeout(this.#readinessTimer);
+    this.#readinessTimer = setTimeout(() => {
+      void this.#readiness().finally(() => {
+        if (this.#closed.signal.aborted) {
+          return;
+        }
+        const interval = this.#target.health.readinessIntervalMs;
+        this.#scheduleReadiness(
+          this.#health.notReady === undefined
+            ? interval
+            : Math.min(interval, NOT_READY_RECHECK_MS),
+        );
+      });
+    }, ms);
+    this.#readinessTimer.unref?.();
+  }
+
+  /**
+   * Asks the executor whether it is ready (its `health` operation), and the
+   * platform when `probePlatform` is on. An executor that says it is not
+   * gets no new attempts until it says it is; neither answer counts as a
+   * failure.
+   */
+  async #readiness(): Promise<void> {
+    const handshake = this.#handshake;
+    if (handshake === undefined || this.#closed.signal.aborted) {
+      return;
+    }
+    if (handshake.health && this.#open === undefined) {
+      const answer = await this.#askHealth(handshake);
+      if (answer !== undefined) {
+        this.#health.answered = true;
+        if (answer.capacity !== undefined) {
+          this.#health.capacity = answer.capacity;
+        }
+        const failing = (answer.checks ?? []).filter(
+          (check) => check.status !== "pass",
+        );
+        // A full executor is busy, not unready: its BUSY answers pace the
+        // attempts. A failing check, or refusing with slots free (draining),
+        // is not ready.
+        const reason =
+          failing.length > 0
+            ? `${checksText(failing)} failing`
+            : !answer.ok &&
+                answer.capacity !== undefined &&
+                answer.capacity.inFlight < answer.capacity.max
+              ? "draining"
+              : undefined;
+        if (reason !== undefined) {
+          if (!this.#warned.has("readiness")) {
+            this.#warned.add("readiness");
+            this.#worker.logger.warn(
+              `The remote executor at ${this.#origin} says it is not ready (${reason}): no new attempts go to it until it is`,
+              { endpoint: this.#origin, reason },
+            );
+          }
+          this.#health.notReady = reason;
+        } else if (this.#health.notReady !== undefined) {
+          this.#health.notReady = undefined;
+          for (const waiter of this.#readyWaiters.splice(0)) {
+            waiter();
+          }
+          this.#recovered("readiness");
+        }
+      }
+    }
+    if (this.#target.health.probePlatform) {
+      const probe = await this.#transport.probe(this.#closed.signal);
+      if (probe !== undefined) {
+        this.#health.platform = { ...probe, at: Date.now() };
+      }
+    }
+    this.#healthChanged();
+  }
+
+  /** The executor's verified answer to `health`, or `undefined` when there was none. */
+  async #askHealth(handshake: Handshake): Promise<
+    | {
+        /** Ready for work. */
+        ok: boolean;
+        /** Its capacity. */
+        capacity?: RemoteCapacity;
+        /** The author's checks. */
+        checks?: RemoteHealthCheck[];
+      }
+    | undefined
+  > {
+    if (this.#transport.sessions()) {
+      const answer = await this.#sessions?.health(
+        AbortSignal.any([
+          this.#closed.signal,
+          AbortSignal.timeout(SIDE_TIMEOUT),
+        ]),
+      );
+      if (answer === undefined) {
+        return undefined;
+      }
+      this.#lastSeenAt = Date.now();
+      this.#health.rttMs = answer.rttMs;
+      return answer;
+    }
+    const envelope: HealthEnvelope = {
+      v: WORKER_PROTOCOL_VERSION,
+      op: "health",
+      id: requestId("hl"),
+      at: Date.now(),
+    };
+    const body = JSON.stringify(envelope);
+    const started = performance.now();
+    try {
+      const response = await this.#transport.exchange("health", {
+        method: "POST",
+        signal: AbortSignal.any([
+          this.#closed.signal,
+          AbortSignal.timeout(SIDE_TIMEOUT),
+        ]),
+        headers: {
+          ...this.#target.headers,
+          "content-type": "application/json",
+          [REMOTE_HEADERS.protocol]: String(handshake.protocol),
+          [REMOTE_HEADERS.id]: envelope.id,
+          [REMOTE_HEADERS.signature]: await signEnvelopeWith(
+            nodeHmacSha256,
+            body,
+            { direction: "request", secret: this.#target.secret },
+          ),
+        },
+        body,
+      });
+      const text = await readAnswer(response);
+      if (response.status !== 200) {
+        return undefined;
+      }
+      const verified = await verifyEnvelopeWith(
+        nodeHmacSha256,
+        text,
+        response.headers.get(REMOTE_HEADERS.signature),
+        { direction: "response", secret: this.#target.secret },
+      );
+      if (!verified.ok) {
+        return undefined;
+      }
+      const parsed = parseRemoteResponse(JSON.parse(text));
+      if (
+        !parsed.ok ||
+        parsed.value.op !== "health-result" ||
+        parsed.value.id !== envelope.id
+      ) {
+        return undefined;
+      }
+      this.#lastSeenAt = Date.now();
+      this.#health.rttMs = Math.round(performance.now() - started);
+      return parsed.value;
+    } catch {
       return undefined;
     }
-    const progress: number[] = [];
-    let result: number | undefined;
-    let echoed = false;
-    const end = await readInvokeStream(response, {
-      sid: id,
-      keys: this.#keys,
-      mac: nodeHmacSha256,
-      format,
-      window: new TextFrameWindow(),
-      jobs: new Map([
-        [
-          `canary-${id}`,
-          {
-            fence,
-            accepted: () => {},
-            progress: async () => {
-              progress.push(Date.now());
-            },
-            log: async () => {},
-            outcome: (outcome) => {
-              if (outcome.op === "result") {
-                result = Date.now();
-                echoed =
-                  (outcome.result as { nonce?: unknown } | undefined)?.nonce ===
-                  nonce;
-              }
-            },
-          } satisfies StreamJob,
-        ],
-      ]),
+  }
+
+  /** Waits until the executor says it is ready again, or the attempt ends. */
+  async #whenReady(signal: AbortSignal): Promise<void> {
+    if (this.#health.notReady === undefined) {
+      return;
+    }
+    await new Promise<void>((resolve, reject) => {
+      // Each names the other: `done` is assigned once `onAbort` exists.
+      let done: () => void = resolve;
+      const onAbort = (): void => {
+        this.#readyWaiters = this.#readyWaiters.filter(
+          (waiter) => waiter !== done,
+        );
+        reject(reasonOf(signal));
+      };
+      done = (): void => {
+        signal.removeEventListener("abort", onAbort);
+        resolve();
+      };
+      if (signal.aborted) {
+        reject(reasonOf(signal));
+        return;
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+      this.#readyWaiters.push(done);
     });
-    if (end.kind === "refused") {
-      this.#trip(end.reason, 200, "SIGNATURE_INVALID");
-      return undefined;
-    }
-    if (result === undefined || !echoed) {
-      return undefined;
-    }
-    return heldTogether(progress, result) ? "held" : "live";
   }
 
   /**
@@ -2221,6 +3139,14 @@ export class RemoteTarget implements WorkerTargetExecutor {
         format,
         jobs,
         window,
+        // A path that holds the stream back sends nothing until the end:
+        // silence there is not a cut.
+        ...(this.#buffered === true
+          ? {}
+          : {
+              livenessTimeoutMs: this.#target.livenessTimeoutMs,
+              attemptSilenceMs: this.#target.attemptSilenceMs,
+            }),
         heard: (_op, at) => {
           this.#lastSeenAt = at;
           if (!heard) {
@@ -2369,6 +3295,17 @@ export class RemoteTarget implements WorkerTargetExecutor {
       progress: (message) =>
         quietly(() => job.updateProgress(message.progress as RunProgress)),
       log: (message) => quietly(() => job.log(message.message)),
+      silent: () => {
+        void this.#lost(
+          [entry],
+          {
+            kind: "retry",
+            status: 200,
+            reason: `the executor confirmed the job, then left it out of its heartbeats for ${this.#target.attemptSilenceMs}ms`,
+          },
+          false,
+        );
+      },
       outcome: (outcome) => {
         if (outcome.op === "rejected") {
           entry.finish({
@@ -2447,25 +3384,31 @@ export class RemoteTarget implements WorkerTargetExecutor {
       return;
     }
     const name = reason instanceof Error ? reason.name : "";
+    const jobs = [
+      {
+        queue: { ns: this.#worker.namespace, queue: this.#worker.queue },
+        job: attempt.record.id,
+        attempt: attempt.record.attemptsMade,
+      },
+    ];
+    const why =
+      name === "JobTimeoutError" || name === "TimeoutError"
+        ? "timeout"
+        : name === "LockLostError"
+          ? "lock-lost"
+          : name === "WorkerClosedError"
+            ? "closing"
+            : "cancelled";
+    if (this.#transport.sessions()) {
+      this.#sessions?.cancel(jobs, why);
+      return;
+    }
     const body = JSON.stringify({
       v: WORKER_PROTOCOL_VERSION,
       op: "cancel",
       id: requestId("can"),
-      jobs: [
-        {
-          queue: { ns: this.#worker.namespace, queue: this.#worker.queue },
-          job: attempt.record.id,
-          attempt: attempt.record.attemptsMade,
-        },
-      ],
-      reason:
-        name === "JobTimeoutError" || name === "TimeoutError"
-          ? "timeout"
-          : name === "LockLostError"
-            ? "lock-lost"
-            : name === "WorkerClosedError"
-              ? "closing"
-              : "cancelled",
+      jobs,
+      reason: why,
     });
     try {
       await this.#transport
@@ -2504,6 +3447,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
       if (
         !fresh &&
         cached !== undefined &&
+        this.#proven &&
         Date.now() - cached.at < this.#target.introspectTtl
       ) {
         return cached;
@@ -2558,6 +3502,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
       this.#handshake = handshake;
       this.#open = undefined;
       this.#failures = 0;
+      this.#healthChanged();
       // The outage ends with the next answered invoke, which logs it.
     } catch {
       const open = this.#open;
@@ -2576,6 +3521,106 @@ export class RemoteTarget implements WorkerTargetExecutor {
    * Opens the breaker on a refusal; counts a transport failure.
    */
   async #shake(): Promise<Handshake> {
+    let shape: "exchange" | "session";
+    try {
+      shape = await this.#transport.shape();
+    } catch (error) {
+      if (error instanceof TransportFailed) {
+        const failure = error.failure;
+        if (failure.kind === "refused") {
+          this.#trip(failure.reason, failure.status, failure.problem);
+        } else if (failure.busy !== true) {
+          this.#failed(
+            `the handshake failed: ${failure.reason}`,
+            failure.status,
+            failure.problem,
+          );
+        }
+        throw new TransientHandshake(failure.reason);
+      }
+      throw error;
+    }
+    return await this.#settle(
+      shape === "session"
+        ? await this.#sessionShake()
+        : await this.#httpShake(),
+    );
+  }
+
+  /** The session pool, made on first use. */
+  #pool(): EndpointSessions {
+    this.#sessions ??= new EndpointSessions({
+      transport: this.#transport,
+      keys: this.#keys,
+      count: this.#target.sessions,
+      worker: { id: this.#worker.workerId, key: this.#worker.workerKey },
+      keepaliveMs: this.#target.keepaliveMs,
+      livenessTimeoutMs: this.#target.livenessTimeoutMs,
+      attemptSilenceMs: this.#target.attemptSilenceMs,
+      logger: this.#worker.logger,
+    });
+    return this.#sessions;
+  }
+
+  /** The handshake over a session: the executor's verified `welcome`. */
+  async #sessionShake(): Promise<Handshake> {
+    let welcome;
+    try {
+      welcome = await this.#pool().ready(
+        AbortSignal.any([
+          this.#closed.signal,
+          AbortSignal.timeout(this.#timeout() ?? 10_000),
+        ]),
+      );
+    } catch (error) {
+      if (error instanceof TransportFailed) {
+        const failure = error.failure;
+        if (failure.kind === "refused") {
+          this.#trip(failure.reason, failure.status, failure.problem);
+        } else if (failure.busy !== true) {
+          this.#failed(
+            `the session failed to open: ${failure.reason}`,
+            failure.status,
+            failure.problem,
+          );
+        }
+        throw new TransientHandshake(failure.reason);
+      }
+      const reason = messageOf(error);
+      if (error instanceof SessionRefused && error.refused) {
+        this.#trip(reason, null, error.code ?? "SIGNATURE_INVALID");
+      } else {
+        this.#failed(`the session failed to open: ${reason}`, null);
+      }
+      throw new TransientHandshake(reason);
+    }
+    // A session cannot be held back on the way: it reports as it runs.
+    this.#buffered = false;
+    const limits = this.#transport.reconcile({
+      maxDurationMs: welcome.maxDurationMs,
+      maxBodyBytes: welcome.maxMessageBytes ?? 1024 * 1024,
+    });
+    return {
+      protocol: welcome.protocol,
+      name: welcome.name,
+      runtime: welcome.runtime,
+      names: welcome.names,
+      maxBatch: welcome.maxBatch,
+      maxDurationMs: limits.maxDurationMs,
+      maxBodyBytes: limits.maxBodyBytes,
+      // A session carries all of these by definition.
+      cancel: true,
+      status: true,
+      stream: true,
+      resume: false,
+      canary: welcome.features?.canary !== undefined,
+      health: welcome.features?.health !== undefined,
+      at: Date.now(),
+    };
+  }
+
+  /** The handshake over HTTP: a signed `GET`. */
+  async #httpShake(): Promise<Handshake> {
     const id = requestId("hs");
     let response: Response;
     let text: string;
@@ -2680,6 +3725,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
       stream: document.features?.["progress-stream"] !== undefined,
       resume: document.features?.["stream-resume"] !== undefined,
       canary: document.features?.canary !== undefined,
+      health: document.features?.health !== undefined,
       at: Date.now(),
     };
     if (this.#target.binding === "http-stream" && !this.#transport.streams()) {
@@ -2693,11 +3739,42 @@ export class RemoteTarget implements WorkerTargetExecutor {
       this.#trip(reason, 200);
       throw new TransientHandshake(reason);
     }
+    return handshake;
+  }
+
+  /** What every handshake ends with: kept, proved by a canary when due, and announced. */
+  async #settle(handshake: Handshake): Promise<Handshake> {
     this.#handshake = handshake;
     this.#lastSeenAt = handshake.at;
+    if (!this.#proven) {
+      // A canary before any attempt: after the first handshake, and after
+      // any that follows the worker ceasing to trust the executor.
+      if (this.#canaries(handshake)) {
+        const run = await this.#prove(handshake);
+        if (!run.ok && run.skipped !== true) {
+          const detail = run.detail ?? "no detail";
+          this.#warnCanary(detail);
+          if (run.timedOut === true) {
+            // A canary that times out opens the breaker at once, before
+            // work as when periodic: retrying it would cost a timeout each.
+            this.#trip(`its canary timed out: ${detail}`, null);
+          } else if (run.refused !== true) {
+            this.#failed(`its canary failed: ${detail}`, null);
+          }
+          this.#healthChanged();
+          throw new TransientHandshake(`its canary failed: ${detail}`);
+        }
+        if (run.ok) {
+          this.#recovered("canary");
+        }
+      }
+      this.#proven = true;
+      this.#arm(handshake);
+    }
     if (this.#open === undefined) {
       this.#failures = 0;
     }
+    this.#healthChanged();
     return handshake;
   }
 
@@ -2742,6 +3819,9 @@ export class RemoteTarget implements WorkerTargetExecutor {
         : Math.min(outage.cooldown * 2, BREAKER_MAX_COOLDOWN);
     this.#open = { until: Date.now() + cooldown, cooldown, reason };
     this.#outage = { reason: outage?.reason ?? reason, cooldown };
+    // The half-open probe is a canary: the next handshake proves it again.
+    this.#proven = false;
+    this.#healthChanged();
     if (outage !== undefined) {
       this.#worker.logger.debug(
         `The remote executor at ${this.#origin} still cannot be used: ${reason}. Next try in ${cooldown}ms`,
@@ -2814,6 +3894,15 @@ export class RemoteTarget implements WorkerTargetExecutor {
       this.#slots.shift()?.();
     }
   }
+}
+
+/** Failing author checks, for a message: `gpu (no device)`, joined. */
+function checksText(checks: readonly RemoteHealthCheck[]): string {
+  return checks
+    .map((check) =>
+      check.detail === undefined ? check.id : `${check.id} (${check.detail})`,
+    )
+    .join(", ");
 }
 
 /** A provider's delivery failure, as one try's failure. */

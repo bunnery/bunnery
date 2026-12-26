@@ -112,8 +112,25 @@ describe("the Workers page's filters, read from the URL", () => {
       readWorkerFilters(
         new URLSearchParams("queue=emails&service=api&host=h&state=paused"),
       ),
-    ).toEqual({ queue: "emails", service: "api", host: "h", state: "paused" });
+    ).toEqual({
+      queue: "emails",
+      service: "api",
+      host: "h",
+      state: "paused",
+      health: "",
+    });
     expect(readWorkerFilters(new URLSearchParams("state=asleep")).state).toBe(
+      "",
+    );
+  });
+
+  it("reads the health filter, ignoring a value that is not a health state, and never sends it", () => {
+    const filters = readWorkerFilters(
+      new URLSearchParams("queue=emails&health=degraded"),
+    );
+    expect(filters.health).toBe("degraded");
+    expect(workerListQuery(filters, true)).toEqual({ queue: ["emails"] });
+    expect(readWorkerFilters(new URLSearchParams("health=poorly")).health).toBe(
       "",
     );
   });
@@ -288,5 +305,76 @@ describe("the filter row's layout", () => {
     // In a column, `.search`'s `flex: 0 1 260px` would be a height again.
     expect(rule).toMatch(/display:\s*flex;/);
     expect(rule).not.toMatch(/flex-direction:\s*column/);
+  });
+});
+
+/** A remote worker whose executor is in `state`, for the Health filter. */
+function remoteWorker(
+  id: string,
+  state: "healthy" | "degraded" | "unhealthy" | "unknown",
+  reason?: "canary-failed" | "breaker-open",
+): WorkerDto {
+  return workerFixture({
+    id,
+    key: id,
+    service: "media",
+    queue: "media",
+    host: "api-1",
+    pid: 300,
+    target: {
+      kind: "endpoint",
+      processor: "remote",
+      endpoint: "https://executor.example.com",
+      remote: {
+        binding: "http-stream",
+        protocol: 1,
+        lastSeenAt: Date.now(),
+        failures: 0,
+        health: { state, ...(reason === undefined ? {} : { reason }) },
+      },
+    },
+  });
+}
+
+describe("the Workers page's Health filter", () => {
+  const MIXED = [
+    ...WORKERS,
+    remoteWorker("media.ok", "healthy"),
+    remoteWorker("media.sick", "unhealthy", "breaker-open"),
+  ];
+
+  it("offers each health state, and keeps only remote workers in the one chosen, in the browser", async () => {
+    const { screen, calls } = await open("?health=unhealthy", MIXED);
+    await within(screen).findByTestId("worker-row-media.sick");
+    expect(within(screen).queryByTestId("worker-row-media.ok")).toBeNull();
+    expect(within(screen).queryByTestId("worker-row-api.emails.a1")).toBeNull();
+    expect(
+      Array.from(filterSelect(screen, "Health").options, (o) => o.textContent),
+    ).toEqual(["Any health", "Healthy", "Degraded", "Unhealthy", "Unknown"]);
+    // Applied on the page: GET /workers never carries it.
+    expect(workerQueries(calls).some((query) => query.includes("health"))).toBe(
+      false,
+    );
+    const badge = within(
+      within(screen).getByTestId("worker-row-media.sick"),
+    ).getByTestId("worker-remote-health");
+    expect(badge.textContent).toBe("Executor: Unhealthy");
+    expect(badge.getAttribute("title")).toContain("stopped sending them");
+  });
+
+  it("says nothing matches, and offers to clear, when no remote worker is in that state", async () => {
+    const { screen } = await open("?health=degraded", MIXED);
+    await within(screen).findByText("No workers match these filters");
+    fireEvent.click(
+      within(screen).getAllByRole("button", { name: "Clear filters" }).at(-1)!,
+    );
+    await waitFor(() => expect(window.location.search).toBe(""));
+    await within(screen).findByTestId("worker-row-media.ok");
+  });
+
+  it("puts no health badge on a healthy executor's row", async () => {
+    const { screen } = await open("", MIXED);
+    const row = await within(screen).findByTestId("worker-row-media.ok");
+    expect(within(row).queryByTestId("worker-remote-health")).toBeNull();
   });
 });

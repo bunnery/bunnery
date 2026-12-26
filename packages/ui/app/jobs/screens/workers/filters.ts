@@ -1,12 +1,15 @@
 import type { WorkerState } from "../../api/contract";
 import type { WorkerListQuery } from "../../api/types";
 import { WORKER_STATES } from "../../api/contract";
+import type { REMOTE_HEALTH_STATES } from "./target";
+import { isHealthFilter } from "./target";
 
 /**
- * The Workers page's server-side filters, as the URL carries them: one value
- * each, `queue`, `service`, `host` and `state`. `GET /workers` takes each as
- * an exact, repeatable filter and ANDs them; the page offers one value per
- * filter, which is what a picker over the live list can offer.
+ * The Workers page's filters, as the URL carries them: one value each.
+ * `queue`, `service`, `host` and `state` are server-side: `GET /workers`
+ * takes each as an exact, repeatable filter and ANDs them; the page offers
+ * one value per filter, which is what a picker over the live list can offer.
+ * `health` is applied in the browser, as the search is, to what came back.
  */
 export interface WorkerFilterValues {
   /** `?queue=`: only workers consuming this queue; `""` for any. */
@@ -17,6 +20,8 @@ export interface WorkerFilterValues {
   host: string;
   /** `?state=`: only workers in this state; `""` for any. A value that is not a worker state is ignored. */
   state: WorkerState | "";
+  /** `?health=`: only remote workers whose executor is in this health state; `""` for any. Applied in the browser. */
+  health: (typeof REMOTE_HEALTH_STATES)[number] | "";
 }
 
 /** The URL parameters the filters live in, in the order the filter row shows them. */
@@ -25,6 +30,7 @@ export const WORKER_FILTER_PARAMS = [
   "service",
   "host",
   "state",
+  "health",
 ] as const satisfies readonly (keyof WorkerFilterValues)[];
 
 /** Whether `value` is one of the contract's worker states. */
@@ -35,11 +41,13 @@ function isWorkerState(value: string): value is WorkerState {
 /** Reads the filters from the query string; a missing or unknown value means "any". */
 export function readWorkerFilters(params: URLSearchParams): WorkerFilterValues {
   const state = params.get("state")?.trim() ?? "";
+  const health = params.get("health")?.trim() ?? "";
   return {
     queue: params.get("queue")?.trim() ?? "",
     service: params.get("service")?.trim() ?? "",
     host: params.get("host")?.trim() ?? "",
     state: isWorkerState(state) ? state : "",
+    health: isHealthFilter(health) ? health : "",
   };
 }
 
@@ -49,7 +57,8 @@ export function hasWorkerFilters(filters: WorkerFilterValues): boolean {
 }
 
 /**
- * The `GET /workers` query for these filters. `host` is left out unless
+ * The `GET /workers` query for these filters; `health` is not sent, since
+ * the page applies it. `host` is left out unless
  * `hostsShown`: the API answers 400 `INVALID_ARGUMENT` to a host filter when
  * it hides hosts, and a link carrying `?host=` must not break the page.
  */
