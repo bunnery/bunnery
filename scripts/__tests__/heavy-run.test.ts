@@ -1609,7 +1609,7 @@ describe("heavy-run.sh: adaptive mode (HEAVY_MODE=auto, the default)", () => {
   );
 
   scenario(
-    "HEAVY_MODE=direct runs at once with no history; an unknown mode exits 64",
+    "HEAVY_MODE=direct runs at once with no history; an unknown mode or a HEAVY_WAIT that is not seconds exits 64",
     async (box) => {
       const release1 = await box.holdLock(box.lock("bunnery-heavy.lock"));
       const release2 = await box.holdLock(box.lock("bunnery-heavy.2.lock"));
@@ -1624,6 +1624,22 @@ describe("heavy-run.sh: adaptive mode (HEAVY_MODE=auto, the default)", () => {
       expect(bad.code).toBe(64);
       expect(bad.stderr).toContain("HEAVY_MODE must be");
       expect(box.starts("bad")).toBe(0);
+
+      for (const wait of ["4h", "90m", "1.5", ""]) {
+        const refused = await box.runJob("wait", 0, {
+          env: { HEAVY_WAIT: wait, HEAVY_MODE: "direct" },
+        }).done;
+        if (wait === "") {
+          // Empty is unset: the default wait applies and the job runs.
+          expect(refused.code, "an empty HEAVY_WAIT").toBe(0);
+          continue;
+        }
+        expect(refused.code, `HEAVY_WAIT=${wait}`).toBe(64);
+        expect(refused.stderr).toContain(
+          "HEAVY_WAIT must be a whole number of seconds",
+        );
+      }
+      expect(box.starts("wait")).toBe(1);
       await release1();
       await release2();
     },

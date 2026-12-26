@@ -256,6 +256,11 @@ load_ok() { awk -v max="$MAX_LOAD" '{ exit !($1 < max) }' "$LOADAVG"; }
 left() { local l=$(( WAIT - ($(date +%s) - start) )); if [ "$l" -gt 0 ]; then echo "$l"; else echo 0; fi; }
 give_up() { record gave-up "$GAVE_UP"; echo "bunnery-heavy-run: no slot after ${WAIT}s, giving up" >&2; exit "$GAVE_UP"; }
 say() { echo "bunnery-heavy-run: $*" >&2; }
+# HEAVY_WAIT is whole seconds. "4h" would break the arithmetic below with
+# "value too great for base" and give up at once, as if no slot had opened.
+case "$WAIT" in
+  '' | *[!0-9]*) say "HEAVY_WAIT must be a whole number of seconds (14400 for four hours), not '$WAIT'"; exit 64 ;;
+esac
 
 # A decimal (the load, a number of cores) in hundredths, into the variable $1,
 # without forking and whatever the locale: "6.5" is 650, "12" is 1200.
