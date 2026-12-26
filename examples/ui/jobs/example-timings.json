@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "files": {
+    "06-browser/runner-and-job-tools.ts": 40706,
+    "06-browser/overview-range.ts": 25939,
+    "06-browser/workers.ts": 24503,
+    "06-browser/providers.ts": 19728,
+    "06-browser/live-events.ts": 19212,
+    "04-screens/permissions.ts": 14207,
+    "06-browser/api-docs.ts": 13567,
+    "06-browser/pause-and-retry.ts": 12966,
+    "06-browser/accessibility.ts": 12314,
+    "06-browser/unauthorized-redirect.ts": 10254,
+    "06-browser/jobs-paging.ts": 8069,
+    "06-browser/add-flow.ts": 5099,
+    "06-browser/job-defaults-panel.ts": 3480,
+    "05-demo/seeded-demo.ts": 3186,
+    "06-browser/job-actions.ts": 2268,
+    "04-screens/deep-links.ts": 2100,
+    "03-deployments/cross-origin.ts": 1942,
+    "02-serving/unauthorized-redirect.ts": 1808,
+    "01-quick-start/index.ts": 1394,
+    "02-serving/shell-and-assets.ts": 1077,
+    "10-options/jobs-ui-options.ts": 467
+  }
+}

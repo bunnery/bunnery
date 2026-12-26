@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "files": {
+    "07-channels/reconnect.ts": 385,
+    "04-replay/several-processes.ts": 313,
+    "04-replay/one-process.ts": 175,
+    "06-typed-client/generated.ts": 167,
+    "07-channels/channel.ts": 132,
+    "01-values/schema.ts": 127,
+    "05-files/limits.ts": 123,
+    "03-requests/errors.ts": 116,
+    "05-files/upload.ts": 116,
+    "03-requests/basics.ts": 114,
+    "06-typed-client/routes.ts": 113,
+    "05-files/download.ts": 94,
+    "03-requests/behind-a-proxy.ts": 90,
+    "02-keys/public-key-route.ts": 88,
+    "03-requests/streams.ts": 84,
+    "03-requests/migration.ts": 82,
+    "02-keys/post-quantum.ts": 60,
+    "02-keys/keygen.ts": 44,
+    "02-keys/rotation.ts": 36,
+    "01-values/basics.ts": 33
+  }
+}

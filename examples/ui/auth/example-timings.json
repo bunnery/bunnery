@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "files": {
+    "02-fields/fields.ts": 326,
+    "01-pages/pages.ts": 246,
+    "03-embed/bundle.ts": 96
+  }
+}
