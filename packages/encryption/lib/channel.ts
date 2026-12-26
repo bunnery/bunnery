@@ -14,7 +14,7 @@
  * base    = HKDF-Expand(prk, "client nonce" or "server nonce", 12)
  * ```
  */
-import type { Seal, SealedMessage } from "./encryptor";
+import type { Encryptor, Seal, SealedMessage } from "./encryptor";
 import type { HelloHead } from "./channelFormat";
 import type { ChannelSocket } from "./types";
 import { concat, utf8 } from "./bytes";
@@ -54,17 +54,37 @@ export interface Link {
   ) => Promise<Uint8Array<ArrayBuffer>>;
 }
 
-/** Seals the hello for a connection to `url`; with `refused`, for another key than that one if there is one. */
+/** What a caller may change about one connection: see `"~channel"` in `encryptor.ts`. */
+export type OpenOptions = NonNullable<
+  Parameters<Awaited<ReturnType<Encryptor["~channel"]>>>[2]
+>;
+
+/** The `WebSocket` underneath a connection. */
+type RawSocket = ReturnType<NonNullable<OpenOptions["socket"]>>;
+
+/**
+ * Seals the hello for a connection to `url`; with `refused`, for another key
+ * than that one if there is one. With `address`, that path and query are
+ * sealed instead of the URL's own.
+ */
 export function sealHello(
   seal: Seal,
   url: string,
   protocols: readonly string[],
   refused?: SealedMessage["key"],
+  address?: string,
 ): Promise<SealedMessage> {
-  const { pathname, search } = new URL(url);
+  // As written: the server compares the strings, so nothing is normalised.
+  const { pathname, search } =
+    address === undefined
+      ? new URL(url)
+      : {
+          pathname: address.split("?", 1)[0],
+          search: address.slice(address.split("?", 1)[0].length),
+        };
   const head: HelloHead = {
     c: pathname,
-    ...(search === "" ? {} : { q: search.slice(1) }),
+    ...(search === "" || search === "?" ? {} : { q: search.slice(1) }),
     ...(protocols.length === 0 ? {} : { sp: protocols.join() }),
   };
   return seal(joinContent(head, new Uint8Array(0)), refused);
@@ -147,17 +167,21 @@ export async function acceptAnswer(
  * Whoever sends keeps `bufferedAmount` within bounds: `channel()` refuses a
  * message when too much waits.
  *
- * @param forget Has the next hello load the key anew, when this one's load
- *               did not end.
+ * @param forget  Has the next hello load the key anew, when this one's load
+ *                did not end.
+ * @param options The address to seal instead of the URL's, and what makes
+ *                the `WebSocket` underneath.
  */
 export function openChannelSocket(
   seal: Seal,
   url: string,
   protocols: readonly string[],
   forget = (): void => {},
+  // Checked by the caller: `connectJobsLive()` refuses a bad one at once.
+  { address, socket: makeSocket }: OpenOptions = {},
 ): ChannelSocket {
   /** The `WebSocket` underneath. Another takes its place when the first one's key was refused. */
-  let raw: WebSocket;
+  let raw: RawSocket;
   let link: Link | undefined;
   let state: 0 | 1 | 2 | 3 = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -179,7 +203,7 @@ export function openChannelSocket(
       return state;
     },
     get bufferedAmount() {
-      return outgoingBytes + raw.bufferedAmount;
+      return outgoingBytes + (raw.bufferedAmount ?? 0);
     },
     send(data) {
       if (state !== 1) return;
@@ -254,13 +278,16 @@ export function openChannelSocket(
 
   /** Connects, with the hello `again` when the first one's key was refused. */
   const connect = (again?: SealedMessage): void => {
-    const ws = new WebSocket(url, [...protocols]);
+    const ws: RawSocket =
+      makeSocket === undefined
+        ? new WebSocket(url, [...protocols])
+        : makeSocket(url, [...protocols]);
     ws.binaryType = "arraybuffer";
     raw = ws;
     let hello: SealedMessage | undefined;
     const sealed =
       again === undefined
-        ? sealHello(seal, url, protocols)
+        ? sealHello(seal, url, protocols, undefined, address)
         : Promise.resolve(again);
     // Read where the socket opens, which may never happen.
     sealed.catch(() => {});
@@ -343,7 +370,13 @@ export function openChannelSocket(
             clearTimeout(timer);
             timer = setTimeout(tooLate, ANSWER_MS);
             try {
-              const next = await sealHello(seal, url, protocols, hello.key);
+              const next = await sealHello(
+                seal,
+                url,
+                protocols,
+                hello.key,
+                address,
+              );
               if (opening() && next.key.id !== hello.key.id) {
                 clearTimeout(timer);
                 return connect(next);
@@ -362,8 +395,21 @@ export function openChannelSocket(
   return socket;
 }
 
-/** What opens sockets with one encryptor's `seal`: see {@link openChannelSocket}. */
-export const channelOpener =
-  (seal: Seal, forget: () => void) =>
-  (url: string, protocols: readonly string[]): ChannelSocket =>
-    openChannelSocket(seal, url, protocols, forget);
+/**
+ * What opens sockets with one encryptor's `seal`: see
+ * {@link openChannelSocket}. Marked `"~options"`, so a caller can tell that
+ * it takes its third argument.
+ */
+export const channelOpener = (
+  seal: Seal,
+  forget: () => void,
+): Awaited<ReturnType<Encryptor["~channel"]>> =>
+  Object.assign(
+    (
+      url: string,
+      protocols: readonly string[],
+      options?: OpenOptions,
+    ): ChannelSocket =>
+      openChannelSocket(seal, url, protocols, forget, options),
+    { "~options": true as const },
+  );

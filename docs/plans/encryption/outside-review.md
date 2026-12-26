@@ -58,6 +58,11 @@ the server's key).
 4. Is it safe for the reply's reader to try both values of the last-record byte?
 5. Is the channel's handshake sound? The server's first frame is the only proof
    that it holds the key, and a copied hello must be worth nothing.
+   The client's opener takes two options (#1299): `address`, a path and query
+   sealed in place of the URL's own, for a client that reaches the server by
+   another route than the one the server was told; and `socket`, which makes
+   the `WebSocket` underneath (for a CLI's headers). Can either let anybody but
+   the honest client choose what is sealed, or weaken the route check?
 6. Can a nonce ever repeat under one key, also after a failure, a reconnect or a
    second reader?
 7. Does an error, a close code, a log line or a difference in time tell why
