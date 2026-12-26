@@ -1,12 +1,15 @@
 /**
- * Apps made inside the repository, for the package's own checks: composed
- * into the gitignored `.compose/` folder, where `@bunnery/*` resolve to this
- * checkout's packages through the workspace, and type-checked against their
- * `lib/` sources (the repo's `@bunnery/source` condition) instead of the
- * built declarations a published app reads.
+ * Apps made from this checkout, for the package's own checks: composed
+ * beside the checkout, in `<checkout>/../_scratch/bunnery/create-compose/`,
+ * with the repository's `node_modules` linked in, so `@bunnery/*` resolve to
+ * this checkout's packages and are type-checked against their `lib/` sources
+ * (the repo's `@bunnery/source` condition) instead of the built declarations
+ * a published app reads. Outside the repository, because `bun fmt` skips
+ * what a `.gitignore` above it lists: an app made in a gitignored folder of
+ * the checkout had a format check that checked nothing.
  */
 import type { OptionSet } from "./sets";
-import { rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { scaffold } from "../lib/scaffold";
@@ -17,8 +20,16 @@ export const PACKAGE = resolve(import.meta.dir, "..");
 /** The repository's root. */
 export const REPO = resolve(PACKAGE, "../..");
 
-/** Where the in-repo apps are made. */
-export const COMPOSE = join(PACKAGE, ".compose");
+/** Where the composed apps are made: beside the checkout, under no `.gitignore` of the repository's. */
+export const COMPOSE_ROOT = resolve(REPO, "../_scratch/bunnery/create-compose");
+
+/** This process's own folder under {@link COMPOSE_ROOT}, so two runs never share one. */
+export const COMPOSE = join(COMPOSE_ROOT, `run-${process.pid}`);
+
+/** Removes everything this process composed. */
+export function removeComposed(): void {
+  rmSync(COMPOSE, { recursive: true, force: true });
+}
 
 /** bun-client's command, run from this checkout. */
 export const BUN_CLIENT = join(REPO, "packages/client/lib/codegen/cli.ts");
@@ -57,31 +68,34 @@ export function childEnv(
   return { ...env, NO_COLOR: "1", ...extra };
 }
 
-/** Makes `set`'s app in `<COMPOSE>/<folder>/<key>`, fresh, checked the repo's way; returns its directory. */
+/** Makes `set`'s app in `<COMPOSE>/<folder>/<key>`, fresh, checked the repo's way; returns its directory. {@link removeComposed} removes it. */
 export async function composeInRepo(
   set: OptionSet,
   folder: string,
 ): Promise<string> {
   const directory = join(COMPOSE, folder, set.key);
   rmSync(directory, { recursive: true, force: true });
+  mkdirSync(join(COMPOSE, folder), { recursive: true });
   await scaffold({
     directory,
     base: set.base,
     modules: set.modules,
     without: set.without,
   });
+  // Written as `bun fmt` writes it, since the app's format check reads it.
   writeFileSync(
     join(directory, "tsconfig.json"),
-    JSON.stringify(
-      {
-        extends: join(REPO, "tsconfig.base.json"),
-        compilerOptions: { types: ["bun"] },
-        include: ["src", "test"],
-      },
-      null,
-      2,
-    ),
+    `{
+  "extends": ${JSON.stringify(join(REPO, "tsconfig.base.json"))},
+  "compilerOptions": {
+    "types": ["bun"]
+  },
+  "include": ["src", "test"]
+}
+`,
   );
+  // The repository's packages, as the workspace resolves them.
+  symlinkSync(join(REPO, "node_modules"), join(directory, "node_modules"));
   return directory;
 }
 

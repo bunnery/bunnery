@@ -209,9 +209,12 @@ names):
     without their names, which a tarball would lose (`bun pm pack` leaves out
     every `bunfig.toml`).
   - **Every option set is an app checked in the repo**: `scripts/sets.ts`
-    lists them, and `__tests__/composedApps.test.ts` makes each in the
-    gitignored `.compose/` and runs its type check, lint, format check, tests
-    and `check:client` against this checkout. A new module adds its sets
+    lists them, and `__tests__/composedApps.test.ts` makes each beside the
+    checkout (`../_scratch/bunnery/create-compose/`, with the repository's
+    `node_modules` linked in) and runs its type check, lint, format check,
+    tests and `check:client` against this checkout. Never in a gitignored
+    folder of the repository: `bun fmt` skips what a `.gitignore` above it
+    lists, so the format check there checked nothing. A new module adds its sets
     there. The typed client's map each set needs before its first install
     (`--no-install`) ships in `templates/client-maps/<key>.gen.ts`:
     `bun run gen:maps` rewrites them, and `bun run check:maps` fails while

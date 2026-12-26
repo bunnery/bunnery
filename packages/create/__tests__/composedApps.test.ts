@@ -1,5 +1,5 @@
 /**
- * Every option set's app, made in the repository and held to its own
+ * Every option set's app, made from this checkout and held to its own
  * scripts: its type check, lint, format check, tests and typed-client
  * check, against this checkout's packages. The marked places compile only
  * once filled, so this is where a module's snippets are checked. The
@@ -8,12 +8,19 @@
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
-import { composeInRepo, generateClient, run } from "../scripts/inRepo";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
+import {
+  composeInRepo,
+  generateClient,
+  removeComposed,
+  run,
+} from "../scripts/inRepo";
 import { OPTION_SETS } from "../scripts/sets";
 
 // Each set runs five tools, and the lint is type-aware.
 setDefaultTimeout(120_000);
+
+afterAll(removeComposed);
 
 describe("each option set's app", () => {
   for (const set of OPTION_SETS) {
@@ -45,5 +52,28 @@ describe("each option set's app", () => {
       "export const n: number = 'not a number';\n",
     );
     expect((await run(["bun", "--check"], app)).code).not.toBe(0);
+  });
+
+  it("negative control: a misformatted file planted in a set's app fails its format check", async () => {
+    const app = await composeInRepo(OPTION_SETS[0], "control-format");
+    expect(
+      (await run(["bun", "fmt", "--check"], app)).code,
+      "the app as made",
+    ).toBe(0);
+    writeFileSync(join(app, "src/planted.ts"), "export const n   =  1\n");
+    const planted = await run(["bun", "fmt", "--check"], app);
+    expect(planted.code, planted.output).not.toBe(0);
+    expect(planted.output).toContain("src/planted.ts");
+  });
+
+  it("negative control: a lint error planted in a set's app fails its lint", async () => {
+    const app = await composeInRepo(OPTION_SETS[0], "control-lint");
+    writeFileSync(
+      join(app, "src/planted.ts"),
+      "export function planted() {\n  var n = 1;\n  return n;\n}\n",
+    );
+    const planted = await run(["bun", "lint"], app);
+    expect(planted.code, planted.output).not.toBe(0);
+    expect(planted.output).toContain("no-var");
   });
 });

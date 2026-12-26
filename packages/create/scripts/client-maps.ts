@@ -14,7 +14,13 @@
 import { copyFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
-import { composeInRepo, generateClient, PACKAGE, run } from "./inRepo";
+import {
+  composeInRepo,
+  generateClient,
+  PACKAGE,
+  removeComposed,
+  run,
+} from "./inRepo";
 import { OPTION_SETS, SHIPPED_MAPS } from "./sets";
 
 /** The map file of `key` in the templates. */
@@ -30,6 +36,16 @@ const BASE_KEY = "common-without-security";
 /** Regenerates (or with `check`, compares) every shipped map; resolves the stale ones. */
 export async function clientMaps(check: boolean): Promise<string[]> {
   const stale: string[] = [];
+  try {
+    await eachMap(check, stale);
+  } finally {
+    removeComposed();
+  }
+  return stale;
+}
+
+/** {@link clientMaps}' work, adding each stale map to `stale`. */
+async function eachMap(check: boolean, stale: string[]): Promise<void> {
   for (const key of SHIPPED_MAPS) {
     const set = OPTION_SETS.find((one) => one.key === key);
     if (!set) throw new Error(`no option set ${key}`);
@@ -49,7 +65,6 @@ export async function clientMaps(check: boolean): Promise<string[]> {
       if (!check) copyFileSync(generated, target);
     }
   }
-  return stale;
 }
 
 if (import.meta.main) {
