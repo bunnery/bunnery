@@ -43,7 +43,13 @@ import {
   verdictProbe,
 } from "./handoff";
 import { buildReport } from "./report";
-import { createRun, describeThrown, randomHex } from "./run";
+import {
+  createRun,
+  describeThrown,
+  inGroup,
+  randomHex,
+  stopHandles,
+} from "./run";
 import { findSecrets } from "./scan";
 
 /**
@@ -131,9 +137,6 @@ const SELF_HOSTED_SKIPS: readonly string[] = [
   "summon.validate.starts-nothing",
 ];
 
-/** How long the self-hosted cleanup waits for the provider's `cancel`, in ms. */
-const STOP_UNITS_MS = 30_000;
-
 /** A semver version, strictly. */
 const SEMVER =
   /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Z-]+(?:\.[0-9A-Z-]+)*)?(?:\+[0-9A-Z-]+(?:\.[0-9A-Z-]+)*)?$/i;
@@ -164,8 +167,8 @@ function groupOf(id: string): string {
   return id.split(".")[1] ?? id;
 }
 
-/** Whether a value is a provider (unconfigured), by its brand. */
-function isComputeProvider(
+/** Internal: whether a value is a provider (unconfigured), by its brand. */
+export function isComputeProvider(
   value: unknown,
 ): value is ComputeProvider<unknown, unknown> {
   return (
@@ -671,35 +674,37 @@ export async function runProviderConformance<TInput, TConfig>(
       : `skipped: ${blocking.map((check) => check.id).join(", ")} failed, and a controller refuses such a provider`;
   describeChecks(run);
   if (wanted("validate")) {
-    await validateChecks(run, validate);
+    await inGroup(run, async () => await validateChecks(run, validate));
   }
   if (wanted("dedupe")) {
-    await dedupeChecks(run);
+    await inGroup(run, async () => await dedupeChecks(run));
   }
   if (wanted("purity")) {
-    await purityChecks(run);
+    await inGroup(run, async () => await purityChecks(run));
   }
   if (wanted("concurrency")) {
-    await concurrencyChecks(run);
+    await inGroup(run, async () => await concurrencyChecks(run));
   }
   if (wanted("status")) {
-    await statusChecks(run);
+    await inGroup(run, async () => await statusChecks(run));
   }
   if (wanted("lifetime")) {
-    await lifetimeChecks(run);
+    await inGroup(run, async () => await lifetimeChecks(run));
   }
   if (wanted("errors")) {
     // Each fault's verdict comes from a real controller, which needs a
     // provider it accepts.
-    const probe = blocked === undefined ? await verdictProbe(run) : undefined;
-    try {
-      await errorChecks(run, probe?.probe, blocked);
-    } finally {
-      await probe?.close();
-    }
+    await inGroup(run, async () => {
+      const probe = blocked === undefined ? await verdictProbe(run) : undefined;
+      try {
+        await errorChecks(run, probe?.probe, blocked);
+      } finally {
+        await probe?.close();
+      }
+    });
   }
   if (wanted("timeouts")) {
-    await timeoutChecks(run);
+    await inGroup(run, async () => await timeoutChecks(run));
   }
 
   if (run.capabilities.style !== "scale") {
@@ -707,7 +712,7 @@ export async function runProviderConformance<TInput, TConfig>(
   } else if (blocked !== undefined) {
     skipAll("summon.scale.", blocked);
   } else if (wanted("scale")) {
-    await scaleChecks(run);
+    await inGroup(run, async () => await scaleChecks(run));
   }
   if (blocked !== undefined) {
     skipAll("summon.argv.", blocked);
@@ -715,7 +720,7 @@ export async function runProviderConformance<TInput, TConfig>(
     skipAll("summon.cas.", blocked);
   } else {
     if (wanted("argv")) {
-      await argvChecks(run);
+      await inGroup(run, async () => await argvChecks(run));
       if (!roundTripMust && roundTrip.status === "warn") {
         roundTrip.detail = `${roundTrip.detail ?? "failed"} (a should for a provider declaring summon ${String(identity.apiVersion?.summon)}; a must from summon ${ROUND_TRIP_MUST_FROM}, and a shared unit needs it)`;
       }
@@ -723,16 +728,20 @@ export async function runProviderConformance<TInput, TConfig>(
     // The one-queue handoff only when one of its own checks is wanted: the
     // shared check is in the group too, and needs none of it run for it.
     if (HANDOFF_IDS.some((id) => run.wanted(id))) {
-      await handoffChecks(run);
+      await inGroup(run, async () => await handoffChecks(run));
     }
     if (run.wanted(SHARED_HANDOFF_ID)) {
-      await sharedHandoffCheck(
+      await inGroup(
         run,
-        checks.get("summon.handoff.released")!.status,
+        async () =>
+          await sharedHandoffCheck(
+            run,
+            checks.get("summon.handoff.released")!.status,
+          ),
       );
     }
     if (wanted("cas")) {
-      await casChecks(run);
+      await inGroup(run, async () => await casChecks(run));
     }
   }
 
@@ -788,19 +797,12 @@ export async function runProviderConformance<TInput, TConfig>(
 }
 
 /**
- * A self-hosted run's cleanup: cancels every unit a call answered, so the
- * kit leaves no process of its own behind, whatever the provider does on
- * its host's exit. Best effort.
+ * A self-hosted run's cleanup: cancels every unit a call answered and no
+ * group stopped, so the kit leaves no process of its own behind, whatever
+ * the provider does on its host's exit. Best effort.
  */
 async function stopUnits(run: KitRun): Promise<void> {
-  const { cancel } = run.facet;
-  if (cancel === undefined || run.handles.size === 0) {
-    return;
-  }
-  await run.call(
-    async (context) => await cancel([...run.handles], context),
-    STOP_UNITS_MS,
-  );
+  await stopHandles(run, [...run.handles]);
 }
 
 /** The no-leak detail's notes on declared secrets not looked for by value, or nothing. */

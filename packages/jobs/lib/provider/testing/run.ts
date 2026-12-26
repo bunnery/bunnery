@@ -378,3 +378,58 @@ export function describeThrown(error: unknown): string {
   }
   return typeof error;
 }
+
+/** How long the kit gives `cancel()` to stop the units a group started, in ms. */
+export const STOP_UNITS_MS = 30_000;
+
+/** The handles each run has already stopped, so none is cancelled twice. */
+const STOPPED = new WeakMap<KitRun, Set<string>>();
+
+/**
+ * Cancels the units `handles` names that the kit has not stopped yet. Best
+ * effort: a provider without `cancel()` keeps its units, and a failed
+ * cancel is recorded like any call (and scanned for secrets).
+ */
+export async function stopHandles(
+  run: KitRun,
+  handles: readonly string[],
+): Promise<void> {
+  const { cancel } = run.facet;
+  let stopped = STOPPED.get(run);
+  if (stopped === undefined) {
+    stopped = new Set();
+    STOPPED.set(run, stopped);
+  }
+  const pending = handles.filter((handle) => !stopped.has(handle));
+  if (cancel === undefined || pending.length === 0) {
+    return;
+  }
+  for (const handle of pending) {
+    stopped.add(handle);
+  }
+  await run.call(
+    async (context) => await cancel(pending, context),
+    STOP_UNITS_MS,
+  );
+}
+
+/**
+ * Runs one group of checks, then stops every unit it started: a later
+ * group starts from no units of the kit's own, so a provider with a fixed
+ * pool (a wake pool of 16 machines, a host limited to N processes) has its
+ * whole pool for each group, as it would in production between bursts.
+ */
+export async function inGroup(
+  run: KitRun,
+  group: () => Promise<void>,
+): Promise<void> {
+  const before = new Set(run.handles);
+  try {
+    await group();
+  } finally {
+    await stopHandles(
+      run,
+      [...run.handles].filter((handle) => !before.has(handle)),
+    );
+  }
+}

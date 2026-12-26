@@ -1,5 +1,7 @@
 import type { Subprocess } from "bun";
+import type { SpawnedExecutor } from "../../lib/remote/testing/spawn";
 import process from "node:process";
+import { spawnExecutor as spawnProcess } from "../../lib/remote/testing/spawn";
 import { SECRET } from "./remoteExecutor";
 
 /**
@@ -9,12 +11,12 @@ import { SECRET } from "./remoteExecutor";
  * connections but answers nothing, which no executor in the test's own
  * process can stand in for; and any executor written in another language.
  *
- * A run cut short (a `timeout` on `bun test`) must not leave a stopped
- * process behind: where coreutils' `timeout` exists, the executor runs under
- * it and is killed after `MAX_LIFETIME_S` whatever its state, and every one
- * still alive is killed when the test process exits. Its stderr is piped,
- * kept in `output` and passed on, so a leftover never holds the caller's
- * output open.
+ * On the host it runs on the kit's `spawnExecutor`
+ * (`lib/remote/testing/spawn.ts`), which bounds its life with coreutils'
+ * `timeout` where it exists, kills every one still alive when the test
+ * process exits, keeps its stderr in `output` and passes it on. In a
+ * container (`container` in the spec) it runs under `docker run`, signalled
+ * through the `docker` CLI, with the same members.
  *
  * The process's side of the contract, whatever its language: it reads its
  * configuration from the `EXECUTOR_*` variables, and writes one JSON line on
@@ -22,32 +24,7 @@ import { SECRET } from "./remoteExecutor";
  * one each time a job starts, `{"ran":"<name>","job":"<id>","attempt":<n>,"at":<ms>}`.
  * Other lines are ignored.
  */
-export interface SpawnedExecutor {
-  /** The executor's URL, mount path included: what a worker's `url` names. */
-  readonly url: string;
-  /** The executor's own process id, from its `listening` line: the one signalled; in a container, the `docker` client's. */
-  readonly pid: number;
-  /** The jobs it has started, in order: one entry per start, from its own report. */
-  readonly ran: readonly {
-    ran: string;
-    job: string;
-    attempt: number;
-    /** When it started, in ms since the epoch (one clock: the same machine). */
-    at: number;
-  }[];
-  /** Everything it wrote on stderr so far (the last 64 KiB), for a failure's message. */
-  readonly output: string;
-  /** Settles with its exit code, or `null` when a signal ended it. */
-  readonly exited: Promise<number | null>;
-  /** Stops the process where it is (SIGSTOP): its sockets stay open and silent. */
-  freeze: () => void;
-  /** Lets a frozen process run on (SIGCONT). */
-  thaw: () => void;
-  /** Asks it to stop (SIGTERM), as a platform's stop does; returns at once. */
-  stop: () => void;
-  /** Kills it (SIGKILL), thawed first, and waits for it to exit. */
-  kill: () => Promise<void>;
-}
+export type { SpawnedExecutor } from "../../lib/remote/testing/spawn";
 
 /** How to start one external executor: any language, any command. */
 export interface ExternalExecutorSpec {
@@ -171,33 +148,21 @@ const FIXTURE = new URL(
 
 /** The longest a spawned executor lives, in seconds, where `timeout` exists. */
 const MAX_LIFETIME_S = 300;
-/** The coreutils `timeout` that bounds an executor's life, when there is one. */
-const TIMEOUT_BIN = Bun.which("timeout");
 /** The most stderr kept per executor, in characters. */
 const MAX_OUTPUT = 64 * 1024;
-/** Executors still alive, killed when the test process exits. */
-const alive = new Set<number>();
 /** Containers still running, killed when the test process exits. */
 const aliveContainers = new Set<string>();
 /** Numbers the containers this process starts. */
 let containerSeq = 0;
 let reaping = false;
 
-/** Kills every executor still alive, at the test process's exit. */
+/** Kills every container still running, at the test process's exit. */
 function reapAtExit(): void {
   if (reaping) {
     return;
   }
   reaping = true;
   process.once("exit", () => {
-    for (const pid of alive) {
-      try {
-        process.kill(pid, "SIGCONT");
-        process.kill(pid, "SIGKILL");
-      } catch {
-        // Already gone.
-      }
-    }
     for (const name of aliveContainers) {
       docker("unpause", name);
       docker("kill", name);
@@ -206,30 +171,42 @@ function reapAtExit(): void {
 }
 
 /**
- * Starts an external executor and resolves once it says it listens. Signals
- * go to the pid its `listening` line names, the executor itself, not the
- * `timeout` wrapper around it.
+ * Starts an external executor and resolves once it says it listens. On the
+ * host it is the kit's `spawnExecutor`: signals go to the pid its
+ * `listening` line names, the executor itself, not the `timeout` wrapper
+ * around it. In a container they go through the `docker` CLI.
  */
 export async function spawnExternalExecutor(
   spec: ExternalExecutorSpec,
 ): Promise<SpawnedExecutor> {
-  reapAtExit();
-  const container =
-    spec.container === undefined
-      ? undefined
-      : `bunjobs-executor-${process.pid}-${(containerSeq += 1)}`;
-  const command =
-    container !== undefined
-      ? containerCommand(spec, spec.command, {
-          name: container,
-          lifetimeS: MAX_LIFETIME_S,
-        })
-      : TIMEOUT_BIN === null
-        ? [...spec.command]
-        : [TIMEOUT_BIN, "-s", "KILL", String(MAX_LIFETIME_S), ...spec.command];
-  if (container !== undefined) {
-    aliveContainers.add(container);
+  if (spec.container === undefined) {
+    return await spawnProcess({
+      label: spec.label,
+      command: spec.command,
+      cwd: spec.cwd,
+      env: spec.env,
+      readyTimeoutMs: spec.readyTimeoutMs,
+      maxLifetimeMs: MAX_LIFETIME_S * 1000,
+    });
   }
+  return await spawnInContainer(spec);
+}
+
+/**
+ * Runs the spec's command in its container. The `listening` line's pid is
+ * the container's own namespace's, so the signals go to the container by
+ * name, never to a host pid.
+ */
+async function spawnInContainer(
+  spec: ExternalExecutorSpec,
+): Promise<SpawnedExecutor> {
+  reapAtExit();
+  const container = `bunjobs-executor-${process.pid}-${(containerSeq += 1)}`;
+  const command = containerCommand(spec, spec.command, {
+    name: container,
+    lifetimeS: MAX_LIFETIME_S,
+  });
+  aliveContainers.add(container);
   const proc: Subprocess<"ignore", "pipe", "pipe"> = Bun.spawn(command, {
     cwd: spec.cwd,
     env: { ...process.env, ...spec.env },
@@ -283,11 +260,8 @@ export async function spawnExternalExecutor(
           continue;
         }
         if (parsed.listening !== undefined) {
-          // A container's pid is its own namespace's: signal the client.
-          listening(
-            parsed.listening,
-            container === undefined ? (parsed.pid ?? proc.pid) : proc.pid,
-          );
+          // A container's pid is its own namespace's: report the client's.
+          listening(parsed.listening, proc.pid);
         } else if (parsed.ran !== undefined) {
           ran.push({
             ran: parsed.ran,
@@ -319,47 +293,17 @@ export async function spawnExternalExecutor(
   try {
     ({ url, pid } = await started);
   } catch (error) {
-    if (container !== undefined) {
-      docker("kill", container);
-      aliveContainers.delete(container);
-    }
+    docker("kill", container);
+    aliveContainers.delete(container);
     proc.kill("SIGKILL");
     throw error;
   } finally {
     clearTimeout(timeout);
   }
-  if (container === undefined) {
-    alive.add(pid);
-  }
   const exited = proc.exited.then((code) => {
-    alive.delete(pid);
-    if (container !== undefined) {
-      aliveContainers.delete(container);
-    }
+    aliveContainers.delete(container);
     return proc.signalCode === null ? code : null;
   });
-  if (container !== undefined) {
-    return {
-      url,
-      pid,
-      ran,
-      get output() {
-        return output;
-      },
-      exited,
-      freeze: () => docker("pause", container),
-      thaw: () => docker("unpause", container),
-      stop: () => docker("kill", "--signal", "TERM", container),
-      kill: async () => {
-        if (proc.exitCode === null && proc.signalCode === null) {
-          docker("unpause", container);
-          docker("kill", container);
-        }
-        await proc.exited;
-        aliveContainers.delete(container);
-      },
-    };
-  }
   return {
     url,
     pid,
@@ -368,27 +312,16 @@ export async function spawnExternalExecutor(
       return output;
     },
     exited,
-    freeze: () => process.kill(pid, "SIGSTOP"),
-    thaw: () => process.kill(pid, "SIGCONT"),
-    stop: () => {
-      try {
-        process.kill(pid, "SIGTERM");
-      } catch {
-        // Already gone.
-      }
-    },
+    freeze: () => docker("pause", container),
+    thaw: () => docker("unpause", container),
+    stop: () => docker("kill", "--signal", "TERM", container),
     kill: async () => {
       if (proc.exitCode === null && proc.signalCode === null) {
-        try {
-          process.kill(pid, "SIGCONT");
-          process.kill(pid, "SIGKILL");
-        } catch {
-          // It ended on its own.
-        }
-        proc.kill("SIGKILL");
+        docker("unpause", container);
+        docker("kill", container);
       }
       await proc.exited;
-      alive.delete(pid);
+      aliveContainers.delete(container);
     },
   };
 }

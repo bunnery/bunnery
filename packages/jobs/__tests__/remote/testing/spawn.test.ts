@@ -65,6 +65,58 @@ describe("spawnExecutor", () => {
     }
   });
 
+  it("keeps the jobs it reports starting, its stderr, and its exit after stop", async () => {
+    const spawned = await spawnExecutor({
+      label: "shell",
+      command: [
+        "sh",
+        "-c",
+        [
+          `echo '{"listening":"http://127.0.0.1:3/"}'`,
+          `echo '{"ran":"echo","job":"j1","attempt":1,"at":5}'`,
+          `echo 'not json' ; echo 'warned' >&2`,
+          `trap 'echo draining >&2; exit 7' TERM`,
+          `while :; do sleep 0.05; done`,
+        ].join("; "),
+      ],
+    });
+    try {
+      await sleep(300);
+      expect(spawned.ran).toEqual([
+        { ran: "echo", job: "j1", attempt: 1, at: 5 },
+      ]);
+      expect(spawned.output).toContain("warned");
+      spawned.stop();
+      expect(await spawned.exited).toBe(7);
+      expect(spawned.output).toContain("draining");
+    } finally {
+      await spawned.kill();
+    }
+  });
+
+  it("exited reads null when a signal ended it", async () => {
+    const spawned = await spawnExecutor({
+      command: [
+        "sh",
+        "-c",
+        `echo '{"listening":"http://127.0.0.1:4/"}'; exec sleep 30`,
+      ],
+    });
+    await spawned.kill();
+    expect(await spawned.exited).toBeNull();
+  });
+
+  it("names the label and the stderr when the process ends before it is ready", async () => {
+    await expect(
+      spawnExecutor({
+        label: "rust",
+        command: ["sh", "-c", "echo 'no toolchain' >&2; sleep 0.2; exit 3"],
+      }),
+    ).rejects.toThrow(
+      /the rust executor ended before it said where it listens: no toolchain/,
+    );
+  });
+
   it("fails when the process ends before it is ready", async () => {
     await expect(
       spawnExecutor({ command: ["sh", "-c", "echo not ready; exit 3"] }),

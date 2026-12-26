@@ -4,8 +4,10 @@ import process from "node:process";
 /**
  * Runs an executor as a separate process, in any language, for a test: it
  * starts the command, waits for it to say where it listens, and can freeze
- * it (SIGSTOP: its port and connections stay open and silent), thaw it, or
- * kill it. A run cut short must not leave a frozen process behind, so the
+ * it (SIGSTOP: its port and connections stay open and silent), thaw it, ask
+ * it to stop (SIGTERM, for drain), or kill it. It keeps the jobs the
+ * process reports starting, one `{"ran":"<name>","job":"<id>","attempt":<n>,"at":<ms>}`
+ * line each, and the last of its stderr. A run cut short must not leave a frozen process behind, so the
  * process lives at most `maxLifetimeMs` where coreutils' `timeout` exists,
  * and every one still alive is killed when the calling process exits.
  */
@@ -18,8 +20,22 @@ export interface ExecutorLine {
   readonly json?: Record<string, unknown>;
 }
 
+/** One job start the process reported. */
+export interface ExecutorStart {
+  /** The job's name. */
+  readonly ran: string;
+  /** The job's id. */
+  readonly job: string;
+  /** The attempt. */
+  readonly attempt: number;
+  /** When it started, in ms since the epoch (one clock: the same machine). */
+  readonly at: number;
+}
+
 /** Options for {@link spawnExecutor}. */
 export interface SpawnExecutorOptions {
+  /** What messages call it, e.g. `"rust"`. Default the command's first word. */
+  readonly label?: string;
   /** The command and its arguments, e.g. `["./target/release/executor"]` or `[process.execPath, "executor.ts"]`. */
   readonly command: readonly string[];
   /** Variables added to the process's environment (the caller's own are passed too). */
@@ -48,10 +64,22 @@ export interface SpawnedExecutor {
   readonly url: string;
   /** Its process id: the one frozen, thawed and killed. */
   readonly pid: number;
+  /** The jobs it reported starting, in order. */
+  readonly ran: readonly ExecutorStart[];
+  /** The last 64 KiB of what it wrote on stderr, for a failure's message. */
+  readonly output: string;
+  /**
+   * Settles with its exit code once it has exited, or `null` when a signal
+   * ended it (a code of 128 or more, the way `timeout` and shells report a
+   * signal, reads `null` too).
+   */
+  readonly exited: Promise<number | null>;
   /** Stops it where it is (SIGSTOP). */
   freeze: () => void;
   /** Lets a frozen process run on (SIGCONT). */
   thaw: () => void;
+  /** Asks it to stop (SIGTERM), as a platform's stop does, and returns at once: await `exited` for the end. */
+  stop: () => void;
   /** Kills it (SIGKILL), thawed first, and waits for it to exit. */
   kill: () => Promise<void>;
 }
@@ -60,6 +88,24 @@ export interface SpawnedExecutor {
 function listeningLine(line: ExecutorLine): string | undefined {
   const url = line.json?.listening;
   return typeof url === "string" ? url : undefined;
+}
+
+/** The most stderr kept, in characters. */
+const MAX_OUTPUT = 64 * 1024;
+
+/** A `{"ran": …}` line as a start, or undefined. */
+function startOf(
+  json: Record<string, unknown> | undefined,
+): ExecutorStart | undefined {
+  if (typeof json?.ran !== "string") {
+    return undefined;
+  }
+  return {
+    ran: json.ran,
+    job: typeof json.job === "string" ? json.job : "",
+    attempt: typeof json.attempt === "number" ? json.attempt : 0,
+    at: typeof json.at === "number" ? json.at : Date.now(),
+  };
 }
 
 /** The coreutils `timeout` that bounds a process's life, when there is one. */
@@ -132,11 +178,18 @@ export async function spawnExecutor(
     stdout: "pipe",
     stderr: "pipe",
   });
+  const label = options.label ?? options.command[0];
+  let output = "";
   void (async () => {
+    const decoder = new TextDecoder();
     for await (const chunk of proc.stderr) {
       process.stderr.write(chunk);
+      output = (output + decoder.decode(chunk, { stream: true })).slice(
+        -MAX_OUTPUT,
+      );
     }
   })();
+  const ran: ExecutorStart[] = [];
   const ready = options.ready ?? listeningLine;
   const started = Promise.withResolvers<{ url: string; pid?: number }>();
   void (async () => {
@@ -150,6 +203,10 @@ export async function spawnExecutor(
         const line = lineOf(text.slice(0, end).trim());
         text = text.slice(end + 1);
         end = text.indexOf("\n");
+        const start = startOf(line.json);
+        if (start !== undefined) {
+          ran.push(start);
+        }
         options.onLine?.(line);
         if (!settled) {
           const url = ready(line);
@@ -169,7 +226,7 @@ export async function spawnExecutor(
     }
     started.reject(
       new Error(
-        `the executor process ${options.command[0]} ended before it said where it listens`,
+        `the ${label} executor ended before it said where it listens${output === "" ? "" : `: ${output.slice(-2_000)}`}`,
       ),
     );
   })();
@@ -178,7 +235,7 @@ export async function spawnExecutor(
     () =>
       started.reject(
         new Error(
-          `the executor process ${options.command[0]} did not say where it listens within ${readyMs} ms`,
+          `the ${label} executor did not say where it listens within ${readyMs} ms`,
         ),
       ),
     readyMs,
@@ -198,11 +255,27 @@ export async function spawnExecutor(
   const pid =
     reported ?? (TIMEOUT_BIN === null ? proc.pid : await childOf(proc.pid));
   alive.add(pid);
+  const exited = proc.exited.then((code) => {
+    alive.delete(pid);
+    return proc.signalCode === null && code < 128 ? code : null;
+  });
   return {
     url,
     pid,
+    ran,
+    get output() {
+      return output;
+    },
+    exited,
     freeze: () => process.kill(pid, "SIGSTOP"),
     thaw: () => process.kill(pid, "SIGCONT"),
+    stop: () => {
+      try {
+        process.kill(pid, "SIGTERM");
+      } catch {
+        // Already gone.
+      }
+    },
     kill: async () => {
       if (proc.exitCode === null && proc.signalCode === null) {
         try {

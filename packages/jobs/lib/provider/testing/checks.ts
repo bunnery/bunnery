@@ -15,7 +15,13 @@ import { CODE_SHAPED } from "../../summon/controller";
 import { dedupeKeyFor } from "../../summon/marker";
 import { ProviderError, providerErrorFacts } from "../errors";
 import { factProblem } from "../redact";
-import { describeThrown, DIRECT_QUEUE, fakeOf, KIT_TIMERS } from "./run";
+import {
+  describeThrown,
+  DIRECT_QUEUE,
+  fakeOf,
+  KIT_TIMERS,
+  stopHandles,
+} from "./run";
 import { trackTimers } from "./scan";
 import { FIXTURE_ENV } from "./worker";
 
@@ -568,6 +574,13 @@ export async function concurrencyChecks(run: KitRun): Promise<void> {
       "summon.concurrency.distinct-ids",
       problems.length === 0 ? "pass" : "fail",
       problems.length === 0 ? undefined : problems.slice(0, 3).join("; "),
+    );
+    // A wake pool of `n` is now full: give the next check its pool back.
+    await stopHandles(
+      run,
+      outcomes.flatMap((outcome) =>
+        outcome.ok ? handlesOf(outcome.value) : [],
+      ),
     );
   }
 

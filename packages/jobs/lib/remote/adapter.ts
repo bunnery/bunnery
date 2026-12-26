@@ -110,8 +110,7 @@ export type RuntimeAdapterFieldOptions<TEnv> = Omit<
  * to every invocation builds one executor.
  */
 export type RuntimeAdapterOptions<TEnv> =
-  | RuntimeAdapterFieldOptions<TEnv>
-  | ((env: TEnv) => RemoteExecutorOptions);
+  RuntimeAdapterFieldOptions<TEnv> | ((env: TEnv) => RemoteExecutorOptions);
 
 /** Whether `options` reads any field from the environment. */
 function readsEnvironment(options: object): boolean {
@@ -290,7 +289,10 @@ export function defineRuntimeAdapter<
     );
   };
   return (options) => {
-    if (options === null || (typeof options !== "object" && typeof options !== "function")) {
+    if (
+      options === null ||
+      (typeof options !== "object" && typeof options !== "function")
+    ) {
       throw new ConfigError(
         `Runtime adapter ${name}: the executor's options must be an object, or a function of the environment returning one`,
       );
