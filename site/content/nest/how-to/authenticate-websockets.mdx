@@ -1,0 +1,197 @@
+---
+title: Authenticate NestJS WebSocket connections on Bun
+navTitle: Authenticate WebSockets
+description: Check a token or a session cookie before a NestJS WebSocket connection opens on Bun, refuse strangers with 401, and read the signed-in user in your gateway.
+related:
+  - /nest/websockets/
+  - /nest/auth/
+  - /nest/how-to/encrypt-a-gateway/
+---
+
+A NestJS guard runs when a message arrives, so on its own a stranger can still open a connection and hold it. It is better to refuse them before the connection opens. @bunnery/nest's WebSocket adapter takes an `onUpgrade` function, which runs on the request that asks to open a connection: it can answer `401` instead, or say whose connection it is. In this page a connection with a known session cookie is greeted by name, and one with a made-up cookie is refused.
+
+## Try it
+
+Make a project:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest
+bun add @nestjs/common @nestjs/core @nestjs/websockets
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+Who is signed in. Here two session cookies are written into the code; in your app this is your sign-in's session store:
+
+```ts title="user.interface.ts" from="examples/docs/nest/how-to/authenticate-websockets/user.interface.ts"
+/** The signed-in person a connection belongs to. */
+export interface User {
+  id: number;
+  name: string;
+}
+```
+
+```ts title="sessions.service.ts" from="examples/docs/nest/how-to/authenticate-websockets/sessions.service.ts"
+import type { User } from "./user.interface";
+
+/** Session cookies and their users: in a real app, your sign-in's store. */
+const sessions = new Map<string, User>([
+  ["sid-ada", { id: 1, name: "Ada" }],
+  ["sid-grace", { id: 2, name: "Grace" }],
+]);
+
+/** The user a session cookie belongs to, if any. */
+export function findUser(sid: string | undefined) {
+  return sid === undefined ? undefined : sessions.get(sid);
+}
+```
+
+The gateway greets each connection by its user's name:
+
+```ts title="chat.gateway.ts" from="examples/docs/nest/how-to/authenticate-websockets/chat.gateway.ts"
+import type { BunNestWebSocketClient } from "@bunnery/nest";
+import type { User } from "./user.interface";
+import { WebSocketGateway } from "@nestjs/websockets";
+
+type Client = BunNestWebSocketClient<User>;
+
+@WebSocketGateway({ path: "/chat" })
+export class ChatGateway {
+  handleConnection(client: Client) {
+    const user = client.data.custom; // set by onUpgrade
+    if (user) client.emit("welcome", `Hello, ${user.name}`);
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/authenticate-websockets/app.module.ts"
+import { Module } from "@nestjs/common";
+import { ChatGateway } from "./chat.gateway";
+
+@Module({ providers: [ChatGateway] })
+export class AppModule {}
+```
+
+`main.ts` gives the adapter its `onUpgrade`:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/authenticate-websockets/main.ts"
+import "reflect-metadata";
+import type { BunRequest, BunResponse } from "@bunnery/nest";
+import type { User } from "./user.interface";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+import { findUser } from "./sessions.service";
+
+/** Runs before each connection opens: refuse it, or say whose it is. */
+function onUpgrade(req: BunRequest, res: BunResponse) {
+  const user = findUser(req.cookies.sid);
+  if (!user) {
+    res.status(401).send("Sign in first");
+    return;
+  }
+  return { custom: user };
+}
+
+const adapter = new BunHttpAdapter<User>(0, { websocket: { onUpgrade } });
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+app.useWebSocketAdapter(adapter.webSocketAdapter);
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+- **`onUpgrade(req, res)`** runs once per connection, before it opens, with the request a browser sent to open it. Its cookies are there, as on any request.
+- **`res.status(401).send(…)`** answers that request, and no connection opens.
+- **`{ custom: user }`** opens it, and puts the user on `client.data.custom` for every handler of every gateway.
+- **`new BunHttpAdapter<User>`** says what `custom` holds, so `client.data.custom` is typed as a `User`.
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It connects as Ada, then with a made-up cookie, then sends the opening request by hand to read the refusal:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/authenticate-websockets/try.ts"
+const url = "ws://localhost:3000/chat";
+
+/** Connects with a cookie, and prints the first thing that happens. */
+function connect(who: string, cookie: string) {
+  const socket = new WebSocket(url, { headers: { cookie } });
+  return new Promise<void>((resolve) => {
+    socket.addEventListener("message", (message) => {
+      console.log(`${who}: ${String(message.data)}`);
+      socket.close();
+      resolve();
+    });
+    socket.addEventListener("error", () => {
+      console.log(`${who}: refused`);
+      resolve();
+    });
+  });
+}
+
+await connect("ada", "sid=sid-ada");
+await connect("stranger", "sid=made-up");
+
+// What a refused browser is told: the upgrade request, sent by hand.
+const upgrade = {
+  Upgrade: "websocket",
+  Connection: "Upgrade",
+  "Sec-WebSocket-Version": "13",
+  "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+  Cookie: "sid=made-up",
+};
+const answer = await fetch("http://localhost:3000/chat", {
+  headers: upgrade,
+});
+console.log("the refusal:", answer.status, await answer.text());
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+ada: {"type":2,"namespace":"/chat","data":["welcome","Hello, Ada"]}
+stranger: refused
+the refusal: 401 Sign in first
+```
+
+A browser's `WebSocket` only reports an `error` when a connection is refused, never the status or text, which is why the last request was sent by hand.
+
+## A token instead of a cookie
+
+A browser sends the page's cookies when it opens a WebSocket to the same site, and cannot add headers of its own. For a token, put it in the address, `new WebSocket("wss://example.com/chat?token=…")`, and read it in `onUpgrade` with `new URLSearchParams(req.search).get("token")`. Addresses end up in logs, so use a short-lived token made for this, never a long-lived password or API key.
+
+## Next
+
+[Guard NestJS routes with better-auth on Bun](/nest/auth/) finds the session for you on HTTP routes, when the app signs in with better-auth.

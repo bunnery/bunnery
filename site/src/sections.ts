@@ -692,7 +692,10 @@ export const sections: Section[] = [
           "how-to/verify-a-webhook",
         ],
       },
-      { title: "WebSockets", pages: ["how-to/encrypt-a-gateway"] },
+      {
+        title: "WebSockets",
+        pages: ["how-to/authenticate-websockets", "how-to/encrypt-a-gateway"],
+      },
       {
         title: "Tests and typed clients",
         pages: [
