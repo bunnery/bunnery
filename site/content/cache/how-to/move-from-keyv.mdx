@@ -1,0 +1,146 @@
+---
+title: Migrate from Keyv to @bunnery/cache
+navTitle: From Keyv
+description: Replace Keyv and its @keyv stores with @bunnery/cache drivers, or keep Keyv's API on top as a store, and gain tags and stale serving that Keyv lacks.
+related:
+  - /cache/how-to/move-from-cache-manager/
+  - /cache/storage/
+  - /cache/get-and-set/
+---
+
+Keyv is a key-value store with one API over many backends, each an `@keyv/…` package. @bunnery/cache has the same calls and its own drivers for the same backends, plus tags, stale serving and loading on a miss. You can move in one go, or keep Keyv's API on top of a @bunnery/cache driver while you move.
+
+## 1. Run the program on Keyv
+
+```sh title="Terminal"
+mkdir leave-keyv
+cd leave-keyv
+bun init -y
+bun add keyv@5.6.0
+```
+
+Create `before.ts`, a Keyv program like the one you have:
+
+```ts title="before.ts" from="examples/docs/move-from/cache/how-to/move-from-keyv/before.ts"
+import { Keyv } from "keyv";
+
+const sessions = new Keyv({ namespace: "sessions" }); // in memory
+
+await sessions.set("abc", { user: "ada" }, 60_000);
+console.log(JSON.stringify(await sessions.get("abc")));
+console.log(await sessions.has("abc"));
+
+await sessions.delete("abc");
+console.log(await sessions.get("abc"));
+
+await sessions.set("expires", "soon", 100);
+await Bun.sleep(150);
+console.log(await sessions.get("expires"));
+
+await sessions.disconnect();
+```
+
+```sh title="Terminal"
+bun before.ts
+```
+
+```text title="You should see"
+{"user":"ada"}
+true
+undefined
+undefined
+```
+
+## 2. Run it on @bunnery/cache
+
+```sh title="Terminal"
+bun add @bunnery/cache
+```
+
+Create `after.ts`:
+
+```ts title="after.ts" from="examples/docs/move-from/cache/how-to/move-from-keyv/after.ts"
+import { createCache, memoryDriver } from "@bunnery/cache";
+
+const cache = createCache({ driver: memoryDriver() });
+const sessions = cache.namespace("sessions");
+
+await sessions.set("abc", { user: "ada" }, { ttl: 60_000 });
+console.log(JSON.stringify(await sessions.get("abc")));
+console.log(await sessions.has("abc"));
+
+await sessions.delete("abc");
+console.log(await sessions.get("abc"));
+
+await sessions.set("expires", "soon", { ttl: 100 });
+await Bun.sleep(150);
+console.log(await sessions.get("expires"));
+
+await cache.close();
+```
+
+```sh title="Terminal"
+bun after.ts
+```
+
+```text title="You should see"
+{"user":"ada"}
+true
+undefined
+undefined
+```
+
+The same answers: the session, that it is there, nothing after the delete, and nothing after the TTL ran out.
+
+## What each part becomes
+
+| Keyv                                                           | @bunnery/cache                                                 |
+| -------------------------------------------------------------- | -------------------------------------------------------------- |
+| `new Keyv()`                                                   | `createCache({ driver: memoryDriver() })`                      |
+| `new Keyv(new KeyvRedis(url))`                                 | `createCache({ driver: redisDriver({ url }) })`                |
+| `@keyv/postgres`, `@keyv/mysql`, `@keyv/mongo`, `@keyv/sqlite` | `postgresDriver`, `mysqlDriver`, `mongoDriver`, `sqliteDriver` |
+| `namespace: "sessions"`                                        | `cache.namespace("sessions")`                                  |
+| `set(key, value, ttl)`                                         | `set(key, value, { ttl })`                                     |
+| `get`, `has`, `delete`, `clear`                                | the same names                                                 |
+| `disconnect()`                                                 | `close()`                                                      |
+
+- **`clear()`** on a namespace view clears that namespace only, as Keyv's does.
+- **Values keep their type.** Keyv stores JSON, so a `Date` comes back as a string. @bunnery/cache's default keeps it a `Date`.
+- **Loading on a miss** is one call: `getOrSet(key, load)` loads, stores and answers, and a burst of callers shares one load.
+
+## Keep Keyv's API, change what is underneath
+
+When other code, or a library, expects a Keyv, give it one whose store is a @bunnery/cache cache. Create `keyv-store.ts`:
+
+```ts title="keyv-store.ts" from="examples/docs/move-from/cache/how-to/move-from-keyv/keyv-store.ts"
+import { createCache, sqliteDriver } from "@bunnery/cache";
+import { toKeyvStore } from "@bunnery/cache/keyv";
+import { Keyv } from "keyv";
+
+// Keyv's API, with @bunnery/cache's SQLite driver underneath.
+const cache = createCache({ driver: sqliteDriver({ path: "cache.sqlite" }) });
+const sessions = new Keyv({ store: toKeyvStore(cache), namespace: "sessions" });
+
+await sessions.set("abc", { user: "ada" }, 60_000);
+console.log(JSON.stringify(await sessions.get("abc")));
+
+await sessions.disconnect(); // closes the cache too
+```
+
+```sh title="Terminal"
+bun keyv-store.ts
+```
+
+```text title="You should see"
+{"user":"ada"}
+```
+
+`toKeyvStore` makes the cache a Keyv store: Keyv's calls work as before, on any @bunnery/cache driver. Through Keyv you keep Keyv's limits, though. Tags, stale serving and locks across servers are only on the cache's own calls, and Keyv's JSON still turns a `Date` into a string.
+
+## Pin the versions
+
+Install Keyv at an exact version and commit the lock file, as above. Poisoned releases of Keyv and its family were once published, and removed from npm since. An exact pin, a lock and `bun install --frozen-lockfile` never pick up a release you didn't choose.
+
+## Next
+
+[Pick a Bun cache store: memory, Redis or SQL](/cache/storage/) compares the drivers that replace the `@keyv/…` packages.

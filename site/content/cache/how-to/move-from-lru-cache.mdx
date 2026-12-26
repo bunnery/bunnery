@@ -1,0 +1,147 @@
+---
+title: Replace lru-cache with @bunnery/cache in Bun
+navTitle: From lru-cache
+description: Swap lru-cache for @bunnery/cache's memory driver with the same entry and byte caps, turn fetchMethod into getOrSet, and move to Redis later with one line.
+related:
+  - /cache/how-to/limit-memory-cache-size/
+  - /cache/how-to/move-from-cache-manager/
+  - /cache/tiers/
+---
+
+lru-cache keeps values in memory, up to a number of entries or bytes, and throws out the least recently used first. @bunnery/cache's memory driver does the same. What you gain is the rest of a cache: loading on a miss that a burst of callers shares, tags, stale serving, and the same code on Redis or SQL when one process is no longer enough.
+
+## 1. Run the program on lru-cache
+
+```sh title="Terminal"
+mkdir leave-lru-cache
+cd leave-lru-cache
+bun init -y
+bun add lru-cache@11.5.3
+```
+
+Create `before.ts`. It keeps two pages, builds them with `fetchMethod`, and reads one more than it can hold:
+
+```ts title="before.ts" from="examples/docs/move-from/cache/how-to/move-from-lru-cache/before.ts"
+import { LRUCache } from "lru-cache";
+
+async function loadPage(path: string) {
+  console.log(`Building ${path}`);
+  await Bun.sleep(100);
+  return `<h1>${path}</h1>`;
+}
+
+const pages = new LRUCache<string, string>({
+  max: 2, // entries
+  maxSize: 1 << 20, // bytes, with sizeCalculation
+  sizeCalculation: (html) => html.length,
+  ttl: 60_000,
+  fetchMethod: (path) => loadPage(path),
+});
+
+for (const path of ["/", "/", "/about", "/blog", "/"]) {
+  console.log(await pages.fetch(path));
+}
+```
+
+```sh title="Terminal"
+bun before.ts
+```
+
+```text title="You should see"
+Building /
+<h1>/</h1>
+<h1>/</h1>
+Building /about
+<h1>/about</h1>
+Building /blog
+<h1>/blog</h1>
+Building /
+<h1>/</h1>
+```
+
+## 2. Run it on @bunnery/cache
+
+```sh title="Terminal"
+bun add @bunnery/cache
+```
+
+Create `after.ts`:
+
+```ts title="after.ts" from="examples/docs/move-from/cache/how-to/move-from-lru-cache/after.ts"
+import { createCache, memoryDriver } from "@bunnery/cache";
+
+async function loadPage(path: string) {
+  console.log(`Building ${path}`);
+  await Bun.sleep(100);
+  return `<h1>${path}</h1>`;
+}
+
+const cache = createCache<Record<string, string>>({
+  driver: memoryDriver({
+    maxEntries: 2,
+    maxBytes: 1 << 20, // counted for you, after encoding
+  }),
+  ttl: 60_000,
+});
+const pages = cache.wrap(loadPage, { key: (path) => `page:${path}` });
+
+for (const path of ["/", "/", "/about", "/blog", "/"]) {
+  console.log(await pages(path));
+}
+
+await cache.close();
+```
+
+```sh title="Terminal"
+bun after.ts
+```
+
+```text title="You should see"
+Building /
+<h1>/</h1>
+<h1>/</h1>
+Building /about
+<h1>/about</h1>
+Building /blog
+<h1>/blog</h1>
+Building /
+<h1>/</h1>
+```
+
+The same pages were built: `/` once, then again after `/about` and `/blog` pushed it out.
+
+## What each option becomes
+
+| lru-cache                              | @bunnery/cache                                   |
+| -------------------------------------- | ------------------------------------------------ |
+| `max`                                  | `memoryDriver({ maxEntries })`                   |
+| `maxSize` with `sizeCalculation`       | `memoryDriver({ maxBytes })`, counted for you    |
+| `ttl`                                  | `createCache({ ttl })`, or `{ ttl }` on one call |
+| `fetchMethod` with `fetch(key)`        | `getOrSet(key, load)`, or `wrap(load, { key })`  |
+| `allowStale`                           | `staleWhileRevalidate`                           |
+| `get`, `set`, `has`, `delete`, `clear` | the same names, each returning a promise         |
+| `dispose`                              | the `evict` event, for entries a cap pushed out  |
+
+- **Every call returns a promise.** lru-cache's `get` answers at once, @bunnery/cache's after an `await`, because the same call must work on Redis.
+- **Values are copied.** The memory driver stores a copy, so changing an object after `set` doesn't change what is cached. lru-cache keeps the object itself.
+- **Keys are strings.** lru-cache takes any value as a key. Turn an object key into a string, such as `user:${id}`.
+
+## Later: more than one process
+
+The memory driver holds one process's values. To share them between servers, change the driver, and keep a small memory copy in each process with `l1`:
+
+```ts
+import { createCache, redisDriver } from "@bunnery/cache";
+
+const cache = createCache({
+  driver: redisDriver({ url: Bun.env.REDIS_URL }),
+  l1: { maxEntries: 2_000 }, // the memory copy in each process
+  ttl: 60_000,
+});
+```
+
+The rest of the code doesn't change.
+
+## Next
+
+[Add an in-memory cache in front of Redis](/cache/tiers/) explains the memory copy, and how the processes keep theirs in step.

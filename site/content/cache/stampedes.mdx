@@ -106,6 +106,8 @@ bun stale.ts
 
 Only one background load runs at a time, however many callers arrive. Its new value replaces the old one when it is ready.
 
+[Stale-while-revalidate caching in Bun](/cache/stale-while-revalidate/) goes further: a failed refresh, refreshing before a value goes stale, and limits on how long a visitor waits.
+
 ## Across many servers
 
 The single load above is per program. If your app runs on ten servers, each one makes the value once, so the work runs up to ten times. Add `lock: true` to `getOrSet` to make it once in total: the first server takes a lock in the shared store, and the others wait for its value.

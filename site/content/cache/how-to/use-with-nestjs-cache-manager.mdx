@@ -1,0 +1,202 @@
+---
+title: Use @bunnery/cache with @nestjs/cache-manager
+navTitle: With @nestjs/cache-manager
+description: Keep a NestJS app on @nestjs/cache-manager while it stores in @bunnery/cache through toKeyvStore, pin the Keyv version that works, and plan the next step.
+related:
+  - /nest/cache/
+  - /cache/how-to/move-from-cache-manager/
+  - /cache/how-to/move-from-keyv/
+---
+
+A NestJS app on `@nestjs/cache-manager` reaches its cache through `CACHE_MANAGER`, and its only choice of storage is a Keyv store. `toKeyvStore` from `@bunnery/cache/keyv` turns a @bunnery/cache cache into one. The app's code stays as it is, and the values go to any @bunnery/cache driver: SQLite here, Redis or Postgres the same way.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir nest-cache-manager
+cd nest-cache-manager
+bun init -y
+bun add @nestjs/common @nestjs/core reflect-metadata rxjs
+bun add @nestjs/cache-manager@12.0.1 cache-manager@7.2.9 keyv@5.6.0
+bun add @bunnery/cache @bunnery/common @bunnery/nest
+```
+
+Replace `tsconfig.json`: Nest needs decorators and their metadata.
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+## 2. Write the service, as the app has it
+
+The service uses cache-manager's `wrap`, as it would before the change. Create `prices.interface.ts`:
+
+```ts title="prices.interface.ts" from="examples/docs/move-from/cache/how-to/use-with-nestjs-cache-manager/prices.interface.ts"
+export interface Price {
+  item: string;
+  price: number;
+  lookups: number;
+}
+```
+
+`prices.service.ts`:
+
+```ts title="prices.service.ts" from="examples/docs/move-from/cache/how-to/use-with-nestjs-cache-manager/prices.service.ts"
+import type { Price } from "./prices.interface";
+import { CACHE_MANAGER } from "@nestjs/cache-manager";
+import { Inject, Injectable } from "@nestjs/common";
+import type { Cache } from "cache-manager";
+
+const list = new Map([
+  ["bread", 2.5],
+  ["milk", 1.2],
+]);
+
+@Injectable()
+export class PricesService {
+  private lookups = 0;
+
+  // The same cache-manager calls as before.
+  constructor(@Inject(CACHE_MANAGER) private readonly cache: Cache) {}
+
+  find(item: string): Promise<Price> {
+    return this.cache.wrap(`price:${item}`, () => this.lookUp(item), 60_000);
+  }
+
+  private async lookUp(item: string): Promise<Price> {
+    await Bun.sleep(300); // the slow part: a database
+    this.lookups += 1;
+    return { item, price: list.get(item) ?? 0, lookups: this.lookups };
+  }
+}
+```
+
+And `prices.controller.ts`:
+
+```ts title="prices.controller.ts" from="examples/docs/move-from/cache/how-to/use-with-nestjs-cache-manager/prices.controller.ts"
+import type { Price } from "./prices.interface";
+import { Controller, Get, Param } from "@nestjs/common";
+import { PricesService } from "./prices.service";
+
+@Controller("prices")
+export class PricesController {
+  constructor(private readonly prices: PricesService) {}
+
+  @Get(":item")
+  find(@Param("item") item: string): Promise<Price> {
+    return this.prices.find(item);
+  }
+}
+```
+
+## 3. Give CacheModule a @bunnery/cache store
+
+Create `app.module.ts`. This file is the whole change:
+
+```ts title="app.module.ts" from="examples/docs/move-from/cache/how-to/use-with-nestjs-cache-manager/app.module.ts"
+import { createCache, sqliteDriver } from "@bunnery/cache";
+import { toKeyvStore } from "@bunnery/cache/keyv";
+import { CacheModule } from "@nestjs/cache-manager";
+import { Module } from "@nestjs/common";
+import { PricesController } from "./prices.controller";
+import { PricesService } from "./prices.service";
+
+// A cache of its own for the store: Nest closes it when the app stops.
+const cache = createCache({
+  driver: sqliteDriver({ path: "cache.sqlite" }),
+});
+
+@Module({
+  imports: [
+    CacheModule.register({
+      stores: [toKeyvStore(cache)],
+      ttl: 60_000,
+    }),
+  ],
+  controllers: [PricesController],
+  providers: [PricesService],
+})
+export class AppModule {}
+```
+
+- **`toKeyvStore(cache)`** is the store `CacheModule` wraps in Keyv. Its values land in `cache.sqlite`.
+- **A cache of its own.** When the app stops, `CacheModule` disconnects the store, and that closes the cache. So give the store a cache nothing else uses.
+
+## 4. Run it
+
+Create `main.ts`, which runs the app on @bunnery/nest's adapter:
+
+```ts title="main.ts" from="examples/docs/move-from/cache/how-to/use-with-nestjs-cache-manager/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+app.enableShutdownHooks();
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+In a second terminal, create `try.ts`:
+
+```ts title="try.ts" from="examples/docs/move-from/cache/how-to/use-with-nestjs-cache-manager/try.ts"
+const url = "http://localhost:3000/prices";
+
+for (const item of ["bread", "bread", "milk"]) {
+  const answer = await fetch(`${url}/${item}`);
+  console.log(await answer.text());
+}
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+{"item":"bread","price":2.5,"lookups":1}
+{"item":"bread","price":2.5,"lookups":1}
+{"item":"milk","price":1.2,"lookups":2}
+```
+
+The second bread came from the cache: the lookup count didn't move.
+
+## Pin the versions
+
+Install `keyv` at exactly 5.6.0, beside cache-manager 7.2.9 and `@nestjs/cache-manager` 12.0.1. Under Keyv 6, cache-manager 7.2.9's `wrap` runs the loader on every call instead of once, and its `ttl()` answers `undefined`. The store works under both, but cache-manager does not. Commit the lock file and install with `bun install --frozen-lockfile`, so a new release never arrives unnoticed.
+
+## What goes through Keyv, and what doesn't
+
+Keyv's API has no room for tags, stale serving or locks across servers, so `CACHE_MANAGER` can't use them. Keyv also stores JSON, so a `Date` comes back as a string. The cache's driver, its outage handling and its compression still apply underneath.
+
+## The next step
+
+@bunnery/nest's own cache module reaches the whole cache, with nothing in between: `@Cacheable` and `@CacheEvict` on a method, over the same drivers. Once the app works on this store, move services across one at a time, as [Cache NestJS service results on Bun](/nest/cache/) shows, and remove `@nestjs/cache-manager` when the last one has moved.
+
+## Next
+
+[Migrate from cache-manager to @bunnery/cache](/cache/how-to/move-from-cache-manager/) maps each cache-manager call to its @bunnery/cache one.

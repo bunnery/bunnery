@@ -1,0 +1,152 @@
+---
+title: Migrate from cache-manager to @bunnery/cache
+navTitle: From cache-manager
+description: Move a Bun app from cache-manager to @bunnery/cache. wrap becomes getOrSet, refreshThreshold becomes refresh-ahead, and each Keyv store becomes a driver.
+related:
+  - /cache/how-to/move-from-keyv/
+  - /cache/how-to/use-with-nestjs-cache-manager/
+  - /cache/get-and-set/
+---
+
+cache-manager gives you `get`, `set` and `wrap` over Keyv stores. @bunnery/cache has the same calls, plus tags, stale serving, locks across servers, and its own drivers for Redis, SQL and more, with no Keyv in between. This guide moves a small program across, one call at a time, and shows it prints the same.
+
+## 1. Run the program on cache-manager
+
+Make a project with the versions this guide was checked with:
+
+```sh title="Terminal"
+mkdir leave-cache-manager
+cd leave-cache-manager
+bun init -y
+bun add cache-manager@7.2.9 keyv@5.6.0
+```
+
+Create `before.ts`, a cache-manager program like the one you have:
+
+```ts title="before.ts" from="examples/docs/move-from/cache/how-to/move-from-cache-manager/before.ts"
+import { createCache } from "cache-manager";
+import { Keyv } from "keyv";
+
+const cache = createCache({
+  stores: [new Keyv()], // in memory
+  ttl: 60_000,
+});
+
+async function loadUser(id: number) {
+  console.log(`Loading user ${id}`);
+  await Bun.sleep(100);
+  return { id, name: "Ada" };
+}
+
+const user = (id: number) =>
+  cache.wrap(`user:${id}`, () => loadUser(id), 60_000);
+
+console.log(JSON.stringify(await user(1)));
+console.log(JSON.stringify(await user(1)));
+
+await cache.set("greeting", "hello", 5_000);
+console.log(await cache.get("greeting"));
+
+await cache.del("user:1"); // after an edit
+console.log(JSON.stringify(await user(1)));
+
+await cache.disconnect();
+```
+
+```sh title="Terminal"
+bun before.ts
+```
+
+```text title="You should see"
+Loading user 1
+{"id":1,"name":"Ada"}
+{"id":1,"name":"Ada"}
+hello
+Loading user 1
+{"id":1,"name":"Ada"}
+```
+
+## 2. Run it on @bunnery/cache
+
+```sh title="Terminal"
+bun add @bunnery/cache
+```
+
+Create `after.ts`, the same program on @bunnery/cache:
+
+```ts title="after.ts" from="examples/docs/move-from/cache/how-to/move-from-cache-manager/after.ts"
+import { createCache, memoryDriver } from "@bunnery/cache";
+
+const cache = createCache({
+  driver: memoryDriver(),
+  ttl: 60_000,
+});
+
+async function loadUser(id: number) {
+  console.log(`Loading user ${id}`);
+  await Bun.sleep(100);
+  return { id, name: "Ada" };
+}
+
+const user = (id: number) =>
+  cache.getOrSet(`user:${id}`, () => loadUser(id), { ttl: 60_000 });
+
+console.log(JSON.stringify(await user(1)));
+console.log(JSON.stringify(await user(1)));
+
+await cache.set("greeting", "hello", { ttl: 5_000 });
+console.log(await cache.get("greeting"));
+
+await cache.delete("user:1"); // after an edit
+console.log(JSON.stringify(await user(1)));
+
+await cache.close();
+```
+
+```sh title="Terminal"
+bun after.ts
+```
+
+```text title="You should see"
+Loading user 1
+{"id":1,"name":"Ada"}
+{"id":1,"name":"Ada"}
+hello
+Loading user 1
+{"id":1,"name":"Ada"}
+```
+
+The same output: one load, a hit, the greeting, then a load again after the delete. When everything moved, `bun remove cache-manager keyv`.
+
+## What each call becomes
+
+| cache-manager                                       | @bunnery/cache                             |
+| --------------------------------------------------- | ------------------------------------------ |
+| `createCache({ stores: [new Keyv()] })`             | `createCache({ driver: memoryDriver() })`  |
+| `stores: [new Keyv({ store: new KeyvRedis(url) })]` | `driver: redisDriver({ url })`             |
+| two stores, memory first                            | `l1: true` over the shared driver          |
+| `wrap(key, fn, ttl)`                                | `getOrSet(key, fn, { ttl })`               |
+| `wrap(key, fn, ttl, refreshThreshold)`              | `getOrSet(key, fn, { ttl, refreshAhead })` |
+| `set(key, value, ttl)`                              | `set(key, value, { ttl })`                 |
+| `get(key)`, `del(key)`, `clear()`                   | `get(key)`, `delete(key)`, `clear()`       |
+| `mget(keys)`, `mset(list)`                          | `getMany(keys)`, `setMany(list)`           |
+| `disconnect()`                                      | `close()`                                  |
+
+- **`refreshThreshold`** refreshes in the background when less than that many milliseconds are left. `refreshAhead` is the same as a fraction of the TTL: a threshold of 10 seconds on a 60-second TTL is `refreshAhead: 1 / 6`.
+- **Durations** are milliseconds in both.
+- **A value comes back as it went in.** cache-manager stores through Keyv's JSON, so a `Date` comes back as a string. @bunnery/cache's default keeps it a `Date`, so check any code that parsed the string.
+
+## What you gain
+
+- **Tags**: clear every entry about a user at once, with [`invalidateTags`](/cache/tags/).
+- **Serving a stale value**: [stale-while-revalidate](/cache/stale-while-revalidate/), and stale-if-error when the source is down.
+- **One load across servers**: `wrap` shares a load within one process. `getOrSet(key, fn, { lock: true })` shares it across processes, on a driver with locks.
+- **An outage that doesn't hurt**: a cache server that fails is skipped, as [Keep a Bun app running when Redis is down](/cache/when-the-cache-is-down/) shows.
+
+## Moving in steps
+
+You don't have to move every call at once. `toKeyvStore` from `@bunnery/cache/keyv` turns a @bunnery/cache cache into a Keyv store, so cache-manager can keep running on top of it while you move calls over, as [Use @bunnery/cache with @nestjs/cache-manager](/cache/how-to/use-with-nestjs-cache-manager/) does for a NestJS app. Pin `keyv` to 5.6.0 then: cache-manager 7.2.9 misbehaves under Keyv 6.
+
+## Next
+
+[Get and set values in a Bun cache](/cache/get-and-set/) covers the rest of the calls you now have.
