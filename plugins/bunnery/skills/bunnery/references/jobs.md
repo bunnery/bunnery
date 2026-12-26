@@ -123,7 +123,9 @@ belongs in `target: "worker-thread"` or `"child-process"`. (`lib/queue/BunQueueW
 Without `tz`, cron runs in the server's time zone. Without `key`, the series
 key is made from the schedule, so changing the cron adds a second series
 instead of replacing the first. A `jobId` on a repeating job is ignored.
-(`lib/queue/BunQueue.ts`)
+`immediately: true` runs a series once when it is created; adding an existing
+keyed series again (on every start) does not run it again, so adding the
+schedules at start-up is safe. (`lib/queue/BunQueue.ts`)
 
 **Worker events** (`worker.on(event, listener)`; the same names qualified by
 a job's name also exist, such as `completed:sendEmail`). (`lib/queue/types.ts`)

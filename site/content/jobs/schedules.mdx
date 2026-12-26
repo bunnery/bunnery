@@ -71,7 +71,7 @@ After the third run the **series**, the list of runs one `repeat` describes, has
 
 ## Every few minutes: `every`
 
-`every` takes milliseconds or a duration in words: `"30 seconds"`, `"5 minutes"`, `"2 hours"`, `"daily"`, `"weekly"`. The first run is one interval after you add the job. Add `immediately: true` to run once at the start as well.
+`every` takes milliseconds or a duration in words: `"30 seconds"`, `"5 minutes"`, `"2 hours"`, `"daily"`, `"weekly"`. The first run is one interval after you add the job. Add `immediately: true` to run once at the start as well. That run happens when the series is created, so a keyed series the app adds again on each start does not run again.
 
 An interval counts time, not the clock. `every: "1 day"` added at 14:07 runs at 14:07 each day, and moves by an hour when the clocks change for summer time. For "at nine every morning", use cron.
 

@@ -111,6 +111,7 @@ driver for a temporary SQLite file, since memory cannot be shared.
 | File | Shows |
 |---|---|
 | [`repeatable-jobs.ts`](./04-scheduling/repeatable-jobs.ts) | `repeat`: intervals, six-field cron, `startAt` / `endAt`, `limit`, keys, `listRepeatables`, `removeRepeatable` |
+| [`schedules-on-every-start.ts`](./04-scheduling/schedules-on-every-start.ts) | an app adding its keyed series on every start: `immediately` runs once, when the series is created, not on each restart; removed and added again, it runs at once |
 | [`human-schedules.ts`](./04-scheduling/human-schedules.ts) | "tomorrow at 9am", "every 2 weeks starting next monday", "every day from tomorrow until next month" |
 | [`custom-date-parser.ts`](./04-scheduling/custom-date-parser.ts) | a `DateParser` that teaches schedules "payday" and "month end" |
 | [`cron-helpers.ts`](./04-scheduling/cron-helpers.ts) | `validateCron`, `parseCron`, `nextCronDate` across time zones, `normalizeSchedule`, `nextFireDate` |

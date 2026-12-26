@@ -2159,7 +2159,7 @@ await queue.add("report", {}, { repeat: { every: "1 hour", startAt: "tomorrow at
 | `startAt` / `endAt` | `Date \| number \| string` | | The window, as a date, epoch ms, or words. |
 | `limit` | `number` | | Stop after this many occurrences. Adding a series with none left throws `RepeatExhaustedError` (code `REPEAT_EXHAUSTED`, a `ConfigError`), as does an `endAt` already passed. |
 | `key` | `string` | derived from the options | Identifies the series. Set it when re-adding a series must update it rather than create a new one. |
-| `immediately` | `boolean` | | Run once as soon as the series is created. |
+| `immediately` | `boolean` | | Run once as soon as the series is created. Adding the series again (the same key, as an app that adds its schedules on every start does) follows its schedule and does not run it again; see [`schedules-on-every-start.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/04-scheduling/schedules-on-every-start.ts). |
 | `catchUp` | `boolean` | `false` | If the series fell behind while nothing was consuming, replay every missed occurrence, one per completion. When off, the series skips to the next real occurrence. |
 
 How a phrase in `every` is read:
