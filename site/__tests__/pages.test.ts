@@ -218,6 +218,51 @@ describe("a page that tells the truth", () => {
     }
   });
 
+  test("more apps, on ports 3000 to 3004, each get a free port of their own", async () => {
+    const serve = fence(
+      'ts title="serve.ts"',
+      [
+        "const server = Bun.serve({",
+        "  port: Number(process.env.PORT),",
+        "  fetch: () => new Response(process.env.PORT),",
+        "});",
+        // eslint-disable-next-line no-template-curly-in-string -- a page's code, not a template
+        "console.log(`On ${server.port}`);",
+      ].join("\n"),
+    );
+    const ports = [3000, 3001, 3002, 3003, 3004];
+    const page = [
+      serve,
+      ...ports.flatMap((port) => [
+        fence('sh title="Terminal"', `PORT=${port} bun serve.ts`),
+        fence('text title="You should see"', `On ${port}`),
+      ]),
+      // Each answers with its own port, so no two servers shared one.
+      fence(
+        'sh title="Terminal"',
+        ports
+          .map((port) => `curl -s http://127.0.0.1:${port}/; echo`)
+          .join("\n"),
+      ),
+      fence('text title="You should see"', ports.join("\n")),
+    ].join("\n\n");
+    // The ports are taken, here or by something else: no app may need its own.
+    const blockers = ports.flatMap((port) => {
+      try {
+        return [Bun.serve({ port, fetch: () => new Response("blocker") })];
+      } catch {
+        return [];
+      }
+    });
+    try {
+      const [result] = await run(page);
+      expect(result.lines.filter((line) => !line.startsWith("ok"))).toEqual([]);
+      expect(result.checked).toBe(6);
+    } finally {
+      await Promise.all(blockers.map((blocker) => blocker.stop(true)));
+    }
+  });
+
   test("commands run in the reader's folder, and cd moves it", async () => {
     const page = [
       fence('sh title="Terminal"', "mkdir my-app\ncd my-app"),

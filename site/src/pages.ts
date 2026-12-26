@@ -27,9 +27,12 @@
  *   position: the first tab of every group, then the second, and so on (a
  *   group with fewer tabs uses its first).
  *
- * Ports 3000 and 4000 (a second server, such as a control plane beside the
- * app), wherever they appear in a file, a command or a result, each become a
- * free port, so that runs side by side do not fight over it.
+ * Ports 3000 to 3004 (more apps, which a page starts beside the first) and
+ * 4000 (a second server, such as a control plane beside the app), wherever
+ * they appear in a file, a command or a result, each become a free port of
+ * its own, so that runs side by side do not fight over them. A server a page
+ * starts runs until the page ends, so each one a page starts takes another of
+ * these ports.
  *
  * Packages come from {@link startRegistry}: the checkout's own, packed. Each
  * run has its own home folder, so neither the machine's `~/.npmrc` and
@@ -55,7 +58,7 @@ export const TERMINAL = "Terminal";
 export const NEEDS = /(?:^|\s)needs="([^"]*)"/;
 
 /** Ports a page may name, each swapped for a free one in every run. */
-export const PORTS = [3000, 4000];
+export const PORTS = [3000, 3001, 3002, 3003, 3004, 4000];
 
 /** One thing a reader does: create a file, run commands, or look at the result. */
 export interface Step {
@@ -289,7 +292,7 @@ const SETTING = /^[a-z_]\w*=\S*$/i;
 export function execLine(line: string): string {
   const words = line.split(/\s+/);
   const settings = [];
-  while (words.length > 1 && SETTING.test(words[0]!))
+  while (words.length > 1 && SETTING.test(words[0]))
     settings.push(words.shift()!);
   return [...settings, "exec", ...words].join(" ");
 }
@@ -398,7 +401,13 @@ export async function runPath(
   await mkdir(start, { recursive: true });
   const env = readerEnv(home, options.registry);
   const ports = new Map<number, number>();
-  for (const port of PORTS) ports.set(port, await freePort());
+  const taken = new Set<number>();
+  for (const port of PORTS) {
+    let free = await freePort();
+    while (taken.has(free)) free = await freePort();
+    taken.add(free);
+    ports.set(port, free);
+  }
   const swap = (text: string) =>
     text.replace(/\b\d{4,5}\b/g, (found) =>
       String(ports.get(Number(found)) ?? found),
