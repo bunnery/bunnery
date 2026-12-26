@@ -1,4 +1,4 @@
-# The bun-jobs remote-worker protocol, version 1
+# The @bunnery/jobs remote-worker protocol, version 1
 
 This document specifies how a **worker** (a @bunnery/jobs `RemoteWorker` or
 `RemoteRunner`, which holds the queue and the job's lock) hands an attempt
