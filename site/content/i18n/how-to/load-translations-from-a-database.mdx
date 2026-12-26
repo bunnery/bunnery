@@ -1,0 +1,126 @@
+---
+title: Load translations from a database in Bun
+navTitle: From a database
+description: Read each language's messages from a database table with a @bunnery/i18n source function, loaded on first use, refreshed on a timer and checked before use.
+related:
+  - /i18n/how-to/load-translation-files/
+  - /i18n/how-to/reload-translations-from-a-service/
+  - /i18n/quick-start/
+---
+
+When translators edit text in your own admin screens, the translations live in a table, not in files, and a change should reach the app without a deploy. @bunnery/i18n reads a language through a function you write: it is called the first time a reader needs the language, and again on a timer, and every message it answers is checked against the English. In this page the function reads a SQLite table with `bun:sqlite`. The same function works over Postgres or MySQL with `Bun.sql`.
+
+## Try it
+
+```sh title="Terminal"
+mkdir shop-languages
+cd shop-languages
+bun init -y
+bun add @bunnery/i18n
+```
+
+The app's English:
+
+```ts title="messages.ts" from="examples/docs/i18n/how-to/load-translations-from-a-database/messages.ts"
+import { defineMessages } from "@bunnery/i18n";
+
+// The shop's English, written once. Each comment is a note for translators.
+export const SHOP = defineMessages("shop", {
+  /** Greets the visitor by first name. */
+  hello: "Hello, {name}!",
+  /** How many items are in the basket. */
+  basket: "{count, plural, one {# item} other {# items}} in your basket",
+});
+```
+
+Create `seed.ts`, which makes the table and saves two translations, as your admin screens would:
+
+```ts title="seed.ts" from="examples/docs/i18n/how-to/load-translations-from-a-database/seed.ts"
+import { Database } from "bun:sqlite";
+
+// The table translators fill, through your admin screens.
+const db = new Database("translations.sqlite");
+db.run(`CREATE TABLE IF NOT EXISTS translations (
+  locale TEXT NOT NULL,
+  key TEXT NOT NULL,
+  message TEXT NOT NULL,
+  PRIMARY KEY (locale, key)
+)`);
+const save = db.prepare("INSERT OR REPLACE INTO translations VALUES (?, ?, ?)");
+save.run("fr", "shop.hello", "Bonjour, {name} !");
+save.run("de", "shop.hello", "Hallo, {name}!");
+console.log("saved 2 translations");
+```
+
+```sh title="Terminal"
+bun seed.ts
+```
+
+```text title="You should see"
+saved 2 translations
+```
+
+Create `i18n.ts`, which reads each language from the table:
+
+```ts title="i18n.ts" from="examples/docs/i18n/how-to/load-translations-from-a-database/i18n.ts"
+import { Database } from "bun:sqlite";
+import { createI18n } from "@bunnery/i18n";
+import { SHOP } from "./messages";
+
+const db = new Database("translations.sqlite", { readonly: true });
+const rows = db.prepare<{ key: string; message: string }, string>(
+  "SELECT key, message FROM translations WHERE locale = ?",
+);
+
+/** One language's messages, by key, as the table holds them. */
+function fromTable(locale: string) {
+  const messages: Record<string, string> = {};
+  for (const row of rows.all(locale)) messages[row.key] = row.message;
+  return messages;
+}
+
+export const i18n = createI18n({
+  catalogues: [SHOP],
+  messages: { fr: fromTable, de: fromTable },
+  cache: { refreshInterval: 60_000 },
+});
+```
+
+- **`messages: { fr: fromTable, de: fromTable }`** gives each language the function. It is called with the language's tag, the first time a reader needs it.
+- **It answers at once**, as `bun:sqlite` does. A function that reads from a server, such as `Bun.sql` over Postgres, may be `async` and return a promise instead.
+- **`cache.refreshInterval`** reads the table again every minute, so an edit reaches every running server within a minute. Without it, a language is read again the first time it is needed after ten minutes.
+
+Create `show.ts`:
+
+```ts title="show.ts" from="examples/docs/i18n/how-to/load-translations-from-a-database/show.ts"
+import { i18n } from "./i18n";
+import { SHOP } from "./messages";
+
+for (const locale of ["fr", "de"]) {
+  await i18n.ready(locale);
+  const { t } = i18n.forLocale(locale);
+  console.log(`${locale}: ${t(SHOP.hello, { name: "Ada" })}`);
+}
+i18n.close();
+```
+
+```sh title="Terminal"
+bun show.ts
+```
+
+```text title="You should see"
+fr: Bonjour, Ada !
+de: Hallo, Ada!
+```
+
+`ready()` waits for the language to be read. A server does not need it: until the table has been read, a page shows the English, and the next one shows the translation.
+
+## When the table is wrong
+
+- **A message with a mistake** (an argument the English does not have, a missing plural form) is left out, with one warning naming the language and the key. The rest of the language is used.
+- **A read that fails** (the database is down, or answers after ten seconds) keeps the last good copy, with one warning, and is tried again later. So a database outage never empties a page; before the first good read, the page shows the English.
+- **A key the English does not have** is left out with a warning too, so a row left over from a deleted message does no harm.
+
+## Next
+
+[Reload translations from a service live](/i18n/how-to/reload-translations-from-a-service/) reads them from a translation service over HTTP instead, and asks only for what changed.

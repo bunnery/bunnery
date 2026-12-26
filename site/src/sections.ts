@@ -971,6 +971,28 @@ export const sections: Section[] = [
     ],
     menu: [
       { title: "Start here", pages: ["quick-start", "ai-agents"] },
+      {
+        title: "One idea at a time",
+        pages: [
+          "messages",
+          "formatting",
+          "choosing-a-language",
+          "machine-translation",
+        ],
+      },
+      {
+        title: "How to",
+        pages: [
+          "how-to/load-translation-files",
+          "how-to/load-translations-from-a-database",
+          "how-to/reload-translations-from-a-service",
+        ],
+      },
+      {
+        title: "Machine translation",
+        pages: ["how-to/translate-with-deepl", "how-to/translate-with-an-llm"],
+      },
+      { title: "In the browser", pages: ["how-to/translate-a-react-app"] },
       { title: "When it goes wrong", pages: ["mistakes"] },
       {
         title: "Reference",

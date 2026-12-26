@@ -1,0 +1,115 @@
+---
+title: Fill missing translations automatically
+navTitle: Machine translation
+description: How @bunnery/i18n sends a text no person has translated to a machine translator, checks the answer against the English, caches it, and never overrides a human.
+related:
+  - /i18n/how-to/translate-with-deepl/
+  - /i18n/how-to/translate-with-an-llm/
+  - /i18n/messages/
+---
+
+A new message ships in English on Monday, and the translators send their French on Friday. In between, French readers see English. With @bunnery/i18n you can give it a translator, such as DeepL or a language model, and it fills that gap: a message no person has translated is sent to the machine, checked, kept, and shown. When the person's translation arrives, it wins.
+
+## Machine or person
+
+|                  | A person                            | A machine                                         |
+| ---------------- | ----------------------------------- | ------------------------------------------------- |
+| Quality          | Knows your product and its tone     | Fluent, but can miss the context                  |
+| Speed            | Days                                | Seconds, the first time a reader needs it         |
+| Cost             | Per word, once                      | Per text sent, once per English text, then cached |
+| In @bunnery/i18n | `messages` and sources: always wins | `translate`: only where no person's text exists   |
+
+Most apps use both: people for the languages that matter most, a machine for the rest and for the week before the people finish.
+
+## Try it
+
+```sh title="Terminal"
+mkdir machine
+cd machine
+bun init -y
+bun add @bunnery/i18n
+```
+
+Create `translate.ts`. Its `service` stands in for a real translator, and knows two sentences. One of its answers has a mistake: it adds an `{order}` the English does not have.
+
+```ts title="translate.ts" from="examples/docs/i18n/machine-translation/translate.ts"
+import { createI18n, defineMessages } from "@bunnery/i18n";
+
+const SHOP = defineMessages("shop", {
+  /** Greets the visitor by first name. */
+  hello: "Hello, {name}!",
+  /** Thanks the visitor for an order. */
+  thanks: "Thank you for your order",
+});
+
+/** A stand-in for a translation service: it knows two sentences. */
+const service: Record<string, string> = {
+  "Hello, {name}!": "Hallo, {name}!",
+  "Thank you for your order": "Danke für Ihre {order}",
+};
+let calls = 0;
+
+const i18n = createI18n({
+  catalogues: [SHOP],
+  locales: ["en", "de", "fr"],
+  messages: { fr: { "shop.hello": "Bonjour, {name} !" } },
+  translate: async ({ lang, enValue }) => {
+    calls++;
+    console.log(`  asked the service for ${lang}: ${enValue}`);
+    return service[enValue] ?? enValue;
+  },
+});
+
+const de = i18n.forLocale("de");
+console.log("at once:", de.t(SHOP.hello, { name: "Ada" }));
+await i18n.ready("de");
+console.log("once translated:", de.t(SHOP.hello, { name: "Ada" }));
+console.log("refused:", de.t(SHOP.thanks));
+console.log("made by:", i18n.provenance("de", "shop.hello")?.source);
+
+const fr = i18n.forLocale("fr");
+await i18n.ready("fr", { catalogues: [SHOP] });
+console.log("French, by a person:", fr.t(SHOP.hello, { name: "Ada" }));
+console.log("calls to the service:", calls);
+i18n.close();
+```
+
+```sh title="Terminal"
+bun translate.ts
+```
+
+```text title="You should see"
+at once: Hello, Ada!
+  asked the service for de: Hello, {name}!
+  asked the service for de: Thank you for your order
+createI18n: the machine translation of shop.thanks into de is not used: it names {order}, which the English message does not have {
+  locale: "de",
+  key: "shop.thanks",
+}
+once translated: Hallo, Ada!
+refused: Thank you for your order
+made by: machine
+  asked the service for fr: Thank you for your order
+createI18n: the machine translation of shop.thanks into fr is not used: it names {order}, which the English message does not have {
+  locale: "fr",
+  key: "shop.thanks",
+}
+French, by a person: Bonjour, Ada !
+calls to the service: 3
+```
+
+## What happened
+
+- **Nothing waited.** The first German greeting was English: a page renders at once and never waits on the service. The keys met within 50 milliseconds are sent together, and once translated the text changes underneath. `ready()` waits for a language, for text that is sent once, such as an email.
+- **The answer was checked.** The German thanks named `{order}`, so it was refused with a warning naming the language and the key, and English was shown instead. A translation must parse, use only the English's arguments and tags, and have every plural form its language needs. A refused text is asked for again after a minute.
+- **The machine is named.** `provenance("de", "shop.hello")` says the text is `machine`, with the translator and when, so a page can mark it, or a reviewer can find it.
+- **A person won.** The French greeting has a person's translation, so it was never sent. Only the French thanks was.
+- **Each English text is sent once.** The translation is kept for 30 days, by a hash of the English, so editing the English translates it again and a deploy that leaves it alone does not. Give the instance a `cache.store` to keep the translations across restarts and servers.
+
+## Limits
+
+A translator costs money and can fail. `limits` caps what is sent: `charactersPerDay`, `perMinute`, `concurrency`, and the size of a batch. A request that fails is tried again three times, then the service is left alone for a minute while the text falls back to English.
+
+## Next
+
+[Translate an app with DeepL in Bun](/i18n/how-to/translate-with-deepl/) puts a real translator in the place of the stand-in.

@@ -1,0 +1,162 @@
+---
+title: Translate an app with DeepL in Bun
+navTitle: With DeepL
+description: Fill a language's missing messages with DeepL from your Bun server with @bunnery/i18n's deeplTranslator, keeping placeholders, plurals and tags intact.
+related:
+  - /i18n/machine-translation/
+  - /i18n/how-to/translate-with-an-llm/
+  - /i18n/messages/
+---
+
+DeepL translates whole sentences well, but it does not know ICU: sent `{count, plural, one {# item} other {# items}}` as text, it may translate `plural` or `other`, and the message breaks. @bunnery/i18n's `deeplTranslator` sends each message so that DeepL translates only the words. Every placeholder, plural, select and tag becomes an XML element that DeepL keeps in place, and they are put back as ICU when the answer arrives. Plurals are sent with every form the language uses, so Polish or Russian come back whole. The adapter calls DeepL's API with `fetch`, and needs no SDK.
+
+## Try it
+
+```sh title="Terminal"
+mkdir shop-languages
+cd shop-languages
+bun init -y
+bun add @bunnery/i18n
+```
+
+The app's English, as in the quick start:
+
+```ts title="messages.ts" from="examples/docs/i18n/how-to/translate-with-deepl/messages.ts"
+import { defineMessages } from "@bunnery/i18n";
+
+// The shop's English, written once. Each comment is a note for translators.
+export const SHOP = defineMessages("shop", {
+  /** Greets the visitor by first name. */
+  hello: "Hello, {name}!",
+  /** How many items are in the basket. */
+  basket: "{count, plural, one {# item} other {# items}} in your basket",
+});
+```
+
+Create `translate.ts`, which offers German and has no German of its own:
+
+```ts title="translate.ts" from="examples/docs/i18n/how-to/translate-with-deepl/translate.ts"
+import { createI18n } from "@bunnery/i18n";
+import { deeplTranslator } from "@bunnery/i18n/deepl";
+import { SHOP } from "./messages";
+
+const i18n = createI18n({
+  catalogues: [SHOP],
+  locales: ["en", "de"],
+  translate: deeplTranslator({
+    apiKey: Bun.env.DEEPL_API_KEY!,
+    // Leave endpoint out for DeepL itself; it is picked from the key.
+    endpoint: Bun.env.DEEPL_ENDPOINT,
+    formality: "less",
+  }),
+});
+
+await i18n.ready("de");
+const { t } = i18n.forLocale("de");
+console.log(t(SHOP.hello, { name: "Ada" }));
+console.log(t(SHOP.basket, { count: 1 }), "/", t(SHOP.basket, { count: 3 }));
+i18n.close();
+```
+
+- **`apiKey`** is your DeepL key, read from the environment.
+- **`endpoint`** is left out for DeepL itself: a key ending in `:fx`, from the free plan, calls `api-free.deepl.com`, and any other key `api.deepl.com`. Here it lets a stand-in take DeepL's place.
+- **`formality: "less"`** asks for the informal "du" rather than "Sie". It also takes `"more"`, `"prefer_more"`, `"prefer_less"` and `"default"`. A `glossaryId` applies one of your DeepL glossaries.
+
+## Run it against a stand-in
+
+To see the code work without a key, create `stand-in.ts`. It answers the way DeepL's API does, with a few German words:
+
+```ts title="stand-in.ts" from="examples/docs/i18n/how-to/translate-with-deepl/stand-in.ts"
+// A small stand-in for DeepL's text translation API, so the example
+// runs without a key: it swaps a few English words for German ones and
+// keeps every XML element DeepL is asked to keep.
+const german: [string, string][] = [
+  ["Hello", "Hallo"],
+  ["in your basket", "im Warenkorb"],
+  ["items", "Artikel"],
+  ["item", "Artikel"],
+];
+
+/** What @bunnery/i18n sends: the texts, as XML, and the language. */
+interface Asked {
+  text: string[];
+  target_lang: string;
+}
+
+Bun.serve({
+  port: 4000,
+  async fetch(request) {
+    const asked = (await request.json()) as Asked;
+    console.log(
+      `DeepL stand-in: ${asked.text.length} texts into ${asked.target_lang}`,
+    );
+    const translations = asked.text.map((xml) => ({
+      text: german.reduce((text, [en, de]) => text.replaceAll(en, de), xml),
+    }));
+    return Response.json({ translations });
+  },
+});
+console.log("DeepL stand-in at http://localhost:4000");
+```
+
+```sh title="Terminal"
+bun stand-in.ts
+```
+
+```text title="You should see"
+DeepL stand-in at http://localhost:4000
+```
+
+Create `stand-in.env`, which points the script at it:
+
+```text title="stand-in.env" from="examples/docs/i18n/how-to/translate-with-deepl/stand-in.env"
+# The stand-in: any key, and its address in place of DeepL's.
+DEEPL_API_KEY=xxxxxxxx
+DEEPL_ENDPOINT=http://localhost:4000
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun --env-file=stand-in.env translate.ts
+```
+
+```text title="You should see"
+Hallo, Ada!
+1 Artikel im Warenkorb / 3 Artikel im Warenkorb
+```
+
+Both messages went to the stand-in in one request, and the plural came back whole. Stop the stand-in with Ctrl+C.
+
+## Run it with DeepL
+
+**You will need** a DeepL API key. DeepL's free API plan gives one.
+
+Copy the key from your DeepL account, and put it in `.env`, which Bun reads by itself. Never commit that file.
+
+```text
+DEEPL_API_KEY=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx:fx
+```
+
+```sh title="Terminal" needs="a DeepL API key"
+bun translate.ts
+```
+
+```text title="You should see" needs="a DeepL API key"
+Hallo, Ada!
+1 Artikel in deinem Warenkorb / 3 Artikel in deinem Warenkorb
+```
+
+DeepL's words may differ from these.
+
+## When DeepL refuses
+
+- **A wrong key** (`403`) or **a used-up quota** (`456`) fails at once, and no call is made for a minute: the text shows the English meanwhile, with one warning that gives DeepL's status and message, and never the key.
+- **Too many requests** (`429`) or **an error on DeepL's side** (`5xx`) is tried again, after the wait DeepL asks for.
+- **An answer whose elements do not match** what was sent is refused, and the English shows.
+
+Keep the key on the server. In a page it would reach every visitor: let the browser fetch its translations from your server instead.
+
+## Next
+
+[Fill missing translations automatically](/i18n/machine-translation/) explains when a translation is asked for, how it is checked and how long it is kept.

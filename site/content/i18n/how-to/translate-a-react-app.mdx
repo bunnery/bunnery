@@ -1,0 +1,214 @@
+---
+title: Translate a React app with I18nProvider
+navTitle: In React
+description: Show a React 19 app in each reader's language with @bunnery/i18n's I18nProvider and useText, add a language picker that remembers, and load text later.
+related:
+  - /i18n/messages/
+  - /i18n/choosing-a-language/
+  - /i18n/quick-start/
+---
+
+The same messages a Bun server answers with can show in a React page. `@bunnery/i18n/react` puts an instance's text in a React 19 tree: `I18nProvider` sits above your components, `useText` gives them their messages in the reader's language, and `useLocale` lets the reader switch, remembered for the next visit. In this page the app renders on the server in French for a French browser, then runs in the browser with a language picker.
+
+## Try it
+
+```sh title="Terminal"
+mkdir shop-page
+cd shop-page
+bun init -y
+bun add @bunnery/i18n react react-dom
+```
+
+The app's English and its French, as in the quick start, with a message that holds a link:
+
+```ts title="messages.ts" from="examples/docs/i18n/how-to/translate-a-react-app/messages.ts"
+import { createI18n, defineMessages } from "@bunnery/i18n";
+
+// The shop's English, written once. Each comment is a note for translators.
+export const SHOP = defineMessages("shop", {
+  /** Greets the visitor by first name. */
+  hello: "Hello, {name}!",
+  /** How many items are in the basket. */
+  basket: "{count, plural, one {# item} other {# items}} in your basket",
+  /** A link to the terms, around the words that are the link. */
+  terms: "Read the <link>terms of sale</link>",
+});
+
+export const i18n = createI18n({
+  catalogues: [SHOP],
+  messages: {
+    fr: {
+      "shop.hello": "Bonjour, {name} !",
+      "shop.basket":
+        "{count, plural, one {# article} other {# articles}} dans votre panier",
+      "shop.terms": "Lisez les <link>conditions de vente</link>",
+    },
+  },
+});
+```
+
+Create `App.tsx`, the page:
+
+```tsx title="App.tsx" from="examples/docs/i18n/how-to/translate-a-react-app/App.tsx"
+import { useLocale, useText } from "@bunnery/i18n/react";
+import { SHOP } from "./messages";
+
+/** The basket, in the reader's language. */
+function Basket({ count }: { count: number }) {
+  const t = useText(SHOP);
+  const terms = t.rich("terms", {
+    link: (words) => <a href="/terms">{words}</a>,
+  });
+  return (
+    <section>
+      <h1>{t("hello", { name: "Ada" })}</h1>
+      <p>{t("basket", { count })}</p>
+      <p>{terms}</p>
+    </section>
+  );
+}
+
+/** A menu of the languages offered, which remembers the choice. */
+function LanguagePicker() {
+  const { locale, locales, setLocale } = useLocale();
+  return (
+    <select
+      aria-label="Language"
+      value={locale}
+      onChange={(event) => setLocale(event.target.value)}
+    >
+      {locales.map((tag) => (
+        <option
+          key={tag}
+          value={tag}
+        >
+          {tag}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+export function App() {
+  return (
+    <>
+      <LanguagePicker />
+      <Basket count={3} />
+    </>
+  );
+}
+```
+
+- **`useText(SHOP)`** gives `t` for that catalogue's messages, by their name without the namespace: `t("hello", { name })`. It is typed from the English, as on a server.
+- **`t.rich("terms", { link })`** renders the words between `<link>` and `</link>` with your function, here as an `<a>`. A translator can move the link anywhere in the sentence.
+- **`useLocale()`** gives the language shown, the languages offered and `setLocale`, which switches the page.
+
+Create `render.tsx`, which renders the page as a server would for a French browser:
+
+```tsx title="render.tsx" from="examples/docs/i18n/how-to/translate-a-react-app/render.tsx"
+import { I18nProvider } from "@bunnery/i18n/react";
+import { renderToString } from "react-dom/server";
+import { App } from "./App";
+import { i18n } from "./messages";
+
+// What a server sends a reader whose browser asks for French.
+const locale = i18n.negotiate("fr-FR,fr;q=0.9");
+const html = renderToString(
+  <I18nProvider
+    i18n={i18n}
+    locale={locale}
+  >
+    <App />
+  </I18nProvider>,
+);
+console.log(html.replaceAll("><", ">\n<"));
+```
+
+```sh title="Terminal"
+bun render.tsx
+```
+
+```text title="You should see"
+<select aria-label="Language">
+<option value="en">en</option>
+<option value="fr" selected="">fr</option>
+</select>
+<section>
+<h1>Bonjour, Ada !</h1>
+<p>3 articles dans votre panier</p>
+<p>Lisez les <a href="/terms">conditions de vente</a>
+</p>
+</section>
+```
+
+`locale` is the server's choice for this request, from its `Accept-Language`. The picker shows French as chosen.
+
+## Run it in the browser
+
+**You will need** a web browser for this part.
+
+Create `client.tsx`, which starts the same app in the browser:
+
+```tsx title="client.tsx" from="examples/docs/i18n/how-to/translate-a-react-app/client.tsx"
+import { I18nProvider } from "@bunnery/i18n/react";
+import { createRoot } from "react-dom/client";
+import { App } from "./App";
+import { i18n } from "./messages";
+
+// The browser's own languages choose, until the reader picks one, which
+// is kept in localStorage under "lang". <html> gets its lang and dir.
+createRoot(document.getElementById("root")!).render(
+  <I18nProvider
+    i18n={i18n}
+    storageKey="lang"
+    root={document.documentElement}
+  >
+    <App />
+  </I18nProvider>,
+);
+```
+
+- **No `locale`**: the browser's own languages choose, the first one offered.
+- **`storageKey="lang"`** keeps the reader's pick from the menu in `localStorage`, and it wins over the browser's languages from then on. `setLocale("auto")` forgets it.
+- **`root`** gives `<html>` the language's `lang` and `dir`, so screen readers read it in the right language and Arabic or Hebrew run right to left.
+
+Create `index.html`:
+
+```html title="index.html" from="examples/docs/i18n/how-to/translate-a-react-app/index.html"
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+    <title>Shop</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script
+      type="module"
+      src="./client.tsx"
+    ></script>
+  </body>
+</html>
+```
+
+Serve it with Bun, which bundles `client.tsx` for the page:
+
+```sh title="Terminal" needs="a web browser"
+bun ./index.html
+```
+
+Open the address Bun prints. Pick `fr` in the menu: the page switches at once, and stays French when you reload it.
+
+## Text that arrives later
+
+When a language is loaded from a file, a service or a machine translator, the page first shows the English, then re-renders when the text arrives. Nothing waits. To render French at once on the server, wait for it before you render, with `await i18n.ready("fr")`.
+
+Keep a translator's key on the server. The page should only read translations, not make them.
+
+## Next
+
+[Detect the user's language from Accept-Language](/i18n/choosing-a-language/) is how the server picks `locale` for each request.

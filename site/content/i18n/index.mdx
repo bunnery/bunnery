@@ -28,7 +28,7 @@ The same messages work on a Bun server, in a NestJS app, in a React page and in 
 
 ## What it does not do
 
-- **It does not translate for you unless you ask.** Machine translation is off until you give it a translator, such as [DeepL](/i18n/reference/machine-translation/), and every machine translation is checked before it is shown.
+- **It does not translate for you unless you ask.** Machine translation is off until you give it a translator, such as [DeepL](/i18n/how-to/translate-with-deepl/) or [a language model](/i18n/how-to/translate-with-an-llm/), and every machine translation is checked before it is shown.
 - **It does not detect a language from the text.** It reads the language the browser asks for, or the one the reader chose.
 - **It does not lay out a page.** It gives each language's direction (`rtl` for Arabic and Hebrew), and the page sets it.
 
@@ -45,4 +45,4 @@ flowchart LR
 
 ## Next
 
-[Translate a Bun server into several languages](/i18n/quick-start/) takes about five minutes, from an empty folder to a server that answers in French or English. Then [Write messages and translations with createI18n](/i18n/reference/messages/) gives every option.
+[Translate a Bun server into several languages](/i18n/quick-start/) takes about five minutes, from an empty folder to a server that answers in French or English. Then [Plurals and select in ICU messages for Bun](/i18n/messages/) and [Fill missing translations automatically](/i18n/machine-translation/) explain one idea each, and [Write messages and translations with createI18n](/i18n/reference/messages/) gives every option.

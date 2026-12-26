@@ -1,0 +1,134 @@
+---
+title: Reload translations from a service live
+navTitle: From a service
+description: Fetch translations from a translation service or CDN with ETags, keep the stale copy while one reload runs, and see what happens when the service fails.
+related:
+  - /i18n/how-to/load-translations-from-a-database/
+  - /i18n/how-to/load-translation-files/
+  - /i18n/machine-translation/
+---
+
+A translation platform can publish each language as a JSON file at an address, often on a CDN, and change it whenever a translator saves. @bunnery/i18n can read a language from such an address and keep it current without a deploy. It sends the ETag of the copy it has, so an unchanged language costs one empty `304` answer, and readers keep seeing the copy it has while a reload runs.
+
+## Try it
+
+```sh title="Terminal"
+mkdir shop-languages
+cd shop-languages
+bun init -y
+bun add @bunnery/i18n
+```
+
+The app's English:
+
+```ts title="messages.ts" from="examples/docs/i18n/how-to/reload-translations-from-a-service/messages.ts"
+import { defineMessages } from "@bunnery/i18n";
+
+// The shop's English, written once. Each comment is a note for translators.
+export const SHOP = defineMessages("shop", {
+  /** Greets the visitor by first name. */
+  hello: "Hello, {name}!",
+  /** How many items are in the basket. */
+  basket: "{count, plural, one {# item} other {# items}} in your basket",
+});
+```
+
+Create `service.ts`, a stand-in for the service. It answers the French with an ETag, and `304` when the copy the caller names is current:
+
+```ts title="service.ts" from="examples/docs/i18n/how-to/reload-translations-from-a-service/service.ts"
+// A stand-in for a translation service or a CDN: it answers each
+// language as JSON, with an ETag, and 304 when nothing has changed.
+const french = { "shop.hello": "Bonjour, {name} !" };
+const etag = `"fr-1"`;
+
+Bun.serve({
+  port: 4000,
+  fetch(request) {
+    const fresh = request.headers.get("if-none-match") === etag;
+    console.log(`GET ${new URL(request.url).pathname}: ${fresh ? 304 : 200}`);
+    if (fresh) return new Response(null, { status: 304, headers: { etag } });
+    return Response.json(french, { headers: { etag } });
+  },
+});
+console.log("Translations at http://localhost:4000");
+```
+
+```sh title="Terminal"
+bun service.ts
+```
+
+```text title="You should see"
+Translations at http://localhost:4000
+```
+
+Create `i18n.ts`, which asks the service for each language:
+
+```ts title="i18n.ts" from="examples/docs/i18n/how-to/reload-translations-from-a-service/i18n.ts"
+import type { SourceHelpers } from "@bunnery/i18n";
+import { createI18n } from "@bunnery/i18n";
+import { SHOP } from "./messages";
+
+/** Asks the service for a language, or only whether it changed. */
+async function fromService(locale: string, { signal, etag }: SourceHelpers) {
+  const headers: Record<string, string> = {};
+  if (etag !== undefined) headers["if-none-match"] = etag;
+  const url = `http://localhost:4000/${locale}.json`;
+  return fetch(url, { signal, headers });
+}
+
+export const i18n = createI18n({
+  catalogues: [SHOP],
+  messages: { fr: fromService },
+});
+```
+
+- **The function returns the `fetch` response itself.** @bunnery/i18n reads its JSON, and keeps its ETag.
+- **`etag`** is the ETag of the copy it has, or `undefined` the first time. Sending it as `If-None-Match` lets the service answer `304`, which keeps the copy.
+- **`signal`** aborts the request when it takes more than ten seconds, or when the app closes.
+
+Create `show.ts`, which shows the French, then reloads it:
+
+```ts title="show.ts" from="examples/docs/i18n/how-to/reload-translations-from-a-service/show.ts"
+import { i18n } from "./i18n";
+import { SHOP } from "./messages";
+
+await i18n.ready("fr");
+const { t } = i18n.forLocale("fr");
+console.log(t(SHOP.hello, { name: "Ada" }));
+
+await i18n.refresh("fr"); // what a timer or a webhook would do
+console.log(t(SHOP.hello, { name: "Ada" }));
+i18n.close();
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun show.ts
+```
+
+```text title="You should see"
+Bonjour, Ada !
+Bonjour, Ada !
+```
+
+The first terminal shows the two requests: the first read the French, and the reload found it unchanged.
+
+```text
+GET /fr.json: 200
+GET /fr.json: 304
+```
+
+## When it reloads
+
+- **After ten minutes**, the next time the language is needed. Readers get the copy it has while one reload runs, so no request waits. `cache: { ttl }` changes the ten minutes.
+- **On a timer**, with `cache: { refreshInterval: 60_000 }`, so a quiet language is current too.
+- **When you say so**, with `i18n.refresh("fr")`, or `i18n.refresh()` for every language: from the platform's webhook, for example.
+
+## When the service fails
+
+A request that fails, takes longer than ten seconds, or answers something that is not an object of messages keeps the copy it has, with one warning. Before the first good answer, the language shows the English. A message that does not match the English is left out with a warning, and the rest of the language is used.
+
+## Next
+
+[Load translations from a database in Bun](/i18n/how-to/load-translations-from-a-database/) uses the same kind of function over a table.

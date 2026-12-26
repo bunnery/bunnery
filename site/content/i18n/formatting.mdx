@@ -1,0 +1,119 @@
+---
+title: Format dates, numbers and currency per locale
+navTitle: Formatting
+description: Show prices, numbers, file sizes, durations, dates, relative times and lists the way each reader's language writes them, with @bunnery/i18n on Intl.
+related:
+  - /i18n/messages/
+  - /i18n/choosing-a-language/
+  - /i18n/quick-start/
+---
+
+A German reader writes one and a quarter million as `1.234.567,5`, a French one as `1 234 567,5`, and puts the euro sign after the price. Translating the words is not enough: numbers, prices, dates and lists change with the language too. @bunnery/i18n gives each language a set of formatters on the platform's own `Intl`, so the same value is written the way each reader expects.
+
+## Formatters or a message
+
+| You want                                                      | Use                                                                                                                        |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| A value on its own: a table cell, a price tag, a chart's axis | `text.format`, on this page                                                                                                |
+| A number or a date inside a sentence                          | A message with `{people, number}` or `{day, date, long}`, in [Plurals and select in ICU messages for Bun](/i18n/messages/) |
+| A price inside a sentence: "Total: 19,99 €"                   | `text.format.number` with the currency, passed to the message as text                                                      |
+
+Both write the same way for the same language. A message has no currency style, so a price is written by the formatter first.
+
+## Try it
+
+```sh title="Terminal"
+mkdir formats
+cd formats
+bun init -y
+bun add @bunnery/i18n
+```
+
+Create `format.ts`. It writes the same values in English, German, French and Japanese:
+
+```ts title="format.ts" from="examples/docs/i18n/formatting/format.ts"
+import { createI18n } from "@bunnery/i18n";
+
+const i18n = createI18n({
+  catalogues: [],
+  locales: ["en", "de", "fr", "ja"],
+});
+
+const price = { style: "currency", currency: "EUR" } as const;
+const shipped = new Date("2026-03-14T12:00:00Z");
+const now = Date.now();
+
+for (const locale of ["en", "de", "fr", "ja"]) {
+  const { format } = i18n.forLocale(locale);
+  console.log(`--- ${locale}`);
+  console.log("number:  ", format.number(1234567.5));
+  console.log("price:   ", format.number(19.99, price));
+  console.log("percent: ", format.percent(0.255, 1));
+  console.log("size:    ", format.bytes(1536));
+  console.log("date:    ", format.date(shipped, "long"));
+  console.log("when:    ", format.relative(now - 86_400_000, now));
+  console.log("list:    ", format.list(["Ada", "Grace", "Alan"]));
+  console.log("speed:   ", format.unit(80, "kilometer-per-hour"));
+}
+```
+
+```sh title="Terminal"
+bun format.ts
+```
+
+```text title="You should see"
+--- en
+number:   1,234,567.5
+price:    €19.99
+percent:  25.5%
+size:     1.5 KiB
+date:     March 14, 2026
+when:     yesterday
+list:     Ada, Grace, and Alan
+speed:    80 km/h
+--- de
+number:   1.234.567,5
+price:    19,99 €
+percent:  25,5 %
+size:     1,5 KiB
+date:     14. März 2026
+when:     gestern
+list:     Ada, Grace und Alan
+speed:    80 km/h
+--- fr
+number:   1 234 567,5
+price:    19,99 €
+percent:  25,5 %
+size:     1,5 KiB
+date:     14 mars 2026
+when:     hier
+list:     Ada, Grace et Alan
+speed:    80 km/h
+--- ja
+number:   1,234,567.5
+price:    €19.99
+percent:  25.5%
+size:     1.5 KiB
+date:     2026年3月14日
+when:     昨日
+list:     Ada、Grace、Alan
+speed:    80 km/h
+```
+
+- **`format.number(value, options)`** takes `Intl.NumberFormat`'s options: `{ style: "currency", currency: "EUR" }` for a price. Name the currency yourself. The language says how a price is written, not which money it is in.
+- **`format.percent(ratio, digits)`** takes a ratio: `0.255` is 25.5%.
+- **`format.bytes(size)`** writes a file size in binary units. A missing or negative size is `—`, never `0 B`.
+- **`format.date(value, style)`** takes `"short"`, `"medium"` (the default), `"long"` or `"full"`. `format.time` and `format.dateTime` do the same for a time, in the server's time zone.
+- **`format.relative(ms, now)`** writes an instant from now: `yesterday`, `in 2h`, `3m ago`.
+- **`format.list(items)`** joins as the language does, with `"disjunction"` for "or".
+- **`format.unit(value, unit)`** writes a value in any unit `Intl` knows, such as `"second"` or `"kilometer-per-hour"`.
+
+`format.relative` and `format.duration` (`1h 5m`) use the shortest forms `Intl` has, made for a table or a badge. In some languages those are terse, such as French's `-3 min`. In a sentence, use a message with a plural instead.
+
+## Comparing formatted text in a test
+
+German and French put a no-break space between a number and its `€` or `%`, and French uses a narrow one between thousands, so a line never breaks inside a price. They look like spaces, but they are not: a test that compares `format.number(19.99, price)` with `"19,99 €"` typed with an ordinary space fails. Compare with the output of the formatter itself, or replace `\u00a0` and `\u202f` with spaces before you compare.
+
+## Next
+
+[Detect the user's language from Accept-Language](/i18n/choosing-a-language/) picks the language these formatters write in, for each request.
