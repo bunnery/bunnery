@@ -1,7 +1,7 @@
 ---
 title: Run @bunnery/jobs jobs in another language
 navTitle: Run jobs in another language
-description: Run a @bunnery/jobs queue's jobs in Python, Go, Rust, Java, C++ or Node.js, with a reference executor on the standard library and a remote worker in Bun.
+description: Run a @bunnery/jobs queue's jobs in another language, such as Python, Go, Rust, Java or PHP, with a reference executor and a remote worker in Bun.
 ---
 
 Your queue lives in a Bun app, but the code a job runs is in another language: a Python model, a Rust parser, a Java library. Run that code in a small server of its own, a **remote executor**, and have a remote worker in Bun send it each job. The queue, its retries and its schedules stay in Bun; the executor only runs the job and answers.
@@ -16,6 +16,7 @@ Each one is a folder you copy into your project, one file or a few, on the langu
 | Go       | [`executors/go`](https://github.com/bunnery/bunnery/tree/develop/executors/go#readme)         | Go 1.22 or later, or Docker |
 | Java     | [`executors/java`](https://github.com/bunnery/bunnery/tree/develop/executors/java#readme)     | Java 17 or later            |
 | Node.js  | [`executors/node`](https://github.com/bunnery/bunnery/tree/develop/executors/node#readme)     | Node.js                     |
+| PHP      | [`executors/php`](https://github.com/bunnery/bunnery/tree/develop/executors/php#readme)       | PHP 8.1 or later, or Docker |
 | Python   | [`executors/python`](https://github.com/bunnery/bunnery/tree/develop/executors/python#readme) | Python 3.10 or later        |
 | Rust     | [`executors/rust`](https://github.com/bunnery/bunnery/tree/develop/executors/rust#readme)     | Rust and Cargo, no crates   |
 

@@ -142,7 +142,7 @@ code where the standard library lacks a piece:
 | Rust (std) | none | none | none | HTTP/1.1, SHA-256, HMAC, JSON |
 | C++20 (std) | none (POSIX sockets) | none | none | HTTP/1.1, SHA-256, HMAC, JSON |
 | Swift | none on Linux (no `URLSession` server; NIO is a package) | none on Linux (CryptoKit is Apple's; swift-crypto is a package) | `Foundation.JSONSerialization` | HTTP/1.1, SHA-256, HMAC |
-| PHP 8.2+ | none fit (`php -S` workers share no memory, §7.10) | `hash_hmac`, `hash` | `json_*` | a `stream_socket_server` loop |
+| PHP 8.1+ | none fit (`php -S` workers share no memory, §7.10) | `hash_hmac`, `hash` | `json_*` | a `stream_socket_server` loop with fibers |
 | Ruby 3.2+ | none (WEBrick left the standard library in 3.0) | `openssl` (default gem) | `json` (default gem) | HTTP/1.1 over `socket` |
 
 A JSON value written by hand keeps a number as its source text, so a job's
@@ -382,7 +382,7 @@ conformance run; the shared kit (§4, §5) and the script are counted once
 | 7.7 | **C#** | missing | ASP.NET Core minimal API (Kestrel, in the SDK, no NuGet), `CancellationToken`, `System.Text.Json`'s `JsonElement` | 1.5 d |
 | 7.8 | **Kotlin** | missing | the JDK classes from Kotlin, coroutines are a library so threads; builds with `kotlinc` to a jar. A port of 7.5, idiomatic rather than translated | 1.5 d |
 | 7.9 | **Swift** | missing | on Linux no HTTP server and no HMAC in the toolchain without packages: Glibc sockets and SHA-256 by hand, `Foundation.JSONSerialization` (which turns numbers into `NSNumber`: a large integer needs care). On macOS CryptoKit exists, but the reference stays one source for both | 3 d |
-| 7.10 | **PHP** | missing | the built-in server is wrong for it: `PHP_CLI_SERVER_WORKERS` forks workers that share no memory, so the replay cache, the idempotency record and the fences would be per worker, which §7 forbids within one executor. So a `stream_socket_server` with `stream_select`, attempts in `pcntl_fork`ed children reporting over pipes (`pcntl` is in the CLI on Linux), one parent holding the state. The hardest here | 3 d |
+| 7.10 | **PHP** | missing | the built-in server is wrong for it: `PHP_CLI_SERVER_WORKERS` forks workers that share no memory, so the replay cache, the idempotency record and the fences would be per worker, which §7 forbids within one executor. So a `stream_socket_server` with `stream_select`, attempts in `pcntl_fork`ed children reporting over pipes (`pcntl` is in the CLI on Linux), one parent holding the state. The hardest here. **As built (D11):** no `pcntl` in the official image, so no fork: one process, one `stream_select` loop, a Fiber per request and per attempt, the state in that process; a handler that blocks holds every request, which its README says. SIGTERM reaches it through `run.sh`, which writes `drain` on its standard input. `stream-resume` is in | 3 d |
 | 7.11 | **Ruby** | missing | `TCPServer` and a thread per connection and attempt, `OpenSSL::HMAC`, `json`; HTTP/1.1 by hand | 1.5 d |
 
 `stream-resume` is in every reference that streams; a reference where it
@@ -442,6 +442,7 @@ finds a tool on `PATH` whichever way it came.
 | Language | Image | Size | Pulled |
 |---|---|---|---|
 | Go | `golang:1.27` (Go 1.27.5, digest `sha256:3e9fdd830830…`) | 887 MB on disk | 2026-12-26 |
+| PHP | `php:8.5-cli` (PHP 8.5.14, digest `sha256:50449b46baf9…`; no `pcntl`, so `run.sh` turns SIGTERM into a drain line on standard input) | 572 MB on disk | 2026-12-26 |
 
 ## 9. Documentation
 

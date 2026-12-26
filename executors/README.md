@@ -18,6 +18,7 @@ protocol, and what to change to put your own handlers in it.
 | Go | [`go/`](go/README.md) | Go 1.22 or later (checked with 1.27), or Docker (`golang:1.27`) | `http`, `http-stream` |
 | Java | [`java/`](java/README.md) | Java 17 or later (checked on OpenJDK 17) | `http`, `http-stream` |
 | Node.js | [`node/`](node/README.md) | Node.js (checked on 24) | `http`, `http-stream` |
+| PHP | [`php/`](php/README.md) | PHP 8.1 or later, its core alone (checked with 8.5), or Docker (`php:8.5-cli`) | `http`, `http-stream` |
 | Python | [`python/`](python/README.md) | Python 3.10 or later (checked on 3.14) | `http`, `http-stream` |
 | Rust | [`rust/`](rust/README.md) | Rust and Cargo, no crates (checked on 1.95) | `http`, `http-stream` |
 

@@ -89,7 +89,9 @@ export const CONTAINER_LABEL = "bunnery.executor=test";
  * the caller's; the spec's `env` is passed by name, never on the command
  * line, so a secret does not show in `ps`. With `lifetimeS`, coreutils'
  * `timeout` inside the container bounds its life, since killing the `docker`
- * client would leave the container running.
+ * client would leave the container running; `--foreground`, so a SIGTERM
+ * reaches the command alone and not its whole process group (a wrapper
+ * script that turns it into something else would otherwise be bypassed).
  */
 export function containerCommand(
   spec: Pick<ExternalExecutorSpec, "cwd" | "env" | "container">,
@@ -123,7 +125,7 @@ export function containerCommand(
     container.image,
     ...(options.lifetimeS === undefined
       ? []
-      : ["timeout", "-s", "KILL", String(options.lifetimeS)]),
+      : ["timeout", "--foreground", "-s", "KILL", String(options.lifetimeS)]),
     ...command,
   ];
 }
