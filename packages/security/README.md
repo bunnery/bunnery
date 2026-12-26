@@ -2541,7 +2541,7 @@ const admin = await secureAdmin({ port: 9443, api }); // 127.0.0.1 unless told o
   - The lookup is asked once per request for the ids its cache does not
     hold, and each name, or the lack of one, is kept for `ttl` (`"5m"`;
     `1s` to `24h`), at most `max` ids (`1000`). Requests made at once share
-    one call. A lookup that throws is logged once as a warning and answers
+    one call. Each failed lookup is logged as one warning and answers
     `null` names, not cached, so a directory outage shows ids instead of
     failing a screen.
   - Names are display only: never stored with, hashed into or exported
