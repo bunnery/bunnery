@@ -654,11 +654,21 @@ export const sections: Section[] = [
       },
       {
         title: "With other packages",
-        pages: ["nestjs", "idle-timeout"],
+        pages: ["how-to/issue-api-keys", "nestjs", "idle-timeout"],
       },
       {
         title: "How to",
         pages: [
+          "how-to/add-github-sign-in",
+          "how-to/add-google-sign-in",
+          "how-to/add-passkeys",
+          "how-to/add-two-factor-authentication",
+          "how-to/call-better-auth-from-another-origin",
+          "how-to/require-email-verification",
+          "how-to/reset-a-forgotten-password",
+          "how-to/sign-in-with-a-magic-link",
+          "how-to/use-better-auth-with-bun-serve",
+          "how-to/use-organizations",
           "how-to/limit-sign-in-attempts",
           "how-to/share-rate-limits",
           "how-to/real-ip-behind-a-proxy",
@@ -666,6 +676,7 @@ export const sections: Section[] = [
           "how-to/test-signed-in-routes",
         ],
       },
+      { title: "Deploy", pages: ["go-live"] },
       { title: "When it goes wrong", pages: ["mistakes"] },
       {
         title: "Reference",

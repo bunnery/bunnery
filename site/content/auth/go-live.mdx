@@ -1,0 +1,112 @@
+---
+title: better-auth production checklist for Bun
+navTitle: Go live
+description: "What to set before your Bun app's better-auth goes live: the secret, the base URL, trusted origins, error handling, the client's address, limits and tables."
+related:
+  - /auth/quick-start/
+  - /auth/database/
+  - /auth/mistakes/
+  - /common/behind-a-proxy/
+---
+
+Sign-in that works on your computer can still fail on a real server, or work there with a hole in it. This page is the list to go through before your Bun app's better-auth takes real accounts: eight settings, each with what goes wrong without it. The two files at the end hold all eight.
+
+## 1. A secret of your own
+
+better-auth signs its cookies, and encrypts each account's two-factor secret, with a secret. Make one, and give it to the server as `BETTER_AUTH_SECRET`:
+
+```sh
+openssl rand -base64 32
+```
+
+Without it, better-auth refuses to sign anyone in when `NODE_ENV` is `production`. Keep the same secret from one deploy to the next: a new one signs everyone out, and makes the two-factor secrets unreadable.
+
+## 2. The real address, with `https://`
+
+`baseURL` is the address people type. better-auth builds every link with it, the ones in e-mails included, and marks its cookies `Secure` when it starts with `https://`, so a browser sends them over encrypted connections only.
+
+When better-auth sits under a path other than `/api/auth`, give `mountAuth` the same path as `basePath`. @bunnery/auth does not read the `BETTER_AUTH_URL` variable.
+
+## 3. The pages' addresses
+
+A page on another address, such as `app.example.com` calling `example.com`, needs that address in `trustedOrigins`, and in `cors()` before `mountAuth`. Without it, sign-in from those pages is refused with `INVALID_ORIGIN`. [Use better-auth from a frontend on another domain](/auth/how-to/call-better-auth-from-another-origin/) shows both.
+
+## 4. A database server, its tables ready
+
+SQLite in a file suits one server. Several servers need Postgres, MySQL or MariaDB, all on `bunSqlAdapter`. Make the tables before you deploy rather than with `syncSchema: true` on start, so two servers starting at once do not both change them. [Use better-auth with SQLite, Postgres or MySQL](/auth/database/) has the script that does it.
+
+## 5. One limiter, not two
+
+better-auth limits sign-ins by itself in production. If @bunnery/security limits them too, set `rateLimit: { enabled: false }`, or every attempt is counted twice and @bunnery/auth warns about it as `rate-limit`. With several servers and no @bunnery/security, keep better-auth's limiter on and share its counts: [Share better-auth rate limits between servers](/auth/how-to/share-rate-limits/).
+
+## 6. Errors where you can see them
+
+`onAPIError: { throw: true }` sends better-auth's own failures, such as a database that is down, to your server's error handlers and its log. Without it, better-auth answers an empty `500` and prints the error to the console. `errorURL` is your page for a sign-in that fails on the way, such as a cancelled Google sign-in or a link opened too late.
+
+## 7. Each visitor's real address
+
+`ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER]` makes better-auth read each visitor's address from @bunnery/auth, which a visitor cannot fake. Without it, better-auth reads `X-Forwarded-For`, which anyone can send: a new address on every guess, and its limiter never counts the guesses.
+
+## 8. The proxy in front of you
+
+Most hosts put a proxy (a server that passes requests on) in front of your app. Give `BunHttpAdapter` the `trustProxy` option with the proxy's addresses, so @bunnery/auth passes on the visitor's address rather than the proxy's. [Record the real IP in better-auth behind a proxy](/auth/how-to/real-ip-behind-a-proxy/) shows the difference.
+
+## All eight in two files
+
+`auth.ts` reads the secret and the database from the environment, and stops at once without them:
+
+```ts title="auth.ts" from="examples/docs/auth/go-live/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { betterAuth } from "better-auth";
+
+const { BETTER_AUTH_SECRET, DATABASE_URL } = Bun.env;
+if (!BETTER_AUTH_SECRET || !DATABASE_URL) {
+  throw new Error("Set BETTER_AUTH_SECRET and DATABASE_URL");
+}
+
+export const auth = betterAuth({
+  // 1. The secret, from the environment.
+  secret: BETTER_AUTH_SECRET,
+  // 2. The real address, with https.
+  baseURL: "https://example.com",
+  // 3. Other addresses your pages are served from.
+  trustedOrigins: ["https://app.example.com"],
+  // 4. A database server, its tables made before deploy.
+  database: bunSqlAdapter({ url: DATABASE_URL }),
+  emailAndPassword: { enabled: true },
+  // 5. One limiter: @bunnery/security counts sign-ins.
+  rateLimit: { enabled: false },
+  // 6. Errors to your handlers, failed links to your page.
+  onAPIError: { throw: true, errorURL: "/sign-in-error" },
+  // 7. Each visitor's address, as @bunnery/auth passes it.
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+`server.ts` trusts the proxy. Here it is a load balancer on the host's own network, `10.0.0.0/8`: use the addresses your host gives.
+
+```ts title="server.ts" from="examples/docs/auth/go-live/server.ts"
+import { mountAuth } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
+import { auth } from "./auth";
+
+// 8. The proxy in front of you: a load balancer on
+// your own network here. Use your host's addresses.
+const app = new BunHttpAdapter(0, {
+  trustProxy: ["10.0.0.0/8"],
+});
+mountAuth(app, auth);
+
+await app.listen(Number(Bun.env.PORT ?? 3000));
+```
+
+better-auth's telemetry is off unless you turn it on, so there is nothing to set for it.
+
+## Next
+
+[Common mistakes with @bunnery/auth and better-auth](/auth/mistakes/) lists the messages you may see once it is live, and what each one means.

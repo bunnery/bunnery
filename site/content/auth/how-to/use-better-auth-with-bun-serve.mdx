@@ -1,0 +1,155 @@
+---
+title: Use better-auth with a plain Bun.serve
+navTitle: Plain Bun.serve
+description: "Mount better-auth on Bun.serve with no framework: withAuth answers its routes, passes the rest to your handler, and records each visitor's real address."
+related:
+  - /auth/protecting-routes/
+  - /auth/how-to/real-ip-behind-a-proxy/
+  - /common/quick-start/
+---
+
+You have a server built on `Bun.serve` alone, with no framework, and you want people to sign in to it. In this recipe `withAuth` from @bunnery/auth answers better-auth's own routes, hands every other request to your function, and tells better-auth the address each request really came from.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir serve-app
+cd serve-app
+bun init -y
+bun add better-auth @bunnery/auth
+bun add @bunnery/sql
+```
+
+There is no @bunnery/common here. `Bun.serve` is the server.
+
+## 2. Set up better-auth
+
+Create `auth.ts`. It is the [quick start](/auth/quick-start/)'s, with the server's address written as `127.0.0.1`:
+
+```ts title="auth.ts" from="examples/docs/auth/how-to/use-better-auth-with-bun-serve/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { betterAuth } from "better-auth";
+
+export const auth = betterAuth({
+  baseURL: "http://127.0.0.1:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  emailAndPassword: { enabled: true },
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+## 3. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/auth/how-to/use-better-auth-with-bun-serve/server.ts"
+import { withAuth } from "@bunnery/auth/serve";
+import { auth } from "./auth";
+
+async function app(request: Request) {
+  const { pathname } = new URL(request.url);
+  if (pathname === "/") return new Response("Welcome!");
+  if (pathname !== "/me") {
+    return new Response("Not found", { status: 404 });
+  }
+
+  // The session, read in this process: no HTTP call.
+  const found = await auth.api.getSession({
+    headers: request.headers,
+  });
+  if (!found) return new Response(null, { status: 401 });
+  return Response.json({
+    email: found.user.email,
+    address: found.session.ipAddress,
+  });
+}
+
+const server = Bun.serve({
+  port: 3000,
+  hostname: "127.0.0.1",
+  fetch: withAuth(auth, app),
+});
+console.log(`Listening on ${server.url}`);
+```
+
+- **`withAuth(auth, app)`** makes the function `Bun.serve` calls. A request under `/api/auth` goes to better-auth. Every other request goes to `app`.
+- **`auth.api.getSession`** asks better-auth who is signed in, in the same process. Your function answers `401` itself when nobody is.
+- **`session.ipAddress`** is the address better-auth recorded when the person signed in. `withAuth` sets it from the connection, and removes any copy of its header a visitor sent.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000/
+```
+
+## 4. Try it
+
+Create `try.ts`. It signs up while claiming to come from `203.0.113.7`, then opens three pages:
+
+```ts title="try.ts" from="examples/docs/auth/how-to/use-better-auth-with-bun-serve/try.ts"
+const base = "http://127.0.0.1:3000";
+
+// A visitor who claims another address, to dodge limits.
+const forged = { "x-bun-auth-client-ip": "203.0.113.7" };
+
+const up = await fetch(`${base}/api/auth/sign-up/email`, {
+  method: "POST",
+  headers: { "content-type": "application/json", ...forged },
+  body: JSON.stringify({
+    name: "Ada",
+    email: "ada@example.com",
+    password: "correct horse battery staple",
+  }),
+});
+console.log(`Sign up: ${up.status} ${up.statusText}`);
+
+const cookie = up.headers
+  .getSetCookie()
+  .map((line) => line.split(";")[0])
+  .join("; ");
+
+const me = await fetch(`${base}/me`, { headers: { cookie } });
+console.log(`/me: ${me.status} ${await me.text()}`);
+
+const home = await fetch(`${base}/`);
+console.log(`/: ${home.status} ${await home.text()}`);
+
+const other = await fetch(`${base}/nowhere`);
+console.log(`/nowhere: ${other.status}`);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Sign up: 200 OK
+/me: 200 {"email":"ada@example.com","address":"127.0.0.1"}
+/: 200 Welcome!
+/nowhere: 404
+```
+
+The session holds `127.0.0.1`, the address the connection came from, and not the one the visitor claimed. better-auth's own limits count by that address, so a visitor cannot dodge them by sending a new address each time.
+
+## Behind a proxy
+
+A proxy (a server that passes requests on) makes every visitor arrive from the proxy's address. `withAuth` reads only the connection, so behind one every visitor would share an address. Use @bunnery/common's `BunHttpAdapter` with its `trustProxy` option there instead: [Record the visitor's real IP with better-auth](/auth/how-to/real-ip-behind-a-proxy/) shows how.
+
+## Next
+
+[Keep a page for signed-in people only](/auth/protecting-routes/) shows the same guard on @bunnery/common, where `requireSession` answers the `401` for you.

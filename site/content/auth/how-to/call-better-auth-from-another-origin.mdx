@@ -1,0 +1,231 @@
+---
+title: Use better-auth from a frontend on another domain
+navTitle: Pages on another origin
+description: Your page is on one domain and your Bun API on another. Set up CORS, trusted origins and credentialed requests so sign-in cookies travel with each call.
+related:
+  - /common/how-to/enable-cors/
+  - /auth/typed-client/
+  - /auth/sessions/
+---
+
+Your pages are served from one address, such as `app.example.com`, and your Bun API with better-auth from another, such as `api.example.com`. A browser keeps the two apart: it asks the API before sending a sign-in, and it sends no cookie unless both sides agree. In this recipe three settings make sign-in work across them, and a script checks each one as a browser would.
+
+The pages and the API run on `localhost:4000` and `localhost:3000` here: two ports are two origins (an origin is the scheme, the host and the port together).
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir two-origins
+cd two-origins
+bun init -y
+bun add better-auth @bunnery/auth
+bun add @bunnery/common @bunnery/sql
+```
+
+## 2. Set up better-auth
+
+Create `auth.ts`:
+
+```ts title="auth.ts" from="examples/docs/auth/how-to/call-better-auth-from-another-origin/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { betterAuth } from "better-auth";
+
+// Where your pages are served from.
+export const PAGES = "http://localhost:4000";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  trustedOrigins: [PAGES],
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  emailAndPassword: { enabled: true },
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+**`trustedOrigins`** lists the addresses better-auth takes requests from, beside its own `baseURL`. A request that carries a cookie from any other origin is refused.
+
+## 3. Write the API
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/auth/how-to/call-better-auth-from-another-origin/server.ts"
+import type { AuthRequest } from "@bunnery/auth";
+import type { BunResponse } from "@bunnery/common";
+import { mountAuth, requireSession } from "@bunnery/auth";
+import { BunHttpAdapter, cors } from "@bunnery/common";
+import { auth, PAGES } from "./auth";
+
+const app = new BunHttpAdapter();
+// CORS first: better-auth answers no preflight itself.
+app.use(cors({ origin: [PAGES], credentials: true }));
+mountAuth(app, auth);
+
+app.get(
+  "/me",
+  requireSession(auth),
+  (req: AuthRequest<typeof auth>, res: BunResponse) => {
+    res.json({ email: req.user?.email });
+  },
+);
+
+await app.listen(3000);
+console.log("API on http://localhost:3000/");
+```
+
+**`cors({ origin: [PAGES], credentials: true })`** answers the browser's question before each call (a preflight), and tells it that pages on `PAGES` may send cookies. It goes before `mountAuth`: better-auth answers no preflight of its own.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+API on http://localhost:3000/
+```
+
+## 4. Serve the pages
+
+Create `pages.ts`, a page with a button that signs in and shows who is signed in:
+
+```ts title="pages.ts" from="examples/docs/auth/how-to/call-better-auth-from-another-origin/pages.ts"
+// Your pages, on their own address.
+const API = "http://localhost:3000";
+
+const page = `<!doctype html>
+<title>My app</title>
+<button id="go">Sign in as Ada</button>
+<pre id="out"></pre>
+<script type="module">
+  const call = (path, body) =>
+    fetch("${API}" + path, {
+      method: body ? "POST" : "GET",
+      credentials: "include",
+      headers: { "content-type": "application/json" },
+      body: body && JSON.stringify(body),
+    });
+  document.querySelector("#go").onclick = async () => {
+    await call("/api/auth/sign-in/email", {
+      email: "ada@example.com",
+      password: "correct horse battery staple",
+    });
+    const me = await call("/me");
+    out.textContent = await me.text();
+  };
+</script>`;
+
+const server = Bun.serve({
+  port: 4000,
+  fetch: () =>
+    new Response(page, {
+      headers: { "content-type": "text/html" },
+    }),
+});
+console.log(`Pages on ${server.url}`);
+```
+
+**`credentials: "include"`** on every call makes the browser send the API's cookie, and keep the one the API sets. Without it, sign-in answers `200` and the next call has no session.
+
+Start it in a second terminal:
+
+```sh title="Terminal"
+bun pages.ts
+```
+
+```text title="You should see"
+Pages on http://localhost:4000/
+```
+
+Open `http://localhost:4000/` once Ada has an account (step 5 makes one), and press the button: the page shows her e-mail address.
+
+## 5. Check it as a browser would
+
+Create `try.ts`. It sends what a browser on the pages' address sends, then what another site would:
+
+```ts title="try.ts" from="examples/docs/auth/how-to/call-better-auth-from-another-origin/try.ts"
+// Calls the API as a browser on the pages' address does.
+const API = "http://localhost:3000";
+const ada = {
+  name: "Ada",
+  email: "ada@example.com",
+  password: "correct horse battery staple",
+};
+
+// The cookie better-auth sets, kept as the browser does.
+let cookie = "";
+
+async function call(origin: string, path: string, body?: object) {
+  return await fetch(`${API}${path}`, {
+    method: body ? "POST" : "GET",
+    headers: { "content-type": "application/json", origin, cookie },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+}
+// 1. The browser asks first: may this page send a POST?
+const preflight = await fetch(`${API}/api/auth/sign-in/email`, {
+  method: "OPTIONS",
+  headers: {
+    origin: "http://localhost:4000",
+    "access-control-request-method": "POST",
+    "access-control-request-headers": "content-type",
+  },
+});
+const allow = (name: string) =>
+  preflight.headers.get(`access-control-allow-${name}`);
+console.log(`Preflight: ${preflight.status}`);
+console.log(`  allow-origin: ${allow("origin")}`);
+console.log(`  allow-credentials: ${allow("credentials")}`);
+
+// 2. Sign up from the pages, and keep the cookie.
+const pages = "http://localhost:4000";
+const up = await call(pages, "/api/auth/sign-up/email", ada);
+cookie = up.headers
+  .getSetCookie()
+  .map((line) => line.split(";")[0])
+  .join("; ");
+console.log(`Sign up from the pages: ${up.status}`);
+const me = await call(pages, "/me");
+console.log(`/me from the pages: ${me.status} ${await me.text()}`);
+
+// 3. Another site tries to act for Ada with her cookie.
+const other = "https://other.example";
+const forged = await call(other, "/api/auth/sign-out", {});
+const { code } = (await forged.json()) as { code: string };
+console.log(`Sign out from ${other}: ${forged.status} ${code}`);
+```
+
+Run it in a third terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Preflight: 204
+  allow-origin: http://localhost:4000
+  allow-credentials: true
+Sign up from the pages: 200
+/me from the pages: 200 {"email":"ada@example.com"}
+Sign out from https://other.example: 403 INVALID_ORIGIN
+```
+
+- **The preflight** answers that the pages may send a `POST` with cookies.
+- **Sign-up and `/me`** work from the pages, with the cookie.
+- **Another site** that makes Ada's browser send her cookie is refused by better-auth, because its origin is not in `trustedOrigins`.
+
+## Go live
+
+1. **List your real addresses**, with `https://`: `trustedOrigins: ["https://app.example.com"]`, and the same in `cors`.
+2. **Two sites need cookies that cross sites.** `app.example.com` and `api.example.com` are one site, and the cookies work as they are. Pages on another domain altogether, such as `example.org`, need `advanced.defaultCookieAttributes: { sameSite: "none", secure: true }` in better-auth. Some browsers still refuse such cookies, so serve the API under your pages' domain when you can.
+3. **Set the secret and the address**, as [the quick start's last steps](/auth/quick-start/) say.
+
+## Next
+
+[Call better-auth from the browser with types](/auth/typed-client/) makes the same calls with typed answers. Its `baseUrl` names the API's address in full.

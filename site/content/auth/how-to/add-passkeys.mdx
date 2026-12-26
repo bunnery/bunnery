@@ -1,0 +1,232 @@
+---
+title: Add passkey sign-in to a Bun app
+navTitle: Passkeys
+description: Let people sign in with a passkey, their phone or laptop's fingerprint or face unlock, using better-auth's passkey plugin mounted on a Bun server.
+related:
+  - /auth/quick-start/
+  - /auth/how-to/add-two-factor-authentication/
+  - /ui/how-to/add-sign-in-pages/
+---
+
+A passkey signs someone in with the fingerprint, face or PIN they already use to unlock their phone or laptop. There is no password to forget, and nothing a fake site can trick out of them: the device answers only the site the passkey was made for. In this recipe better-auth's passkey plugin runs on a Bun server, and a page with two buttons makes a passkey and signs in with it.
+
+Passkeys need a browser and a device that can make one. The steps up to the browser run anywhere; the last one needs Chrome, Safari, Edge or Firefox on a computer with a fingerprint reader, a face camera or a PIN, or a phone nearby.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir passkey-app
+cd passkey-app
+bun init -y
+bun add better-auth @better-auth/passkey
+bun add @bunnery/auth @bunnery/common @bunnery/sql
+```
+
+The passkey plugin is a package of its own, `@better-auth/passkey`. Install the same version as `better-auth`.
+
+## 2. Set up better-auth
+
+Create `auth.ts`:
+
+```ts title="auth.ts" from="examples/docs/auth/how-to/add-passkeys/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { passkey } from "@better-auth/passkey";
+import { betterAuth } from "better-auth";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  emailAndPassword: { enabled: true },
+  plugins: [
+    passkey({
+      // The name the phone or laptop shows when it asks.
+      rpName: "My App",
+      // The domain the passkey belongs to.
+      rpID: "localhost",
+    }),
+  ],
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+- **`passkey()`** adds the routes under `/passkey/`, and a table of each account's passkeys. It keeps each device's public key only: the private one never leaves the device.
+- **`rpID`** is the domain the passkeys belong to. A passkey made for `localhost` works on `localhost` and nowhere else.
+- **`rpName`** is the name the device shows when it asks.
+
+## 3. Write the page
+
+A passkey is made and used by the browser, so this part runs in the page. Create `page.ts`:
+
+```ts title="page.ts" from="examples/docs/auth/how-to/add-passkeys/page.ts"
+import { passkeyClient } from "@better-auth/passkey/client";
+import { createAuthClient } from "better-auth/client";
+
+// Talks to better-auth on the page's own address.
+const client = createAuthClient({ plugins: [passkeyClient()] });
+
+const out = document.querySelector("#out");
+function show(text: string) {
+  if (out) out.textContent = text;
+}
+
+// Make an account, then add a passkey to it.
+async function signUp() {
+  const email = "ada@example.com";
+  const password = "correct horse battery staple";
+  await client.signUp.email({ name: "Ada", email, password });
+  const added = await client.passkey.addPasskey({ name: "Laptop" });
+  show(added.error ? (added.error.message ?? "") : "Passkey added");
+  await client.signOut();
+}
+
+// Sign in with the passkey alone: no e-mail, no password.
+async function signIn() {
+  const signed = await client.signIn.passkey();
+  if (signed.error) return show(signed.error.message ?? "");
+  const me = await fetch("/me");
+  show(await me.text());
+}
+
+document
+  .querySelector("#sign-up")
+  ?.addEventListener("click", () => void signUp());
+document
+  .querySelector("#sign-in")
+  ?.addEventListener("click", () => void signIn());
+```
+
+- **`passkeyClient()`** gives better-auth's browser client the passkey calls.
+- **`addPasskey`** asks the device to make a passkey for the signed-in account, and sends its public key to the server.
+- **`signIn.passkey()`** asks the device to sign in with a passkey it holds for this site, and gets back a session cookie.
+
+Create `index.html`, the page with the two buttons:
+
+```html title="index.html" from="examples/docs/auth/how-to/add-passkeys/index.html"
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>My App</title>
+  </head>
+  <body>
+    <button id="sign-up">Sign up and add a passkey</button>
+    <button id="sign-in">Sign in with a passkey</button>
+    <pre id="out"></pre>
+    <script
+      type="module"
+      src="/public/page.js"
+    ></script>
+  </body>
+</html>
+```
+
+Bundle the page's code for the browser:
+
+```sh title="Terminal"
+bun build ./page.ts --outdir=public --minify
+```
+
+## 4. Write the server
+
+Create `server.ts`. It serves the page, its bundle, better-auth, and `/me` for signed-in people:
+
+```ts title="server.ts" from="examples/docs/auth/how-to/add-passkeys/server.ts"
+import type { AuthRequest } from "@bunnery/auth";
+import type { BunResponse } from "@bunnery/common";
+import { mountAuth, requireSession } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
+import { auth } from "./auth";
+
+const page = Bun.file(`${import.meta.dir}/index.html`);
+
+const app = new BunHttpAdapter();
+mountAuth(app, auth);
+// The bundle `bun build` made from page.ts.
+app.useStaticAssets(`${import.meta.dir}/public`, {
+  prefix: "/public",
+});
+app.get("/", async (_req, res: BunResponse) => {
+  res.type("html").send(await page.text());
+});
+app.get(
+  "/me",
+  requireSession(auth),
+  (req: AuthRequest<typeof auth>, res: BunResponse) => {
+    res.json({ email: req.user?.email });
+  },
+);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 5. Check the server's side
+
+Before a sign-in, the browser asks better-auth for a challenge: a random value the device must sign. Create `try.ts`, which asks the same:
+
+```ts title="try.ts" from="examples/docs/auth/how-to/add-passkeys/try.ts"
+// What the "Sign in with a passkey" button asks for first.
+const answer = await fetch(
+  "http://localhost:3000/api/auth/passkey/generate-authenticate-options",
+);
+const options = (await answer.json()) as {
+  rpId: string;
+  challenge: string;
+  userVerification: string;
+};
+console.log(`rpId: ${options.rpId}`);
+console.log(`challenge: ${options.challenge.length} characters`);
+console.log(`userVerification: ${options.userVerification}`);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+rpId: localhost
+challenge: 43 characters
+userVerification: preferred
+```
+
+Each request gets a new challenge, so a signed answer cannot be used twice.
+
+## 6. Make a passkey, and sign in with it
+
+Open `http://localhost:3000/` in a browser.
+
+1. Press **Sign up and add a passkey**. The page makes Ada's account, then the browser asks you to make a passkey for "My App" with your fingerprint, face or PIN. The page shows `Passkey added`, and signs out.
+2. Press **Sign in with a passkey**. The browser asks you to choose the passkey and unlock it. The page shows `{"email":"ada@example.com"}`, from `/me`.
+
+To try again, delete `auth.sqlite` and the passkey: the browser's or the system's password settings list it under `localhost`.
+
+## Go live
+
+1. **Set `rpID` to your domain**, such as `example.com`, and `baseURL` to `https://example.com`. Browsers make passkeys only on `https://` addresses, or on `localhost`. A passkey made for `example.com` also works on its subdomains, such as `app.example.com`.
+2. **Keep another way in.** Someone who loses every device with a passkey needs another way to sign in: a password, a [magic link](/auth/how-to/sign-in-with-a-magic-link/) or a reset link.
+3. **Set the secret**, as [the quick start's last steps](/auth/quick-start/) say.
+
+## Next
+
+[Add two-factor authentication (TOTP) in Bun](/auth/how-to/add-two-factor-authentication/) adds a second step for the people who keep signing in with a password.

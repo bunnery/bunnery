@@ -1,0 +1,192 @@
+---
+title: Add Google sign-in to a Bun server
+navTitle: Google sign-in
+description: "Sign people in with Google on a Bun server with better-auth and @bunnery/auth: the OAuth client, the callback address, and the session that comes back."
+related:
+  - /auth/quick-start/
+  - /ui/how-to/add-sign-in-pages/
+  - /auth/how-to/add-github-sign-in/
+---
+
+Most people have a Google account. With "Sign in with Google", they sign in to your app with it, and you keep no password for them. In this recipe better-auth sends the browser to Google, Google asks the person to choose an account, and better-auth makes the account and the session when Google sends the browser back.
+
+> **You will need** a Google Cloud project, to make an OAuth client on Google Cloud console's Credentials page (APIs and services, Create credentials, OAuth client ID), and that client's ID and secret.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir google-app
+cd google-app
+bun init -y
+bun add better-auth @bunnery/auth
+bun add @bunnery/common @bunnery/sql
+```
+
+## 2. Make an OAuth client on Google
+
+In the Google Cloud console, open APIs and services, then Credentials. Choose Create credentials, then OAuth client ID, and the type Web application. Google may ask you to set up the consent screen first: the app's name and your e-mail address are enough while you try it. Then fill in:
+
+- **Authorized JavaScript origins**: `http://localhost:3000`
+- **Authorized redirect URIs**: `http://localhost:3000/api/auth/callback/google`
+
+The redirect URI is where Google sends the browser back, and better-auth answers it. Google refuses to send anyone to an address that is not on the list.
+
+Then copy the **Client ID** and the **Client secret**. Keep the secret out of your code: the next step reads both from the environment, as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+
+## 3. Set up better-auth
+
+Create `auth.ts`:
+
+```ts title="auth.ts" from="examples/docs/auth/how-to/add-google-sign-in/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { betterAuth } from "better-auth";
+
+const { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } = Bun.env;
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  socialProviders: {
+    google: {
+      clientId: GOOGLE_CLIENT_ID ?? "replace-me",
+      clientSecret: GOOGLE_CLIENT_SECRET ?? "replace-me",
+    },
+  },
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+**`socialProviders.google`** turns on Google sign-in. `replace-me` stands in while the variables are not set, so the server still starts and you can see where it would send people.
+
+## 4. Write the server
+
+Create `server.ts`. Its home page has the button, and `/me` shows who signed in:
+
+```ts title="server.ts" from="examples/docs/auth/how-to/add-google-sign-in/server.ts"
+import type { AuthRequest } from "@bunnery/auth";
+import type { BunResponse } from "@bunnery/common";
+import { mountAuth, requireSession } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
+import { auth } from "./auth";
+
+// A page with the button. It asks better-auth where to go.
+const home = `<!doctype html>
+<title>My app</title>
+<button id="google">Sign in with Google</button>
+<script type="module">
+  google.onclick = async () => {
+    const answer = await fetch("/api/auth/sign-in/social", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        provider: "google",
+        callbackURL: "/me",
+      }),
+    });
+    location.href = (await answer.json()).url;
+  };
+</script>`;
+
+const app = new BunHttpAdapter();
+mountAuth(app, auth);
+app.get("/", (_req, res: BunResponse) => {
+  res.type("html").send(home);
+});
+app.get(
+  "/me",
+  requireSession(auth),
+  (req: AuthRequest<typeof auth>, res: BunResponse) => {
+    res.json({ name: req.user?.name, email: req.user?.email });
+  },
+);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+The button asks better-auth's `/sign-in/social` route for Google's address, then sends the browser there. `callbackURL` is the page to land on once signed in.
+
+Start it, without the keys for now:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 5. See where the button goes
+
+Create `try.ts`. It asks what the button asks, and prints the address better-auth answers:
+
+```ts title="try.ts" from="examples/docs/auth/how-to/add-google-sign-in/try.ts"
+// What the "Sign in with Google" button asks for.
+const start = await fetch("http://localhost:3000/api/auth/sign-in/social", {
+  method: "POST",
+  headers: {
+    "content-type": "application/json",
+    origin: "http://localhost:3000",
+  },
+  body: JSON.stringify({ provider: "google", callbackURL: "/me" }),
+});
+const { url } = (await start.json()) as { url: string };
+const google = new URL(url);
+const ask = google.searchParams;
+console.log(`Send the browser to: ${google.origin}${google.pathname}`);
+console.log(`  client_id: ${ask.get("client_id")}`);
+console.log(`  redirect_uri: ${ask.get("redirect_uri")}`);
+console.log(`  scope: ${ask.get("scope")}`);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Send the browser to: https://accounts.google.com/o/oauth2/v2/auth
+  client_id: replace-me
+  redirect_uri: http://localhost:3000/api/auth/callback/google
+  scope: email profile openid
+```
+
+- **`client_id`** tells Google which app is asking. With your own, Google shows your app's name.
+- **`redirect_uri`** is the redirect URI from step 2. The two must match exactly.
+- **`scope`** asks for the person's e-mail address and profile, which better-auth needs to make the account. `openid` makes Google answer with a signed token that names the account.
+
+## 6. Sign in with Google
+
+Stop the server, then start it again with your app's keys:
+
+```sh title="Terminal" needs="a Google OAuth client"
+GOOGLE_CLIENT_ID=your-client-id GOOGLE_CLIENT_SECRET=your-client-secret bun server.ts
+```
+
+```text title="You should see" needs="a Google OAuth client"
+Listening on http://localhost:3000/
+```
+
+Open `http://localhost:3000/` in a browser and press **Sign in with Google**. Google asks you to choose an account. Once you do, the browser lands on `/me`, which shows your Google name and e-mail address.
+
+better-auth made an account with that address the first time. The next time, it signs the same account in.
+
+## Go live
+
+1. **Add your real address** to the OAuth client: the origin `https://example.com` and the redirect URI `https://example.com/api/auth/callback/google`. Then publish the consent screen, so people outside your test users can sign in.
+2. **Give the server its keys** as environment variables, with `BETTER_AUTH_SECRET` and your real `baseURL`, as [the quick start's last steps](/auth/quick-start/) say.
+3. **Land errors on your own page.** When someone presses "Cancel" on Google, better-auth sends the browser to its own error page. Set `onAPIError.errorURL` to a page of yours: @bunnery/auth's `describeAuth` warns about it as `error-page`.
+
+## Next
+
+[Add GitHub sign-in to a Bun app with better-auth](/auth/how-to/add-github-sign-in/) adds a second button the same way.

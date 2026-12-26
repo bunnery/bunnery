@@ -1,0 +1,241 @@
+---
+title: Add two-factor authentication (TOTP) in Bun
+navTitle: Two-factor sign-in
+description: "Turn on better-auth's two-factor plugin on a Bun server: enable an authenticator app, sign in with a password and a code, and keep backup codes. One script."
+related:
+  - /auth/quick-start/
+  - /auth/how-to/limit-sign-in-attempts/
+  - /security/sign-in/
+  - /ui/how-to/add-sign-in-pages/
+---
+
+A stolen password is enough to get into an account that has only a password. With two-factor authentication, signing in also takes a six-digit code from an authenticator app on the person's phone, a code that changes every 30 seconds. In this recipe better-auth's two-factor plugin adds it to a Bun server, and a script plays the part of the phone.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir two-factor-app
+cd two-factor-app
+bun init -y
+bun add better-auth @bunnery/auth
+bun add @bunnery/common @bunnery/sql
+```
+
+## 2. Set up better-auth
+
+Create `auth.ts`:
+
+```ts title="auth.ts" from="examples/docs/auth/how-to/add-two-factor-authentication/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { betterAuth } from "better-auth";
+import { twoFactor } from "better-auth/plugins";
+
+export const auth = betterAuth({
+  appName: "My App",
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  emailAndPassword: { enabled: true },
+  plugins: [twoFactor()],
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+- **`twoFactor()`** adds the routes under `/two-factor/` and a table for each account's secret.
+- **`appName`** is the name the authenticator app shows beside the code.
+
+## 3. Write the server
+
+Create `server.ts`, with one page for signed-in people:
+
+```ts title="server.ts" from="examples/docs/auth/how-to/add-two-factor-authentication/server.ts"
+import type { AuthRequest } from "@bunnery/auth";
+import type { BunResponse } from "@bunnery/common";
+import { mountAuth, requireSession } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
+import { auth } from "./auth";
+
+const app = new BunHttpAdapter();
+mountAuth(app, auth);
+
+app.get(
+  "/me",
+  requireSession(auth),
+  (req: AuthRequest<typeof auth>, res: BunResponse) => {
+    res.json({ email: req.user?.email });
+  },
+);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. A stand-in for the phone
+
+An authenticator app turns a secret into the code of the moment. Create `totp.ts`, which does the same with `node:crypto`, so a script can sign in:
+
+```ts title="totp.ts" from="examples/docs/auth/how-to/add-two-factor-authentication/totp.ts"
+import { createHmac } from "node:crypto";
+import { Buffer } from "node:buffer";
+
+const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+// The secret in an otpauth:// address is base32.
+function base32(text: string): Buffer {
+  let bits = "";
+  for (const letter of text.replace(/=+$/, "")) {
+    const value = ALPHABET.indexOf(letter.toUpperCase());
+    bits += value.toString(2).padStart(5, "0");
+  }
+  const bytes: number[] = [];
+  for (let at = 0; at + 8 <= bits.length; at += 8) {
+    bytes.push(Number.parseInt(bits.slice(at, at + 8), 2));
+  }
+  return Buffer.from(bytes);
+}
+
+// The six digits an authenticator app shows right now.
+export function totp(uri: string): string {
+  const secret = new URL(uri).searchParams.get("secret");
+  const step = Math.floor(Date.now() / 30_000);
+  const counter = Buffer.alloc(8);
+  counter.writeUInt32BE(step, 4); // the high four bytes stay 0
+  const mac = createHmac("sha1", base32(secret ?? ""))
+    .update(counter)
+    .digest();
+  const at = (mac.at(-1) ?? 0) & 0x0f;
+  const code = (mac.readUInt32BE(at) & 0x7fffffff) % 1_000_000;
+  return code.toString().padStart(6, "0");
+}
+```
+
+A real app never needs this file. The person types the code their phone shows.
+
+## 5. Turn it on, and sign in with a code
+
+Create `try.ts`. It does what a browser would, and keeps the cookies better-auth sets:
+
+```ts title="try.ts" from="examples/docs/auth/how-to/add-two-factor-authentication/try.ts"
+import { totp } from "./totp";
+
+const base = "http://localhost:3000";
+const email = "ada@example.com";
+const password = "correct horse battery staple";
+
+let cookie = "";
+async function post(path: string, body: object) {
+  const response = await fetch(`${base}/api/auth${path}`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      // A browser sends both; better-auth checks the origin.
+      origin: base,
+      cookie,
+    },
+    body: JSON.stringify(body),
+  });
+  // Keep the cookies better-auth sets, as a browser would.
+  const set = response.headers.getSetCookie();
+  if (set.length > 0) {
+    cookie = set.map((line) => line.split(";")[0]).join("; ");
+  }
+  return response;
+}
+
+await post("/sign-up/email", { name: "Ada", email, password });
+
+// 1. Turn it on: better-auth answers an address for the app.
+const enabled = await post("/two-factor/enable", { password });
+const { totpURI, backupCodes } = (await enabled.json()) as {
+  totpURI: string;
+  backupCodes: string[];
+};
+console.log(`Enable: ${new URL(totpURI).protocol}//totp/…`);
+console.log(`Backup codes: ${backupCodes.length}`);
+
+// 2. Ada scans it, and types the first code to confirm.
+const first = await post("/two-factor/verify-totp", {
+  code: totp(totpURI),
+});
+console.log(`Confirm with a code: ${first.status}`);
+
+// 3. Signing in now asks for a code too.
+cookie = "";
+const signIn = await post("/sign-in/email", { email, password });
+console.log(`Sign in: ${await signIn.text()}`);
+const me = await fetch(`${base}/me`, { headers: { cookie } });
+console.log(`/me before the code: ${me.status}`);
+
+const code = await post("/two-factor/verify-totp", {
+  code: totp(totpURI),
+});
+console.log(`The code: ${code.status}`);
+const after = await fetch(`${base}/me`, { headers: { cookie } });
+console.log(`/me after it: ${after.status} ${await after.text()}`);
+
+// 4. A backup code, for the day her phone is lost.
+// Each one works once: the second sign-in with it fails.
+for (const attempt of ["A backup code", "The same one again"]) {
+  cookie = "";
+  await post("/sign-in/email", { email, password });
+  const backup = await post("/two-factor/verify-backup-code", {
+    code: backupCodes[0],
+  });
+  console.log(`${attempt}: ${backup.status}`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Enable: otpauth://totp/…
+Backup codes: 10
+Confirm with a code: 200
+Sign in: {"twoFactorRedirect":true,"twoFactorMethods":["totp"]}
+/me before the code: 401
+The code: 200
+/me after it: 200 {"email":"ada@example.com"}
+A backup code: 200
+The same one again: 401
+```
+
+## What happened
+
+- **`/two-factor/enable`** asks for the password again, then answers an `otpauth://` address and ten backup codes. Show the address as a QR code for the phone to scan, and the backup codes once, for the person to keep.
+- **The first code confirms it.** Two-factor is on only once a code from the phone has been accepted, so a person who scanned nothing is not locked out.
+- **Signing in** now answers `twoFactorRedirect: true` and no session. The `401` on `/me` shows the password alone gets nobody in. Your sign-in page asks for the code then.
+- **`/two-factor/verify-totp`** checks the code and makes the session.
+- **A backup code** stands in for the phone, once. The second time it is refused.
+
+Every request sends an `origin` header, as a browser does. better-auth refuses a request that carries a cookie and no origin, which stops another site from acting for a signed-in visitor.
+
+## Go live
+
+1. **Set the secret and the address**, as [the quick start's last steps](/auth/quick-start/) say. better-auth encrypts each account's two-factor secret with `BETTER_AUTH_SECRET`, so keep the same secret from one deploy to the next.
+2. **Limit code guesses.** A six-digit code can be guessed. @bunnery/auth's `authSignInProfiles` marks the code routes with the `mfa` profile, which counts guesses with @bunnery/security, as [Limit better-auth sign-in attempts](/auth/how-to/limit-sign-in-attempts/) shows for passwords.
+
+## Next
+
+[Add sign-in pages to your Bun app](/ui/how-to/add-sign-in-pages/) serves ready-made pages for all of this: the QR code, the code prompt and the backup codes.

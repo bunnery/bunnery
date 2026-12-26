@@ -22,6 +22,7 @@
     "move-from",
     "browser",
     "client/react/main.tsx",
+    "auth/how-to/add-passkeys/page.ts",
     "encryption/how-to/encrypt-the-consoles/admin.ts",
     "encryption/how-to/encrypt-file-downloads/save.ts",
     "security/challenges/page.ts",
