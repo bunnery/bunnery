@@ -412,7 +412,13 @@ export interface MenuItem {
   items?: MenuItem[];
   /** Whether it is a caption over its items, which then always show, rather than a branch that opens. */
   caption?: boolean;
+  /** Whether the branch starts closed on a page it does not hold, as another package's does. */
+  folded?: boolean;
 }
+
+/** Whether an entry is the page, or holds it at any depth. */
+const holds = (item: MenuItem, here: string): boolean =>
+  item.url === here || (item.items ?? []).some((one) => holds(one, here));
 
 /** A package's entry: its own page, then each group of its menu, or its README until it has pages. */
 const packageItem = (section: Section, build: Build): MenuItem =>
@@ -420,6 +426,7 @@ const packageItem = (section: Section, build: Build): MenuItem =>
     ? {
         title: section.package,
         note: section.job,
+        folded: true,
         items: [
           { title: "Overview", url: `/${section.slug}/` },
           ...pagesOf(section, build).map((group) => ({
@@ -478,8 +485,11 @@ const Title = ({ item }: { item: MenuItem }) =>
   );
 
 /**
- * One level of the menu, and every level under it. Every branch starts open,
- * and closes from its summary; the branches holding the page are marked.
+ * One level of the menu, and every level under it. A branch starts open,
+ * unless it is folded and does not hold the page: another package's starts
+ * closed, so the menu shows the reader's own package and the others' names.
+ * Every branch opens and closes from its summary, and every link is in the
+ * HTML either way. The branches holding the page are marked.
  */
 export const Branch = ({
   items,
@@ -500,7 +510,7 @@ export const Branch = ({
             />
           </>
         ) : item.items ? (
-          <details open>
+          <details open={!item.folded || holds(item, here)}>
             <summary>
               <Title item={item} />
             </summary>

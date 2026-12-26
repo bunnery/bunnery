@@ -859,7 +859,8 @@ summary::after {
 
 /*
  * ── The site's menu ─────────────────────────────────────────────────────
- * One tree on every page, every branch open. Below 60rem it is a popover: a
+ * One tree on every page: the reader's own package open, the other packages
+ * closed, every link in the HTML. Below 60rem it is a popover: a
  * drawer that slides over the page from the left, the side of its toggle.
  * From 60rem it stands beside every page as its sidebar (see "Widths").
  * Without popover support it is never a drawer: the header links to the

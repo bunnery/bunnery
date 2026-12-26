@@ -231,8 +231,9 @@ describe.skipIf(!chromePath)("in Chrome", () => {
              return Math.abs(a.left - b.left) <= 1 && Math.abs(a.top - b.top) <= 1`,
           ),
         ).toBe(true);
-        // Focus moves in, onto the close button; every branch is open, and the
-        // page's entry is in view under its package's name, the page not moved.
+        // Focus moves in, onto the close button; the page's own package is
+        // open and every other package closed, and the page's entry is in
+        // view under its package's name, the page not moved.
         expect(await run<string>(view, focused)).toBe("Close the menu");
         expect(
           await run(
@@ -242,17 +243,32 @@ describe.skipIf(!chromePath)("in Chrome", () => {
              const inView = (node) => { const one = node.getBoundingClientRect(); return one.top >= box.top && one.bottom <= box.bottom; };
              const pack = [...document.querySelectorAll("#site-menu summary")].find((one) => one.textContent.startsWith("@bunnery/security"));
              return [here.textContent, inView(here), inView(pack), $(".site-menu-tree").scrollTop > 0,
+               [...document.querySelectorAll("#site-menu details:not([open]) > summary .entry")].length === document.querySelectorAll("#site-menu summary .entry").length - 1,
                document.querySelectorAll("#site-menu details:not([open])").length, document.querySelectorAll("#site-menu details").length > 50]`,
           ),
-        ).toEqual(["5. Bans", true, true, true, 0, true]);
-        // Another branch closes and opens again.
+        ).toEqual(["5. Bans", true, true, true, true, 12, true]);
+        // Another package opens from the keyboard, its links follow in the
+        // tab order, and it closes again.
         await run(
           view,
-          `const auth = [...document.querySelectorAll("#site-menu summary")].find((one) => one.textContent.startsWith("@bunnery/auth"));
-           auth.click(); await until(() => !auth.parentElement.querySelector("a").checkVisibility());
-           auth.click(); await until(() => auth.parentElement.querySelector("a").checkVisibility())`,
+          `window.auth = [...document.querySelectorAll("#site-menu summary")].find((one) => one.textContent.startsWith("@bunnery/auth"));
+           auth.focus()`,
+        );
+        await view.press("Enter");
+        await run(
+          view,
+          `await until(() => auth.parentElement.open && auth.parentElement.querySelector("a").checkVisibility())`,
+        );
+        await view.press("Tab");
+        expect(await run<string>(view, focused)).toBe("Overview");
+        await run(view, `auth.focus()`);
+        await view.press(" ");
+        await run(
+          view,
+          `await until(() => !auth.parentElement.open && !auth.parentElement.querySelector("a").checkVisibility())`,
         );
         // Tab stays inside it, both ways round.
+        await run(view, `$(".site-menu-head .tool").focus()`);
         await view.press("Tab", { modifiers: ["Shift"] });
         expect(await run<string>(view, focused)).toBe("npm");
         await view.press("Tab");
@@ -394,15 +410,39 @@ describe.skipIf(!chromePath)("in Chrome", () => {
           ),
         ).toEqual([true, true, 0]);
       });
-    // A branch of the sidebar closes and opens from its summary.
+    // On the home page every package starts closed, and one opens and closes
+    // from its summary, sliding open in about a fifth of a second.
     await visit("/", 1440, async (view) => {
-      await run(
-        view,
-        `const jobs = [...document.querySelectorAll("#site-menu summary")].find((one) => one.textContent.startsWith("@bunnery/jobs"));
-         jobs.click(); await until(() => !jobs.parentElement.open && !jobs.parentElement.querySelector("a").checkVisibility());
-         jobs.click(); await until(() => jobs.parentElement.querySelector("a").checkVisibility())`,
-      );
+      expect(
+        await run(
+          view,
+          `const jobs = [...document.querySelectorAll("#site-menu summary")].find((one) => one.textContent.startsWith("@bunnery/jobs"));
+           const closed = document.querySelectorAll("#site-menu details:not([open]) > summary .entry").length;
+           const shut = !jobs.parentElement.open && !jobs.parentElement.querySelector("a").checkVisibility();
+           jobs.click(); await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+           const moving = document.getAnimations().length;
+           await until(() => jobs.parentElement.querySelector("a").checkVisibility() && !document.getAnimations().length);
+           jobs.click(); await until(() => !jobs.parentElement.open && !jobs.parentElement.querySelector("a").checkVisibility());
+           return [closed, shut, moving > 0]`,
+        ),
+      ).toEqual([13, true, true]);
     });
+    // With reduced motion it opens at once, with nothing moving.
+    await visit(
+      "/",
+      1440,
+      async (view) => {
+        expect(
+          await run(
+            view,
+            `const jobs = [...document.querySelectorAll("#site-menu summary")].find((one) => one.textContent.startsWith("@bunnery/jobs"));
+             jobs.click(); await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+             return [jobs.parentElement.querySelector("a").checkVisibility(), document.getAnimations().length]`,
+          ),
+        ).toEqual([true, 0]);
+      },
+      { "prefers-reduced-motion": "reduce" },
+    );
   }, 30_000);
 
   test("without popovers, the toggle is a link to every guide, and the sidebar still shows on a wide screen", async () => {
