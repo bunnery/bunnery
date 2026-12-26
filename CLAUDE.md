@@ -886,6 +886,18 @@ and turned `scripts/typecheck.ts` from 17/17 to 16/17; frozen stayed 17/17
 @bunnery/common's dependencies, no longer matches). Change a lock on purpose, in
 its own commit.
 
+`packages/jobs/e2e/live/` is the tier-3 lane, with no dependency and no
+install, offline unless pointed at a network: `bun tier3.ts build|deploy|conform
+<platform>` bundles the reference executor for Cloudflare, Lambda, Azure or a
+container, prints its deploy commands (`--run` executes them, with real
+credentials and real cost: never without the user's yes), and conforms the
+deployed URL, writing `records/<platform>-<date>.json`; `bun network.ts
+serve|probe` measures a real path (idle cut-offs, buffering, WebSocket
+keepalive, h2c, datagram size, UDP loss). `bun tier3.ts selftest` and
+`bun network.ts selftest` check both scripts on loopback, through platform
+stand-ins and the kit's buffering and idle-cutting proxies, each with its
+control.
+
 **A frozen install does not prove the lock matches the manifests.** It fails
 when the installed packages would change (one added, one removed, a version
 changed), but passes a range edit that keeps every package at its locked

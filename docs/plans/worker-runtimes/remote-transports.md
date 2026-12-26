@@ -2602,9 +2602,11 @@ on them. None of it can be measured on loopback, and none is closed.
 | Lambda Function URL maximum request duration; Lambda MicroVM endpoint timeouts | [U platform §5 items 1, 10] | `maxDurationMs` for those |
 | NAT rebinding and connection migration | [U bun "What only a real network can show"] | The UDP `connId` design |
 | WebSockets on Azure Functions, Netlify, Cloud Run functions, App Runner | [U platform §5 item 8] | Rows of the selection guide |
-| Whether `Bun.serve` serves h2c | [U, §7.9] | HTTP/2 to Cloud Run end to end |
+| Whether `Bun.serve` serves h2c | Measured 2026-12-26, loopback (`e2e/live/network.ts h2c`, `records/h2c-local-2026-12-26.json`): **no** on 1.5.0+9749a871a and 1.4.2+744846f84; the preface gets `HTTP/1.1 400 Bad Request` | HTTP/2 to Cloud Run end to end: not with `Bun.serve` as the origin |
 
-The tier-3 script (`worker-runtimes/README.md` §7.2, costed in Phase 4 here) is
+The tier-3 lane is `packages/jobs/e2e/live/` (`tier3.ts` deploys and
+conforms the reference executor, `network.ts` probes a path; both offline
+until pointed at one). The tier-3 script (`worker-runtimes/README.md` §7.2, costed in Phase 4 here) is
 where these are measured, by someone with credentials, before a release; each
 answer replaces a [U] in the selection guide and, where it changes a
 constant, in this design.

@@ -1,0 +1,14 @@
+{
+  // A nested project, like `bench/` and `e2e/workerd/`: the package's
+  // `tsconfig.json` does not include it, and the package never publishes it
+  // (`files`). It has no dependency of its own, so it needs no install.
+  // `bun scripts/typecheck.ts` lists this config.
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "paths": {},
+    "types": ["bun"],
+    "noEmit": true
+  },
+  "include": ["./**/*.ts", "../../__tests__/helpers/adapterHosts.ts"],
+  "exclude": ["node_modules", ".build"]
+}
