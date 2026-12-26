@@ -24,7 +24,7 @@ const response = await secureFetch(one, {
   headers: { "content-type": "application/json" },
   body: JSON.stringify({ amount: 50 }),
 });
-const receipt = await response.json();
+const receipt: unknown = await response.json();
 console.log("Payment:", response.status, receipt);
 
 // The copy, sent again as it was, to each server.

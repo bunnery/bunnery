@@ -10,6 +10,7 @@
   "include": [
     "../client/react/main.tsx",
     "../encryption/how-to/encrypt-the-consoles/admin.ts",
+    "../encryption/how-to/encrypt-file-downloads/save.ts",
     "../security/challenges/page.ts",
     "../security/challenges/widget.ts",
     "../ui/how-to/sign-in-inside-your-react-app/app.tsx",

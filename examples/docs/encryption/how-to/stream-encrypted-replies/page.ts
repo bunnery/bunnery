@@ -30,6 +30,6 @@ for await (const item of readSse(events.body!)) {
   if (item.kind === "event") show(`Event: ${item.data}`);
 }
 
-const gaps = times.slice(1).map((t, i) => t - times[i]!);
+const gaps = times.slice(1).map((t, i) => t - times[i]);
 const apart = gaps.every((gap) => gap > 250);
 console.log("One at a time:", apart);
