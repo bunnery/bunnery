@@ -111,6 +111,11 @@
       "types": "./dts/remote/serve/index.d.ts",
       "default": "./lib/remote/serve/index.ts"
     },
+    "./remote/testing": {
+      "@bunnery/source": "./lib/remote/testing/index.ts",
+      "types": "./dts/remote/testing/index.d.ts",
+      "default": "./lib/remote/testing/index.ts"
+    },
     "./summon": {
       "@bunnery/source": "./lib/summon/index.ts",
       "types": "./dts/summon/index.d.ts",
@@ -166,6 +171,11 @@
       "types": "./dts/remote/serve/index.d.ts",
       "default": "./lib/remote/serve/index.ts"
     },
+    "./lib/remote/testing": {
+      "@bunnery/source": "./lib/remote/testing/index.ts",
+      "types": "./dts/remote/testing/index.d.ts",
+      "default": "./lib/remote/testing/index.ts"
+    },
     "./lib/runner": {
       "@bunnery/source": "./lib/runner/index.ts",
       "types": "./dts/runner/index.d.ts",
@@ -193,6 +203,9 @@
     },
     "./package.json": "./package.json"
   },
+  "bin": {
+    "bunnery-jobs": "./lib/cli/main.ts"
+  },
   "main": "lib/index.ts",
   "types": "dts/index.d.ts",
   "publishConfig": {
@@ -204,6 +217,7 @@
     "test": "__tests__"
   },
   "sideEffects": [
+    "./lib/cli/main.ts",
     "./lib/provider/testing/racer.ts",
     "./lib/provider/testing/worker.ts",
     "./lib/runner/bootstrap/container-entry.ts",

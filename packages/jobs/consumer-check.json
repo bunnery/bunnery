@@ -383,6 +383,36 @@
       "snippet": "export const start = (executor: (request: Request) => Promise<Response>): t.RemoteHttpServer => m.serveHttp(executor, { port: 0, hostname: \"127.0.0.1\", path: \"/bun-jobs\" });\nexport const _tls: t.ServeHttpTlsOptions = { cert: \"cert\", key: \"key\", ca: [\"ca\"], passphrase: \"p\" };\nexport const _port = (server: t.RemoteHttpServer): number => server.port;\nexport const _url = (server: t.RemoteHttpServer): string => server.url.href;\nexport const startWs = (executor: import(\"@bunnery/jobs/remote\").RemoteExecutor): t.RemoteWebSocketServer => m.serveWebSocket(executor, { port: 0, hostname: \"127.0.0.1\", path: \"/bun-jobs\", maxMessageBytes: 1_048_576, maxBufferedBytes: 1_048_576 });\nexport const _wsOptions: t.ServeWebSocketOptions = { unix: \"/run/jobs.sock\" };\nexport const _wsPort = (server: t.RemoteWebSocketServer): number | undefined => server.port;\nexport const _wsStop = (server: t.RemoteWebSocketServer): Promise<void> => server.stop(true);\nexport const startTcp = (executor: import(\"@bunnery/jobs/remote\").RemoteExecutor): t.RemoteTcpServer => m.serveTcp(executor, { port: 0, hostname: \"127.0.0.1\", healthPort: 0, maxBufferedBytes: 4_194_304, maxFrameBytes: 16_777_216 });\nexport const _tcpOptions: t.ServeTcpOptions = { unix: \"/run/executor.sock\", tls: { cert: \"cert\", key: \"key\", ca: \"ca\" } };\nexport const _tcpPort = (server: t.RemoteTcpServer): number | undefined => server.port;\nexport const _health = (server: t.RemoteTcpServer): string | undefined => server.health?.url.href;\nexport const _stop = (server: t.RemoteTcpServer): Promise<void> => server.stop(true);"
     },
     {
+      "spelling": "@bunnery/jobs/remote/testing",
+      "values": [
+        "conformRemoteExecutor",
+        "assertConformance",
+        "interceptingHttpProxy",
+        "bufferingHttpProxy",
+        "idleCuttingProxy",
+        "spawnExecutor"
+      ],
+      "types": [
+        "RemoteConformanceReport",
+        "ConformRemoteExecutorOptions",
+        "ConformanceCheck",
+        "ConformanceFetch",
+        "HttpProxy",
+        "BufferingHttpProxyOptions",
+        "BufferingMode",
+        "IdleCuttingProxy",
+        "IdleCuttingProxyOptions",
+        "Forward",
+        "Intercept",
+        "Upstream",
+        "SpawnedExecutor",
+        "SpawnExecutorOptions",
+        "ExecutorLine",
+        "ExecutorStart"
+      ],
+      "snippet": "export async function conforms(url: string): Promise<boolean> {\n  const report: t.RemoteConformanceReport = await m.conformRemoteExecutor({ url, secret: [\"new-key-placeholder\", \"old-key-placeholder\"], echoName: \"echo\", unknownName: \"nope\", skip: [\"executor.health.canary\"], timeoutMs: 5_000 } satisfies t.ConformRemoteExecutorOptions);\n  const first: t.ConformanceCheck | undefined = report.checks[0];\n  const _level: \"must\" | \"should\" | undefined = first?.level;\n  const _declared: readonly number[] = report.protocol.declared;\n  m.assertConformance(report);\n  return report.ok;\n}\nexport type _report = Expect<IsAny<Awaited<ReturnType<typeof m.conformRemoteExecutor>>>>;\nexport const _fetch: t.ConformanceFetch = async (request) => await fetch(request);\nexport async function proxies(): Promise<void> {\n  const held: t.HttpProxy = m.bufferingHttpProxy(\"http://127.0.0.1:1\", { mode: \"hold\", blockBytes: 65_536 } satisfies t.BufferingHttpProxyOptions);\n  const _mode: t.BufferingMode = \"blocks\";\n  const seen: t.HttpProxy = m.interceptingHttpProxy(\"http://127.0.0.1:1\", async (request, forward: t.Forward) => await forward(request));\n  const cutter: t.IdleCuttingProxy = m.idleCuttingProxy(\"127.0.0.1\", 1, { idleMs: 1_000 } satisfies t.IdleCuttingProxyOptions);\n  const _cuts: number = cutter.cuts;\n  const _upstream: t.Upstream = () => \"http://127.0.0.1:1\";\n  const _intercept: t.Intercept = async (request, forward) => await forward(request);\n  held.stop(); seen.stop(); cutter.stop();\n}\nexport async function spawned(): Promise<void> {\n  const executor: t.SpawnedExecutor = await m.spawnExecutor({ label: \"rust\", command: [\"./target/release/executor\"], env: { EXECUTOR_SECRET: \"placeholder\" }, readyTimeoutMs: 20_000, onLine: (line: t.ExecutorLine) => { const _text: string = line.text; }, onStderr: (chunk) => { const _bytes: Uint8Array = chunk; }, signal: async (sig) => { const _sig: \"SIGSTOP\" | \"SIGCONT\" | \"SIGTERM\" | \"SIGKILL\" = sig; } } satisfies t.SpawnExecutorOptions);\n  const _start: t.ExecutorStart | undefined = executor.ran[0];\n  const _code: number | null = await executor.exited;\n  await executor.freeze(); await executor.thaw(); await executor.stop(); await executor.kill();\n}"
+    },
+    {
       "spelling": "@bunnery/jobs/adapters/http",
       "browser": true,
       "values": ["createHttpHandler"],
@@ -512,6 +542,11 @@
     {
       "spelling": "@bunnery/jobs/lib/remote/serve",
       "values": ["serveHttp", "serveTcp"]
+    },
+    {
+      "spelling": "@bunnery/jobs/lib/remote/testing",
+      "values": ["conformRemoteExecutor", "spawnExecutor"],
+      "types": ["RemoteConformanceReport"]
     },
     {
       "spelling": "@bunnery/jobs/lib/drivers",

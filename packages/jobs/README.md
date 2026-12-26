@@ -108,6 +108,7 @@ Besides this README, every export carries JSDoc, and the
   - [Over TCP, TLS or a Unix socket: `serveTcp`](#over-tcp-tls-or-a-unix-socket-servetcp)
   - [Each job in a container: `target`](#each-job-in-a-container-target)
   - [On a serverless platform: runtime adapters](#on-a-serverless-platform-runtime-adapters)
+  - [Testing an executor: `./remote/testing`](#testing-an-executor-remotetesting)
 - [BunRunner](#bunrunner)
   - [Runner options](#runner-options)
   - [Upgrading from `"spawn"` and `"worker"`](#upgrading-from-spawn-and-worker)
@@ -201,6 +202,7 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/providers/fly` | summoning workers on Fly: `flyMachines`, a Machine of a pool woken, or one created, per unit: see [On Fly](#on-fly-providersfly) |
 | `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4) and `resolveAwsCredentials` (AWS's credential chain): see [Signing AWS calls](#signing-aws-calls-providerauth) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](#remote-executors-createremoteexecutor) |
+| `@bunnery/jobs/remote/testing` | the executor test kit, Bun only: `conformRemoteExecutor`, the fault proxies and `spawnExecutor`: see [Testing an executor](#testing-an-executor-remotetesting) |
 | `@bunnery/jobs/adapters/http`, `/adapters/cloudflare`, `/adapters/lambda` | the executor on a platform that does not hand it a `Request`, browser-safe: see [Runtime adapters](#on-a-serverless-platform-runtime-adapters) |
 | `@bunnery/jobs/container-entry` | the runner a `container` target's image runs; you never import it yourself: see [A container per attempt](#a-container-per-attempt--kind-container-) |
 
@@ -6149,6 +6151,105 @@ by one (`secret`, `name`, `maxBatch`, `maxDurationMs`, `maxBodyBytes`,
 types are `RuntimeAdapterDefinition`, `RuntimeAdapterOptions` (those options,
 or one function of the environment returning them all),
 `RuntimeAdapterFieldOptions`, `RuntimeAdapterFactory` and `EnvValued`.
+
+### Testing an executor: `./remote/testing`
+
+`@bunnery/jobs/remote/testing` (Bun only) holds the tools to test an
+executor in any language from outside, with no cloud account.
+
+**`conformRemoteExecutor({ url, secret, echoName })`** drives one through
+the protocol's rules and reports which it keeps: the handshake, signing and
+the order of its refusals, invoke and batches, idempotency, fencing, status,
+cancel, ping, health and the canary, the size limit, the `/healthz` and
+`/readyz` probes and, when its handshake lists `progress-stream`, the
+streamed answer and its re-attach. It needs only the URL, the secret and one
+handler that answers its job's `data` unchanged, so it runs against a local
+process, a container, a platform's dev server or a deployed function:
+
+```ts
+import { assertConformance, conformRemoteExecutor } from "@bunnery/jobs/remote/testing";
+
+test("the executor conforms", async () => {
+  const report = await conformRemoteExecutor({ url: "http://127.0.0.1:8080/jobs", secret, echoName: "echo" });
+  assertConformance(report); // throws on a failed `must` check, never on a `should` warning
+});
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `url` | required | The executor's URL, mount path included: what a worker's `url` names. |
+| `secret` | required | Its shared secret, or a rotation list whose first key signs. |
+| `echoName` | required | A job name whose handler answers its `data` unchanged. |
+| `unknownName` | `"bun-jobs:conformance-unknown"` | A job name it does not run, for the handler-not-found check. |
+| `skip` | none | Check ids to report as skipped, for what it does not claim to do. |
+| `fetch` | the global `fetch` | How requests reach it: an executor's fetch handler tests it with no socket. |
+| `timeoutMs` | `10_000` | The longest one request may take. |
+
+Every check has a stable id (`executor.signing.replayed`), so two reports can
+be diffed; a feature the handshake does not list skips the checks that need
+it. `report.toMarkdown()` renders the checklist. It sends real jobs (the
+echo, the canary, an unknown name), so point it at an executor that runs
+nothing else.
+
+**From the command line**, `bunnery-jobs conform` runs the same checks and
+prints the checklist (`--json` for the report). The secret comes from
+`BUN_JOBS_SECRET` or `--secret-file <path>`, never from the command line,
+where `ps` and the shell's history would show it:
+
+```sh
+BUN_JOBS_SECRET=… bunx bunnery-jobs conform http://127.0.0.1:8080/jobs --echo echo
+```
+
+It exits `0` when the executor conforms, `1` when a `must` check failed and
+`2` for a usage error; `--unknown <name>`, `--skip <id>` (repeatable) and
+`--timeout <ms>` are the options above.
+
+**The fault proxies** stand where a load balancer, a CDN or a broken network
+would, on a loopback port:
+
+| Proxy | What it does |
+|---|---|
+| `interceptingHttpProxy(upstream, intercept)` | Forwards each request with its exact bytes; `intercept(request, forward)` decides what the client sees (drop a response, answer twice, delay). |
+| `bufferingHttpProxy(upstream, { mode })` | Holds every streamed answer back: whole until it ends (`"hold"`), or in blocks of `blockBytes` (`"blocks"`, 64 KiB by default, nginx's buffers). |
+| `idleCuttingProxy(host, port, { idleMs })` | A TCP proxy that cuts a connection once no byte has crossed it for `idleMs`, as a load balancer's idle timeout does; `cuts` counts them. |
+
+**`spawnExecutor({ command, env?, cwd? })`** runs an executor in any language
+as a separate process and resolves once it prints
+`{"listening":"<url>"}` on stdout. A test can then `freeze()` it (SIGSTOP:
+its port and connections stay open and silent), `thaw()`, `stop()` it
+(SIGTERM, for drain; await `exited`) or `kill()` it. It keeps every
+`{"ran":"<name>","job":"<id>","attempt":<n>,"at":<ms>}` line in `ran`, and
+the last 64 KiB of stderr in `output`; `onLine` and `onStderr` see them as
+they come. Where coreutils' `timeout` exists, the process lives at most
+`maxLifetimeMs` (5 minutes), and every one still alive is killed when the
+test process exits. For an executor in a container, `signal` delivers each
+control instead (`docker pause`, `docker unpause`, `docker kill -s TERM`,
+`docker kill`). Bound the container's life inside it with a small `sh`
+watchdog that forwards SIGTERM to the executor alone and kills it after its
+lifetime, rather than with `timeout`: some images' `timeout` exits 143 on
+SIGTERM whatever the executor returned, and without `--foreground` it ends
+the executor's process group before it has drained:
+
+```sh
+lifetime=$1
+shift
+exec 3<&0                 # a background job loses stdin: keep it
+"$@" 0<&3 3<&- &
+child=$!
+exec 3<&-
+trap 'kill -TERM "$child" 2>/dev/null' TERM
+( sleep "$lifetime"; kill -KILL "$child" 2>/dev/null ) &
+watchdog=$!
+status=0
+# A trap interrupts `wait`: wait again until the executor is gone.
+while kill -0 "$child" 2>/dev/null; do wait "$child"; status=$?; done
+kill "$watchdog" 2>/dev/null
+exit "$status"
+```
+
+Run it as `sh -c '<the script>' sh <seconds> <command…>`, after
+`docker run --rm --init -i … <image>`. The executor's own exit status comes
+back, or 137 once its lifetime ran out.
 
 ## BunRunner
 

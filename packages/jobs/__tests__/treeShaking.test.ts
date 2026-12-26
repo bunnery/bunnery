@@ -45,6 +45,8 @@ const MANIFEST = JSON.parse(
 
 /** The modules that run at load: what `package.json` must list. */
 const EFFECTFUL = [
+  // The `bunnery-jobs` command: it runs when executed, and nothing imports it.
+  "./lib/cli/main.ts",
   "./lib/provider/testing/racer.ts",
   "./lib/provider/testing/worker.ts",
   "./lib/runner/bootstrap/container-entry.ts",
