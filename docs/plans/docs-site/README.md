@@ -604,6 +604,9 @@ generated from READMEs.
 **Stage 3:** bun-nest, bun-cache, bun-client, bun-ui, bun-sql and bun-contract, in
 three PRs (D10 to D12). 108 pages.
 
+**Extended guides (batch 5):** a page for every use case of every package,
+in [`guides-extended.md`](guides-extended.md).
+
 **Stage 4:** short READMEs, package by package, as each section is finished
 ([§7](#7-reference-pages-and-the-readmes)). Small, except bun-jobs and bun-ui, whose
 checks move with the text.
