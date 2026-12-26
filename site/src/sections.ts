@@ -104,6 +104,7 @@ export const sections: Section[] = [
           "how-to/add-a-captcha-to-a-form",
           "how-to/captcha-after-failed-sign-ins",
           "how-to/write-a-captcha-provider",
+          "how-to/verify-partner-calls-in-nestjs",
         ],
       },
       { title: "When it goes wrong", pages: ["mistakes"] },
