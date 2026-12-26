@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: 5e3ab8eeb735378b
+ * typesHash: 85ac4f040c61dbef
  */
 import type { RouteManifest } from "@bunnery/client";
 
@@ -12,7 +12,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "5e3ab8eeb735378b";
+export const typesHash = "85ac4f040c61dbef";
 
 /** One job of a flow, with the jobs it waits on. A flow holds at most 100 jobs and nests at most 10 levels (the top job is level 1); more is 400 VALIDATION at the first job past the bound. */
 export interface AddFlowNode {
@@ -1943,7 +1943,7 @@ export interface WorkerTargetInfo {
   endpoint?: string;
   /** For `"endpoint"`: what the remote executor said about itself, and how it has been answering. Absent until the worker has had one verified answer from it. */
   remote?: {
-    /** The binding in use: `"http"`. Show a binding you do not know as the raw string: a later server may add one. */
+    /** The binding in use: `"http"` (each attempt answered once, at its end) or `"http-stream"` (answered with a stream as it runs). Show a binding you do not know as the raw string: a later server may add one. */
     binding: string;
     /** The executor's declared name, when it gave one. */
     name?: string;

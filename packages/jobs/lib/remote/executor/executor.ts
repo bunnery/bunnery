@@ -45,7 +45,8 @@ import type {
   RemoteRetainedOutcome,
   StatusEnvelope,
 } from "../types";
-import type { SettledOutcome, TimeLimit } from "./attempt";
+import type { StreamFormat } from "../protocol/http-stream";
+import type { AttemptEvent, SettledOutcome, TimeLimit } from "./attempt";
 import type { Signer } from "./http";
 import type {
   RemoteExecutor,
@@ -58,9 +59,17 @@ import type {
 import { ConfigError, RemoteMessageTooLargeError } from "../../shared/errors";
 import { REMOTE_HEADERS, WORKER_PROTOCOL_VERSION } from "../constants";
 import { subtleHmacSha256, toHex, utf8 } from "../mac";
+import {
+  negotiateStream,
+  NDJSON_CONTENT_TYPE,
+  REATTACH_QUERY,
+  reattachSignedBase,
+  SSE_CONTENT_TYPE,
+  STREAM_HEADERS,
+} from "../protocol/http-stream";
 import { createRemoteNonceCache } from "../nonce";
 import { parseRemoteRequest } from "../schemas";
-import { REMOTE_ID_PATTERN, verifyEnvelopeWith } from "../signing";
+import { keysOf, REMOTE_ID_PATTERN, verifyEnvelopeWith } from "../signing";
 import { runAttempt } from "./attempt";
 import {
   allPass,
@@ -69,6 +78,7 @@ import {
   REMOTE_CANARY_JOB,
 } from "./canary";
 import { answer, problem, readBounded } from "./http";
+import { StreamLog, StreamRegistry } from "./stream";
 import {
   createRemoteExecutorStore,
   remoteExecutorStoreCapacity,
@@ -95,6 +105,20 @@ const RUNNING_GRACE_MS = 1_000;
 const SDK = "@bunnery/jobs/remote";
 /** The protocol versions this executor speaks. */
 const PROTOCOLS = [WORKER_PROTOCOL_VERSION];
+/**
+ * How often a streamed invoke sends a `heartbeat`, in ms: well inside Bun's
+ * default 10 s idle timeout (checked about every 4 s), and the idle limits of
+ * common proxies, so a quiet job never looks like a dead connection.
+ */
+const STREAM_HEARTBEAT_MS = 5_000;
+
+/** What a streamed invoke hears of one of its jobs while it runs. */
+interface JobWatch {
+  /** The attempt has started here, or `duplicate`: this delivery joined one already running. */
+  started: (duplicate: boolean) => void;
+  /** A progress value or a log line the handler made. */
+  event: (event: AttemptEvent) => void;
+}
 
 /** A whole-number option, checked, or its default. */
 function integer(
@@ -306,6 +330,17 @@ function lastSegment(request: Request): string {
   return trimmed.slice(trimmed.lastIndexOf("/") + 1);
 }
 
+/** The stream a re-attach `GET` names (`?stream=`), or `null` for any other `GET`. */
+function streamOf(request: Request): string | null {
+  let value: string | null;
+  try {
+    value = new URL(request.url).searchParams.get(REATTACH_QUERY);
+  } catch {
+    return null;
+  }
+  return value === null ? null : value;
+}
+
 /** A `bun-jobs-id` worth echoing: one that matches `REMOTE_ID_PATTERN`. */
 function echoableId(value: string | null | undefined): string | null {
   return typeof value === "string" && REMOTE_ID_PATTERN.test(value)
@@ -429,6 +464,8 @@ export function createRemoteExecutorWith(
     health: "v1",
     canary: "v1",
     "replay-protection": "v1",
+    "progress-stream": "v1",
+    "stream-resume": "v1",
     ...(store === null
       ? {}
       : { idempotency: "v1", fencing: "v1", "attempt-status": "v1" }),
@@ -441,6 +478,12 @@ export function createRemoteExecutorWith(
   const inProgress = new Map<string, Promise<RemoteOutcome>>();
   /** The controller of every attempt whose handler is running here, by job and attempt. */
   const controllers = new Map<string, AbortController>();
+  /** Who hears each running attempt's progress and logs, by job and attempt: the streams carrying it. */
+  const watchers = new Map<string, Set<JobWatch>>();
+  /** The streamed invokes retained for re-attachment. */
+  const streams = new StreamRegistry();
+  /** The key frames are MAC'd with: the secret's first. */
+  const frameKey = keysOf(keys)[0];
 
   const capacity = (): RemoteCapacity => ({
     inFlight,
@@ -494,6 +537,7 @@ export function createRemoteExecutorWith(
     job: RemoteInvokeJob,
     handler: RemoteJobHandler,
     release: () => void,
+    watch?: JobWatch,
   ): Promise<SettledOutcome> => {
     const controller = new AbortController();
     const ref = attemptId(
@@ -502,6 +546,9 @@ export function createRemoteExecutorWith(
       job.attempt,
     );
     controllers.set(ref, controller);
+    const heard = new Set<JobWatch>(watch === undefined ? [] : [watch]);
+    watchers.set(ref, heard);
+    watch?.started(false);
     const run = runAttempt({
       envelope,
       job,
@@ -509,6 +556,16 @@ export function createRemoteExecutorWith(
       budget: budgetOf(envelope, job),
       controller,
       onLog: log,
+      onEvent: (event) => {
+        for (const listener of heard) {
+          listener.event(event);
+        }
+      },
+    });
+    void run.outcome.then(() => {
+      if (watchers.get(ref) === heard) {
+        watchers.delete(ref);
+      }
     });
     void run.finished.then(() => {
       release();
@@ -529,6 +586,7 @@ export function createRemoteExecutorWith(
     job: RemoteInvokeJob,
     handler: RemoteJobHandler,
     release: () => void,
+    watch?: JobWatch,
   ): Promise<RemoteOutcome> => {
     const now = Date.now();
     const fenceKey = `f:${JSON.stringify([envelope.namespace, envelope.queue, job.id])}`;
@@ -603,7 +661,7 @@ export function createRemoteExecutorWith(
       return rejected(job, "BUSY", RETRY_AFTER_MS);
     }
 
-    const outcome = await execute(envelope, job, handler, release);
+    const outcome = await execute(envelope, job, handler, release, watch);
     const at = Date.now();
     try {
       await store.set(
@@ -636,6 +694,7 @@ export function createRemoteExecutorWith(
   const runJob = async (
     envelope: InvokeEnvelope,
     job: RemoteInvokeJob,
+    watch?: JobWatch,
   ): Promise<RemoteOutcome> => {
     const isCanary = job.name === REMOTE_CANARY_JOB;
     const handler = isCanary
@@ -658,10 +717,27 @@ export function createRemoteExecutorWith(
     const key = job.idempotencyKey;
     const joined = store === null || isCanary ? undefined : inProgress.get(key);
     if (joined !== undefined) {
-      // Re-stamped with this request's own job: the key is the gateway's
-      // word, and the answer must name the job this request sent.
-      const outcome = await joined;
-      return { ...outcome, job: job.id, attempt: job.attempt };
+      // A stream joining it hears the rest of its progress and logs.
+      const heard =
+        watch === undefined
+          ? undefined
+          : watchers.get(
+              attemptId(
+                { ns: envelope.namespace, queue: envelope.queue },
+                job.id,
+                job.attempt,
+              ),
+            );
+      heard?.add(watch!);
+      watch?.started(true);
+      try {
+        // Re-stamped with this request's own job: the key is the gateway's
+        // word, and the answer must name the job this request sent.
+        const outcome = await joined;
+        return { ...outcome, job: job.id, attempt: job.attempt };
+      } finally {
+        heard?.delete(watch!);
+      }
     }
     const release = reserve();
     if (release === null) {
@@ -669,9 +745,16 @@ export function createRemoteExecutorWith(
     }
     // The canary writes nothing durable, so it is neither fenced nor remembered.
     if (store === null || isCanary) {
-      return await execute(envelope, job, handler, release);
+      return await execute(envelope, job, handler, release, watch);
     }
-    const pending = runRemembered(store, envelope, job, handler, release);
+    const pending = runRemembered(
+      store,
+      envelope,
+      job,
+      handler,
+      release,
+      watch,
+    );
     inProgress.set(key, pending);
     try {
       return await pending;
@@ -764,6 +847,190 @@ export function createRemoteExecutorWith(
     return controllers.has(id) ? { ...ref, state: "running" } : unknown;
   };
 
+  /** The headers a stream answers with. */
+  const streamHeaders = (format: StreamFormat, signer: Signer): Headers => {
+    const headers = new Headers({
+      "content-type":
+        format === "sse"
+          ? `${SSE_CONTENT_TYPE}; charset=utf-8`
+          : `${NDJSON_CONTENT_TYPE}; charset=utf-8`,
+      ...STREAM_HEADERS,
+      [REMOTE_HEADERS.protocol]: String(WORKER_PROTOCOL_VERSION),
+    });
+    if (signer.id !== null) {
+      headers.set(REMOTE_HEADERS.id, signer.id);
+    }
+    return headers;
+  };
+
+  /**
+   * Answers an invoke with a stream of frames: `accepted` as each job
+   * starts, its `progress` and `log` as they happen, a `heartbeat` every
+   * {@link STREAM_HEARTBEAT_MS}, its `result`, `fail` or `rejected`, then
+   * `close` `COMPLETE`. The stream is retained for re-attachment.
+   */
+  const streamInvoke = (
+    envelope: InvokeEnvelope,
+    format: StreamFormat,
+    signer: Signer,
+  ): Response => {
+    const stream = new StreamLog({ sid: envelope.id, key: frameKey, mac });
+    streams.add(stream);
+    // Opened before anything is written, so its first bytes are the opening.
+    const body = stream.open(format, 0)!;
+    const running = new Map<
+      string,
+      { job: string; attempt: number; since: number }
+    >();
+    const beat = setInterval(() => {
+      void stream.write({
+        op: "heartbeat",
+        running: [...running.values()],
+        capacity: capacity(),
+        at: Date.now(),
+      });
+    }, STREAM_HEARTBEAT_MS);
+    const one = async (job: RemoteInvokeJob, index: number): Promise<void> => {
+      let pseq = 0;
+      let streamed = false;
+      const watch: JobWatch = {
+        started: (duplicate) => {
+          streamed = true;
+          running.set(job.id, {
+            job: job.id,
+            attempt: job.attempt,
+            since: Date.now(),
+          });
+          void stream.write({
+            op: "accepted",
+            job: job.id,
+            attempt: job.attempt,
+            fence: job.fence,
+            ...(duplicate ? { duplicate: true } : {}),
+            at: Date.now(),
+          });
+        },
+        event: (event) => {
+          void stream.write(
+            event.kind === "progress"
+              ? {
+                  op: "progress",
+                  job: job.id,
+                  attempt: job.attempt,
+                  pseq: ++pseq,
+                  progress: event.value,
+                  at: Date.now(),
+                }
+              : {
+                  op: "log",
+                  job: job.id,
+                  attempt: job.attempt,
+                  level: "info",
+                  message: event.line,
+                  at: event.at,
+                },
+          );
+        },
+      };
+      const outcome =
+        index < maxBatch
+          ? await runJob(envelope, job, watch)
+          : rejected(job, "BUSY", 0);
+      running.delete(job.id);
+      // Lines already sent as frames are not sent twice; an outcome answered
+      // from the store, never streamed here, keeps its own.
+      const { logs, ...rest } = outcome as RemoteOutcome & {
+        logs?: unknown;
+      };
+      await stream.write({
+        ...(streamed || logs === undefined ? rest : outcome),
+        at: Date.now(),
+      });
+    };
+    void (async () => {
+      try {
+        await Promise.all(envelope.jobs.map(one));
+        await stream.write({ op: "close", code: "COMPLETE", at: Date.now() });
+      } catch (error) {
+        log("error", "The remote executor failed while streaming an invoke", {
+          error: error instanceof Error ? error.message : String(error),
+          invoke: envelope.id,
+        });
+        await stream.write({ op: "close", code: "INTERNAL", at: Date.now() });
+      } finally {
+        clearInterval(beat);
+        await stream.end();
+      }
+    })();
+    return new Response(body, {
+      status: 200,
+      headers: streamHeaders(format, signer),
+    });
+  };
+
+  /**
+   * A re-attach: `GET ?stream=<invoke id>` with `Last-Event-ID`, signed over
+   * the stream, the last event id and the request's id. The frames after it
+   * as a stream, or `404 ATTEMPT_UNKNOWN` when this process does not hold them.
+   */
+  const reattach = async (
+    request: Request,
+    sid: string,
+    format: StreamFormat,
+  ): Promise<Response> => {
+    const id = request.headers.get(REMOTE_HEADERS.id);
+    const after = (request.headers.get("last-event-id") ?? "").trim();
+    if (id === null || !REMOTE_ID_PATTERN.test(id)) {
+      return await problem(
+        401,
+        "SIGNATURE_MISSING",
+        { detail: `A re-attach needs a ${REMOTE_HEADERS.id}` },
+        null,
+      );
+    }
+    const verified = await verifyEnvelopeWith(
+      mac,
+      reattachSignedBase(sid, after, id),
+      request.headers.get(REMOTE_HEADERS.signature),
+      { direction: "request", secret, nonces },
+    );
+    if (!verified.ok) {
+      return await problem(
+        401,
+        verified.code,
+        {
+          detail: verified.detail,
+          ...(verified.skewMs === undefined
+            ? {}
+            : { context: { skewMs: verified.skewMs } }),
+        },
+        null,
+      );
+    }
+    const signer: Signer = { mac, secret, id: echoableId(id) };
+    const seq = after === "" ? 0 : Number(after);
+    const held = streams.get(sid);
+    const body =
+      held !== undefined && /^(?:0|[1-9]\d{0,15})$/.test(after || "0")
+        ? held.open(format, seq)
+        : null;
+    if (body === null) {
+      return await problem(
+        404,
+        "ATTEMPT_UNKNOWN",
+        {
+          detail:
+            "This executor does not hold that stream from there: it ended long ago, ran on another instance, or its frames were dropped",
+        },
+        signer,
+      );
+    }
+    return new Response(body, {
+      status: 200,
+      headers: streamHeaders(format, signer),
+    });
+  };
+
   /** Answers an authenticated, parsed request envelope. */
   const dispatch = async (
     envelope:
@@ -773,6 +1040,7 @@ export function createRemoteExecutorWith(
       | HealthEnvelope
       | StatusEnvelope,
     signer: Signer,
+    format: StreamFormat | null,
   ): Promise<Response> => {
     switch (envelope.op) {
       case "invoke": {
@@ -792,6 +1060,9 @@ export function createRemoteExecutorWith(
         });
         if (issues.length > 0) {
           return await problem(400, "VALIDATION", { issues }, signer);
+        }
+        if (format !== null) {
+          return streamInvoke(envelope, format, signer);
         }
         const outcomes = await Promise.all(
           envelope.jobs.map((job, index) =>
@@ -1006,7 +1277,11 @@ export function createRemoteExecutorWith(
       id: echoableId(envelope.id) ?? signer.id,
     };
     try {
-      return await dispatch(envelope, reply);
+      return await dispatch(
+        envelope,
+        reply,
+        negotiateStream(request.headers.get("accept")),
+      );
     } catch (error) {
       // Past authentication, so even this answer is signed.
       log("error", "The remote executor failed to answer a request", {
@@ -1026,12 +1301,19 @@ export function createRemoteExecutorWith(
     const method = request.method.toUpperCase();
     if (method === "GET" || method === "HEAD") {
       const segment = lastSegment(request);
+      const sid = streamOf(request);
       const response =
-        segment === "healthz"
-          ? await answer(200, { ok: true }, null)
-          : segment === "readyz"
-            ? await readyz()
-            : await handshake(request);
+        sid !== null
+          ? await reattach(
+              request,
+              sid,
+              negotiateStream(request.headers.get("accept")) ?? "sse",
+            )
+          : segment === "healthz"
+            ? await answer(200, { ok: true }, null)
+            : segment === "readyz"
+              ? await readyz()
+              : await handshake(request);
       return method === "HEAD" ? headless(response) : response;
     }
     if (method !== "POST") {

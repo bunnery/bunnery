@@ -60,6 +60,9 @@ const RUN_ALONE = [
   "10-options/worker-targets.ts",
   "10-options/worker-options.ts",
   "11-management-api/live-events-delivery.ts",
+  // The buffering probe reads frames sent 100 ms apart arriving together as a
+  // buffering proxy: starved of CPU, a live path can look like one.
+  "09-integrations/remote-streaming.ts",
 ];
 
 /**

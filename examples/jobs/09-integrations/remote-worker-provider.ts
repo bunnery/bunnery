@@ -33,7 +33,10 @@
  * - a provider whose config validates asynchronously: the worker waits;
  * - each refusal: a `url` beside a provider that locates, no `url` for one
  *   that does not, something that is not a configured execute provider, a
- *   `"session"` facet, a facet without `send`, and a malformed binding.
+ *   `"session"` facet, a facet without `send`, and a malformed binding;
+ * - `binding: "http-stream"` through a facet that does not stream: refused
+ *   at the handshake, the job waiting in its claim; and the target's `tls`
+ *   reaching the facet's `ctx.fetch`.
  */
 import type { ExecuteCallContext } from "@bunnery/jobs/provider";
 import process from "node:process";
@@ -569,6 +572,102 @@ try {
       error,
     );
   }
+
+  step(
+    '13. binding "http-stream" needs a facet that streams; tls reaches ctx.fetch',
+  );
+  // Acme's facet answers once, at the end (it declares no streaming), so a
+  // target that insists on a stream is refused when it shakes hands.
+  const streamFrom = logs.length;
+  const insists = jobs.remoteWorker(
+    "media-stream",
+    {
+      provider: acmeInvoke({ fn: "media", token: acmeToken }),
+      secret,
+      binding: "http-stream",
+    },
+    { pollInterval: 10, maxBlock: 20 },
+  );
+  void insists.run();
+  const waiting = await jobs.queue("media-stream").add("resize", {});
+  await waitFor("the refusal", () => logged("error", streamFrom).length > 0);
+  show("alert", logged("error", streamFrom)[0]);
+  check(
+    "the alert says the transport cannot carry a stream",
+    logged("error", streamFrom)[0]?.includes(
+      'cannot carry a streamed answer, and the target\'s binding is "http-stream"',
+    ) === true,
+  );
+  checkEqual(
+    "the job waits in its claim, unfailed",
+    (await jobs.queue("media-stream").getJob(waiting.id))?.state,
+    "active",
+  );
+  await insists.close();
+
+  // A facet that sends with ctx.fetch: the target's tls goes with each call.
+  const tlsSeen: unknown[] = [];
+  const viaFetch = defineComputeProvider({
+    name: "@acme/bun-jobs-provider-fetch",
+    version: "1.0.0",
+    kind: "acme-fetch",
+    apiVersion: {
+      core: COMPUTE_PROVIDER_API.core,
+      execute: COMPUTE_PROVIDER_API.execute,
+    },
+    execute: () =>
+      exchangeTransport({
+        binding: "acme-fetch",
+        maxDurationMs: 60_000,
+        maxMessageBytes: 1024 * 1024,
+        locate: async () => ({ url: "https://invoke.acme.example/private" }),
+        send: async (request, ctx) => {
+          // Stands in for the network: records what fetch is given.
+          const real = globalThis.fetch;
+          globalThis.fetch = (async (input: unknown, init?: unknown) => {
+            tlsSeen.push((init as { tls?: unknown } | undefined)?.tls);
+            return await executor(input as Request);
+          }) as typeof fetch;
+          try {
+            return await ctx.fetch(request);
+          } finally {
+            globalThis.fetch = real;
+          }
+        },
+      }),
+  });
+  const privateCa =
+    "-----BEGIN CERTIFICATE-----\nexample-ca-placeholder\n-----END CERTIFICATE-----";
+  const pinned = jobs.remoteWorker(
+    "media-tls",
+    {
+      provider: viaFetch(),
+      secret,
+      tls: { ca: privateCa, serverName: "executor.acme.internal" },
+    },
+    { pollInterval: 10, maxBlock: 20 },
+  );
+  void pinned.run();
+  const viaTls = await jobs.queue("media-tls").add("resize", { width: 1 });
+  await waitFor(
+    "the tls job",
+    async () =>
+      (await jobs.queue("media-tls").getJob(viaTls.id))?.state === "completed",
+  );
+  check(
+    "every call through ctx.fetch carried the target's tls",
+    tlsSeen.length >= 2 &&
+      tlsSeen.every(
+        (tls) =>
+          JSON.stringify(tls) ===
+          JSON.stringify({
+            ca: privateCa,
+            serverName: "executor.acme.internal",
+          }),
+      ),
+    tlsSeen,
+  );
+  await pinned.close();
 } finally {
   await worker.close();
   await jobs.purge();

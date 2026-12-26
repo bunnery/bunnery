@@ -16,6 +16,7 @@ import type {
   TransportCapabilities,
 } from "../../provider/execute";
 import type { Logger } from "../../shared/logger";
+import type { RemoteTlsOptions } from "./target";
 import { executeReadiness, providerSecrets } from "../../provider/configure";
 import { providerCallContext } from "../../provider/context";
 import { ProviderError } from "../../provider/errors";
@@ -75,6 +76,8 @@ export interface ExchangeRequest {
   headers: Record<string, string>;
   /** The signed body, when there is one. */
   body?: string;
+  /** Query parameters added to the endpoint's URL, such as a re-attach's `stream`. */
+  search?: Readonly<Record<string, string>>;
   /** Aborts the request: the attempt's signal and its deadline. */
   signal: AbortSignal;
 }
@@ -107,6 +110,28 @@ function checkUrl(url: URL, from: string): void {
 }
 
 /**
+ * The global `fetch`, with the target's `tls` (a private CA, a server name,
+ * a client certificate) added to every call. The global one alone when the
+ * target sets none.
+ */
+function fetchWithTls(
+  tls: Readonly<RemoteTlsOptions> | undefined,
+): typeof fetch {
+  if (tls === undefined) {
+    return globalThis.fetch;
+  }
+  const options = {
+    ...tls,
+    ...(Array.isArray(tls.ca) ? { ca: [...tls.ca] } : {}),
+  };
+  const bound = (input: string | URL | Request, init?: RequestInit) =>
+    globalThis.fetch(input, { ...init, tls: options });
+  return Object.assign(bound, {
+    preconnect: globalThis.fetch.preconnect,
+  }) as typeof fetch;
+}
+
+/**
  * One target's transport: the facet, the endpoint it sends to, and the
  * mapping of the facet's failures onto the attempt's rules.
  */
@@ -127,6 +152,8 @@ export class EndpointTransport {
   #warned = false;
   /** Whether a `conflict` was logged, so it is said once. */
   #conflicted = false;
+  /** The target's `tls`, applied to every `fetch` a facet makes through its context. */
+  readonly #fetch: typeof fetch;
 
   constructor(
     /** The target's URL, if it gave one. */
@@ -135,9 +162,12 @@ export class EndpointTransport {
     provider: ConfiguredProvider | undefined,
     /** The worker's logger. */
     logger: Logger,
+    /** The target's TLS settings, when it gave some. */
+    tls?: Readonly<RemoteTlsOptions>,
   ) {
     this.#url = url;
     this.#provider = provider;
+    this.#fetch = fetchWithTls(tls);
     this.#logger = logger;
     if (provider === undefined) {
       // A plain url: the built-in https facet, as `httpsExecute` builds it.
@@ -166,6 +196,11 @@ export class EndpointTransport {
   /** The binding the facet declares, once known. */
   binding(): string {
     return this.#facet?.capabilities.binding ?? "http";
+  }
+
+  /** Whether the facet can carry a streamed answer: it declares `streaming`. */
+  streams(): boolean {
+    return this.#facet?.capabilities.streaming === true;
   }
 
   /** The facet's capabilities, once known. */
@@ -264,7 +299,15 @@ export class EndpointTransport {
   async exchange(op: string, request: ExchangeRequest): Promise<Response> {
     const endpoint = await this.endpoint(request.signal);
     const facet = await this.#ready();
-    const signed = new Request(endpoint.url.href, {
+    let href = endpoint.url.href;
+    if (request.search !== undefined) {
+      const url = new URL(href);
+      for (const [name, value] of Object.entries(request.search)) {
+        url.searchParams.set(name, value);
+      }
+      href = url.href;
+    }
+    const signed = new Request(href, {
       method: request.method,
       headers: request.headers,
       redirect: "manual",
@@ -356,7 +399,7 @@ export class EndpointTransport {
             this.#logger.child({ provider: this.#provider.provider.name }),
             providerSecrets(this.#provider),
           );
-    return providerCallContext(signal, logger);
+    return providerCallContext(signal, logger, this.#fetch);
   }
 
   /** What a facet's throw means for the attempt. */

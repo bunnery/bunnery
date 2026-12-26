@@ -3788,7 +3788,9 @@ Bun.serve({
 | `transportRetry` | `{ attempts: 3, maxDelay: 5000 }` | Tries of one attempt's request when the answer is lost (a connection error, a timeout, a 5xx), each with the same idempotency key, with a backoff capped at `maxDelay`. |
 | `batch` | `1` | Most attempts sent in one call to the executor, 1 to 1,000, capped by the executor's own `maxBatch`. Each job still has its own outcome. |
 | `batchWindow` | `0` | How long, in ms, the worker waits to fill a batch once one attempt is ready. `0` sends what is ready at once. |
-| `heartbeat` | `{ acceptTimeoutMs: 5000 }` | `acceptTimeoutMs`: how long the executor has to confirm that it started a job. Asked through its attempt status once that much has passed with no answer; a job it has not started is sent again. Applies only to an executor that keeps outcomes (it advertises attempt status). |
+| `heartbeat` | `{ acceptTimeoutMs: 5000 }` | `acceptTimeoutMs`: how long the executor has to confirm that it started a job. Asked through its attempt status once that much has passed with no answer; a job it has not started is sent again. Applies only to an executor that keeps outcomes (it advertises attempt status), or to a streamed answer. |
+| `binding` | chosen | How the executor answers: `"http-stream"`, a stream of signed frames as the job runs, or `"http"`, one answer at its end. Unset, the worker streams when the executor's handshake says it can and nothing on the way holds the stream back; see [Streamed answers](#streamed-answers-binding). |
+| `tls` | the system's trust store | `{ ca?, serverName?, cert?, key? }`: `ca` trusts a private CA (PEM, or a list), `serverName` is the name the executor's certificate is checked against, and `cert` with `key` is a client certificate for an executor that requires mutual TLS. |
 
 How each answer is handled:
 
@@ -3840,6 +3842,49 @@ How each answer is handled:
 When the attempt is aborted (its timeout, a lost lock, `worker.close()`), the
 worker sends the executor a signed `cancel` if it supports one, and the
 attempt ends with the abort's reason.
+
+#### Streamed answers: `binding`
+
+An executor that advertises `progress-stream` (every `createRemoteExecutor()`
+does) can answer an invoke with a stream: server-sent events, or NDJSON when
+the request prefers it, one signed frame per event. The worker hears
+`accepted` as each job starts, then each `job.updateProgress()` and
+`job.log()` as the handler makes it, written to the job at once, then the
+outcome. A long job's progress shows while it runs, and a job the executor
+never started is noticed after `heartbeat.acceptTimeoutMs`, whether or not
+the executor keeps outcomes.
+
+- **Unset, the worker checks the path first.** Before its first streamed
+  invoke it sends the executor's built-in canary, whose progress frames are
+  100 ms apart. If they arrive together with its result, something on the
+  way (a proxy, a load balancer, a platform's gateway) holds streams back
+  until they end: the worker logs a `warn` naming the cause and asks for one
+  answer at the end instead. It probes again with each fresh handshake, and
+  streams again once the frames arrive live. `remote.binding` on the
+  worker's record says which it is using.
+- **`binding: "http"`** never streams: one answer per invoke, at its end.
+- **`binding: "http-stream"`** always streams. An executor whose handshake
+  does not advertise `progress-stream`, or a provider whose execute facet
+  does not declare `streaming: true`, is refused (the breaker opens, and
+  attempts wait in their claims); a path that holds the stream back is
+  reported in a `warn`, and the answers then arrive whole at the end.
+- **Through a provider**, the stream goes through its facet: `httpsExecute`
+  streams as a plain `url` does, and a plugin's facet streams when it
+  declares `streaming: true`. Unset, a facet that does not is answered once,
+  at the end, with no probe. The target's `tls` reaches the facet's
+  `ctx.fetch`.
+- **A cut stream is asked for again.** When the connection drops mid-stream
+  and the executor advertises `stream-resume`, the worker sends
+  `GET <url>?stream=<invoke id>` with `Last-Event-ID`, the last frame it
+  had, and carries on from the next one, up to `transportRetry.attempts`
+  times. The request is signed over the stream, the `Last-Event-ID` and its
+  id, so a request changed on the way is refused with a 401. When the
+  executor no longer holds the stream (it keeps a finished one for a minute,
+  in memory, on the instance that ran it), the worker asks what became of
+  the attempt, as for a lost answer.
+- **Every frame is checked.** A frame whose signature does not verify (the
+  first one, or three in a row) opens the breaker, and no job is failed for
+  it.
 
 The worker's record says where its attempts run: `kind: "endpoint"`,
 `processor: "remote"`, the executor's origin (or a provider's label for it)
@@ -5098,6 +5143,9 @@ const executor = createRemoteExecutor({
 Bun.serve({ port: 8080, idleTimeout: 255, fetch: executor });
 ```
 
+Or let [`serveHttp()`](#serving-it-servehttp) serve it, with Bun's idle
+timer handled for long jobs and streams.
+
 | Option | Default | Meaning |
 |---|---|---|
 | `maxBatch` | `1` | Most jobs per invoke; the rest are rejected `BUSY`. |
@@ -5142,14 +5190,14 @@ Bun.serve({
 });
 ```
 
-The caller presents its certificate with `fetch`'s `tls` option (`{ ca,
-cert, key }`; `withRoots()` from the same entry adds a private CA to the
-public roots). Keep the shared secret as well: the certificate says which
-machine is calling, the signature that it may run jobs. A platform that
-ends TLS before your process (a load balancer, a PaaS edge) has to verify
-the certificate there instead, and forward it in a header that
-`forwardedClientCertificate()` reads. This package has no gateway that
-calls an executor yet, so these options belong to your own caller.
+A remote worker presents its certificate with its target's `tls` (`ca`,
+`serverName`, `cert` + `key`); a caller of your own passes `fetch`'s `tls`
+option (`{ ca, cert, key }`; `withRoots()` from the same entry adds a
+private CA to the public roots). Keep the shared secret as well: the
+certificate says which machine is calling, the signature that it may run
+jobs. A platform that ends TLS before your process (a load balancer, a PaaS
+edge) has to verify the certificate there instead, and forward it in a
+header that `forwardedClientCertificate()` reads.
 `examples/jobs/09-integrations/remote-executor-mtls.ts` runs it end to end.
 
 **What is remembered, and where.** The default store is in memory, per
@@ -5162,6 +5210,46 @@ namespace, a Durable Object, Redis) when that matters, and write handlers to
 be idempotent either way. The nonce cache that refuses replays is per
 instance too: a replay sent to another instance is not caught unless
 `nonces` is shared.
+
+### Serving it: `serveHttp`
+
+`serveHttp(executor, options?)`, from `@bunnery/jobs/remote/serve` (Bun
+only), serves an executor on `Bun.serve`. It turns Bun's idle timer off for
+every request the executor answers, since a long job is a silent request
+until its answer and a stream may go quiet between frames, and it answers
+`/healthz` and `/readyz` at the server's root as well as under the mount, for
+a platform's health checks.
+
+```ts
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { serveHttp } from "@bunnery/jobs/remote/serve";
+
+const server = serveHttp(createRemoteExecutor({ secret, handlers }), {
+  path: "/bun-jobs",
+});
+console.log(`executor at ${server.url}`); // a worker's url names this path
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `port` | `PORT`, else `8080` | The port to listen on; `0` lets the system choose (read it back from `port`). |
+| `hostname` | `"0.0.0.0"` | The address to listen on. |
+| `path` | `"/"` | Where the executor is mounted. Any other path is a `404`, except `/healthz` and `/readyz`. |
+| `tls` | none | `{ cert, key, ca?, passphrase? }` serves HTTPS (`cert` and `key` as PEM strings or `Bun.file()`s). With `ca`, it requires mutual TLS: a worker must show a client certificate that CA signed (the worker's `tls.cert` and `tls.key`). |
+
+It returns `{ url, port, server, stop(force?) }`: `stop()` lets requests in
+flight finish, `stop(true)` also cuts open streams, whose workers then ask
+for them again or ask what became of their attempts. An option it cannot use
+is a `ConfigError` before anything listens.
+
+**Streams and re-attachment.** An invoke that asks for a stream
+(`accept: text/event-stream` or `application/x-ndjson`) is answered with one,
+with a `heartbeat` frame every 5 seconds so a quiet job never looks like a
+dead connection to Bun or a proxy. Its frames are kept for a minute after it
+ends (up to 1 MiB each, 1,024 streams), in memory, for a worker whose
+connection dropped to ask for the rest. On any host, the executor answers
+the same way; through a host whose idle timeout is shorter than 5 seconds,
+or one that buffers responses, the worker's probe notices and steps down.
 
 ### Each job in a container: `target`
 

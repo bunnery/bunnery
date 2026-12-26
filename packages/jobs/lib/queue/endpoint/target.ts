@@ -1,7 +1,9 @@
 /**
  * The `"endpoint"` target: a worker whose attempts run on a remote executor,
  * one signed request per attempt, carried by an execute facet: the built-in
- * `https` one for a plain `url` (the `http` binding), or a provider's.
+ * `https` one for a plain `url` (the `http` binding), or a provider's. The
+ * executor answers once at the end (`http`), or with a stream of verified
+ * frames as the job runs (`http-stream`, `./stream.ts`).
  *
  * The worker keeps the claim and the lease: it claims the job, renews the
  * lease on its own timer for the whole call, and records the outcome with
@@ -30,6 +32,8 @@ import type {
   WorkerTargetExecutor,
 } from "../workerTarget";
 import type { TransportFailure } from "./transport";
+import type { StreamFormat } from "../../remote/protocol/http-stream";
+import type { StreamJob } from "./stream";
 import type { SerializedError } from "@bunnery/common";
 import { Buffer } from "node:buffer";
 import { deserializeError } from "@bunnery/common";
@@ -39,7 +43,14 @@ import {
 } from "../../remote/constants";
 import { executeReadiness } from "../../provider/configure";
 import { CONFIGURED_PROVIDER } from "../../provider/define";
+import { REMOTE_CANARY_JOB } from "../../remote/executor/canary";
 import { nodeHmacSha256 } from "../../remote/host/mac";
+import {
+  REATTACH_QUERY,
+  reattachSignedBase,
+  STREAM_ACCEPT,
+  streamFormatOf,
+} from "../../remote/protocol/http-stream";
 import { parseRemoteResponse } from "../../remote/schemas";
 import {
   keysOf,
@@ -55,6 +66,7 @@ import {
   UnrecoverableJobError,
 } from "../../shared/errors";
 import { EndpointTransport, TransportFailed } from "./transport";
+import { heldTogether, readInvokeStream, TextFrameWindow } from "./stream";
 
 /**
  * A remote executor: each attempt is one signed request to it, answered by
@@ -136,6 +148,20 @@ export interface RemoteEndpointTarget {
   /** Timing of the attempts' liveness. */
   heartbeat?: RemoteHeartbeatOptions;
   /**
+   * How the executor answers. Unset, it streams (`"http-stream"`: progress,
+   * logs and a confirmation that the job started arrive as the job runs)
+   * when its handshake says it can and nothing between the two holds a
+   * streamed answer back; otherwise each attempt is answered once, at its
+   * end (`"http"`).
+   *
+   * `"http"` never streams. `"http-stream"` always does: an executor that
+   * cannot is refused (the worker waits, as for any executor it cannot use),
+   * and a path found to buffer is reported but not given up on.
+   */
+  binding?: "http" | "http-stream";
+  /** TLS for reaching the executor. Unset, the system's trust store and the URL's host are used. */
+  tls?: RemoteTlsOptions;
+  /**
    * The job names this endpoint runs. Unset, the worker asks the executor
    * (its handshake) and trusts the answer for `introspectTtl`. A job whose
    * name is not among them fails at once with `HandlerNotFoundError`, which
@@ -164,6 +190,18 @@ export interface RemoteEndpointTarget {
     /** The longest wait between two tries, in ms. Defaults to `5_000`. */
     maxDelay?: number;
   };
+}
+
+/** TLS settings for reaching a remote executor. */
+export interface RemoteTlsOptions {
+  /** PEM certificate(s) to trust instead of the system's store: a private CA, or a self-signed executor. */
+  ca?: string | string[];
+  /** The name the executor's certificate is checked against. Defaults to the URL's host. */
+  serverName?: string;
+  /** PEM client certificate, for an executor that requires mutual TLS. Needs `key`. */
+  cert?: string;
+  /** PEM private key for `cert`. Read it from the environment or a secret store; never commit one. */
+  key?: string;
 }
 
 /** Liveness timing for a remote target. */
@@ -220,6 +258,10 @@ export interface ResolvedEndpointTarget {
   attempts: number;
   /** The longest wait between two tries, in ms. */
   maxDelay: number;
+  /** The binding asked for, or `undefined` to let the handshake and the probe decide. */
+  binding: "http" | "http-stream" | undefined;
+  /** What `fetch` is given as `tls`, or `undefined` for its defaults. */
+  tls: Readonly<RemoteTlsOptions> | undefined;
 }
 
 /**
@@ -245,7 +287,66 @@ const ENDPOINT_KEYS: ReadonlySet<string> = new Set([
   "introspectTtl",
   "headers",
   "transportRetry",
+  "binding",
+  "tls",
 ]);
+
+/** The keys `tls` takes. */
+const TLS_KEYS: ReadonlySet<string> = new Set([
+  "ca",
+  "serverName",
+  "cert",
+  "key",
+]);
+
+/** Checks a target's `tls`, or a `ConfigError` naming what is wrong. */
+function tlsOf(value: unknown): RemoteTlsOptions | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw new ConfigError(
+      'target { kind: "endpoint" } tls must be { ca?, serverName?, cert?, key? }',
+      { target: "endpoint" },
+    );
+  }
+  const tls = value as Record<string, unknown>;
+  const out: RemoteTlsOptions = {};
+  for (const [key, entry] of Object.entries(tls)) {
+    if (entry === undefined) {
+      continue;
+    }
+    if (!TLS_KEYS.has(key)) {
+      throw new ConfigError(
+        `target { kind: "endpoint" } tls does not take ${key}: it takes ${[...TLS_KEYS].join(", ")}`,
+        { target: "endpoint", key },
+      );
+    }
+    const ok =
+      key === "ca"
+        ? (typeof entry === "string" && entry.length > 0) ||
+          (Array.isArray(entry) &&
+            entry.length > 0 &&
+            entry.every((item) => typeof item === "string" && item.length > 0))
+        : typeof entry === "string" && entry.length > 0;
+    if (!ok) {
+      throw new ConfigError(
+        `target { kind: "endpoint" } tls.${key} must be ${key === "ca" ? "a PEM string or a list of them" : "a non-empty string"}`,
+        { target: "endpoint", key },
+      );
+    }
+    (out as Record<string, unknown>)[key] = Array.isArray(entry)
+      ? [...(entry as string[])]
+      : entry;
+  }
+  if ((out.cert === undefined) !== (out.key === undefined)) {
+    throw new ConfigError(
+      'target { kind: "endpoint" } tls.cert and tls.key go together: a client certificate needs its key',
+      { target: "endpoint" },
+    );
+  }
+  return Object.keys(out).length === 0 ? undefined : Object.freeze(out);
+}
 
 /** Headers a caller may not set: the protocol's own, and the body's type. */
 const RESERVED_HEADERS: ReadonlySet<string> = new Set([
@@ -475,11 +576,24 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
     );
   }
 
+  if (
+    target.binding !== undefined &&
+    target.binding !== "http" &&
+    target.binding !== "http-stream"
+  ) {
+    throw new ConfigError(
+      `target { kind: "endpoint" } binding must be "http" or "http-stream", not ${JSON.stringify(target.binding)}`,
+      { target: "endpoint", binding: target.binding },
+    );
+  }
+
   return {
     url,
     origin: url?.origin,
     provider,
     secret: secrets,
+    binding: target.binding,
+    tls: tlsOf(target.tls),
     timeout:
       target.timeout === undefined
         ? undefined
@@ -531,6 +645,8 @@ const RETRY_BASE = 100;
 const MAX_ANSWER_BYTES = 64 * 1024 * 1024;
 /** How long a best-effort `cancel` or a `status` question may take, in ms. */
 const SIDE_TIMEOUT = 2_000;
+/** How long the buffering probe's canary may take, in ms. */
+const CANARY_TIMEOUT = 10_000;
 
 /** An outcome that settles the attempt: a result or a failure. */
 type SettledOutcome = Exclude<RemoteOutcome, { op: "rejected" }>;
@@ -555,6 +671,12 @@ interface Handshake {
   cancel: boolean;
   /** Whether it advertised `attempt-status`: it can say what became of an attempt. */
   status: boolean;
+  /** Whether it advertised `progress-stream`: it can answer an invoke with a stream. */
+  stream: boolean;
+  /** Whether it advertised `stream-resume`: a cut stream can be asked for again. */
+  resume: boolean;
+  /** Whether it advertised `canary`: it runs the probe's synthetic job. */
+  canary: boolean;
   /** When it was received, on this clock. */
   at: number;
 }
@@ -759,6 +881,11 @@ function retryAfter(response: Response): number | undefined {
 }
 
 /** A job's own timeout, when it has one. */
+function fenceOf(record: JobRecord): string {
+  return `${record.lockToken ?? ""}:${record.processedOn ?? 0}`;
+}
+
+/** A job's timeout, when it has a positive one. */
 function jobTimeoutOf(record: JobRecord): number | undefined {
   return typeof record.opts.timeout === "number" && record.opts.timeout > 0
     ? record.opts.timeout
@@ -843,6 +970,18 @@ export class RemoteTarget implements WorkerTargetExecutor {
   readonly #closed = new AbortController();
   /** The execute facet the requests go through, and the endpoint they go to. */
   readonly #transport: EndpointTransport;
+  /** The secret's keys as bytes, for the frames' MACs. */
+  readonly #keys: Uint8Array[];
+  /**
+   * What the buffering probe found: `true` when something on the way held a
+   * stream's frames back, `false` when they arrived live, `undefined` until
+   * it has run.
+   */
+  #buffered: boolean | undefined;
+  /** The handshake the last probe ran under, by its time. */
+  #probedAt = 0;
+  /** A probe in progress, shared. */
+  #streamProbe: Promise<void> | undefined;
 
   constructor(
     /** The validated target. */
@@ -852,10 +991,12 @@ export class RemoteTarget implements WorkerTargetExecutor {
   ) {
     this.#target = target;
     this.#worker = worker;
+    this.#keys = keysOf(target.secret);
     this.#transport = new EndpointTransport(
       target.url,
       target.provider,
       worker.logger,
+      target.tls,
     );
   }
 
@@ -877,7 +1018,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
     }
     const names = this.#target.names ?? handshake.names;
     return {
-      binding: this.#transport.binding(),
+      binding: this.#bindingOf(handshake),
       ...(handshake.name === undefined ? {} : { name: handshake.name }),
       protocol: handshake.protocol,
       ...(handshake.runtime === undefined
@@ -1038,6 +1179,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
     let accepted = false;
     for (;;) {
       handshake = await this.#ready(signal);
+      await this.#probeIfDue(handshake, signal);
       const budget = this.#timeout() ?? handshake.maxDurationMs;
       const started = Date.now();
       let last: TryFailure | undefined;
@@ -1347,10 +1489,13 @@ export class RemoteTarget implements WorkerTargetExecutor {
       deadline,
       this.#closed.signal,
     ]);
+    const streamed = this.#streams(handshake);
     const acceptTimer =
-      handshake.status && this.#target.acceptTimeoutMs < remaining
+      (handshake.status || streamed) && this.#target.acceptTimeoutMs < remaining
         ? setTimeout(() => {
-            void this.#checkAccepted(request);
+            void (streamed
+              ? this.#streamUnaccepted(request, handshake)
+              : this.#checkAccepted(request));
           }, this.#target.acceptTimeoutMs)
         : undefined;
 
@@ -1363,6 +1508,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
         headers: {
           ...this.#target.headers,
           "content-type": "application/json",
+          ...(streamed ? { accept: STREAM_ACCEPT } : {}),
           [REMOTE_HEADERS.protocol]: String(handshake.protocol),
           [REMOTE_HEADERS.id]: envelope.id,
           [REMOTE_HEADERS.signature]: await signEnvelopeWith(
@@ -1373,6 +1519,25 @@ export class RemoteTarget implements WorkerTargetExecutor {
         },
         body,
       });
+      const format =
+        response.status === 200
+          ? streamFormatOf(response.headers.get("content-type"))
+          : null;
+      if (format !== null) {
+        try {
+          await this.#readStream(
+            response,
+            format,
+            envelope.id,
+            request,
+            handshake,
+            fetchSignal,
+          );
+        } finally {
+          clearTimeout(acceptTimer);
+        }
+        return;
+      }
       text = await readAnswer(response);
     } catch (error) {
       clearTimeout(acceptTimer);
@@ -1786,7 +1951,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
       priority: record.priority,
       ...(timeoutMs === undefined ? {} : { timeoutMs }),
       idempotencyKey: `${this.#worker.namespace}:${this.#worker.queue}:${record.id}:${record.attemptsMade}`,
-      fence: `${record.lockToken ?? ""}:${record.processedOn ?? 0}`,
+      fence: fenceOf(record),
       delivery,
       repeatKey: record.repeatKey,
       parent:
@@ -1830,6 +1995,446 @@ export class RemoteTarget implements WorkerTargetExecutor {
       );
     }
     throw error;
+  }
+
+  /** Whether attempts are sent for a streamed answer under this handshake. */
+  #streams(handshake: Handshake): boolean {
+    if (
+      this.#target.binding === "http" ||
+      !handshake.stream ||
+      !this.#transport.streams()
+    ) {
+      return false;
+    }
+    return this.#target.binding === "http-stream" || this.#buffered !== true;
+  }
+
+  /** The record's binding: `"http-stream"` while the `http` facet streams, else the facet's own. */
+  #bindingOf(handshake: Handshake): string {
+    const binding = this.#transport.binding();
+    return binding === "http" && this.#streams(handshake)
+      ? "http-stream"
+      : binding;
+  }
+
+  /**
+   * Runs the buffering probe when it is due: once, before the first streamed
+   * invoke, and again with each fresh handshake while the path buffers, so a
+   * proxy that is fixed is noticed. Only an executor that streams and runs
+   * the canary can be probed.
+   */
+  async #probeIfDue(handshake: Handshake, signal: AbortSignal): Promise<void> {
+    if (
+      this.#target.binding === "http" ||
+      !handshake.stream ||
+      !handshake.canary ||
+      !this.#transport.streams() ||
+      (this.#buffered !== undefined &&
+        !(this.#buffered && handshake.at > this.#probedAt))
+    ) {
+      return;
+    }
+    try {
+      await untilAborted(this.#reprobe(handshake), signal);
+    } catch (error) {
+      if (signal.aborted) {
+        throw error;
+      }
+    }
+  }
+
+  /** The buffering probe, shared by everything that asks for it at once. */
+  #reprobe(handshake: Handshake): Promise<void> {
+    this.#streamProbe ??= this.#probeStream(handshake).finally(() => {
+      this.#streamProbe = undefined;
+    });
+    return this.#streamProbe;
+  }
+
+  /**
+   * Sends the canary for a streamed answer and records whether its frames
+   * arrived as they were sent. A path that held them makes the worker ask
+   * for unary answers (unless the target insists on `http-stream`), and says
+   * so; one found live again ends that.
+   */
+  async #probeStream(handshake: Handshake): Promise<void> {
+    this.#probedAt = handshake.at;
+    const found = handshake.canary
+      ? await this.#canary(handshake).catch(() => undefined)
+      : undefined;
+    const was = this.#buffered;
+    if (found === undefined) {
+      // No answer to go by: keep streaming; an attempt left unconfirmed
+      // asks again.
+      this.#buffered ??= false;
+      return;
+    }
+    this.#buffered = found === "held";
+    if (this.#buffered && was !== true) {
+      this.#worker.logger.warn(
+        this.#target.binding === "http-stream"
+          ? `Something between this worker and the remote executor at ${this.#origin} holds its streamed answers back: the probe's frames, sent 100ms apart, arrived together. The target's binding is "http-stream", so attempts still stream, but nothing arrives until each ends`
+          : `Something between this worker and the remote executor at ${this.#origin} holds its streamed answers back: the probe's frames, sent 100ms apart, arrived together. Attempts are answered once, at their end, until a later probe finds the stream live`,
+        { endpoint: this.#origin, binding: "http-stream" },
+      );
+    } else if (!this.#buffered && was === true) {
+      this.#worker.logger.info(
+        `The remote executor at ${this.#origin} streams its answers live again: attempts stream`,
+        { endpoint: this.#origin, binding: "http-stream" },
+      );
+    }
+  }
+
+  /**
+   * One canary, streamed: `"live"` when its progress frames arrived apart,
+   * `"held"` when they came together with its result, `undefined` when it
+   * did not complete with its nonce.
+   */
+  async #canary(handshake: Handshake): Promise<"live" | "held" | undefined> {
+    const now = Date.now();
+    const id = requestId("inv");
+    const nonce = crypto.randomUUID();
+    const fence = `canary:${now}`;
+    const envelope: InvokeEnvelope = {
+      v: WORKER_PROTOCOL_VERSION,
+      op: "invoke",
+      id,
+      kind: "job",
+      now,
+      deadlineAt: now + CANARY_TIMEOUT,
+      namespace: this.#worker.namespace,
+      queue: this.#worker.queue,
+      worker: { id: this.#worker.workerId, key: this.#worker.workerKey },
+      jobs: [
+        {
+          id: `canary-${id}`,
+          name: REMOTE_CANARY_JOB,
+          data: { nonce, steps: 3, stepMs: 100 },
+          attempt: 1,
+          idempotencyKey: `canary:${id}:1`,
+          fence,
+          delivery: 1,
+        },
+      ],
+    };
+    const body = JSON.stringify(envelope);
+    const signal = AbortSignal.any([
+      this.#closed.signal,
+      AbortSignal.timeout(CANARY_TIMEOUT),
+    ]);
+    const response = await this.#transport.exchange("invoke", {
+      method: "POST",
+      signal,
+      headers: {
+        ...this.#target.headers,
+        "content-type": "application/json",
+        accept: STREAM_ACCEPT,
+        [REMOTE_HEADERS.protocol]: String(handshake.protocol),
+        [REMOTE_HEADERS.id]: id,
+        [REMOTE_HEADERS.signature]: await signEnvelopeWith(
+          nodeHmacSha256,
+          body,
+          { direction: "request", secret: this.#target.secret },
+        ),
+      },
+      body,
+    });
+    const format =
+      response.status === 200
+        ? streamFormatOf(response.headers.get("content-type"))
+        : null;
+    if (format === null) {
+      await response.body?.cancel().catch(() => {});
+      return undefined;
+    }
+    const progress: number[] = [];
+    let result: number | undefined;
+    let echoed = false;
+    const end = await readInvokeStream(response, {
+      sid: id,
+      keys: this.#keys,
+      mac: nodeHmacSha256,
+      format,
+      window: new TextFrameWindow(),
+      jobs: new Map([
+        [
+          `canary-${id}`,
+          {
+            fence,
+            accepted: () => {},
+            progress: async () => {
+              progress.push(Date.now());
+            },
+            log: async () => {},
+            outcome: (outcome) => {
+              if (outcome.op === "result") {
+                result = Date.now();
+                echoed =
+                  (outcome.result as { nonce?: unknown } | undefined)?.nonce ===
+                  nonce;
+              }
+            },
+          } satisfies StreamJob,
+        ],
+      ]),
+    });
+    if (end.kind === "refused") {
+      this.#trip(end.reason, 200, "SIGNATURE_INVALID");
+      return undefined;
+    }
+    if (result === undefined || !echoed) {
+      return undefined;
+    }
+    return heldTogether(progress, result) ? "held" : "live";
+  }
+
+  /**
+   * Reads a streamed answer to its end, re-attaching when it is cut and the
+   * executor can resume it, and ends each delivery with its job's outcome.
+   * A job the stream leaves without one goes the way of a lost answer: the
+   * executor is asked about it before anything is sent again.
+   */
+  async #readStream(
+    first: Response,
+    firstFormat: StreamFormat,
+    sid: string,
+    request: InFlight,
+    handshake: Handshake,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const { deliveries } = request;
+    const jobs = new Map<string, StreamJob>(
+      deliveries.map((entry) => [
+        entry.attempt.record.id,
+        this.#streamJob(entry),
+      ]),
+    );
+    const window = new TextFrameWindow();
+    let response = first;
+    let format = firstFormat;
+    let heard = false;
+    for (let rejoins = 0; ;) {
+      const end = await readInvokeStream(response, {
+        sid,
+        keys: this.#keys,
+        mac: nodeHmacSha256,
+        format,
+        jobs,
+        window,
+        heard: (_op, at) => {
+          this.#lastSeenAt = at;
+          if (!heard) {
+            heard = true;
+            this.#succeeded();
+          }
+        },
+      });
+      const live = deliveries.filter((entry) => !entry.done);
+      if (live.length === 0 || request.controller.signal.aborted) {
+        return;
+      }
+      if (end.kind === "complete") {
+        await this.#lost(
+          live,
+          {
+            kind: "retry",
+            status: 200,
+            reason: "its stream has no outcome for the job",
+          },
+          false,
+        );
+        return;
+      }
+      if (end.kind === "refused") {
+        this.#trip(end.reason, 200, "SIGNATURE_INVALID");
+        for (const entry of live) {
+          entry.finish({
+            kind: "refused",
+            status: 200,
+            problem: "SIGNATURE_INVALID",
+            reason: end.reason,
+          });
+        }
+        return;
+      }
+      if (end.kind === "closed") {
+        const busy = end.code === "BUSY" || end.code === "DRAINING";
+        const failure: Extract<TryFailure, { kind: "retry" }> = {
+          kind: "retry",
+          status: 200,
+          problem: end.code,
+          reason: `it closed the stream early (${end.code})`,
+          ...(busy ? { busy: true } : {}),
+          ...(end.retryAfterMs === undefined
+            ? {}
+            : { retryAfterMs: end.retryAfterMs }),
+        };
+        await this.#lost(live, failure, !busy);
+        return;
+      }
+      if (handshake.resume && rejoins < this.#target.attempts) {
+        rejoins += 1;
+        const again = await this.#rejoin(
+          sid,
+          window.delivered,
+          handshake,
+          signal,
+        );
+        if (again !== undefined) {
+          response = again.response;
+          format = again.format;
+          continue;
+        }
+      }
+      await this.#lost(live, {
+        kind: "retry",
+        status: null,
+        reason: `its stream was cut: ${end.reason}`,
+      });
+      return;
+    }
+  }
+
+  /**
+   * Asks for a cut stream again from the frame after `after`, signed over
+   * the stream, `Last-Event-ID` and the request's id. The new response when
+   * the executor still holds the stream, else `undefined`.
+   */
+  async #rejoin(
+    sid: string,
+    after: number,
+    handshake: Handshake,
+    signal: AbortSignal,
+  ): Promise<{ response: Response; format: StreamFormat } | undefined> {
+    const id = requestId("ra");
+    const last = String(after);
+    try {
+      const response = await this.#transport.exchange("reattach", {
+        method: "GET",
+        search: { [REATTACH_QUERY]: sid },
+        signal,
+        headers: {
+          ...this.#target.headers,
+          accept: STREAM_ACCEPT,
+          "last-event-id": last,
+          [REMOTE_HEADERS.protocol]: String(handshake.protocol),
+          [REMOTE_HEADERS.id]: id,
+          [REMOTE_HEADERS.signature]: await signEnvelopeWith(
+            nodeHmacSha256,
+            reattachSignedBase(sid, last, id),
+            { direction: "request", secret: this.#target.secret },
+          ),
+        },
+      });
+      const format =
+        response.status === 200
+          ? streamFormatOf(response.headers.get("content-type"))
+          : null;
+      if (format === null) {
+        await response.body?.cancel().catch(() => {});
+        return undefined;
+      }
+      return { response, format };
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** What one delivery hears from a stream. */
+  #streamJob(entry: Delivery): StreamJob {
+    const { job, record } = entry.attempt;
+    const quietly = async (work: () => Promise<unknown>): Promise<void> => {
+      if (entry.done) {
+        return;
+      }
+      try {
+        await work();
+      } catch (error) {
+        // The store missing one progress value or line must not cut the stream.
+        this.#worker.logger.debug(
+          "A streamed progress value or log line could not be recorded",
+          {
+            endpoint: this.#origin,
+            job: record.id,
+            error: messageOf(error),
+          },
+        );
+      }
+    };
+    return {
+      fence: fenceOf(record),
+      accepted: () => {
+        entry.accepted = true;
+      },
+      progress: (message) =>
+        quietly(() => job.updateProgress(message.progress as RunProgress)),
+      log: (message) => quietly(() => job.log(message.message)),
+      outcome: (outcome) => {
+        if (outcome.op === "rejected") {
+          entry.finish({
+            kind: "rejected",
+            code: outcome.code,
+            ...(outcome.retryAfterMs === undefined
+              ? {}
+              : { retryAfterMs: outcome.retryAfterMs }),
+          });
+        } else {
+          entry.finish({ kind: "outcome", outcome });
+        }
+      },
+    };
+  }
+
+  /**
+   * The accept check on a stream: no `accepted` within `acceptTimeoutMs`. A
+   * path that buffers holds `accepted` too, so the path is probed again
+   * first; if it buffers, the answer will come whole at the end, and the
+   * request is kept. Otherwise the executor is asked, when it can be, and a
+   * job it has not started is sent again.
+   */
+  async #streamUnaccepted(
+    request: InFlight,
+    handshake: Handshake,
+  ): Promise<void> {
+    const pending = request.deliveries.filter(
+      (entry) => !entry.done && !entry.accepted,
+    );
+    if (pending.length === 0) {
+      return;
+    }
+    const [, states] = await Promise.all([
+      handshake.canary ? this.#reprobe(handshake) : undefined,
+      handshake.status ? this.#askStatus(pending, handshake) : undefined,
+    ]);
+    const unstarted: Delivery[] = [];
+    for (const entry of pending) {
+      if (entry.done || entry.accepted) {
+        continue;
+      }
+      const known = states?.get(entry.attempt.record.id);
+      if (known?.state === "running") {
+        entry.accepted = true;
+      } else if (known?.state === "done" && known.outcome !== undefined) {
+        entry.finish({
+          kind: "outcome",
+          outcome: this.#retained(entry, known),
+        });
+      } else if (this.#buffered !== true) {
+        unstarted.push(entry);
+      }
+    }
+    if (unstarted.length > 0) {
+      const reason = `it had not confirmed starting the job ${this.#target.acceptTimeoutMs}ms after it was sent`;
+      this.#failed(reason, null);
+      for (const entry of unstarted) {
+        entry.finish({ kind: "retry", status: null, reason });
+      }
+    }
+    if (request.deliveries.every((entry) => entry.done)) {
+      request.controller.abort(
+        new Error("Abandoned: the executor had not confirmed its jobs"),
+      );
+    }
   }
 
   /** A best-effort `cancel` of an aborted attempt, when the executor takes one. */
@@ -2072,8 +2677,22 @@ export class RemoteTarget implements WorkerTargetExecutor {
       maxBodyBytes: limits.maxBodyBytes,
       cancel: document.features?.cancel !== undefined,
       status: document.features?.["attempt-status"] !== undefined,
+      stream: document.features?.["progress-stream"] !== undefined,
+      resume: document.features?.["stream-resume"] !== undefined,
+      canary: document.features?.canary !== undefined,
       at: Date.now(),
     };
+    if (this.#target.binding === "http-stream" && !this.#transport.streams()) {
+      const reason = `its transport (${this.#transport.binding()}) cannot carry a streamed answer, and the target's binding is "http-stream": set binding "http", or use a provider whose facet streams`;
+      this.#trip(reason, null);
+      throw new TransientHandshake(reason);
+    }
+    if (this.#target.binding === "http-stream" && !handshake.stream) {
+      const reason =
+        'it does not stream its answers (its handshake does not advertise progress-stream), and the target\'s binding is "http-stream": set binding "http", or use an executor that streams';
+      this.#trip(reason, 200);
+      throw new TransientHandshake(reason);
+    }
     this.#handshake = handshake;
     this.#lastSeenAt = handshake.at;
     if (this.#open === undefined) {

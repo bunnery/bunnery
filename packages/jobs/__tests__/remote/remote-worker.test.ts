@@ -129,7 +129,13 @@ function remote(
 ) {
   const worker = jobs.remoteWorker(
     "media",
-    { url, secret, transportRetry: { attempts: 3, maxDelay: 20 }, ...extra },
+    {
+      url,
+      secret,
+      binding: "http",
+      transportRetry: { attempts: 3, maxDelay: 20 },
+      ...extra,
+    },
     { pollInterval: 5, maxBlock: 10, lockDuration: 2_000, ...options },
   );
   void worker.run();

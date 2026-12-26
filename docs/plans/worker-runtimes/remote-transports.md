@@ -1390,6 +1390,18 @@ multi-instance platform the `GET` reaches another instance, which answers
 `404 ATTEMPT_UNKNOWN`, and the gateway falls back to re-POSTing the invoke
 (§4.9). Nothing depends on affinity.
 
+> **Status note (2026-12-25): the re-attach request changed (the user's
+> decision, PR-2a8).** It is `GET <url>?stream=<invoke id>` with
+> `Last-Event-ID: <last seq>`, not `?attempt=<job>:<attempt>`: one stream can
+> carry a batch, and its frames are MAC'd with `sid` = the invoke id, so the
+> frames sent again from `seq + 1` are the same bytes. The signature covers
+> the query: the `GET` is signed in the body form over the canonical base
+> `"BJ1-REATTACH" LF stream LF lastEventId LF id` (`lastEventId` `0` when
+> absent, `id` the request's `bun-jobs-id`), which no JSON envelope can equal,
+> so a signed `GET` is never confused with a `POST`. A tampered `stream=` or
+> `Last-Event-ID` is therefore `401 SIGNATURE_INVALID`, never a `404`.
+> `PROTOCOL.md` (PR-2a11) states it normatively.
+
 **(c) Session mode (2d, binding id `sse`).** One long-lived `GET` event stream
 per session carries every `e→g` frame for many attempts; `g→e` frames are
 separate signed POSTs carrying the `sid`. It gives a session transport over

@@ -978,4 +978,8 @@ not verify is not believed.
   facet in the `"bun-jobs"` field.
 
 `httpsExecute` from `@bunnery/jobs/providers/https` is the built-in one:
-plain HTTPS with optional headers.
+plain HTTPS with optional headers. It declares `streaming: true`, so a
+worker reaching an executor through it streams its answers as a plain `url`
+target does. Declare `streaming: true` only when `send` hands back the
+executor's response body as it arrives, unbuffered; `ctx.fetch` does, and
+carries the target's `tls`.

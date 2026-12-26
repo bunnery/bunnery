@@ -286,4 +286,33 @@ describe("this package's optional peers", () => {
       default: "./lib/remote/index.ts",
     });
   });
+
+  // The executor's server is Bun only (it calls Bun.serve), so it is an entry
+  // of its own, never reached from the browser-safe protocol entry.
+  it("ships the executor server as its own Bun-only entry", () => {
+    for (const spelling of [
+      "@bunnery/jobs/remote/serve",
+      "@bunnery/jobs/lib/remote/serve",
+    ]) {
+      const entry = checkConfig.entries?.find(
+        (e) => e.spelling === spelling,
+      ) as { browser?: boolean } | undefined;
+      expect({
+        spelling,
+        found: entry !== undefined,
+        browser: entry?.browser,
+      }).toEqual({
+        spelling,
+        found: true,
+        browser: undefined,
+      });
+    }
+    for (const key of ["./remote/serve", "./lib/remote/serve"]) {
+      expect(manifest.exports[key]).toEqual({
+        "@bunnery/source": "./lib/remote/serve/index.ts",
+        types: "./dts/remote/serve/index.d.ts",
+        default: "./lib/remote/serve/index.ts",
+      });
+    }
+  });
 });

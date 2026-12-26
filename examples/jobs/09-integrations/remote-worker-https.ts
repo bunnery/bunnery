@@ -16,7 +16,8 @@
  * It checks:
  *
  * - a job runs through the provider, and the gateway saw its header on the
- *   handshake and the invoke;
+ *   handshake, the buffering probe and the invoke; its answers stream
+ *   (binding `http-stream`), as a plain `{ url }` target's do;
  * - the provider takes its own `url`, so the target refuses a second one;
  * - each config it refuses: `http:` to anything but a loopback address,
  *   credentials in the URL, a header the worker writes itself, an unknown key;
@@ -125,15 +126,19 @@ try {
     width: 640,
   });
   checkEqual(
-    "the gateway saw the header on the handshake and the invoke",
+    "the gateway saw the header on the handshake, the probe and the invoke",
     seen,
-    [`Bearer ${platformToken}`, `Bearer ${platformToken}`],
+    [
+      `Bearer ${platformToken}`,
+      `Bearer ${platformToken}`,
+      `Bearer ${platformToken}`,
+    ],
   );
   show("target", worker.target);
   checkEqual(
-    "the record: the executor's origin, the http binding",
+    "the record: the executor's origin, the http-stream binding",
     [worker.target.endpoint, worker.target.remote?.binding],
-    [new URL(url).origin, "http"],
+    [new URL(url).origin, "http-stream"],
   );
 
   step("2. The provider takes its own url: the target refuses a second");
