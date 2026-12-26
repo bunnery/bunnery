@@ -3,7 +3,7 @@
     "url": "/cache/reference/install/",
     "title": "Install @bunnery/cache: features and imports",
     "navTitle": "Install and imports",
-    "description": "How to install @bunnery/cache, what it does, which subpath holds what, and the quick start from its README.",
+    "description": "What @bunnery/cache needs and how to add it to a Bun app, the parts it is made of, the subpath to import each from, and the short quick start from its README.",
     "intro": "How to install @bunnery/cache, and where each part is imported from. For a first cache, start with [Add a cache to a Bun app](/cache/quick-start/).",
     "from": [
       "packages/cache/README.md#installation",
@@ -39,7 +39,7 @@
     "url": "/cache/reference/tags/",
     "title": "Cache tags, counters and distinct counts",
     "navTitle": "Tags and counters",
-    "description": "How @bunnery/cache's tags invalidate related entries, the soft purge, counters, and distinct counts.",
+    "description": "How @bunnery/cache invalidates every entry that carries a tag, the soft purge that keeps purged entries as stale, counters, and pfAdd to count unique values.",
     "intro": "How to clear many entries at once, and count with a cache. For a guided example, read [Clear related cache entries at once in Bun](/cache/tags/).",
     "from": [
       "packages/cache/README.md#tags",
@@ -93,8 +93,8 @@
     "url": "/cache/reference/drivers/",
     "title": "Memory, file, SQLite and SQL cache drivers",
     "navTitle": "Local and SQL drivers",
-    "description": "The @bunnery/cache driver matrix, and every option of the memory, file, SQLite, Postgres, MySQL and MariaDB drivers.",
-    "intro": "Which driver can do what, and the drivers for one machine and for SQL databases. For choosing one, read [Choose where a Bun cache lives](/cache/storage/).",
+    "description": "The @bunnery/cache driver matrix of what each store supports, and each option of the in-process and SQL drivers: memory, file, SQLite, Postgres, MySQL, MariaDB.",
+    "intro": "Which driver can do what, and the drivers for one machine and for SQL databases. For choosing one, read [Pick a Bun cache store: memory, Redis or SQL](/cache/storage/).",
     "from": [
       "packages/cache/README.md#the-driver-matrix",
       "packages/cache/README.md#the-memory-driver",
@@ -107,8 +107,8 @@
     "url": "/cache/reference/remote-drivers/",
     "title": "Redis, MongoDB, S3 and Cloudflare drivers",
     "navTitle": "Remote drivers",
-    "description": "Every option of @bunnery/cache's Redis (and Upstash), MongoDB, S3, Azure Blob Storage, Cloudflare KV and Cloudflare D1 drivers.",
-    "intro": "The drivers that keep a cache on another server or a cloud service. For choosing one, read [Choose where a Bun cache lives](/cache/storage/).",
+    "description": "Every option of the @bunnery/cache drivers that keep a cache many servers share: Redis and Upstash, MongoDB, S3, Azure Blob Storage, and Cloudflare's KV and D1.",
+    "intro": "The drivers that keep a cache on another server or a cloud service. For choosing one, read [Pick a Bun cache store: memory, Redis or SQL](/cache/storage/).",
     "from": [
       "packages/cache/README.md#the-redis-driver",
       "packages/cache/README.md#the-mongodb-driver",
@@ -131,7 +131,7 @@
   },
   {
     "url": "/cache/reference/http/",
-    "title": "HTTP response caching options",
+    "title": "HTTP caching and idempotency options for Bun",
     "navTitle": "HTTP caching",
     "description": "Every option of @bunnery/cache's HTTP middleware for @bunnery/common: what is cached, stale serving, CDN tags (surrogate keys) and idempotency keys.",
     "intro": "How @bunnery/cache caches whole HTTP responses. For a guided example, read [Cache HTTP responses in Bun](/cache/http-caching/).",

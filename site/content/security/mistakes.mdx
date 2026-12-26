@@ -1,7 +1,7 @@
 ---
 title: "@bunnery/security errors and common mistakes"
 navTitle: Mistakes
-description: Why a @bunnery/security rule seems to do nothing, and what each error message means, word for word, with the fix for each.
+description: Why a @bunnery/security rule seems to do nothing, and what each error message it prints means, word for word, with the change to your Bun server that fixes it.
 ---
 
 This page starts with the mistakes that give no error at all, then lists the messages @bunnery/security prints, word for word, with what each one means. Search the page for the start of your message.
@@ -14,7 +14,7 @@ This page starts with the mistakes that give no error at all, then lists the mes
 
 ### Every visitor counts as one, or none is ever limited
 
-Your server is behind a proxy, such as a host's load balancer, and every request seems to come from the proxy's address. Tell @bunnery/security which proxy to believe with `trustProxy`. [Get the real visitor IP behind a proxy](/security/behind-a-proxy/) has the setting for each host.
+Your server is behind a proxy, such as a host's load balancer, and every request seems to come from the proxy's address. Tell @bunnery/security which proxy to believe with `trustProxy`. [Rate limit real visitors behind a proxy](/security/behind-a-proxy/) has the setting for each host.
 
 ### A route is never checked
 

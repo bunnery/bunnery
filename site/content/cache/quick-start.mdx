@@ -83,7 +83,7 @@ The first call waited a second for the service. The next two came from the cache
 
 ## Before you go live
 
-1. **Choose a store your servers share.** The memory driver belongs to one program. It is empty after a restart, and a second copy of your app has a cache of its own. [Choose where a Bun cache lives](/cache/storage/) shows the one line that moves it to SQLite, Postgres or Redis.
+1. **Choose a store your servers share.** The memory driver belongs to one program. It is empty after a restart, and a second copy of your app has a cache of its own. [Pick a Bun cache store: memory, Redis or SQL](/cache/storage/) shows the one line that moves it to SQLite, Postgres or Redis.
 2. **Pick a TTL for each kind of value.** Ask how old an answer may be before someone notices. A weather report can be ten minutes old; a price shown at checkout should not be. [Expiry](/cache/expiry/) explains the choices.
 
 ## If it does not work

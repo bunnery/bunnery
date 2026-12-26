@@ -3,7 +3,7 @@
     "url": "/contract/reference/install/",
     "title": "Install @bunnery/contract and write a first guard",
     "navTitle": "Install and use",
-    "description": "What @bunnery/contract needs, how to install it, and a transport, a contract, a receiver and a sender in one example.",
+    "description": "What @bunnery/contract needs, how to install it in a Bun app or a browser bundle, and a transport, a contract, a receiver and a sender in one first example.",
     "intro": "What @bunnery/contract needs, and its whole surface in one example. For a guided first run, start with [Check messages against a contract in Bun](/contract/quick-start/).",
     "from": [
       "packages/contract/README.md#contents",

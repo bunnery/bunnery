@@ -8,6 +8,8 @@ A rate limit says how often one visitor may do something. Think of a ticket mach
 
 Use one wherever a program could do harm by asking again and again: logging in, sending a text message, or searching. You do not need one on pages that cost you nothing to serve.
 
+This page uses @bunnery/security, which adds bans, lists and counts shared between servers. For a few limits in one @bunnery/common app, [Add a throttle middleware to a Bun server](/common/rate-limits/) needs no other package. [Rate limit a NestJS app on Bun](/nest/security/) shows the NestJS side.
+
 ## How a request is counted
 
 ```mermaid

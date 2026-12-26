@@ -16,9 +16,9 @@
   },
   {
     "url": "/ui/reference/jobs/",
-    "title": "@bunnery/ui jobs dashboard options",
+    "title": "@bunnery/ui jobs dashboard options for Bun",
     "navTitle": "Jobs dashboard",
-    "description": "Every option of jobsUi(), the jobs dashboard for @bunnery/jobs' management API, and how to mount it beside the API or on NestJS.",
+    "description": "Every option of jobsUi(), the jobs dashboard for @bunnery/jobs' management API, and how to mount it beside that API on @bunnery/common or on NestJS.",
     "intro": "Every option of the jobs dashboard. For a running example, read [Add a jobs dashboard to your Bun app](/ui/quick-start/).",
     "from": ["packages/ui/README.md#the-jobs-ui-jobs"]
   },
@@ -26,7 +26,7 @@
     "url": "/ui/reference/security/",
     "title": "@bunnery/ui security dashboard options and screens",
     "navTitle": "Security dashboard",
-    "description": "Every option of securityUi(), the dashboard for @bunnery/security's control plane, and the screens it shows each operator.",
+    "description": "Every option of securityUi(), the dashboard for @bunnery/security's control plane, how to mount it beside that API, and the screens it shows each operator.",
     "intro": "Every option of the security dashboard, and its screens. For a guided setup, follow the [@bunnery/security course](/security/course/control-plane/).",
     "from": ["packages/ui/README.md#the-security-ui-security"]
   },
@@ -35,7 +35,7 @@
     "title": "@bunnery/ui docs viewer options and embedding",
     "navTitle": "Docs viewer",
     "description": "Every option of docsUi(), serving the viewer from @bunnery/common's docsRouter, and embedding its screens in a React app of your own.",
-    "intro": "Every option of the docs viewer. For a running example, read [Serve your Bun API's reference from your own server](/ui/docs-viewer/).",
+    "intro": "Every option of the docs viewer. For a running example, read [Self-hosted OpenAPI docs viewer for Bun](/ui/docs-viewer/).",
     "from": [
       "packages/ui/README.md#the-docs-viewer-docs",
       "packages/ui/README.md#serving-the-viewer-from-docsrouter-docshosted",

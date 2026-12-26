@@ -1,7 +1,7 @@
 ---
 title: "@bunnery/nest error messages and how to fix them"
 navTitle: Mistakes
-description: The errors a NestJS app on Bun shows most often with @bunnery/nest, word for word, with what causes each one and the change that fixes it.
+description: The errors a NestJS app on Bun shows most often with @bunnery/nest, word for word, with what causes each one and the change that makes it go away.
 ---
 
 Each heading below is a message you may see in your terminal when a NestJS app starts on Bun, or something your app does without any message. Find yours, read the cause, and make the change. NestJS prints its own messages with a time and a process number in front; those are left out here.
@@ -15,7 +15,7 @@ TypeError: undefined is not an object (evaluating 'descriptor.value')
 
 Bun read your decorators without the settings NestJS needs, so the first `@Get()` fails. Bun takes those settings from the `tsconfig.json` in the folder you start the app from, not the one beside the file.
 
-Add `"experimentalDecorators": true` and `"emitDecoratorMetadata": true` to `compilerOptions` in `tsconfig.json`, as in [Run a NestJS app on Bun](/nest/quick-start/), and start the app from the folder that holds it: `cd my-app`, then `bun main.ts`.
+Add `"experimentalDecorators": true` and `"emitDecoratorMetadata": true` to `compilerOptions` in `tsconfig.json`, as in [Build a NestJS API on Bun in five minutes](/nest/quick-start/), and start the app from the folder that holds it: `cd my-app`, then `bun main.ts`.
 
 ## No driver (HTTP) has been selected
 
@@ -87,4 +87,4 @@ Load those two packages with `await import("@nestjs/microservices")` after your 
 
 ## Next
 
-[Run a NestJS app on Bun](/nest/quick-start/) has the files these fixes refer to, in a state that works.
+[Build a NestJS API on Bun in five minutes](/nest/quick-start/) has the files these fixes refer to, in a state that works.

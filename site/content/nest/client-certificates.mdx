@@ -1,12 +1,12 @@
 ---
-title: Accept a partner's certificate in NestJS on Bun
+title: Use mTLS client certificates in NestJS on Bun
 navTitle: Client certificates
 description: Let a NestJS route on Bun accept only one partner's certificate, with ClientCertificateGuard and @ClientCertificate() from @bunnery/nest/mtls.
 ---
 
 Some callers are other systems, not people: a partner's server, a payment provider, another of your own services. With **mTLS** (mutual TLS) such a caller proves who it is by showing a **client certificate**, a file signed by an authority you trust. In this page a NestJS route accepts orders only from one partner's certificate.
 
-Most apps sit behind a proxy or a load balancer that checks the certificate and forwards it, or its **thumbprint**, a short fingerprint that names one certificate, in a header. Your app believes that header only from the proxy. [Know which client is calling with mTLS in Bun](/common/client-certificates/) explains the idea, and how `Bun.serve` can check certificates itself; this page shows the NestJS side.
+Most apps sit behind a proxy or a load balancer that checks the certificate and forwards it, or its **thumbprint**, a short fingerprint that names one certificate, in a header. Your app believes that header only from the proxy. [Verify client certificates with mTLS in Bun](/common/client-certificates/) explains the idea, and how `Bun.serve` can check certificates itself; this page shows the NestJS side.
 
 ## Try it
 

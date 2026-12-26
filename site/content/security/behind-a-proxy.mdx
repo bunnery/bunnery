@@ -1,7 +1,7 @@
 ---
-title: Get the real visitor IP behind a proxy in Bun
+title: Rate limit real visitors behind a proxy in Bun
 navTitle: Behind a proxy
-description: Behind a proxy or load balancer, every visitor seems to share one address. Tell @bunnery/security which proxy to trust, and it finds each real visitor again.
+description: Behind a proxy or load balancer, all visitors seem to share one address and one limit. Tell @bunnery/security which proxy to trust, and it counts each again.
 ---
 
 Most hosts put a proxy in front of your app. A proxy is a server that receives each visitor's request and passes it on to you. Your app then sees one address for everyone: the proxy's. In this guide you tell @bunnery/security which proxy to trust, so it counts each real visitor on their own.
@@ -13,6 +13,8 @@ Think of a hotel reception that forwards letters to guests. Every envelope arriv
 You need it whenever your app runs behind something that passes requests on: a host such as Railway or Fly.io, a load balancer (a server that shares requests between copies of your app), nginx, or Cloudflare.
 
 You do not need it when visitors connect straight to your server, with nothing in between. That is rare once an app is live.
+
+This page sets the address @bunnery/security counts. For `req.ip` in your own @bunnery/common routes, read [Find the visitor's real IP address in Bun](/common/behind-a-proxy/). For the address better-auth keeps on each session, read [Record the real IP in better-auth behind a proxy](/auth/how-to/real-ip-behind-a-proxy/).
 
 ## How the real address travels
 

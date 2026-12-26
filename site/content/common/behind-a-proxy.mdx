@@ -1,7 +1,7 @@
 ---
 title: Find the visitor's real IP address in Bun
 navTitle: Behind a proxy
-description: Behind nginx, Cloudflare or a host's load balancer, req.ip shows the proxy's address. One trustProxy setting gives you the visitor's again.
+description: Behind nginx, Cloudflare or a host's load balancer, req.ip shows the proxy's address. One trustProxy setting gives you the visitor's real address again.
 ---
 
 Your app often does not talk to visitors directly. A **proxy**, a server that takes each request and passes it on, sits in front of it: nginx on the same machine, Cloudflare, or your host's load balancer. Then every request seems to come from the proxy, and `req.ip` shows the proxy's address for every visitor. In this guide you tell @bunnery/common which proxy to believe, and `req.ip` becomes the visitor's address again.
@@ -9,6 +9,8 @@ Your app often does not talk to visitors directly. A **proxy**, a server that ta
 Think of a receptionist who passes on phone messages. Every message arrives from the receptionist's desk, so you read the name they wrote down. You believe that note only because it came from your own receptionist, not from a stranger who walked in with one.
 
 You need this whenever your app runs behind a proxy and you use the visitor's address: in logs, for a rate limit, or to block someone. You do not need it on a server visitors reach directly.
+
+With @bunnery/security in front of your routes, [Rate limit real visitors behind a proxy in Bun](/security/behind-a-proxy/) gives its guard the same setting. With better-auth, [Record the real IP in better-auth behind a proxy](/auth/how-to/real-ip-behind-a-proxy/) puts the visitor's address on each session.
 
 ## How the address travels
 
@@ -144,6 +146,6 @@ The `...` copies the two settings it returns, `trustProxy` and `clientIpHeader`,
 
 ## Next
 
-Now that `req.ip` is right, [Rate limit requests in Bun with throttle](/common/rate-limits/) counts each visitor apart.
+Now that `req.ip` is right, [Add a throttle middleware to a Bun server](/common/rate-limits/) counts each visitor apart.
 
 For every option, read [BunRequest properties, body parsing and cookies](/common/reference/request/).

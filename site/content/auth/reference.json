@@ -17,7 +17,7 @@
     "url": "/auth/reference/mounting/",
     "title": "Mount better-auth and read the session",
     "navTitle": "Mounting and sessions",
-    "description": "How @bunnery/auth mounts better-auth on @bunnery/common or a plain Bun.serve, and puts the typed session and user on the request.",
+    "description": "How @bunnery/auth mounts better-auth on @bunnery/common or a plain Bun.serve, and puts the session and user, typed from your instance, on each request.",
     "intro": "How better-auth's routes reach your server, and how a handler reads who is signed in. For guided examples, read [Read the signed-in user in a Bun server](/auth/sessions/) and [Require sign-in for a route in Bun](/auth/protecting-routes/).",
     "from": [
       "packages/auth/README.md#mounting",
@@ -58,7 +58,7 @@
     "url": "/auth/reference/sign-in-pages/",
     "title": "Describe a better-auth instance for sign-in pages",
     "navTitle": "Sign-in pages",
-    "description": "@bunnery/auth's describeAuth: what a better-auth instance serves, as JSON with no secret, so sign-in pages show only what works.",
+    "description": "@bunnery/auth's describeAuth: what your better-auth setup serves, as JSON with no secret, so sign-in pages show only what works, and its custom sign-up fields.",
     "intro": "What sign-in pages read about your better-auth instance, and the warnings about settings a page cannot make safe on its own.",
     "from": [
       "packages/auth/README.md#describing-the-instance-for-a-ui",

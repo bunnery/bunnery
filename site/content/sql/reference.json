@@ -3,8 +3,8 @@
     "url": "/sql/reference/install/",
     "title": "Install @bunnery/sql and import only what you use",
     "navTitle": "Install and entries",
-    "description": "What @bunnery/sql needs, how to install it, every entry point with what each one holds, and its licence.",
-    "intro": "What @bunnery/sql needs and what each entry holds. For a guided first run, start with [Create database tables that work on four databases](/sql/quick-start/).",
+    "description": "What @bunnery/sql needs and how to add it to a Bun app, every subpath entry point and what it holds, so a program loads only its own part, and the licence.",
+    "intro": "What @bunnery/sql needs and what each entry holds. For a guided first run, start with [Define a table once for SQLite, Postgres and MySQL](/sql/quick-start/).",
     "from": [
       "packages/sql/README.md#contents",
       "packages/sql/README.md#requirements",
@@ -17,7 +17,7 @@
     "title": "@bunnery/sql dialects: types and SQL per database",
     "navTitle": "Dialects",
     "description": "Every member of a @bunnery/sql dialect: the column types, the statements, the JSON helpers and what differs between Postgres, MySQL, MariaDB and SQLite.",
-    "intro": "What a dialect answers for each database. For a running example, read [Create database tables that work on four databases](/sql/quick-start/).",
+    "intro": "What a dialect answers for each database. For a running example, read [Define a table once for SQLite, Postgres and MySQL](/sql/quick-start/).",
     "from": ["packages/sql/README.md#dialects"]
   },
   {
@@ -36,7 +36,7 @@
     "title": "@bunnery/sql keyset cursors and keysetAfter",
     "navTitle": "Keyset cursors",
     "description": "How @bunnery/sql's keyset cursors are made, bound to their list and read back, and the seek condition keysetAfter writes for each database.",
-    "intro": "Cursors and the seek they write. For a running example, read [Page through database rows with @bunnery/sql cursors](/sql/cursors/).",
+    "intro": "Cursors and the seek they write. For a running example, read [Keyset pagination for SQLite, Postgres and MySQL](/sql/cursors/).",
     "from": ["packages/sql/README.md#keyset-cursors"]
   },
   {
@@ -53,9 +53,9 @@
   },
   {
     "url": "/sql/reference/mongodb/",
-    "title": "@bunnery/sql MongoDB index sync",
+    "title": "Sync MongoDB indexes from Bun with @bunnery/sql",
     "navTitle": "MongoDB indexes",
-    "description": "How @bunnery/sql keeps a MongoDB database's indexes in step with a list, and why it drops only the indexes you retire by name.",
+    "description": "How @bunnery/sql keeps a MongoDB database's indexes in step with a list from Bun, and why it drops only the indexes you retire by name, never one added by hand.",
     "intro": "MongoDB's indexes, kept in step with a list. Read [Add a column to a live database](/sql/schema-sync/) first: the same rules apply.",
     "from": ["packages/sql/README.md#mongodb-indexes"]
   }

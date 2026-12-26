@@ -1,10 +1,10 @@
 ---
-title: Rate limit requests in Bun with throttle
+title: Add a throttle middleware to a Bun server
 navTitle: Rate limits
-description: Limit how often each visitor may call a route in a Bun app, with @bunnery/common's throttle middleware. Copy two files and watch the fourth login get a 429.
+description: "The light way to rate limit a Bun app: @bunnery/common's throttle, with no other package. Copy two files, see the fourth login get a 429, then count by account."
 ---
 
-A rate limit says how often one visitor may do something. In this guide you limit a login route to three attempts a minute for each visitor, so a program that guesses passwords is turned away after its third try.
+A rate limit says how often one visitor may do something. In this guide @bunnery/common's `throttle` limits a login route to three attempts a minute for each visitor, so a program that guesses passwords is turned away after its third try.
 
 Think of a ticket machine that gives each person three tickets a minute. The fourth press gives nothing until some time has passed.
 

@@ -130,7 +130,7 @@ bun try.ts
 - **`intel`** hands the database to @bunnery/security. Without it, `createSecurity` refuses a policy that names a country.
 - An address the database does not place is let in, and so is your own computer.
 
-`try.ts` plays visitors from other places by sending the header a proxy adds, which `trustProxy: "loopback"` lets through from your own computer. [Get the real visitor IP behind a proxy](/security/behind-a-proxy/) explains it.
+`try.ts` plays visitors from other places by sending the header a proxy adds, which `trustProxy: "loopback"` lets through from your own computer. [Rate limit real visitors behind a proxy](/security/behind-a-proxy/) explains it.
 
 ## Before you go live
 
@@ -140,4 +140,4 @@ bun try.ts
 
 ## Next
 
-[Allow and deny list options](/security/reference/lists/) lists every field a list entry takes, `asn` for a network provider among them.
+[IP allow and deny list options for Bun](/security/reference/lists/) lists every field a list entry takes, `asn` for a network provider among them.

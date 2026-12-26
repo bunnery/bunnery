@@ -54,7 +54,7 @@
     "url": "/jobs/reference/flows/",
     "title": "Job flow options: parents and children",
     "navTitle": "Flows",
-    "description": "How a @bunnery/jobs flow runs a parent job after its children finish, and every option that shapes the tree.",
+    "description": "How a @bunnery/jobs flow runs a parent job after its children finish, every option that shapes the tree, child results and failures, and what each driver needs.",
     "intro": "How one job waits for others. For a guided example, read [Run a job after other jobs finish in Bun](/jobs/flows/).",
     "from": ["packages/jobs/README.md#flows"]
   },
@@ -85,7 +85,7 @@
     "url": "/jobs/reference/summon/",
     "title": "Summoned workers: runSummoned and summoning",
     "navTitle": "Summoning workers",
-    "description": "How @bunnery/jobs starts a worker only when a queue needs one: runSummoned, summoning from code and from the management API.",
+    "description": "How @bunnery/jobs starts a worker only when a queue needs one: runSummoned in the worker, and summoning one from your own code or from the management API.",
     "intro": "How a worker starts when there is work, and stops when there is none. For a guided example, read [Scale background job workers in Bun](/jobs/scaling/).",
     "from": [
       "packages/jobs/README.md#summoned-workers-runsummoned",
@@ -130,7 +130,7 @@
     "url": "/jobs/reference/events/",
     "title": "Job events, analytics, errors and logging",
     "navTitle": "Events and errors",
-    "description": "@bunnery/jobs events and JobsNotifier, the metrics it records on each driver, the JobsError codes it throws, and its logging.",
+    "description": "@bunnery/jobs events and JobsNotifier, the analytics it records on each driver, the JobsError codes it throws, and how it logs, for a Bun app's job queue.",
     "intro": "What @bunnery/jobs tells you while it works, and what it throws when it cannot. For a guided example, read [Listen for job events in Bun](/jobs/events/).",
     "from": [
       "packages/jobs/README.md#events-and-jobsnotifier",
@@ -179,7 +179,7 @@
     "url": "/jobs/reference/examples/",
     "title": "@bunnery/jobs examples, benchmarks and packages",
     "navTitle": "Examples",
-    "description": "Every @bunnery/jobs example program and what it shows, where its benchmarks live, the packages it works with, and its licence.",
+    "description": "Every @bunnery/jobs example program and what it shows, where its benchmarks against other job queues live, the packages it works with, and its licence.",
     "intro": "The example programs in the repository, each a script that runs on its own, and the packages @bunnery/jobs works with.",
     "from": [
       "packages/jobs/README.md#benchmarks",

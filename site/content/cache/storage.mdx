@@ -1,7 +1,7 @@
 ---
-title: Choose where a Bun cache lives
+title: "Pick a Bun cache store: memory, Redis or SQL"
 navTitle: Storage
-description: Keep a @bunnery/cache cache in memory, a file, SQLite, Postgres, MySQL or Redis, share it between servers, and change it with one line.
+description: Keep a @bunnery/cache cache in memory, a file, SQLite, Postgres, MySQL or Redis, share it between servers, and choose what your app does when the store is down.
 ---
 
 A cache has to keep its values somewhere. In @bunnery/cache that place is the **driver**. Every cache takes a `driver` option, and programs that use the same store share the same cached values. The rest of your code stays the same whichever you pick.

@@ -1,7 +1,7 @@
 ---
-title: Add your own fields to the sign-up page
+title: Add custom sign-up fields to better-auth
 navTitle: Add sign-up fields
-description: Ask for a company, a plan or a team size at sign-up, declared once so the sign-up form and better-auth refuse exactly the same values.
+description: Ask for a company, a plan or a team size at better-auth sign-up, declared once so the sign-up form and better-auth refuse exactly the same values.
 ---
 
 better-auth can store extra fields on each user, but it stores whatever it is sent: a word where you wanted a number, a plan you never offered. `authFields()` from @bunnery/auth declares your fields once, with their rules. better-auth gets them with a check that refuses a wrong value, and @bunnery/ui's sign-up page shows them and checks them with the same rules before sending, so the form never accepts what the server refuses.

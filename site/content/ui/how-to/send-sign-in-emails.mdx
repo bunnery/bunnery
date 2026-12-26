@@ -1,7 +1,7 @@
 ---
-title: Send the e-mails and texts sign-in needs
+title: Send better-auth sign-in e-mails and texts
 navTitle: Send sign-in e-mails
-description: Wire better-auth's e-mail and text callbacks to your mail service so each link lands on the right @bunnery/ui sign-in page.
+description: Wire better-auth's e-mail and text callbacks to your mail service so each sign-in, reset, confirmation and invitation link lands on the right @bunnery/ui page.
 ---
 
 Signing in sends messages: a link to confirm an address, a link to reset a password, an invitation, a code for two-factor. better-auth makes each one and hands it to a callback of yours, and your app sends it through its own mail or text service. @bunnery/ui's sign-in pages decide where each link lands, so in most callbacks there is one rule: **send the `url` better-auth gives, untouched**.

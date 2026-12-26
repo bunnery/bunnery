@@ -17,12 +17,12 @@
     "title": "Client IP and trustProxy options",
     "navTitle": "Client identity",
     "description": "How @bunnery/security decides who the visitor is: trustProxy, IPv6 prefixes, sibling services by token or certificate, and the check for a wrong proxy setting.",
-    "intro": "How @bunnery/security finds the visitor's address, and how a service you run proves who it is. For a guided example, read [Get the real visitor IP behind a proxy](/security/behind-a-proxy/).",
+    "intro": "How @bunnery/security finds the visitor's address, and how a service you run proves who it is. For a guided example, read [Rate limit real visitors behind a proxy](/security/behind-a-proxy/).",
     "from": ["packages/security/README.md#who-the-client-is"]
   },
   {
     "url": "/security/reference/lists/",
-    "title": "Allow and deny list options",
+    "title": "IP allow and deny list options for Bun",
     "navTitle": "Lists",
     "description": "Every field of a @bunnery/security list entry: addresses, ranges, users, API keys, countries, actions, scopes, expiry, and the built-in internal list.",
     "intro": "Every field of an entry in the policy's `lists`, and which entry wins when several match. For a guided example, read [Block or allow an IP address in Bun](/security/allow-and-deny/).",
@@ -42,7 +42,7 @@
   },
   {
     "url": "/security/reference/bans/",
-    "title": "Ban and offence score options",
+    "title": "Ban and offence score options for Bun",
     "navTitle": "Bans",
     "description": "How @bunnery/security bans work: ban(), unban() and bans(), how bans merge, the limit on how many are held, and the offence score and its ladder.",
     "intro": "Every option of a ban, and of the offence score that turns repeated offences into longer bans. For a guided example, read [Ban an IP address after failed logins in Bun](/security/bans/).",
@@ -65,7 +65,7 @@
     "title": "Login protection and challenge options",
     "navTitle": "Sign-in and challenges",
     "description": "Every option of @bunnery/security's sign-in, code and reset defences, device cookies, identifier checks, challenges and CAPTCHA rules.",
-    "intro": "The defences on routes where people sign in, and the challenges that ask a visitor to prove they are a person. For guided examples, read [Protect a login page from password guessing](/security/sign-in/) and [Add a CAPTCHA or proof of work to Bun](/security/challenges/).",
+    "intro": "The defences on routes where people sign in, and the challenges that ask a visitor to prove they are a person. For guided examples, read [Protect a Bun login from brute-force attacks](/security/sign-in/) and [Add a CAPTCHA or proof of work to Bun](/security/challenges/).",
     "from": [
       "packages/security/README.md#sensitive-endpoints",
       "packages/security/README.md#challenges",
@@ -77,7 +77,7 @@
     "title": "Country, crawler and API key options",
     "navTitle": "Countries, crawlers, keys",
     "description": "Every option of @bunnery/security's IP intelligence (countries, ASNs, Tor and hosting ranges), its verified search engine crawlers, and its API key checks.",
-    "intro": "What @bunnery/security knows about an address, which crawlers it lets through, and how it watches your API keys. For guided examples, read [Let Googlebot crawl your Bun site](/security/crawlers/) and [Rate limit an API per API key in Bun](/security/api-keys/).",
+    "intro": "What @bunnery/security knows about an address, which crawlers it lets through, and how it watches your API keys. For guided examples, read [Let Googlebot crawl your Bun site](/security/crawlers/) and [Tiered API rate limits and leaked keys in Bun](/security/api-keys/).",
     "from": [
       "packages/security/README.md#ip-intelligence",
       "packages/security/README.md#verified-crawlers",
@@ -86,7 +86,7 @@
   },
   {
     "url": "/security/reference/partners/",
-    "title": "Partner verification options",
+    "title": "Partner verification options for Bun APIs",
     "navTitle": "Partners",
     "description": "How @bunnery/security checks partners' API calls: each client's settings, request signatures, DPoP and certificate-bound tokens, and every refusal code.",
     "intro": "How @bunnery/security verifies the calls partners make with their OAuth clients, in a fixed order with a code for each failure. The signatures and DPoP proofs themselves are made and checked by [@bunnery/signatures](/signatures/).",
@@ -106,7 +106,7 @@
   },
   {
     "url": "/security/reference/shared-state/",
-    "title": "Shared state store options",
+    "title": "Shared state store options for Bun servers",
     "navTitle": "Shared state",
     "description": "Every option for sharing @bunnery/security's limits, bans and scores between processes: where a limit counts, store failures, ban sync and scopes.",
     "intro": "How several copies of your app share one count, one set of bans and one score for each address. For a guided example, read [Share rate limits and bans between servers](/security/shared-state/).",

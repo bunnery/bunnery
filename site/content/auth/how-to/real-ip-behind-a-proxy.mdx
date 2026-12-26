@@ -1,5 +1,5 @@
 ---
-title: Record the real IP of a sign-in behind a proxy
+title: Record the real IP in better-auth behind a proxy
 navTitle: Real IP behind a proxy
 description: Make better-auth record each visitor's own address on their session, not your proxy's, when your Bun server runs behind a proxy or a load balancer.
 ---
@@ -140,7 +140,7 @@ Anyone can send an `x-forwarded-for` header. `trustProxy: "loopback"` tells @bun
 
 ## Before you go live
 
-`"loopback"` fits a proxy on the same computer. Your host's proxy is usually elsewhere: give `trustProxy` its addresses instead. [Find the visitor's real IP address in Bun](/common/behind-a-proxy/) lists the values and how to find yours.
+`"loopback"` fits a proxy on the same computer. Your host's proxy is usually elsewhere: give `trustProxy` its addresses instead. [Find the visitor's real IP address in Bun](/common/behind-a-proxy/) lists the values and how to find yours. With @bunnery/security in front of better-auth, [Rate limit real visitors behind a proxy in Bun](/security/behind-a-proxy/) gives its guard the same setting.
 
 ## Next
 

@@ -3,7 +3,7 @@
     "url": "/client/reference/usage/",
     "title": "Create a @bunnery/client client and its route map",
     "navTitle": "Usage and route map",
-    "description": "How to create a @bunnery/client client, each way to call a route, and the shape of the route map and manifest it reads.",
+    "description": "Making a typed client in a browser or in Bun, each way to call a route through it, and the shape of the route map and manifest that give it its types.",
     "intro": "How to create a client and the shape of the route map it reads. For a first run, start with [Call your Bun API with a typed client](/client/quick-start/).",
     "from": [
       "packages/client/README.md#usage",
@@ -14,8 +14,8 @@
     "url": "/client/reference/generate/",
     "title": "bun-client generate and watch options",
     "navTitle": "Generate and watch",
-    "description": "Every flag of bun-client generate and bun-client watch: sources, --check, --zod, one client per frontend and the targets file.",
-    "intro": "Every flag of the generator and the watcher. For a guided round, read [Keep a typed client in step with your Bun API](/client/generate/).",
+    "description": "Every flag of the route map generator and its watcher: the sources it reads, --check for CI, --zod, one client per frontend, and the targets file.",
+    "intro": "Every flag of the generator and the watcher. For a guided round, read [Generate a typed client from your Bun API](/client/generate/).",
     "from": ["packages/client/README.md#generating-the-map-bun-client-generate"]
   },
   {
@@ -41,7 +41,7 @@
     "url": "/client/reference/query/",
     "title": "@bunnery/client query layer for TanStack Query",
     "navTitle": "Query layer",
-    "description": "@bunnery/client's routes on TanStack Query: query keys, cache tags, ETag revalidation, optimistic updates and live invalidation.",
+    "description": "@bunnery/client's routes on TanStack Query: query keys, cache tags, ETag revalidation, optimistic updates and live invalidation, for a typed browser app.",
     "intro": "The client's routes on TanStack's query core, with cache tags and live updates. Read [Call your Bun API with a typed client](/client/quick-start/) first.",
     "from": ["packages/client/README.md#the-query-layer-query"]
   },
@@ -49,7 +49,7 @@
     "url": "/client/reference/react/",
     "title": "@bunnery/client React hooks and cache persistence",
     "navTitle": "React and persistence",
-    "description": "Typed React hooks over @bunnery/client's query layer, and keeping the query cache in IndexedDB across page loads.",
+    "description": "Typed React hooks over @bunnery/client's query layer, such as useApi and useApiMutation, and keeping the query cache in IndexedDB across page loads.",
     "intro": "Typed React hooks over the query layer, and a cache that survives a reload. Read [Call your Bun API with a typed client](/client/quick-start/) first.",
     "from": [
       "packages/client/README.md#react-react",
@@ -60,7 +60,7 @@
     "url": "/client/reference/bodies/",
     "title": "@bunnery/client uploads, downloads and streams",
     "navTitle": "Bodies beyond JSON",
-    "description": "How @bunnery/client types and sends multipart uploads and forms, reads downloads and streams, and writes the query string.",
+    "description": "Calls beyond plain JSON with @bunnery/client: multipart forms and files sent typed, file and streamed answers read back, and how the query string is written.",
     "intro": "Bodies that are not JSON, and how the query string is written. Read [Call your Bun API with a typed client](/client/quick-start/) first.",
     "from": [
       "packages/client/README.md#bodies-beyond-json",
@@ -71,7 +71,7 @@
     "url": "/client/reference/sse/",
     "title": "@bunnery/client typed server-sent events",
     "navTitle": "Server-sent events",
-    "description": "Typed, validated and resumable server-sent events with @bunnery/client's sse(), and how it reconnects.",
+    "description": "Typed, validated and resumable event streams with @bunnery/client's sse(): how it resumes from the last id, reconnects, watches a heartbeat and stops.",
     "intro": "Reading a server's event stream with types. Read [Call your Bun API with a typed client](/client/quick-start/) first.",
     "from": ["packages/client/README.md#server-sent-events-sse"]
   },
@@ -79,15 +79,15 @@
     "url": "/client/reference/channels/",
     "title": "@bunnery/client typed WebSocket channels",
     "navTitle": "WebSocket channels",
-    "description": "A WebSocket channel with typed, validated messages both ways in @bunnery/client: requests, reconnection and backpressure.",
+    "description": "A WebSocket channel with typed, validated messages both ways in @bunnery/client: requests and their replies, reconnection and backpressure, in a browser or Bun.",
     "intro": "A WebSocket channel with typed messages both ways. Read [Call your Bun API with a typed client](/client/quick-start/) first.",
     "from": ["packages/client/README.md#websocket-channels-channel"]
   },
   {
     "url": "/client/reference/graphql/",
-    "title": "@bunnery/client typed GraphQL calls",
+    "title": "Typed GraphQL queries in TypeScript with @bunnery/client",
     "navTitle": "GraphQL",
-    "description": "Typed GraphQL calls over @bunnery/client, typed by the app's gql.tada or graphql-codegen documents.",
+    "description": "Typed GraphQL queries and mutations through @bunnery/client, typed by your app's gql.tada or graphql-codegen documents, with partial errors and safe retries.",
     "intro": "GraphQL calls over the client. Read [Call your Bun API with a typed client](/client/quick-start/) first.",
     "from": ["packages/client/README.md#graphql-graphql"]
   },
@@ -95,7 +95,7 @@
     "url": "/client/reference/webrtc/",
     "title": "@bunnery/client WebRTC peers and data channels",
     "navTitle": "WebRTC",
-    "description": "WebRTC peers over a typed signalling channel with @bunnery/client, and typed data channels between them.",
+    "description": "Peer-to-peer connections over a typed signalling channel with @bunnery/client, trickle ICE and refused candidates, and typed messages with backpressure.",
     "intro": "WebRTC peers and their data channels. Read [Call your Bun API with a typed client](/client/quick-start/) first.",
     "from": ["packages/client/README.md#webrtc-webrtc"]
   },
@@ -103,7 +103,7 @@
     "url": "/client/reference/packaging/",
     "title": "@bunnery/client entries, peers and bundle size",
     "navTitle": "Packaging",
-    "description": "Every entry @bunnery/client publishes, the optional peer each one needs, and what reaches a browser bundle.",
+    "description": "Every entry @bunnery/client publishes, the optional peer each one needs, such as zod or TanStack Query, and what reaches a browser bundle when you import one.",
     "intro": "Every entry of the package and what each needs. Read [Call your Bun API with a typed client](/client/quick-start/) first.",
     "from": ["packages/client/README.md#packaging"]
   }

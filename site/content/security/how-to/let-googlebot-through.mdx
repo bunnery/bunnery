@@ -1,7 +1,7 @@
 ---
-title: Let Googlebot through a not-found ban
+title: Ban scanners without banning Googlebot
 navTitle: Let Googlebot through
-description: Ban scanners that hit many missing pages without banning Googlebot, which follows old links too. @bunnery/security checks the crawler is really Google's.
+description: A scanner asks for page after page that does not exist. @bunnery/security bans it after a few, while the real Googlebot, which follows old links too, crawls on.
 ---
 
 A scanner asks for page after page that does not exist, looking for a weak spot, so banning an address after a few missing pages is a good defence. Googlebot, Google's crawler, follows old links too, and gets the same missing pages. In this recipe a ban catches the scanner, and Googlebot crawls on.
@@ -122,7 +122,7 @@ The scanner was banned on its sixth request, after five missing pages. Googlebot
 - **The counted rule** counts `route.notFound`, a request that no route matched, for each visitor. Five in a minute ban the visitor for an hour.
 - **`crawlers: { allow: ["google"] }`** lets Googlebot past. Its missing pages are not counted, and it is never banned automatically.
 - **`crawlerFeeds` and `ipIntel`** download the addresses Google publishes for its crawler. A visitor that calls itself Googlebot from any other address is a fake, and is blocked at once.
-- **`app.set("trust proxy", "loopback")`** lets `try.ts` play visitors from other addresses. [Get the real visitor IP behind a proxy](/security/behind-a-proxy/) explains it.
+- **`app.set("trust proxy", "loopback")`** lets `try.ts` play visitors from other addresses. [Rate limit real visitors behind a proxy](/security/behind-a-proxy/) explains it.
 
 Leave out the `crawlers` line and Google, Bing, Apple and DuckDuckGo all get the same pass.
 

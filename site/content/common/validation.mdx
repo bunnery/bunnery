@@ -1,7 +1,7 @@
 ---
 title: Validate a request body in Bun with zod
 navTitle: Validation
-description: Check every field a caller sends before your route runs, with zod or any Standard Schema library, and get req.body typed for free.
+description: Check every field a caller sends before your Bun route runs, with zod or any Standard Schema library, refuse bad ones with a 400, and get req.body typed.
 ---
 
 A caller can send anything: a missing title, a number where you wanted text, a page size of "many". Validation checks a request against a description of what you accept, before your code reads it. In this page you add that check to two routes, and see the answers a wrong request gets.

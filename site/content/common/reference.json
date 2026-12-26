@@ -100,7 +100,7 @@
     "title": "Throttle options: limits, keys and stores",
     "navTitle": "Throttling",
     "description": "@bunnery/common's throttle: limits, keys and scopes, per-route overrides, algorithms and stores, changing limits while serving, and counting with no request.",
-    "intro": "How `throttle()` counts requests and refuses the ones over a limit. For a guided example, read [Rate limit requests in Bun with throttle](/common/rate-limits/).",
+    "intro": "How `throttle()` counts requests and refuses the ones over a limit. For a guided example, read [Add a throttle middleware to a Bun server](/common/rate-limits/).",
     "from": ["packages/common/README.md#throttling"]
   },
   {
@@ -124,7 +124,7 @@
     "title": "Client certificates: mTLS options",
     "navTitle": "Client certificates",
     "description": "@bunnery/common/mtls: clientCertificate, the proxy presets, mtls() for Bun.serve, serveMtls, requiring a certificate, thumbprints, rotation and test CAs.",
-    "intro": "How @bunnery/common reads a client certificate from a proxy or the connection, and how a route requires one. For a guided example, read [Know which client is calling with mTLS in Bun](/common/client-certificates/).",
+    "intro": "How @bunnery/common reads a client certificate from a proxy or the connection, and how a route requires one. For a guided example, read [Verify client certificates with mTLS in Bun](/common/client-certificates/).",
     "from": ["packages/common/README.md#client-certificates-mtls"]
   },
   {
@@ -143,7 +143,7 @@
     "url": "/common/reference/examples/",
     "title": "@bunnery/common examples and related packages",
     "navTitle": "Examples",
-    "description": "Every @bunnery/common example program and what it shows, the packages built on @bunnery/common, and its licence.",
+    "description": "Every @bunnery/common example program in the repository and what each one shows, the packages built on @bunnery/common, and the licence it is published under.",
     "intro": "The example programs in the repository, each a script that runs on its own, and the packages built on @bunnery/common.",
     "from": [
       "packages/common/README.md#examples",
