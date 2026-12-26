@@ -74,8 +74,14 @@ jobs.remoteWorker("media", {
 });
 ```
 
-HTTP/2 needs an `https:` url (Bun's `fetch` does not speak h2c), and HTTP/3
-needs Bun 1.5.0 or later on the worker. Nothing on the wire changes, so the
+HTTP/2 needs an `https:` url (Bun's `fetch` does not speak h2c). HTTP/3
+needs an executor on `serveHttp(executor, { http3: true, tls })`, a path
+that carries UDP to its port, and, when the worker's target sets `tls`, Bun
+1.5.0 or later on the worker; without `tls` any Bun sends it (on 1.4.x,
+tested only with a private certificate the process trusted). With `http2`
+and `http3` both, the TCP port answers HTTP/1.1 and HTTP/2, its answers
+name the HTTP/3 port in `Alt-Svc`, and the UDP port answers HTTP/3: each
+worker gets the version it asked for. Nothing on the wire changes, so the
 same executor answers HTTP/1.1 workers too. `serveHttp({ http2: true })`
 without `tls` serves h2c for a front end that speaks it to its backend
 (Cloud Run's end-to-end HTTP/2); the worker still reaches that front end

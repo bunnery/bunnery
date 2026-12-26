@@ -236,8 +236,10 @@ export interface RemoteEndpointTarget {
    *   (`serveHttp(executor, { http2: true, tls })`): a request to one that
    *   does not fails.
    * - `"3"`: every request over HTTP/3 (QUIC, over UDP). Needs an `https:`
-   *   url, an executor that serves HTTP/3, and Bun 1.5.0 or later, whose
-   *   `fetch` takes the target's `tls` over HTTP/3.
+   *   url and an executor that serves HTTP/3
+   *   (`serveHttp(executor, { http3: true, tls })`). With `tls`, it also
+   *   needs Bun 1.5.0 or later, whose `fetch` takes the target's `tls` over
+   *   HTTP/3; without it, the system's trust store, any Bun.
    *
    * Refused with `listen`, `binding: "sse"`, a `provider`, and a `tcp`,
    * `ws` or `wss` url, which do not send HTTP requests of their own.
@@ -886,20 +888,27 @@ export const HTTP3_MIN_BUN = "1.5.0";
 
 /**
  * Why this Bun cannot send a target's requests over HTTP/3, or `undefined`
- * when it can. Decided by the version, not by a probe: a probe needs a
- * QUIC server with a certificate. Measured: Bun 1.4.2 to 1.4.5 answer a
- * request over HTTP/3 that carries `tls.ca` with `HTTP3Unsupported`, and
- * 1.5.0 sends it.
+ * when it can. Only a target with `tls` is refused: measured, Bun 1.4.2 to
+ * 1.4.5 answer an HTTP/3 request carrying `tls.ca` with `HTTP3Unsupported`,
+ * and send one without `tls` (the system's trust store) as 1.5.0 does.
+ * Decided by the version, not by a probe: a probe needs a QUIC server with
+ * a certificate.
+ *
+ * @param withTls whether the target sets `tls`.
  */
 export function http3Problem(
+  withTls: boolean,
   version: string = Bun.version,
 ): string | undefined {
+  if (!withTls) {
+    return undefined;
+  }
   // The release a build belongs to: a canary's suffix would otherwise sort
   // it before its own release.
   const release = version.split(/[-+]/, 1)[0]!;
   return Bun.semver.order(release, HTTP3_MIN_BUN) >= 0
     ? undefined
-    : `httpVersion "3" needs Bun ${HTTP3_MIN_BUN} or later, whose fetch sends HTTP/3 with a target's tls, and this is Bun ${version}`;
+    : `httpVersion "3" with tls needs Bun ${HTTP3_MIN_BUN} or later, whose fetch sends HTTP/3 with a target's tls, and this is Bun ${version}`;
 }
 
 /** A target's `httpVersion`, checked against the binding it applies to. */
@@ -951,7 +960,7 @@ function httpVersionOf(
     );
   }
   if (version === "3") {
-    const problem = http3Problem();
+    const problem = http3Problem(target.tls !== undefined);
     if (problem !== undefined) {
       throw new ConfigError(`target { kind: "endpoint" } ${problem}`, {
         target: "endpoint",

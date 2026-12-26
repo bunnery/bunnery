@@ -1567,11 +1567,14 @@ no feature string.
 ### F.3 In the reference implementations (informative)
 
 The target's `httpVersion` (`"1.1"`, `"2"` or `"3"`) sets the worker's
-version, and `serveHttp(executor, { http2: true })` serves HTTP/2 beside
-HTTP/1.1. Both HTTP/2 and HTTP/3 are experimental in Bun, and so are these
-options. HTTP/3 needs Bun 1.5.0 or later for the worker, whose `fetch` sends
-HTTP/3 with a private CA or a server name; the executor's HTTP/3 server is
-`Bun.serve({ http3: true, tls })`.
+version. `serveHttp(executor, { http2: true })` serves HTTP/2 beside
+HTTP/1.1, and `serveHttp(executor, { http3: true, tls })` serves HTTP/3 on
+the UDP port of the same number, its TCP answers naming it in `Alt-Svc`;
+with both, each request is answered on the version its client chose. Both
+HTTP/2 and HTTP/3 are experimental in Bun, and so are these options. A
+worker whose target sets `tls` (a private CA, a server name, a client
+certificate) needs Bun 1.5.0 or later for HTTP/3; without `tls` any Bun
+sends it.
 
 ## Appendix G: an informative `.proto` of the messages
 

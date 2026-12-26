@@ -135,9 +135,14 @@ knowing what it leaves to you.
   in clear, so `httpVersion: "2"` needs an `https:` url. An executor may
   serve h2c (`serveHttp({ http2: true })` without `tls`), for an h2c front
   end only.
-- **HTTP/3 needs Bun 1.5.0 or later on the worker**, an executor that serves
-  it, and a path that carries UDP to the executor's port. Earlier Buns'
-  `fetch` refuse a private CA or a server name over HTTP/3.
+- **HTTP/3 with the target's `tls` needs Bun 1.5.0 or later on the
+  worker.** Earlier Buns' `fetch` refuse a private CA or a server name over
+  HTTP/3. Without `tls` any Bun sends it, but on Bun 1.4.x that was tested
+  only with a private certificate the process trusted
+  (`NODE_EXTRA_CA_CERTS`), never against a publicly trusted certificate.
+  HTTP/3 also needs an executor that serves it
+  (`serveHttp({ http3: true, tls })`) and a path that carries UDP to the
+  executor's port.
 - **Not for sessions.** `httpVersion` applies to `http` and `http-stream`
   only; `sse`, the WebSocket and the TCP bindings run as before.
 - **Measured on loopback only.** Concurrent invokes shared one connection,

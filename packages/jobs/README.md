@@ -3894,7 +3894,7 @@ from `@bunnery/nest/jobs` registers the same worker in the application, and
 | `batchWindow` | `0` | How long, in ms, the worker waits to fill a batch once one attempt is ready. `0` sends what is ready at once. |
 | `heartbeat` | `{ acceptTimeoutMs: 5000 }` | `acceptTimeoutMs`: how long the executor has to confirm that it started a job. Asked through its attempt status once that much has passed with no answer; a job it has not started is sent again. Applies only to an executor that keeps outcomes (it advertises attempt status), or to a streamed answer. |
 | `binding` | chosen | How the executor answers: `"http-stream"`, a stream of signed frames as the job runs, or `"http"`, one answer at its end. Unset, the worker streams when the executor's handshake says it can and nothing on the way holds the stream back; see [Streamed answers](#streamed-answers-binding). `"sse"` holds sessions over plain HTTP/1.1 instead, to one executor instance ([Over SSE sessions](#over-sse-sessions-binding-sse)). |
-| `httpVersion` | `"1.1"` | The HTTP version of the `http` and `http-stream` requests to a plain `https:` url (experimental beyond `"1.1"`): `"2"` sends every request over HTTP/2, so concurrent invokes share one connection, and `"3"` over HTTP/3 (QUIC), on Bun 1.5.0 or later; see [HTTP/2 and HTTP/3](#http2-and-http3-httpversion). |
+| `httpVersion` | `"1.1"` | The HTTP version of the `http` and `http-stream` requests to a plain `https:` url (experimental beyond `"1.1"`): `"2"` sends every request over HTTP/2, so concurrent invokes share one connection, and `"3"` over HTTP/3 (QUIC), with the target's `tls` on Bun 1.5.0 or later; see [HTTP/2 and HTTP/3](#http2-and-http3-httpversion). |
 | `tls` | the system's trust store | `{ ca?, serverName?, cert?, key? }`: `ca` trusts a private CA (PEM, or a list), `serverName` is the name the executor's certificate is checked against, and `cert` with `key` is a client certificate for an executor that requires mutual TLS. For an `https:`, `wss:` or `tcp+tls:` url only; `serverName` on `wss:` needs Bun 1.4.4 or later. |
 
 How each answer is handled:
@@ -4034,10 +4034,13 @@ const worker = jobs.remoteWorker("media", {
   executor that does not fails, and the worker treats it as any transport
   failure.
 - **`"3"`** sends every request over HTTP/3 (QUIC, over UDP), to an executor
-  that serves it (`Bun.serve({ http3: true, tls })`), on a path that carries
-  UDP. It needs Bun 1.5.0 or later: an older Bun's `fetch` refuses a private
-  CA or a server name over HTTP/3, so the target is refused with a
-  `ConfigError` naming the version.
+  that serves it (`serveHttp(executor, { http3: true, tls })`), on a path
+  that carries UDP. With the target's `tls` it needs Bun 1.5.0 or later: an
+  older Bun's `fetch` refuses a private CA or a server name over HTTP/3, so
+  that target is refused with a `ConfigError` naming the version. Without
+  `tls` (the system's trust store) it is taken on any Bun. On Bun 1.4.x that
+  was tested only with a private certificate the process trusted
+  (`NODE_EXTRA_CA_CERTS`), not against a publicly trusted one.
 - **Only for a plain `url`.** It is refused with `listen`, `binding: "sse"`,
   a `provider` and a `tcp`, `ws` or `wss` url.
 - **Heartbeats still matter.** Some load balancers do not count HTTP/2
@@ -6272,6 +6275,7 @@ console.log(`executor at ${server.url}`); // a worker's url names this path
 | `path` | `"/"` | Where the executor is mounted. Any other path is a `404`, except `/healthz` and `/readyz`. |
 | `tls` | none | `{ cert, key, ca?, passphrase? }` serves HTTPS (`cert` and `key` as PEM strings or `Bun.file()`s). With `ca`, it requires mutual TLS: a worker must show a client certificate that CA signed (the worker's `tls.cert` and `tls.key`). |
 | `http2` | `false` | Also serves HTTP/2 on the port (experimental). With `tls`, a client that offers HTTP/2 gets it and any other HTTP/1.1: what a worker's `httpVersion: "2"` needs. Without `tls`, a client that opens with HTTP/2 directly (h2c, prior knowledge) gets it in clear, beside HTTP/1.1: for an h2c front end such as Cloud Run's end-to-end HTTP/2, never for a worker. |
+| `http3` | `false` | Also serves HTTP/3 (QUIC, over UDP) on the same port number (experimental): what a worker's `httpVersion: "3"` needs. Needs `tls`: refused without it. The TCP port still answers HTTP/1.1, and HTTP/2 with `http2` as well, and its answers carry `Alt-Svc` naming the HTTP/3 port. The path must carry UDP to that port. |
 
 It returns `{ url, port, server, stop(force?) }`: `stop()` lets requests in
 flight finish, `stop(true)` also cuts open streams, whose workers then ask

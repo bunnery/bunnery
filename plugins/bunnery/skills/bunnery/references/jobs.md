@@ -685,10 +685,15 @@ The silent ones come first, then the loud ones.
     `"2"`; an executor without it fails every request with a TLS error, and
     the breaker opens. `serveHttp({ http2: true })` without `tls` serves h2c
     to a prior-knowledge client (an h2c front end such as Cloud Run), never
-    to a worker. `"3"` needs Bun 1.5.0 or later on the worker (refused at
-    once on an older Bun) and an executor on `Bun.serve({ http3: true, tls
-    })`. (`lib/queue/endpoint/target.ts` `httpVersionOf`,
-    `lib/queue/endpoint/transport.ts` `fetchWithTls`)
+    to a worker. `"3"` needs an executor on `serveHttp(executor, { http3:
+    true, tls })` (refused without `tls`) and UDP to its port; a target
+    with `tls` also needs Bun 1.5.0 or later on the worker (refused at once
+    on an older Bun, "with tls needs Bun 1.5.0 or later"), and one without
+    `tls` is taken on any Bun. `http2` and `http3` together: HTTP/1.1 and
+    HTTP/2 on TCP, HTTP/3 on UDP, `Alt-Svc` naming it.
+    (`lib/queue/endpoint/target.ts` `httpVersionOf`, `http3Problem`,
+    `lib/queue/endpoint/transport.ts` `fetchWithTls`,
+    `lib/remote/serve/index.ts` `serveHttp`)
 
 ## Testing
 

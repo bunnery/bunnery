@@ -1,7 +1,7 @@
 /**
  * A remote worker whose requests go over HTTP/2 (or HTTP/3): the target's
- * `httpVersion`, and `serveHttp(executor, { http2: true })` on the
- * executor's side. Both are experimental, as Bun marks its HTTP/2 and
+ * `httpVersion`, and `serveHttp(executor, { http2: true })` (or
+ * `{ http3: true }`) on the executor's side. Both are experimental, as Bun marks its HTTP/2 and
  * HTTP/3 clients and servers.
  *
  * ```bash
@@ -22,8 +22,12 @@
  * - each config it refuses: `"2"` on an `http:` url (Bun's `fetch` has no
  *   h2c), `httpVersion` with a `tcp` url, `binding: "sse"` or a provider, and
  *   a version it does not know;
- * - `httpVersion: "3"` runs a job over HTTP/3 on Bun 1.5.0 or later, and is
- *   refused with a `ConfigError` naming the version on an older Bun.
+ * - `serveHttp({ http2: true, http3: true, tls })` answers HTTP/1.1 and
+ *   HTTP/2 on its TCP port and names its HTTP/3 port in `Alt-Svc`, and
+ *   `http3` without `tls` is refused;
+ * - `httpVersion: "3"` with the target's `tls` runs a job over HTTP/3 on Bun
+ *   1.5.0 or later, and is refused with a `ConfigError` naming the version
+ *   on an older Bun; without `tls` it is taken on any Bun.
  *
  * The certificate is made with `openssl` in a temporary directory and
  * removed at the end; the TLS steps are skipped without `openssl`.
@@ -221,20 +225,28 @@ try {
     checkEqual("its result", resized.returnValue, { width: 640 });
     await streaming.close({ force: true });
 
-    step('3. httpVersion "3": HTTP/3 where Bun\'s fetch has it');
+    step('3. httpVersion "3": HTTP/3, from serveHttp({ http3: true })');
+    // TCP answers HTTP/1.1 and HTTP/2; UDP, on the same port number, HTTP/3.
+    const quicServer = serveHttp(executor, {
+      port: 0,
+      hostname: "127.0.0.1",
+      tls: { cert, key },
+      http2: true,
+      http3: true,
+    });
+    closing.push(() => quicServer.stop(true));
+    const probe = await fetch(`https://127.0.0.1:${quicServer.port}/healthz`, {
+      tls: { ca: cert },
+    });
+    show("alt-svc", probe.headers.get("alt-svc"));
+    check(
+      "the TCP port names its HTTP/3 port in Alt-Svc",
+      probe.headers.get("alt-svc")?.includes(`h3=":${quicServer.port}"`) ===
+        true,
+    );
     const version = Bun.version.split(/[-+]/, 1)[0]!;
     if (Bun.semver.order(version, "1.5.0") >= 0) {
-      // HTTP/3 only: with http1 off, nothing listens on TCP at all.
-      const only3 = Bun.serve({
-        port: 0,
-        hostname: "127.0.0.1",
-        tls: { cert, key },
-        http3: true,
-        http1: false,
-        fetch: (request) => executor(request),
-      });
-      closing.push(() => only3.stop(true));
-      const quic = workerOn(`https://127.0.0.1:${only3.port}/`, cert, {
+      const quic = workerOn(`https://127.0.0.1:${quicServer.port}/`, cert, {
         binding: "http",
         httpVersion: "3",
       });
@@ -248,15 +260,27 @@ try {
           url: "https://media.internal/jobs",
           secret,
           httpVersion: "3",
+          tls: { ca: cert },
         }),
       );
       show("refused", old?.message);
       check(
-        `a ConfigError on Bun ${Bun.version}, naming 1.5.0`,
+        `with tls, a ConfigError on Bun ${Bun.version}, naming 1.5.0`,
         old instanceof ConfigError &&
-          old.message.includes("needs Bun 1.5.0 or later"),
+          old.message.includes("with tls needs Bun 1.5.0 or later"),
       );
     }
+    // Without tls (the system's trust store, as for a publicly trusted
+    // certificate), "3" is taken on any Bun.
+    const plain = thrown(() => {
+      const worker = jobs.remoteWorker("media", {
+        url: "https://media.internal/jobs",
+        secret,
+        httpVersion: "3",
+      });
+      void worker.close({ force: true });
+    });
+    check('without tls, "3" is taken on this Bun', plain === undefined);
   } else {
     show("openssl is not available: the TLS steps are skipped");
   }
@@ -284,6 +308,14 @@ try {
     "and HTTP/1.1 on the same port",
     (await fetch(`${origin}/healthz`)).status,
     200,
+  );
+
+  const noTls = thrown(() =>
+    serveHttp(executor, { port: 0, hostname: "127.0.0.1", http3: true }),
+  );
+  check(
+    "serveHttp refuses http3 without tls",
+    noTls instanceof ConfigError && noTls.message.includes("http3 needs tls"),
   );
 
   step("5. What httpVersion refuses");

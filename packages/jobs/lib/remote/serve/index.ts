@@ -73,8 +73,23 @@ export interface ServeHttpOptions {
    * HTTP/2 in clear, and HTTP/1.1 is still answered on the port: for an h2c
    * front end such as Cloud Run's end-to-end HTTP/2, never for a worker,
    * whose `fetch` does not speak h2c.
+   *
+   * With `http3` as well, the TCP port answers HTTP/2 and HTTP/1.1 and the
+   * UDP port answers HTTP/3, each request on the version its client chose.
    */
   http2?: boolean;
+  /**
+   * Also serve HTTP/3 (QUIC, over UDP) on the same port number: what a
+   * worker's `httpVersion: "3"` needs. Experimental, as Bun marks its
+   * HTTP/3 server. Default `false`. Needs `tls`, since HTTP/3 is always
+   * encrypted: refused without it.
+   *
+   * The TCP port still answers HTTP/1.1 (and HTTP/2 with `http2`), and its
+   * answers carry Bun's `Alt-Svc` header naming the HTTP/3 port. The path to
+   * the executor must carry UDP to that port for an HTTP/3 request to
+   * arrive.
+   */
+  http3?: boolean;
 }
 
 /** A running executor server. */
@@ -143,6 +158,15 @@ export function serveHttp(
     throw new ConfigError("serveHttp(): http2 must be true or false");
   }
   const http2 = options.http2 === true;
+  if (options.http3 !== undefined && typeof options.http3 !== "boolean") {
+    throw new ConfigError("serveHttp(): http3 must be true or false");
+  }
+  const http3 = options.http3 === true;
+  if (http3 && tls === undefined) {
+    throw new ConfigError(
+      "serveHttp(): http3 needs tls: HTTP/3 is always encrypted",
+    );
+  }
 
   const notFound = (): Response =>
     Response.json(
@@ -162,6 +186,7 @@ export function serveHttp(
     port,
     hostname,
     ...(http2 ? { http2: true } : {}),
+    ...(http3 ? { http3: true } : {}),
     ...(tls === undefined
       ? {}
       : {

@@ -68,7 +68,7 @@ afterAll(async () => {
 });
 
 /** Whether this Bun's fetch sends HTTP/3 with a target's tls. */
-const HAS_HTTP3 = http3Problem() === undefined;
+const HAS_HTTP3_TLS = http3Problem(true) === undefined;
 
 /** A fresh context. */
 function context(): BunJobs {
@@ -173,25 +173,43 @@ describe("httpVersion: what it applies to", () => {
         expect(() => make({ binding, httpVersion })).not.toThrow();
       }
     }
-    if (HAS_HTTP3) {
-      expect(() => make({ httpVersion: "3" })).not.toThrow();
+    // Without tls, "3" is taken on any Bun.
+    expect(() => make({ httpVersion: "3" })).not.toThrow();
+    if (HAS_HTTP3_TLS) {
+      expect(() =>
+        make({ httpVersion: "3", tls: { serverName: "executor.example.com" } }),
+      ).not.toThrow();
     }
   });
 
-  it('refuses "3" on a Bun whose fetch cannot send it, naming the version it needs', () => {
-    expect(http3Problem("1.4.2")).toBe(
-      'httpVersion "3" needs Bun 1.5.0 or later, whose fetch sends HTTP/3 with a target\'s tls, and this is Bun 1.4.2',
+  it('refuses "3" with tls on a Bun whose fetch cannot send it, naming the version it needs', () => {
+    expect(http3Problem(true, "1.4.2")).toBe(
+      'httpVersion "3" with tls needs Bun 1.5.0 or later, whose fetch sends HTTP/3 with a target\'s tls, and this is Bun 1.4.2',
     );
-    expect(http3Problem("1.4.5")).toContain("needs Bun 1.5.0 or later");
-    expect(http3Problem("1.4.9-canary.3+abc")).toContain("1.4.9-canary.3");
-    // The controls: the release itself and later ones, canaries included.
-    expect(http3Problem("1.5.0")).toBeUndefined();
-    expect(http3Problem("1.5.1-canary.2+abc")).toBeUndefined();
-    expect(http3Problem("2.0.0")).toBeUndefined();
-    if (!HAS_HTTP3) {
-      expect(() => make({ httpVersion: "3" })).toThrow(
-        `httpVersion "3" needs Bun 1.5.0 or later, whose fetch sends HTTP/3 with a target's tls, and this is Bun ${Bun.version}`,
-      );
+    expect(http3Problem(true, "1.4.5")).toContain(
+      "with tls needs Bun 1.5.0 or later",
+    );
+    expect(http3Problem(true, "1.4.9-canary.3+abc")).toContain(
+      "1.4.9-canary.3",
+    );
+    // The controls: the release itself and later ones, canaries included,
+    // and any Bun without tls.
+    expect(http3Problem(true, "1.5.0")).toBeUndefined();
+    expect(http3Problem(true, "1.5.1-canary.2+abc")).toBeUndefined();
+    expect(http3Problem(true, "2.0.0")).toBeUndefined();
+    expect(http3Problem(false, "1.4.2")).toBeUndefined();
+    expect(http3Problem(false, "1.4.5")).toBeUndefined();
+    for (const tls of [
+      { ca: "-----BEGIN CERTIFICATE-----" },
+      { serverName: "x.example" },
+    ]) {
+      if (HAS_HTTP3_TLS) {
+        expect(() => make({ httpVersion: "3", tls })).not.toThrow();
+      } else {
+        expect(() => make({ httpVersion: "3", tls })).toThrow(
+          `httpVersion "3" with tls needs Bun 1.5.0 or later, whose fetch sends HTTP/3 with a target's tls, and this is Bun ${Bun.version}`,
+        );
+      }
     }
   });
 
@@ -200,6 +218,24 @@ describe("httpVersion: what it applies to", () => {
     expect(() =>
       serveHttp(executor, { port: 0, http2: "yes" as never }),
     ).toThrow("serveHttp(): http2 must be true or false");
+  });
+
+  it("serveHttp refuses http3 without tls, and one that is not a boolean", () => {
+    const executor = executorOf({ echo: async (j) => j.data });
+    expect(() => serveHttp(executor, { port: 0, http3: true })).toThrow(
+      "serveHttp(): http3 needs tls: HTTP/3 is always encrypted",
+    );
+    expect(() =>
+      serveHttp(executor, { port: 0, http3: 1 as never, tls: { cert, key } }),
+    ).toThrow("serveHttp(): http3 must be true or false");
+    // The control: http3 false needs no tls.
+    const plain = serveHttp(executor, {
+      port: 0,
+      hostname: "127.0.0.1",
+      http3: false,
+    });
+    stops.push(() => plain.stop(true));
+    expect(plain.url.protocol).toBe("http:");
   });
 });
 
@@ -412,25 +448,64 @@ describe("serveHttp({ http2: true }) without tls: h2c", () => {
 });
 
 describe('httpVersion "3"', () => {
-  it.skipIf(process.platform === "win32" || !HAS_HTTP3)(
-    "runs a job over HTTP/3 against an executor that speaks nothing else; HTTP/2 cannot reach it (the control)",
+  /** An executor on `serveHttp(executor, { http3: true, tls, ...extra })`. */
+  function http3Server(extra: { http2?: boolean } = {}) {
+    const executor = executorOf({ echo: async (j) => j.data });
+    const served = serveHttp(executor, {
+      port: 0,
+      hostname: "127.0.0.1",
+      tls: { cert, key },
+      http3: true,
+      ...extra,
+    });
+    stops.push(() => served.stop(true));
+    return served;
+  }
+
+  /**
+   * Runs `http3-worker.ts` against `url` in a process of its own, trusting
+   * the test's certificate through `NODE_EXTRA_CA_CERTS` when `trust`.
+   */
+  async function workerProcess(url: string, trust: boolean) {
+    const env: Record<string, string> = { ...process.env } as Record<
+      string,
+      string
+    >;
+    delete env.NODE_EXTRA_CA_CERTS;
+    if (trust) {
+      env.NODE_EXTRA_CA_CERTS = join(dir, "cert.pem");
+    }
+    const child = Bun.spawn(
+      [
+        process.execPath,
+        join(import.meta.dir, "../fixtures/remote/http3-worker.ts"),
+        url,
+        SECRET,
+      ],
+      { env, stdout: "pipe", stderr: "pipe" },
+    );
+    const [out, err] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    const line = out.trim().split("\n").at(-1) ?? "";
+    try {
+      return JSON.parse(line) as { state?: string; returnValue?: unknown };
+    } catch {
+      throw new Error(`the worker process printed no result: ${out} ${err}`);
+    }
+  }
+
+  it.skipIf(process.platform === "win32" || !HAS_HTTP3_TLS)(
+    "runs a job over HTTP/3 with the target's tls; HTTP/2 cannot reach an executor without http2 (the control)",
     async () => {
       if (cert === "") {
         console.warn("openssl is not available: the HTTP/3 case is skipped");
         return;
       }
-      const executor = executorOf({ echo: async (j) => j.data });
-      // HTTP/1.1 off: with http3 on, nothing listens on TCP at all.
-      const only3 = Bun.serve({
-        port: 0,
-        hostname: "127.0.0.1",
-        tls: { cert, key },
-        http3: true,
-        http1: false,
-        fetch: (request) => executor(request),
-      });
-      stops.push(() => only3.stop(true));
-      const url = `https://127.0.0.1:${only3.port}/`;
+      const served = http3Server();
+      const url = `https://127.0.0.1:${served.port}/`;
 
       const jobs = context();
       remote(jobs, url, { httpVersion: "3", binding: "http" });
@@ -447,8 +522,65 @@ describe('httpVersion "3"', () => {
     30_000,
   );
 
-  it.skipIf(HAS_HTTP3)(
-    "is refused at once on this Bun, before anything is sent",
+  it.skipIf(process.platform === "win32")(
+    "runs a job over HTTP/3 without tls on any Bun, the certificate trusted by the process; untrusted, it never completes (the control)",
+    async () => {
+      if (cert === "") {
+        console.warn("openssl is not available: the HTTP/3 case is skipped");
+        return;
+      }
+      const served = http3Server();
+      const url = `https://127.0.0.1:${served.port}/`;
+      const trusted = await workerProcess(url, true);
+      expect(trusted).toEqual({ state: "completed", returnValue: 3 });
+      const untrusted = await workerProcess(url, false);
+      expect(untrusted.state).not.toBe("completed");
+    },
+    30_000,
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "with http2 too: HTTP/2 and HTTP/1.1 on the TCP port, HTTP/3 on the UDP port, Alt-Svc naming it",
+    async () => {
+      if (cert === "") {
+        console.warn("openssl is not available: the HTTP/3 case is skipped");
+        return;
+      }
+      const served = http3Server({ http2: true });
+      const url = `https://127.0.0.1:${served.port}/healthz`;
+      const one = await fetch(url, { tls: { ca: cert } });
+      expect(one.status).toBe(200);
+      expect(one.headers.get("alt-svc")).toContain(`h3=":${served.port}"`);
+      const two = await fetch(url, {
+        tls: { ca: cert },
+        protocol: "http2",
+      } as RequestInit);
+      expect(two.status).toBe(200);
+      if (HAS_HTTP3_TLS) {
+        const three = await fetch(url, {
+          tls: { ca: cert },
+          protocol: "http3",
+        } as RequestInit);
+        expect(three.status).toBe(200);
+      }
+      // The control: without http3 nothing names an HTTP/3 port.
+      const h2only = serveHttp(executorOf({}), {
+        port: 0,
+        hostname: "127.0.0.1",
+        tls: { cert, key },
+        http2: true,
+      });
+      stops.push(() => h2only.stop(true));
+      const none = await fetch(`https://127.0.0.1:${h2only.port}/healthz`, {
+        tls: { ca: cert },
+      });
+      expect(none.headers.get("alt-svc")).toBeNull();
+    },
+    30_000,
+  );
+
+  it.skipIf(HAS_HTTP3_TLS)(
+    "with tls, is refused at once on this Bun, before anything is sent",
     () => {
       expect(() =>
         context().remoteWorker("media", {
@@ -456,8 +588,9 @@ describe('httpVersion "3"', () => {
           url: "https://127.0.0.1:9/",
           secret: SECRET,
           httpVersion: "3",
+          tls: { ca: "-----BEGIN CERTIFICATE-----" },
         }),
-      ).toThrow(`needs Bun 1.5.0 or later`);
+      ).toThrow(`with tls needs Bun 1.5.0 or later`);
     },
   );
 });
