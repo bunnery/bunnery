@@ -1,0 +1,152 @@
+---
+title: Detect bots by their headers in Bun
+navTitle: Bots by their headers
+description: Score requests with no User-Agent, a library's User-Agent, a headless browser or missing browser headers, and challenge the ones that add up. No install.
+related:
+  - /security/challenges/
+  - /security/request-rules/
+  - /security/how-to/allow-or-block-ai-crawlers/
+---
+
+A browser sends a set of headers with every request: a `User-Agent` that names it, and `Sec-Fetch-` headers that say what the request is for. Many bots send none of these, or the wrong ones, or name the tool they were written with. In this guide @bunnery/security gives each request a risk score from those headers, lets the low scores through and sends the high ones to a challenge, a small puzzle a browser solves on its own.
+
+No single sign refuses anyone: a person may use curl. Only signs that add up do.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir bots-app
+cd bots-app
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Write the server
+
+Create `server.ts`. The policy's `botSignals` scores each request, and `challenges` says what a challenge is. The handler shows the score it was given:
+
+```ts title="server.ts" from="examples/docs/security/how-to/detect-bots-by-their-headers/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { challenges, powChallenge } from "@bunnery/security/challenge";
+import { requestSecurity } from "@bunnery/security/http";
+import { withSecurity } from "@bunnery/security/serve";
+
+const secret = "replace-me-with-32-random-characters";
+
+const security = createSecurity({
+  policy: {
+    internal: false,
+    botSignals: {
+      challengeAt: 2,
+      browserPaths: ["/app/**"],
+      weights: { headlessUserAgent: 2 },
+    },
+  },
+  challenge: challenges({
+    provider: powChallenge({ secret }),
+    secret,
+  }),
+});
+
+function app(request: Request) {
+  const risk = requestSecurity(request)?.decision?.risk;
+  return new Response(`Welcome (risk ${risk})\n`);
+}
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, app),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+`internal: false` makes the guard score your own computer too. Without it, requests from your computer are trusted and score nothing. You remove it before you go live.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Call it as browsers and bots
+
+Create `try.ts`. It calls the server six times, each with the headers a different caller would send:
+
+```ts title="try.ts" from="examples/docs/security/how-to/detect-bots-by-their-headers/try.ts"
+const chrome =
+  "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36" +
+  " (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+const firefox = "Mozilla/5.0 (X11; rv:133.0) Gecko/20100101 Firefox/133.0";
+const headless = chrome.replace("Chrome", "HeadlessChrome");
+
+const visits: [string, string, Record<string, string>][] = [
+  [
+    "a browser",
+    "/app/home",
+    { "User-Agent": chrome, "Sec-Fetch-Mode": "navigate" },
+  ],
+  ["curl", "/", { "User-Agent": "curl/8.5.0" }],
+  ["no User-Agent", "/", { "User-Agent": "" }],
+  ["a fake Chrome", "/app/home", { "User-Agent": chrome }],
+  [
+    "a fake Firefox",
+    "/app/home",
+    { "User-Agent": firefox, "Sec-CH-UA": '"Chromium"' },
+  ],
+  ["headless Chrome", "/", { "User-Agent": headless }],
+];
+
+for (const [who, path, headers] of visits) {
+  const response = await fetch(`http://localhost:3000${path}`, {
+    headers,
+  });
+  const text = await response.text();
+  const { ok } = response;
+  const answer = ok ? text.trim() : JSON.parse(text).code;
+  console.log(`${who} ${path}: ${response.status} ${answer}`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+a browser /app/home: 200 Welcome (risk 0)
+curl /: 200 Welcome (risk 1)
+no User-Agent /: 200 Welcome (risk 1)
+a fake Chrome /app/home: 200 Welcome (risk 1)
+a fake Firefox /app/home: 403 challenge_required
+headless Chrome /: 403 challenge_required
+```
+
+- **The browser** names Chrome and sends `Sec-Fetch-Mode`, so it scores 0.
+- **curl** names a command-line tool, and **no `User-Agent`** is a sign too: 1 point each, under the threshold.
+- **The fake Chrome** names Chrome but sends no `Sec-Fetch-Mode`, which every current browser sends: 1 point on a browser path.
+- **The fake Firefox** adds `Sec-CH-UA`, a header only Chromium browsers send: 2 points, so it is challenged.
+- **Headless Chrome**, a browser a program drives, weighs 2 here on its own.
+
+## What the code does
+
+- **`botSignals`** turns on the scoring. Without it, no request is scored.
+- **`challengeAt: 2`** challenges a request that scores 2 or more. Without it, the score is only added to `decision.risk`, for your own code or a CAPTCHA rule to read.
+- **`browserPaths: ["/app/**"]`** names routes only a browser should call. There, a browser's `User-Agent` without `Sec-Fetch-Mode` counts. Elsewhere it counts only on a request for a page.
+- **`weights`** changes a sign's points. `0` turns one off.
+- **`challenges`** answers a challenge with a proof of work, a puzzle the visitor's browser solves in a second or two. [Add a CAPTCHA or proof of work](/security/challenges/) shows the page a browser gets, and how a solved one lets it in for 30 minutes.
+
+The signs read the headers alone, so they cost no lookup and run before your code reads the body. To try them without refusing anyone, add `mode: "dryRun"` to `botSignals`: it logs what it would challenge.
+
+## Before you go live
+
+1. **Remove `internal: false`**, so your health checks are never challenged.
+2. **Move the secret to an environment variable**, made with `openssl rand -base64 48`.
+3. **Keep API routes out of `browserPaths`.** Programs you serve call those routes with no browser headers.
+
+## Next
+
+[Add a CAPTCHA or proof of work](/security/challenges/) explains the challenge, and [Allow or block AI crawlers](/security/how-to/allow-or-block-ai-crawlers/) lets the bots you want in.

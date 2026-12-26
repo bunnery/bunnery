@@ -1,0 +1,217 @@
+---
+title: Use reCAPTCHA v3 scores on a Bun server
+navTitle: reCAPTCHA v3
+description: Read reCAPTCHA v3's score for each sign-in, refuse the lowest, show a checkbox to the doubtful middle and let people through, tried with a stand-in verifier.
+related:
+  - /security/captcha-providers/
+  - /security/how-to/use-turnstile/
+  - /security/sign-in/
+---
+
+reCAPTCHA v3 shows no puzzle. Google watches how a visitor uses your page and gives each token a score, from 0 (a bot) to 1 (a person). Your server decides what each score earns. In this guide @bunnery/security refuses the lowest scores, lets the highest straight in, and asks the doubtful middle to tick Google's checkbox (reCAPTCHA v2) before your login code runs.
+
+You try it with a stand-in for Google on your own computer, so you need no keys yet.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir login-app
+cd login-app
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Write the server
+
+Create `server.ts`. It registers two providers, the score and the checkbox, and one rule that uses both:
+
+```ts title="server.ts" from="examples/docs/security/how-to/use-recaptcha-v3/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { captchaProviders, recaptcha } from "@bunnery/security/challenge";
+import { withSecurity } from "@bunnery/security/serve";
+
+const env = Bun.env;
+// Unset in production: Google's own address.
+const verifyUrl = env.RECAPTCHA_VERIFY_URL;
+
+const security = createSecurity({
+  policy: {
+    captcha: {
+      rules: [
+        {
+          id: "login",
+          when: { path: { equals: "/login" } },
+          provider: "score",
+          action: "login",
+          minScore: 0.3,
+          escalate: { below: 0.7, to: "checkbox" },
+        },
+      ],
+    },
+  },
+  captcha: captchaProviders({
+    score: recaptcha({
+      version: 3,
+      siteKey: env.RECAPTCHA_V3_SITE_KEY ?? "replace-me",
+      secret: env.RECAPTCHA_V3_SECRET ?? "replace-me",
+      verifyUrl,
+    }),
+    checkbox: recaptcha({
+      version: 2,
+      siteKey: env.RECAPTCHA_V2_SITE_KEY ?? "replace-me",
+      secret: env.RECAPTCHA_V2_SECRET ?? "replace-me",
+      verifyUrl,
+    }),
+  }),
+  onSignal(event, _facts, _subject, detail) {
+    const score = detail?.captchaScore ?? "none";
+    console.log(`${event} (score ${score})`);
+  },
+});
+
+const logIn = () => new Response("Welcome!\n");
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, logIn),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+## 3. Start a stand-in for Google
+
+Create `stand-in.ts`. It answers four made-up tokens the way Google's check would: three v3 tokens with a score each, and one ticked checkbox:
+
+```ts title="stand-in.ts" from="examples/docs/security/how-to/use-recaptcha-v3/stand-in.ts"
+// Answers the way Google's siteverify does, so you can
+// try the server with no account. Never in production.
+const login = { hostname: "localhost", action: "login" };
+
+const answers: Record<string, object> = {
+  person: { success: true, score: 0.9, ...login },
+  doubtful: { success: true, score: 0.5, ...login },
+  bot: { success: true, score: 0.1, ...login },
+  ticked: { success: true, hostname: "localhost" },
+};
+
+const refused = {
+  success: false,
+  "error-codes": ["invalid-input-response"],
+};
+
+const server = Bun.serve({
+  port: 4000,
+  async fetch(request) {
+    const form = await request.formData();
+    const token = String(form.get("response"));
+    return Response.json(answers[token] ?? refused);
+  },
+});
+
+console.log(`Stand-in on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun stand-in.ts
+```
+
+```text title="You should see"
+Stand-in on http://localhost:4000/
+```
+
+Leave it running. Point the server at the stand-in in a file called `.env`, which Bun reads when your program starts:
+
+```text title=".env"
+RECAPTCHA_VERIFY_URL=http://localhost:4000/
+```
+
+Then start the server in a second terminal:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Sign in with each score
+
+Create `try.ts`. It sends each token in the `x-captcha-response` header, and names the checkbox in `x-captcha-provider` when it sends a checkbox token:
+
+```ts title="try.ts" from="examples/docs/security/how-to/use-recaptcha-v3/try.ts"
+// What a refusal names: the widgets that would do.
+interface Refusal {
+  code: string;
+  captcha: { providers: { provider: string }[] };
+}
+
+async function logIn(token: string, provider?: string) {
+  const headers = new Headers({ "x-captcha-response": token });
+  if (provider) headers.set("x-captcha-provider", provider);
+  const response = await fetch("http://localhost:3000/login", {
+    method: "POST",
+    headers,
+  });
+  const text = await response.text();
+  if (response.ok) return `200 ${text.trim()}`;
+  const refusal = JSON.parse(text) as Refusal;
+  const { providers } = refusal.captcha;
+  const asks = providers.map((p) => p.provider).join(", ");
+  return `${response.status} ${refusal.code}, asks ${asks}`;
+}
+
+console.log(`person: ${await logIn("person")}`);
+console.log(`bot: ${await logIn("bot")}`);
+console.log(`doubtful: ${await logIn("doubtful")}`);
+console.log(`ticked: ${await logIn("ticked", "checkbox")}`);
+```
+
+Run it in a third terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+person: 200 Welcome!
+bot: 403 captcha_failed, asks score
+doubtful: 403 captcha_required, asks checkbox
+ticked: 200 Welcome!
+```
+
+The server's terminal shows each score as the guard reads it:
+
+```text
+captcha.passed (score 0.9)
+captcha.failed (score 0.1)
+captcha.escalated (score 0.5)
+captcha.passed (score none)
+```
+
+- **A score of 0.7 or more** passes, and reaches your code.
+- **Under `minScore`, 0.3,** the token fails.
+- **Between the two**, the answer is `captcha_required` and names the checkbox alone. Your page shows it, and sends its token back.
+- **The checkbox token** has no score. It passes on the checkbox's own check.
+
+## What the code does
+
+- **`recaptcha({ version: 3 })`** checks a score token. A v2 token has no score, so it never passes a v3 check.
+- **`action: "login"`** refuses a token made for another action. Your page names the action when it asks Google for a token.
+- **`minScore: 0.3`** is the lowest score that passes. Without it, 0.5 is the floor, Google's own starting point.
+- **`escalate: { below: 0.7, to: "checkbox" }`** sends a passing score under 0.7 to the second provider, as Google advises for v3.
+- **`onSignal`** is told every check, with its score in `detail.captchaScore`. Log the scores for a week before you choose your numbers.
+
+To watch scores before anyone is refused, add `mode: "dryRun"` to the rule. It checks each token and signals the outcome, and lets every request through.
+
+## Before you go live
+
+1. **Make two keys** in Google's reCAPTCHA admin console: a score key (v3) and a checkbox key (v2). Add your domain to both.
+2. **Set the four keys** in your server's environment: `RECAPTCHA_V3_SITE_KEY`, `RECAPTCHA_V3_SECRET`, `RECAPTCHA_V2_SITE_KEY` and `RECAPTCHA_V2_SECRET`. Leave `RECAPTCHA_VERIFY_URL` unset.
+3. **Ask for a v3 token when the form is sent**, not when the page loads. A token lasts two minutes. [One widget, a v3 token, and a refusal in code](/security/challenges/#one-widget-a-v3-token-and-a-refusal-in-code) shows how.
+4. **Delete `stand-in.ts`.** It gives any score you write in it.
+
+## Next
+
+[Verify Cloudflare Turnstile tokens](/security/how-to/use-turnstile/) uses a provider with no score, and [Choose a CAPTCHA provider](/security/captcha-providers/) compares them all.

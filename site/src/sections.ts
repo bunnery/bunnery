@@ -92,19 +92,48 @@ export const sections: Section[] = [
         ],
       },
       {
-        title: "How to",
+        title: "How to: rate limits",
+        pages: ["how-to/limit-by-api-key"],
+      },
+      {
+        title: "How to: sign-in and sign-up",
+        pages: ["how-to/stop-password-guessing"],
+      },
+      {
+        title: "How to: request hygiene",
+        pages: ["how-to/protect-a-webhook"],
+      },
+      {
+        title: "How to: bots, scanners and networks",
         pages: [
+          "how-to/add-a-honeypot-field",
+          "how-to/allow-or-block-ai-crawlers",
+          "how-to/block-tor-exit-nodes",
+          "how-to/detect-bots-by-their-headers",
           "how-to/block-a-country",
-          "how-to/stop-password-guessing",
           "how-to/let-googlebot-through",
-          "how-to/protect-a-webhook",
-          "how-to/limit-by-api-key",
-          "how-to/ban-an-address-from-code",
           "how-to/catch-scanners-with-a-honeypot",
+          "how-to/ban-an-address-from-code",
+        ],
+      },
+      {
+        title: "How to: CAPTCHA",
+        pages: [
+          "how-to/use-hcaptcha",
+          "how-to/use-recaptcha-v3",
+          "how-to/use-turnstile",
           "how-to/add-a-captcha-to-a-form",
           "how-to/captcha-after-failed-sign-ins",
           "how-to/write-a-captcha-provider",
           "how-to/verify-partner-calls-in-nestjs",
+        ],
+      },
+      { title: "Deploy", pages: ["go-live"] },
+      {
+        title: "How to: policy and operations",
+        pages: [
+          "how-to/keep-the-policy-in-a-file",
+          "how-to/send-security-alerts",
         ],
       },
       { title: "When it goes wrong", pages: ["mistakes"] },

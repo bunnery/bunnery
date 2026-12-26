@@ -1,0 +1,199 @@
+---
+title: Add hCaptcha to a form on a Bun server
+navTitle: hCaptcha
+description: Verify hCaptcha tokens on your Bun server with @bunnery/security, read Enterprise risk scores, and try the whole flow offline before you use your real keys.
+related:
+  - /security/captcha-providers/
+  - /security/how-to/use-turnstile/
+  - /security/how-to/add-a-captcha-to-a-form/
+---
+
+hCaptcha is a CAPTCHA (a check that a visitor is a person) that puts a widget in your form. The widget gives the form a token, and your server must ask hCaptcha whether the token is good before it trusts the form. In this guide @bunnery/security checks the token on two forms before your code runs: a contact form that takes any good token, and a sign-up form that also wants a low risk score from hCaptcha Enterprise.
+
+You try it with a stand-in for hCaptcha on your own computer, so you need no account yet.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir forms-app
+cd forms-app
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Write the server
+
+Create `server.ts`. Two CAPTCHA rules name the two forms, and one provider checks the tokens for both:
+
+```ts title="server.ts" from="examples/docs/security/how-to/use-hcaptcha/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { captchaProviders, hcaptcha } from "@bunnery/security/challenge";
+import { withSecurity } from "@bunnery/security/serve";
+
+const env = Bun.env;
+
+const security = createSecurity({
+  policy: {
+    captcha: {
+      rules: [
+        {
+          id: "contact",
+          when: { path: { equals: "/contact" } },
+          provider: "hcaptcha",
+        },
+        {
+          // hCaptcha Enterprise only: its answers carry a score.
+          id: "signup",
+          when: { path: { equals: "/signup" } },
+          provider: "hcaptcha",
+          minScore: 0.7,
+        },
+      ],
+    },
+  },
+  captcha: captchaProviders({
+    hcaptcha: hcaptcha({
+      siteKey: env.HCAPTCHA_SITE_KEY ?? "replace-me",
+      secret: env.HCAPTCHA_SECRET ?? "replace-me",
+      // Unset in production: hCaptcha's own address.
+      verifyUrl: env.HCAPTCHA_VERIFY_URL,
+    }),
+  }),
+});
+
+const thanks = () => new Response("Thank you!\n");
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, thanks, {
+    captcha: { body: true },
+  }),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+## 3. Start a stand-in for hCaptcha
+
+Create `stand-in.ts`. It answers a few made-up tokens the way hCaptcha's check does. Two have the risk score that only Enterprise answers carry:
+
+```ts title="stand-in.ts" from="examples/docs/security/how-to/use-hcaptcha/stand-in.ts"
+// Answers the way hCaptcha's siteverify does, so you can
+// try the server with no account. Never in production.
+const pass = { success: true, hostname: "localhost" };
+
+const answers: Record<string, object> = {
+  "free-1": pass,
+  "free-2": pass,
+  // Enterprise answers: a risk score, 0 safe and 1 a bot.
+  safe: { ...pass, score: 0.1 },
+  risky: { ...pass, score: 0.8 },
+};
+
+const refused = {
+  success: false,
+  "error-codes": ["invalid-input-response"],
+};
+
+const server = Bun.serve({
+  port: 4000,
+  async fetch(request) {
+    const form = await request.formData();
+    const token = String(form.get("response"));
+    return Response.json(answers[token] ?? refused);
+  },
+});
+
+console.log(`Stand-in on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun stand-in.ts
+```
+
+```text title="You should see"
+Stand-in on http://localhost:4000/
+```
+
+Leave it running. Point the server at the stand-in in a file called `.env`, which Bun reads when your program starts:
+
+```text title=".env"
+HCAPTCHA_VERIFY_URL=http://localhost:4000/
+```
+
+Then start the server in a second terminal:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Post the forms
+
+Create `try.ts`. It posts each form with the token in hCaptcha's own form field, `h-captcha-response`, as the widget would:
+
+```ts title="try.ts" from="examples/docs/security/how-to/use-hcaptcha/try.ts"
+const sends = [
+  ["/contact", "free-1"],
+  ["/contact", "bad-token"],
+  ["/signup", "free-2"],
+  ["/signup", "safe"],
+  ["/signup", "risky"],
+];
+
+for (const [path, token] of sends) {
+  const body = new URLSearchParams({
+    message: "Hello",
+    "h-captcha-response": token,
+  });
+  const url = `http://localhost:3000${path}`;
+  const response = await fetch(url, { method: "POST", body });
+  const text = await response.text();
+  const ok = response.status === 200;
+  const answer = ok ? text.trim() : JSON.parse(text).code;
+  console.log(`${path} ${token}: ${response.status} ${answer}`);
+}
+```
+
+Run it in a third terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/contact free-1: 200 Thank you!
+/contact bad-token: 403 captcha_failed
+/signup free-2: 403 captcha_failed
+/signup safe: 200 Thank you!
+/signup risky: 403 captcha_failed
+```
+
+- **The contact form** takes any token hCaptcha calls good, and refuses `bad-token`.
+- **The sign-up form** wants a score. `free-2` is a good token with no score, as on hCaptcha's free plan, so it fails.
+- **`safe`** has a risk of 0.1, so it passes. **`risky`** has 0.8, and fails.
+
+## What the code does
+
+- **`hcaptcha({ siteKey, secret })`** is the provider. The site key goes in your page, and the secret stays on the server.
+- **The token is checked** for the host name it was made on and for one use only: a token sent twice fails the second time.
+- **`minScore: 0.7`** asks for a score. hCaptcha Enterprise answers a risk, from 0 (safe) to 1 (a bot). @bunnery/security turns it round to the scale every provider shares, where 1 is a person, so `minScore: 0.7` passes a risk of 0.3 or less.
+- **`captcha: { body: true }`** lets the guard read the form field. Without it, only the `x-captcha-response` header is read.
+- **There is no `action`.** hCaptcha's answer does not say which form a token was made for, so `hcaptcha()` refuses an `action` option.
+
+## Before you go live
+
+1. **Add a site** in hCaptcha's dashboard, and copy its site key and your account's secret.
+2. **Set `HCAPTCHA_SITE_KEY` and `HCAPTCHA_SECRET`** in your server's environment, and leave `HCAPTCHA_VERIFY_URL` unset, so the tokens go to hCaptcha.
+3. **On the free plan, remove `minScore`.** Its answers carry no score, so every sign-up would fail.
+4. **Show the widget in your form.** [Show the widget in the page](/security/challenges/#show-the-widget-in-the-page) draws it and sends its token.
+5. **Delete `stand-in.ts`.** It accepts made-up tokens.
+
+hCaptcha also publishes test keys that always pass, for tests that reach its servers. [Try it with the test keys](/security/challenges/#try-it-with-the-test-keys) lists them, and why they need `testMode: true`.
+
+## Next
+
+[Choose a CAPTCHA provider](/security/captcha-providers/) compares hCaptcha with the others, and [Use reCAPTCHA v3 scores](/security/how-to/use-recaptcha-v3/) sends a doubtful score to a checkbox.

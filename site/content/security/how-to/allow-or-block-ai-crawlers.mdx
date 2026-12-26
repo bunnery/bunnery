@@ -1,0 +1,180 @@
+---
+title: Allow or block AI crawlers on a Bun site
+navTitle: AI crawlers
+description: AI crawlers are not let in by default. Add one as a verified crawler with its own limit, or refuse anything that claims its name, with @bunnery/security.
+related:
+  - /security/crawlers/
+  - /security/how-to/let-googlebot-through/
+  - /security/request-rules/
+---
+
+AI companies send crawlers (programs that read websites for them) to collect pages, and each one names itself in its `User-Agent` header. @bunnery/security lets the big search engines' crawlers in once it has checked their addresses, but it treats AI crawlers as ordinary visitors. In this guide your Bun server lets one AI crawler in on its own terms, refuses another, and refuses anyone who only pretends to be the first.
+
+You try it with a stand-in address list on your own computer.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir site-app
+cd site-app
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Serve a stand-in address list
+
+A crawler you can verify publishes the addresses it crawls from, as a JSON file. Create `ranges.ts`, which serves one range the same way:
+
+```ts title="ranges.ts" from="examples/docs/security/how-to/allow-or-block-ai-crawlers/ranges.ts"
+// A stand-in for an AI crawler's published address list,
+// in the usual JSON shape. Never in production.
+const list = {
+  prefixes: [{ ipv4Prefix: "198.51.100.0/24" }],
+};
+
+const server = Bun.serve({
+  port: 4000,
+  fetch: () => Response.json(list),
+});
+
+console.log(`Address list on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun ranges.ts
+```
+
+```text title="You should see"
+Address list on http://localhost:4000/
+```
+
+Leave it running.
+
+## 3. Write the server
+
+Create `server.ts`. The `crawlers` part adds GPTBot, OpenAI's crawler, to the crawlers that are let in. A request rule refuses CCBot, Common Crawl's:
+
+```ts title="server.ts" from="examples/docs/security/how-to/allow-or-block-ai-crawlers/server.ts"
+import { createSecurity } from "@bunnery/security";
+import type { SecurityPolicy } from "@bunnery/security";
+import { crawlerFeeds, ipIntel } from "@bunnery/security/intel";
+import { withSecurity } from "@bunnery/security/serve";
+
+const published = "https://openai.com/gptbot.json";
+const ranges = Bun.env.GPTBOT_RANGES ?? published;
+
+const policy: SecurityPolicy = {
+  crawlers: {
+    // Check each claimant against its crawler's address list.
+    verify: "ranges",
+    allow: ["google", "bing", "apple", "duckduckgo", "gptbot"],
+    custom: [{ id: "gptbot", tokens: ["GPTBot"], ranges }],
+  },
+  requestRules: {
+    rules: [
+      {
+        id: "no-ccbot",
+        when: { header: "user-agent", contains: "CCBot" },
+        action: "block",
+      },
+    ],
+  },
+};
+
+const feeds = crawlerFeeds(policy.crawlers);
+const intel = await ipIntel({ feeds });
+await intel.refresh();
+intel.start(); // downloads the lists again each day
+
+const security = createSecurity({ policy, intel });
+
+const site = () => new Response("An article\n");
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, site, { trustProxy: "loopback" }),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+Point it at the stand-in list in a file called `.env`, which Bun reads when your program starts:
+
+```text title=".env"
+GPTBOT_RANGES=http://localhost:4000/
+```
+
+Then start the server in a second terminal. It also downloads the search engines' own lists, so it needs the internet:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Visit as each crawler
+
+Create `try.ts`. It calls the server four times, each with an address and a `User-Agent`:
+
+```ts title="try.ts" from="examples/docs/security/how-to/allow-or-block-ai-crawlers/try.ts"
+const gptbot = "Mozilla/5.0 (compatible; GPTBot/1.2)";
+const ccbot = "CCBot/2.0 (https://commoncrawl.org/faq/)";
+
+const visits = [
+  ["198.51.100.7", gptbot, "GPTBot"],
+  ["203.0.113.5", gptbot, "a fake GPTBot"],
+  ["192.0.2.9", ccbot, "CCBot"],
+  ["192.0.2.10", "Mozilla/5.0", "a browser"],
+];
+
+for (const [address, agent, who] of visits) {
+  const response = await fetch("http://localhost:3000/", {
+    headers: { "X-Forwarded-For": address, "User-Agent": agent },
+  });
+  const answer = `${response.status} ${response.statusText}`;
+  console.log(`${who} from ${address}: ${answer}`);
+}
+```
+
+Run it in a third terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+GPTBot from 198.51.100.7: 200 OK
+a fake GPTBot from 203.0.113.5: 403 Forbidden
+CCBot from 192.0.2.9: 403 Forbidden
+a browser from 192.0.2.10: 200 OK
+```
+
+- **GPTBot from its own range** is verified, and reads the page.
+- **The fake GPTBot** sends the same `User-Agent` from another address. It fails the check, so it is refused, and its address gets 5 points towards a ban.
+- **CCBot** is refused by the rule, wherever it calls from.
+- **The browser** is an ordinary visitor.
+
+## What the code does
+
+- **`custom`** describes a crawler @bunnery/security does not know: its `id`, the `tokens` its `User-Agent` carries, and the address list it publishes in `ranges`.
+- **`allow`** gives a crawler the allowance. List the four search engines too: naming `allow` replaces the default list.
+- **`verify: "ranges"`** checks each claimant against its crawler's list alone. The default, `"ranges-then-rdns"`, also accepts an address whose reverse DNS name ends in the crawler's domain.
+- **`crawlerFeeds(policy.crawlers)`** turns each allowed crawler's list into a feed, and `ipIntel` downloads them.
+- **A verified crawler** gets its own limit, 3000 requests a minute across all its addresses, in place of the per-address limits. Change it with `limit: "600/1m"`.
+
+The allowance covers `GET` and `HEAD` on every path. To keep a crawler out of part of your site, add `paths: { exclude: ["/api/**"] }`.
+
+## Before you go live
+
+1. **Leave `GPTBOT_RANGES` unset.** The server then downloads OpenAI's own list.
+2. **Check each crawler's list address** in its owner's documentation before you add it, and refuse crawlers that publish none with a request rule, as CCBot is here.
+3. **Name your real proxy** in place of `"loopback"`. [Rate limit real visitors behind a proxy](/security/behind-a-proxy/) shows how.
+4. **Delete `ranges.ts`.**
+
+A `robots.txt` asks crawlers to stay away. It is a request, and the guard's rule is a refusal: use both.
+
+## Next
+
+[Let Googlebot crawl your Bun site](/security/crawlers/) explains what a verified crawler's allowance lifts, and [Ban scanners without banning Googlebot](/security/how-to/let-googlebot-through/) keeps a scanner ban from catching it.

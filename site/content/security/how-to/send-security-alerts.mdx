@@ -1,0 +1,239 @@
+---
+title: Send security alerts to Slack or a webhook
+navTitle: Security alerts
+description: "Get a message when a rule keeps tripping, an agent goes silent or bans spike: a signed webhook, a Slack channel or e-mail, with digests so a flood is one alert."
+related:
+  - /security/control-plane/
+  - /security/course/control-plane/
+  - /security/how-to/keep-the-policy-in-a-file/
+---
+
+A defence that works quietly can also fail quietly: a rule that starts refusing every sign-in, a server whose guard stops reporting, a sudden wave of bans. @bunnery/security's control plane (the service that holds the policy for all your servers) watches for these and sends an alert. In this guide you give it a webhook channel and an alert rule, then send a test alert to a receiver that checks the alert really came from your control plane.
+
+Everything runs on your own computer. Slack and e-mail work the same way, and the end of the page shows them.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir alerts-app
+cd alerts-app
+bun init -y
+bun add @bunnery/security @bunnery/common
+```
+
+## 2. Start the control plane
+
+Create `control.ts`. `alerts` turns on alerting in the control plane's API, and `secureAdmin` serves the API on your own computer only:
+
+```ts title="control.ts" from="examples/docs/security/how-to/send-security-alerts/control.ts"
+import { generateKeyPairSync } from "node:crypto";
+import { createSecurityApi, secureAdmin } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
+
+// A new signing key. Keep real ones in your secret store.
+const newKey = () => generateKeyPairSync("ed25519").privateKey;
+
+const api = createSecurityApi({
+  // For this guide only: kept in memory, and every
+  // caller is the admin Ada. Your sign-in replaces it.
+  store: memoryStore(),
+  authenticate: () => ({ id: "ada", name: "Ada" }),
+  owners: ["ada"],
+  allowWithoutStepUp: true,
+  signing: { keyId: "bundles-1", privateKey: newKey() },
+  audit: {
+    signing: { keyId: "audit-1", privateKey: newKey() },
+    allowNoExternalCheckpoints: true,
+  },
+  bans: { secret: "replace-me-with-32-random-characters" },
+  basePath: "/security-api",
+  alerts: { uiUrl: "http://localhost:4000/security/" },
+});
+
+const admin = await secureAdmin({ port: 4000, api });
+
+console.log(`Control plane on ${admin.url}`);
+```
+
+```sh title="Terminal"
+bun control.ts
+```
+
+```text title="You should see"
+Control plane on http://127.0.0.1:4000
+```
+
+Leave it running.
+
+## 3. Add a channel and a rule
+
+Create `setup.ts`. It makes a webhook channel named `ops`, saves the secret the control plane gives it, and adds a rule that sends to `ops`:
+
+```ts title="setup.ts" from="examples/docs/security/how-to/send-security-alerts/setup.ts"
+import { alertRulePreset } from "@bunnery/security/control";
+
+// Calls the control plane as its admin.
+async function call(method: string, path: string, body: object) {
+  const api = "http://127.0.0.1:4000/security-api";
+  const response = await fetch(api + path, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      "X-Bun-Security-Csrf": "1",
+    },
+    body: JSON.stringify(body),
+  });
+  console.log(`${method} ${path}: ${response.status}`);
+  return response.json();
+}
+
+// 1. A webhook channel. Its secret is shown this once.
+const channel = (await call("POST", "/alerts/channels", {
+  id: "ops",
+  name: "Ops webhook",
+  type: "webhook",
+  url: "http://127.0.0.1:3000/hook",
+})) as { secret: string };
+await Bun.write("alert-secret.txt", channel.secret);
+
+// 2. A rule: any one rule refusing 5 times in an hour.
+const { id, ...rule } = alertRulePreset("ruleTripped", {
+  id: "tripped",
+  scope: "global",
+  channels: ["ops"],
+});
+await call("PUT", `/alerts/rules/${id}`, {
+  ...rule,
+  revision: null,
+});
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun setup.ts
+```
+
+```text title="You should see"
+POST /alerts/channels: 201
+PUT /alerts/rules/tripped: 201
+```
+
+## 4. Start a receiver
+
+A webhook is a URL the control plane posts each alert to: a pager, a chat bridge or a program of your own. Create `receiver.ts`. It checks each alert's signature with the channel's secret, and refuses one that does not match:
+
+```ts title="receiver.ts" from="examples/docs/security/how-to/send-security-alerts/receiver.ts"
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { Buffer } from "node:buffer";
+
+const saved = await Bun.file("alert-secret.txt").text();
+const secret = saved.trim();
+let last = "nothing yet";
+
+// Whether the signature is the HMAC of "<timestamp>.<body>".
+function signed(request: Request, body: string) {
+  const time = request.headers.get("x-bun-security-timestamp");
+  const given = request.headers.get("x-bun-security-signature");
+  const hmac = createHmac("sha256", secret)
+    .update(`${time}.${body}`)
+    .digest("hex");
+  const expected = Buffer.from(`sha256=${hmac}`);
+  const actual = Buffer.from(given ?? "");
+  const same = actual.length === expected.length;
+  return same && timingSafeEqual(actual, expected);
+}
+
+const server = Bun.serve({
+  port: 3000,
+  async fetch(request) {
+    if (request.method === "GET") return new Response(last);
+    const body = await request.text();
+    if (!signed(request, body)) {
+      last = "refused: a bad signature";
+      return new Response(null, { status: 401 });
+    }
+    const alert = JSON.parse(body) as { kind: string };
+    last = `${alert.kind}, signature good`;
+    console.log(`Alert: ${body}`);
+    return new Response(null, { status: 204 });
+  },
+});
+
+console.log(`Receiver on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun receiver.ts
+```
+
+```text title="You should see"
+Receiver on http://localhost:3000/
+```
+
+Leave it running.
+
+## 5. Send a test alert
+
+Create `test.ts`. It asks the control plane for a test alert on `ops`, and then asks the receiver what it got:
+
+```ts title="test.ts" from="examples/docs/security/how-to/send-security-alerts/test.ts"
+const api = "http://127.0.0.1:4000/security-api";
+
+const sent = await fetch(`${api}/alerts/channels/ops/test`, {
+  method: "POST",
+  headers: { "X-Bun-Security-Csrf": "1" },
+});
+console.log(`Test alert queued: ${sent.status}`);
+
+// Wait for the control plane to deliver it.
+let got = "nothing yet";
+for (let i = 0; i < 50 && got === "nothing yet"; i++) {
+  await Bun.sleep(100);
+  got = await (await fetch("http://127.0.0.1:3000/")).text();
+}
+console.log(`The receiver got: ${got}`);
+```
+
+Run it in a fourth terminal:
+
+```sh title="Terminal"
+bun test.ts
+```
+
+```text title="You should see"
+Test alert queued: 202
+The receiver got: test, signature good
+```
+
+The receiver's terminal shows the alert itself. An alert names its kind, its severity, the scope and a link to the dashboard, and never a request, a user or an API key:
+
+```text
+Alert: {"type":"alert","kind":"test","severity":"info","scope":"global","title":"@bunnery/security: a test alert",…}
+```
+
+## What the code does
+
+- **The channel's secret** is made by the control plane and shown once, in the answer to `POST /alerts/channels`. Keep it where your receiver can read it.
+- **The signature** is in `x-bun-security-signature`: `sha256=` and the HMAC-SHA256 of the timestamp, a dot and the body, under the secret. The receiver computes the same and compares them in constant time with `timingSafeEqual`.
+- **`alertRulePreset("ruleTripped")`** is a ready rule: it fires when one rule refuses 5 times or more in an hour. Other presets watch for bans spiking (`banStorm`) and for a server's guard that stops reporting (`agentSilent`).
+- **The control plane checks the rules every minute**, on the counts your servers' guards report. An alert is sent once, and stays open while its condition holds.
+- **A flood is one alert.** A channel gets at most one message a minute for each kind of alert, and the rest come as one digest every 15 minutes. Past 60 messages in an hour, only critical alerts go through.
+
+A message that cannot be delivered is tried 6 times, from 30 seconds apart up to an hour apart. Then it waits under `GET /alerts/dead-letters`, where you can send it again.
+
+## Send to Slack or e-mail
+
+- **Slack:** make an incoming webhook in Slack, and create the channel with `type: "slack"` and its URL. The control plane posts `{ text }`, the shape Slack and compatible chat tools read.
+- **E-mail:** give `createSecurityApi`'s `alerts` an `email` function that sends one with your mail provider, then create the channel with `type: "email"` and `to: ["ops@example.com"]`.
+
+## Before you go live
+
+1. **Replace `authenticate`** with your own sign-in, and give each person only the role they need: reading alerts, acknowledging them, or changing rules and channels.
+2. **Keep the store in a database**, not memory, so rules and channels survive a restart.
+3. **Use `https://`** for every webhook that is not on your own computer. The control plane refuses a plain `http://` address anywhere else.
+4. **Deliver through a job queue** to keep a message that is waiting to be retried across a restart. `jobsDeliveryQueue` sends alerts through @bunnery/jobs.
+
+## Next
+
+[Manage security for many Bun services](/security/control-plane/) shows the rest of the control plane, and how your servers report to it.

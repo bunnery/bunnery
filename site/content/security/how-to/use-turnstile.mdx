@@ -1,0 +1,209 @@
+---
+title: Verify Cloudflare Turnstile tokens in Bun
+navTitle: Turnstile
+description: "Check a Turnstile widget's token on your Bun server: the host name, the action and a one-time use. Try it offline against a stand-in before your real keys."
+related:
+  - /security/captcha-providers/
+  - /security/challenges/
+  - /security/how-to/captcha-after-failed-sign-ins/
+---
+
+Cloudflare Turnstile is a CAPTCHA (a check that a visitor is a person) that most people pass without a puzzle. Its widget in your form produces a token, and your server must ask Cloudflare whether that token is good. In this guide @bunnery/security checks every sign-up's token before your code runs: that it is good, that it was made on your site, for the sign-up form, and that nobody has used it before.
+
+You try it with a stand-in for Cloudflare on your own computer, so you need no account yet.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir signup-app
+cd signup-app
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Write the server
+
+Create `server.ts`. A CAPTCHA rule names the route, and `turnstile()` holds the keys Cloudflare gives you:
+
+```ts title="server.ts" from="examples/docs/security/how-to/use-turnstile/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { captchaProviders, turnstile } from "@bunnery/security/challenge";
+import { withSecurity } from "@bunnery/security/serve";
+
+const env = Bun.env;
+
+const security = createSecurity({
+  policy: {
+    captcha: {
+      rules: [
+        {
+          id: "signup",
+          when: { path: { equals: "/signup" } },
+          provider: "turnstile",
+        },
+      ],
+    },
+  },
+  captcha: captchaProviders({
+    turnstile: turnstile({
+      siteKey: env.TURNSTILE_SITE_KEY ?? "replace-me",
+      secret: env.TURNSTILE_SECRET ?? "replace-me",
+      action: "signup",
+      // Unset in production: Cloudflare's own address.
+      verifyUrl: env.TURNSTILE_VERIFY_URL,
+    }),
+  }),
+});
+
+const signUp = () => new Response("Signed up!\n");
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, signUp, {
+    captcha: { body: true },
+  }),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+## 3. Start a stand-in for Cloudflare
+
+Create `stand-in.ts`. It answers the way Cloudflare's check does, for a few made-up tokens:
+
+```ts title="stand-in.ts" from="examples/docs/security/how-to/use-turnstile/stand-in.ts"
+// Answers the way Cloudflare's siteverify does, so you
+// can try the server with no account. Never in production.
+const answers: Record<string, object> = {
+  "good-token": {
+    success: true,
+    hostname: "localhost",
+    action: "signup",
+  },
+  "other-site": {
+    success: true,
+    hostname: "example.com",
+    action: "signup",
+  },
+  "other-action": {
+    success: true,
+    hostname: "localhost",
+    action: "login",
+  },
+};
+
+const refused = {
+  success: false,
+  "error-codes": ["invalid-input-response"],
+};
+
+const server = Bun.serve({
+  port: 4000,
+  async fetch(request) {
+    const form = await request.formData();
+    const token = String(form.get("response"));
+    return Response.json(answers[token] ?? refused);
+  },
+});
+
+console.log(`Stand-in on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun stand-in.ts
+```
+
+```text title="You should see"
+Stand-in on http://localhost:4000/
+```
+
+Leave it running. Point the server at the stand-in in a file called `.env`, which Bun reads when your program starts:
+
+```text title=".env"
+TURNSTILE_VERIFY_URL=http://localhost:4000/
+```
+
+Then start the server in a second terminal:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Send some tokens
+
+Create `try.ts`. It posts the sign-up form six times, with the token in Turnstile's own form field, as the widget would:
+
+```ts title="try.ts" from="examples/docs/security/how-to/use-turnstile/try.ts"
+const tokens = [
+  "",
+  "bad-token",
+  "other-site",
+  "other-action",
+  "good-token",
+  "good-token",
+];
+
+for (const token of tokens) {
+  const body = new URLSearchParams({
+    email: "ada@example.com",
+    "cf-turnstile-response": token,
+  });
+  const response = await fetch("http://localhost:3000/signup", {
+    method: "POST",
+    body,
+  });
+  const text = await response.text();
+  const ok = response.status === 200;
+  const answer = ok ? text.trim() : JSON.parse(text).code;
+  const name = token || "(none)";
+  console.log(`${name}: ${response.status} ${answer}`);
+}
+```
+
+Run it in a third terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+(none): 403 captcha_required
+bad-token: 403 captcha_failed
+other-site: 403 captcha_failed
+other-action: 403 captcha_failed
+good-token: 200 Signed up!
+good-token: 403 captcha_failed
+```
+
+Only the good token reaches your code, and only once:
+
+- **No token** gets `captcha_required`. The answer also says which widget to show, with your site key.
+- **`bad-token`** is one Cloudflare refuses.
+- **`other-site`** is good, but was made on `example.com`. A token copied from another site does not work on yours.
+- **`other-action`** was made by a widget for another form, the login.
+- **The second `good-token`** is refused because a token works once.
+
+## What the code does
+
+- **`turnstile({ siteKey, secret })`** is the provider. The site key goes in your page, and the secret stays on the server.
+- **`action: "signup"`** refuses a token from a widget with another `data-action`. Leave it out to accept any action.
+- **The rule** covers `/signup`. A request it covers must carry a good token before your code runs.
+- **`captcha: { body: true }`** lets the guard read the token from the form field `cf-turnstile-response`. Without it, only the `x-captcha-response` header is read, and your code still gets the whole body either way.
+- **The host name** is checked against the host the request was made to. To accept several, pass `hostnames: ["example.com", "www.example.com"]`.
+
+## Before you go live
+
+1. **Make a widget** in Cloudflare's dashboard, under Turnstile, and copy its site key and secret.
+2. **Set `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET`** in your server's environment, and leave `TURNSTILE_VERIFY_URL` unset, so the tokens go to Cloudflare.
+3. **Show the widget in your form.** [Show the widget in the page](/security/challenges/#show-the-widget-in-the-page) draws it and sends its token.
+4. **Delete `stand-in.ts`.** It accepts made-up tokens.
+
+To test with no network, Cloudflare publishes keys that always pass. [Try it with the test keys](/security/challenges/#try-it-with-the-test-keys) lists them, and why they need `testMode: true`.
+
+## Next
+
+[Choose a CAPTCHA provider](/security/captcha-providers/) compares Turnstile with the others, and [Ask for a CAPTCHA after failed sign-ins](/security/how-to/captcha-after-failed-sign-ins/) asks only the visitors who keep failing.
