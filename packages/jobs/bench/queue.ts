@@ -4,7 +4,11 @@ import type { Backend, Measurement, QueueScenario } from "./lib/types";
 import process from "node:process";
 import { parseArgs } from "node:util";
 import { queueContenders } from "./contenders/queue/index";
-import { compare, reportComparison, toBaseline } from "./lib/compare";
+import {
+  confirmRegressions,
+  reportComparison,
+  toBaseline,
+} from "./lib/compare";
 import { backendAvailable, backendUrl, unavailableHint } from "./lib/env";
 import { childArgs, emit, runChild } from "./lib/harness";
 import { runQueueScenario } from "./lib/queue-scenarios";
@@ -360,6 +364,38 @@ if (config.verify) {
  * Measure
  * ------------------------------------------------------------------ */
 
+/**
+ * Measures one contender under one scenario in a fresh process. `pass` names
+ * a re-measurement, so its queue is new too and sees nothing an earlier pass
+ * left behind.
+ */
+async function measure(
+  contender: (typeof runnable)[number],
+  scenario: QueueScenario,
+  pass = "",
+): Promise<Measurement[]> {
+  return runChild(
+    {
+      script: import.meta.path,
+      args: childArgs({
+        child: contender.id,
+        "child-scenario": scenario,
+        "child-name": `b-${runId}${pass}-${scenario}-${contender.id}`,
+        jobs: String(config.jobs),
+        concurrency: String(config.concurrency),
+        consumers: String(config.consumers),
+        samples: String(config.samples),
+        "payload-bytes": String(config.payloadBytes),
+        poll: String(config.poll),
+        budget: String(config.budget),
+      }).concat(config.summon ? ["--summon"] : []),
+      timeoutMs: (config.budget + 60) * 1000,
+      verbose: config.verbose,
+    },
+    { contender: contender.id, scenario, backend: contender.backend },
+  );
+}
+
 const all: Measurement[] = [];
 
 for (const scenario of scenarios) {
@@ -369,28 +405,7 @@ for (const scenario of scenarios) {
 
   for (const contender of runnable) {
     process.stdout.write(".");
-    const measurements = await runChild(
-      {
-        script: import.meta.path,
-        args: childArgs({
-          child: contender.id,
-          "child-scenario": scenario,
-          "child-name": `b-${runId}-${scenario}-${contender.id}`,
-          jobs: String(config.jobs),
-          concurrency: String(config.concurrency),
-          consumers: String(config.consumers),
-          samples: String(config.samples),
-          "payload-bytes": String(config.payloadBytes),
-          poll: String(config.poll),
-          budget: String(config.budget),
-        }).concat(config.summon ? ["--summon"] : []),
-        timeoutMs: (config.budget + 60) * 1000,
-        verbose: config.verbose,
-      },
-      { contender: contender.id, scenario, backend: contender.backend },
-    );
-
-    scenarioResults.push(...measurements);
+    scenarioResults.push(...(await measure(contender, scenario)));
   }
 
   process.stdout.write("\n");
@@ -430,7 +445,28 @@ if (config.compare) {
   }
 
   const baseline = (await file.json()) as Baseline;
-  const held = reportComparison(baseline, compare(baseline, all, OURS));
+  // A row that moved is measured again, that scenario on that backend alone,
+  // every contender of it, before it fails: one sample is one burst of load
+  // away from reading as a regression.
+  let pass = 0;
+  const regressions = await confirmRegressions({
+    baseline,
+    results: all,
+    ours: OURS,
+    remeasure: async (rows) => {
+      pass++;
+      const again: Measurement[] = [];
+      for (const scenario of scenarios) {
+        for (const contender of runnable) {
+          if (rows.has(`${scenario}/${contender.backend}`)) {
+            again.push(...(await measure(contender, scenario, `-r${pass}`)));
+          }
+        }
+      }
+      return again;
+    },
+  });
+  const held = reportComparison(baseline, regressions);
   process.exit(held ? 0 : 1);
 }
 
