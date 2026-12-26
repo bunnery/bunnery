@@ -7,3 +7,6 @@ export type { Cache } from "cache-manager";
 export type { Cacheable } from "cacheable";
 export type { Keyv } from "keyv";
 export type { LRUCache } from "lru-cache";
+export type { CorsOptions } from "cors";
+// express and @types/express resolve from the repository root.
+export type { Express } from "express";
