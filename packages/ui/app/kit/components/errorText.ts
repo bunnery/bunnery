@@ -8,8 +8,13 @@ import { defineMessages } from "../i18n/define";
 export const ERROR_TEXT = defineMessages("kit.error", {
   /** The heading when neither the screen nor the API gave one. */
   title: "Something went wrong",
-  /** After the problem's code: the HTTP status it came with. */
-  status: "HTTP {status}",
+  /**
+   * Under a problem the API sent no code for: the HTTP status it answered
+   * with, the one fact the client has.
+   */
+  status: "The server answered with status {status}.",
+  /** Before a problem's code, shown so it can be quoted or searched for. */
+  code: "Error code",
   /** The name of the list of the problem's context values. */
   context: "Context",
   /** The button that tries the request again. */

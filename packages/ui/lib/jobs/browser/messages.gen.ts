@@ -2363,6 +2363,7 @@ export type JobsUiMessageKey =
   | "kit.dateTime.outOfRange"
   | "kit.dateTime.unreadable"
   | "kit.dialog.close"
+  | "kit.error.code"
   | "kit.error.context"
   | "kit.error.dismiss"
   | "kit.error.retry"
@@ -4928,6 +4929,7 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "kit.dateTime.outOfRange": { args: [], tags: [] },
   "kit.dateTime.unreadable": { args: [], tags: [] },
   "kit.dialog.close": { args: [], tags: [] },
+  "kit.error.code": { args: [], tags: [] },
   "kit.error.context": { args: [], tags: [] },
   "kit.error.dismiss": { args: [], tags: [] },
   "kit.error.retry": { args: [], tags: [] },

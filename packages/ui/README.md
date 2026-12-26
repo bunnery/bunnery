@@ -966,6 +966,12 @@ jobsUi({ api, i18n });                               // your app's createI18n() 
   language the layout mirrors (the side menu opens from the right, a
   chevron points the other way), while a play or refresh icon does not.
 
+- **The shared parts behave alike in every UI.** A list's pager is not
+  drawn under an empty list, where the screen's empty state says what will
+  appear; an empty page further on keeps it, so Previous leads back. A form
+  whose submit leaves a field invalid moves focus to the first such field,
+  which a screen reader reads with its error.
+
 - **The docs viewer's words are keys under `docs.`**: the HTTP reference
   (`docs.http.sidebar.count`, `docs.http.operation.parameters`), its try-it
   panel (`docs.http.tryIt.send`), the schema tree (`docs.schema.required`),
@@ -982,7 +988,9 @@ jobsUi({ api, i18n });                               // your app's createI18n() 
   `docs.problems.NETWORK_ERROR`, with `jobs.problems.HTTP` (and the
   others' `HTTP`) for an HTTP error nobody explained. In a language the UI
   is translated into, an error view's heading is the UI's message for the
-  code, and the jobs UI words a detail itself when the problem carries its
+  code. Under it, the view names the code ("Error code QUEUE_NOT_FOUND",
+  `kit.error.code`), or, for an HTTP error nobody explained, the status
+  ("The server answered with status 503.", `kit.error.status`). The jobs UI words a detail itself when the problem carries its
   value (`jobs.problemDetails.RUNNER_NOT_FOUND`, from `context.runner`).
   The API's own title and detail are kept wherever the UI has no words of
   its own: in English, for a code newer than the UI, and for a detail or a
@@ -1021,7 +1029,9 @@ jobsUi({ api, shell: "none" });      // the screen alone: the page's own menu is
     name for screen readers and shows as its tooltip; the toggle at the
     rail's top widens it to the full nav, and back. The jobs UI's API docs
     pages (HTTP, WebSocket) show when it is widened.
-  - **Below 768px**: a one-row 56px header with a menu button. The nav is a
+  - **Below 768px**: a one-row 56px header with a menu button. A long
+    title wraps onto a second line, and past it ends in an ellipsis, so the
+    live status beside it stays whole. The nav is a
     drawer over the page, closed until the button opens it; the header's
     tools that do not fit a phone's row (the security UI's scope picker, the
     jobs UI's chips, the theme toggle) sit at the drawer's top. Escape, the

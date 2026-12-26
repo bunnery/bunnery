@@ -654,7 +654,7 @@ try {
     "its problem code, QUEUE_NOT_FOUND, and the banner",
     (await view.evaluate<boolean>(textIncludes(RESULT, "QUEUE_NOT_FOUND"))) &&
       (await view.evaluate<boolean>(
-        textIncludes(BANNER, "QUEUE_NOT_FOUND · 404"),
+        textIncludes(BANNER, "Error code QUEUE_NOT_FOUND"),
       )),
   );
   check(
@@ -683,7 +683,9 @@ try {
   );
   check(
     "with its problem code, RATE_LIMITED, in the banner",
-    await view.evaluate<boolean>(textIncludes(BANNER, "RATE_LIMITED · 429")),
+    await view.evaluate<boolean>(
+      textIncludes(BANNER, "Error code RATE_LIMITED"),
+    ),
   );
   checkEqual(
     "and tryit-documented names the documented success",

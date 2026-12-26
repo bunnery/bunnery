@@ -407,10 +407,12 @@ export default {
   "kit.dateTime.unreadable":
     "⟦Ñöţ á ďáţé áñď ţîɱé ţĥîš ƀŕöŵšéŕ ċáñ ŕéáď. Ƥîċķ öñé áĝáîñ, öŕ ċļéáŕ ţĥé ƒîéļď. ································⟧",
   "kit.dialog.close": "⟦Ċļöšé ··⟧",
+  "kit.error.code": "⟦Éŕŕöŕ ċöďé ····⟧",
   "kit.error.context": "⟦Ċöñţéẋţ ···⟧",
   "kit.error.dismiss": "⟦Ďîšɱîšš ···⟧",
   "kit.error.retry": "⟦Ŕéţŕý ··⟧",
-  "kit.error.status": "⟦ĤŢŢƤ {status} ··⟧",
+  "kit.error.status":
+    "⟦Ţĥé šéŕṽéŕ áñšŵéŕéď ŵîţĥ šţáţûš {status}. ··············⟧",
   "kit.error.title": "⟦Šöɱéţĥîñĝ ŵéñţ ŵŕöñĝ ········⟧",
   "kit.frame.sections": "⟦Šéċţîöñš ····⟧",
   "kit.jsonEditor.errorAt": "⟦Ļîñé {line}, ċöļûɱñ {column}: {message} ·······⟧",

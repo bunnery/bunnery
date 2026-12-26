@@ -70,7 +70,7 @@ export function Header({ drawer }: { drawer: NavDrawer }) {
         to="/"
         className="app-brand"
       >
-        {config.title}
+        <span className="app-brand-title">{config.title}</span>
       </Link>
       {!drawer.phone && <Chips />}
       <div className="app-header-end">

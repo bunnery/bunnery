@@ -167,7 +167,7 @@ function FullShell({ nav, query, children }: LayoutProps) {
           to={`/${query}`}
           className="app-brand"
         >
-          {config.title}
+          <span className="app-brand-title">{config.title}</span>
         </Link>
         {!drawer.phone && <ScopePicker />}
         <div className="app-header-end">

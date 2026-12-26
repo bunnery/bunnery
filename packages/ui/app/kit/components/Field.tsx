@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import type { FieldControlProps } from "./fieldContext";
-import { useId, useMemo } from "react";
+import { useEffect, useId, useMemo, useRef } from "react";
 import { cx } from "./classNames";
 import { FieldContext, joinIds } from "./fieldContext";
+import { watchInvalidSubmit } from "./invalidSubmit";
 
 /** Props of {@link Field}. */
 export interface FieldProps {
@@ -28,6 +29,9 @@ export interface FieldProps {
  * {@link DateTimeInput}, `JsonEditor`) pick up the id, `aria-describedby`,
  * `aria-invalid` and `required` from it; a plain element can take them from
  * the render-function form of `children`.
+ *
+ * Inside a `<form>`, a submit that leaves a field invalid moves focus to the
+ * form's first invalid control (`invalidSubmit.ts`).
  */
 export function Field({
   label,
@@ -52,8 +56,17 @@ export function Field({
     }),
     [controlId, hint, hintId, hasError, errorId, required],
   );
+  const row = useRef<HTMLDivElement>(null);
+  // In a form, a failed submit focuses its first invalid field (invalidSubmit.ts).
+  useEffect(() => {
+    const form = row.current?.closest("form");
+    return form ? watchInvalidSubmit(form) : undefined;
+  }, []);
   return (
-    <div className={cx("field", hasError && "field-invalid", className)}>
+    <div
+      ref={row}
+      className={cx("field", hasError && "field-invalid", className)}
+    >
       <label
         className="field-label"
         htmlFor={controlId}

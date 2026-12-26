@@ -36,7 +36,8 @@ describe("ProblemBanner", () => {
     );
     const alert = page().getByRole("alert");
     expect(alert.textContent).toContain("Limits contended");
-    expect(alert.textContent).toContain("LIMITS_CONTENDED · 409");
+    expect(alert.textContent).toContain("Error code LIMITS_CONTENDED");
+    expect(alert.textContent).not.toContain("· 409");
     expect(alert.textContent).toContain("Another writer changed the limits.");
     const context = page().getByRole("list", { name: "Context" });
     expect(context.textContent).toBe("queue=emailsattempts=3");
