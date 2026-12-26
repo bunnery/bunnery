@@ -184,6 +184,17 @@ describe("what the two bases share", () => {
   });
 });
 
+describe("stopping", () => {
+  it("says a nest app ends with status 143 after a SIGTERM (negative control: the common app says 0)", () => {
+    const common = resolveSelection({});
+    expect(text(nest, "README.md")).toContain("## Stopping");
+    expect(text(nest, "README.md")).toContain("the exit status is 143");
+    expect(text(nest, "README.md")).not.toContain("src/lifecycle.ts");
+    expect(text(common, "README.md")).toContain("exits with status 0");
+    expect(text(common, "README.md")).not.toContain("143");
+  });
+});
+
 describe("the packages on the nest base", () => {
   const all = resolveSelection({
     base: "nest",

@@ -22,6 +22,10 @@ Then open http://127.0.0.1:3000/hello/you, or:
 curl http://127.0.0.1:3000/health
 ```
 
+## Stopping
+
+{{stopping}}
+
 ## Scripts
 
 | Script | What it does |

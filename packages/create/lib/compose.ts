@@ -251,6 +251,11 @@ export function compose(
       selection.base === "common"
         ? "bun create bunnery"
         : `bun create bunnery --base ${selection.base}`,
+    // What Ctrl-C or a SIGTERM does, and the exit status it ends with.
+    stopping:
+      selection.base === "nest"
+        ? "Ctrl-C or a SIGTERM stops the server, then runs each module's `onApplicationShutdown`, where what the app opened (workers, caches, the database) closes. Nest then ends the process with the same signal, so the exit status is 143 (128 + 15, the usual status after a SIGTERM), not a crash."
+        : "Ctrl-C or a SIGTERM stops the server, then closes what the app opened (workers, caches, the database) in `src/lifecycle.ts`, and exits with status 0.",
     packages: list(parts.flatMap((part) => part.packages ?? [])),
     layout: list(layout),
     rules: list(parts.flatMap((part) => part.rules ?? [])),
