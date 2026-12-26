@@ -1,11 +1,15 @@
 import type {
+  ExecuteFacet,
   ProviderCallContext,
   ProviderCheck,
   SummonCapabilities,
   UnitStatus,
 } from "@bunnery/jobs/provider";
 import type { AcmeConfig, ValidAcmeConfig } from "./config.js";
-import { defineComputeProvider } from "@bunnery/jobs/provider";
+import {
+  defineComputeProvider,
+  exchangeTransport,
+} from "@bunnery/jobs/provider";
 import { acmeConfigSchema } from "./config.js";
 import { acmeError, unreachable } from "./errors.js";
 
@@ -17,11 +21,21 @@ import { acmeError, unreachable } from "./errors.js";
  * (strict), and command-line arguments, which is how the summon id reaches
  * the worker (`passes: "argv"`).
  *
+ * A pool can also run a remote executor (`createRemoteExecutor()` from
+ * `@bunnery/jobs/remote`), which Acme's invoke API reaches: the execute
+ * facet carries a remote worker's signed requests through it, so the same
+ * provider both summons workers and serves as a remote worker's transport.
+ *
  * ```ts
  * import { acme } from "bun-jobs-provider-example";
  *
  * const jobs = new BunJobs({
  *   summon: { emails: { summoner: acme({ region: "eu-west", pool: "workers", apiTokenFile: "/run/secrets/acme" }) } },
+ * });
+ * // Or: run each attempt on the pool's executor.
+ * const worker = jobs.remoteWorker("media", {
+ *   provider: acme({ region: "eu-west", pool: "workers", apiTokenFile: "/run/secrets/acme" }),
+ *   secret: process.env.BUN_JOBS_SECRET!,
  * });
  * ```
  *
@@ -129,6 +143,74 @@ const capabilities: SummonCapabilities = {
   maxCountPerCall: 10,
 };
 
+/** What a signed request becomes on Acme's invoke API: the executor's request, whole. */
+interface InvokeRequest {
+  /** The URL the worker addressed. */
+  url: string;
+  /** The method. */
+  method: string;
+  /** Every header, in order, exactly as signed. */
+  headers: [string, string][];
+  /** The body's exact bytes, base64: never parsed, never re-encoded. */
+  body: string;
+}
+
+/** What Acme's invoke API answers: the executor's response, whole. */
+interface InvokeAnswer {
+  /** The executor's status. */
+  status: number;
+  /** Its headers. */
+  headers: [string, string][];
+  /** Its body's bytes, base64. */
+  body: string;
+}
+
+/**
+ * The execute facet: each request the worker signs goes to the pool's
+ * executor through Acme's invoke API, and the executor's answer comes back
+ * as it was. The worker signs every request and verifies every answer, so
+ * the facet carries them whole and changes nothing: not a header, not a
+ * byte of a body. A failure of Acme itself is a `ProviderError`, from the
+ * same table as the summon facet's; an answer of the executor's (a 401, a
+ * 503) is a response, never an error.
+ */
+function acmeExecute(config: ValidAcmeConfig): ExecuteFacet {
+  return exchangeTransport({
+    // A binding of the platform's own: what the record and the logs show.
+    binding: "acme-invoke",
+    // Acme's limits, declared truthfully: the worker takes the smaller of
+    // these and the executor's, and refuses a job that cannot fit.
+    maxDurationMs: 300_000,
+    maxMessageBytes: 1_048_576,
+    maxConcurrency: 50,
+    // Acme's API is https: (or a loopback fake, which the config allows).
+    confidential: true,
+    // Acme answers once the executor has: no stream on the way.
+    streaming: false,
+    // Where the pool's executor is: a fixed address here. A platform that
+    // assigns one per deployment would look it up, through `ctx.fetch`.
+    locate: async () =>
+      await Promise.resolve({
+        url: `${config.url}/v1/pools/${config.pool}/executor`,
+        label: `acme:${config.pool}@${config.region}`,
+      }),
+    send: async (request, ctx) => {
+      const invoke: InvokeRequest = {
+        url: ctx.endpoint.url,
+        method: request.method,
+        headers: [...request.headers],
+        body: new Uint8Array(await request.arrayBuffer()).toBase64(),
+      };
+      const response = await ok(config, ctx, "POST", "/invoke", invoke);
+      const answer = (await response.json()) as InvokeAnswer;
+      return new Response(Uint8Array.fromBase64(answer.body), {
+        status: answer.status,
+        headers: answer.headers,
+      });
+    },
+  });
+}
+
 /** The Acme Compute provider. Call it with an {@link AcmeConfig}. */
 export const acme = defineComputeProvider<ValidAcmeConfig, AcmeConfig>({
   // The npm package's name and version, kept equal to `package.json`.
@@ -138,7 +220,7 @@ export const acme = defineComputeProvider<ValidAcmeConfig, AcmeConfig>({
   displayName: "Acme Compute",
   // What this code was written against: literal, never the host's constant,
   // or the registration check could never catch a mismatch.
-  apiVersion: { core: "0.1", summon: "0.2" },
+  apiVersion: { core: "0.1", summon: "0.2", execute: "0.2" },
   config: acmeConfigSchema,
   secrets: ["apiToken"],
   describe: (config) => ({ region: config.region, pool: config.pool }),
@@ -168,6 +250,8 @@ export const acme = defineComputeProvider<ValidAcmeConfig, AcmeConfig>({
     }
     throw error;
   },
+
+  execute: (config) => acmeExecute(config),
 
   summon: (config) => ({
     capabilities,

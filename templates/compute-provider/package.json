@@ -6,7 +6,8 @@
   "description": "A starter template for a @bunnery/jobs compute provider: the fictional Acme Compute platform, its fake, and a green conformance test",
   "keywords": [
     "bun-jobs-provider",
-    "bun-jobs-provider-summon"
+    "bun-jobs-provider-summon",
+    "bun-jobs-provider-execute"
   ],
   "exports": {
     ".": {
@@ -44,11 +45,13 @@
   },
   "bun-jobs": {
     "facets": [
-      "summon"
+      "summon",
+      "execute"
     ],
     "apiVersion": {
       "core": "0.1",
-      "summon": "0.2"
+      "summon": "0.2",
+      "execute": "0.2"
     }
   }
 }

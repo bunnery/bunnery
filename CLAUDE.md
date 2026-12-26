@@ -1097,8 +1097,10 @@ at once.
 
 `templates/compute-provider/` is the starter template for a third-party
 compute provider (`bun-jobs-provider-example`): the fictional Acme Compute
-summon provider, its fake platform, a green conformance test and a consumer
-type check. It is a standalone package like the bench ones — its own
+provider with both facets (summon, and an execute facet over Acme's invoke
+API), a fake of each half of the platform, a green test against each kit
+(`runProviderConformance`, `runExecuteConformance`) and a consumer type
+check. It is a standalone package like the bench ones — its own
 `package.json` and `bun.lock`, not in `workspaces` — and it is written to be
 **copied out of the repo**, so nothing inside it points back in except
 `package.json`'s `overrides`:
