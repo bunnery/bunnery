@@ -32,9 +32,11 @@ import { createHmac } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fromNestLogger } from "@bunnery/common";
 import { BunHttpAdapter } from "@bunnery/nest";
 import {
   Body,
+  ConsoleLogger,
   Controller,
   Get,
   Headers,
@@ -343,6 +345,25 @@ show(
   adapter.setLogger(httpLogger) === adapter,
 );
 show("…and replaces the logger", adapter.logger === httpLogger);
+
+// A Nest Logger with a context of its own keeps it: a named child's record
+// is one line under [Http], with its name in the fields, never a second
+// line with the name in the message's place.
+const printed: unknown[][] = [];
+class Recording extends ConsoleLogger {
+  override warn(message: unknown, ...rest: unknown[]): void {
+    printed.push([message, ...rest]);
+  }
+}
+Logger.overrideLogger(new Recording());
+fromNestLogger(httpLogger)
+  .child({}, { name: "jobs:orders" })
+  .warn("live events stopped", { attempts: 3 });
+Logger.overrideLogger(new ConsoleLogger());
+show("Nest printed", printed);
+checkEqual("a named record prints once, under the logger's context", printed, [
+  ["live events stopped", { attempts: 3, name: "jobs:orders" }, "Http"],
+]);
 
 /* ------------------------------------------------------------------ */
 step("Server introspection");

@@ -5943,6 +5943,9 @@ for consola, log4js, tslog and `console`, the stack for NestJS's `error`, and
 for winston `meta.error` as plain data (`name`, `message`, `stack`, `code`,
 `cause` and the error's own properties), which winston's `json` format prints
 in full.
+A NestJS logger takes the name as its context, unless it has a context of
+its own (`new Logger("App")`): then the record stays under that context and
+the name goes in the fields as `name`, so each record prints once.
 
 ```ts
 import { BunHttpAdapter, createLogger } from "@bunnery/common";

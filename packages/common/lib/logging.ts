@@ -1081,18 +1081,37 @@ function nestMethodFor(
 }
 
 /**
+ * Whether a Nest logger has a context of its own (`new Logger("App")`), which
+ * it adds after the arguments it is given: a context passed as well would
+ * then be printed as one more message.
+ */
+function hasOwnNestContext(logger: NestLoggerLike): boolean {
+  const context = readLogValue(Reflect.get(logger, "context"));
+  return typeof context === "string" && context !== "";
+}
+
+/**
  * Adapts a NestJS logger. `info` maps to Nest's `log` and `trace` to its
  * `verbose`; the logger's name is passed as Nest's trailing context string,
- * and an `Error`'s stack goes in the `stack` position of `error`.
+ * and an `Error`'s stack goes in the `stack` position of `error`. A Nest
+ * logger with a context of its own (`new Logger("App")`) keeps it, and the
+ * name goes in the fields as `name` instead.
  */
 export function fromNestLogger(
   logger: NestLoggerLike,
   options?: AdapterOptions,
 ): Logger {
+  const ownContext = hasOwnNestContext(logger);
   return createLogger({
     ...adapterBase(options),
     sink: (event) => {
-      const fields = mergeLogFields(event);
+      const merged = mergeLogFields(event);
+      // With a context of its own, Nest appends it after what it is given,
+      // so the name rides in the fields (a field of that name wins).
+      const fields =
+        ownContext && event.name !== undefined && !("name" in merged)
+          ? { ...merged, name: event.name }
+          : merged;
       // Nest's optional params: a stack or error, the fields, the context name.
       const params: (string | Error | LogFields)[] = [];
 
@@ -1107,7 +1126,7 @@ export function fromNestLogger(
       if (Object.keys(fields).length > 0) {
         params.push(fields);
       }
-      if (event.name !== undefined) {
+      if (event.name !== undefined && !ownContext) {
         params.push(event.name);
       }
 

@@ -154,6 +154,9 @@ limits and @bunnery/security key on. Presets spread into the options:
   `logger.error("message", { error })`: pino gets it under `err`, winston
   under `meta.error` as plain `{ name, message, stack, … }` (an `Error`
   itself would print as `{}` in winston's `json` format). (`lib/logging.ts`)
+  winston, consola, Nest's or a console logger. A Nest `new Logger("App")`
+  keeps its own context, with a child's name in the fields as `name`.
+  (`lib/logging.ts`)
 - The API documents: `generateOpenApi` and `docsRouter` come from
   `@bunnery/common/lib/docs`, not the root. Its `"self-hosted"` viewer
   takes `{ name: "self-hosted", theme?, layout?, extensions?, csrfHeader?,
