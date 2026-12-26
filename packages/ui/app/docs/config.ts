@@ -4,6 +4,7 @@ import { DEFAULT_PAGE_SHELL, isUiShell } from "../../lib/kit/browser/mount.ts";
 import { DEFAULT_UI_LAYOUT, isUiLayout } from "../../lib/kit/browser/shared.ts";
 import { isUiUnauthorized } from "../../lib/kit/browser/unauthorized.ts";
 import { isResolvedUiBrandOrNull } from "../../lib/kit/browser/brand.ts";
+import { isServedEncryptionOrNull } from "../kit/servedEncryption";
 
 /** The injected configuration was missing or malformed. */
 export class DocsUiConfigError extends Error {
@@ -98,12 +99,20 @@ export function parseDocsUiConfig(value: unknown): DocsUiConfig {
       `The UI configuration's "brand" must be null or { name, logo?, logoDark?, homeUrl? }.`,
     );
   }
+  // Missing in a shell from before the option, or a mirrored config: plain requests.
+  const encryption = value.encryption ?? null;
+  if (!isServedEncryptionOrNull(encryption)) {
+    throw new DocsUiConfigError(
+      `The UI configuration's "encryption" must be null or { publicKeys, audience? }.`,
+    );
+  }
   return {
     ...value,
     layout,
     shell,
     unauthorized,
     brand,
+    encryption,
   } as unknown as DocsUiConfig;
 }
 

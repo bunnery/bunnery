@@ -143,6 +143,8 @@ export default {
     "‮This request was blocked. If you think it shouldn''t be, contact the app''s support.‬",
   "auth.errors.captcha":
     "‮Complete the check that you''re a person, then try again.‬",
+  "auth.errors.encryptionRequired":
+    "‮The sign-in service accepts encrypted requests only, and this page isn''t set up to send them. Contact the app''s support.‬",
   "auth.errors.locked":
     "‮Sign-in is paused for this account after too many attempts. Try again later, or reset your password.‬",
   "auth.errors.network":

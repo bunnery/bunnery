@@ -161,6 +161,51 @@ Plain sign-in: 415
 
 better-auth signed Ada up and in, and set her session cookie: cookies stay in the headers, so the browser keeps them as usual. The copy says nothing of the password, and the server refuses it the second time. A sign-in nobody encrypted is refused too, without a cookie.
 
+## With the sign-in pages
+
+The [sign-in pages](/ui/how-to/add-sign-in-pages/) that `authUi` serves take the public key as `encryption`, and encrypt every call they make to better-auth, the CAPTCHA's retry included, and open every answer:
+
+```ts title="pages.ts" from="examples/docs/encryption/how-to/encrypt-sign-in/pages.ts"
+import { mountAuth } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
+import { encryptedRoute, memoryReplayStore } from "@bunnery/encryption/http";
+import { createDecryptor } from "@bunnery/encryption/server";
+import { authUi } from "@bunnery/ui/auth";
+import { auth } from "./auth";
+
+const decryptor = createDecryptor({ keys: Bun.env.ENCRYPTION_PRIVATE_KEYS! });
+const sealed = encryptedRoute(decryptor, {
+  replay: { store: memoryReplayStore() },
+});
+
+// The routes a browser opens from a link: an e-mail's, a provider's redirect.
+const OPENED_BY_LINK =
+  /^\/api\/auth\/(?:verify-email|reset-password\/|magic-link\/verify|callback\/|oauth2\/callback\/)/;
+
+const app = new BunHttpAdapter();
+
+mountAuth(app, auth, {
+  before: [
+    (req, res, next) =>
+      OPENED_BY_LINK.test(req.path) ? next() : sealed(req, res, next),
+  ],
+});
+
+// The pages encrypt every call to better-auth with the public key.
+const ui = authUi({
+  auth,
+  basePath: "/auth",
+  encryption: { publicKeys: Bun.env.ENCRYPTION_PUBLIC_KEY! },
+});
+app.use(ui.basePath, ui.router);
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/auth/sign-in");
+```
+
+- **`encryption`** is the public key, `ENCRYPTION_PUBLIC_KEY` from your `.env`. The page loads `@bunnery/encryption` at its first call, so install it beside `@bunnery/ui`. A wrong key stops the app at start-up, and the page sends nothing until it can encrypt.
+- **`OPENED_BY_LINK`** leaves out the routes a browser opens from a link: the confirmation and reset e-mails, a sign-in link, a provider's redirect back after a social sign-in. A link cannot be encrypted, so `encryptedRoute` would refuse it. Those requests carry a one-time token in the address, not a password.
+
 ## With @bunnery/security
 
 If [@bunnery/security](/security/) protects your sign-ins, as in [Limit better-auth sign-in attempts in Bun](/auth/how-to/limit-sign-in-attempts/), its count per account reads the e-mail address from the request. It must read the decrypted one. So do not use `before` there: call `app.use("/api/auth", encryptedRoute(decryptor, { replay }))` before `installSecurity`, then `mountAuth(app, auth)` without it.

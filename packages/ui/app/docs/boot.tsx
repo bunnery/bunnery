@@ -10,6 +10,7 @@ import { createQueryClient } from "./queryClient";
 import { applyLayout } from "../kit/layout";
 import { applyTheme, initialTheme, LOCALE_STORAGE_KEY } from "./theme";
 import { brandedTitle } from "../../lib/kit/browser/brand.ts";
+import { docsServedFetch } from "./servedFetch";
 
 /** Options of {@link boot}. */
 export interface BootOptions {
@@ -61,6 +62,7 @@ export function boot(options: BootOptions = {}): BootResult {
         <App
           config={config}
           queryClient={queryClient}
+          fetch={docsServedFetch(config)}
         />
       </I18nProvider>
     </StrictMode>,

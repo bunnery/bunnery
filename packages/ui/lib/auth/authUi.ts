@@ -30,6 +30,7 @@ import {
   resolveShell,
 } from "../kit/options";
 import { ASSETS_SUBPATH, createUiRouter, problemSender } from "../kit/serve";
+import { resolveEncryption } from "../kit/served";
 import { resolveThemeInput, themedAssets } from "../kit/theme";
 import { DEFAULT_DIST_DIR, DEFAULT_ENTRY, resolveAssetSource } from "./assets";
 import { AUTH_UI_HIDEABLE_PAGES } from "./browser/config";
@@ -420,6 +421,7 @@ export function createAuthUi(
     layout: resolveLayout(options.layout, fail),
     i18n: language.config,
     shell: resolveShell(options.shell, fail),
+    encryption: resolveEncryption(options.encryption, fail),
   };
   const captchaOptions = resolveCaptchaOptions(options.captcha, fail);
 

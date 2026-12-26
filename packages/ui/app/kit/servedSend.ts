@@ -4,7 +4,7 @@
  * `servedEncryptor.ts` imports it on demand, so a page that encrypts nothing
  * never fetches it. Nothing runs at load.
  */
-import type { ServedEncryption } from "./servedEncryptor";
+import type { ServedEncryption } from "./servedEncryption";
 import { createEncryptor } from "@bunnery/encryption";
 
 export { mountFetch } from "./mountFetch";

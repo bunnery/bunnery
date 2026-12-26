@@ -133,6 +133,18 @@ export interface AuthUiConfig {
    */
   readonly captcha?: AuthUiCaptcha | null;
   /**
+   * The public key the served pages encrypt their calls to better-auth
+   * with, and the audience they name (the `encryption` option); `null` for
+   * plain requests, and absent from a config written before it existed. A
+   * mount and an embed ignore it: they take the host's `encryptor`.
+   */
+  readonly encryption?: {
+    /** The decryptor's public key (`bxp1.…`). */
+    readonly publicKeys: string;
+    /** The name the decryptor checks, when it checks one. */
+    readonly audience?: string;
+  } | null;
+  /**
    * The language options (`locale`, `fallbackLocale`, `locales`,
    * `messages`), checked; absent from a config written before they existed.
    */

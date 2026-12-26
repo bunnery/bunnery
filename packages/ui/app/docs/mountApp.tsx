@@ -16,12 +16,13 @@ import {
 import { resolveMountUnauthorized } from "../../lib/kit/browser/unauthorizedCheck.ts";
 import { resolveMountBrand } from "../../lib/kit/browser/brand.ts";
 import { InsideBasePath } from "../kit/InsideBasePath";
-import { configLayout, mountUi, requireString } from "../kit/mount";
+import { configLayout, mountFetch, mountUi, requireString } from "../kit/mount";
 import { DOCS_SECTION_LABELS } from "./layout/sectionLabel";
 import { LOCALE_LOADERS } from "./locales.gen";
 import { normalizeBasePath } from "../kit/routing";
 import { App } from "./App";
 import { createQueryClient } from "./queryClient";
+import { docsEncryptedFetch } from "./encryptedFetch";
 
 /** What tests pass beside a host's options. */
 export interface DocsMountInternals {
@@ -86,7 +87,17 @@ export function mountDocsApp(
           <App
             config={mountConfig(options, shell)}
             queryClient={queryClient}
-            fetch={fetch}
+            fetch={
+              options.encryptor === undefined
+                ? fetch
+                : // With the host's encryptor: the document and the marked
+                  // operations' try-its encrypted, the others plain.
+                  docsEncryptedFetch({
+                    encrypted: fetch,
+                    plain: mountFetch({ ...options, encryptor: undefined }),
+                    own: null,
+                  })
+            }
             history={history}
             unauthorized={unauthorized}
             guard={InsideBasePath}

@@ -64,6 +64,7 @@ The options every UI shares, with their served and mounted defaults side by side
 | `shell` | `"full"` | `"tabs"` names the document's section (`DOCS_SECTIONS`: HTTP API or WebSocket API, the messages `docs.sections.http` and `docs.sections.ws`) in the kit's compact bar; `"full"` and `"none"` draw no frame, the viewer having no header. See [Frame and sections](../README.md#frame-and-sections). |
 | `extensions` | `["x-bun-common", "x-bun-jobs"]` | Specification-extension prefixes the viewers read, first hit winning: a `<prefix>-<name>` extension is read from the first prefix carrying it; anything under another prefix is ignored. |
 | `csrfHeader` | none | Header the try-it panel adds on every mutation, or `false`. |
+| `encryption` | none | `{ publicKeys, audience? }`, the public key (`bxp1.…`) of the decryptor the documented API sits behind (`encryptedRoute()` of `@bunnery/encryption/http`), and the `audience` it checks, when it checks one: the document when `document` is a URL, and the try-it request of each operation the document marks with `x-bunnery-encryption`, are encrypted, and their answers opened. `encryptedRoute()` records that mark on the routes it covers and `docsRouter()`'s document carries it; an unmarked operation is tried in plain text, as its route expects (`markEncrypted()` marks a document made elsewhere). A thunk's document comes plain from the viewer's own route. Needs `@bunnery/encryption` installed. See [Encrypting a served page's requests](../README.md#encrypting-a-served-pages-requests). |
 | `authorize` | none | Guards the shell, the bundle and a thunk's document (not the documented API itself): `(req, { asset, path }) => boolean \| { allow, status?, reason? }`, every UI's `UiAuthorize`. |
 | `unauthorized` | off | `{ redirectTo, returnParam?, statuses? }`: sends the browser to a sign-in page (or any page) when the caller is not authorized, instead of showing the failure. See [Sending the browser to sign in](#sending-the-browser-to-sign-in). |
 | `middleware` | none | Runs before every route. |
@@ -175,9 +176,14 @@ the tags for a page without a bundler.
 
 The document and every "try it" request go through the `fetch` you pass.
 With `encryptor` (what `createEncryptor()` of `@bunnery/encryption`
-returns) they are encrypted, so the document's address and the documented
-API must both sit behind `encryptedRoute()`: a successful answer that comes
-in plain text is refused (`PlaintextReplyError`).
+returns) the document is encrypted, and so is the try-it request of each
+operation the document marks with `x-bunnery-encryption` (which
+`encryptedRoute()` records and `docsRouter()`'s document carries), as on a
+page `docsUi()` serves with `encryption`. So the document's address and
+the marked operations sit behind `encryptedRoute()`: a successful answer
+that comes back in plain text to an encrypted request is refused
+(`PlaintextReplyError`). An unmarked operation is tried in plain text, as
+its route expects.
 
 ## Styling it when mounted
 

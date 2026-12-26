@@ -329,3 +329,50 @@ describe("sections (x-tagGroups)", () => {
     ).toEqual([]);
   });
 });
+
+describe("the encryption mark", () => {
+  /** The operations of a document whose `GET /sealed` carries `mark` and whose `GET /plain` carries none. */
+  const marked = (mark: unknown) =>
+    listOperations({
+      openapi: "3.1.0",
+      info: { title: "Ledger", version: "1.0.0" },
+      paths: {
+        "/sealed": {
+          get: {
+            operationId: "sealed",
+            responses: { 200: { description: "ok" } },
+            "x-bunnery-encryption": mark,
+          },
+        },
+        "/plain": {
+          get: {
+            operationId: "plain",
+            responses: { 200: { description: "ok" } },
+          },
+        },
+      },
+    });
+
+  it("reads x-bunnery-encryption as encryptedRoute() writes it, per operation", () => {
+    const operations = marked({
+      mediaType: "application/vnd.bunnery.encrypted",
+    });
+    expect(
+      operations.map((operation) => [operation.id, operation.encrypted]),
+    ).toEqual([
+      ["sealed", true],
+      ["plain", false],
+    ]);
+    expect(marked(true)[0].encrypted).toBe(true);
+  });
+
+  it("negative control: a false, null or text value marks nothing", () => {
+    for (const mark of [false, null, "yes", []]) {
+      expect(marked(mark)[0].encrypted, JSON.stringify(mark)).toBe(false);
+    }
+  });
+
+  it("is false on every operation of a document without the mark", () => {
+    expect(operations.every((operation) => !operation.encrypted)).toBe(true);
+  });
+});

@@ -386,6 +386,7 @@ option:
 | `layout` | centred, 1400px | As for every UI ([Layout](#layout)). |
 | `shell` | `"full"` | As for every UI ([Frame and sections](#frame-and-sections)). |
 | `captcha` | none | `{ siteKey?, version?, widgets? }`: the CAPTCHA the pages draw ([CAPTCHA](#captcha-on-the-sign-in-pages)). |
+| `encryption` | none | `{ publicKeys, audience? }`: every call the pages make to better-auth is encrypted, for a better-auth behind `encryptedRoute()` ([Encrypting a served page's requests](#encrypting-a-served-pages-requests)). |
 | `middleware` | none | Runs before every route. |
 | `dev` | unset | As for `docsUi()`: unset or `false` serves the prebuilt `dist/auth/`. |
 | `logger` | console | Any `LoggerLike`. |
@@ -524,7 +525,8 @@ reading the injected config) may import them:
 
 `jobsUi()`, `securityUi()` and `docsUi()` take these options with the same
 types and meaning; their type is `UiServerOptions`, which each UI's options
-extend (each server entry exports it). A mount (`mountJobsUi`, …) and an
+extend (each server entry exports it). `authUi()` takes the language options
+and `encryption` from it, with their types and meaning unchanged. A mount (`mountJobsUi`, …) and an
 embed take the ones that make sense in your page, `MountOptions`. Three
 defaults differ on purpose between a served page, which is the whole
 window, and a mount, which sits in your layout.
@@ -543,7 +545,7 @@ window, and a mount, which sits in your layout.
 | `locale`, `fallbackLocale`, `locales`, `messages`, `i18n` | `UiLocaleOptions` | `"auto"`: the visitor's `Accept-Language` | `"auto"`: your `localeSource` | [Language and direction](#language-and-direction). |
 | `machineTranslation` | `"on-demand" \| "ahead" \| "off"` | `"on-demand"` | `"on-demand"` | Needs `i18n` with a translator; [Language and direction](#language-and-direction). |
 | `imageSources`, `stylesheet` | `string[]`, `string` | none | (your page's CSP and styles) | [Images and your stylesheet on a served page](#images-and-your-stylesheet-on-a-served-page). |
-| `encryption` | `{ publicKeys: string, audience?: string }` | none: plain requests | (your `encryptor`) | jobs and security; [Encrypting a served page's requests](#encrypting-a-served-pages-requests). |
+| `encryption` | `{ publicKeys: string, audience?: string }` | none: plain requests | (your `encryptor`) | Every served UI, the sign-in pages included; [Encrypting a served page's requests](#encrypting-a-served-pages-requests). |
 | `middleware`, `authorize` | each UI's | none | (none) | Served only: they guard the UI's routes; a mount's page is your app's to guard. |
 | `dev`, `logger` | `boolean`, `LoggerLike` | the prebuilt bundle, the console | (none) | Served only. |
 
@@ -1232,7 +1234,7 @@ const ui: MountedUi = mountJobsUi(document.getElementById("content")!, {
   onLocaleChange: (locale) => menu.setLang(locale), // the language shown, at first and on each change
   onSectionLabels: (names) => menu.setNames(names), // each section's name, at first and on each change
   fetch: tracedFetch,           // every API request goes through it; default: the page's fetch
-  encryptor,                    // createEncryptor() of @bunnery/encryption: every API request encrypted
+  encryptor,                    // createEncryptor() of @bunnery/encryption: the API requests encrypted
 });
 ui.navigate("/queues/emails");  // when your router moves
 ui.setTheme("dark");            // or { mode: "dark", dark: { accent: "#2dd4bf" } }
@@ -1313,6 +1315,14 @@ first request, so an app that passes no `encryptor` bundles none of it.
 With `fetch` as well, the UI encrypts first and hands `fetch` the encrypted
 request, with the encrypted bytes as a `Uint8Array` body. A server behind
 `encryptedRoute()` answers a UI mounted without `encryptor` with `415`.
+The docs viewer encrypts its document, and the try-it request of each
+operation the document marks with `x-bunnery-encryption`, the same rule as
+the served viewer's ([Encrypting a served page's
+requests](#encrypting-a-served-pages-requests)); an unmarked operation is
+tried in plain text, as its route expects. That rule is the docs
+viewer's alone: the jobs UI's API reference sends its try-it requests through
+the UI's own client, so they are encrypted like every other call to its API,
+whatever the API's document marks.
 
 **The jobs UI's live updates are encrypted too**, when its API's socket is:
 `createJobsApi`'s `websocket.encryption` (@bunnery/jobs of the same
@@ -1334,8 +1344,11 @@ What it does not cover:
 
 - the security UI's step-up page, which `securityUi()` serves as a page of
   its own in a popup, and the page a sign-in redirect leads to;
-- the pages `jobsUi()`, `securityUi()` and `docsUi()` serve: only a mounted
-  UI takes `fetch` and `encryptor`.
+- the docs viewer's try-it requests of the operations its document does not
+  mark as encrypted;
+- the pages the UIs serve at their own address, which take `encryption`
+  instead ([Encrypting a served page's
+  requests](#encrypting-a-served-pages-requests)).
 
 **Without a bundler**, load the module from the UI's router: `jobsUi()`
 serves `<basePath>/mount.js` and `<basePath>/mount.css` (revalidated on
@@ -1764,10 +1777,10 @@ jobsUi({
 
 ### Encrypting a served page's requests
 
-For an API behind `encryptedRoute()` of `@bunnery/encryption/http`, a
-served jobs or security UI takes the public key of the API's decryptor, and
-its page then encrypts every request it sends to the API and opens every
-answer, as a mounted UI does with `encryptor`:
+For a server behind `encryptedRoute()` of `@bunnery/encryption/http`, every
+served UI takes the public key of that server's decryptor, and its page then
+encrypts the requests it sends there and opens every answer, as a mounted UI
+does with `encryptor`:
 
 ```ts
 import { encryptedRoute } from "@bunnery/encryption/http";
@@ -1777,14 +1790,33 @@ app.use(api.basePath, api.router);
 const ui = jobsUi({ api, basePath: "/admin/jobs", encryption: { publicKeys: PUBLIC_KEY } }); // "bxp1.…"
 ```
 
-- **What is encrypted**: every call the page makes to the API, with its
-  method, path and query sealed, and every answer. The jobs UI's live
-  updates too, when its API's socket is encrypted (`websocket.encryption`),
-  as for a mounted UI. The security UI's step-up page, which it serves, encrypts
-  its calls as well.
+- **What is encrypted**, with each request's method, path and query sealed:
+  - **the jobs and security UIs**: every call to the API, the try-it
+    requests of the jobs UI's API reference included, whatever its document
+    marks: every route of the UI's own API is behind the one
+    `encryptedRoute()`. The jobs UI's live
+    updates too, when its API's socket is encrypted (`websocket.encryption`),
+    as for a mounted UI, and the security UI's step-up page, which it
+    serves;
+  - **the docs viewer**: the document when `document` is a URL (behind the
+    same `encryptedRoute()`), and the try-it request of each operation the
+    document marks with `x-bunnery-encryption`. `encryptedRoute()` records
+    that mark on the routes it covers, and `docsRouter()`'s OpenAPI document
+    carries it per operation; the try-it request of an unmarked operation is
+    sent plain, as its route expects. A document made elsewhere, such as an
+    API's own `openapi()` mounted behind an `encryptedRoute()` it cannot
+    see, has no marks until `markEncrypted()` of `@bunnery/encryption/http`
+    adds them. A thunk's document comes from the viewer's own
+    `document.json`, plain;
+  - **the sign-in pages**: every call to better-auth, the CAPTCHA's retry
+    with its token included (below).
+- **What stays plain**: the page itself, its bundle and its languages, which
+  the UI's own router serves.
 - **The page loads `@bunnery/encryption` at its first request**, as a chunk
   of its own: a page served without `encryption` fetches none of it. So
-  `@bunnery/encryption` must be installed beside `@bunnery/ui`.
+  `@bunnery/encryption` must be installed beside `@bunnery/ui`. Nothing is
+  sent before the chunk has loaded: a chunk that fails to load fails the
+  request, which is never sent in plain text.
 - **Checked when the UI is created**: `publicKeys` is read with
   `@bunnery/encryption`'s own reader, so a wrong key, or the package
   missing, throws the UI's `ConfigError` at start-up rather than in the
@@ -1797,7 +1829,41 @@ const ui = jobsUi({ api, basePath: "/admin/jobs", encryption: { publicKeys: PUBL
 - **The key is in the page**, as any public key is: it is the server that
   serves the page that hands it over.
 - A mount and an embed take `encryptor` instead
-  ([Mounting a UI in your page](#mounting-a-ui-in-your-page)).
+  ([Mounting a UI in your page](#mounting-a-ui-in-your-page)). A sign-in
+  mount reading `config.json` ignores its `encryption`.
+
+**The sign-in pages** put the passwords and one-time codes they send out of
+reach of anything between the TLS endpoint and better-auth. Put the
+`encryptedRoute()` in `mountAuth`'s `before`, and give the pages its public
+key:
+
+```ts
+import { mountAuth } from "@bunnery/auth";
+import { encryptedRoute, memoryReplayStore } from "@bunnery/encryption/http";
+import { createDecryptor } from "@bunnery/encryption/server";
+import { authUi } from "@bunnery/ui/auth";
+
+const decryptor = createDecryptor({ keys: process.env.ENCRYPTION_PRIVATE_KEYS! });
+const sealed = encryptedRoute(decryptor, { replay: { store: memoryReplayStore() } });
+// The routes a browser opens from an e-mail or a provider's redirect: a link, not a call.
+const OPENED_BY_LINK = /^\/api\/auth\/(?:verify-email|reset-password\/|magic-link\/verify|callback\/|oauth2\/callback\/)/;
+mountAuth(app, auth, {
+  before: [(req, res, next) => (OPENED_BY_LINK.test(req.path) ? next() : sealed(req, res, next))],
+});
+const ui = authUi({ auth, basePath: "/auth", encryption: { publicKeys: PUBLIC_KEY } });
+app.use(ui.basePath, ui.router);
+```
+
+A browser opening better-auth's own routes from a link (the confirmation
+and reset e-mails, a sign-in link, a provider's redirect back after a social
+sign-in) cannot encrypt that request, so an `encryptedRoute()` over the whole
+base path refuses it with `415`. Leave those routes out of it, as above: they
+carry a one-time token in the address, not a password. With
+`@bunnery/security` installed, register the `encryptedRoute()` on the base
+path before `installSecurity()` instead, so its sign-in defences read the
+opened body ([@bunnery/auth's sign-in protection](../auth/README.md#bunnerysecurity-and-bunnerycache)). A CAPTCHA token
+goes in a header, which stays plain, so a request defence ahead of the
+`encryptedRoute()` reads it.
 
 ## Tree-shaking
 

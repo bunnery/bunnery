@@ -34,6 +34,22 @@ mountAuth(app, auth); // better-auth at /api/auth
 The pages may not sit at or under better-auth's own base path, where
 better-auth answers every request.
 
+**Encrypted sign-ins.** With better-auth behind `encryptedRoute()` of
+`@bunnery/encryption/http` (in `mountAuth`'s `before`), give the pages the
+decryptor's public key, and every call they make to better-auth is
+encrypted, and its answer opened: the passwords and codes the person types
+cross the wire sealed.
+
+```ts
+const ui = authUi({ auth, basePath: "/auth", encryption: { publicKeys: PUBLIC_KEY } }); // "bxp1.…"
+```
+
+Leave the routes a browser opens from a link out of that `encryptedRoute()`
+(the confirmation, reset and sign-in-link e-mails, a provider's redirect
+back), since a link cannot be encrypted. See [Encrypting a served page's
+requests](../README.md#encrypting-a-served-pages-requests) for the whole
+set-up.
+
 ### Which pages show
 
 Each page shows when the instance serves what it needs; otherwise its

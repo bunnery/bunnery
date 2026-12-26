@@ -465,6 +465,7 @@ export function TryItPanel({
       const response = await api.requestRaw(request.method, request.path, {
         query: request.query,
         body: request.body,
+        encrypted: operation.encrypted,
       });
       setResult({ ok: true, response });
       if (operation.mutation && response.ok) {

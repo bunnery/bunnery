@@ -44,6 +44,8 @@ const ALIASES: Readonly<Record<string, ErrorKey>> = {
   INVALID_NEW_USER_CALLBACK_URL: "INVALID_CALLBACK_URL",
   INVALID_ORIGIN: "originRefused",
   MISSING_OR_NULL_ORIGIN: "originRefused",
+  // `encryptedRoute()` refusing a plain request: the pages lack `encryption`.
+  ENCRYPTION_REQUIRED: "encryptionRequired",
   CROSS_SITE_NAVIGATION_LOGIN_BLOCKED: "originRefused",
   ACCOUNT_TEMPORARILY_LOCKED: "locked",
   ACCOUNT_LOCKED: "locked",

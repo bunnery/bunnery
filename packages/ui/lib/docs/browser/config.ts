@@ -60,6 +60,14 @@ export interface DocsUiConfig {
    * `null` when none is configured. Mirrors the documented API's CSRF rule.
    */
   csrfHeader: string | null;
+  /**
+   * The public key the served page encrypts its try-it requests and a
+   * document fetched from a URL with, and the audience it names (the
+   * `encryption` option); `null` for plain requests. Absent in a mount's,
+   * an embed's and a mirrored config, which send plain requests or take the
+   * host's `encryptor` instead.
+   */
+  encryption?: { publicKeys: string; audience?: string } | null;
   /** The extension prefixes in effect (see {@link DEFAULT_EXTENSION_PREFIXES}). */
   extensions: readonly string[];
   /** Initial colour scheme. */

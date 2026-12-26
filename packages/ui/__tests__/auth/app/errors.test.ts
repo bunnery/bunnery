@@ -49,8 +49,24 @@ describe("problemOf", () => {
     ["MISSING_OR_NULL_ORIGIN", "originRefused"],
     ["ACCOUNT_TEMPORARILY_LOCKED", "locked"],
     ["captcha_required", "captcha"],
+    ["ENCRYPTION_REQUIRED", "encryptionRequired"],
   ])("words %s as %s", (code, key) => {
     expect<string>(problemOf(failed(400, { code })).key).toBe(key);
+  });
+
+  it("words encryptedRoute()'s refusal of a plain request, and says nothing is wrong with the account", () => {
+    const problem = problemOf(
+      failed(415, {
+        type: "urn:bunnery-encryption:error:ENCRYPTION_REQUIRED",
+        code: "ENCRYPTION_REQUIRED",
+        status: 415,
+      }),
+    );
+    expect(problem.key).toBe("encryptionRequired");
+    expect(problemSentence(t, problem)).toBe(
+      "The sign-in service accepts encrypted requests only, and this page isn't set up to send them. Contact the app's support.",
+    );
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it("reads a wait from x-retry-after or Retry-After, and counts it in the words", () => {

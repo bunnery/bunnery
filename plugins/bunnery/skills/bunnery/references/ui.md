@@ -143,10 +143,23 @@ The silent ones come first, then the loud ones.
    encrypted too, and never opened in plain text: give `createJobsApi`
    `websocket: { encryption: { decryptor } }`, or the screens only poll. Call
    `api.websocket!.attach(app)` before `encryptedRoute()`, which otherwise
-   refuses the socket's upgrade. A served jobs or security page encrypts
-   only with `encryption: { publicKeys }` on `jobsUi()`/`securityUi()`
-   (`@bunnery/encryption` installed); without it, an API behind
-   `encryptedRoute()` answers its every call `415`.
+   refuses the socket's upgrade. A served page encrypts only with
+   `encryption: { publicKeys }` on `jobsUi()`, `securityUi()`, `docsUi()`
+   or `authUi()` (`@bunnery/encryption` installed); without it, a server
+   behind `encryptedRoute()` answers its every call `415`. The docs viewer,
+   served with `encryption` or mounted with `encryptor`, encrypts its
+   document, and a try-it request only when the document marks the operation
+   `x-bunnery-encryption` (`docsRouter()`'s document does, from the
+   `encryptedRoute()` covering it); an API's own `openapi()` mounted behind
+   an outer `encryptedRoute()` has no marks, so its try-its go plain and
+   get `415` until `markEncrypted()` marks it. That rule is the docs
+   viewer's alone: the jobs console's API reference sends its try-its
+   through the console's own client, encrypted like every call to its API,
+   whatever the document marks. A thunk's `document.json` stays plain. For
+   `authUi()`, put the `encryptedRoute()` in `mountAuth`'s `before` but
+   leave out the routes a browser opens from a link (`verify-email`,
+   `reset-password/`, `magic-link/verify`, `callback/`): a link cannot be
+   encrypted, so those answer `415` otherwise.
 5. **Trusting `returnTo`.** Validate that it is a local path inside the UI.
 6. **The same or a nested `basePath`** for the UI and its API, or
    `basePath: "/"`, throws `ConfigError`.
@@ -487,7 +500,8 @@ reading the injected config) may import them:
 
 `jobsUi()`, `securityUi()` and `docsUi()` take these options with the same
 types and meaning; their type is `UiServerOptions`, which each UI's options
-extend (each server entry exports it). A mount (`mountJobsUi`, …) and an
+extend (each server entry exports it). `authUi()` takes the language options
+and `encryption` from it, with their types and meaning unchanged. A mount (`mountJobsUi`, …) and an
 embed take the ones that make sense in your page, `MountOptions`. Three
 defaults differ on purpose between a served page, which is the whole
 window, and a mount, which sits in your layout.
@@ -506,7 +520,7 @@ window, and a mount, which sits in your layout.
 | `locale`, `fallbackLocale`, `locales`, `messages`, `i18n` | `UiLocaleOptions` | `"auto"`: the visitor's `Accept-Language` | `"auto"`: your `localeSource` | [Language and direction](https://bunnery.kingsleyweb.net/ui/reference/look.md). |
 | `machineTranslation` | `"on-demand" \| "ahead" \| "off"` | `"on-demand"` | `"on-demand"` | Needs `i18n` with a translator; [Language and direction](https://bunnery.kingsleyweb.net/ui/reference/look.md). |
 | `imageSources`, `stylesheet` | `string[]`, `string` | none | (your page's CSP and styles) | [Images and your stylesheet on a served page](https://bunnery.kingsleyweb.net/ui/reference/serving.md). |
-| `encryption` | `{ publicKeys: string, audience?: string }` | none: plain requests | (your `encryptor`) | jobs and security; [Encrypting a served page's requests](https://bunnery.kingsleyweb.net/ui/reference/serving.md). |
+| `encryption` | `{ publicKeys: string, audience?: string }` | none: plain requests | (your `encryptor`) | Every served UI, the sign-in pages included; [Encrypting a served page's requests](https://bunnery.kingsleyweb.net/ui/reference/serving.md). |
 | `middleware`, `authorize` | each UI's | none | (none) | Served only: they guard the UI's routes; a mount's page is your app's to guard. |
 | `dev`, `logger` | `boolean`, `LoggerLike` | the prebuilt bundle, the console | (none) | Served only. |
 
@@ -608,7 +622,7 @@ Types: `ApiErrorInit`, `ApiErrorKind`, `AppLocation`, `Dereffed`, `DocsClient`, 
 
 Values: `CSRF_HEADER_VALUE`, `createDocsClient`, `segment`, `serializeQuery`
 
-Types: `DocsClient`, `DocsClientOptions`, `FetchLike`, `HttpMethod`, `QueryParams`, `QueryScalar`, `QueryValue`, `RawResponse`, `RequestOptions`
+Types: `DocsCall`, `DocsClient`, `DocsClientOptions`, `FetchLike`, `HttpMethod`, `QueryParams`, `QueryScalar`, `QueryValue`, `RawResponse`, `RequestOptions`
 
 ### `@bunnery/ui/docs/embed/context`
 

@@ -143,6 +143,12 @@ export interface DocOperation {
   requires: string[];
   /** `<prefix>-csrf`, on mutations when CSRF checks are on. */
   csrf?: DocCsrf;
+  /**
+   * `x-bunnery-encryption`: the operation takes encrypted requests only. A
+   * viewer served with `encryption` encrypts its try-it request then, and
+   * sends the others plain.
+   */
+  encrypted: boolean;
 }
 
 /** One tag, with the operations under it. */
@@ -254,6 +260,17 @@ function readCsrf(value: unknown): DocCsrf | undefined {
   };
 }
 
+/** The extension `encryptedRoute()` writes on the operations it covers. */
+const ENCRYPTION_MARK = "x-bunnery-encryption";
+
+/** Whether an `x-bunnery-encryption` value marks the operation: an object, as `encryptedRoute()` writes it, or `true`. */
+function isEncryptionMark(value: unknown): boolean {
+  return (
+    value === true ||
+    (typeof value === "object" && value !== null && !Array.isArray(value))
+  );
+}
+
 /** Reads one operation of a path item. */
 function readOperation(
   doc: SpecDocument,
@@ -310,6 +327,7 @@ function readOperation(
     mutation: extensionOf(raw, "mutation", prefixes) === true,
     requires: strings(extensionOf(raw, "requires", prefixes)),
     csrf: readCsrf(extensionOf(raw, "csrf", prefixes)),
+    encrypted: isEncryptionMark(raw[ENCRYPTION_MARK]),
   };
 }
 

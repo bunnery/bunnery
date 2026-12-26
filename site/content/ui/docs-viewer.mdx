@@ -85,6 +85,7 @@ Docs at http://127.0.0.1:3000/docs
 
 - **`docsUi`** makes the viewer. Its `router` serves the page at `basePath`, here `/docs`.
 - **`document`** is a function that returns the document. The viewer serves what it returns at `/docs/document.json`, and the page reads it from there. It can also be the address of a document your app already serves, such as `"/openapi.json"`.
+- **`encryption`**, for an API behind `encryptedRoute` from `@bunnery/encryption/http`, is the public key the viewer encrypts with: `encryption: { publicKeys: PUBLIC_KEY }`. It encrypts a document read from an address, and the "Try it" request of each operation the document marks with `x-bunnery-encryption`, which `encryptedRoute` records on the routes it covers. The other operations are tried in plain text, as their routes expect. A document from a function stays plain, since the viewer serves it. Mounted in your own page with `mountDocsUi` and an `encryptor`, the viewer follows the same rule.
 - **The viewer's own routes stay out of the document.** It is part of your app, but its page, scripts and styles are not your API, so `generateOpenApi` leaves them out.
 - **An AsyncAPI document works too**, for a WebSocket API. The document's `openapi` or `asyncapi` field tells the viewer which kind it is.
 

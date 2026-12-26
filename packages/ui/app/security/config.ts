@@ -3,7 +3,7 @@ import type { SecurityUiConfig } from "../../lib/security/browser/config.ts";
 import { SECURITY_UI_CONFIG_ELEMENT_ID } from "../../lib/security/browser/config.ts";
 import { DEFAULT_PAGE_SHELL, isUiShell } from "../../lib/kit/browser/mount.ts";
 import { DEFAULT_UI_LAYOUT } from "../../lib/kit/browser/shared.ts";
-import { isServedEncryptionOrNull } from "../kit/servedEncryptor";
+import { isServedEncryptionOrNull } from "../kit/servedEncryption";
 import { isResolvedUiBrandOrNull } from "../../lib/kit/browser/brand.ts";
 
 /**

@@ -85,6 +85,7 @@
   "auth.errors.VERIFICATION_EMAIL_NOT_ENABLED": "better-auth's code when the app sends no confirmation e-mails.",
   "auth.errors.blocked": "Shown when a request defence refused the request outright.",
   "auth.errors.captcha": "Shown when the request needs the CAPTCHA check first, or it failed.",
+  "auth.errors.encryptionRequired": "Shown when the sign-in service takes encrypted requests only (better-auth behind `encryptedRoute()`) and refused the page's plain one: the pages were served without `encryption`, so they cannot send what it needs. The person cannot fix it; the app's operator can.",
   "auth.errors.locked": "Shown when a request defence has paused sign-in for the account after repeated failures.",
   "auth.errors.network": "Shown when the request never reached the sign-in service (offline, or the server is down).",
   "auth.errors.originRefused": "Shown when better-auth refused the page's origin (its trusted origins leave it out).",

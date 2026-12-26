@@ -4,11 +4,13 @@
  * language applied, the brand drawn above the card, a path that is not a
  * page answers the not-found page inside the frame, the host's messages
  * replace the pages' words, and a malformed configuration says so in the
- * page instead of leaving it blank.
+ * page instead of leaving it blank. With `encryption` in the configuration,
+ * every call to better-auth goes out encrypted (control: without it, plain).
  */
 import type { BootResult } from "../../../app/auth/boot";
 import { afterEach, describe, expect, it } from "bun:test";
-import { act, page, setupDom, visit } from "./dom";
+import { generateEncryptionKeys } from "@bunnery/encryption/server";
+import { act, page, setupDom, visit, waitFor } from "./dom";
 import { fixtureConfig, fixtureI18n, writeShell } from "./fixtures";
 
 setupDom();
@@ -93,6 +95,51 @@ describe("boot", () => {
     );
     expect(page().getByRole("heading", { name: "Nothing here" })).toBeTruthy();
     expect(page().getByRole("link", { name: "Back to sign in" })).toBeTruthy();
+  });
+
+  for (const encrypted of [true, false]) {
+    it(`sends the account page's calls to better-auth ${encrypted ? "encrypted, with encryption" : "plain, without it (control)"}`, async () => {
+      const { publicKey } = generateEncryptionKeys();
+      const sent: { url: string; type: string | null; sealed: boolean }[] = [];
+      visit("/auth/account");
+      writeShell(
+        fixtureConfig(
+          encrypted ? { encryption: { publicKeys: publicKey } } : {},
+        ),
+      );
+      await act(async () => {
+        started = boot({
+          client: {
+            fetch: async (request) => {
+              sent.push({
+                url: new URL(request.url).pathname,
+                type: request.headers.get("content-type"),
+                sealed: request.headers.has("x-bunnery-encryption"),
+              });
+              return new Response("{}", {
+                status: 415,
+                headers: { "content-type": "application/problem+json" },
+              });
+            },
+          },
+        });
+      });
+      await waitFor(() => expect(sent.length).toBeGreaterThan(0));
+      for (const request of sent) {
+        expect({
+          url: request.url,
+          encrypted:
+            request.type === "application/vnd.bunnery.encrypted" ||
+            request.sealed,
+        }).toEqual({ url: request.url, encrypted });
+      }
+    });
+  }
+
+  it("refuses a configuration whose encryption is not { publicKeys, audience? }", () => {
+    visit("/auth/sign-in");
+    writeShell({ ...fixtureConfig(), encryption: { publicKeys: "" } });
+    expect(() => boot()).toThrow('"encryption" must be null');
   });
 
   it("says in the page when the configuration is malformed (control: a description from another version)", async () => {

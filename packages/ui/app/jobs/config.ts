@@ -1,7 +1,7 @@
 import type { JobsUiConfig } from "../../lib/jobs/browser/config.ts";
 import { DEFAULT_PAGE_SHELL, isUiShell } from "../../lib/kit/browser/mount.ts";
 import { DEFAULT_UI_LAYOUT, isUiLayout } from "../../lib/kit/browser/shared.ts";
-import { isServedEncryptionOrNull } from "../kit/servedEncryptor";
+import { isServedEncryptionOrNull } from "../kit/servedEncryption";
 import { isUiUnauthorized } from "../../lib/kit/browser/unauthorized";
 import { JOBS_UI_CONFIG_ELEMENT_ID } from "../../lib/jobs/browser/config.ts";
 import { isResolvedUiBrandOrNull } from "../../lib/kit/browser/brand.ts";

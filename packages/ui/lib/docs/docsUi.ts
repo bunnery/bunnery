@@ -45,7 +45,11 @@ import {
   DOCS_UI_CONFIG_ELEMENT_ID,
 } from "./browser/config";
 import { documentOriginSource } from "./shell";
-import { resolveImageSources, resolveStylesheet } from "../kit/served";
+import {
+  resolveEncryption,
+  resolveImageSources,
+  resolveStylesheet,
+} from "../kit/served";
 import { createUiShellRenderer } from "../kit/shell";
 
 /** Each DocsUi's bundle loader, for {@link docsUiMountTags}. */
@@ -221,6 +225,7 @@ export function createDocsUi(
     i18n: language.config,
     shell: resolveShell(options.shell, fail),
     unauthorized: resolveUnauthorized(options.unauthorized, basePath, fail),
+    encryption: resolveEncryption(options.encryption, fail),
   });
 
   const logger = resolveLogger(options.logger).child({

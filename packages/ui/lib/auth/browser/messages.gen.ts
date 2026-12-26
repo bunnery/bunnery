@@ -96,6 +96,7 @@ export type AuthUiMessageKey =
   | "auth.errors.VERIFICATION_EMAIL_NOT_ENABLED"
   | "auth.errors.blocked"
   | "auth.errors.captcha"
+  | "auth.errors.encryptionRequired"
   | "auth.errors.locked"
   | "auth.errors.network"
   | "auth.errors.originRefused"
@@ -482,6 +483,7 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "auth.errors.VERIFICATION_EMAIL_NOT_ENABLED": { args: [], tags: [] },
   "auth.errors.blocked": { args: [], tags: [] },
   "auth.errors.captcha": { args: [], tags: [] },
+  "auth.errors.encryptionRequired": { args: [], tags: [] },
   "auth.errors.locked": { args: [], tags: [] },
   "auth.errors.network": { args: [], tags: [] },
   "auth.errors.originRefused": { args: [], tags: [] },

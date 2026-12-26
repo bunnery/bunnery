@@ -85,6 +85,7 @@
   "auth.errors.VERIFICATION_EMAIL_NOT_ENABLED": "This app doesn't send confirmation e-mails.",
   "auth.errors.blocked": "This request was blocked. If you think it shouldn't be, contact the app's support.",
   "auth.errors.captcha": "Complete the check that you're a person, then try again.",
+  "auth.errors.encryptionRequired": "The sign-in service accepts encrypted requests only, and this page isn't set up to send them. Contact the app's support.",
   "auth.errors.locked": "Sign-in is paused for this account after too many attempts. Try again later, or reset your password.",
   "auth.errors.network": "The sign-in service couldn't be reached. Check your connection and try again.",
   "auth.errors.originRefused": "This page isn't allowed to talk to the sign-in service. Open sign-in from the app's own address.",

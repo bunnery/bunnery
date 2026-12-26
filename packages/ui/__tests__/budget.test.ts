@@ -206,8 +206,13 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   docs: {
     // The entry: 381.2 KiB (120.4 KiB gzipped) with `machineTranslation`,
     // measured 2026-12-25 on Bun 1.5.0+9749a871a: raised from 381 to 382 KiB,
-    // the maintainer's decision, 2026-12-25.
-    entryBytes: 382 * 1024,
+    // the maintainer's decision, 2026-12-25. With `encryption`, 382.3 KiB
+    // (120.8 KiB gzipped), the same day on the same Bun: the encryption
+    // loader (which refuses to send when its chunk fails to load) and Bun's
+    // chunk-loading runtime, which the entry needed for the first time; the
+    // encryption itself is a lazy chunk of 8.3 KiB (3.8 KiB gzipped). Raised
+    // to 383 KiB, gzip kept at 121, the maintainer's decision, 2026-12-25.
+    entryBytes: 383 * 1024,
     entryGzipBytes: 121 * 1024,
     chunkBytes: 120 * 1024,
     chunkGzipBytes: 40 * 1024,
