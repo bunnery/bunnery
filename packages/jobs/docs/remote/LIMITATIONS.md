@@ -130,11 +130,12 @@ knowing what it leaves to you.
 
 ## Not specified yet
 
-Reverse TCP, UDP, HTTP/2 specifics, a `.proto` of the messages and
-brokered transports are not part of version 1. The WebSocket bindings
-(`ws`: `wsExecute` and `serveWebSocket`; `ws-reverse`: a worker's `listen`
-or `wsListen`, and `dialWebSocket` on the executor), the TCP binding
-(`tcp`: `tcpExecute` and `serveTcp`, over TCP, TLS or a Unix socket) and
+UDP, HTTP/2 specifics, a `.proto` of the messages and brokered
+transports are not part of version 1. The WebSocket bindings (`ws`:
+`wsExecute` and `serveWebSocket`; `ws-reverse`: a worker's `listen` or
+`wsListen`, and `dialWebSocket` on the executor), the TCP bindings (`tcp`:
+`tcpExecute` and `serveTcp`, over TCP, TLS or a Unix socket; `tcp-reverse`:
+a worker's `listen` or `tcpListen`, the executors dialling in to it) and
 the SSE session binding (`sse`: `binding: "sse"`, served by
 `createRemoteExecutor()` itself) are, and a session over a channel you open
 yourself works as well.

@@ -27,6 +27,7 @@ import { warnUnmappedThrow } from "../../provider/version";
 import { httpsFacet, isLoopback } from "../../providers/https/facet";
 import { wsFacet } from "../../providers/ws/facet";
 import { tcpFacet } from "../../providers/tcp/facet";
+import { tcpListenFacet } from "../../providers/tcp/listen";
 import { parseTcpUrl } from "../../providers/tcp/socket";
 import { wsListenFacet } from "../../providers/ws/listen";
 import { ConfigError } from "../../shared/errors";
@@ -217,7 +218,7 @@ export class EndpointTransport {
     openHeaders: () => Promise<Record<string, string>> = async () => ({}),
     /** The record's name for the address, when `url` is where the worker listens rather than its origin. */
     label?: string,
-    /** Whether the worker listens for executors: a plain `url` is then the built-in WebSocket listener's address. */
+    /** Whether the worker listens for executors: a plain `url` is then the built-in WebSocket or TCP listener's address. */
     listens = false,
     /** The `sse` binding's signer and verifier, when the target asks for that binding. */
     sse?: Omit<SseFacetOptions, "elsewhere">,
@@ -230,10 +231,13 @@ export class EndpointTransport {
     this.#logger = logger;
     if (provider === undefined) {
       // A plain url: the built-in facet of its scheme, as `httpsExecute`,
-      // `wsExecute` or `tcpExecute` builds it, or a plain `listen`'s.
+      // `wsExecute` or `tcpExecute` builds it; a plain listen, the built-in
+      // WebSocket or TCP listener.
       const tcp = url === undefined ? undefined : parseTcpUrl(url);
       this.#facet = listens
-        ? wsListenFacet()
+        ? tcp?.ok === true
+          ? tcpListenFacet({ endpoint: tcp.endpoint })
+          : wsListenFacet()
         : sse !== undefined
           ? sseFacet({
               ...sse,

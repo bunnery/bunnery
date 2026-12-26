@@ -115,6 +115,8 @@ export interface ReverseArrival {
   document: WelcomeMessage;
   /** This worker's own direct address, sent as `welcome.resumeAt`, when configured. */
   resumeAt?: string;
+  /** Which of the worker's keys verified the `hello`: the one the session signs and seals with. Default the first. */
+  keyIndex?: number;
 }
 
 /** Thrown to an invoke, a status or a handshake that waited for an executor to dial in, and none did. */
@@ -609,6 +611,21 @@ export class EndpointSessions {
       await duplex.close({ code: "DRAINING" }).catch(() => {});
       return;
     }
+    const capabilities = this.#options.transport.capabilities();
+    const binary = capabilities?.encoding === "binary";
+    if (hello.seal === true && !binary) {
+      // Text frames have no sealed form: the executor would expect what
+      // this side cannot give.
+      await duplex
+        .close({ code: "VALIDATION", reason: "seal asked on text frames" })
+        .catch(() => {});
+      return;
+    }
+    // Sealed when the executor asks, or when this side cannot vouch for the
+    // channel: a binary transport not declared confidential. The executor
+    // decides the same way for its side.
+    const seal =
+      binary && (hello.seal === true || capabilities?.confidential !== true);
     const asked = hello.resume ?? undefined;
     const held =
       asked === undefined
@@ -618,6 +635,8 @@ export class EndpointSessions {
               !session.ended &&
               session.channel.sid === asked.sid &&
               session.executor === (hello.executor ?? "") &&
+              // A resume never changes whether frames are sealed.
+              session.channel.sealed === seal &&
               session.channel.canAttach(asked.received),
           );
     const now = Date.now();
@@ -643,6 +662,7 @@ export class EndpointSessions {
         timing: { keepaliveMs: this.#options.keepaliveMs },
         features: { resume: "1" },
         resumed,
+        ...(seal ? { seal: true } : {}),
         ...(arrival.resumeAt === undefined
           ? {}
           : { resumeAt: arrival.resumeAt }),
@@ -694,6 +714,9 @@ export class EndpointSessions {
       return;
     }
     const channel = this.#channel(duplex);
+    // Signed, and sealed, with the key the executor's hello verified with,
+    // which is the one it holds.
+    channel.useKey(arrival.keyIndex ?? 0);
     const nonce = createFrameNonce();
     try {
       await channel.handshake(welcome(nonce, null), hello.nonce);
@@ -702,7 +725,7 @@ export class EndpointSessions {
       return;
     }
     // The dialler's nonce comes first: here, the executor's.
-    await channel.begin(sessionId(hello.nonce, nonce));
+    await channel.begin(sessionId(hello.nonce, nonce), seal);
     this.#welcome = document;
     // Without an id, the session is its own executor, for capacity.
     const session = new GatewaySession(

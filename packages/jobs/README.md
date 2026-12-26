@@ -4267,9 +4267,15 @@ attempts down the session the executor opened. A `wss:` address (with
 the worker listens over WebSockets
 ([`ws-reverse`](docs/remote/transports/websocket.md#executors-that-dial-in-ws-reverse)),
 as `wsListen({ listen })` from `@bunnery/jobs/providers/ws` does with the
-address in the provider. Other schemes take a provider whose facet listens
-(`direction: "reverse"`, with `listen()`). Everything after the handshake
-is as for any session, resumes included.
+address in the provider. So does `tcp+tls://host:port` (with `tls`),
+`tcp://host:port` or `unix:///path`: the worker listens over TCP, TLS or a
+Unix socket
+([`tcp-reverse`](docs/remote/transports/tcp.md#executors-that-dial-in-tcp-reverse)),
+as `tcpListen({ url })` from `@bunnery/jobs/providers/tcp` does. A target
+takes its own `listen` or a provider that names its own address, not both;
+`executors` and `advertise` come with its own `listen`. Other schemes take
+a provider whose facet listens (`direction: "reverse"`, with `listen()`).
+Everything after the handshake is as for any session, resumes included.
 
 ```ts
 const worker = jobs.remoteWorker("media", {
@@ -4310,6 +4316,52 @@ const worker = jobs.remoteWorker("media", {
 - **The executor's side** is
   [`dialWebSocket`](#dialling-out-to-a-worker-dialwebsocket), from
   `@bunnery/jobs/remote/serve`.
+
+**Over TCP, TLS or a Unix socket** (binding `tcp-reverse`), one
+connection carries one executor session, framed and signed as on `tcp`. A
+target's own `listen` on such an address needs no provider; `tcpListen({
+url, tls, maxBufferedBytes, maxFrameBytes })` from
+`@bunnery/jobs/providers/tcp` names the address itself, and sets the
+connection bounds:
+
+```ts
+import { tcpListen } from "@bunnery/jobs/providers/tcp";
+
+// The target's own listen: it also takes executors and advertise.
+const worker = jobs.remoteWorker("media", {
+  listen: {
+    url: "tcp+tls://0.0.0.0:7443",
+    tls: { cert: process.env.LISTEN_CERT!, key: process.env.LISTEN_KEY! },
+    executors: ["media-executor"],
+  },
+  secret: process.env.MEDIA_EXECUTOR_SECRET!,
+});
+
+// Or the provider, with its own address and bounds.
+const bounded = jobs.remoteWorker("thumbnails", {
+  provider: tcpListen({
+    url: "tcp+tls://0.0.0.0:7444",
+    tls: { cert: process.env.LISTEN_CERT!, key: process.env.LISTEN_KEY! },
+    maxFrameBytes: 4 * 1024 * 1024,
+  }),
+  secret: process.env.MEDIA_EXECUTOR_SECRET!,
+});
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `url` | required | `tcp+tls://host:port`, `tcp://host:port` or `unix:///path`; a port left out is 7443. The target then names no `listen`. |
+| `tls` | required for `tcp+tls:` | `{ cert, key, ca?, requestCert? }`, for `tcp+tls:` only: the certificate the executors verify, and with `requestCert` a client certificate checked against `ca`. |
+| `maxBufferedBytes` | 4 MiB | The most one connection queues for the network before its session is ended (an executor reading slower than the worker sends). At least 64 KiB. |
+| `maxFrameBytes` | 16 MiB | The largest frame taken from an executor; a longer length closes the connection. At least 64 KiB. |
+
+On plain `tcp:` the session is sealed with AES-256-GCM when the executor
+asks, and always when the worker listens on an address that is not a
+loopback one (`0.0.0.0` included); over TLS, a Unix socket or loopback the
+frames are MAC'd. An executor refused after its `hello` verified (an
+unlisted name, a stale clock) is sent a signed refusal naming the code
+before the connection closes; one whose `hello` does not verify is sent
+nothing.
 
 #### Many queues on one application: `createWorkerGateway`
 

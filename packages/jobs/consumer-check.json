@@ -275,9 +275,14 @@
     },
     {
       "spelling": "@bunnery/jobs/providers/tcp",
-      "values": ["tcpExecute"],
-      "types": ["TcpExecuteConfig", "TcpTlsOptions"],
-      "snippet": "export const _tls: t.TcpTlsOptions = { ca: \"placeholder-ca\", serverName: \"media.internal\" };\nconst provider = m.tcpExecute({ url: \"tcp+tls://media.internal:7443\", tls: { ca: \"placeholder-ca\", serverName: \"media.internal\" } });\nexport type _provider = Expect<IsAny<typeof provider>>;\nexport const _config: t.TcpExecuteConfig = provider.config;\nexport const _url: string = provider.config.url;\nexport const _facet: import(\"@bunnery/jobs/provider\").ExecuteFacet = provider.execute;\nexport const _typed: import(\"@bunnery/jobs/provider\").ComputeProvider<t.TcpExecuteConfig, t.TcpExecuteConfig, false, true> = m.tcpExecute;\ndeclare const jobs: import(\"@bunnery/jobs\").BunJobs;\nexport const _worker = jobs.remoteWorker(\"media\", { provider, secret: \"placeholder-secret-of-32-characters\" });\nexport const _plain = jobs.remoteWorker(\"media\", { url: \"unix:///run/executor.sock\", secret: \"placeholder-secret-of-32-characters\" });\n// @ts-expect-error the url is a string\nm.tcpExecute({ url: 7443 });"
+      "values": ["tcpExecute", "tcpListen"],
+      "types": [
+        "TcpExecuteConfig",
+        "TcpTlsOptions",
+        "TcpListenConfig",
+        "TcpListenTlsOptions"
+      ],
+      "snippet": "export const _tls: t.TcpTlsOptions = { ca: \"placeholder-ca\", serverName: \"media.internal\" };\nconst provider = m.tcpExecute({ url: \"tcp+tls://media.internal:7443\", tls: { ca: \"placeholder-ca\", serverName: \"media.internal\" } });\nexport type _provider = Expect<IsAny<typeof provider>>;\nexport const _config: t.TcpExecuteConfig = provider.config;\nexport const _url: string = provider.config.url;\nexport const _facet: import(\"@bunnery/jobs/provider\").ExecuteFacet = provider.execute;\nexport const _typed: import(\"@bunnery/jobs/provider\").ComputeProvider<t.TcpExecuteConfig, t.TcpExecuteConfig, false, true> = m.tcpExecute;\ndeclare const jobs: import(\"@bunnery/jobs\").BunJobs;\nexport const _worker = jobs.remoteWorker(\"media\", { provider, secret: \"placeholder-secret-of-32-characters\" });\nexport const _plain = jobs.remoteWorker(\"media\", { url: \"unix:///run/executor.sock\", secret: \"placeholder-secret-of-32-characters\" });\n// @ts-expect-error the url is a string\nm.tcpExecute({ url: 7443 });\nexport const _listenTls: t.TcpListenTlsOptions = { cert: \"placeholder-cert\", key: \"placeholder-key\", requestCert: false };\nconst listener = m.tcpListen({ url: \"tcp+tls://0.0.0.0:7443\", tls: _listenTls, maxFrameBytes: 1048576 });\nexport const _listenConfig: t.TcpListenConfig = listener.config;\nexport const _listening = jobs.remoteWorker(\"media\", { provider: listener, secret: \"placeholder-secret-of-32-characters\" });\n// @ts-expect-error tls needs a key\nm.tcpListen({ url: \"tcp+tls://0.0.0.0:7443\", tls: { cert: \"c\" } });"
     },
     {
       "spelling": "@bunnery/jobs/provider/auth",
@@ -553,8 +558,8 @@
     },
     {
       "spelling": "@bunnery/jobs/lib/providers/tcp",
-      "values": ["tcpExecute"],
-      "types": ["TcpExecuteConfig"]
+      "values": ["tcpExecute", "tcpListen"],
+      "types": ["TcpExecuteConfig", "TcpListenConfig"]
     },
     {
       "spelling": "@bunnery/jobs/lib/provider/auth",

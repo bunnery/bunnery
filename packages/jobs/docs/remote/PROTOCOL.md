@@ -67,6 +67,7 @@ Everything is **push**: the worker sends, the executor answers. A
 | session | a long-lived two-way channel (a WebSocket, a platform's duplex stream) carrying signed, numbered text frames | [§10](#10-sessions-and-text-frames) |
 | `ws` | a session over one WebSocket the worker dials | [§10](#10-sessions-and-text-frames), [Appendix C](#appendix-c-the-ws-binding) |
 | `tcp` | a session over TCP, TLS or a Unix socket, carrying signed, numbered binary frames, sealed where the channel is not confidential | [Appendix D](#appendix-d-the-tcp-binding) |
+| `tcp-reverse` | the same, over a connection the executor dials to a listening worker | [§10.8](#108-executors-that-dial-in), [D.5](#d5-executors-that-dial-in-tcp-reverse) |
 | `sse` | a session over plain HTTP/1.1: the executor's frames on one event stream, the worker's in signed `POST`s | [Appendix I](#appendix-i-the-sse-binding) |
 
 Every binding carries the same messages ([§2](#2-messages)). What differs is
@@ -506,6 +507,8 @@ no sealed form: a `hello` asking for it on text frames is refused with
 A dialled side MAY refuse a `hello` for its own reasons with a code of
 [§9](#9-problems), the same way: a listening worker refuses an executor it
 does not accept with `EXECUTOR_UNKNOWN` ([§10.8](#108-executors-that-dial-in)).
+On a stream binding with no close reason, the refusal of a `hello` that
+verified travels as a refusal frame ([D.3](#d3-opening-refusing-and-closing)).
 
 ### 10.2 The text frame
 
@@ -1402,7 +1405,9 @@ once the gateway is closed.
 ## Appendix D: the `tcp` binding
 
 A session ([§10](#10-sessions-and-text-frames)) over a byte stream, in
-binary frames ([§10.6](#106-the-binary-frame)). The worker dials:
+binary frames ([§10.6](#106-the-binary-frame)). The worker dials (on
+`tcp`), or listens and the executor dials (on `tcp-reverse`,
+[D.5](#d5-executors-that-dial-in-tcp-reverse)):
 
 | URL | Channel | Confidential |
 |---|---|---|
@@ -1426,7 +1431,7 @@ length = uint32 big-endian, the frame's size in bytes
 
 A length above the receiver's limit (16 MiB unless it says otherwise in
 `maxMessageBytes`), or below a frame's smallest size (64 bytes), closes
-the connection. The worker's first frame is `hello`, the executor's
+the connection. The dialler's first frame is `hello`, the dialled side's
 `welcome`.
 
 ### D.2 TLS and Unix sockets
@@ -1462,6 +1467,29 @@ keep-alive is a backstop only. *Informative:* the reference
 implementations turn it on at 10 seconds, and turn Nagle's algorithm off.
 An executor behind a load balancer that cannot speak the protocol answers
 `/healthz` and `/readyz` over HTTP on a port of its own.
+
+### D.5 Executors that dial in (`tcp-reverse`)
+
+The worker listens on a `tcp+tls:`, `tcp:` or `unix:` address, and each
+executor dials it ([§10.8](#108-executors-that-dial-in)): one connection is
+one session, framed as in [D.1](#d1-framing), with the executor's `hello`
+first and the worker's `welcome` after it. Both sides offer ALPN
+`bun-jobs/1` on TLS ([D.2](#d2-tls-and-unix-sockets)); the worker MAY ask
+for a client certificate.
+
+Whether the session is sealed is agreed as in [§10.1](#101-opening), the
+executor being the dialler: it asks for a seal when the address it dials
+is not confidential by the table above, and the worker seals when asked,
+or when it listens on plain TCP on an address that is not a loopback one
+(`0.0.0.0` included), whatever the executor asked.
+
+The worker refuses as the executor does in [D.3](#d3-opening-refusing-and-closing):
+for a `hello` it verified, the refusal frame (a `close` at `seq` 0 with the
+code, MAC'd under the hello's nonce with the key that verified it, `dir`
+`g`) in the `welcome`'s place, then the connection's end; for one it could
+not verify, the end of the connection alone. An executor that lost its
+connection dials again and resumes ([§10.5](#105-resumption)), redialling
+`resumeAt` first when the `welcome` gave one.
 
 ## Appendices E to H: not yet specified
 

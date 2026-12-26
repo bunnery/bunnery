@@ -657,6 +657,19 @@ The silent ones come first, then the loud ones.
     serve it. Mount the executor where the body is unread, as for any
     request: the session `POST`s are signed over their bytes.
     (`lib/queue/endpoint/sse.ts`, `lib/remote/executor/sse.ts`)
+34. **A TCP worker that listens: `listen` or `tcpListen`, not both.** For
+    executors dialling in over TCP, TLS or a Unix socket, give the target
+    `listen: { url: "tcp+tls://0.0.0.0:7443", tls, executors }` with no
+    provider, or `provider: tcpListen({ url, tls })` from
+    `@bunnery/jobs/providers/tcp` with no `listen`: both at once is
+    refused ("takes listen or a provider that names its own address, not
+    both"), and `executors` and `advertise` come only with `listen`. A
+    `tcp+tls:` listener needs `tls: { cert, key }`. Plain `tcp:` on
+    `0.0.0.0` or another non-loopback address is always sealed, whatever
+    the executor asked; an executor refused after its `hello` verified (an
+    unlisted name in `listen.executors`) receives a signed refusal naming
+    `EXECUTOR_UNKNOWN`, and one with the wrong secret receives nothing.
+    (`lib/providers/tcp/listen.ts`, `lib/queue/endpoint/listener.ts`)
 
 ## Testing
 
@@ -1073,9 +1086,9 @@ Types: `HttpsExecuteConfig`
 
 ### `@bunnery/jobs/providers/tcp`
 
-Values: `tcpExecute`
+Values: `tcpExecute`, `tcpListen`
 
-Types: `TcpExecuteConfig`, `TcpTlsOptions`
+Types: `TcpExecuteConfig`, `TcpListenConfig`, `TcpListenTlsOptions`, `TcpTlsOptions`
 
 ### `@bunnery/jobs/providers/ws`
 

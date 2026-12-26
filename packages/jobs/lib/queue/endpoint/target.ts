@@ -57,6 +57,7 @@ import {
 } from "../../remote/protocol/http-stream";
 import { sessionSignedBase } from "../../remote/protocol/sse-session";
 import { wssServerNameProblem, wsUrlProblem } from "../../providers/ws/facet";
+import { tcpListenUrlProblem } from "../../providers/tcp/listen";
 import { wsListenUrlProblem } from "../../providers/ws/listen";
 import { parseRemoteResponse } from "../../remote/schemas";
 import {
@@ -75,7 +76,7 @@ import {
 import { EndpointHealth } from "./health";
 import { CLAIM_GATE } from "../claimGate";
 import { markRetryable } from "../retryDecided";
-import { admissionOf, ExecutorListener } from "./listener";
+import { admissionOf, binaryRefusal, ExecutorListener } from "./listener";
 import {
   EndpointSessions,
   NoExecutorConnected,
@@ -947,15 +948,24 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
   if (target.listen !== undefined) {
     listen = readListen(target.listen);
     if (provider === undefined) {
-      // No provider: the built-in WebSocket listener, for its schemes.
+      // No provider: the built-in WebSocket or TCP listener, for its schemes.
       const scheme = listen.url!.protocol;
-      if (scheme !== "wss:" && scheme !== "ws:" && scheme !== "ws+unix:") {
+      const tcp =
+        scheme === "tcp+tls:" || scheme === "tcp:" || scheme === "unix:";
+      if (
+        !tcp &&
+        scheme !== "wss:" &&
+        scheme !== "ws:" &&
+        scheme !== "ws+unix:"
+      ) {
         throw new ConfigError(
-          `target { kind: "endpoint" } listen on ${scheme} needs a provider whose execute facet listens there: with no provider, listen is wss:, ws: on a loopback address or ws+unix:`,
+          `target { kind: "endpoint" } listen on ${scheme} needs a provider whose execute facet listens there: with no provider, listen is wss:, ws: on a loopback address, ws+unix:, tcp+tls:, tcp: or unix:`,
           { target: "endpoint", key: "listen", protocol: scheme },
         );
       }
-      const problem = wsListenUrlProblem(listen.url!, listen.tls);
+      const problem = tcp
+        ? tcpListenUrlProblem(listen.url!, listen.tls)
+        : wsListenUrlProblem(listen.url!, listen.tls);
       if (problem !== undefined) {
         throw new ConfigError(`target { kind: "endpoint" } ${problem}`, {
           target: "endpoint",
@@ -1827,6 +1837,10 @@ export class RemoteTarget implements WorkerTargetExecutor {
       return;
     }
     const admit = admissionOf(this.#target.provider?.execute);
+    const refuseBinary = binaryRefusal(
+      this.#keys,
+      () => this.#transport.capabilities()?.maxFrameBytes,
+    );
     this.#listener = new ExecutorListener({
       listen: (signal) => this.#transport.listen(signal),
       keys: this.#keys,
@@ -1838,9 +1852,17 @@ export class RemoteTarget implements WorkerTargetExecutor {
       ...(listen.advertise === undefined
         ? {}
         : { advertise: listen.advertise }),
-      ...(this.#transport.capabilities()?.maxFrameBytes === undefined
-        ? {}
-        : { maxFrameBytes: this.#transport.capabilities()!.maxFrameBytes }),
+      // Read per connection: the facet is known once it begins to listen.
+      capabilities: () => this.#transport.capabilities(),
+      // A binary binding's refusal is a signed frame first, since a stream
+      // carries no close reason; a text one closes with the code.
+      refuse: async (duplex, code, detail, verified) => {
+        if (this.#transport.capabilities()?.encoding === "binary") {
+          await refuseBinary(duplex, code, detail, verified);
+          return;
+        }
+        await duplex.close({ code, reason: code });
+      },
       label: listen.label ?? this.#transport.name(),
       logger: this.#worker.logger,
     });

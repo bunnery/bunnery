@@ -116,6 +116,30 @@ resumes on a new connection, as after any drop. A frame is at most
 elsewhere, then closes the connections once their frames are sent.
 `stop(true)` closes them at once.
 
+## Executors that dial in: `tcp-reverse`
+
+An executor with no inbound path dials out to a worker that listens: a
+target whose own `listen` is a `tcp+tls:` (with `tls`), `tcp:` or `unix:`
+address, or one whose provider is `tcpListen({ url, tls })` from
+`@bunnery/jobs/providers/tcp`, which names its own address (the README's
+"Executors that dial in" has the options). A target takes one or the
+other, not both. The
+framing, the preface, ALPN `bun-jobs/1` and the signing are this binding's;
+the executor sends `hello` and the worker answers `welcome`.
+
+- **Sealing** is agreed the same way, the executor being the one that
+  dials: it asks for a seal when the address it dials is not confidential,
+  and the worker seals when asked, and always when it listens on plain TCP
+  on an address that is not a loopback one (`0.0.0.0` included).
+- **Refusals**: an executor whose `hello` verified and is refused (a name
+  the target's `listen.executors` does not list, a clock off by more than
+  five minutes, a replayed nonce) is sent a signed refusal naming the code,
+  then the connection ends. One whose `hello` does not verify is sent
+  nothing.
+- **A cut connection**: the executor dials again and resumes its session
+  within the worker's `heartbeat.resumeWindowMs`, under the seal it began
+  with.
+
 ## What it does not do
 
 - A wrong secret reaches the worker as a connection closed before the
