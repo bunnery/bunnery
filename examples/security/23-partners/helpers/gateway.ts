@@ -49,12 +49,23 @@ export interface Gateway {
   readonly clients: Map<string, PartnerClient>;
 }
 
-/** A gateway over `clients`. */
-export function gateway(clients: readonly PartnerClient[]): Gateway {
-  const byId = new Map(clients.map((client) => [client.id, client]));
+/**
+ * A gateway over `clients`: a list, or a lookup by id such as a
+ * `partnerRegistry()`'s `clients` (then `Gateway.clients` stays empty).
+ */
+export function gateway(
+  clients:
+    | readonly PartnerClient[]
+    | ((id: string) => Promise<PartnerClient | undefined>),
+): Gateway {
+  const byId = new Map(
+    typeof clients === "function"
+      ? []
+      : clients.map((client) => [client.id, client]),
+  );
   const tokens = new Map<string, PartnerToken>();
   const partners = partnerVerification({
-    clients: (id) => byId.get(id),
+    clients: typeof clients === "function" ? clients : (id) => byId.get(id),
     token: (req: BunRequest) => {
       const header = req.getHeader("authorization") ?? "";
       const match = /^(?:Bearer|DPoP) (\S+)$/.exec(header);
