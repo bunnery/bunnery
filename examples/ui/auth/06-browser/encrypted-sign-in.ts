@@ -18,7 +18,8 @@
  *   encrypted. Negative control: over the whole base path, the same link is
  *   refused with `415`.
  * - **Negative control**: the same pages served without `encryption` send
- *   the password in plain text, and the encrypted route refuses it.
+ *   the password in plain text, and the encrypted route refuses it; the
+ *   page says the sign-in service accepts encrypted requests only.
  */
 import type { RouterHandler } from "@bunnery/common";
 import { mountAuth } from "@bunnery/auth";
@@ -280,6 +281,13 @@ try {
     "it was plain, with the password readable, and refused",
     [plain.sealed, plain.body.includes(PASSWORD), plain.status],
     [false, true, 415],
+  );
+  check(
+    "and the page says why, in words",
+    await shows(
+      "The sign-in service accepts encrypted requests only, and this page isn't set up to send them. Contact the app's support.",
+    ),
+    await view.evaluate(`document.body.textContent.slice(0, 400)`),
   );
 
   /* ---------------------------------------------------------------- */
