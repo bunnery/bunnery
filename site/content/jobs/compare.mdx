@@ -1,0 +1,107 @@
+---
+title: BullMQ, pg-boss and Agenda alternative for Bun
+navTitle: Compare
+description: How @bunnery/jobs compares with BullMQ, pg-boss, Agenda, graphile-worker and Bree on Bun, by the stores each one uses and the speed measured on each store.
+related:
+  - /jobs/how-to/move-from-bullmq/
+  - /jobs/how-to/move-from-node-cron/
+  - /jobs/storage/
+  - /jobs/quick-start/
+---
+
+Several job queues run on Bun. They differ first in where they keep jobs, and then in how fast they move them through that store. This page lists the store each library uses, and quotes the speeds that @bunnery/jobs' own benchmark recorded for each store, beside the best of the other libraries on the same one.
+
+## Which store each one uses
+
+| Library         | Redis | Postgres | MongoDB | MySQL, MariaDB | SQLite, files, memory |
+| --------------- | ----- | -------- | ------- | -------------- | --------------------- |
+| @bunnery/jobs   | yes   | yes      | yes     | yes            | yes                   |
+| BullMQ          | yes   |          |         |                |                       |
+| bee-queue       | yes   |          |         |                |                       |
+| node-resque     | yes   |          |         |                |                       |
+| pg-boss         |       | yes      |         |                |                       |
+| graphile-worker |       | yes      |         |                |                       |
+| Agenda 6        | yes   | yes      | yes     |                |                       |
+
+@bunnery/jobs has one API on every store, so a move from one store to another is one line: [Store job queues in Redis, Postgres or SQLite](/jobs/storage/).
+
+Bree and the in-process timers, node-cron, croner, node-schedule and toad-scheduler, run scripts on a timetable rather than queue jobs. Their counterpart is @bunnery/jobs' runner: [Run a script on a schedule in Bun](/jobs/runner/).
+
+## How it was measured
+
+The figures come from the benchmark in the @bunnery/jobs repository, `packages/jobs/bench`, recorded on **19 November 2026** with **Bun 1.4.5** on Linux x64, with 5,000 jobs a run. Every store ran on the same machine as the benchmark. The libraries were these versions: BullMQ 6.3.4, bee-queue 2.0.0, node-resque 9.7.1, pg-boss 12.30.0, graphile-worker 0.18.0 and Agenda 6.2.6.
+
+- Every library runs one attempt with no retries, and drops completed jobs.
+- Every library that polls uses the same 50 ms interval. pg-boss runs with its own fast path, LISTEN/NOTIFY and burst mode, switched on.
+- Each library runs in a fresh process, and must pass a check that every job arrives exactly once before it is timed.
+- A drain is timed from the worker's start to the last completion the library records.
+
+The scenarios:
+
+| Scenario       | What it measures                                        | Unit                     |
+| -------------- | ------------------------------------------------------- | ------------------------ |
+| `enqueue`      | adding jobs one at a time, with no worker               | jobs a second            |
+| `enqueue-bulk` | adding jobs through each library's batch call           | jobs a second            |
+| `throughput`   | a worker working through 5,000 waiting jobs             | jobs a second            |
+| `roundtrip`    | one job added to an idle queue, to its handler starting | milliseconds, the median |
+| `payload`      | the same as `throughput`, with large jobs               | jobs a second            |
+| `contention`   | several workers on one queue                            | jobs a second            |
+
+The column "Best of the others" is the fastest other library on that store in that scenario. The benchmark records only that one. Compare figures within one store only: a Redis figure beside a Postgres one measures the database, not the library. The figures belong to that machine, so the order within a store is what carries over to yours, not the numbers.
+
+## On Redis
+
+| Scenario       | @bunnery/jobs | Best of the others |
+| -------------- | ------------- | ------------------ |
+| `enqueue`      | 16,460        | 29,353 (bee-queue) |
+| `enqueue-bulk` | 57,223        | 96,885 (bee-queue) |
+| `throughput`   | 29,323        | 20,017 (bee-queue) |
+| `roundtrip`    | 0.25          | 0.14 (node-resque) |
+| `payload`      | 17,749        | 20,386 (bee-queue) |
+| `contention`   | 27,050        | 21,790 (bee-queue) |
+
+bee-queue added jobs faster: 29,353 a second against 16,460 one at a time. @bunnery/jobs worked through them faster: 29,323 a second against 20,017. BullMQ was never the fastest of the other libraries in any scenario, so the benchmark recorded no BullMQ figure.
+
+## On Postgres
+
+| Scenario       | @bunnery/jobs | Best of the others       |
+| -------------- | ------------- | ------------------------ |
+| `enqueue`      | 1,596         | 1,417 (Agenda)           |
+| `enqueue-bulk` | 33,989        | 56,226 (graphile-worker) |
+| `throughput`   | 8,213         | 4,923 (pg-boss)          |
+| `roundtrip`    | 1.77          | 2.10 (graphile-worker)   |
+| `payload`      | 7,208         | 4,731 (pg-boss)          |
+| `contention`   | 12,651        | 14,284 (pg-boss)         |
+
+## On MongoDB
+
+| Scenario       | @bunnery/jobs | Best of the others |
+| -------------- | ------------- | ------------------ |
+| `enqueue`      | 4,825         | 6,137 (Agenda)     |
+| `enqueue-bulk` | 33,029        | 5,835 (Agenda)     |
+| `throughput`   | 4,707         | 320 (Agenda)       |
+| `roundtrip`    | 0.66          | 50.14 (Agenda)     |
+| `payload`      | 4,601         | 320 (Agenda)       |
+| `contention`   | 3,359         | 1,229 (Agenda)     |
+
+Agenda's `roundtrip` of 50 ms is its poll interval: it finds a new job on its next check.
+
+## Stores only @bunnery/jobs uses
+
+None of the other libraries runs on these, so these figures stand alone:
+
+| Scenario       | SQLite | MySQL  | MariaDB | Files  | Memory  |
+| -------------- | ------ | ------ | ------- | ------ | ------- |
+| `enqueue`      | 23,402 | 760    | 1,866   | 17,523 | 138,960 |
+| `enqueue-bulk` | 86,286 | 19,422 | 29,938  | 47,211 | 197,058 |
+| `throughput`   | 1,809  | 391    | 626     | 5,701  | 127,426 |
+| `roundtrip`    | 0.33   | 4.36   | 1.49    | 0.31   | 0.05    |
+
+## Moving from another library
+
+- [Migrate from BullMQ to @bunnery/jobs](/jobs/how-to/move-from-bullmq/)
+- [Replace node-cron or croner with a Bun runner](/jobs/how-to/move-from-node-cron/)
+
+## Next
+
+[Run background jobs in Bun](/jobs/quick-start/) adds a job in one program and runs it in another, in five minutes.

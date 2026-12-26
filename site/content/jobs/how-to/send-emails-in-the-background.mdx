@@ -1,0 +1,197 @@
+---
+title: Send emails in the background from a Bun app
+navTitle: Send emails
+description: Queue welcome and password-reset emails with @bunnery/jobs so a page never waits on the mail server. Retry when it is busy; give up when the address is bad.
+related:
+  - /jobs/retries/
+  - /jobs/how-to/limit-calls-to-an-api/
+  - /jobs/how-to/accept-work-over-http/
+---
+
+Sending an email takes a second or more, and mail servers are sometimes busy. If your sign-up page sends the welcome email itself, every visitor waits for the mail server, and a busy one turns into an error page. This page moves the sending into a job: the page adds the email and answers at once, and a worker sends it, tries again when the mail server is busy, and gives up when the address can never work.
+
+## The files
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+The mail service here is pretend, so the page runs with no account. It is busy the first time it sees `lin@example.com`, and refuses an address with no `@`. Create `mailer.ts`:
+
+```ts title="mailer.ts" from="examples/docs/jobs/how-to/send-emails-in-the-background/mailer.ts"
+// A pretend mail service, so this runs with no account.
+// Swap sendMail for your provider's client.
+
+export interface Email {
+  to: string;
+  subject: string;
+}
+
+/** The address can never receive mail: do not try again. */
+export class BadAddressError extends Error {}
+
+const busyOnce = new Set(["lin@example.com"]);
+
+export async function sendMail(email: Email): Promise<void> {
+  await Bun.sleep(50); // the network
+  if (!email.to.includes("@")) {
+    throw new BadAddressError(`${email.to} is not an address`);
+  }
+  if (busyOnce.delete(email.to)) {
+    throw new Error("421 mail server busy, try later");
+  }
+}
+```
+
+Both programs below reach the same jobs through one folder. Create `jobs.ts`:
+
+```ts title="jobs.ts" from="examples/docs/jobs/how-to/send-emails-in-the-background/jobs.ts"
+import { BunQueue } from "@bunnery/jobs";
+import type { Email } from "./mailer";
+
+// Both programs reach the jobs through this folder.
+export const options = {
+  namespace: "my-app",
+  driver: { type: "file", root: "./jobs-data" },
+} as const;
+
+export const emails = new BunQueue<Email>("emails", options);
+```
+
+## Queue the emails
+
+`signup.ts` does what your sign-up and password pages would: it adds an email and moves on.
+
+```ts title="signup.ts" from="examples/docs/jobs/how-to/send-emails-in-the-background/signup.ts"
+import { emails } from "./jobs";
+
+// What a sign-up or a "forgot password" page does:
+// add the email and answer the visitor at once.
+const retry = {
+  attempts: 5,
+  backoff: { type: "exponential", delay: 200 },
+} as const;
+await emails.add(
+  "welcome",
+  {
+    to: "ada@example.com",
+    subject: "Welcome",
+  },
+  retry,
+);
+await emails.add(
+  "reset",
+  {
+    to: "lin@example.com",
+    subject: "Reset your password",
+  },
+  retry,
+);
+await emails.add(
+  "welcome",
+  {
+    to: "sam-at-example.com",
+    subject: "Welcome",
+  },
+  retry,
+);
+
+console.log(`Queued ${await emails.count("waiting")} emails`);
+await emails.close();
+```
+
+```sh title="Terminal"
+bun signup.ts
+```
+
+```text title="You should see"
+Queued 3 emails
+```
+
+Nothing is sent yet. The three emails wait in `jobs-data`.
+
+## Send them
+
+Create `worker.ts`:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/send-emails-in-the-background/worker.ts"
+import process from "node:process";
+import { BunQueueWorker, UnrecoverableJobError } from "@bunnery/jobs";
+import { emails, options } from "./jobs";
+import type { Email } from "./mailer";
+import { BadAddressError, sendMail } from "./mailer";
+
+// The mail service takes 10 messages a second.
+await emails.setLimits({ rate: { max: 10, duration: "1 second" } });
+
+const worker = new BunQueueWorker<Email>(
+  "emails",
+  async (job) => {
+    try {
+      await sendMail(job.data);
+    } catch (error) {
+      if (error instanceof BadAddressError) {
+        // Trying again cannot help.
+        throw new UnrecoverableJobError(error.message);
+      }
+      throw error; // tried again later
+    }
+  },
+  { ...options, concurrency: 1 }, // one at a time, for this demo
+);
+
+let settled = 0;
+function done() {
+  if (++settled === 3) void worker.close(); // this demo only
+}
+worker.on("completed", (job) => {
+  console.log(`Sent "${job.data.subject}" to ${job.data.to}`);
+  done();
+});
+worker.on("failed", (job, error) => {
+  console.log(`Try ${job.attemptsMade} for ${job.data.to}: ${error.message}`);
+});
+worker.on("dead", (job) => {
+  console.log(`Gave up on ${job.data.to}`);
+  done();
+});
+
+process.on("SIGTERM", () => void worker.close());
+await worker.run();
+await emails.close();
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+Sent "Welcome" to ada@example.com
+Try 1 for lin@example.com: 421 mail server busy, try later
+Try 1 for sam-at-example.com: sam-at-example.com is not an address
+Gave up on sam-at-example.com
+Sent "Reset your password" to lin@example.com
+```
+
+Lin's email failed once and was sent on its second try. Sam's address could never work, so the worker gave up at once, with four tries still unused.
+
+## What the important lines do
+
+- **`attempts: 5`** allows five tries in all. **`backoff`** waits between them, 200 ms, then 400 ms, then 800 ms. A real mail service wants longer: `delay: 10_000` starts at ten seconds.
+- **`throw error`** for any other error lets the job be tried again. That covers a busy server, a timeout or a dropped connection.
+- **`UnrecoverableJobError`** ends the job at once, as `dead`. Use it for an error that the next try would meet again, such as a bad address or an unsubscribed one.
+- **`setLimits({ rate })`** keeps every worker, in every program, under the mail service's sending limit together. [Rate limit calls to an API from Bun jobs](/jobs/how-to/limit-calls-to-an-api/) explains it.
+- **`concurrency: 1`** keeps this page's output in one order. Sending mail is mostly waiting on the network, so a real worker can run 10 or more at once.
+
+## Go live
+
+- **Use your provider's client** in `sendMail`, with its key read from the environment. Decide which of its errors mean "never" and throw `BadAddressError` for those.
+- **Use a store every server reaches**, such as Redis or Postgres, when your app runs on more than one server: [Storage](/jobs/storage/).
+- **Remove the `done()` lines** so the worker keeps running, and let it stop on `SIGTERM`: [Shut down Bun job workers cleanly on SIGTERM](/jobs/how-to/shut-down-workers-gracefully/).
+- **Make a send safe to repeat.** A worker that dies mid-send hands the job to another, which sends it again. Give each email an id your provider deduplicates, or record what was sent.
+
+## Next
+
+[Retries](/jobs/retries/) shows every backoff, and the dead-letter queue that keeps a copy of each email the worker gave up on.

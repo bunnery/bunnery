@@ -1,0 +1,137 @@
+---
+title: Run Bun queue jobs on a serverless function
+navTitle: Serverless function
+description: Process @bunnery/jobs jobs in a serverless function or a V8 isolate with createRemoteExecutor, while a worker in your app keeps the queue and its retries.
+related:
+  - /jobs/how-to/run-workers-on-aws-lambda/
+  - /jobs/workers/
+  - /jobs/retries/
+---
+
+A serverless function is good at running a burst of work and bad at holding a queue: it cannot keep a connection open, and it is stopped between requests. This page splits the two. A worker in your app claims each job from the store and keeps its retries. It sends the job's attempt over HTTP to a function, which runs it and answers with the result. The function needs no database and no Bun: it is one fetch handler, which Deno, Cloudflare Workers or any platform that serves a `Request` can run.
+
+## The function
+
+Make a project with @bunnery/jobs:
+
+```sh title="Terminal"
+mkdir thumbnails
+cd thumbnails
+bun init -y
+bun add @bunnery/jobs
+```
+
+Create `handler.ts`. It is the whole function: one handler for jobs named `thumbnail`.
+
+```ts title="handler.ts" from="examples/docs/jobs/how-to/run-jobs-on-a-serverless-function/handler.ts"
+import process from "node:process";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+
+// The same secret on both sides, 32 bytes or more.
+const secret =
+  process.env.BUN_JOBS_SECRET ?? "replace-me-with-32-random-characters";
+
+const executor = createRemoteExecutor({
+  secret,
+  name: "thumbnails",
+  handlers: {
+    thumbnail: async (job, ctx) => {
+      const { width } = job.data as { width: number };
+      ctx.signal.throwIfAborted();
+      await job.log(`making a ${width}px thumbnail`);
+      await Bun.sleep(50); // pretend to resize
+      return { width, bytes: width * 12 };
+    },
+  },
+});
+
+// What Deno, Cloudflare Workers and Bun.serve all call:
+// a Request in, a Response out.
+export default { fetch: executor };
+```
+
+To try it on your computer, `serve.ts` stands in for the platform:
+
+```ts title="serve.ts" from="examples/docs/jobs/how-to/run-jobs-on-a-serverless-function/serve.ts"
+import handler from "./handler";
+
+// Stands in for the platform on your own computer.
+const server = Bun.serve({
+  port: 3000,
+  hostname: "127.0.0.1",
+  idleTimeout: 255, // let a long job finish
+  fetch: handler.fetch,
+});
+console.log(`Executor on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun serve.ts
+```
+
+```text title="You should see"
+Executor on http://127.0.0.1:3000/
+```
+
+Leave it running.
+
+## The worker
+
+The worker runs in your app, beside the store. Create `worker.ts`:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/run-jobs-on-a-serverless-function/worker.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+const secret =
+  process.env.BUN_JOBS_SECRET ?? "replace-me-with-32-random-characters";
+// Plain http is allowed only to this computer.
+const url = process.env.EXECUTOR_URL ?? "http://127.0.0.1:3000/jobs";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+const images = jobs.queue("images");
+
+// Claims jobs here; runs each attempt at the URL.
+const worker = jobs.remoteWorker("images", { url, secret });
+worker.on("completed", (job, result) => {
+  console.log(`${job.name}: ${JSON.stringify(result)}`);
+  void worker.close(); // this demo stops after one
+});
+
+await images.add("thumbnail", { width: 320 }, { attempts: 3 });
+await worker.run();
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+thumbnail: {"width":320,"bytes":3840}
+```
+
+The job was stored in `jobs.db`, claimed by the worker, run by the function, and its result written back to the store by the worker.
+
+## What the important lines do
+
+- **`createRemoteExecutor`**, from `@bunnery/jobs/remote`, turns your handlers into a fetch handler. That entry imports nothing from Bun, Node or a database, which is why it runs in an isolate.
+- **`secret`** is shared by both sides. The worker signs every request with it, and the function refuses one it cannot verify. It must be at least 32 bytes.
+- **`jobs.remoteWorker("images", { url, secret })`** is a worker like any other, except that each attempt runs at `url`. Its retries, timeouts and locks are kept in your store, so a function that fails or vanishes mid-job costs one attempt, not the job.
+- **`job.log()`** in the handler writes to the job's log in your store, carried back by the worker. A thrown error fails the attempt and the worker retries it, as with a local job.
+- **A job name with no handler** fails at once, with no retry, as a `HandlerNotFoundError`.
+
+## Go live
+
+- **Deploy `handler.ts`** as your platform asks. Its default export is the `{ fetch }` object that Deno Deploy, Cloudflare Workers and `Bun.serve` read. The function's body must reach the handler unread, because the signature covers its exact bytes.
+- **Use `https://`** for `EXECUTOR_URL`. Plain `http://` is refused for any address other than this computer.
+- **Set `BUN_JOBS_SECRET` on both sides** to a long random value, such as the output of `openssl rand -base64 48`, and never commit it.
+- **Expect a fresh memory per instance.** The function remembers recent outcomes, so a repeated attempt is answered without running again, but only within one instance. Write handlers so that running one twice does no harm.
+- **Keep jobs short.** An attempt runs for at most five minutes by default (`maxDurationMs`), and less where the platform cuts requests sooner.
+
+## Next
+
+[Run Bun job workers in AWS Lambda](/jobs/how-to/run-workers-on-aws-lambda/) runs the whole worker inside the function instead, when it can reach your store.

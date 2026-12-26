@@ -1,0 +1,134 @@
+---
+title: Shut down Bun job workers cleanly on SIGTERM
+navTitle: Shut down cleanly
+description: Stop a @bunnery/jobs worker on a deploy without losing the job in progress. Finish what is running, force it on a second signal, and fit your host's grace.
+related:
+  - /jobs/workers/
+  - /jobs/scaling/
+  - /nest/jobs/
+---
+
+Every deploy stops your old program. The host first sends a signal, `SIGTERM`, which means "please stop". It waits a few seconds, its grace period, and then kills the program with `SIGKILL`, which cannot be caught. A worker that ignores the first signal is killed in the middle of a job. This page shows a worker that finishes the jobs it holds when it is asked to stop, and stops at once when it is asked twice.
+
+## The worker
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `worker.ts`. It adds six jobs, runs two at a time, and plays the host itself: once two jobs are under way, it sends itself `SIGTERM`.
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/shut-down-workers-gracefully/worker.ts"
+import process from "node:process";
+import { BunQueue, BunQueueWorker, MemoryDriver } from "@bunnery/jobs";
+
+const driver = new MemoryDriver();
+const options = { namespace: "my-app", driver };
+const images = new BunQueue<{ n: number }>("images", options);
+for (let n = 1; n <= 6; n++) await images.add("resize", { n });
+
+const worker = new BunQueueWorker<{ n: number }>(
+  "images",
+  async (job, ctx) => {
+    for (let step = 0; step < 6; step++) {
+      ctx.signal.throwIfAborted(); // stop early if forced
+      await Bun.sleep(50); // pretend to resize
+    }
+    return job.data.n;
+  },
+  { ...options, concurrency: 2 },
+);
+
+let finished = 0;
+worker.on("completed", () => finished++);
+
+// The first signal finishes the jobs in progress.
+// A second one stops them part-way.
+let closing: Promise<void> | undefined;
+function stop(signal: string) {
+  if (closing) {
+    console.log(`${signal} again: stopping now`);
+    void worker.close({ force: true });
+    return;
+  }
+  console.log(`${signal}: finishing the jobs in progress`);
+  closing = worker.close({ timeout: 8_000 }); // under the grace
+}
+process.on("SIGTERM", stop);
+process.on("SIGINT", stop);
+
+// Play the host: ask the worker to stop once two jobs
+// are under way, and ask twice with --twice.
+let started = 0;
+worker.on("active", () => {
+  if (++started !== 2) return;
+  process.kill(process.pid, "SIGTERM");
+  if (process.argv.includes("--twice")) {
+    setTimeout(() => process.kill(process.pid, "SIGTERM"), 100);
+  }
+});
+
+await worker.run(); // runs until the worker is asked to stop
+await closing; // ends when the jobs in progress are done
+const left = await images.count("waiting");
+console.log(`Finished ${finished}, ${left} left waiting`);
+await images.close();
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+SIGTERM: finishing the jobs in progress
+Finished 2, 4 left waiting
+```
+
+The two jobs that had started ran to the end. The other four were never taken, so they wait in the store for the next program to start.
+
+## What the important lines do
+
+- **`worker.close({ timeout })`** stops taking new jobs and waits for the ones in progress. Its promise ends when they are done.
+- **`timeout: 8_000`** caps that wait at eight seconds. A job still running then has `ctx.signal` aborted. Its lock is left to run out, and another worker takes the job again later, so it is not lost.
+- **`ctx.signal.throwIfAborted()`** lets a long job stop between steps when its signal is aborted. Without it, a job runs on until it ends by itself.
+- **`process.on("SIGINT", stop)`** handles Ctrl+C the same way, and Fly.io sends `SIGINT` by default.
+- **`await closing`** waits for the close, whose promise ends once the jobs in progress are done. Wait on it, not on `worker.run()`, before you read what is left or exit.
+
+## Asked twice
+
+A person who presses Ctrl+C twice, or a host that sends a second signal, wants the program to stop now. The second call, `worker.close({ force: true })`, turns the close already under way into a forced one: the jobs still running have their signal aborted at once.
+
+```sh title="Terminal"
+bun worker.ts --twice
+```
+
+```text title="You should see"
+SIGTERM: finishing the jobs in progress
+SIGTERM again: stopping now
+Finished 0, 4 left waiting
+```
+
+The two jobs it stopped part-way are not finished and not waiting. They are taken again once their lock runs out, so they run a second time. Write a job so that running it twice does no harm.
+
+## Fit the host's grace
+
+Keep `timeout` below the host's grace period, with a second or two to spare for closing connections. These are the defaults:
+
+| Host                   | Signal    | Grace |
+| ---------------------- | --------- | ----- |
+| Docker (`docker stop`) | `SIGTERM` | 10 s  |
+| Kubernetes             | `SIGTERM` | 30 s  |
+| Fly.io                 | `SIGINT`  | 5 s   |
+| Cloud Run              | `SIGTERM` | 10 s  |
+| ECS and Fargate        | `SIGTERM` | 30 s  |
+| Render, Heroku         | `SIGTERM` | 30 s  |
+
+Raise the grace where the host lets you when your jobs take longer: `docker stop --time`, a pod's `terminationGracePeriodSeconds`, Fly's `kill_timeout`. A grace of five seconds against a five-minute job always cuts the job short.
+
+With several workers in one program, `BunJobs` closes all of them in one call: `await jobs.close({ timeout: 8_000 })`.
+
+## Next
+
+[Run Bun job workers in Docker](/jobs/how-to/run-workers-in-docker/) puts this worker in an image and gives it Docker's ten seconds.

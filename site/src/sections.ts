@@ -157,16 +157,30 @@ export const sections: Section[] = [
           "events",
           "management",
           "scaling",
+          "compare",
         ],
       },
       {
+        title: "How to: add and run jobs",
+        pages: [
+          "how-to/accept-work-over-http",
+          "how-to/delay-a-job",
+          "how-to/send-emails-in-the-background",
+          "how-to/stop-duplicate-jobs",
+          "how-to/limit-calls-to-an-api",
+        ],
+      },
+      {
+        title: "Schedules and scripts",
+        pages: [
+          "how-to/run-a-task-every-night",
+          "how-to/run-one-schedule-on-several-servers",
+        ],
+      },
+      { title: "Watch and manage", pages: ["how-to/watch-live-events"] },
+      {
         title: "How to",
         pages: [
-          "how-to/stop-duplicate-jobs",
-          "how-to/run-a-task-every-night",
-          "how-to/limit-calls-to-an-api",
-          "how-to/run-one-schedule-on-several-servers",
-          "how-to/watch-live-events",
           "how-to/run-jobs-you-do-not-trust",
           "how-to/run-jobs-in-another-language",
           "how-to/run-an-executor-over-tcp",
@@ -180,12 +194,25 @@ export const sections: Section[] = [
       {
         title: "Run jobs elsewhere",
         pages: [
+          "how-to/run-jobs-on-a-serverless-function",
           "how-to/summon-workers-on-aws",
           "how-to/summon-workers-on-fly-io",
           "how-to/summon-workers-on-google-cloud",
           "how-to/summon-workers-on-azure",
           "how-to/summon-workers-on-render",
           "how-to/summon-workers-over-ssh",
+        ],
+      },
+      {
+        title: "Move from another library",
+        pages: ["how-to/move-from-bullmq", "how-to/move-from-node-cron"],
+      },
+      {
+        title: "Deploy and scale",
+        pages: [
+          "how-to/run-workers-in-docker",
+          "how-to/run-workers-on-aws-lambda",
+          "how-to/shut-down-workers-gracefully",
         ],
       },
       { title: "When it goes wrong", pages: ["mistakes"] },

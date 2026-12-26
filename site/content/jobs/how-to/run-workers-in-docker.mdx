@@ -1,0 +1,135 @@
+---
+title: Run Bun job workers in Docker
+navTitle: Docker
+description: Package a @bunnery/jobs worker in a Docker image, stop it cleanly within Docker's grace period, and give SQLite or MongoDB what they need inside a container.
+related:
+  - /jobs/how-to/shut-down-workers-gracefully/
+  - /jobs/storage/
+  - /jobs/scaling/
+---
+
+A worker in a container has to live by the container's rules. `docker stop` sends `SIGTERM` and kills the program ten seconds later. A file written inside the container is gone when the container is replaced. This page builds an image for a @bunnery/jobs worker that stops within those ten seconds, and keeps its jobs in a store that outlives the container.
+
+**You will need** Docker, from Docker's "Get Docker" page. The image installs your packages from npm.
+
+## The worker
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `worker.ts`. It reads its store from `JOBS_URL`: a SQLite file on a volume by default, or Redis.
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/run-workers-in-docker/worker.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+// Read once at start: the store and how long Docker waits.
+const url = process.env.JOBS_URL ?? "sqlite:///data/jobs.db";
+const grace = Number(process.env.STOP_GRACE_MS ?? 10_000);
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: url.startsWith("redis")
+    ? { type: "redis", url }
+    : { type: "sql", url },
+});
+
+jobs.define<{ n: number }>("resize", async (job, ctx) => {
+  ctx.signal.throwIfAborted();
+  await Bun.sleep(200); // pretend to resize
+  return job.data.n;
+});
+
+await jobs.start({ concurrency: 4 });
+console.log("Worker started");
+
+let closing = false;
+async function stop(signal: string) {
+  if (closing) return;
+  closing = true;
+  console.log(`${signal}: finishing the jobs in progress`);
+  // Leave two seconds of the grace to close the store.
+  await jobs.close({ timeout: Math.max(grace - 2_000, 0) });
+  console.log("Worker closed");
+  process.exit(0);
+}
+process.on("SIGTERM", (s) => void stop(s));
+process.on("SIGINT", (s) => void stop(s));
+```
+
+- **`STOP_GRACE_MS`** is how long the host waits after `SIGTERM`. The worker cannot find it out, so it is told, and Docker's default is 10 seconds.
+- **`jobs.close({ timeout })`** finishes the jobs in progress, up to the grace less two seconds. Those two seconds close the store before Docker's kill. [Shut down Bun job workers cleanly on SIGTERM](/jobs/how-to/shut-down-workers-gracefully/) explains the close.
+- **`process.exit(0)`** after the close ends the program at once, rather than leaving Docker to kill it.
+
+## The image
+
+Create `Dockerfile` beside `worker.ts`:
+
+```text title="Dockerfile" from="examples/docs/jobs/how-to/run-workers-in-docker/Dockerfile"
+FROM oven/bun:1
+WORKDIR /app
+
+# Install first, so a code change reuses this layer.
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile --production
+
+COPY worker.ts ./
+
+# Where the SQLite file lives: mount a volume here.
+RUN mkdir -p /data && chown bun:bun /data
+USER bun
+
+# The exec form: Bun itself gets docker stop's SIGTERM.
+CMD ["bun", "worker.ts"]
+```
+
+And `.dockerignore`, so your own `node_modules` and database stay out of the image:
+
+```text title=".dockerignore" from="examples/docs/jobs/how-to/run-workers-in-docker/.dockerignore"
+node_modules
+*.db
+```
+
+The `CMD` line uses the exec form, a list of words. With the shell form, `CMD bun worker.ts`, a shell runs first and receives the signal, and Bun never hears it. The worker then runs to Docker's kill every time.
+
+Build it and run it with a volume, a folder Docker keeps between containers, at `/data`:
+
+```sh title="Terminal" needs="Docker"
+docker build -t my-worker .
+docker run -d --name worker -v jobs-data:/data my-worker
+docker stop worker
+docker logs worker
+```
+
+`docker logs` shows the whole life of the container:
+
+```text title="You should see" needs="Docker"
+Worker started
+SIGTERM: finishing the jobs in progress
+Worker closed
+```
+
+## Longer jobs
+
+When one job can take longer than ten seconds, raise Docker's grace and tell the worker the same number. This replaces the container from before:
+
+```sh title="Terminal" needs="Docker"
+docker rm worker
+docker run -d --name worker --stop-timeout 60 \
+  -e STOP_GRACE_MS=60000 -v jobs-data:/data my-worker
+```
+
+In Docker Compose the same setting is `stop_grace_period: 60s`. A job still running when the worker's timeout ends is not lost: another worker takes it again later. It does start over, so a job should do no harm when it runs twice.
+
+## Which store
+
+- **SQLite on a volume** suits one container. Two containers must not share one SQLite file over a network share. Use one container per volume.
+- **Redis or Postgres** suits several containers, on one machine or many. Pass its address: `-e JOBS_URL=redis://redis:6379`. [Storage](/jobs/storage/) compares the stores.
+- **MongoDB in a container** needs more open files than Docker's default of 1,024, or it can fail with "Too many open files". Start it with `--ulimit nofile=65536:65536`. The Redis and SQL images need nothing extra.
+
+## Next
+
+[Scaling](/jobs/scaling/) runs more of these containers when the queue grows.
