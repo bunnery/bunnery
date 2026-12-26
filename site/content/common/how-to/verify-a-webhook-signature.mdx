@@ -1,0 +1,151 @@
+---
+title: Verify a webhook signature in Bun
+navTitle: Verify a webhook
+description: "Check that a webhook really came from the service that sent it: keep the raw request body in Bun, compute its HMAC signature, and compare it in constant time."
+related:
+  - /security/how-to/protect-a-webhook/
+  - /signatures/quick-start/
+  - /nest/how-to/verify-a-webhook/
+  - /common/requests/
+---
+
+A payment service tells your app "this order was paid" by sending a request to a **webhook** address, such as `/webhooks/payments`. Anyone who finds that address can send the same request. So the service signs each one: it computes a code from the body and a secret you both share, and sends it in a header. Your server computes the same code and compares. This page does that, and refuses a changed body, a wrong secret and an old request sent again.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir my-shop
+cd my-shop
+bun init -y
+bun add @bunnery/common
+```
+
+## Check the signature
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/verify-a-webhook-signature/server.ts"
+import { Buffer } from "node:buffer";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import process from "node:process";
+import { BunHttpAdapter } from "@bunnery/common";
+
+// The secret the payment service gave you, read once at start.
+const secret = process.env.WEBHOOK_SECRET ?? "replace-me";
+const fiveMinutes = 5 * 60;
+
+function isGenuine(body: Buffer, time: string, signature: string) {
+  const age = Math.abs(Date.now() / 1000 - Number(time));
+  if (!Number.isFinite(age) || age > fiveMinutes) return false;
+
+  const expected = createHmac("sha256", secret)
+    .update(`${time}.`)
+    .update(body)
+    .digest();
+  const given = Buffer.from(signature.replace(/^sha256=/, ""), "hex");
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+// retainBuffer keeps each body's exact bytes on req.buffer.
+const app = new BunHttpAdapter(0, { request: { retainBuffer: true } });
+
+app.post("/webhooks/payments", (req, res) => {
+  const time = req.get("x-webhook-time") ?? "";
+  const signature = req.get("x-webhook-signature") ?? "";
+  if (!req.buffer || !isGenuine(req.buffer, time, signature)) {
+    return res.status(401).json({ error: "bad signature" });
+  }
+  // Only now trust the parsed body.
+  const event = req.body as { type: string; amount: number };
+  console.log(`Paid: ${event.type} ${event.amount}`);
+  res.sendStatus(204);
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## Send webhooks, real and fake
+
+`send.ts` does what the payment service does, then what someone pretending to be it would. Save it, and run it in a second terminal:
+
+```ts title="send.ts" from="examples/docs/common/how-to/verify-a-webhook-signature/send.ts"
+import { createHmac } from "node:crypto";
+import process from "node:process";
+
+// What the payment service does on its side.
+const secret = process.env.WEBHOOK_SECRET ?? "replace-me";
+const url = "http://127.0.0.1:3000/webhooks/payments";
+
+function sign(body: string, time: number, key = secret) {
+  const mac = createHmac("sha256", key).update(`${time}.${body}`);
+  return `sha256=${mac.digest("hex")}`;
+}
+
+async function post(body: string, time: number, signature: string) {
+  const answer = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Webhook-Time": String(time),
+      "X-Webhook-Signature": signature,
+    },
+    body,
+  });
+  return answer.status;
+}
+
+const now = Math.floor(Date.now() / 1000);
+const body = JSON.stringify({ type: "payment.paid", amount: 2500 });
+const changed = body.replace("2500", "9900");
+const old = now - 3600;
+
+console.log("genuine:", await post(body, now, sign(body, now)));
+console.log("body changed:", await post(changed, now, sign(body, now)));
+console.log("wrong secret:", await post(body, now, sign(body, now, "x")));
+console.log("an hour old:", await post(body, old, sign(body, old)));
+```
+
+```sh title="Terminal"
+bun send.ts
+```
+
+```text title="You should see"
+genuine: 204
+body changed: 401
+wrong secret: 401
+an hour old: 401
+```
+
+Only the genuine request got through, and the server's terminal printed `Paid: payment.paid 2500`.
+
+## What the important lines do
+
+- **`retainBuffer: true`** keeps each body's exact bytes on `req.buffer`. The signature is over those bytes. The parsed `req.body`, turned back into text, can differ by a space or a key's order, and then no signature matches. It is on by default; it is written here so nobody turns it off by mistake.
+- **`createHmac("sha256", secret)`** computes the code the service computed, over the time and the body.
+- **`timingSafeEqual`** compares the two in the same time whatever they hold. A plain `===` stops at the first wrong character, and someone timing many tries can learn the code one character at a time. It needs two buffers of the same length, so the length is checked first.
+- **The time** is part of what is signed, and a request more than five minutes old is refused. Without it, someone who recorded one genuine request could send it again later.
+- **`req.body` is trusted only after the check.**
+
+Each service names its headers and builds its signed text its own way, for example `t=…,v1=…` in one header. Read your service's webhook documentation, and change `isGenuine()` to match it.
+
+## Go live
+
+- Keep the secret in your host's settings, as `WEBHOOK_SECRET`, never in the code. `replace-me` is a placeholder.
+- A service may send the same event twice. Keep the event's id and skip one you have already handled.
+
+## Next
+
+Other ways to trust a webhook:
+
+- [Protect a webhook endpoint in Bun](/security/how-to/protect-a-webhook/) adds an allow list of the service's addresses and a rate limit in front of it.
+- [Verify HTTP message signatures in Bun](/signatures/quick-start/) checks the standard signatures of RFC 9421, which some services send instead.
+- [Verify a webhook signature in NestJS on Bun](/nest/how-to/verify-a-webhook/) does this page in a NestJS app.

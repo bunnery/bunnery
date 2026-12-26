@@ -1,0 +1,149 @@
+---
+title: Set and read signed cookies in Bun
+navTitle: Cookies
+description: Set cookies from a Bun server, sign them so nobody can change them, rotate the secret without signing everyone out, and keep small JSON values in a cookie.
+related:
+  - /auth/sessions/
+  - /common/requests/
+  - /security/sign-in/
+---
+
+A cookie is a small piece of text your server asks the browser to keep and send back with every request to your site. It is how a site remembers who signed in, or which theme a visitor chose. But the browser belongs to the visitor, who can change any cookie before sending it back. A **signed** cookie carries a code made from a secret only your server knows, so a changed value is caught. This page sets one, reads it back, and shows what a forged one looks like.
+
+## The everyday version
+
+A signed cookie is a cloakroom ticket with the club's stamp on it. Anyone can write "coat 12" on a scrap of paper, but only the club has the stamp. The ticket is still readable by whoever holds it: a stamp proves who wrote it, and hides nothing.
+
+## When you need it
+
+- **Signed** when your server must trust the value it gets back: who signed in, a cart's id, a "seen the welcome page" flag that unlocks something.
+- **Plain** when changing the value harms nobody but the visitor: a theme, a language, a dismissed banner.
+
+Never put a secret in a cookie, signed or not. The visitor can read every cookie.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir my-shop
+cd my-shop
+bun init -y
+bun add @bunnery/common
+```
+
+## Set and read the cookies
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/cookies/server.ts"
+import process from "node:process";
+import { BunHttpAdapter } from "@bunnery/common";
+
+// Newest first. The first one signs; every one verifies.
+const fallback = "replace-me-new,replace-me-old";
+const secrets = (process.env.COOKIE_SECRETS ?? fallback).split(",");
+
+const app = new BunHttpAdapter(0, {
+  request: { parseCookies: { secret: secrets } },
+});
+
+const session = {
+  signed: true,
+  httpOnly: true,
+  sameSite: "lax",
+  maxAge: 7 * 24 * 60 * 60 * 1000,
+} as const;
+
+app.post("/login", (req, res) => {
+  res.cookie("user", "ada", session);
+  res.cookie("prefs", { theme: "dark" });
+  res.json({ signedIn: true });
+});
+
+app.get("/me", (req, res) => {
+  res.json({
+    user: req.signedCookies?.user ?? null,
+    prefs: req.cookies?.prefs ?? null,
+  });
+});
+
+app.post("/logout", (req, res) => {
+  res.clearCookie("user");
+  res.json({ signedIn: false });
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Save this as `try.ts`. It signs in, sends the cookies back the way a browser would, then sends them again with the signed value changed:
+
+```ts title="try.ts" from="examples/docs/common/cookies/try.ts"
+const base = "http://127.0.0.1:3000";
+
+const login = await fetch(`${base}/login`, { method: "POST" });
+const cookies = login.headers.getSetCookie();
+for (const line of cookies) {
+  // Expires changes every run, so it is left out here.
+  console.log(line.replace(/; Expires=[^;]+/, ""));
+}
+
+// Send them back, as a browser would.
+const jar = cookies.map((line) => line.split(";")[0]).join("; ");
+const me = await fetch(`${base}/me`, { headers: { Cookie: jar } });
+console.log("me:", await me.text());
+
+// Change the signed value from ada to eve.
+const forged = jar.replace("user=s%3Aada", "user=s%3Aeve");
+const them = await fetch(`${base}/me`, { headers: { Cookie: forged } });
+console.log("forged:", await them.text());
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+user=s%3Aada.O%2FidhNlRKVGkwtBwC2lSVK%2BTReGpeWZlOuHFsKgGJas; Path=/; Max-Age=604800; HttpOnly; SameSite=Lax
+prefs=j%3A%7B%22theme%22%3A%22dark%22%7D; Path=/; SameSite=Lax
+me: {"user":"ada","prefs":{"theme":"dark"}}
+forged: {"user":false,"prefs":{"theme":"dark"}}
+```
+
+The first two lines are the `Set-Cookie` headers the server sent. `s%3Aada.O%2Fid…` is `s:ada.` followed by the signature. The forged cookie read as `false`: the value changed, the signature did not match, and @bunnery/common refused it.
+
+## What the important lines do
+
+- **`parseCookies: { secret: secrets }`** gives the app its secrets. The first one signs new cookies. Every one of them verifies.
+- **`res.cookie("user", "ada", { signed: true })`** sets a signed cookie. Read it back from **`req.signedCookies`**, never from `req.cookies`, which holds only unsigned ones.
+- **`false`** is what a signed cookie with a wrong signature reads as. `undefined` means the browser sent no such cookie. Check for both before you trust the value.
+- **`res.cookie("prefs", { theme: "dark" })`** stores an object as JSON. The value is written with a `j:` in front, and `req.cookies.prefs` reads back as the object.
+- **`httpOnly: true`** keeps the cookie away from the page's JavaScript, so a script injected into your page cannot steal it. **`sameSite: "lax"`** keeps the browser from sending it with most requests that other websites start. **`maxAge`** is in milliseconds, and the cookie lasts that long; without one, it ends when the browser closes.
+- **`res.clearCookie("user")`** tells the browser to delete it.
+
+## Change the secret without signing anyone out
+
+Put the new secret first and keep the old one after it: `COOKIE_SECRETS=new-secret,old-secret`. New cookies are signed with the new secret, and cookies signed with the old one still verify. Once every old cookie has expired, after `maxAge`, remove the old secret.
+
+Make each secret long and random, and keep it out of your code:
+
+```sh
+openssl rand -base64 32
+```
+
+## Go live
+
+- Add `secure: true` to every cookie, so the browser sends it over HTTPS only.
+- Keep the secrets in your host's settings, not in the code. The `replace-me` values above are placeholders.
+- For sign-in itself, with sessions, password hashing and sign-out on every device, use @bunnery/auth: [Read the signed-in user in a Bun server](/auth/sessions/).
+
+## Next
+
+[Read the request in Bun: params, query, body](/common/requests/) shows the rest of what arrives with a request.

@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title><%= title %> · <%= site %></title>
+  </head>
+  <body>
+    <h1><%= title %></h1>
+    <ul>
+      <%_ for (const product of products) { _%>
+      <li><%= product.name %>: <%= product.price %></li>
+      <%_ } _%>
+    </ul>
+  </body>
+</html>

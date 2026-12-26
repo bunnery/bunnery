@@ -1,0 +1,153 @@
+---
+title: Validate WebSocket messages with a schema
+navTitle: Checked channels
+description: Check every WebSocket message a Bun server receives and sends against a zod schema, answer a bad one with an error, and refuse a bad connection before it opens.
+related:
+  - /common/websockets/
+  - /common/validation/
+  - /common/typed-routes/
+  - /common/live-updates/
+---
+
+A WebSocket stays open, and the browser at the other end can send anything down it: a message with no text, a text of a million characters, a type your server has never heard of. Checking each one by hand in every handler is easy to forget once. A **channel** declares, in one place, every message a client may send and every message the server sends back, each with a schema. @bunnery/common then checks each message as it arrives, answers a bad one with an error, and calls your handler only with good ones.
+
+## The everyday version
+
+A channel is a form with set boxes, instead of a blank sheet of paper. The clerk only reads forms filled in correctly. A form with an empty box comes straight back with the box circled, and the clerk never sees it.
+
+## When you need it
+
+- **Strangers can connect**: a public chat, a live auction, anything a browser opens.
+- **Several people write the client and the server**, and the messages' shape is the promise between them.
+- **You want the messages documented**: a channel appears in your AsyncAPI document.
+
+[Real-time chat with WebSockets in Bun](/common/websockets/) shows WebSockets without a schema, if you have not used them yet.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir my-chat
+cd my-chat
+bun init -y
+bun add @bunnery/common zod
+```
+
+## Declare the channel
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/channels/server.ts"
+import { BunHttpAdapter, defineChannel } from "@bunnery/common";
+import { z } from "zod";
+
+const chat = defineChannel({
+  path: "/rooms/:room",
+  // Checked before the connection opens.
+  request: { query: z.object({ name: z.string().min(1) }) },
+  // What a client may send.
+  // null: a message with no data.
+  receives: {
+    join: null,
+    say: z.object({ text: z.string().min(1).max(500) }),
+  },
+  // What the server sends back.
+  sends: { said: z.object({ by: z.string(), text: z.string() }) },
+  // A `say` is answered with a `said`, carrying the same id.
+  replies: { say: "said" },
+});
+
+const app = new BunHttpAdapter();
+
+app.ws(
+  chat.path,
+  chat.checks(),
+  chat.handler<{ name: string }>({
+    join(ws) {
+      ws.subscribe(`room:${ws.data.params.room}`);
+    },
+    say(ws, msg) {
+      const line = { by: ws.data.custom.name, text: msg.text };
+      const topic = `room:${ws.data.params.room}`;
+      void chat.publish(ws, topic, "said", line);
+      return line;
+    },
+  }),
+  chat.options((req) => ({
+    custom: { name: String(req.query.name) },
+  })),
+);
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## Send good and bad messages
+
+Save this as `try.ts`, and run it in a second terminal. It first tries to connect without a name, then connects, joins the room, and sends one good message and two bad ones:
+
+```ts title="try.ts" from="examples/docs/common/channels/try.ts"
+const base = "127.0.0.1:3000/rooms/bakery";
+
+// Without a name, the connection is refused before it opens.
+const answer = await fetch(`http://${base}`, {
+  headers: { Upgrade: "websocket", Connection: "Upgrade" },
+});
+console.log("no name:", answer.status);
+
+const ws = new WebSocket(`ws://${base}?name=ada`);
+let left = 3;
+
+ws.onmessage = (event) => {
+  console.log("got:", event.data);
+  if (--left === 0) ws.close();
+};
+
+ws.onopen = () => {
+  const say = (id: string, text: string) =>
+    ws.send(JSON.stringify({ type: "say", id, data: { text } }));
+  ws.send(JSON.stringify({ type: "join" }));
+  say("m1", "hi");
+  say("m2", "");
+  ws.send(JSON.stringify({ type: "shout", data: {} }));
+};
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+no name: 400
+got: {"type":"said","id":"m1","data":{"by":"ada","text":"hi"}}
+got: {"type":"error","id":"m2","code":"VALIDATION","status":400,"issues":[{"target":"data","message":"Too small: expected string to have >=1 characters","path":"text","key":"say"}]}
+got: {"type":"error","code":"UNKNOWN_MESSAGE","status":400,"detail":"Unknown message type (declared: join, say)"}
+```
+
+The empty message and the unknown `shout` never reached the `say` handler, and the connection stayed open after both.
+
+## What the important lines do
+
+- **A message is `{ type, id?, data }`.** `type` picks the schema, `data` is checked against it, and `id`, a string, comes back on the answer, so the client can match an answer to its question.
+- **`request`** checks the connection request itself: here, `?name=` must be there. A bad one is answered `400`, and the connection never opens.
+- **`receives`** lists what a client may send, by type. `join: null` is a message with no data: its handler puts the socket in the room, so it gets what others say there. **`sends`** lists what the server may send. A send that breaks its schema throws, so a bug in your server shows up as an error, not as a wrong message on the wire.
+- **`replies: { say: "said" }`** means a `say` handler's return value is sent back as a `said`, with the question's id.
+- **`chat.publish(ws, topic, "said", line)`** sends to everyone else in the room, checked against `sends` too.
+- **`chat.options(…)`** runs when the connection opens and keeps the name on `ws.data.custom`, typed by `handler<{ name: string }>()`.
+
+To close the connection on a bad message instead of answering it, add `closeOnInvalid: true`.
+
+## Share it with the browser
+
+Write the declaration with `channelContract({ … })` from `@bunnery/common/contract`, in a file the browser can import too, and pass it to `defineChannel()` on the server. The client then reads the same schemas, and its messages are typed.
+
+## Next
+
+[Validate a request body in Bun with zod](/common/validation/) checks HTTP requests the same way.

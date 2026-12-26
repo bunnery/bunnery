@@ -20,9 +20,13 @@ app.get("/ready", (req, res) => {
   res.status(ready ? 200 : 503).json({ ready });
 });
 
-process.on("SIGTERM", () => {
+async function stop() {
   ready = false;
-});
+  await app.close();
+  process.exit(0);
+}
+
+process.on("SIGTERM", () => void stop());
 
 await app.listen(3000);
 ready = true;

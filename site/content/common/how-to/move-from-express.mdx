@@ -1,0 +1,205 @@
+---
+title: Move an Express app to Bun
+navTitle: Move from Express
+description: "Move an Express 5 app onto Bun with @bunnery/common: the same routes, middleware, routers and error handlers, a few changed lines, and what differs."
+related:
+  - /common/compared/
+  - /common/routing/
+  - /common/middleware/
+  - /nest/how-to/move-from-express/
+---
+
+Your app runs on Express and Node.js, and you want it on Bun. @bunnery/common follows Express 5's rules: the same `(req, res, next)` handlers, the same path patterns, the same middleware order and error handlers, and the same `req` and `res` methods. So most of the work is changing how the app is made and started. This page moves a small Express app, line by line, and lists what behaves differently.
+
+It needs Bun 1.4.2 or later: `bun --version` prints yours, and `bun upgrade` updates it.
+
+## The Express app
+
+This is the app before, on Express. It parses JSON, allows one website to call it, sets a header on every answer, mounts a router of users, and has an error handler:
+
+```ts from="examples/docs/move-from/common/how-to/move-from-express/before-server.ts"
+import type { ErrorRequestHandler } from "express";
+import cors from "cors";
+import express from "express";
+import { users } from "./before-users";
+
+const app = express();
+
+app.use(express.json());
+app.use(cors({ origin: "https://shop.example.com" }));
+
+app.use((req, res, next) => {
+  res.set("X-Powered-By", "my-shop");
+  next();
+});
+
+app.use("/api/users", users);
+
+app.use(((err, req, res, _next) => {
+  console.error(err);
+  res.status(500).json({ error: "internal" });
+}) satisfies ErrorRequestHandler);
+
+app.listen(3000, () => {
+  console.log("Listening on http://127.0.0.1:3000");
+});
+```
+
+And its router of users:
+
+```ts from="examples/docs/move-from/common/how-to/move-from-express/before-users.ts"
+import express from "express";
+
+export const users = express.Router();
+
+const names = new Map([["7", "Ada"]]);
+
+users.get("/:id", (req, res) => {
+  const name = names.get(req.params.id);
+  if (!name) return res.status(404).json({ error: "not found" });
+  res.json({ id: req.params.id, name });
+});
+
+users.post("/", (req, res) => {
+  const { name } = req.body as { name: string };
+  const id = String(names.size + 1);
+  names.set(id, name);
+  res.status(201).location(`/api/users/${id}`).json({ id, name });
+});
+```
+
+## 1. Swap the packages
+
+```sh title="Terminal"
+mkdir my-shop
+cd my-shop
+bun init -y
+bun add @bunnery/common
+```
+
+In your own app, `bun remove express cors` takes the old packages out once nothing imports them.
+
+## 2. Change the router
+
+`express.Router()` becomes `new BunRouter()`. The routes inside do not change. Save this as `users.ts`:
+
+```ts title="users.ts" from="examples/docs/move-from/common/how-to/move-from-express/users.ts"
+import { BunRouter } from "@bunnery/common";
+
+// Was: const users = express.Router();
+export const users = new BunRouter();
+
+const names = new Map([["7", "Ada"]]);
+
+users.get("/:id", (req, res) => {
+  const name = names.get(req.params.id);
+  if (!name) return res.status(404).json({ error: "not found" });
+  res.json({ id: req.params.id, name });
+});
+
+users.post("/", (req, res) => {
+  const { name } = req.body as { name: string };
+  const id = String(names.size + 1);
+  names.set(id, name);
+  res.status(201).location(`/api/users/${id}`).json({ id, name });
+});
+```
+
+## 3. Change the app
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/move-from/common/how-to/move-from-express/server.ts"
+import type { RouterErrorMiddlewareHandler } from "@bunnery/common";
+import { BunHttpAdapter, cors } from "@bunnery/common";
+import { users } from "./users";
+
+// Was: const app = express();
+// Bodies are parsed for you: no express.json() needed.
+const app = new BunHttpAdapter();
+
+app.use(cors({ origin: "https://shop.example.com" }));
+
+app.use((req, res, next) => {
+  res.set("X-Powered-By", "my-shop");
+  next();
+});
+
+app.use("/api/users", users);
+
+app.use(((err, req, res, _next) => {
+  console.error(err);
+  res.status(500).json({ error: "internal" });
+}) satisfies RouterErrorMiddlewareHandler);
+
+// Was: app.listen(3000, () => …)
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+Four lines changed:
+
+- **`express()`** became **`new BunHttpAdapter()`**.
+- **`express.json()`** is gone: JSON, form and text bodies are parsed for you. Express's parsers stop at 100 KB by default; to keep that limit, make the app with `new BunHttpAdapter(0, { request: { parseBody: { maxContentLength: "100kb" } } })`, as [Fix 413 Payload Too Large in a Bun API](/common/how-to/raise-the-body-size-limit/) shows.
+- **The `cors` package** became @bunnery/common's own **`cors()`**, which takes the same options.
+- **`app.listen(3000, callback)`** became **`await app.listen(3000)`**, and `app.url` says where it listens.
+
+The error handler still has four parameters, which is how Express and @bunnery/common both tell it apart from a middleware. `satisfies RouterErrorMiddlewareHandler` gives TypeScript the parameters' types.
+
+## 4. Run it
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Save this as `try.ts`, and run it in a second terminal:
+
+```ts title="try.ts" from="examples/docs/move-from/common/how-to/move-from-express/try.ts"
+const base = "http://127.0.0.1:3000/api/users";
+
+const made = await fetch(base, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ name: "Grace" }),
+});
+console.log("POST", made.status, made.headers.get("Location"));
+console.log("  ", await made.text());
+
+const ada = await fetch(`${base}/7`, {
+  headers: { Origin: "https://shop.example.com" },
+});
+const allow = ada.headers.get("Access-Control-Allow-Origin");
+console.log("GET /7", ada.status, await ada.text());
+console.log("   CORS:", allow);
+
+const none = await fetch(`${base}/99`);
+console.log("GET /99", none.status, await none.text());
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+POST 201 /api/users/2
+   {"id":"2","name":"Grace"}
+GET /7 200 {"id":"7","name":"Ada"}
+   CORS: https://shop.example.com
+GET /99 404 {"error":"not found"}
+```
+
+## What still differs
+
+- **It runs on Bun only.** Code that imports `node:http` objects directly, such as `req.socket` tricks, needs another look.
+- **Express middleware packages** are written against Node's request and response objects. Check each one before you keep it, and prefer the built-in ones: `cors()`, `compression()`, `requestId()`, `throttle()`, and `app.useStaticAssets()` for `express.static()`.
+- **Answering twice does not throw.** Express throws `ERR_HTTP_HEADERS_SENT` on a second `res.send()`; @bunnery/common keeps the first answer and logs one warning, naming the route.
+- **`req.ip` behind a proxy** needs `trustProxy`, as in Express: [Find the visitor's real IP address in Bun](/common/behind-a-proxy/).
+- **`app.listen()` binds 127.0.0.1** unless you name another address. In a container, call `app.listen(port, "0.0.0.0")`.
+
+## Next
+
+[bunnery compared with Express, Hono and Elysia](/common/compared/) shows what @bunnery/common adds, and our measured figures for Express and the others.

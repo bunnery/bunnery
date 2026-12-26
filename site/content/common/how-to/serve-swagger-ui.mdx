@@ -1,0 +1,128 @@
+---
+title: Serve Swagger UI, Redoc or Scalar from Bun
+navTitle: Swagger UI or Redoc
+description: Show your Bun API's OpenAPI document in Swagger UI, Redoc, Scalar or RapiDoc, on a /docs page of your own server, each viewer pinned to one version and checked.
+related:
+  - /common/api-docs/
+  - /common/validation/
+  - /ui/docs-viewer/
+---
+
+An OpenAPI document is JSON for tools. People read it through a **viewer**: Swagger UI, Redoc, Scalar or RapiDoc. Each draws the same document its own way, and teams often have a favourite. This page serves your API's document at `/docs` in Swagger UI, and shows the one word to change for each of the others. [Generate OpenAPI docs for a Bun API](/common/api-docs/) explains where the document comes from.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir my-shop
+cd my-shop
+bun init -y
+bun add @bunnery/common zod
+```
+
+## Serve the page
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/serve-swagger-ui/server.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { docsRouter, generateOpenApi } from "@bunnery/common/lib/docs";
+import { z } from "zod";
+
+const app = new BunHttpAdapter();
+
+const Product = z.object({ id: z.string(), price: z.number() });
+
+app.get(
+  "/products/:id",
+  validate(
+    { params: z.object({ id: z.string() }) },
+    { responses: { 200: Product } },
+  ),
+  (req, res) => res.json({ id: req.params.id, price: 250 }),
+);
+
+// Made once, after every route is registered.
+const { document } = generateOpenApi(app, {
+  title: "Shop API",
+  version: "1.0.0",
+});
+
+app.use(
+  "/docs",
+  docsRouter({
+    openapi: document,
+    viewer: { openapi: "swagger-ui" },
+  }),
+);
+
+await app.listen(3000);
+console.log(`Docs on ${app.url}/docs`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Docs on http://127.0.0.1:3000/docs
+```
+
+Open `http://127.0.0.1:3000/docs` in your browser to see Swagger UI, with the `GET /products/{id}` route in it.
+
+## Check it from the terminal
+
+Save this as `try.ts`, and run it in a second terminal:
+
+```ts title="try.ts" from="examples/docs/common/how-to/serve-swagger-ui/try.ts"
+const base = "http://127.0.0.1:3000/docs";
+
+const json = await fetch(`${base}/openapi.json`);
+const spec = (await json.json()) as { paths: object };
+console.log("openapi.json:", json.status, Object.keys(spec.paths));
+
+const page = await fetch(base);
+const html = await page.text();
+const script = /src="([^"]+)"/.exec(html)?.[1] ?? "";
+console.log("page:", page.status, page.headers.get("Content-Type"));
+console.log("loads:", new URL(script).pathname);
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+openapi.json: 200 [ "/products/{id}" ]
+page: 200 text/html; charset=utf-8
+loads: /npm/swagger-ui-dist@5.34.0/swagger-ui-bundle.js
+```
+
+The page loads Swagger UI from the jsDelivr network, at one exact version, and the browser checks each file against a fingerprint before it runs it.
+
+## Choose another viewer
+
+Change the name in `viewer`:
+
+| `viewer: { openapi: … }`     | Draws the document with                                                                          |
+| ---------------------------- | ------------------------------------------------------------------------------------------------ |
+| `"swagger-ui"`               | Swagger UI, with a form to try each route                                                        |
+| `"redoc"`                    | Redoc, a three-column reference to read                                                          |
+| `"scalar"`, the default name | Scalar, a reference with a form to try each route                                                |
+| `"rapidoc"`                  | RapiDoc                                                                                          |
+| `"self-hosted"`              | @bunnery/ui's viewer, from your own server, with no outside network. Needs `bun add @bunnery/ui` |
+
+To pass a viewer its own settings, give an object: `viewer: { openapi: { name: "swagger-ui", docExpansion: "none" } }`. The keys after `name` go to the viewer as they are.
+
+## What the important lines do
+
+- **`generateOpenApi(app, …)`** writes the document from your routes and their validators. It runs once, after every route is registered.
+- **`app.use("/docs", docsRouter(…))`** serves the document at `/docs/openapi.json`, and the viewer at `/docs`. Without `viewer`, only the JSON is served.
+- **The page sends a strict Content Security Policy**: the browser runs only the pinned files and the page's own script, so nothing else can run there.
+
+## Go live
+
+A viewer with a "try it" form lets anyone who opens the page call your API from their browser. In production, either leave the page out and serve only the JSON, or protect it: `docsRouter({ authorize })` runs your check before every docs route.
+
+## Next
+
+[Generate OpenAPI docs for a Bun API](/common/api-docs/) shows what goes into the document, and how to describe each route's answers.

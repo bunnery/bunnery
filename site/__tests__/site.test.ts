@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { $ } from "bun";
 import {
   audit,
+  decode,
   LLMS_NOTE_BYTES,
   llmsSizes,
   REDIRECT_RULES_LIMIT,
@@ -1239,5 +1240,14 @@ describe("deploy", () => {
         reads(`await Bun.file(join(home, "deploy", "serve.ts")).text()`),
       ).toBe(true);
     });
+  });
+});
+
+describe("the audit's decode", () => {
+  test("undoes each character reference once", () => {
+    // How the highlighter writes an escaped answer: & as &#x26;.
+    expect(decode("&#x26;lt;b&#x26;gt;")).toBe("&lt;b&gt;");
+    expect(decode("&amp;lt; &#60; &lt;&quot;&gt;")).toBe('&lt; < <">');
+    expect(decode("&nbsp; &copy;")).toBe("&nbsp; &copy;");
   });
 });

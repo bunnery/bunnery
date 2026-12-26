@@ -1,0 +1,158 @@
+---
+title: Stop a Bun API from leaking fields
+navTitle: Response checks
+description: Declare what each Bun route may answer, so a password hash or an internal field in a database row is dropped before it is sent, and a wrong answer never leaves.
+related:
+  - /common/validation/
+  - /common/errors/
+  - /common/typed-routes/
+---
+
+The easy way to answer `GET /users/7` is to send the row the database gave you. One day someone adds a `passwordHash` column, and every caller can read it. A **response check** stops that: you write down what the route promises to send, with a schema, and @bunnery/common sends only those fields. It can also refuse an answer that breaks the promise, so a bug shows up in your log, not in a caller's hands.
+
+## The everyday version
+
+A response check is the person at the post office who weighs the parcel and checks the address before it goes. Anything not on the label stays behind. A parcel that does not match its label is sent back to you, not delivered.
+
+## When you need it
+
+- **Your routes send database rows or objects built elsewhere**, which may hold more than the caller should see.
+- **Other teams or apps depend on your answers' shape**, and a change you did not mean to make would break them.
+- **You want the answers documented**: the same schemas describe each route's answers in your OpenAPI document.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir my-api
+cd my-api
+bun init -y
+bun add @bunnery/common zod
+```
+
+## Declare the answers
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/response-checks/server.ts"
+import {
+  BunHttpAdapter,
+  ResponseValidationError,
+  validate,
+} from "@bunnery/common";
+import { z } from "zod";
+
+// What the database hands back: more than any caller should see.
+const rows = new Map([
+  [
+    "7",
+    {
+      id: "7",
+      name: "Ada",
+      email: "ada@example.com",
+      passwordHash: "$argon2id$v=19$replace-me",
+    },
+  ],
+]);
+
+// What the API promises to send.
+const PublicUser = z.object({ id: z.string(), name: z.string() });
+const NotFound = z.object({ error: z.literal("not_found") });
+
+const checks = validate(
+  { params: z.object({ id: z.string() }) },
+  {
+    responses: { 200: PublicUser, 404: NotFound },
+    // Send only the keys the schema names.
+    responseOutput: "parsed",
+    // Refuse an answer that does not match.
+    responseValidation: "error",
+  },
+);
+
+const app = new BunHttpAdapter();
+
+app.get("/users/:id", checks, (req, res) => {
+  const row = rows.get(req.params.id);
+  if (!row) return res.status(404).json({ error: "not_found" });
+  res.json(row);
+});
+
+// A mistake TypeScript cannot see: an entry an older version
+// of the app cached, from before users had a name.
+const cached = '{"id":"7"}';
+app.get("/broken/:id", checks, (req, res) => {
+  res.json(JSON.parse(cached) as { id: string; name: string });
+});
+
+app.setErrorHandler((err, req, res) => {
+  if (err instanceof ResponseValidationError) {
+    // For you, in the log: what was wrong.
+    console.error(`${req.path}: ${err.message}`);
+  }
+  // For the caller: nothing about it.
+  res.status(500).json({ error: "internal" });
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## Call it
+
+Save this as `try.ts`, and run it in a second terminal:
+
+```ts title="try.ts" from="examples/docs/common/response-checks/try.ts"
+const base = "http://127.0.0.1:3000";
+
+for (const path of ["/users/7", "/users/9", "/broken/7"]) {
+  const answer = await fetch(base + path);
+  console.log(path, answer.status, await answer.text());
+}
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/users/7 200 {"id":"7","name":"Ada"}
+/users/9 404 {"error":"not_found"}
+/broken/7 500 {"error":"internal"}
+```
+
+The route sent the whole row, and the caller got only `id` and `name`: the email and the password hash stayed behind. The broken route sent an old cached entry with no name. TypeScript could not see that, since the type was asserted; the check refused it, and the server's terminal says why:
+
+```text
+/broken/7: Response validation failed (status 200) — body.name: Invalid input: expected string, received undefined
+```
+
+## What the important lines do
+
+- **`responses: { 200: PublicUser, 404: NotFound }`** is the promise: what the route answers, for each status. A status that is not listed is a mismatch too.
+- **`responseOutput: "parsed"`** sends the schema's output instead of what the handler gave. zod's `z.object()` drops keys it does not name, so the extra fields go. It applies to JSON answers.
+- **`responseValidation: "error"`** refuses an answer that does not match, before anything is sent. The handler's headers and status are dropped, and a `ResponseValidationError` goes to your error handler, which answers `500`.
+- **The error handler** writes what was wrong to your log and tells the caller nothing about it.
+
+Not every schema library drops unknown keys. With yup or arktype, use their own way to strip them, or list the fields yourself. Check your library with a test like the one above.
+
+## Choose a mode
+
+| `responseValidation` | A wrong answer                                   |
+| -------------------- | ------------------------------------------------ |
+| `"off"`, the default | is sent, and nothing is reported                 |
+| `"warn"`             | is sent, and one warning is logged               |
+| `"error"`            | is refused, and your error handler answers `500` |
+
+Each check costs a little time on every answer. Run `"error"` in development and in your tests, so mistakes fail there, and `"warn"` or `"off"` in production. Under `"off"` and `"warn"`, `responseOutput: "parsed"` still drops the extra fields from an answer that matches its schema. An answer that does not match is sent as the handler gave it, extra fields included: only `"error"` stops that one.
+
+## Next
+
+[Validate a request body in Bun with zod](/common/validation/) checks what comes in with the same `validate()`.
