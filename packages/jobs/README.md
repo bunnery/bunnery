@@ -5239,6 +5239,15 @@ again. It imports no Bun, Node or driver module, so it runs on Bun, Node,
 Deno and in a V8 isolate. A [`RemoteWorker`](#a-remote-executor-per-attempt-remoteworker)
 is the end that calls it.
 
+**In another language.** The protocol is specified in
+[`docs/remote/PROTOCOL.md`](docs/remote/PROTOCOL.md), with real
+exchanges and known-answer vectors for the signatures and frames, so an
+executor (or a worker) can be written without this package;
+[`docs/remote/openapi.json`](docs/remote/openapi.json) is the executor's
+HTTP surface as OpenAPI 3.1, every message a JSON Schema, and
+[`docs/remote/LIMITATIONS.md`](docs/remote/LIMITATIONS.md) says what each
+binding does not do. All three ship in the package.
+
 ```ts
 import { createRemoteExecutor } from "@bunnery/jobs/remote";
 

@@ -183,6 +183,8 @@
     "test:serial": "bun test --check",
     "test:timings": "bun ../../scripts/test-timings.ts",
     "check": "bun check",
+    "check:remote-spec": "bun scripts/generate-remote-spec.ts --check",
+    "gen:remote-spec": "bun scripts/generate-remote-spec.ts",
     "lint": "bun lint",
     "format": "bun fmt",
     "format:check": "bun fmt --check"

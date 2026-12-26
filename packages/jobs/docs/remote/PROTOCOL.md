@@ -1,0 +1,1292 @@
+# The bun-jobs remote-worker protocol, version 1
+
+This document specifies how a **worker** (a @bunnery/jobs `RemoteWorker` or
+`RemoteRunner`, which holds the queue and the job's lock) hands an attempt
+to a **remote executor** (a process that runs the job's code and answers
+with its outcome), and how the two keep each other honest. It is written for
+someone implementing an executor, or a worker, in another language, with no
+access to the code: everything a peer must do is here, and the examples
+below are real exchanges with the reference executor,
+`createRemoteExecutor()` from `@bunnery/jobs/remote`.
+
+- [`openapi.json`](openapi.json), beside this file, is the executor's HTTP
+  surface as OpenAPI 3.1, with every message as a JSON Schema. It is
+  generated from the same schemas the reference executor validates with.
+- [`LIMITATIONS.md`](LIMITATIONS.md) says what the protocol and each
+  binding do not do.
+
+The key words MUST, MUST NOT, REQUIRED, SHALL, SHALL NOT, SHOULD, SHOULD
+NOT, RECOMMENDED, MAY and OPTIONAL are to be read as described in RFC 2119
+and RFC 8174 when, and only when, they appear in capitals. Text marked
+*informative* states what the reference implementations do, and is not a
+requirement.
+
+## Contents
+
+1. [The parties and the bindings](#1-the-parties-and-the-bindings)
+2. [Messages](#2-messages)
+3. [Signing](#3-signing)
+4. [The handshake](#4-the-handshake)
+5. [Invoking jobs](#5-invoking-jobs)
+6. [Outcomes](#6-outcomes)
+7. [Attempts: idempotency, fencing and redelivery](#7-attempts-idempotency-fencing-and-redelivery)
+8. [Cancel, status, ping and health](#8-cancel-status-ping-and-health)
+9. [Problems](#9-problems)
+10. [Sessions and text frames](#10-sessions-and-text-frames)
+11. [Runs](#11-runs)
+12. [Versions and extensions](#12-versions-and-extensions)
+13. [Transcripts](#13-transcripts)
+- [Appendix A: the `http` binding](#appendix-a-the-http-binding)
+- [Appendix B: the `http-stream` binding](#appendix-b-the-http-stream-binding)
+- [Appendices C to H: not yet specified](#appendices-c-to-h-not-yet-specified)
+- [Appendix V: test vectors](#appendix-v-test-vectors)
+
+## 1. The parties and the bindings
+
+The **worker** claims a job from its queue, holds the job's lock while the
+attempt runs, and settles the job from the executor's answer. The
+**executor** runs the job and answers. The executor never touches the queue:
+the worker is the only one that writes the job's state, so an executor
+cannot complete, fail or retry a job except by answering.
+
+Everything is **push**: the worker sends, the executor answers. A
+**binding** is how the messages travel:
+
+| Binding | Shape | Specified in |
+|---|---|---|
+| `http` | one signed `POST` per operation, one signed answer at its end | [Appendix A](#appendix-a-the-http-binding) |
+| `http-stream` | the same `POST` for an invoke, answered with a stream of signed text frames | [Appendix B](#appendix-b-the-http-stream-binding) |
+| session | a long-lived two-way channel (a WebSocket, a platform's duplex stream) carrying signed, numbered text frames | [§10](#10-sessions-and-text-frames) |
+
+Every binding carries the same messages ([§2](#2-messages)). What differs is
+how they are framed and authenticated: an HTTP message is signed as a
+whole ([§3](#3-signing)), a text frame carries its own MAC and sequence
+number ([§10.2](#102-the-text-frame)).
+
+## 2. Messages
+
+A message is a JSON object (RFC 8259) encoded as UTF-8, with an `op` member
+naming what it is. The ops are:
+
+| `op` | From | Carried on | Meaning |
+|---|---|---|---|
+| `handshake` | executor | HTTP | The answer to a `GET`: what the executor is and does ([§4](#4-the-handshake)) |
+| `invoke` | worker | all | Run these jobs ([§5](#5-invoking-jobs)) |
+| `invoke-result` | executor | HTTP | Every outcome of an invoke, at its end ([§6](#6-outcomes)) |
+| `accepted` | executor | stream, session | This attempt has started |
+| `rejected` | executor | all | This attempt was not started, and why |
+| `progress` | executor | stream, session | The job's progress, as it changes |
+| `log` | executor | stream, session | A line the job logged |
+| `heartbeat` | executor | stream, session | What runs here now, and the executor's capacity |
+| `result` | executor | all | The attempt completed |
+| `fail` | executor | all | The attempt failed |
+| `cancel` | worker | all | Stop these attempts ([§8](#8-cancel-status-ping-and-health)) |
+| `cancel-result` | executor | HTTP | Which of them it stopped |
+| `status` | worker | all | What became of these attempts |
+| `status-result` | executor | all | Their states, with retained outcomes |
+| `ping` | worker | all | Are you there |
+| `pong` | executor | all | Here, with capacity |
+| `health` | worker | all | Run your checks |
+| `health-result` | executor | all | Their results |
+| `hello` | either | session | The session's first frame ([§10](#10-sessions-and-text-frames)) |
+| `welcome` | either | session | The answer to `hello` |
+| `ack` | either | session | A bare acknowledgement |
+| `close` | either | stream, session | The channel ends, with a code |
+| `problem` | either | session | A problem, fatal or not ([§9](#9-problems)) |
+| `message` | either | session | A run's own message ([§11](#11-runs)) |
+
+On HTTP, every message is an **envelope**: it carries `v`, the protocol
+version (the number `1`), and, all but the handshake, the request's own
+`id`, which its answer repeats. Messages inside a stream or a session carry neither, since the
+frame around them authenticates them.
+
+Every message MAY carry `at`, the sender's clock in epoch milliseconds. It
+is informative: a receiver MUST NOT make a decision on it.
+
+**Unknown members are ignored.** A receiver MUST accept, and SHOULD pass on
+unchanged, members of a message it does not know. A sender MUST NOT rely on
+a receiver understanding a member that a feature ([§4.2](#42-features))
+does not promise. This is what lets an executor lag a version behind, one
+feature at a time.
+
+The members of each message, their types and bounds, are the schemas in
+[`openapi.json`](openapi.json) (`components.schemas`). A message that is not
+valid JSON, or does not match its op's schema, is refused with `VALIDATION`
+([§9](#9-problems)).
+
+Common shapes:
+
+- **An instant** is a non-negative integer of epoch milliseconds.
+- **A job id** is a string of 1 to the queue's maximum id length.
+- **A fence** is `<lock token>:<claimed at>`: a token with no whitespace,
+  a colon, and the claim's epoch milliseconds (1 to 16 digits), at most 256
+  characters ([§7.2](#72-fencing)).
+- **A problem code** matches `^[A-Z][A-Z0-9_]*$`, so a code from a newer
+  peer still parses.
+- **A nonce** is 128 random bits as unpadded base64url (22 characters).
+- **A job reference** is `{ queue: { ns, queue }, job, attempt }`.
+
+## 3. Signing
+
+Every HTTP message is signed with a secret the worker and the executor
+share. The secret MUST be at least 32 bytes. Either side MAY hold a
+**rotation list** of secrets: the first signs, any verifies. To rotate, put
+the new secret first everywhere, deploy, then remove the old one.
+
+### 3.1 The signature header
+
+```text
+bun-jobs-signature: t=<unix seconds>,v1=<lower-case hex HMAC-SHA256>
+```
+
+The MAC is HMAC-SHA256 keyed with the UTF-8 bytes of the secret, over the
+**payload**:
+
+| Message | Payload |
+|---|---|
+| a request with a body | `t "." "q" "." body` |
+| a response with a body | `t "." "r" "." body` |
+| a request without a body (`GET`) | `t "." "q" "." id`, where `id` is the request's `bun-jobs-id` |
+
+`t` is the signing time in decimal Unix seconds; `body` is the **exact
+bytes** sent. The direction letter means a captured request can never be
+replayed as a response, nor the reverse. A bodyless request's `bun-jobs-id`
+MUST match `^[\w.:~-]{1,200}$`, which no JSON body can.
+
+### 3.2 Verifying
+
+A receiver MUST verify a message **before parsing its body**, against the
+raw bytes received, never against a re-serialised object. It MUST refuse:
+
+- with `SIGNATURE_MISSING`, a message with no signature or one that does
+  not parse;
+- with `SIGNATURE_INVALID`, one whose MAC matches none of its secrets, or
+  was made for the other direction;
+- with `SIGNATURE_TIMESTAMP`, an authentic one whose `t` is more than 300
+  seconds from its own clock **in either direction**. A receiver MAY narrow
+  this window, and MUST NOT widen it;
+- with `REPLAYED`, an authentic, fresh one it has already accepted within
+  the window. The executor keys this on the signed payload.
+
+All four are answered `401` with a problem ([§9](#9-problems)) and **no
+signature**, so a caller without the secret never obtains a signature over
+bytes it chose. Every answer to an authenticated request MUST be signed as
+a response, with `bun-jobs-id` set to the request's.
+
+A worker MUST verify every answer it acts on as a response, and MUST NOT
+settle a job from an answer that does not verify. *Informative:* the
+reference worker counts such an answer against the executor's circuit
+breaker and leaves the attempt to be asked about later; it fails no job for
+it.
+
+## 4. The handshake
+
+A `GET` on the executor's URL answers with the `handshake` document. Sent
+without a signature it is the **public** document; sent signed as a
+bodyless request ([§3.1](#31-the-signature-header)), it is the **full**
+document, signed as a response.
+
+| Member | In | Meaning |
+|---|---|---|
+| `protocols` | both | Every protocol version it speaks, at least one |
+| `authenticated` | both | `null` unsigned, `false` when the signature did not verify, `true` when it did |
+| `maxBatch` | both | The most jobs one invoke may carry |
+| `maxDurationMs` | both | The longest one attempt may run here |
+| `now` | both | Its clock, epoch ms |
+| `name`, `runtime`, `sdk` | full | What it calls itself, what it runs on, and its implementation |
+| `names` | full | The job names it runs; `"*"` means any |
+| `runners` | full | The runner ids whose runs it takes ([§11](#11-runs)); `"*"` means any |
+| `maxBodyBytes` | full | The largest request body it reads |
+| `features` | full | What it supports, each with a version string ([§4.2](#42-features)) |
+| `secretHash` | full | The lower-case hex SHA-256 of the UTF-8 bytes of its first secret |
+
+The public document says only what a load balancer's probe needs. A worker
+MUST read the full one before invoking, and SHOULD read it again after a
+failure that suggests the executor changed (a deploy, a rotated secret).
+
+`secretHash` lets an operator tell two executors' secrets apart without
+seeing either. *Informative:* the reference worker does not act on it.
+
+### 4.1 Choosing a version
+
+The worker chooses the highest version in both its own list and
+`protocols`, and sends it as `bun-jobs-protocol` on every request. With
+none in common it MUST NOT invoke. An executor that receives a version it
+does not speak MUST answer `400` `UNSUPPORTED_PROTOCOL`, listing the
+versions it does speak in `supported`. This document is version `1`.
+
+### 4.2 Features
+
+`features` maps a feature's name to its version string (`"v1"`). A worker
+MUST NOT use a feature an executor does not list, and MUST ignore names it
+does not know.
+
+| Feature | Promises |
+|---|---|
+| `cancel` | it answers `cancel` and stops the attempts named ([§8](#8-cancel-status-ping-and-health)) |
+| `idempotency` | it answers a redelivered attempt from its record instead of running it again ([§7](#7-attempts-idempotency-fencing-and-redelivery)) |
+| `fencing` | it refuses an attempt older than one it has seen for the same job (`STALE_FENCE`) |
+| `progress-stream` | it answers an invoke as a stream when asked ([Appendix B](#appendix-b-the-http-stream-binding)) |
+| `stream-resume` | it holds a stream's frames for a while after a cut, for the worker to ask for again |
+| `replay-protection` | it refuses a replayed signature (`REPLAYED`) |
+| `health` | it answers `health` with its checks |
+| `canary` | it runs the built-in canary job ([§8.4](#84-health-and-the-canary)) |
+| `attempt-status` | it answers `status` with what became of an attempt |
+| `session` | it serves sessions ([§10](#10-sessions-and-text-frames)) |
+| `resume` | it resumes a dropped session. Reserved: version 1's reference executor does not |
+| `run` | it runs runners' runs ([§11](#11-runs)) |
+
+## 5. Invoking jobs
+
+An `invoke` carries one or more jobs of one queue:
+
+| Member | Meaning |
+|---|---|
+| `id` | The request's id, unique per request, retries included |
+| `kind` | `"job"` (the default) or `"run"` ([§11](#11-runs)) |
+| `now` | The worker's clock when it sent this, epoch ms |
+| `deadlineAt` | When the worker stops waiting for the answer, on its clock |
+| `namespace`, `queue` | Where the jobs come from |
+| `worker` | `{ id, key }`: the worker sending it. Required on HTTP |
+| `jobs` | The jobs, at least one |
+| `run` | With `kind: "run"`: the run ([§11](#11-runs)) |
+
+Each job:
+
+| Member | Meaning |
+|---|---|
+| `id`, `name`, `data` | The job, and the handler its name selects |
+| `attempt` | Which attempt this is, from 1 |
+| `maxAttempts`, `createdAt`, `priority`, `repeatKey`, `parent` | Informative copies of the job's own fields |
+| `timeoutMs` | The job's own time limit, when it has one |
+| `idempotencyKey` | The attempt's key ([§7.1](#71-idempotency)) |
+| `fence` | The claim this attempt holds ([§7.2](#72-fencing)) |
+| `delivery` | Which delivery of this attempt this is, from 1 ([§7.3](#73-redelivery)) |
+
+**Time.** The executor MUST abort an attempt, and answer it as a timeout
+failure, once the smallest of these has passed since it started:
+
+- its own `maxDurationMs`;
+- the job's `timeoutMs`, when it is positive;
+- `deadlineAt - now`, both read from the **worker's** clock. An executor
+  MUST NOT compare `deadlineAt` with its own clock: the two may differ.
+
+**Batches.** An invoke carries at most `maxBatch` jobs. A job past it, a
+name the executor does not run, or a job for which it has no free slot is
+answered without being run: past the batch or with no slot, `rejected`
+`BUSY`; an unknown name, a `fail` outcome with `status`
+`handler-not-found`.
+
+## 6. Outcomes
+
+Every job of an invoke gets exactly one outcome, keyed by `job` and
+`attempt`:
+
+- **`result`**: `status: "completed"`, the handler's `result`, and the
+  attempt's `fence`.
+- **`fail`**: `status` is `failed` (retryable), `failed-fatal` (never
+  retried) or `handler-not-found`; `error` is the error, as
+  `{ name, message, code?, stack?, cause?, data? }`; `retryAfterMs` MAY ask
+  the worker to wait before the next attempt.
+- **`rejected`**: the attempt was not started. `code` says why:
+
+  | `code` | Meaning | Burns the attempt? |
+  |---|---|---|
+  | `BUSY` | no free slot, or past `maxBatch` | no: the worker tries again, after `retryAfterMs` when given |
+  | `DRAINING` | the executor is shutting down | no |
+  | `DUPLICATE_RUNNING` | this attempt runs on another instance now | no: the worker asks again later |
+  | `STALE_FENCE` | a newer claim of this job has been seen | the worker's claim is gone; it settles nothing |
+
+A `result` or `fail` MAY carry the attempt's last `progress`, its
+`durationMs`, and `logs`, each `{ at, line }`. On the `http` binding that is
+the only way progress and logs arrive.
+
+**A job's failure is never a transport failure.** An executor MUST answer a
+job that threw with a `fail` outcome inside a successful answer, never with
+an HTTP error, a `problem` or a `close`.
+
+## 7. Attempts: idempotency, fencing and redelivery
+
+The worker may not know whether an answer it never received was ever sent.
+These rules make sending again safe.
+
+### 7.1 Idempotency
+
+Each attempt has an `idempotencyKey`, the same on every delivery of that
+attempt and different for every other attempt (*informative:* the reference
+worker uses `<namespace>:<queue>:<job id>:<attempt>`). An executor that
+advertises `idempotency`:
+
+- MUST record an attempt's outcome under its key once it finishes, and keep
+  it for a period of its choosing (*informative:* 10 minutes by default);
+- MUST answer a later delivery of a finished attempt with the recorded
+  outcome, **without running the job again**;
+- MUST answer `rejected` `DUPLICATE_RUNNING` to a delivery of an attempt
+  still running on **another** instance, and MAY answer one still running
+  on itself by waiting for that run's outcome.
+
+A handler's side effects outside the executor are not covered: an executor
+that loses its record (a restart, an in-memory store) runs the attempt
+again. Handlers SHOULD key their durable writes by `idempotencyKey`.
+
+### 7.2 Fencing
+
+A fence names a claim: when a job's lock is lost and the job claimed again,
+the new claim has a later `claimedAt`. An executor that advertises
+`fencing` MUST order two fences of one job by their `claimedAt` and refuse
+the older with `rejected` `STALE_FENCE`. Two fences it cannot order (equal
+instants, different tokens) MUST be let through. Every outcome carries the
+fence of the attempt it answers, and a worker MUST NOT settle a job from an
+outcome whose fence is not its current claim's.
+
+### 7.3 Redelivery
+
+`delivery` counts how many times this attempt has been sent, from 1. A
+worker that did not get an answer MAY send the attempt again with the same
+`idempotencyKey` and `fence`, `delivery` one higher, and a **new request
+`id`** (and so a new signature: a copy of the old request is a replay, and
+is refused). This does not start a new attempt.
+
+What a worker does with an attempt whose answer it lost depends on what it
+knows (*informative:* what the reference worker does):
+
+| What it knows | What it does |
+|---|---|
+| The executor never confirmed the attempt (no `accepted`, no outcome) | sends it again, as above, within the same attempt |
+| The executor confirmed it, and answers `status` | settles from the retained outcome, or keeps waiting while it is `running` |
+| The executor confirmed it, then answers nothing | ends the attempt as lost; it is retried as the job's retry policy says |
+
+## 8. Cancel, status, ping and health
+
+### 8.1 Cancel
+
+`cancel` names attempts (job references) and an optional `reason`:
+`timeout`, `lock-lost`, `closing` or `cancelled`. An executor MUST abort
+each attempt it runs, and answer which it did in `cancel-result`
+(`cancelled: true` or `false` per reference). A cancelled attempt still
+gets its outcome, normally a `fail`.
+
+### 8.2 Status
+
+`status` names attempts; `status-result` answers each with `state`:
+
+- `running`: it runs here now;
+- `done`: it finished, and `outcome` is its retained `result` or `fail`
+  (without `job` and `attempt`, which the reference already carries);
+- `unknown`: this executor never had it, or no longer remembers it.
+
+A worker MUST treat `unknown` as "not run here", never as a failure of the
+job: the attempt is sent again, or ended as lost, by
+[§7.3](#73-redelivery).
+
+### 8.3 Ping
+
+`ping` is answered by `pong`, with the executor's `capacity`
+(`{ inFlight, max, accepting? }`). It runs no job and no check.
+
+### 8.4 Health and the canary
+
+`health` is answered by `health-result`: `ok`, the `capacity`, and the
+author's `checks`, each `{ id, status: "pass" | "fail", detail? }`. `ok`
+is false while any check fails.
+
+An executor that advertises `canary` runs a built-in job named
+`bun-jobs:canary` as it runs any other: it reports progress at fixed
+intervals and completes. A worker uses it to prove that a job really runs,
+and, over a stream, whether the path between them delivers frames as they
+are sent ([Appendix B.5](#b5-buffering-on-the-way)). The canary's name MUST
+NOT be used for anything else.
+
+## 9. Problems
+
+A transport-level refusal is an RFC 9457 problem:
+
+```json
+{ "type": "urn:bun-jobs:error:SIGNATURE_INVALID", "title": "Signature invalid", "status": 401, "code": "SIGNATURE_INVALID", "detail": "…" }
+```
+
+On HTTP it is the body of the error status, `application/problem+json`. On
+a session it is a `problem` message (`fatal: true` ends the session) or a
+`close` carrying the code. In a stream it is a `close` frame.
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `UNSUPPORTED_OP` | 400 | The receiver does not implement this `op`. The sender records the capability absent |
+| `UNSUPPORTED_PROTOCOL` | 400 | No version in common; `supported` lists the receiver's |
+| `VALIDATION` | 400 | Authentic, but not JSON or not its op's schema; `issues` says where |
+| `SIGNATURE_MISSING` | 401 | No signature, or one that does not parse |
+| `SIGNATURE_INVALID` | 401 | The MAC matches no secret, or was made for the other direction |
+| `SIGNATURE_TIMESTAMP` | 401 | Authentic, but outside the replay window |
+| `REPLAYED` | 401 | Authentic and fresh, but already accepted |
+| `ATTEMPT_UNKNOWN` | 404 | A stream or attempt this instance does not hold |
+| `TOO_LARGE` | 413 | A body above `maxBodyBytes` |
+| `INTERNAL` | 500 | The receiver itself failed to answer, never a job's failure. A worker treats it as a transport error |
+| `BUSY`, `DRAINING`, `DUPLICATE_RUNNING`, `STALE_FENCE` | (outcome) | Per attempt, in a `rejected` outcome ([§6](#6-outcomes)) |
+| `SEQUENCE_GAP` | (close) | A session frame out of sequence ([§10.3](#103-sequence-and-acknowledgement)) |
+| `FRAME_TOO_LARGE` | (close) | A session frame above `maxMessageBytes` |
+| `COMPLETE` | (close) | The `close` that ends a streamed invoke normally |
+
+A receiver MUST NOT answer a code from this table for a case it does not
+describe, and MUST treat a code it does not know as a transport error.
+
+## 10. Sessions and text frames
+
+A session is a two-way channel that carries many attempts, opened by
+either side (the **dialler**) to the other (the **dialled**). The channel
+itself need not be trusted: every frame on it is MAC'd and numbered.
+
+### 10.1 Opening
+
+The dialler's first frame is `hello`: `v`, its `protocols`, its `role`
+(`gateway` for the worker's side, `executor`), a fresh `nonce`, and `t`,
+its clock in Unix seconds. The worker's `hello` also carries `worker` and
+MAY carry `want` (`keepaliveMs`, `heartbeatMs`, `ackDelayMs`) and
+`features`.
+
+The dialled side MUST refuse a `hello` whose MAC does not verify
+(`SIGNATURE_INVALID`), whose `t` is more than 300 seconds from its clock
+(`SIGNATURE_TIMESTAMP`), whose nonce it has seen in the window (`REPLAYED`)
+or with no version in common (`UNSUPPORTED_PROTOCOL`), by closing the
+channel with the code as the reason. Otherwise it answers `welcome`: the
+chosen `protocol`, its `role`, its own fresh `nonce`, what the handshake
+would say (`name`, `runtime`, `sdk`, `names`, `runners`, `maxBatch`,
+`maxDurationMs`, `features`), `maxMessageBytes`, the `timing` it will keep
+(`keepaliveMs`, `heartbeatMs`), its `capacity` and its `now`. `resume` in
+`hello` and `resumed` in `welcome` are reserved: in version 1 a dropped
+session is not resumed (`resumed: null`), and its attempts are asked about
+with `status`.
+
+### 10.2 The text frame
+
+Every message on a session, and every frame of a streamed answer
+([Appendix B](#appendix-b-the-http-stream-binding)), is one line of UTF-8:
+
+```text
+frame = "BJ1" SP seq SP ack SP mac SP json
+mac   = base64url-unpadded( HMAC-SHA256( key, "BJ1" LF sid LF dir LF seq LF ack LF json ) )
+```
+
+- `seq` and `ack` are canonical decimal: no sign, no leading zero, at most
+  2^53 − 1. `mac` is 43 characters. `json` is the rest of the line, kept
+  byte for byte. No raw CR or LF may appear anywhere in a frame.
+- `key` is the UTF-8 bytes of the secret, as for HTTP. With a rotation
+  list the first key MACs and any verifies.
+- `sid` is the session: the dialler's nonce, `"."`, the dialled side's
+  nonce. `hello` is MAC'd with `sid` `-`, and `welcome` with the `hello`'s
+  nonce; a streamed answer's frames use the invoke's `id`.
+- `dir` is the **sender's** role: `g` for the worker's side, `e` for the
+  executor's. A frame never verifies as the other side's, so it cannot be
+  reflected back at its sender.
+
+A receiver MUST check the line's length, then the MAC, before parsing the
+JSON, and MUST find the four spaces itself: splitting the line on spaces
+with a limit drops the JSON in several languages.
+
+### 10.3 Sequence and acknowledgement
+
+Frames other than `hello`, `welcome` and a bare `ack` are **sequenced**:
+each side numbers its frames from 1, and `ack` carries the last `seq` it
+has received from the peer. Checked only **after** the MAC, a frame whose
+`seq` is:
+
+- one more than the last delivered: delivered;
+- lower or equal: a duplicate, dropped without error;
+- higher: a gap. The receiver MUST close the session with `SEQUENCE_GAP`.
+
+`seq` 0 marks the unsequenced frames, always passed on. The peer's `ack`
+only moves forward; one higher than anything this side has sent is a
+protocol error, and ends the session.
+
+### 10.4 Keeping a session alive
+
+The executor MUST send a `heartbeat` at least every `keepaliveMs` (listing
+what runs, `{ job, attempt, since }`, and its `capacity`), and the worker
+SHOULD `ping` a quiet session. *Informative:* the reference worker drops a
+session that has said nothing for 2.5 keepalive intervals, and asks about
+an attempt left out of the heartbeats for 3; it then asks `status` for the
+session's attempts.
+
+A draining executor tells each session with `close` `DRAINING` and
+`drain: true`; the worker then sends that session's next attempts
+elsewhere.
+
+## 11. Runs
+
+A `RemoteRunner`'s run is sent as an invoke of `kind: "run"`, only to an
+executor whose handshake lists the `run` feature and names the runner in
+`runners`:
+
+- it carries exactly one entry in `jobs`, whose `name` is the runner's id
+  and whose `id` is the run's id;
+- `run` is `{ runnerName, source, startedAt }`: the runner's display name,
+  what triggered the run, and when;
+- its `idempotencyKey` is `<namespace>:<runner id>:<run id>:<attempt>`,
+  and the rules of [§7](#7-attempts-idempotency-fencing-and-redelivery)
+  apply to it as to a job's.
+
+A run's own messages travel either way as `message` (`run`, `attempt`,
+`data`), and only on a session, in order. Stopping a run is a `cancel`.
+
+## 12. Versions and extensions
+
+- **The version** changes only for a change a version-1 peer could not
+  survive. Everything else is an optional member or a feature.
+- **A new member** MAY be added to any message; receivers ignore it
+  ([§2](#2-messages)).
+- **A new op** is answered `UNSUPPORTED_OP` by a receiver that does not
+  implement it, and the sender records the capability absent and does
+  without it.
+- **A new feature** is a new key in `features`; absent, it is unsupported.
+- **A new problem code** follows the code pattern, so it parses; a receiver
+  that does not know it treats it as a transport error.
+- **Strings on the wire do not change** within a version: ops, codes,
+  feature names, header names, the `BJ1` magic and the canary's job name.
+
+## 13. Transcripts
+
+Real exchanges with the reference executor, made by a script with its clock
+fixed at 2026-09-21T14:13:20Z and the secret
+`example-secret-at-least-32-bytes-long`, so every signature here verifies.
+Each shows the request, then the answer. The executor runs one handler,
+`resize`, which reports progress 50, logs `resized` and returns
+`{ "width": 640 }`.
+
+<!-- BEGIN generated: transcripts -->
+
+#### The handshake, unsigned: the public document
+
+```http
+GET /bun-jobs HTTP/1.1
+host: executor.example.com
+bun-jobs-protocol: 1
+```
+
+```http
+HTTP/1.1 200
+bun-jobs-protocol: 1
+cache-control: no-store
+content-type: application/json
+
+{"v":1,"op":"handshake","protocols":[1],"authenticated":null,"maxBatch":1,"maxDurationMs":300000,"now":1790000000000}
+```
+
+#### The handshake, signed: the full document, signed
+
+```http
+GET /bun-jobs HTTP/1.1
+host: executor.example.com
+bun-jobs-id: hs-1
+bun-jobs-protocol: 1
+bun-jobs-signature: t=1790000000,v1=505b41badfb0071404425209f1fac5cf29f9d5448fe37c4d19b2e7f468f46567
+```
+
+```http
+HTTP/1.1 200
+bun-jobs-id: hs-1
+bun-jobs-protocol: 1
+bun-jobs-signature: t=1790000000,v1=5886ef7ab039bec6f4a6e132b26ae0f5cc23235ae3cf9148e5f3d055f84e7649
+cache-control: no-store
+content-type: application/json
+
+{"v":1,"op":"handshake","protocols":[1],"authenticated":true,"maxBatch":1,"maxDurationMs":300000,"now":1790000000000,"name":"media","runtime":"Bun/1.5.0","sdk":"@bunnery/jobs/remote","names":["resize"],"maxBodyBytes":1048576,"features":{"cancel":"v1","health":"v1","canary":"v1","replay-protection":"v1","progress-stream":"v1","stream-resume":"v1","idempotency":"v1","fencing":"v1","attempt-status":"v1"},"secretHash":"57e1bd308b409f0cb94164c8c98724eea5daf830677d034c9353c6168a95fd2d"}
+```
+
+#### A unary invoke
+
+```http
+POST /bun-jobs HTTP/1.1
+host: executor.example.com
+bun-jobs-id: inv-1
+bun-jobs-protocol: 1
+bun-jobs-signature: t=1790000000,v1=5a68b022815911a7ee5a1b6569b2a090ab5b497769010a99ea3cede0a8a74b48
+content-type: application/json
+
+{"v":1,"op":"invoke","id":"inv-1","kind":"job","now":1790000000000,"deadlineAt":1790000060000,"namespace":"app","queue":"media","worker":{"id":"w-1","key":"media-worker"},"jobs":[{"id":"42","name":"resize","data":{"src":"a.png"},"attempt":1,"maxAttempts":3,"timeoutMs":30000,"idempotencyKey":"app:media:42:1","fence":"tok-9f2c:1789999999000","delivery":1}]}
+```
+
+```http
+HTTP/1.1 200
+bun-jobs-id: inv-1
+bun-jobs-protocol: 1
+bun-jobs-signature: t=1790000000,v1=ba0cf0df2dd72aa079846539da61551fa6e17d7d61dfe1398d5cd4bcb1b62e8a
+cache-control: no-store
+content-type: application/json
+
+{"v":1,"op":"invoke-result","id":"inv-1","now":1790000000000,"outcomes":[{"op":"result","job":"42","attempt":1,"fence":"tok-9f2c:1789999999000","durationMs":0,"progress":50,"logs":[{"at":1790000000000,"line":"resized"}],"status":"completed","result":{"width":640}}],"capacity":{"inFlight":0,"max":64,"accepting":true}}
+```
+
+#### The same attempt delivered again: answered from the record, not run
+
+```http
+POST /bun-jobs HTTP/1.1
+host: executor.example.com
+bun-jobs-id: inv-2
+bun-jobs-protocol: 1
+bun-jobs-signature: t=1790000000,v1=bf4d3eefaa0b087bea204c6f40b06396660038bbe604a6d3013fc847a46330b6
+content-type: application/json
+
+{"v":1,"op":"invoke","id":"inv-2","kind":"job","now":1790000000000,"deadlineAt":1790000060000,"namespace":"app","queue":"media","worker":{"id":"w-1","key":"media-worker"},"jobs":[{"id":"42","name":"resize","data":{"src":"a.png"},"attempt":1,"maxAttempts":3,"timeoutMs":30000,"idempotencyKey":"app:media:42:1","fence":"tok-9f2c:1789999999000","delivery":2}]}
+```
+
+```http
+HTTP/1.1 200
+bun-jobs-id: inv-2
+bun-jobs-protocol: 1
+bun-jobs-signature: t=1790000000,v1=d9ff48b0ecf494443f865a57cc281b5cb1c6d5e53f6bbda375dc51d8d19b5708
+cache-control: no-store
+content-type: application/json
+
+{"v":1,"op":"invoke-result","id":"inv-2","now":1790000000000,"outcomes":[{"op":"result","fence":"tok-9f2c:1789999999000","durationMs":0,"progress":50,"logs":[{"at":1790000000000,"line":"resized"}],"status":"completed","result":{"width":640},"job":"42","attempt":1}],"capacity":{"inFlight":0,"max":64,"accepting":true}}
+```
+
+#### A streamed invoke (Appendix B)
+
+```http
+POST /bun-jobs HTTP/1.1
+host: executor.example.com
+accept: text/event-stream, application/x-ndjson;q=0.5, application/json;q=0.1
+bun-jobs-id: inv-3
+bun-jobs-protocol: 1
+bun-jobs-signature: t=1790000000,v1=85dd7b24b814bbb8abf4b94eee844425f91aaeb9902a6eca26dd1ccbd5b7fb19
+content-type: application/json
+
+{"v":1,"op":"invoke","id":"inv-3","kind":"job","now":1790000000000,"deadlineAt":1790000060000,"namespace":"app","queue":"media","worker":{"id":"w-1","key":"media-worker"},"jobs":[{"id":"43","name":"resize","data":{"src":"a.png"},"attempt":1,"maxAttempts":3,"timeoutMs":30000,"idempotencyKey":"app:media:43:1","fence":"tok-9f2c:1789999999000","delivery":1}]}
+```
+
+```http
+HTTP/1.1 200
+bun-jobs-id: inv-3
+bun-jobs-protocol: 1
+cache-control: no-cache, no-transform
+content-type: text/event-stream; charset=utf-8
+x-accel-buffering: no
+
+: open
+
+id: 1
+event: accepted
+data: BJ1 1 0 6loi7IGan0VvAMQRuUmElmt6Vc-ImbWwZ5kFN3ygk-E {"op":"accepted","job":"43","attempt":1,"fence":"tok-9f2c:1789999999000","at":1790000000000}
+
+id: 2
+event: progress
+data: BJ1 2 0 ucsSFF1CBTbBnR3q40vsfu1vH5Zzacul2YSespkPDko {"op":"progress","job":"43","attempt":1,"pseq":1,"progress":50,"at":1790000000000}
+
+id: 3
+event: log
+data: BJ1 3 0 5a0fw5dzwW2ugUs-KZzwqAjaDnzlnDbj7iW4MwcYJ5Q {"op":"log","job":"43","attempt":1,"level":"info","message":"resized","at":1790000000000}
+
+id: 4
+event: result
+data: BJ1 4 0 -Dmy2VP_cpvAw8zo7CiEG73C7qZPneHHJgjYY6v8WKw {"op":"result","job":"43","attempt":1,"fence":"tok-9f2c:1789999999000","durationMs":0,"progress":50,"status":"completed","result":{"width":640},"at":1790000000000}
+
+id: 5
+event: close
+data: BJ1 5 0 WFOJHJoP_v0LEgyK1JadLicOM5Q2yMUBEzgXyUt5QVA {"op":"close","code":"COMPLETE","at":1790000000000}
+```
+
+#### The stream asked for again after frame 2 (Appendix B)
+
+```http
+GET /bun-jobs?stream=inv-3 HTTP/1.1
+host: executor.example.com
+accept: text/event-stream, application/x-ndjson;q=0.5, application/json;q=0.1
+bun-jobs-id: ra-1
+bun-jobs-protocol: 1
+bun-jobs-signature: t=1790000000,v1=5a0f2795a80e4302c4e873564f50b2a4310d143ad777ecb2aa9db9df2bcf1fd5
+last-event-id: 2
+```
+
+```http
+HTTP/1.1 200
+bun-jobs-id: ra-1
+bun-jobs-protocol: 1
+cache-control: no-cache, no-transform
+content-type: text/event-stream; charset=utf-8
+x-accel-buffering: no
+
+: open
+
+id: 3
+event: log
+data: BJ1 3 0 5a0fw5dzwW2ugUs-KZzwqAjaDnzlnDbj7iW4MwcYJ5Q {"op":"log","job":"43","attempt":1,"level":"info","message":"resized","at":1790000000000}
+
+id: 4
+event: result
+data: BJ1 4 0 -Dmy2VP_cpvAw8zo7CiEG73C7qZPneHHJgjYY6v8WKw {"op":"result","job":"43","attempt":1,"fence":"tok-9f2c:1789999999000","durationMs":0,"progress":50,"status":"completed","result":{"width":640},"at":1790000000000}
+
+id: 5
+event: close
+data: BJ1 5 0 WFOJHJoP_v0LEgyK1JadLicOM5Q2yMUBEzgXyUt5QVA {"op":"close","code":"COMPLETE","at":1790000000000}
+```
+
+#### Status: one attempt done, one never seen
+
+```http
+POST /bun-jobs HTTP/1.1
+host: executor.example.com
+bun-jobs-id: st-1
+bun-jobs-protocol: 1
+bun-jobs-signature: t=1790000000,v1=e13bdc3ad518c4b90bb68f4aa2bda6c2c77d167bb94918701008908ba1da07c1
+content-type: application/json
+
+{"v":1,"op":"status","id":"st-1","jobs":[{"queue":{"ns":"app","queue":"media"},"job":"42","attempt":1},{"queue":{"ns":"app","queue":"media"},"job":"99","attempt":1}]}
+```
+
+```http
+HTTP/1.1 200
+bun-jobs-id: st-1
+bun-jobs-protocol: 1
+bun-jobs-signature: t=1790000000,v1=06129682be45b31ed58ba0de756ca3ea4b48cf7c88a50d0c6d65c420b431d925
+cache-control: no-store
+content-type: application/json
+
+{"v":1,"op":"status-result","id":"st-1","jobs":[{"queue":{"ns":"app","queue":"media"},"job":"42","attempt":1,"state":"done","outcome":{"op":"result","fence":"tok-9f2c:1789999999000","durationMs":0,"progress":50,"logs":[{"at":1790000000000,"line":"resized"}],"status":"completed","result":{"width":640}}},{"queue":{"ns":"app","queue":"media"},"job":"99","attempt":1,"state":"unknown"}],"at":1790000000000}
+```
+
+#### Cancel: nothing of that attempt runs here
+
+```http
+POST /bun-jobs HTTP/1.1
+host: executor.example.com
+bun-jobs-id: c-1
+bun-jobs-protocol: 1
+bun-jobs-signature: t=1790000000,v1=9d965144bf40a682be2ec30f33c607cc543a848ff2df4c58569dca279af793fe
+content-type: application/json
+
+{"v":1,"op":"cancel","id":"c-1","jobs":[{"queue":{"ns":"app","queue":"media"},"job":"99","attempt":1}],"reason":"timeout"}
+```
+
+```http
+HTTP/1.1 200
+bun-jobs-id: c-1
+bun-jobs-protocol: 1
+bun-jobs-signature: t=1790000000,v1=b7a1110ed50e61ab415835d9725fa289248de5ae45115d9c680d484883522118
+cache-control: no-store
+content-type: application/json
+
+{"v":1,"op":"cancel-result","id":"c-1","jobs":[{"queue":{"ns":"app","queue":"media"},"job":"99","attempt":1,"cancelled":false}],"at":1790000000000}
+```
+
+#### Ping
+
+```http
+POST /bun-jobs HTTP/1.1
+host: executor.example.com
+bun-jobs-id: p-1
+bun-jobs-protocol: 1
+bun-jobs-signature: t=1790000000,v1=4cd75349fc207a4783ff7be7b93c7a047c4c2e00643d06a1e0db36d3cc5b3861
+content-type: application/json
+
+{"v":1,"op":"ping","id":"p-1"}
+```
+
+```http
+HTTP/1.1 200
+bun-jobs-id: p-1
+bun-jobs-protocol: 1
+bun-jobs-signature: t=1790000000,v1=5975ae7779230a6007331b46996df3e2293a088bad6eaa5b96a5f4ef06a28a02
+cache-control: no-store
+content-type: application/json
+
+{"v":1,"op":"pong","id":"p-1","capacity":{"inFlight":0,"max":64,"accepting":true},"at":1790000000000}
+```
+
+#### Refused: signed with another key
+
+```http
+POST /bun-jobs HTTP/1.1
+host: executor.example.com
+bun-jobs-id: p-2
+bun-jobs-protocol: 1
+bun-jobs-signature: t=1790000000,v1=b0c18691ab24269a7dfc166373133cd378a6ad58e261e193ddb63c014e77bed9
+content-type: application/json
+
+{"v":1,"op":"ping","id":"p-2"}
+```
+
+```http
+HTTP/1.1 401
+bun-jobs-protocol: 1
+cache-control: no-store
+content-type: application/problem+json
+
+{"type":"urn:bun-jobs:error:SIGNATURE_INVALID","title":"Signature invalid","status":401,"code":"SIGNATURE_INVALID","detail":"The signature matches no configured key"}
+```
+
+#### Refused: a protocol version it does not speak
+
+```http
+POST /bun-jobs HTTP/1.1
+host: executor.example.com
+bun-jobs-id: p-3
+bun-jobs-protocol: 2
+bun-jobs-signature: t=1790000000,v1=6d19e1fa3d4cdf3c033fab4f9afa719e595f25ea6894977f474cf07149942164
+content-type: application/json
+
+{"v":1,"op":"ping","id":"p-3"}
+```
+
+```http
+HTTP/1.1 400
+bun-jobs-protocol: 1
+cache-control: no-store
+content-type: application/problem+json
+
+{"type":"urn:bun-jobs:error:UNSUPPORTED_PROTOCOL","title":"Unsupported protocol version","status":400,"code":"UNSUPPORTED_PROTOCOL","detail":"This executor speaks protocol 1","supported":[1]}
+```
+
+#### Readiness
+
+```http
+GET /bun-jobs/readyz HTTP/1.1
+host: executor.example.com
+```
+
+```http
+HTTP/1.1 200
+bun-jobs-protocol: 1
+cache-control: no-store
+content-type: application/json
+
+{"ready":true}
+```
+
+<!-- END generated: transcripts -->
+
+## Appendix A: the `http` binding
+
+### A.1 Requests
+
+| Request | Answer |
+|---|---|
+| `GET <url>` | the handshake ([§4](#4-the-handshake)) |
+| `POST <url>`, `op` `invoke` | `invoke-result`: one outcome per job |
+| `POST <url>`, `op` `cancel`, `ping`, `health`, `status` | `cancel-result`, `pong`, `health-result`, `status-result` |
+| `GET <url>/healthz` | `200 {"ok":true}`: the process answers. Unauthenticated, discloses nothing |
+| `GET <url>/readyz` | `200 {"ready":true}`, or `503` with `reason` `busy`, `checks-failed` or `draining`. Unauthenticated |
+
+- Every `POST` MUST carry `bun-jobs-signature`, and SHOULD carry
+  `content-type: application/json`, `bun-jobs-protocol` (an executor
+  without one assumes nothing about the version but what the body's `v`
+  says) and `bun-jobs-id`, equal to the body's `id`.
+- An executor MUST check, in order: the protocol header
+  (`UNSUPPORTED_PROTOCOL`), the size (`TOO_LARGE`), the signature
+  ([§3.2](#32-verifying)), the JSON and its schema (`VALIDATION`), then the
+  `op` (`UNSUPPORTED_OP`). An executor accepts only request ops: a
+  response's op re-signed as a request is `UNSUPPORTED_OP`.
+- Every answer to an authenticated request is signed as a response and
+  carries `bun-jobs-id`. Answers carry `cache-control: no-store`.
+- `/healthz` and `/readyz` answer under the executor's URL; an executor
+  SHOULD also answer them at its server's root, for a platform's probes.
+
+### A.2 What sits in front of it
+
+The signature covers the exact body bytes, so whatever serves the executor
+MUST hand it the request body unread and undecoded: no body parser, no
+`content-encoding` decoding. A host's own body limit applies before
+`maxBodyBytes`.
+
+An `http` invoke is answered only when its jobs end, so the connection is
+silent for as long as the job runs. Every proxy, load balancer and server
+idle timeout on the way MUST be longer than the longest attempt, or the
+answer is cut: the worker then asks `status`
+([§7.3](#73-redelivery)).
+
+### A.3 Liveness
+
+Nothing arrives during an `http` attempt, so a worker cannot tell a slow
+job from an executor that stopped (a process that hangs, or one paused by
+its platform, behind a connection that stays open). Such an attempt is
+seen to be lost only when its time runs out ([§5](#5-invoking-jobs)). Use
+`http-stream` or a session where that matters: their heartbeats show it
+within a few keepalive intervals.
+
+## Appendix B: the `http-stream` binding
+
+### B.1 Asking for a stream
+
+A worker asks for a streamed answer by sending the ordinary invoke `POST`
+([Appendix A](#appendix-a-the-http-binding)) with:
+
+```text
+accept: text/event-stream, application/x-ndjson;q=0.5, application/json;q=0.1
+```
+
+An executor that advertises `progress-stream` MUST then answer `200` with a
+stream: Server-Sent Events (`text/event-stream`) by default, or NDJSON
+(`application/x-ndjson`) when the request prefers it. An executor that
+cannot stream answers the unary `invoke-result`, which the worker MUST
+accept. A refusal before the stream starts (a bad signature, a bad body) is
+the unary problem of [§9](#9-problems).
+
+The stream's answer carries `bun-jobs-protocol` and `bun-jobs-id` but no
+`bun-jobs-signature`: each frame is MAC'd instead.
+
+### B.2 The frames
+
+Each frame is a text frame ([§10.2](#102-the-text-frame)) with `sid` the
+invoke's `id`, `dir` `e`, `seq` from 1 and `ack` 0 (the worker sends
+nothing back on it). On SSE each frame is one event:
+
+```text
+id: <seq>
+event: <op>
+data: <the whole frame line>
+```
+
+On NDJSON each frame is one line.
+
+**The first-frame rule.** An SSE stream MUST begin with the comment
+`: open` (followed by a blank line), written at once. Several servers send
+no complete header block until the first body byte, and several clients do
+not deliver the response until the headers arrive; without it, a job that
+reports nothing for a while looks like an executor that never answered.
+
+The frames, in order:
+
+1. `accepted` for each job as it starts (`duplicate: true` when it is a
+   delivery of an attempt already running here), or its `rejected`;
+2. `progress` (with `pseq`, its own counter from 1) and `log` as the job
+   makes them;
+3. `heartbeat` at least every interval the executor keeps (*informative:*
+   5 seconds by default), listing what runs;
+4. each job's `result`, `fail` or `rejected`;
+5. `close` `COMPLETE`, once every job has its outcome.
+
+A worker MUST verify each frame's MAC and sequence before applying it, and
+MUST NOT settle a job from a frame that does not verify. A stream that
+ends without `close` `COMPLETE` was cut.
+
+### B.3 Asking for it again
+
+When a stream is cut and the executor advertises `stream-resume`, the
+worker MAY ask for the rest:
+
+```text
+GET <url>?stream=<invoke id>
+last-event-id: <the last seq it verified>
+accept: text/event-stream, application/x-ndjson;q=0.5, application/json;q=0.1
+bun-jobs-id: <a new id>
+bun-jobs-signature: <the base below, signed as a request body>
+```
+
+The signed base is four lines:
+
+```text
+"BJ1-REATTACH" LF stream LF last LF id
+```
+
+with `last` `0` when `last-event-id` is empty. The query and the header are
+under the MAC, so a request changed on the way is refused
+(`SIGNATURE_INVALID`). The executor answers with the frames after `last`, in
+the same format and with the same `seq` numbers, or `404`
+`ATTEMPT_UNKNOWN` when this instance no longer holds the stream. The worker
+then asks `status` ([§8.2](#82-status)).
+
+*Informative:* the reference executor keeps a stream's frames in memory, on
+the instance that ran it, for a minute after it ends, at most 1 MiB of
+frames per stream (the oldest dropped first, after which a re-attach from
+before them is refused) and 1,024 streams. A reader that stops reading is
+cut once 8 MiB are queued for it, and re-attaches; the attempts keep
+running either way.
+
+### B.4 Liveness
+
+A worker SHOULD treat a stream that delivers nothing, not even a
+heartbeat, for a few intervals as cut. *Informative:* the reference worker
+waits 2.5 keepalive intervals, then re-attaches and asks `status`
+together, waiting at most one interval for each, and ends as lost an
+attempt the executor confirmed and then answers neither for.
+
+### B.5 Buffering on the way
+
+A proxy that holds a response back until it ends turns a stream into one
+late answer. A worker SHOULD find out before relying on a stream: send the
+canary ([§8.4](#84-health-and-the-canary)) as a streamed invoke and check
+that its progress frames arrive apart, not together with its outcome. When
+they arrive together, the path buffers, and the worker SHOULD ask for unary
+answers instead, and check again later. An executor SHOULD set
+`cache-control: no-cache, no-transform` and `x-accel-buffering: no` on a
+stream, which some proxies honour.
+
+## Appendices C to H: not yet specified
+
+These bindings are not part of version 1 yet, and an executor MUST NOT
+assume a worker speaks them:
+
+| Appendix | Binding |
+|---|---|
+| C | `ws` and `ws-reverse`: subprotocol, close codes, resumption |
+| D | `tcp`: preface, length prefix, ALPN, Unix sockets |
+| E | `udp`: datagram layouts, handshake padding, reliability, stateless reset |
+| F | HTTP/2 notes |
+| G | An informative `.proto` of the messages |
+| H | Brokered transports: routing and capabilities |
+
+A session over a WebSocket or a platform's duplex stream already works with
+[§10](#10-sessions-and-text-frames) as it stands; Appendix C will add what
+is specific to WebSockets.
+
+## Appendix V: test vectors
+
+Known answers, generated from the reference implementation and checked
+against an independent HMAC each time they are generated. An implementation
+in any language can check its signer and its frame codec against these
+without running Bun.
+
+<!-- BEGIN generated: vectors -->
+
+### V.1 The HTTP signature
+
+Every MAC is HMAC-SHA256 keyed with the UTF-8 bytes of the secret; `t` is 1790000000. `payload` and `body` are JSON string literals here, so their quotes and escapes are not part of the bytes.
+
+**A request with a body**
+
+```text
+secret:    example-secret-at-least-32-bytes-long
+direction: request (q)
+t:         1790000000
+body:      "{\"v\":1,\"op\":\"ping\",\"id\":\"p-1\"}"
+payload:   "1790000000.q.{\"v\":1,\"op\":\"ping\",\"id\":\"p-1\"}"
+header:    t=1790000000,v1=4cd75349fc207a4783ff7be7b93c7a047c4c2e00643d06a1e0db36d3cc5b3861
+```
+
+**A response with a body**
+
+```text
+secret:    example-secret-at-least-32-bytes-long
+direction: response (r)
+t:         1790000000
+body:      "{\"v\":1,\"op\":\"pong\",\"id\":\"p-1\"}"
+payload:   "1790000000.r.{\"v\":1,\"op\":\"pong\",\"id\":\"p-1\"}"
+header:    t=1790000000,v1=e9bba744e991193b0dd84a12e96c2d99aacc15307d76d70f36194be6917d9c2b
+```
+
+**A bodyless request (the signed handshake)**
+
+```text
+secret:    example-secret-at-least-32-bytes-long
+direction: request (q)
+t:         1790000000
+id:        hs-1
+payload:   "1790000000.q.hs-1"
+header:    t=1790000000,v1=505b41badfb0071404425209f1fac5cf29f9d5448fe37c4d19b2e7f468f46567
+```
+
+**A re-attach: the base, signed as a body (Appendix B)**
+
+```text
+secret:    example-secret-at-least-32-bytes-long
+direction: request (q)
+t:         1790000000
+body:      "BJ1-REATTACH\ninv-3\n2\nra-1"
+payload:   "1790000000.q.BJ1-REATTACH\ninv-3\n2\nra-1"
+header:    t=1790000000,v1=5a0f2795a80e4302c4e873564f50b2a4310d143ad777ecb2aa9db9df2bcf1fd5
+```
+
+**A rotation list: the first key signs**
+
+```text
+secrets:   new-secret-at-least-thirty-two-bytes , example-secret-at-least-32-bytes-long   (the first signs)
+direction: request (q)
+t:         1790000000
+body:      "{\"v\":1,\"op\":\"ping\",\"id\":\"p-1\"}"
+payload:   "1790000000.q.{\"v\":1,\"op\":\"ping\",\"id\":\"p-1\"}"
+header:    t=1790000000,v1=994d323bde180b9ade57c70308a04280ff437f78cefd6854fbcf09db9a434fb0
+```
+
+### V.2 The handshake's `secretHash`
+
+The lower-case hex SHA-256 of the UTF-8 bytes of the first key:
+
+```text
+secret:     example-secret-at-least-32-bytes-long
+secretHash: 57e1bd308b409f0cb94164c8c98724eea5daf830677d034c9353c6168a95fd2d
+```
+
+### V.3 The text frame
+
+Secret `bun-jobs-test-secret`. `frame = "BJ1" SP seq SP ack SP mac SP json`, `mac = base64url-unpadded(HMAC-SHA256(key, "BJ1" LF sid LF dir LF seq LF ack LF json))`. Strings are JSON string literals; `\n` in `macInput` is one line feed.
+
+Frames a receiver accepts:
+
+**hello, from a dialling gateway: sid "-", seq 0**
+
+```text
+sid:      "-"
+dir:      g
+seq, ack: 0, 0
+json:     "{\"op\":\"hello\",\"v\":1,\"protocols\":[1],\"role\":\"gateway\",\"nonce\":\"q3JtZ2FfZ3c0bE1uUXpXRA\",\"t\":1790000000,\"at\":1790000000000}"
+macInput: "BJ1\n-\ng\n0\n0\n{\"op\":\"hello\",\"v\":1,\"protocols\":[1],\"role\":\"gateway\",\"nonce\":\"q3JtZ2FfZ3c0bE1uUXpXRA\",\"t\":1790000000,\"at\":1790000000000}"
+mac:      C258hBbMUyQO6L0eAXefTt9IyYIMsysGGIaNRDeAyic   (hex 0b6e7c8416cc53240ee8bd1e01779f4edf48c9820cb32b0618868d443780ca27)
+frame:    "BJ1 0 0 C258hBbMUyQO6L0eAXefTt9IyYIMsysGGIaNRDeAyic {\"op\":\"hello\",\"v\":1,\"protocols\":[1],\"role\":\"gateway\",\"nonce\":\"q3JtZ2FfZ3c0bE1uUXpXRA\",\"t\":1790000000,\"at\":1790000000000}"
+```
+
+**welcome, from the executor: sid is the hello's nonce, seq 0**
+
+```text
+sid:      "q3JtZ2FfZ3c0bE1uUXpXRA"
+dir:      e
+seq, ack: 0, 0
+json:     "{\"op\":\"welcome\",\"v\":1,\"protocol\":1,\"role\":\"executor\",\"nonce\":\"Ym9iX2V4ZWN1dG9yX25vbg\",\"names\":[\"resize-image\"],\"maxBatch\":25,\"maxDurationMs\":3300000,\"capacity\":{\"inFlight\":0,\"max\":8,\"accepting\":true},\"now\":1790000000123,\"at\":1790000000123}"
+macInput: "BJ1\nq3JtZ2FfZ3c0bE1uUXpXRA\ne\n0\n0\n{\"op\":\"welcome\",\"v\":1,\"protocol\":1,\"role\":\"executor\",\"nonce\":\"Ym9iX2V4ZWN1dG9yX25vbg\",\"names\":[\"resize-image\"],\"maxBatch\":25,\"maxDurationMs\":3300000,\"capacity\":{\"inFlight\":0,\"max\":8,\"accepting\":true},\"now\":1790000000123,\"at\":1790000000123}"
+mac:      ROP-nJGam2uGNx_2B4zMFJ-0xqY5zLtWtm2Yo-aOhFc   (hex 44e3fe9c919a9b6b86371ff6078ccc149fb4c6a639ccbb56b66d98a3e68e8457)
+frame:    "BJ1 0 0 ROP-nJGam2uGNx_2B4zMFJ-0xqY5zLtWtm2Yo-aOhFc {\"op\":\"welcome\",\"v\":1,\"protocol\":1,\"role\":\"executor\",\"nonce\":\"Ym9iX2V4ZWN1dG9yX25vbg\",\"names\":[\"resize-image\"],\"maxBatch\":25,\"maxDurationMs\":3300000,\"capacity\":{\"inFlight\":0,\"max\":8,\"accepting\":true},\"now\":1790000000123,\"at\":1790000000123}"
+```
+
+**invoke, gateway to executor: the session's first sequenced frame**
+
+```text
+sid:      "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg"
+dir:      g
+seq, ack: 1, 0
+json:     "{\"op\":\"invoke\",\"v\":1,\"id\":\"inv_01JB7Q2M9S0P\",\"kind\":\"job\",\"now\":1790000000456,\"deadlineAt\":1790000025456,\"namespace\":\"shop\",\"queue\":\"media\",\"jobs\":[{\"id\":\"01JB7Q2M8ZRT9V\",\"name\":\"resize-image\",\"data\":{\"url\":\"https://example.com/a.png\"},\"attempt\":1,\"maxAttempts\":3,\"timeoutMs\":20000,\"idempotencyKey\":\"shop:media:01JB7Q2M8ZRT9V:1\",\"fence\":\"h7f3-4211-1789:1790000000400\",\"delivery\":1}],\"at\":1790000000456}"
+macInput: "BJ1\nq3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg\ng\n1\n0\n{\"op\":\"invoke\",\"v\":1,\"id\":\"inv_01JB7Q2M9S0P\",\"kind\":\"job\",\"now\":1790000000456,\"deadlineAt\":1790000025456,\"namespace\":\"shop\",\"queue\":\"media\",\"jobs\":[{\"id\":\"01JB7Q2M8ZRT9V\",\"name\":\"resize-image\",\"data\":{\"url\":\"https://example.com/a.png\"},\"attempt\":1,\"maxAttempts\":3,\"timeoutMs\":20000,\"idempotencyKey\":\"shop:media:01JB7Q2M8ZRT9V:1\",\"fence\":\"h7f3-4211-1789:1790000000400\",\"delivery\":1}],\"at\":1790000000456}"
+mac:      Sldad4Wtw_UxI_pXysNmwBMDwegcmXIf5zpHekD8_SY   (hex 4a575a7785adc3f53123fa57cac366c01303c1e81c99721fe73a477a40fcfd26)
+frame:    "BJ1 1 0 Sldad4Wtw_UxI_pXysNmwBMDwegcmXIf5zpHekD8_SY {\"op\":\"invoke\",\"v\":1,\"id\":\"inv_01JB7Q2M9S0P\",\"kind\":\"job\",\"now\":1790000000456,\"deadlineAt\":1790000025456,\"namespace\":\"shop\",\"queue\":\"media\",\"jobs\":[{\"id\":\"01JB7Q2M8ZRT9V\",\"name\":\"resize-image\",\"data\":{\"url\":\"https://example.com/a.png\"},\"attempt\":1,\"maxAttempts\":3,\"timeoutMs\":20000,\"idempotencyKey\":\"shop:media:01JB7Q2M8ZRT9V:1\",\"fence\":\"h7f3-4211-1789:1790000000400\",\"delivery\":1}],\"at\":1790000000456}"
+```
+
+**accepted, executor to gateway: seq 1, acknowledging the invoke**
+
+```text
+sid:      "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg"
+dir:      e
+seq, ack: 1, 1
+json:     "{\"op\":\"accepted\",\"job\":\"01JB7Q2M8ZRT9V\",\"attempt\":1,\"fence\":\"h7f3-4211-1789:1790000000400\",\"duplicate\":false,\"at\":1790000000470}"
+macInput: "BJ1\nq3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg\ne\n1\n1\n{\"op\":\"accepted\",\"job\":\"01JB7Q2M8ZRT9V\",\"attempt\":1,\"fence\":\"h7f3-4211-1789:1790000000400\",\"duplicate\":false,\"at\":1790000000470}"
+mac:      vSioqJPIcj-ooyXOAfBKvcp1chrjhH4y8hjqzh2T_3s   (hex bd28a8a893c8723fa8a325ce01f04abdca75721ae3847e32f218eace1d93ff7b)
+frame:    "BJ1 1 1 vSioqJPIcj-ooyXOAfBKvcp1chrjhH4y8hjqzh2T_3s {\"op\":\"accepted\",\"job\":\"01JB7Q2M8ZRT9V\",\"attempt\":1,\"fence\":\"h7f3-4211-1789:1790000000400\",\"duplicate\":false,\"at\":1790000000470}"
+```
+
+**a bare ack, gateway to executor: seq 0, MAC'd in the session**
+
+```text
+sid:      "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg"
+dir:      g
+seq, ack: 0, 1
+json:     "{\"op\":\"ack\"}"
+macInput: "BJ1\nq3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg\ng\n0\n1\n{\"op\":\"ack\"}"
+mac:      vIqsqk0hGW3kWzYApQXmTJE7SwMJONTldvo122OwwAw   (hex bc8aacaa4d21196de45b3600a505e64c913b4b030938d4e576fa35db63b0c00c)
+frame:    "BJ1 0 1 vIqsqk0hGW3kWzYApQXmTJE7SwMJONTldvo122OwwAw {\"op\":\"ack\"}"
+```
+
+**a log line outside ASCII: the JSON is MAC'd as UTF-8**
+
+```text
+sid:      "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg"
+dir:      e
+seq, ack: 2, 1
+json:     "{\"op\":\"log\",\"job\":\"01JB7Q2M8ZRT9V\",\"attempt\":1,\"level\":\"info\",\"message\":\"café ☕ — 100 %\",\"at\":1790000001201}"
+macInput: "BJ1\nq3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg\ne\n2\n1\n{\"op\":\"log\",\"job\":\"01JB7Q2M8ZRT9V\",\"attempt\":1,\"level\":\"info\",\"message\":\"café ☕ — 100 %\",\"at\":1790000001201}"
+mac:      HgJ5qLiw-brvtYV9VjpwSQcuvUgKjjMbfdcfN3Tk6xo   (hex 1e0279a8b8b0f9baefb5857d563a7049072ebd480a8e331b7dd71f3774e4eb1a)
+frame:    "BJ1 2 1 HgJ5qLiw-brvtYV9VjpwSQcuvUgKjjMbfdcfN3Tk6xo {\"op\":\"log\",\"job\":\"01JB7Q2M8ZRT9V\",\"attempt\":1,\"level\":\"info\",\"message\":\"café ☕ — 100 %\",\"at\":1790000001201}"
+```
+
+**the largest seq and ack: 2^53 - 1, in decimal**
+
+```text
+sid:      "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg"
+dir:      e
+seq, ack: 9007199254740991, 9007199254740991
+json:     "{\"op\":\"heartbeat\",\"running\":[],\"capacity\":{\"inFlight\":0,\"max\":8,\"accepting\":true},\"at\":1790000010470}"
+macInput: "BJ1\nq3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg\ne\n9007199254740991\n9007199254740991\n{\"op\":\"heartbeat\",\"running\":[],\"capacity\":{\"inFlight\":0,\"max\":8,\"accepting\":true},\"at\":1790000010470}"
+mac:      dD3lAJ-_kGsFxUsYvRidF-UdBTaMCChdYUKVfFIbKeo   (hex 743de5009fbf906b05c54b18bd189d17e51d05368c08285d6142957c521b29ea)
+frame:    "BJ1 9007199254740991 9007199254740991 dD3lAJ-_kGsFxUsYvRidF-UdBTaMCChdYUKVfFIbKeo {\"op\":\"heartbeat\",\"running\":[],\"capacity\":{\"inFlight\":0,\"max\":8,\"accepting\":true},\"at\":1790000010470}"
+```
+
+**http-stream: sid is the invoke envelope's id, dir e, seq from 1**
+
+```text
+sid:      "inv_01JB7Q2M9S0P"
+dir:      e
+seq, ack: 1, 0
+json:     "{\"op\":\"accepted\",\"job\":\"01JB7Q2M8ZRT9V\",\"attempt\":1,\"fence\":\"h7f3-4211-1789:1790000000400\",\"duplicate\":false,\"at\":1790000000470}"
+macInput: "BJ1\ninv_01JB7Q2M9S0P\ne\n1\n0\n{\"op\":\"accepted\",\"job\":\"01JB7Q2M8ZRT9V\",\"attempt\":1,\"fence\":\"h7f3-4211-1789:1790000000400\",\"duplicate\":false,\"at\":1790000000470}"
+mac:      7IIt2RSyAjnqqX267-v727800K0Nt3MDusV744LuDvI   (hex ec822dd914b20239eaa97dbaefebfbdbbf34d0ad0db77303bac57be382ee0ef2)
+frame:    "BJ1 1 0 7IIt2RSyAjnqqX267-v727800K0Nt3MDusV744LuDvI {\"op\":\"accepted\",\"job\":\"01JB7Q2M8ZRT9V\",\"attempt\":1,\"fence\":\"h7f3-4211-1789:1790000000400\",\"duplicate\":false,\"at\":1790000000470}"
+```
+
+Frames a receiver refuses, checked with the `sid` and `dir` given:
+
+**reflected: the executor's accepted, checked as if the gateway had sent it**
+
+```text
+sid:    "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg"
+dir:    g
+frame:  "BJ1 1 1 vSioqJPIcj-ooyXOAfBKvcp1chrjhH4y8hjqzh2T_3s {\"op\":\"accepted\",\"job\":\"01JB7Q2M8ZRT9V\",\"attempt\":1,\"fence\":\"h7f3-4211-1789:1790000000400\",\"duplicate\":false,\"at\":1790000000470}"
+reason: mac
+```
+
+**another session: the same frame, checked under the http-stream sid**
+
+```text
+sid:    "inv_01JB7Q2M9S0P"
+dir:    e
+frame:  "BJ1 1 1 vSioqJPIcj-ooyXOAfBKvcp1chrjhH4y8hjqzh2T_3s {\"op\":\"accepted\",\"job\":\"01JB7Q2M8ZRT9V\",\"attempt\":1,\"fence\":\"h7f3-4211-1789:1790000000400\",\"duplicate\":false,\"at\":1790000000470}"
+reason: mac
+```
+
+**seq changed from 1 to 2, MAC kept**
+
+```text
+sid:    "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg"
+dir:    e
+frame:  "BJ1 2 1 vSioqJPIcj-ooyXOAfBKvcp1chrjhH4y8hjqzh2T_3s {\"op\":\"accepted\",\"job\":\"01JB7Q2M8ZRT9V\",\"attempt\":1,\"fence\":\"h7f3-4211-1789:1790000000400\",\"duplicate\":false,\"at\":1790000000470}"
+reason: mac
+```
+
+**ack changed from 1 to 0, MAC kept**
+
+```text
+sid:    "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg"
+dir:    e
+frame:  "BJ1 1 0 vSioqJPIcj-ooyXOAfBKvcp1chrjhH4y8hjqzh2T_3s {\"op\":\"accepted\",\"job\":\"01JB7Q2M8ZRT9V\",\"attempt\":1,\"fence\":\"h7f3-4211-1789:1790000000400\",\"duplicate\":false,\"at\":1790000000470}"
+reason: mac
+```
+
+**one byte of the JSON changed**
+
+```text
+sid:    "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg"
+dir:    e
+frame:  "BJ1 1 1 vSioqJPIcj-ooyXOAfBKvcp1chrjhH4y8hjqzh2T_3s {\"op\":\"accepted\",\"job\":\"01JB7Q2M8ZRT9V\",\"attempt\":1,\"fence\":\"h7f3-4211-1789:1790000000400\",\"duplicate\":false,\"at\":1790000000471}"
+reason: mac
+```
+
+**a leading zero in seq**
+
+```text
+sid:    "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg"
+dir:    e
+frame:  "BJ1 01 1 vSioqJPIcj-ooyXOAfBKvcp1chrjhH4y8hjqzh2T_3s {\"op\":\"accepted\",\"job\":\"01JB7Q2M8ZRT9V\",\"attempt\":1,\"fence\":\"h7f3-4211-1789:1790000000400\",\"duplicate\":false,\"at\":1790000000470}"
+reason: malformed
+```
+
+**the MAC padded with =**
+
+```text
+sid:    "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg"
+dir:    e
+frame:  "BJ1 1 1 vSioqJPIcj-ooyXOAfBKvcp1chrjhH4y8hjqzh2T_3s= {\"op\":\"accepted\",\"job\":\"01JB7Q2M8ZRT9V\",\"attempt\":1,\"fence\":\"h7f3-4211-1789:1790000000400\",\"duplicate\":false,\"at\":1790000000470}"
+reason: malformed
+```
+
+**another protocol version's magic**
+
+```text
+sid:    "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg"
+dir:    e
+frame:  "BJ2 1 1 vSioqJPIcj-ooyXOAfBKvcp1chrjhH4y8hjqzh2T_3s {\"op\":\"accepted\",\"job\":\"01JB7Q2M8ZRT9V\",\"attempt\":1,\"fence\":\"h7f3-4211-1789:1790000000400\",\"duplicate\":false,\"at\":1790000000470}"
+reason: malformed
+```
+
+**a hello checked as a session frame: its sid is -, not the session's**
+
+```text
+sid:    "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg"
+dir:    g
+frame:  "BJ1 0 0 C258hBbMUyQO6L0eAXefTt9IyYIMsysGGIaNRDeAyic {\"op\":\"hello\",\"v\":1,\"protocols\":[1],\"role\":\"gateway\",\"nonce\":\"q3JtZ2FfZ3c0bE1uUXpXRA\",\"t\":1790000000,\"at\":1790000000000}"
+reason: mac
+```
+
+<!-- END generated: vectors -->

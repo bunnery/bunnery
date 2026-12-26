@@ -1,0 +1,4152 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "bun-jobs remote executor",
+    "version": "1",
+    "description": "The HTTP surface a remote executor serves to a @bunnery/jobs remote worker: the handshake, the signed operations, the streamed answers and their re-attachment, and the platform probes. Normative text: PROTOCOL.md beside this file. Every message object allows properties it does not list, and a receiver ignores the ones it does not know.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{executor}",
+      "description": "Wherever the executor is mounted; every path below is relative to it.",
+      "variables": {
+        "executor": {
+          "default": "https://executor.example.com/bun-jobs"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/": {
+      "get": {
+        "operationId": "handshake",
+        "summary": "The handshake, or a streamed answer asked for again",
+        "description": "Without `stream`: the handshake. Unsigned, it is the public document (`authenticated` null); signed as a bodyless request, the full one, itself signed; a signature that does not verify gives the public document with `authenticated` false. With `stream` and `Last-Event-ID`: the rest of a streamed invoke's frames, signed over `\"BJ1-REATTACH\" LF stream LF last LF id`.",
+        "parameters": [
+          {
+            "name": "bun-jobs-protocol",
+            "in": "header",
+            "required": false,
+            "description": "The protocol version the sender chose. This document describes version 1.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bun-jobs-id",
+            "in": "header",
+            "required": false,
+            "description": "The envelope's id: unique per request, transport retries included. Required, and signed, on a bodyless request; on a POST it equals the body's `id`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bun-jobs-signature",
+            "in": "header",
+            "required": false,
+            "description": "`t=<unix seconds>,v1=<hex HMAC-SHA256>`, over `t \".\" d \".\" body` (`d` is `q` for a request, `r` for a response), or `t \".q.\" id` for a bodyless request. See PROTOCOL.md, \"Signing\".",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stream",
+            "in": "query",
+            "required": false,
+            "description": "The streamed invoke's `id`, to ask for its frames again.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "last-event-id",
+            "in": "header",
+            "required": false,
+            "description": "With `stream`: the last frame's `seq` the worker has; the answer starts after it.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The handshake document, or the stream's remaining frames.",
+            "headers": {
+              "bun-jobs-signature": {
+                "description": "The answer's signature, as a response (`r`). Present on every answer to an authenticated request, absent on a refusal.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "bun-jobs-id": {
+                "description": "The request's `bun-jobs-id`, echoed.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandshakeEnvelope"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string",
+                  "description": "One text frame per event (`id: <seq>`, `event: <op>`, `data: <frame>`), the stream opening with the comment `: open`. See PROTOCOL.md, Appendix B."
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "string",
+                  "description": "One text frame per event (`id: <seq>`, `event: <op>`, `data: <frame>`), the stream opening with the comment `: open`. See PROTOCOL.md, Appendix B."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A re-attach whose signature does not verify.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`ATTEMPT_UNKNOWN`: this instance no longer holds that stream, or never did.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteProblem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "operate",
+        "summary": "A signed operation: invoke, cancel, ping, health or status",
+        "description": "Verified as a request before its body is parsed, in this order: the protocol header, the size, the signature, the JSON, the schema, then the `op`. An invoke sent with `accept: text/event-stream, application/x-ndjson;q=0.5, application/json;q=0.1` to an executor advertising `progress-stream` is answered as a stream. A job's own failure is a `fail` outcome inside a 200, never an HTTP error.",
+        "parameters": [
+          {
+            "name": "bun-jobs-protocol",
+            "in": "header",
+            "required": false,
+            "description": "The protocol version the sender chose. This document describes version 1.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bun-jobs-id",
+            "in": "header",
+            "required": false,
+            "description": "The envelope's id: unique per request, transport retries included. Required, and signed, on a bodyless request; on a POST it equals the body's `id`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bun-jobs-signature",
+            "in": "header",
+            "required": true,
+            "description": "`t=<unix seconds>,v1=<hex HMAC-SHA256>`, over `t \".\" d \".\" body` (`d` is `q` for a request, `r` for a response), or `t \".q.\" id` for a bodyless request. See PROTOCOL.md, \"Signing\".",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/InvokeEnvelope"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CancelEnvelope"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PingEnvelope"
+                  },
+                  {
+                    "$ref": "#/components/schemas/HealthEnvelope"
+                  },
+                  {
+                    "$ref": "#/components/schemas/StatusEnvelope"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer to the operation, signed, or a streamed invoke's frames.",
+            "headers": {
+              "bun-jobs-signature": {
+                "description": "The answer's signature, as a response (`r`). Present on every answer to an authenticated request, absent on a refusal.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "bun-jobs-id": {
+                "description": "The request's `bun-jobs-id`, echoed.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/InvokeResultEnvelope"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CancelResultEnvelope"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PongEnvelope"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HealthResultEnvelope"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StatusResultEnvelope"
+                    }
+                  ]
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string",
+                  "description": "One text frame per event (`id: <seq>`, `event: <op>`, `data: <frame>`), the stream opening with the comment `: open`. See PROTOCOL.md, Appendix B."
+                }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "string",
+                  "description": "One text frame per event (`id: <seq>`, `event: <op>`, `data: <frame>`), the stream opening with the comment `: open`. See PROTOCOL.md, Appendix B."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`UNSUPPORTED_PROTOCOL` (with `supported`), `UNSUPPORTED_OP` or `VALIDATION` (with `issues`).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`SIGNATURE_MISSING`, `SIGNATURE_INVALID`, `SIGNATURE_TIMESTAMP` or `REPLAYED`. Never signed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`TOO_LARGE`: a body above `maxBodyBytes`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`INTERNAL`: the executor itself failed to answer. A worker treats it as a transport error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/healthz": {
+      "get": {
+        "operationId": "healthz",
+        "summary": "Whether the process answers",
+        "description": "Unauthenticated, and discloses nothing.",
+        "responses": {
+          "200": {
+            "description": "It answers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/readyz": {
+      "get": {
+        "operationId": "readyz",
+        "summary": "Whether it takes new work now",
+        "description": "Unauthenticated. 503 while every slot is taken, an author's check fails, or it drains.",
+        "responses": {
+          "200": {
+            "description": "Ready.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ready": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "ready"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not ready, and why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ready": {
+                      "const": false
+                    },
+                    "reason": {
+                      "enum": [
+                        "busy",
+                        "checks-failed",
+                        "draining"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ready",
+                    "reason"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AcceptedMessage": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "accepted"
+          },
+          "job": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 191
+          },
+          "attempt": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "fence": {
+            "type": "string",
+            "maxLength": 256,
+            "pattern": "^\\S+:\\d{1,16}$"
+          },
+          "duplicate": {
+            "type": "boolean"
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "op",
+          "job",
+          "attempt",
+          "fence"
+        ],
+        "additionalProperties": true
+      },
+      "AckMessage": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "ack"
+          }
+        },
+        "required": [
+          "op"
+        ],
+        "additionalProperties": true
+      },
+      "CancelEnvelope": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer",
+            "const": 1
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "op": {
+            "type": "string",
+            "const": "cancel"
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "queue": {
+                  "type": "object",
+                  "properties": {
+                    "ns": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "queue": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "ns",
+                    "queue"
+                  ],
+                  "additionalProperties": true
+                },
+                "job": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 191
+                },
+                "attempt": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "queue",
+                "job",
+                "attempt"
+              ],
+              "additionalProperties": true
+            },
+            "minItems": 1
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "timeout",
+              "lock-lost",
+              "closing",
+              "cancelled"
+            ]
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "v",
+          "id",
+          "op",
+          "jobs"
+        ],
+        "additionalProperties": true
+      },
+      "CancelMessage": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "cancel"
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "queue": {
+                  "type": "object",
+                  "properties": {
+                    "ns": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "queue": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "ns",
+                    "queue"
+                  ],
+                  "additionalProperties": true
+                },
+                "job": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 191
+                },
+                "attempt": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "queue",
+                "job",
+                "attempt"
+              ],
+              "additionalProperties": true
+            },
+            "minItems": 1
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "timeout",
+              "lock-lost",
+              "closing",
+              "cancelled"
+            ]
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "op",
+          "jobs"
+        ],
+        "additionalProperties": true
+      },
+      "CancelResultEnvelope": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer",
+            "const": 1
+          },
+          "op": {
+            "type": "string",
+            "const": "cancel-result"
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "queue": {
+                  "type": "object",
+                  "properties": {
+                    "ns": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "queue": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "ns",
+                    "queue"
+                  ],
+                  "additionalProperties": true
+                },
+                "job": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 191
+                },
+                "attempt": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "cancelled": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "queue",
+                "job",
+                "attempt",
+                "cancelled"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "v",
+          "op",
+          "id",
+          "jobs"
+        ],
+        "additionalProperties": true
+      },
+      "CloseMessage": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "close"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*$"
+          },
+          "drain": {
+            "type": "boolean"
+          },
+          "retryAfterMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "supported": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "minItems": 1
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "op",
+          "code"
+        ],
+        "additionalProperties": true
+      },
+      "HandshakeEnvelope": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer",
+            "const": 1
+          },
+          "op": {
+            "type": "string",
+            "const": "handshake"
+          },
+          "protocols": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "minItems": 1
+          },
+          "authenticated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "runtime": {
+            "type": "string"
+          },
+          "sdk": {
+            "type": "string"
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "runners": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "maxBatch": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "maxDurationMs": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "maxBodyBytes": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "features": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "secretHash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "now": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "v",
+          "op",
+          "protocols",
+          "maxBatch",
+          "maxDurationMs",
+          "now"
+        ],
+        "additionalProperties": true
+      },
+      "HealthEnvelope": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer",
+            "const": 1
+          },
+          "op": {
+            "type": "string",
+            "const": "health"
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "v",
+          "op",
+          "id"
+        ],
+        "additionalProperties": true
+      },
+      "HealthMessage": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "health"
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "op",
+          "id"
+        ],
+        "additionalProperties": true
+      },
+      "HealthResultEnvelope": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer",
+            "const": 1
+          },
+          "op": {
+            "type": "string",
+            "const": "health-result"
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "capacity": {
+            "type": "object",
+            "properties": {
+              "inFlight": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "max": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "accepting": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "inFlight",
+              "max"
+            ],
+            "additionalProperties": true
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pass",
+                    "fail"
+                  ]
+                },
+                "detail": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "status"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "v",
+          "op",
+          "id",
+          "ok"
+        ],
+        "additionalProperties": true
+      },
+      "HealthResultMessage": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "health-result"
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "capacity": {
+            "type": "object",
+            "properties": {
+              "inFlight": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "max": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "accepting": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "inFlight",
+              "max"
+            ],
+            "additionalProperties": true
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pass",
+                    "fail"
+                  ]
+                },
+                "detail": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "status"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "op",
+          "id",
+          "ok"
+        ],
+        "additionalProperties": true
+      },
+      "HeartbeatMessage": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "heartbeat"
+          },
+          "running": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "job": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 191
+                },
+                "attempt": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "since": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "job",
+                "attempt",
+                "since"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "capacity": {
+            "type": "object",
+            "properties": {
+              "inFlight": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "max": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "accepting": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "inFlight",
+              "max"
+            ],
+            "additionalProperties": true
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "op",
+          "running",
+          "capacity"
+        ],
+        "additionalProperties": true
+      },
+      "HelloMessage": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "hello"
+          },
+          "v": {
+            "type": "integer",
+            "const": 1
+          },
+          "protocols": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "minItems": 1
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "gateway",
+              "executor"
+            ]
+          },
+          "nonce": {
+            "type": "string",
+            "pattern": "^[\\w-]{22}$"
+          },
+          "t": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "worker": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "key": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id",
+              "key"
+            ],
+            "additionalProperties": true
+          },
+          "want": {
+            "type": "object",
+            "properties": {
+              "keepaliveMs": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "heartbeatMs": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "ackDelayMs": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": true
+          },
+          "resume": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": {}
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "features": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "op",
+          "v",
+          "protocols",
+          "role",
+          "nonce",
+          "t"
+        ],
+        "additionalProperties": true
+      },
+      "InvokeEnvelope": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer",
+            "const": 1
+          },
+          "op": {
+            "type": "string",
+            "const": "invoke"
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "job",
+              "run"
+            ]
+          },
+          "now": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "deadlineAt": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "namespace": {
+            "type": "string",
+            "minLength": 1
+          },
+          "queue": {
+            "type": "string",
+            "minLength": 1
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 191
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "data": {},
+                "attempt": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "maxAttempts": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "createdAt": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "timeoutMs": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "idempotencyKey": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "fence": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "pattern": "^\\S+:\\d{1,16}$"
+                },
+                "delivery": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "repeatKey": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "parent": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "queue": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 191
+                        }
+                      },
+                      "required": [
+                        "queue",
+                        "id"
+                      ],
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "data",
+                "attempt",
+                "idempotencyKey",
+                "fence",
+                "delivery"
+              ],
+              "additionalProperties": true
+            },
+            "minItems": 1
+          },
+          "run": {
+            "type": "object",
+            "properties": {
+              "runnerName": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string",
+                "minLength": 1
+              },
+              "startedAt": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "runnerName",
+              "source",
+              "startedAt"
+            ],
+            "additionalProperties": true
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "worker": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "key": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id",
+              "key"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "v",
+          "op",
+          "id",
+          "now",
+          "deadlineAt",
+          "namespace",
+          "queue",
+          "jobs",
+          "worker"
+        ],
+        "additionalProperties": true
+      },
+      "InvokeMessage": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer",
+            "const": 1
+          },
+          "op": {
+            "type": "string",
+            "const": "invoke"
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "job",
+              "run"
+            ]
+          },
+          "now": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "deadlineAt": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "namespace": {
+            "type": "string",
+            "minLength": 1
+          },
+          "queue": {
+            "type": "string",
+            "minLength": 1
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 191
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "data": {},
+                "attempt": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "maxAttempts": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "createdAt": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "priority": {
+                  "type": "integer"
+                },
+                "timeoutMs": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "idempotencyKey": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "fence": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "pattern": "^\\S+:\\d{1,16}$"
+                },
+                "delivery": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "repeatKey": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "parent": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "queue": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 191
+                        }
+                      },
+                      "required": [
+                        "queue",
+                        "id"
+                      ],
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "data",
+                "attempt",
+                "idempotencyKey",
+                "fence",
+                "delivery"
+              ],
+              "additionalProperties": true
+            },
+            "minItems": 1
+          },
+          "run": {
+            "type": "object",
+            "properties": {
+              "runnerName": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string",
+                "minLength": 1
+              },
+              "startedAt": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "runnerName",
+              "source",
+              "startedAt"
+            ],
+            "additionalProperties": true
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "worker": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "key": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id",
+              "key"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "v",
+          "op",
+          "id",
+          "now",
+          "deadlineAt",
+          "namespace",
+          "queue",
+          "jobs"
+        ],
+        "additionalProperties": true
+      },
+      "InvokeResultEnvelope": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer",
+            "const": 1
+          },
+          "op": {
+            "type": "string",
+            "const": "invoke-result"
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "now": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "outcomes": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "job": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 191
+                    },
+                    "attempt": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "op": {
+                      "type": "string",
+                      "const": "result"
+                    },
+                    "fence": {
+                      "type": "string",
+                      "maxLength": 256,
+                      "pattern": "^\\S+:\\d{1,16}$"
+                    },
+                    "status": {
+                      "type": "string",
+                      "const": "completed"
+                    },
+                    "result": {},
+                    "progress": {},
+                    "durationMs": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "logs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "at": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "line": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "at",
+                          "line"
+                        ],
+                        "additionalProperties": true
+                      }
+                    },
+                    "at": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "job",
+                    "attempt",
+                    "op",
+                    "fence",
+                    "status"
+                  ],
+                  "additionalProperties": true
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "job": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 191
+                    },
+                    "attempt": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "op": {
+                      "type": "string",
+                      "const": "fail"
+                    },
+                    "fence": {
+                      "type": "string",
+                      "maxLength": 256,
+                      "pattern": "^\\S+:\\d{1,16}$"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "failed",
+                        "failed-fatal",
+                        "handler-not-found"
+                      ]
+                    },
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "number"
+                            }
+                          ]
+                        },
+                        "stack": {
+                          "type": "string"
+                        },
+                        "cause": {},
+                        "data": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    },
+                    "retryAfterMs": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "progress": {},
+                    "durationMs": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "logs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "at": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "line": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "at",
+                          "line"
+                        ],
+                        "additionalProperties": true
+                      }
+                    },
+                    "at": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "job",
+                    "attempt",
+                    "op",
+                    "fence",
+                    "status",
+                    "error"
+                  ],
+                  "additionalProperties": true
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "const": "rejected"
+                    },
+                    "job": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 191
+                    },
+                    "attempt": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "fence": {
+                      "type": "string",
+                      "maxLength": 256,
+                      "pattern": "^\\S+:\\d{1,16}$"
+                    },
+                    "code": {
+                      "type": "string",
+                      "pattern": "^[A-Z][A-Z0-9_]*$"
+                    },
+                    "retryAfterMs": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "at": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "job",
+                    "attempt",
+                    "code"
+                  ],
+                  "additionalProperties": true
+                }
+              ]
+            }
+          },
+          "capacity": {
+            "type": "object",
+            "properties": {
+              "inFlight": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "max": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "accepting": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "inFlight",
+              "max"
+            ],
+            "additionalProperties": true
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "v",
+          "op",
+          "id",
+          "now",
+          "outcomes"
+        ],
+        "additionalProperties": true
+      },
+      "LogMessage": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "log"
+          },
+          "job": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 191
+          },
+          "attempt": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "trace",
+              "debug",
+              "info",
+              "warn",
+              "error",
+              "fatal"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "op",
+          "job",
+          "attempt",
+          "level",
+          "message"
+        ],
+        "additionalProperties": true
+      },
+      "PingEnvelope": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer",
+            "const": 1
+          },
+          "op": {
+            "type": "string",
+            "const": "ping"
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "v",
+          "op",
+          "id"
+        ],
+        "additionalProperties": true
+      },
+      "PingMessage": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "ping"
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "op",
+          "id"
+        ],
+        "additionalProperties": true
+      },
+      "PongEnvelope": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer",
+            "const": 1
+          },
+          "op": {
+            "type": "string",
+            "const": "pong"
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "capacity": {
+            "type": "object",
+            "properties": {
+              "inFlight": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "max": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "accepting": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "inFlight",
+              "max"
+            ],
+            "additionalProperties": true
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "v",
+          "op",
+          "id"
+        ],
+        "additionalProperties": true
+      },
+      "PongMessage": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "pong"
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "capacity": {
+            "type": "object",
+            "properties": {
+              "inFlight": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "max": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "accepting": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "inFlight",
+              "max"
+            ],
+            "additionalProperties": true
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "op",
+          "id"
+        ],
+        "additionalProperties": true
+      },
+      "ProblemMessage": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "problem"
+          },
+          "problem": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "status": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 599
+              },
+              "code": {
+                "type": "string"
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "issues": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "target": {
+                      "type": "string",
+                      "enum": [
+                        "params",
+                        "query",
+                        "body",
+                        "headers",
+                        "cookies",
+                        "signedCookies"
+                      ]
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "target",
+                    "path",
+                    "message"
+                  ],
+                  "additionalProperties": true
+                }
+              },
+              "context": {
+                "type": "object",
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code"
+            ],
+            "additionalProperties": true
+          },
+          "fatal": {
+            "type": "boolean"
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "op",
+          "problem",
+          "fatal"
+        ],
+        "additionalProperties": true
+      },
+      "ProgressMessage": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "progress"
+          },
+          "job": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 191
+          },
+          "attempt": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "pseq": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "progress": {},
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "op",
+          "job",
+          "attempt",
+          "pseq",
+          "progress"
+        ],
+        "additionalProperties": true
+      },
+      "RemoteAttemptStatus": {
+        "type": "object",
+        "properties": {
+          "queue": {
+            "type": "object",
+            "properties": {
+              "ns": {
+                "type": "string",
+                "minLength": 1
+              },
+              "queue": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "ns",
+              "queue"
+            ],
+            "additionalProperties": true
+          },
+          "job": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 191
+          },
+          "attempt": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "running",
+              "done",
+              "unknown"
+            ]
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "result"
+                  },
+                  "fence": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "pattern": "^\\S+:\\d{1,16}$"
+                  },
+                  "status": {
+                    "type": "string",
+                    "const": "completed"
+                  },
+                  "result": {},
+                  "progress": {},
+                  "durationMs": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "logs": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "line": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "at",
+                        "line"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "at": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "op",
+                  "fence",
+                  "status"
+                ],
+                "additionalProperties": true
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "op": {
+                    "type": "string",
+                    "const": "fail"
+                  },
+                  "fence": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "pattern": "^\\S+:\\d{1,16}$"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "failed",
+                      "failed-fatal",
+                      "handler-not-found"
+                    ]
+                  },
+                  "error": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "code": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          }
+                        ]
+                      },
+                      "stack": {
+                        "type": "string"
+                      },
+                      "cause": {},
+                      "data": {
+                        "type": "object",
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "message"
+                    ],
+                    "additionalProperties": true
+                  },
+                  "retryAfterMs": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "progress": {},
+                  "durationMs": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "logs": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "line": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "at",
+                        "line"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "at": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "op",
+                  "fence",
+                  "status",
+                  "error"
+                ],
+                "additionalProperties": true
+              }
+            ]
+          }
+        },
+        "required": [
+          "queue",
+          "job",
+          "attempt",
+          "state"
+        ],
+        "additionalProperties": true
+      },
+      "RemoteCancelReason": {
+        "type": "string",
+        "enum": [
+          "timeout",
+          "lock-lost",
+          "closing",
+          "cancelled"
+        ]
+      },
+      "RemoteCancelledJob": {
+        "type": "object",
+        "properties": {
+          "queue": {
+            "type": "object",
+            "properties": {
+              "ns": {
+                "type": "string",
+                "minLength": 1
+              },
+              "queue": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "ns",
+              "queue"
+            ],
+            "additionalProperties": true
+          },
+          "job": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 191
+          },
+          "attempt": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "cancelled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "queue",
+          "job",
+          "attempt",
+          "cancelled"
+        ],
+        "additionalProperties": true
+      },
+      "RemoteCapacity": {
+        "type": "object",
+        "properties": {
+          "inFlight": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "max": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "accepting": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "inFlight",
+          "max"
+        ],
+        "additionalProperties": true
+      },
+      "RemoteError": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "stack": {
+            "type": "string"
+          },
+          "cause": {},
+          "data": {
+            "type": "object",
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "name",
+          "message"
+        ],
+        "additionalProperties": true
+      },
+      "RemoteFailOutcome": {
+        "type": "object",
+        "properties": {
+          "job": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 191
+          },
+          "attempt": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "op": {
+            "type": "string",
+            "const": "fail"
+          },
+          "fence": {
+            "type": "string",
+            "maxLength": 256,
+            "pattern": "^\\S+:\\d{1,16}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "failed",
+              "failed-fatal",
+              "handler-not-found"
+            ]
+          },
+          "error": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "code": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ]
+              },
+              "stack": {
+                "type": "string"
+              },
+              "cause": {},
+              "data": {
+                "type": "object",
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "name",
+              "message"
+            ],
+            "additionalProperties": true
+          },
+          "retryAfterMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "progress": {},
+          "durationMs": {
+            "type": "number",
+            "minimum": 0
+          },
+          "logs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "line": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "at",
+                "line"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "job",
+          "attempt",
+          "op",
+          "fence",
+          "status",
+          "error"
+        ],
+        "additionalProperties": true
+      },
+      "RemoteHealthCheck": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "fail"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "additionalProperties": true
+      },
+      "RemoteInvokeJob": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 191
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "data": {},
+          "attempt": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "maxAttempts": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "createdAt": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "priority": {
+            "type": "integer"
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "minLength": 1
+          },
+          "fence": {
+            "type": "string",
+            "maxLength": 256,
+            "pattern": "^\\S+:\\d{1,16}$"
+          },
+          "delivery": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "repeatKey": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "queue": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 191
+                  }
+                },
+                "required": [
+                  "queue",
+                  "id"
+                ],
+                "additionalProperties": true
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "data",
+          "attempt",
+          "idempotencyKey",
+          "fence",
+          "delivery"
+        ],
+        "additionalProperties": true
+      },
+      "RemoteJobParent": {
+        "type": "object",
+        "properties": {
+          "queue": {
+            "type": "string",
+            "minLength": 1
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 191
+          }
+        },
+        "required": [
+          "queue",
+          "id"
+        ],
+        "additionalProperties": true
+      },
+      "RemoteJobRef": {
+        "type": "object",
+        "properties": {
+          "queue": {
+            "type": "object",
+            "properties": {
+              "ns": {
+                "type": "string",
+                "minLength": 1
+              },
+              "queue": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "ns",
+              "queue"
+            ],
+            "additionalProperties": true
+          },
+          "job": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 191
+          },
+          "attempt": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "queue",
+          "job",
+          "attempt"
+        ],
+        "additionalProperties": true
+      },
+      "RemoteOutcome": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "job": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 191
+              },
+              "attempt": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "op": {
+                "type": "string",
+                "const": "result"
+              },
+              "fence": {
+                "type": "string",
+                "maxLength": 256,
+                "pattern": "^\\S+:\\d{1,16}$"
+              },
+              "status": {
+                "type": "string",
+                "const": "completed"
+              },
+              "result": {},
+              "progress": {},
+              "durationMs": {
+                "type": "number",
+                "minimum": 0
+              },
+              "logs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "at": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "line": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "at",
+                    "line"
+                  ],
+                  "additionalProperties": true
+                }
+              },
+              "at": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "job",
+              "attempt",
+              "op",
+              "fence",
+              "status"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "job": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 191
+              },
+              "attempt": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "op": {
+                "type": "string",
+                "const": "fail"
+              },
+              "fence": {
+                "type": "string",
+                "maxLength": 256,
+                "pattern": "^\\S+:\\d{1,16}$"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "failed",
+                  "failed-fatal",
+                  "handler-not-found"
+                ]
+              },
+              "error": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
+                  },
+                  "stack": {
+                    "type": "string"
+                  },
+                  "cause": {},
+                  "data": {
+                    "type": "object",
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "name",
+                  "message"
+                ],
+                "additionalProperties": true
+              },
+              "retryAfterMs": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "progress": {},
+              "durationMs": {
+                "type": "number",
+                "minimum": 0
+              },
+              "logs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "at": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "line": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "at",
+                    "line"
+                  ],
+                  "additionalProperties": true
+                }
+              },
+              "at": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "job",
+              "attempt",
+              "op",
+              "fence",
+              "status",
+              "error"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "const": "rejected"
+              },
+              "job": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 191
+              },
+              "attempt": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "fence": {
+                "type": "string",
+                "maxLength": 256,
+                "pattern": "^\\S+:\\d{1,16}$"
+              },
+              "code": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]*$"
+              },
+              "retryAfterMs": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "at": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "op",
+              "job",
+              "attempt",
+              "code"
+            ],
+            "additionalProperties": true
+          }
+        ]
+      },
+      "RemoteOutcomeLog": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "line": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "line"
+        ],
+        "additionalProperties": true
+      },
+      "RemoteProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 599
+          },
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "target": {
+                  "type": "string",
+                  "enum": [
+                    "params",
+                    "query",
+                    "body",
+                    "headers",
+                    "cookies",
+                    "signedCookies"
+                  ]
+                },
+                "path": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "target",
+                "path",
+                "message"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "context": {
+            "type": "object",
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code"
+        ],
+        "additionalProperties": true
+      },
+      "RemoteQueueRef": {
+        "type": "object",
+        "properties": {
+          "ns": {
+            "type": "string",
+            "minLength": 1
+          },
+          "queue": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "ns",
+          "queue"
+        ],
+        "additionalProperties": true
+      },
+      "RemoteRejectedOutcome": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "rejected"
+          },
+          "job": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 191
+          },
+          "attempt": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "fence": {
+            "type": "string",
+            "maxLength": 256,
+            "pattern": "^\\S+:\\d{1,16}$"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*$"
+          },
+          "retryAfterMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "op",
+          "job",
+          "attempt",
+          "code"
+        ],
+        "additionalProperties": true
+      },
+      "RemoteResultOutcome": {
+        "type": "object",
+        "properties": {
+          "job": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 191
+          },
+          "attempt": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "op": {
+            "type": "string",
+            "const": "result"
+          },
+          "fence": {
+            "type": "string",
+            "maxLength": 256,
+            "pattern": "^\\S+:\\d{1,16}$"
+          },
+          "status": {
+            "type": "string",
+            "const": "completed"
+          },
+          "result": {},
+          "progress": {},
+          "durationMs": {
+            "type": "number",
+            "minimum": 0
+          },
+          "logs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "line": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "at",
+                "line"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "job",
+          "attempt",
+          "op",
+          "fence",
+          "status"
+        ],
+        "additionalProperties": true
+      },
+      "RemoteRetainedOutcome": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "const": "result"
+              },
+              "fence": {
+                "type": "string",
+                "maxLength": 256,
+                "pattern": "^\\S+:\\d{1,16}$"
+              },
+              "status": {
+                "type": "string",
+                "const": "completed"
+              },
+              "result": {},
+              "progress": {},
+              "durationMs": {
+                "type": "number",
+                "minimum": 0
+              },
+              "logs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "at": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "line": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "at",
+                    "line"
+                  ],
+                  "additionalProperties": true
+                }
+              },
+              "at": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "op",
+              "fence",
+              "status"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "const": "fail"
+              },
+              "fence": {
+                "type": "string",
+                "maxLength": 256,
+                "pattern": "^\\S+:\\d{1,16}$"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "failed",
+                  "failed-fatal",
+                  "handler-not-found"
+                ]
+              },
+              "error": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
+                  },
+                  "stack": {
+                    "type": "string"
+                  },
+                  "cause": {},
+                  "data": {
+                    "type": "object",
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "name",
+                  "message"
+                ],
+                "additionalProperties": true
+              },
+              "retryAfterMs": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "progress": {},
+              "durationMs": {
+                "type": "number",
+                "minimum": 0
+              },
+              "logs": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "at": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "line": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "at",
+                    "line"
+                  ],
+                  "additionalProperties": true
+                }
+              },
+              "at": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "op",
+              "fence",
+              "status",
+              "error"
+            ],
+            "additionalProperties": true
+          }
+        ]
+      },
+      "RemoteRun": {
+        "type": "object",
+        "properties": {
+          "runnerName": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1
+          },
+          "startedAt": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "runnerName",
+          "source",
+          "startedAt"
+        ],
+        "additionalProperties": true
+      },
+      "RemoteRunningAttempt": {
+        "type": "object",
+        "properties": {
+          "job": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 191
+          },
+          "attempt": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "since": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "job",
+          "attempt",
+          "since"
+        ],
+        "additionalProperties": true
+      },
+      "RemoteWorkerRef": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "key": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "key"
+        ],
+        "additionalProperties": true
+      },
+      "RunMessage": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "message"
+          },
+          "run": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 191
+          },
+          "attempt": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "data": {},
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "op",
+          "run",
+          "attempt",
+          "data"
+        ],
+        "additionalProperties": true
+      },
+      "StatusEnvelope": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer",
+            "const": 1
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "op": {
+            "type": "string",
+            "const": "status"
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "queue": {
+                  "type": "object",
+                  "properties": {
+                    "ns": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "queue": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "ns",
+                    "queue"
+                  ],
+                  "additionalProperties": true
+                },
+                "job": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 191
+                },
+                "attempt": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "queue",
+                "job",
+                "attempt"
+              ],
+              "additionalProperties": true
+            },
+            "minItems": 1
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "v",
+          "id",
+          "op",
+          "jobs"
+        ],
+        "additionalProperties": true
+      },
+      "StatusMessage": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "status"
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "queue": {
+                  "type": "object",
+                  "properties": {
+                    "ns": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "queue": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "ns",
+                    "queue"
+                  ],
+                  "additionalProperties": true
+                },
+                "job": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 191
+                },
+                "attempt": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "queue",
+                "job",
+                "attempt"
+              ],
+              "additionalProperties": true
+            },
+            "minItems": 1
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "op",
+          "jobs"
+        ],
+        "additionalProperties": true
+      },
+      "StatusResultEnvelope": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "integer",
+            "const": 1
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "op": {
+            "type": "string",
+            "const": "status-result"
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "queue": {
+                  "type": "object",
+                  "properties": {
+                    "ns": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "queue": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "ns",
+                    "queue"
+                  ],
+                  "additionalProperties": true
+                },
+                "job": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 191
+                },
+                "attempt": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "running",
+                    "done",
+                    "unknown"
+                  ]
+                },
+                "outcome": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "op": {
+                          "type": "string",
+                          "const": "result"
+                        },
+                        "fence": {
+                          "type": "string",
+                          "maxLength": 256,
+                          "pattern": "^\\S+:\\d{1,16}$"
+                        },
+                        "status": {
+                          "type": "string",
+                          "const": "completed"
+                        },
+                        "result": {},
+                        "progress": {},
+                        "durationMs": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "logs": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "at": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "line": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "at",
+                              "line"
+                            ],
+                            "additionalProperties": true
+                          }
+                        },
+                        "at": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "op",
+                        "fence",
+                        "status"
+                      ],
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "op": {
+                          "type": "string",
+                          "const": "fail"
+                        },
+                        "fence": {
+                          "type": "string",
+                          "maxLength": 256,
+                          "pattern": "^\\S+:\\d{1,16}$"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "failed",
+                            "failed-fatal",
+                            "handler-not-found"
+                          ]
+                        },
+                        "error": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "code": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "number"
+                                }
+                              ]
+                            },
+                            "stack": {
+                              "type": "string"
+                            },
+                            "cause": {},
+                            "data": {
+                              "type": "object",
+                              "additionalProperties": {}
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "message"
+                          ],
+                          "additionalProperties": true
+                        },
+                        "retryAfterMs": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "progress": {},
+                        "durationMs": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "logs": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "at": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "line": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "at",
+                              "line"
+                            ],
+                            "additionalProperties": true
+                          }
+                        },
+                        "at": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "op",
+                        "fence",
+                        "status",
+                        "error"
+                      ],
+                      "additionalProperties": true
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "queue",
+                "job",
+                "attempt",
+                "state"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "v",
+          "id",
+          "op",
+          "jobs"
+        ],
+        "additionalProperties": true
+      },
+      "StatusResultMessage": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "status-result"
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "queue": {
+                  "type": "object",
+                  "properties": {
+                    "ns": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "queue": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "ns",
+                    "queue"
+                  ],
+                  "additionalProperties": true
+                },
+                "job": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 191
+                },
+                "attempt": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "running",
+                    "done",
+                    "unknown"
+                  ]
+                },
+                "outcome": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "op": {
+                          "type": "string",
+                          "const": "result"
+                        },
+                        "fence": {
+                          "type": "string",
+                          "maxLength": 256,
+                          "pattern": "^\\S+:\\d{1,16}$"
+                        },
+                        "status": {
+                          "type": "string",
+                          "const": "completed"
+                        },
+                        "result": {},
+                        "progress": {},
+                        "durationMs": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "logs": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "at": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "line": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "at",
+                              "line"
+                            ],
+                            "additionalProperties": true
+                          }
+                        },
+                        "at": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "op",
+                        "fence",
+                        "status"
+                      ],
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "op": {
+                          "type": "string",
+                          "const": "fail"
+                        },
+                        "fence": {
+                          "type": "string",
+                          "maxLength": 256,
+                          "pattern": "^\\S+:\\d{1,16}$"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "failed",
+                            "failed-fatal",
+                            "handler-not-found"
+                          ]
+                        },
+                        "error": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "code": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "number"
+                                }
+                              ]
+                            },
+                            "stack": {
+                              "type": "string"
+                            },
+                            "cause": {},
+                            "data": {
+                              "type": "object",
+                              "additionalProperties": {}
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "message"
+                          ],
+                          "additionalProperties": true
+                        },
+                        "retryAfterMs": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "progress": {},
+                        "durationMs": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "logs": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "at": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "line": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "at",
+                              "line"
+                            ],
+                            "additionalProperties": true
+                          }
+                        },
+                        "at": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "op",
+                        "fence",
+                        "status",
+                        "error"
+                      ],
+                      "additionalProperties": true
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "queue",
+                "job",
+                "attempt",
+                "state"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "op",
+          "jobs"
+        ],
+        "additionalProperties": true
+      },
+      "WelcomeMessage": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "welcome"
+          },
+          "v": {
+            "type": "integer",
+            "const": 1
+          },
+          "protocol": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "gateway",
+              "executor"
+            ]
+          },
+          "nonce": {
+            "type": "string",
+            "pattern": "^[\\w-]{22}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "runtime": {
+            "type": "string"
+          },
+          "sdk": {
+            "type": "string"
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "runners": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "maxBatch": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "maxDurationMs": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "maxMessageBytes": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "timing": {
+            "type": "object",
+            "properties": {
+              "keepaliveMs": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "heartbeatMs": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "additionalProperties": true
+          },
+          "capacity": {
+            "type": "object",
+            "properties": {
+              "inFlight": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "max": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "accepting": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "inFlight",
+              "max"
+            ],
+            "additionalProperties": true
+          },
+          "features": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "resumed": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": {}
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "now": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "op",
+          "v",
+          "protocol",
+          "role",
+          "nonce",
+          "names",
+          "maxBatch",
+          "maxDurationMs",
+          "capacity",
+          "now"
+        ],
+        "additionalProperties": true
+      }
+    }
+  },
+  "x-bun-jobs-ops": [
+    "hello",
+    "welcome",
+    "invoke",
+    "accepted",
+    "rejected",
+    "progress",
+    "log",
+    "heartbeat",
+    "ping",
+    "pong",
+    "health",
+    "health-result",
+    "result",
+    "fail",
+    "cancel",
+    "status",
+    "status-result",
+    "ack",
+    "close",
+    "problem",
+    "message",
+    "handshake",
+    "invoke-result",
+    "cancel-result"
+  ],
+  "x-bun-jobs-features": [
+    "cancel",
+    "idempotency",
+    "fencing",
+    "progress-stream",
+    "replay-protection",
+    "session",
+    "health",
+    "canary",
+    "attempt-status",
+    "stream-resume",
+    "resume",
+    "run"
+  ],
+  "x-bun-jobs-problem-codes": [
+    "UNSUPPORTED_OP",
+    "UNSUPPORTED_PROTOCOL",
+    "SIGNATURE_MISSING",
+    "SIGNATURE_INVALID",
+    "SIGNATURE_TIMESTAMP",
+    "REPLAYED",
+    "STALE_FENCE",
+    "BUSY",
+    "DRAINING",
+    "DUPLICATE_RUNNING",
+    "TOO_LARGE",
+    "VALIDATION",
+    "INTERNAL",
+    "SEQUENCE_GAP",
+    "FRAME_TOO_LARGE",
+    "ATTEMPT_UNKNOWN",
+    "COMPLETE"
+  ]
+}
