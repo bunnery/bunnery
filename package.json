@@ -67,6 +67,7 @@
     }
   },
   "devDependencies": {
+    "@better-auth/api-key": "1.7.27",
     "@nestjs/common": "catalog:",
     "@nestjs/core": "catalog:",
     "@nestjs/platform-express": "catalog:",
