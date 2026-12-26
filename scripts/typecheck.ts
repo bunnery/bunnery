@@ -47,6 +47,8 @@ export const PROJECTS = [
   "packages/nest/tsconfig.json",
   "packages/jobs/tsconfig.json",
   "packages/jobs/bench/tsconfig.json",
+  // The workerd smoke test: needs `bun install --frozen-lockfile` there first.
+  "packages/jobs/e2e/workerd/tsconfig.json",
   "packages/ui/tsconfig.json",
   "packages/ui/app/tsconfig.json",
   "packages/cache/tsconfig.json",

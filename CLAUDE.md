@@ -867,6 +867,12 @@ benchmark target, a package of its own for its standard decorators), in
 `hyper.lock.json`, which `benchmarks/__tests__/hyperLock.test.ts` checks;
 the install is its `@types/bun`), in
 `templates/compute-provider/` (below), in `site/` (the documentation site), in
+`packages/jobs/e2e/workerd/` (the Cloudflare adapter's smoke test: miniflare
+5.20261217.1, pinned exactly, `trustedDependencies: []` because workerd's
+binary arrives as an optional dependency and its postinstall is not needed;
+`bun run smoke` there runs the executor in workerd on a loopback port the OS
+picks and holds it to `conformRemoteExecutor`, with a wrong-secret control;
+unpublished, outside `workspaces`), in
 `tools/vscode-bun-lint/` (the editor extension, for `@types/vscode`) and in
 `examples/docs/client/how-to/bundle-arktype-schemas/` (a guide's files, a
 project of their own: arktype 3 and the `@ark/aot` that pins it, beside the
