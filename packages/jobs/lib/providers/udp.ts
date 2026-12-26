@@ -5,6 +5,7 @@ import {
   toStandardSchema,
 } from "../provider/index";
 import { udpFacet } from "./udp/facet";
+import { udpListenFacet } from "./udp/listen";
 import { datagramOptionsProblem, parseUdpUrl, UDP_LIMITS } from "./udp/socket";
 
 /**
@@ -157,6 +158,188 @@ export const udpExecute: ComputeProvider<
     return udpFacet({
       endpoint: parsed.endpoint,
       url: config.url,
+      ...(config.maxDatagramBytes === undefined
+        ? {}
+        : { maxDatagramBytes: config.maxDatagramBytes }),
+      ...(config.maxMessageBytes === undefined
+        ? {}
+        : { maxMessageBytes: config.maxMessageBytes }),
+      ...(config.window === undefined ? {} : { window: config.window }),
+    });
+  },
+});
+
+/** What `udpListen` takes. */
+export interface UdpListenConfig {
+  /**
+   * Where the worker listens for executors: `udp://0.0.0.0:7443`. A port
+   * left out is 7443. No credentials, path, query or fragment. Every frame
+   * after the handshake is sealed with AES-256-GCM, loopback included.
+   */
+  url: string;
+  /**
+   * The executor names accepted, matched against each `hello`'s `name`; a
+   * name not listed is refused with `EXECUTOR_UNKNOWN`. Unset, any executor
+   * holding the secret is accepted.
+   */
+  executors?: string[];
+  /**
+   * The largest datagram it sends, header and tag included, from 1,200 to
+   * 1,452. Default 1,200, which crosses any path that carries IPv6; there
+   * is no path-MTU discovery.
+   */
+  maxDatagramBytes?: number;
+  /**
+   * The largest message, once its fragments are joined, from 1 KiB to
+   * 256 KiB. Default 64 KiB (`65_536`): a larger job's data is refused
+   * before it is sent.
+   */
+  maxMessageBytes?: number;
+  /** The most fragments in flight before an acknowledgement, from 1 to 256. Default 32. */
+  window?: number;
+}
+
+/** The keys `udpListen` takes. */
+const LISTEN_KEYS = [
+  "url",
+  "executors",
+  "maxDatagramBytes",
+  "maxMessageBytes",
+  "window",
+];
+
+/** Checks `udpListen`'s config, as a Standard Schema. */
+function validateListen(
+  input: unknown,
+): StandardSchemaV1.Result<UdpListenConfig> {
+  if (typeof input !== "object" || input === null) {
+    return issue('udpListen needs { url }, e.g. { url: "udp://0.0.0.0:7443" }');
+  }
+  const config = input as Partial<UdpListenConfig> & Record<string, unknown>;
+  for (const key of Object.keys(config)) {
+    if (!LISTEN_KEYS.includes(key) && config[key] !== undefined) {
+      return issue(
+        `udpListen does not take ${key}: it takes ${LISTEN_KEYS.join(", ")}`,
+        [key],
+      );
+    }
+  }
+  if (typeof config.url !== "string" || config.url.length === 0) {
+    return issue(
+      'url is required: the address to listen on, e.g. "udp://0.0.0.0:7443"',
+      ["url"],
+    );
+  }
+  const parsed = parseUdpUrl(config.url);
+  if (!parsed.ok) {
+    return issue(`url ${parsed.reason}`, ["url"]);
+  }
+  const executors = config.executors;
+  if (
+    executors !== undefined &&
+    (!Array.isArray(executors) ||
+      executors.length === 0 ||
+      !executors.every((name) => typeof name === "string" && name.length > 0))
+  ) {
+    return issue("executors must be a non-empty list of executor names", [
+      "executors",
+    ]);
+  }
+  const problem = datagramOptionsProblem(config);
+  if (problem !== undefined) {
+    return issue(problem, [problem.split(" ")[0]!]);
+  }
+  return {
+    value: {
+      url: config.url,
+      ...(executors === undefined ? {} : { executors: [...executors] }),
+      ...(config.maxDatagramBytes === undefined
+        ? {}
+        : { maxDatagramBytes: config.maxDatagramBytes }),
+      ...(config.maxMessageBytes === undefined
+        ? {}
+        : { maxMessageBytes: config.maxMessageBytes }),
+      ...(config.window === undefined ? {} : { window: config.window }),
+    },
+  };
+}
+
+/**
+ * An execute provider for a worker that listens over UDP, experimental:
+ * each remote executor dials the worker with `dialUdp()` from
+ * `@bunnery/jobs/remote/serve`, for an executor with no inbound path. Each
+ * connection id is one session, one sealed binary frame per datagram,
+ * made reliable by the session exactly as on `udp`; the binding is
+ * `udp-reverse`.
+ *
+ * Experimental, as `udpExecute` is: tested on loopback only; its secure
+ * channel is this package's own and wants review; no path-MTU discovery;
+ * no forward secrecy. The executor's `hello` must fit one 1,200-byte
+ * datagram, so its handler names, features and capacity take about 1,120
+ * bytes of JSON at most. A target on it needs `heartbeat.keepaliveMs` of at
+ * most 25 s, since NATs forget a UDP flow after about 30 s.
+ *
+ * Exported by `@bunnery/jobs/providers/udp`:
+ *
+ * ```ts
+ * const worker = jobs.remoteWorker("media", {
+ *   provider: udpListen({ url: "udp://0.0.0.0:7443", executors: ["media-executor"] }),
+ *   secret: process.env.MEDIA_EXECUTOR_SECRET!,
+ * });
+ * ```
+ *
+ * It does what a plain `{ listen: "udp://…", secret }` target does, which
+ * also takes `advertise`. The worker claims only as many jobs as the
+ * connected executors have room for, and none while none is connected.
+ *
+ * @throws {ConfigError} for a config it refuses: a URL that is not `udp:`,
+ *   one with credentials or a path, an empty `executors`, or a datagram
+ *   option out of its range.
+ */
+export const udpListen: ComputeProvider<
+  UdpListenConfig,
+  UdpListenConfig,
+  false,
+  true
+> = defineComputeProvider<UdpListenConfig, UdpListenConfig>({
+  name: "@bunnery/jobs:udp-reverse",
+  version: "0.1.0",
+  kind: "udp-reverse",
+  displayName: "UDP, executors dial in (experimental)",
+  apiVersion: {
+    core: COMPUTE_PROVIDER_API.core,
+    execute: COMPUTE_PROVIDER_API.execute,
+  },
+  config: toStandardSchema<UdpListenConfig, UdpListenConfig>(validateListen, {
+    vendor: "bun-jobs",
+  }),
+  describe: (config): Record<string, string> => {
+    const parsed = parseUdpUrl(config.url);
+    return parsed.ok
+      ? {
+          listen: parsed.endpoint.label,
+          sealed: "yes",
+          experimental: "yes",
+          maxDatagramBytes: String(
+            config.maxDatagramBytes ?? UDP_LIMITS.maxDatagramBytes,
+          ),
+          ...(config.executors === undefined
+            ? {}
+            : { executors: config.executors.join(", ") }),
+        }
+      : {};
+  },
+  execute: (config) => {
+    const parsed = parseUdpUrl(config.url);
+    if (!parsed.ok) {
+      throw new TypeError(`udpListen: url ${parsed.reason}`);
+    }
+    return udpListenFacet({
+      endpoint: parsed.endpoint,
+      url: config.url,
+      ...(config.executors === undefined
+        ? {}
+        : { executors: config.executors }),
       ...(config.maxDatagramBytes === undefined
         ? {}
         : { maxDatagramBytes: config.maxDatagramBytes }),

@@ -49,6 +49,7 @@ import {
   FRAME_NONCE_PATTERN,
   HELLO_SID,
 } from "../../remote/protocol/frame";
+import { datagramLinkOf } from "../../remote/protocol/datagram";
 import { SessionChannel } from "../../remote/protocol/session";
 import { parseRemoteMessage } from "../../remote/schemas";
 
@@ -477,6 +478,7 @@ export function binaryRefusal(
   return async (duplex, code, _detail, verified) => {
     if (verified !== undefined) {
       const limit = maxFrameBytes();
+      const link = datagramLinkOf(duplex);
       const channel = new SessionChannel({
         role: "g",
         keys,
@@ -484,6 +486,9 @@ export function binaryRefusal(
         encoding: "binary",
         send: duplex.send,
         ...(limit === undefined ? {} : { maxFrameBytes: limit }),
+        // On a datagram binding the refusal carries the connection id, and
+        // is no larger than the hello it answers.
+        ...(link === undefined ? {} : { datagram: link }),
       });
       channel.useKey(verified.keyIndex);
       const close: CloseMessage = {

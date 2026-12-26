@@ -108,6 +108,7 @@ Besides this README, every export carries JSDoc, and the
   - [Over TCP, TLS or a Unix socket: `serveTcp`](#over-tcp-tls-or-a-unix-socket-servetcp)
   - [Dialling out to a worker over TCP: `dialTcp`](#dialling-out-to-a-worker-over-tcp-dialtcp)
   - [Over UDP: `serveUdp` (experimental)](#over-udp-serveudp-experimental)
+  - [Dialling out to a worker over UDP: `dialUdp` (experimental)](#dialling-out-to-a-worker-over-udp-dialudp-experimental)
   - [Each job in a container: `target`](#each-job-in-a-container-target)
   - [On a serverless platform: runtime adapters](#on-a-serverless-platform-runtime-adapters)
   - [Testing an executor: `./remote/testing`](#testing-an-executor-remotetesting)
@@ -4348,9 +4349,13 @@ address in the provider. So does `tcp+tls://host:port` (with `tls`),
 `tcp://host:port` or `unix:///path`: the worker listens over TCP, TLS or a
 Unix socket
 ([`tcp-reverse`](docs/remote/transports/tcp.md#executors-that-dial-in-tcp-reverse)),
-as `tcpListen({ url })` from `@bunnery/jobs/providers/tcp` does. A target
+as `tcpListen({ url })` from `@bunnery/jobs/providers/tcp` does. So does
+`udp://host:port`, experimental: the worker listens over UDP
+([`udp-reverse`](docs/remote/transports/udp.md#executors-that-dial-in-udp-reverse)),
+as `udpListen({ url })` from `@bunnery/jobs/providers/udp` does. A target
 takes its own `listen` or a provider that names its own address, not both;
-`executors` and `advertise` come with its own `listen`. Other schemes take
+`executors` and `advertise` come with its own `listen` (`udpListen` takes
+`executors` itself). Other schemes take
 a provider whose facet listens (`direction: "reverse"`, with `listen()`).
 Everything after the handshake is as for any session, resumes included.
 
@@ -4392,8 +4397,10 @@ const worker = jobs.remoteWorker("media", {
   refuses `listen`.
 - **The executor's side** is
   [`dialWebSocket`](#dialling-out-to-a-worker-dialwebsocket), from
-  `@bunnery/jobs/remote/serve`, or [`dialTcp`](#dialling-out-to-a-worker-over-tcp-dialtcp)
-  for a worker that listens over TCP.
+  `@bunnery/jobs/remote/serve`, [`dialTcp`](#dialling-out-to-a-worker-over-tcp-dialtcp)
+  for a worker that listens over TCP, or
+  [`dialUdp`](#dialling-out-to-a-worker-over-udp-dialudp-experimental) over
+  UDP.
 
 **Over TCP, TLS or a Unix socket** (binding `tcp-reverse`), one
 connection carries one executor session, framed and signed as on `tcp`. A
@@ -4441,6 +4448,61 @@ frames are MAC'd. An executor refused after its `hello` verified (an
 unlisted name, a stale clock) is sent a signed refusal naming the code
 before the connection closes; one whose `hello` does not verify is sent
 nothing.
+
+**Over UDP, experimental** (binding `udp-reverse`), each connection id an
+executor opens on the worker's one UDP socket is one session, one sealed
+binary frame per datagram, made reliable by the session as on
+[`udp`](#over-udp-experimental). A target's own `listen: "udp://host:port"`
+needs no provider; `udpListen({ url, executors, maxDatagramBytes,
+maxMessageBytes, window })` from `@bunnery/jobs/providers/udp` names the
+address itself. The executors dial in with
+[`dialUdp`](#dialling-out-to-a-worker-over-udp-dialudp-experimental):
+
+```ts
+import { udpListen } from "@bunnery/jobs/providers/udp";
+
+// The target's own listen: it also takes executors and advertise.
+const worker = jobs.remoteWorker("media", {
+  listen: { url: "udp://0.0.0.0:7443", executors: ["media-executor"] },
+  secret: process.env.MEDIA_EXECUTOR_SECRET!,
+});
+
+// Or the provider, with its own address and datagram bounds.
+const bounded = jobs.remoteWorker("thumbnails", {
+  provider: udpListen({
+    url: "udp://0.0.0.0:7444",
+    executors: ["thumbnail-executor"],
+    maxMessageBytes: 32 * 1024,
+  }),
+  secret: process.env.MEDIA_EXECUTOR_SECRET!,
+});
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `url` | required | `udp://host:port`; a port left out is 7443. No credentials, path, query or fragment. The target then names no `listen`. |
+| `executors` | any executor holding the secret | The executor names accepted; any other `hello` is refused with `EXECUTOR_UNKNOWN`. |
+| `maxDatagramBytes` | `1200` | The largest datagram the worker sends, from 1,200 to 1,452. |
+| `maxMessageBytes` | `65536` | The largest message once its fragments are joined, from 1 KiB to 256 KiB: a larger job's data is refused before it is sent. |
+| `window` | `32` | The most fragments in flight before an acknowledgement, from 1 to 256. |
+
+- **Experimental**, as `udp` is: tested on loopback only, a secure channel
+  of this package's own that wants review, no path-MTU discovery and no
+  forward secrecy. Every frame after the handshake is sealed with
+  AES-256-GCM, loopback included, and `listen.tls` is refused on `udp:`.
+- **The executor's `hello` must fit one 1,200-byte datagram**: its handler
+  names, features and capacity take about 1,120 bytes of JSON at most. An
+  executor with more is refused at each dial, and logs `The hello is N
+  bytes, and a datagram's hello carries at most 1120`; split its handlers
+  over several executors, or use `tcp-reverse`.
+- **`heartbeat.keepaliveMs` is at most 25 s**, a `ConfigError` above, as on
+  `udp`.
+- **The worker routes by connection id**, so a session survives its
+  executor's address changing (a NAT rebinding); a resent `hello` is
+  answered with the same `welcome`; a datagram for a connection id it does
+  not hold is answered with one stateless reset, no larger than the
+  datagram, so the executor dials again at once and resumes; and a `hello`
+  shorter than its padding is ignored.
 
 #### Many queues on one application: `createWorkerGateway`
 
@@ -6536,6 +6598,55 @@ that does not open is dropped without an answer; and a `hello` shorter
 than its 1,200-byte padding is ignored, so nothing it sends is larger than
 what asked. Every frame after the handshake is sealed, loopback included.
 An option it cannot use is a `ConfigError` before anything listens.
+
+### Dialling out to a worker over UDP: `dialUdp` (experimental)
+
+`dialUdp(executor, options)`, from `@bunnery/jobs/remote/serve` (Bun
+only), is the executor's side of a worker that listens over UDP
+([Executors that dial in](#executors-that-dial-in-listen)), for an
+executor with no inbound path. It keeps `sessions` sessions open there,
+each on a connection id of its own; the worker pushes attempts down them.
+It returns a promise of the dialler, as `serveUdp` does; the sessions open
+in the background. Experimental, as the worker's side is: its log says so
+once, on the first connection.
+
+```ts
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { dialUdp } from "@bunnery/jobs/remote/serve";
+
+const executor = createRemoteExecutor({ secret, handlers });
+const dialer = await dialUdp(executor, {
+  url: "udp://worker.internal:7443",
+  name: "media-executor",
+});
+process.on("SIGTERM", () => void dialer.stop());
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `url` | required | The worker's `udp://host:port`; a port left out is 7443. |
+| `name` | the executor's `name` | The name the `hello` carries, which the worker's `executors` must list when it has one. |
+| `sessions` | `1` | How many sessions to keep open, from 1 to 64. |
+| `healthPort` | none | Serve `/healthz`, and `/readyz` (`200` only while a session is connected), over HTTP on this port; `0`: the system picks. Nothing dials in to an executor that dials out, so it is only for a platform that wants a health check. |
+| `abandonAfterMs` | `60000` | How long a dropped session is held for a resume before it is given up and a new one opened, from 1 s to 1 h. Its outcomes are kept for the worker to ask about. |
+| `maxDatagramBytes` | `1200` | The largest datagram it sends, from 1,200 to 1,452. |
+| `window` | `32` | The most fragments in flight before an acknowledgement, from 1 to 256. |
+| `recvBufferBytes` | the system's | Size each connection's receive buffer, in bytes (65,536 or more; the kernel may cap it). Set, the socket is `node:dgram`'s; unset, Bun's own. |
+
+It returns `{ url, connected, sessions, stop(force?) }`, as `dialTcp`
+does. The executor sends its signed `hello` padded to 1,200 bytes on a
+fresh connection id, again at 1, 2 and 4 s until the `welcome` verifies;
+the `welcome` carries the worker's stateless-reset token. A session whose
+connection is lost (a reset, or frames never acknowledged) is dialled again
+on a new connection id and resumed, at the worker's own address first
+(`advertise`), then at `url`. A worker that refuses the executor (an
+unlisted name, the wrong secret) is dialled again only after 30 s, and the
+refusal is logged with its code. Its handshake document must fit one
+datagram (about 1,120 bytes of JSON, see
+[Over UDP](#executors-that-dial-in-listen)). `stop()` drains as
+`executor.drain()` does, and `stop(true)` drops the sessions at once. An
+option it cannot use rejects with a `ConfigError` before anything is
+dialled.
 
 ### Each job in a container: `target`
 

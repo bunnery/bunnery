@@ -229,6 +229,8 @@ export async function lossyUdpProxy(
       port: 0,
       socket: {
         data: (_socket, data) => down.send(new Uint8Array(data)),
+        // A port-unreachable (the server not listening yet) is loss.
+        error: () => {},
       },
     })) as unknown as ProxySocket;
   upstream = await openUpstream();
@@ -247,6 +249,7 @@ export async function lossyUdpProxy(
         }
         up.send(bytes);
       },
+      error: () => {},
     },
   })) as unknown as ProxySocket;
   return {

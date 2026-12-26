@@ -58,6 +58,10 @@ import {
 import { sessionSignedBase } from "../../remote/protocol/sse-session";
 import { wssServerNameProblem, wsUrlProblem } from "../../providers/ws/facet";
 import { tcpListenUrlProblem } from "../../providers/tcp/listen";
+import {
+  listenExecutorsOf,
+  udpListenUrlProblem,
+} from "../../providers/udp/listen";
 import { wsListenUrlProblem } from "../../providers/ws/listen";
 import { parseRemoteResponse } from "../../remote/schemas";
 import {
@@ -90,7 +94,10 @@ import {
 } from "./transport";
 import { parseTcpUrl } from "../../providers/tcp/socket";
 import { isUdpUrl, parseUdpUrl } from "../../providers/udp/socket";
-import { DATAGRAM_KEEPALIVE_MAX_MS } from "../../remote/protocol/datagram";
+import {
+  DATAGRAM_KEEPALIVE_MAX_MS,
+  resetToken,
+} from "../../remote/protocol/datagram";
 import { heldTogether, readInvokeStream, TextFrameWindow } from "./stream";
 
 /**
@@ -1078,20 +1085,24 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
       const scheme = listen.url!.protocol;
       const tcp =
         scheme === "tcp+tls:" || scheme === "tcp:" || scheme === "unix:";
+      const udp = scheme === "udp:";
       if (
         !tcp &&
+        !udp &&
         scheme !== "wss:" &&
         scheme !== "ws:" &&
         scheme !== "ws+unix:"
       ) {
         throw new ConfigError(
-          `target { kind: "endpoint" } listen on ${scheme} needs a provider whose execute facet listens there: with no provider, listen is wss:, ws: on a loopback address, ws+unix:, tcp+tls:, tcp: or unix:`,
+          `target { kind: "endpoint" } listen on ${scheme} needs a provider whose execute facet listens there: with no provider, listen is wss:, ws: on a loopback address, ws+unix:, tcp+tls:, tcp:, unix: or udp:`,
           { target: "endpoint", key: "listen", protocol: scheme },
         );
       }
       const problem = tcp
         ? tcpListenUrlProblem(listen.url!, listen.tls)
-        : wsListenUrlProblem(listen.url!, listen.tls);
+        : udp
+          ? udpListenUrlProblem(listen.url!, listen.tls)
+          : wsListenUrlProblem(listen.url!, listen.tls);
       if (problem !== undefined) {
         throw new ConfigError(`target { kind: "endpoint" } ${problem}`, {
           target: "endpoint",
@@ -1101,12 +1112,13 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
       }
     }
   } else if (settled?.capabilities.direction === "reverse") {
-    // The provider listens at its own address (`wsListen`).
+    // The provider listens at its own address (`wsListen`, `udpListen`),
+    // and may name the executors it accepts.
     listen = {
       url: undefined,
       label: undefined,
       tls: undefined,
-      executors: undefined,
+      executors: listenExecutorsOf(settled),
       advertise: undefined,
     };
   }
@@ -1971,6 +1983,14 @@ export class RemoteTarget implements WorkerTargetExecutor {
       }
       void pool?.close();
     });
+    if (target.listen !== undefined) {
+      // A listening datagram facet's welcome and stateless reset carry the
+      // reset token of each connection id, with the key that signs.
+      const signing = this.#keys[0]!;
+      this.#transport.resetTokens((connId) =>
+        resetToken(nodeHmacSha256, signing, connId),
+      );
+    }
     if (target.listen !== undefined) {
       // The executors dial in: the worker claims only what they have free.
       // Not a declared member, so no public type names it.

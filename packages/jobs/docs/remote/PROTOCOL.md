@@ -73,6 +73,7 @@ Everything is **push**: the worker sends, the executor answers. A
 | `tcp-reverse` | the same, over a connection the executor dials to a listening worker | [§10.8](#108-executors-that-dial-in), [D.5](#d5-executors-that-dial-in-tcp-reverse) |
 | `sse` | a session over plain HTTP/1.1: the executor's frames on one event stream, the worker's in signed `POST`s | [Appendix I](#appendix-i-the-sse-binding) |
 | `udp` (experimental) | a session over UDP datagrams, one sealed binary frame each, made reliable and ordered by acknowledgements, retransmission and a window | [Appendix E](#appendix-e-the-udp-binding-experimental) |
+| `udp-reverse` (experimental) | the same, on connection ids the executor opens at a listening worker | [§10.8](#108-executors-that-dial-in), [E.7](#e7-executors-that-dial-in-udp-reverse) |
 
 `http` and `http-stream` MAY also run over HTTP/2 or HTTP/3, with nothing on
 the wire changed ([Appendix F](#appendix-f-http2-and-http3)).
@@ -1625,13 +1626,14 @@ random bytes, 96 bytes in all. It is neither MAC'd nor sealed: the token
 is the proof.
 
 The token is the first 16 bytes of `HMAC-SHA256(key, "reset" LF connId)`
-under the executor's first key, so any instance holding the secret
-computes the same one without keeping state. The `welcome` carries it as
+under the dialled side's first key (the executor's on `udp`, the worker's
+on `udp-reverse`), so any instance holding the secret computes the same
+one without keeping state. The `welcome` carries it as
 `resetToken` (unpadded base64url). A dialler that receives a `RESET` whose
 `connId` and token match its connection's (compared in constant time)
 ends the connection at once and resumes the session on a new one, rather
 than retransmitting into silence; one whose token does not match is
-dropped. An executor never acts on a `RESET`.
+dropped. The dialled side never acts on a `RESET`.
 
 ### E.6 Refusing and closing
 
@@ -1640,6 +1642,33 @@ the `welcome`'s place, as on `tcp` ([D.3](#d3-opening-refusing-and-closing)),
 and one it could not verify with nothing. UDP has no close of its own: a
 side that ends the session sends `close`, and the other forgets the
 connection.
+
+### E.7 Executors that dial in (`udp-reverse`)
+
+The worker listens on a `udp:` address, and each executor dials it
+([§10.8](#108-executors-that-dial-in)): each connection id the executor
+opens there is one session, in datagrams exactly as above, with the roles
+of E.1 to E.6 taken by the executor as the dialler and the worker as the
+dialled side. So:
+
+- the executor's `hello` is the padded 1,200-byte `HANDSHAKE` datagram,
+  with a fresh `connId`, `seal: true`, and its handshake document, which
+  therefore MUST fit in that one datagram (1,120 bytes of JSON, the header
+  and MAC aside); an executor whose document does not fit cannot use this
+  binding;
+- the worker answers with its `welcome`, no larger than the `hello`,
+  carrying `resetToken` under the worker's first key, or with the refusal
+  frame for a `hello` it verified ([D.5](#d5-executors-that-dial-in-tcp-reverse)'s
+  rules), or with nothing;
+- the worker routes by connection id, follows a NAT rebinding, forgets a
+  connection silent for 90 seconds, and answers a datagram for a
+  connection id it does not hold with one `RESET` (E.5);
+- an executor that loses its connection (a `RESET` with the token its
+  `welcome` carried, or frames never acknowledged) dials again on a new
+  connection id and resumes with `hello.resume`, redialling `resumeAt`
+  first when the `welcome` gave one.
+
+The worker's `heartbeat.keepaliveMs` is at most 25,000 here too (E.4).
 
 ## Appendix H: not yet specified
 

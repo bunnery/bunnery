@@ -628,6 +628,7 @@ export class EndpointSessions {
     const seal =
       binary && (hello.seal === true || capabilities?.confidential !== true);
     const asked = hello.resume ?? undefined;
+    const resetToken = datagramLinkOf(duplex)?.resetToken;
     const held =
       asked === undefined
         ? undefined
@@ -667,6 +668,9 @@ export class EndpointSessions {
         ...(arrival.resumeAt === undefined
           ? {}
           : { resumeAt: arrival.resumeAt }),
+        // A datagram channel's stateless-reset token, which the executor
+        // trusts once this welcome verifies.
+        ...(resetToken === undefined ? {} : { resetToken }),
         now,
         at: now,
       }) satisfies WelcomeMessage;
@@ -686,6 +690,11 @@ export class EndpointSessions {
       }
       clearTimeout(held.expiry);
       held.expiry = undefined;
+      // A datagram session moves to the link of the connection resuming it.
+      const link = datagramLinkOf(duplex);
+      if (link !== undefined) {
+        held.channel.relink(link);
+      }
       held.channel.attach(duplex.send, asked.received, {
         message: welcome(createFrameNonce(), {
           sid: asked.sid,

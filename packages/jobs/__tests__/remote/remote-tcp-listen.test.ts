@@ -274,8 +274,8 @@ describe("a TCP listen: refusals", () => {
     expect(target({ listen: "tcp://0.0.0.0:7443/jobs" })).toThrow(
       "listen: a tcp: URL has no path",
     );
-    expect(target({ listen: "udp://0.0.0.0:7443" })).toThrow(
-      "with no provider, listen is wss:, ws: on a loopback address, ws+unix:, tcp+tls:, tcp: or unix:",
+    expect(target({ listen: "quic://0.0.0.0:7443" })).toThrow(
+      "with no provider, listen is wss:, ws: on a loopback address, ws+unix:, tcp+tls:, tcp:, unix: or udp:",
     );
   });
 });

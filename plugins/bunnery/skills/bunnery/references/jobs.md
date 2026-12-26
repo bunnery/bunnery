@@ -691,6 +691,9 @@ The silent ones come first, then the loud ones.
     on an older Bun, "with tls needs Bun 1.5.0 or later"), and one without
     `tls` is taken on any Bun. `http2` and `http3` together: HTTP/1.1 and
     HTTP/2 on TCP, HTTP/3 on UDP, `Alt-Svc` naming it.
+    (`lib/queue/endpoint/target.ts` `httpVersionOf`, `http3Problem`,
+    `lib/queue/endpoint/transport.ts` `fetchWithTls`,
+    `lib/remote/serve/index.ts` `serveHttp`)
 36. **The `udp` binding is experimental, and a long keepalive is refused.**
     A `udp://host:port` url (or `udpExecute({ url })` from
     `@bunnery/jobs/providers/udp`) needs an executor on `await
@@ -702,11 +705,18 @@ The silent ones come first, then the loud ones.
     with no path-MTU discovery and no forward secrecy: suggest `tcp+tls://`
     for anything that matters. `binding`, `headers` and `tls` are refused
     on a `udp:` url; a message over `maxMessageBytes` (64 KiB default, at
-    most 256 KiB) is refused before it is sent; no reverse (`listen`) form
-    yet.
-    (`lib/queue/endpoint/target.ts` `httpVersionOf`, `http3Problem`,
-    `lib/queue/endpoint/transport.ts` `fetchWithTls`,
-    `lib/remote/serve/index.ts` `serveHttp`)
+    most 256 KiB) is refused before it is sent. Turned round
+    (`udp-reverse`): the worker's `listen: "udp://0.0.0.0:7443"` (or
+    `udpListen({ url, executors })`, same subpath; `listen.tls` is refused
+    on `udp:`) and the executor's `await dialUdp(executor, { url, name })`
+    from `@bunnery/jobs/remote/serve` (a promise, unlike `dialTcp`;
+    `healthPort` optional). The executor's `hello` must fit one 1,200-byte
+    datagram, about 1,120 bytes of JSON of handler names, features and
+    capacity: an executor with many handlers is refused at every dial,
+    logging "a datagram's hello carries at most 1120"; suggest splitting
+    its handlers or `tcp-reverse`.
+    (`lib/providers/udp.ts`, `lib/providers/udp/listen.ts`,
+    `lib/remote/serve/udp.ts`, `lib/remote/serve/dialUdp.ts`)
 
 ## Testing
 
@@ -1129,9 +1139,9 @@ Types: `TcpExecuteConfig`, `TcpListenConfig`, `TcpListenTlsOptions`, `TcpTlsOpti
 
 ### `@bunnery/jobs/providers/udp`
 
-Values: `udpExecute`
+Values: `udpExecute`, `udpListen`
 
-Types: `UdpExecuteConfig`
+Types: `UdpExecuteConfig`, `UdpListenConfig`
 
 ### `@bunnery/jobs/providers/ws`
 
@@ -1147,9 +1157,9 @@ Types: `CancelEnvelope`, `CancelResultEnvelope`, `EnvValued`, `ExecutorSession`,
 
 ### `@bunnery/jobs/remote/serve`
 
-Values: `dialTcp`, `dialWebSocket`, `serveHttp`, `serveTcp`, `serveUdp`, `serveWebSocket`
+Values: `dialTcp`, `dialUdp`, `dialWebSocket`, `serveHttp`, `serveTcp`, `serveUdp`, `serveWebSocket`
 
-Types: `DialTcpOptions`, `DialWebSocketOptions`, `RemoteDialer`, `RemoteHttpServer`, `RemoteTcpServer`, `RemoteUdpServer`, `RemoteWebSocketServer`, `ServeHttpOptions`, `ServeHttpTlsOptions`, `ServeTcpOptions`, `ServeUdpOptions`, `ServeWebSocketOptions`
+Types: `DialTcpOptions`, `DialUdpOptions`, `DialWebSocketOptions`, `RemoteDialer`, `RemoteHttpServer`, `RemoteTcpServer`, `RemoteUdpServer`, `RemoteWebSocketServer`, `ServeHttpOptions`, `ServeHttpTlsOptions`, `ServeTcpOptions`, `ServeUdpOptions`, `ServeWebSocketOptions`
 
 ### `@bunnery/jobs/remote/testing`
 

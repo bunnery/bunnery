@@ -42,7 +42,10 @@ sees while an attempt runs, and what the network between them must allow.
   and `serveUdp()`, whose session makes the datagrams reliable, survives
   a NAT rebinding and recovers at once from an executor restart. Tested on
   loopback only, with a secure channel of its own and no forward secrecy:
-  see [the `udp` binding](transports/udp.md).
+  see [the `udp` binding](transports/udp.md). Turned round
+  (`udp-reverse`), the worker listens on a `udp:` address (or
+  `udpListen()`) and the executors dial it with `dialUdp()`, when their
+  handshake fits one datagram.
 - **Another session** when attempts are many and short, where a request each
   costs more than the work, or when the platform's own channel is a
   WebSocket or a duplex stream. A `wss:` url (or `wsExecute`) gives one over

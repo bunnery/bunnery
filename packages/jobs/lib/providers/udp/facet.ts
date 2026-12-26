@@ -75,6 +75,56 @@ export function firstUdpConnection(): boolean {
 }
 
 /**
+ * A UDP socket connected to `address:port`: Bun's, or `node:dgram`'s when
+ * the receive buffer is sized. Nothing changes on the wire.
+ */
+async function connectedSocket(
+  address: string,
+  port: number,
+  recvBufferBytes: number | undefined,
+  receive: (bytes: Uint8Array) => void,
+): Promise<ConnectedUdpSocket> {
+  if (recvBufferBytes === undefined) {
+    return (await Bun.udpSocket({
+      connect: { hostname: address, port },
+      socket: {
+        data: (_socket, data) =>
+          receive(
+            new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
+          ),
+        error: (_socket, error) => {
+          // An ICMP port-unreachable arrives here: the peer is not
+          // listening (now). The session's retransmission decides.
+          void error;
+        },
+      },
+    })) as unknown as ConnectedUdpSocket;
+  }
+  const dgram = await import("node:dgram");
+  const socket = dgram.createSocket(address.includes(":") ? "udp6" : "udp4");
+  socket.on("message", (data) =>
+    receive(new Uint8Array(data.buffer, data.byteOffset, data.byteLength)),
+  );
+  // A datagram's failure is loss, which the session repairs.
+  socket.on("error", () => {});
+  await new Promise<void>((resolve, reject) => {
+    socket.once("error", reject);
+    socket.connect(port, address, () => {
+      socket.off("error", reject);
+      resolve();
+    });
+  });
+  socket.setRecvBufferSize(recvBufferBytes);
+  return {
+    send: (data) => {
+      socket.send(data);
+      return true;
+    },
+    close: () => socket.close(),
+  };
+}
+
+/**
  * Opens one connection to `endpoint`: a connected socket, a fresh
  * connection id, and a session over it. Nothing is exchanged yet: the
  * session's padded `hello` is the first datagram.
@@ -82,7 +132,12 @@ export function firstUdpConnection(): boolean {
 export async function dialUdpChannel(
   endpoint: UdpEndpoint,
   context: Pick<ExecuteOpenContext, "signal">,
-  options: Omit<UdpFacetOptions, "endpoint" | "url">,
+  options: Omit<UdpFacetOptions, "endpoint" | "url"> & {
+    /** The socket's receive buffer, in bytes: set, the socket is `node:dgram`'s. */
+    readonly recvBufferBytes?: number;
+    /** What the far side is, in a stateless reset's reason. Default `"executor"`. */
+    readonly peer?: "executor" | "worker";
+  },
 ): Promise<DuplexSession> {
   if (context.signal.aborted) {
     const reason: unknown = context.signal.reason;
@@ -125,42 +180,32 @@ export async function dialUdpChannel(
     fail: (reason) => finish({ clean: false, reason }),
     ...(options.timing === undefined ? {} : { timing: options.timing }),
   };
+  const receive = (bytes: Uint8Array): void => {
+    const asReset = readResetDatagram(bytes);
+    if (asReset !== undefined) {
+      // Only the token the verified welcome carried ends the session;
+      // anything else is noise, and dropped.
+      if (
+        reset !== undefined &&
+        sameToken(asReset.connId, connId) &&
+        sameToken(asReset.token, reset)
+      ) {
+        finish({
+          clean: false,
+          reason: `the ${options.peer ?? "executor"} does not hold this session (a stateless reset)`,
+        });
+      }
+      return;
+    }
+    inbox.push(bytes.slice());
+  };
   try {
-    socket = (await Bun.udpSocket({
-      connect: { hostname: address, port: endpoint.port },
-      socket: {
-        data: (_socket, data) => {
-          const bytes = new Uint8Array(
-            data.buffer,
-            data.byteOffset,
-            data.byteLength,
-          );
-          const asReset = readResetDatagram(bytes);
-          if (asReset !== undefined) {
-            // Only the token the verified welcome carried ends the session;
-            // anything else is noise, and dropped.
-            if (
-              reset !== undefined &&
-              sameToken(asReset.connId, connId) &&
-              sameToken(asReset.token, reset)
-            ) {
-              finish({
-                clean: false,
-                reason:
-                  "the executor does not hold this session (a stateless reset)",
-              });
-            }
-            return;
-          }
-          inbox.push(bytes.slice());
-        },
-        error: (_socket, error) => {
-          // An ICMP port-unreachable arrives here: the executor is not
-          // listening (now). The session's retransmission decides.
-          void error;
-        },
-      },
-    })) as unknown as ConnectedUdpSocket;
+    socket = await connectedSocket(
+      address,
+      endpoint.port,
+      options.recvBufferBytes,
+      receive,
+    );
   } catch (error) {
     throw new ProviderError(
       `could not open a session to ${endpoint.label}: ${messageOf(error)}`,

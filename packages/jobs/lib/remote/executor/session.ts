@@ -1511,6 +1511,12 @@ export function createExecutorDial(
       }
       welcome = parsed.value;
       keyIndex = opened.keyIndex;
+      if (welcome.resetToken !== undefined) {
+        // Verified with the welcome: a RESET carrying it ends this channel.
+        datagramLinkOf(io)?.expectReset?.(
+          Uint8Array.fromBase64(welcome.resetToken, { alphabet: "base64url" }),
+        );
+      }
     } catch (error) {
       clearTimeout(timer);
       await closeQuietly(io);

@@ -460,10 +460,10 @@ describe("listen options", () => {
     expect(() =>
       make({ provider: reverse.provider, url: "https://a.example.com" }),
     ).toThrow(/listens for executors that dial in: give listen/);
-    // With no provider, the built-in WebSocket and TCP listeners take their
-    // schemes.
-    expect(() => make({ listen: "udp://0.0.0.0:7443" })).toThrow(
-      /listen on udp: needs a provider whose execute facet listens there/,
+    // With no provider, the built-in WebSocket, TCP and UDP listeners take
+    // their schemes.
+    expect(() => make({ listen: "quic://0.0.0.0:7443" })).toThrow(
+      /listen on quic: needs a provider whose execute facet listens there/,
     );
     expect(() => make({ listen: "tcp+tls://0.0.0.0:7443" })).toThrow(
       /listen on tcp\+tls: needs tls \{ cert, key \}/,

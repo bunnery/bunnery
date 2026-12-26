@@ -260,6 +260,32 @@ export const DATAGRAM_LINK: unique symbol = Symbol.for(
   "@bunnery/jobs.remote.datagram",
 ) as never;
 
+/**
+ * The key, on a reverse facet's listen context, of the function that
+ * computes a connection id's stateless-reset token with the worker's key:
+ * a listening datagram facet needs it for the `welcome` it lets the worker
+ * send and for the `RESET` it answers an unknown connection id with. A
+ * facet that finds none sends no reset.
+ */
+export const DATAGRAM_RESET: unique symbol = Symbol.for(
+  "@bunnery/jobs.remote.datagram-reset",
+) as never;
+
+/** Computes the stateless-reset token of a connection id. */
+export type DatagramResetTokens = (connId: Uint8Array) => Promise<Uint8Array>;
+
+/** A listen context's reset-token function, or `undefined`. */
+export function datagramResetOf(
+  context: unknown,
+): DatagramResetTokens | undefined {
+  const value = (context as { [DATAGRAM_RESET]?: unknown } | null)?.[
+    DATAGRAM_RESET
+  ];
+  return typeof value === "function"
+    ? (value as DatagramResetTokens)
+    : undefined;
+}
+
 /** A transport session's datagram link, or `undefined` on a stream transport. */
 export function datagramLinkOf(session: unknown): DatagramLink | undefined {
   const link = (session as { [DATAGRAM_LINK]?: unknown } | null)?.[

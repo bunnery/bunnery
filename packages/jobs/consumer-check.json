@@ -286,9 +286,9 @@
     },
     {
       "spelling": "@bunnery/jobs/providers/udp",
-      "values": ["udpExecute"],
-      "types": ["UdpExecuteConfig"],
-      "snippet": "const provider = m.udpExecute({ url: \"udp://media.internal:7443\", maxDatagramBytes: 1200, maxMessageBytes: 65_536, window: 32 });\nexport type _provider = Expect<IsAny<typeof provider>>;\nexport const _config: t.UdpExecuteConfig = provider.config;\nexport const _url: string = provider.config.url;\nexport const _facet: import(\"@bunnery/jobs/provider\").ExecuteFacet = provider.execute;\nexport const _typed: import(\"@bunnery/jobs/provider\").ComputeProvider<t.UdpExecuteConfig, t.UdpExecuteConfig, false, true> = m.udpExecute;\ndeclare const jobs: import(\"@bunnery/jobs\").BunJobs;\nexport const _worker = jobs.remoteWorker(\"media\", { provider, secret: \"placeholder-secret-of-32-characters\" });\nexport const _plain = jobs.remoteWorker(\"media\", { url: \"udp://127.0.0.1:7443\", secret: \"placeholder-secret-of-32-characters\" });\n// @ts-expect-error window is a number\nm.udpExecute({ url: \"udp://media.internal:7443\", window: \"32\" });"
+      "values": ["udpExecute", "udpListen"],
+      "types": ["UdpExecuteConfig", "UdpListenConfig"],
+      "snippet": "const listener = m.udpListen({ url: \"udp://0.0.0.0:7443\", executors: [\"media-executor\"], maxDatagramBytes: 1200, maxMessageBytes: 65_536, window: 32 });\nexport type _listener = Expect<IsAny<typeof listener>>;\nexport const _listenConfig: t.UdpListenConfig = listener.config;\nexport const _listening = (jobs: import(\"@bunnery/jobs\").BunJobs) => jobs.remoteWorker(\"media\", { provider: listener, secret: \"placeholder-secret-of-32-characters\" });\nexport const _plainListen = (jobs: import(\"@bunnery/jobs\").BunJobs) => jobs.remoteWorker(\"media\", { listen: \"udp://0.0.0.0:7443\", secret: \"placeholder-secret-of-32-characters\" });\n// @ts-expect-error udpListen takes no sessions\nm.udpListen({ url: \"udp://0.0.0.0:7443\", sessions: 2 });\nconst provider = m.udpExecute({ url: \"udp://media.internal:7443\", maxDatagramBytes: 1200, maxMessageBytes: 65_536, window: 32 });\nexport type _provider = Expect<IsAny<typeof provider>>;\nexport const _config: t.UdpExecuteConfig = provider.config;\nexport const _url: string = provider.config.url;\nexport const _facet: import(\"@bunnery/jobs/provider\").ExecuteFacet = provider.execute;\nexport const _typed: import(\"@bunnery/jobs/provider\").ComputeProvider<t.UdpExecuteConfig, t.UdpExecuteConfig, false, true> = m.udpExecute;\ndeclare const jobs: import(\"@bunnery/jobs\").BunJobs;\nexport const _worker = jobs.remoteWorker(\"media\", { provider, secret: \"placeholder-secret-of-32-characters\" });\nexport const _plain = jobs.remoteWorker(\"media\", { url: \"udp://127.0.0.1:7443\", secret: \"placeholder-secret-of-32-characters\" });\n// @ts-expect-error window is a number\nm.udpExecute({ url: \"udp://media.internal:7443\", window: \"32\" });"
     },
     {
       "spelling": "@bunnery/jobs/provider/auth",
@@ -403,7 +403,8 @@
         "dialWebSocket",
         "serveTcp",
         "dialTcp",
-        "serveUdp"
+        "serveUdp",
+        "dialUdp"
       ],
       "types": [
         "ServeHttpOptions",
@@ -417,9 +418,10 @@
         "DialTcpOptions",
         "ServeUdpOptions",
         "RemoteUdpServer",
+        "DialUdpOptions",
         "RemoteDialer"
       ],
-      "snippet": "export const start = (executor: (request: Request) => Promise<Response>): t.RemoteHttpServer => m.serveHttp(executor, { port: 0, hostname: \"127.0.0.1\", path: \"/bun-jobs\" });\nexport const _tls: t.ServeHttpTlsOptions = { cert: \"cert\", key: \"key\", ca: [\"ca\"], passphrase: \"p\" };\nexport const _port = (server: t.RemoteHttpServer): number => server.port;\nexport const _url = (server: t.RemoteHttpServer): string => server.url.href;\nexport const startWs = (executor: import(\"@bunnery/jobs/remote\").RemoteExecutor): t.RemoteWebSocketServer => m.serveWebSocket(executor, { port: 0, hostname: \"127.0.0.1\", path: \"/bun-jobs\", maxMessageBytes: 1_048_576, maxBufferedBytes: 1_048_576 });\nexport const _wsOptions: t.ServeWebSocketOptions = { unix: \"/run/jobs.sock\" };\nexport const _wsPort = (server: t.RemoteWebSocketServer): number | undefined => server.port;\nexport const _wsStop = (server: t.RemoteWebSocketServer): Promise<void> => server.stop(true);\nexport const startTcp = (executor: import(\"@bunnery/jobs/remote\").RemoteExecutor): t.RemoteTcpServer => m.serveTcp(executor, { port: 0, hostname: \"127.0.0.1\", healthPort: 0, maxBufferedBytes: 4_194_304, maxFrameBytes: 16_777_216 });\nexport const _tcpOptions: t.ServeTcpOptions = { unix: \"/run/executor.sock\", tls: { cert: \"cert\", key: \"key\", ca: \"ca\" } };\nexport const _tcpPort = (server: t.RemoteTcpServer): number | undefined => server.port;\nexport const _health = (server: t.RemoteTcpServer): string | undefined => server.health?.url.href;\nexport const _stop = (server: t.RemoteTcpServer): Promise<void> => server.stop(true);\nexport const dialWs = (executor: import(\"@bunnery/jobs/remote\").RemoteExecutor): t.RemoteDialer => m.dialWebSocket(executor, { url: \"wss://jobs.example.com/bun-jobs\", name: \"gpu-1\", sessions: 2, healthPort: 8080, abandonAfterMs: 60_000, headers: { \"x-platform-token\": \"placeholder\" }, tls: { ca: \"ca\", serverName: \"jobs.example.com\", cert: \"cert\", key: \"key\" } });\nexport const _dialOptions: t.DialWebSocketOptions = { url: \"ws+unix:///run/jobs.sock\" };\nexport const _dialState = (dialer: t.RemoteDialer): [boolean, number, string] => [dialer.connected, dialer.sessions, dialer.url.href];\nexport const _dialStop = (dialer: t.RemoteDialer): Promise<void> => dialer.stop();\nexport const dialOut = (executor: Parameters<typeof m.dialTcp>[0]): t.RemoteDialer => m.dialTcp(executor, { url: \"tcp+tls://worker.internal:7443\", name: \"media-1\", sessions: 2, tls: { ca: \"placeholder-ca\" } });\nexport const _dialTcpOptions: t.DialTcpOptions = { url: \"unix:///run/worker.sock\", abandonAfterMs: 30000 };\nexport const _udp = (executor: import(\"@bunnery/jobs/remote\").RemoteExecutor): Promise<t.RemoteUdpServer> => m.serveUdp(executor, { port: 0, hostname: \"127.0.0.1\", healthPort: 0, maxDatagramBytes: 1200 });\nexport const _udpOptions: t.ServeUdpOptions = { healthPort: 8080, recvBufferBytes: 4_194_304 };\nexport const _udpPort = async (server: Promise<t.RemoteUdpServer>): Promise<number> => (await server).healthPort;\n// @ts-expect-error healthPort is required\nexport const _noHealth: t.ServeUdpOptions = { port: 7443 };"
+      "snippet": "export const start = (executor: (request: Request) => Promise<Response>): t.RemoteHttpServer => m.serveHttp(executor, { port: 0, hostname: \"127.0.0.1\", path: \"/bun-jobs\" });\nexport const _tls: t.ServeHttpTlsOptions = { cert: \"cert\", key: \"key\", ca: [\"ca\"], passphrase: \"p\" };\nexport const _port = (server: t.RemoteHttpServer): number => server.port;\nexport const _url = (server: t.RemoteHttpServer): string => server.url.href;\nexport const startWs = (executor: import(\"@bunnery/jobs/remote\").RemoteExecutor): t.RemoteWebSocketServer => m.serveWebSocket(executor, { port: 0, hostname: \"127.0.0.1\", path: \"/bun-jobs\", maxMessageBytes: 1_048_576, maxBufferedBytes: 1_048_576 });\nexport const _wsOptions: t.ServeWebSocketOptions = { unix: \"/run/jobs.sock\" };\nexport const _wsPort = (server: t.RemoteWebSocketServer): number | undefined => server.port;\nexport const _wsStop = (server: t.RemoteWebSocketServer): Promise<void> => server.stop(true);\nexport const startTcp = (executor: import(\"@bunnery/jobs/remote\").RemoteExecutor): t.RemoteTcpServer => m.serveTcp(executor, { port: 0, hostname: \"127.0.0.1\", healthPort: 0, maxBufferedBytes: 4_194_304, maxFrameBytes: 16_777_216 });\nexport const _tcpOptions: t.ServeTcpOptions = { unix: \"/run/executor.sock\", tls: { cert: \"cert\", key: \"key\", ca: \"ca\" } };\nexport const _tcpPort = (server: t.RemoteTcpServer): number | undefined => server.port;\nexport const _health = (server: t.RemoteTcpServer): string | undefined => server.health?.url.href;\nexport const _stop = (server: t.RemoteTcpServer): Promise<void> => server.stop(true);\nexport const dialWs = (executor: import(\"@bunnery/jobs/remote\").RemoteExecutor): t.RemoteDialer => m.dialWebSocket(executor, { url: \"wss://jobs.example.com/bun-jobs\", name: \"gpu-1\", sessions: 2, healthPort: 8080, abandonAfterMs: 60_000, headers: { \"x-platform-token\": \"placeholder\" }, tls: { ca: \"ca\", serverName: \"jobs.example.com\", cert: \"cert\", key: \"key\" } });\nexport const _dialOptions: t.DialWebSocketOptions = { url: \"ws+unix:///run/jobs.sock\" };\nexport const _dialState = (dialer: t.RemoteDialer): [boolean, number, string] => [dialer.connected, dialer.sessions, dialer.url.href];\nexport const _dialStop = (dialer: t.RemoteDialer): Promise<void> => dialer.stop();\nexport const dialOut = (executor: Parameters<typeof m.dialTcp>[0]): t.RemoteDialer => m.dialTcp(executor, { url: \"tcp+tls://worker.internal:7443\", name: \"media-1\", sessions: 2, tls: { ca: \"placeholder-ca\" } });\nexport const _dialTcpOptions: t.DialTcpOptions = { url: \"unix:///run/worker.sock\", abandonAfterMs: 30000 };\nexport const _udp = (executor: import(\"@bunnery/jobs/remote\").RemoteExecutor): Promise<t.RemoteUdpServer> => m.serveUdp(executor, { port: 0, hostname: \"127.0.0.1\", healthPort: 0, maxDatagramBytes: 1200 });\nexport const _udpOptions: t.ServeUdpOptions = { healthPort: 8080, recvBufferBytes: 4_194_304 };\nexport const _udpPort = async (server: Promise<t.RemoteUdpServer>): Promise<number> => (await server).healthPort;\n// @ts-expect-error healthPort is required\nexport const _noHealth: t.ServeUdpOptions = { port: 7443 };\nexport const dialUdpOut = (executor: Parameters<typeof m.dialUdp>[0]): Promise<t.RemoteDialer> => m.dialUdp(executor, { url: \"udp://worker.internal:7443\", name: \"media-1\", sessions: 2, abandonAfterMs: 60_000, maxDatagramBytes: 1200, window: 32, recvBufferBytes: 4_194_304 });\nexport const _dialUdpOptions: t.DialUdpOptions = { url: \"udp://worker.internal:7443\", healthPort: 0 };\n// @ts-expect-error dialUdp takes no tls\nexport const _dialUdpTls: t.DialUdpOptions = { url: \"udp://w:7443\", tls: {} };"
     },
     {
       "spelling": "@bunnery/jobs/remote/testing",
@@ -579,8 +581,8 @@
     },
     {
       "spelling": "@bunnery/jobs/lib/providers/udp",
-      "values": ["udpExecute"],
-      "types": ["UdpExecuteConfig"]
+      "values": ["udpExecute", "udpListen"],
+      "types": ["UdpExecuteConfig", "UdpListenConfig"]
     },
     {
       "spelling": "@bunnery/jobs/lib/provider/auth",
@@ -604,7 +606,7 @@
     },
     {
       "spelling": "@bunnery/jobs/lib/remote/serve",
-      "values": ["serveHttp", "serveTcp", "dialTcp", "serveUdp"]
+      "values": ["serveHttp", "serveTcp", "dialTcp", "serveUdp", "dialUdp"]
     },
     {
       "spelling": "@bunnery/jobs/lib/remote/testing",

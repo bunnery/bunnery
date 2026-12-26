@@ -4,13 +4,13 @@
  * care of.
  *
  * `serveHttp` serves HTTP; `serveTcp` serves sessions over TCP, TLS or a
- * Unix socket.
+ * Unix socket; `serveUdp` over UDP, experimental.
  *
  * Bun only: it uses `Bun.serve` and `Bun.listen`. An executor on a platform that hands it
  * requests (a Cloudflare Worker, a serverless function) keeps mounting
- * `createRemoteExecutor()`'s fetch handler directly. `dialWebSocket` and
- * `dialTcp` turn it round, for an executor no worker can reach: each dials a
- * worker that listens.
+ * `createRemoteExecutor()`'s fetch handler directly. `dialWebSocket`,
+ * `dialTcp` and `dialUdp` turn it round, for an executor no worker can
+ * reach: each dials a worker that listens.
  */
 
 import type { RemoteExecutor } from "../executor/types";
@@ -21,6 +21,8 @@ import { mountOf, portOf, ROOT_PROBES, tlsOf } from "./options";
 export type { RemoteDialer } from "./dialer";
 export type { DialTcpOptions } from "./dialTcp";
 export { dialTcp } from "./dialTcp";
+export type { DialUdpOptions } from "./dialUdp";
+export { dialUdp } from "./dialUdp";
 export type { DialWebSocketOptions } from "./dialWebSocket";
 export { dialWebSocket } from "./dialWebSocket";
 export type { RemoteWebSocketServer, ServeWebSocketOptions } from "./websocket";

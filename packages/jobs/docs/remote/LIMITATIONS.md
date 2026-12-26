@@ -177,8 +177,13 @@ knowing what it leaves to you.
   secret answers a session it does not hold with a stateless reset, and
   the worker opens a new session there, but the session's attempts are
   then asked about, not carried on.
-- **No reverse direction yet**: the executor cannot dial a listening
-  worker over UDP.
+- **Executors that dial in (`udp-reverse`) carry their handshake in one
+  datagram.** The executor's `hello` holds its handler names, features and
+  capacity, and must fit the padded 1,200-byte datagram: about 1,120
+  bytes of JSON. An executor with more is refused at each dial (its log
+  says how large its `hello` is); split its handlers, or use
+  `tcp-reverse`. The rest is as above: experimental, loopback-tested, one
+  worker instance per address for a resume.
 
 ## Not specified yet
 
@@ -192,8 +197,9 @@ and an informative `.proto` of the messages is
 `tcpExecute` and `serveTcp`, over TCP, TLS or a Unix socket; `tcp-reverse`:
 a worker's `listen` or `tcpListen`, the executors dialling in to it) and
 the SSE session binding (`sse`: `binding: "sse"`, served by
-`createRemoteExecutor()` itself) and the UDP binding (`udp`: `udpExecute`
-and `serveUdp`, experimental) are, and a session over a channel you open
+`createRemoteExecutor()` itself) and the UDP bindings (`udp`: `udpExecute`
+and `serveUdp`; `udp-reverse`: a worker's `listen` or `udpListen`, and
+`dialUdp` on the executor; both experimental) are, and a session over a channel you open
 yourself works as well.
 
 - **WebSockets over HTTP/2 or HTTP/3 are not carried**: Bun serves and dials

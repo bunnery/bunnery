@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: f3cf434e8463d9a3
+ * typesHash: 805baa5ca0028df6
  */
 import type { RouteManifest } from "@bunnery/client";
 
@@ -12,7 +12,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "f3cf434e8463d9a3";
+export const typesHash = "805baa5ca0028df6";
 
 /** Any JSON value: what a schema that says nothing of its value describes. */
 type JsonValue =
@@ -1150,7 +1150,7 @@ export interface RunnerInfo {
   endpoint?: string;
   /** For `"endpoint"` (and a remote runner): what the remote executor said about itself, and how it has been answering. Absent until it has had one verified answer from it. */
   remote?: {
-    /** The binding in use: `"http"` (one signed request per invoke, answered at its end), `"http-stream"` (answered with a stream of frames as the job runs), `"sse"` (sessions over an event stream and signed requests), `"ws"` (sessions over a WebSocket the worker dials), `"tcp"` (sessions over TCP, TLS or a Unix socket), `"ws-reverse"` or `"tcp-reverse"` (sessions the executors open, when the worker listens), or the binding a provider's execute facet names. Show a binding you do not know as the raw string: a later server may add one. */
+    /** The binding in use: `"http"` (one signed request per invoke, answered at its end), `"http-stream"` (answered with a stream of frames as the job runs), `"sse"` (sessions over an event stream and signed requests), `"ws"` (sessions over a WebSocket the worker dials), `"tcp"` (sessions over TCP, TLS or a Unix socket), `"udp"` (sessions over UDP, experimental), `"ws-reverse"`, `"tcp-reverse"` or `"udp-reverse"` (sessions the executors open, when the worker listens), or the binding a provider's execute facet names. Show a binding you do not know as the raw string: a later server may add one. */
     binding: string;
     /** The executor's declared name, when it gave one. */
     name?: string;
@@ -2083,7 +2083,7 @@ export interface WorkerTargetInfo {
   endpoint?: string;
   /** For `"endpoint"` (and a remote runner): what the remote executor said about itself, and how it has been answering. Absent until it has had one verified answer from it. */
   remote?: {
-    /** The binding in use: `"http"` (one signed request per invoke, answered at its end), `"http-stream"` (answered with a stream of frames as the job runs), `"sse"` (sessions over an event stream and signed requests), `"ws"` (sessions over a WebSocket the worker dials), `"tcp"` (sessions over TCP, TLS or a Unix socket), `"ws-reverse"` or `"tcp-reverse"` (sessions the executors open, when the worker listens), or the binding a provider's execute facet names. Show a binding you do not know as the raw string: a later server may add one. */
+    /** The binding in use: `"http"` (one signed request per invoke, answered at its end), `"http-stream"` (answered with a stream of frames as the job runs), `"sse"` (sessions over an event stream and signed requests), `"ws"` (sessions over a WebSocket the worker dials), `"tcp"` (sessions over TCP, TLS or a Unix socket), `"udp"` (sessions over UDP, experimental), `"ws-reverse"`, `"tcp-reverse"` or `"udp-reverse"` (sessions the executors open, when the worker listens), or the binding a provider's execute facet names. Show a binding you do not know as the raw string: a later server may add one. */
     binding: string;
     /** The executor's declared name, when it gave one. */
     name?: string;

@@ -128,6 +128,16 @@ function violations(file: string, source: string): string[] {
     ) {
       continue;
     }
+    // The udp binding's reliability layer lives in the session channel, so
+    // its provider reads the datagram link the channel shares. That module
+    // is not a public entry yet: until a plugin can build a datagram
+    // transport from `./provider`, the udp provider alone may reach it.
+    if (
+      target === join(LIB, "remote", "protocol", "datagram") &&
+      inside(absolute, join(LIB, "providers", "udp"))
+    ) {
+      continue;
+    }
     if (target === join(LIB, "summon")) {
       if (!typeOnly) {
         bad("the ./summon entry is for types only");
@@ -223,6 +233,16 @@ describe("first-party providers and adapters import only the public API", () => 
         'const lazy = await import("../shared/errors");',
       ),
     ).toHaveLength(1);
+  });
+
+  it("lets the udp provider alone reach the datagram link", () => {
+    const line =
+      'import { datagramLinkOf } from "../../remote/protocol/datagram";';
+    expect(violations("providers/udp/listen.ts", line)).toEqual([]);
+    // The control: any other provider importing it is caught.
+    expect(violations("providers/acme/client.ts", line)).toEqual([
+      "providers/acme/client.ts: ../../remote/protocol/datagram (not a public entry)",
+    ]);
   });
 
   it("catches a value import from ./summon, another provider's files, and an undeclared package", () => {

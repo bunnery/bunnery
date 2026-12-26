@@ -1,7 +1,8 @@
 /**
  * A remote worker in a Nest application over each binding but plain HTTP,
  * asserted: `BunJobsModule.registerRemoteWorker()` with a `tcp:` url,
- * `binding: "sse"`, `httpVersion: "2"` and, experimental, a `udp:` url.
+ * `binding: "sse"`, `httpVersion: "2"` and, experimental, a `udp:` url and
+ * a `udp:` listen.
  *
  * ```bash
  * cd examples/nest && bun 15-jobs/remote-worker-bindings.ts
@@ -20,8 +21,11 @@
  *    certificate trusted through `tls.ca` (skipped without `openssl`).
  * 4. `udp://` (experimental): an executor on `serveUdp()`, its health on a
  *    TCP port of its own.
- * 5. What the boot refuses: `httpVersion: "2"` on an `http:` url, and a
- *    `keepaliveMs` over 25 s on a `udp:` url.
+ * 5. `listen: "udp://…"` (experimental, binding `udp-reverse`): the worker
+ *    listens, and an executor with no inbound path dials out to it with
+ *    `dialUdp()`. Its `hello` must fit one 1,200-byte datagram.
+ * 6. What the boot refuses: `httpVersion: "2"` on an `http:` url, a
+ *    `keepaliveMs` over 25 s on a `udp:` url, and `listen.tls` on `udp:`.
  *
  * Each step checks the job's result and the binding the worker records.
  *
@@ -37,7 +41,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { RemoteWorker } from "@bunnery/jobs";
 import { createRemoteExecutor } from "@bunnery/jobs/remote";
-import { serveTcp, serveUdp } from "@bunnery/jobs/remote/serve";
+import { dialUdp, serveTcp, serveUdp } from "@bunnery/jobs/remote/serve";
 import { BunHttpAdapter } from "@bunnery/nest";
 import {
   BunJobsModule,
@@ -58,7 +62,10 @@ import "reflect-metadata";
  */
 const SECRET = "example-secret-not-a-real-one-0123456789";
 
-/** An executor outside Nest: what `serveTcp`, `serveHttp` and `serveUdp` serve. */
+/**
+ * An executor outside Nest: what `serveTcp`, `serveHttp` and `serveUdp`
+ * serve, and what `dialUdp` dials out with.
+ */
 const executor = createRemoteExecutor({
   secret: SECRET,
   name: "media-executor",
@@ -162,6 +169,14 @@ async function runOne(app: INestApplication, width: number) {
     result: (await media.queue.getJob(job.id))!.returnValue,
     remote: worker.target.remote,
   };
+}
+
+/** A UDP port nothing holds now, for the worker to listen on. */
+async function freeUdpPort(): Promise<number> {
+  const probe = await Bun.udpSocket({ hostname: "127.0.0.1", port: 0 });
+  const { port } = probe;
+  probe.close();
+  return port;
 }
 
 /** Runs openssl, true when it worked. */
@@ -292,7 +307,23 @@ try {
     checkEqual("its /healthz answers 200", health.status, 200);
   }
 
-  step("5. What the boot refuses");
+  step("5. listen on udp: (experimental), the executor dialling in");
+  {
+    const url = `udp://127.0.0.1:${await freeUdpPort()}`;
+    const app = await workerApp({
+      listen: { url, executors: ["media-executor"] },
+    });
+    closers.push(() => app.close());
+    const dialer = await dialUdp(executor, { url });
+    closers.push(() => dialer.stop(true));
+    const { result, remote } = await runOne(app, 800);
+    checkEqual("the job ran on the executor that dialled in", result, {
+      width: 800,
+    });
+    checkEqual("the binding", remote?.binding, "udp-reverse");
+  }
+
+  step("6. What the boot refuses");
   await checkRejects(
     'httpVersion: "2" on an http: url',
     () =>
@@ -313,6 +344,20 @@ try {
       name: "ConfigError",
       message:
         /udp needs keepaliveMs ≤ 25000: NATs forget a UDP flow after 30 s/,
+    },
+  );
+  await checkRejects(
+    "listen.tls on a udp: address",
+    () =>
+      workerApp({
+        listen: {
+          url: "udp://127.0.0.1:7443",
+          tls: { cert: "placeholder", key: "placeholder" },
+        },
+      }),
+    {
+      name: "ConfigError",
+      message: /listen takes no tls on udp:: a udp session is sealed/,
     },
   );
 } finally {

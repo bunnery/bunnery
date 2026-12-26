@@ -19,6 +19,8 @@ import type {
 } from "../../provider/execute";
 import type { Logger } from "../../shared/logger";
 import type { RemoteTlsOptions } from "./target";
+import type { DatagramResetTokens } from "../../remote/protocol/datagram";
+import { DATAGRAM_RESET } from "../../remote/protocol/datagram";
 import { executeReadiness, providerSecrets } from "../../provider/configure";
 import { providerCallContext } from "../../provider/context";
 import { ProviderError } from "../../provider/errors";
@@ -30,6 +32,7 @@ import { tcpFacet } from "../../providers/tcp/facet";
 import { udpFacet } from "../../providers/udp/facet";
 import { isUdpUrl, parseUdpUrl } from "../../providers/udp/socket";
 import { tcpListenFacet } from "../../providers/tcp/listen";
+import { udpListenFacet } from "../../providers/udp/listen";
 import { parseTcpUrl } from "../../providers/tcp/socket";
 import { wsListenFacet } from "../../providers/ws/listen";
 import { ConfigError } from "../../shared/errors";
@@ -228,6 +231,8 @@ export class EndpointTransport {
   #fellBack: string | undefined;
   /** Told once the `sse` binding is given up. */
   #onFallBack: ((reason: string) => void) | undefined;
+  /** Computes a connection id's stateless-reset token with the worker's key, for a listening datagram facet. */
+  #resetTokens: DatagramResetTokens | undefined;
 
   constructor(
     /** The target's URL, if it gave one. */
@@ -266,7 +271,9 @@ export class EndpointTransport {
       this.#facet = listens
         ? tcp?.ok === true
           ? tcpListenFacet({ endpoint: tcp.endpoint })
-          : wsListenFacet()
+          : udp?.ok === true
+            ? udpListenFacet({ endpoint: udp.endpoint })
+            : wsListenFacet()
         : sse !== undefined
           ? sseFacet({
               ...sse,
@@ -312,6 +319,14 @@ export class EndpointTransport {
       { endpoint: this.name(), binding: "sse" },
     );
     this.#onFallBack?.(reason);
+  }
+
+  /**
+   * Gives a listening datagram facet the worker's reset tokens: what its
+   * `welcome` carries and what it answers an unknown connection id with.
+   */
+  resetTokens(tokens: DatagramResetTokens): void {
+    this.#resetTokens = tokens;
   }
 
   /** Tells `listener` once the `sse` binding is given up for `http-stream`. */
@@ -400,6 +415,9 @@ export class EndpointTransport {
         endpoint: { url: endpoint.url.href, label: endpoint.label },
         headers: {},
         ...(this.#tls === undefined ? {} : { tls: this.#tls }),
+        ...(this.#resetTokens === undefined
+          ? {}
+          : { [DATAGRAM_RESET]: this.#resetTokens }),
       } satisfies ExecuteOpenContext);
     } catch (error) {
       if (signal.aborted) {
