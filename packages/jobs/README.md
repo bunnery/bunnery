@@ -106,6 +106,7 @@ Besides this README, every export carries JSDoc, and the
 - [Remote executors: `createRemoteExecutor`](#remote-executors-createremoteexecutor)
   - [Serving it: `serveHttp`](#serving-it-servehttp)
   - [Over TCP, TLS or a Unix socket: `serveTcp`](#over-tcp-tls-or-a-unix-socket-servetcp)
+  - [Dialling out to a worker over TCP: `dialTcp`](#dialling-out-to-a-worker-over-tcp-dialtcp)
   - [Each job in a container: `target`](#each-job-in-a-container-target)
   - [On a serverless platform: runtime adapters](#on-a-serverless-platform-runtime-adapters)
   - [Testing an executor: `./remote/testing`](#testing-an-executor-remotetesting)
@@ -4315,14 +4316,16 @@ const worker = jobs.remoteWorker("media", {
   refuses `listen`.
 - **The executor's side** is
   [`dialWebSocket`](#dialling-out-to-a-worker-dialwebsocket), from
-  `@bunnery/jobs/remote/serve`.
+  `@bunnery/jobs/remote/serve`, or [`dialTcp`](#dialling-out-to-a-worker-over-tcp-dialtcp)
+  for a worker that listens over TCP.
 
 **Over TCP, TLS or a Unix socket** (binding `tcp-reverse`), one
 connection carries one executor session, framed and signed as on `tcp`. A
 target's own `listen` on such an address needs no provider; `tcpListen({
 url, tls, maxBufferedBytes, maxFrameBytes })` from
 `@bunnery/jobs/providers/tcp` names the address itself, and sets the
-connection bounds:
+connection bounds. The executors dial in with
+[`dialTcp`](#dialling-out-to-a-worker-over-tcp-dialtcp):
 
 ```ts
 import { tcpListen } from "@bunnery/jobs/providers/tcp";
@@ -6370,6 +6373,52 @@ closes them at once. A session's frames are sealed when the connection is
 plain TCP from an address that is not loopback, and only MAC'd over TLS, a
 Unix socket or loopback. An option it cannot use is a `ConfigError` before
 anything listens.
+
+### Dialling out to a worker over TCP: `dialTcp`
+
+`dialTcp(executor, options)`, from `@bunnery/jobs/remote/serve` (Bun
+only), is the executor's side of a worker that listens over TCP, TLS or a
+Unix socket ([Executors that dial in](#executors-that-dial-in-listen)), for
+an executor with no inbound path. It dials the worker and keeps `sessions`
+sessions open there, each its own connection; the worker pushes attempts
+down them.
+
+```ts
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { dialTcp } from "@bunnery/jobs/remote/serve";
+
+const executor = createRemoteExecutor({ secret, handlers });
+const dialer = dialTcp(executor, {
+  url: "tcp+tls://worker.internal:7443",
+  name: "media-executor",
+  healthPort: 8080,
+});
+process.on("SIGTERM", () => void dialer.stop());
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `url` | required | The worker's `tcp+tls://host:port`, `tcp://host:port` or `unix:///path`; a port left out is 7443. |
+| `name` | the executor's `name` | The name the `hello` carries, which the worker's `listen.executors` must list when it has one. |
+| `tls` | none | For `tcp+tls:` only: `{ ca?, serverName?, cert?, key? }`, a private CA to trust, the name to verify, and a client certificate for a worker that asks for one. |
+| `sessions` | `1` | How many sessions to keep open, from 1 to 64. |
+| `healthPort` | none | Serve `/healthz`, and `/readyz` (`200` only while a session is connected), over HTTP on this port; `0`: the system picks. |
+| `abandonAfterMs` | `60000` | How long a dropped session is held for a resume before it is given up and a new one opened, from 1 s to 1 h. Its outcomes are kept for the worker to ask about. |
+| `maxBufferedBytes` | `4194304` (4 MiB) | The most bytes queued on one connection for a slow reader; past it the session is ended. At least 65,536. |
+| `maxFrameBytes` | `16777216` (16 MiB) | The largest frame read; a longer length closes the connection. At least 65,536. |
+
+It returns `{ url, connected, sessions, stop(force?) }`. A dropped
+connection is dialled again and its session resumed, at the worker's own
+address first (its `listen.advertise`), then at `url`; a failed dial waits
+from 500 ms, doubling to 30 s. A worker that refuses the executor (an
+unlisted name, the wrong secret) is dialled again only after 30 s, and the
+refusal is logged with its code. Over plain TCP to an address that is not
+loopback the executor asks for its session to be sealed, and ends one the
+worker did not seal. `stop()` drains as `executor.drain()` does (no new
+attempt; those running finish and send their outcomes) and then closes the
+connections; `stop(true)` cuts them. A drained executor opens no new
+session, so dial again with a fresh one. An option it cannot use is a
+`ConfigError` before anything is dialled.
 
 ### Each job in a container: `target`
 

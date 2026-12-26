@@ -671,6 +671,7 @@ class SessionState implements ResumableSession {
       role: "e",
       keys: core.keys,
       mac: core.mac,
+      encoding: io.capabilities.encoding === "binary" ? "binary" : "text",
       send: (frame) => io.send(frame),
       outboxBytes: core.resumeBufferBytes,
       onFull: () => {
@@ -701,7 +702,10 @@ class SessionState implements ResumableSession {
             MIN_DIALLED_HEARTBEAT_MS,
             Math.min(core.heartbeatMs, keepalive),
           );
-    await this.#channel.begin(sid);
+    // Signed with the key that verified the welcome; sealed when agreed.
+    this.#channel.useKey(conn.keyIndex);
+    this.#seal = conn.seal;
+    await this.#channel.begin(sid, conn.seal);
     this.#register(this.live);
     this.#attach(conn);
     if (core.draining()) {
@@ -756,8 +760,10 @@ class SessionState implements ResumableSession {
   }
 
   /** Whether the gateway may resume it from `received`: a dialled session's check. */
-  canAttach(received: number): boolean {
-    return !this.#ended && this.#channel.canAttach(received);
+  canAttach(received: number, seal = false): boolean {
+    return (
+      !this.#ended && seal === this.#seal && this.#channel.canAttach(received)
+    );
   }
 
   /** The welcome: the handshake document and the session's terms. */
@@ -1264,6 +1270,8 @@ export type DialledRun =
       readonly kind: "refused";
       /** What happened, safe to log. */
       readonly detail: string;
+      /** The code of the worker's signed refusal, on a binding that carries one as a frame (tcp). */
+      readonly code?: string;
     }
   | {
       /** The channel dropped; the session is held for a resume. */
@@ -1323,6 +1331,14 @@ async function closeQuietly(
     .catch(() => {});
 }
 
+/** What a worker's signed refusal of a dialling executor means, by its code. */
+const REFUSAL_MEANINGS: Readonly<Record<string, string>> = {
+  EXECUTOR_UNKNOWN:
+    "the worker's listen.executors does not list this executor's name",
+  UNSUPPORTED_PROTOCOL:
+    "the worker speaks no protocol version this executor offers",
+};
+
 /**
  * A dialled session slot over `core`. The executor dials the worker, so it
  * sends the `hello`, carrying its handshake document, and the worker's
@@ -1355,6 +1371,10 @@ export function createExecutorDial(
     checkIo(io);
     const label = typeof io.label === "string" ? io.label : "session";
     const held = heldState();
+    // A binary channel not declared confidential asks for a seal: this side
+    // dials, so it is the one that cannot vouch for the path.
+    const binary = io.capabilities.encoding === "binary";
+    const ask = binary && io.capabilities.confidential !== true;
     const iterator = io.frames[Symbol.asyncIterator]();
     const nonce = createFrameNonce();
     const now = Date.now();
@@ -1381,6 +1401,7 @@ export function createExecutorDial(
       ...(held === undefined
         ? {}
         : { resume: { sid: held.sid!, received: held.delivered } }),
+      ...(ask ? { seal: true } : {}),
       at: now,
     } satisfies HelloMessage;
     // The handshake frames are MAC'd outside any session.
@@ -1388,6 +1409,7 @@ export function createExecutorDial(
       role: "e",
       keys: core.keys,
       mac: core.mac,
+      ...(binary ? { encoding: "binary" as const } : {}),
       send: (frame) => io.send(frame),
       ...(io.capabilities.maxFrameBytes === undefined
         ? {}
@@ -1395,6 +1417,7 @@ export function createExecutorDial(
     });
     let timer: ReturnType<typeof setTimeout> | undefined;
     let welcome: WelcomeMessage;
+    let keyIndex = 0;
     try {
       await opening.handshake(hello, HELLO_SID);
       const first = await Promise.race([
@@ -1422,6 +1445,20 @@ export function createExecutorDial(
           detail: `the welcome does not verify (${opened.detail}): the two sides do not share the key`,
         };
       }
+      if (opened.message.op === "close") {
+        // A signed refusal in the welcome's place: a stream binding has no
+        // close reason of its own, so the worker says why in a frame.
+        const code =
+          typeof opened.message.code === "string"
+            ? opened.message.code
+            : "REFUSED";
+        await closeQuietly(io, code);
+        return {
+          kind: "refused",
+          code,
+          detail: REFUSAL_MEANINGS[code] ?? `a signed refusal, ${code}`,
+        };
+      }
       const parsed = parseRemoteMessage(opened.message);
       if (
         !parsed.ok ||
@@ -1436,12 +1473,24 @@ export function createExecutorDial(
         };
       }
       welcome = parsed.value;
+      keyIndex = opened.keyIndex;
     } catch (error) {
       clearTimeout(timer);
       await closeQuietly(io);
       return {
         kind: "refused",
         detail: error instanceof Error ? error.message : String(error),
+      };
+    }
+    const seal = binary && welcome.seal === true;
+    if (ask && !seal) {
+      // Asked for a seal on a path this side cannot vouch for, and not
+      // given one: carry nothing in the clear.
+      await closeQuietly(io, "VALIDATION");
+      return {
+        kind: "refused",
+        detail:
+          "the worker did not seal the session this side asked to seal, on a channel that is not confidential",
       };
     }
     if (welcome.resumeAt !== undefined) {
@@ -1452,18 +1501,15 @@ export function createExecutorDial(
       label,
       frames: iterator,
       finish: () => {},
-      // The dialler signs with its first key, as every dialler does.
-      keyIndex: 0,
-      // A dialled session is carried in text frames, which have no sealed
-      // form.
-      seal: false,
+      keyIndex,
+      seal,
     };
     if (held !== undefined) {
       const resumed = welcome.resumed ?? null;
       if (
         resumed !== null &&
         resumed.sid === held.sid &&
-        held.canAttach(resumed.received)
+        held.canAttach(resumed.received, seal)
       ) {
         await held.resumeDialled(conn, resumed.received);
         return outcome(held);

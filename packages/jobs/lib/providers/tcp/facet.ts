@@ -83,10 +83,10 @@ interface BunTcpSocket extends FramingSocket {
  * the TLS handshake done (with `bun-jobs/1` negotiated, or no ALPN at all),
  * the preface written.
  */
-function dial(
+export function dialTcpChannel(
   endpoint: TcpEndpoint,
   tls: TcpTlsOptions | undefined,
-  context: ExecuteOpenContext,
+  context: Pick<ExecuteOpenContext, "signal">,
   maxBufferedBytes: number,
   maxFrameBytes: number,
 ): Promise<DuplexSession> {
@@ -327,7 +327,7 @@ export function tcpFacet(options: TcpFacetOptions): ExecuteFacet {
           "misconfigured",
         );
       }
-      return await dial(
+      return await dialTcpChannel(
         parsed.endpoint,
         options.tls ?? context.tls,
         context,

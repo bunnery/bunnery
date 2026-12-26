@@ -391,7 +391,13 @@
     },
     {
       "spelling": "@bunnery/jobs/remote/serve",
-      "values": ["serveHttp", "serveWebSocket", "serveTcp", "dialWebSocket"],
+      "values": [
+        "serveHttp",
+        "serveWebSocket",
+        "dialWebSocket",
+        "serveTcp",
+        "dialTcp"
+      ],
       "types": [
         "ServeHttpOptions",
         "ServeHttpTlsOptions",
@@ -401,9 +407,10 @@
         "ServeTcpOptions",
         "RemoteTcpServer",
         "DialWebSocketOptions",
+        "DialTcpOptions",
         "RemoteDialer"
       ],
-      "snippet": "export const start = (executor: (request: Request) => Promise<Response>): t.RemoteHttpServer => m.serveHttp(executor, { port: 0, hostname: \"127.0.0.1\", path: \"/bun-jobs\" });\nexport const _tls: t.ServeHttpTlsOptions = { cert: \"cert\", key: \"key\", ca: [\"ca\"], passphrase: \"p\" };\nexport const _port = (server: t.RemoteHttpServer): number => server.port;\nexport const _url = (server: t.RemoteHttpServer): string => server.url.href;\nexport const startWs = (executor: import(\"@bunnery/jobs/remote\").RemoteExecutor): t.RemoteWebSocketServer => m.serveWebSocket(executor, { port: 0, hostname: \"127.0.0.1\", path: \"/bun-jobs\", maxMessageBytes: 1_048_576, maxBufferedBytes: 1_048_576 });\nexport const _wsOptions: t.ServeWebSocketOptions = { unix: \"/run/jobs.sock\" };\nexport const _wsPort = (server: t.RemoteWebSocketServer): number | undefined => server.port;\nexport const _wsStop = (server: t.RemoteWebSocketServer): Promise<void> => server.stop(true);\nexport const startTcp = (executor: import(\"@bunnery/jobs/remote\").RemoteExecutor): t.RemoteTcpServer => m.serveTcp(executor, { port: 0, hostname: \"127.0.0.1\", healthPort: 0, maxBufferedBytes: 4_194_304, maxFrameBytes: 16_777_216 });\nexport const _tcpOptions: t.ServeTcpOptions = { unix: \"/run/executor.sock\", tls: { cert: \"cert\", key: \"key\", ca: \"ca\" } };\nexport const _tcpPort = (server: t.RemoteTcpServer): number | undefined => server.port;\nexport const _health = (server: t.RemoteTcpServer): string | undefined => server.health?.url.href;\nexport const _stop = (server: t.RemoteTcpServer): Promise<void> => server.stop(true);\nexport const dialWs = (executor: import(\"@bunnery/jobs/remote\").RemoteExecutor): t.RemoteDialer => m.dialWebSocket(executor, { url: \"wss://jobs.example.com/bun-jobs\", name: \"gpu-1\", sessions: 2, healthPort: 8080, abandonAfterMs: 60_000, headers: { \"x-platform-token\": \"placeholder\" }, tls: { ca: \"ca\", serverName: \"jobs.example.com\", cert: \"cert\", key: \"key\" } });\nexport const _dialOptions: t.DialWebSocketOptions = { url: \"ws+unix:///run/jobs.sock\" };\nexport const _dialState = (dialer: t.RemoteDialer): [boolean, number, string] => [dialer.connected, dialer.sessions, dialer.url.href];\nexport const _dialStop = (dialer: t.RemoteDialer): Promise<void> => dialer.stop();"
+      "snippet": "export const start = (executor: (request: Request) => Promise<Response>): t.RemoteHttpServer => m.serveHttp(executor, { port: 0, hostname: \"127.0.0.1\", path: \"/bun-jobs\" });\nexport const _tls: t.ServeHttpTlsOptions = { cert: \"cert\", key: \"key\", ca: [\"ca\"], passphrase: \"p\" };\nexport const _port = (server: t.RemoteHttpServer): number => server.port;\nexport const _url = (server: t.RemoteHttpServer): string => server.url.href;\nexport const startWs = (executor: import(\"@bunnery/jobs/remote\").RemoteExecutor): t.RemoteWebSocketServer => m.serveWebSocket(executor, { port: 0, hostname: \"127.0.0.1\", path: \"/bun-jobs\", maxMessageBytes: 1_048_576, maxBufferedBytes: 1_048_576 });\nexport const _wsOptions: t.ServeWebSocketOptions = { unix: \"/run/jobs.sock\" };\nexport const _wsPort = (server: t.RemoteWebSocketServer): number | undefined => server.port;\nexport const _wsStop = (server: t.RemoteWebSocketServer): Promise<void> => server.stop(true);\nexport const startTcp = (executor: import(\"@bunnery/jobs/remote\").RemoteExecutor): t.RemoteTcpServer => m.serveTcp(executor, { port: 0, hostname: \"127.0.0.1\", healthPort: 0, maxBufferedBytes: 4_194_304, maxFrameBytes: 16_777_216 });\nexport const _tcpOptions: t.ServeTcpOptions = { unix: \"/run/executor.sock\", tls: { cert: \"cert\", key: \"key\", ca: \"ca\" } };\nexport const _tcpPort = (server: t.RemoteTcpServer): number | undefined => server.port;\nexport const _health = (server: t.RemoteTcpServer): string | undefined => server.health?.url.href;\nexport const _stop = (server: t.RemoteTcpServer): Promise<void> => server.stop(true);\nexport const dialWs = (executor: import(\"@bunnery/jobs/remote\").RemoteExecutor): t.RemoteDialer => m.dialWebSocket(executor, { url: \"wss://jobs.example.com/bun-jobs\", name: \"gpu-1\", sessions: 2, healthPort: 8080, abandonAfterMs: 60_000, headers: { \"x-platform-token\": \"placeholder\" }, tls: { ca: \"ca\", serverName: \"jobs.example.com\", cert: \"cert\", key: \"key\" } });\nexport const _dialOptions: t.DialWebSocketOptions = { url: \"ws+unix:///run/jobs.sock\" };\nexport const _dialState = (dialer: t.RemoteDialer): [boolean, number, string] => [dialer.connected, dialer.sessions, dialer.url.href];\nexport const _dialStop = (dialer: t.RemoteDialer): Promise<void> => dialer.stop();\nexport const dialOut = (executor: Parameters<typeof m.dialTcp>[0]): t.RemoteDialer => m.dialTcp(executor, { url: \"tcp+tls://worker.internal:7443\", name: \"media-1\", sessions: 2, tls: { ca: \"placeholder-ca\" } });\nexport const _dialTcpOptions: t.DialTcpOptions = { url: \"unix:///run/worker.sock\", abandonAfterMs: 30000 };"
     },
     {
       "spelling": "@bunnery/jobs/remote/testing",
@@ -583,7 +590,7 @@
     },
     {
       "spelling": "@bunnery/jobs/lib/remote/serve",
-      "values": ["serveHttp", "serveTcp"]
+      "values": ["serveHttp", "serveTcp", "dialTcp"]
     },
     {
       "spelling": "@bunnery/jobs/lib/remote/testing",

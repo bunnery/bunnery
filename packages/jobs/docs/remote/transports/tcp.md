@@ -123,7 +123,9 @@ target whose own `listen` is a `tcp+tls:` (with `tls`), `tcp:` or `unix:`
 address, or one whose provider is `tcpListen({ url, tls })` from
 `@bunnery/jobs/providers/tcp`, which names its own address (the README's
 "Executors that dial in" has the options). A target takes one or the
-other, not both. The
+other, not both. The executor dials with `dialTcp(executor, { url, name?,
+tls?, sessions? })` from `@bunnery/jobs/remote/serve`, which keeps its
+sessions open, redials a cut connection and resumes the session there. The
 framing, the preface, ALPN `bun-jobs/1` and the signing are this binding's;
 the executor sends `hello` and the worker answers `welcome`.
 

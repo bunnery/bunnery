@@ -300,11 +300,15 @@ export function createDialer(
           droppedAt = run.kind === "detached" ? Date.now() : undefined;
           break;
         }
-        // The worker's close says why it refused, when it says.
-        const close = await Promise.race([
-          connection.closed,
-          pause(1_000, signal).then((): DialClose => ({})),
-        ]);
+        // The worker's close says why it refused, when it says; on a stream
+        // binding its signed refusal frame did.
+        const close =
+          run.code === undefined
+            ? await Promise.race([
+                connection.closed,
+                pause(1_000, signal).then((): DialClose => ({})),
+              ])
+            : { code: run.code };
         if (close.code !== undefined && REFUSALS.has(close.code)) {
           refusal = { code: close.code, detail: run.detail };
           break;

@@ -669,7 +669,13 @@ The silent ones come first, then the loud ones.
     the executor asked; an executor refused after its `hello` verified (an
     unlisted name in `listen.executors`) receives a signed refusal naming
     `EXECUTOR_UNKNOWN`, and one with the wrong secret receives nothing.
-    (`lib/providers/tcp/listen.ts`, `lib/queue/endpoint/listener.ts`)
+    The executor's side is `dialTcp(executor, { url, name?, tls?,
+    sessions? })` from `@bunnery/jobs/remote/serve`, never `serveTcp`
+    (that one listens, for a worker that dials). A refused `dialTcp` logs
+    the code and dials again only after 30 s; it does not crash or spin.
+    Like `dialWebSocket`, `stop()` drains the executor for good.
+    (`lib/providers/tcp/listen.ts`, `lib/queue/endpoint/listener.ts`,
+    `lib/remote/serve/dialTcp.ts`)
 
 ## Testing
 
@@ -1104,9 +1110,9 @@ Types: `CancelEnvelope`, `CancelResultEnvelope`, `EnvValued`, `ExecutorSession`,
 
 ### `@bunnery/jobs/remote/serve`
 
-Values: `dialWebSocket`, `serveHttp`, `serveTcp`, `serveWebSocket`
+Values: `dialTcp`, `dialWebSocket`, `serveHttp`, `serveTcp`, `serveWebSocket`
 
-Types: `DialWebSocketOptions`, `RemoteDialer`, `RemoteHttpServer`, `RemoteTcpServer`, `RemoteWebSocketServer`, `ServeHttpOptions`, `ServeHttpTlsOptions`, `ServeTcpOptions`, `ServeWebSocketOptions`
+Types: `DialTcpOptions`, `DialWebSocketOptions`, `RemoteDialer`, `RemoteHttpServer`, `RemoteTcpServer`, `RemoteWebSocketServer`, `ServeHttpOptions`, `ServeHttpTlsOptions`, `ServeTcpOptions`, `ServeWebSocketOptions`
 
 ### `@bunnery/jobs/remote/testing`
 

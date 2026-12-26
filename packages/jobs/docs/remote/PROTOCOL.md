@@ -774,10 +774,11 @@ After a refusal (`EXECUTOR_UNKNOWN`, `ISOLATION_REQUIRED`, a `SIGNATURE_*`
 code, `REPLAYED`, `UNSUPPORTED_PROTOCOL`), an executor SHOULD wait before dialling again
 rather than retry at once: the same `hello` is refused the same way.
 
-*Informative:* the reference executor's dialler (`dialWebSocket`) dials
-again after a dropped channel from 500 ms, doubling to 30 s with jitter,
-holds a dropped session for 60 s by default (a worker's default resume
-window of 30 s, and 30 s more), and waits 30 s after a refusal.
+*Informative:* the reference executor's diallers (`dialWebSocket`,
+`dialTcp`) dial again after a dropped channel from 500 ms, doubling to
+30 s with jitter, hold a dropped session for 60 s by default (a worker's
+default resume window of 30 s, and 30 s more), and wait 30 s after a
+refusal.
 
 *Informative:* the reference worker claims only as many jobs as its
 connected executors have free: for each executor, its `capacity.max` less
@@ -1490,6 +1491,14 @@ code, MAC'd under the hello's nonce with the key that verified it, `dir`
 not verify, the end of the connection alone. An executor that lost its
 connection dials again and resumes ([§10.5](#105-resumption)), redialling
 `resumeAt` first when the `welcome` gave one.
+
+The executor's side is [§10.8](#108-executors-that-dial-in)'s, over the
+binary frame: it resumes with `hello.resume` on a new connection, and
+after a refusal it waits before dialling again. The refusal frame is how a
+refusal reaches it, since TCP carries no close code: its `code` is the
+refusal's. An executor that asked for a seal and receives a `welcome`
+without `seal: true` MUST end the session, as any dialler does
+([§10.1](#101-opening)).
 
 ## Appendices E to H: not yet specified
 
