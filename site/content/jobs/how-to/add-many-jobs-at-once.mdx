@@ -1,0 +1,92 @@
+---
+title: Add many jobs at once with addBulk in Bun
+navTitle: Add many jobs
+description: Turn every row of an imported file into a @bunnery/jobs job in one addBulk call, with an id per row, so importing the same file twice adds nothing new.
+related:
+  - /jobs/queues/
+  - /jobs/how-to/stop-duplicate-jobs/
+  - /jobs/workers/
+---
+
+An import, a mailing or a nightly batch can start hundreds of jobs at once. Adding them one `add()` at a time works, but each call is its own trip to the store. `addBulk()` adds them in one call. This page imports a list of contacts, one job a row, and gives each job an id taken from its row, so a second import of the same file is harmless.
+
+## The import
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `import.ts`:
+
+```ts title="import.ts" from="examples/docs/jobs/how-to/add-many-jobs-at-once/import.ts"
+import { BunQueue } from "@bunnery/jobs";
+
+interface Contact {
+  line: number;
+  email: string;
+}
+
+// A file you were sent: one contact a line.
+const file = `ada@example.com
+lin@example.com
+sam@example.com
+kim@example.com
+joe@example.com`;
+const rows: Contact[] = file
+  .split("\n")
+  .map((email, index) => ({ line: index + 1, email }));
+
+const imports = new BunQueue<Contact>("imports", {
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+
+// One call for every row. Each id comes from the row,
+// so importing the same file again adds nothing new.
+const added = await imports.addBulk(
+  rows.map((row) => ({
+    name: "import-contact",
+    data: row,
+    opts: { jobId: `contacts-line-${row.line}` },
+  })),
+);
+
+const fresh = added.filter((job) => job.wasAdded).length;
+console.log(`Added ${fresh} of ${rows.length} rows`);
+const waiting = await imports.count("waiting");
+console.log(`Waiting: ${waiting}`);
+await imports.close();
+```
+
+Run it twice, as if the same file were sent again:
+
+```sh title="Terminal"
+bun import.ts
+bun import.ts
+```
+
+```text title="You should see"
+Added 5 of 5 rows
+Waiting: 5
+Added 0 of 5 rows
+Waiting: 5
+```
+
+The second run found every id already in the queue, so it added nothing.
+
+## What the important lines do
+
+- **`addBulk([{ name, data, opts }])`** takes the same three things as `add(name, data, opts)`, one entry a job, and returns the jobs in the same order.
+- **`jobId`** from the row is the job's id and its guard: an id already in the queue is not added again. Choose something that names the row in its file, such as the file's name and the line, or the contact's own id.
+- **`job.wasAdded`** is `false` for a job whose id was there already. The job returned is then the one stored before.
+- **An entry with `repeat`** in its options is added on its own, not with the rest.
+
+## A large file
+
+For a file of a hundred thousand rows, read and add it in slices of a thousand or so, one `addBulk` call a slice. Each call then holds only one slice in memory, and the ids keep a restarted import from adding a row twice.
+
+## Next
+
+[Stop duplicate jobs in a Bun job queue](/jobs/how-to/stop-duplicate-jobs/) covers job ids, debounce and throttle in full.

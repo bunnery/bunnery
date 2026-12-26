@@ -1,0 +1,22 @@
+# Replicas of the Deployment, from none up to five. It
+# runs worker.ts with WORKER_MODE=until-stopped.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: emails-worker
+spec:
+  scaleTargetRef:
+    name: emails-worker # the Deployment
+  minReplicaCount: 0
+  maxReplicaCount: 5
+  pollingInterval: 30
+  cooldownPeriod: 300
+  triggers:
+    - type: metrics-api
+      metadata:
+        url: http://my-app.default.svc:3000/scaler/queues/emails/demand
+        valueLocation: outstanding
+        targetValue: "200"
+        authMode: bearer
+      authenticationRef:
+        name: jobs-scaler

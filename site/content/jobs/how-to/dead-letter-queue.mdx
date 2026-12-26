@@ -1,0 +1,167 @@
+---
+title: Set up a dead-letter queue in Bun
+navTitle: Dead-letter queue
+description: Keep a copy of every @bunnery/jobs job that ran out of tries in a dead-letter queue, read why each died, and send the ones you fixed back to the queue at once.
+related:
+  - /jobs/retries/
+  - /jobs/how-to/send-emails-in-the-background/
+  - /jobs/events/
+---
+
+A job that runs out of tries is `dead`: no worker will run it again. Some die for good reasons, such as an expired card, and some because a service was down for an hour. A **dead-letter queue** is a second queue that receives a copy of each job that died, with the reason, so nothing is lost quietly. This page fills one, reads it, and sends back only the jobs that died while the bank was down, once it is up again.
+
+## The worker
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+The worker and the scripts below share one store. Create `queue.ts`:
+
+```ts title="queue.ts" from="examples/docs/jobs/how-to/dead-letter-queue/queue.ts"
+import type { DeadLetter } from "@bunnery/jobs";
+import { BunQueue } from "@bunnery/jobs";
+
+export const options = {
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+} as const;
+
+export interface Charge {
+  amount: number;
+  card: string;
+}
+export const payments = new BunQueue<Charge>("payments", options);
+
+// Every job that dies is copied here.
+export const deadQueue = "payments-dead";
+export const letters = new BunQueue<DeadLetter>(deadQueue, options);
+```
+
+Create `worker.ts`. It adds three charges. One card has expired, and the bank does not answer for the third until you say so with `BANK_UP=1`.
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/dead-letter-queue/worker.ts"
+import process from "node:process";
+import { BunQueueWorker, UnrecoverableJobError } from "@bunnery/jobs";
+import type { Charge } from "./queue";
+import { deadQueue, options, payments } from "./queue";
+
+// Run with BANK_UP=1 once the bank answers again.
+const bankUp = process.env.BANK_UP === "1";
+
+// Ids make a second run add nothing new.
+const retry = { attempts: 2, backoff: 100 };
+const charges: [string, Charge][] = [
+  ["charge-1", { amount: 25, card: "ok" }],
+  ["charge-2", { amount: 40, card: "expired" }],
+  ["charge-3", { amount: 15, card: "ok" }],
+];
+for (const [jobId, data] of charges) {
+  await payments.add("charge", data, { ...retry, jobId });
+}
+
+const worker = new BunQueueWorker<Charge>(
+  "payments",
+  (job) => {
+    if (job.data.card === "expired") {
+      throw new UnrecoverableJobError("the card has expired");
+    }
+    if (job.id === "charge-3" && !bankUp) {
+      throw new Error("bank not answering");
+    }
+    console.log(`Charged ${job.data.amount} (${job.id})`);
+  },
+  { ...options, concurrency: 1, deadLetterQueue: deadQueue },
+);
+worker.on("dead", (job) => console.log(`Dead: ${job.id}`));
+
+// Stop once nothing is left to try: this is a demo.
+async function stopWhenDone() {
+  const { waiting, delayed, failed, active } = await payments.count();
+  if (waiting + delayed + failed + active === 0) {
+    await worker.close();
+  }
+}
+worker.on("drained", () => void stopWhenDone());
+
+await worker.run();
+await payments.close();
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+Charged 25 (charge-1)
+Dead: charge-2
+Dead: charge-3
+```
+
+`charge-2` died at its first try, because `UnrecoverableJobError` means "do not try again". `charge-3` died after its two tries.
+
+## Read the letters
+
+Create `letters.ts`:
+
+```ts title="letters.ts" from="examples/docs/jobs/how-to/dead-letter-queue/letters.ts"
+import { letters } from "./queue";
+
+const dead = await letters.list("waiting");
+for (const letter of dead) {
+  const { id, failedReason } = letter.data;
+  console.log(`${id}: ${failedReason.message}`);
+}
+await letters.close();
+```
+
+```sh title="Terminal"
+bun letters.ts
+```
+
+```text title="You should see"
+charge-2: the card has expired
+charge-3: bank not answering
+```
+
+Each letter is a job of its own in `payments-dead`, added under the original job's name. Its data holds the original's `queue`, `id`, `name`, `data`, `failedReason`, `attemptsMade` and `diedAt`. A worker on `payments-dead` can act on each one, for example to email the customer whose card expired.
+
+## Send them back
+
+The bank is up again. Create `redrive.ts`, which sends back only the jobs that died of that:
+
+```ts title="redrive.ts" from="examples/docs/jobs/how-to/dead-letter-queue/redrive.ts"
+import { payments } from "./queue";
+
+// Only the jobs that died because the bank was down.
+const ids = await payments.retryAll("dead", {
+  reason: /bank not answering/,
+});
+console.log(`Back in the queue: ${ids.join(", ")}`);
+await payments.close();
+```
+
+```sh title="Terminal"
+bun redrive.ts
+BANK_UP=1 bun worker.ts
+```
+
+```text title="You should see"
+Back in the queue: charge-3
+Charged 15 (charge-3)
+```
+
+The expired card stayed dead. The worker added nothing new on its second start, because each charge has an id.
+
+## What the important lines do
+
+- **`deadLetterQueue`** on the worker names the queue that receives the copies, for every job it runs. A job's own `deadLetter` option wins over it.
+- **One death files exactly one letter.** The letter's id comes from the job's, so the same death is never filed twice.
+- **`retryAll("dead", { reason })`** puts back every dead job whose failure matches, walking the whole queue a page at a time. Each starts again with all its tries. It also takes `name`, a `filter` function and a `limit`. `queue.retry(id)` does the same for one job.
+- **The dead job itself** is kept, or removed according to its `removeOnFail` option. The letter stays in the dead-letter queue until you remove it.
+
+## Next
+
+[Retry failed jobs with backoff in Bun](/jobs/retries/) sets how many tries a job gets, and how long it waits between them.

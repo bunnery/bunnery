@@ -1,0 +1,221 @@
+---
+title: Autoscale Bun job workers with KEDA
+navTitle: KEDA autoscaling
+description: Have KEDA start @bunnery/jobs workers on Kubernetes as a queue fills, and stop them when it empties, by reading a read-only scaler API your app serves.
+related:
+  - /jobs/how-to/run-workers-on-kubernetes/
+  - /jobs/scaling/
+  - /jobs/management/
+---
+
+KEDA is a Kubernetes add-on that adds and removes pods from a figure it reads every few seconds. For job workers, the figure is how much work is waiting. This page serves that figure from your app, through a read-only API that KEDA can call with a token, and gives KEDA two ways to use it: a pod per burst of work, or a number of replicas that grows and shrinks.
+
+**You will need** a Kubernetes cluster with KEDA installed (KEDA's "Deploying KEDA" page), and the worker of [Run Bun job workers on Kubernetes](/jobs/how-to/run-workers-on-kubernetes/).
+
+## Serve the figures
+
+In your app, which is not one of the workers (something has to answer KEDA while there are no workers at all):
+
+```sh title="Terminal"
+bun add @bunnery/jobs @bunnery/common
+```
+
+Create `scaler-api.ts`:
+
+```ts title="scaler-api.ts" from="examples/docs/jobs/how-to/autoscale-workers-with-keda/scaler-api.ts"
+import { Buffer } from "node:buffer";
+import { timingSafeEqual } from "node:crypto";
+import process from "node:process";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+
+const token = process.env.SCALER_TOKEN;
+if (!token) {
+  // Else "Bearer undefined" would be let in.
+  throw new Error("SCALER_TOKEN is not set");
+}
+const expected = Buffer.from(`Bearer ${token}`);
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: {
+    type: "sql",
+    url: process.env.JOBS_URL ?? "sqlite://jobs.db",
+  },
+});
+
+// Read-only, figures only: no job, payload or worker.
+const scalerApi = createJobsApi({
+  jobs,
+  basePath: "/scaler",
+  readOnly: true,
+  actions: ["queues.read"],
+  authorize: (req) => {
+    const sent = Buffer.from(req.getHeader("authorization") ?? "");
+    return sent.length === expected.length && timingSafeEqual(sent, expected);
+  },
+});
+
+const app = new BunHttpAdapter();
+app.use(scalerApi.basePath, scalerApi.router);
+await app.listen(3000, "127.0.0.1");
+console.log("Listening on http://127.0.0.1:3000");
+```
+
+```sh title="Terminal"
+SCALER_TOKEN=replace-me-with-32-random-characters bun scaler-api.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## Ask it what KEDA asks
+
+In a second terminal, create `try.ts`. It adds three jobs, then asks for the queue's figures, once with the token and once without:
+
+```ts title="try.ts" from="examples/docs/jobs/how-to/autoscale-workers-with-keda/try.ts"
+import process from "node:process";
+import { BunQueue } from "@bunnery/jobs";
+
+const emails = new BunQueue<{ to: string }>("emails", {
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+for (const name of ["ada", "lin", "sam"]) {
+  const to = `${name}@example.com`;
+  await emails.add("welcome", { to }, { jobId: `welcome-${name}` });
+}
+await emails.close();
+
+// What KEDA asks, every pollingInterval.
+const url = "http://127.0.0.1:3000/scaler/queues/emails/demand";
+const authorization = `Bearer ${process.env.SCALER_TOKEN}`;
+const answer = await fetch(url, { headers: { authorization } });
+const { demand, outstanding } = (await answer.json()) as {
+  demand: number;
+  outstanding: number;
+};
+console.log(`demand ${demand}, outstanding ${outstanding}`);
+
+const stranger = await fetch(url);
+console.log(`Without the token: ${stranger.status}`);
+```
+
+```sh title="Terminal"
+SCALER_TOKEN=replace-me-with-32-random-characters bun try.ts
+```
+
+```text title="You should see"
+demand 3, outstanding 3
+Without the token: 403
+```
+
+- **`demand`** is the work a worker could take now: waiting jobs, and jobs that are due or whose worker died.
+- **`outstanding`** is `demand` plus the jobs running now.
+- **`readOnly: true`** and **`actions: ["queues.read"]`** let the token read a queue's figures and settings only: never a job, its data, or a worker, and nothing it could change.
+
+## A pod per burst: `ScaledJob`
+
+KEDA starts Kubernetes Jobs, each of which runs a worker until the queue is empty, then exits. Use `demand` here. Create `scaledjob.yaml`:
+
+```yaml title="scaledjob.yaml" from="examples/docs/jobs/how-to/autoscale-workers-with-keda/scaledjob.yaml"
+# The token the scaler API checks, and how KEDA sends it.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: jobs-scaler
+stringData:
+  token: replace-me-with-32-random-characters
+---
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: jobs-scaler
+spec:
+  secretTargetRef:
+    - parameter: token
+      name: jobs-scaler
+      key: token
+---
+# A Kubernetes Job per burst of work. Each one drains the
+# queue and exits once it has been idle for 30 seconds.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledJob
+metadata:
+  name: emails-worker
+spec:
+  jobTargetRef:
+    backoffLimit: 2
+    template:
+      spec:
+        restartPolicy: Never
+        terminationGracePeriodSeconds: 30
+        containers:
+          - name: worker
+            image: registry.example.com/my-app/worker:1.0.0
+            command: ["bun", "worker.ts"]
+            env:
+              - name: STOP_GRACE_MS
+                value: "30000"
+  pollingInterval: 30
+  maxReplicaCount: 5
+  triggers:
+    - type: metrics-api
+      metadata:
+        url: http://my-app.default.svc:3000/scaler/queues/emails/demand
+        valueLocation: demand
+        targetValue: "500"
+        authMode: bearer
+      authenticationRef:
+        name: jobs-scaler
+```
+
+`targetValue` is how many jobs one pod should take: at each poll KEDA starts enough pods for `demand / targetValue`, less those still running, up to `maxReplicaCount`.
+
+## Replicas that grow and shrink: `ScaledObject`
+
+KEDA sets the number of replicas of the Deployment, down to none when there is no work. Use `outstanding` here: `demand` reaches 0 while a worker is still busy on a long job, and KEDA would stop that worker mid-job. Create `scaledobject.yaml`:
+
+```yaml title="scaledobject.yaml" from="examples/docs/jobs/how-to/autoscale-workers-with-keda/scaledobject.yaml"
+# Replicas of the Deployment, from none up to five. It
+# runs worker.ts with WORKER_MODE=until-stopped.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: emails-worker
+spec:
+  scaleTargetRef:
+    name: emails-worker # the Deployment
+  minReplicaCount: 0
+  maxReplicaCount: 5
+  pollingInterval: 30
+  cooldownPeriod: 300
+  triggers:
+    - type: metrics-api
+      metadata:
+        url: http://my-app.default.svc:3000/scaler/queues/emails/demand
+        valueLocation: outstanding
+        targetValue: "200"
+        authMode: bearer
+      authenticationRef:
+        name: jobs-scaler
+```
+
+The last replica goes once `outstanding` has been 0 for `cooldownPeriod`, 300 seconds.
+
+Apply the one you chose. Both need the Secret and the TriggerAuthentication at the top of `scaledjob.yaml`: with a `ScaledObject`, copy those two into its file.
+
+```sh title="Terminal" needs="Kubernetes with KEDA"
+kubectl apply -f scaledjob.yaml
+```
+
+## Things to know
+
+- **A paused queue reads 0**, so its workers scale away, and its jobs wait until you resume it.
+- **KEDA counts the pods it started**, not workers. A worker started another way does not change what KEDA starts.
+- **Keep the grace in step**: the pod's `terminationGracePeriodSeconds` and the worker's `STOP_GRACE_MS` are the same time.
+
+## Next
+
+[Scale background job workers in Bun](/jobs/scaling/) explains how workers share a queue, whoever starts them.

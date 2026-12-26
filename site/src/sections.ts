@@ -166,9 +166,15 @@ export const sections: Section[] = [
           "how-to/accept-work-over-http",
           "how-to/delay-a-job",
           "how-to/send-emails-in-the-background",
+          "how-to/add-many-jobs-at-once",
+          "how-to/report-job-progress",
           "how-to/stop-duplicate-jobs",
           "how-to/limit-calls-to-an-api",
         ],
+      },
+      {
+        title: "When jobs fail",
+        pages: ["how-to/dead-letter-queue"],
       },
       {
         title: "Schedules and scripts",
@@ -192,6 +198,10 @@ export const sections: Section[] = [
         ],
       },
       {
+        title: "Store",
+        pages: ["how-to/use-redis", "how-to/use-postgres"],
+      },
+      {
         title: "Run jobs elsewhere",
         pages: [
           "how-to/run-jobs-on-a-serverless-function",
@@ -211,10 +221,15 @@ export const sections: Section[] = [
         title: "Deploy and scale",
         pages: [
           "how-to/run-workers-in-docker",
+          "how-to/run-workers-on-kubernetes",
+          "how-to/autoscale-workers-with-keda",
+          "how-to/run-workers-with-systemd",
+          "how-to/run-workers-on-fly-io",
           "how-to/run-workers-on-aws-lambda",
           "how-to/shut-down-workers-gracefully",
         ],
       },
+      { title: "Test", pages: ["how-to/test-background-jobs"] },
       { title: "When it goes wrong", pages: ["mistakes"] },
       {
         title: "Reference",

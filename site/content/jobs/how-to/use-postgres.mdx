@@ -1,0 +1,165 @@
+---
+title: Use Postgres as a Bun job queue store
+navTitle: Use Postgres
+description: Keep @bunnery/jobs queues in the Postgres database your app already has, in a schema of their own, and what to change behind a pooler such as PgBouncer.
+related:
+  - /jobs/storage/
+  - /jobs/how-to/use-redis/
+  - /sql/quick-start/
+---
+
+If your app already has a Postgres database, it can hold the job queues too, with nothing new to run. Workers on every server then share the queues, and a job added in the same database as your data is as safe as your data. This page keeps the queue's tables in a schema of their own, beside the app's, and covers the one setting that matters behind a connection pooler.
+
+**You will need** a Postgres database every program can reach, and a user that may create tables in it.
+
+## Point a queue at Postgres
+
+In a folder with @bunnery/jobs installed (Bun's own SQL client does the talking, so there is nothing else to add):
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Every program that shares the queues uses the same settings. Create `queue.ts`:
+
+```ts title="queue.ts" from="examples/docs/jobs/how-to/use-postgres/queue.ts"
+import process from "node:process";
+import type { DriverConfig } from "@bunnery/jobs";
+import { BunQueue } from "@bunnery/jobs";
+
+// The app's own database.
+const url =
+  process.env.DATABASE_URL ?? "postgres://user:password@127.0.0.1:5432/app";
+
+export const options = {
+  namespace: "my-app",
+  driver: {
+    type: "sql",
+    url,
+    // Its tables sit in a schema of their own: jobs.app_jobs, …
+    schema: "jobs",
+    tablePrefix: "app_",
+  },
+} satisfies { namespace: string; driver: DriverConfig };
+
+export const invoices = new BunQueue<{ order: number }>("invoices", options);
+```
+
+Create `add.ts`:
+
+```ts title="add.ts" from="examples/docs/jobs/how-to/use-postgres/add.ts"
+import { invoices } from "./queue";
+
+for (const order of [1001, 1002]) {
+  await invoices.add("send", { order }, { jobId: `invoice-${order}` });
+}
+console.log(`Waiting: ${await invoices.count("waiting")}`);
+await invoices.close();
+```
+
+Run it twice, with your database's URL:
+
+```sh title="Terminal" needs="Postgres"
+export DATABASE_URL=postgres://user:password@127.0.0.1:5432/app
+bun add.ts
+bun add.ts
+```
+
+```text title="You should see" needs="Postgres"
+Waiting: 2
+Waiting: 2
+```
+
+The second run added nothing: both ids were in the table already. The first run made the schema and its tables.
+
+## Run a worker
+
+Create `worker.ts`:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/use-postgres/worker.ts"
+import process from "node:process";
+import { BunQueueWorker } from "@bunnery/jobs";
+import { options } from "./queue";
+
+const worker = new BunQueueWorker<{ order: number }>(
+  "invoices",
+  (job) => console.log(`Sent the invoice for order ${job.data.order}`),
+  options,
+);
+
+console.log("Waiting for jobs. Press Ctrl+C to stop.");
+process.on("SIGINT", () => void worker.close());
+await worker.run();
+```
+
+```sh title="Terminal" needs="Postgres"
+bun worker.ts
+```
+
+```text title="You should see" needs="Postgres"
+Waiting for jobs. Press Ctrl+C to stop.
+Sent the invoice for order 1001
+Sent the invoice for order 1002
+```
+
+A worker hears of a new job at once, through Postgres' `LISTEN` and `NOTIFY`, and still looks for jobs on a regular poll in case a notice was missed.
+
+## Where the tables are
+
+Create `tables.ts`:
+
+```ts title="tables.ts" from="examples/docs/jobs/how-to/use-postgres/tables.ts"
+import { SQL } from "bun";
+import process from "node:process";
+
+const url =
+  process.env.DATABASE_URL ?? "postgres://user:password@127.0.0.1:5432/app";
+const sql = new SQL(url);
+
+const rows: { table_name: string }[] = await sql`
+  SELECT table_name FROM information_schema.tables
+  WHERE table_schema = 'jobs' AND table_name = 'app_jobs'`;
+console.log(rows.length === 1 ? "Found jobs.app_jobs" : "Not found");
+await sql.close();
+```
+
+```sh title="Terminal" needs="Postgres"
+bun tables.ts
+```
+
+```text title="You should see" needs="Postgres"
+Found jobs.app_jobs
+```
+
+- **`schema`** keeps every table in that schema, so they never mix with yours. It is made when missing. A user who may not create a schema needs one made for it, and then only `USAGE` and `CREATE` on it.
+- **`tablePrefix`** starts each table's name, `bun_jobs_` unless you set one.
+- **Without `schema`**, the tables go where the connection's `search_path` puts them, usually `public`.
+
+## Behind PgBouncer, RDS Proxy or Hyperdrive
+
+A pooler that hands each transaction a different connection cannot carry `LISTEN`, so notices never arrive. Nothing breaks: the worker's regular look still finds every job. Only the wait for a new job grows, to the poll interval. Skip the listen attempt, and set how long a worker may wait:
+
+```ts title="pooled.ts" from="examples/docs/jobs/how-to/use-postgres/pooled.ts"
+import process from "node:process";
+import { BunQueueWorker } from "@bunnery/jobs";
+
+const url = process.env.DATABASE_URL ?? "";
+
+export const worker = new BunQueueWorker(
+  "invoices",
+  (job) => console.log(`Sent ${job.id}`),
+  {
+    namespace: "my-app",
+    driver: { type: "sql", url, notify: false },
+    pollInterval: 200, // how long between looks for a job
+  },
+);
+```
+
+## Upgrades
+
+A table made by an older version keeps its shape. Pass `syncSchema: true` to add what a new version needs when the driver connects. The changes it makes are safe on a running queue, and it lists any that would lock a table instead of making them: read [@bunnery/jobs drivers, schema sync and failover](/jobs/reference/drivers/).
+
+## Next
+
+[Store job queues in Redis, Postgres or SQLite](/jobs/storage/) compares Postgres with the other stores.

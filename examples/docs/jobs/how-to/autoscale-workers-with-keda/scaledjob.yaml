@@ -1,0 +1,49 @@
+# The token the scaler API checks, and how KEDA sends it.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: jobs-scaler
+stringData:
+  token: replace-me-with-32-random-characters
+---
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: jobs-scaler
+spec:
+  secretTargetRef:
+    - parameter: token
+      name: jobs-scaler
+      key: token
+---
+# A Kubernetes Job per burst of work. Each one drains the
+# queue and exits once it has been idle for 30 seconds.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledJob
+metadata:
+  name: emails-worker
+spec:
+  jobTargetRef:
+    backoffLimit: 2
+    template:
+      spec:
+        restartPolicy: Never
+        terminationGracePeriodSeconds: 30
+        containers:
+          - name: worker
+            image: registry.example.com/my-app/worker:1.0.0
+            command: ["bun", "worker.ts"]
+            env:
+              - name: STOP_GRACE_MS
+                value: "30000"
+  pollingInterval: 30
+  maxReplicaCount: 5
+  triggers:
+    - type: metrics-api
+      metadata:
+        url: http://my-app.default.svc:3000/scaler/queues/emails/demand
+        valueLocation: demand
+        targetValue: "500"
+        authMode: bearer
+      authenticationRef:
+        name: jobs-scaler
