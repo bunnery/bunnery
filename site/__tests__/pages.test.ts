@@ -11,6 +11,7 @@ import process from "node:process";
 import type { RunResult, Timeouts } from "../src/pages";
 import {
   defaultRoot,
+  execLine,
   paths,
   plain,
   readerEnv,
@@ -433,4 +434,24 @@ describe("the registry", () => {
       await rm(dir, { recursive: true, force: true });
     }
   }, 60_000);
+});
+
+describe("execLine", () => {
+  test("puts a command's leading settings before exec", () => {
+    expect(execLine("bun run dev")).toBe("exec bun run dev");
+    expect(execLine("PORT=3000 bun run dev")).toBe(
+      "PORT=3000 exec bun run dev",
+    );
+    expect(execLine("A=1 B=x/y bun x.ts --flag=2")).toBe(
+      "A=1 B=x/y exec bun x.ts --flag=2",
+    );
+    // Run by sh, the setting reaches the program.
+    const run = (line: string) =>
+      Bun.spawnSync(["sh", "-c", `${line} 2>&1`], { stdin: "ignore" })
+        .stdout.toString()
+        .trim();
+    expect(run(execLine("GREETING=hi printenv GREETING"))).toBe("hi");
+    // The negative control: after exec, sh looks for a program by that name.
+    expect(run("exec GREETING=hi printenv GREETING")).toContain("not found");
+  });
 });

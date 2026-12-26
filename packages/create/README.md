@@ -31,6 +31,12 @@ bun create bunnery my-app --with jobs,cache --yes
 bun create bunnery my-api --base nest --auth --json
 ```
 
+`bun create bunnery` runs the package `create-bunnery`, which runs this
+package's command with the same arguments; `bun create @bunnery` runs this
+package itself, and makes the same app. The guide
+[Start a new app](https://bunnery.kingsleyweb.net/start/new-app/) follows
+one from the first command to its first request.
+
 At a terminal it asks what the options did not answer: the directory, the
 base, the packages, and whether to write `AGENTS.md`, start a git
 repository and install the dependencies. It asks nothing in CI, in a coding

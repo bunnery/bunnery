@@ -725,7 +725,7 @@ const Jobs = ({ build }: { build: Build }) => (
   >
     <h2 id="jobs">Pick a job</h2>
     <p className="jobs-lede">
-      Thirteen packages that fit together. Install the ones you need: each
+      Fourteen packages that fit together. Install the ones you need: each
       brings the packages it is built on.
     </p>
     <div className="areas">

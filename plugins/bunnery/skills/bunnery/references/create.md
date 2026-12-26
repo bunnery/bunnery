@@ -15,8 +15,11 @@
 ## How it works
 
 `bun create bunnery <directory>` makes a new Bun app with the bunnery
-packages wired in; Bun runs the `@bunnery/create` package's command with the
-arguments after the template name (the command is `lib/cli.ts`). The
+packages wired in. Bun runs the `create-bunnery` package with the arguments
+after the template name: a shim that runs `@bunnery/create`'s command
+(`lib/cli.ts`) unchanged, released at the same version. `bun create
+@bunnery` runs `@bunnery/create` itself, and makes the same app. The guide
+is https://bunnery.kingsleyweb.net/start/new-app/. The
 package's root entry (`lib/index.ts`) is the table the command reads, kept
 in `lib/modules.ts`: `BASES` (`common`, `nest`), `MODULES` (`jobs`, `cache`,
 `sql`, `auth`, `ui`, `encryption`, each with the package it adds and the

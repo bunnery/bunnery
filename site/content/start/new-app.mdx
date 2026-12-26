@@ -1,0 +1,229 @@
+---
+title: Start a new Bun app with bun create bunnery
+navTitle: Start a new app
+description: Make a new Bun API with one command, defended by @bunnery/security, with a typed client generated from its routes and tests that need no server.
+---
+
+`bun create bunnery` makes a new app with the bunnery packages wired in: a small API on @bunnery/common, defended by @bunnery/security from its first request, with a typed client generated from its own routes and tests that run without a server. Background jobs, a cache, SQL, sign-in, dashboards and end-to-end encryption come in by choice, and the app can be a NestJS one instead.
+
+It takes about five minutes. You need [Bun](https://bun.com/docs/installation) 1.5.0 or later: the app's scripts use `bun lint` and `bun fmt`. Run `bun upgrade` if `bun --version` says less.
+
+## 1. Make the app
+
+At a terminal, `bun create bunnery my-app` asks what it needs: the base, the packages to add, whether to write instructions for coding agents, start a git repository and install the dependencies. Here every answer is given instead, so you see exactly what it does:
+
+```sh title="Terminal"
+bun create bunnery my-app --yes --no-git
+```
+
+```text title="You should see"
+Made my-app in my-app: common, security included.
+Installing the dependencies…
+  Installed the dependencies.
+Generating the typed client…
+  Generated the typed client's map.
+
+Next:
+  cd my-app
+  bun run dev
+  bun test
+```
+
+- **`--yes`** takes the defaults for whatever you did not give, and asks nothing. It asks nothing in CI or in a coding agent's terminal either, and then says which defaults it took.
+- **`--no-git`** skips `git init`. Leave it out and the app starts in a repository of its own.
+- **Nothing is overwritten.** A directory that already has files in it is refused, unless you pass `--force`.
+
+## 2. Look around
+
+| File              | What it holds                                                                                                   |
+| ----------------- | --------------------------------------------------------------------------------------------------------------- |
+| `src/app.ts`      | `createApp()`: the server, @bunnery/security installed ahead of every route, then the routes with their schemas |
+| `src/server.ts`   | starts the app on `PORT` and `HOST`, and stops it cleanly on Ctrl+C                                             |
+| `src/env.ts`      | every setting, checked when the app starts                                                                      |
+| `src/security.ts` | the security policy, and a `POST /login` route under a limit of five tries a minute per address                 |
+| `src/client/`     | the typed client, and the map generated from the routes                                                         |
+| `test/`           | tests that call the app without opening a port                                                                  |
+| `.env.example`    | every setting, documented: what reads it, its default and an example                                            |
+| `AGENTS.md`       | the app's layout and rules, for a coding agent                                                                  |
+
+Settings come from the environment, or from a `.env` file beside `package.json`. `.env.example` lists them all with every value left empty; `--env` also writes a `.env` with the defaults filled in. A missing or wrong setting stops the app at start, naming the key.
+
+## 3. Run it
+
+```sh title="Terminal"
+cd my-app
+PORT=3000 bun run dev
+```
+
+```text title="You should see"
+$ bun --hot src/server.ts
+Listening on http://127.0.0.1:3000
+```
+
+`bun run dev` restarts the app on every save. In a second terminal, ask it for a greeting:
+
+```sh title="Terminal"
+curl -s "http://127.0.0.1:3000/hello/Ada?shout=true"
+```
+
+```text title="You should see"
+{"message":"HELLO, ADA!"}
+```
+
+The route's query is checked by its schema, so `?shout=loudly` gets a `400` that says why. Now guess a password six times:
+
+```sh title="Terminal"
+for try in 1 2 3 4 5 6; do curl -s -o /dev/null -w "%{http_code}\n" -X POST -H "content-type: application/json" -d '{"email":"ada@example.com","password":"guess"}' http://127.0.0.1:3000/login; done
+```
+
+```text title="You should see"
+401
+401
+401
+401
+401
+429
+```
+
+The sign-in route is not set up yet, so each try is refused with `401`. The sixth is not even tried: @bunnery/security answers `429` once an address has made five attempts in a minute. The limit is in `src/security.ts`; [Rate limits](/security/rate-limits/) explains the policy.
+
+## 4. Test it
+
+```sh title="Terminal"
+bun test
+```
+
+The tests call the app through `app.fetch()`, with no port and no server running: the routes, the limit on sign-in, and the typed client. The app's other checks are scripts too: `bun run typecheck`, `bun run lint` and `bun run format:check`.
+
+## 5. Call it from the browser, typed
+
+`src/client/index.ts` exports `createApi(baseUrl)`, a client typed from the app's own routes: `api.get("/hello/:name", { params: { name: "Ada" } })` knows the path's parameters, the query's allowed values and the shape of each answer. Its map, `src/client/api.gen.ts`, is generated from `createApp()`. After you add or change a route, run `bun run gen:client`; `bun run check:client` fails while the map is stale, so it belongs in your CI. [The typed client](/client/) explains the calls.
+
+## 6. Choose what goes in
+
+Name the packages when you make the app, with `--with` and a list (`bun create bunnery shop --with jobs,cache`) or one option each (`bun create bunnery api --base nest --auth`):
+
+| Option               | What it adds                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------ |
+| `--jobs`             | [@bunnery/jobs](/jobs/): background jobs, schedules and queues                             |
+| `--cache`            | [@bunnery/cache](/cache/): a cache for values and whole responses                          |
+| `--sql`              | [@bunnery/sql](/sql/): a SQL database with its schema kept in step                         |
+| `--auth`             | [@bunnery/auth](/auth/): sign-up, sign-in and sessions with better-auth; it brings `--sql` |
+| `--ui`               | [@bunnery/ui](/ui/): the security dashboard, and the jobs dashboard with `--jobs`          |
+| `--encryption`       | [@bunnery/encryption](/encryption/): requests and replies encrypted end to end             |
+| `--base nest`        | a NestJS app on [@bunnery/nest](/nest/) instead of @bunnery/common                         |
+| `--without security` | leaves @bunnery/security out                                                               |
+
+`--with all` adds every package. `--dry-run` lists the files it would write and writes nothing, and `--json` prints the result for a script to read. `bun create bunnery --help` lists every option. Options are long only: Bun refuses a short one such as `-y` before the command runs.
+
+## 7. Add background jobs, a cache and a database
+
+Each package you add puts its own file in `src/`, its routes after the security install in `createApp()`, its test in `test/`, and its settings in a section of its own in `.env.example`. This app has all three. Make it beside the first one:
+
+```sh title="Terminal"
+cd ..
+bun create bunnery shop --with jobs,cache,sql --yes --no-git
+```
+
+```text title="You should see"
+Made shop in shop: common with jobs, cache, sql, security included.
+Installing the dependencies…
+  Installed the dependencies.
+Generating the typed client…
+  Generated the typed client's map.
+
+Next:
+  cd shop
+  bun run dev
+  bun test
+  Jobs are kept in memory until JOBS_URL in .env names a Redis or SQL server.
+  Values are cached in memory until CACHE_URL in .env names a Redis server.
+```
+
+| File               | What it holds                                                                                                             |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `src/jobs.ts`      | a `BunJobs` context, the `sendWelcome` job and a worker running it; `POST /welcome` adds one, `GET /welcome/:id` reads it |
+| `src/cache.ts`     | a cache, and `GET /squares/:n`, which works its answer out once and answers from the cache for a minute                   |
+| `src/db.ts`        | the database, its `notes` table as data (created and kept in step at every start), and `GET /notes` and `POST /notes`     |
+| `src/lifecycle.ts` | what the app closes when it stops: the server first, then the workers, the cache and the database                         |
+
+With the first app still running on port 3000, start this one on 4000:
+
+```sh title="Terminal"
+cd shop
+PORT=4000 bun run dev
+```
+
+```text title="You should see"
+$ bun --hot src/server.ts
+Listening on http://127.0.0.1:4000
+```
+
+Add a job. The route answers `202` at once, and the app's worker runs the job in the background:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code}\n" -X POST -H "content-type: application/json" -d '{"email":"ada@example.com"}' http://127.0.0.1:4000/welcome
+```
+
+```text title="You should see"
+202
+```
+
+`GET /welcome/:id` reads a job by the id `POST /welcome` answered with. Here the id is passed along, and the job read a second later:
+
+```sh title="Terminal"
+curl -s -X POST -H "content-type: application/json" -d '{"email":"ada@example.com"}' http://127.0.0.1:4000/welcome | grep -o '"id":"[^"]*"' | cut -d '"' -f 4 | xargs -I {} sh -c 'sleep 1; curl -s http://127.0.0.1:4000/welcome/{}' | grep -o '"state":"[a-z]*"'
+```
+
+```text title="You should see"
+"state":"completed"
+```
+
+A job's data is checked by its schema when it is added, so a bad address is refused before anything is stored:
+
+```sh title="Terminal"
+curl -s -X POST -H "content-type: application/json" -d '{"email":"ada"}' http://127.0.0.1:4000/welcome
+```
+
+```text title="You should see"
+{"error":"Validation failed","issues":[{"target":"body","message":"Invalid email address","path":"email"}]}
+```
+
+Ask for the same square twice. The second answer comes from the cache, its `computedAt` the first one's:
+
+```sh title="Terminal"
+[ "$(curl -s http://127.0.0.1:4000/squares/12)" = "$(curl -s http://127.0.0.1:4000/squares/12)" ] && echo "the same answer, from the cache"
+```
+
+```text title="You should see"
+the same answer, from the cache
+```
+
+Store a note, and list them:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code}\n" -X POST -H "content-type: application/json" -d '{"text":"Buy milk"}' http://127.0.0.1:4000/notes
+curl -s http://127.0.0.1:4000/notes | grep -o '"text":"[^"]*"'
+```
+
+```text title="You should see"
+201
+"text":"Buy milk"
+```
+
+Where each keeps its data is one setting, a URL whose scheme picks the driver:
+
+| Setting        | Unset                                                           | Set                                                                                                                 |
+| -------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `JOBS_URL`     | in this process's memory: lost on a restart, run by one process | `redis://…` keeps them on Redis; a `postgres://`, `mysql://` or `mariadb://` URL or a SQLite path in a SQL database |
+| `CACHE_URL`    | in this process's memory: one cache per process                 | `redis://…`, shared by every process                                                                                |
+| `DATABASE_URL` | `./data/app.sqlite`, its folder made when missing               | a SQLite path, or a `postgres://`, `mysql://` or `mariadb://` URL                                                   |
+
+A URL nothing answers at stops the app at start, with the driver's error. The tests need none of them: `test/setup.ts` gives them an in-memory database of their own. [Background jobs](/jobs/), [Caching](/cache/) and [SQL](/sql/) go further.
+
+## Not working?
+
+- **`error: Invalid Argument '-y'`**: Bun reads short options itself. Write `--yes`.
+- **"already has files in it"**: choose a new directory, or pass `--force` to write the app's files over it. Your other files stay.
+- **The install failed**: the files are written. Fix what the message reports, then run `bun install` and `bun run gen:client` in the app.
+- **"The app's settings are not valid"**: the message names the key. `.env.example` says what each one takes.

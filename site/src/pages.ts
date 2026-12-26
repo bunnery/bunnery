@@ -277,6 +277,23 @@ export function readerEnv(
  */
 const SIMPLE = /^(?!\w+=)[\w@%+=:,./^~-]+(?:\s+[\w@%+=:,./^~-]+)*$/;
 
+/** One `NAME=value` setting, as a command's leading word. */
+const SETTING = /^[a-z_]\w*=\S*$/i;
+
+/**
+ * `line` run by `exec`, so that a stop reaches the reader's process and not a
+ * shell around it. A command's leading settings go before `exec`
+ * (`PORT=3000 exec bun run dev`): after it, `sh` would look for a program
+ * named `PORT=3000`.
+ */
+export function execLine(line: string): string {
+  const words = line.split(/\s+/);
+  const settings = [];
+  while (words.length > 1 && SETTING.test(words[0]!))
+    settings.push(words.shift()!);
+  return [...settings, "exec", ...words].join(" ");
+}
+
 /** Stops a process, and waits for it. */
 async function stop(child: Bun.Subprocess) {
   if (child.exitCode !== null || child.signalCode !== null) return;
@@ -425,7 +442,7 @@ export async function runPath(
           [
             "sh",
             "-c",
-            SIMPLE.test(line) ? `exec ${line} 2>&1` : `{ ${line}\n} 2>&1`,
+            SIMPLE.test(line) ? `${execLine(line)} 2>&1` : `{ ${line}\n} 2>&1`,
           ],
           { cwd, env, stdin: "ignore", stdout: "pipe", stderr: "ignore" },
         );

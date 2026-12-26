@@ -78,7 +78,7 @@ plan you are about to work on.
 | [`memory-benchmark/`](memory-benchmark/README.md) | researched 2026-12-23, not started; open questions await the maintainer | **next after 4.4.0**: the maintainer chose it to be built first of the plans researched on 2026-12-23 | the plan, §12 |
 | [`mtls/`](mtls/README.md) | researched 2026-12-23, not started; open questions await the maintainer | the maintainer's answers to its open questions | the plan, §10 |
 | [`idempotency/`](idempotency/README.md) | researched 2026-12-23, not started; open questions await the maintainer | the maintainer's answers to its open questions | the plan, §10 |
-| [`create-bunnery/`](create-bunnery/README.md) | researched 2026-12-23, not started; open questions await the maintainer | the maintainer's answers to its open questions | the plan, §13 |
+| [`create-bunnery/`](create-bunnery/README.md) | its questions decided by the maintainer (the names, the flags, the API, both npm names with a shim, the CI workflow); being built for 4.4.0: PR-C1 to C5 built (the package, the templates, `scaffold()`, the command, the scaffold matrix), C6 to C9 (the modules and the Nest base) next, C10 (the guide `/start/new-app/`) and C11 (the `create-bunnery` shim and the workflow) | C6 to C9 on C5's tip | the plan, §13 |
 | [`bun-security/captcha.md`](bun-security/captcha.md) (a sub-plan of the @bunnery/security plan) | researched 2026-12-23, not started; open questions await the maintainer | the maintainer's answers to its open questions | the sub-plan, §13 |
 | [`i18n/`](i18n/README.md) | researched 2026-12-24, not started; open questions await the maintainer | the maintainer's answers to its §17; built for 4.4.0 by the maintainer's decision, after #1240 | the plan, §13 |
 | [`mtls/partner-verification.md`](mtls/partner-verification.md) (a sub-plan of the mTLS plan) | approved 2026-12-24 (the 32 proposals, the type names and behaviours of P1–P3, those P4–P6 added, and the engine warning hook for 4.4.0); being built for 4.4.0, PR-P1 to PR-P6b and the site section built | PR-P4 needs the parent's `./mtls` (stubbed until then) | the sub-plan, §14 |
@@ -563,8 +563,8 @@ blindly.
   starter app with @bunnery/common, @bunnery/security and a typed
   @bunnery/client wired in, optional packages by flag or prompt, and a
   scaffold matrix that builds every option set against this checkout's
-  packages. Researched 2026-12-23, not started; open questions await the
-  maintainer.
+  packages. Its questions decided by the maintainer; being built for 4.4.0, with its
+  examples in `examples/create/` and its guide at `/start/new-app/`.
 
 ## Evidence
 
