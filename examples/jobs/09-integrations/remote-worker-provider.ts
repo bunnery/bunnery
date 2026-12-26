@@ -39,7 +39,11 @@
  *   session facet is 09-integrations/remote-worker-session.ts);
  * - `binding: "http-stream"` through a facet that does not stream: refused
  *   at the handshake, the job waiting in its claim; and the target's `tls`
- *   reaching the facet's `ctx.fetch`.
+ *   reaching the facet's `ctx.fetch`;
+ * - both conformance kits: `runExecuteConformance` on the provider, its
+ *   platform a `fakeExecutePlatform` on loopback, and `conformRemoteExecutor`
+ *   on the executor; each fails a planted fault (a platform that re-encodes
+ *   the body, an answer re-encoded on its way back).
  */
 import type { ExecuteCallContext } from "@bunnery/jobs/provider";
 import process from "node:process";
@@ -51,7 +55,12 @@ import {
   ProviderError,
   toStandardSchema,
 } from "@bunnery/jobs/provider";
+import {
+  fakeExecutePlatform,
+  runExecuteConformance,
+} from "@bunnery/jobs/provider/testing";
 import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { conformRemoteExecutor } from "@bunnery/jobs/remote/testing";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
@@ -70,6 +79,8 @@ const executor = createRemoteExecutor({
   name: "acme-executor",
   maxDurationMs: 300_000,
   handlers: {
+    // The conformance kit's one cooperating handler (step 14).
+    echo: (job) => job.data,
     resize: async (job) => ({ width: (job.data as { width?: number }).width }),
     slow: async () => {
       running.now += 1;
@@ -711,6 +722,141 @@ try {
     tlsSeen,
   );
   await pinned.close();
+
+  step("14. Both conformance kits: the provider's and the executor's");
+  // The kit's platform is a real executor behind a loopback server, with the
+  // platform's limits; the provider reaches it through the same `fault`
+  // switch the steps above use, standing in for Acme's invoke API. Acme
+  // marks its own failures with an `x-acme-error` header, and the provider
+  // turns each into the kind it documents.
+  const kinds: Record<string, "auth" | "throttled" | "misconfigured"> = {
+    AccessDenied: "auth",
+    TooManyRequests: "throttled",
+    NoSuchFunction: "misconfigured",
+  };
+  /** Acme's rendering of one of its own failures. */
+  const acmeFailure = (status: number, code: string) => () =>
+    Response.json(
+      { message: code },
+      { status, headers: { "x-acme-error": code } },
+    );
+  /** Acme's invoke API, as the kit's fake: `rewrite` changes what it delivers. */
+  const viaPlatform =
+    (url: string, rewrite?: (body: string) => string): Fault =>
+    async (request, ctx) => {
+      const path = new URL(request.url);
+      const bytes = await request.arrayBuffer();
+      const body =
+        rewrite !== undefined && bytes.byteLength > 0
+          ? rewrite(new TextDecoder().decode(bytes))
+          : bytes;
+      let answer: Response;
+      try {
+        answer = await ctx.fetch(new URL(path.pathname + path.search, url), {
+          method: request.method,
+          headers: request.headers,
+          body,
+          signal: ctx.signal,
+        });
+      } catch (error) {
+        throw new ProviderError("the invoke failed", "transient", {
+          cause: error,
+        });
+      }
+      const code = answer.headers.get("x-acme-error");
+      if (code !== null) {
+        await answer.arrayBuffer();
+        throw new ProviderError(
+          `the platform answered ${answer.status} ${code}`,
+          kinds[code] ?? "transient",
+          { status: answer.status, platformCode: code },
+        );
+      }
+      return answer;
+    };
+  const limits = {
+    maxDurationMs: 60_000,
+    maxMessageBytes: 2_000,
+    maxConcurrency: 1,
+  };
+  const platform = fakeExecutePlatform({
+    limits,
+    faults: {
+      auth: acmeFailure(403, "AccessDenied"),
+      throttled: acmeFailure(429, "TooManyRequests"),
+      misconfigured: acmeFailure(404, "NoSuchFunction"),
+      transient: acmeFailure(503, "Unavailable"),
+    },
+  });
+  try {
+    fault = viaPlatform(platform.url);
+    const host = await runExecuteConformance(acmeInvoke, {
+      config: { fn: "media", token: acmeToken },
+      platform,
+    });
+    show(
+      "host kit",
+      host.checks.map((c) => `${c.status} ${c.id}`),
+    );
+    check(
+      "runExecuteConformance: the provider conforms",
+      host.ok && !host.checks.some((c) => c.status === "fail"),
+      host.toMarkdown(),
+    );
+    // The control: a platform that parses and re-serialises the JSON body.
+    fault = viaPlatform(platform.url, (text) =>
+      JSON.stringify(JSON.parse(text), null, 2),
+    );
+    const reencoded = await runExecuteConformance(acmeInvoke, {
+      config: { fn: "media", token: acmeToken },
+      platform,
+    });
+    const failedIds = reencoded.checks
+      .filter((c) => c.status === "fail")
+      .map((c) => c.id);
+    check(
+      "the control: a platform that re-encodes the body fails execute.bytes.unchanged",
+      !reencoded.ok && failedIds.includes("execute.bytes.unchanged"),
+      failedIds,
+    );
+  } finally {
+    fault = undefined;
+    await platform.close();
+  }
+  const executorKit = await conformRemoteExecutor({
+    url: "https://invoke.acme.example/functions/media",
+    fetch: executor,
+    secret,
+    echoName: "echo",
+  });
+  check(
+    "conformRemoteExecutor: the executor conforms",
+    executorKit.ok,
+    executorKit.toMarkdown(),
+  );
+  // The control: every answer re-encoded on its way back.
+  const changed = await conformRemoteExecutor({
+    url: "https://invoke.acme.example/functions/media",
+    fetch: async (request: Request) => {
+      const real = await executor(request);
+      const text = await real.text();
+      let again = text;
+      try {
+        again = JSON.stringify(JSON.parse(text), null, 2);
+      } catch {}
+      return new Response(again, {
+        status: real.status,
+        headers: real.headers,
+      });
+    },
+    secret,
+    echoName: "echo",
+  });
+  check(
+    "the control: an answer re-encoded on its way back does not conform",
+    !changed.ok,
+    changed.checks.filter((c) => c.status === "fail").map((c) => c.id),
+  );
 } finally {
   await worker.close();
   await jobs.purge();

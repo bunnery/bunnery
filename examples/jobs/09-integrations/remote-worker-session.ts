@@ -29,7 +29,12 @@
  * - an executor that drains closes its sessions once the running job is done
  *   and takes no new invoke on them; the next job goes to a fresh session;
  * - a worker with the wrong key: the executor refuses its hello, and the
- *   breaker opens at once, naming the key.
+ *   breaker opens at once, naming the key;
+ * - both conformance kits: `runExecuteConformance` on the provider (a session
+ *   facet: its shape and its limits against the platform's) and
+ *   `conformRemoteExecutor` on the executor; each fails a planted fault (a
+ *   facet that claims more time than the platform gives, an answer
+ *   re-encoded on its way back).
  */
 import type { DuplexSession, TransportClose } from "@bunnery/jobs/provider";
 import type { ExecutorSessionIO, RemoteExecutor } from "@bunnery/jobs/remote";
@@ -37,7 +42,12 @@ import type { ServerWebSocket } from "bun";
 import process from "node:process";
 import { BunJobs, createDriver } from "@bunnery/jobs";
 import { defineComputeProvider } from "@bunnery/jobs/provider";
+import {
+  fakeExecutePlatform,
+  runExecuteConformance,
+} from "@bunnery/jobs/provider/testing";
 import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { conformRemoteExecutor } from "@bunnery/jobs/remote/testing";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
@@ -418,7 +428,11 @@ try {
     current = createRemoteExecutor({
       secret,
       name: "media-executor-2",
-      handlers: { resize: async () => ({ width: "second" }) },
+      handlers: {
+        // The conformance kit's one cooperating handler (step 8).
+        echo: (job) => job.data,
+        resize: async () => ({ width: "second" }),
+      },
     });
     const drained = first.drain({ graceMs: 5_000 });
     const next = await queue.add("resize", { width: 3 });
@@ -475,6 +489,90 @@ try {
       alert,
     );
     await worker.close({ force: true });
+  }
+
+  step("8. Both conformance kits: the provider's and the executor's");
+  {
+    // A session facet: the kit checks its shape and its limits against the
+    // platform's, and leaves the frames to steps 1 to 7.
+    const limits = { maxDurationMs: 60_000, maxMessageBytes: 1_000_000 };
+    const platform = fakeExecutePlatform({ limits });
+    try {
+      const host = await runExecuteConformance(webSocketExecute, {
+        config: { region: "local" },
+        platform,
+      });
+      show(
+        "host kit",
+        host.checks.map((c) => `${c.status} ${c.id}`),
+      );
+      check(
+        "runExecuteConformance: the provider conforms",
+        host.ok && !host.checks.some((c) => c.status === "fail"),
+        host.toMarkdown(),
+      );
+      // The control: the same facet, claiming an hour the platform does not give.
+      const overclaims = defineComputeProvider<{ region: string }>({
+        ...webSocketExecute.definition,
+        execute: (config, setup) => {
+          const facet = webSocketExecute.definition.execute!(config, setup);
+          return {
+            ...facet,
+            capabilities: { ...facet.capabilities, maxDurationMs: 3_600_000 },
+          };
+        },
+      });
+      const claimed = await runExecuteConformance(overclaims, {
+        config: { region: "local" },
+        platform,
+      });
+      const failedIds = claimed.checks
+        .filter((c) => c.status === "fail")
+        .map((c) => c.id);
+      check(
+        "the control: a facet that claims an hour fails execute.limits.declared",
+        !claimed.ok && failedIds.includes("execute.limits.declared"),
+        failedIds,
+      );
+    } finally {
+      await platform.close();
+    }
+    // The executor kit speaks HTTP, so it runs on the executor's own fetch
+    // handler, the one behind these sessions.
+    const executorKit = await conformRemoteExecutor({
+      url,
+      fetch: current,
+      secret,
+      echoName: "echo",
+    });
+    check(
+      "conformRemoteExecutor: the executor conforms",
+      executorKit.ok,
+      executorKit.toMarkdown(),
+    );
+    // The control: every answer re-encoded on its way back.
+    const changed = await conformRemoteExecutor({
+      url,
+      fetch: async (request: Request) => {
+        const real = await current(request);
+        const text = await real.text();
+        let again = text;
+        try {
+          again = JSON.stringify(JSON.parse(text), null, 2);
+        } catch {}
+        return new Response(again, {
+          status: real.status,
+          headers: real.headers,
+        });
+      },
+      secret,
+      echoName: "echo",
+    });
+    check(
+      "the control: an answer re-encoded on its way back does not conform",
+      !changed.ok,
+      changed.checks.filter((c) => c.status === "fail").map((c) => c.id),
+    );
   }
 } finally {
   await Promise.all(workers.map((worker) => worker.close({ force: true })));

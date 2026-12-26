@@ -245,6 +245,25 @@ async function executeProviders(
   return found;
 }
 
+/**
+ * What a file outside the package shows by running both kits: on an exchange
+ * provider (one built with `exchangeTransport`), on a session transport (one
+ * served with `acceptSession`, so its frames really travel), both, or
+ * neither. A file that runs only one kit shows nothing.
+ */
+function evidenceIn(text: string): {
+  exchange: boolean;
+  session: boolean;
+} {
+  const kits =
+    text.includes("runExecuteConformance(") &&
+    text.includes("conformRemoteExecutor(");
+  return {
+    exchange: kits && text.includes("exchangeTransport("),
+    session: kits && text.includes("acceptSession("),
+  };
+}
+
 /** Files under `examples/` that run both kits on something of their own. */
 async function outsideEvidence(): Promise<{
   exchange: string[];
@@ -255,16 +274,10 @@ async function outsideEvidence(): Promise<{
   const glob = new Bun.Glob("examples/**/*.ts");
   for await (const path of glob.scan({ cwd: REPO, onlyFiles: true })) {
     if (path.includes("/node_modules/")) continue;
-    const text = await Bun.file(join(REPO, path)).text();
-    if (
-      !text.includes("runExecuteConformance(") ||
-      !text.includes("conformRemoteExecutor(")
-    ) {
-      continue;
-    }
-    (/shape:\s*"session"|acceptSession\(/.test(text) ? session : exchange).push(
-      relative(REPO, join(REPO, path)),
-    );
+    const found = evidenceIn(await Bun.file(join(REPO, path)).text());
+    const file = relative(REPO, join(REPO, path));
+    if (found.exchange) exchange.push(file);
+    if (found.session) session.push(file);
   }
   return { exchange, session };
 }
@@ -319,6 +332,30 @@ export const planted = defineComputeProvider({
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+
+  it("reads the outside evidence from what a file runs both kits on", () => {
+    const kits = "runExecuteConformance(p); conformRemoteExecutor(o);";
+    expect(evidenceIn(`exchangeTransport({}); ${kits}`)).toEqual({
+      exchange: true,
+      session: false,
+    });
+    expect(evidenceIn(`executor.acceptSession(io); ${kits}`)).toEqual({
+      exchange: false,
+      session: true,
+    });
+    // One kit alone, or a session shape only named in a refusal, shows nothing.
+    expect(
+      evidenceIn(
+        'exchangeTransport({}); runExecuteConformance(p); shape: "session"',
+      ),
+    ).toEqual({ exchange: false, session: false });
+  });
+
+  it("the examples run both kits on an outside exchange provider and an outside session transport", async () => {
+    const outside = await outsideEvidence();
+    expect(outside.exchange, "exchange evidence").not.toEqual([]);
+    expect(outside.session, "session evidence").not.toEqual([]);
   });
 
   it("execute stays 0.x until every condition holds", async () => {
