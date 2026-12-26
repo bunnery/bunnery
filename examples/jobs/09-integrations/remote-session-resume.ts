@@ -26,6 +26,10 @@
  *   answer, counted `lost: 1`;
  * - over a provider whose channel is not resumable, the same cut loses the
  *   session at once, and the job completes through `status` the same way;
+ * - `resumeBufferBytes` bounds what a session holds for a resume: a channel
+ *   cut while the handler writes 96 KiB of log lines is resumed with the 4 MiB
+ *   default, and given up with 64 KiB (counted `lost`); the job still
+ *   completes once, from `status`, every line in the outcome it answers with;
  * - the options' bounds: `resumeBufferBytes`, `resultRetentionMs` and
  *   `heartbeat.resumeWindowMs` refused out of range.
  */
@@ -92,13 +96,39 @@ let gate = Promise.withResolvers<void>();
 /** The store outcomes survive in, shared across the "restart" of step 2. */
 const store: RemoteExecutorStore = createRemoteExecutorStore();
 
-/** A fresh executor: the same handlers and store, none of the sessions. */
-function executorOf(): RemoteExecutor {
+/** What the `chatty` handler saw of its `log` calls: how many settled, and how. */
+const chatter = { written: 0, refused: 0, error: "" };
+
+/**
+ * A fresh executor: the same handlers and store, none of the sessions.
+ * `resumeBufferBytes` bounds what each session holds for a resume.
+ */
+function executorOf(resumeBufferBytes?: number): RemoteExecutor {
   return createRemoteExecutor({
     secret,
     name: "media-executor",
     store,
+    ...(resumeBufferBytes === undefined ? {} : { resumeBufferBytes }),
     handlers: {
+      // Writes 1 KiB log lines once the gate opens: 96 of them are more
+      // than a 64 KiB buffer holds.
+      chatty: async (job) => {
+        runs.count += 1;
+        await gate.promise;
+        const line = "x".repeat(1_024);
+        for (let n = 0; n < 96; n++) {
+          await job.log(line).then(
+            () => {
+              chatter.written += 1;
+            },
+            (error: unknown) => {
+              chatter.refused += 1;
+              chatter.error = String(error);
+            },
+          );
+        }
+        return { lines: chatter.written };
+      },
       resize: async (job) => {
         runs.count += 1;
         await job.updateProgress(10);
@@ -122,10 +152,16 @@ const sockets = new Set<ServerWebSocket<SocketData>>();
 const outcomes: { socket: number; text: string }[] = [];
 let accepted = 0;
 
+/** While set, the server refuses new sockets: the worker cannot reconnect. */
+let refusing = false;
+
 const server = Bun.serve<SocketData>({
   port: 0,
   hostname: "127.0.0.1",
   fetch(request, srv) {
+    if (refusing) {
+      return new Response("unavailable", { status: 503 });
+    }
     return srv.upgrade(request, { data: { inbound: inbox() } })
       ? undefined
       : new Response("WebSocket only", { status: 426 });
@@ -367,7 +403,76 @@ try {
     );
   }
 
-  step("4. The options' bounds");
+  step("4. A session that fills its resume buffer while detached is given up");
+  {
+    /**
+     * Runs one `chatty` job on an executor whose sessions hold
+     * `resumeBufferBytes` (absent, the 4 MiB default), cutting the channel
+     * and keeping the worker from reconnecting while the handler writes.
+     */
+    const chattyCut = async (resumeBufferBytes?: number) => {
+      executor = executorOf(resumeBufferBytes);
+      const { worker, queue } = workerOf(true);
+      workers.push(worker);
+      runs.count = 0;
+      chatter.written = 0;
+      chatter.refused = 0;
+      gate = Promise.withResolvers<void>();
+      const job = await queue.add("chatty", {});
+      await waitFor("the handler to start", () => runs.count === 1);
+      refusing = true;
+      cut();
+      gate.resolve();
+      await waitFor(
+        "every log call to settle",
+        () => chatter.written + chatter.refused === 96,
+        { timeout: 20_000 },
+      );
+      refusing = false;
+      const done = await settled(queue, job.id, "completed");
+      const logs = await queue.getJobLogs(job.id, { limit: 200 });
+      return {
+        runs: runs.count,
+        refused: chatter.refused,
+        sessions: worker.target.remote?.sessions,
+        result: done.returnValue,
+        lines: logs.logs.length,
+      };
+    };
+
+    const roomy = await chattyCut();
+    show("the default buffer", roomy);
+    checkEqual(
+      "with room for it all, the session is resumed and every line arrives",
+      [roomy.runs, roomy.sessions?.resumed, roomy.sessions?.lost, roomy.lines],
+      [1, 1, 0, 96],
+    );
+
+    const tight = await chattyCut(65_536);
+    show("a 64 KiB buffer", tight);
+    checkEqual(
+      "96 KiB of lines in 64 KiB: given up, not resumed, counted lost",
+      [tight.sessions?.resumed, tight.sessions?.lost],
+      [0, 1],
+    );
+    checkEqual(
+      "the handler ran once, and none of its log calls failed",
+      [tight.runs, tight.refused],
+      [1, 0],
+    );
+    checkEqual(
+      "the job completes from status, with the handler's result",
+      tight.result,
+      { lines: 96 },
+    );
+    checkEqual(
+      "and every line still reaches the record, in the outcome status answers with",
+      tight.lines,
+      96,
+    );
+  }
+
+  step("5. The options' bounds");
   {
     const refused = (make: () => unknown): string => {
       try {
