@@ -140,6 +140,14 @@ exact bytes sent, so the executor reads the body itself.
   longer than that over `http` needs `serveHttp()`.
 - **A platform's fetch handler** (a function platform, a V8 isolate):
   `export default { fetch: executor }`, or its equivalent.
+- **A platform that does not hand you a `Request`**: a runtime adapter
+  turns its invocation into one. `createCloudflareHandler()` from
+  `@bunnery/jobs/adapters/cloudflare` makes a module Worker, reading options
+  from its `env`; `createLambdaHandler()` from
+  `@bunnery/jobs/adapters/lambda` an AWS Lambda handler behind a function
+  URL, which answers whole, since Lambda buffers its responses. For another
+  platform, `defineRuntimeAdapter()` writes one: see the package README's
+  [runtime adapters](../../README.md#on-a-serverless-platform-runtime-adapters).
 - **Behind a @bunnery/common adapter**, with body parsing off:
   `new BunHttpAdapter(0, { request: { parseBody: false } })` and a route
   that passes `req.request` to the executor.

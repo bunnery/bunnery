@@ -61,6 +61,14 @@ export interface RuntimeAdapterDefinition<
   readonly maxDurationMs?: number;
   /** The platform's real ceiling on a request body, in bytes. The handshake never advertises more. */
   readonly maxBodyBytes?: number;
+  /**
+   * Whether the platform passes a response on as it is written. Defaults to
+   * `true`. Set `false` for one that buffers each response whole (an
+   * AWS Lambda function URL in its default mode): the handshake then
+   * advertises no progress stream, so a worker never waits on frames that
+   * arrive only at the end, and an invoke is answered whole.
+   */
+  readonly streaming?: boolean;
 }
 
 /**
@@ -271,7 +279,19 @@ export function defineRuntimeAdapter<
     >,
   );
   const { name, version, toRequest, fromResponse, env, waitUntil } = definition;
-  const identity = Object.freeze({ runtime: name, sdk: `${name}@${version}` });
+  if (
+    definition.streaming !== undefined &&
+    typeof definition.streaming !== "boolean"
+  ) {
+    throw new ConfigError(
+      `Runtime adapter ${name}: streaming must be true or false`,
+    );
+  }
+  const identity = Object.freeze({
+    runtime: name,
+    sdk: `${name}@${version}`,
+    ...(definition.streaming === false ? { streaming: false } : {}),
+  });
   const build = (options: RemoteExecutorOptions): RemoteExecutor => {
     if (options === null || typeof options !== "object") {
       throw new ConfigError(

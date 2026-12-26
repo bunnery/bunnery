@@ -12,6 +12,7 @@ change an outcome.
 |---|---|
 | Run a queue's jobs on an executor | the package README's [A remote executor per attempt](../../README.md#a-remote-executor-per-attempt-remoteworker) |
 | Run an executor | [The executor guide](executor-guide.md) |
+| Run it on Cloudflare Workers, AWS Lambda or another platform | the package README's [runtime adapters](../../README.md#on-a-serverless-platform-runtime-adapters) |
 | Choose how the two talk | [Choosing a binding](transports.md), then [`http`](transports/http.md), [`http-stream`](transports/http-stream.md), [`ws`](transports/websocket.md) or [`tcp`](transports/tcp.md) |
 | Know whether the executor is well | [Health](health.md) |
 | Run a runner's runs on an executor | the package README's [Runs on a remote executor](../../README.md#runs-on-a-remote-executor-remoterunner) |

@@ -107,6 +107,7 @@ Besides this README, every export carries JSDoc, and the
   - [Serving it: `serveHttp`](#serving-it-servehttp)
   - [Over TCP, TLS or a Unix socket: `serveTcp`](#over-tcp-tls-or-a-unix-socket-servetcp)
   - [Each job in a container: `target`](#each-job-in-a-container-target)
+  - [On a serverless platform: runtime adapters](#on-a-serverless-platform-runtime-adapters)
 - [BunRunner](#bunrunner)
   - [Runner options](#runner-options)
   - [Upgrading from `"spawn"` and `"worker"`](#upgrading-from-spawn-and-worker)
@@ -200,6 +201,7 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/providers/fly` | summoning workers on Fly: `flyMachines`, a Machine of a pool woken, or one created, per unit: see [On Fly](#on-fly-providersfly) |
 | `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4) and `resolveAwsCredentials` (AWS's credential chain): see [Signing AWS calls](#signing-aws-calls-providerauth) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](#remote-executors-createremoteexecutor) |
+| `@bunnery/jobs/adapters/http`, `/adapters/cloudflare`, `/adapters/lambda` | the executor on a platform that does not hand it a `Request`, browser-safe: see [Runtime adapters](#on-a-serverless-platform-runtime-adapters) |
 | `@bunnery/jobs/container-entry` | the runner a `container` target's image runs; you never import it yourself: see [A container per attempt](#a-container-per-attempt--kind-container-) |
 
 Deep imports of one subsystem's index (`@bunnery/jobs/lib/queue`,
@@ -6063,6 +6065,90 @@ process.on("SIGTERM", async () => {
   container engine, so it lives in the package root. `@bunnery/jobs/remote`
   stays free of Bun and Node modules: it takes the value through `target`,
   `{ names, run }`, which any other place to run a job can supply.
+
+### On a serverless platform: runtime adapters
+
+A platform that does not hand you a `Request` (an AWS Lambda event, a
+Cloudflare Worker's `env`) runs the executor through a **runtime adapter**:
+it turns the platform's invocation into the executor's `Request`, and the
+executor's `Response` into what the platform returns. Three ship, browser-safe
+and with no dependency:
+
+| Import | Factory | Platform |
+|---|---|---|
+| `@bunnery/jobs/adapters/http` | `createHttpHandler(options)` | anything that serves `Request` to `Response`: Bun, Deno, Node's fetch servers |
+| `@bunnery/jobs/adapters/cloudflare` | `createCloudflareHandler<Env>(options)` | a Cloudflare module Worker, `{ fetch(request, env, ctx) }`; the invocation's work goes to `ctx.waitUntil` |
+| `@bunnery/jobs/adapters/lambda` | `createLambdaHandler(options)` | AWS Lambda behind a function URL or an HTTP API (payload format 2.0); the body as sent, base64-decoded when flagged |
+
+Each takes `createRemoteExecutor()`'s options. Where the platform hands the
+code an environment (Cloudflare's `env`), each option that is never a
+function itself may be read from it, one by one or all at once; the options
+are resolved once per environment object:
+
+```ts
+import { createCloudflareHandler } from "@bunnery/jobs/adapters/cloudflare";
+
+interface Env { BUN_JOBS_SECRET: string }
+
+export default createCloudflareHandler<Env>({
+  secret: (env) => env.BUN_JOBS_SECRET,
+  handlers: { "resize-image": async (job) => await resize(job.data) },
+});
+```
+
+```ts
+import { createLambdaHandler } from "@bunnery/jobs/adapters/lambda";
+
+export const handler = createLambdaHandler({
+  secret: process.env.BUN_JOBS_SECRET!,
+  maxDurationMs: 14 * 60_000,
+  handlers: { "monthly-report": async (job) => await buildReport(job.data) },
+});
+```
+
+An adapter's handshake names it as the executor's `runtime`
+(`@bunnery/jobs/adapters/lambda`) and never advertises more than the
+platform allows, whatever the options ask: Lambda's 15 minutes and 4.5 MB of
+body (its 6 MB payload, base64). Lambda buffers each response whole, so its
+handshake lists no progress stream: a worker uses the `http` binding, and an
+invoke asking for a stream is answered whole.
+
+**Another platform** gets its own adapter with `defineRuntimeAdapter()`, from
+`@bunnery/jobs/remote`:
+
+```ts
+import { defineRuntimeAdapter, RUNTIME_ADAPTER_API } from "@bunnery/jobs/remote";
+
+export const createAcmeHandler = defineRuntimeAdapter<[event: AcmeEvent], AcmeResult, AcmeEnv>({
+  name: "@acme/bun-jobs-runtime",
+  version: "1.0.0",
+  apiVersion: RUNTIME_ADAPTER_API,       // "0.1"; another major is refused
+  maxDurationMs: 60_000,                 // the platform's real ceilings
+  maxBodyBytes: 262_144,
+  streaming: false,                      // only when the platform buffers responses
+  env: (event) => event.env,
+  toRequest: (event) => new Request(event.url, { method: event.method, headers: event.headers, body: Uint8Array.fromBase64(event.body) }),
+  fromResponse: async (response) => ({ status: response.status, headers: Object.fromEntries(response.headers), body: new Uint8Array(await response.arrayBuffer()).toBase64() }),
+});
+```
+
+| Member | Meaning |
+|---|---|
+| `name`, `version` | The adapter's package name and semver version, reported in the handshake. |
+| `apiVersion` | `RUNTIME_ADAPTER_API` at the time it was written. |
+| `toRequest(...args)` | The platform's invocation as the executor's `Request`, its body **byte for byte**: the signature covers the bytes sent, so an adapter that parses and re-serialises the body breaks every request. |
+| `fromResponse(response, ...args)` | The executor's `Response` as the platform's result, its headers kept. |
+| `env(...args)` | The invocation's environment, for options read from it. Optional. |
+| `waitUntil(promise, ...args)` | Keeps the invocation alive until the whole answer is written, where the platform can. Optional. |
+| `maxDurationMs`, `maxBodyBytes` | The platform's real ceilings. Optional. |
+| `streaming` | `false` for a platform that buffers each response whole. Default `true`. |
+
+`ENV_OPTION_KEYS` lists the options that may be read from the environment one
+by one (`secret`, `name`, `maxBatch`, `maxDurationMs`, `maxBodyBytes`,
+`maxConcurrency`, `idempotencyTtl`, `store`, `nonces`, `heartbeatMs`). The
+types are `RuntimeAdapterDefinition`, `RuntimeAdapterOptions` (those options,
+or one function of the environment returning them all),
+`RuntimeAdapterFieldOptions`, `RuntimeAdapterFactory` and `EnvValued`.
 
 ## BunRunner
 

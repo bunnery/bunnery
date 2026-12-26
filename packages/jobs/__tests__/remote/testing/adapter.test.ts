@@ -10,6 +10,8 @@ import {
   defineRuntimeAdapter,
   RUNTIME_ADAPTER_API,
 } from "../../../lib/remote/adapter";
+import { REMOTE_HEADERS } from "../../../lib/remote/constants";
+import { signEnvelope } from "../../../lib/remote/signing";
 import { runRuntimeAdapterConformance } from "../../../lib/remote/testing/adapter";
 import { SECRET } from "../../helpers/remoteExecutor";
 
@@ -217,6 +219,91 @@ describe("defineRuntimeAdapter over a fake platform", () => {
       maxBodyBytes: 10_000_000,
     });
     expect(notPassed(await conform(handler))).toEqual({});
+  });
+
+  it("streaming: false advertises no progress stream and answers a stream request whole", async () => {
+    const answer = async (
+      handler: (event: FakeEvent, context: FakeContext) => Promise<FakeResult>,
+      request: Request,
+    ) => toResponse(await handler(...(await invoke(request))));
+    const buffered = fakeAdapter({ streaming: false })(executorOptions);
+    const streamed = fakeAdapter()(executorOptions);
+    let handshakes = 0;
+    const features = async (
+      handler: (event: FakeEvent, context: FakeContext) => Promise<FakeResult>,
+    ) => {
+      // A fresh id each time: the same signature twice is a replay.
+      const id = `hs_streaming_${(handshakes += 1)}`;
+      const response = await answer(
+        handler,
+        new Request("https://fake.test/jobs", {
+          headers: {
+            [REMOTE_HEADERS.id]: id,
+            [REMOTE_HEADERS.signature]: await signEnvelope(null, {
+              direction: "request",
+              secret: SECRET,
+              id,
+            }),
+          },
+        }),
+      );
+      return Object.keys(
+        ((await response.json()) as { features: Record<string, string> })
+          .features,
+      );
+    };
+    const listed = await features(buffered);
+    expect(listed).not.toContain("progress-stream");
+    expect(listed).not.toContain("stream-resume");
+    // The control: the same definition without the member streams.
+    expect(await features(streamed)).toContain("progress-stream");
+    const body = JSON.stringify({
+      v: 1,
+      op: "invoke",
+      id: "inv_streaming_1",
+      now: Date.now(),
+      deadlineAt: Date.now() + 30_000,
+      namespace: "n",
+      queue: "q",
+      worker: { id: "w", key: "n.q" },
+      jobs: [
+        {
+          id: "j1",
+          name: "echo",
+          data: 1,
+          attempt: 1,
+          idempotencyKey: "n:q:j1:1",
+          fence: "f:1",
+          delivery: 1,
+        },
+      ],
+    });
+    const invokeWith = async () =>
+      new Request("https://fake.test/jobs", {
+        method: "POST",
+        body,
+        headers: {
+          "content-type": "application/json",
+          accept: "text/event-stream",
+          [REMOTE_HEADERS.protocol]: "1",
+          [REMOTE_HEADERS.id]: "inv_streaming_1",
+          [REMOTE_HEADERS.signature]: await signEnvelope(body, {
+            direction: "request",
+            secret: SECRET,
+          }),
+        },
+      });
+    const whole = await answer(buffered, await invokeWith());
+    expect(whole.headers.get("content-type")).toStartWith("application/json");
+    const live = await answer(
+      fakeAdapter()({ ...executorOptions, nonces: undefined }),
+      await invokeWith(),
+    );
+    expect(live.headers.get("content-type")).toStartWith("text/event-stream");
+    await live.text();
+    expect(() => fakeAdapter({ streaming: "no" as never })).toThrow(
+      "streaming must be true or false",
+    );
   });
 
   it("refuses a definition it cannot run", () => {
