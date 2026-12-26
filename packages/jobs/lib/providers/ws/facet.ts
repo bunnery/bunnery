@@ -89,8 +89,8 @@ export function wssServerNameProblem(
     : `tls.serverName on a wss: url needs Bun ${WSS_SERVER_NAME_MIN_BUN} or later, whose WebSocket client checks the executor's certificate against it, and this is Bun ${version}`;
 }
 
-/** An async queue of frames, read once in order: a socket's inbound side. */
-class Inbox {
+/** An async queue of frames, read once in order: a socket's inbound side. Shared with `dialWebSocket`. */
+export class Inbox {
   /** Frames not yet read. */
   readonly #items: Uint8Array[] = [];
   /** The reader waiting for the next frame, if one is. */

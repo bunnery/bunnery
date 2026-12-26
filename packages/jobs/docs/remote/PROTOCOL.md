@@ -727,6 +727,26 @@ session for its resume window, sending it no new attempt, then gives it up
 and asks the executor's next session about its attempts, as in
 [§10.5](#105-resumption).
 
+An executor that lost its channel resumes by sending, as the first frame
+on the new one, a `hello` that carries `resume: { sid, received }` for the
+session it holds, signed as any `hello` is. A `welcome` whose `resumed` is
+that `sid` resumes it: each side sends again what the other has not
+received. A `welcome` whose `resumed` is `null` opens a new session: the
+executor MUST end the one it held, keeping its attempts' outcomes for the
+worker to ask about, and SHOULD NOT run an attempt of the old session
+twice. A `welcome` whose `resumed` names another `sid` is a protocol error
+(`VALIDATION`). An executor that holds a session longer than it intends to
+wait MAY give it up and send a `hello` without `resume`.
+
+After a refusal (`EXECUTOR_UNKNOWN`, a `SIGNATURE_*` code, `REPLAYED`,
+`UNSUPPORTED_PROTOCOL`), an executor SHOULD wait before dialling again
+rather than retry at once: the same `hello` is refused the same way.
+
+*Informative:* the reference executor's dialler (`dialWebSocket`) dials
+again after a dropped channel from 500 ms, doubling to 30 s with jitter,
+holds a dropped session for 60 s by default (a worker's default resume
+window of 30 s, and 30 s more), and waits 30 s after a refusal.
+
 *Informative:* the reference worker claims only as many jobs as its
 connected executors have free: for each executor, its `capacity.max` less
 the attempts other workers run there (its last `capacity.inFlight`
@@ -1335,6 +1355,8 @@ and sends the first frame, its `hello`.
 - A dropped socket is resumed by the executor, on a new socket to the
   worker that holds the session: `welcome.resumeAt` when the worker gave
   one, else the address it dialled.
+- The executor MAY send headers of its own with the upgrade, for a proxy
+  on the way; the worker gives them no weight.
 
 ## Appendix D: the `tcp` binding
 

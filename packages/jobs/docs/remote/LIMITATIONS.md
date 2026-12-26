@@ -112,13 +112,20 @@ knowing what it leaves to you.
 Reverse TCP (the executor dialling the worker over TCP), UDP, HTTP/2
 specifics, a `.proto` of the messages and brokered transports are not part
 of version 1. The WebSocket bindings (`ws`: `wsExecute` and
-`serveWebSocket`; `ws-reverse`: a worker's `listen` or `wsListen`) and the
-TCP binding (`tcp`: `tcpExecute` and `serveTcp`, over TCP, TLS or a Unix
-socket) are, and a session over a channel you open yourself works as well.
+`serveWebSocket`; `ws-reverse`: a worker's `listen` or `wsListen`, and
+`dialWebSocket` on the executor) and the TCP binding (`tcp`: `tcpExecute`
+and `serveTcp`, over TCP, TLS or a Unix socket) are, and a session over a
+channel you open yourself works as well.
 
 - **WebSockets over HTTP/2 or HTTP/3 are not carried**: Bun serves and dials
   them over HTTP/1.1 only, so a path in front that speaks only HTTP/2 to the
   executor cannot carry the `ws` binding.
+- **A dialling executor's resume needs the same worker.** Behind a shared
+  address, a worker without `advertise` can be reached again only through
+  the shared address, and a balancer that sends the redial elsewhere loses
+  the session: the attempts settle through `status` on the next one.
+- **A drained executor dials no new session.** `dialWebSocket`'s `stop()`
+  drains the executor for good; dial a fresh executor to start again.
 - **A resume needs the same executor.** Several instances behind one url
   resume a dropped socket only with a sticky route; otherwise the attempts
   settle through `status`.

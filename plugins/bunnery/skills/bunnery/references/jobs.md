@@ -609,7 +609,15 @@ The silent ones come first, then the loud ones.
     `listen.executors` refuses other names (`EXECUTOR_UNKNOWN`, 4403);
     behind a shared address set `advertise` so a resume finds this worker.
     No `sessions` or `binding` with `listen`; remote runners refuse it.
-    (`lib/queue/endpoint/listener.ts`, `lib/queue/claimGate.ts`)
+    The executor's side is `dialWebSocket(executor, { url })` from
+    `./remote/serve` (returns `{ url, connected, sessions, stop }`): it
+    redials from 500 ms to 30 s, resumes at `welcome.resumeAt` first, waits
+    30 s after a refusal (`EXECUTOR_UNKNOWN` logged as a warn), and
+    `/readyz` on `healthPort` is 503 until connected. Several `sessions`
+    share one capacity. `stop()` drains the executor for good, so a test
+    that dials again needs a fresh executor; `stop(true)` cuts.
+    (`lib/queue/endpoint/listener.ts`, `lib/queue/claimGate.ts`,
+    `lib/remote/serve/dialer.ts`)
 
 ## Testing
 
@@ -1038,9 +1046,9 @@ Types: `CancelEnvelope`, `CancelResultEnvelope`, `EnvValued`, `ExecutorSession`,
 
 ### `@bunnery/jobs/remote/serve`
 
-Values: `serveHttp`, `serveTcp`, `serveWebSocket`
+Values: `dialWebSocket`, `serveHttp`, `serveTcp`, `serveWebSocket`
 
-Types: `RemoteHttpServer`, `RemoteTcpServer`, `RemoteWebSocketServer`, `ServeHttpOptions`, `ServeHttpTlsOptions`, `ServeTcpOptions`, `ServeWebSocketOptions`
+Types: `DialWebSocketOptions`, `RemoteDialer`, `RemoteHttpServer`, `RemoteTcpServer`, `RemoteWebSocketServer`, `ServeHttpOptions`, `ServeHttpTlsOptions`, `ServeTcpOptions`, `ServeWebSocketOptions`
 
 ### `@bunnery/jobs/remote/testing`
 

@@ -4259,6 +4259,9 @@ const worker = jobs.remoteWorker("media", {
 - **The executors decide their sessions:** a target with `listen` takes no
   `sessions` and no `binding`. A remote runner dials its executor, and
   refuses `listen`.
+- **The executor's side** is
+  [`dialWebSocket`](#dialling-out-to-a-worker-dialwebsocket), from
+  `@bunnery/jobs/remote/serve`.
 
 #### Health: the canary and readiness
 
@@ -6097,6 +6100,51 @@ listens.
 [The WebSocket example](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/09-integrations/remote-worker-websocket.ts)
 serves one, reaches it with a `ws:` url, `wsExecute` and a `ws+unix:` url,
 and resumes its sessions after a cut.
+
+### Dialling out to a worker: `dialWebSocket`
+
+`dialWebSocket(executor, options)`, also from `@bunnery/jobs/remote/serve`,
+is the executor's side of a worker that
+[listens](#executors-that-dial-in-listen): for an executor with no inbound
+path, it dials the worker over WebSockets and keeps its sessions there.
+Each session's `hello` is signed with the executor's secret and says what
+it runs and its capacity; the worker sends attempts down the socket.
+
+```ts
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { dialWebSocket } from "@bunnery/jobs/remote/serve";
+
+const executor = createRemoteExecutor({ secret, name: "media-executor", handlers });
+const dialer = dialWebSocket(executor, {
+  url: "wss://jobs.example.com/bun-jobs",
+  healthPort: 8080,
+});
+process.on("SIGTERM", () => void dialer.stop());
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `url` | required | The worker's address: `wss:`; `ws:` only to a loopback address; `ws+unix:///path`. |
+| `name` | the executor's `name` | The name in each `hello`, checked against the worker's `executors`. |
+| `tls` | none | `{ ca?, serverName?, cert?, key? }`, for `wss:` only: certificates to trust, the name to check, a client certificate. |
+| `headers` | none | Sent with every upgrade, for a proxy on the way. The dialler writes `sec-websocket-*`, `host`, `connection` and `upgrade` itself. |
+| `sessions` | `1` | Sessions to keep open, one socket each, 1 to 64. The worker counts the executor's capacity once, however many. |
+| `healthPort` | none | Serves `/healthz` and `/readyz` on this port; `/readyz` is `503` until a session is connected. |
+| `abandonAfterMs` | `60000` | How long a dropped session is held for a resume, 1000 to 3600000; past it a new session is opened. |
+
+It returns `{ url, connected, sessions, stop(force?) }`. A dropped socket is
+dialled again from 500 ms, doubling to 30 s with jitter, and the session
+resumes, at the worker's own address first when it gave one
+(`advertise`). A refusal (`4403` for a name the worker does not list,
+`4401` for the key or the clock) is a `warn` naming the code, and the next
+dial waits 30 s. `stop()` drains as `executor.drain()` does and then closes
+the sockets; `stop(true)` cuts them. A drained executor opens no new
+session. An option it cannot use is a `ConfigError` before anything is
+dialled.
+
+[The ws-reverse example](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/09-integrations/remote-worker-websocket-reverse.ts)
+runs both sides: the capacity of three sessions counted once, a cut relay
+survived at the worker's own address, a refused name and a draining stop.
 
 ### Over TCP, TLS or a Unix socket: `serveTcp`
 
