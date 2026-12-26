@@ -6,7 +6,8 @@
   "description": "Throughput and latency benchmarks: @bunnery/jobs vs BullMQ, bee-queue, node-resque, pg-boss, graphile-worker, Agenda, Bree and the in-process cron schedulers",
   "scripts": {
     "queue": "bun queue.ts",
-    "runner": "bun runner.ts"
+    "runner": "bun runner.ts",
+    "push": "bun push.ts"
   },
   "dependencies": {
     "@agendajs/mongo-backend": "^4",

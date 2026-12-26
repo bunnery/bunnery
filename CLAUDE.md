@@ -1539,6 +1539,7 @@ carefully on a Tuesday. So the table is an assertion:
 cd packages/jobs/bench
 bun queue.ts --compare          # fails if anything regressed
 bun runner.ts --compare
+bun push.ts --compare           # push mode, per binding (no rivals)
 bun queue.ts --save-baseline    # re-record, after a deliberate change
 ```
 
