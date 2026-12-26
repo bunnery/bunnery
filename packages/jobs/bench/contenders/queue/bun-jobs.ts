@@ -25,7 +25,7 @@ import { padding } from "../../lib/harness";
  */
 
 /** Builds the driver config for one backend. */
-function driverConfig(backend: Backend, url: string): DriverConfig {
+export function driverConfig(backend: Backend, url: string): DriverConfig {
   switch (backend) {
     case "memory":
       return { type: "memory" };

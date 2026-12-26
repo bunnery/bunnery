@@ -60,6 +60,9 @@ async function start(
     host: "127.0.0.1",
     port: 0,
     telemetry: { enabled: false },
+    // The built-in `cf` object, not one fetched from Cloudflare (and cached
+    // in a `.wrangler/` folder in the working directory) on every start.
+    cf: false,
     workers: [
       {
         config: {
