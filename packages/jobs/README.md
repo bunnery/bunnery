@@ -203,7 +203,7 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4) and `resolveAwsCredentials` (AWS's credential chain): see [Signing AWS calls](#signing-aws-calls-providerauth) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](#remote-executors-createremoteexecutor) |
 | `@bunnery/jobs/remote/testing` | the executor test kit, Bun only: `conformRemoteExecutor`, the fault proxies and `spawnExecutor`: see [Testing an executor](#testing-an-executor-remotetesting) |
-| `@bunnery/jobs/adapters/http`, `/adapters/cloudflare`, `/adapters/lambda` | the executor on a platform that does not hand it a `Request`, browser-safe: see [Runtime adapters](#on-a-serverless-platform-runtime-adapters) |
+| `@bunnery/jobs/adapters/http`, `/adapters/cloudflare`, `/adapters/lambda`, `/adapters/azure` | the executor on a platform that does not hand it a `Request`, browser-safe: see [Runtime adapters](#on-a-serverless-platform-runtime-adapters) |
 | `@bunnery/jobs/container-entry` | the runner a `container` target's image runs; you never import it yourself: see [A container per attempt](#a-container-per-attempt--kind-container-) |
 
 Deep imports of one subsystem's index (`@bunnery/jobs/lib/queue`,
@@ -6114,7 +6114,7 @@ process.on("SIGTERM", async () => {
 A platform that does not hand you a `Request` (an AWS Lambda event, a
 Cloudflare Worker's `env`) runs the executor through a **runtime adapter**:
 it turns the platform's invocation into the executor's `Request`, and the
-executor's `Response` into what the platform returns. Three ship, browser-safe
+executor's `Response` into what the platform returns. Four ship, browser-safe
 and with no dependency:
 
 | Import | Factory | Platform |
@@ -6122,6 +6122,7 @@ and with no dependency:
 | `@bunnery/jobs/adapters/http` | `createHttpHandler(options)` | anything that serves `Request` to `Response`: Bun, Deno, Node's fetch servers |
 | `@bunnery/jobs/adapters/cloudflare` | `createCloudflareHandler<Env>(options)` | a Cloudflare module Worker, `{ fetch(request, env, ctx) }`; the invocation's work goes to `ctx.waitUntil` |
 | `@bunnery/jobs/adapters/lambda` | `createLambdaHandler(options)` | AWS Lambda behind a function URL or an HTTP API (payload format 2.0); the body as sent, base64-decoded when flagged |
+| `@bunnery/jobs/adapters/azure` | `createAzureHandler(options)` | an Azure Functions HTTP trigger in the Node.js v4 model; the app registers it with `app.http()`, so `@azure/functions` is never imported |
 
 Each takes `createRemoteExecutor()`'s options. Where the platform hands the
 code an environment (Cloudflare's `env`), each option that is never a
@@ -6155,6 +6156,31 @@ platform allows, whatever the options ask: Lambda's 15 minutes and 4.5 MB of
 body (its 6 MB payload, base64). Lambda buffers each response whole, so its
 handshake lists no progress stream: a worker uses the `http` binding, and an
 invoke asking for a stream is answered whole.
+
+Azure's front end ends an HTTP trigger's request after 230 seconds, whatever
+the function's own timeout, so the Azure adapter never advertises more than
+225 seconds per attempt; a longer job belongs on another platform. It answers
+whole too, unless the app streams HTTP responses and says so:
+
+```ts
+import { app } from "@azure/functions";
+import { createAzureHandler } from "@bunnery/jobs/adapters/azure";
+
+app.setup({ enableHttpStream: true }); // only with streaming: true below
+app.http("jobs", {
+  methods: ["GET", "POST"],
+  authLevel: "anonymous", // every request is signed
+  handler: createAzureHandler({
+    secret: process.env.BUN_JOBS_SECRET!,
+    streaming: true,
+    handlers: { thumbnail: async (job) => await makeThumbnail(job.data) },
+  }),
+});
+```
+
+`streaming` defaults to `false`. Set it only together with
+`enableHttpStream`: without that, Azure buffers the stream, and a worker
+waiting for progress during an attempt sees none.
 
 **Another platform** gets its own adapter with `defineRuntimeAdapter()`, from
 `@bunnery/jobs/remote`:

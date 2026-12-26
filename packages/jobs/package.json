@@ -46,6 +46,11 @@
       "types": "./dts/remote/adapters/cloudflare.d.ts",
       "default": "./lib/remote/adapters/cloudflare.ts"
     },
+    "./adapters/azure": {
+      "@bunnery/source": "./lib/remote/adapters/azure.ts",
+      "types": "./dts/remote/adapters/azure.d.ts",
+      "default": "./lib/remote/adapters/azure.ts"
+    },
     "./adapters/lambda": {
       "@bunnery/source": "./lib/remote/adapters/lambda.ts",
       "types": "./dts/remote/adapters/lambda.d.ts",

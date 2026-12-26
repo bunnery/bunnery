@@ -428,6 +428,17 @@
       "snippet": "const handler: (request: Request) => Promise<Response> = m.createHttpHandler({ secret: \"k\".repeat(32), name: \"edge\", handlers: { echo: async (job: import(\"@bunnery/jobs/remote\").RemoteJob) => job.data } });\nexport const _answer = (request: Request): Promise<Response> => handler(request);"
     },
     {
+      "spelling": "@bunnery/jobs/adapters/azure",
+      "browser": true,
+      "values": ["createAzureHandler"],
+      "types": [
+        "AzureHttpRequest",
+        "AzureHttpResponseInit",
+        "AzureAdapterOptions"
+      ],
+      "snippet": "const options: t.AzureAdapterOptions = { secret: \"k\".repeat(32), streaming: false, handlers: { echo: (job: import(\"@bunnery/jobs/remote\").RemoteJob) => job.data } };\nconst handler: (request: t.AzureHttpRequest, context?: unknown) => Promise<t.AzureHttpResponseInit> = m.createAzureHandler(options);\nexport const _status = async (request: t.AzureHttpRequest): Promise<number> => (await handler(request)).status;\n// @ts-expect-error streaming is a boolean\nm.createAzureHandler({ secret: \"k\".repeat(32), handlers: {}, streaming: \"yes\" });"
+    },
+    {
       "spelling": "@bunnery/jobs/adapters/cloudflare",
       "browser": true,
       "values": ["createCloudflareHandler"],

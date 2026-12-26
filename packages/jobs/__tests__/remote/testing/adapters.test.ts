@@ -1,14 +1,20 @@
 /**
  * The first-party adapters pass the runtime adapter kit, each over a fake of
  * its platform written as the platform builds its arguments: Cloudflare's
- * `fetch(request, env, ctx)`, a Lambda payload format 2.0 event, and a
- * plain fetch handler served by `Bun.serve`.
+ * `fetch(request, env, ctx)`, a Lambda payload format 2.0 event, an Azure
+ * Functions v4 `HttpRequest`, and a plain fetch handler served by
+ * `Bun.serve`.
  */
+import type {
+  AzureHttpRequest,
+  AzureHttpResponseInit,
+} from "../../../lib/remote/adapters/azure";
 import type {
   LambdaHttpEvent,
   LambdaHttpResult,
 } from "../../../lib/remote/adapters/lambda";
 import { describe, expect, it } from "bun:test";
+import { createAzureHandler } from "../../../lib/remote/adapters/azure";
 import { createCloudflareHandler } from "../../../lib/remote/adapters/cloudflare";
 import { createHttpHandler } from "../../../lib/remote/adapters/http";
 import { createLambdaHandler } from "../../../lib/remote/adapters/lambda";
@@ -189,6 +195,112 @@ describe("createLambdaHandler", () => {
       skip: ["http-stream.stream.answers"],
     });
     expect(notPassed(report)["executor.invoke.raw-bytes"]).toBe("fail");
+  });
+});
+
+describe("createAzureHandler", () => {
+  /**
+   * How the v4 host hands over a request: its own `HttpRequest`, whose
+   * headers iterate as pairs and whose body is read with `arrayBuffer()`.
+   * `rewrite` stands in for a host that parses and re-serialises the body.
+   */
+  function toAzure(
+    request: Request,
+    rewrite?: (text: string) => string,
+  ): [AzureHttpRequest] {
+    return [
+      {
+        method: request.method,
+        url: request.url,
+        headers: [...request.headers],
+        arrayBuffer: async () => {
+          const bytes = await request.arrayBuffer();
+          if (rewrite === undefined || bytes.byteLength === 0) return bytes;
+          try {
+            return new TextEncoder().encode(
+              rewrite(new TextDecoder().decode(bytes)),
+            ).buffer as ArrayBuffer;
+          } catch {
+            return bytes;
+          }
+        },
+      },
+    ];
+  }
+  /** How the host sends an `HttpResponseInit` back: bytes or a stream. */
+  const toResponse = (init: AzureHttpResponseInit) =>
+    new Response(init.body, { status: init.status, headers: init.headers });
+  const definition = {
+    name: "@bunnery/jobs/adapters/azure",
+    version: "0.1.0",
+    maxDurationMs: 225_000,
+  };
+
+  it("passes the kit buffered, and clamps the handshake below the 230 s front-end cut", async () => {
+    const handler = createAzureHandler({
+      secret: SECRET,
+      maxBatch: 4,
+      maxDurationMs: 600_000,
+      handlers,
+    });
+    const report = await runRuntimeAdapterConformance({
+      handler,
+      invoke: (request) => toAzure(request),
+      toResponse,
+      secret: SECRET,
+      echoName: "echo",
+      definition,
+      skip: ["http-stream.stream.answers"],
+    });
+    expect(
+      Object.entries(notPassed(report)).filter(
+        ([id, status]) => status !== "skip" || !id.startsWith("http-stream."),
+      ),
+      report.toMarkdown(),
+    ).toEqual([]);
+  });
+
+  it("with streaming: true, passes the whole kit, the progress stream included", async () => {
+    const handler = createAzureHandler({
+      secret: SECRET,
+      maxBatch: 4,
+      streaming: true,
+      handlers,
+    });
+    const report = await runRuntimeAdapterConformance({
+      handler,
+      invoke: (request) => toAzure(request),
+      toResponse,
+      secret: SECRET,
+      echoName: "echo",
+      definition,
+    });
+    expect(notPassed(report), report.toMarkdown()).toEqual({});
+  });
+
+  it("the control: a host that re-serialises the JSON body fails raw-bytes", async () => {
+    const handler = createAzureHandler({ secret: SECRET, handlers });
+    const report = await runRuntimeAdapterConformance({
+      handler,
+      invoke: (request) =>
+        toAzure(request, (text) => JSON.stringify(JSON.parse(text))),
+      toResponse,
+      secret: SECRET,
+      echoName: "echo",
+      definition,
+      skip: ["http-stream.stream.answers"],
+    });
+    expect(notPassed(report)["executor.invoke.raw-bytes"]).toBe("fail");
+  });
+
+  it("refuses a streaming option that is not a boolean", () => {
+    expect(() =>
+      createAzureHandler({
+        secret: SECRET,
+        handlers,
+        streaming: "yes" as unknown as boolean,
+      }),
+    ).toThrow("streaming must be true or false");
   });
 });
 
