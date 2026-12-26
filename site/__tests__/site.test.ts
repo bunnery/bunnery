@@ -43,12 +43,15 @@ import { answer } from "../src/serve";
 setDefaultTimeout(30_000);
 
 let built: Files;
+// Building the site takes about 20 s with four test files building it at
+// once on a quiet 16-core machine (measured), and more than 60 s at a load
+// of 58 to 63, where the old 60 s cap failed. 180 s leaves room for a busy one.
 beforeAll(async () => {
   built = await buildSite({
     production: true,
     redirects: { "/security/throttling/": "/security/rate-limits/" },
   });
-}, 60_000);
+}, 180_000);
 afterAll(() => closeSearch());
 
 const GUIDE = "security/rate-limits/index.html";
