@@ -1,0 +1,187 @@
+---
+title: Move NestJS Multer uploads to Bun
+navTitle: From Multer uploads
+description: "Keep FileInterceptor, @UploadedFile() and MulterModule when a NestJS app moves to Bun, and replace the one part that cannot come: a multer storage engine."
+related:
+  - /nest/uploads/
+  - /nest/how-to/move-from-express/
+  - /nest/how-to/limit-request-body-size/
+---
+
+On Node, a NestJS app takes uploads through `@nestjs/platform-express`, which runs Multer. @bunnery/nest has the same interceptors, `FileInterceptor`, `FilesInterceptor` and the rest, and the same `MulterModule`, reading uploads with @bunnery/common on Bun. Most upload code moves with a change of imports. A Multer storage engine, such as `multer.diskStorage()`, is the part that cannot come, and this page replaces it with options. In this page an avatar is saved to disk under a name you choose, and a file over 1 MB is refused.
+
+## What changes
+
+| On `@nestjs/platform-express`                                | On @bunnery/nest                                                                  |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `import { FileInterceptor } from "@nestjs/platform-express"` | the same names from `"@bunnery/nest"`, `UploadedFile` too                         |
+| `MulterModule.register({ dest, limits })`                    | the same, from `"@bunnery/nest"`                                                  |
+| `storage: multer.diskStorage({ destination, filename })`     | `storageType: "disk"`, with `dest` and `filename` as options                      |
+| `filename: (req, file, cb) => cb(null, name)`                | `filename: (file, req) => name`, or a promise of it                               |
+| `file.originalname`, `file.mimetype` in the callback         | `file.filename`, `file.mimeType` in the callback                                  |
+| `file.originalname` in the handler                           | `file.originalFilename`; `file.validatedMimeType` holds what the bytes really are |
+| `storage: multer.memoryStorage()`                            | the default: leave `storageType` out                                              |
+| a storage engine of your own                                 | a `Storage` of your own, with `storageType: "custom"`                             |
+
+`limits` keep Multer's names (`fileSize`, `files`, `fields`), and a file over `fileSize` is still a `413`, its body naming Multer's code, `LIMIT_FILE_SIZE`.
+
+## Try it
+
+Make a project:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+Where `multer.diskStorage()` was, the options for disk storage:
+
+```ts title="storage.ts" from="examples/docs/nest/how-to/move-uploads-from-multer/storage.ts"
+import type { UploadOptions } from "@bunnery/nest";
+import { extname } from "node:path";
+
+export const avatars: UploadOptions = {
+  storageType: "disk",
+  dest: "uploads/avatars",
+  filename: (file) => `${file.fieldname}${extname(file.filename)}`,
+};
+```
+
+The controller, with its imports changed and nothing else:
+
+```ts title="uploads.controller.ts" from="examples/docs/nest/how-to/move-uploads-from-multer/uploads.controller.ts"
+import type { DiskStorageFile } from "@bunnery/nest";
+import { FileInterceptor, UploadedFile } from "@bunnery/nest";
+import { Controller, HttpCode, Post, UseInterceptors } from "@nestjs/common";
+import { avatars } from "./storage";
+
+@Controller()
+export class UploadsController {
+  @Post("avatar")
+  @HttpCode(200)
+  @UseInterceptors(FileInterceptor("avatar", avatars))
+  avatar(@UploadedFile() file: DiskStorageFile) {
+    return {
+      name: file.originalFilename,
+      savedAs: file.path,
+      size: file.size,
+    };
+  }
+}
+```
+
+The module sets a limit for every upload in it:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/move-uploads-from-multer/app.module.ts"
+import { MulterModule } from "@bunnery/nest";
+import { Module } from "@nestjs/common";
+import { UploadsController } from "./uploads.controller";
+
+const oneMegabyte = 1024 * 1024;
+
+@Module({
+  imports: [MulterModule.register({ limits: { fileSize: oneMegabyte } })],
+  controllers: [UploadsController],
+})
+export class AppModule {}
+```
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It uploads a file of 2 KB, then one of 2 MB:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/move-uploads-from-multer/try.ts"
+async function upload(name: string, bytes: number) {
+  const form = new FormData();
+  const picture = new Blob([new Uint8Array(bytes)]);
+  form.append("avatar", picture, name);
+  const answer = await fetch("http://localhost:3000/avatar", {
+    method: "POST",
+    body: form,
+  });
+  console.log(answer.status, await answer.text());
+}
+
+await upload("me.png", 2_000); // 2 KB
+await upload("huge.png", 2_000_000); // 2 MB
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+200 {"name":"me.png","savedAs":"uploads/avatars/avatar.png","size":2000}
+413 {"statusCode":413,"message":"File too large","code":"LIMIT_FILE_SIZE","field":"avatar"}
+```
+
+The first file is in `uploads/avatars/avatar.png`. The folder was made on the first upload.
+
+## The lines that matter
+
+- **`storageType: "disk"`** says where files go. `dest` and `filename` are each a string or a function of the file and the request.
+- **`filename` returns the name**, where Multer's took a callback. Without it, a file gets 32 random hex characters and its own extension, so two uploads never overwrite each other.
+- **`MulterModule.register()`** gives every upload interceptor of its module these options, and a route's own options win over them.
+- **A storage engine cannot be passed as it is.** `storage` without `storageType: "custom"` stops the app at start with a `TypeError`, so a forgotten engine is found at once rather than on the first upload.
+
+## Before you go live
+
+1. **Check the file's type from its bytes.** `file.mimetype` is what the browser said; `file.validatedMimeType?.mime` is what the bytes are. A `filter` option can refuse a file that is not an image.
+2. **Never trust the original name.** It is the caller's: name files yourself, as `storage.ts` does, or keep the random default.
+3. **Store files away from the server** when you run more than one instance, with a `Storage` of your own that writes to object storage.
+
+## Not working?
+
+- **The app does not start, and names `storageType`.** A `storage` is set without `storageType: "custom"`: use the options above, or name `"custom"` for a `Storage` of your own.
+- **`file.path` is `undefined`.** The upload went to memory, the default: give the interceptor or the module `dest` or `storageType: "disk"`.
+
+## Next
+
+[Upload files in NestJS on Bun](/nest/uploads/) covers every interceptor, storage and limit.

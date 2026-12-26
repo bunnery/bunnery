@@ -1,0 +1,221 @@
+---
+title: Handle errors in a NestJS app on Bun
+navTitle: Handle errors
+description: "Where each error in a NestJS app on Bun is answered: exception filters, the adapter's error and not-found handlers, bad JSON bodies and unknown paths."
+related:
+  - /nest/adapter/
+  - /nest/differences-from-express/
+  - /nest/how-to/set-a-request-timeout/
+---
+
+In a NestJS app, a thrown error becomes an answer: an `HttpException` keeps its status, your exception filters turn your own errors into answers, and anything else is a `500`. On Bun, @bunnery/nest's adapter keeps that, and also hands the errors raised before a route runs, such as a body that is not valid JSON, to the same filters. In this page one filter answers a missing order with a `404` of your own shape, and `try.ts` shows the answer to each other kind of error.
+
+## When to use it
+
+- **Your services throw their own errors**, such as `OrderNotFoundError`, and you want each one answered the same way wherever it is thrown.
+- **Your clients read error bodies**, and you want to know which shape each failure has.
+- **You are moving from Express**, and want to know which errors still reach your filters.
+
+## Try it
+
+Make a project:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+An error of your own:
+
+```ts title="order-not-found.error.ts" from="examples/docs/nest/how-to/handle-errors/order-not-found.error.ts"
+export class OrderNotFoundError extends Error {
+  constructor(readonly orderId: string) {
+    super(`No order ${orderId}`);
+  }
+}
+```
+
+A filter that answers it:
+
+```ts title="order-not-found.filter.ts" from="examples/docs/nest/how-to/handle-errors/order-not-found.filter.ts"
+import type { BunResponse } from "@bunnery/nest";
+import type { ArgumentsHost, ExceptionFilter } from "@nestjs/common";
+import { Catch } from "@nestjs/common";
+import { OrderNotFoundError } from "./order-not-found.error";
+
+@Catch(OrderNotFoundError)
+export class OrderNotFoundFilter implements ExceptionFilter {
+  catch(error: OrderNotFoundError, host: ArgumentsHost) {
+    const res = host.switchToHttp().getResponse<BunResponse>();
+    res.status(404).json({
+      error: "order-not-found",
+      orderId: error.orderId,
+    });
+  }
+}
+```
+
+A controller that finds an order, fails, or refuses a body:
+
+```ts title="orders.controller.ts" from="examples/docs/nest/how-to/handle-errors/orders.controller.ts"
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+} from "@nestjs/common";
+import { OrderNotFoundError } from "./order-not-found.error";
+
+@Controller("orders")
+export class OrdersController {
+  @Get(":id")
+  one(@Param("id") id: string) {
+    if (id === "1") return { id, total: 9.99 };
+    if (id === "broken") throw new Error("database is down");
+    throw new OrderNotFoundError(id);
+  }
+
+  @Post()
+  add(@Body() body: { total?: number }) {
+    if (typeof body.total !== "number") {
+      throw new BadRequestException("total must be a number");
+    }
+    return { added: body.total };
+  }
+}
+```
+
+The module makes the filter global with `APP_FILTER`:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/handle-errors/app.module.ts"
+import { Module } from "@nestjs/common";
+import { APP_FILTER } from "@nestjs/core";
+import { OrderNotFoundFilter } from "./order-not-found.filter";
+import { OrdersController } from "./orders.controller";
+
+@Module({
+  controllers: [OrdersController],
+  providers: [{ provide: APP_FILTER, useClass: OrderNotFoundFilter }],
+})
+export class AppModule {}
+```
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It makes one request for each kind of error:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/handle-errors/try.ts"
+const base = "http://localhost:3000";
+const json = { "Content-Type": "application/json" };
+
+async function call(label: string, path: string, init?: RequestInit) {
+  const answer = await fetch(base + path, init);
+  console.log(label.padEnd(10), answer.status, await answer.text());
+}
+
+await call("found", "/orders/1");
+await call("not found", "/orders/2");
+await call("crash", "/orders/broken");
+await call("refused", "/orders", {
+  method: "POST",
+  headers: json,
+  body: JSON.stringify({ total: "ten" }),
+});
+await call("bad JSON", "/orders", {
+  method: "POST",
+  headers: json,
+  body: '{"total":',
+});
+await call("no route", "/invoices");
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+found      200 {"id":"1","total":9.99}
+not found  404 {"error":"order-not-found","orderId":"2"}
+crash      500 {"statusCode":500,"message":"Internal server error"}
+refused    400 {"message":"total must be a number","error":"Bad Request","statusCode":400}
+bad JSON   400 {"message":"JSON Parse error: Unexpected EOF","error":"Bad Request","statusCode":400}
+no route   404 {"message":"Cannot GET /invoices","error":"Not Found","statusCode":404}
+```
+
+The first terminal logs the crash, `Error: database is down`, with its stack. The other answers are not logged.
+
+## Who answers each error
+
+1. **Your exception filters, for errors in a route.** Between a matched route and its handler everything is NestJS: middleware, guards, interceptors, pipes, the handler, then exception filters. `OrderNotFoundFilter` answers the `OrderNotFoundError`; an `HttpException`, such as `BadRequestException`, keeps its status; any other error is a `500`, with its message kept out of the answer.
+2. **The same filters, for errors before routing.** A JSON body that does not parse, a `Content-Encoding` the adapter cannot decode (`415`) or an error in Express-style middleware is raised before NestJS chooses a route. The adapter hands these to NestJS's exception layer too, so "bad JSON" is a `400` in NestJS's shape, and a filter that catches `BadRequestException` sees it.
+3. **The not-found handler, for paths no route serves.** NestJS adds its own, which answers `Cannot GET /invoices` as JSON. With a global prefix, on NestJS 12, a path outside the prefix gets Express's own HTML `404` instead, as on `@nestjs/platform-express`.
+4. **A plain page, when nothing else can.** An error with no request to answer, such as a [request timeout](/nest/how-to/set-a-request-timeout/), or one thrown by an error handler itself, gets a plain `500` page in HTML, as Express's last handler sends. It is logged.
+
+A body over the adapter's size limit is refused with `413` before any of this: see [Limit request body size in NestJS on Bun](/nest/how-to/limit-request-body-size/).
+
+## Routes that read a broken body themselves
+
+A webhook that must store a body even when it does not parse can ask for it. With `new BunHttpAdapter(0, { router: { acceptUndecodableBody: true } })`, a body declared JSON that does not parse reaches the route instead of being refused, and the route decides what to do with the raw text.
+
+## Before you go live
+
+1. **Keep internal messages out of answers.** NestJS answers an unknown error with `Internal server error`; a filter of your own should do the same, and log the details.
+2. **Catch broad errors last.** A filter registered with `@Catch()` and no class catches everything, so register the narrow ones after it: NestJS tries global filters from the last registered.
+
+## Not working?
+
+- **Your filter does not run.** Check its `@Catch()` names the class that is thrown, and that the filter is registered: `APP_FILTER` in a module, or `app.useGlobalFilters()` in `main.ts`.
+- **A client gets HTML where it expected JSON.** That is the plain page of step 4, or the `404` outside a global prefix of step 3.
+
+## Next
+
+[Set a request timeout in NestJS on Bun](/nest/how-to/set-a-request-timeout/) ends requests that never answer.

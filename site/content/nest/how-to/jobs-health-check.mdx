@@ -1,0 +1,216 @@
+---
+title: Add a jobs health check to NestJS on Bun
+navTitle: Jobs health check
+description: Report whether your background jobs' storage is reachable on a NestJS /health route on Bun, with @nestjs/terminus and @bunnery/nest's jobs health indicator.
+related:
+  - /nest/jobs/
+  - /nest/how-to/run-in-docker/
+  - /nest/how-to/shut-down-gracefully/
+---
+
+A platform that runs your app, such as Kubernetes or a load balancer, asks a health route whether to send it traffic or restart it. An app with background jobs is only healthy when its jobs can run: their storage answers, its workers are running, and work is not piling up. `@nestjs/terminus` gives NestJS its `/health` route, and @bunnery/nest's jobs health indicator adds those checks to it. In this page the route answers `200` while the queue is short, and `503` while more than 5 emails wait.
+
+## When to use it
+
+- **Your app runs workers** with @bunnery/nest's jobs module, as [Background jobs in NestJS on Bun](/nest/jobs/) sets up.
+- **Something checks your app's health**: a container platform, a load balancer, an uptime monitor.
+- **You want to know when work piles up**, not only when the app is down.
+
+## Try it
+
+Make a project. The indicator needs `@nestjs/terminus` beside @bunnery/jobs:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/jobs
+bun add @nestjs/common @nestjs/core @nestjs/terminus
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+A worker that takes 200 ms for each email:
+
+```ts title="emails.service.ts" from="examples/docs/nest/how-to/jobs-health-check/emails.service.ts"
+import type { Job } from "@bunnery/jobs";
+import { Process, Processor } from "@bunnery/nest/jobs";
+
+@Processor("emails")
+export class EmailsService {
+  @Process("welcome")
+  async welcome(_job: Job<{ to: string }>) {
+    await Bun.sleep(200); // a real email takes a while
+  }
+}
+```
+
+The health route, and a route that queues eight emails at once:
+
+```ts title="health.controller.ts" from="examples/docs/nest/how-to/jobs-health-check/health.controller.ts"
+import type { BunQueue } from "@bunnery/jobs";
+import { InjectQueue } from "@bunnery/nest/jobs";
+import { BunJobsHealthIndicator } from "@bunnery/nest/jobs/terminus";
+import { Controller, Get, HttpCode, Inject, Post } from "@nestjs/common";
+import { HealthCheck, HealthCheckService } from "@nestjs/terminus";
+
+@Controller()
+export class HealthController {
+  constructor(
+    @Inject(HealthCheckService)
+    private readonly health: HealthCheckService,
+    @Inject(BunJobsHealthIndicator)
+    private readonly jobs: BunJobsHealthIndicator,
+    @InjectQueue("emails") private readonly emails: BunQueue,
+  ) {}
+
+  @Get("health")
+  @HealthCheck()
+  check() {
+    return this.health.check([
+      () => this.jobs.isHealthy("jobs", { maxOutstanding: 5 }),
+    ]);
+  }
+
+  @Post("signups")
+  @HttpCode(202)
+  async signups() {
+    for (let i = 1; i <= 8; i++) {
+      await this.emails.add("welcome", { to: `user${i}@example.com` });
+    }
+    return { queued: 8 };
+  }
+}
+```
+
+The module brings in the jobs module and the health module:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/jobs-health-check/app.module.ts"
+import { BunJobsModule } from "@bunnery/nest/jobs";
+import { BunJobsHealthModule } from "@bunnery/nest/jobs/terminus";
+import { Module } from "@nestjs/common";
+import { EmailsService } from "./emails.service";
+import { HealthController } from "./health.controller";
+
+@Module({
+  imports: [
+    BunJobsModule.forRoot({
+      namespace: "my-app",
+      driver: { type: "memory" },
+    }),
+    BunJobsModule.registerQueue({ name: "emails" }),
+    BunJobsHealthModule,
+  ],
+  controllers: [HealthController],
+  providers: [EmailsService],
+})
+export class AppModule {}
+```
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It asks for the health, queues the emails, asks again, then waits for the queue to drain:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/jobs-health-check/try.ts"
+const base = "http://localhost:3000";
+
+interface Health {
+  details: { jobs: { status: string; message?: string } };
+}
+
+async function health() {
+  const answer = await fetch(`${base}/health`);
+  const body = (await answer.json()) as Health;
+  const { status, message } = body.details.jobs;
+  return `${answer.status} ${status}${message ? ` (${message})` : ""}`;
+}
+
+console.log("idle:    ", await health());
+await fetch(`${base}/signups`, { method: "POST" });
+console.log("backlog: ", await health());
+
+// Eight emails of 200 ms each: ask again until the queue drains.
+let now = await health();
+for (let i = 0; i < 40 && !now.startsWith("200"); i++) {
+  await Bun.sleep(250);
+  now = await health();
+}
+console.log("drained: ", now);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+idle:     200 up
+backlog:  503 down ("emails" has more than 5 jobs outstanding)
+drained:  200 up
+```
+
+While the eight emails waited, the route answered `503`, and the first terminal logged `Health Check has failed!` with the queue's figures. Once the worker had sent them, it was `200` again.
+
+## The lines that matter
+
+- **`BunJobsHealthModule`** provides `BunJobsHealthIndicator` and brings `@nestjs/terminus`'s own module with it, so `HealthCheckService` can be injected too.
+- **`this.jobs.isHealthy("jobs", options)`** checks that the storage answers, within a second, and that this app's workers are still running. `"jobs"` is the name its result has in the answer.
+- **`maxOutstanding: 5`** is down once a queue has more than 5 jobs waiting, due or running. It is off unless you set it.
+- **`requireWorkers: true`** is down when a queue has work and no worker in any process serves it.
+- **The answer never says why the storage failed.** A connection error goes to the log, and the caller sees only `down`, since health routes are often public.
+
+## Before you go live
+
+1. **Choose what a restart fixes.** A platform restarts an app whose health is down. A backlog is better reported to a person than answered with a restart, so give `maxOutstanding` to a route a monitor reads, and keep the route the platform reads to the storage and the workers.
+2. **Keep the check cheap.** Each call pings the storage and reads three figures per queue. Ask every 10 to 30 seconds, not every second.
+3. **A worker paused on purpose is up**, and listed under `parked`, so a pause is never undone by a restart.
+
+## Not working?
+
+- **The app does not start, and names `@nestjs/terminus`.** Add it: `bun add @nestjs/terminus`. It needs version 11.1.1 or later.
+- **The route is always up while jobs pile up.** Give `maxOutstanding`: it is off by default.
+
+## Next
+
+[Shut down a NestJS app on Bun gracefully](/nest/how-to/shut-down-gracefully/) lets running jobs finish when the platform stops your app.

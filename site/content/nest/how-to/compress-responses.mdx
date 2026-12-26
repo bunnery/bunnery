@@ -1,0 +1,164 @@
+---
+title: Compress NestJS responses with gzip on Bun
+navTitle: Compress responses
+description: Send smaller answers from a NestJS app on Bun with gzip, Brotli or zstd, using compression() as ordinary middleware, and see which answers stay uncompressed.
+related:
+  - /nest/adapter/
+  - /common/how-to/compress-responses/
+  - /nest/how-to/serve-static-files/
+---
+
+A JSON list of a few hundred items is mostly repeated words, and gzip or Brotli makes it about ten times smaller. Express apps add the `compression` package for this. A NestJS app on Bun adds @bunnery/common's `compression()`, which @bunnery/nest's adapter takes as ordinary middleware. In this page a list of 9 KB goes out as less than 1 KB, and a short answer is left as it is.
+
+## When to use it
+
+- **Your app sends large text answers**: JSON lists, HTML, CSS or JavaScript.
+- **No proxy in front compresses for you.** If nginx, a CDN or your host already compresses, leave it to them, so the work is not done twice.
+- **For files on disk**, `useStaticAssets()` with `precompressed: true` can serve a `.br` or `.gz` copy made in advance instead. [Serve static files from NestJS on Bun](/nest/how-to/serve-static-files/) shows `useStaticAssets()`.
+
+## Try it
+
+Make a project. `compression()` comes from @bunnery/common, so add it beside @bunnery/nest:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/common
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+A long answer and a short one:
+
+```ts title="products.controller.ts" from="examples/docs/nest/how-to/compress-responses/products.controller.ts"
+import { Controller, Get } from "@nestjs/common";
+
+const products = Array.from({ length: 200 }, (_, i) => ({
+  id: i + 1,
+  name: `Product ${i + 1}`,
+  inStock: i % 3 !== 0,
+}));
+
+@Controller()
+export class ProductsController {
+  @Get("products")
+  list() {
+    return products; // about 9 KB of JSON
+  }
+
+  @Get("health")
+  health() {
+    return { ok: true }; // 11 bytes
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/compress-responses/app.module.ts"
+import { Module } from "@nestjs/common";
+import { ProductsController } from "./products.controller";
+
+@Module({ controllers: [ProductsController] })
+export class AppModule {}
+```
+
+`main.ts` adds the middleware:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/compress-responses/main.ts"
+import "reflect-metadata";
+import { compression } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const app = await NestFactory.create(AppModule, new BunHttpAdapter(0), {
+  logger: ["error", "warn"],
+});
+app.use(compression());
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It asks for each answer with a different `Accept-Encoding`, and keeps the bytes as they came, with `decompress: false`:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/compress-responses/try.ts"
+async function get(path: string, accept: string) {
+  const answer = await fetch(`http://localhost:3000${path}`, {
+    headers: { "Accept-Encoding": accept },
+    decompress: false,
+  });
+  const bytes = (await answer.bytes()).length;
+  const encoding = answer.headers.get("content-encoding");
+  console.log(path, accept, "->", encoding ?? "none", bytes);
+}
+
+await get("/products", "identity");
+await get("/products", "gzip");
+await get("/products", "br, gzip");
+await get("/health", "br, gzip");
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/products identity -> none 9252
+/products gzip -> gzip 927
+/products br, gzip -> br 715
+/health br, gzip -> none 11
+```
+
+The list went out as 927 bytes of gzip, or 715 of Brotli for a client that takes both. `/health` stayed as it was.
+
+## The lines that matter
+
+- **`app.use(compression())`** runs before every route, as NestJS middleware does. It compresses after your controller has answered, so controllers do not change.
+- **The client chooses.** `compression()` reads `Accept-Encoding` and picks the first of Brotli, zstd, gzip and deflate that the client takes. A browser sends `gzip, deflate, br, zstd` on its own, and `fetch()` in Bun does too.
+- **Small answers are left alone.** Under 1 KB, compressing costs more than it saves. `compression({ threshold: "4kb" })` moves the line.
+- **Only text types are compressed.** JSON, HTML, CSS, JavaScript and SVG are; a JPEG or a ZIP is already compressed and goes out as it is. `filter: (req, res) => …` decides for yourself.
+- **Server-sent events stay uncompressed.** NestJS marks an `@Sse()` stream `no-transform`, and `compression()` leaves such answers alone, so each event reaches the browser when it is sent.
+- **`Vary: Accept-Encoding`** is added to each answer, so a cache in between keeps the compressed and plain copies apart.
+
+## Before you go live
+
+1. **Compress in one place.** Behind a proxy that compresses, remove `compression()` or the proxy's setting.
+2. **Large answers are compressed off the main thread.** Above 64 KB, `compression()` compresses on Bun's thread pool so other requests are not held up. `asyncThreshold` moves that line.
+
+## Not working?
+
+- **The answer has no `Content-Encoding`.** Check the request's `Accept-Encoding`, the answer's size against the 1 KB threshold, and its `Content-Type`.
+- **A test sees plain text where you expected gzip.** `fetch()` decompresses for you; pass `decompress: false` to see the bytes on the wire, as `try.ts` does.
+
+## Next
+
+[Compress responses with gzip in Bun](/common/how-to/compress-responses/) covers the options of `compression()` in more depth.

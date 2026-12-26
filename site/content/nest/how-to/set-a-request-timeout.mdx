@@ -1,0 +1,156 @@
+---
+title: Set a request timeout in NestJS on Bun
+navTitle: Request timeout
+description: Give a NestJS app on Bun a time limit for each request, so a stuck handler is answered instead of hanging, and keep long streams open past the idle timeout.
+related:
+  - /nest/adapter/
+  - /nest/how-to/server-sent-events/
+  - /nest/how-to/handle-errors/
+---
+
+A handler that waits on a call that never returns, or a middleware that forgets to call `next()`, leaves its request open. The caller waits, and the connection stays held. A request timeout ends such a request after the time you choose, with a `500`. In this page the limit is 2 seconds: a quick route answers as usual, and a stuck one is ended after 2 seconds.
+
+## When to use it
+
+- **A handler can wait on something slow**: another service, a database under load, a lock.
+- **You want a stuck request to end on its own**, rather than hold a connection until the client gives up.
+- **Not for long work.** Work that takes minutes belongs in a background job, as [Background jobs in NestJS on Bun](/nest/jobs/) shows, with the request answering at once.
+
+## Try it
+
+Make a project:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+A quick route, and one whose promise never settles:
+
+```ts title="slow.controller.ts" from="examples/docs/nest/how-to/set-a-request-timeout/slow.controller.ts"
+import { Controller, Get } from "@nestjs/common";
+
+@Controller()
+export class SlowController {
+  @Get("fast")
+  fast() {
+    return { done: true };
+  }
+
+  @Get("stuck")
+  async stuck() {
+    await new Promise(() => {}); // never settles
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/set-a-request-timeout/app.module.ts"
+import { Module } from "@nestjs/common";
+import { SlowController } from "./slow.controller";
+
+@Module({ controllers: [SlowController] })
+export class AppModule {}
+```
+
+`main.ts` gives the adapter its limit:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/set-a-request-timeout/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter(2000); // ms for each request
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It calls both routes and times each answer:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/set-a-request-timeout/try.ts"
+for (const path of ["/fast", "/stuck"]) {
+  const started = performance.now();
+  const answer = await fetch(`http://localhost:3000${path}`);
+  await answer.text();
+  const seconds = (performance.now() - started) / 1000;
+  const type = answer.headers.get("content-type");
+  console.log(path, answer.status, type);
+  console.log(`  after ${seconds.toFixed(0)} s`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/fast 200 application/json;charset=utf-8
+  after 0 s
+/stuck 500 text/html; charset=utf-8
+  after 2 s
+```
+
+`/stuck` was ended after 2 seconds. The first terminal logs the request it ended, with its method and path: `Unhandled error while handling a request (GET /stuck, 500)`, and a `Request Timedout` error under it.
+
+## The lines that matter
+
+- **`new BunHttpAdapter(2000)`**: the first argument is the limit, in milliseconds, for each request from the moment it is routed until its answer is sent. `0`, the default, means no limit. `adapter.setTimeout(ms)` sets it later.
+- **It counts until the answer starts.** A handler that sends a stream, or a server-sent events route, has answered once the stream starts, so the limit does not cut it.
+- **The answer is a plain `500` page**, in HTML, and your exception filters do not see it. A JSON client gets `text/html`, so check the status before reading the body.
+
+## Long streams and the idle timeout
+
+Bun closes a connection that sends nothing for 10 seconds, its `idleTimeout`. That is a different limit, on a quiet connection rather than on a request:
+
+- **An `@Sse()` route is exempt.** NestJS asks for no idle limit on its streams, and the adapter passes that on to Bun, so a quiet event stream stays open.
+- **Other long answers** that pause for more than 10 seconds, such as a download fed slowly, need a longer idle limit for the whole server: `new BunHttpAdapter(2000, { server: { idleTimeout: 60 } })`, in seconds, up to 255.
+
+## Before you go live
+
+1. **Set the limit above your slowest healthy route**, such as twice its slowest time under load, so the timeout ends only stuck requests.
+2. **Put a shorter limit on the slow call itself.** `AbortSignal.timeout(ms)` on a `fetch()` to another service ends that call, and lets your handler answer with a fitting error of its own, before the request timeout does.
+
+## Not working?
+
+- **A slow request is not ended.** The limit counts only until the answer starts: a handler that has opened a stream, or written part of its answer, is not ended by it.
+- **A stream is cut at about 10 seconds.** That is Bun's `idleTimeout`, not the request timeout: raise it in `server` as above.
+
+## Next
+
+[Handle errors in a NestJS app on Bun](/nest/how-to/handle-errors/) shows which layer answers each kind of error.

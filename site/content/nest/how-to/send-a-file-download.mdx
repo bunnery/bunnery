@@ -1,0 +1,197 @@
+---
+title: Send a file download from NestJS on Bun
+navTitle: File downloads
+description: Stream a CSV, a PDF or a picture from a NestJS controller on Bun with StreamableFile, name the downloaded file, and send redirects with @Redirect().
+related:
+  - /nest/adapter/
+  - /nest/how-to/serve-static-files/
+  - /nest/how-to/compress-responses/
+---
+
+A report, an invoice or an export is a file the browser should save rather than show. NestJS sends one with `StreamableFile`, and @bunnery/nest's adapter streams it on Bun as `@nestjs/platform-express` does on Node. In this page a controller sends a CSV made in memory as a download, shows a file from disk in the browser, and redirects an old address to the new one.
+
+## When to use it
+
+- **The file is made for each request**: a CSV of this month's orders, a PDF invoice.
+- **The file sits on disk but needs a check first**, such as a signed-in user's own invoice.
+- **For a folder of public files**, such as pictures and stylesheets, serve the folder instead: [Serve static files from NestJS on Bun](/nest/how-to/serve-static-files/).
+
+## Try it
+
+Make a project:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+A file on disk:
+
+```text title="files/terms.txt" from="examples/docs/nest/how-to/send-a-file-download/files/terms.txt"
+Terms of sale
+
+Prices include tax.
+```
+
+The controller has three routes: a download, a file shown in the browser, and a redirect:
+
+```ts title="reports.controller.ts" from="examples/docs/nest/how-to/send-a-file-download/reports.controller.ts"
+import { join } from "node:path";
+import {
+  Controller,
+  Get,
+  Header,
+  Redirect,
+  StreamableFile,
+} from "@nestjs/common";
+
+const terms = join(import.meta.dir, "files/terms.txt");
+
+@Controller("reports")
+export class ReportsController {
+  @Get("sales")
+  sales() {
+    const csv = "day,total\nMonday,120.50\nTuesday,98.00\n";
+    const bytes = new TextEncoder().encode(csv);
+    return new StreamableFile(bytes, {
+      type: "text/csv",
+      disposition: 'attachment; filename="sales.csv"',
+    });
+  }
+
+  @Get("terms")
+  @Header("Content-Disposition", 'inline; filename="terms.txt"')
+  terms() {
+    return Bun.file(terms);
+  }
+
+  @Get("latest")
+  @Redirect("/reports/sales", 302)
+  latest() {}
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/send-a-file-download/app.module.ts"
+import { Module } from "@nestjs/common";
+import { ReportsController } from "./reports.controller";
+
+@Module({ controllers: [ReportsController] })
+export class AppModule {}
+```
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It prints each answer's type, its `Content-Disposition` and its body, and does not follow the redirect:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/send-a-file-download/try.ts"
+const base = "http://localhost:3000/reports";
+
+for (const path of ["/sales", "/terms", "/latest"]) {
+  const answer = await fetch(base + path, { redirect: "manual" });
+  console.log(path, answer.status);
+  for (const name of ["content-type", "content-disposition"]) {
+    console.log(`  ${name}: ${answer.headers.get(name)}`);
+  }
+  if (answer.status === 302) {
+    console.log(`  location: ${answer.headers.get("location")}`);
+  } else {
+    console.log(await answer.text());
+  }
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/sales 200
+  content-type: text/csv
+  content-disposition: attachment; filename="sales.csv"
+day,total
+Monday,120.50
+Tuesday,98.00
+
+/terms 200
+  content-type: text/plain;charset=utf-8
+  content-disposition: inline; filename="terms.txt"
+Terms of sale
+
+Prices include tax.
+
+/latest 302
+  content-type: text/plain; charset=utf-8
+  content-disposition: null
+  location: /reports/sales
+```
+
+Open `http://localhost:3000/reports/sales` in a browser and it saves `sales.csv`; `/reports/terms` is shown in the tab.
+
+## The lines that matter
+
+- **`new StreamableFile(data, { type, disposition })`** sends `data`, a `Uint8Array` or a Node stream, with the type and `Content-Disposition` you give. A `length` option sets `Content-Length`. A header the handler set itself wins over these.
+- **`attachment; filename="sales.csv"`** asks the browser to save the file under that name. `inline` asks it to show the file, and keeps the name for when the person saves it.
+- **Returning `Bun.file(path)`** streams the file from disk, with a type from its extension. The file is read as it is sent, so a large one never sits in memory. `@Header()` adds the `Content-Disposition`.
+- **`@Redirect(url, status)`** answers with `Location`, as Express's `res.redirect()` does. The handler may return `{ url, statusCode }` to choose the address for each request.
+
+## Before you go live
+
+1. **Never build a path from what the caller sent** without checking it: `../` in a file name reads files outside your folder. Look the file up by an id instead.
+2. **Check who may download.** A guard on the route, as for any other route, keeps one user's invoices from another.
+3. **Escape the file name.** A name with quotes or non-ASCII letters needs `filename*=UTF-8''…` with the name percent-encoded.
+
+## Not working?
+
+- **The browser shows the file instead of saving it.** Check that `Content-Disposition` starts with `attachment`.
+- **Nothing is sent, and the request hangs.** A handler that takes `@Res()` must send the answer itself, and what it returns is ignored. Drop `@Res()`, or use `@Res({ passthrough: true })`, and return the `StreamableFile`.
+
+## Next
+
+[Serve static files from NestJS on Bun](/nest/how-to/serve-static-files/) serves a whole folder, with cache times for browsers.

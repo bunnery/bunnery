@@ -658,6 +658,9 @@ export const sections: Section[] = [
         pages: [
           "how-to/move-from-express",
           "how-to/move-from-socket-io",
+          "how-to/move-from-nestjs-throttler",
+          "how-to/move-from-cache-manager",
+          "how-to/move-uploads-from-multer",
           "how-to/upgrade-to-nestjs-12",
         ],
       },
@@ -666,6 +669,12 @@ export const sections: Section[] = [
         pages: [
           "how-to/enable-cors",
           "how-to/limit-request-body-size",
+          "how-to/raise-the-body-limit-for-one-route",
+          "how-to/apply-middleware",
+          "how-to/handle-errors",
+          "how-to/set-a-request-timeout",
+          "how-to/compress-responses",
+          "how-to/send-a-file-download",
           "how-to/render-html-templates",
           "how-to/server-sent-events",
           "how-to/serve-static-files",
@@ -715,6 +724,7 @@ export const sections: Section[] = [
         title: "Background jobs",
         pages: [
           "how-to/schedule-cron-jobs",
+          "how-to/jobs-health-check",
           "how-to/add-a-jobs-admin-api",
           "how-to/react-to-job-events",
           "how-to/retry-failed-jobs",

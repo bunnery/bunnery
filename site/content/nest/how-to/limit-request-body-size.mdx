@@ -137,7 +137,7 @@ A body over it is a `413` too. Keep the adapter's `maxContentLength` as the larg
 ## Before you go live
 
 1. **Pick a limit from what your routes take.** A JSON API rarely needs more than 1 MB. Express's 100 KB is a fair start.
-2. **Allow more on an upload route alone.** Give one route a larger limit, rather than the whole app. File uploads have their own limits too, as [Upload files in NestJS on Bun](/nest/uploads/) shows.
+2. **Allow more on one route alone.** Give one route a larger limit, rather than the whole app, as [Allow a larger body on one NestJS route](/nest/how-to/raise-the-body-limit-for-one-route/) shows. File uploads have their own limits too, as [Upload files in NestJS on Bun](/nest/uploads/) shows.
 
 ## Next
 
