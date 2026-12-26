@@ -40,6 +40,7 @@ import process from "node:process";
 import { parseArgs } from "node:util";
 import {
   buildAssets,
+  hasDist,
   uiDistDir,
   uiEntry,
   uiMountEntry,
@@ -134,7 +135,13 @@ if (values.exports === true) {
       mount: name,
       mountEntry: uiMountEntry(name),
     });
-    await writeMountExports(assets, out, { moduleFiles: true });
+    // A page build already there holds the mount module in `assets/`, with
+    // its source map, as its manifest records it: writing it again from this
+    // build, which has no source maps, would change the bytes under the
+    // manifest's integrity (bunnery/bunnery#1439).
+    await writeMountExports(assets, out, {
+      moduleFiles: !hasDist(out),
+    });
     process.stdout.write(`wrote ${out}/mount.css and ${out}/mount/\n`);
   }
   process.exit(0);
