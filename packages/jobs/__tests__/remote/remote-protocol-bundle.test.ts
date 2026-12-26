@@ -27,6 +27,7 @@ const PROTOCOL = join(LIB, "remote/protocol/");
 const ALLOWED = new Set(
   [
     "remote/protocol/binary.ts",
+    "remote/protocol/datagram.ts",
     "remote/protocol/frame.ts",
     "remote/protocol/http-stream.ts",
     "remote/protocol/sequence.ts",
@@ -97,9 +98,10 @@ function confineTo(entry: string): BunPlugin {
 const confine = confineTo(SSE_ENTRY);
 
 describe("lib/remote/protocol is browser-safe", () => {
-  it("holds exactly the seven modules this test knows", async () => {
+  it("holds exactly the eight modules this test knows", async () => {
     expect((await readdir(PROTOCOL)).sort()).toEqual([
       "binary.ts",
+      "datagram.ts",
       "frame.ts",
       "http-stream.ts",
       "sequence.ts",
