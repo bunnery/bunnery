@@ -87,6 +87,8 @@ Try 3: charged
 
 While it waits for its next try, a job stays `failed`: in bunnery, `failed` means another try is due, and `dead` means there are none left. When the wait ends, any worker can take the next try.
 
+For an API that says how long to wait, in a `Retry-After` header, a backoff of your own can wait exactly that long: [Retry a job after a 429 Retry-After in Bun](/jobs/how-to/retry-after-a-rate-limit/).
+
 ## When trying again cannot help
 
 Some errors will be the same next time: the card has expired, the user was deleted. Throw `UnrecoverableJobError`, and the job ends at once, whatever tries it has left. Its state becomes `dead`. Create `dead.ts`:

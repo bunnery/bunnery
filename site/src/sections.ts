@@ -187,7 +187,12 @@ export const sections: Section[] = [
       },
       {
         title: "When jobs fail",
-        pages: ["how-to/dead-letter-queue"],
+        pages: [
+          "how-to/dead-letter-queue",
+          "how-to/retry-after-a-rate-limit",
+          "how-to/recover-from-a-crashed-worker",
+          "how-to/alert-when-a-job-fails",
+        ],
       },
       {
         title: "Schedules and scripts",
@@ -209,6 +214,7 @@ export const sections: Section[] = [
           "how-to/build-a-queue-dashboard",
           "how-to/log-jobs-with-pino",
           "how-to/export-queue-metrics-to-prometheus",
+          "how-to/health-check-job-workers",
         ],
       },
       {

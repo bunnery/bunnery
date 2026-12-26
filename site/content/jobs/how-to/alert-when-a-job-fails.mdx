@@ -1,0 +1,179 @@
+---
+title: Get alerted when a background job fails in Bun
+navTitle: Alert on failed jobs
+description: Send a message to Slack, email or a webhook when a @bunnery/jobs job dies, from the worker itself or from one program that hears every queue's events.
+related:
+  - /jobs/events/
+  - /jobs/how-to/dead-letter-queue/
+  - /jobs/how-to/retry-after-a-rate-limit/
+  - /jobs/how-to/health-check-job-workers/
+---
+
+A job that fails once and works on its next try needs nobody. A job that has used all its tries does: a payment that was never taken, an invoice that never went out. @bunnery/jobs calls that job **dead**, and tells you. This page sends a message to a webhook, the kind Slack, Microsoft Teams and most alerting tools take, in two ways: from the worker that ran the job, and from one watcher program that hears every worker.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir alerts
+cd alerts
+bun init -y
+bun add @bunnery/jobs
+```
+
+The queue is in a SQLite file, `jobs.db`, so the programs below can share it. In production it is your app's store, such as Postgres or Redis.
+
+## A webhook to send to
+
+So that this runs without an account anywhere, `hook.ts` plays the webhook and prints what it is sent:
+
+```ts title="hook.ts" from="examples/docs/jobs/how-to/alert-when-a-job-fails/hook.ts"
+// A stand-in for a Slack or Teams incoming webhook: it prints
+// each message it is sent.
+Bun.serve({
+  port: 3000,
+  hostname: "127.0.0.1",
+  async fetch(req) {
+    const { text } = (await req.json()) as { text: string };
+    console.log(`Webhook: ${text}`);
+    return new Response("ok");
+  },
+});
+console.log("Webhook listening on http://127.0.0.1:3000");
+```
+
+```sh title="Terminal"
+bun hook.ts
+```
+
+```text title="You should see"
+Webhook listening on http://127.0.0.1:3000
+```
+
+Leave it running. With Slack, you would make an incoming webhook in your workspace instead and pass its address as `ALERT_WEBHOOK_URL`.
+
+Then the message itself, in `alert.ts`, which both ways below share. It gives up after five seconds, so a webhook that does not answer cannot hold a worker:
+
+```ts title="alert.ts" from="examples/docs/jobs/how-to/alert-when-a-job-fails/alert.ts"
+import process from "node:process";
+
+// Slack's incoming webhooks take { text }; so do many others.
+const url = process.env.ALERT_WEBHOOK_URL ?? "http://127.0.0.1:3000/alerts";
+
+export async function sendAlert(text: string): Promise<number> {
+  const answer = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text }),
+    signal: AbortSignal.timeout(5_000),
+  });
+  return answer.status;
+}
+```
+
+## From one program for every worker
+
+Create `watch.ts`. It runs on its own and hears the queue's events from every worker that publishes them, on any server:
+
+```ts title="watch.ts" from="examples/docs/jobs/how-to/alert-when-a-job-fails/watch.ts"
+import { BunJobs } from "@bunnery/jobs";
+import { sendAlert } from "./alert";
+
+// One program that hears the queues it names, from every
+// worker that publishes its events.
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+const notifier = await jobs.notifier({ queues: ["jobs"] });
+
+notifier.on("event", (event) => {
+  if (event.kind !== "queue" || event.type !== "dead") return;
+  const { id, error } = event.payload;
+  const text = `${event.target}: ${id} died: ${error.message}`;
+  sendAlert(text).catch((cause) => {
+    console.log(`Alert not sent: ${cause}`);
+  });
+});
+console.log("Watching for dead jobs");
+```
+
+```sh title="Terminal"
+bun watch.ts
+```
+
+```text title="You should see"
+Watching for dead jobs
+```
+
+Leave it running too.
+
+## From the worker itself
+
+Create `worker.ts`. Its job for order 7 fails both its tries, and the worker sends an alert when the job dies:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/alert-when-a-job-fails/worker.ts"
+import { BunJobs } from "@bunnery/jobs";
+import { sendAlert } from "./alert";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+  publishEvents: true, // so watch.ts hears them too
+});
+
+interface Charge {
+  order: number;
+}
+
+jobs.define<Charge>("charge", async (job) => {
+  if (job.data.order === 7) throw new Error("card declined");
+});
+
+const worker = await jobs.start();
+const alerted = Promise.withResolvers<void>();
+// The worker's own alert: it fires once a job has used
+// all its tries.
+worker.on("dead", (job, error) => {
+  // One worker runs every kind of job, so name the type.
+  const { order } = job.data as Charge;
+  const text = `order ${order} died: ${error.message}`;
+  sendAlert(text)
+    .then((status) => console.log(`Alert sent (${status}): ${text}`))
+    // A webhook that is down must not take the worker with it.
+    .catch((cause) => console.log(`Alert not sent: ${cause}`))
+    .finally(() => alerted.resolve());
+});
+
+const retry = { attempts: 2, backoff: 0 };
+await jobs.now("charge", { order: 7 }, retry);
+await alerted.promise;
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+Alert sent (200): order 7 died: card declined
+```
+
+The webhook's terminal shows two messages: one from the worker, and one from `watch.ts`, which heard the same death through the store.
+
+## Which one to use
+
+- **`worker.on("dead", (job, error) => …)`** is the simplest. It knows the job's data, so the message can say which order. Each worker sends its own alerts, so every program that runs a worker needs the code.
+- **A notifier**, `jobs.notifier({ queues })`, is one program for every worker and every server. The workers only have to publish their events, with `publishEvents: true` on their `BunJobs`. The event carries the job's id and its error, not its data. Name the queues you follow: with `"all"` it looks for new queues every two seconds, and misses what a new queue said before then.
+
+Use one of them, not both, or each death is reported twice, as here.
+
+## Don't page anyone for every failure
+
+- **Alert on `dead`, not `failed`.** `failed` fires on every failed attempt, including the ones that will be retried and work.
+- **A dead job can be run again** once the cause is fixed. Keep the dead ones apart to look at later with [Set up a dead-letter queue in Bun](/jobs/how-to/dead-letter-queue/).
+- **An error that never heals should die at once**, not after five tries an hour apart, so the alert comes while someone can still act: [Retry a job after a 429 Retry-After in Bun](/jobs/how-to/retry-after-a-rate-limit/) shows a backoff that gives up on a bad key at once.
+- **When many die at once**, such as when a payment provider is down, one message a minute that counts them reads better than a hundred. Collect them in the listener and send on a timer.
+
+## Next
+
+[Listen for job events in Bun](/jobs/events/) lists every event a worker and a notifier hear.

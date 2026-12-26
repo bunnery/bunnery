@@ -1,0 +1,144 @@
+---
+title: Retry a job after a 429 Retry-After in Bun
+navTitle: Retry after a 429
+description: Write a custom @bunnery/jobs backoff that waits as long as an API's Retry-After header asks, retries a quota error later, and stops on errors that never heal.
+related:
+  - /jobs/retries/
+  - /jobs/how-to/limit-calls-to-an-api/
+  - /jobs/how-to/dead-letter-queue/
+  - /jobs/how-to/alert-when-a-job-fails/
+---
+
+An API that is busy answers `429 Too Many Requests` and often says how long to wait, in a `Retry-After` header. A fixed backoff ignores that: it tries again too soon and is refused again, or waits far longer than it needed to. And some errors never heal, such as `401` for a bad key, so trying again four more times only wastes the attempts and delays the alarm. A custom @bunnery/jobs backoff can read the error each attempt failed with and choose: wait as asked, back off on its own, or give up now.
+
+## Try it
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `backoff.ts`. A stand-in plays the API, so it runs anywhere: the `orders` feed is refused with `429` and a one-second `Retry-After`, then with `503` and no header, then answers; the `bad-key` feed is refused with `401`:
+
+```ts title="backoff.ts" from="examples/docs/jobs/how-to/retry-after-a-rate-limit/backoff.ts"
+import { BunJobs } from "@bunnery/jobs";
+
+// An API's refusal, with how long it asked us to wait.
+class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly retryAfterMs: number | null,
+  ) {
+    super(`The API answered ${status}`);
+  }
+}
+
+// Retry-After is seconds ("2") or a date (HTTP's format).
+function retryAfterMs(response: Response): number | null {
+  const value = response.headers.get("retry-after");
+  if (value === null) return null;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds)) return seconds * 1000;
+  const at = Date.parse(value);
+  return Number.isNaN(at) ? null : Math.max(0, at - Date.now());
+}
+
+const jobs = new BunJobs({ namespace: "my-app" });
+
+jobs.defineBackoff("retryAfter", ({ attempt, error, options }) => {
+  // Our own wait: 200 ms, then 400, 800 and so on.
+  const fallback = (options.delay ?? 200) * 2 ** (attempt - 1);
+  let wait: number | false = fallback;
+  if (error instanceof ApiError) {
+    const later = error.status === 429 || error.status >= 500;
+    // Wait as long as asked; a bad key or request never heals.
+    wait = later ? (error.retryAfterMs ?? fallback) : false;
+  }
+  const next = wait === false ? "giving up" : `next try in ${wait} ms`;
+  console.log(`Attempt ${attempt}: ${error.message}, ${next}`);
+  return wait;
+});
+
+// A stand-in for the real API: what each call answers.
+const answers: Record<string, Response[]> = {
+  orders: [
+    new Response(null, { status: 429, headers: { "retry-after": "1" } }),
+    new Response(null, { status: 503 }),
+    new Response("ok"),
+  ],
+  "bad-key": [new Response(null, { status: 401 })],
+};
+
+interface Sync {
+  feed: string;
+}
+
+jobs.define<Sync>("sync", async (job) => {
+  const response = answers[job.data.feed]?.shift() ?? new Response("ok");
+  if (!response.ok) {
+    throw new ApiError(response.status, retryAfterMs(response));
+  }
+  console.log(`${job.data.feed}: synced`);
+});
+
+const worker = await jobs.start();
+// Resolves once the job with this id has completed or died.
+function settled(id: string) {
+  return new Promise<void>((resolve) => {
+    const end = (job: { id: string }) => {
+      if (job.id === id) resolve();
+    };
+    worker.on("completed", end);
+    worker.on("dead", end);
+  });
+}
+worker.on("dead", (job) => {
+  const { feed } = job.data as Sync;
+  console.log(`${feed}: dead after ${job.attemptsMade} try`);
+});
+
+const retry = {
+  attempts: 5,
+  backoff: { type: "retryAfter", delay: 200, max: 60_000 },
+};
+for (const feed of ["orders", "bad-key"]) {
+  const job = await jobs.now("sync", { feed }, retry);
+  await settled(job.id);
+}
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun backoff.ts
+```
+
+```text title="You should see"
+Attempt 1: The API answered 429, next try in 1000 ms
+Attempt 2: The API answered 503, next try in 400 ms
+orders: synced
+Attempt 1: The API answered 401, giving up
+bad-key: dead after 1 try
+```
+
+The first wait is the one the API asked for. The second had no header, so the strategy chose its own. The bad key died on its first try, with four attempts left.
+
+## What the code does
+
+- **`jobs.defineBackoff(name, fn)`** registers the strategy under a name. A job names it in `backoff: { type: "retryAfter" }`, and only the name is stored with the job, since a function cannot be.
+- **The function** gets the `attempt` that just failed, counting from 1, the `error` it threw, the `job`, and the job's backoff `options`, here `delay` and `max`. It returns how many milliseconds to wait before the next attempt.
+- **`false`** stops retrying now: the job goes to `dead` whatever attempts it has left, and its `dead` event fires, which is where an alert or a [dead-letter queue](/jobs/how-to/dead-letter-queue/) picks it up.
+- **`max: 60_000`** caps whatever the strategy returns at a minute, so an API asking for an hour cannot hold a job that long. Leave it out for no cap.
+- **The handler throws an error that carries the answer**, here `ApiError` with its status and wait, so the strategy has something to decide on. Throw a plain `Error` and the strategy falls back to its own wait.
+
+## Every worker needs the strategy
+
+The job stores the strategy's name, and the worker that runs it looks the name up. So define it in every program that runs these jobs: a `BunJobs` hands its strategies to each worker it starts, and a `BunQueueWorker` you make yourself takes them as its `backoffStrategies` option. A worker that does not know the name uses the default backoff instead and logs a warning; the job keeps its attempts.
+
+## Wait less often, not only longer
+
+A backoff only paces the retries of one job. When many jobs call the same API, the 429s keep coming. Cap how often the whole queue calls it instead, which no retry can do: [Rate limit calls to an API from Bun jobs](/jobs/how-to/limit-calls-to-an-api/).
+
+## Next
+
+[Retry failed jobs with backoff in Bun](/jobs/retries/) lists the built-in backoffs: fixed, exponential, linear, fibonacci and the jittered two.

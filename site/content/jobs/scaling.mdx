@@ -59,7 +59,7 @@ Workers running: 0
 - **`outstanding`** adds the jobs being worked on. It reaches zero only when everything is done.
 - **`workers`** counts the workers that reported in recently, from every program.
 
-Five jobs and no workers: this queue needs a worker.
+Five jobs and no workers: this queue needs a worker. [Add a health check for Bun job workers](/jobs/how-to/health-check-job-workers/) turns that rule into a route a monitor can call, and [Export job queue metrics to Prometheus](/jobs/how-to/export-queue-metrics-to-prometheus/) keeps the figures for charts and alerts.
 
 ## Limits every worker keeps
 
