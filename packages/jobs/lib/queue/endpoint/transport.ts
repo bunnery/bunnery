@@ -153,21 +153,29 @@ function checkUrl(url: URL, from: string): void {
 
 /**
  * The global `fetch`, with the target's `tls` (a private CA, a server name,
- * a client certificate) added to every call. The global one alone when the
- * target sets none.
+ * a client certificate) and its HTTP version added to every call. The
+ * global one alone when the target sets neither.
  */
 function fetchWithTls(
   tls: Readonly<RemoteTlsOptions> | undefined,
+  httpVersion: "1.1" | "2" | "3" = "1.1",
 ): typeof fetch {
-  if (tls === undefined) {
+  if (tls === undefined && httpVersion === "1.1") {
     return globalThis.fetch;
   }
-  const options = {
-    ...tls,
-    ...(Array.isArray(tls.ca) ? { ca: [...tls.ca] } : {}),
-  };
+  // Built once: every call adds the same members.
+  const extra: { tls?: RemoteTlsOptions; protocol?: "http2" | "http3" } = {};
+  if (tls !== undefined) {
+    extra.tls = {
+      ...tls,
+      ...(Array.isArray(tls.ca) ? { ca: [...tls.ca] } : {}),
+    };
+  }
+  if (httpVersion !== "1.1") {
+    extra.protocol = httpVersion === "2" ? "http2" : "http3";
+  }
   const bound = (input: string | URL | Request, init?: RequestInit) =>
-    globalThis.fetch(input, { ...init, tls: options });
+    globalThis.fetch(input, { ...init, ...extra });
   return Object.assign(bound, {
     preconnect: globalThis.fetch.preconnect,
   }) as typeof fetch;
@@ -222,11 +230,13 @@ export class EndpointTransport {
     listens = false,
     /** The `sse` binding's signer and verifier, when the target asks for that binding. */
     sse?: Omit<SseFacetOptions, "elsewhere">,
+    /** The HTTP version of the requests the target's `fetch` makes; `"1.1"` leaves `fetch` its default. */
+    httpVersion: "1.1" | "2" | "3" = "1.1",
   ) {
     this.#openHeaders = openHeaders;
     this.#url = url;
     this.#provider = provider;
-    this.#fetch = fetchWithTls(tls);
+    this.#fetch = fetchWithTls(tls, httpVersion);
     this.#tls = tls;
     this.#logger = logger;
     if (provider === undefined) {

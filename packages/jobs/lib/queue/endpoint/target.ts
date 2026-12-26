@@ -224,6 +224,25 @@ export interface RemoteEndpointTarget {
    * `"http-stream"`. Only ever used when asked for.
    */
   binding?: "http" | "http-stream" | "sse";
+  /**
+   * The HTTP version of the worker's requests, for the `http` and
+   * `http-stream` bindings of a plain `url`. `"2"` and `"3"` are
+   * experimental, as Bun marks its HTTP/2 and HTTP/3 clients.
+   *
+   * - `"1.1"`, the default: `fetch`'s own choice, HTTP/1.1.
+   * - `"2"`: every request over HTTP/2, so concurrent invokes share one
+   *   connection. Needs an `https:` url, since Bun's `fetch` does not speak
+   *   HTTP/2 in clear (h2c), and an executor that serves HTTP/2
+   *   (`serveHttp(executor, { http2: true, tls })`): a request to one that
+   *   does not fails.
+   * - `"3"`: every request over HTTP/3 (QUIC, over UDP). Needs an `https:`
+   *   url, an executor that serves HTTP/3, and Bun 1.5.0 or later, whose
+   *   `fetch` takes the target's `tls` over HTTP/3.
+   *
+   * Refused with `listen`, `binding: "sse"`, a `provider`, and a `tcp`,
+   * `ws` or `wss` url, which do not send HTTP requests of their own.
+   */
+  httpVersion?: "1.1" | "2" | "3";
   /** TLS for reaching the executor. Unset, the system's trust store and the URL's host are used. */
   tls?: RemoteTlsOptions;
   /**
@@ -434,6 +453,8 @@ export interface ResolvedEndpointTarget {
   maxDelay: number;
   /** The binding asked for, or `undefined` to let the handshake and the probe decide. */
   binding: "http" | "http-stream" | "sse" | undefined;
+  /** The HTTP version of the requests; `"1.1"` leaves `fetch` its default. */
+  httpVersion: "1.1" | "2" | "3";
   /** What `fetch` is given as `tls`, or `undefined` for its defaults. */
   tls: Readonly<RemoteTlsOptions> | undefined;
   /** How long a session may be quiet before a `ping`, in ms. */
@@ -500,6 +521,7 @@ const ENDPOINT_KEYS: ReadonlySet<string> = new Set([
   "headers",
   "transportRetry",
   "binding",
+  "httpVersion",
   "tls",
   "health",
   "sessions",
@@ -859,6 +881,89 @@ function readPem(value: unknown, key: "cert" | "key"): string {
   return value;
 }
 
+/** The first Bun whose `fetch` takes a target's `tls` (a private CA, a server name) over HTTP/3. */
+export const HTTP3_MIN_BUN = "1.5.0";
+
+/**
+ * Why this Bun cannot send a target's requests over HTTP/3, or `undefined`
+ * when it can. Decided by the version, not by a probe: a probe needs a
+ * QUIC server with a certificate. Measured: Bun 1.4.2 to 1.4.5 answer a
+ * request over HTTP/3 that carries `tls.ca` with `HTTP3Unsupported`, and
+ * 1.5.0 sends it.
+ */
+export function http3Problem(
+  version: string = Bun.version,
+): string | undefined {
+  // The release a build belongs to: a canary's suffix would otherwise sort
+  // it before its own release.
+  const release = version.split(/[-+]/, 1)[0]!;
+  return Bun.semver.order(release, HTTP3_MIN_BUN) >= 0
+    ? undefined
+    : `httpVersion "3" needs Bun ${HTTP3_MIN_BUN} or later, whose fetch sends HTTP/3 with a target's tls, and this is Bun ${version}`;
+}
+
+/** A target's `httpVersion`, checked against the binding it applies to. */
+function httpVersionOf(
+  target: Partial<RemoteEndpointTarget>,
+  url: URL | undefined,
+  provider: ResolvedEndpointTarget["provider"],
+): "1.1" | "2" | "3" {
+  const version = target.httpVersion;
+  if (version === undefined) {
+    return "1.1";
+  }
+  if (version !== "1.1" && version !== "2" && version !== "3") {
+    throw new ConfigError(
+      `target { kind: "endpoint" } httpVersion must be "1.1", "2" or "3", not ${JSON.stringify(version)}`,
+      { target: "endpoint", key: "httpVersion" },
+    );
+  }
+  const refuse = (why: string): never => {
+    throw new ConfigError(
+      `target { kind: "endpoint" } httpVersion applies to the http and http-stream bindings of an https: url, ${why}`,
+      { target: "endpoint", key: "httpVersion", httpVersion: version },
+    );
+  };
+  if (target.listen !== undefined) {
+    refuse("and this worker listens for executors that dial in");
+  }
+  if (provider !== undefined) {
+    refuse(
+      `not to a provider: ${provider.provider.name} brings its own transport`,
+    );
+  }
+  if (target.binding === "sse") {
+    refuse('and binding "sse" holds sessions instead');
+  }
+  if (
+    url !== undefined &&
+    url.protocol !== "https:" &&
+    url.protocol !== "http:"
+  ) {
+    refuse(`and this one is ${url.protocol}`);
+  }
+  if (version !== "1.1" && url?.protocol === "http:") {
+    throw new ConfigError(
+      version === "2"
+        ? 'target { kind: "endpoint" } httpVersion "2" needs an https: url: Bun\'s fetch does not speak HTTP/2 in clear (h2c)'
+        : 'target { kind: "endpoint" } httpVersion "3" needs an https: url: HTTP/3 is always encrypted',
+      { target: "endpoint", key: "httpVersion", httpVersion: version },
+    );
+  }
+  if (version === "3") {
+    const problem = http3Problem();
+    if (problem !== undefined) {
+      throw new ConfigError(`target { kind: "endpoint" } ${problem}`, {
+        target: "endpoint",
+        key: "httpVersion",
+        httpVersion: version,
+        bun: Bun.version,
+      });
+    }
+  }
+  return version;
+}
+
 /**
  * Validates an `"endpoint"` target and fills its defaults. Throws a
  * `ConfigError` for a bad value, before the worker has any side effects.
@@ -1196,6 +1301,8 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
     }
   }
 
+  const httpVersion = httpVersionOf(target, url, provider);
+
   return {
     url,
     listen,
@@ -1203,6 +1310,7 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
     provider,
     secret: secrets,
     binding: target.binding,
+    httpVersion,
     tls: wssTls(url, tlsOf(target.tls)),
     timeout:
       target.timeout === undefined
@@ -1793,6 +1901,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
               ).ok,
           }
         : undefined,
+      target.httpVersion,
     );
     // The sse binding given up: what the sessions carried is settled over
     // plain HTTP, and the next attempt asks for the HTTP handshake (the

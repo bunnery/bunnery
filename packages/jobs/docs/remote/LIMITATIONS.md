@@ -128,10 +128,28 @@ knowing what it leaves to you.
   executor's `welcome` on the stream; a host that holds streamed answers
   back holds that too, and no session opens.
 
+## HTTP/2 and HTTP/3 (`httpVersion`)
+
+- **Experimental**, as Bun marks its HTTP/2 and HTTP/3 clients and servers.
+- **HTTP/2 needs TLS from the worker.** Bun's `fetch` does not speak HTTP/2
+  in clear, so `httpVersion: "2"` needs an `https:` url. An executor may
+  serve h2c (`serveHttp({ http2: true })` without `tls`), for an h2c front
+  end only.
+- **HTTP/3 needs Bun 1.5.0 or later on the worker**, an executor that serves
+  it, and a path that carries UDP to the executor's port. Earlier Buns'
+  `fetch` refuse a private CA or a server name over HTTP/3.
+- **Not for sessions.** `httpVersion` applies to `http` and `http-stream`
+  only; `sse`, the WebSocket and the TCP bindings run as before.
+- **Measured on loopback only.** Concurrent invokes shared one connection,
+  and an `http-stream` answer streamed, over HTTP/2 and HTTP/3; no real
+  network or load balancer was in the way.
+
 ## Not specified yet
 
-UDP, HTTP/2 specifics, a `.proto` of the messages and brokered
-transports are not part of version 1. The WebSocket bindings (`ws`:
+UDP and brokered transports are not part of version 1. HTTP/2 and HTTP/3
+under the HTTP bindings are ([`PROTOCOL.md` Appendix F](PROTOCOL.md#appendix-f-http2-and-http3)),
+and an informative `.proto` of the messages is
+[Appendix G](PROTOCOL.md#appendix-g-an-informative-proto-of-the-messages). The WebSocket bindings (`ws`:
 `wsExecute` and `serveWebSocket`; `ws-reverse`: a worker's `listen` or
 `wsListen`, and `dialWebSocket` on the executor), the TCP bindings (`tcp`:
 `tcpExecute` and `serveTcp`, over TCP, TLS or a Unix socket; `tcp-reverse`:

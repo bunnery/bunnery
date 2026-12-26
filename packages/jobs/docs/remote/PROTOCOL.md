@@ -45,7 +45,9 @@ requirement.
 - [Appendix B: the `http-stream` binding](#appendix-b-the-http-stream-binding)
 - [Appendix C: the `ws` binding](#appendix-c-the-ws-binding)
 - [Appendix D: the `tcp` binding](#appendix-d-the-tcp-binding)
-- [Appendices E to H: not yet specified](#appendices-e-to-h-not-yet-specified)
+- [Appendices E and H: not yet specified](#appendices-e-and-h-not-yet-specified)
+- [Appendix F: HTTP/2 and HTTP/3](#appendix-f-http2-and-http3)
+- [Appendix G: an informative `.proto` of the messages](#appendix-g-an-informative-proto-of-the-messages)
 - [Appendix I: the `sse` binding](#appendix-i-the-sse-binding)
 - [Appendix V: test vectors](#appendix-v-test-vectors)
 
@@ -69,6 +71,9 @@ Everything is **push**: the worker sends, the executor answers. A
 | `tcp` | a session over TCP, TLS or a Unix socket, carrying signed, numbered binary frames, sealed where the channel is not confidential | [Appendix D](#appendix-d-the-tcp-binding) |
 | `tcp-reverse` | the same, over a connection the executor dials to a listening worker | [§10.8](#108-executors-that-dial-in), [D.5](#d5-executors-that-dial-in-tcp-reverse) |
 | `sse` | a session over plain HTTP/1.1: the executor's frames on one event stream, the worker's in signed `POST`s | [Appendix I](#appendix-i-the-sse-binding) |
+
+`http` and `http-stream` MAY also run over HTTP/2 or HTTP/3, with nothing on
+the wire changed ([Appendix F](#appendix-f-http2-and-http3)).
 
 Every binding carries the same messages ([§2](#2-messages)). What differs is
 how they are framed and authenticated: an HTTP message is signed as a
@@ -1500,7 +1505,7 @@ refusal's. An executor that asked for a seal and receives a `welcome`
 without `seal: true` MUST end the session, as any dialler does
 ([§10.1](#101-opening)).
 
-## Appendices E to H: not yet specified
+## Appendices E and H: not yet specified
 
 These bindings are not part of version 1 yet, and an executor MUST NOT
 assume a worker speaks them:
@@ -1508,9 +1513,560 @@ assume a worker speaks them:
 | Appendix | Binding |
 |---|---|
 | E | `udp`: datagram layouts, handshake padding, reliability, stateless reset |
-| F | HTTP/2 notes |
-| G | An informative `.proto` of the messages |
 | H | Brokered transports: routing and capabilities |
+
+## Appendix F: HTTP/2 and HTTP/3
+
+The `http` and `http-stream` bindings
+([Appendix A](#appendix-a-the-http-binding),
+[Appendix B](#appendix-b-the-http-stream-binding)) MAY run over HTTP/2 or
+HTTP/3 instead of HTTP/1.1. Nothing on the wire changes: the same requests,
+the same signatures over the same body bytes, the same answers and frames.
+Only the HTTP version underneath does, so this appendix adds no message and
+no feature string.
+
+### F.1 Choosing the version
+
+- The worker chooses. An executor that serves HTTP/2 SHOULD also serve
+  HTTP/1.1 on the same port, so a worker that does not ask for HTTP/2 still
+  reaches it.
+- **HTTP/2 is negotiated in the TLS handshake** (ALPN `h2`), so a worker
+  sends HTTP/2 only to an `https:` URL. The reference worker does not speak
+  HTTP/2 in clear (h2c) at all.
+- **h2c is for the executor's side only.** An executor MAY answer a client
+  that opens a plain connection with the HTTP/2 preface (prior knowledge),
+  for a front end that speaks h2c to its backend, such as Cloud Run's
+  end-to-end HTTP/2. The worker reaches that front end over `https:`.
+- **HTTP/3 runs over QUIC**, so the path between the two MUST carry UDP to
+  the executor's port, and the executor MUST serve HTTP/3 there. An HTTP/3
+  request is always encrypted.
+
+### F.2 What changes on the way (informative)
+
+- **Many invokes on one connection.** Over HTTP/2 or HTTP/3, concurrent
+  invokes, streams and their re-attachments share one connection, each on a
+  stream of its own. An `http-stream` answer is an ordinary response body,
+  and its frames ([B.2](#b2-the-frames)) arrive as the job runs, as over
+  HTTP/1.1.
+- **The protocol's heartbeats are what keeps a path open.** Some load
+  balancers do not count HTTP/2 `PING` frames toward their idle timer (AWS's
+  Application Load Balancer is one), so a connection kept alive only by
+  `PING`s is cut there. The `http-stream` heartbeats
+  ([B.4](#b4-liveness)) are application data, and are counted.
+- **A front end may change the version.** Some routers end HTTP/2 at the
+  edge and forward HTTP/1.1 to the executor (Heroku's does). A worker's
+  HTTP/2 then reaches only the router; the executor sees HTTP/1.1, which
+  it MUST still serve.
+- **No trailers are used.** Every answer's signature and status are in its
+  headers and body, so nothing depends on HTTP trailers, which some servers
+  cannot send.
+- **Early data.** The reference implementations never send a request in
+  TLS or QUIC early data (0-RTT). A replayed early-data request would still
+  meet the executor's nonce cache ([§3.2](#32-verifying)).
+
+### F.3 In the reference implementations (informative)
+
+The target's `httpVersion` (`"1.1"`, `"2"` or `"3"`) sets the worker's
+version, and `serveHttp(executor, { http2: true })` serves HTTP/2 beside
+HTTP/1.1. Both HTTP/2 and HTTP/3 are experimental in Bun, and so are these
+options. HTTP/3 needs Bun 1.5.0 or later for the worker, whose `fetch` sends
+HTTP/3 with a private CA or a server name; the executor's HTTP/3 server is
+`Bun.serve({ http3: true, tls })`.
+
+## Appendix G: an informative `.proto` of the messages
+
+*This appendix is informative.* It describes the messages of
+[§2](#2-messages) as Protocol Buffers (proto3), for someone writing a gRPC
+plugin, or an executor in a language whose tooling starts from a `.proto`.
+It is not a binding, nothing in version 1 sends protobuf, and where this
+file and the JSON Schemas in [`openapi.json`](openapi.json) disagree, the
+schemas are right.
+
+How it maps onto the JSON on the wire:
+
+- Field names are snake case, and proto3's JSON mapping turns them into the
+  lower camel case the wire uses (`deadline_at` is `deadlineAt`).
+- `op` is a string, since its values (`invoke-result`, `health-result`)
+  are not proto identifiers. Each message's comment names its `op`.
+- Job data, results, progress, a run's message and an error's `cause` are
+  any JSON value (`google.protobuf.Value`); `features` and a problem's
+  `context` are objects (`google.protobuf.Struct`).
+- Instants and durations are `int64`. **proto3's JSON mapping writes an
+  `int64` as a string**, and the JSON wire needs a number: a bridge between
+  the two MUST write them as numbers.
+- **Unknown members are kept**, as [§2](#2-messages) requires: a bridge
+  that parses JSON into these messages MUST carry the members it does not
+  know (in an extension, or by passing the JSON through unchanged), or an
+  executor behind it loses what a newer worker sends.
+- The envelope's `v` and `id` (HTTP only) are fields of the messages that
+  carry them on HTTP, and are left unset inside a session.
+
+```proto
+// The bun-jobs remote-worker protocol, version 1, as proto3.
+// Informative: the JSON Schemas in openapi.json are normative.
+syntax = "proto3";
+
+package bun_jobs.v1;
+
+import "google/protobuf/struct.proto";
+
+// A queue: its namespace and name.
+message QueueRef {
+  string ns = 1;
+  string queue = 2;
+}
+
+// One attempt of one job.
+message JobRef {
+  QueueRef queue = 1;
+  string job = 2;
+  uint32 attempt = 3;
+}
+
+// The worker that sent an invoke.
+message WorkerRef {
+  string id = 1;
+  string key = 2;
+}
+
+message Capacity {
+  uint32 in_flight = 1;
+  uint32 max = 2;
+  optional bool accepting = 3;
+}
+
+message JobParent {
+  string queue = 1;
+  string id = 2;
+}
+
+message InvokeJob {
+  string id = 1;
+  string name = 2;
+  google.protobuf.Value data = 3;
+  uint32 attempt = 4;
+  optional uint32 max_attempts = 5;
+  optional int64 created_at = 6;
+  optional int64 priority = 7;
+  optional int64 timeout_ms = 8;
+  string idempotency_key = 9;
+  string fence = 10;
+  uint32 delivery = 11;
+  optional string repeat_key = 12;  // null on the wire when unset
+  optional JobParent parent = 13;   // null on the wire when unset
+}
+
+message Run {
+  string runner_name = 1;
+  string source = 2;
+  int64 started_at = 3;
+}
+
+// op "invoke"
+message Invoke {
+  optional uint32 v = 1;
+  string id = 2;
+  string op = 3;
+  optional string kind = 4;  // "job" (default) or "run"
+  int64 now = 5;
+  int64 deadline_at = 6;
+  string namespace = 7;
+  string queue = 8;
+  repeated InvokeJob jobs = 9;
+  optional Run run = 10;
+  optional WorkerRef worker = 11;  // required on HTTP
+  optional int64 at = 12;
+}
+
+message RemoteError {
+  string name = 1;
+  string message = 2;
+  google.protobuf.Value code = 3;  // a string or a number
+  optional string stack = 4;
+  google.protobuf.Value cause = 5;
+  google.protobuf.Struct data = 6;
+}
+
+message OutcomeLog {
+  int64 at = 1;
+  string line = 2;
+}
+
+// op "result": the attempt completed (status "completed").
+message ResultOutcome {
+  string job = 1;
+  uint32 attempt = 2;
+  string op = 3;
+  string fence = 4;
+  string status = 5;
+  google.protobuf.Value result = 6;
+  google.protobuf.Value progress = 7;
+  optional double duration_ms = 8;
+  repeated OutcomeLog logs = 9;
+  optional int64 at = 10;
+}
+
+// op "fail": status "failed", "failed-fatal" or "handler-not-found".
+message FailOutcome {
+  string job = 1;
+  uint32 attempt = 2;
+  string op = 3;
+  string fence = 4;
+  string status = 5;
+  RemoteError error = 6;
+  optional int64 retry_after_ms = 7;
+  google.protobuf.Value progress = 8;
+  optional double duration_ms = 9;
+  repeated OutcomeLog logs = 10;
+  optional int64 at = 11;
+}
+
+// op "rejected": the attempt was not started.
+message RejectedOutcome {
+  string op = 1;
+  string job = 2;
+  uint32 attempt = 3;
+  optional string fence = 4;
+  string code = 5;
+  optional int64 retry_after_ms = 6;
+  optional int64 at = 7;
+}
+
+message Outcome {
+  oneof outcome {
+    ResultOutcome result = 1;
+    FailOutcome fail = 2;
+    RejectedOutcome rejected = 3;
+  }
+}
+
+// op "invoke-result" (HTTP)
+message InvokeResult {
+  uint32 v = 1;
+  string op = 2;
+  string id = 3;
+  int64 now = 4;
+  repeated Outcome outcomes = 5;
+  optional Capacity capacity = 6;
+  optional int64 at = 7;
+}
+
+// op "accepted"
+message Accepted {
+  string op = 1;
+  string job = 2;
+  uint32 attempt = 3;
+  string fence = 4;
+  optional bool duplicate = 5;
+  optional int64 at = 6;
+}
+
+// op "progress"
+message Progress {
+  string op = 1;
+  string job = 2;
+  uint32 attempt = 3;
+  uint64 pseq = 4;
+  google.protobuf.Value progress = 5;
+  optional int64 at = 6;
+}
+
+// op "log"; level is "trace", "debug", "info", "warn", "error" or "fatal".
+message Log {
+  string op = 1;
+  string job = 2;
+  uint32 attempt = 3;
+  string level = 4;
+  string message = 5;
+  optional int64 at = 6;
+}
+
+message RunningAttempt {
+  string job = 1;
+  uint32 attempt = 2;
+  int64 since = 3;
+}
+
+// op "heartbeat"
+message Heartbeat {
+  string op = 1;
+  repeated RunningAttempt running = 2;
+  Capacity capacity = 3;
+  optional int64 at = 4;
+}
+
+// op "cancel"; reason is "timeout", "lock-lost", "closing" or "cancelled".
+message Cancel {
+  optional uint32 v = 1;
+  optional string id = 2;
+  string op = 3;
+  repeated JobRef jobs = 4;
+  optional string reason = 5;
+  optional int64 at = 6;
+}
+
+message CancelledJob {
+  QueueRef queue = 1;
+  string job = 2;
+  uint32 attempt = 3;
+  bool cancelled = 4;
+}
+
+// op "cancel-result" (HTTP)
+message CancelResult {
+  uint32 v = 1;
+  string op = 2;
+  string id = 3;
+  repeated CancelledJob jobs = 4;
+  optional int64 at = 5;
+}
+
+// op "status"
+message Status {
+  optional uint32 v = 1;
+  optional string id = 2;
+  string op = 3;
+  repeated JobRef jobs = 4;
+  optional int64 at = 5;
+}
+
+// A retained outcome: ResultOutcome or FailOutcome without job and attempt.
+message AttemptStatus {
+  QueueRef queue = 1;
+  string job = 2;
+  uint32 attempt = 3;
+  string state = 4;  // "running", "done" or "unknown"
+  optional Outcome outcome = 5;
+}
+
+// op "status-result"
+message StatusResult {
+  optional uint32 v = 1;
+  optional string id = 2;
+  string op = 3;
+  repeated AttemptStatus jobs = 4;
+  optional int64 at = 5;
+}
+
+// op "ping"
+message Ping {
+  optional uint32 v = 1;
+  string op = 2;
+  string id = 3;
+  optional int64 at = 4;
+}
+
+// op "pong"
+message Pong {
+  optional uint32 v = 1;
+  string op = 2;
+  string id = 3;
+  optional Capacity capacity = 4;
+  optional int64 at = 5;
+}
+
+// op "health"
+message Health {
+  optional uint32 v = 1;
+  string op = 2;
+  string id = 3;
+  optional int64 at = 4;
+}
+
+message HealthCheck {
+  string id = 1;
+  string status = 2;  // "pass" or "fail"
+  optional string detail = 3;
+}
+
+// op "health-result"
+message HealthResult {
+  optional uint32 v = 1;
+  string op = 2;
+  string id = 3;
+  bool ok = 4;
+  optional Capacity capacity = 5;
+  repeated HealthCheck checks = 6;
+  optional int64 at = 7;
+}
+
+// op "handshake" (HTTP, the answer to a GET)
+message Handshake {
+  uint32 v = 1;
+  string op = 2;
+  repeated uint32 protocols = 3;
+  optional bool authenticated = 4;
+  optional string name = 5;
+  optional string runtime = 6;
+  optional string sdk = 7;
+  repeated string names = 8;
+  repeated string runners = 9;
+  uint32 max_batch = 10;
+  int64 max_duration_ms = 11;
+  optional int64 max_body_bytes = 12;
+  google.protobuf.Struct features = 13;
+  optional string secret_hash = 14;
+  int64 now = 15;
+}
+
+message Timing {
+  optional int64 keepalive_ms = 1;
+  optional int64 heartbeat_ms = 2;
+}
+
+message Want {
+  optional int64 keepalive_ms = 1;
+  optional int64 heartbeat_ms = 2;
+  optional int64 ack_delay_ms = 3;
+}
+
+message Resume {
+  string sid = 1;
+  uint64 received = 2;
+}
+
+// op "hello": a session's first frame; role is "gateway" or "executor".
+message Hello {
+  string op = 1;
+  uint32 v = 2;
+  repeated uint32 protocols = 3;
+  string role = 4;
+  string nonce = 5;
+  int64 t = 6;
+  optional WorkerRef worker = 7;
+  optional Want want = 8;
+  optional Resume resume = 9;
+  google.protobuf.Struct features = 10;
+  optional string executor = 11;
+  optional string name = 12;
+  optional string runtime = 13;
+  optional string sdk = 14;
+  repeated string names = 15;
+  repeated string runners = 16;
+  optional uint32 max_batch = 17;
+  optional int64 max_duration_ms = 18;
+  optional int64 max_message_bytes = 19;
+  optional Timing timing = 20;
+  optional Capacity capacity = 21;
+  optional bool seal = 22;
+  optional int64 at = 23;
+}
+
+// op "welcome": the answer to hello.
+message Welcome {
+  string op = 1;
+  uint32 v = 2;
+  uint32 protocol = 3;
+  string role = 4;
+  string nonce = 5;
+  optional string name = 6;
+  optional string runtime = 7;
+  optional string sdk = 8;
+  repeated string names = 9;
+  repeated string runners = 10;
+  uint32 max_batch = 11;
+  int64 max_duration_ms = 12;
+  optional int64 max_message_bytes = 13;
+  optional Timing timing = 14;
+  Capacity capacity = 15;
+  google.protobuf.Struct features = 16;
+  optional Resume resumed = 17;
+  optional string resume_at = 18;
+  optional bool seal = 19;
+  int64 now = 20;
+  optional int64 at = 21;
+}
+
+// op "ack"
+message Ack {
+  string op = 1;
+}
+
+// op "close"
+message Close {
+  string op = 1;
+  string code = 2;
+  optional bool drain = 3;
+  optional int64 retry_after_ms = 4;
+  repeated uint32 supported = 5;
+  optional int64 at = 6;
+}
+
+message ProblemIssue {
+  string target = 1;
+  string path = 2;
+  string message = 3;
+}
+
+message ProblemDetails {
+  string type = 1;
+  string title = 2;
+  uint32 status = 3;
+  string code = 4;
+  optional string detail = 5;
+  optional string instance = 6;
+  repeated ProblemIssue issues = 7;
+  google.protobuf.Struct context = 8;
+}
+
+// op "problem"
+message Problem {
+  string op = 1;
+  ProblemDetails problem = 2;
+  bool fatal = 3;
+  optional int64 at = 4;
+}
+
+// op "message": a run's own message.
+message RunMessage {
+  string op = 1;
+  string run = 2;
+  uint32 attempt = 3;
+  google.protobuf.Value data = 4;
+  optional int64 at = 5;
+}
+
+// One session message. A frame's MAC or seal, sequence and packet numbers
+// (§10.2, §10.6) are the transport's, not part of the message.
+message SessionMessage {
+  oneof message {
+    Hello hello = 1;
+    Welcome welcome = 2;
+    Invoke invoke = 3;
+    Accepted accepted = 4;
+    RejectedOutcome rejected = 5;
+    Progress progress = 6;
+    Log log = 7;
+    Heartbeat heartbeat = 8;
+    ResultOutcome result = 9;
+    FailOutcome fail = 10;
+    Cancel cancel = 11;
+    Status status = 12;
+    StatusResult status_result = 13;
+    Ping ping = 14;
+    Pong pong = 15;
+    Health health = 16;
+    HealthResult health_result = 17;
+    Ack ack = 18;
+    Close close = 19;
+    Problem problem = 20;
+    RunMessage run_message = 21;
+  }
+}
+
+// The shape a gRPC plugin might take: the exchange operations as unary
+// calls, and a session as one bidirectional stream. A plugin carries each
+// message's signature or frame MAC in metadata or a wrapper of its own.
+service RemoteExecutor {
+  rpc GetHandshake(google.protobuf.Struct) returns (Handshake);
+  rpc InvokeJobs(Invoke) returns (InvokeResult);
+  rpc CancelAttempts(Cancel) returns (CancelResult);
+  rpc GetStatus(Status) returns (StatusResult);
+  rpc PingExecutor(Ping) returns (Pong);
+  rpc CheckHealth(Health) returns (HealthResult);
+  rpc OpenSession(stream SessionMessage) returns (stream SessionMessage);
+}
+```
 
 ## Appendix I: the `sse` binding
 

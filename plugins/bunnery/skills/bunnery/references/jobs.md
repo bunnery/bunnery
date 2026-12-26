@@ -676,6 +676,19 @@ The silent ones come first, then the loud ones.
     Like `dialWebSocket`, `stop()` drains the executor for good.
     (`lib/providers/tcp/listen.ts`, `lib/queue/endpoint/listener.ts`,
     `lib/remote/serve/dialTcp.ts`)
+35. **`httpVersion: "2"` that never connects.** The target's `httpVersion`
+    (`"1.1"` default, `"2"`, `"3"`; experimental) applies only to a plain
+    `https:` url with the `http` or `http-stream` binding: it is refused on
+    `http:` ("does not speak HTTP/2 in clear (h2c)"), with `listen`,
+    `binding: "sse"`, a `provider` and a `tcp`/`ws` url. The executor must
+    serve the version: `serveHttp(executor, { http2: true, tls })` for
+    `"2"`; an executor without it fails every request with a TLS error, and
+    the breaker opens. `serveHttp({ http2: true })` without `tls` serves h2c
+    to a prior-knowledge client (an h2c front end such as Cloud Run), never
+    to a worker. `"3"` needs Bun 1.5.0 or later on the worker (refused at
+    once on an older Bun) and an executor on `Bun.serve({ http3: true, tls
+    })`. (`lib/queue/endpoint/target.ts` `httpVersionOf`,
+    `lib/queue/endpoint/transport.ts` `fetchWithTls`)
 
 ## Testing
 

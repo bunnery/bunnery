@@ -92,7 +92,7 @@ reconciled ones of `worker-runtimes/README.md` §11.
 | **2c**: `tcp`, TLS, Unix, the binary codec, sealing, the Python executor | BUILT 2026-12-26, not merged (Track C): the binary codec and sealing (`lib/remote/protocol/binary.ts`, `lib/remote/aead.ts`), the seal agreed in `hello`/`welcome`, `./providers/tcp` `tcpExecute`, the `tcp+tls:`/`tcp:`/`unix:` urls, `serveTcp`, Appendix D and vectors V.4/V.5, the Python fixture. The executor's refusal code does not reach the gateway over TCP (no close reason on the wire) | — | All of §7.7, §4.3.2, §4.4.3 | ~10 d / ~10 d |
 | **2d** (what remains): reverse TCP, SSE session mode | IN PROGRESS (batch 5): SSE session mode BUILT (2d3, unmerged; signed session POSTs and resume through `hello.resume` only, as the user accepted when Track C asked); reverse TCP NOT STARTED | — | §7.6's reverse TCP; §7.4 (c) | ~4.5 d / ~4.5 d (was ~8.5 d) |
 | **2e**: `udp` | NOT STARTED | — | All of §7.8 and §4.5.3 | ~10 d / ~10 d |
-| **2f**: HTTP/2 flag, informative `.proto` | NOT STARTED | — | §7.9, appendices F and G | ~1.5 d / ~1.5 d |
+| **2f**: HTTP/2 flag, informative `.proto` | BUILT (Track C4, not merged): `httpVersion` "1.1"/"2"/"3", `serveHttp({ http2 })`, PROTOCOL Appendices F and G | — | §7.9, appendices F and G | ~1.5 d / ~1.5 d |
 | **Phase 3**, this plan's part (§13.2) | NOT STARTED | — | The per-binding conformance, the shipped fakes, the session-shape kit checks, "Writing a transport" | ~5.5 d |
 | **Phase 4**, this plan's part (§13.2) | NOT STARTED | — | Per-binding bench scenarios, the tier-3 real-network script (Appendix B) | ~4 d |
 | Examples session (§11.6) | NOT STARTED | — | Nine examples and the failure demos; nothing under `examples/jobs/` uses `./remote` | ~6 d |
@@ -1633,6 +1633,19 @@ default, marked experimental.
   Cloud Run's end-to-end h2 needs h2c [V gcr-http2]; whether `Bun.serve`
   serves h2c is [U] (the spike measured h2c only through `node:http2`
   [M bun §6.5]).
+- **Status note (2026-12-26, Track C4, as built).** Measured on Bun 1.4.2
+  and 1.5.0: `Bun.serve({ http2: true })` without `tls` answers a
+  prior-knowledge `node:http2` client and HTTP/1.1 on the same port, so
+  `serveHttp({ http2: true })` without `tls` is allowed (the user's
+  decision), for an h2c front end; Bun's `fetch` has no h2c, so the
+  worker's `"2"` needs `https:`. HTTP/3: `fetch({ protocol: "http3" })`
+  works on 1.5.0 with `tls.ca`, `serverName` and a client certificate; on
+  1.4.2, 1.4.3, 1.4.4 and 1.4.5 it answers `HTTP3Unsupported` whenever the
+  request carries `tls.ca` (it works with `rejectUnauthorized: false`, which
+  the target does not take, and against the system store, untested here).
+  So `"3"` is refused below Bun 1.5.0 by a version check (a probe would need
+  a QUIC server and a certificate at start-up). Correction to the earlier
+  "fails on 1.4.2": it fails with a per-request CA, not always.
 
 ### 7.10 gRPC: a third-party plugin, not first-party
 

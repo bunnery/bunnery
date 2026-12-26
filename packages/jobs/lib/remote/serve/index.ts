@@ -63,6 +63,18 @@ export interface ServeHttpOptions {
    * for a platform's health checks.
    */
   path?: string;
+  /**
+   * Also serve HTTP/2 on the same port. Experimental, as Bun marks its
+   * HTTP/2 server. Default `false`.
+   *
+   * With `tls`, a client that offers HTTP/2 gets it and any other gets
+   * HTTP/1.1: what a worker's `httpVersion: "2"` needs. Without `tls`, a
+   * client that opens with HTTP/2 directly (prior knowledge, h2c) gets
+   * HTTP/2 in clear, and HTTP/1.1 is still answered on the port: for an h2c
+   * front end such as Cloud Run's end-to-end HTTP/2, never for a worker,
+   * whose `fetch` does not speak h2c.
+   */
+  http2?: boolean;
 }
 
 /** A running executor server. */
@@ -127,6 +139,10 @@ export function serveHttp(
     throw new ConfigError("serveHttp(): hostname must be a non-empty string");
   }
   const tls = tlsOf(options.tls, "serveHttp()");
+  if (options.http2 !== undefined && typeof options.http2 !== "boolean") {
+    throw new ConfigError("serveHttp(): http2 must be true or false");
+  }
+  const http2 = options.http2 === true;
 
   const notFound = (): Response =>
     Response.json(
@@ -145,6 +161,7 @@ export function serveHttp(
   const server = Bun.serve({
     port,
     hostname,
+    ...(http2 ? { http2: true } : {}),
     ...(tls === undefined
       ? {}
       : {

@@ -76,6 +76,15 @@ seconds by default, not at the job's `timeout`.
 Every idle timeout on the way must be longer than the heartbeat interval:
 5 seconds is short enough for nearly every load balancer.
 
+## Over HTTP/2 or HTTP/3
+
+A stream runs over HTTP/2 or HTTP/3 as over HTTP/1.1, with
+`httpVersion: "2"` or `"3"` (experimental; see [the `http`
+binding](http.md#over-http2-or-http3)): each streamed answer is a stream of
+its own on the shared connection, and its frames arrive as the job runs.
+Some load balancers do not count HTTP/2 `PING`s toward their idle timer;
+the stream's heartbeats are what keeps it open there.
+
 ## A cut stream
 
 When the connection drops mid-stream and the executor advertises
