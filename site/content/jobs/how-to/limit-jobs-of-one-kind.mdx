@@ -1,0 +1,105 @@
+---
+title: Limit how many jobs of one kind run at once
+navTitle: Limit one kind of job
+description: Let at most three video encodes run at once across every @bunnery/jobs worker and server, while other kinds of job on the same queue keep running.
+related:
+  - /jobs/how-to/limit-calls-to-an-api/
+  - /jobs/scaling/
+  - /jobs/workers/
+---
+
+Encoding a video takes most of a server's processor for minutes. Run ten at once and everything else on the machine slows down; run them on four servers and you cannot even count them from one place. A worker's `concurrency` only counts its own jobs. This page puts a limit on one kind of job, encodes, that every worker on every server keeps, while thumbnails on the same queue go past them.
+
+## Set the limit
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `limits.ts`. It adds nine encodes and six thumbnails, and runs two workers with five slots each, standing in for two servers:
+
+```ts title="limits.ts" from="examples/docs/jobs/how-to/limit-jobs-of-one-kind/limits.ts"
+import { BunQueue, BunQueueWorker } from "@bunnery/jobs";
+
+const options = {
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+} as const;
+const media = new BunQueue<{ file: string }>("media", options);
+
+// At most three encodes at once, on every worker there is.
+await media.setLimits({ names: { encode: { concurrency: 3 } } });
+
+for (let n = 1; n <= 9; n++) {
+  await media.add("encode", { file: `video-${n}.mov` });
+}
+for (let n = 1; n <= 6; n++) {
+  await media.add("thumbnail", { file: `photo-${n}.jpg` });
+}
+
+let encoding = 0;
+let mostEncoding = 0;
+let thumbnails = 0;
+let done = 0;
+const allDone = Promise.withResolvers<void>();
+
+// Two workers stand in for two servers, five slots each.
+const workers = [1, 2].map(
+  () =>
+    new BunQueueWorker<{ file: string }>(
+      "media",
+      async (job) => {
+        if (job.name === "encode") {
+          encoding++;
+          mostEncoding = Math.max(mostEncoding, encoding);
+          await Bun.sleep(300); // pretend to encode
+          encoding--;
+        } else {
+          await Bun.sleep(20); // pretend to resize
+          if (encoding > 0) thumbnails++;
+        }
+        if (++done === 15) allDone.resolve();
+      },
+      { ...options, concurrency: 5, pollInterval: 50 },
+    ),
+);
+for (const worker of workers) void worker.run();
+
+await allDone.promise;
+console.log(`Most encodes at once: ${mostEncoding}`);
+console.log(`Thumbnails made meanwhile: ${thumbnails}`);
+
+await Promise.all(workers.map((worker) => worker.close()));
+await media.close();
+```
+
+```sh title="Terminal"
+bun limits.ts
+```
+
+```text title="You should see"
+Most encodes at once: 3
+Thumbnails made meanwhile: 6
+```
+
+The two workers had ten slots between them, but never ran more than three encodes. Every thumbnail was made while encodes were still running: a kind of job at its limit is skipped, so the jobs behind it do not wait.
+
+## What the important lines do
+
+- **`setLimits({ names })`** stores a limit for each job name with the queue's jobs, in the same store. Every worker reads it, in every program, including workers started later. A change reaches running workers within a second.
+- **`concurrency: 3`** under a name counts that name's running jobs across all workers. The worker's own `concurrency: 5` still caps how many jobs of any kind it runs.
+- **`rate`** sits beside it, to limit how many start in a time: `{ encode: { concurrency: 3, rate: { max: 10, duration: "1 minute" } } }`. [Rate limit calls to an API from Bun jobs](/jobs/how-to/limit-calls-to-an-api/) shows the rate on its own.
+- **`setLimits(null)`** lifts every limit on the queue.
+
+With the job registry, the limit goes on the job's definition, and `jobs.start()` stores it the same way: `jobs.define("encode", handler, { concurrency: 3 })`.
+
+## Not working
+
+- **More than three ran at once.** A limit is held as a lease each worker renews. A worker that dies keeps its share until its lease runs out, 30 seconds by default, and then the slot is free again. Count from a worker that is still running.
+- **Thumbnails still wait behind encodes.** A worker with one slot that holds an encode has none left for a thumbnail. Give each worker more slots than its share of the limit.
+
+## Next
+
+[Scale background job workers in Bun](/jobs/scaling/) adds workers when the queue grows.

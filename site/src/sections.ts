@@ -169,7 +169,14 @@ export const sections: Section[] = [
           "how-to/add-many-jobs-at-once",
           "how-to/report-job-progress",
           "how-to/stop-duplicate-jobs",
+          "how-to/debounce-jobs",
+          "how-to/throttle-jobs",
+          "how-to/validate-job-data",
           "how-to/limit-calls-to-an-api",
+          "how-to/limit-jobs-of-one-kind",
+          "how-to/pause-a-queue",
+          "how-to/cancel-a-running-job",
+          "how-to/run-a-pipeline-across-queues",
         ],
       },
       {
@@ -215,7 +222,13 @@ export const sections: Section[] = [
       },
       {
         title: "Move from another library",
-        pages: ["how-to/move-from-bullmq", "how-to/move-from-node-cron"],
+        pages: [
+          "how-to/move-from-bullmq",
+          "how-to/move-from-node-cron",
+          "how-to/move-from-agenda",
+          "how-to/move-from-pg-boss",
+          "how-to/move-from-bree",
+        ],
       },
       {
         title: "Deploy and scale",

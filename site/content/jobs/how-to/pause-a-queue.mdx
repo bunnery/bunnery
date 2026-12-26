@@ -1,0 +1,111 @@
+---
+title: Pause and resume a Bun job queue
+navTitle: Pause a queue
+description: Stop every @bunnery/jobs worker in every program from taking new jobs while a provider is down, let running jobs finish, and resume when it is back.
+related:
+  - /jobs/queues/
+  - /jobs/workers/
+  - /jobs/how-to/dead-letter-queue/
+  - /jobs/management/
+---
+
+Your SMS provider is down for an hour. Every job that tries to send a text now fails, uses up its retries and ends up dead. Pause the queue instead: no worker in any program takes a new job from it, the jobs already running finish, and the rest wait. Resume it when the provider is back, and they go out in order.
+
+## Pause, then resume
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `pause.ts`. It adds four texts, pauses the queue as soon as the first one starts, and resumes two seconds later:
+
+```ts title="pause.ts" from="examples/docs/jobs/how-to/pause-a-queue/pause.ts"
+import { BunQueue, BunQueueWorker, MemoryDriver } from "@bunnery/jobs";
+
+const options = {
+  namespace: "my-app",
+  driver: new MemoryDriver(),
+};
+const sms = new BunQueue<{ to: string }>("sms", options);
+for (const to of ["ada", "grace", "alan", "edsger"]) {
+  await sms.add("send", { to });
+}
+
+const worker = new BunQueueWorker<{ to: string }>(
+  "sms",
+  async (job) => {
+    await Bun.sleep(200); // pretend to call the provider
+    console.log(`Sent to ${job.data.to}`);
+  },
+  options,
+);
+
+// The SMS provider is down: stop every worker taking jobs.
+async function providerDown() {
+  await sms.pause();
+  console.log(`Paused: ${await sms.isPaused()}`);
+}
+worker.once("active", () => void providerDown());
+void worker.run();
+
+await Bun.sleep(2000);
+console.log(`Still waiting: ${await sms.count("waiting")}`);
+
+// The provider is back.
+await sms.resume();
+await new Promise<void>((done) => {
+  worker.once("drained", () => done());
+});
+console.log(`Still waiting: ${await sms.count("waiting")}`);
+
+await worker.close();
+await sms.close();
+await options.driver.close();
+```
+
+```sh title="Terminal"
+bun pause.ts
+```
+
+```text title="You should see"
+Paused: true
+Sent to ada
+Still waiting: 3
+Sent to grace
+Sent to alan
+Sent to edsger
+Still waiting: 0
+```
+
+The text to Ada was already being sent when the queue paused, so it finished. The other three waited for two seconds, and went out once the queue resumed.
+
+## What the important lines do
+
+- **`queue.pause()`** stores the pause with the jobs, so it reaches every worker on that queue, in every program and on every server, and workers started later too. Workers in another program see it within about a second.
+- **`queue.resume()`** undoes it the same way, and **`queue.isPaused()`** reads it.
+- **A pause never stops a running job.** It only stops workers taking the next one. To stop a job that is already running, see [Cancel a running background job in Bun](/jobs/how-to/cancel-a-running-job/).
+- **Jobs can still be added** while the queue is paused. They wait with the others.
+
+## Pause one worker, or the whole queue
+
+| You want to                                        | Call                                          |
+| -------------------------------------------------- | --------------------------------------------- |
+| Stop every worker on the queue, everywhere         | `queue.pause()`, then `queue.resume()`        |
+| Stop this one worker, and leave the others running | `worker.pause()`, then `worker.resume()`      |
+| Wait for this worker's running jobs to finish      | `await worker.pause({ waitActive: true })`    |
+| Throw away the jobs still waiting                  | `await queue.drain()`, which returns how many |
+
+`drain()` removes waiting jobs only. It never touches a running job, and it leaves delayed jobs unless you pass `{ delayed: true }`. Pause the queue first, so no worker takes a job while you drain.
+
+From an admin page, the management API pauses and resumes a queue too: [Add an admin API for background jobs in Bun](/jobs/management/).
+
+## Not working
+
+- **A worker in another program took one more job after the pause.** It read the flag before the pause and trusts it for up to a second. Wait a second before you count on every worker having stopped.
+- **The queue is still paused after a restart.** That is by design: the pause is stored with the jobs, not in the program that paused it. Call `resume()`.
+
+## Next
+
+[Process jobs with a worker in Bun](/jobs/workers/) explains how workers take jobs, and how one stops.

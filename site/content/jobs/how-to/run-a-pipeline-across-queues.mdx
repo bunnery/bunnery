@@ -1,0 +1,140 @@
+---
+title: Run a multi-step job pipeline across queues
+navTitle: Pipeline across queues
+description: Split a video into parts encoded on one queue, joined on another and published last, with @bunnery/jobs flows several levels deep that pass results upward.
+related:
+  - /jobs/flows/
+  - /jobs/how-to/limit-jobs-of-one-kind/
+  - /jobs/how-to/report-job-progress/
+---
+
+Publishing a video takes three steps. Encode each part, which is slow and runs best on machines with a graphics card. Join the parts into one file. Publish the file. Each step needs what the one before it made, and the parts can be encoded side by side. This page builds that as one flow, three levels deep, with each step on its own queue so each can have its own workers, and each step reading what the step below it returned.
+
+[Run a job after other jobs finish in Bun](/jobs/flows/) explains a flow with one parent and its children. This page goes further: a parent that is itself a child, three queues, and an optional part.
+
+## Build the pipeline
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `pipeline.ts`:
+
+```ts title="pipeline.ts" from="examples/docs/jobs/how-to/run-a-pipeline-across-queues/pipeline.ts"
+import {
+  BunQueue,
+  BunQueueWorker,
+  MemoryDriver,
+  UnrecoverableJobError,
+} from "@bunnery/jobs";
+
+const driver = new MemoryDriver();
+const options = { namespace: "my-app", driver };
+
+// Step 1, on the "encode" queue: each part on its own.
+const encoder = new BunQueueWorker<{ part: string }, string>(
+  "encode",
+  (job) => {
+    if (job.data.part === "subtitles") {
+      throw new UnrecoverableJobError("no subtitle file");
+    }
+    console.log(`Encoded ${job.data.part}`);
+    return `${job.data.part}.mp4`;
+  },
+  options,
+);
+
+// Step 2, on the "join" queue: the parts, in one file.
+const joiner = new BunQueueWorker<{ video: string }, string>(
+  "join",
+  async (job) => {
+    const values = await job.getChildrenValues();
+    const failed = await job.getChildrenFailures();
+    const files = (Object.values(values) as string[]).sort();
+    console.log(`Joined ${files.join(" + ")}`);
+    console.log(`Left out: ${Object.keys(failed).length} part`);
+    return `${job.data.video}.mp4`;
+  },
+  options,
+);
+
+// Step 3, on the "publish" queue: what step 2 made.
+const publisher = new BunQueueWorker<{ video: string }>(
+  "publish",
+  async (job) => {
+    const values = await job.getChildrenValues();
+    const [file] = Object.values(values) as string[];
+    console.log(`Published ${file}`);
+    for (const worker of [encoder, joiner, publisher]) {
+      void worker.close();
+    }
+  },
+  options,
+);
+
+const encode = (part: string, optional = false) => ({
+  name: "encode",
+  data: { part },
+  queue: "encode",
+  opts: { ignoreFailure: optional },
+});
+
+const publish = new BunQueue("publish", options);
+await publish.addFlow({
+  name: "publish",
+  data: { video: "holiday" },
+  children: [
+    {
+      name: "join",
+      data: { video: "holiday" },
+      queue: "join",
+      children: [
+        encode("part-1"),
+        encode("part-2"),
+        encode("part-3"),
+        encode("subtitles", true),
+      ],
+    },
+  ],
+});
+
+await Promise.all([encoder, joiner, publisher].map((w) => w.run()));
+await publish.close();
+await driver.close();
+```
+
+```sh title="Terminal"
+bun pipeline.ts
+```
+
+```text title="You should see"
+Encoded part-1
+Encoded part-2
+Encoded part-3
+Joined part-1.mp4 + part-2.mp4 + part-3.mp4
+Left out: 1 part
+Published holiday.mp4
+```
+
+The join job waited for its four encode jobs, and the publish job waited for the join job. The subtitles failed, but they were marked optional, so the video was joined and published without them.
+
+## What the important lines do
+
+- **A child with `children`** is a parent too. `join` is a child of `publish` and the parent of the encodes, so `publish` runs only once `join` has, and `join` only once every encode has settled.
+- **`queue`** on each node puts it on its own queue. Each queue has its own workers, so the encode workers can run on the machines with graphics cards and the others anywhere. All the queues must be in the same namespace.
+- **`getChildrenValues()`** returns what each child that completed returned, keyed by its queue and id. A parent reads only its own children's values, so a step passes its result up by returning it: the encodes return their files, and `join` returns the joined file for `publish`. `as string[]` tells TypeScript what the children returned.
+- **`ignoreFailure: true`** lets a parent carry on when that child fails for good. **`getChildrenFailures()`** lists those failures, so the parent can say what it left out.
+- **A child without it**, such as `part-2`, fails its parent if it fails for good. The failure goes up the pipeline: `join` and then `publish` go to `dead` with a `ChildFailedError` naming the part.
+
+## Go live
+
+- **Give each step a store every worker can reach**, such as Redis or Postgres, in place of `MemoryDriver`: [Store job queues in Redis, Postgres or SQLite](/jobs/storage/).
+- **Retry a failed pipeline** by retrying its dead parent and the failed child, in either order. The parent waits again only for the children it has no result for, so parts already encoded are not encoded again.
+- **Limit the slow step** on its own queue, so encodes never take every worker: [Limit how many jobs of one kind run at once](/jobs/how-to/limit-jobs-of-one-kind/).
+- **Give each node a `jobId`** made from the video, so adding the same pipeline twice adds only what is missing.
+
+## Next
+
+[Show progress of a long-running job in Bun](/jobs/how-to/report-job-progress/) tells the person waiting how far each step has got.

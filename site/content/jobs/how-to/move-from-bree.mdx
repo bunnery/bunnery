@@ -1,0 +1,146 @@
+---
+title: Migrate from Bree to the @bunnery/jobs runner
+navTitle: From Bree
+description: "Move Bree's worker-thread jobs to @bunnery/jobs' runner on Bun: one file per job, intervals and cron, timeouts, and one run at a time across servers."
+related:
+  - /jobs/runner/
+  - /jobs/how-to/move-from-node-cron/
+  - /jobs/compare/
+---
+
+Bree runs a file on a worker thread on an interval or a cron. @bunnery/jobs' runner, `BunRunner`, does the same, with the file kept as it is in spirit: one file per job, one run on a thread of its own. What the move adds is a store, so a run scheduled on three servers happens once, and each run's result and log are kept. This page puts each Bree option beside the runner's, then moves one job.
+
+## Before
+
+A Bree app with one job, `report`, every hour:
+
+```ts title="bree.ts" from="examples/docs/move-from/jobs/how-to/move-from-bree/bree.ts"
+import path from "node:path";
+import Bree from "bree";
+
+// The app before the move: Bree, one worker thread per run.
+const bree = new Bree({
+  root: path.join(import.meta.dir, "jobs"),
+  jobs: [
+    {
+      name: "report",
+      interval: "1h",
+      closeWorkerAfterMs: 60_000,
+      worker: { workerData: { team: "ops" } },
+    },
+  ],
+});
+
+await bree.start();
+```
+
+And its job file, `jobs/report.ts`:
+
+```ts title="jobs/report.ts" from="examples/docs/move-from/jobs/how-to/move-from-bree/jobs/report.ts"
+import { parentPort, workerData } from "node:worker_threads";
+
+// A Bree job: a file that runs on a worker thread.
+const { team } = workerData as { team: string };
+console.log(`Report sent to ${team}`);
+parentPort?.postMessage("done");
+```
+
+## Side by side
+
+| Bree                                       | `BunRunner`                                              |
+| ------------------------------------------ | -------------------------------------------------------- |
+| a job in `jobs: [...]`, its file in `root` | one `new BunRunner({ id, file })` per job                |
+| a worker thread per run                    | `executionMode: "worker-thread"`                         |
+| `interval: "1h"`                           | `schedule: 3_600_000`, in milliseconds                   |
+| `cron: "0 2 * * *"`                        | `schedule: "0 2 * * *"`, or `{ cron, tz }`               |
+| `date: new Date(...)`                      | `schedule: { at: date }`                                 |
+| `closeWorkerAfterMs`                       | `timeout`                                                |
+| `worker: { workerData }`                   | `args`, read as `ctx.args`                               |
+| `parentPort.postMessage("done")`           | the handler returns; what it returns is the run's result |
+| `bree.start()`, `bree.stop()`              | `runner.start()`, `runner.stop()`                        |
+| `bree.run("report")`                       | `runner.trigger()`                                       |
+| `bree.add(job)`, `bree.remove(name)`       | a new `BunRunner`, or `BunRunnerManager` for many        |
+
+## After the move
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+The job file becomes a handler. Create `task.ts`:
+
+```ts title="task.ts" from="examples/docs/move-from/jobs/how-to/move-from-bree/task.ts"
+import { defineHandler } from "@bunnery/jobs";
+
+// Bree's job file, as a handler. workerData is ctx.args.
+export default defineHandler<{ team: string }, string>(async (ctx) => {
+  await Bun.sleep(50); // pretend to build the report
+  return `report sent to ${ctx.args.team}`;
+});
+```
+
+Create `runner.ts`. It starts the hourly schedule, and runs the job once now:
+
+```ts title="runner.ts" from="examples/docs/move-from/jobs/how-to/move-from-bree/runner.ts"
+import { BunRunner, createDriver } from "@bunnery/jobs";
+
+// Every server sharing this store runs each time once.
+const driver = createDriver({
+  type: "sql",
+  url: "sqlite://jobs.db",
+});
+
+// Bree: { name: "report", interval: "1h", ... }
+const runner = new BunRunner<{ team: string }, string>({
+  id: "report",
+  namespace: "my-app",
+  file: new URL("./task.ts", import.meta.url),
+  executionMode: "worker-thread", // as Bree ran it
+  schedule: 60 * 60_000, // Bree: interval "1h"
+  timeout: 60_000, // Bree: closeWorkerAfterMs
+  args: { team: "ops" }, // Bree: worker.workerData
+  driver,
+});
+
+async function finished(result: string) {
+  console.log(`Finished: ${result}`);
+  await runner.stop();
+  const [last] = await runner.history();
+  console.log(`History: ${last?.status}`);
+  await driver.close();
+}
+runner.on("finished", (_run, result) => void finished(result));
+
+await runner.start();
+// Bree: bree.run("report"), a run now.
+const started = await runner.trigger();
+console.log(`Run now: ${started.outcome}`);
+```
+
+```sh title="Terminal"
+bun runner.ts
+```
+
+```text title="You should see"
+Run now: started
+Finished: report sent to ops
+History: success
+```
+
+## What behaves differently
+
+- **One run at a time, on every server.** Bree runs its schedule in each process that starts it, so two servers send two reports. The runner holds a lock in the store, so each scheduled time runs once across every server that shares it. `runMode: "parallel"` lets runs overlap when you want that.
+- **The handler returns a result.** Bree's job posts `"done"` or exits. Here the handler returns, and the value is kept with the run, in `runner.history()`.
+- **A timeout stops the run.** `closeWorkerAfterMs` ends Bree's thread; `timeout` ends the run the same way and records it as a timeout, not a failure.
+- **Other places to run.** `"worker-thread"` is as Bree ran it. `"child-process"`, the default, runs each run in a process of its own, and `"in-process"` on the runner's own thread.
+- **Bree's `timeout`** is the delay before a job's first run, not a limit. Use `schedule: { every, anchor }` to choose when an interval starts.
+
+## Move the jobs in flight
+
+Bree keeps nothing between restarts, so there is nothing to move. Stop Bree's job and start the runner in the same deploy, so no hour runs twice.
+
+## Next
+
+[Run a script on a schedule in Bun](/jobs/runner/) explains the runner's triggers, history and logs.

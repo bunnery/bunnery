@@ -1,0 +1,186 @@
+---
+title: Migrate from Agenda to @bunnery/jobs
+navTitle: From Agenda
+description: "Move Agenda jobs to @bunnery/jobs on Bun: define, every, schedule, now, create and processEvery side by side, the three ways they differ, and leaving MongoDB."
+related:
+  - /jobs/quick-start/
+  - /jobs/schedules/
+  - /jobs/compare/
+---
+
+Agenda and @bunnery/jobs' job registry, `BunJobs`, are close cousins: you define a named job once, then run it now, later or every hour from anywhere in the app. `BunJobs` even keeps Agenda's `create()` and `save()` drafts. This page puts each Agenda call beside the one that replaces it, shows an app after the move, and names the places where the two differ.
+
+## Before
+
+An Agenda app on MongoDB:
+
+```ts title="agenda.ts" from="examples/docs/move-from/jobs/how-to/move-from-agenda/agenda.ts"
+import { MongoBackend } from "@agendajs/mongo-backend";
+import { Agenda } from "agenda";
+
+interface Email {
+  to: string;
+}
+
+// The app before the move: Agenda on MongoDB.
+const agenda = new Agenda({
+  backend: new MongoBackend({
+    address: "mongodb://127.0.0.1/my-app",
+  }),
+  processEvery: "30 seconds",
+});
+
+agenda.define<Email>(
+  "send email",
+  async (job) => {
+    console.log(`Sent to ${job.attrs.data.to}`);
+  },
+  { concurrency: 5 },
+);
+
+await agenda.start();
+
+await agenda.every("1 hour", "send email", {
+  to: "team@example.com",
+});
+await agenda.schedule("in 5 minutes", "send email", {
+  to: "admin@example.com",
+});
+await agenda.now("send email", { to: "support@example.com" });
+
+const draft = agenda.create("send email", {
+  to: "ops@example.com",
+});
+draft.unique({ "data.to": "ops@example.com" });
+draft.priority("high");
+draft.schedule("in 10 minutes");
+await draft.save();
+```
+
+## Side by side
+
+| Agenda                                        | @bunnery/jobs                                                |
+| --------------------------------------------- | ------------------------------------------------------------ |
+| `new Agenda({ backend, processEvery })`       | `new BunJobs({ namespace, driver, processEvery })`           |
+| `agenda.define(name, fn, { concurrency })`    | `jobs.define(name, fn, { concurrency })`                     |
+| `job.attrs.data` in the handler               | `job.data`                                                   |
+| `agenda.start()`                              | `jobs.start()`                                               |
+| `agenda.now(name, data)`                      | `jobs.now(name, data)`                                       |
+| `agenda.schedule("in 5 minutes", name, data)` | `jobs.run(name, data).in("5 minutes").start()`               |
+| `agenda.schedule(date, name, data)`           | `jobs.run(name, data).on(date).start()`                      |
+| `agenda.every("1 hour", name, data)`          | `jobs.schedule(name).every("1 hour").withData(data).start()` |
+| `agenda.every("0 * * * *", name)`             | `jobs.schedule(name).every("0 * * * *").start()`             |
+| `agenda.create(name, data)`, then `save()`    | `jobs.create(name, data)`, then `save()`                     |
+| `job.unique(query)`                           | `.unique(id)`                                                |
+| `job.touch(progress)`                         | `job.updateProgress(progress)`                               |
+| `agenda.disable({ name })`                    | `job.disable()` on the series, or `queue.pause()`            |
+| `agenda.drain()`                              | `jobs.close()`, which waits for running jobs                 |
+| `agenda.on("fail", ...)`                      | the queue's or worker's `failed` and `dead` events           |
+
+## After the move
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `jobs.ts`. It keeps the jobs in a SQLite file, so it runs with no server; the comment shows the line for MongoDB.
+
+```ts title="jobs.ts" from="examples/docs/move-from/jobs/how-to/move-from-agenda/jobs.ts"
+import { BunJobs } from "@bunnery/jobs";
+
+interface Email {
+  to: string;
+}
+
+// Agenda's backend becomes a driver. Leaving MongoDB,
+// this one is a SQLite file. To stay on MongoDB:
+// driver: { type: "mongodb", url: process.env.MONGO_URL }
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+  processEvery: "30 seconds", // Agenda: processEvery
+});
+
+// Agenda: agenda.define(name, fn, { concurrency })
+const sent = Promise.withResolvers<void>();
+jobs.define<Email>(
+  "sendEmail",
+  async (job) => {
+    console.log(`Sent to ${job.data.to}`); // job.attrs.data
+    sent.resolve();
+  },
+  { concurrency: 5 },
+);
+await jobs.start();
+
+// Agenda: agenda.every("1 hour", name, data)
+await jobs
+  .schedule<Email>("sendEmail")
+  .every("1 hour")
+  .withData({ to: "team@example.com" })
+  .unique("hourly-email")
+  .start();
+
+// Agenda: agenda.schedule("in 5 minutes", name, data)
+await jobs
+  .run<Email>("sendEmail", { to: "admin@example.com" })
+  .in("5 minutes")
+  .start();
+
+// Agenda: agenda.now(name, data)
+await jobs.now<Email>("sendEmail", { to: "support@example.com" });
+
+// Agenda: agenda.create(name, data) ... draft.save()
+await jobs
+  .create<Email>("sendEmail", { to: "ops@example.com" })
+  .unique("ops-email") // an id, not a query
+  .priority(-1) // lower runs first
+  .schedule("in 10 minutes")
+  .save();
+
+await sent.promise;
+const queue = jobs.queue("jobs");
+const later = await queue.count("delayed");
+const series = await queue.listRepeatables();
+console.log(`Later: ${later}, repeating: ${series.length}`);
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun jobs.ts
+```
+
+```text title="You should see"
+Sent to support@example.com
+Later: 3, repeating: 1
+```
+
+The job added with `now()` ran at once. The other three wait: the next of the hourly series, the one in five minutes and the draft in ten.
+
+## What behaves differently
+
+The three differences the drafts have:
+
+- **Priority runs the other way.** In Agenda a higher priority runs first, and `"high"` is a name for one. Here a lower number runs first, and the default is `0`, so `priority(-1)` runs ahead of the rest.
+- **`unique` takes an id**, not a query over the job's fields. A second save with the same id adds nothing. On a series, the id names the series.
+- **A series does not run when it is created.** Agenda's `every()` runs the job at once, then on the interval. Here the first run is one interval later, unless you ask with `.immediately()`.
+
+And three more:
+
+- **`concurrency` counts across every server.** Agenda's is per process. Here `define(..., { concurrency: 5 })` is stored with the jobs, so five run at once in the whole fleet.
+- **Names are identifiers.** Agenda's `"send email"` becomes `"sendEmail"`, so a name can go anywhere an id goes.
+- **Retries are options of the job.** Agenda's `backoff` on `define()` becomes `attempts` and `backoff` there: `define(name, fn, { attempts: 3 })`. Without them, a job gets one attempt. [Retry failed jobs with backoff in Bun](/jobs/retries/) lists the kinds.
+
+## Leave MongoDB, or keep it
+
+@bunnery/jobs runs on MongoDB too, so the move needs no new database: give the driver `{ type: "mongodb", url }`. If you only ran MongoDB for Agenda, put the jobs in the database you already have, such as Postgres, MySQL or SQLite, or in Redis: [Store job queues in Redis, Postgres or SQLite](/jobs/storage/).
+
+## Move the jobs in flight
+
+The two libraries store jobs differently, so a job waiting in Agenda is not read by @bunnery/jobs. Start `BunJobs` beside Agenda, add new jobs there, and stop Agenda once its waiting jobs have run. Add each repeating series to `BunJobs` once, with a `unique` id, so every server that starts adds it only once.
+
+## Next
+
+[Schedule cron jobs in Bun](/jobs/schedules/) explains every form a series can take, from `"every monday at 9am"` to cron.

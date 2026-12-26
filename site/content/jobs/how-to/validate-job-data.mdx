@@ -1,0 +1,103 @@
+---
+title: Validate job data with Zod in a Bun job queue
+navTitle: Validate job data
+description: Check every @bunnery/jobs payload with Zod, Valibot or any Standard Schema before it is stored, so a bad job is refused at add() instead of failing in a worker.
+related:
+  - /jobs/queues/
+  - /common/validation-libraries/
+  - /jobs/how-to/dead-letter-queue/
+---
+
+A job added with a typo in its email address is stored, waits its turn, fails in the worker an hour later, and is retried five times before it gives up. Nothing you can do in the worker fixes bad data. Give the job a schema instead: @bunnery/jobs checks the data when it is added, refuses a bad job before anything is stored, and hands the worker the parsed values.
+
+## Add a schema to the job
+
+In a folder with @bunnery/jobs and Zod installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs zod
+```
+
+Create `jobs.ts`. The welcome email needs an address and a discount of 0 to 50 per cent, which may arrive as text from a form:
+
+```ts title="jobs.ts" from="examples/docs/jobs/how-to/validate-job-data/jobs.ts"
+import { BunJobs, JobDataValidationError } from "@bunnery/jobs";
+import { z } from "zod";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+
+// What a welcome email needs. The number may come as text.
+const Welcome = z.object({
+  to: z.email(),
+  discount: z.coerce.number().int().min(0).max(50),
+});
+
+const sent = Promise.withResolvers<void>();
+jobs.define(
+  "sendWelcome",
+  async (job) => {
+    // job.data is the schema's output: discount is a number.
+    const price = 100 - job.data.discount;
+    console.log(`Welcome ${job.data.to}: first month ${price}`);
+    sent.resolve();
+  },
+  { schema: { data: Welcome } },
+);
+
+// A good job, with the number as a form sends it.
+await jobs.now("sendWelcome", { to: "ada@example.com", discount: "10" });
+
+// A bad one is refused before anything is stored.
+try {
+  await jobs.now("sendWelcome", { to: "not an address", discount: 90 });
+} catch (error) {
+  if (!(error instanceof JobDataValidationError)) throw error;
+  for (const issue of error.issues) {
+    console.log(`Refused: ${issue.path} ${issue.message}`);
+  }
+}
+
+await jobs.start();
+await sent.promise;
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun jobs.ts
+```
+
+```text title="You should see"
+Refused: to Invalid email address
+Refused: discount Too big: expected number to be <=50
+Welcome ada@example.com: first month 90
+```
+
+The second job never reached the store: `now()` threw a `JobDataValidationError` with one issue per field. The first was stored as it was sent, and the worker ran the schema again before the handler, so `discount` arrived as the number `10`, not the text `"10"`.
+
+## What the important lines do
+
+- **`schema: { data }`** on `define()` takes any [Standard Schema](https://standardschema.dev): Zod, Valibot, ArkType, Yup, or your own. The handler's `job.data` is typed from the schema's output.
+- **The check runs twice.** Once when the job is added, by `add`, `addBulk`, `now`, `run(...).start()`, a series' first add and an update, and again in the worker before each attempt. A worker deployed with a newer schema than the program that added the job still checks what it runs.
+- **What is stored is what was sent.** The worker parses it again on every attempt, so the schema must accept its own input: `z.coerce.number()` does.
+- **A job whose stored data fails in the worker** goes straight to `dead`, with no retry, since no retry would fix it. [Set up a dead-letter queue in Bun](/jobs/how-to/dead-letter-queue/) catches it.
+- **`error.issues`** lists each problem with its `path` and `message`. The value that failed is never in the error or the logs.
+
+A plain queue and worker take the same option: `new BunQueue("mail", { ...options, schema: { data: Welcome } })`, and the same on `BunQueueWorker`.
+
+## Check results, and choose what a failure does
+
+- **`schema: { data, result }`** also checks what the handler returns. Results are not checked unless you ask, with `resultValidation: "error"` or `"warn"`.
+- **`dataValidation: { enqueue, process }`** sets what a failed data check does at each place: `"error"` (the default), `"warn"`, which stores or runs the job and logs one warning, or `"off"`. Use `"warn"` while you add a schema to jobs already in production.
+
+## Not working
+
+- **A job with no data is refused.** A job added with no data is stored as `null`, and checked as `null`. Use `.nullable()` or `.nullish()` on the schema, not `.optional()`.
+- **A `Date` is refused when the job is added.** Data is checked as it will be stored, and JSON stores a date as text. Use `z.coerce.date()`.
+- **Nothing is checked in the worker.** A worker checks only with a schema in its own code. A worker in another program that defines the job without one checks nothing.
+
+## Next
+
+[Add jobs to a queue in Bun](/jobs/queues/) lists the other options a job can carry.

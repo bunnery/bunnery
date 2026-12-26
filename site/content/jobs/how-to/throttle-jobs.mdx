@@ -1,0 +1,98 @@
+---
+title: Throttle jobs to one per user per hour in Bun
+navTitle: Throttle jobs
+description: "Allow one @bunnery/jobs job per user, per key or per order in each time window: an extra add returns the job already waiting instead of adding another one."
+related:
+  - /jobs/how-to/stop-duplicate-jobs/
+  - /jobs/how-to/debounce-jobs/
+  - /jobs/how-to/limit-calls-to-an-api/
+---
+
+Someone presses "Email me a digest" five times, and gets five emails. Or a password reset is asked for fifty times in a minute. Throttle the job: the first add goes in as usual, and every add with the same key inside the time window adds nothing and hands back the job that is already there. Once the window closes, the next add goes in again.
+
+## Throttle per user
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `throttle.ts`. The key is the user, so Ada and Grace each get their own window:
+
+```ts title="throttle.ts" from="examples/docs/jobs/how-to/throttle-jobs/throttle.ts"
+import { BunQueue, MemoryDriver } from "@bunnery/jobs";
+
+const options = {
+  namespace: "my-app",
+  driver: new MemoryDriver(),
+};
+const emails = new BunQueue<{ user: string }>("emails", options);
+
+// One digest per user per window. In an app, "1 hour".
+async function sendDigest(user: string) {
+  return await emails.add(
+    "digest",
+    { user },
+    { throttle: { id: `digest:${user}`, ttl: "1 second" } },
+  );
+}
+
+const first = await sendDigest("ada");
+const second = await sendDigest("ada");
+const grace = await sendDigest("grace");
+console.log(`First add for ada: ${first.wasAdded}`);
+console.log(`Second add for ada: ${second.wasAdded}`);
+console.log(`Same job: ${second.id === first.id}`);
+console.log(`First add for grace: ${grace.wasAdded}`);
+
+await Bun.sleep(1100); // the window closes
+const later = await sendDigest("ada");
+console.log(`After the window: ${later.wasAdded}`);
+
+console.log(`Waiting: ${await emails.count("waiting")}`);
+await emails.close();
+await options.driver.close();
+```
+
+```sh title="Terminal"
+bun throttle.ts
+```
+
+```text title="You should see"
+First add for ada: true
+Second add for ada: false
+Same job: true
+First add for grace: true
+After the window: true
+Waiting: 3
+```
+
+Ada's second add came inside her window, so it added nothing and returned her first job. Grace's key is her own. After the window, Ada's next add went in. Three digests wait for a worker, not four.
+
+## What the important lines do
+
+- **`throttle: { id, ttl }`** allows one job per `id` in each window of `ttl`. The first add opens the window.
+- **The key is yours to choose.** `digest:${user}` throttles per user; `reset:${email}` per address; `order:${id}` per order.
+- **An add inside the window** returns the job that opened it, with `wasAdded: false`, and the queue emits `throttled`. The data of the later add is dropped: throttle keeps the first.
+- **It works across programs.** The window is kept in the store, so every program on the same store and key shares it.
+
+With the job registry, the builder has the same option: `jobs.run("digest", data).throttle("digest:ada", "1 hour").start()`.
+
+## Throttle, debounce or a job id
+
+| You want                                                   | Use                                                                                           |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| The first add to run now, and the rest ignored for a while | `throttle`                                                                                    |
+| One run after the adds stop, with the last data            | `debounce`: [Debounce jobs in a Bun job queue](/jobs/how-to/debounce-jobs/)                   |
+| Exactly one job per order, for as long as it is kept       | `jobId`: [Stop duplicate jobs in a Bun job queue](/jobs/how-to/stop-duplicate-jobs/)          |
+| At most so many jobs started per minute, of any key        | a rate limit: [Rate limit calls to an API from Bun jobs](/jobs/how-to/limit-calls-to-an-api/) |
+
+## Not working
+
+- **`add()` throws a `ConfigError`.** A throttled job cannot also have a `jobId`, `repeat` or `debounce`, and cannot be part of a flow.
+- **The caller cannot tell it was throttled.** Read `wasAdded` on what `add()` returns, and answer "already sent" when it is `false`.
+
+## Next
+
+[Add jobs to a queue in Bun](/jobs/queues/) lists the other options a job can carry.

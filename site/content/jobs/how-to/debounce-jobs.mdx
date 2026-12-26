@@ -1,0 +1,100 @@
+---
+title: Debounce jobs in a Bun job queue
+navTitle: Debounce jobs
+description: Turn a burst of saves into one @bunnery/jobs job that runs 30 seconds after the last one, with the latest data, however many programs add it.
+related:
+  - /jobs/how-to/stop-duplicate-jobs/
+  - /jobs/how-to/throttle-jobs/
+  - /jobs/queues/
+---
+
+A document saves itself on every pause in typing, and each save adds a job to rebuild its search index. Ten saves a minute means ten rebuilds, nine of them of text that is already out of date. Debounce the job instead: while it waits, each new add replaces its data and moves it back, so it runs once, after the saves stop, with the last text.
+
+## Debounce the job
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `debounce.ts`. Four saves, 100 milliseconds apart, each add the same job:
+
+```ts title="debounce.ts" from="examples/docs/jobs/how-to/debounce-jobs/debounce.ts"
+import { BunQueue, BunQueueWorker, MemoryDriver } from "@bunnery/jobs";
+
+const options = {
+  namespace: "my-app",
+  driver: new MemoryDriver(),
+};
+const search = new BunQueue<{ text: string }>("search", options);
+search.on("debounced", (job) => {
+  console.log(`Replaced: now "${job.data.text}"`);
+});
+
+// Someone saves a document four times in a row.
+const started = Date.now();
+for (const text of ["H", "Hel", "Hello", "Hello, world"]) {
+  await search.add(
+    "reindex",
+    { text },
+    // In an app, 30 seconds. One second here.
+    { debounce: { id: "doc-7", ttl: "1 second" } },
+  );
+  await Bun.sleep(100); // the next save
+}
+
+const worker = new BunQueueWorker<{ text: string }>(
+  "search",
+  async (job) => {
+    const waited = Date.now() - started >= 1300;
+    console.log(`Indexed "${job.data.text}"`);
+    console.log(`Waited for the last save: ${waited}`);
+  },
+  { ...options, pollInterval: 50 },
+);
+worker.on("completed", () => void worker.close());
+await worker.run();
+
+console.log(`Jobs run: ${await search.count("completed")}`);
+await search.close();
+await options.driver.close();
+```
+
+```sh title="Terminal"
+bun debounce.ts
+```
+
+```text title="You should see"
+Replaced: now "Hel"
+Replaced: now "Hello"
+Replaced: now "Hello, world"
+Indexed "Hello, world"
+Waited for the last save: true
+Jobs run: 1
+```
+
+The first save added the job. Each of the other three replaced its text and moved its start to one second after that save. The worker ran it once, with the last text, a second after the last save.
+
+## What the important lines do
+
+- **`debounce: { id, ttl }`** keeps one waiting job per `id`. Make the id from what the work is about: the document's id here, so two documents are debounced apart.
+- **`ttl`** is how long after the last add the job runs: milliseconds, or words such as `"30 seconds"`.
+- **Each add inside the wait** replaces the job's data, moves its start back to `ttl` from now, and emits `debounced`. The other options, such as `attempts`, stay those of the first add.
+- **Once the job has started**, the next add makes a new job. A save during a rebuild is rebuilt again afterwards.
+- **It works across programs.** The waiting job is in the store, so every program that adds with the same id and store moves the same job.
+
+With the job registry, the builder has the same option: `jobs.run("reindex", data).debounce("doc-7", "30 seconds").start()`.
+
+## When to use it
+
+Debounce when only the latest data matters and the work can wait: search indexes, previews, "your file was saved" notices. When the first add should run at once and later ones be ignored for a while, throttle instead: [Throttle jobs to one per user per hour in Bun](/jobs/how-to/throttle-jobs/).
+
+## Not working
+
+- **`add()` throws a configuration error.** A debounced job cannot also have a `jobId`, `repeat` or `throttle`, and cannot be part of a flow.
+- **It never runs.** Adds keep arriving faster than `ttl`, so the job keeps moving back. A shorter `ttl`, or a throttle, fixes a burst that never stops.
+
+## Next
+
+[Stop duplicate jobs in a Bun job queue](/jobs/how-to/stop-duplicate-jobs/) gives one job per order with your own job id.

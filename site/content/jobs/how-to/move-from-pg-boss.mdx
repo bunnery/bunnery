@@ -1,0 +1,190 @@
+---
+title: Migrate from pg-boss to @bunnery/jobs
+navTitle: From pg-boss
+description: "Move pg-boss jobs to @bunnery/jobs on Bun with your Postgres: send and work, singleton keys, schedules, retries and dead letters side by side."
+related:
+  - /jobs/how-to/use-postgres/
+  - /jobs/compare/
+  - /jobs/how-to/dead-letter-queue/
+---
+
+pg-boss keeps its jobs in Postgres, and so can @bunnery/jobs: the move needs no new server. Most pg-boss calls have a counterpart with another name, and a few of its options become options of each job. This page lists each pg-boss call beside the one that replaces it, shows a queue and a worker after the move, and names the places where the two behave differently.
+
+## Before
+
+A pg-boss queue with retries, a dead-letter queue, a job added once by key, a throttled reminder and a nightly schedule:
+
+```ts title="pg-boss.ts" from="examples/docs/move-from/jobs/how-to/move-from-pg-boss/pg-boss.ts"
+import { PgBoss } from "pg-boss";
+
+interface Invoice {
+  order: number;
+}
+
+// The app before the move: pg-boss on Postgres.
+const boss = new PgBoss("postgres://user:password@127.0.0.1/shop");
+boss.on("error", console.error);
+await boss.start();
+
+await boss.createQueue("invoices-failed");
+await boss.createQueue("invoices", {
+  retryLimit: 4,
+  retryDelay: 1,
+  retryBackoff: true,
+  deadLetter: "invoices-failed",
+});
+
+await boss.send("invoices", { order: 1001 }, { singletonKey: "invoice-1001" });
+await boss.sendThrottled(
+  "invoices",
+  { order: 1002 },
+  null,
+  3600,
+  "reminder-1002",
+);
+await boss.schedule(
+  "invoices",
+  "0 2 * * *",
+  { order: 0 },
+  { tz: "Europe/London" },
+);
+
+await boss.work<Invoice>("invoices", async ([job]) => {
+  console.log(`Invoiced order ${job?.data.order}`);
+});
+```
+
+## Side by side
+
+| pg-boss                                        | @bunnery/jobs                                                     |
+| ---------------------------------------------- | ----------------------------------------------------------------- |
+| `new PgBoss(url)`, `boss.start()`              | `new BunQueue(name, { namespace, driver: { type: "sql", url } })` |
+| `boss.createQueue(name, options)`              | the queue's `defaultJobOptions`                                   |
+| `boss.send(name, data, options)`               | `queue.add(jobName, data, options)`                               |
+| `boss.insert(name, jobs)`                      | `queue.addBulk(jobs)`                                             |
+| `boss.work(name, async ([job]) => ...)`        | `new BunQueueWorker(name, async (job) => ...)`, then `run()`      |
+| `singletonKey`, to add a job once              | `jobId`                                                           |
+| `boss.sendThrottled(name, data, null, s, key)` | `throttle: { id: key, ttl: s * 1000 }`                            |
+| `boss.sendDebounced(name, data, null, s, key)` | `debounce: { id: key, ttl: s * 1000 }`                            |
+| `startAfter`, `boss.sendAfter(...)`            | `delay` or `runAt`                                                |
+| `retryLimit: 4`                                | `attempts: 5`: the first try counts                               |
+| `retryDelay`, `retryBackoff`                   | `backoff: { type: "exponential", delay }`, in milliseconds        |
+| `deadLetter: "invoices-failed"`                | `deadLetter: "invoices-failed"`                                   |
+| `boss.schedule(name, cron, data, { tz })`      | `repeat: { cron, tz, key }`                                       |
+| `boss.unschedule(name)`                        | `queue.removeRepeatable(key)`                                     |
+| `boss.fail(name, id)`                          | `job.fail(reason)`                                                |
+| `localConcurrency`                             | the worker's `concurrency`                                        |
+
+## After the move
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `jobs.ts`. Set `DATABASE_URL` to your Postgres; left unset, as here, a SQLite file stands in, so the page runs with no server.
+
+```ts title="jobs.ts" from="examples/docs/move-from/jobs/how-to/move-from-pg-boss/jobs.ts"
+import process from "node:process";
+import { BunQueue, BunQueueWorker } from "@bunnery/jobs";
+
+interface Invoice {
+  order: number;
+}
+
+// pg-boss's connection string. With your Postgres, set
+// DATABASE_URL; without it, a SQLite file stands in.
+const url = process.env.DATABASE_URL ?? "sqlite://jobs.db";
+const options = {
+  namespace: "shop",
+  driver: { type: "sql", url },
+} as const;
+
+// pg-boss: createQueue(name, { retryLimit, retryBackoff })
+const invoices = new BunQueue<Invoice>("invoices", {
+  ...options,
+  defaultJobOptions: {
+    attempts: 5, // retryLimit: 4, plus the first try
+    backoff: { type: "exponential", delay: 1000 },
+    deadLetter: "invoices-failed", // pg-boss: deadLetter
+  },
+});
+
+// pg-boss: send(name, data, { singletonKey })
+const first = await invoices.add(
+  "invoice",
+  { order: 1001 },
+  { jobId: "invoice-1001" },
+);
+const again = await invoices.add(
+  "invoice",
+  { order: 1001 },
+  { jobId: "invoice-1001" },
+);
+console.log(`Added twice, stored once: ${first.id === again.id}`);
+
+// pg-boss: sendThrottled(name, data, null, 3600, key)
+await invoices.add(
+  "reminder",
+  { order: 1002 },
+  { throttle: { id: "reminder-1002", ttl: "1 hour" } },
+);
+
+// pg-boss: schedule(name, "0 2 * * *", data, { tz })
+await invoices.add(
+  "nightly",
+  { order: 0 },
+  {
+    repeat: {
+      cron: "0 2 * * *",
+      tz: "Europe/London",
+      key: "nightly-invoices",
+    },
+  },
+);
+
+// pg-boss: work(name, async ([job]) => ...)
+const worker = new BunQueueWorker<Invoice>(
+  "invoices",
+  async (job) => {
+    console.log(`${job.name}: order ${job.data.order}`);
+  },
+  options,
+);
+worker.on("drained", () => void worker.close());
+await worker.run();
+await invoices.close();
+```
+
+```sh title="Terminal"
+bun jobs.ts
+```
+
+```text title="You should see"
+Added twice, stored once: true
+invoice: order 1001
+reminder: order 1002
+```
+
+The nightly job waits for 2:00 London time. A worker running then picks it up.
+
+## What behaves differently
+
+- **A queue holds several kinds of job.** In pg-boss the queue's name is what `send()` and `work()` share. Here a queue has a name, and each job in it has a name of its own, such as `invoice` and `reminder`, which the worker reads as `job.name`.
+- **The worker is handed one job at a time.** pg-boss's `work()` is handed an array. Here the processor gets one job, and `concurrency` sets how many run side by side.
+- **Retry delays are milliseconds**, not seconds, and a retry with no `backoff` still waits: 1 s, then 2 s, 4 s, up to 5 minutes.
+- **`failed` is not the end.** Here `failed` means another try is due; a job with no tries left is `dead`.
+- **Priority runs the other way.** pg-boss runs a higher priority first. Here a lower number runs first, and the default is `0`.
+
+## Keep your Postgres
+
+The SQL driver makes its own tables, so it can share the database pg-boss uses, apart from pg-boss's schema. [Use Postgres as a Bun job queue store](/jobs/how-to/use-postgres/) sets it up and shows where the tables go.
+
+## Move the jobs in flight
+
+pg-boss's jobs stay in its own tables, where @bunnery/jobs does not read them. Point your producers at @bunnery/jobs and start its workers beside the pg-boss ones. Once pg-boss's queues are empty, stop its workers, and `unschedule()` its schedules so a nightly job does not run twice.
+
+## Next
+
+[Set up a dead-letter queue in Bun](/jobs/how-to/dead-letter-queue/) reads and runs again the jobs that gave up.

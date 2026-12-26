@@ -6,6 +6,7 @@ related:
   - /jobs/queues/
   - /jobs/how-to/stop-duplicate-jobs/
   - /jobs/workers/
+  - /sql/how-to/insert-many-rows/
 ---
 
 An import, a mailing or a nightly batch can start hundreds of jobs at once. Adding them one `add()` at a time works, but each call is its own trip to the store. `addBulk()` adds them in one call. This page imports a list of contacts, one job a row, and gives each job an id taken from its row, so a second import of the same file is harmless.

@@ -115,7 +115,7 @@ A job waits, a worker takes it and makes it `active`, and it ends `completed` or
 | `jobId`            | Your own id. Adding the same id again adds nothing | A new id            |
 | `removeOnComplete` | How long a finished job is kept                    | One day             |
 
-`jobId` is how you stop one order sending two emails: [Stop duplicate jobs](/jobs/how-to/stop-duplicate-jobs/) shows it.
+`jobId` is how you stop one order sending two emails: [Stop duplicate jobs](/jobs/how-to/stop-duplicate-jobs/) shows it. A schema refuses bad data before a job is stored: [Validate job data with Zod in a Bun job queue](/jobs/how-to/validate-job-data/).
 
 ## Next
 
