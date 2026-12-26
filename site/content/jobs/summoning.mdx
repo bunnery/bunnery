@@ -1,0 +1,146 @@
+---
+title: Start job workers on demand in Bun
+navTitle: Summoning workers
+description: Start a @bunnery/jobs worker only when a queue has work and none is running, let it exit once the queue is empty, and pay for compute only while jobs run.
+related:
+  - /jobs/scaling/
+  - /jobs/how-to/run-workers-on-fly-io/
+  - /jobs/how-to/run-workers-on-aws-lambda/
+  - /jobs/how-to/shut-down-workers-gracefully/
+---
+
+A queue that gets a few hundred emails a day does not need a worker running all day. A worker that is started only when there is work, and stops once the work is done, costs nothing between bursts. That is **summoning**: your app watches the queue, and when jobs are waiting and no worker is running, it starts one. The worker runs the jobs, waits a little in case more arrive, and exits.
+
+Think of a lift. It does not ride up and down all day: someone presses the button, it comes, and once nobody has pressed for a while, it stops.
+
+## The two halves
+
+- **The summoner** sits in your app, beside the queue. It reads how much work is waiting, and starts a worker when one is needed. Starting one is whatever your platform does: a child process on this machine, an HTTP call to a cloud's API, a command over SSH.
+- **The summoned worker** is an ordinary worker in a file of its own. It is started with its queue's name and an id on the command line, runs jobs until the queue has been idle for a while, and exits.
+
+## Try it
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `worker.ts`, the worker that gets started:
+
+```ts title="worker.ts" from="examples/docs/jobs/summoning/worker.ts"
+import { BunJobs, runSummoned, summonedFromArgs } from "@bunnery/jobs";
+
+// Started by the app when the queue has work, with its
+// queue and an id on the command line.
+const summon = summonedFromArgs();
+
+const jobs = new BunJobs({
+  namespace: summon?.namespace ?? "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+  logger: (event) => {
+    if (event.level === "error") console.error(event.message);
+  },
+});
+const worker = jobs.worker<{ to: string }>(
+  summon?.queue ?? "emails",
+  async (job) => {
+    await Bun.sleep(100); // pretend to send the email
+    await job.log(`sent to ${job.data.to}`);
+  },
+  { summon },
+);
+
+// Runs until the queue has been empty for a second, then
+// exits. The defaults are 30 seconds, checked every 5.
+await runSummoned(worker, { idleFor: 1000, idleCheckInterval: 250 });
+```
+
+Create `app.ts`. It runs no worker of its own: it adds three emails and summons a worker for them, as a child process on this machine:
+
+```ts title="app.ts" from="examples/docs/jobs/summoning/app.ts"
+import { BunJobs } from "@bunnery/jobs";
+import { localCompute } from "@bunnery/jobs/provider";
+
+// No worker runs here. The app summons one when needed.
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+  // Print only errors, to keep this page's output short.
+  logger: (event) => {
+    if (event.level === "error") console.error(event.message);
+  },
+  summon: {
+    emails: {
+      // A child process on this machine, running worker.ts.
+      summoner: localCompute({
+        entry: new URL("./worker.ts", import.meta.url),
+        maxUnits: 1,
+      }),
+      maxWorkers: 1,
+    },
+  },
+});
+
+const controller = jobs.summonController("emails");
+controller.on("summon", (event) => {
+  if (event.outcome === "started") console.log("Summoned a worker");
+});
+
+const emails = jobs.queue<{ to: string }>("emails");
+for (const to of ["ada", "grace", "alan"]) {
+  await emails.add("welcome", { to: `${to}@example.com` });
+}
+
+// Wait until the summoned worker has sent all three.
+while ((await emails.count("completed")) < 3) {
+  await Bun.sleep(200);
+}
+console.log(`Sent: ${await emails.count("completed")}`);
+
+// The worker leaves once the queue has been idle a while.
+while ((await emails.listWorkers()).length > 0) {
+  await Bun.sleep(200);
+}
+console.log("Workers running: 0");
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun app.ts
+```
+
+```text title="You should see"
+Summoned a worker
+Sent: 3
+Workers running: 0
+```
+
+The app added three jobs, saw that no worker was running, and started `worker.ts`. The worker sent all three, waited a second with nothing to do, and exited.
+
+## What the code does
+
+- **`summon: { emails: { ... } }`** on `BunJobs` gives the queue `emails` a summoner. It checks when a job is added, and every so often as well, so a job added from another program is seen too.
+- **`localCompute({ entry })`** from `@bunnery/jobs/provider` starts each worker as a child process of this program, running `entry`. It needs no platform, so it suits one server or your laptop. `maxUnits` caps how many it runs at once.
+- **`maxWorkers: 1`** is the most workers the summoner keeps for the queue. Once one is running, it starts no other.
+- **`summonedFromArgs()`** in the worker reads the queue, namespace and id it was started with. **`{ summon }`** on the worker passes them on, so the summoner can tell the worker it started has arrived.
+- **`runSummoned(worker, { idleFor })`** runs the worker, and stops it once nothing has been left for it for `idleFor`: no job waiting, none due soon, none running. It also closes the worker cleanly on `SIGTERM`, and exits the process.
+- **The `summon` event** reports each step of a summon: `started`, `registered` once the worker has arrived, `lost` if it never did.
+
+## When a summon goes wrong
+
+- **The worker never arrives.** A worker that has not reported within the summon's `bootBudget` counts as `lost`, and the summoner tries again after a pause.
+- **It keeps failing.** Each failure makes the next try wait longer, and after several in a row the summoner stops trying for a while instead of starting a worker that dies at once, again and again.
+- **It costs too much.** A budget caps how many workers may be started in a period, for one queue or for a group of queues that share it.
+
+## Where the summoner and the workers run
+
+The summoner runs in a program that is up all the time anyway, such as your web server, or a small program of its own. The worker it starts is packaged like any other, as in [Run Bun job workers in Docker](/jobs/how-to/run-workers-in-docker/), [Kubernetes](/jobs/how-to/run-workers-on-kubernetes/), [Fly.io](/jobs/how-to/run-workers-on-fly-io/) or [AWS Lambda](/jobs/how-to/run-workers-on-aws-lambda/). The workers run wherever the summoner starts them: on this machine with `localCompute`, or on a platform that starts a container or a function on demand, through a summoner of your own with `defineSummoner({ kind, invoke })`.
+
+Both halves must reach the same store, so they share the jobs. The SQLite file here works because both run on one machine. Across machines, use Redis or Postgres: [Store job queues in Redis, Postgres or SQLite](/jobs/storage/).
+
+## Next
+
+[Scale background job workers in Bun](/jobs/scaling/) covers the other way: more workers that are always running.
+
+For every option, read [Summoned workers: runSummoned and summoning](/jobs/reference/summon/) and [Summon policies, budgets and compute providers](/jobs/reference/summon-policy/).

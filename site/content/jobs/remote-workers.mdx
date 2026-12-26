@@ -1,0 +1,135 @@
+---
+title: Run Bun queue jobs on another server over HTTP
+navTitle: Remote workers
+description: Send each @bunnery/jobs attempt to an executor on another machine or a serverless function, signed both ways, while the queue and retries stay with your app.
+related:
+  - /jobs/where-jobs-run/
+  - /jobs/how-to/run-jobs-on-a-serverless-function/
+  - /jobs/workers/
+  - /nest/jobs/
+---
+
+Some jobs need a machine your app does not run on: one with a graphics card for video, one in another network beside the data, or a serverless function that costs nothing while idle. That machine should not need your queue's database or its password. A **remote worker** keeps the queue where it is and sends each attempt over HTTP to an **executor** on the other machine, which runs the job's handler and answers with the result.
+
+The worker keeps everything that makes a queue safe: it takes the job, holds its lock for the whole call, retries a failure and records the result. The executor only runs handlers. Every request and every answer is signed with a secret both sides know, so neither accepts a message the other did not send.
+
+## Try it
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `executor.ts`. It is what would run on the other machine, with one handler, `resize`:
+
+```ts title="executor.ts" from="examples/docs/jobs/remote-workers/executor.ts"
+import process from "node:process";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+
+// Both sides sign with this. At least 32 characters.
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+
+// Runs on another machine. It never sees the queue's store.
+const executor = createRemoteExecutor({
+  secret,
+  handlers: {
+    resize: async (job) => {
+      const { file } = job.data as { file: string };
+      await Bun.sleep(50); // pretend to resize the image
+      return `${file} resized`;
+    },
+  },
+});
+
+const server = Bun.serve({ port: 4000, fetch: executor });
+console.log(`Executor on ${server.url}`);
+```
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun executor.ts
+```
+
+```text title="You should see"
+Executor on http://localhost:4000/
+```
+
+In a second terminal, in the same folder, create `worker.ts`. It adds a `resize` job, and a `transcode` job the executor has no handler for:
+
+```ts title="worker.ts" from="examples/docs/jobs/remote-workers/worker.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+const media = jobs.queue<{ file: string }>("media");
+
+// Sends each attempt to the executor, and keeps the rest:
+// the claim, the lock, retries and the result.
+const worker = jobs.remoteWorker("media", {
+  url: "http://127.0.0.1:4000/",
+  secret,
+});
+let settled = 0;
+const settle = () => {
+  if (++settled === 2) void worker.close();
+};
+worker.on("completed", settle);
+worker.on("dead", settle);
+
+const resize = await media.add("resize", { file: "cat.jpg" });
+const other = await media.add("transcode", { file: "cat.mov" });
+await worker.run();
+
+for (const job of [resize, other]) {
+  const ended = await job.refresh();
+  const why = ended?.returnValue ?? ended?.failedReason?.name;
+  console.log(`${job.name}: ${ended?.state}, ${String(why)}`);
+}
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+resize: completed, cat.jpg resized
+transcode: dead, HandlerNotFoundError
+```
+
+The resize ran on the executor, and its result came back to the queue. The transcode was never sent: the executor told the worker which jobs it can run when they first spoke, so the worker failed it at once with a `HandlerNotFoundError`. It had one attempt, the default, so it is `dead`.
+
+## What the code does
+
+- **`createRemoteExecutor({ secret, handlers })`** from `@bunnery/jobs/remote` returns a `fetch` function. Serve it with `Bun.serve`, or from any server or function that takes a `Request` and answers a `Response`. Each key of `handlers` is a job name.
+- **`jobs.remoteWorker(queue, { url, secret })`** is a worker with no processor of its own: the executor's handlers are its processors. It takes the usual worker options too, such as `concurrency`.
+- **`secret`** is shared by both sides, at least 32 characters. Make one with `openssl rand -base64 32`, and keep it in the environment, as `EXECUTOR_SECRET` here. Give a list of secrets to change it without stopping: the first signs, and any of them is accepted.
+- **`url`** must be `https:`, except to a loopback address such as `127.0.0.1`, as here.
+
+## What happens when it fails
+
+- **A handler throws.** The attempt fails, and the worker retries it as it would any job, with the job's `attempts` and `backoff`.
+- **The answer is lost**: a dropped connection, a time-out or a 5xx from a proxy on the way. The worker sends the same attempt again, up to three times by default, each time with the same idempotency key.
+- **The executor is down.** The attempt fails and is retried later, like any failure. The job stays safe in the queue meanwhile.
+- **The attempt takes long.** The worker renews the job's lock for as long as the call lasts, up to the executor's limit, five minutes by default (`maxDurationMs`).
+
+## Where to run the executor
+
+- **A serverless function**: the executor is a `fetch` function, so it fits one as it is: [Run Bun queue jobs on a serverless function](/jobs/how-to/run-jobs-on-a-serverless-function/).
+- **A long-running server** behind HTTPS, on the machine that has what the jobs need. An executor can also run each job in a fresh container there, with `target: remoteExecutorTarget(...)` in place of `handlers`, the same isolation as [Run each job in its own container from Bun](/jobs/how-to/run-each-job-in-a-container/).
+- **NestJS**, on either side: `BunJobsModule.registerRemoteWorker()` and `BunRemoteExecutorModule` from `@bunnery/nest/jobs`: [Background jobs in NestJS on Bun](/nest/jobs/).
+
+## Next
+
+[Run jobs in a worker thread or child process](/jobs/where-jobs-run/) keeps an attempt on the same machine, apart from the worker.
+
+For every option, read [Where job attempts run: threads and processes](/jobs/reference/targets/).

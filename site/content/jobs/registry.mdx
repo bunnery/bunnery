@@ -1,0 +1,114 @@
+---
+title: Define named background jobs with BunJobs
+navTitle: The job registry
+description: Name each kind of job and its handler once with BunJobs, then add it now, in five minutes or every day from anywhere in your Bun app. One file, no database.
+related:
+  - /jobs/quick-start/
+  - /jobs/typed-jobs/
+  - /jobs/schedules/
+  - /nest/jobs/
+---
+
+A queue and a worker are two things to wire up for every kind of job: which queue, which worker, which handler for which name. The job registry, `BunJobs`, does the wiring for you. You name each kind of job once, with its handler and its defaults, and then add it by name from anywhere in the app: now, in five minutes, or every day. One worker runs them all.
+
+Think of it as a restaurant's menu. The kitchen writes each dish down once, with how to make it. A waiter only says "one soup, now", and the kitchen knows the rest.
+
+## Try it
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `jobs.ts`, the app's one registry:
+
+```ts title="jobs.ts" from="examples/docs/jobs/registry/jobs.ts"
+import { BunJobs } from "@bunnery/jobs";
+
+// One registry for the whole app. In memory here.
+export const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+
+// Each kind of job, its handler and its defaults, once.
+jobs.define<{ to: string }>(
+  "sendWelcome",
+  async (job) => {
+    console.log(`Welcome sent to ${job.data.to}`);
+  },
+  { attempts: 3 },
+);
+
+jobs.define("cleanUp", async () => {
+  console.log("Cleaned up");
+});
+```
+
+Create `add.ts`. It starts the worker and adds a job three ways:
+
+```ts title="add.ts" from="examples/docs/jobs/registry/add.ts"
+import { jobs } from "./jobs";
+
+// One worker runs every kind of job defined.
+const worker = await jobs.start();
+const ran = new Promise<void>((done) => {
+  worker.once("completed", () => done());
+});
+
+// Now.
+await jobs.now("sendWelcome", { to: "ada@example.com" });
+
+// In five minutes.
+await jobs
+  .run("sendWelcome", { to: "grace@example.com" })
+  .in("5 minutes")
+  .start();
+
+// Every day at three in the morning.
+await jobs.schedule("cleanUp").every("0 3 * * *").start();
+
+await ran;
+const queue = jobs.queue("jobs");
+console.log(`Later: ${await queue.count("delayed")}`);
+const [daily] = await queue.listRepeatables();
+console.log(`Every day: ${daily?.name}`);
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun add.ts
+```
+
+```text title="You should see"
+Welcome sent to ada@example.com
+Later: 2
+Every day: cleanUp
+```
+
+The first welcome ran at once. The second waits five minutes, and the clean-up waits for three in the morning, then runs every day.
+
+## What the code does
+
+- **`new BunJobs({ namespace, driver })`** is the registry. Its `driver` says where the jobs are kept: memory here, so it needs no database. Give it Redis, Postgres or SQLite and every server shares the same jobs: [Store job queues in Redis, Postgres or SQLite](/jobs/storage/).
+- **`jobs.define(name, handler, options)`** names a kind of job. The options, such as `attempts: 3`, are the defaults for every job of that name, wherever it is added from.
+- **`jobs.start()`** starts one worker for every name defined, and returns it. It also stores each name's `concurrency`, if you gave one.
+- **`jobs.now(name, data)`** adds a job that runs at once.
+- **`jobs.run(name, data).in("5 minutes").start()`** adds one that runs later. `.on("tomorrow at 9am")` takes a moment instead, and `.attempts(5)` or `.priority(-1)` change one job's options. Nothing is added until `start()`.
+- **`jobs.schedule(name).every("0 3 * * *").start()`** adds a series. `every()` takes cron, milliseconds or words such as `"2 days"`.
+- **`jobs.close()`** stops the worker, waits for the jobs it is running, and closes the store.
+
+All of a registry's jobs go in one queue, `jobs`, and `jobs.queue("jobs")` is that queue, for counting and reading them. `jobs.queue("mail")` is another queue of the same registry.
+
+## Define in one place, add from many
+
+Keep the `define()` calls in one module, as `jobs.ts` is here, and import `jobs` wherever work is added: a route, a script, another job. A program that only adds jobs never calls `start()`; the programs that run them do. A name that was never defined is refused when it is added, with a `ConfigError`, so a typo fails at once rather than in a worker.
+
+To have the compiler check the names and the data too, give the registry a map of its jobs: [Type-safe background jobs in TypeScript and Bun](/jobs/typed-jobs/).
+
+## Next
+
+[Schedule cron jobs in Bun](/jobs/schedules/) lists every way to say when a series runs.
+
+For every option, read [BunJobs registry, typed jobs and builder](/jobs/reference/registry/).

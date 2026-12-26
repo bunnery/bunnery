@@ -1,0 +1,107 @@
+---
+title: Replace setInterval with a durable Bun schedule
+navTitle: setInterval
+description: When a setInterval in your Bun app misses runs on a restart or runs twice on two servers, move it to a @bunnery/jobs schedule that survives both.
+related:
+  - /jobs/schedules/
+  - /jobs/how-to/run-one-schedule-on-several-servers/
+  - /jobs/how-to/move-from-node-cron/
+  - /jobs/registry/
+---
+
+`setInterval` is the first thing most apps reach for to send a report every hour. It works until the app changes how it runs. A deploy restarts the hour from zero, so a deploy every 50 minutes means no report ever. A crash at minute 59 skips one. And the day the app runs on two servers, every report is sent twice.
+
+A stored schedule fixes all three. The schedule lives in the job store rather than in one process's memory, so a restart picks up where it was, and every server sees the same series, so the report runs once, on whichever worker takes it.
+
+## Before
+
+```ts title="before.ts" from="examples/docs/jobs/how-to/move-from-set-interval/before.ts"
+// Before: a timer in the web server's own process.
+async function sendReport() {
+  console.log("Report sent");
+}
+
+// Every hour, from whenever this process started. A restart
+// starts the hour again, a crash skips it, and two servers
+// send two reports.
+setInterval(() => void sendReport(), 60 * 60_000);
+```
+
+## After
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `after.ts`:
+
+```ts title="after.ts" from="examples/docs/jobs/how-to/move-from-set-interval/after.ts"
+import { BunJobs } from "@bunnery/jobs";
+
+// After: the schedule is stored, so every server shares it.
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+
+jobs.define("sendReport", async () => {
+  console.log("Report sent");
+});
+
+// The same key on every start, so there is only one series,
+// and a restart keeps its next run where it was.
+await jobs
+  .schedule("sendReport")
+  .every("1 hour")
+  .unique("hourly-report")
+  .start();
+
+await jobs.start(); // the worker; the app keeps running
+
+const series = await jobs.queue("jobs").listRepeatables();
+const wait = (series[0]?.nextRunAt ?? 0) - Date.now();
+console.log(`Series: ${series.length}`);
+console.log(`Next report in about ${Math.round(wait / 60_000)} minutes`);
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun after.ts
+```
+
+```text title="You should see"
+Series: 1
+Next report in about 60 minutes
+```
+
+Run it again, as a deploy would:
+
+```sh title="Terminal"
+bun after.ts
+```
+
+```text title="You should see"
+Series: 1
+Next report in about 60 minutes
+```
+
+There is still one series, and its next report did not move: it is due an hour after the first run created it, not an hour after this one. Start the same program on two servers and both add the same series, both run a worker, and each report is sent by one of them.
+
+## What changed
+
+- **The timer became a named job**, `sendReport`, defined once. The worker that `jobs.start()` starts runs it.
+- **`schedule(...).every("1 hour")`** replaced the interval. `every()` also takes cron, such as `"0 * * * *"` for the top of every hour, or words such as `"every weekday at 9am"`.
+- **`unique("hourly-report")`** is the series' key. Adding it again, on a restart or on another server, updates the series instead of adding a second one.
+- **The store is a SQLite file** here, which every program on this machine shares. For servers on several machines, use Redis or Postgres: [Store job queues in Redis, Postgres or SQLite](/jobs/storage/).
+
+## What you get besides
+
+- **Retries**: a report that throws can try again, with `.attempts(3)`.
+- **A record**: each run is a job, with its result or its error, which the management API and the jobs UI show.
+- **Missed runs on purpose**: a run missed while no worker was up runs once when one comes back, or every missed one with `.catchUp()`.
+
+## Next
+
+[Schedule cron jobs in Bun](/jobs/schedules/) covers every way to say when a series runs. Moving from a library instead? [BullMQ, pg-boss and Agenda alternative for Bun](/jobs/compare/) lists every guide.

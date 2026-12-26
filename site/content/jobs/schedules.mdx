@@ -174,6 +174,12 @@ Without `key`, the key is made from the job's name and its timetable. Change the
 
 The queue only stores the next run. A worker has to be running when it comes due, or the run waits. If no worker ran for a while, the overdue run happens once when one starts, and the series carries on from its timetable. Set `catchUp: true` to run every missed one instead.
 
+## More ways to schedule
+
+- [Schedule jobs in plain English in Bun](/jobs/how-to/schedule-in-plain-english/): `"every weekday at 8:30"` and `"in 2 days at noon"`.
+- [Run a job at 9am in each user's time zone](/jobs/how-to/schedule-per-time-zone/): one series per user.
+- [Replace setInterval with a durable Bun schedule](/jobs/how-to/move-from-set-interval/), and [Replace node-cron or croner with a Bun runner](/jobs/how-to/move-from-node-cron/).
+
 ## Next
 
 [Retries](/jobs/retries/) decide what happens when a scheduled job fails.

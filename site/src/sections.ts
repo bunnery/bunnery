@@ -157,6 +157,12 @@ export const sections: Section[] = [
           "events",
           "management",
           "scaling",
+          "registry",
+          "typed-jobs",
+          "where-jobs-run",
+          "remote-workers",
+          "summoning",
+          "analytics",
           "compare",
         ],
       },
@@ -188,6 +194,8 @@ export const sections: Section[] = [
         pages: [
           "how-to/run-a-task-every-night",
           "how-to/run-one-schedule-on-several-servers",
+          "how-to/schedule-in-plain-english",
+          "how-to/schedule-per-time-zone",
         ],
       },
       { title: "Watch and manage", pages: ["how-to/watch-live-events"] },
@@ -212,6 +220,7 @@ export const sections: Section[] = [
         title: "Run jobs elsewhere",
         pages: [
           "how-to/run-jobs-on-a-serverless-function",
+          "how-to/run-each-job-in-a-container",
           "how-to/summon-workers-on-aws",
           "how-to/summon-workers-on-fly-io",
           "how-to/summon-workers-on-google-cloud",
@@ -228,6 +237,7 @@ export const sections: Section[] = [
           "how-to/move-from-agenda",
           "how-to/move-from-pg-boss",
           "how-to/move-from-bree",
+          "how-to/move-from-set-interval",
         ],
       },
       {
