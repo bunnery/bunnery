@@ -329,9 +329,12 @@ form scrolls.
   `/partners/signature-base`), when the control plane has a partner
   registry (`createSecurityApi({ partners })`; without one the section says
   so): the partner clients a page at a time (how each signs in, signs its
-  calls and binds its tokens, when it was last used, on or off), with a
-  banner naming every sealed signing secret that does not open. A client's
-  page shows its rules and its credentials on a timeline (each one's dates,
+  calls and binds its tokens, its last call, on or off), with a banner
+  naming every sealed signing secret that does not open. The last call is
+  when the client last made a call that verified, read from the analytics
+  over the last 90 days; fetching a token does not count, and a client not
+  seen in that time says so. A client's page shows its rules with its last
+  call, and its credentials on a timeline (each one's dates,
   last use and state, today marked), so a rotation's overlap reads at a
   glance. A bar starts at the credential's `notBefore`, else at its
   registration; one stored before registrations were recorded is solid

@@ -30,16 +30,16 @@ export const PARTNERS_LIST_TEXT = defineMessages("security.partners.list", {
   colSigning: "Signs calls with",
   /** Column: how its tokens are bound. */
   colBinding: "Tokens bound to",
-  /** Column: the latest use of any of its credentials. */
-  colLastUsed: "Last used",
+  /** Column, and a client's own page: when the client last made a call that verified (fetching a token does not count). */
+  colLastCall: "Last call",
   /** Column: on or off. */
   colState: "State",
   /** An active client. */
   active: "Active",
   /** A client turned off. */
   inactive: "Off",
-  /** A time never seen. */
-  never: "Never",
+  /** The last call of a client that made none the analytics kept, over their 90 days. */
+  notSeen: "Not seen in the last 90 days",
   /** The list while it loads. */
   loading: "Loading the partner clients",
   /** The list has no client. */
@@ -125,8 +125,10 @@ export const PARTNERS_CLIENT_TEXT = defineMessages("security.partners.client", {
   colKey: "Key id",
   /** A credential's validity column. */
   colLive: "Live",
-  /** A credential's last use column. */
+  /** A credential's last use column: a call it signed, or a token request it authenticated. */
   colLastUsed: "Last used",
+  /** The last use of a credential the analytics did not see, over their 90 days. */
+  notUsed: "Not used in the last 90 days",
   /** A credential's state column. */
   colState: "State",
   /** The validity of a credential with no bounds. */

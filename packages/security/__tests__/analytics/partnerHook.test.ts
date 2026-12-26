@@ -1,7 +1,8 @@
 /**
  * `analyticsPartnerHook`: each partner refusal counted under
- * `partners.refused { client, code }`, each verified call under
- * `partners.requests { client, key }`, each new address under
+ * `partners.refused { client, code }`, each verified call and token
+ * request under `partners.requests { client, key, endpoint }`, each new
+ * address under
  * `partners.new-address`; refusals and new addresses kept as events in
  * the ring, under the ring's caps. From a real `partnerVerification()`,
  * five refusals in ten minutes open one `partnerFailures` alert, and a
@@ -84,8 +85,16 @@ describe("analyticsPartnerHook", () => {
           2,
         ],
         ["partners.refused", { client: "(none)", code: "token-missing" }, 1],
-        ["partners.requests", { client: "acme-orders", key: "(none)" }, 1],
-        ["partners.requests", { client: "acme-orders", key: "k2" }, 1],
+        [
+          "partners.requests",
+          { client: "acme-orders", key: "(none)", endpoint: "requests" },
+          1,
+        ],
+        [
+          "partners.requests",
+          { client: "acme-orders", key: "k2", endpoint: "token" },
+          1,
+        ],
         [
           "partners.new-address",
           { client: "acme-orders", kind: "ip", subject: PARTNER_IP },

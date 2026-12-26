@@ -13,6 +13,12 @@
   font-size: var(--text-sm);
 }
 
+/* A client's last call wraps, so the list fits a tablet with it shown. */
+.table td.partner-last-call {
+  min-inline-size: 7rem;
+  white-space: normal;
+}
+
 /* ---- Sealed secrets that do not open ---- */
 .notice.partner-unreadable {
   margin-block: 0 var(--space-4);

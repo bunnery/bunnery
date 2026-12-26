@@ -396,6 +396,46 @@ export function analyticsConformance(withStore: WithStore): void {
     );
 
     check(
+      "rows that differ in one dimension stay apart at every tier, each point with all its dims",
+      async () => {
+        await withStore(async (raw) => {
+          const store = analytics(raw);
+          const call = { client: "c1", key: "k1", endpoint: "requests" };
+          const token = { client: "c1", key: "k1", endpoint: "token" };
+          await store.addCounters([
+            row("m", T0 + 5 * MINUTE, 1, call),
+            row("m", T0 + 9 * MINUTE, 2, token),
+            row("m", T0 + 9 * MINUTE, 4, { ...call, client: "c2" }),
+          ]);
+          await store.rollup("minute", "hour", T0 + DAY);
+          await store.rollup("hour", "day", T0 + DAY);
+          for (const [tier, bucket] of [
+            ["minute", MINUTE],
+            ["hour", HOUR],
+            ["day", DAY],
+          ] as const) {
+            const points = await store.series({
+              tier,
+              metric: "m",
+              from: T0,
+              to: T0 + DAY,
+              dims: { client: "c1" },
+            });
+            const start = (at: number) => at - ((at - T0) % bucket);
+            expect(
+              points
+                .map((p) => [p.at, p.dims, p.value] as const)
+                .sort((a, b) => a[2] - b[2]),
+            ).toEqual([
+              [start(T0 + 5 * MINUTE), call, 1],
+              [start(T0 + 9 * MINUTE), token, 2],
+            ]);
+          }
+        });
+      },
+    );
+
+    check(
       "a series grouped by service: one point per bucket, dims and service, each naming its service",
       async () => {
         await withStore(async (raw) => {

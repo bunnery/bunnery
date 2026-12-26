@@ -1831,6 +1831,7 @@ export type SecurityUiMessageKey =
   | "security.partners.client.live"
   | "security.partners.client.loading"
   | "security.partners.client.none"
+  | "security.partners.client.notUsed"
   | "security.partners.client.now"
   | "security.partners.client.overlap"
   | "security.partners.client.overlapChoose"
@@ -1939,7 +1940,7 @@ export type SecurityUiMessageKey =
   | "security.partners.list.binding_none"
   | "security.partners.list.colBinding"
   | "security.partners.list.colClient"
-  | "security.partners.list.colLastUsed"
+  | "security.partners.list.colLastCall"
   | "security.partners.list.colSignIn"
   | "security.partners.list.colSigning"
   | "security.partners.list.colState"
@@ -1952,8 +1953,8 @@ export type SecurityUiMessageKey =
   | "security.partners.list.method_client_secret"
   | "security.partners.list.method_private_key_jwt"
   | "security.partners.list.method_tls_client_auth"
-  | "security.partners.list.never"
   | "security.partners.list.newClient"
+  | "security.partners.list.notSeen"
   | "security.partners.list.off"
   | "security.partners.list.pagerLabel"
   | "security.partners.list.settings"
@@ -4616,6 +4617,7 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.partners.client.live": { args: [], tags: [] },
   "security.partners.client.loading": { args: [], tags: [] },
   "security.partners.client.none": { args: [], tags: [] },
+  "security.partners.client.notUsed": { args: [], tags: [] },
   "security.partners.client.now": { args: [], tags: [] },
   "security.partners.client.overlap": { args: [], tags: [] },
   "security.partners.client.overlapChoose": { args: [], tags: [] },
@@ -4724,7 +4726,7 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.partners.list.binding_none": { args: [], tags: [] },
   "security.partners.list.colBinding": { args: [], tags: [] },
   "security.partners.list.colClient": { args: [], tags: [] },
-  "security.partners.list.colLastUsed": { args: [], tags: [] },
+  "security.partners.list.colLastCall": { args: [], tags: [] },
   "security.partners.list.colSignIn": { args: [], tags: [] },
   "security.partners.list.colSigning": { args: [], tags: [] },
   "security.partners.list.colState": { args: [], tags: [] },
@@ -4737,8 +4739,8 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.partners.list.method_client_secret": { args: [], tags: [] },
   "security.partners.list.method_private_key_jwt": { args: [], tags: [] },
   "security.partners.list.method_tls_client_auth": { args: [], tags: [] },
-  "security.partners.list.never": { args: [], tags: [] },
   "security.partners.list.newClient": { args: [], tags: [] },
+  "security.partners.list.notSeen": { args: [], tags: [] },
   "security.partners.list.off": { args: [], tags: ["code"] },
   "security.partners.list.pagerLabel": { args: [], tags: [] },
   "security.partners.list.settings": { args: [], tags: [] },

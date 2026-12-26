@@ -111,6 +111,13 @@ export interface PartnerClientDto {
   readonly changedBy?: string;
   /** Why. */
   readonly changeReason?: string;
+  /**
+   * When this client last made a call that verified (signed, where the
+   * client signs its calls), to the start of the minute, hour or day the
+   * analytics counted it in (the last 90 days); token requests are not
+   * counted. Absent when it was not seen, or the store keeps no analytics.
+   */
+  readonly lastUsedAt?: number;
   /** Its store revision, for the next write. */
   readonly revision: number;
 }

@@ -125,7 +125,7 @@ function listOf(value: unknown): StoredCredential[] {
 function clientDto(
   doc: StoredDoc,
   registry: PartnerRegistry,
-  lastUsed?: ReadonlyMap<string, number>,
+  use?: ClientUse,
 ): PartnerClientDto {
   const body = doc.doc as StoredClientBody;
   const unreadable = new Set(
@@ -134,7 +134,7 @@ function clientDto(
       .filter((entry) => entry.clientId === doc.id)
       .map((entry) => entry.keyId),
   );
-  const extra = { lastUsed, unreadable };
+  const extra = { lastUsed: use?.keys, unreadable };
   const auth = body.clientAuth;
   const clientAuth: PartnerClientDto["clientAuth"] =
     auth.method === "private_key_jwt"
@@ -202,27 +202,37 @@ function clientDto(
     ...(body.changeReason === undefined
       ? {}
       : { changeReason: body.changeReason }),
+    ...(use?.call === undefined ? {} : { lastUsedAt: use.call }),
     revision: doc.revision,
   };
 }
 
+/** One client's last uses, as `partners.requests` counted them. */
+interface ClientUse {
+  /** When each of its credentials last matched a call or a token request, by key id. */
+  readonly keys: Map<string, number>;
+  /** When it last made a call that verified (the endpoint `requests`); token requests are not counted. */
+  call: number | undefined;
+}
+
 /**
- * When each credential was last counted in `partners.requests`, by client
- * and key id, to the start of the minute, hour or day it was counted in,
- * within 90 days; `undefined` when the store keeps no series. One client's
- * with `clientId`, every client's without (a page of the list reads them
- * in three queries, not three a client).
+ * When each client last made a call that verified, and when each of its
+ * credentials was last counted in `partners.requests`, to the start of the
+ * minute, hour or day it was counted in, within 90 days; `undefined` when
+ * the store keeps no series. One client's with `clientId`, every client's
+ * without (a page of the list reads them in three queries, not three a
+ * client). A finer tier's answer stands; a coarser one adds what it missed.
  */
 async function lastUsedByClient(
   plane: ControlPlane,
   clientId?: string,
-): Promise<Map<string, Map<string, number>> | undefined> {
+): Promise<Map<string, ClientUse> | undefined> {
   const series = plane.store.series;
   if (series === undefined) return undefined;
   const now = plane.now();
-  const out = new Map<string, Map<string, number>>();
+  const out = new Map<string, ClientUse>();
   for (const { tier, span } of LAST_USED_TIERS) {
-    const found = new Map<string, Map<string, number>>();
+    const found = new Map<string, ClientUse>();
     for (const point of await series({
       metric: ANALYTICS_METRICS.partnersRequests,
       from: now - span,
@@ -230,19 +240,28 @@ async function lastUsedByClient(
       tier,
       ...(clientId === undefined ? {} : { dims: { client: clientId } }),
     })) {
-      const { client, key } = point.dims;
+      const { client, key, endpoint } = point.dims;
       if (client === undefined || key === undefined || point.value <= 0)
         continue;
-      if (out.get(client)?.has(key) === true) continue;
-      let keys = found.get(client);
-      if (keys === undefined) found.set(client, (keys = new Map()));
-      if ((keys.get(key) ?? -1) < point.at) keys.set(key, point.at);
+      const kept = out.get(client);
+      let use = found.get(client);
+      if (use === undefined)
+        found.set(client, (use = { keys: new Map(), call: undefined }));
+      if (kept?.keys.has(key) !== true && (use.keys.get(key) ?? -1) < point.at)
+        use.keys.set(key, point.at);
+      if (
+        endpoint === "requests" &&
+        kept?.call === undefined &&
+        (use.call ?? -1) < point.at
+      )
+        use.call = point.at;
     }
-    // A finer tier's answer stands; a coarser one adds the keys it missed.
-    for (const [client, keys] of found) {
+    for (const [client, use] of found) {
       let kept = out.get(client);
-      if (kept === undefined) out.set(client, (kept = new Map()));
-      for (const [key, at] of keys) kept.set(key, at);
+      if (kept === undefined)
+        out.set(client, (kept = { keys: new Map(), call: undefined }));
+      for (const [key, at] of use.keys) kept.keys.set(key, at);
+      if (kept.call === undefined) kept.call = use.call;
     }
   }
   return out;

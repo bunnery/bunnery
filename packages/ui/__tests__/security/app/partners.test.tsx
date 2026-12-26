@@ -1,8 +1,8 @@
 /**
- * The Partners screens: the clients list (each client's methods, last use
+ * The Partners screens: the clients list (each client's methods, last call
  * and state, the unreadable-secret banner, the empty state, a control
  * plane without partners, no New client without `partners:write`), a
- * client's page (its credentials on a timeline, issuing a secret through a
+ * client's page (its last call, its credentials on a timeline, issuing a secret through a
  * step-up and showing it once, revoking one of several with a reason,
  * registering a key, reading a certificate before registering it,
  * deleting with the id typed), the form (the API's rules refused before a
@@ -119,9 +119,33 @@ describe("the partner clients", () => {
     expect(rows[0]!.textContent).toContain("Active");
     expect(rows[1]!.textContent).toContain("TLS certificate");
     expect(rows[1]!.textContent).toContain("Unsigned");
-    expect(rows[1]!.textContent).toContain("Never");
+    expect(rows[1]!.textContent).toContain("Not seen in the last 90 days");
     expect(rows[1]!.textContent).toContain("Off");
     expect(page().getByTestId("new-partner")).toBeTruthy();
+  });
+
+  it("shows each client's last call, and never a credential's token request in its place", async () => {
+    const called = Date.UTC(2026, 11, 20, 9, 30);
+    renderApp({
+      path: "/partners",
+      routes: partnerRoutes([
+        partner("example-orders", { lastUsedAt: called }),
+        // Its sign-in secret fetched a token yesterday: not a call.
+        partner("example-billing"),
+      ]),
+    });
+    const cells = await page().findAllByTestId("partner-last-call", {}, LOADED);
+    expect(cells).toHaveLength(2);
+    const time = cells[0]!.querySelector("time");
+    expect(time?.getAttribute("datetime")).toBe(new Date(called).toISOString());
+    expect(cells[0]!.textContent).toBe(new Date(called).toLocaleString());
+    expect(cells[1]!.textContent).toBe("Not seen in the last 90 days");
+    // The control: the credential's own last use is a date the list does not show.
+    const tokenAt =
+      partner("example-billing").clientAuth.secrets[0]!.lastUsedAt;
+    expect(cells[1]!.textContent).not.toContain(
+      new Date(tokenAt).toLocaleString(),
+    );
   });
 
   it("names the sealed secrets that do not open, each linked to its client", async () => {
@@ -230,6 +254,69 @@ describe("a partner client's page", () => {
     );
     // An ended credential is not revoked; the two live ones are.
     expect(within(signIn).getAllByTestId("partner-revoke")).toHaveLength(2);
+  });
+
+  it("says when it last made a call, or that it was not seen", async () => {
+    const called = Date.UTC(2026, 11, 20, 9, 30);
+    renderApp({
+      path: "/partners/clients/example-orders",
+      routes: partnerRoutes([
+        partner("example-orders", { lastUsedAt: called }),
+        partner("example-billing"),
+      ]),
+    });
+    const seen = await page().findByTestId(
+      "partner-detail-last-call",
+      {},
+      LOADED,
+    );
+    expect(seen.textContent).toBe(new Date(called).toLocaleString());
+    expect(page().getByTestId("partner-detail").textContent).toContain(
+      "Last call",
+    );
+  });
+
+  it("says when each credential was last used, or that it was not used", async () => {
+    const used = Date.UTC(2026, 11, 22, 14, 5);
+    renderApp({
+      path: "/partners/clients/example-orders",
+      routes: partnerRoutes([
+        partner("example-orders", {
+          clientAuth: {
+            method: "client_secret",
+            secrets: [{ keyId: "cs-1", lastUsedAt: used }],
+          },
+        }),
+      ]),
+    });
+    const signIn = await page().findByTestId("partner-sign-in", {}, LOADED);
+    const signing = page().getByTestId("partner-signing");
+    const [usedCell] = within(signIn).getAllByTestId(
+      "partner-credential-last-used",
+    );
+    const [unusedCell] = within(signing).getAllByTestId(
+      "partner-credential-last-used",
+    );
+    expect(usedCell!.textContent).toBe(new Date(used).toLocaleString());
+    expect(usedCell!.querySelector("time")?.getAttribute("datetime")).toBe(
+      new Date(used).toISOString(),
+    );
+    expect(unusedCell!.textContent).toBe("Not used in the last 90 days");
+    // The control: no bare dash stands for a credential not used.
+    expect(page().getByTestId("partner-detail").textContent).not.toContain("—");
+  });
+
+  it("says a client with no call in the analytics was not seen", async () => {
+    renderApp({
+      path: "/partners/clients/example-billing",
+      routes: partnerRoutes([partner("example-billing")]),
+    });
+    const seen = await page().findByTestId(
+      "partner-detail-last-call",
+      {},
+      LOADED,
+    );
+    expect(seen.textContent).toBe("Not seen in the last 90 days");
   });
 
   it("names who changed it as the header does: the signed-in operator by name", async () => {

@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: 3f775b19b285c91b
+ * typesHash: 2cbb857f685e0106
  *
  * Warnings:
  * - GET /agent/artefacts/:sha256: no response is declared; typed `{ 200: unknown }`
@@ -23,7 +23,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "3f775b19b285c91b";
+export const typesHash = "2cbb857f685e0106";
 
 export interface Schema1 {
   id: string;
@@ -16677,6 +16677,7 @@ export interface Routes {
           ipAllowlist: string[];
           changedBy?: string;
           changeReason?: string;
+          lastUsedAt?: Schema3;
           revision: number;
         }[];
         next?: string;
@@ -16928,6 +16929,7 @@ export interface Routes {
         ipAllowlist: string[];
         changedBy?: string;
         changeReason?: string;
+        lastUsedAt?: Schema3;
         revision: number;
       };
       400: {
@@ -17264,6 +17266,7 @@ export interface Routes {
           ipAllowlist: string[];
           changedBy?: string;
           changeReason?: string;
+          lastUsedAt?: Schema3;
           revision: number;
         };
         issued: {
@@ -17339,6 +17342,7 @@ export interface Routes {
           ipAllowlist: string[];
           changedBy?: string;
           changeReason?: string;
+          lastUsedAt?: Schema3;
           revision: number;
         };
         issued: {
@@ -17998,6 +18002,7 @@ export interface Routes {
         ipAllowlist: string[];
         changedBy?: string;
         changeReason?: string;
+        lastUsedAt?: Schema3;
         revision: number;
       };
       400: {
@@ -18387,6 +18392,7 @@ export interface Routes {
         ipAllowlist: string[];
         changedBy?: string;
         changeReason?: string;
+        lastUsedAt?: Schema3;
         revision: number;
       };
       400: {
@@ -18772,6 +18778,7 @@ export interface Routes {
           ipAllowlist: string[];
           changedBy?: string;
           changeReason?: string;
+          lastUsedAt?: Schema3;
           revision: number;
         };
       };
@@ -19152,6 +19159,7 @@ export interface Routes {
         ipAllowlist: string[];
         changedBy?: string;
         changeReason?: string;
+        lastUsedAt?: Schema3;
         revision: number;
       };
       400: {

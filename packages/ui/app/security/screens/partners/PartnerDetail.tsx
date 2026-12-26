@@ -1,7 +1,7 @@
 /**
  * `/partners/clients/:id`: one partner client. Its rules (partner, how it
  * signs in and signs its calls, the components it also signs, its token
- * binding, its addresses, who changed it last), then its sign-in and
+ * binding, its addresses, who changed it last) and its last call, then its sign-in and
  * signing credentials, each on a timeline with its dates, last use and
  * state. With `partners:write`: edit, delete (its id typed to confirm),
  * issue a secret (a step-up; shown once), register a key or a
@@ -266,6 +266,20 @@ export function PartnerDetail({ scope }: PartnerDetailProps) {
                   data.ipAllowlist.length === 0
                     ? t("anyAddress")
                     : data.ipAllowlist.join(", "),
+              },
+              {
+                label: list("colLastCall"),
+                value: (
+                  <span data-testid="partner-detail-last-call">
+                    {data.lastUsedAt === undefined ? (
+                      <span className="muted">{list("notSeen")}</span>
+                    ) : (
+                      <time dateTime={new Date(data.lastUsedAt).toISOString()}>
+                        {new Date(data.lastUsedAt).toLocaleString()}
+                      </time>
+                    )}
+                  </span>
+                ),
               },
               data.changedBy !== undefined && {
                 label: t("changedBy"),

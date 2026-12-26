@@ -505,7 +505,12 @@ The silent ones come first, then the loud ones.
     and never an event; pass `security` (the engine) so a fleet shares the
     memory, or each process learns each address once. A refusal before the
     client is known (no token, an unknown client) names no client and
-    counts under `client: "(none)"`.
+    counts under `client: "(none)"`. A partner client's own `lastUsedAt`
+    (`GET /partners/clients`, `GET /partners/clients/:id`) comes from the same
+    hook's `partners.requests { client, key, endpoint }` and counts only
+    calls that verified (`endpoint: "requests"`): a token request moves its
+    credential's `lastUsedAt`, never the client's, so a client that only
+    fetches tokens has none, and so does every client without `record`.
 41. **An alert that closed is still in `GET /alerts/open`.** Alerts stay
     listed until acknowledged (`POST /alerts/open/:id/acknowledge`,
     `alerts:acknowledge`, an operator and up); an item with `closedAt` has

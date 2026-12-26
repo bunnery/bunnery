@@ -593,23 +593,6 @@ export function stateOf(
   return "live";
 }
 
-/** The latest use of any of a client's credentials. */
-export function lastUsedOf(client: PartnerClientDto): number | undefined {
-  let latest: number | undefined;
-  for (const credential of [
-    ...signInCredentials(client),
-    ...signingCredentials(client),
-  ]) {
-    if (
-      credential.lastUsedAt !== undefined &&
-      (latest === undefined || credential.lastUsedAt > latest)
-    ) {
-      latest = credential.lastUsedAt;
-    }
-  }
-  return latest;
-}
-
 /** A bar of the timeline: where a credential starts and ends, as shares of the window (0 to 1). */
 export interface TimelineBar {
   /** Its key id. */

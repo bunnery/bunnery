@@ -2309,6 +2309,8 @@ export default {
   "security.partners.client.loading":
     "⟦Ļöáďîñĝ ţĥé ƥáŕţñéŕ ċļîéñţ ···········⟧",
   "security.partners.client.none": "⟦Ñöñé ··⟧",
+  "security.partners.client.notUsed":
+    "⟦Ñöţ ûšéď îñ ţĥé ļášţ 90 ďáýš ············⟧",
   "security.partners.client.now": "⟦Ñöŵ ··⟧",
   "security.partners.client.overlap":
     "⟦Ķééƥ ţĥé ċûŕŕéñţ öñéš ļîṽé ƒöŕ ············⟧",
@@ -2458,7 +2460,7 @@ export default {
   "security.partners.list.binding_none": "⟦Ñöţĥîñĝ (ƀéáŕéŕ) ·······⟧",
   "security.partners.list.colBinding": "⟦Ţöķéñš ƀöûñď ţö ······⟧",
   "security.partners.list.colClient": "⟦Ċļîéñţ ···⟧",
-  "security.partners.list.colLastUsed": "⟦Ļášţ ûšéď ····⟧",
+  "security.partners.list.colLastCall": "⟦Ļášţ ċáļļ ····⟧",
   "security.partners.list.colSignIn": "⟦Šîĝñš îñ ŵîţĥ ······⟧",
   "security.partners.list.colSigning": "⟦Šîĝñš ċáļļš ŵîţĥ ·······⟧",
   "security.partners.list.colState": "⟦Šţáţé ··⟧",
@@ -2475,8 +2477,9 @@ export default {
   "security.partners.list.method_private_key_jwt":
     "⟦Šîĝñéď áššéŕţîöñ (ķéý) ·········⟧",
   "security.partners.list.method_tls_client_auth": "⟦ŢĻŠ ċéŕţîƒîċáţé ······⟧",
-  "security.partners.list.never": "⟦Ñéṽéŕ ··⟧",
   "security.partners.list.newClient": "⟦Ñéŵ ċļîéñţ ····⟧",
+  "security.partners.list.notSeen":
+    "⟦Ñöţ šééñ îñ ţĥé ļášţ 90 ďáýš ············⟧",
   "security.partners.list.off":
     "⟦Ţĥîš ċöñţŕöļ ƥļáñé šéŕṽéš ñö ƥáŕţñéŕš: îţš <code>ƥáŕţñéŕš</code> öƥţîöñ îš ñöţ šéţ. ····························⟧",
   "security.partners.list.pagerLabel": "⟦Ƥáŕţñéŕ ċļîéñţ ƥáĝéš ········⟧",
