@@ -30,6 +30,8 @@ export const SCHEDULE_METADATA = "bun-jobs:schedule";
 export const REMOTE_HANDLER_METADATA = "bun-jobs:remote-handler";
 /** Where the event decorators record what a method listens to. */
 export const EVENT_LISTENERS_METADATA = "bun-jobs:event-listeners";
+/** Where `@OnJobsLiveEvent()` records the channels a method watches. */
+export const JOBS_LIVE_LISTENERS_METADATA = "bun-jobs:live-listeners";
 
 /**
  * Nest's `RouteParamtypes.BODY`, the type `@JobData()` is recorded as, so pipes

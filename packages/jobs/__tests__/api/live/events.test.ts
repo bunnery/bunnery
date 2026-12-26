@@ -146,6 +146,26 @@ describe("JobsLive.events()", () => {
     });
   });
 
+  it("waits for a client not started yet, and yields once it is open", async () => {
+    const live = connectJobsLive({
+      url: "ws://localhost/jobs-api/ws",
+      createSocket: (url, protocols) => new FakeSocket(url, protocols),
+      "~internals": { timers, random: () => 0, deferStart: true },
+    });
+    expect(FakeSocket.instances).toHaveLength(0);
+    const iterator = live.events(["queue/emails"]);
+    const pending = iterator.next();
+    live.open();
+    const socket = FakeSocket.last;
+    socket.open();
+    socket.receive(hello());
+    await settle();
+    expect(socket.ops("subscribe")[0]?.channels).toEqual(["queue/emails"]);
+    socket.receive(queueEvent(1, ["queue/emails"], "completed", { id: "a" }));
+    expect(labels([(await pending).value as JobsLiveItem])).toEqual(["a"]);
+    await iterator.return?.();
+  });
+
   it("ends when the connection is refused", async () => {
     const { live, socket } = await connected();
     const iterator = live.events(["queue/emails"]);

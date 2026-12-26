@@ -2,7 +2,8 @@
  * `@bunnery/nest/jobs` — @bunnery/jobs in NestJS: the context and its
  * queues as a module (`BunJobsModule`, `@InjectQueue`, `@QueueToken`), methods
  * as workers (`@Processor`, `@Process`, `@DefineJob`), and the management API
- * as another module (`BunJobsApiModule`).
+ * as another module (`BunJobsApiModule`), and a client of a jobs API's live
+ * events (`BunJobsLiveModule`, `@OnJobsLiveEvent`).
  *
  * This subpath, and only this subpath, depends on `@bunnery/jobs`
  * (an optional peer). The package barrel never reaches it, so a Nest app
@@ -33,6 +34,12 @@ export {
   type BunJobsApiModuleOptions,
   InjectJobsApi,
 } from "./BunJobsApiModule";
+export {
+  BunJobsLiveModule,
+  type BunJobsLiveModuleAsyncOptions,
+  type BunJobsLiveModuleOptions,
+  InjectJobsLive,
+} from "./BunJobsLiveModule";
 export { guardsAuthorize, jobsApiContextOf } from "./guardsAuthorize";
 export type {
   GuardsAuthorize,
@@ -72,6 +79,10 @@ export {
   type QueueJobResult,
   type TypedProcessDecorator,
 } from "./decorators/consumer";
+export {
+  OnJobsLiveEvent,
+  type OnJobsLiveEventOptions,
+} from "./decorators/live";
 export {
   CurrentJob,
   JobAttempt,
@@ -182,3 +193,10 @@ export type {
   SummonedExit,
   SummonPolicy,
 } from "@bunnery/jobs";
+/** The live client's types, which `BunJobsLiveModule`'s surface is written in. */
+export type {
+  EventName,
+  EventWire,
+  JobsLive,
+  JobsLiveOptions,
+} from "@bunnery/jobs/api/contract";

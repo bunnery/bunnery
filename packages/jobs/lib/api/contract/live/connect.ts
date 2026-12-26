@@ -159,6 +159,11 @@ export interface JobsLiveOptions {
     readonly maxFrameChars?: number;
     /** How long to hold frames back after a `RATE_LIMITED` error, in ms. */
     readonly rateLimitPauseMs?: number;
+    /**
+     * Don't connect until `open()`: for a framework module that connects at
+     * its application's start, after its handlers have subscribed.
+     */
+    readonly deferStart?: boolean;
   };
 }
 
@@ -182,7 +187,7 @@ export interface JobsLive {
    * the loop (`break`, `return`, a throw) or the `signal` aborting
    * unsubscribes. `close()`, a refused connection, or every channel
    * refused ends it once the items already waiting are read; one made
-   * while closed or refused ends at once. Events wait in a bounded buffer
+   * after `close()` or a refusal ends at once. Events wait in a bounded buffer
    * (`maxBuffered`), so a slow loop never slows the socket.
    *
    * @param channels Channel names, from `jobsLiveChannels`.
@@ -460,6 +465,6 @@ export function connectJobsLive(options: JobsLiveOptions): JobsLive {
     close: () => client.stop(),
     open: () => client.start(),
   };
-  client.start();
+  if (internals.deferStart !== true) client.start();
   return live;
 }

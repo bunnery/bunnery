@@ -12,6 +12,12 @@ export const BUN_JOBS_API = Symbol("BUN_JOBS_API");
 /** Provides the options the module was configured with. */
 export const BUN_JOBS_API_OPTIONS = Symbol("BUN_JOBS_API_OPTIONS");
 
+/** Provides the `JobsLive` client of `BunJobsLiveModule`. Inject it with `InjectJobsLive()`. */
+export const BUN_JOBS_LIVE = Symbol("BUN_JOBS_LIVE");
+
+/** Provides the options `BunJobsLiveModule` was configured with. */
+export const BUN_JOBS_LIVE_OPTIONS = Symbol("BUN_JOBS_LIVE_OPTIONS");
+
 /**
  * The token of a `BunJobs` context, as `BunJobsModule` provides it. The
  * default context is also provided under the class `BunJobs`, so a plain
