@@ -84,14 +84,39 @@ export interface ContainerSpec {
 export const CONTAINER_LABEL = "bunnery.executor=test";
 
 /**
+ * Runs `"$@"` in a container for at most `$1` seconds, with POSIX `sh` alone.
+ * The command is the shell's child: a SIGTERM reaches it alone (a wrapper
+ * script that turns it into something else is not bypassed), and the
+ * container's status is the command's own. Its stdin is kept, which a
+ * non-interactive shell would otherwise replace with /dev/null for a
+ * background command. This replaced coreutils' `timeout --foreground`:
+ * uutils' `timeout` (0.10.0, in `gradle:jdk17`) exits 143 on a SIGTERM
+ * whatever the command's status, where GNU's passes the status on.
+ */
+export const LIFETIME_WATCHDOG = [
+  "lifetime=$1",
+  "shift",
+  "exec 3<&0",
+  '"$@" 0<&3 3<&- &',
+  "child=$!",
+  "exec 3<&-",
+  "trap 'kill -TERM \"$child\" 2>/dev/null' TERM",
+  '( sleep "$lifetime"; kill -KILL "$child" 2>/dev/null ) &',
+  "watchdog=$!",
+  "status=0",
+  // A trap interrupts `wait` (status above 128): wait again until the command is gone.
+  'while kill -0 "$child" 2>/dev/null; do wait "$child"; status=$?; done',
+  'kill "$watchdog" 2>/dev/null',
+  'exit "$status"',
+].join("\n");
+
+/**
  * The `docker run` command that runs `command` in the spec's container. It
  * runs as the caller's user, so what a build writes in the mounted folder is
  * the caller's; the spec's `env` is passed by name, never on the command
- * line, so a secret does not show in `ps`. With `lifetimeS`, coreutils'
- * `timeout` inside the container bounds its life, since killing the `docker`
- * client would leave the container running; `--foreground`, so a SIGTERM
- * reaches the command alone and not its whole process group (a wrapper
- * script that turns it into something else would otherwise be bypassed).
+ * line, so a secret does not show in `ps`. With `lifetimeS`, a watchdog in
+ * POSIX `sh` inside the container bounds its life (`LIFETIME_WATCHDOG`),
+ * since killing the `docker` client would leave the container running.
  */
 export function containerCommand(
   spec: Pick<ExternalExecutorSpec, "cwd" | "env" | "container">,
@@ -125,7 +150,7 @@ export function containerCommand(
     container.image,
     ...(options.lifetimeS === undefined
       ? []
-      : ["timeout", "--foreground", "-s", "KILL", String(options.lifetimeS)]),
+      : ["sh", "-c", LIFETIME_WATCHDOG, "sh", String(options.lifetimeS)]),
     ...command,
   ];
 }

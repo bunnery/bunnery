@@ -361,7 +361,7 @@ The silent ones come first, then the loud ones.
     binding, `http`, `http-stream`, health); an executor in another
     language follows `docs/remote/PROTOCOL.md` (transcripts, vectors), with
     `docs/remote/openapi.json`; the repository's `executors/<lang>/` folders
-    (C#, C++, Go, Java, Node.js, PHP, Python, Ruby, Rust, Swift) are reference executors to copy, each
+    (C#, C++, Go, Java, Kotlin, Node.js, PHP, Python, Ruby, Rust, Swift) are reference executors to copy, each
     on its language's standard library alone, checked by
     `bun scripts/executors.ts`.
     `batch` and the

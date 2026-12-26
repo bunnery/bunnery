@@ -380,7 +380,7 @@ conformance run; the shared kit (§4, §5) and the script are counted once
 | 7.5 | **Java** | OpenJDK 17 | `HttpServer` with a thread pool, `Mac`, a small JSON class; `javac` and `java -cp`, no Maven or Gradle | 2 d |
 | 7.6 | **Go** | missing | `net/http`, `encoding/json` (`json.RawMessage` keeps data exact), goroutines and `context` for the signal. The shortest after Node | 1 d |
 | 7.7 | **C#** | missing | ASP.NET Core minimal API (Kestrel, in the SDK, no NuGet), `CancellationToken`, `System.Text.Json`'s `JsonElement` | 1.5 d |
-| 7.8 | **Kotlin** | missing | the JDK classes from Kotlin, coroutines are a library so threads; builds with `kotlinc` to a jar. A port of 7.5, idiomatic rather than translated | 1.5 d |
+| 7.8 | **Kotlin** | missing | the JDK classes from Kotlin, coroutines are a library so threads; builds with `kotlinc` to a jar. A port of 7.5, idiomatic rather than translated. *As built:* 7.5's structure kept, so the two read side by side, in Kotlin's idioms (`fun interface` handlers, `data class Num`, local functions); built by `build.sh` with `kotlinc` or Gradle's embedded compiler | 1.5 d |
 | 7.9 | **Swift** | missing | on Linux no HTTP server and no HMAC in the toolchain without packages: Glibc sockets and SHA-256 by hand, `Foundation.JSONSerialization` (which turns numbers into `NSNumber`: a large integer needs care). On macOS CryptoKit exists, but the reference stays one source for both. *As built:* its own ordered JSON value and strict parser instead of `JSONSerialization` (member order, `true` against `1`), Glibc sockets, so Linux only; `swift format lint` clean under a 4-space `.swift-format` | 3 d |
 | 7.10 | **PHP** | missing | the built-in server is wrong for it: `PHP_CLI_SERVER_WORKERS` forks workers that share no memory, so the replay cache, the idempotency record and the fences would be per worker, which §7 forbids within one executor. So a `stream_socket_server` with `stream_select`, attempts in `pcntl_fork`ed children reporting over pipes (`pcntl` is in the CLI on Linux), one parent holding the state. The hardest here. **As built (D11):** no `pcntl` in the official image, so no fork: one process, one `stream_select` loop, a Fiber per request and per attempt, the state in that process; a handler that blocks holds every request, which its README says. SIGTERM reaches it through `run.sh`, which writes `drain` on its standard input. `stream-resume` is in | 3 d |
 | 7.11 | **Ruby** | missing | `TCPServer` and a thread per connection and attempt, `OpenSSL::HMAC`, `json`; HTTP/1.1 by hand | 1.5 d |
@@ -446,6 +446,15 @@ finds a tool on `PATH` whichever way it came.
 | Ruby | `ruby:3.3` (Ruby 3.3.14, json 2.7.2, openssl 3.2.4, digest `sha256:8a8d74808599…`) | 1.09 GB on disk | 2026-12-26 |
 | C# | `mcr.microsoft.com/dotnet/sdk:10.0` (SDK 10.0.405, digest `sha256:20ea3ff66cb4…`; the project targets `net10.0`, its only runtime) | 911 MB on disk | 2026-12-26 |
 | Swift | `swift:6.1` (Swift 6.1.3, digest `sha256:2f011429ef0f…`; builds and runs in the one image) | 3.37 GB on disk | 2026-12-26 |
+| Kotlin | `gradle:jdk17` (Gradle 9.9.4 on Eclipse Temurin 17.0.21.1, digest `sha256:b1519855caf6…`; the user's choice, 2026-12-26). No `kotlinc`: `build.sh` runs the compiler Gradle embeds, `lib/kotlin-compiler-embeddable-2.4.21-min.jar`, an internal jar of Gradle's (it carries Kotlin 2.4.21), with Gradle's `kotlin-stdlib-2.4.21.jar`, and packs the standard library into one runnable jar | 818 MB on disk | 2026-12-26 |
+
+Inside a container, the executor's life is bounded by a watchdog in POSIX
+`sh` (`LIFETIME_WATCHDOG` in the spawn helper), not coreutils' `timeout`:
+`gradle:jdk17` ships uutils' `timeout` 0.10.0, which exits 143 on a SIGTERM
+whatever the command's own status (measured: the JVM exited 0, the
+container 143; GNU's 9.7 in `golang:1.27` passed the 0 on). The watchdog
+passes SIGTERM to the command alone, keeps its stdin, and kills it after
+the lifetime (137).
 
 ## 9. Documentation
 

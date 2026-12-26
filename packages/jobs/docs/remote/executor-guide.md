@@ -12,7 +12,7 @@ This guide covers writing its handlers, serving it, and what it keeps.
 Choosing how the worker reaches it is [Choosing a binding](transports.md);
 watching it is [Health](health.md). An executor in another language is
 [one of the reference executors](https://github.com/bunnery/bunnery/tree/develop/executors#readme)
-(C#, C++, Go, Java, Node.js, PHP, Python, Ruby, Rust, Swift) with your handlers put in it.
+(C#, C++, Go, Java, Kotlin, Node.js, PHP, Python, Ruby, Rust, Swift) with your handlers put in it.
 
 ## 1. Handlers
 
