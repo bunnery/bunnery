@@ -1,0 +1,232 @@
+# The executor guide
+
+A remote executor runs a remote worker's jobs. `createRemoteExecutor()`, from
+`@bunnery/jobs/remote`, is one as a plain fetch handler,
+`(request: Request) => Promise<Response>`: it verifies every request, runs
+each job with the handler for its name, signs every answer, and remembers
+what it answered so a redelivered attempt is answered rather than run again.
+It imports no Bun, Node or driver module, so it runs on Bun, Node, Deno and
+in a V8 isolate.
+
+This guide covers writing its handlers, serving it, and what it keeps.
+Choosing how the worker reaches it is [Choosing a binding](transports.md);
+watching it is [Health](health.md).
+
+## 1. Handlers
+
+A handler runs one job: it returns the result (any JSON), or throws.
+
+<!-- excerpt: examples/jobs/09-integrations/remote-serve.ts -->
+<!-- eslint-skip -->
+```ts
+const executor = createRemoteExecutor({
+  secret,
+  name: "thumbnails",
+  handlers: { thumbnail: async (job) => ({ size: (job.data as number) * 2 }) },
+});
+```
+
+- **`secret`** is the key both sides sign with, at least 32 bytes. A list
+  signs with the first and accepts any, so a key is rotated by putting the
+  new one first on both sides, then removing the old one.
+- **`name`** is how the worker's record and the Workers page call it.
+- **`handlers`** maps job names to handlers. A job of a name with no handler
+  fails with `HandlerNotFoundError`, unretried; the worker learns the names
+  from the executor's handshake and does not send others.
+
+A handler receives the job and a context:
+
+```ts
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { UnrecoverableJobError } from "@bunnery/jobs";
+
+declare function render(
+  url: string,
+  options: { signal: AbortSignal },
+): Promise<{ bytes: number }>;
+declare const storage: { putOnce(key: string, value: unknown): Promise<void> };
+
+export const executor = createRemoteExecutor({
+  secret: process.env.BUN_JOBS_SECRET!,
+  handlers: {
+    render: async (job, ctx) => {
+      const { url } = job.data as { url: string };
+      if (!url.startsWith("https://")) {
+        throw new UnrecoverableJobError("only https URLs are rendered");
+      }
+      await job.log(`rendering ${url} (delivery ${ctx.delivery})`);
+      await job.updateProgress(10);
+      const result = await render(url, { signal: ctx.signal });
+      // Keyed by the attempt, so a redelivery writes the same thing once.
+      await storage.putOnce(job.idempotencyKey, result);
+      return result;
+    },
+  },
+});
+```
+
+- **`ctx.signal`** aborts when the attempt's time runs out (the executor's
+  `maxDurationMs`, the job's timeout or the worker's deadline, whichever is
+  first) or the worker cancels it. The outcome is answered at that moment
+  either way, and what the handler returns later is discarded, so long work
+  checks it.
+- **`job.log()`** and **`job.updateProgress()`** reach the job on the worker:
+  as they happen over `http-stream`, with the outcome over `http`.
+- **A thrown error** fails the attempt, and the job retries as its
+  `attempts` say; an `UnrecoverableJobError` (matched by name, so one from
+  another copy of the package counts) ends it.
+- **Handlers must be idempotent.** An attempt can be delivered again
+  (`ctx.delivery` above `1`) when the worker did not hear an answer. The
+  executor answers a redelivery from its store when it kept the outcome, but
+  an executor that lost its record runs the job again, so a handler that
+  writes somewhere durable keys the write by `job.idempotencyKey`, the same
+  on every delivery of one attempt.
+
+Its limits are options: `maxConcurrency` (64 attempts at once; a job with no
+free slot is turned away `BUSY` and the worker waits),
+`maxDurationMs` (5 minutes), `maxBodyBytes` (1 MiB, above it `413`) and
+`maxBatch` (1 job per invoke).
+
+## 2. Serving it
+
+On Bun, `serveHttp()` from `@bunnery/jobs/remote/serve` serves it. It turns
+Bun's idle timer off for the executor's requests, since a long job is a
+silent request until its answer, and answers `/healthz` and `/readyz` at the
+server's root as well as under its path:
+
+<!-- excerpt: examples/jobs/09-integrations/remote-serve.ts -->
+<!-- eslint-skip -->
+```ts
+const server = serveHttp(executor, {
+  port: 0,
+  hostname: "127.0.0.1",
+  path: "/bun-jobs",
+});
+```
+
+The worker's `url` names that path (`server.url`). `serveHttp()` also takes
+`tls: { cert, key, ca? }`: with `ca` it requires mutual TLS, so a worker
+must also show a client certificate that CA signed (the worker's `tls.cert`
+and `tls.key`). `server.stop()` lets requests in flight finish;
+`stop(true)` also cuts open streams, whose workers ask for them again.
+
+Anywhere else, hand it the request **unread**: the signature covers the
+exact bytes sent, so the executor reads the body itself.
+
+- **`Bun.serve`** directly: `Bun.serve({ port: 8080, idleTimeout: 255,
+  fetch: executor })`. 255 seconds is Bun's longest idle timeout; a job
+  longer than that over `http` needs `serveHttp()`.
+- **A platform's fetch handler** (a function platform, a V8 isolate):
+  `export default { fetch: executor }`, or its equivalent.
+- **Behind a @bunnery/common adapter**, with body parsing off:
+  `new BunHttpAdapter(0, { request: { parseBody: false } })` and a route
+  that passes `req.request` to the executor.
+
+A host in front of it sets the effective size cap, since its own limit
+applies before `maxBodyBytes`, and must not decode a `content-encoding`. A
+request whose body something already read is answered `500 INTERNAL`,
+naming the cause. A proxy in front of a streaming executor must not buffer
+`text/event-stream` (see [`http-stream`](transports/http-stream.md)).
+
+## 3. What it keeps
+
+The executor remembers three things, each in memory and per instance unless
+you give it a store:
+
+- **Outcomes and fences** (`store`): each attempt's answer, for
+  `idempotencyTtl` (10 minutes), so a redelivered attempt is answered from
+  it; and each job's newest claim, so an attempt from an older claim is
+  turned away `STALE_FENCE`. The in-memory store is sized for every record
+  written in one `idempotencyTtl` at one attempt per slot per second
+  (115,200 records with the defaults), warns through `onLog` when it evicts
+  early, and is **lost on a restart**.
+- **Seen signatures** (`nonces`): every signed request, for its signature's
+  window, so a replay is refused.
+- **Streams' frames**: a minute after each stream ends (up to 1 MiB each,
+  1,024 streams), for a worker whose connection dropped. Always in memory.
+
+**Behind a load balancer, give every instance the same `store` and
+`nonces`.** The worker's questions about an attempt can reach another
+instance than the one running it, and one that never saw the attempt says it
+does not know it, so the job runs again. A store is three functions over
+JSON records; one over a key-value service reads then writes, which loses
+only exactness between two instances racing on one job, never a settled
+job:
+
+```ts
+import {
+  createRemoteExecutor,
+  type RemoteExecutorRecord,
+  type RemoteExecutorStore,
+  type RemoteNonceStore,
+} from "@bunnery/jobs/remote";
+
+/** A key-value service with expiring keys: a KV namespace, Redis, … */
+declare const kv: {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string, options: { expiresAt: number }): Promise<void>;
+  /** Writes only when the key is absent; answers whether it wrote. */
+  putIfAbsent(key: string, value: string, options: { expiresAt: number }): Promise<boolean>;
+};
+
+const read = async (key: string): Promise<RemoteExecutorRecord | undefined> => {
+  const text = await kv.get(`exec:${key}`);
+  return text === null ? undefined : (JSON.parse(text) as RemoteExecutorRecord);
+};
+
+const store: RemoteExecutorStore = {
+  get: async (key) => await read(key),
+  set: async (key, record, expiresAt) =>
+    await kv.put(`exec:${key}`, JSON.stringify(record), { expiresAt }),
+  update: async (key, change) => {
+    const before = await read(key);
+    const next = change(before);
+    if (next !== null) {
+      await kv.put(`exec:${key}`, JSON.stringify(next.record), { expiresAt: next.expiresAt });
+    }
+    return before;
+  },
+};
+
+const nonces: RemoteNonceStore = {
+  remember: async (nonce, expiresAt) =>
+    await kv.putIfAbsent(`nonce:${nonce}`, "1", { expiresAt }),
+};
+
+export const executor = createRemoteExecutor({
+  secret: process.env.BUN_JOBS_SECRET!,
+  store,
+  nonces,
+  handlers: { resize: async (job) => ({ resized: job.id }) },
+});
+```
+
+A nonce store must be atomic per nonce: two calls with one nonce may not
+both answer `true`.
+
+**Stopping cleanly.** `executor.drain({ graceMs })` is the shutdown: from the
+call on, a new attempt is answered `DRAINING`, which its worker leaves
+waiting in its claim with no failure counted (another instance behind the
+same address takes it), `/readyz` answers `503 draining`, and once what runs
+has finished (at most `graceMs`, 30 seconds by default) every session is
+closed. Call it from the platform's stop signal, then stop the server:
+
+```ts
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { serveHttp } from "@bunnery/jobs/remote/serve";
+
+const executor = createRemoteExecutor({
+  secret: process.env.BUN_JOBS_SECRET!,
+  handlers: { resize: async (job) => ({ resized: job.id }) },
+});
+const server = serveHttp(executor);
+
+process.on("SIGTERM", async () => {
+  await executor.drain({ graceMs: 20_000 });
+  await server.stop();
+});
+```
+
+Every option, the session form (`executor.acceptSession()`) and the
+container target are in the package README's
+[Remote executors](../../README.md#remote-executors-createremoteexecutor).

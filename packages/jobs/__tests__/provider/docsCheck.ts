@@ -58,15 +58,18 @@ export const REPO = resolve(PACKAGE, "../..");
 /** The docs directory. */
 export const DOCS = join(PACKAGE, "docs/providers");
 
+/** The remote-worker guides, checked by the same rules. */
+export const REMOTE_DOCS = join(PACKAGE, "docs/remote");
+
 /** The template's source, for snippets that import the worked example. */
 const TEMPLATE_ENTRY = join(REPO, "templates/compute-provider/src/index.ts");
 
-/** The Markdown files of the docs, relative to the package, sorted. */
-export function docFiles(): string[] {
-  return readdirSync(DOCS)
+/** The Markdown files under `dir` (the provider docs by default), relative to the package, sorted. */
+export function docFiles(dir: string = DOCS): string[] {
+  return (readdirSync(dir, { recursive: true }) as string[])
     .filter((name) => name.endsWith(".md"))
-    .sort()
-    .map((name) => relative(PACKAGE, join(DOCS, name)));
+    .map((name) => relative(PACKAGE, join(dir, name)))
+    .sort();
 }
 
 /** What is wrong with the excerpts among `blocks`, one line each. */
@@ -95,6 +98,8 @@ function snippetOptions(): ts.CompilerOptions {
       "@bunnery/jobs": ["./lib/index.ts"],
       "@bunnery/jobs/provider": ["./lib/provider/index.ts"],
       "@bunnery/jobs/provider/testing": ["./lib/provider/testing/index.ts"],
+      "@bunnery/jobs/remote": ["./lib/remote/index.ts"],
+      "@bunnery/jobs/remote/serve": ["./lib/remote/serve/index.ts"],
       "@bunnery/jobs/summon": ["./lib/summon/index.ts"],
       "bun-jobs-provider-example": [relative(PACKAGE, TEMPLATE_ENTRY)],
     },

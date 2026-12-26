@@ -8,6 +8,7 @@
  * is caught. The pattern is the one the `dts/` guard uses
  * (`scripts/dtsPlanCitations.ts`), shared in `scripts/docsCheck.ts`.
  */
+import { readdirSync } from "node:fs";
 import { describe, expect, test, afterAll } from "bun:test";
 import { Glob } from "bun";
 import {
@@ -72,7 +73,7 @@ describe("user-facing strings (#1010, #1047)", () => {
   });
 });
 
-describe("the remote protocol's published documents", () => {
+describe("the remote workers' published documents", () => {
   const DOCS = new URL("../docs/remote/", import.meta.url).pathname;
   /** The pattern without its global flag, so `test()` keeps no state. */
   const citation = new RegExp(
@@ -80,9 +81,15 @@ describe("the remote protocol's published documents", () => {
     PLAN_CITATION.flags.replace("g", ""),
   );
 
-  test("PROTOCOL.md, LIMITATIONS.md and openapi.json cite no plan", async () => {
+  test("every guide, the protocol and its OpenAPI document cite no plan", async () => {
     const found: string[] = [];
-    for (const name of ["PROTOCOL.md", "LIMITATIONS.md", "openapi.json"]) {
+    const names = (readdirSync(DOCS, { recursive: true }) as string[])
+      .filter((name) => name.endsWith(".md") || name.endsWith(".json"))
+      .sort();
+    expect(names).toContain("PROTOCOL.md");
+    expect(names).toContain("transports/http-stream.md");
+    expect(names.length).toBeGreaterThanOrEqual(9);
+    for (const name of names) {
       const text = await Bun.file(`${DOCS}${name}`).text();
       expect(text.length, name).toBeGreaterThan(1000);
       for (const line of text.split("\n")) {

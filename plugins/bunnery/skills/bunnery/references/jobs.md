@@ -348,9 +348,11 @@ The silent ones come first, then the loud ones.
     streamed answer is cut when the executor (stopped or hung, its
     connections still accepted) then answers neither the re-attach nor the
     status question within one `heartbeat.keepaliveMs`. Over `"http"` a hung
-    executor is seen only at the job's `timeout`: give remote jobs one. An
-    executor in another language follows `docs/remote/PROTOCOL.md` in the
-    package (transcripts, vectors), with `docs/remote/openapi.json`.
+    executor is seen only at the job's `timeout`: give remote jobs one. The
+    package's `docs/remote/` has the guides (the executor, choosing a
+    binding, `http`, `http-stream`, health); an executor in another
+    language follows `docs/remote/PROTOCOL.md` (transcripts, vectors), with
+    `docs/remote/openapi.json`.
     `batch` and the
     `endpoint…` config keys apply only to a remote worker; a local worker drops those keys from
     an override and says so in `control.lastError`.

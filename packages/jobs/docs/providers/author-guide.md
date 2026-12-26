@@ -984,6 +984,10 @@ target does. Declare `streaming: true` only when `send` hands back the
 executor's response body as it arrives, unbuffered; `ctx.fetch` does, and
 carries the target's `tls`.
 
+The executor at the other end is
+[the executor guide](../remote/executor-guide.md)'s; what your `send`
+carries, byte for byte, is [the protocol](../remote/PROTOCOL.md).
+
 ### A session facet
 
 A platform with a long-lived two-way channel (a WebSocket, a duplex

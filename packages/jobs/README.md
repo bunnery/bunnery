@@ -3903,6 +3903,10 @@ the executor keeps outcomes.
   first one, or three in a row) opens the breaker, and no job is failed for
   it.
 
+[Choosing a binding](docs/remote/transports.md) compares the two, and the
+[`http`](docs/remote/transports/http.md) and
+[`http-stream`](docs/remote/transports/http-stream.md) guides cover each.
+
 The worker's record says where its attempts run: `kind: "endpoint"`,
 `processor: "remote"`, the executor's origin (or a provider's label for it)
 as `endpoint`, and, once it has answered, `remote` with the transport's
@@ -4038,6 +4042,8 @@ judged it yet: before the first answer, or with neither a canary nor
 readiness. A worker that publishes events sends a `state` event with each
 change (`remote degraded (canary-failed)`, `remote healthy`), which the jobs
 UI's Workers page shows.
+[`docs/remote/health.md`](docs/remote/health.md) follows it end to end,
+from the executor's checks to the Workers page.
 
 ```ts
 jobs.remoteWorker("media", {
@@ -5239,6 +5245,13 @@ again. It imports no Bun, Node or driver module, so it runs on Bun, Node,
 Deno and in a V8 isolate. A [`RemoteWorker`](#a-remote-executor-per-attempt-remoteworker)
 is the end that calls it.
 
+**The guides.** [`docs/remote/`](docs/remote/README.md) ships in the
+package: [the executor guide](docs/remote/executor-guide.md) (handlers,
+serving, what it keeps), [choosing a binding](docs/remote/transports.md)
+with a guide each for [`http`](docs/remote/transports/http.md) and
+[`http-stream`](docs/remote/transports/http-stream.md), and
+[health](docs/remote/health.md).
+
 **In another language.** The protocol is specified in
 [`docs/remote/PROTOCOL.md`](docs/remote/PROTOCOL.md), with real
 exchanges and known-answer vectors for the signatures and frames, so an
@@ -5246,7 +5259,7 @@ executor (or a worker) can be written without this package;
 [`docs/remote/openapi.json`](docs/remote/openapi.json) is the executor's
 HTTP surface as OpenAPI 3.1, every message a JSON Schema, and
 [`docs/remote/LIMITATIONS.md`](docs/remote/LIMITATIONS.md) says what each
-binding does not do. All three ship in the package.
+binding does not do.
 
 ```ts
 import { createRemoteExecutor } from "@bunnery/jobs/remote";
