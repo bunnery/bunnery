@@ -27,6 +27,8 @@ import { warnUnmappedThrow } from "../../provider/version";
 import { httpsFacet, isLoopback } from "../../providers/https/facet";
 import { wsFacet } from "../../providers/ws/facet";
 import { tcpFacet } from "../../providers/tcp/facet";
+import { udpFacet } from "../../providers/udp/facet";
+import { isUdpUrl, parseUdpUrl } from "../../providers/udp/socket";
 import { tcpListenFacet } from "../../providers/tcp/listen";
 import { parseTcpUrl } from "../../providers/tcp/socket";
 import { wsListenFacet } from "../../providers/ws/listen";
@@ -109,6 +111,10 @@ export function isTcpUrl(url: URL): boolean {
  * `tcp` URL (which has none) its scheme and host and port, or its path.
  */
 export function endpointOrigin(url: URL): string {
+  if (isUdpUrl(url)) {
+    const parsed = parseUdpUrl(url);
+    return parsed.ok ? parsed.endpoint.label : url.protocol;
+  }
   if (!isTcpUrl(url)) {
     return url.origin;
   }
@@ -122,6 +128,16 @@ export function endpointOrigin(url: URL): string {
  * are sealed.
  */
 function checkUrl(url: URL, from: string): void {
+  if (isUdpUrl(url)) {
+    const parsed = parseUdpUrl(url);
+    if (!parsed.ok) {
+      throw new ConfigError(
+        `${from} is not a usable udp URL: ${parsed.reason}`,
+        { target: "endpoint" },
+      );
+    }
+    return;
+  }
   if (isTcpUrl(url)) {
     const parsed = parseTcpUrl(url);
     if (!parsed.ok) {
@@ -243,7 +259,10 @@ export class EndpointTransport {
       // A plain url: the built-in facet of its scheme, as `httpsExecute`,
       // `wsExecute` or `tcpExecute` builds it; a plain listen, the built-in
       // WebSocket or TCP listener.
-      const tcp = url === undefined ? undefined : parseTcpUrl(url);
+      const tcp =
+        url === undefined || !isTcpUrl(url) ? undefined : parseTcpUrl(url);
+      const udp =
+        url === undefined || !isUdpUrl(url) ? undefined : parseUdpUrl(url);
       this.#facet = listens
         ? tcp?.ok === true
           ? tcpListenFacet({ endpoint: tcp.endpoint })
@@ -255,9 +274,11 @@ export class EndpointTransport {
             })
           : tcp?.ok === true
             ? tcpFacet({ endpoint: tcp.endpoint })
-            : url !== undefined && url.protocol.startsWith("ws")
-              ? wsFacet()
-              : httpsFacet();
+            : udp?.ok === true
+              ? udpFacet({ endpoint: udp.endpoint })
+              : url !== undefined && url.protocol.startsWith("ws")
+                ? wsFacet()
+                : httpsFacet();
     } else {
       this.#facet = executeReadiness(provider.execute!).settled();
     }
@@ -606,10 +627,15 @@ export class EndpointTransport {
     );
     const below = (transport: number, remote: number): boolean =>
       transport < remote * (1 - LIMIT_TOLERANCE);
+    // On udp the transport's message bound is the worker's own
+    // `maxMessageBytes`, and serveUdp advertises its ceiling: a smaller one
+    // is the worker's choice, not a path that cannot carry it.
+    const bodyBelow =
+      capabilities.binding !== "udp" &&
+      below(capabilities.maxMessageBytes, executor.maxBodyBytes);
     if (
       !this.#warned &&
-      (below(capabilities.maxDurationMs, executor.maxDurationMs) ||
-        below(capabilities.maxMessageBytes, executor.maxBodyBytes))
+      (below(capabilities.maxDurationMs, executor.maxDurationMs) || bodyBelow)
     ) {
       this.#warned = true;
       this.#logger.warn(

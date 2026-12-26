@@ -149,9 +149,41 @@ knowing what it leaves to you.
   and an `http-stream` answer streamed, over HTTP/2 and HTTP/3; no real
   network or load balancer was in the way.
 
+## `udp` (experimental)
+
+- **Experimental, and tested on loopback only.** Loss, repeats,
+  reordering, a NAT rebinding and a stateless reset were measured through
+  a misbehaving proxy on one machine; no real network, NAT or load
+  balancer was in the way.
+- **Its secure channel is this protocol's own, not DTLS**: the binary
+  frame's MAC and AES-256-GCM sealing, every frame after the handshake
+  sealed, loopback included. It wants review before it carries anything
+  that matters.
+- **No forward secrecy.** The session keys come from the shared secret
+  and the two nonces: whoever later learns the secret can read a recorded
+  session.
+- **No path-MTU discovery.** Datagrams stay at `maxDatagramBytes` (1,200
+  by default, at most 1,452), so a larger message is cut into fragments
+  and a path that carries less loses every datagram.
+- **The session's own reliability**: retransmission after a timeout of
+  200 ms to 10 s, a window of at most 256 fragments, no congestion control
+  beyond halving the window on a timeout. A message is at most 256 KiB
+  (64 KiB by default on the worker).
+- **`heartbeat.keepaliveMs` at most 25 s**, refused above: NATs forget a
+  UDP flow after about 30 s.
+- **Health over TCP.** `serveUdp` needs a `healthPort`: a platform's
+  health check cannot reach a UDP executor.
+- **One executor instance per address.** Another instance holding the
+  secret answers a session it does not hold with a stateless reset, and
+  the worker opens a new session there, but the session's attempts are
+  then asked about, not carried on.
+- **No reverse direction yet**: the executor cannot dial a listening
+  worker over UDP.
+
 ## Not specified yet
 
-UDP and brokered transports are not part of version 1. HTTP/2 and HTTP/3
+Brokered transports are not part of version 1. The `udp` binding is,
+experimental ([`PROTOCOL.md` Appendix E](PROTOCOL.md#appendix-e-the-udp-binding-experimental)). HTTP/2 and HTTP/3
 under the HTTP bindings are ([`PROTOCOL.md` Appendix F](PROTOCOL.md#appendix-f-http2-and-http3)),
 and an informative `.proto` of the messages is
 [Appendix G](PROTOCOL.md#appendix-g-an-informative-proto-of-the-messages). The WebSocket bindings (`ws`:
@@ -160,7 +192,8 @@ and an informative `.proto` of the messages is
 `tcpExecute` and `serveTcp`, over TCP, TLS or a Unix socket; `tcp-reverse`:
 a worker's `listen` or `tcpListen`, the executors dialling in to it) and
 the SSE session binding (`sse`: `binding: "sse"`, served by
-`createRemoteExecutor()` itself) are, and a session over a channel you open
+`createRemoteExecutor()` itself) and the UDP binding (`udp`: `udpExecute`
+and `serveUdp`, experimental) are, and a session over a channel you open
 yourself works as well.
 
 - **WebSockets over HTTP/2 or HTTP/3 are not carried**: Bun serves and dials

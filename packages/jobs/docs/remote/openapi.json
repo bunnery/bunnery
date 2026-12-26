@@ -4244,6 +4244,10 @@
           "resumeAt": {
             "type": "string"
           },
+          "resetToken": {
+            "type": "string",
+            "pattern": "^[\\w-]{22}$"
+          },
           "now": {
             "type": "integer",
             "minimum": 0

@@ -45,7 +45,8 @@ requirement.
 - [Appendix B: the `http-stream` binding](#appendix-b-the-http-stream-binding)
 - [Appendix C: the `ws` binding](#appendix-c-the-ws-binding)
 - [Appendix D: the `tcp` binding](#appendix-d-the-tcp-binding)
-- [Appendices E and H: not yet specified](#appendices-e-and-h-not-yet-specified)
+- [Appendix E: the `udp` binding (experimental)](#appendix-e-the-udp-binding-experimental)
+- [Appendix H: not yet specified](#appendix-h-not-yet-specified)
 - [Appendix F: HTTP/2 and HTTP/3](#appendix-f-http2-and-http3)
 - [Appendix G: an informative `.proto` of the messages](#appendix-g-an-informative-proto-of-the-messages)
 - [Appendix I: the `sse` binding](#appendix-i-the-sse-binding)
@@ -71,6 +72,7 @@ Everything is **push**: the worker sends, the executor answers. A
 | `tcp` | a session over TCP, TLS or a Unix socket, carrying signed, numbered binary frames, sealed where the channel is not confidential | [Appendix D](#appendix-d-the-tcp-binding) |
 | `tcp-reverse` | the same, over a connection the executor dials to a listening worker | [§10.8](#108-executors-that-dial-in), [D.5](#d5-executors-that-dial-in-tcp-reverse) |
 | `sse` | a session over plain HTTP/1.1: the executor's frames on one event stream, the worker's in signed `POST`s | [Appendix I](#appendix-i-the-sse-binding) |
+| `udp` (experimental) | a session over UDP datagrams, one sealed binary frame each, made reliable and ordered by acknowledgements, retransmission and a window | [Appendix E](#appendix-e-the-udp-binding-experimental) |
 
 `http` and `http-stream` MAY also run over HTTP/2 or HTTP/3, with nothing on
 the wire changed ([Appendix F](#appendix-f-http2-and-http3)).
@@ -1505,15 +1507,144 @@ refusal's. An executor that asked for a seal and receives a `welcome`
 without `seal: true` MUST end the session, as any dialler does
 ([§10.1](#101-opening)).
 
-## Appendices E and H: not yet specified
+## Appendix E: the `udp` binding (experimental)
 
-These bindings are not part of version 1 yet, and an executor MUST NOT
-assume a worker speaks them:
+*Experimental.* This binding is new, tested on loopback only, and its
+secure channel is this protocol's own (the binary frame's MAC and
+AES-256-GCM sealing, [§10.6](#106-the-binary-frame) and
+[§10.7](#107-sealing)) rather than DTLS: it wants review before it carries
+anything that matters. It has no path-MTU discovery and no forward
+secrecy (the session keys come from the shared secret). An executor MUST
+NOT assume a worker speaks it.
 
-| Appendix | Binding |
-|---|---|
-| E | `udp`: datagram layouts, handshake padding, reliability, stateless reset |
-| H | Brokered transports: routing and capabilities |
+A session ([§10](#10-sessions-and-text-frames)) over UDP datagrams, in
+binary frames. The worker dials `udp://host:port` (a port left out is
+7443; no credentials, path, query or fragment). The session itself is
+made reliable and ordered, as below: the datagrams are neither.
+
+### E.1 Datagrams
+
+- **One frame per datagram**, never two and never part of one. A datagram
+  is at most the sender's `maxDatagramBytes`: 1,200 by default (it crosses
+  any path that carries IPv6), at most 1,452. A receiver MUST accept up to
+  1,452 bytes whatever its own setting, and drops a larger one.
+- **`connId`**: every datagram of a connection carries the same 8-byte
+  connection id, which the dialler draws at random for each `hello`. The
+  dialled side tells its connections apart by it, not by the source
+  address, so a session survives the dialler's address changing (a NAT
+  rebinding): a datagram that opens under the session's keys moves the
+  session's replies to the address it came from.
+- **Always sealed after the handshake**, loopback included: a UDP path is
+  never treated as confidential. The `hello` asks for `seal: true`, and the
+  dialled side seals.
+- **Packet numbers**: every datagram takes a new `pn`, a retransmission
+  included, so a sealed frame is never sealed twice under one nonce. The
+  receiver keeps a window of the last 1,024 packet numbers and drops a
+  datagram whose `pn` it has seen, or that is 1,024 or more below the
+  highest it has seen, in place of [§10.3](#103-sequence-and-acknowledgement)'s
+  strictly increasing rule.
+- **A datagram that does not open** (a wrong MAC or tag, another
+  connection's `connId`, a seen `pn`) is dropped without an answer, and
+  counted. Answering would tell a sender which of its forgeries came
+  close.
+
+### E.2 Opening
+
+The `hello` is a `HANDSHAKE` frame with a fresh `connId`, its JSON
+payload padded with trailing spaces (inside the MAC'd bytes) so the
+datagram is exactly 1,200 bytes. The dialled side ignores a `hello`
+datagram shorter than 1,200 bytes, and its `welcome` (or refusal) is no
+larger than the `hello` it answers: an answer is never larger than what
+asked, so a forged source address gains nothing.
+
+The dialler sends the same `hello` datagram again (the same bytes, so the
+same nonce) after 1, 2 and 4 seconds while no `welcome` has verified. The
+dialled side answers a `hello` it has already answered with the same
+`welcome` datagram again, and opens nothing new.
+
+The `welcome` carries `resetToken` (E.5). Resumption
+([§10.5](#105-resumption)) opens a new connection: a new `connId`, a new
+padded `hello` with `resume`.
+
+### E.3 Reliability
+
+Every sequenced message is delivered once and in order, as on a stream:
+
+- **Fragments**: a message larger than one datagram is cut into
+  fragments before sealing. Each fragment takes its own `seq`, so a
+  message of *n* fragments takes *n* consecutive numbers, carrying
+  `fragIndex` 0 to *n*−1 and `fragCount` *n*. The receiver joins them in
+  `seq` order and reads the message once its last fragment has arrived. A
+  message is at most the session's `maxMessageBytes` once joined (64 KiB
+  by default on the worker, at most 256 KiB); a fragment out of its
+  message's order, or a joined message over the bound, ends the session.
+- **Acknowledgement**: `ack` is the highest `seq` delivered in order, as on
+  a stream. `sack` adds the 64 numbers after it: bit *i* (bit 0 the least
+  significant of the last 4 bytes, bit 32 the least significant of the
+  first 4) set means `ack` + 1 + *i* has arrived and is held. A sender
+  stops sending again what either acknowledges. A receiver sends a bare
+  `ack` within 50 ms of a sequenced datagram, whether new or a repeat, so
+  a lost acknowledgement is repaired too. It holds at most 256 fragments
+  past a missing one, and drops later ones.
+- **Retransmission**: a fragment not acknowledged within the
+  retransmission timeout is sent again (a new `pn`). The timeout follows
+  RFC 6298 from round trips measured on fragments acknowledged at their
+  first sending: 1 second at first, never under 200 ms nor over
+  10 seconds, doubled each time it expires. A fragment sent 9 times (8
+  retransmissions) and never acknowledged ends the transport, and the
+  session is resumed if it can be. Fragments held past a missing one for
+  30 seconds do the same.
+- **Window**: at most `window` fragments (32 by default, at most 256) are
+  in flight before an acknowledgement. The window grows by one fragment
+  for each window's worth acknowledged, up to its setting, and halves on a
+  timeout. Nothing in the `welcome` advertises a window: a receiver holds
+  up to 256 fragments ahead, which bounds every setting.
+- **Unsequenced messages**: `heartbeat`, `ping`, `pong` and `progress` go
+  at `seq` 0 when they fit in one datagram, are never sent again, and are
+  delivered when they arrive: a lost one is replaced by the next. One too
+  large for a datagram goes sequenced. `hello`, `welcome` and `ack` are
+  unsequenced as on any binding.
+
+### E.4 Liveness and health
+
+The session's `heartbeat` and `ping` are the liveness check. NATs forget a
+UDP flow after about 30 seconds, so a worker refuses a `udp` target whose
+`heartbeat.keepaliveMs` is over 25,000. The dialled side forgets a
+connection it has not heard from for 90 seconds (its session waits to be
+resumed). A platform's health check cannot speak UDP, so the executor
+answers `/healthz` and `/readyz` over HTTP on a TCP port of its own.
+
+### E.5 Stateless reset
+
+A dialled side that receives a datagram for a `connId` it does not hold
+(it restarted, or another instance took the address) answers with one
+`RESET` datagram, when the cause is at least as large: the 48-byte header
+with only the `RESET` flag and the `connId` set (`version` 1,
+`fragCount` 1, every other field 0), then the 16-byte token, then 32
+random bytes, 96 bytes in all. It is neither MAC'd nor sealed: the token
+is the proof.
+
+The token is the first 16 bytes of `HMAC-SHA256(key, "reset" LF connId)`
+under the executor's first key, so any instance holding the secret
+computes the same one without keeping state. The `welcome` carries it as
+`resetToken` (unpadded base64url). A dialler that receives a `RESET` whose
+`connId` and token match its connection's (compared in constant time)
+ends the connection at once and resumes the session on a new one, rather
+than retransmitting into silence; one whose token does not match is
+dropped. An executor never acts on a `RESET`.
+
+### E.6 Refusing and closing
+
+The dialled side refuses a `hello` it verified with the refusal frame in
+the `welcome`'s place, as on `tcp` ([D.3](#d3-opening-refusing-and-closing)),
+and one it could not verify with nothing. UDP has no close of its own: a
+side that ends the session sends `close`, and the other forgets the
+connection.
+
+## Appendix H: not yet specified
+
+Brokered transports (routing and capabilities) are not part of version 1
+yet, and an executor MUST NOT assume a worker speaks them.
 
 ## Appendix F: HTTP/2 and HTTP/3
 
@@ -1978,6 +2109,8 @@ message Welcome {
   optional bool seal = 19;
   int64 now = 20;
   optional int64 at = 21;
+  // The udp binding only (Appendix E.5): 16 bytes, unpadded base64url.
+  optional string reset_token = 22;
 }
 
 // op "ack"

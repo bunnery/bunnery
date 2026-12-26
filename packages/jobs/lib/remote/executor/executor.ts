@@ -101,6 +101,7 @@ import {
   OutcomeRetention,
 } from "./session";
 import type { ExecutorDialer } from "./dial";
+import { resetToken } from "../protocol/datagram";
 import { DIAL_EXECUTOR } from "./dial";
 import { createSseSessionHost } from "./sse";
 import { VERIFY_UPGRADE } from "./upgrade";
@@ -1890,6 +1891,9 @@ export function createRemoteExecutorWith(
             (session) => sessions.delete(session),
           ),
         draining: () => draining,
+        // Under the first key: the one a rotation adds is tried first.
+        resetToken: (connId: Uint8Array) =>
+          resetToken(mac, sessionCore.keys[0]!, connId),
         log,
       } satisfies ExecutorDialer,
     },

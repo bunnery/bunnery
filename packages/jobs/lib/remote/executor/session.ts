@@ -23,6 +23,8 @@
 import type { HmacSha256 } from "../mac";
 import type { RemoteNonceStore } from "../nonce";
 import type { FrameMessage } from "../protocol/frame";
+import type { DatagramLink } from "../protocol/datagram";
+import { datagramLinkOf } from "../protocol/datagram";
 import type {
   CloseMessage,
   HelloMessage,
@@ -389,6 +391,7 @@ export function acceptExecutorSession(
         ...(io.capabilities.maxFrameBytes === undefined
           ? {}
           : { maxFrameBytes: io.capabilities.maxFrameBytes }),
+        ...datagramOption(io),
       });
       const opened = await opening.receiveHandshake(first.value, HELLO_SID);
       const hello = opened.ok
@@ -630,6 +633,7 @@ class SessionState implements ResumableSession {
       ...(io.capabilities.maxFrameBytes === undefined
         ? {}
         : { maxFrameBytes: io.capabilities.maxFrameBytes }),
+      ...datagramOption(io),
     });
     this.#messageLimit = Math.min(
       core.maxMessageBytes,
@@ -642,7 +646,10 @@ class SessionState implements ResumableSession {
     // the hello, which a gateway still on an older key can read.
     this.#channel.useKey(conn.keyIndex);
     this.#seal = conn.seal;
-    await this.#channel.handshake(this.#welcome(nonce, null), greeting.nonce);
+    await this.#channel.handshake(
+      this.#welcome(nonce, null, io),
+      greeting.nonce,
+    );
     const sid = sessionId(greeting.nonce, nonce);
     await this.#channel.begin(sid, conn.seal);
     core.resumable.set(sid, this);
@@ -686,6 +693,7 @@ class SessionState implements ResumableSession {
       ...(io.capabilities.maxFrameBytes === undefined
         ? {}
         : { maxFrameBytes: io.capabilities.maxFrameBytes }),
+      ...datagramOption(io),
     });
     this.#messageLimit = Math.min(
       core.maxMessageBytes,
@@ -725,6 +733,7 @@ class SessionState implements ResumableSession {
     clearTimeout(this.#expiry);
     this.#expiry = undefined;
     this.#conn = conn;
+    this.#relink(conn);
     this.#channel.attach((frame) => conn.io.send(frame), received);
     this.#arm(conn);
     this.#core.log("debug", "A session was resumed", {
@@ -766,8 +775,21 @@ class SessionState implements ResumableSession {
     );
   }
 
+  /** A datagram session moves to the link of the connection resuming it. */
+  #relink(conn: SessionConnection): void {
+    const link = datagramLinkOf(conn.io);
+    if (link !== undefined) {
+      this.#channel.relink(link);
+    }
+  }
+
   /** The welcome: the handshake document and the session's terms. */
-  #welcome(nonce: string, resumed: WelcomeMessage["resumed"]): FrameMessage {
+  #welcome(
+    nonce: string,
+    resumed: WelcomeMessage["resumed"],
+    io?: ExecutorSessionIO,
+  ): FrameMessage {
+    const resetToken = datagramLinkOf(io)?.resetToken;
     const core = this.#core;
     const greeting = this.#greeting!;
     const now = Date.now();
@@ -791,6 +813,7 @@ class SessionState implements ResumableSession {
       features: sessionFeatures(core),
       resumed,
       ...(this.#seal ? { seal: true } : {}),
+      ...(resetToken === undefined ? {} : { resetToken }),
       now,
       at: now,
     } satisfies WelcomeMessage as unknown as FrameMessage;
@@ -827,11 +850,16 @@ class SessionState implements ResumableSession {
     }
     clearTimeout(this.#expiry);
     this.#expiry = undefined;
-    const welcome = this.#welcome(createFrameNonce(), {
-      sid: resume.sid,
-      received: this.#channel.delivered,
-    });
+    const welcome = this.#welcome(
+      createFrameNonce(),
+      {
+        sid: resume.sid,
+        received: this.#channel.delivered,
+      },
+      conn.io,
+    );
     this.#conn = conn;
+    this.#relink(conn);
     this.#channel.attach((frame) => conn.io.send(frame), resume.received, {
       message: welcome,
       sid: hello.nonce,
@@ -1155,101 +1183,109 @@ class SessionState implements ResumableSession {
           await this.end(false, receipt.code, receipt.detail);
           return;
         }
-        const parsed = parseRemoteMessage(receipt.message);
-        if (!parsed.ok) {
-          this.#send({
-            op: "problem",
-            problem: {
-              type: "urn:bun-jobs:error:VALIDATION",
-              title: "The message does not match its op's schema",
-              status: 400,
-              code: "VALIDATION",
-            },
-            fatal: false,
-            at: Date.now(),
-          } as FrameMessage);
-          continue;
-        }
-        const message = parsed.value;
-        switch (message.op) {
-          case "invoke":
-            this.#invoke(message as InvokeMessage);
-            break;
-          case "cancel":
-            core.cancel(message.jobs, message.reason);
-            break;
-          case "message": {
-            const queue = this.#runQueues.get(
-              `${message.run}#${message.attempt}`,
-            );
-            // A message for a run this session does not carry, or one that
-            // has ended, has no one to hear it.
-            if (
-              queue === undefined ||
-              !core.message(
-                { queue, job: message.run, attempt: message.attempt },
-                message.data,
-              )
-            ) {
-              core.log(
-                "debug",
-                "A message for a run not running here was dropped",
-                {
-                  session: conn.label,
-                  run: message.run,
-                },
-              );
-            }
-            break;
-          }
-          case "ping":
-            this.#send({
-              op: "pong",
-              id: message.id,
-              capacity: core.capacity(),
-              at: Date.now(),
-            });
-            break;
-          case "health": {
-            const health = await core.health();
-            this.#send({
-              op: "health-result",
-              id: message.id,
-              ok: health.ok && !this.#draining && !core.draining(),
-              capacity: health.capacity,
-              checks: health.checks,
-              at: Date.now(),
-            } as FrameMessage);
-            break;
-          }
-          case "status":
-            this.#send({
-              op: "status-result",
-              jobs: await Promise.all(message.jobs.map(core.status)),
-              at: Date.now(),
-            } as FrameMessage);
-            break;
-          case "close":
-            await this.end(true, undefined, message.code, false);
+        // A datagram that completes held fragments carries several.
+        const messages =
+          receipt.kind === "messages" ? receipt.messages : [receipt.message];
+        for (const received of messages) {
+          if (this.#conn !== conn) {
             return;
-          case "problem":
-            core.log("warn", "The gateway reported a problem on a session", {
-              session: conn.label,
-              code: message.problem.code,
-            });
-            break;
-          default:
+          }
+          const parsed = parseRemoteMessage(received);
+          if (!parsed.ok) {
             this.#send({
               op: "problem",
               problem: {
-                type: "urn:bun-jobs:error:UNSUPPORTED_OP",
-                title: `An executor does not take "${message.op}"`,
+                type: "urn:bun-jobs:error:VALIDATION",
+                title: "The message does not match its op's schema",
                 status: 400,
-                code: "UNSUPPORTED_OP",
+                code: "VALIDATION",
               },
               fatal: false,
               at: Date.now(),
             } as FrameMessage);
+            continue;
+          }
+          const message = parsed.value;
+          switch (message.op) {
+            case "invoke":
+              this.#invoke(message as InvokeMessage);
+              break;
+            case "cancel":
+              core.cancel(message.jobs, message.reason);
+              break;
+            case "message": {
+              const queue = this.#runQueues.get(
+                `${message.run}#${message.attempt}`,
+              );
+              // A message for a run this session does not carry, or one that
+              // has ended, has no one to hear it.
+              if (
+                queue === undefined ||
+                !core.message(
+                  { queue, job: message.run, attempt: message.attempt },
+                  message.data,
+                )
+              ) {
+                core.log(
+                  "debug",
+                  "A message for a run not running here was dropped",
+                  {
+                    session: conn.label,
+                    run: message.run,
+                  },
+                );
+              }
+              break;
+            }
+            case "ping":
+              this.#send({
+                op: "pong",
+                id: message.id,
+                capacity: core.capacity(),
+                at: Date.now(),
+              });
+              break;
+            case "health": {
+              const health = await core.health();
+              this.#send({
+                op: "health-result",
+                id: message.id,
+                ok: health.ok && !this.#draining && !core.draining(),
+                capacity: health.capacity,
+                checks: health.checks,
+                at: Date.now(),
+              } as FrameMessage);
+              break;
+            }
+            case "status":
+              this.#send({
+                op: "status-result",
+                jobs: await Promise.all(message.jobs.map(core.status)),
+                at: Date.now(),
+              } as FrameMessage);
+              break;
+            case "close":
+              await this.end(true, undefined, message.code, false);
+              return;
+            case "problem":
+              core.log("warn", "The gateway reported a problem on a session", {
+                session: conn.label,
+                code: message.problem.code,
+              });
+              break;
+            default:
+              this.#send({
+                op: "problem",
+                problem: {
+                  type: "urn:bun-jobs:error:UNSUPPORTED_OP",
+                  title: `An executor does not take "${message.op}"`,
+                  status: 400,
+                  code: "UNSUPPORTED_OP",
+                },
+                fatal: false,
+                at: Date.now(),
+              } as FrameMessage);
+          }
         }
       }
       this.#detach(conn, undefined, "the channel ended");
@@ -1414,6 +1450,7 @@ export function createExecutorDial(
       ...(io.capabilities.maxFrameBytes === undefined
         ? {}
         : { maxFrameBytes: io.capabilities.maxFrameBytes }),
+      ...datagramOption(io),
     });
     let timer: ReturnType<typeof setTimeout> | undefined;
     let welcome: WelcomeMessage;
@@ -1563,4 +1600,10 @@ export function createExecutorDial(
       await held?.end(false, undefined, reason);
     },
   };
+}
+
+/** The channel option of a datagram connection: its link, or nothing on a stream. */
+function datagramOption(io: ExecutorSessionIO): { datagram?: DatagramLink } {
+  const link = datagramLinkOf(io);
+  return link === undefined ? {} : { datagram: link };
 }

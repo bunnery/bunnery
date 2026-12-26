@@ -89,6 +89,8 @@ import {
   TransportFailed,
 } from "./transport";
 import { parseTcpUrl } from "../../providers/tcp/socket";
+import { isUdpUrl, parseUdpUrl } from "../../providers/udp/socket";
+import { DATAGRAM_KEEPALIVE_MAX_MS } from "../../remote/protocol/datagram";
 import { heldTogether, readInvokeStream, TextFrameWindow } from "./stream";
 
 /**
@@ -714,6 +716,16 @@ function endpointUrl(value: unknown): URL {
     }
     return url;
   }
+  if (isUdpUrl(url)) {
+    const parsed = parseUdpUrl(url);
+    if (!parsed.ok) {
+      throw new ConfigError(
+        `target { kind: "endpoint" } url ${parsed.reason}`,
+        { target: "endpoint", protocol: url.protocol },
+      );
+    }
+    return url;
+  }
   if (url.protocol.startsWith("ws")) {
     const problem = wsUrlProblem(url);
     if (problem !== undefined) {
@@ -1117,6 +1129,30 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
     );
   }
   const url = target.url === undefined ? undefined : endpointUrl(target.url);
+  if (url !== undefined && isUdpUrl(url) && provider === undefined) {
+    // A udp session carries frames, not HTTP requests, and has no TLS.
+    if (target.binding !== undefined) {
+      throw new ConfigError(
+        `target { kind: "endpoint" } binding applies to an https: url, and this one is ${url.protocol} (the udp binding)`,
+        { target: "endpoint", binding: target.binding },
+      );
+    }
+    if (
+      target.headers !== undefined &&
+      Object.keys(target.headers).length > 0
+    ) {
+      throw new ConfigError(
+        `target { kind: "endpoint" } headers apply to an https: url, and this one is ${url.protocol}: a udp session has no headers`,
+        { target: "endpoint" },
+      );
+    }
+    if (target.tls !== undefined) {
+      throw new ConfigError(
+        `target { kind: "endpoint" } tls applies to a tcp+tls: url, and this one is ${url.protocol}: a udp session is sealed with the secret instead`,
+        { target: "endpoint" },
+      );
+    }
+  }
   if (url !== undefined && isTcpUrl(url) && provider === undefined) {
     // A tcp session carries frames, not HTTP requests: nothing to stream
     // or not, and no headers to set.
@@ -1220,6 +1256,18 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
           "heartbeat.keepaliveMs",
           50_000,
         );
+  const udp =
+    settled?.capabilities.binding === "udp" ||
+    settled?.capabilities.binding === "udp-reverse" ||
+    (provider === undefined &&
+      ((url !== undefined && isUdpUrl(url)) ||
+        listen?.url?.protocol === "udp:"));
+  if (udp && keepaliveMs > DATAGRAM_KEEPALIVE_MAX_MS) {
+    throw new ConfigError(
+      `udp needs keepaliveMs ≤ ${DATAGRAM_KEEPALIVE_MAX_MS}: NATs forget a UDP flow after 30 s`,
+      { target: "endpoint", key: "heartbeat.keepaliveMs" },
+    );
+  }
   const livenessTimeoutMs =
     heartbeat?.livenessTimeoutMs === undefined
       ? Math.round(keepaliveMs * 2.5)

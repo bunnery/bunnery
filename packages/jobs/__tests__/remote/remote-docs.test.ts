@@ -46,6 +46,7 @@ describe("docs/remote", () => {
       "docs/remote/transports/http.md",
       "docs/remote/transports/sse.md",
       "docs/remote/transports/tcp.md",
+      "docs/remote/transports/udp.md",
       "docs/remote/transports/websocket.md",
     ]);
   });

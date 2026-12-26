@@ -440,6 +440,7 @@ export const WelcomeMessageSchema = open({
   resumed: s.optional(s.nullable(resumePoint())),
   seal: s.optional(s.boolean()),
   resumeAt: s.optional(s.string()),
+  resetToken: s.optional(nonce()),
   now: instant(),
   at: at(),
 });

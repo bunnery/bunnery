@@ -27,6 +27,7 @@ export type { RemoteWebSocketServer, ServeWebSocketOptions } from "./websocket";
 export { serveWebSocket } from "./websocket";
 
 export { type RemoteTcpServer, serveTcp, type ServeTcpOptions } from "./tcp";
+export { type RemoteUdpServer, serveUdp, type ServeUdpOptions } from "./udp";
 
 /** The server's certificate, for HTTPS. */
 export interface ServeHttpTlsOptions {

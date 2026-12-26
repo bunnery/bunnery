@@ -20,6 +20,12 @@ export interface ExecutorDialer {
   open: (name?: string) => ExecutorDial;
   /** Whether the executor is draining: a dialler opens no new session then. */
   draining: () => boolean;
+  /**
+   * The stateless-reset token of a datagram connection id, under the
+   * executor's current key: what its `welcome` carries and what a `RESET`
+   * for that id proves.
+   */
+  resetToken: (connId: Uint8Array) => Promise<Uint8Array>;
   /** The executor's logger, never throwing. */
   log: (
     level: "debug" | "info" | "warn" | "error",

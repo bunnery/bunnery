@@ -691,6 +691,19 @@ The silent ones come first, then the loud ones.
     on an older Bun, "with tls needs Bun 1.5.0 or later"), and one without
     `tls` is taken on any Bun. `http2` and `http3` together: HTTP/1.1 and
     HTTP/2 on TCP, HTTP/3 on UDP, `Alt-Svc` naming it.
+36. **The `udp` binding is experimental, and a long keepalive is refused.**
+    A `udp://host:port` url (or `udpExecute({ url })` from
+    `@bunnery/jobs/providers/udp`) needs an executor on `await
+    serveUdp(executor, { healthPort })` (`healthPort` required: health
+    checks cannot reach UDP; it returns a promise, unlike `serveTcp`).
+    `heartbeat.keepaliveMs` over 25,000 on a udp target is a `ConfigError`
+    ("udp needs keepaliveMs ≤ 25000"). It is tested on loopback only, its
+    secure channel is the package's own (always sealed, loopback included),
+    with no path-MTU discovery and no forward secrecy: suggest `tcp+tls://`
+    for anything that matters. `binding`, `headers` and `tls` are refused
+    on a `udp:` url; a message over `maxMessageBytes` (64 KiB default, at
+    most 256 KiB) is refused before it is sent; no reverse (`listen`) form
+    yet.
     (`lib/queue/endpoint/target.ts` `httpVersionOf`, `http3Problem`,
     `lib/queue/endpoint/transport.ts` `fetchWithTls`,
     `lib/remote/serve/index.ts` `serveHttp`)
@@ -1114,6 +1127,12 @@ Values: `tcpExecute`, `tcpListen`
 
 Types: `TcpExecuteConfig`, `TcpListenConfig`, `TcpListenTlsOptions`, `TcpTlsOptions`
 
+### `@bunnery/jobs/providers/udp`
+
+Values: `udpExecute`
+
+Types: `UdpExecuteConfig`
+
 ### `@bunnery/jobs/providers/ws`
 
 Values: `wsExecute`, `wsListen`
@@ -1128,9 +1147,9 @@ Types: `CancelEnvelope`, `CancelResultEnvelope`, `EnvValued`, `ExecutorSession`,
 
 ### `@bunnery/jobs/remote/serve`
 
-Values: `dialTcp`, `dialWebSocket`, `serveHttp`, `serveTcp`, `serveWebSocket`
+Values: `dialTcp`, `dialWebSocket`, `serveHttp`, `serveTcp`, `serveUdp`, `serveWebSocket`
 
-Types: `DialTcpOptions`, `DialWebSocketOptions`, `RemoteDialer`, `RemoteHttpServer`, `RemoteTcpServer`, `RemoteWebSocketServer`, `ServeHttpOptions`, `ServeHttpTlsOptions`, `ServeTcpOptions`, `ServeWebSocketOptions`
+Types: `DialTcpOptions`, `DialWebSocketOptions`, `RemoteDialer`, `RemoteHttpServer`, `RemoteTcpServer`, `RemoteUdpServer`, `RemoteWebSocketServer`, `ServeHttpOptions`, `ServeHttpTlsOptions`, `ServeTcpOptions`, `ServeUdpOptions`, `ServeWebSocketOptions`
 
 ### `@bunnery/jobs/remote/testing`
 

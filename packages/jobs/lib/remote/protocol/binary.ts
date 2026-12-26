@@ -43,6 +43,7 @@ import {
   subtleAesGcm,
 } from "../aead";
 import { constantTimeEqual, subtleHmacSha256, utf8 } from "../mac";
+import { DATAGRAM_UNSEQUENCED_OPS } from "./datagram";
 import {
   HELLO_SID,
   isSid,
@@ -301,11 +302,15 @@ export interface BinaryFramePayload {
  * this side, as the text encoder does: a `seq` that disagrees with the op,
  * or a `sid` the op cannot be MAC'd with. A session keeps the result to
  * build the frame again under a new packet number when it replays it.
+ *
+ * On a datagram session (`datagram`), `heartbeat`, `ping`, `pong` and
+ * `progress` may also go at `seq` 0.
  */
 export function binaryFramePayload(
   message: FrameMessage,
   seq: number,
   sid: string,
+  datagram = false,
 ): BinaryFramePayload {
   if (
     message === null ||
@@ -323,7 +328,11 @@ export function binaryFramePayload(
   ) {
     throw new ConfigError("This sid cannot carry this op", { sid, op });
   }
-  if ((seq === 0) !== UNSEQUENCED_OPS.has(op) && !refusal) {
+  if (
+    (seq === 0) !== UNSEQUENCED_OPS.has(op) &&
+    !refusal &&
+    !(datagram && DATAGRAM_UNSEQUENCED_OPS.has(op))
+  ) {
     throw new ConfigError(
       "seq is 0 exactly for hello, welcome, ack and a refusal's close",
       { seq, op },
@@ -648,12 +657,14 @@ const strictUtf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
  * The message of a whole payload, checked against its header as the text
  * decoder checks a line: an object with a string `op`, `seq` 0 exactly for
  * the unsequenced ops, `HANDSHAKE` exactly for `hello` and `welcome`, and an
- * op that fits the `sid`.
+ * op that fits the `sid`. On a datagram session (`datagram`), `heartbeat`,
+ * `ping`, `pong` and `progress` may come at either.
  */
 export function readBinaryMessage(
   header: BinaryFrameHeader,
   payload: Uint8Array,
   sid: string,
+  datagram = false,
 ):
   | { ok: true; message: FrameMessage; json: string }
   | { ok: false; reason: "malformed" | "context"; detail: string } {
@@ -682,7 +693,11 @@ export function readBinaryMessage(
   }
   const { op } = message as FrameMessage;
   const refusal = isRefusal(op, header.seq);
-  if ((header.seq === 0) !== UNSEQUENCED_OPS.has(op) && !refusal) {
+  if (
+    (header.seq === 0) !== UNSEQUENCED_OPS.has(op) &&
+    !refusal &&
+    !(datagram && DATAGRAM_UNSEQUENCED_OPS.has(op))
+  ) {
     return refuse(
       "context",
       `seq ${header.seq} cannot carry "${op}": 0 is for hello, welcome, ack and a refusal's close`,

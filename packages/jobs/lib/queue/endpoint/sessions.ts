@@ -48,6 +48,7 @@ import { WORKER_PROTOCOL_VERSION } from "../../remote/constants";
 import { RemoteMessageTooLargeError } from "../../shared/errors";
 import { nodeAesGcm } from "../../remote/host/aead";
 import { nodeHmacSha256 } from "../../remote/host/mac";
+import { datagramLinkOf } from "../../remote/protocol/datagram";
 import { createFrameNonce, sessionId } from "../../remote/protocol/frame";
 import {
   messageFrameBytes,
@@ -984,6 +985,12 @@ export class EndpointSessions {
     // The new session's id and keys. A resumed session goes on with its own
     // channel, and this one is dropped.
     await channel.begin(sessionId(nonce, welcome.nonce), sealed);
+    if (welcome.resetToken !== undefined) {
+      // Verified with the welcome: a RESET carrying it ends this channel.
+      datagramLinkOf(duplex)?.expectReset?.(
+        Uint8Array.fromBase64(welcome.resetToken, { alphabet: "base64url" }),
+      );
+    }
     return { channel, nonce, welcome, frames: iterator };
   }
 
@@ -993,6 +1000,7 @@ export class EndpointSessions {
    */
   #channel(duplex: DuplexSession): SessionChannel {
     const capabilities = this.#options.transport.capabilities();
+    const link = datagramLinkOf(duplex);
     const channel: SessionChannel = new SessionChannel({
       role: "g",
       keys: this.#options.keys,
@@ -1003,6 +1011,7 @@ export class EndpointSessions {
         ? {}
         : { maxFrameBytes: capabilities.maxFrameBytes }),
       send: duplex.send,
+      ...(link === undefined ? {} : { datagram: link }),
       onFull: () => {
         // A session that fills its outbox while its channel is down cannot
         // be resumed without losing frames.
@@ -1122,6 +1131,10 @@ export class EndpointSessions {
           resumed.sid === session.channel.sid &&
           session.channel.canAttach(resumed.received)
         ) {
+          const link = datagramLinkOf(duplex);
+          if (link !== undefined) {
+            session.channel.relink(link);
+          }
           session.channel.attach(duplex.send, resumed.received);
           session.streak = {
             since: streak.since,
@@ -1197,11 +1210,20 @@ export class EndpointSessions {
             await duplex.close({ code: receipt.code }).catch(() => {});
             break;
           }
-          const parsed = parseRemoteMessage(receipt.message);
-          if (!parsed.ok) {
-            continue;
+          // A datagram that completes held fragments carries several.
+          const messages =
+            receipt.kind === "messages" ? receipt.messages : [receipt.message];
+          let stop: StreamEnd | undefined;
+          for (const received of messages) {
+            const parsed = parseRemoteMessage(received);
+            if (!parsed.ok) {
+              continue;
+            }
+            stop = await this.#apply(session, parsed.value as FrameMessage);
+            if (stop !== undefined) {
+              break;
+            }
           }
-          const stop = await this.#apply(session, parsed.value as FrameMessage);
           if (stop !== undefined) {
             end = stop;
             await duplex.close().catch(() => {});

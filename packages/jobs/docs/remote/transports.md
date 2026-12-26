@@ -38,6 +38,11 @@ sees while an attempt runs, and what the network between them must allow.
   `binding: "sse"`. A request that reaches another instance makes the
   worker fall back to `http-stream` for good; see
   [the `sse` binding](transports/sse.md).
+- **`udp`**, experimental, only to try it: a `udp:` url (or `udpExecute()`)
+  and `serveUdp()`, whose session makes the datagrams reliable, survives
+  a NAT rebinding and recovers at once from an executor restart. Tested on
+  loopback only, with a secure channel of its own and no forward secrecy:
+  see [the `udp` binding](transports/udp.md).
 - **Another session** when attempts are many and short, where a request each
   costs more than the work, or when the platform's own channel is a
   WebSocket or a duplex stream. A `wss:` url (or `wsExecute`) gives one over

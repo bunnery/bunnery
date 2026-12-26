@@ -107,6 +107,7 @@ Besides this README, every export carries JSDoc, and the
   - [Serving it: `serveHttp`](#serving-it-servehttp)
   - [Over TCP, TLS or a Unix socket: `serveTcp`](#over-tcp-tls-or-a-unix-socket-servetcp)
   - [Dialling out to a worker over TCP: `dialTcp`](#dialling-out-to-a-worker-over-tcp-dialtcp)
+  - [Over UDP: `serveUdp` (experimental)](#over-udp-serveudp-experimental)
   - [Each job in a container: `target`](#each-job-in-a-container-target)
   - [On a serverless platform: runtime adapters](#on-a-serverless-platform-runtime-adapters)
   - [Testing an executor: `./remote/testing`](#testing-an-executor-remotetesting)
@@ -3881,8 +3882,8 @@ from `@bunnery/nest/jobs` registers the same worker in the application, and
 
 | Option | Default | Meaning |
 |---|---|---|
-| `url` | required, unless `provider` locates the executor | The executor's address. `https:`, or `http:` to a loopback address only; or a WebSocket: `wss:`, `ws:` to a loopback address, or `ws+unix:///path` for a Unix socket ([Over a WebSocket](#over-a-websocket-wsexecute)); or TCP: `tcp+tls://host:port`, `tcp://host:port` or `unix:///path` ([Over TCP, TLS or a Unix socket](#over-tcp-tls-or-a-unix-socket)). Each but `https:` and `http:` is a session channel. No credentials in it. |
-| `provider` | none: `url` is reached over HTTPS, a WebSocket or TCP, as its scheme says | A configured provider with an execute facet, which carries every request: `httpsExecute({ url, headers })` from `@bunnery/jobs/providers/https`, `wsExecute({ url, headers, maxBufferedBytes })` from `@bunnery/jobs/providers/ws`, `tcpExecute({ url, tls })` from `@bunnery/jobs/providers/tcp`, or a plugin's for a platform's own path. See [Through a provider](#through-a-provider). |
+| `url` | required, unless `provider` locates the executor | The executor's address. `https:`, or `http:` to a loopback address only; or a WebSocket: `wss:`, `ws:` to a loopback address, or `ws+unix:///path` for a Unix socket ([Over a WebSocket](#over-a-websocket-wsexecute)); or TCP: `tcp+tls://host:port`, `tcp://host:port` or `unix:///path` ([Over TCP, TLS or a Unix socket](#over-tcp-tls-or-a-unix-socket)); or UDP, experimental: `udp://host:port` ([Over UDP](#over-udp-experimental)). Each but `https:` and `http:` is a session channel. No credentials in it. |
+| `provider` | none: `url` is reached over HTTPS, a WebSocket, TCP or UDP, as its scheme says | A configured provider with an execute facet, which carries every request: `httpsExecute({ url, headers })` from `@bunnery/jobs/providers/https`, `wsExecute({ url, headers, maxBufferedBytes })` from `@bunnery/jobs/providers/ws`, `tcpExecute({ url, tls })` from `@bunnery/jobs/providers/tcp`, `udpExecute({ url, maxDatagramBytes, maxMessageBytes, window })` from `@bunnery/jobs/providers/udp` (experimental), or a plugin's for a platform's own path. See [Through a provider](#through-a-provider). |
 | `secret` | required | The key both sides sign with, at least 32 bytes, each key of a list too (a shorter one is a `ConfigError` here, as on the executor); a list signs with the first and accepts any, for a rotation. |
 | `timeout` | the executor's `maxDurationMs` | How long one attempt may take on the executor, its transport tries included. The worker renews the lease meanwhile, so `lockDuration` does not bound it; the job's own `timeout` still does. |
 | `maxInFlight` | the worker's `concurrency` | Most attempts in flight to the executor at once: lower it when the executor's concurrency is the scarce resource. |
@@ -4157,6 +4158,45 @@ const worker = jobs.remoteWorker("media", {
 protocol's [Appendix D](docs/remote/PROTOCOL.md#appendix-d-the-tcp-binding)
 the bytes.
 
+#### Over UDP (experimental)
+
+A `url` of `udp://host:port` (or `provider: udpExecute({ url })` from
+`@bunnery/jobs/providers/udp`) carries the attempts over one session in
+UDP datagrams, one sealed binary frame each, to an executor that
+[`serveUdp()`](#over-udp-serveudp-experimental) serves. The session makes
+them reliable and ordered: it acknowledges what arrives, sends again what
+is lost, keeps a window of fragments in flight, and cuts a large message
+into fragments.
+
+```ts
+const worker = jobs.remoteWorker("media", {
+  url: "udp://media.internal:7443",
+  secret: process.env.MEDIA_EXECUTOR_SECRET!,
+});
+```
+
+- **Experimental.** Tested on loopback only; its secure channel is this
+  package's own (every frame after the handshake sealed with AES-256-GCM,
+  loopback included) rather than DTLS, and wants review; no path-MTU
+  discovery; no forward secrecy. Prefer `tcp+tls://` for anything that
+  matters.
+- **The port** defaults to 7443. The url takes no credentials, path, query
+  or fragment, and `binding`, `headers` and `tls` do not apply.
+- **`udpExecute` takes** `maxDatagramBytes` (`1200`, at most `1452`: the
+  largest datagram it sends), `maxMessageBytes` (`65536`, at most 256 KiB:
+  a larger job's data is refused before it is sent) and `window` (`32`, at
+  most 256 fragments in flight).
+- **`heartbeat.keepaliveMs` is at most 25 s** on a `udp` target, a
+  `ConfigError` above: NATs forget a UDP flow after about 30 s.
+- **A NAT rebinding keeps the session**, which is told apart by a
+  connection id rather than the address. **An executor that restarted**
+  answers with a stateless reset only it (or another instance holding the
+  secret) can make, and the worker opens a new session at once.
+
+[The `udp` guide](docs/remote/transports/udp.md) has the rest, and the
+protocol's [Appendix E](docs/remote/PROTOCOL.md#appendix-e-the-udp-binding-experimental)
+the bytes.
+
 #### Over SSE sessions: `binding: "sse"`
 
 `binding: "sse"` with an `https:` url (or `http:` to a loopback address)
@@ -4200,7 +4240,7 @@ the bytes.
 
 - **A silent channel is dropped.** The executor sends a `heartbeat` listing
   what runs at least every `heartbeat.keepaliveMs` (10 s by default, 1 to
-  50 s; it uses its own `heartbeatMs` when that is longer), and the worker
+  50 s, at most 25 s on `udp`; it uses its own `heartbeatMs` when that is longer), and the worker
   pings a quiet one. Nothing at all for `heartbeat.livenessTimeoutMs`
   (default 2.5 × the keepalive, at least twice it) drops the channel, which
   is then resumed (next point) or, when it cannot be, counted `lost` with a
@@ -6457,6 +6497,45 @@ attempt; those running finish and send their outcomes) and then closes the
 connections; `stop(true)` cuts them. A drained executor opens no new
 session, so dial again with a fresh one. An option it cannot use is a
 `ConfigError` before anything is dialled.
+
+### Over UDP: `serveUdp` (experimental)
+
+`serveUdp(executor, options)`, from `@bunnery/jobs/remote/serve` (Bun
+only), serves an executor's sessions on one UDP socket, for a worker whose
+`url` is `udp:` ([Over UDP](#over-udp-experimental)). It resolves once the
+socket listens. Experimental, as the worker's side is: its log says so
+once, on the first connection.
+
+```ts
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { serveUdp } from "@bunnery/jobs/remote/serve";
+
+const server = await serveUdp(createRemoteExecutor({ secret, handlers }), {
+  port: 7443,
+  healthPort: 8080,
+});
+console.log(`executor at udp://localhost:${server.port}`);
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `port` | `7443` | The UDP port to listen on; `0` lets the system choose (read it back from `port`). |
+| `hostname` | `"0.0.0.0"` | The address to listen on. |
+| `healthPort` | required | Serve `/healthz` and `/readyz` over HTTP on this TCP port (`0`: the system picks): a platform's health check cannot reach a UDP executor. Anything else there is a `404`. |
+| `maxDatagramBytes` | `1200` | The largest datagram it sends, from 1,200 to 1,452. It accepts datagrams up to 1,452 whatever this is. |
+| `recvBufferBytes` | the system's | Size the socket's receive buffer, in bytes (65,536 or more; the kernel may cap it), for a server that takes many datagrams at once. Set, the socket is `node:dgram`'s; unset, Bun's own. |
+
+It returns `{ port, hostname, healthPort, stop(force?) }`: `stop()` stops
+opening sessions and tells each one it is draining (`close` with
+`DRAINING`) before closing the socket, `stop(true)` closes it at once. Its
+sessions are told apart by the connection id their datagrams carry, so one
+survives its gateway's address changing; a resent `hello` is answered with
+the same `welcome`; a datagram for a connection id it does not hold is
+answered with one stateless reset, no larger than the datagram; a datagram
+that does not open is dropped without an answer; and a `hello` shorter
+than its 1,200-byte padding is ignored, so nothing it sends is larger than
+what asked. Every frame after the handshake is sealed, loopback included.
+An option it cannot use is a `ConfigError` before anything listens.
 
 ### Each job in a container: `target`
 
