@@ -1,0 +1,196 @@
+---
+title: A typed WebSocket client for a Bun server
+navTitle: WebSocket client
+description: Talk to a Bun WebSocket channel from a browser or a script. Send, ask and await the reply, listen to each message by type, and reconnect by itself after a drop.
+related:
+  - /common/channels/
+  - /contract/share-with-the-server/
+  - /client/server-sent-events/
+---
+
+A WebSocket gives you a pipe and nothing else. You decide how a message says what it is, match each reply to the question it answers, reconnect when the network drops, and keep what the page tried to send meanwhile. None of it is typed. `channel()` from `@bunnery/client/channel` does that work for a channel a Bun server serves with @bunnery/common's `defineChannel()`. Both ends read one contract, so every message you send and receive is typed by the server's own rules.
+
+This page is the browser's side. The server's side is [Validate WebSocket messages with a schema](/common/channels/).
+
+## Make the project
+
+```sh title="Terminal"
+mkdir chat
+cd chat
+bun init -y
+bun add @bunnery/common @bunnery/client @bunnery/contract zod
+```
+
+## Write the contract
+
+Save this as `chat.contract.ts`. It is the one module both ends import:
+
+```ts title="chat.contract.ts" from="examples/docs/client/websocket-client/chat.contract.ts"
+import { channelContract } from "@bunnery/contract";
+import { z } from "zod";
+
+// One module for the server and the browser: it holds
+// schemas only, no server code.
+export const chat = channelContract({
+  path: "/rooms/:room",
+  // What a client sends. `join` and `typing` carry no
+  // data.
+  receives: {
+    join: null,
+    say: z.object({ text: z.string().min(1).max(200) }),
+    typing: null,
+  },
+  // What the server sends.
+  sends: {
+    joined: z.object({ room: z.string() }),
+    said: z.object({ by: z.string(), text: z.string() }),
+    someoneTyping: z.object({ by: z.string() }),
+  },
+  // A `join` is answered with `joined`, a `say` with
+  // `said`.
+  replies: { join: "joined", say: "said" },
+});
+```
+
+- **`receives`** is what the server receives, so what a client sends. **`sends`** is what the server sends.
+- **`replies`** pairs a message with its answer. A `say` is answered with a `said`, which lets the client wait for it.
+- **It holds only schemas**, so a browser bundle that imports it carries no server code. [Share one contract with the server](/contract/share-with-the-server/) explains why that matters.
+
+## Serve the channel
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/client/websocket-client/server.ts"
+import { BunHttpAdapter, defineChannel } from "@bunnery/common";
+import { chat } from "./chat.contract";
+
+const room = defineChannel(chat);
+const app = new BunHttpAdapter();
+
+app.ws(
+  room.path,
+  room.checks(),
+  room.handler<{ name: string }>({
+    join(ws) {
+      const name = ws.data.params.room;
+      ws.subscribe(`room:${name}`);
+      return { room: name };
+    },
+    say(ws, message) {
+      const line = { by: ws.data.custom.name, text: message.text };
+      const topic = `room:${ws.data.params.room}`;
+      // To everyone else in the room…
+      void room.publish(ws, topic, "said", line);
+      // …and, as the reply, to the sender.
+      return line;
+    },
+    typing(ws) {
+      const topic = `room:${ws.data.params.room}`;
+      const by = ws.data.custom.name;
+      void room.publish(ws, topic, "someoneTyping", { by });
+    },
+  }),
+  room.options((req) => ({
+    custom: { name: String(req.query.name ?? "someone") },
+  })),
+);
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+`defineChannel(chat)` makes the server's half of the same contract: it checks what arrives against `receives`, and what the handlers return against `sends`. The name in the query (`?name=ada`) becomes `ws.data.custom.name`.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## Talk to it
+
+Save this as `client.ts`. Two people, ada and grace, join the same room:
+
+```ts title="client.ts" from="examples/docs/client/websocket-client/client.ts"
+import { createClient } from "@bunnery/client";
+import { channel } from "@bunnery/client/channel";
+import { chat } from "./chat.contract";
+
+const api = createClient({ baseUrl: "http://localhost:3000" });
+
+const ada = channel(api, chat, {
+  params: { room: "lobby" },
+  query: { name: "ada" },
+});
+const grace = channel(api, chat, {
+  params: { room: "lobby" },
+  query: { name: "grace" },
+});
+ada.on("$state", (state) => console.log(`ada: ${state}`));
+
+// Both wait for the server to put them in the room.
+await Promise.all([ada.request("join"), grace.request("join")]);
+
+// Messages the server pushes to grace, by type.
+const typing = new Promise<string>((resolve) => {
+  grace.on("someoneTyping", (m) => resolve(m.by));
+});
+const said = new Promise<string>((resolve) => {
+  grace.on("said", (m) => resolve(`${m.by}: ${m.text}`));
+});
+
+// A message with no reply.
+ada.send("typing");
+// A message, and the reply that carries its id.
+const reply = await ada.request("say", { text: "Hello!" });
+
+console.log(`ada's reply: ${reply.by} said ${reply.text}`);
+console.log(`grace saw ${await typing} typing`);
+console.log(`grace heard ${await said}`);
+
+ada.close();
+grace.close();
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun client.ts
+```
+
+```text title="You should see"
+ada: open
+ada's reply: ada said Hello!
+grace saw ada typing
+grace heard ada: Hello!
+ada: closed
+```
+
+- **`channel(api, chat, { params, query })`** opens `ws://localhost:3000/rooms/lobby?name=ada`, built from the client's `baseUrl` as a call's address is. Two channels on the same address would share one socket.
+- **`request("join")`** sends `join` and resolves with the `joined` that answers it. The client stamps each request with an id, and the server's channel echoes it, so replies never get mixed up.
+- **`send("typing")`** sends a message and waits for nothing. Its data must be what the contract says: `typing` has none, and `say` must have a `text` of 1 to 200 characters. Anything else is a type error, and in development the client checks it again before it sends.
+- **`on("said", …)`** hears every `said` the server pushes, with `m.by` and `m.text` typed.
+- **`on("$state", …)`** follows the connection: `connecting`, `open`, `reconnecting` and `closed`.
+
+The same file runs in a page as it is. A browser's `WebSocket` cannot send headers, so put a token in the query, as `name` is here, and check it in `request` on the server.
+
+## When the connection drops
+
+You write none of this; it is what `channel()` does on its own:
+
+- **It reconnects**, after 500 ms, then doubling up to 30 s, with some randomness so that a thousand pages do not come back at once. A close code that means "do not come back" (1008, or 4400 to 4499) closes the channel instead.
+- **It keeps what you send while it is away**, up to 100 messages, and sends them in order once it is back. `offline: "fail"` makes a send throw instead.
+- **A request waiting for its reply fails** with a `DisconnectedError`, unless it was sent with `retry: true`, which sends it again after the reconnect.
+- **`resubscribe`** runs after every reconnect, before what was kept is sent: that is where a page joins its rooms again.
+
+## Not working?
+
+**`ChannelError` from a `request`**: the server answered with an error frame, for example because the message failed its check there. Its `code` and `issues` say why.
+
+**`RequestTimeoutError`**: no reply came within the client's `timeout` (30 s by default). Check that the type is in `replies` and that the server's handler returns the reply.
+
+## Next
+
+[Validate WebSocket messages with a schema](/common/channels/) covers the server's side: checking the connection before it opens, rooms, and the errors the server answers.

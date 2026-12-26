@@ -1,0 +1,169 @@
+---
+title: Keep a typed client in step as you code
+navTitle: Regenerate as you code
+description: Run bun-client watch beside a Bun dev server, so the typed client's route map is rewritten each time you save a route, and never compiles against stale types.
+related:
+  - /client/generate/
+  - /client/quick-start/
+  - /client/how-to/generate-from-an-openapi-file/
+---
+
+The typed client is only as right as its route map, `api.gen.ts`. While you work on the server, running `bun-client generate` after every change is easy to forget, and the client then compiles against yesterday's routes. `bun-client watch` follows a running dev server and rewrites the map each time a route changes, so a new route can be called from the client the moment you save it.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir watch-demo
+cd watch-demo
+bun init -y
+bun add @bunnery/common @bunnery/client zod
+```
+
+## Write the API
+
+Save this as `app.ts`, with one route:
+
+```ts title="app.ts" from="examples/docs/client/how-to/regenerate-while-you-work/app.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { z } from "zod";
+
+const Todo = z.object({ id: z.number(), title: z.string() });
+const todos = [{ id: 1, title: "Buy bread" }];
+
+const listTodos = validate({}, { responses: { 200: z.array(Todo) } });
+
+export const app = new BunHttpAdapter();
+
+app.get("/todos", listTodos, (_req, res) => {
+  res.json(todos);
+});
+```
+
+Save this as `dev-server.ts`:
+
+```ts title="dev-server.ts" from="examples/docs/client/how-to/regenerate-while-you-work/dev-server.ts"
+import process from "node:process";
+import { devTypes } from "@bunnery/common/lib/docs";
+import { app } from "./app";
+
+// Serves the API's documents to bun-client, and tells it
+// when a route changes. Off in production.
+const development = Bun.env.NODE_ENV !== "production";
+app.use(devTypes(app, { enabled: development }));
+
+// bun --watch sends SIGTERM before each restart: close
+// the server and exit, and Bun starts it again.
+process.on("SIGTERM", () => {
+  void app.close().then(() => process.exit(0));
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+- **`devTypes(app, …)`** serves the API's documents to the watcher, and tells it when a route changes. It writes a small token file under `node_modules/.cache/bun-types/` once the server listens, which is how the watcher finds the server and proves it may read the documents. It is off in production.
+- **The `SIGTERM` listener** closes the server before `bun --watch` restarts it, so each save starts a fresh server on the same port.
+
+Start it under `bun --watch`, which restarts the server when you save a file:
+
+```sh title="Terminal"
+bun --watch dev-server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## Start the watcher
+
+In a second terminal, in the same folder, leave the watcher running:
+
+```text
+bunx bun-client watch --out api.gen.ts
+```
+
+```text
+bun-client watch: wrote api.gen.ts (typesHash b331ff4f0d604b22, 12 ms)
+bun-client watch: following http://127.0.0.1:3000/__bun/types (token file …/node_modules/.cache/bun-types/3000.json)
+```
+
+It found the server through its token file, wrote the map, and now follows the server. Before any server is up, it waits and says so. Stop it with Ctrl-C.
+
+## Add a route
+
+Save this as `app.ts` in place of the first one. It adds `GET /todos/count`:
+
+```ts title="app.ts" from="examples/docs/client/how-to/regenerate-while-you-work/app-with-count.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { z } from "zod";
+
+const Todo = z.object({ id: z.number(), title: z.string() });
+const todos = [{ id: 1, title: "Buy bread" }];
+
+const listTodos = validate({}, { responses: { 200: z.array(Todo) } });
+const countTodos = validate(
+  {},
+  { responses: { 200: z.object({ count: z.number() }) } },
+);
+
+export const app = new BunHttpAdapter();
+
+app.get("/todos", listTodos, (_req, res) => {
+  res.json(todos);
+});
+
+app.get("/todos/count", countTodos, (_req, res) => {
+  res.json({ count: todos.length });
+});
+```
+
+The server restarts, and the watcher writes the map again, with one line:
+
+```text
+bun-client watch: wrote api.gen.ts (typesHash 525c5476d7d131d7, 9 ms)
+```
+
+Save this as `try.ts`, which calls the new route:
+
+```ts title="try.ts" from="examples/docs/client/how-to/regenerate-while-you-work/try.ts"
+import { createClient } from "@bunnery/client";
+import { manifest } from "./api.gen";
+import type { Routes } from "./api.gen";
+
+const api = createClient<Routes>({
+  baseUrl: "http://localhost:3000",
+  manifest,
+});
+
+// A type error until the watcher has added the route.
+const counted = await api.get("/todos/count");
+if (counted.ok) console.log("Todos:", counted.data.count);
+```
+
+```text
+bun try.ts
+```
+
+```text
+Todos: 1
+```
+
+Before the watcher wrote the map, `api.get("/todos/count")` was a type error in your editor, since the map had no such route. Now it is typed: `counted.data.count` is a `number`.
+
+## What it does for you
+
+- **It rewrites the map only when the routes change.** A save that changes a handler's body but no route, schema or status leaves `api.gen.ts` as it was, with its modification time, so nothing rebuilds for nothing.
+- **It survives restarts.** When the server stops, the watcher reconnects as soon as it is back, and reads its new token file.
+- **Several servers**: with more than one dev server running, it stops and names them. Pick one with `--url http://localhost:3000`.
+
+## Not working?
+
+**`bun --watch` ends at the first save**, with exit status `143`: the dev server has no `SIGTERM` listener of its own. Add the one in `dev-server.ts` above.
+
+**The watcher keeps waiting for a dev server**: it looks for the token file from its own folder up. Run it in the server's project folder, or one inside it, and check that `devTypes()` is enabled.
+
+**The map is right but CI says it is stale**: commit `api.gen.ts`. [Generate a typed client from your Bun API](/client/generate/) shows the `--check` that CI runs.
+
+## Next
+
+[Generate a typed client from your Bun API](/client/generate/) covers the map itself, and how CI refuses a stale one.

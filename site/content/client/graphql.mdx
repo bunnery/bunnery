@@ -1,0 +1,200 @@
+---
+title: Call a GraphQL API with typed results
+navTitle: GraphQL
+description: Send typed GraphQL queries and mutations from Bun or a browser, cache queries at a CDN with GET, read partial errors, and retry a mutation without a double run.
+related:
+  - /client/results-and-errors/
+  - /client/how-to/send-an-idempotency-key/
+  - /client/query-layer/
+---
+
+Many APIs you call speak GraphQL: GitHub's, Shopify's, a headless CMS. A GraphQL request is one `POST`, but its answer has a shape plain `fetch` does not tell you about: it can be a success that still carries errors, with only part of the data. And a mutation that fails halfway is not safe to send again. `@bunnery/client/graphql` sends each operation through the typed client, types its variables and its result from the documents your GraphQL tool already makes, and keeps those cases apart.
+
+bunnery serves no GraphQL, so this is for calling someone else's GraphQL API. It needs no GraphQL library, and it does not do subscriptions.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir graphql-client
+cd graphql-client
+bun init -y
+bun add @bunnery/common @bunnery/client
+```
+
+@bunnery/common is only for the stand-in server below.
+
+## A server to try it on
+
+Save this as `server.ts`. It stands in for the real API: it answers a `User` query and a `Rename` mutation, and it fails the first attempt of each mutation that carries an idempotency key, as a dropped connection would.
+
+```ts title="server.ts" from="examples/docs/client/graphql/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+
+// A stand-in for a GraphQL API, answering two operations
+// by name, as GraphQL over HTTP says.
+interface GraphQLRequest {
+  operationName?: string;
+  variables?: Record<string, string>;
+}
+
+const names = new Map([["1", "Ada"]]);
+const keysSeen = new Set<string>();
+
+function execute(request: GraphQLRequest) {
+  const { operationName, variables = {} } = request;
+  const id = variables.id ?? "";
+  if (operationName === "User") {
+    const name = names.get(id);
+    if (name) return { data: { user: { id, name } } };
+    return {
+      data: { user: null },
+      errors: [{ message: `No user ${id}`, path: ["user"] }],
+    };
+  }
+  names.set(id, variables.name ?? "");
+  return { data: { rename: { id, name: names.get(id) } } };
+}
+
+const app = new BunHttpAdapter();
+
+// Queries sent with GET, so a CDN can cache them.
+app.get("/graphql", (req, res) => {
+  const query = req.query as Record<string, string>;
+  const variables = JSON.parse(query.variables ?? "{}");
+  const operationName = query.operationName;
+  res.json(execute({ operationName, variables }));
+});
+
+app.post("/graphql", (req, res) => {
+  // The first attempt of each keyed mutation fails, as
+  // when a connection drops before the answer arrives.
+  const key = req.get("idempotency-key");
+  if (key && !keysSeen.has(key)) {
+    keysSeen.add(key);
+    res.status(503).json({ errors: [{ message: "Try again" }] });
+    return;
+  }
+  res.json(execute(req.body as GraphQLRequest));
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## Type the operations
+
+Save this as `operations.ts`:
+
+```ts title="operations.ts" from="examples/docs/client/graphql/operations.ts"
+import type { TypedString } from "@bunnery/client/graphql";
+
+// The operations, typed as a GraphQL code generator
+// such as gql.tada or graphql-codegen would type them.
+interface UserData {
+  user: { id: string; name: string } | null;
+}
+interface RenameData {
+  rename: { id: string; name: string };
+}
+
+export const UserQuery = `query User($id: ID!) {
+  user(id: $id) { id name }
+}` as TypedString<UserData, { id: string }>;
+
+export const Rename = `mutation Rename($id: ID!, $name: String!) {
+  rename(id: $id, name: $name) { id name }
+}` as TypedString<RenameData, { id: string; name: string }>;
+```
+
+Each operation is its text, typed with `TypedString<Result, Variables>`. In an app you would not write the types by hand: a code generator writes them from the API's schema, and the client reads what it writes.
+
+- **gql.tada**: `graphql("query User($id: ID!) { … }")` is typed as you type it. Pass its `print`, from `@0no-co/graphql.web`, to `createGraphQLClient`.
+- **graphql-codegen**: its client preset writes a typed document for each operation. Pass `print` from `graphql`.
+
+## Call it
+
+Save this as `client.ts`, and run it in a second terminal:
+
+```ts title="client.ts" from="examples/docs/client/graphql/client.ts"
+import { createClient } from "@bunnery/client";
+import { createGraphQLClient } from "@bunnery/client/graphql";
+import { Rename, UserQuery } from "./operations";
+
+const api = createClient({
+  baseUrl: "http://localhost:3000",
+  // Retries wait 300 ms, then 600: without the jitter
+  // that spreads them out, so each run prints the same.
+  retry: { jitter: 0 },
+});
+const gql = createGraphQLClient({
+  client: api,
+  url: "/graphql",
+  method: "GET",
+});
+
+// A whole result: data, and no errors.
+const ada = await gql.query(UserQuery, { id: "1" });
+if (ada.ok && !ada.errors) console.log("User:", ada.data.user?.name);
+
+// A partial result: data, with the errors beside it.
+const nobody = await gql.query(UserQuery, { id: "2" });
+if (nobody.ok && nobody.errors) {
+  console.log("Data:", nobody.data?.user);
+  console.log("Error:", nobody.errors[0]?.message);
+}
+
+// A mutation with a key may be retried: the first
+// attempt fails, the second succeeds.
+const renamed = await gql.mutate(
+  Rename,
+  { id: "1", name: "Ada Lovelace" },
+  { idempotencyKey: "rename-1-ada-lovelace" },
+);
+if (renamed.ok) console.log("Renamed:", renamed.data?.rename.name);
+```
+
+```sh title="Terminal"
+bun client.ts
+```
+
+```text title="You should see"
+User: Ada
+Data: null
+Error: No user 2
+POST /graphql: 503, retry 1 of 2 in 300 ms
+Renamed: Ada Lovelace
+```
+
+- **`createGraphQLClient({ client: api, url })`** sends each operation through `api`, so its base URL, headers, sign-in, timeouts and retries apply to GraphQL calls too.
+- **`method: "GET"`** sends queries in the address, with their variables, so a CDN or a browser cache can keep the answer. A mutation is always a `POST`.
+- **`gql.query(UserQuery, { id: "1" })`** must be given the variables the operation declares, typed. `ada.data` is typed from the operation's result.
+- **A result with `errors` is still `ok`.** The server answered, and some fields failed: `data` is partial or `null`, and `errors` says what failed and where (`path`). Without `errors`, `data` is complete. A failed status is `ok: false`, with the body in `error`.
+- **A mutation is never retried**, because sending it twice could make the change twice. Given an `idempotencyKey`, it is sent with the same `Idempotency-Key` header on every attempt, and retried like any other request: here after `503`, 300 ms later. That is safe only when the server runs each key once, as [Charge a card once, even when a call retries](/client/how-to/send-an-idempotency-key/) shows for your own API.
+
+The retry line comes from the client's `logger`, `console` by default, at `debug`. `retry: { jitter: 0 }` is only there so that the delay, and so the line, is the same on every run; leave it out in an app.
+
+## Throw on errors
+
+To treat a result with errors as a failure, pass `throwOnGraphQLErrors: true` to `createGraphQLClient` or to one call. A result with errors then throws a `GraphQLResponseError`, which carries `errors` and the partial `data`, and every result left has complete `data`.
+
+## Cache queries
+
+With TanStack Query, `q.graphql(gql, UserQuery, { id: "1" }, { tags: ["user:1"] })` makes a query of an operation, keyed by its address, its name and its variables. `invalidateTags` reaches it as it reaches a route's query: see [Use TanStack Query with a typed API client](/client/query-layer/).
+
+## Not working?
+
+**`ClientError` saying a document has no text**: a gql.tada or graphql-codegen document holds no text of its own. Pass `print` to `createGraphQLClient`, as above.
+
+**Every query misses the CDN's cache**: queries go out as `POST`, which a CDN does not cache. Set `method: "GET"` on the GraphQL client or on the query.
+
+## Next
+
+[Results and errors](/client/results-and-errors/) covers what a failed call gives back, and the client's timeouts and retries.

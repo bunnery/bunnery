@@ -1,0 +1,54 @@
+openapi: 3.1.0
+info:
+  title: Bookshop
+  version: "1.0"
+paths:
+  /books:
+    get:
+      operationId: listBooks
+      parameters:
+        - name: author
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: The books, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Book" }
+  /books/{isbn}:
+    get:
+      operationId: getBook
+      parameters:
+        - name: isbn
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: The book.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Book" }
+        "404":
+          description: No book has that ISBN.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Problem" }
+components:
+  schemas:
+    Book:
+      type: object
+      required: [isbn, title, author]
+      properties:
+        isbn: { type: string }
+        title: { type: string }
+        author: { type: string }
+        year: { type: integer }
+    Problem:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string }

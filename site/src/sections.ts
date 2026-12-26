@@ -558,7 +558,16 @@ export const sections: Section[] = [
       { title: "Start here", pages: ["quick-start", "ai-agents"] },
       {
         title: "One idea at a time",
-        pages: ["generate", "results-and-errors", "validation"],
+        pages: [
+          "generate",
+          "results-and-errors",
+          "validation",
+          "query-layer",
+          "react",
+          "server-sent-events",
+          "websocket-client",
+          "graphql",
+        ],
       },
       {
         title: "How to",
@@ -567,6 +576,17 @@ export const sections: Section[] = [
           "how-to/test-with-the-client",
           "how-to/bundle-arktype-schemas",
           "how-to/present-a-client-certificate",
+          "how-to/upload-a-file",
+          "how-to/generate-from-an-openapi-file",
+          "how-to/regenerate-while-you-work",
+          "how-to/optimistic-updates",
+        ],
+      },
+      {
+        title: "With other packages",
+        pages: [
+          "how-to/refetch-when-data-changes",
+          "how-to/send-an-idempotency-key",
         ],
       },
       { title: "When it goes wrong", pages: ["mistakes"] },

@@ -1,0 +1,202 @@
+---
+title: Refetch data when the server says it changed
+navTitle: Refetch on change
+description: Have a Bun server tell every open page which cached data went stale, over a WebSocket or server-sent events, so a page refetches only what another user changed.
+related:
+  - /client/query-layer/
+  - /cache/tags/
+  - /common/live-updates/
+---
+
+A page that caches what it fetched shows old data as soon as someone else changes it. Refetching on a timer wastes requests and is still late, and pushing whole records to every page means a second copy of your API over a socket. Live invalidation sends only a name, the cache tag of what changed. Each page refetches the queries filed under that tag, through its ordinary routes and checks. It uses @bunnery/common's `liveInvalidation()` on the server and `live()` from `@bunnery/client/query` on the page, on top of [TanStack Query with a typed client](/client/query-layer/).
+
+## Make the project
+
+```sh title="Terminal"
+mkdir live-notes
+cd live-notes
+bun init -y
+bun add @bunnery/common @bunnery/client @tanstack/query-core zod
+```
+
+## Serve the changes
+
+Save this as `app.ts`:
+
+```ts title="app.ts" from="examples/docs/client/how-to/refetch-when-data-changes/app.ts"
+import type { RouterHandler } from "@bunnery/common";
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { liveInvalidation } from "@bunnery/common/live";
+import { z } from "zod";
+
+const Note = z.object({
+  id: z.string(),
+  title: z.string(),
+  done: z.boolean(),
+});
+const Problem = z.object({ error: z.string() });
+const Id = z.object({ id: z.string() });
+const Change = z.object({ done: z.boolean() });
+
+const notes = new Map([
+  ["1", { id: "1", title: "Buy bread", done: false }],
+  ["2", { id: "2", title: "Call the bank", done: true }],
+]);
+
+const listNotes = validate({}, { responses: { 200: z.array(Note) } });
+const changeNote = validate(
+  { params: Id, body: Change },
+  { responses: { 200: Note, 404: Problem } },
+);
+
+// Who may listen. A real app checks the session here:
+// answering refuses the connection, next() lets it in.
+const signedIn: RouterHandler = (_req, _res, next) => next();
+
+export const app = new BunHttpAdapter();
+// First, before the routes: it watches their answers.
+app.use(liveInvalidation(app, { authorize: signedIn }));
+
+app
+  .get("/notes", listNotes, (_req, res) => {
+    res.json([...notes.values()]);
+  })
+  .describe({ cache: { tags: ["notes"] } });
+
+app
+  .patch("/notes/:id", changeNote, (req, res) => {
+    const note = notes.get(req.params.id);
+    if (!note) {
+      res.status(404).json({ error: "No such note" });
+      return;
+    }
+    note.done = req.body.done;
+    res.json(note);
+  })
+  .describe({ cache: { invalidates: ["notes"] } });
+```
+
+- **`liveInvalidation(app, { authorize })`** serves the live channel: a WebSocket at `/__live`, and the same over server-sent events at `/__live/sse` for a network that refuses WebSockets. Mount it before the routes: it watches their answers.
+- **`authorize`** runs before a page may listen. A tag names the data that changed, so check who is asking. `authorizeTag(tag, req)` can also refuse single tags, such as another customer's.
+- **`invalidates: ["notes"]`** on `PATCH /notes/:id` is the source. Once a change is answered with a `2xx`, `notes` is sent to every page holding a query tagged `notes`. `publishTags(["notes"])`, from `@bunnery/common/live`, sends one by hand, from a job or a webhook.
+
+Save this as `server.ts`, which starts it:
+
+```ts title="server.ts" from="examples/docs/client/how-to/refetch-when-data-changes/server.ts"
+import { app } from "./app";
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+Generate the client:
+
+```sh title="Terminal"
+bunx bun-client generate --module ./app.ts --export app --out api.gen.ts
+```
+
+```text title="You should see"
+bun-client generate: 1 warning (also in the file's header):
+  - GET /__live: GET /__live is a "websocket" route; OpenAPI documents HTTP only — skipped
+bun-client generate: wrote api.gen.ts (typesHash 4f65f9bf7b37588e)
+```
+
+The warning is expected: the live channel is not an HTTP route, so the route map leaves it out. `live()` knows where to find it.
+
+Start the server:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## Keep a page fresh
+
+Save this as `try.ts`. Ada's page shows the list of notes; Grace, on another computer, ticks note 1:
+
+```ts title="try.ts" from="examples/docs/client/how-to/refetch-when-data-changes/try.ts"
+import { createClient } from "@bunnery/client";
+import { live, observe, queries } from "@bunnery/client/query";
+import { QueryClient } from "@tanstack/query-core";
+import { manifest } from "./api.gen";
+import type { Routes } from "./api.gen";
+
+const baseUrl = "http://localhost:3000";
+
+// Ada's page: the list of notes, kept fresh by live().
+const ada = createClient<Routes>({ baseUrl, manifest });
+const q = queries(ada, { manifest });
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { staleTime: Infinity } },
+});
+const list = observe(queryClient, q.query("/notes", {}));
+const marks = () =>
+  (list.getSnapshot().data ?? [])
+    .map((note) => (note.done ? "x" : "-"))
+    .join(" ");
+
+const stopList = list.subscribe(() => undefined);
+await list.refetch();
+console.log("Ada sees:", marks());
+
+const stopLive = live(ada, queryClient);
+// A page opens the channel as it loads; here, give it
+// a moment before the change.
+await Bun.sleep(500);
+
+// Grace, on another computer, ticks note 1.
+const grace = createClient<Routes>({ baseUrl, manifest });
+const changed = new Promise<void>((resolve) => {
+  list.subscribe(() => {
+    if (marks().startsWith("x")) resolve();
+  });
+});
+await grace.patch("/notes/:id", {
+  params: { id: "1" },
+  body: { done: true },
+});
+await changed;
+console.log("Ada sees:", marks());
+
+stopLive();
+stopList();
+queryClient.clear();
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Ada sees: - x
+Ada sees: x x
+```
+
+- **`live(ada, queryClient)`** opens the channel and listens for the tags of every query the page observes: here `notes`, from the list's route. When a query stops being observed, its tags are dropped.
+- **`staleTime: Infinity`** means Ada's page never refetches on its own. It refetched the list only because the server said `notes` changed.
+- **Grace's client** shares nothing with Ada's but the server. Her `PATCH` was answered `200`, and the server sent `notes` to Ada's page.
+- **`stopLive()`** closes the channel. In React, `useLive()` from `@bunnery/client/react` starts it with a component and stops it when the component goes.
+
+## What happens when the connection drops
+
+The page reconnects, and the server replays what was invalidated meanwhile: it keeps the last 1024 invalidations. When it cannot, because the server restarted or the page was away too long, the page invalidates every query and refetches what it shows.
+
+## Go live
+
+- **Several servers**: each server tells only its own pages. Give `liveInvalidation()` a `bus`, such as @bunnery/cache's Redis bus, so a change on one reaches the pages of all.
+- **A cache's tags**: with `source: cache`, a @bunnery/cache cache's `invalidateTags()` is sent too. See [Tags](/cache/tags/).
+
+## Not working?
+
+**Nothing refetches**: check that the page observes the query (a query nobody observes is only marked stale), that the change's route declares `invalidates` with the same tag as the query's route, and that `liveInvalidation()` is mounted before the routes.
+
+**A warning that tags were not kept live**: the server's `authorizeTag` refused them. Pass `onDenied` to `live()` to handle it yourself.
+
+## Next
+
+[Tags](/cache/tags/) shows how a @bunnery/cache cache tags what it holds, and how those tags reach the page.

@@ -1,0 +1,279 @@
+---
+title: Call a Bun API from React with typed hooks
+navTitle: React
+description: Read a Bun API from React components with typed hooks, useApiSuspense for data and useApiMutation for changes that refetch what they touched, Bun serving it.
+related:
+  - /client/query-layer/
+  - /client/how-to/optimistic-updates/
+  - /client/quick-start/
+  - /common/how-to/enable-cors/
+---
+
+A React component that calls an API usually grows the same code each time: a `useEffect` that fetches, state for the data, the loading flag and the error, and a way to fetch again after a change. And none of it knows what the API answers. `@bunnery/client/react` turns each route of a typed client into a hook. The data is typed from the server's own routes, TanStack Query keeps and shares it, and a change refetches the lists it touched.
+
+This page builds a small notes page: a list of notes from a Bun API, each with a checkbox that marks it done. You render it in Bun first, to see it work, and then open it in a browser.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir notes-react
+cd notes-react
+bun init -y
+bun add @bunnery/common @bunnery/client zod
+bun add @tanstack/query-core @tanstack/react-query react react-dom
+```
+
+## Write the API
+
+Save this as `app.ts`. It lists the notes, and changes one:
+
+```ts title="app.ts" from="examples/docs/client/react/app.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { z } from "zod";
+
+const Note = z.object({
+  id: z.string(),
+  title: z.string(),
+  done: z.boolean(),
+});
+const Problem = z.object({ error: z.string() });
+const Id = z.object({ id: z.string() });
+const Change = z.object({ done: z.boolean() });
+
+const notes = new Map([
+  ["1", { id: "1", title: "Buy bread", done: false }],
+  ["2", { id: "2", title: "Call the bank", done: true }],
+]);
+
+const listNotes = validate({}, { responses: { 200: z.array(Note) } });
+const changeNote = validate(
+  { params: Id, body: Change },
+  { responses: { 200: Note, 404: Problem } },
+);
+
+export const app = new BunHttpAdapter();
+
+app
+  .get("/notes", listNotes, (_req, res) => {
+    res.json([...notes.values()]);
+  })
+  .describe({ cache: { tags: ["notes"] } });
+
+app
+  .patch("/notes/:id", changeNote, (req, res) => {
+    const note = notes.get(req.params.id);
+    if (!note) {
+      res.status(404).json({ error: "No such note" });
+      return;
+    }
+    note.done = req.body.done;
+    res.json(note);
+  })
+  .describe({ cache: { invalidates: ["notes"] } });
+```
+
+The list is tagged `notes`, and the change says it `invalidates` `notes`. That is how the page will know to fetch the list again after a change.
+
+Generate the client's types from it:
+
+```sh title="Terminal"
+bunx bun-client generate --module ./app.ts --export app --out api.gen.ts
+```
+
+```text title="You should see"
+bun-client generate: wrote api.gen.ts (typesHash 7af65a94c1880a00)
+```
+
+## Make the hooks
+
+Save this as `api.ts`. It makes the client and the hooks, once, for the whole app:
+
+```ts title="api.ts" from="examples/docs/client/react/api.ts"
+import { createClient } from "@bunnery/client";
+import { queries } from "@bunnery/client/query";
+import { createApiHooks } from "@bunnery/client/react";
+import { manifest } from "./api.gen";
+import type { Routes } from "./api.gen";
+
+const api = createClient<Routes>({
+  baseUrl: "http://localhost:3000",
+  manifest,
+});
+export const q = queries(api, { manifest });
+export const { useApi, useApiSuspense, useApiMutation } = createApiHooks(q);
+```
+
+- **`queries(api, { manifest })`** puts the client's routes on TanStack Query: a key per route and input, and the routes' tags. [Use TanStack Query with a typed API client](/client/query-layer/) shows that layer on its own.
+- **`createApiHooks(q)`** gives the hooks. They read TanStack's `QueryClient` from its `QueryClientProvider`; there is no provider of ours to add.
+- **`baseUrl`** is where the API is. Here the same server serves the page and the API, so a page at `http://localhost:3000` calls its own server.
+
+## Write the component
+
+Save this as `Notes.tsx`:
+
+```tsx title="Notes.tsx" from="examples/docs/client/react/Notes.tsx"
+import { useApiMutation, useApiSuspense } from "./api";
+
+export function Notes() {
+  const { data: notes } = useApiSuspense("/notes");
+  const change = useApiMutation("PATCH /notes/:id");
+
+  return (
+    <ul>
+      {notes.map((note) => (
+        <li key={note.id}>
+          <label>
+            <input
+              type="checkbox"
+              checked={note.done}
+              disabled={change.isPending}
+              onChange={() =>
+                change.mutate({
+                  params: { id: note.id },
+                  body: { done: !note.done },
+                })
+              }
+            />
+            {note.title}
+          </label>
+        </li>
+      ))}
+    </ul>
+  );
+}
+```
+
+- **`useApiSuspense("/notes")`** takes the route's path, as the server writes it, and its `data` is the route's answer: here an array of notes, typed from `app.ts`. While it loads, the component suspends, and the nearest `<Suspense>` shows its fallback. An error goes to the nearest error boundary.
+- **`useApiMutation("PATCH /notes/:id")`** gives `mutate`, typed by the route: `params` and `body` must be what the server takes. When the change succeeds, the route's `invalidates: ["notes"]` marks the list stale, and the hook above refetches it, so the checkbox shows what the server now holds.
+- **`change.isPending`** is `true` while the change is on its way; the checkboxes are disabled until it settles.
+
+To handle loading and errors in the component itself, use `useApi` instead of `useApiSuspense`: it returns `isPending`, `isError`, `error` and `data` as TanStack's `useQuery` does, and `data` is the route's answer once it has loaded.
+
+## Serve the page
+
+Save the page as `index.html`:
+
+```html title="index.html" from="examples/docs/client/react/index.html"
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Notes</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script
+      type="module"
+      src="./main.tsx"
+    ></script>
+  </body>
+</html>
+```
+
+Save this as `main.tsx`. It runs in the browser, and mounts the component into the page:
+
+```tsx title="main.tsx" from="examples/docs/client/react/main.tsx"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { StrictMode, Suspense } from "react";
+import { createRoot } from "react-dom/client";
+import { Notes } from "./Notes";
+
+const queryClient = new QueryClient();
+const root = document.getElementById("root");
+
+if (root) {
+  createRoot(root).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <Suspense fallback={<p>Loading</p>}>
+          <Notes />
+        </Suspense>
+      </QueryClientProvider>
+    </StrictMode>,
+  );
+}
+```
+
+`main.tsx` uses `document`, which is a browser's: so that your editor knows it, add `"DOM"` to `lib` in `tsconfig.json` (`"lib": ["ESNext", "DOM"]`).
+
+Save this as `dev.ts`. It serves the page and the API from one Bun server:
+
+```ts title="dev.ts" from="examples/docs/client/react/dev.ts"
+import page from "./index.html";
+import { app } from "./app";
+
+// The page at /, bundled by Bun on the first visit, and
+// every other request sent to the API.
+const server = Bun.serve({
+  port: 3000,
+  routes: { "/": page },
+  fetch: (request) => app.fetch(request),
+});
+console.log(`Open ${server.url}`);
+```
+
+```sh title="Terminal"
+bun dev.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/
+```
+
+`import page from "./index.html"` is Bun's: it bundles `main.tsx` and what it imports for the browser, React included, when the page is first asked for. Every other request goes to the API through `app.fetch`.
+
+## Check it in Bun
+
+Before you open a browser, render the component in Bun. Save this as `render.tsx`:
+
+```tsx title="render.tsx" from="examples/docs/client/react/render.tsx"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Suspense } from "react";
+import { prerender } from "react-dom/static";
+import { Notes } from "./Notes";
+
+// Renders the component in Bun, waiting for its data,
+// to check it before you open a browser.
+const queryClient = new QueryClient();
+const { prelude } = await prerender(
+  <QueryClientProvider client={queryClient}>
+    <Suspense fallback={<p>Loading</p>}>
+      <Notes />
+    </Suspense>
+  </QueryClientProvider>,
+);
+console.log(await new Response(prelude).text());
+queryClient.clear();
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun render.tsx
+```
+
+```text title="You should see"
+<!--$--><ul><li><label><input type="checkbox"/>Buy bread</label></li><li><label><input type="checkbox" checked=""/>Call the bank</label></li></ul><!--/$-->
+```
+
+`prerender` waits for the suspended component's data, so the HTML holds both notes, fetched from the API through the hook. The `<!--$-->` comments mark where the `<Suspense>` was.
+
+## Open it in a browser
+
+Open `http://localhost:3000/`. The two notes appear, and ticking "Buy bread" sends `PATCH /notes/1`; the list is fetched again and shows the server's answer. Reload the page and the tick is still there, because the server kept it.
+
+## Go live
+
+- **Build the page once** rather than on the first visit: `bun build ./index.html --outdir dist --minify` writes the page and its scripts, which any static host or your Bun server can serve.
+- **Point `baseUrl` at the API** when it is not on the page's own server, and let the API allow the page's origin with [CORS](/common/how-to/enable-cors/).
+
+## Not working?
+
+**`No QueryClient set, use QueryClientProvider to set one`**: a hook ran outside `<QueryClientProvider>`. Wrap the app in it, as `main.tsx` does.
+
+**The list does not change after ticking a note**: the change's route declares no `invalidates`, or its tags do not match the list's. Check `.describe({ cache })` on both routes in `app.ts`, then generate `api.gen.ts` again.
+
+## Next
+
+- [Show an optimistic update and roll it back](/client/how-to/optimistic-updates/): tick the box at once, before the server answers.
+- [Use TanStack Query with a typed API client](/client/query-layer/): keys, tags and ETags under the hooks.
