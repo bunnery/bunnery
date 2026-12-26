@@ -11,8 +11,8 @@ import { unauthorizedRedirectUrl } from "../../lib/kit/browser/unauthorized.ts";
  * Sources report here: the query and mutation caches through
  * {@link watchAuthFailures} (any failed call, whichever client made it: the
  * viewer's document read; every jobs UI API call), the jobs UI's live
- * socket (`LiveClient`'s `onAuthFailure`), and the jobs UI's crashed screens
- * (through {@link UnauthorizedRedirect.probe}: a lazy screen's chunk the
+ * socket (`connectJobsLive()`'s `onAuthFailure`), and the jobs UI's crashed
+ * screens (through {@link UnauthorizedRedirect.probe}: a lazy screen's chunk the
  * shell's `authorize` refused fails with no status to read). No screen knows
  * about it; a failure that is not redirected shows its message as before.
  *

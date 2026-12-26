@@ -1,4 +1,8 @@
-import type { JobsLiveSocket, JobsLiveSocketFactory } from "./client";
+import type {
+  JobsLiveSocket,
+  JobsLiveSocketFactory,
+  SocketHandler,
+} from "./client";
 
 /**
  * The live-events socket, encrypted: what an `encryptor` opens, made to look
@@ -8,7 +12,10 @@ import type { JobsLiveSocket, JobsLiveSocketFactory } from "./client";
  * carries none of it.
  */
 
-/** A socket an encrypted connection opens, as the encryptor gives it. */
+/**
+ * A socket an encrypted connection opens, as the encryptor gives it. Its
+ * handlers are bivariant, so a socket typed with any event parameter fits.
+ */
 interface EncryptedChannelSocket {
   /** `0` until the server accepted the connection, then a `WebSocket`'s. */
   readonly readyState: number;
@@ -17,11 +24,11 @@ interface EncryptedChannelSocket {
   /** Closes it, after what was sent before. */
   readonly close: (code?: number, reason?: string) => void;
   /** Called once it is open. */
-  onopen: (() => void) | null;
+  onopen: SocketHandler<never> | null;
   /** Called with each message, opened. */
-  onmessage: ((event: { data: string | ArrayBuffer }) => void) | null;
+  onmessage: SocketHandler<{ data: string | ArrayBuffer }> | null;
   /** Called at the end, after the last message. */
-  onclose: ((event: { code: number; reason: string }) => void) | null;
+  onclose: SocketHandler<{ code: number; reason: string }> | null;
 }
 
 /** What may change about one encrypted connection. */

@@ -671,7 +671,10 @@ mountJobsUi(element, {
 The console loads `encryptedFetch()` from the encryptor at its first call,
 so a page that mounts one without `encryptor` carries none of this package.
 With `encryptor`, the jobs console opens its socket only encrypted: against an
-API whose socket is not, it opens none and refreshes on a timer. The step-up
+API whose socket is not, it opens none and refreshes on a timer. Its client
+is @bunnery/jobs' `connectJobsLive({ url, encryptor })`, which a program of
+your own can use to read the same events, encrypted
+([Watch live events](https://bunnery.kingsleyweb.net/jobs/how-to/watch-live-events/)). The step-up
 page the security console opens is
 a page of its own, and stays in plain text.
 [Encrypt the consoles](https://bunnery.kingsleyweb.net/encryption/how-to/encrypt-the-consoles/)

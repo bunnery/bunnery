@@ -835,7 +835,13 @@ When the UI manages anything (`sections.manage`), the API has a socket
 (`meta.websocket`), the caller holds `events.connect`, and something can
 publish events (not `events: "local"` with `publishing: false`), the app
 keeps one WebSocket open (subprotocol `bun-jobs.v1`) and each screen
-subscribes to the channels it shows. A docs-only UI (`sections.manage`
+subscribes to the channels it shows. The socket is `connectJobsLive()` of
+`@bunnery/jobs/api/contract`, the client an app or a CLI can use too: its
+reconnects, resumes and reasons are the ones described in @bunnery/jobs'
+README, under "Reading the live events from your own code". An encrypted
+console that the server refuses (another key, a wrong address) stops at
+once, with the server's reason in the badge's tooltip; one whose messages
+stop opening (`4700`) reconnects with new keys. A docs-only UI (`sections.manage`
 false) has no live screen, so it opens no socket, and its status is off:
 "Live updates are off: this UI shows documentation only", and the badge
 reads "Live off". Events

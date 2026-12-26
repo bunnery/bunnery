@@ -34,8 +34,11 @@ const OPTIONS: LiveClientOverrides = {
   random: () => 0,
 };
 
-/** Renders `children` under the providers `LiveProvider` needs. */
-function renderLive(
+/**
+ * Renders `children` under the providers `LiveProvider` needs, and waits
+ * for the live client, which `LiveProvider` loads on demand, to be made.
+ */
+async function renderLive(
   children: ReactNode,
   options: {
     /** `/meta` overrides. */
@@ -70,6 +73,10 @@ function renderLive(
   const result = render(
     options.strict ? <StrictMode>{tree}</StrictMode> : tree,
   );
+  await act(async () => {
+    await import("../../../../app/jobs/live/connect");
+    await Promise.resolve();
+  });
   return { ...result, queryClient };
 }
 
@@ -103,8 +110,8 @@ function openSockets() {
 }
 
 describe("LiveProvider", () => {
-  it("is off, with why, when the API has no socket", () => {
-    const { container } = renderLive(<StatusProbe />, {
+  it("is off, with why, when the API has no socket", async () => {
+    const { container } = await renderLive(<StatusProbe />, {
       meta: { websocket: null },
     });
     expect(status(container)).toMatchObject({
@@ -115,8 +122,8 @@ describe("LiveProvider", () => {
     expect(FakeSocket.instances).toHaveLength(0);
   });
 
-  it("is off, with why, when events.connect is denied", () => {
-    const { container } = renderLive(<StatusProbe />, {
+  it("is off, with why, when events.connect is denied", async () => {
+    const { container } = await renderLive(<StatusProbe />, {
       actions: { "events.connect": false },
     });
     expect(status(container).state).toBe("off");
@@ -124,8 +131,8 @@ describe("LiveProvider", () => {
     expect(FakeSocket.instances).toHaveLength(0);
   });
 
-  it("is off, with why, when the UI shows documentation only (sections.manage false)", () => {
-    const { container } = renderLive(<StatusProbe />, {
+  it("is off, with why, when the UI shows documentation only (sections.manage false)", async () => {
+    const { container } = await renderLive(<StatusProbe />, {
       config: { sections: { manage: false, docs: true } },
     });
     expect(status(container)).toMatchObject({
@@ -136,8 +143,8 @@ describe("LiveProvider", () => {
     expect(FakeSocket.instances).toHaveLength(0);
   });
 
-  it("is off when events are local and nothing publishes", () => {
-    const { container } = renderLive(<StatusProbe />, {
+  it("is off when events are local and nothing publishes", async () => {
+    const { container } = await renderLive(<StatusProbe />, {
       meta: { events: "local", publishing: false },
     });
     expect(status(container).state).toBe("off");
@@ -145,7 +152,7 @@ describe("LiveProvider", () => {
   });
 
   it("connects once, goes live on hello, notes local events, and relaxes polling", async () => {
-    const { container } = renderLive(<StatusProbe />);
+    const { container } = await renderLive(<StatusProbe />);
     expect(openSockets()).toHaveLength(1);
     const socket = FakeSocket.last;
     expect(socket.url).toBe("ws://localhost/jobs-api/ws");
@@ -167,7 +174,7 @@ describe("LiveProvider", () => {
   });
 
   it("has no local-events note for push", async () => {
-    const { container } = renderLive(<StatusProbe />, {
+    const { container } = await renderLive(<StatusProbe />, {
       meta: { events: "push" },
     });
     act(() => {
@@ -178,16 +185,50 @@ describe("LiveProvider", () => {
     expect(status(container).detail).toBeNull();
   });
 
-  it("closes the socket on unmount", () => {
-    const { unmount } = renderLive(<StatusProbe />);
+  it("closes the socket on unmount", async () => {
+    const { unmount } = await renderLive(<StatusProbe />);
     const socket = FakeSocket.last;
     unmount();
     expect(socket.closedWith).toBe(1000);
     expect(openSockets()).toHaveLength(0);
   });
 
+  it("reads connecting while its client loads, and a page hidden meanwhile connects only when shown", async () => {
+    const queryClient = createQueryClient({ retry: false });
+    const { container } = render(
+      <QueryClientProvider client={queryClient}>
+        <UiConfigContext value={uiConfig()}>
+          <MetaContext
+            value={{ meta: metaFixture(), permissions: permissionsFixture() }}
+          >
+            <LiveOptionsContext value={OPTIONS}>
+              <LiveProvider>
+                <StatusProbe />
+              </LiveProvider>
+            </LiveOptionsContext>
+          </MetaContext>
+        </UiConfigContext>
+      </QueryClientProvider>,
+    );
+    // Before the on-demand client exists, the status says it is coming.
+    expect(status(container).state).toBe("connecting");
+    expect(FakeSocket.instances).toHaveLength(0);
+    dispatchEvent(new Event("pagehide"));
+    await act(async () => {
+      await import("../../../../app/jobs/live/connect");
+      await Promise.resolve();
+    });
+    expect(FakeSocket.instances).toHaveLength(0);
+    const shown = new Event("pageshow") as Event & { persisted: boolean };
+    Object.defineProperty(shown, "persisted", { value: true });
+    act(() => {
+      dispatchEvent(shown);
+    });
+    expect(openSockets()).toHaveLength(1);
+  });
+
   it("survives StrictMode's double mount with exactly one open socket", async () => {
-    const { container, unmount } = renderLive(<StatusProbe />, {
+    const { container, unmount } = await renderLive(<StatusProbe />, {
       strict: true,
     });
     expect(openSockets()).toHaveLength(1);
@@ -218,7 +259,7 @@ describe("LiveProvider with an encryptor", () => {
   it("opens no socket, and says why, when the API's socket is not encrypted", async () => {
     const { encryptor, opened } = fakeEncryptor();
     for (const encrypted of [undefined, false]) {
-      const { container, unmount } = renderLive(<StatusProbe />, {
+      const { container, unmount } = await renderLive(<StatusProbe />, {
         meta: {
           websocket: {
             path: "/jobs-api/ws",
@@ -244,7 +285,7 @@ describe("LiveProvider with an encryptor", () => {
 
   it("connects through the encryptor, with bun-jobs.v1.encrypted, when the API's socket is encrypted", async () => {
     const { encryptor, opened } = fakeEncryptor();
-    const { container } = renderLive(<StatusProbe />, {
+    const { container } = await renderLive(<StatusProbe />, {
       meta: {
         websocket: {
           path: "/jobs-api/ws",
@@ -301,7 +342,9 @@ describe("useLiveSubscription", () => {
     const onEvent = () => {
       events++;
     };
-    const { unmount, getAllByText } = renderLive(<Pair onEvent={onEvent} />);
+    const { unmount, getAllByText } = await renderLive(
+      <Pair onEvent={onEvent} />,
+    );
     const socket = FakeSocket.last;
     act(() => {
       socket.open();
@@ -339,7 +382,7 @@ describe("useLiveSubscription", () => {
       show = setShown;
       return <Toggle {...shown} />;
     }
-    renderLive(<Root />);
+    await renderLive(<Root />);
     const socket = FakeSocket.last;
     act(() => {
       socket.open();
@@ -361,7 +404,7 @@ describe("useLiveSubscription", () => {
       const { rejected } = useLiveSubscription({ channels: ["queue/x y"] });
       return <p data-testid="rejected">{rejected.map((r) => r.code).join()}</p>;
     }
-    const { findByText } = renderLive(<Rejected />);
+    const { findByText } = await renderLive(<Rejected />);
     const socket = FakeSocket.last;
     act(() => {
       socket.open();
@@ -389,7 +432,7 @@ describe("useLiveSubscription", () => {
       useLiveSubscription({ channels: ["queues"], enabled: false });
       return null;
     }
-    renderLive(<Disabled />);
+    await renderLive(<Disabled />);
     const socket = FakeSocket.last;
     act(() => {
       socket.open();
@@ -410,7 +453,7 @@ describe("useLiveInvalidation", () => {
       useLiveInvalidation(["queue/emails"], [...keys]);
       return null;
     }
-    const { queryClient } = renderLive(<Invalidator />);
+    const { queryClient } = await renderLive(<Invalidator />);
     const invalidate = spyOn(queryClient, "invalidateQueries");
     const socket = FakeSocket.last;
     act(() => {
@@ -452,7 +495,7 @@ describe("useLiveInvalidation", () => {
       useLiveInvalidation(["queue/emails"], [["q"]], { events: ["added"] });
       return null;
     }
-    const { queryClient } = renderLive(<Invalidator />);
+    const { queryClient } = await renderLive(<Invalidator />);
     const invalidate = spyOn(queryClient, "invalidateQueries");
     const socket = FakeSocket.last;
     act(() => {

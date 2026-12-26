@@ -3,15 +3,15 @@ import type {
   JobsApiClientMessage,
   JobsApiGapMessage,
   JobsApiServerMessage,
+  JobsLive,
 } from "@bunnery/jobs/api/contract";
-import type { LiveSocketConstructor } from "../../../../app/jobs/live/client";
 import { BunHttpAdapter, noopLogger } from "@bunnery/common";
 import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
 import { afterEach, describe, expect, it } from "bun:test";
-import { LiveClient, liveSocketUrl } from "../../../../app/jobs/live/client";
+import { connectJobsLive, jobsLiveUrl } from "@bunnery/jobs/api/contract";
 
 /**
- * `LiveClient` against a REAL live-events socket: `createJobsApi` over the
+ * `connectJobsLive()`, the console's live client, against a REAL live-events socket: `createJobsApi` over the
  * memory driver with `publishEvents`, on a `BunHttpAdapter` listening on port
  * 0, the socket attached, and Bun's own `WebSocket` underneath. A real worker
  * completes real jobs; the client must see their events on the queue and job
@@ -48,7 +48,7 @@ interface Stack {
   /** The port the first `serve` was given; later ones reuse it. */
   port: number;
   /** The client under test, started and live. */
-  client: LiveClient;
+  client: JobsLive;
   /** What that client's sockets sent and received. */
   wire: Wire;
 }
@@ -154,16 +154,15 @@ async function startStack(): Promise<Stack> {
     logger: noopLogger,
   });
   const { adapter, port } = await serve(api, 0);
-  const client = new LiveClient({
+  const client = connectJobsLive({
     url: () =>
-      liveSocketUrl(
+      jobsLiveUrl(
         { path: api.websocket!.path },
         BASE,
         `http://127.0.0.1:${port}/jobs`,
       ),
-    WebSocket: RecordingSocket as unknown as LiveSocketConstructor,
-    backoffInitialMs: 50,
-    backoffMaxMs: 200,
+    createSocket: (url, protocols) => new RecordingSocket(url, protocols),
+    reconnect: { initialMs: 50, maxMs: 200 },
   });
   const stack: Stack = {
     jobs,
@@ -174,33 +173,30 @@ async function startStack(): Promise<Stack> {
     wire,
   };
   open.push(stack);
-  client.start();
-  await until(() => client.getSnapshot().state === "live");
+  await until(() => client.snapshot().state === "live");
   return stack;
 }
 
 afterEach(async () => {
   for (const stack of open.splice(0)) {
-    stack.client.stop();
+    stack.client.close();
     await stack.api.close();
     await stack.adapter.close();
     await stack.jobs.close();
   }
 });
 
-describe("LiveClient against a real API socket", () => {
+describe("connectJobsLive against a real API socket", () => {
   it("offers bun-jobs.v1, and receives a real job's events on its queue and job channels", async () => {
     const { client, jobs, wire } = await startStack();
     const queueEvents: EventWire[] = [];
     const jobEvents: EventWire[] = [];
     expect(wire.received[0]).toMatchObject({ type: "hello", protocol: 1 });
 
-    client.hold({
-      channels: [`queue/${QUEUE}`],
+    client.subscribe([`queue/${QUEUE}`], {
       onEvent: (event) => queueEvents.push(event),
     });
-    client.hold({
-      channels: [`queue/${QUEUE}/job/j-1`],
+    client.subscribe([`queue/${QUEUE}/job/j-1`], {
       onEvent: (event) => jobEvents.push(event),
     });
     await until(() => sentOps(wire, "subscribe").length > 0 && allAcked(wire));
@@ -214,7 +210,7 @@ describe("LiveClient against a real API socket", () => {
     );
     expect(jobEvents.every((event) => event.id === "j-1")).toBe(true);
     expect(jobEvents.map((event) => event.type)).toContain("added");
-    expect(client.getSnapshot().lastEventAt).not.toBeNull();
+    expect(client.snapshot().lastEventAt).not.toBeNull();
   });
 
   it("resumes (or reports a gap) after the server drops the connection", async () => {
@@ -224,8 +220,7 @@ describe("LiveClient against a real API socket", () => {
     const gaps: JobsApiGapMessage[] = [];
 
     // A subscription that has seen an event, so it has a position to resume from.
-    client.hold({
-      channels: [`queue/${QUEUE}`],
+    client.subscribe([`queue/${QUEUE}`], {
       onEvent: (event) => queueEvents.push(event),
       onGap: (gap) => gaps.push(gap),
     });
@@ -244,14 +239,14 @@ describe("LiveClient against a real API socket", () => {
 
     // The server goes away with the socket (no close frame reaches the client).
     await stack.adapter.close();
-    await until(() => client.getSnapshot().state === "reconnecting");
+    await until(() => client.snapshot().state === "reconnecting");
 
     // Meanwhile a job completes: the API's replay ring keeps its events.
     await completeJob(jobs, "j-2");
 
     stack.adapter = (await serve(stack.api, stack.port)).adapter;
     await until(() => helloCount() > before);
-    await until(() => client.getSnapshot().state === "live");
+    await until(() => client.snapshot().state === "live");
     const resumed = sentOps(wire, "subscribe", sentBefore);
     expect(resumed.length).toBeGreaterThan(0);
     expect(resumed[0].resume?.epoch).toBeString();
@@ -270,15 +265,15 @@ describe("LiveClient against a real API socket", () => {
     const { client, wire } = await startStack();
     const from = wire.sent.length;
     const channel = `queue/${QUEUE}-refcount`;
-    const a = client.hold({ channels: [channel] });
-    const b = client.hold({ channels: [channel] });
+    const a = client.subscribe([channel]);
+    const b = client.subscribe([channel]);
     await until(
       () => sentOps(wire, "subscribe", from).length === 1 && allAcked(wire),
     );
-    a.release();
+    a.unsubscribe();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(sentOps(wire, "unsubscribe", from)).toHaveLength(0);
-    b.release();
+    b.unsubscribe();
     await until(
       () => sentOps(wire, "unsubscribe", from).length === 1 && allAcked(wire),
     );

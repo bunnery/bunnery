@@ -4,17 +4,15 @@ import type {
   JobsApiEventMessage,
   JobsApiGapMessage,
   JobsApiServerMessage,
+  JobsLiveSocket as LiveSocket,
   WorkerEventWire,
 } from "@bunnery/jobs/api/contract";
 import type { FetchLike } from "../../../../app/jobs/api/client";
-import type {
-  LiveSocket,
-  LiveSocketConstructor,
-} from "../../../../app/jobs/live/client";
+import type { LiveClientOverrides } from "../../../../app/jobs/live/context";
 import { BunHttpAdapter, noopLogger } from "@bunnery/common";
 import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { LiveClient, liveSocketUrl } from "../../../../app/jobs/live/client";
+import { connectJobsLive, jobsLiveUrl } from "@bunnery/jobs/api/contract";
 
 /**
  * A new worker's FIRST `run()` announces itself on the live-events socket —
@@ -24,7 +22,7 @@ import { LiveClient, liveSocketUrl } from "../../../../app/jobs/live/client";
  *
  * Against a REAL `createJobsApi` over the memory driver, served on port 0
  * with its socket attached, and Bun's own `WebSocket` underneath the app's
- * `LiveClient`. The evidence is causal, not wall-clock: every socket frame and
+ * live client (`connectJobsLive()`). The evidence is causal, not wall-clock: every socket frame and
  * every HTTP read is recorded with when it happened, and a test shows the
  * read that brought the row in was made after the event arrived, with no
  * other read in between. While the socket is live the screens poll only every
@@ -58,6 +56,9 @@ interface DomModule {
   setupDom: () => void;
 }
 
+/** A socket class the live client may be given. */
+type LiveSocketClass = NonNullable<LiveClientOverrides["WebSocket"]>;
+
 /** What this file uses of `../register-dom`. */
 interface RegisterDomModule {
   /** Bun's own networking globals, captured before happy-dom replaced them. */
@@ -71,7 +72,7 @@ interface LiveAppModule {
     route: string,
     fetch: FetchLike,
     csrfHeader: string,
-    socket: LiveSocketConstructor,
+    socket: LiveSocketClass,
   ) => {
     liveState: () => string;
     awaitLive: (state?: string) => Promise<void>;
@@ -281,7 +282,7 @@ function subscribed(wire: Wire, channel: string): boolean {
  * and connects to the API's port whatever host the app computed (the DOM's
  * page is `http://localhost/jobs`, which serves nothing).
  */
-function socketFor(wire: Wire): LiveSocketConstructor {
+function socketFor(wire: Wire): LiveSocketClass {
   return class ShimSocket implements LiveSocket {
     /** Called once open. */
     onopen: LiveSocket["onopen"] = null;
@@ -473,23 +474,21 @@ afterAll(async () => {
   await driver.close();
 });
 
-/** Starts a `LiveClient` over the shim, holding `channels`, and waits until each is subscribed. */
+/** Connects a live client over the shim, holding `channels`, and waits until each is subscribed. */
 async function holdChannels(wire: Wire, channels: string[]) {
-  const client = new LiveClient({
+  const Socket = socketFor(wire);
+  const client = connectJobsLive({
     url: () =>
-      liveSocketUrl(
+      jobsLiveUrl(
         { path: api.websocket!.path },
         BASE,
         `http://127.0.0.1:${port}/jobs`,
       ),
-    WebSocket: socketFor(wire),
-    backoffInitialMs: 50,
-    backoffMaxMs: 200,
+    createSocket: (url, protocols) => new Socket(url, protocols),
+    reconnect: { initialMs: 50, maxMs: 200 },
   });
-  client.start();
   const delivered: WorkerEventWire[] = [];
-  const hold = client.hold({
-    channels,
+  const hold = client.subscribe(channels, {
     onEvent: (event) => {
       if (event.kind === "worker") {
         delivered.push(event);
@@ -503,8 +502,8 @@ async function holdChannels(wire: Wire, channels: string[]) {
   return {
     delivered,
     stop: () => {
-      hold.release();
-      client.stop();
+      hold.unsubscribe();
+      client.close();
     },
   };
 }

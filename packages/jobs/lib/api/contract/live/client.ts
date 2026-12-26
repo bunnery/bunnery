@@ -110,7 +110,7 @@ export interface JobsLiveSnapshot {
 }
 
 /** A handler of a socket's event: a method's type, so a `WebSocket`'s own handlers fit it. */
-type SocketHandler<E> = {
+export type SocketHandler<E> = {
   /** The handler. */
   // eslint-disable-next-line @typescript-eslint/method-signature-style -- a method's parameter is bivariant, which lets a WebSocket's MessageEvent handler fit
   handle(event: E): unknown;

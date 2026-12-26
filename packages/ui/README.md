@@ -1293,7 +1293,10 @@ polling ([Refreshing](guides/jobs.md#refreshing)). Attach the socket before
 `encryptedRoute()`, which would refuse its upgrade
 ([Encrypt the consoles](https://bunnery.kingsleyweb.net/encryption/how-to/encrypt-the-consoles/)).
 A jobs UI mounted without `encryptor`, or one older than this version, is
-refused by an encrypted socket and polls too.
+refused by an encrypted socket and polls too. The console's socket is
+`connectJobsLive()` of `@bunnery/jobs/api/contract`, which an app, a
+service or a CLI can use to read the same events
+([Watch live events](https://bunnery.kingsleyweb.net/jobs/how-to/watch-live-events/)).
 
 What it does not cover:
 

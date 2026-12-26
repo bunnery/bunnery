@@ -1,5 +1,5 @@
 import type { FetchLike } from "../../../../app/jobs/api/client";
-import type { LiveSocketConstructor } from "../../../../app/jobs/live/client";
+import type { LiveClientOverrides } from "../../../../app/jobs/live";
 import { visit, waitFor } from "../dom";
 import { renderApp } from "../renderApp";
 
@@ -38,7 +38,7 @@ export function mountLiveApp(
   route: string,
   fetch: FetchLike,
   csrfHeader: string,
-  socket: LiveSocketConstructor,
+  socket: NonNullable<LiveClientOverrides["WebSocket"]>,
 ): LiveAppDriver {
   visit(route);
   const rendered = renderApp({

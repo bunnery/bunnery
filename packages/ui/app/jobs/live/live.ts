@@ -1,9 +1,14 @@
-import type { EventName } from "@bunnery/jobs/api/contract";
+import type {
+  EventName,
+  JobsLive,
+  JobsLiveSnapshot,
+  JobsLiveState,
+} from "@bunnery/jobs/api/contract";
 /**
  * Live updates over the API's WebSocket: the contract between the socket
  * client (this directory) and the screens that use it.
  *
- * One socket (`LiveProvider`, over a {@link LiveClient}) is shared by every
+ * One socket (`LiveProvider`, over `connectJobsLive()`) is shared by every
  * screen: each holds the channels it needs, the client refcounts them and
  * merges filters, and events are hints that invalidate queries. Outside a
  * `LiveProvider` everything reports `"off"` and polling is unchanged.
@@ -14,8 +19,7 @@ import type {
   JobsApiAckRejection,
   JobsApiGapMessage,
 } from "../api/types";
-import type { LiveClientSnapshot } from "./client";
-import { encodeJobId } from "@bunnery/jobs/api/contract";
+import { jobsLiveChannels } from "@bunnery/jobs/api/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   use,
@@ -70,25 +74,8 @@ export interface LiveSubscription {
   enabled?: boolean;
 }
 
-/** Channel names (AsyncAPI `x-bun-jobs` channel families). */
-export const liveChannels = {
-  /** Every event (mode `both` only). */
-  all: "all",
-  /** Every queue event. */
-  queues: "queues",
-  /** Every runner event. */
-  runners: "runners",
-  /** One queue's events. */
-  queue: (queue: string) => `queue/${queue}`,
-  /** One job's events; the id is encoded as the server names it. */
-  job: (queue: string, id: string) => `queue/${queue}/job/${encodeJobId(id)}`,
-  /** One runner's events. */
-  runner: (runner: string) => `runner/${runner}`,
-  /** Every worker event, in every queue. Worker events are deliberately off `all` and `queues`, so a dashboard does not receive control traffic. */
-  workers: "workers",
-  /** One queue's worker events. */
-  queueWorkers: (queue: string) => `queue/${queue}/workers`,
-} as const;
+/** Channel names (AsyncAPI `x-bun-jobs` channel families): `jobsLiveChannels` of @bunnery/jobs. */
+export const liveChannels = jobsLiveChannels;
 
 /** How long events and gaps are gathered before one invalidation, in ms. */
 export const LIVE_INVALIDATION_DELAY_MS = 250;
@@ -96,12 +83,28 @@ export const LIVE_INVALIDATION_DELAY_MS = 250;
 /** The slowest a live screen still polls, as a safety net, in ms. */
 export const LIVE_SAFETY_POLL_MS = 60_000;
 
-/** The client status outside a provider, or with no client. */
-const OFF_SNAPSHOT: LiveClientSnapshot = {
-  state: "off",
+/** The connection's snapshot outside a provider, or with no connection. */
+const OFF_SNAPSHOT: JobsLiveSnapshot = {
+  state: "closed",
+  reason: null,
   detail: null,
   lastEventAt: null,
+  lastClose: null,
 };
+
+/** The status's state for a connection's state: a closed connection is off. */
+function liveState(state: JobsLiveState): LiveState {
+  return state === "closed" ? "off" : state;
+}
+
+/** Whether the provider wants a connection that does not exist yet. */
+function pending(
+  context: { client: JobsLive | null; offDetail: string | null } | null,
+): boolean {
+  return (
+    context !== null && context.client === null && context.offDetail === null
+  );
+}
 
 /** No rejections, one stable array. */
 const NO_REJECTIONS: readonly JobsApiAckRejection[] = [];
@@ -109,24 +112,28 @@ const NO_REJECTIONS: readonly JobsApiAckRejection[] = [];
 /** A subscribe function for no store. */
 const noSubscribe = () => () => {};
 
-/** The client's snapshot, re-rendering on change; the "off" one without a client. */
-function useClientSnapshot(): LiveClientSnapshot {
+/** The connection's snapshot, re-rendering on change; the closed one without a connection. */
+function useClientSnapshot(): JobsLiveSnapshot {
   const client = use(LiveContext)?.client ?? null;
   return useSyncExternalStore(
-    client?.subscribe ?? noSubscribe,
-    client ? client.getSnapshot : () => OFF_SNAPSHOT,
-    client ? client.getSnapshot : () => OFF_SNAPSHOT,
+    client?.onChange ?? noSubscribe,
+    client ? client.snapshot : () => OFF_SNAPSHOT,
+    client ? client.snapshot : () => OFF_SNAPSHOT,
   );
 }
 
 /** Just the state, so a component re-renders on a state change and not on every event. */
 function useLiveState(): LiveState {
-  const client = use(LiveContext)?.client ?? null;
-  return useSyncExternalStore(
-    client?.subscribe ?? noSubscribe,
-    () => (client ? client.getSnapshot().state : "off"),
-    () => (client ? client.getSnapshot().state : "off"),
-  );
+  const context = use(LiveContext);
+  const client = context?.client ?? null;
+  const waiting = pending(context);
+  const read = (): LiveState =>
+    client
+      ? liveState(client.snapshot().state)
+      : waiting
+        ? "connecting"
+        : "off";
+  return useSyncExternalStore(client?.onChange ?? noSubscribe, read, read);
 }
 
 /** Where live updates stand. */
@@ -149,7 +156,11 @@ export function useLiveStatus(): LiveStatus {
         ? (snapshot.detail ?? context.liveNote)
         : snapshot.detail;
     return {
-      state: context.client ? snapshot.state : "off",
+      state: context.client
+        ? liveState(snapshot.state)
+        : pending(context)
+          ? "connecting"
+          : "off",
       detail,
       events: context.events,
       publishing: context.publishing,
@@ -187,16 +198,11 @@ export function useLiveSubscription(subscription: LiveSubscription): {
     if (!client || !enabled || channelsKey === "") {
       return;
     }
-    const hold = client.hold({
-      channels: channelsKey.split("\n"),
+    const held = client.subscribe(channelsKey.split("\n"), {
       ...(eventsKey === undefined
         ? {}
-        : {
-            events: eventsKey.split(",") as NonNullable<
-              LiveSubscription["events"]
-            >,
-          }),
-      onEvent: (event) => callbacksRef.current.onEvent?.(event),
+        : { events: eventsKey.split(",") as EventName[] }),
+      onEvent: (event: EventWire) => callbacksRef.current.onEvent?.(event),
       onGap: (gap) => callbacksRef.current.onGap?.(gap),
       onRejected: (rejected) =>
         setReported({
@@ -204,7 +210,7 @@ export function useLiveSubscription(subscription: LiveSubscription): {
           rejected,
         }),
     });
-    return () => hold.release();
+    return () => held.unsubscribe();
   }, [client, enabled, channelsKey, eventsKey]);
 
   const rejected =
