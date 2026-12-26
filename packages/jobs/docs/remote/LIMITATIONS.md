@@ -69,9 +69,15 @@ knowing what it leaves to you.
 
 ## Sessions
 
-- **A dropped session is not resumed.** Its attempts are asked about with
-  `status` on a new one; an attempt whose executor no longer remembers it
-  is sent again.
+- **A session resumes only within its window.** A dropped one is resumed
+  for `heartbeat.resumeWindowMs` (30 s by default) on the worker's side and
+  `resultRetentionMs` (10 minutes) on the executor's, and only over a
+  provider whose channel is `resumable`. After that, or when the executor
+  restarted, its attempts are asked about with `status` on a new session;
+  an attempt whose executor no longer remembers it is sent again.
+- **The executor's sessions live in its memory.** A resume reaches only the
+  instance that served the session: behind a load balancer, a provider
+  declares its channel resumable only when its route is sticky.
 - **Run messages need a session.** A runner's `send()` and a run's
   `message`s travel only over a session; over `http` and `http-stream` they
   are not delivered.

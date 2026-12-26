@@ -428,6 +428,24 @@ export interface RemoteExecutorOptions {
    * and of common proxies.
    */
   heartbeatMs?: number;
+  /**
+   * The most one session holds of what it sent and the gateway has not yet
+   * acknowledged, in bytes: what a resumed session sends again. Default
+   * `4_194_304` (4 MiB), from `65_536` to `268_435_456`. When it is full, new
+   * frames wait for the gateway's acknowledgement and are never dropped; a
+   * dropped session that fills it can no longer be resumed, and the gateway
+   * asks about its attempts with `status` instead.
+   */
+  resumeBufferBytes?: number;
+  /**
+   * How long a session whose channel dropped is kept for the gateway to
+   * resume it, with its unacknowledged frames, in ms. Default `600_000`
+   * (10 minutes), from `1_000` to `86_400_000`. Its attempts run on
+   * meanwhile. Past it, or when it cannot be resumed, the outcomes it had
+   * not delivered are kept for as long again, and `status` answers from
+   * them, with or without an idempotency store.
+   */
+  resultRetentionMs?: number;
 }
 
 /** How a session's channel ended, executor side. */
@@ -471,12 +489,17 @@ export interface ExecutorSessionIO {
 export interface ExecutorSession {
   /** The label the host gave the channel. */
   readonly label: string;
-  /** Settles once, when the session ends for any reason. */
+  /**
+   * Settles once, when this channel ends for any reason. A session whose
+   * channel dropped is kept for a resume on another channel, which
+   * `acceptSession` is handed in turn.
+   */
   readonly closed: Promise<ExecutorSessionClose>;
   /**
    * Ends the session: sends `close` with `code` (default `DRAINING`) and
-   * closes the channel. Attempts already running carry on; the gateway asks
-   * about them on its next session.
+   * closes the channel; the session cannot be resumed after. Attempts
+   * already running carry on; the gateway asks about them on its next
+   * session.
    */
   readonly close: (options?: {
     /** The close code sent. Default `DRAINING`. */

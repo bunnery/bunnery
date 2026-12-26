@@ -392,8 +392,12 @@ The silent ones come first, then the loud ones.
     before work, `canary: false` turns it off. An executor's shutdown is
     `executor.drain({ graceMs })`, not just stopping the server, or a running
     attempt is lost. Over a session provider (`shape: "session"`), a channel
-    silent for `heartbeat.livenessTimeoutMs` is dropped and counted in
-    `remote.sessions.lost`.
+    silent for `heartbeat.livenessTimeoutMs` is dropped. When the provider
+    declares it `resumable`, the worker resumes the session within
+    `heartbeat.resumeWindowMs` (30 s) and counts it in
+    `remote.sessions.resumed`; otherwise it counts it in
+    `remote.sessions.lost` and asks about its attempts with `status`. The
+    executor keeps a dropped session for `resultRetentionMs` (10 min).
     A worker's secret key under 32 bytes is refused when the worker is built,
     as the executor refuses one. On Nest, `BunJobsModule.registerRemoteWorker`
     registers the worker. Outside a context, the class form is

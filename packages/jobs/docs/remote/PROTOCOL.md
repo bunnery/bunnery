@@ -233,7 +233,7 @@ does not know.
 | `canary` | it runs the built-in canary job ([§8.4](#84-health-and-the-canary)) |
 | `attempt-status` | it answers `status` with what became of an attempt |
 | `session` | it serves sessions ([§10](#10-sessions-and-text-frames)) |
-| `resume` | it resumes a dropped session. Reserved: version 1's reference executor does not |
+| `resume` | it resumes a dropped session ([§10.5](#105-resumption)), on a session's `welcome` only |
 | `run` | it runs runners' runs ([§11](#11-runs)) |
 
 ## 5. Invoking jobs
@@ -451,10 +451,10 @@ channel with the code as the reason. Otherwise it answers `welcome`: the
 chosen `protocol`, its `role`, its own fresh `nonce`, what the handshake
 would say (`name`, `runtime`, `sdk`, `names`, `runners`, `maxBatch`,
 `maxDurationMs`, `features`), `maxMessageBytes`, the `timing` it will keep
-(`keepaliveMs`, `heartbeatMs`), its `capacity` and its `now`. `resume` in
-`hello` and `resumed` in `welcome` are reserved: in version 1 a dropped
-session is not resumed (`resumed: null`), and its attempts are asked about
-with `status`.
+(`keepaliveMs`, `heartbeatMs`), its `capacity` and its `now`. A `hello`
+MAY carry `resume` to resume a dropped session, and `welcome` says in
+`resumed` whether it did ([§10.5](#105-resumption)); `resumed: null` is a
+new session.
 
 ### 10.2 The text frame
 
@@ -497,6 +497,16 @@ has received from the peer. Checked only **after** the MAC, a frame whose
 only moves forward; one higher than anything this side has sent is a
 protocol error, and ends the session.
 
+A sender keeps every sequenced frame, as the exact line sent, until the
+peer's `ack` covers it: its **outbox**, which a resume sends again
+([§10.5](#105-resumption)). A side that has delivered a frame and sends
+nothing within `ackDelayMs` (asked in `hello`'s `want`, from 0 to 1000;
+default 50) sends a bare `ack` (`{"op":"ack"}`, `seq` 0) carrying it, so the
+peer can let its outbox go. *Informative:* the reference executor bounds
+each session's outbox by `resumeBufferBytes` (default 4 MiB) and the
+reference worker by 4 MiB; when it is full, new frames wait for the peer's
+acknowledgement, and are never dropped.
+
 ### 10.4 Keeping a session alive
 
 The executor MUST send a `heartbeat` at least every `keepaliveMs` (listing
@@ -509,6 +519,50 @@ session's attempts.
 A draining executor tells each session with `close` `DRAINING` and
 `drain: true`; the worker then sends that session's next attempts
 elsewhere.
+
+### 10.5 Resumption
+
+A session outlives its channel. When the channel drops (it ends, a send
+fails, or nothing arrives within the liveness timeout), a dialler whose
+peer advertises `resume` MAY open a new channel and send a `hello` with
+
+```json
+"resume": { "sid": "<the session id>", "received": <the last seq it delivered> }
+```
+
+The `hello` is new in every other way: a fresh `nonce`, a fresh `t`, MAC'd
+with `-`, refused as in [§10.1](#101-opening). The dialled side resumes the
+session when it still holds it, the same `worker` opened it, and
+`received` is neither more than it sent nor less than the dialler already
+acknowledged. It then answers a `welcome` (MAC'd with the new `hello`'s
+nonce) with
+
+```json
+"resumed": { "sid": "<the session id>", "received": <the last seq it delivered> }
+```
+
+and both sides go on under the old `sid` and sequence: each drops from its
+outbox what the other's `received` covers and sends the rest again, the
+same lines byte for byte and in order, before anything new. What arrives
+twice is a duplicate ([§10.3](#103-sequence-and-acknowledgement)). A
+channel the dialled side still holds for the session is closed with
+`SUPERSEDED`. A run's `message`s keep their order across a resume.
+
+Otherwise the `welcome` says `resumed: null` and opens a new session under
+a new `sid`. The worker then asks `status` about the old session's
+attempts on it: `done` settles from the outcome the executor kept,
+`running` sends the attempt again under the same idempotency key, which
+joins it, and `unknown` is lost.
+
+*Informative:* the reference executor keeps a dropped session for
+`resultRetentionMs` (default 10 minutes), its attempts running on and
+their frames waiting in the outbox; it gives the session up early when
+the outbox fills while no channel carries it. It keeps every outcome it
+sent until the gateway acknowledges it, and for `resultRetentionMs` after
+the session is given up, and answers `status` from those, with or without
+an idempotency store. The reference worker tries for `resumeWindowMs`
+(default 30 s), with a backoff from 250 ms to 5 s and jitter, and only
+over a channel its provider declares resumable.
 
 ## 11. Runs
 

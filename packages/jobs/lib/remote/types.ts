@@ -545,8 +545,16 @@ export interface HelloMessage {
   worker?: RemoteWorkerRef;
   /** Timings the dialler asks for. */
   want?: RemoteWantedTimings;
-  /** What to resume, or `null` for a new session (the reliability layer's shape). */
-  resume?: Record<string, unknown> | null;
+  /**
+   * The session to resume, and the last `seq` the dialler delivered under
+   * it; `null` or absent for a new session.
+   */
+  resume?: {
+    /** The session id to resume. */
+    sid: string;
+    /** The last `seq` of the dialled side's the dialler delivered. */
+    received: number;
+  } | null;
   /** The dialler's features. */
   features?: Record<string, string>;
   /** The sender's clock, epoch ms; informative. */
@@ -587,8 +595,17 @@ export interface WelcomeMessage {
   capacity: RemoteCapacity;
   /** Its features. */
   features?: Record<string, string>;
-  /** What was resumed, or `null` (the reliability layer's shape). */
-  resumed?: Record<string, unknown> | null;
+  /**
+   * The session resumed, and the last `seq` the dialled side delivered under
+   * it: both sides send again what the other has not received. `null` or
+   * absent: a new session, under a new id.
+   */
+  resumed?: {
+    /** The session id resumed. */
+    sid: string;
+    /** The last `seq` of the dialler's the dialled side delivered. */
+    received: number;
+  } | null;
   /** Its clock, epoch ms, for measuring skew. */
   now: number;
   /** The sender's clock, epoch ms; informative. */

@@ -4023,11 +4023,26 @@ waits for the executor to dial in (`"reverse"`) is refused with a
   what runs at least every `heartbeat.keepaliveMs` (10 s by default, 1 to
   50 s; it uses its own `heartbeatMs` when that is longer), and the worker
   pings a quiet one. Nothing at all for `heartbeat.livenessTimeoutMs`
-  (default 2.5 × the keepalive, at least twice it) drops the channel with a
-  `warn`, counts it `lost`, and asks the executor about its attempts as for a
-  lost answer. A streamed HTTP answer follows the same rule: once it is cut,
+  (default 2.5 × the keepalive, at least twice it) drops the channel, which
+  is then resumed (next point) or, when it cannot be, counted `lost` with a
+  `warn`, and the executor is asked about its attempts as for a lost answer.
+  A streamed HTTP answer follows the same rule: once it is cut,
   the worker re-attaches and asks the attempt's status together, and waits
   for each at most one keepalive interval.
+- **A dropped session is resumed.** When the provider declares its channel
+  `resumable` and the executor advertises `resume` (the reference executor
+  does), the worker opens a new channel and resumes the session on it: each
+  side sends again what the other had not received, so the attempts carry
+  on, run once, and the record counts it `resumed`. It tries for
+  `heartbeat.resumeWindowMs` (30 s by default, 1 s to 10 minutes), backing
+  off from 250 ms to 5 s with jitter. An executor that no longer holds the
+  session (it restarted, or its `resultRetentionMs` passed) answers with a
+  new one, on which the worker asks `status` about the old one's attempts:
+  done ones settle from the outcome the executor kept, running ones are
+  joined, and the rest take the lost path. Until the window passes, the
+  session takes no new attempt; the worker opens another for them.
+  [The resume example](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/09-integrations/remote-session-resume.ts)
+  cuts a WebSocket mid-job.
 - **An attempt left out of the heartbeats is asked about.** A job the
   executor confirmed and then stops listing for `heartbeat.attemptSilenceMs`
   (default 3 × the keepalive, at least twice it) is asked about, as for a
@@ -5631,6 +5646,8 @@ timer handled for long jobs and streams.
 | `store` | in memory | Where outcomes and fences are kept. |
 | `nonces` | in memory | Where seen signatures are kept, to refuse a replay. |
 | `heartbeatMs` | `5_000` | How often a streamed answer or a session says what runs, from 1 s to 60 s; a session uses the worker's `keepaliveMs` when that is longer. |
+| `resumeBufferBytes` | `4_194_304` | The most a session holds of what it sent and the worker has not acknowledged, from 64 KiB to 256 MiB: what a resume sends again. When full, new frames wait; a dropped session that fills it is given up. |
+| `resultRetentionMs` | `600_000` | How long a dropped session is kept for a resume, from 1 s to 24 hours; its outcomes not yet acknowledged are kept as long again for `status`, with or without a `store`. |
 | `target` | none | Runs every job somewhere else instead of in `handlers`: see [Each job in a container](#each-job-in-a-container-target). |
 | `runs` | none | The handlers of [remote runners'](#runs-on-a-remote-executor-remoterunner) runs, by runner id (`"*"` for any other). Takes `handlers` beside it, not `target`. |
 
@@ -5711,7 +5728,10 @@ worker whose provider opens sessions: `io` is
 frame, the frames received, and close), and it returns
 `{ label, closed, close }`. A `hello` that does not verify, or comes from a
 clock too far off, is refused by closing the channel with the code as its
-reason. A WebSocket server is about twenty lines:
+reason. A channel that drops leaves the session waiting for a resume
+(`resultRetentionMs`): the worker's next channel names it in its `hello`,
+and `acceptSession` carries the session on there, sending again what the
+worker had not received. A WebSocket server is about twenty lines:
 [the session example](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/09-integrations/remote-worker-session.ts).
 
 ### Serving it: `serveHttp`

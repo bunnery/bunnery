@@ -258,7 +258,8 @@ export interface RemoteHeartbeatOptions {
    * 2.5 × `keepaliveMs`; at least 2 × `keepaliveMs`. A cut stream is asked
    * for again, and its attempts about with `status`, together, each waiting
    * at most `keepaliveMs`: a confirmed attempt neither answers for is lost.
-   * A cut session's attempts are asked about with `status`.
+   * A cut session is resumed when it can be (`resumeWindowMs`); otherwise
+   * its attempts are asked about with `status`.
    */
   livenessTimeoutMs?: number;
   /**
@@ -268,6 +269,17 @@ export interface RemoteHeartbeatOptions {
    * with `status` before it is sent again or failed.
    */
   attemptSilenceMs?: number;
+  /**
+   * How long the worker tries to resume a session whose channel dropped,
+   * in ms: it opens a new channel and sends again what the executor has not
+   * received, and the executor does the same, so the session's attempts
+   * carry on as if nothing happened. Defaults to `30_000`, from `1_000` to
+   * `600_000`. Tries back off from 250 ms to 5 s, with jitter. Past it, or
+   * when the executor cannot resume the session, the attempts are asked
+   * about with `status` on another session. Only for a provider whose
+   * channel is resumable, to an executor that advertises `resume`.
+   */
+  resumeWindowMs?: number;
 }
 
 /** How a remote target checks the executor's health. */
@@ -349,6 +361,8 @@ export interface ResolvedEndpointTarget {
   livenessTimeoutMs: number;
   /** How long a confirmed attempt may be missing from the heartbeats, in ms. */
   attemptSilenceMs: number;
+  /** How long a dropped session is tried for resumption, in ms. */
+  resumeWindowMs: number;
   /** The health checks, with their defaults. */
   health: {
     /** Run the canary, when the executor has one. */
@@ -401,6 +415,7 @@ const HEARTBEAT_KEYS: readonly string[] = [
   "keepaliveMs",
   "livenessTimeoutMs",
   "attemptSilenceMs",
+  "resumeWindowMs",
 ];
 
 /** The keys `health` takes. */
@@ -720,6 +735,14 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
           "heartbeat.attemptSilenceMs (at least 2 × keepaliveMs)",
           keepaliveMs * 2,
         );
+  const resumeWindowMs =
+    heartbeat?.resumeWindowMs === undefined
+      ? 30_000
+      : bounded(
+          positive(heartbeat.resumeWindowMs, "heartbeat.resumeWindowMs", 1_000),
+          "heartbeat.resumeWindowMs",
+          600_000,
+        );
 
   const health = target.health;
   checkObject(health, "health", HEALTH_KEYS);
@@ -797,6 +820,7 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
     keepaliveMs,
     livenessTimeoutMs,
     attemptSilenceMs,
+    resumeWindowMs,
     health: {
       canary: health?.canary ?? true,
       canaryIntervalMs:
@@ -3818,6 +3842,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
       keepaliveMs: this.#target.keepaliveMs,
       livenessTimeoutMs: this.#target.livenessTimeoutMs,
       attemptSilenceMs: this.#target.attemptSilenceMs,
+      resumeWindowMs: this.#target.resumeWindowMs,
       logger: this.#worker.logger,
     });
     return this.#sessions;

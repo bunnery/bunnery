@@ -6,8 +6,8 @@
  * facet's `open()`.
  *
  * Faults are planted on the pair: `drop()` ends both directions as a cut
- * would, `hold()` stops delivering to one side until `release()`, and
- * `tamper` rewrites a frame on its way.
+ * would (what was held is lost with it), `hold()` stops delivering to one
+ * side until `release()`, and `tamper` rewrites a frame on its way.
  */
 
 import type { DuplexSession, TransportClose } from "../../lib/provider/index";

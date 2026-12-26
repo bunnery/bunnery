@@ -1031,6 +1031,12 @@ one request each. Declare `shape: "session"`, `duplex: true`,
   believed. It needs no trust beyond delivery.
 - **Map a failed dial by kind**, as for `send`: a throw is a transport
   failure unless it is a `ProviderError`.
+- **Declare `resumable: true` only when a new channel reaches the same
+  executor instance**: one host, or a sticky route. The worker then resumes
+  a dropped session on a new channel (from `reconnect()` when the session
+  has one, else `open()`), and both sides send again what the other lost.
+  `false` loses the session on a drop, and its attempts are asked about
+  with `status`.
 - On the executor's side, `executor.acceptSession(io)` serves the other end;
   [the session example](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/09-integrations/remote-worker-session.ts)
   has both halves over `Bun.serve`'s WebSocket.

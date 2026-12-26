@@ -1109,7 +1109,21 @@
             "anyOf": [
               {
                 "type": "object",
-                "additionalProperties": {}
+                "properties": {
+                  "sid": {
+                    "type": "string",
+                    "pattern": "^[\\w-]{22}\\.[\\w-]{22}$"
+                  },
+                  "received": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "sid",
+                  "received"
+                ],
+                "additionalProperties": true
               },
               {
                 "type": "null"
@@ -4058,7 +4072,21 @@
             "anyOf": [
               {
                 "type": "object",
-                "additionalProperties": {}
+                "properties": {
+                  "sid": {
+                    "type": "string",
+                    "pattern": "^[\\w-]{22}\\.[\\w-]{22}$"
+                  },
+                  "received": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "sid",
+                  "received"
+                ],
+                "additionalProperties": true
               },
               {
                 "type": "null"

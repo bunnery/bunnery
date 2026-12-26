@@ -10,7 +10,7 @@ sees while an attempt runs, and what the network between them must allow.
 | Progress and logs | at the end, in the outcome | live, as the handler makes them | live |
 | A job the executor never started | found once `heartbeat.acceptTimeoutMs` passes, if the executor keeps outcomes | found once `heartbeat.acceptTimeoutMs` passes | found the same way |
 | A hung executor | found only at the job's `timeout` | found `heartbeat.livenessTimeoutMs` plus one keepalive after its last frame | found when the session hears nothing for `heartbeat.livenessTimeoutMs` |
-| A cut connection | the attempt is asked about with `status`, when the executor keeps outcomes | the stream is asked for again, from the last frame | the attempts are asked about on a new session |
+| A cut connection | the attempt is asked about with `status`, when the executor keeps outcomes | the stream is asked for again, from the last frame | the session is resumed on a new channel when its provider declares it resumable; otherwise its attempts are asked about on a new session |
 | Proxies and load balancers | any, if their idle timeouts outlast the longest job | ones that pass a stream through unbuffered; a buffering one is found and the worker falls back to `http` | ones that carry the channel (a WebSocket, a platform's duplex stream) |
 | What you set | `binding: "http"` | nothing (the default when it works), or `binding: "http-stream"` | a provider whose execute facet declares `shape: "session"` |
 
