@@ -111,9 +111,10 @@ The machine rebooted on 2026-10-22, which empties `/tmp`. Before any gate:
    ([Worktrees and branches](#worktrees-and-branches)): `bun install` at
    its root, then `bun install --frozen-lockfile` in
    `packages/common/bench`, `packages/jobs/bench`,
-   `packages/cache/bench`, `packages/jobs/e2e/workerd`, `benchmarks/`,
-   `templates/compute-provider/`, `site/`, `tools/vscode-bun-lint/` and
-   `examples/docs/client/how-to/bundle-arktype-schemas/`, then
+   `packages/cache/bench`, `packages/jobs/e2e/workerd`, `benchmarks/`, `templates/compute-provider/`,
+   `site/`, `tools/vscode-bun-lint/`,
+   `examples/docs/client/how-to/bundle-arktype-schemas/` and
+   `examples/docs/move-from/`, then
    `bun scripts/typecheck.ts` (32 projects).
 
 ### On another machine
@@ -788,9 +789,10 @@ short:
   `package.json`'s `check` script, and the root's runs the whole repo. In a
   fresh worktree, first `bun install --frozen-lockfile` in
   `packages/common/bench`, `packages/jobs/bench`,
-  `packages/cache/bench`, `packages/jobs/e2e/workerd`, `benchmarks/`,
-  `templates/compute-provider/`, `site/`, `tools/vscode-bun-lint/` and
-  `examples/docs/client/how-to/bundle-arktype-schemas/`: without them those projects fail on missing
+  `packages/cache/bench`, `packages/jobs/e2e/workerd`, `benchmarks/`, `templates/compute-provider/`,
+  `site/`, `tools/vscode-bun-lint/`,
+  `examples/docs/client/how-to/bundle-arktype-schemas/` and
+  `examples/docs/move-from/`: without them those projects fail on missing
   modules, and that noise hides real errors in the same projects. Frozen,
   because a plain install re-resolves and rewrites the lock, so the gate would
   check whatever the registry served that day (`CLAUDE.md`, "Dev workflow").

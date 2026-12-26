@@ -18,6 +18,7 @@
   "exclude": [
     "node_modules",
     "client/how-to/bundle-arktype-schemas",
+    "move-from",
     "browser",
     "encryption/how-to/encrypt-the-consoles/admin.ts",
     "security/challenges/page.ts",

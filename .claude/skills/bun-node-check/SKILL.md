@@ -20,7 +20,8 @@ Developing needs **Bun ≥ 1.5.0** (`bun upgrade`; the packages' users need 1.4.
    playground / app projects, `benchmarks/`, the examples and the root
    `scripts/`); must end with "no type errors". Run `bun install
    --frozen-lockfile` in the three bench directories, the template,
-   `tools/vscode-bun-lint/` and `examples/docs/client/how-to/bundle-arktype-schemas/`
+   `tools/vscode-bun-lint/`, `examples/docs/client/how-to/bundle-arktype-schemas/`
+   and `examples/docs/move-from/`
    first. It filters no error code.
 
 Then, for **each affected package** (`packages/common`, `packages/nest`,

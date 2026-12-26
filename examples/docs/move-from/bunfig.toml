@@ -1,0 +1,5 @@
+# The libraries' peers (@nestjs/common, @nestjs/core, rxjs) resolve from the
+# repository's node_modules: a second copy here would be a second type to
+# TypeScript (package.json's description says more).
+[install]
+peer = false
