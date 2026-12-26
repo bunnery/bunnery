@@ -123,8 +123,11 @@ middleware. `parseBody: true` (the default) has **no size limit**; set one
 with `new BunHttpAdapter(30_000, { request: { parseBody: { maxContentLength: "1mb" } } })`.
 `req.body` is `undefined` when nothing was sent. On the adapter, invalid JSON
 is refused with a 400 before routing. `req.webRequest()` gives a Fetch
-`Request` with the body as received, for Fetch-API libraries.
-(`lib/BunRequest.ts`, `lib/requestParsing.ts`)
+`Request` with the body as received, for Fetch-API libraries. To give one
+route a higher cap, set the adapter's `deferBody: true` and add
+`requestParsing({ parseBody: { maxContentLength } })`, mounted with
+`app.use(path, …)` or as the route's first callback, as `express.json({ limit
+})` is written. (`lib/BunRequest.ts`, `lib/requestParsing.ts`)
 
 **The client address.** `trustProxy` is Express's `trust proxy` setting (a
 boolean, a hop count, CIDRs or a function), `false` by default. `req.ip` is the

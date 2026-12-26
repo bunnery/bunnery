@@ -1790,6 +1790,12 @@ first **route handler** runs. Middleware before that point sees
 `req.body === undefined` and `req.hasDeferredBody === true`. A request
 without a body is never deferred and stays synchronous.
 
+`requestParsing()` also works among a route's own callbacks, as
+`express.json({ limit })` is written in Express:
+`app.post("/import", requestParsing({ parseBody: { maxContentLength: "5mb" } }), handler)`.
+The router leaves the body to it there, so the body is read under the
+options it sets, by it or by the first route callback after it.
+
 The trade-off: with `deferBody`, an oversized body is refused when it is read
 (after the middleware before it has run) rather than before routing.
 

@@ -7,6 +7,7 @@ import type {
 } from "./BunRequest";
 import type { RouterHandler } from "./types/general";
 import { validateParseBodyOption } from "./BunRequest";
+import { markDeferredBodyReader } from "./utils/deferredBody";
 
 /**
  * What {@link requestParsing} sets for the requests it sees. Every field is
@@ -63,7 +64,13 @@ export interface RequestParsingOptions {
  * app.use("/account", requestParsing({ parseCookies: { secret: ["new", "old"] } }));
  * app.use("/search", requestParsing({ parseQuery: { nesting: false } }));
  * app.use("/webhooks", requestParsing({ parseCookies: false, parseQuery: false }));
+ * app.post("/import", requestParsing({ parseBody: { maxContentLength: "5mb" } }), handler);
  * ```
+ *
+ * In a route's own callbacks, as `express.json({ limit })` is written in
+ * Express, it works as mounted with `use()`: with `deferBody`, the body is
+ * read by the first route callback that is not a `requestParsing()`, so the
+ * ones ahead of it set the options it is read with.
  *
  * A body over the route's cap, or with an encoding it refuses, is passed to
  * `next(err)` (a 413, 415 or 400 error), so error handlers see it.
@@ -80,7 +87,7 @@ export function requestParsing(options: RequestParsingOptions): RouterHandler {
   // Sizes and decoding options fail here, at creation, not per request.
   validateParseBodyOption(parseBody);
 
-  return (req, _res, next) => {
+  const middleware: RouterHandler = (req, _res, next) => {
     const request = req;
     if (retainBuffer !== undefined) {
       request.setRetainBuffer(retainBuffer);
@@ -116,6 +123,11 @@ export function requestParsing(options: RequestParsingOptions): RouterHandler {
       (error: unknown) => next(error as Error),
     );
   };
+  // In a route's callbacks (`app.post(path, requestParsing(…), handler)`) the
+  // router would otherwise read a deferred body before this runs, under the
+  // adapter's options (bunnery/bunnery#1422).
+  markDeferredBodyReader(middleware);
+  return middleware;
 }
 
 /** Sets and re-runs (or empties) the query parse for one request. */

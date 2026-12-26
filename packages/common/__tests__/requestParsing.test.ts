@@ -294,6 +294,103 @@ describe("requestParsing: body", () => {
   });
 });
 
+/**
+ * `requestParsing()` among a route's own callbacks, as `express.json({ limit
+ * })` is written in Express: under `deferBody` the router used to read the
+ * body before it, under the adapter's cap, so a route could not raise it
+ * (bunnery/bunnery#1422).
+ */
+describe("requestParsing: in a route's callbacks", () => {
+  function adapterWithCap(): BunHttpAdapter {
+    return new BunHttpAdapter(0, {
+      request: { parseBody: { maxContentLength: "1kb" }, deferBody: true },
+    });
+  }
+
+  it("raises the route's cap above the adapter's", async () => {
+    const adapter = adapterWithCap();
+    adapter.post(
+      "/import",
+      requestParsing({ parseBody: { maxContentLength: "1mb" } }),
+      (req, res) =>
+        res.json({ length: (req.body as { pad: string }).pad.length }),
+    );
+    adapter.use(errorsAsJson);
+    const response = await post(adapter, "/import", jsonBody(5_000));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ length: 5_000 - 10 });
+  });
+
+  it("answers what the adapter's cap answers with use(), the control", async () => {
+    const adapter = adapterWithCap();
+    adapter.use(
+      "/import",
+      requestParsing({ parseBody: { maxContentLength: "1mb" } }),
+    );
+    adapter.post("/import", (_req, res) => res.send("ok"));
+    adapter.use(errorsAsJson);
+    expect((await post(adapter, "/import", jsonBody(5_000))).status).toBe(200);
+  });
+
+  it("still refuses a body over the route's own cap", async () => {
+    const adapter = adapterWithCap();
+    let handled = false;
+    adapter.post(
+      "/import",
+      requestParsing({ parseBody: { maxContentLength: "2kb" } }),
+      (_req, res) => {
+        handled = true;
+        res.send("ok");
+      },
+    );
+    adapter.use(errorsAsJson);
+    const response = await post(adapter, "/import", jsonBody(5_000));
+    expect(response.status).toBe(413);
+    expect(handled).toBe(false);
+  });
+
+  it("can lower the cap in a route, as with use()", async () => {
+    const adapter = new BunHttpAdapter(0, {
+      request: { parseBody: { maxContentLength: "1mb" }, deferBody: true },
+    });
+    adapter.post(
+      "/small",
+      requestParsing({ parseBody: { maxContentLength: 32 } }),
+      (_req, res) => res.send("ok"),
+    );
+    adapter.use(errorsAsJson);
+    expect((await post(adapter, "/small", jsonBody(200))).status).toBe(413);
+  });
+
+  it("reads the body under the last requestParsing() ahead of the handler", async () => {
+    const adapter = adapterWithCap();
+    adapter.post(
+      "/import",
+      requestParsing({ parseQuery: { nesting: false } }),
+      requestParsing({ parseBody: { maxContentLength: "1mb" } }),
+      (req, res) => res.json({ read: typeof req.body }),
+    );
+    adapter.use(errorsAsJson);
+    const response = await post(adapter, "/import", jsonBody(5_000));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ read: "object" });
+  });
+
+  it("leaves the body to the handler after one that sets no body options", async () => {
+    const adapter = adapterWithCap();
+    adapter.post(
+      "/q",
+      requestParsing({ parseQuery: { nesting: false } }),
+      (req, res) => res.json(req.body),
+    );
+    adapter.use(errorsAsJson);
+    const small = await post(adapter, "/q", JSON.stringify({ a: 1 }));
+    expect(await small.json()).toEqual({ a: 1 });
+    // The adapter's cap still holds for it.
+    expect((await post(adapter, "/q", jsonBody(5_000))).status).toBe(413);
+  });
+});
+
 describe("requestParsing: query and cookies", () => {
   it("re-parses the query with the route's options", async () => {
     const adapter = new BunHttpAdapter(0);
