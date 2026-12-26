@@ -108,6 +108,7 @@ import {
   values,
 } from "./utils/native";
 import { markWebRequest, serializeParsedBody } from "./webRequest";
+import { noteCallerRequest } from "./callerRequest";
 import type { Logger, LoggerLike } from "./logging";
 import { createLogger, isLogger, resolveLogger } from "./logging";
 
@@ -2739,6 +2740,20 @@ export class BunRequest<
     },
   ) {
     this.#server = server;
+
+    // A copy a socket-free `fetch(request)` made of the caller's `Request`:
+    // linked from the caller's object (`bunRequestOf`). A served request has
+    // no exchange and pays this one read.
+    const exchange = (request as Request & { [SOCKET_FREE]?: unknown })[
+      SOCKET_FREE
+    ];
+    if (typeof exchange === "object" && exchange !== null) {
+      const { original } = exchange as { readonly original: Request };
+      if (original !== request) {
+        // Recorded with its type arguments erased, as every request is read.
+        noteCallerRequest(original, this as unknown as BunRequest);
+      }
+    }
 
     // Normalize invalid options. The object is the caller's — an adapter
     // hands the same one to every request — so it is copied before the first

@@ -1439,6 +1439,28 @@ or `server.timeout()`. The same holds for an app served by
 and a `fetch()` given a path or a `RequestInit`, have no caller's object to
 protect: they are never copied, and their changes are made in place.
 
+What is kept against `req.request` is not found with your own `Request`,
+since that is not the object the handlers saw. `bunRequestOf(request)`
+answers the `BunRequest` a `fetch(request)` served for your `Request`, so
+`bunRequestOf(request)?.request` is the copy, after the call answered or
+threw. `getAuthSession()` (@bunnery/auth), `requestSecurity()`
+(@bunnery/security) and `applyErrorTransforms()` already resolve your
+`Request` that way. It is `undefined` for a request a server served, one
+`fetch(path, init)` built and a `Request` bunnery never served: there,
+`req.request` is the object you have already. The link is held as long as
+you hold your `Request`: while you keep it, its `BunRequest` (and the copy)
+is kept too, and once you let go, nothing of the request is.
+
+```ts
+try {
+  return await router.fetch(request);
+} catch (error) {
+  const req = bunRequestOf(request); // the BunRequest the handlers saw
+  log.error("request failed", { path: req?.path, error });
+  return new Response("Something went wrong", { status: 500 });
+}
+```
+
 The copy takes your request's body without reading it: a streamed upload
 is not buffered. The two share that body, so once a handler reads it (with
 the default parsing, as the request is built) your `Request` is used, and
@@ -4489,8 +4511,8 @@ An adapter of your own that answers errors outside `res` calls
 request's `BunRequest`. A socket-free `fetch(request)` serves a copy of the
 caller's `Request`, so `req.request` is not that object, but either finds the
 request's transforms. A request with none, or a `Request` bunnery never
-served, gets the response back unchanged. Nothing is held once the caller
-lets go of its `Request`.
+served, gets the response back unchanged. The caller's `Request` is found
+through `bunRequestOf()`, held as long as the caller holds that `Request`.
 
 ```ts
 async function serve(request: Request): Promise<Response> {

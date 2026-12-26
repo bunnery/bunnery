@@ -222,7 +222,11 @@ the opened body (see [Sign-in protection](#bunnerysecurity-and-bunnerycache)).
 - **`getAuthSession<typeof auth>(req)`** reads the session again, without a
   lookup: `{ session, user }` or `null`. It throws a `TypeError` when neither
   middleware ran on the request, because "not looked up" is not "signed
-  out". It takes the `BunRequest` or its native `Request`.
+  out". It takes the `BunRequest`, its native `Request`, or the `Request`
+  an app passed to a socket-free `router.fetch(request)`, which serves a copy
+  of it: after that call answered or threw, `getAuthSession(request)` is the
+  session the request resolved. The link is @bunnery/common's
+  `bunRequestOf()`, held as long as the app holds its `Request`.
 
 The lookup happens once per request however many of these run. A failed
 lookup (the database is down) goes to the error handlers.

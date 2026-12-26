@@ -559,6 +559,10 @@ The silent ones come first, then the loud ones.
   new X509Certificate(pem) })`, the certificate made by `testCa().client(name)`
   from `@bunnery/common/mtls/testing` (it needs `openssl`).
 - **Cleanup:** call `security.close()` after each test.
+- **After `router.fetch(request)` threw:** `requestSecurity(request)` with the
+  `Request` you passed answers what `requestSecurity(req)` does, though the
+  handlers saw a copy of it; held as long as you hold the `Request`. Under
+  `withSecurity()` it is `undefined` once the answer is final.
 - **CAPTCHAs:** `fakeCaptchaVerifier()` from `@bunnery/security/testing`
   answers as Turnstile, hCaptcha, reCAPTCHA, reCAPTCHA Enterprise and
   Friendly Captcha do, per token (`"pass"`,
@@ -790,7 +794,13 @@ limit, a preset's included, a counted rule of `request`, or the login defences
 on a sign-in). A request under its limits leaves no hit on the decision, so
 `counted` is how to tell "limited here" from "only checked". Its `captcha` is
 what the CAPTCHA check made of the request, once it ran (see
-[CAPTCHA rules](https://bunnery.kingsleyweb.net/security/reference/sign-in.md)).
+[CAPTCHA rules](https://bunnery.kingsleyweb.net/security/reference/sign-in.md)). It takes the `BunRequest`, its native
+`Request`, or the `Request` an app passed to a socket-free
+`router.fetch(request)`, which serves a copy of it: after that call answered
+or threw, `requestSecurity(request)` answers what `requestSecurity(req)`
+does, through @bunnery/common's `bunRequestOf()`, held as long as the app
+holds its `Request`. `withSecurity()` forgets a request once its answer is
+final, so there it answers `undefined` afterwards.
 
 `securityProfile(name, options)` marks a route: the name, for the app
 (`requestSecurity(req).profile`) and for the presets and counters a profile

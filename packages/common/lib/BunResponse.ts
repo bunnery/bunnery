@@ -85,6 +85,7 @@ import { isLogger } from "./logging";
 import { withDefaultCharset } from "./utils/contentType";
 import { copyUpgradeData, mergeUpgradeHeaders } from "./utils/wsUpgrade";
 import { BunViews } from "./views";
+import { bunRequestOf } from "./callerRequest";
 
 type WriteHeadersInput = Record<string, string | string[]> | string[];
 
@@ -290,13 +291,11 @@ interface ErrorTransformEntry {
 }
 
 /**
- * The request each request with {@link ERROR_TRANSFORMS} is known by outside
- * the pipeline, for {@link applyErrorTransforms} given a `Request`: its
- * native request (`req.request`) and, when a socket-free `fetch()` serves a
- * copy of the caller's `Request`, that caller's object too. Set when the
- * first such transform is registered, so a request with none is never
- * recorded; held weakly, so it lasts only as long as the caller keeps its
- * `Request`.
+ * Each request with {@link ERROR_TRANSFORMS}, by its native request
+ * (`req.request`), for {@link applyErrorTransforms} given that `Request`. Set
+ * when the first such transform is registered, so a request with none is
+ * never recorded. The caller's own `Request`, when a socket-free `fetch()`
+ * served a copy of it, is found through {@link bunRequestOf} instead.
  */
 const ERROR_REQUESTS = new WeakMap<Request, BunRequest>();
 
@@ -469,22 +468,17 @@ function errorTransformsOf(
   if (own !== undefined) {
     return own;
   }
-  const served = ERROR_REQUESTS.get(req as Request);
+  const served =
+    bunRequestOf(req as Request) ?? ERROR_REQUESTS.get(req as Request);
   return served === undefined ? undefined : ERROR_TRANSFORMS.get(served);
 }
 
 /**
- * Records the requests `req` is known by outside the pipeline
- * ({@link ERROR_REQUESTS}), when it registers its first `errors: true`
- * transform.
+ * Records `req` under its native request ({@link ERROR_REQUESTS}), when it
+ * registers its first `errors: true` transform.
  */
 function noteErrorRequest(req: BunRequest): void {
-  const native = req.request;
-  ERROR_REQUESTS.set(native, req);
-  const exchange = (native as SocketFreeRequest)[SOCKET_FREE];
-  if (exchange instanceof SocketFreeExchange && exchange.original !== native) {
-    ERROR_REQUESTS.set(exchange.original, req);
-  }
+  ERROR_REQUESTS.set(req.request, req);
 }
 
 /** Whether `value` is a chunk `write`/`end` can stream: text or bytes. */

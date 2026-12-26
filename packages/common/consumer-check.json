@@ -28,6 +28,7 @@
         "parseCacheControl",
         "accepts",
         "typeIs",
+        "bunRequestOf",
         "mime",
         "DiskStorage",
         "serializeError",

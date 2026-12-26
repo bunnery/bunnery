@@ -407,7 +407,13 @@ limit, a preset's included, a counted rule of `request`, or the login defences
 on a sign-in). A request under its limits leaves no hit on the decision, so
 `counted` is how to tell "limited here" from "only checked". Its `captcha` is
 what the CAPTCHA check made of the request, once it ran (see
-[CAPTCHA rules](#captcha-rules)).
+[CAPTCHA rules](#captcha-rules)). It takes the `BunRequest`, its native
+`Request`, or the `Request` an app passed to a socket-free
+`router.fetch(request)`, which serves a copy of it: after that call answered
+or threw, `requestSecurity(request)` answers what `requestSecurity(req)`
+does, through @bunnery/common's `bunRequestOf()`, held as long as the app
+holds its `Request`. `withSecurity()` forgets a request once its answer is
+final, so there it answers `undefined` afterwards.
 
 `securityProfile(name, options)` marks a route: the name, for the app
 (`requestSecurity(req).profile`) and for the presets and counters a profile
