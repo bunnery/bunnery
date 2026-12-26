@@ -19,6 +19,7 @@ import type {
   PartnerClient,
   PartnerToken,
   PartnerVerification,
+  PartnerVerificationOptions,
 } from "@bunnery/security/partners";
 import { BunRouter } from "@bunnery/common";
 import { forwardedClientCertificate } from "@bunnery/common/mtls";
@@ -52,11 +53,13 @@ export interface Gateway {
 /**
  * A gateway over `clients`: a list, or a lookup by id such as a
  * `partnerRegistry()`'s `clients` (then `Gateway.clients` stays empty).
+ * `recording` passes `record` and `security` to `partnerVerification()`.
  */
 export function gateway(
   clients:
     | readonly PartnerClient[]
     | ((id: string) => Promise<PartnerClient | undefined>),
+  recording: Pick<PartnerVerificationOptions, "record" | "security"> = {},
 ): Gateway {
   const byId = new Map(
     typeof clients === "function"
@@ -76,6 +79,7 @@ export function gateway(
     proxies: ["10.0.0.0/8"],
     replay: memoryReplayStore(),
     floor: "always",
+    ...recording,
   });
   const app = new BunRouter();
   app.use(
@@ -123,6 +127,8 @@ export interface Via {
   readonly certificate?: string;
   /** The socket peer. Default: the proxy. */
   readonly peer?: string;
+  /** The partner's address, as the proxy forwards it. Default: {@link PARTNER_IP}. */
+  readonly address?: string;
 }
 
 /** Delivers `request` (addressed to the public URL) to the gateway's internal URL, through the proxy. */
@@ -134,7 +140,7 @@ export function deliver(
 ): Promise<Response> {
   const url = new URL(request.url);
   const headers = new Headers(request.headers);
-  headers.set("x-forwarded-for", PARTNER_IP);
+  headers.set("x-forwarded-for", via.address ?? PARTNER_IP);
   if (via.certificate !== undefined)
     headers.set("x-forwarded-client-cert", xfcc(via.certificate));
   return app.fetch(

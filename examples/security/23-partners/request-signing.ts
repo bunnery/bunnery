@@ -20,13 +20,16 @@
  *   `/partner/payments` also requires that header in the signature there,
  *   and refuses a client that does not sign.
  * - A signature's nonce is accepted once.
+ * - `requests({ components })` is checked when the app is set up: a header
+ *   name not in lower case, `@signature-params`, more than 16 components or
+ *   an unknown option is a `ConfigError`, before any call.
  * - `floor: "always"` refuses a client that neither signs, nor binds its
  *   tokens, nor authenticates with a certificate, at the token endpoint
  *   and on every call.
  */
 import type { PartnerClient } from "@bunnery/security/partners";
 import { issueClientSecret } from "@bunnery/security/partners";
-import { check, checkEqual, summary } from "../shared/check";
+import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 import {
   call,
@@ -215,5 +218,25 @@ checkEqual(
   [401, "invalid_client"],
 );
 check("acme-orders, which signs, got one", ordersToken.length > 0);
+
+/* ------------------------------------------------------------------ */
+step("what requests({ components }) refuses when the app is set up");
+for (const [label, options] of [
+  ["a header name not in lower case", { components: ["X-Request-Id"] }],
+  ["@signature-params", { components: ["@signature-params"] }],
+  [
+    "more than 16 components",
+    { components: Array.from({ length: 17 }, (_, i) => `x-h${i}`) },
+  ],
+  // The types refuse this one too; a plain-JavaScript caller is refused here.
+  ["an unknown option", { component: ["x-request-id"] }],
+] as const) {
+  await checkRejects(
+    label,
+    () =>
+      g.partners.requests(options as Parameters<typeof g.partners.requests>[0]),
+    { name: "ConfigError", message: /^partnerVerification\(\)\.requests\(\):/ },
+  );
+}
 
 summary();
