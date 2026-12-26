@@ -5,7 +5,7 @@ import type {
   TransportClose,
 } from "../../provider/index";
 import { ProviderError } from "../../provider/index";
-import { WS_SUBPROTOCOL } from "./protocol";
+import { WS_CLOSE, WS_SUBPROTOCOL } from "./protocol";
 
 /**
  * The `ws` execute facet: a session over one WebSocket, dialled by the
@@ -271,8 +271,8 @@ async function openSocket(
   const closed = new Promise<TransportClose>((resolve) => {
     settle = resolve;
   });
-  /** Set once the socket has closed. */
-  const state = { ended: false };
+  /** `ended` once the socket has closed; `failed` once a send threw on it. */
+  const state = { ended: false, failed: false };
   let failure: string | undefined;
   ws.addEventListener("message", (event) => {
     const data: unknown = event.data;
@@ -361,10 +361,19 @@ async function openSocket(
       // In call order: each send waits for the one before it.
       const sent = chain.then(async () => {
         await room();
-        if (state.ended || ws.readyState !== WebSocket.OPEN) {
+        if (state.failed || state.ended || ws.readyState !== WebSocket.OPEN) {
           throw new Error(`the WebSocket to ${label} is closed`);
         }
-        ws.send(textOf.decode(frame));
+        try {
+          ws.send(textOf.decode(frame));
+        } catch (error) {
+          // A frame that did not go has spent its place in the session's
+          // sequence: nothing more may go on this socket, or the executor
+          // would see a gap. The session resumes on another.
+          state.failed = true;
+          ws.close(WS_CLOSE.busy, "BUSY");
+          throw error;
+        }
       });
       chain = sent.catch(() => {});
       return sent;

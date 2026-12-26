@@ -475,14 +475,25 @@ export class SessionChannel {
       if (transport === undefined) {
         return;
       }
-      if (entry.frame !== undefined) {
-        await this.#transmit(transport, entry.frame, seq, sid);
-        return;
+      try {
+        if (entry.frame === undefined) {
+          if (ack > this.#ackSent) {
+            this.#ackSent = ack;
+          }
+          await transport(entry.bytes!);
+        } else {
+          await this.#transmit(transport, entry.frame, seq, sid);
+        }
+      } catch (error) {
+        // The frame is in the outbox, but its seq is spent: a later frame on
+        // this transport would reach the peer past a gap, which it ends with
+        // SEQUENCE_GAP. So nothing more goes on it; the frames wait in the
+        // outbox for a resume to replay them, in order.
+        if (this.#transport === transport) {
+          this.detach();
+        }
+        throw error;
       }
-      if (ack > this.#ackSent) {
-        this.#ackSent = ack;
-      }
-      await transport(entry.bytes!);
     });
     this.#chain = sent.catch(() => {});
     await sent;

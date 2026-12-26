@@ -281,6 +281,8 @@ export function serveWebSocket(
   const ioOf = (ws: ServerWebSocket<SocketData>): ExecutorSessionIO => {
     const { inbound, drained } = ws.data;
     let chain: Promise<void> = Promise.resolve();
+    /** Set once a send was dropped: the socket carries nothing more. */
+    let failed = false;
     return {
       capabilities: { encoding: "text", maxFrameBytes: maxMessageBytes },
       label: `ws ${ws.remoteAddress || "unix"}`,
@@ -289,12 +291,21 @@ export function serveWebSocket(
           while (!inbound.ended && ws.getBufferedAmount() > maxBufferedBytes) {
             await new Promise<void>((resolve) => drained.add(resolve));
           }
-          if (inbound.ended) {
+          if (inbound.ended || failed) {
             throw new Error("the WebSocket is closed");
           }
-          if (ws.send(decoder.decode(frame)) === 0) {
-            // Dropped: the frame is not on its way, so the socket is no
-            // longer a channel. The session resumes on another.
+          let status: number;
+          try {
+            status = ws.send(decoder.decode(frame));
+          } catch {
+            status = 0;
+          }
+          if (status === 0) {
+            // Dropped: the frame is not on its way and its place in the
+            // session's sequence is spent, so nothing more may go on this
+            // socket, or the worker would see a gap. The session resumes on
+            // another.
+            failed = true;
             ws.close(WS_CLOSE.busy, "BUSY");
             throw new Error("the WebSocket dropped a frame");
           }

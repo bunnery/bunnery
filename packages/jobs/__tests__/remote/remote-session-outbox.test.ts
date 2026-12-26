@@ -181,6 +181,53 @@ describe("the session outbox", () => {
   });
 });
 
+describe("a transport whose send throws", () => {
+  it("is not used again, so the peer never sees a gap; the frames wait in the outbox for the resume", async () => {
+    const { g, e, rewire } = pair();
+    let fail = false;
+    const delivered: Uint8Array[] = [];
+    rewire(async (frame) => {
+      if (fail) {
+        fail = false;
+        throw new Error("the socket refused the frame");
+      }
+      delivered.push(frame);
+    });
+    await g.send({ op: "ping", id: "1", at: 1 });
+    fail = true;
+    await expect(g.send({ op: "ping", id: "2", at: 2 })).rejects.toThrow(
+      "the socket refused the frame",
+    );
+    // The transport works again, as a socket that threw once might: the
+    // next frame must not go on it.
+    await g.send({ op: "ping", id: "3", at: 3 });
+    for (const frame of delivered) {
+      const receipt = await e.receive(frame);
+      expect(receipt.kind, "no SEQUENCE_GAP at the peer").not.toBe("fatal");
+    }
+    expect(delivered).toHaveLength(1);
+    // The resume replays 2 and 3, in order.
+    const resent: Uint8Array[] = [];
+    g.attach(async (frame) => {
+      resent.push(frame);
+    }, e.delivered);
+    await g.send({ op: "ping", id: "4", at: 4 });
+    const got: FrameMessage[] = [];
+    for (const frame of resent) {
+      const receipt = await e.receive(frame);
+      expect(receipt.kind).toBe("message");
+      if (receipt.kind === "message") {
+        got.push(receipt.message);
+      }
+    }
+    expect(got).toEqual([
+      { op: "ping", id: "2", at: 2 },
+      { op: "ping", id: "3", at: 3 },
+      { op: "ping", id: "4", at: 4 },
+    ]);
+  });
+});
+
 describe("detach and attach", () => {
   it("keeps sending into the outbox while detached, and replays what the peer lacks byte for byte, in order, before anything new", async () => {
     const { g, e, wire, inbox, deliver, rewire } = pair({ ackDelayMs: -1 });

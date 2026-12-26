@@ -212,6 +212,55 @@ for (const seal of [true, false]) {
       expect(rising(pns(wire, "e"))).toBe(true);
     });
 
+    it("stops using a transport whose send threw, so the peer sees no gap, and the resume replays in order", async () => {
+      const { e } = await pair({ seal, ackDelayMs: -1 });
+      let fail = false;
+      const delivered: Uint8Array[] = [];
+      const g = new SessionChannel({
+        role: "g",
+        keys: KEYS,
+        mac: nodeHmacSha256,
+        aesGcm: nodeAesGcm,
+        encoding: "binary",
+        ackDelayMs: -1,
+        send: async (bytes) => {
+          if (fail) {
+            fail = false;
+            throw new Error("the socket refused the frame");
+          }
+          delivered.push(bytes);
+        },
+      });
+      await g.begin(SID, seal);
+      await g.send(bulk(10, 1));
+      fail = true;
+      await expect(g.send(bulk(10, 2))).rejects.toThrow(
+        "the socket refused the frame",
+      );
+      // The transport works again: the next frame must not go on it.
+      await g.send(bulk(10, 3));
+      expect(delivered).toHaveLength(1);
+      for (const frame of delivered) {
+        expect((await e.receive(frame)).kind, "no SEQUENCE_GAP").toBe(
+          "message",
+        );
+      }
+      const resent: Uint8Array[] = [];
+      g.attach(async (bytes) => {
+        resent.push(bytes);
+      }, e.delivered);
+      await g.send(bulk(10, 4));
+      const got: FrameMessage[] = [];
+      for (const frame of resent) {
+        const receipt = await e.receive(frame);
+        expect(receipt.kind).toBe("message");
+        if (receipt.kind === "message") {
+          got.push(receipt.message);
+        }
+      }
+      expect(got).toEqual([bulk(10, 2), bulk(10, 3), bulk(10, 4)]);
+    });
+
     it("refuses a frame copied off the wire before a cut and sent after it", async () => {
       const { g, e, inbox, record } = await pair({ seal, ackDelayMs: -1 });
       await e.send(bulk(10, 1));
