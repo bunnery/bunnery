@@ -591,7 +591,12 @@ The silent ones come first, then the loud ones.
   secret, echoName })` from `@bunnery/jobs/remote/testing` (Bun only) checks it
   against the protocol, and `assertConformance(report)` fails the test on a
   `must`; pass the executor's fetch handler as `fetch` to test it with no
-  socket. From a shell: `bunnery-jobs conform <url> --echo <name>`, the secret
+  socket. Those are the wire checks; `handlers: { progress, fail, fatal, slow }`
+  (job names following the executors' handler contract), `process:
+  { executor, spawn(env) }` and `e2e: true` each turn on a further tier, and
+  without one its checks are skipped naming the option. The language
+  references pass wire, handlers and process; `createRemoteExecutor` all four.
+  From a shell: `bunnery-jobs conform <url> --echo <name>`, the secret
   in `BUN_JOBS_SECRET` or `--secret-file`, never `--secret`; exit 0, 1 or 2.
   `spawnExecutor({ command })` starts one as a process (ready on a
   `{"listening":url}` stdout line) and can `freeze()`/`thaw()`/`stop()`/`kill()`
@@ -996,7 +1001,7 @@ Types: `RemoteHttpServer`, `RemoteTcpServer`, `RemoteWebSocketServer`, `ServeHtt
 
 Values: `assertConformance`, `bufferingHttpProxy`, `conformRemoteExecutor`, `idleCuttingProxy`, `interceptingHttpProxy`, `spawnExecutor`
 
-Types: `BufferingHttpProxyOptions`, `BufferingMode`, `ConformRemoteExecutorOptions`, `ConformanceCheck`, `ConformanceFetch`, `ExecutorLine`, `ExecutorStart`, `Forward`, `HttpProxy`, `IdleCuttingProxy`, `IdleCuttingProxyOptions`, `Intercept`, `RemoteConformanceReport`, `SpawnExecutorOptions`, `SpawnedExecutor`, `Upstream`
+Types: `BufferingHttpProxyOptions`, `BufferingMode`, `ConformRemoteExecutorOptions`, `ConformanceCheck`, `ConformanceFetch`, `ConformanceHandlers`, `ConformanceProcess`, `ExecutorLine`, `ExecutorStart`, `Forward`, `HttpProxy`, `IdleCuttingProxy`, `IdleCuttingProxyOptions`, `Intercept`, `RemoteConformanceReport`, `SpawnExecutorOptions`, `SpawnedExecutor`, `Upstream`
 
 ### `@bunnery/jobs/summon`
 

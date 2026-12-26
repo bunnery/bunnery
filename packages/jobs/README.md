@@ -6225,12 +6225,54 @@ test("the executor conforms", async () => {
 | `skip` | none | Check ids to report as skipped, for what it does not claim to do. |
 | `fetch` | the global `fetch` | How requests reach it: an executor's fetch handler tests it with no socket. |
 | `timeoutMs` | `10_000` | The longest one request may take. |
+| `handlers` | none | Job names whose handlers follow the executors' contract (below): turns on the handlers tier. |
+| `process` | none | `{ executor, spawn(env?) }`: the executor's process, as `spawnExecutor` started it, and a way to start another with settings added. Turns on the process tier. |
+| `e2e` | `false` | Runs a real remote worker in front of the executor: the e2e tier. |
 
 Every check has a stable id (`executor.signing.replayed`), so two reports can
 be diffed; a feature the handshake does not list skips the checks that need
 it. `report.toMarkdown()` renders the checklist. It sends real jobs (the
 echo, the canary, an unknown name), so point it at an executor that runs
 nothing else.
+
+**The checks come in four tiers.** The wire tier needs only the echo
+handler. Each of the other three is turned on by an option; without it,
+its checks are reported as skipped, and the report names the option that
+turns them on (``needs the `handlers.slow` option``):
+
+| Tier | Turned on by | What it checks |
+|---|---|---|
+| wire | always | Everything above: the handshake, signing and refusals, request shapes, invoke, batches, idempotency, fencing, status, cancel, health, the probes, the limit and the streamed answer. |
+| handlers | `handlers: { progress?, fail?, fatal?, slow? }` | Progress and logs reach the outcome; a failure carries its message; an unrecoverable one is `failed-fatal`; a timeout is a `JobTimeoutError`; a redelivery while the attempt runs joins it; `status` reports it `running`; a cancel stops it within 3 s; a stream carries progress while the job runs. |
+| process | `process: { executor, spawn }` | Key rotation (the first key of `EXECUTOR_SECRET`'s list signs); capacity (`EXECUTOR_MAX_CONCURRENCY`: `BUSY` with `retryAfterMs`, `/readyz` 503 `busy`); drain on SIGTERM (`/readyz` 503 `draining`, new jobs `DRAINING`, the running one finishes, exit `0`); a frozen executor's attempt found lost within the liveness budget. |
+| e2e | `e2e: true` | A real remote worker on a memory driver runs the echo job, and each handler given, through the executor over `http` and `http-stream`: results, progress and logs, retries, and no retry after an unrecoverable failure. |
+
+The handler contract the handlers tier expects, by role (the names are
+yours): `progress` reports 50, logs `half way` and answers
+`{ "done": true }`; `fail` fails with its data's `message`; `fatal` fails
+unrecoverably; `slow` waits its data's `ms`, reports progress every
+`everyMs` when given, and stops when cancelled. The process tier starts
+extra instances through `spawn(env)` with the settings named as the
+reference executors read them: `EXECUTOR_SECRET` (a comma list),
+`EXECUTOR_MAX_CONCURRENCY`, `EXECUTOR_HEARTBEAT_MS` and
+`EXECUTOR_DRAIN_GRACE_MS`, and kills each when its check ends.
+
+```ts
+const executor = await spawnExecutor({ command: ["./my-executor"], env: { EXECUTOR_SECRET: secret } });
+const report = await conformRemoteExecutor({
+  url: executor.url,
+  secret,
+  echoName: "echo",
+  handlers: { progress: "progress", fail: "fail", fatal: "fatal", slow: "slow" },
+  process: { executor, spawn: (env) => spawnExecutor({ command: ["./my-executor"], env: { EXECUTOR_SECRET: secret, ...env } }) },
+});
+```
+
+The TypeScript executor (`createRemoteExecutor`) passes all four tiers. The
+reference executors in other languages, in the repository's
+[`executors/`](https://github.com/bunnery/bunnery/tree/develop/executors)
+folder, pass the wire, handlers and process tiers. The command line runs the
+wire tier.
 
 **From the command line**, `bunnery-jobs conform` runs the same checks and
 prints the checklist (`--json` for the report). The secret comes from

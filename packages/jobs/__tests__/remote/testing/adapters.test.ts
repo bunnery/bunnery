@@ -18,13 +18,17 @@ import { SECRET } from "../../helpers/remoteExecutor";
 
 const handlers = { echo: (job: { data: unknown }) => job.data };
 
-/** The checks that did not pass, with their status. */
+/** The checks that did not pass, with their status; a tier's checks, skipped for want of its option, are left out. */
 function notPassed(report: {
-  checks: readonly { id: string; status: string }[];
+  checks: readonly { id: string; status: string; detail?: string }[];
 }) {
   return Object.fromEntries(
     report.checks
-      .filter((c) => c.status !== "pass")
+      .filter(
+        (c) =>
+          c.status !== "pass" &&
+          !(c.status === "skip" && c.detail?.startsWith("needs the `")),
+      )
       .map((c) => [c.id, c.status]),
   );
 }

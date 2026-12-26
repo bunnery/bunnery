@@ -316,7 +316,18 @@ bunx bunnery-jobs conform http://127.0.0.1:8080/jobs --echo echo
 ```
 
 It exits `0` when the executor conforms, `1` when it does not, and `2` for
-a usage error. The same entry has `spawnExecutor()`, which starts an
+a usage error.
+
+Those are the wire checks. Three more tiers turn on with an option each:
+`handlers` (job names for the progress, fail, fatal and slow handlers of
+the executors' contract: progress and logs, failures, timeouts, joins,
+running status, cancel and live streams), `process` (the executor's
+process and a way to start another with `EXECUTOR_*` settings: rotation,
+capacity, drain on SIGTERM and a frozen executor) and `e2e` (a real remote
+worker in front of it). Without the option, the report lists the tier's
+checks as skipped and names the option. The reference executors in other
+languages pass the wire, handlers and process tiers; the TypeScript
+executor passes all four. The same entry has `spawnExecutor()`, which starts an
 executor in any language as a process and can freeze, thaw, stop and kill
 it, and proxies that buffer, intercept or cut its traffic: see the package
 README's [Testing an executor](../../README.md#testing-an-executor-remotetesting).
