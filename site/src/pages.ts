@@ -40,7 +40,7 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { isAbsolute, join, normalize, relative, resolve } from "node:path";
 import process from "node:process";
 import { codeBlocks } from "../../scripts/docsCheck";
-import { startRegistry } from "./registry";
+import { startRegistry } from "../../scripts/lib/registry";
 
 /** The repository's root. */
 export const REPO = join(import.meta.dir, "../..");

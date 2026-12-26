@@ -1,0 +1,15 @@
+{
+  // The create examples are an unpublished project of their own, checked
+  // by `bun scripts/typecheck.ts`. They import `@bunnery/create` by
+  // package name — as a consumer would — which resolves to the workspace
+  // package through the root `node_modules`. Bun's types are named here: no
+  // example imports a module that brings them in, and the type-aware linter
+  // does not load them otherwise.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "typeRoots": ["../../node_modules/@types"],
+    "types": ["bun"]
+  },
+  "include": ["./**/*.ts"],
+  "exclude": ["node_modules"]
+}

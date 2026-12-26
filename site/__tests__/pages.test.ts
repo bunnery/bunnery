@@ -18,7 +18,7 @@ import {
   REPO,
   runPath,
 } from "../src/pages";
-import { buildsDist, pack, startRegistry } from "../src/registry";
+import { buildsDist, pack, startRegistry } from "../../scripts/lib/registry";
 
 const root = Bun.env.DOCS_PAGES_DIR ?? defaultRoot(REPO);
 await mkdir(root, { recursive: true });

@@ -82,6 +82,7 @@
     "test:serial": "bun test --check ./__tests__",
     "gen:maps": "bun scripts/client-maps.ts",
     "check:maps": "bun scripts/client-maps.ts --check",
+    "matrix": "bun scripts/matrix.ts",
     "test:timings": "bun ../../scripts/test-timings.ts",
     "check": "bun check",
     "lint": "bun lint",

@@ -6,7 +6,8 @@ import { env } from "./env";
 async function start(): Promise<void> {
   const app = await createApp();
   await app.listen(env.PORT, env.HOST);
-  app.logger.info(`Listening on ${app.url}`);
+  // eslint-disable-next-line no-console -- the one line a person starting the app reads
+  console.log(`Listening on ${app.url}`);
   const stop = () => {
     app.close().then(
       () => process.exit(0),

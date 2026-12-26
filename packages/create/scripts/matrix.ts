@@ -1,0 +1,314 @@
+#!/usr/bin/env bun
+/**
+ * The scaffold matrix: each option set's app made by the real command, as
+ * a user makes it, from this checkout's packages packed and served by a
+ * local registry, then held to its own scripts and started.
+ *
+ * For each set, in `<dir>/<key>/` with a home of its own (so nothing comes
+ * from the machine's caches or settings):
+ *
+ * 1. `bun create @bunnery app --yes --no-git <the set's options>`, which
+ *    installs the app and generates its typed client's map;
+ * 2. `bun run typecheck`, `lint`, `format:check`, `test`, `check:client`;
+ * 3. `bun src/server.ts` on `PORT=0`: `GET /health` answers 200, and the
+ *    server exits within 5 s of a SIGTERM.
+ *
+ * The first set also runs the negative controls: a type error and a lint
+ * error planted in its app must each fail their step.
+ *
+ * ```bash
+ * bun scripts/matrix.ts                 # the per-change sets
+ * bun scripts/matrix.ts --all           # every set
+ * bun scripts/matrix.ts --set common    # named sets
+ * bun scripts/matrix.ts --dir <folder>  # default: ../_scratch/bunnery/create-matrix beside the checkout
+ * ```
+ *
+ * It is a heavy run: through the heavy-run wrapper.
+ */
+/* eslint-disable no-console -- a command: what it prints is its product */
+import type { OptionSet } from "./sets";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import process from "node:process";
+import { startRegistry } from "../../../scripts/lib/registry";
+import { REPO } from "./inRepo";
+import { OPTION_SETS, QUICK_SETS } from "./sets";
+
+/** One step's result. */
+interface Step {
+  /** The set it ran for. */
+  readonly set: string;
+  /** Its name. */
+  readonly name: string;
+  /** Whether it went as it must (a negative control passes by failing). */
+  readonly ok: boolean;
+  /** How long it took, in milliseconds. */
+  readonly ms: number;
+  /** The end of its output, when it did not go as it must. */
+  readonly output?: string;
+}
+
+/** The environment of a fresh machine: its own home and caches, the local registry. */
+function freshEnv(home: string, registry: string): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value === undefined) continue;
+    if (
+      /^(?:AGENT|CLAUDECODE|REPL_ID|NODE_ENV|BUN_ENV|FORCE_COLOR|NPM_.*|BUN_CONFIG_.*|BUN_INSTALL.*|CI)$/i.test(
+        key,
+      )
+    ) {
+      continue;
+    }
+    env[key] = value;
+  }
+  return {
+    ...env,
+    HOME: home,
+    TMPDIR: join(home, "tmp"),
+    XDG_CONFIG_HOME: join(home, ".config"),
+    XDG_CACHE_HOME: join(home, ".cache"),
+    BUN_INSTALL_CACHE_DIR: join(home, ".bun/install/cache"),
+    BUN_CONFIG_REGISTRY: registry,
+    NO_COLOR: "1",
+  };
+}
+
+/** Runs `argv` in `cwd`; resolves its exit code and output. */
+async function run(
+  argv: string[],
+  cwd: string,
+  env: Record<string, string>,
+  timeoutMs = 300_000,
+): Promise<{ code: number; output: string }> {
+  const proc = Bun.spawn(argv, {
+    cwd,
+    env,
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: timeoutMs,
+  });
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  return { code, output: stdout + stderr };
+}
+
+/** The last lines of `output`. */
+const tail = (output: string) =>
+  output.trimEnd().split("\n").slice(-25).join("\n");
+
+/** Starts the app, checks `/health`, and stops it; resolves what went wrong, or nothing. */
+async function serve(
+  app: string,
+  env: Record<string, string>,
+): Promise<string | undefined> {
+  const proc = Bun.spawn([process.execPath, "src/server.ts"], {
+    cwd: app,
+    env: { ...env, PORT: "0", HOST: "127.0.0.1" },
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  let output = "";
+  const reader = proc.stdout.getReader();
+  const decoder = new TextDecoder();
+  const deadline = Date.now() + 20_000;
+  let url: string | undefined;
+  while (url === undefined && Date.now() < deadline) {
+    const chunk = await Promise.race([
+      reader.read(),
+      Bun.sleep(deadline - Date.now()).then(() => undefined),
+    ]);
+    if (chunk === undefined || chunk.done) break;
+    output += decoder.decode(chunk.value);
+    url = /http:\/\/127\.0\.0\.1:\d+/.exec(output)?.[0];
+  }
+  try {
+    if (url === undefined)
+      return `it never said where it listens:\n${output}${await new Response(proc.stderr).text()}`;
+    const health = await fetch(`${url}/health`);
+    if (health.status !== 200) return `GET /health answered ${health.status}`;
+    const started = Date.now();
+    proc.kill("SIGTERM");
+    const exited = await Promise.race([
+      proc.exited,
+      Bun.sleep(5000).then(() => undefined),
+    ]);
+    if (exited === undefined) return "it did not exit within 5 s of a SIGTERM";
+    if (exited !== 0) return `it exited ${exited} after a SIGTERM`;
+    return Date.now() - started > 5000
+      ? "it took more than 5 s to exit"
+      : undefined;
+  } finally {
+    reader.releaseLock();
+    if (proc.exitCode === null) proc.kill("SIGKILL");
+  }
+}
+
+/** Makes and checks one set's app; resolves its steps. */
+async function check(
+  set: OptionSet,
+  base: string,
+  registry: string,
+  controls: boolean,
+): Promise<Step[]> {
+  const folder = join(base, set.key);
+  rmSync(folder, { recursive: true, force: true });
+  const home = join(folder, "home");
+  mkdirSync(join(home, "tmp"), { recursive: true });
+  const env = freshEnv(home, registry);
+  const app = join(folder, "app");
+  const steps: Step[] = [];
+  const step = async (
+    name: string,
+    work: () => Promise<{ ok: boolean; output?: string }>,
+  ) => {
+    const started = Date.now();
+    const result = await work();
+    const done: Step = {
+      set: set.key,
+      name,
+      ok: result.ok,
+      ms: Date.now() - started,
+      ...(result.ok ? {} : { output: result.output }),
+    };
+    steps.push(done);
+    console.log(
+      `${done.ok ? "ok  " : "FAIL"}  ${set.key.padEnd(28)} ${name.padEnd(28)} ${(done.ms / 1000).toFixed(1)} s`,
+    );
+    if (!done.ok && done.output)
+      console.log(done.output.replace(/^/gm, "      "));
+    return done.ok;
+  };
+  const script = (name: string) => async () => {
+    const result = await run([process.execPath, "run", name], app, env);
+    return { ok: result.code === 0, output: tail(result.output) };
+  };
+
+  const made = await step("bun create @bunnery", async () => {
+    const result = await run(
+      [
+        process.execPath,
+        "create",
+        "@bunnery",
+        "app",
+        "--yes",
+        "--no-git",
+        ...set.args,
+      ],
+      folder,
+      env,
+      600_000,
+    );
+    return { ok: result.code === 0, output: tail(result.output) };
+  });
+  if (!made) return steps;
+  for (const name of [
+    "typecheck",
+    "lint",
+    "format:check",
+    "test",
+    "check:client",
+  ])
+    await step(name, script(name));
+  await step("start, GET /health, SIGTERM", async () => {
+    const problem = await serve(app, env);
+    return problem === undefined
+      ? { ok: true }
+      : { ok: false, output: problem };
+  });
+
+  if (controls) {
+    const planted = join(app, "src/planted.ts");
+    writeFileSync(planted, "export const planted: number = 'not a number';\n");
+    await step("control: a type error fails", async () => {
+      const result = await run(
+        [process.execPath, "run", "typecheck"],
+        app,
+        env,
+      );
+      return {
+        ok: result.code !== 0,
+        output: "the planted type error passed the type check",
+      };
+    });
+    writeFileSync(
+      planted,
+      "export function planted(): void {\n  var unused = 1;\n}\n",
+    );
+    await step("control: a lint error fails", async () => {
+      const result = await run([process.execPath, "run", "lint"], app, env);
+      return {
+        ok: result.code !== 0,
+        output: "the planted lint error passed the lint",
+      };
+    });
+    rmSync(planted);
+  }
+  return steps;
+}
+
+/** The value after `name` in `argv`, every time it appears. */
+function values(argv: readonly string[], name: string): string[] {
+  return argv.flatMap((arg, index) =>
+    arg === name && argv[index + 1] ? [argv[index + 1] as string] : [],
+  );
+}
+
+if (import.meta.main) {
+  const argv = process.argv.slice(2);
+  const named = values(argv, "--set");
+  const keys = argv.includes("--all")
+    ? OPTION_SETS.map((set) => set.key)
+    : named.length > 0
+      ? named
+      : QUICK_SETS;
+  const sets = keys.map((key) => {
+    const set = OPTION_SETS.find((one) => one.key === key);
+    if (!set)
+      throw new Error(
+        `no option set "${key}"; the sets are ${OPTION_SETS.map((one) => one.key).join(", ")}`,
+      );
+    return set;
+  });
+  const base = resolve(
+    values(argv, "--dir")[0] ?? join(REPO, "../_scratch/bunnery/create-matrix"),
+  );
+  const tarballs = join(base, "registry");
+  rmSync(tarballs, { recursive: true, force: true });
+  mkdirSync(tarballs, { recursive: true });
+  // The apps type-check against the packages as a release ships them.
+  const registry = await startRegistry({
+    repo: REPO,
+    dir: tarballs,
+    declarations: true,
+  });
+  console.log(
+    `create matrix: ${sets.length} set(s) in ${base}, registry ${registry.url}`,
+  );
+  const steps: Step[] = [];
+  try {
+    for (const [index, set] of sets.entries())
+      steps.push(...(await check(set, base, registry.url, index === 0)));
+  } finally {
+    await registry.stop();
+  }
+  const failed = steps.filter((one) => !one.ok);
+  console.log(
+    `\n${steps.length - failed.length} of ${steps.length} steps ok across ${sets.length} set(s); packed: ${registry.packed().join(", ")}`,
+  );
+  if (failed.length > 0) {
+    console.log(
+      `failed: ${failed.map((one) => `${one.set} ${one.name}`).join("; ")}`,
+    );
+    process.exitCode = 1;
+  } else if (!argv.includes("--keep")) {
+    for (const set of sets)
+      rmSync(join(base, set.key), { recursive: true, force: true });
+    rmSync(tarballs, { recursive: true, force: true });
+  }
+}

@@ -218,6 +218,13 @@ names):
     one is stale.
   - Its `test` script runs `./__tests__` only, so the templates' own tests
     are not run as the package's.
+  - **The scaffold matrix** is `bun run matrix` (`scripts/matrix.ts`;
+    `--set <key>`, `--all`): the real `bun create @bunnery app --yes --no-git`
+    from the local registry (`scripts/lib/registry.ts`), in
+    `../_scratch/bunnery/create-matrix/<key>/` with a fresh home, then the
+    app's scripts and a start on `PORT=0` (`GET /health` 200, exit within
+    5 s of a SIGTERM), with planted type and lint errors as controls on the
+    first set. Heavy: through the wrapper.
 
 Each package: `lib/` source, `__tests__/` (bun:test), a `bun check`
 typecheck (`bun run check`), and `bun lint` plus `bun fmt --check` against
@@ -292,7 +299,7 @@ bun run test               # type-check the tests, then run them in parallel —
 **Lint and format, since PR E of [bun-lint-fmt](docs/plans/bun-lint-fmt/README.md)
 §7.** The gate is `bun run lint` (`bun lint`; in a `lint` script it is the
 linter) and `bun run format:check` (`bun fmt --check`), two steps (Q6), in each
-of the 31 directories with a `lint` script (the fourteen packages, the twelve
+of the 32 directories with a `lint` script (the fourteen packages, the thirteen
 `examples/*` (`examples/docs` among them), `playground/`, `benchmarks/`, `site/`, `templates/compute-provider/` and
 `tools/vscode-bun-lint/`), `bun run lint:scripts` and
 `bun run format:check:scripts` from the root for `scripts/`, and
@@ -773,6 +780,8 @@ is not.
 The repo's own tooling in the root `scripts/` (`typecheck.ts`,
 `setup-databases.ts`, `consumer-check.ts`, `nest-matrix.ts`,
 `better-auth-matrix.ts`, `reformat.ts`, `aot-explain.ts`, `docsSync.ts`,
+`lib/registry.ts` (the local npm registry of this checkout's packages that
+the site's `bun run pages` and @bunnery/create's scaffold matrix install from),
 the release's `publish.ts`, `pack-guard.ts` and `changelog.ts`, and the heavy-run
 wrapper `heavy-run.sh`, `heavy-queue.sh` and `install-heavy-run.ts`) belongs to
 no package, so it has its own lint config and its own tests; after touching one,

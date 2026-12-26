@@ -1,9 +1,12 @@
 /**
- * An npm registry on 127.0.0.1 for the run check (`src/pages.ts`): it answers
- * `@bunnery/*` with this checkout's own packages, packed on first request,
- * and passes every other package through to npm. So a guide's
- * `bun add @bunnery/security`, run as written, installs the code the
- * guide documents, never the release on npm.
+ * An npm registry on 127.0.0.1 for the checks that install the packages as
+ * a user would: the site's run check (`site/src/pages.ts`) and the scaffold
+ * matrix (`packages/create/scripts/matrix.ts`). It answers `@bunnery/*`
+ * and bunnery's unscoped names ({@link OWN_NAMES}) with this checkout's own
+ * packages, packed on first request, and passes every other package through
+ * to npm. So a guide's `bun add @bunnery/security`, or `bun create bunnery`,
+ * run as written, installs the code of this checkout, never the release on
+ * npm.
  *
  * Packing is `bun pm pack --ignore-scripts`: it resolves `workspace:` and
  * `catalog:` as a release does, without building `dts/`, which nothing run
@@ -11,14 +14,23 @@
  * that ships a built `dist/` (@bunnery/ui's prebuilt dashboards) is built first
  * with its `build` script, as its `prepack` would, because its code reads
  * `dist/` at run time; a `dist/` the build made is removed after packing, so
- * the checkout is left as it was.
+ * the checkout is left as it was. With `declarations`, the same goes for
+ * `dts/`, for a check that type-checks an app against the packages.
  */
 import { mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
-import {
-  readPackedManifest,
-  unresolvedProtocols,
-} from "../../scripts/pack-guard";
+import { readPackedManifest, unresolvedProtocols } from "../pack-guard";
+
+/**
+ * The unscoped names bunnery publishes. Like `@bunnery/*`, they are only
+ * ever this checkout's: one it does not have yet answers 404, never npm's.
+ */
+export const OWN_NAMES: readonly string[] = ["create-bunnery"];
+
+/** Whether `name` is one of bunnery's, served only from the checkout. */
+export function isOwnName(name: string): boolean {
+  return name.startsWith("@bunnery/") || OWN_NAMES.includes(name);
+}
 
 /** The registry everything else comes from. */
 export const UPSTREAM = "https://registry.npmjs.org";
@@ -41,6 +53,14 @@ export interface RegistryOptions {
   dir: string;
   /** Where other packages come from. Default {@link UPSTREAM}. */
   upstream?: string;
+  /**
+   * Build each package's `dts/` before packing, as its `prepack` would
+   * ({@link shipsDeclarations}). Default false: nothing run needs them, but
+   * an app's type check does. Without them its checker reads the packages'
+   * `lib/` sources under the app's own options, which a release never
+   * asks it to.
+   */
+  declarations?: boolean;
 }
 
 /** One packed package: its manifest as packed, and its tarball. */
@@ -90,15 +110,60 @@ export function buildsDist(manifest: {
   );
 }
 
+/** Whether a package ships a `dts/` its `build:types` script makes. */
+export function shipsDeclarations(manifest: {
+  scripts?: Record<string, string>;
+  files?: string[];
+}): boolean {
+  return (
+    manifest.scripts?.["build:types"] !== undefined &&
+    (manifest.files ?? []).some((entry) => entry.replace(/\/$/, "") === "dts")
+  );
+}
+
+/** Runs `bun run <script>` in `folder` when `wanted`, and removes `output` afterwards if the run made it. */
+async function withBuilt<T>(
+  folder: string,
+  script: string,
+  output: string,
+  wanted: boolean,
+  then: () => Promise<T>,
+): Promise<T> {
+  // Only an output this call makes is removed afterwards. Two runs packing
+  // the same package of one checkout at once can race here; run them apart.
+  const made =
+    wanted &&
+    !(await readdir(output).then(
+      () => true,
+      () => false,
+    ));
+  try {
+    if (wanted) {
+      const built = await run(["bun", "run", script], folder);
+      if (built.code !== 0)
+        throw new Error(
+          `bun run ${script} in ${folder} failed: ${built.out}${built.err}`,
+        );
+    }
+    return await then();
+  } finally {
+    if (made) await rm(output, { recursive: true, force: true });
+  }
+}
+
 /**
  * Packs one package into its own folder under `dir`, building its `dist/`
- * first when it ships one ({@link buildsDist}); `build: false` skips that,
- * for the test's negative control.
+ * first when it ships one ({@link buildsDist}), and with `declarations` its
+ * `dts/` ({@link shipsDeclarations}); `build: false` skips the `dist/`, for
+ * the test's negative control.
  */
 export async function pack(
   folder: string,
   dir: string,
-  { build = true }: { build?: boolean } = {},
+  {
+    build = true,
+    declarations = false,
+  }: { build?: boolean; declarations?: boolean } = {},
 ): Promise<Packed> {
   const into = join(dir, folder.replace(/^.*\//, ""));
   await mkdir(into, { recursive: true });
@@ -106,28 +171,20 @@ export async function pack(
     scripts?: Record<string, string>;
     files?: string[];
   };
-  const dist = join(folder, "dist");
-  const building = build && buildsDist(source);
-  // Only a dist/ this call makes is removed afterwards. Two runs packing the
-  // same package of one checkout at once can race here; run them apart.
-  const made =
-    building &&
-    !(await readdir(dist).then(
-      () => true,
-      () => false,
-    ));
-  try {
-    if (building) {
-      const built = await run(["bun", "run", "build"], folder);
-      if (built.code !== 0)
-        throw new Error(
-          `bun run build in ${folder} failed: ${built.out}${built.err}`,
-        );
-    }
-    return await packBuilt(folder, into);
-  } finally {
-    if (made) await rm(dist, { recursive: true, force: true });
-  }
+  return withBuilt(
+    folder,
+    "build",
+    join(folder, "dist"),
+    build && buildsDist(source),
+    () =>
+      withBuilt(
+        folder,
+        "build:types",
+        join(folder, "dts"),
+        declarations && shipsDeclarations(source),
+        () => packBuilt(folder, into),
+      ),
+  );
 }
 
 /** `bun pm pack` of a package whose files are ready. */
@@ -181,7 +238,9 @@ export async function startRegistry(
   const packed = (name: string) => {
     let done = packing.get(name);
     if (!done) {
-      done = pack(folders.get(name)!, options.dir);
+      done = pack(folders.get(name)!, options.dir, {
+        declarations: options.declarations ?? false,
+      });
       packing.set(name, done);
     }
     return done;
@@ -192,9 +251,8 @@ export async function startRegistry(
     async fetch(request): Promise<Response> {
       const address = new URL(request.url);
       const path = decodeURIComponent(address.pathname);
-      const tarball = /^\/-\/checkout\/(@[^/]+\/[^/]+)\/([^/]+\.tgz)$/.exec(
-        path,
-      );
+      const tarball =
+        /^\/-\/checkout\/((?:@[^/]+\/)?[^/@][^/]*)\/([^/]+\.tgz)$/.exec(path);
       if (tarball) {
         const [, name, file] = tarball;
         if (!folders.has(name)) return new Response(null, { status: 404 });
@@ -216,8 +274,7 @@ export async function startRegistry(
         }
       }
       // Ours are only ever this checkout's: a name it lacks is not on npm either.
-      if (name.startsWith("@bunnery/"))
-        return new Response(null, { status: 404 });
+      if (isOwnName(name)) return new Response(null, { status: 404 });
       const answer = await fetch(
         `${upstream}${address.pathname}${address.search}`,
         {

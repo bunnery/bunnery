@@ -34,7 +34,10 @@ export async function installAppSecurity(app: BunHttpAdapter): Promise<void> {
   app.post(
     "/login",
     securityProfile("login"),
-    validate({ body: Login }, { responses: { 400: Invalid, 401: Problem } }),
+    validate(
+      { body: Login },
+      { onFailure: "respond", responses: { 400: Invalid, 401: Problem } },
+    ),
     (_req, res) => {
       // A stub: `bun create bunnery --with auth` makes an app with real sign-in.
       res.status(401).json({ error: "Sign-in is not set up yet." });

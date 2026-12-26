@@ -34,7 +34,8 @@ export async function createApp(): Promise<BunHttpAdapter> {
         params: z.object({ name: z.string().min(1).max(64) }),
         query: z.object({ shout: z.enum(["true", "false"]).optional() }),
       },
-      { responses: { 200: Greeting, 400: Invalid } },
+      // "respond": a request the schemas refuse gets the 400 `Invalid` describes.
+      { onFailure: "respond", responses: { 200: Greeting, 400: Invalid } },
     ),
     (req, res) => {
       const message = `Hello, ${req.params.name}!`;

@@ -23,6 +23,10 @@ describe("the app", () => {
     const app = await createApp();
     const response = await app.fetch("/hello/Ada?shout=loudly");
     expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      error: "Validation failed",
+      issues: [{ target: "query", path: "shout" }],
+    });
   });
 
   it("answers 404 to a path it has no route for", async () => {

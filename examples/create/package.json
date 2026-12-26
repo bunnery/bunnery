@@ -1,0 +1,13 @@
+{
+  "name": "bun-node-examples-create",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Runnable, commented examples for @bunnery/create: scaffold() and each of its refusals, and `bun create bunnery` run as a user runs it, each option and exit code with a negative control",
+  "scripts": {
+    "all": "bun run-all.ts",
+    "lint": "bun lint",
+    "format": "bun fmt",
+    "format:check": "bun fmt --check"
+  }
+}
