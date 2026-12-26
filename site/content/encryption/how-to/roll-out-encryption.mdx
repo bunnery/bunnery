@@ -1,0 +1,185 @@
+---
+title: Roll out encryption while old pages are open
+navTitle: Roll out encryption
+description: "Turn on request encryption without breaking pages loaded before the deploy: accept both kinds for a while, refuse copies first, then make encryption required."
+related:
+  - /encryption/how-to/encrypt-a-whole-request/
+  - /encryption/how-to/stop-replayed-requests/
+  - /encryption/how-to/debug-encrypted-requests/
+---
+
+When you add encryption to an API that people already use, some of them still have a page open that was loaded before your deploy. That page sends plain requests, and a server that refuses them breaks it. In this guide your Bun server accepts both kinds for a while, counts each kind, and keeps the most sensitive route encrypted from the start. Once the plain requests stop, you make encryption required everywhere.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. If you have not sent an encrypted request before, start with [Encrypt whole requests and replies in Bun](/encryption/how-to/encrypt-a-whole-request/).
+
+## The three steps
+
+1. **Deploy the server** with `required: false`, so it takes both kinds of request.
+2. **Deploy the page** with `encryptedFetch`. New visitors now encrypt, and old pages keep working.
+3. **When plain requests stop arriving**, deploy the server again without `required: false`.
+
+Keep the time between the first and the last step short, for the reason in [What it gives away meanwhile](#what-it-gives-away-meanwhile).
+
+## 1. Make a project and a key pair
+
+```sh title="Terminal"
+mkdir roll-out
+cd roll-out
+bun init -y
+bun add @bunnery/encryption @bunnery/common
+bunx @bunnery/encryption keygen > .env
+```
+
+## 2. Write the server
+
+Create `server.ts`. It takes its port from the command line, and `--required` for the last step:
+
+```ts title="server.ts" from="examples/docs/encryption/how-to/roll-out-encryption/server.ts"
+import type { RouterHandler } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { encryptedRoute, memoryReplayStore } from "@bunnery/encryption/http";
+import { createDecryptor } from "@bunnery/encryption/server";
+
+const keys = Bun.env.ENCRYPTION_PRIVATE_KEYS!;
+const decryptor = createDecryptor({ keys });
+
+// --required, once the older pages are gone.
+const required = Bun.argv.includes("--required");
+const replay = { store: memoryReplayStore() };
+
+// Counts each kind of request, as it arrives.
+const arrived = { plain: 0, encrypted: 0 };
+const type = "application/vnd.bunnery.encrypted";
+const count: RouterHandler = (req, _res, next) => {
+  const { headers } = req.request;
+  const inHeader = headers.has("x-bunnery-encryption");
+  const inBody = headers.get("content-type") === type;
+  const kind = inHeader || inBody ? "encrypted" : "plain";
+  arrived[kind] += 1;
+  next();
+};
+
+const app = new BunHttpAdapter();
+const all = encryptedRoute(decryptor, { required, replay });
+app.use("/api", count, all);
+
+app.post("/api/notes", (req, res) => {
+  res.json(req.body);
+});
+
+// A payment is never taken in plain text, even now.
+const always = encryptedRoute(decryptor);
+app.post("/api/payments", always, (_req, res) => {
+  res.json({ paid: true });
+});
+
+app.get("/arrived", (_req, res) => {
+  res.json(arrived);
+});
+
+const port = Number(Bun.argv[2] ?? 3000);
+await app.listen(port);
+console.log(`Listening on http://localhost:${port}`);
+```
+
+- **`required: false`** lets a plain request through to the route, and answers it in plain text. An encrypted one is opened and answered encrypted, as usual.
+- **`replay`** is on this first `encryptedRoute`, so a copied encrypted request is refused before anything else runs. On a later one, whatever runs between the two, such as a check of who is signed in, would answer the copy first.
+- **The payments route has a second `encryptedRoute`**, which requires encryption. A route that must never see plain text is encrypted-only from the first deploy, while the rest of the API still takes both.
+- **`count`** runs before `encryptedRoute`, so it sees each request as it arrived. Its totals tell you when the old pages are gone.
+
+Start the server as it runs during the rollout:
+
+```sh title="Terminal"
+bun server.ts 3000
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+Start it a second time, as it runs after the last step, in another terminal, in the same folder:
+
+```sh title="Terminal"
+bun server.ts 4000 --required
+```
+
+```text title="You should see"
+Listening on http://localhost:4000
+```
+
+## 3. Send from an old page and a new one
+
+Create `page.ts`. For each route, it sends one plain request, as an old page would, and one encrypted request, as a new page does. Then it asks the server what arrived. Run it against the server of the rollout, in a third terminal:
+
+```ts title="page.ts" from="examples/docs/encryption/how-to/roll-out-encryption/page.ts"
+import { createEncryptor, encryptedFetch } from "@bunnery/encryption";
+
+const publicKeys = Bun.env.ENCRYPTION_PUBLIC_KEY!;
+const encryptor = createEncryptor({ publicKeys });
+const secureFetch = encryptedFetch(encryptor);
+
+// The server to call: 3000 during the rollout.
+const server = `http://localhost:${Bun.argv[2] ?? 3000}`;
+
+const post = (body: object) => ({
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+for (const route of ["notes", "payments"]) {
+  const url = `${server}/api/${route}`;
+  // A page loaded before the deploy sends plain text.
+  const old = await fetch(url, post({ text: "hi" }));
+  // A page loaded after it encrypts.
+  const now = await secureFetch(url, post({ text: "hi" }));
+  const statuses = `old ${old.status}, new ${now.status}`;
+  console.log(`${route}: ${statuses}`);
+}
+
+const arrived = await fetch(`${server}/arrived`);
+console.log(await arrived.json());
+```
+
+```sh title="Terminal"
+bun page.ts
+```
+
+```text title="You should see"
+notes: old 200, new 200
+payments: old 415, new 200
+{
+  plain: 2,
+  encrypted: 2,
+}
+```
+
+The old page still saves notes, and the new one saves them encrypted. Payments take only encrypted requests, and refuse the plain one with a `415`. The server counted two requests of each kind.
+
+Now run it against the server after the last step:
+
+```sh title="Terminal"
+bun page.ts 4000
+```
+
+```text title="You should see"
+notes: old 415, new 200
+payments: old 415, new 200
+{
+  plain: 2,
+  encrypted: 2,
+}
+```
+
+Every plain request is refused now, and the new page works as before. In your app, take this step when the `plain` count has stopped growing for as long as people keep a page open, a day for example.
+
+## What it gives away meanwhile
+
+While `required: false` is on, someone between the page and the server can turn a request without a body, such as a `GET`, into a plain one: they remove its `x-bunnery-encryption` header, and the server answers in plain text. `encryptedFetch` refuses that reply with a `PlaintextReplyError`, but it has been read on the way.
+
+- **Use `required: false` only for routes whose `GET` replies may be read**, and require encryption on the others from the first deploy, as the payments route does here.
+- **Keep the rollout short.** When `NODE_ENV` is `production`, `encryptedRoute` logs a warning once while `required: false` is set, as a reminder.
+
+## Next
+
+[Debug encrypted requests in development](/encryption/how-to/debug-encrypted-requests/) shows each request and reply in plain text while you build.

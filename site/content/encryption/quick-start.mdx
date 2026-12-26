@@ -131,7 +131,7 @@ The first request carries a string nobody on the way can read, and the route get
 ## Before you go live
 
 - **Write the public key into your page's code**, or give it to your bundler as a build setting. A page that asks a server for the key trusts whoever can change that answer.
-- **Put the private key in your host's secret settings**, and make another pair for production. The pair in `.env` is for your own computer.
+- **Put the private key in your host's secret settings**, and make another pair for production. The pair in `.env` is for your own computer. [Generate an encryption key pair for Bun](/encryption/how-to/generate-keys/) makes one for each environment.
 - **Serve the page over HTTPS.** A browser encrypts only there, and on `localhost`.
 
 ## Not working?

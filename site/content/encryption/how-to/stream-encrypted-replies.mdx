@@ -1,0 +1,150 @@
+---
+title: Stream encrypted NDJSON and server-sent events
+navTitle: Stream encrypted replies
+description: Send a Bun route's streamed reply encrypted piece by piece, NDJSON lines or server-sent events, and read each piece in the page the moment it arrives.
+related:
+  - /encryption/how-to/encrypt-a-whole-request/
+  - /common/live-updates/
+  - /encryption/how-to/encrypt-file-downloads/
+---
+
+Some replies come in pieces: the steps of an order as each one happens, or the lines of a long report. A reply that is encrypted whole would make the page wait for the last piece. With @bunnery/encryption, each piece is encrypted as the route writes it and opened as it arrives. In this guide a Bun route streams an order's steps as lines of JSON (NDJSON) and as server-sent events, and the page shows each step at once.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. If you have not sent an encrypted request before, start with [Encrypt whole requests and replies in Bun](/encryption/how-to/encrypt-a-whole-request/).
+
+## 1. Make a project and a key pair
+
+```sh title="Terminal"
+mkdir order-steps
+cd order-steps
+bun init -y
+bun add @bunnery/encryption @bunnery/common
+bunx @bunnery/encryption keygen > .env
+```
+
+## 2. Write the server
+
+Create `server.ts`. Its two routes write the same three steps, half a second apart:
+
+```ts title="server.ts" from="examples/docs/encryption/how-to/stream-encrypted-replies/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { encryptedRoute } from "@bunnery/encryption/http";
+import { createDecryptor } from "@bunnery/encryption/server";
+
+const keys = Bun.env.ENCRYPTION_PRIVATE_KEYS!;
+const decryptor = createDecryptor({ keys });
+
+const app = new BunHttpAdapter();
+app.use("/api", encryptedRoute(decryptor));
+
+// The steps of an order, half a second apart.
+const steps = ["checked", "paid", "shipped"];
+
+// Lines of JSON, written one at a time.
+app.get("/api/order/lines", async (_req, res) => {
+  res.type("application/x-ndjson");
+  for (const step of steps) {
+    res.write(`${JSON.stringify({ step })}\n`);
+    await Bun.sleep(500);
+  }
+  await res.end();
+});
+
+// The same steps, as server-sent events.
+app.get("/api/order/events", async (_req, res) => {
+  const stream = res.sse();
+  for (const step of steps) {
+    await stream.send({ event: "step", data: step });
+    await Bun.sleep(500);
+  }
+  stream.close();
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000");
+```
+
+- **The routes write as they would without encryption**: `res.write()` for each line, and `res.sse()` for events.
+- **`encryptedRoute`** encrypts each piece the moment it is written, and sends it on.
+- **A piece must be text or bytes**, as in a plain stream. Anything else breaks the reply off with an error.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+## 3. Read each piece as it arrives
+
+Create `page.ts`, and run it in a second terminal, in the same folder. It reads each reply's body piece by piece, prints each step, and checks that the steps arrived apart rather than all at the end:
+
+```ts title="page.ts" from="examples/docs/encryption/how-to/stream-encrypted-replies/page.ts"
+import { readSse } from "@bunnery/common/sse";
+import { createEncryptor, encryptedFetch } from "@bunnery/encryption";
+
+const publicKeys = Bun.env.ENCRYPTION_PUBLIC_KEY!;
+const encryptor = createEncryptor({ publicKeys });
+const secureFetch = encryptedFetch(encryptor);
+const base = "http://localhost:3000/api/order";
+
+// When each piece arrived, to see that they came apart.
+const times: number[] = [];
+const show = (text: string) => {
+  times.push(performance.now());
+  console.log(text);
+};
+
+// Lines of JSON: read the body as it arrives.
+const lines = await secureFetch(`${base}/lines`);
+const decoder = new TextDecoderStream();
+const text = lines.body!.pipeThrough(decoder);
+let rest = "";
+for await (const piece of text) {
+  const parts = (rest + piece).split("\n");
+  rest = parts.pop() ?? "";
+  for (const line of parts) show(`Line: ${line}`);
+}
+
+// Server-sent events: EventSource cannot decrypt.
+const events = await secureFetch(`${base}/events`);
+for await (const item of readSse(events.body!)) {
+  if (item.kind === "event") show(`Event: ${item.data}`);
+}
+
+const gaps = times.slice(1).map((t, i) => t - times[i]!);
+const apart = gaps.every((gap) => gap > 250);
+console.log("One at a time:", apart);
+```
+
+```sh title="Terminal"
+bun page.ts
+```
+
+```text title="You should see"
+Line: {"step":"checked"}
+Line: {"step":"paid"}
+Line: {"step":"shipped"}
+Event: checked
+Event: paid
+Event: shipped
+One at a time: true
+```
+
+- **`response.body`** gives the opened reply as a stream, so each step can be shown as soon as it is read.
+- **`readSse`**, from `@bunnery/common/sse`, splits a body into server-sent events. It runs in a browser too. A browser's own `EventSource` cannot decrypt, so read the body this way instead.
+- **The gaps between the steps were kept.** Had the reply been opened only at its end, all six would have arrived together.
+
+## When a stream is cut off
+
+A stream that loses its end on the way, or that somebody changes, fails where the page reads it, with a `DecryptionError`. So a page never takes half of a reply for all of it. Catch the error around the reading loop, and tell the person that the update stopped.
+
+## Before you go live
+
+- **Do not compress the stream in the route.** Encrypted data does not compress, and a reply with a `Content-Encoding` is an error. `compression()` leaves encrypted replies alone.
+- **Reconnect from the page.** Without `EventSource`, nothing reconnects for you: when the loop ends early, send the request again.
+
+## Next
+
+[Encrypt requests behind a path-rewriting proxy](/encryption/how-to/encrypt-behind-a-proxy/) keeps these routes working when a proxy changes their address.

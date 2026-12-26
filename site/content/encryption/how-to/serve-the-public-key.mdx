@@ -1,0 +1,143 @@
+---
+title: Serve a public key that apps can reload
+navTitle: Serve the public key
+description: Answer the current public key from a Bun route with publicKeys(), let an installed app load it, and see a page notice a replaced key and send its request again.
+related:
+  - /encryption/how-to/generate-keys/
+  - /encryption/how-to/replace-a-key/
+  - /encryption/how-to/encrypt-a-whole-request/
+---
+
+The safest place for the public key is inside your page's code, where nobody on the way can swap it. An app that people install, though, may keep running for years with the key it shipped with. In this guide your Bun server answers its current public key from a route, and an app loads it from there. When a deploy replaces the key, the app notices by itself and sends its request again.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. If you have not sent an encrypted request before, start with [Encrypt whole requests and replies in Bun](/encryption/how-to/encrypt-a-whole-request/).
+
+## 1. Make a project and two key pairs
+
+```sh title="Terminal"
+mkdir reload-the-key
+cd reload-the-key
+bun init -y
+bun add @bunnery/encryption @bunnery/common
+bunx @bunnery/encryption keygen --id 2026 > .env
+bunx @bunnery/encryption keygen --id 2027 > new.env
+```
+
+`.env` holds the pair your server has today, and `new.env` the pair a later deploy brings.
+
+## 2. Write the server
+
+Create `server.ts`. It takes its port from the command line:
+
+```ts title="server.ts" from="examples/docs/encryption/how-to/serve-the-public-key/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { encryptedRoute, publicKeys } from "@bunnery/encryption/http";
+import { createDecryptor } from "@bunnery/encryption/server";
+
+const keys = Bun.env.ENCRYPTION_PRIVATE_KEYS!;
+const decryptor = createDecryptor({ keys });
+
+const app = new BunHttpAdapter();
+
+// Answers { publicKeys: ["bxp1.…"] }, never from a cache.
+app.get("/encryption-keys", publicKeys(decryptor));
+
+app.post("/notes", encryptedRoute(decryptor), (req, res) => {
+  res.json(req.body);
+});
+
+const port = Number(Bun.argv[2] ?? 3000);
+await app.listen(port);
+console.log(`Listening on http://localhost:${port}`);
+```
+
+- **`publicKeys(decryptor)`** is a route handler. It answers the decryptor's current public key, as `{ "publicKeys": ["bxp1.…"] }`, and never the private one.
+- **It sends `Cache-Control: no-cache`**, so a browser or a CDN asks again each time, and a replaced key is seen at once.
+
+Start today's server, with the keys in `.env`:
+
+```sh title="Terminal"
+bun server.ts 3000
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+Start the server of the next deploy in another terminal, in the same folder. `--env-file` makes Bun read `new.env` in place of `.env`:
+
+```sh title="Terminal"
+bun --env-file=new.env server.ts 4000
+```
+
+```text title="You should see"
+Listening on http://localhost:4000
+```
+
+## 3. Load the key in the app
+
+Create `app.ts`, and run it in a third terminal. Its `publicKeys` is a function that asks the server. It sends two notes, then the address changes to the new server, as it would after a deploy, and it sends a third:
+
+```ts title="app.ts" from="examples/docs/encryption/how-to/serve-the-public-key/app.ts"
+import { createEncryptor, encryptedFetch } from "@bunnery/encryption";
+
+interface KeyAnswer {
+  publicKeys: string[];
+}
+
+let server = "http://localhost:3000";
+
+// Called on the first request, and again when the
+// server answers that it no longer has the key.
+const loadKey = async () => {
+  const response = await fetch(`${server}/encryption-keys`);
+  const { publicKeys } = (await response.json()) as KeyAnswer;
+  console.log(`Loaded key ${publicKeys[0]?.slice(0, 10)}…`);
+  return publicKeys;
+};
+
+const encryptor = createEncryptor({ publicKeys: loadKey });
+const secureFetch = encryptedFetch(encryptor);
+
+const send = async (text: string) => {
+  const response = await secureFetch(`${server}/notes`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text }),
+  });
+  console.log(`Note ${text}: ${response.status}`);
+};
+
+await send("one");
+await send("two");
+
+// A deploy replaces the server, and its key.
+server = "http://localhost:4000";
+await send("three");
+```
+
+```sh title="Terminal"
+bun app.ts
+```
+
+```text title="You should see"
+Loaded key bxp1.2026.…
+Note one: 200
+Note two: 200
+Loaded key bxp1.2027.…
+Note three: 200
+```
+
+- **The key was loaded once** for the first two notes. The encryptor keeps what the function answered.
+- **The third note went to the new server** with the old key. The server answered that it does not have that key, with the code `UNKNOWN_KEY`. `encryptedFetch` called `loadKey` again, got key `2027`, and sent the note once more. The note reached the route once, because the server never opened the first attempt.
+
+## Before you go live
+
+- **Whoever can change this answer can read everything.** Someone who puts a key of their own in it gets every message encrypted with it. A CDN in front of both your page and this route can do that. So this route protects against what only reads, such as a log. Build the key into your page wherever you can.
+- **Serve the page and the route over HTTPS**, from your own domain.
+- **Replace a key in two deploys when you run several servers.** First add the new private key behind the old one on every server, then move it to the front. Otherwise an app can get the new key from one server and send it to another that does not have it yet. [Replace an encryption key without downtime](/encryption/how-to/replace-a-key/) shows the steps.
+- **Turn on `replay`** on `encryptedRoute`. Someone on the way can forge the `UNKNOWN_KEY` answer for a request that did run, and the app then sends it again. [Stop replayed requests to a Bun API](/encryption/how-to/stop-replayed-requests/) refuses that second copy.
+
+## Next
+
+[Load private keys from a secret manager in Bun](/encryption/how-to/load-keys-from-a-secret-manager/) changes the private half without a restart.

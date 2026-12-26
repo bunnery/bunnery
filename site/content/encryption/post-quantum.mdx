@@ -1,0 +1,183 @@
+---
+title: Post-quantum encryption in the browser with ML-KEM
+navTitle: Post-quantum
+description: How @bunnery/encryption adds ML-KEM-768 to X25519 where the browser has it, how to require it on both sides, and how to count which visitors are protected.
+related:
+  - /encryption/quick-start/
+  - /encryption/how-to/generate-keys/
+  - /encryption/how-to/replace-a-key/
+---
+
+Most encryption on the web rests on an exchange named X25519. A large enough quantum computer would break it. Nobody has one yet, but a message copied today could be kept and read once somebody does. @bunnery/encryption therefore encrypts each message with a second exchange as well, ML-KEM-768, where the browser has it. This page shows what that changes, how to require it, and how to count how many of your visitors have it.
+
+## Two locks on one door
+
+Think of a door with two locks of different makes. A burglar who has learned to pick one make still faces the other. Each message is locked with X25519 and with ML-KEM-768, the post-quantum standard of the US institute NIST (FIPS 203), and reading it means breaking both. A quantum computer would open the first lock, not the second.
+
+## When you need to think about it
+
+- **Nothing to do, most of the time.** The encryptor uses both exchanges wherever the browser offers ML-KEM, and X25519 alone where it does not. You use the same key pair either way.
+- **Require it** when what you encrypt must stay secret for many years, such as medical or identity records, and you can turn away the browsers that lack it.
+- **Count it first.** Before you require it, see how many of your visitors would be turned away.
+
+Chrome has ML-KEM from version 155, and so does Bun. In December 2026 Safari does not, and Firefox does not unless a setting is changed.
+
+## 1. Make a project and a key pair
+
+```sh title="Terminal"
+mkdir two-locks
+cd two-locks
+bun init -y
+bun add @bunnery/encryption @bunnery/common zod
+bunx @bunnery/encryption keygen > .env
+```
+
+## 2. Write the server
+
+Create `server.ts`. It has two routes that take an encrypted note: one opens both kinds of message, and one requires post-quantum protection. A third route counts the messages:
+
+```ts title="server.ts" from="examples/docs/encryption/post-quantum/server.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { createDecryptor, encrypted } from "@bunnery/encryption/server";
+import { z } from "zod";
+
+const keys = Bun.env.ENCRYPTION_PRIVATE_KEYS!;
+
+// Opens both kinds of message.
+const decryptor = createDecryptor({ keys });
+// Refuses a message without post-quantum protection.
+const required = { keys, requirePostQuantum: true };
+const strict = createDecryptor(required);
+
+const Note = z.object({ note: z.string() });
+const fields = { note: "note" };
+const anyNote = validate({
+  body: encrypted(decryptor, Note, { fields }),
+});
+const pqNote = validate({
+  body: encrypted(strict, Note, { fields }),
+});
+
+const app = new BunHttpAdapter();
+const saved = { saved: true };
+app.post("/notes", anyNote, (_req, res) => res.json(saved));
+app.post("/strict", pqNote, (_req, res) => res.json(saved));
+
+// How many messages had post-quantum protection.
+app.get("/stats", (_req, res) => {
+  const [key] = decryptor.stats();
+  const opened = key?.opened;
+  const postQuantum = key?.postQuantum;
+  res.json({ opened, postQuantum });
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000");
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+## 3. Send both kinds of message
+
+Create `page.ts`, and run it in a second terminal, in the same folder. It encrypts a note as Bun does, with ML-KEM. Then it removes ML-KEM, to act as a browser that lacks it, and encrypts the same note again:
+
+```ts title="page.ts" from="examples/docs/encryption/post-quantum/page.ts"
+import {
+  createEncryptor,
+  EncryptionUnsupportedError,
+} from "@bunnery/encryption";
+
+const publicKeys = Bun.env.ENCRYPTION_PUBLIC_KEY!;
+const encryptor = createEncryptor({ publicKeys });
+const purpose = "note";
+const value = "hello";
+
+const base = "http://localhost:3000";
+
+const send = async (path: string, note: string) => {
+  const response = await fetch(base + path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ note }),
+  });
+  console.log(`${path}: ${response.status}`);
+};
+
+// Bun has ML-KEM, as Chrome does from version 155.
+const both = await encryptor.encrypt(value, { purpose });
+console.log("With ML-KEM:", both.length, "characters");
+await send("/notes", both);
+await send("/strict", both);
+
+// Act as a browser without ML-KEM, such as Safari.
+// Leave this line out of your page.
+Reflect.set(crypto.subtle, "encapsulateBits", undefined);
+
+const classic = await encryptor.encrypt(value, { purpose });
+console.log("Without:", classic.length, "characters");
+await send("/notes", classic);
+await send("/strict", classic);
+
+// An encryptor that requires it sends nothing.
+const strict = createEncryptor({
+  publicKeys,
+  requirePostQuantum: true,
+});
+try {
+  await strict.encrypt(value, { purpose });
+} catch (error) {
+  if (error instanceof EncryptionUnsupportedError)
+    console.log("Not encrypted:", error.reason);
+}
+
+const stats = await fetch(`${base}/stats`);
+console.log(await stats.json());
+```
+
+```sh title="Terminal"
+bun page.ts
+```
+
+```text title="You should see"
+With ML-KEM: 1599 characters
+/notes: 200
+/strict: 200
+Without: 148 characters
+/notes: 200
+/strict: 400
+Not encrypted: post-quantum
+{
+  opened: 2,
+  postQuantum: 1,
+}
+```
+
+## What happened
+
+- **The encryptor chose for each message.** With ML-KEM it used both exchanges, and without it X25519 alone. The choice is sealed inside the message, so nobody on the way can turn the protection off.
+- **The message with ML-KEM is longer**: about 1,600 characters, against about 150. Give a database column that stores encrypted values room for the longer one.
+- **One key pair opened both.** The server needs nothing new to accept post-quantum messages.
+- **`decryptor.stats()` counted them**: two notes opened, one of them with post-quantum protection. The strict route's refusal was not counted, because its decryptor is a separate one.
+
+## Require it on both sides
+
+`requirePostQuantum: true` does a different thing on each side, so set it on both:
+
+- **On the encryptor**, in the page, it keeps the value in the browser. `encrypt` throws an `EncryptionUnsupportedError` whose `reason` is `"post-quantum"`, and nothing is sent. Show the person that their browser cannot be used for this form.
+- **On the decryptor**, on the server, it refuses a message without it, with the code `POST_QUANTUM_REQUIRED`. That message has already travelled with X25519 alone, so this side tells you about a client that did not require it. It cannot undo the trip.
+
+Before you require it, watch `stats()` for a while. Its `postQuantum` count against its `opened` count is the share of your visitors you would keep.
+
+## What it is not
+
+The two exchanges together are the one the IETF is standardising for HPKE, named MLKEM768-X25519 or X-Wing. The draft has a registered number, and both of its parts are finished standards. No browser or Bun cryptography used here is certified under FIPS 140. If a rule you follow requires that, ask for it separately.
+
+## Next
+
+[Generate an encryption key pair for Bun](/encryption/how-to/generate-keys/) makes the pair both kinds of message use.

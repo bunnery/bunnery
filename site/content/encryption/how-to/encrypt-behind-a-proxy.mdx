@@ -1,0 +1,169 @@
+---
+title: Encrypt requests behind a path-rewriting proxy
+navTitle: Behind a proxy
+description: "Accept encrypted requests when a proxy turns /v1/items into /items or adds to the query: tell encryptedRoute the path the page called, and what that opens."
+related:
+  - /encryption/how-to/encrypt-a-whole-request/
+  - /common/behind-a-proxy/
+  - /security/behind-a-proxy/
+---
+
+An encrypted request carries, sealed inside it, the method, the path and the query the page called. Your server compares them with the ones that arrive, so a request made for one route cannot be used on another. A proxy that rewrites the address, so that `/v1/items` outside is `/items` in your app, makes every request look moved. In this guide you tell `encryptedRoute` what the page called, with its `path` option, for a proxy that changes the path and for one that adds to the query.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. If you have not sent an encrypted request before, start with [Encrypt whole requests and replies in Bun](/encryption/how-to/encrypt-a-whole-request/).
+
+## 1. Make a project and a key pair
+
+```sh title="Terminal"
+mkdir behind-a-proxy
+cd behind-a-proxy
+bun init -y
+bun add @bunnery/encryption @bunnery/common
+bunx @bunnery/encryption keygen > .env
+```
+
+## 2. Write the server
+
+Create `server.ts`. It has three routes, each answering the page it was asked for. The first knows nothing of the proxy, the second knows of the path, and the third of the path and the query:
+
+```ts title="server.ts" from="examples/docs/encryption/how-to/encrypt-behind-a-proxy/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { encryptedRoute } from "@bunnery/encryption/http";
+import { createDecryptor } from "@bunnery/encryption/server";
+
+const keys = Bun.env.ENCRYPTION_PRIVATE_KEYS!;
+const decryptor = createDecryptor({ keys });
+
+// Knows nothing of the proxy.
+const unaware = encryptedRoute(decryptor);
+
+// The page called /v1/items, and the app gets /items.
+const items = encryptedRoute(decryptor, {
+  path: (req) => `/v1${req.path}`,
+});
+
+// The proxy also puts tenant=… in front of the query.
+const tenant = /^tenant=\w+&?/;
+const orders = encryptedRoute(decryptor, {
+  path: (req) => {
+    const query = req.querystring.replace(tenant, "");
+    return `/v1${req.path}?${query}`;
+  },
+});
+
+const app = new BunHttpAdapter();
+app.get("/unaware", unaware, (req, res) => {
+  res.json({ page: req.query.page });
+});
+app.get("/items", items, (req, res) => {
+  res.json({ page: req.query.page });
+});
+app.get("/orders", orders, (req, res) => {
+  const { page, tenant } = req.query;
+  res.json({ page, tenant });
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000");
+```
+
+- **`path`** is a function of the request that answers the path the page called. Here that is the app's path with `/v1` in front.
+- **An answer without a `?`** leaves the query to be compared with the one that arrived.
+- **An answer with a `?`** says the query too. What follows the `?` is then taken for the page's own query. For `/orders`, that is the query with the proxy's `tenant=…` taken out.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+## 3. Start a stand-in proxy
+
+Create `proxy.ts`, and run it in a second terminal, in the same folder. It does what your proxy would: it takes `/v1` off the path, puts a tenant in front of the query of `/v1/orders`, and passes the request on:
+
+```ts title="proxy.ts" from="examples/docs/encryption/how-to/encrypt-behind-a-proxy/proxy.ts"
+// A stand-in for your proxy. /v1/… outside is /… in
+// the app, and /v1/orders gets a tenant in its query.
+const app = "http://localhost:3000";
+
+const server = Bun.serve({
+  port: 4000,
+  fetch(request) {
+    const { pathname, search } = new URL(request.url);
+    const path = pathname.replace(/^\/v1/, "");
+    const rest = search.slice(1);
+    let query = search;
+    if (path === "/orders") query = `?tenant=a&${rest}`;
+    return fetch(new Request(app + path + query, request));
+  },
+});
+
+console.log(`Proxy on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun proxy.ts
+```
+
+```text title="You should see"
+Proxy on http://localhost:4000/
+```
+
+## 4. Call the routes through the proxy
+
+Create `page.ts`, and run it in a third terminal. It calls each route at the address the page knows, with `?page=2`:
+
+```ts title="page.ts" from="examples/docs/encryption/how-to/encrypt-behind-a-proxy/page.ts"
+import { createEncryptor, encryptedFetch } from "@bunnery/encryption";
+
+const publicKeys = Bun.env.ENCRYPTION_PUBLIC_KEY!;
+const encryptor = createEncryptor({ publicKeys });
+const secureFetch = encryptedFetch(encryptor);
+
+interface Answer {
+  code?: string;
+}
+
+// The page calls the proxy, at the addresses it shows.
+const proxy = "http://localhost:4000";
+const paths = ["/v1/unaware", "/v1/items", "/v1/orders"];
+
+for (const path of paths) {
+  const url = `${proxy}${path}?page=2`;
+  const response = await secureFetch(url);
+  const body = (await response.json()) as Answer;
+  const answer = response.ok ? body : body.code;
+  console.log(path, response.status, answer);
+}
+```
+
+```sh title="Terminal"
+bun page.ts
+```
+
+```text title="You should see"
+/v1/unaware 400 WRONG_ROUTE
+/v1/items 200 {
+  page: "2",
+}
+/v1/orders 200 {
+  page: "2",
+  tenant: "a",
+}
+```
+
+- **`/unaware`** refused the request with a `400` and the code `WRONG_ROUTE`: it was made for `/v1/unaware`, and arrived at `/unaware`. That code is the first sign of a proxy that rewrites addresses.
+- **`/items`** accepted it, because `path` put `/v1` back.
+- **`/orders`** accepted it too, and the route sees the whole query, the proxy's `tenant` included.
+
+## What it opens
+
+Whatever `path` leaves out is no longer checked. Here that is the tenant: anyone between the page and your proxy could add a `tenant=` of their own, and the route would not notice. So read the tenant from something nobody on the way can change, such as the signed-in account, or put it in the encrypted body.
+
+The host is never compared either. A request encrypted for one domain opens at another that has the same private key. When each domain is another tenant, give each one an `audience` on `createEncryptor` and `createDecryptor`.
+
+## Next
+
+[Roll out encryption while old pages are open](/encryption/how-to/roll-out-encryption/) turns encryption on for routes that already have visitors.

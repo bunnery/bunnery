@@ -115,7 +115,7 @@ In your page, give `onExchange` in development only, for example `onExchange: im
 
 ## 4. Keep production strict
 
-With `NODE_ENV=production`, `required` is `true`, and the same plain request gets a `415` at once. A production build that forgot its encryption then fails at its first call, instead of sending plain text quietly.
+With `NODE_ENV=production`, `required` is `true`, and the same plain request gets a `415` at once. A production build that forgot its encryption then fails at its first call, instead of sending plain text quietly. To turn encryption on for an API that already has visitors, follow [Roll out encryption while old pages are open](/encryption/how-to/roll-out-encryption/).
 
 If a production server is started with `required: false`, `encryptedRoute` warns when it is made, once for each decryptor:
 

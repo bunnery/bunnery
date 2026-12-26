@@ -51,7 +51,7 @@ console.log("Listening on http://localhost:3000");
 ```
 
 - **`encryptedRoute`** decrypts each request before your route sees it, and encrypts everything the route answers, errors too. A request that is not encrypted is refused.
-- **`replay`** refuses a copy. Someone who copies an encrypted request cannot read it, but could send it again. `memoryReplayStore` remembers the requests of the last few minutes.
+- **`replay`** refuses a copy. Someone who copies an encrypted request cannot read it, but could send it again. `memoryReplayStore` remembers the requests of the last few minutes. [Stop replayed requests to a Bun API](/encryption/how-to/stop-replayed-requests/) shares them between servers.
 - **The route** is an ordinary one. `req.body` is the decrypted form.
 
 ```sh title="Terminal"
@@ -137,7 +137,7 @@ const encryptor = createEncryptor({ publicKeys });
 export const secureFetch = encryptedFetch(encryptor);
 ```
 
-Use `secureFetch` in place of `fetch` for the addresses under `/api`. Forms, uploads and streamed replies work too. A body may have 10 MiB; for a larger upload, set `maxBytes` [on both sides](/encryption/reference/requests/#how-large-an-upload-may-be).
+Use `secureFetch` in place of `fetch` for the addresses under `/api`. Forms work too, and so do files and streams: see [Encrypt file uploads from the browser in Bun](/encryption/how-to/encrypt-file-uploads/), [Download an encrypted file in the browser](/encryption/how-to/encrypt-file-downloads/) and [Stream encrypted NDJSON and server-sent events](/encryption/how-to/stream-encrypted-replies/). A body may have 10 MiB; for a larger upload, set `maxBytes` [on both sides](/encryption/reference/requests/#how-large-an-upload-may-be).
 
 ## With @bunnery/client
 
@@ -195,7 +195,7 @@ Your server refuses a request whose path or body was changed on the way, the par
 - **If your page is on another domain**, put `cors()` before `encryptedRoute`. Browsers ask for permission with a request that is never encrypted.
 - **If you run more than one server**, they must share what they remember. Use `replayStore(cache)` with a [@bunnery/cache](/cache/) cache in Redis or in your database. A Redis that removes keys when it is full forgets requests: set its `maxmemory-policy` to `noeviction`.
 - **If one server answers for several customers**, each at a domain of their own, give each an `audience`, on `createEncryptor` and on `createDecryptor`. The domain is not checked.
-- **If a proxy changes the path**, so that `/v1/answers` outside is `/answers` in your app, tell `encryptedRoute` the outside path with its `path` option. The path is checked, the part after the `?` too, so that a request for one route cannot be used on another.
+- **If a proxy changes the path**, so that `/v1/answers` outside is `/answers` in your app, tell `encryptedRoute` the outside path with its `path` option. The path is checked, the part after the `?` too, so that a request for one route cannot be used on another. [Encrypt requests behind a path-rewriting proxy](/encryption/how-to/encrypt-behind-a-proxy/) shows how.
 
 ## Not working?
 
