@@ -31,7 +31,7 @@ export function SecretOnce({ label, secret, use, onDone }: SecretOnceProps) {
   const t = useText(SECRET_ONCE_TEXT);
   return (
     <section
-      className="card"
+      className="card secret-once-card"
       role="alert"
       aria-label={label}
       data-testid="secret-once"

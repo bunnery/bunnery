@@ -22,7 +22,7 @@ import { Field } from "../../../kit/components/Field";
 import { Checkbox, Select, TextInput } from "../../../kit/components/inputs";
 import { PageHeader } from "../../../kit/components/PageHeader";
 import { ProblemBanner } from "../../components/ProblemBanner";
-import { Spinner } from "../../../kit/components/Spinner";
+import { PartnerFormSkeleton } from "./PartnerSkeletons";
 import { useToast } from "../../../kit/components/toast";
 import { useText } from "../../../kit/i18n/context";
 import { dataOf } from "../../api/client";
@@ -107,11 +107,15 @@ export function PartnerForm({ scope }: PartnerFormProps) {
           onReload={() => {}}
         />
       ) : detail.isPending ? (
-        <Spinner label={t("loading")} />
+        <PartnerFormSkeleton
+          label={t("loading")}
+          testId="partner-form-skeleton"
+          cards={4}
+        />
       ) : detail.isError ? (
         <ErrorView
           error={detail.error}
-          title={t("loading")}
+          title={t("error")}
           onRetry={() => void detail.refetch()}
         />
       ) : (

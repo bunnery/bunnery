@@ -8,6 +8,7 @@
  */
 import type { Host } from "./harness";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { CHECK_WIDTH } from "./a11yChecks";
 import { chromePath, DIALOG, ok, startHost, suiteName } from "./harness";
 
 /** The head policy of `scope`, as the API holds it. */
@@ -293,6 +294,85 @@ describe.skipIf(chromePath === undefined)(
         "agent",
       ).body;
       expect(agent.rotatedAt).not.toBe(null);
+    }, 120_000);
+
+    it("issues a partner client's secret behind a step-up, shown once, and a long one wraps on a phone", async () => {
+      ok(
+        await host.call(
+          "PUT",
+          "/partners/settings",
+          {
+            settings: { publicOrigin: "https://api.example.com" },
+            revision: null,
+            reason: "seed",
+          },
+          "alice",
+          true,
+        ),
+        "settings",
+      );
+      ok(
+        await host.call(
+          "PUT",
+          "/partners/clients/example-orders",
+          {
+            client: {
+              partner: "Example Ltd",
+              active: true,
+              clientAuth: { method: "client_secret" },
+              requestSigning: { alg: "off" },
+              tokenBinding: { mode: "none" },
+              ipAllowlist: [],
+            },
+            revision: null,
+            reason: "seed",
+          },
+          "alice",
+          true,
+        ),
+        "client",
+      );
+      // A view resizes only once it has navigated (see the responsive test).
+      await host.open(
+        "/partners/clients/example-orders",
+        '[data-testid="partner-issue-client"]',
+      );
+      await host.view().resize(375, 812);
+      await host.open(
+        "/partners/clients/example-orders",
+        '[data-testid="partner-issue-client"]',
+      );
+      expect(await host.evaluate<number>("innerWidth")).toBe(375);
+      await host.click('[data-testid="partner-issue-client"]');
+      await host.pick('[data-testid="partner-overlap"]', "7");
+      await host.fill(
+        '[data-testid="partner-reason"]',
+        "Quarterly key rotation",
+      );
+      const before = host.stepUps();
+      await host.click('[data-testid="partner-dialog-submit"]');
+      await host.waitFor('[data-testid="secret-value"]');
+      expect(host.stepUps()).toBe(before + 1);
+      const client = ok(
+        await host.call("GET", "/partners/clients/example-orders"),
+        "client",
+      ).body;
+      expect(client.clientAuth.secrets).toHaveLength(2);
+      // A secret with no break opportunity (base64url need not have a - or
+      // a _) stays inside its card instead of widening the page.
+      await host.evaluate(
+        `document.querySelector('[data-testid="secret-value"]').textContent = "${"Ab0".repeat(20)}"`,
+      );
+      expect(await host.evaluate<string[]>(CHECK_WIDTH)).toEqual([]);
+      // The negative control: without the wrap, the same secret widens it.
+      await host.evaluate(`(() => {
+        const code = document.querySelector('[data-testid="secret-value"]');
+        code.style.overflowWrap = "normal";
+        code.style.wordBreak = "normal";
+      })()`);
+      expect((await host.evaluate<string[]>(CHECK_WIDTH)).join("\n")).toContain(
+        "px wide in a 375px viewport",
+      );
     }, 120_000);
 
     it("makes a webhook channel behind a step-up, sends it a test, and an alert rule sending to it", async () => {

@@ -71,6 +71,21 @@ function partnerRoutes(
   };
 }
 
+/** A reply held back until `release` is called: the screen shows its loading shape meanwhile. */
+function heldReply(reply: MockReply): {
+  handler: MockHandler;
+  release: () => void;
+} {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  return {
+    handler: async () => {
+      await promise;
+      return reply;
+    },
+    release: () => resolve(),
+  };
+}
+
 /** Types `value` into the control with test id `id`. */
 function type(id: string, value: string) {
   fireEvent.change(page().getByTestId(id), { target: { value } });
@@ -316,9 +331,12 @@ describe("a partner client's page", () => {
     const dialog = await page().findByRole("dialog", {}, LOADED);
     fireEvent.click(within(dialog).getByTestId("partner-dialog-submit"));
     expect(
-      (await within(dialog).findAllByText("Choose how long", {}, LOADED))
-        .length,
-    ).toBeGreaterThan(0);
+      await within(dialog).findByText(
+        "Choose how long the current ones stay live.",
+        {},
+        LOADED,
+      ),
+    ).toBeTruthy();
     expect(
       api.calls.some((call) => call.path.endsWith("/secrets")),
       "no call before the form is whole",
@@ -329,6 +347,9 @@ describe("a partner client's page", () => {
     expect(
       (await page().findByTestId("secret-value", {}, LOADED)).textContent,
     ).toBe("pcs_new-secret-value");
+    // Said once, not twice: the panel adds its own "shown this once".
+    const said = page().getByTestId("secret-once").textContent ?? "";
+    expect(said.match(/shown this once/g)).toHaveLength(1);
     const call = api.calls.find(
       (c) => c.path === "/partners/clients/acme-orders/secrets",
     )!;
@@ -455,6 +476,128 @@ describe("a partner client's page", () => {
     const read = await page().findByTestId("partner-certificate", {}, LOADED);
     expect(read.textContent).toContain("b".repeat(43));
     expect(read.textContent).toContain("CN=Acme CA");
+  });
+
+  it("never sends a private key, and refuses a key that is not one, before any call", async () => {
+    const keyed = partner("acme-signer", {
+      clientAuth: {
+        method: "private_key_jwt",
+        keys: [{ keyId: "k1", jwk: JWK }],
+      },
+    });
+    const { api } = renderApp({
+      path: "/partners/clients/acme-signer",
+      routes: partnerRoutes([keyed], {
+        "POST /partners/clients/:id/keys": { status: 201, body: keyed },
+      }),
+    });
+    fireEvent.click(
+      await page().findByTestId("partner-register-assertion", {}, LOADED),
+    );
+    const dialog = await page().findByRole("dialog", {}, LOADED);
+    type("partner-overlap", "1");
+    type("partner-reason", "New key");
+    const refused = async (pasted: string, message: string) => {
+      type("partner-pem", pasted);
+      fireEvent.click(within(dialog).getByTestId("partner-dialog-submit"));
+      expect(
+        await within(dialog).findByText(message, {}, LOADED),
+        pasted,
+      ).toBeTruthy();
+    };
+    const privately = "That is a private key, and it was not sent.";
+    // RFC 8037's published example private key.
+    await refused(
+      JSON.stringify({
+        ...JWK,
+        d: "nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A",
+      }),
+      privately,
+    );
+    await refused(
+      "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIA==\n-----END PRIVATE KEY-----",
+      privately,
+    );
+    await refused(
+      "not a key",
+      "An Ed25519 public key, as a JWK or a PUBLIC KEY PEM.",
+    );
+    expect(
+      api.calls.some((c) => c.path.endsWith("/keys")),
+      "nothing was sent",
+    ).toBe(false);
+  });
+
+  it("reads no certificate that is not one, and names a certificate's own key id", async () => {
+    const certified = partner("acme-mtls", {
+      clientAuth: {
+        method: "tls_client_auth",
+        thumbprints: [{ keyId: "t1", thumbprint: "a".repeat(43) }],
+      },
+      requestSigning: { alg: "off" },
+    });
+    const { api } = renderApp({
+      path: "/partners/clients/acme-mtls",
+      routes: partnerRoutes([certified]),
+    });
+    fireEvent.click(
+      await page().findByTestId("partner-register-certificate", {}, LOADED),
+    );
+    const dialog = await page().findByRole("dialog", {}, LOADED);
+    expect(dialog.textContent).toContain(
+      "Left empty, the certificate's thumbprint.",
+    );
+    expect(dialog.textContent).not.toContain("RFC 7638");
+    type(
+      "partner-pem",
+      "-----BEGIN EC PRIVATE KEY-----\nMHcCAQEE\n-----END EC PRIVATE KEY-----",
+    );
+    fireEvent.click(within(dialog).getByTestId("partner-preview"));
+    expect(
+      await within(dialog).findByText(
+        "That is a private key, and it was not sent.",
+        {},
+        LOADED,
+      ),
+    ).toBeTruthy();
+    type("partner-pem", "MIIBszCCAVmgAwIBAgIU");
+    expect(
+      await within(dialog).findByText(
+        "A certificate, as a CERTIFICATE PEM.",
+        {},
+        LOADED,
+      ),
+    ).toBeTruthy();
+    expect(
+      api.calls.some((c) => c.path.includes("/certificates")),
+      "nothing was sent",
+    ).toBe(false);
+  });
+
+  it("shows the page's shape while the client loads, its header already in place", async () => {
+    const held = heldReply({ body: partner("acme-orders") });
+    renderApp({
+      path: "/partners/clients/acme-orders",
+      routes: partnerRoutes([], { "GET /partners/clients/:id": held.handler }),
+    });
+    const skeleton = await page().findByTestId(
+      "partner-detail-skeleton",
+      {},
+      LOADED,
+    );
+    expect(skeleton.getAttribute("role")).toBe("status");
+    expect(skeleton.getAttribute("aria-label")).toBe(
+      "Loading the partner client",
+    );
+    expect(skeleton.querySelectorAll(".partner-skeleton-card")).toHaveLength(2);
+    expect(page().getByRole("heading", { level: 1 }).textContent).toBe(
+      "acme-orders",
+    );
+    held.release();
+    expect(
+      await page().findByTestId("partner-sign-in", {}, LOADED),
+    ).toBeTruthy();
+    expect(page().queryByTestId("partner-detail-skeleton")).toBeNull();
   });
 
   it("deletes once its id is typed, with a reason in the query", async () => {
@@ -587,6 +730,34 @@ describe("the client form", () => {
   });
 });
 
+describe("the client form, loading", () => {
+  it("shows the form's shape while the client loads, and says what could not be read", async () => {
+    const held = heldReply(problem(503, "unavailable"));
+    renderApp({
+      path: "/partners/clients/acme-orders/edit",
+      routes: partnerRoutes([], { "GET /partners/clients/:id": held.handler }),
+    });
+    const skeleton = await page().findByTestId(
+      "partner-form-skeleton",
+      {},
+      LOADED,
+    );
+    expect(skeleton.getAttribute("aria-label")).toBe("Loading the client form");
+    expect(
+      skeleton.querySelectorAll(".partner-skeleton-card").length,
+    ).toBeGreaterThan(0);
+    held.release();
+    expect(
+      await page().findByText(
+        "The partner client could not be read",
+        {},
+        LOADED,
+      ),
+    ).toBeTruthy();
+    expect(page().queryByText("Loading the client form")).toBeNull();
+  });
+});
+
 describe("the gateway settings", () => {
   /** The settings as the API returns them. */
   const settings = {
@@ -596,6 +767,27 @@ describe("the gateway settings", () => {
     certificate: { from: "envoy" },
     revision: 4,
   };
+
+  it("shows the form's shape while the settings load", async () => {
+    const held = heldReply({ body: settings });
+    renderApp({
+      path: "/partners/settings",
+      routes: partnerRoutes([], { "GET /partners/settings": held.handler }),
+    });
+    const skeleton = await page().findByTestId(
+      "partner-settings-skeleton",
+      {},
+      LOADED,
+    );
+    expect(skeleton.getAttribute("aria-label")).toBe(
+      "Loading the gateway settings",
+    );
+    held.release();
+    expect(
+      await page().findByTestId("partner-origin", {}, LOADED),
+    ).toBeTruthy();
+    expect(page().queryByTestId("partner-settings-skeleton")).toBeNull();
+  });
 
   it("saves at the revision read", async () => {
     const { api } = renderApp({

@@ -65,7 +65,7 @@ export const URL_EXAMPLE = "https://api.example.com/orders?id=42";
 
 /** A signed call's headers, the example the tool's field shows. */
 export const HEADERS_EXAMPLE = [
-  'Signature-Input: sig1=("@method" "@path" "content-digest");created=1767225600;keyid="acme-1"',
+  'Signature-Input: sig1=("@method" "@path" "content-digest");created=1767225600;keyid="example-1"',
   "Signature: sig1=:aGVsbG8=:",
   "Content-Digest: sha-256=:X48E9qOokqqrvdts8nOJRJN3OWDUoyWxBf7kbu9DBPE=:",
 ].join("\n");
@@ -200,6 +200,44 @@ export function parseJwk(text: string): Jwk | "invalid" | "private" {
     return "invalid";
   }
   return { kty: "OKP", crv: "Ed25519", x: record.x };
+}
+
+/** A public key PEM, as the API reads one: one `PUBLIC KEY` block. */
+const PUBLIC_KEY_PEM =
+  /^-----BEGIN PUBLIC KEY-----\s[\s\S]+\s-----END PUBLIC KEY-----$/;
+
+/** A PEM certificate (a chain is read by its first). */
+const CERTIFICATE_PEM =
+  /^-----BEGIN CERTIFICATE-----\s[\s\S]+\s-----END CERTIFICATE-----$/;
+
+/** Any private key's PEM armour: PKCS #8, encrypted, or a legacy `RSA`/`EC` one. */
+const PRIVATE_KEY_PEM = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/;
+
+/** Why a pasted key or certificate cannot be registered. */
+export type PemProblem = "required" | "tooLong" | "invalid" | "private";
+
+/**
+ * Why `text`, pasted into the key dialog (`kind: "key"`: an Ed25519 public
+ * key as a JWK or a public key PEM) or the certificate dialog, cannot be
+ * sent; `undefined` when it can. A private key, as a JWK with `d` or a
+ * private key PEM, is `"private"`, so it never leaves the page.
+ */
+export function pemProblem(
+  kind: "key" | "certificate",
+  text: string,
+): PemProblem | undefined {
+  const pasted = text.trim();
+  if (pasted === "") return "required";
+  if (pasted.length > MAX_PEM) return "tooLong";
+  if (PRIVATE_KEY_PEM.test(pasted)) return "private";
+  if (kind === "certificate") {
+    return CERTIFICATE_PEM.test(pasted) ? undefined : "invalid";
+  }
+  if (pasted.startsWith("{")) {
+    const jwk = parseJwk(pasted);
+    return typeof jwk === "object" ? undefined : jwk;
+  }
+  return PUBLIC_KEY_PEM.test(pasted) ? undefined : "invalid";
 }
 
 /** The client form's fields, as typed. */

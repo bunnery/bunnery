@@ -17,6 +17,7 @@ import {
   headersOf,
   isOrigin,
   parseJwk,
+  pemProblem,
   settingsBodyOf,
   settingsDraftOf,
   stateOf,
@@ -103,6 +104,58 @@ describe("the client form's checks", () => {
     expect(parseJwk(JSON.stringify(JWK))).toEqual(JWK);
     expect(parseJwk(JSON.stringify({ ...JWK, crv: "X25519" }))).toBe("invalid");
     expect(parseJwk("{")).toBe("invalid");
+  });
+});
+
+describe("a pasted key or certificate", () => {
+  const jwk = {
+    kty: "OKP",
+    crv: "Ed25519",
+    x: "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+  };
+  const publicPem =
+    "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n-----END PUBLIC KEY-----";
+  const certificate =
+    "-----BEGIN CERTIFICATE-----\nMIIBszCCAVmgAwIBAgIU\n-----END CERTIFICATE-----";
+
+  it("takes an Ed25519 public JWK or a public key PEM as a key, and a certificate's PEM as a certificate", () => {
+    expect(pemProblem("key", JSON.stringify(jwk))).toBeUndefined();
+    expect(pemProblem("key", `  ${publicPem}\n`)).toBeUndefined();
+    expect(pemProblem("certificate", certificate)).toBeUndefined();
+  });
+
+  it("names a private key as private, so it is never sent", () => {
+    // RFC 8037's published example private key.
+    const privateJwk = {
+      ...jwk,
+      d: "nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A",
+    };
+    expect(pemProblem("key", JSON.stringify(privateJwk))).toBe("private");
+    for (const armour of [
+      "PRIVATE KEY",
+      "EC PRIVATE KEY",
+      "ENCRYPTED PRIVATE KEY",
+    ]) {
+      const pem = `-----BEGIN ${armour}-----\nMC4CAQAw\n-----END ${armour}-----`;
+      expect(pemProblem("key", pem), armour).toBe("private");
+      expect(pemProblem("certificate", `${certificate}\n${pem}`), armour).toBe(
+        "private",
+      );
+    }
+  });
+
+  it("refuses what is neither, and asks for something when empty", () => {
+    expect(pemProblem("key", " \n")).toBe("required");
+    expect(pemProblem("certificate", "")).toBe("required");
+    expect(pemProblem("key", "not a key")).toBe("invalid");
+    expect(pemProblem("key", '{"kty":"RSA","n":"x","e":"AQAB"}')).toBe(
+      "invalid",
+    );
+    // A certificate is not a public key, and a public key not a certificate.
+    expect(pemProblem("key", certificate)).toBe("invalid");
+    expect(pemProblem("certificate", publicPem)).toBe("invalid");
+    expect(pemProblem("certificate", "MIIBszCCAVmgAwIBAgIU")).toBe("invalid");
+    expect(pemProblem("key", "x".repeat(20_000))).toBe("tooLong");
   });
 });
 

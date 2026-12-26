@@ -19,7 +19,6 @@ import { Field } from "../../../kit/components/Field";
 import { TextInput } from "../../../kit/components/inputs";
 import { KeyValue } from "../../../kit/components/KeyValue";
 import { PageHeader } from "../../../kit/components/PageHeader";
-import { Spinner } from "../../../kit/components/Spinner";
 import { useToast } from "../../../kit/components/toast";
 import { useText } from "../../../kit/i18n/context";
 import { dataOf } from "../../api/client";
@@ -32,6 +31,7 @@ import { Link } from "../../router";
 import { useNavigate, useParams } from "../../routing";
 import { CredentialDialog } from "./CredentialDialogs";
 import { Credentials } from "./Credentials";
+import { PartnerDetailSkeleton } from "./PartnerSkeletons";
 import {
   ALG_KEY,
   partnerKeys,
@@ -75,7 +75,20 @@ export function PartnerDetail({ scope }: PartnerDetailProps) {
       {list("title")}
     </Link>,
   ];
-  if (detail.isPending) return <Spinner label={t("loading")} />;
+  if (detail.isPending) {
+    return (
+      <div className="screen">
+        <PageHeader
+          breadcrumb={breadcrumb}
+          title={id}
+        />
+        <PartnerDetailSkeleton
+          label={t("loading")}
+          testId="partner-detail-skeleton"
+        />
+      </div>
+    );
+  }
   if (detail.isError) {
     return (
       <div className="screen">

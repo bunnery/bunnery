@@ -1796,6 +1796,9 @@ export type SecurityUiMessageKey =
   | "security.partners.client.certificateConfirm"
   | "security.partners.client.certificateField"
   | "security.partners.client.certificateHint"
+  | "security.partners.client.certificateInvalid"
+  | "security.partners.client.certificateKeyIdHint"
+  | "security.partners.client.certificateRequired"
   | "security.partners.client.changedBy"
   | "security.partners.client.colKey"
   | "security.partners.client.colLastUsed"
@@ -1822,6 +1825,8 @@ export type SecurityUiMessageKey =
   | "security.partners.client.keyIdHint"
   | "security.partners.client.keyIdInvalid"
   | "security.partners.client.keyIdPlaceholder"
+  | "security.partners.client.keyInvalid"
+  | "security.partners.client.keyRequired"
   | "security.partners.client.keyTitle"
   | "security.partners.client.live"
   | "security.partners.client.loading"
@@ -1831,8 +1836,9 @@ export type SecurityUiMessageKey =
   | "security.partners.client.overlapChoose"
   | "security.partners.client.overlapDays"
   | "security.partners.client.overlapHint"
+  | "security.partners.client.overlapRequired"
   | "security.partners.client.partner"
-  | "security.partners.client.pemRequired"
+  | "security.partners.client.pemPrivate"
   | "security.partners.client.pemTooLong"
   | "security.partners.client.preview"
   | "security.partners.client.previewing"
@@ -1888,6 +1894,7 @@ export type SecurityUiMessageKey =
   | "security.partners.form.conflict"
   | "security.partners.form.create"
   | "security.partners.form.editTitle"
+  | "security.partners.form.error"
   | "security.partners.form.formLabel"
   | "security.partners.form.hmacNote"
   | "security.partners.form.id"
@@ -4574,6 +4581,9 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.partners.client.certificateConfirm": { args: [], tags: [] },
   "security.partners.client.certificateField": { args: [], tags: [] },
   "security.partners.client.certificateHint": { args: [], tags: [] },
+  "security.partners.client.certificateInvalid": { args: [], tags: [] },
+  "security.partners.client.certificateKeyIdHint": { args: [], tags: [] },
+  "security.partners.client.certificateRequired": { args: [], tags: [] },
   "security.partners.client.changedBy": { args: [], tags: [] },
   "security.partners.client.colKey": { args: [], tags: [] },
   "security.partners.client.colLastUsed": { args: [], tags: [] },
@@ -4600,6 +4610,8 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.partners.client.keyIdHint": { args: [], tags: [] },
   "security.partners.client.keyIdInvalid": { args: [], tags: [] },
   "security.partners.client.keyIdPlaceholder": { args: [], tags: [] },
+  "security.partners.client.keyInvalid": { args: [], tags: [] },
+  "security.partners.client.keyRequired": { args: [], tags: [] },
   "security.partners.client.keyTitle": { args: ["use"], tags: [] },
   "security.partners.client.live": { args: [], tags: [] },
   "security.partners.client.loading": { args: [], tags: [] },
@@ -4609,8 +4621,9 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.partners.client.overlapChoose": { args: [], tags: [] },
   "security.partners.client.overlapDays": { args: ["days"], tags: [] },
   "security.partners.client.overlapHint": { args: [], tags: [] },
+  "security.partners.client.overlapRequired": { args: [], tags: [] },
   "security.partners.client.partner": { args: [], tags: [] },
-  "security.partners.client.pemRequired": { args: [], tags: [] },
+  "security.partners.client.pemPrivate": { args: [], tags: [] },
   "security.partners.client.pemTooLong": { args: ["max"], tags: [] },
   "security.partners.client.preview": { args: [], tags: [] },
   "security.partners.client.previewing": { args: [], tags: [] },
@@ -4666,6 +4679,7 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.partners.form.conflict": { args: [], tags: [] },
   "security.partners.form.create": { args: [], tags: [] },
   "security.partners.form.editTitle": { args: ["id"], tags: [] },
+  "security.partners.form.error": { args: [], tags: [] },
   "security.partners.form.formLabel": { args: [], tags: [] },
   "security.partners.form.hmacNote": { args: [], tags: [] },
   "security.partners.form.id": { args: [], tags: [] },

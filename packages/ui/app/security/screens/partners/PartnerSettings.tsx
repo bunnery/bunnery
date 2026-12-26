@@ -23,7 +23,7 @@ import { Field } from "../../../kit/components/Field";
 import { Checkbox, Select, TextInput } from "../../../kit/components/inputs";
 import { PageHeader } from "../../../kit/components/PageHeader";
 import { ProblemBanner } from "../../components/ProblemBanner";
-import { Spinner } from "../../../kit/components/Spinner";
+import { PartnerFormSkeleton } from "./PartnerSkeletons";
 import { useToast } from "../../../kit/components/toast";
 import { useText } from "../../../kit/i18n/context";
 import { isApiError } from "../../api/errors";
@@ -84,7 +84,10 @@ export function PartnerSettings({ scope }: PartnerSettingsProps) {
         description={t("description")}
       />
       {settings.isPending ? (
-        <Spinner label={t("loading")} />
+        <PartnerFormSkeleton
+          label={t("loading")}
+          testId="partner-settings-skeleton"
+        />
       ) : settings.isError ? (
         <ErrorView
           error={settings.error}

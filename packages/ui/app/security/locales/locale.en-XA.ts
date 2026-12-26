@@ -2258,6 +2258,12 @@ export default {
   "security.partners.client.certificateField": "⟦Ċéŕţîƒîċáţé ·····⟧",
   "security.partners.client.certificateHint":
     "⟦Ţĥé ƥáŕţñéŕ''š ċļîéñţ ċéŕţîƒîċáţé, áš ƤÉṀ. ·················⟧",
+  "security.partners.client.certificateInvalid":
+    "⟦Á ċéŕţîƒîċáţé, áš á ĊÉŔŢÎƑÎĊÁŢÉ ƤÉṀ. ···············⟧",
+  "security.partners.client.certificateKeyIdHint":
+    "⟦Ļéƒţ éɱƥţý, ţĥé ċéŕţîƒîċáţé''š ţĥûɱƀƥŕîñţ. ·················⟧",
+  "security.partners.client.certificateRequired":
+    "⟦Ƥášţé ţĥé ƥáŕţñéŕ''š ċéŕţîƒîċáţé. ·············⟧",
   "security.partners.client.changedBy": "⟦Ċĥáñĝéď ƀý ····⟧",
   "security.partners.client.colKey": "⟦Ķéý îď ···⟧",
   "security.partners.client.colLastUsed": "⟦Ļášţ ûšéď ····⟧",
@@ -2279,7 +2285,7 @@ export default {
   "security.partners.client.issuedLabel":
     "⟦Ţĥé ñéŵ {use, select, client {ċļîéñţ šéċŕéţ} other {šîĝñîñĝ šéċŕéţ}} ··············⟧",
   "security.partners.client.issuedUse":
-    "⟦Ĝîṽé îţ ţö ţĥé ƥáŕţñéŕ öṽéŕ á ċĥáññéļ ýöû ţŕûšţ; îţ îš šĥöŵñ ţĥîš öñċé ····························⟧",
+    "⟦Ĝîṽé îţ ţö ţĥé ƥáŕţñéŕ öṽéŕ á ċĥáññéļ ýöû ţŕûšţ ···················⟧",
   "security.partners.client.issuer": "⟦Îššûéŕ ···⟧",
   "security.partners.client.issuing": "⟦Îššûîñĝ… ····⟧",
   "security.partners.client.keyConfirm": "⟦Ŕéĝîšţéŕ ţĥé ķéý ·······⟧",
@@ -2291,7 +2297,12 @@ export default {
     "⟦Ļéƒţ éɱƥţý, ţĥé ķéý''š ŔƑĊ 7638 ţĥûɱƀƥŕîñţ. ·················⟧",
   "security.partners.client.keyIdInvalid":
     "⟦1 ţö 64 ļéţţéŕš, ďîĝîţš, _, . áñď -. ···············⟧",
-  "security.partners.client.keyIdPlaceholder": "⟦é.ĝ. áċɱé-2026-ʠ1 ·······⟧",
+  "security.partners.client.keyIdPlaceholder":
+    "⟦é.ĝ. éẋáɱƥļé-2026-ʠ1 ········⟧",
+  "security.partners.client.keyInvalid":
+    "⟦Áñ Éď25519 ƥûƀļîċ ķéý, áš á ĴŴĶ öŕ á ƤÛƁĻÎĊ ĶÉÝ ƤÉṀ. ·····················⟧",
+  "security.partners.client.keyRequired":
+    "⟦Ƥášţé ţĥé ƥáŕţñéŕ''š ƥûƀļîċ ķéý. ·············⟧",
   "security.partners.client.keyTitle":
     "⟦Ŕéĝîšţéŕ á {use, select, assertion {šîĝñ-îñ ķéý} other {šîĝñîñĝ ķéý}} ··············⟧",
   "security.partners.client.live": "⟦Ļîṽé ··⟧",
@@ -2306,9 +2317,11 @@ export default {
     "⟦{days, plural, one {# ďáý} other {# ďáýš}} ····⟧",
   "security.partners.client.overlapHint":
     "⟦Ţĥé ƥáŕţñéŕ ĥáš ţĥîš ļöñĝ ţö ɱöṽé ţö ţĥé ñéŵ ċŕéďéñţîáļ ƀéƒöŕé ţĥé öļď öñéš šţöƥ ŵöŕķîñĝ. ····································⟧",
+  "security.partners.client.overlapRequired":
+    "⟦Ċĥööšé ĥöŵ ļöñĝ ţĥé ċûŕŕéñţ öñéš šţáý ļîṽé. ··················⟧",
   "security.partners.client.partner": "⟦Ƥáŕţñéŕ ···⟧",
-  "security.partners.client.pemRequired":
-    "⟦Ƥášţé ţĥé ķéý öŕ ċéŕţîƒîċáţé. ············⟧",
+  "security.partners.client.pemPrivate":
+    "⟦Ţĥáţ îš á ƥŕîṽáţé ķéý, áñď îţ ŵáš ñöţ šéñţ. ··················⟧",
   "security.partners.client.pemTooLong": "⟦Áţ ɱöšţ {max} ċĥáŕáċţéŕš. ········⟧",
   "security.partners.client.preview": "⟦Ŕéáď ţĥé ċéŕţîƒîċáţé ········⟧",
   "security.partners.client.previewing": "⟦Ŕéáďîñĝ… ····⟧",
@@ -2316,7 +2329,7 @@ export default {
   "security.partners.client.reason": "⟦Ŕéášöñ ···⟧",
   "security.partners.client.reasonHint": "⟦Ķéƥţ îñ ţĥé áûďîţ ļöĝ. ·········⟧",
   "security.partners.client.reasonPlaceholder":
-    "⟦é.ĝ. Ǫûáŕţéŕļý ŕöţáţîöñ áĝŕééď ŵîţĥ ţĥé ƥáŕţñéŕ ···················⟧",
+    "⟦é.ĝ. Ǫûáŕţéŕļý ķéý ŕöţáţîöñ ···········⟧",
   "security.partners.client.reasonRequired":
     "⟦Šáý ŵĥý, ƒöŕ ţĥé áûďîţ ļöĝ (ûƥ ţö 500 ċĥáŕáċţéŕš). ····················⟧",
   "security.partners.client.registerCertificate":
@@ -2334,8 +2347,8 @@ export default {
   "security.partners.client.revoke": "⟦Ŕéṽöķé ···⟧",
   "security.partners.client.revokeBody":
     "⟦Îţ šţöƥš ŵöŕķîñĝ áţ öñċé. Á ċļîéñţ ñééďš áţ ļéášţ öñé ļîṽé ċŕéďéñţîáļ, šö ţĥé ļášţ öñé ċáññöţ ƀé ŕéṽöķéď. ··········································⟧",
-  "security.partners.client.revokeTitle": "⟦Ŕéṽöķé ķéý {keyId} ·····⟧",
-  "security.partners.client.revoked": "⟦Ķéý {keyId} ŕéṽöķéď ·····⟧",
+  "security.partners.client.revokeTitle": "⟦Ŕéṽöķé šéċŕéţ {keyId} ······⟧",
+  "security.partners.client.revoked": "⟦Šéċŕéţ {keyId} ŕéṽöķéď ······⟧",
   "security.partners.client.revoking": "⟦Ŕéṽöķîñĝ… ····⟧",
   "security.partners.client.rules": "⟦Îţš ŕûļéš ····⟧",
   "security.partners.client.scaleToday": "⟦Ďöţţéď ļîñé: ţöďáý ········⟧",
@@ -2378,11 +2391,13 @@ export default {
   "security.partners.form.componentsInvalid":
     "⟦Ûƥ ţö 16, éáċĥ á ļöŵéŕ-ċášé ĥéáďéŕ ñáɱé öŕ á ďéŕîṽéď ċöɱƥöñéñţ šûċĥ áš @áûţĥöŕîţý; ñéṽéŕ @šîĝñáţûŕé-ƥáŕáɱš. ···········································⟧",
   "security.partners.form.componentsPlaceholder":
-    "⟦é.ĝ. @áûţĥöŕîţý, ċöñţéñţ-ďîĝéšţ, ẋ-ŕéʠûéšţ-îď ··················⟧",
+    "⟦é.ĝ. @áûţĥöŕîţý, ċöñţéñţ-ďîĝéšţ ·············⟧",
   "security.partners.form.conflict":
     "⟦Šöɱéöñé ċĥáñĝéď ţĥîš ċļîéñţ šîñċé ýöû öƥéñéď îţ. ····················⟧",
   "security.partners.form.create": "⟦Ċŕéáţé ţĥé ċļîéñţ ·······⟧",
   "security.partners.form.editTitle": "⟦Éďîţ {id} ··⟧",
+  "security.partners.form.error":
+    "⟦Ţĥé ƥáŕţñéŕ ċļîéñţ ċöûļď ñöţ ƀé ŕéáď ···············⟧",
   "security.partners.form.formLabel": "⟦Ƥáŕţñéŕ ċļîéñţ ······⟧",
   "security.partners.form.hmacNote":
     "⟦Á šîĝñîñĝ šéċŕéţ îš ɱáďé ŵĥéñ ýöû šáṽé, áñď šĥöŵñ öñċé. ······················⟧",
@@ -2391,12 +2406,12 @@ export default {
     "⟦Ţĥé ÖÁûţĥ ċļîéñţ_îď ţĥé ƥáŕţñéŕ šéñďš: ƥŕîñţáƀļé ÁŠĊÎÎ, ñö šƥáċéš. ···························⟧",
   "security.partners.form.idInvalid":
     "⟦1 ţö 256 ƥŕîñţáƀļé ċĥáŕáċţéŕš, ŵîţĥ ñö šƥáċéš. ···················⟧",
-  "security.partners.form.idPlaceholder": "⟦é.ĝ. áċɱé-öŕďéŕš ·······⟧",
+  "security.partners.form.idPlaceholder": "⟦é.ĝ. éẋáɱƥļé-öŕďéŕš ········⟧",
   "security.partners.form.identity": "⟦Ŵĥö îţ îš ····⟧",
   "security.partners.form.issuedLabel":
     "⟦Ţĥé {use, select, client {ċļîéñţ šéċŕéţ} other {šîĝñîñĝ šéċŕéţ}} ·············⟧",
   "security.partners.form.issuedUse":
-    "⟦Ĝîṽé îţ ţö ţĥé ƥáŕţñéŕ öṽéŕ á ċĥáññéļ ýöû ţŕûšţ; îţ îš šĥöŵñ ţĥîš öñċé ····························⟧",
+    "⟦Ĝîṽé îţ ţö ţĥé ƥáŕţñéŕ öṽéŕ á ċĥáññéļ ýöû ţŕûšţ ···················⟧",
   "security.partners.form.jwkHint":
     "⟦Áñ Éď25519 ƥûƀļîċ ķéý áš á ĴŴĶ. Á ƤÉṀ ċáñ ƀé ŕéĝîšţéŕéď öñ ţĥé ċļîéñţ''š ƥáĝé. ·······························⟧",
   "security.partners.form.jwkInvalid":
@@ -2413,7 +2428,7 @@ export default {
   "security.partners.form.newTitle": "⟦Ñéŵ ƥáŕţñéŕ ċļîéñţ ········⟧",
   "security.partners.form.open": "⟦Öƥéñ ċļîéñţ {id} ·····⟧",
   "security.partners.form.partner": "⟦Ƥáŕţñéŕ (öƥţîöñáļ) ········⟧",
-  "security.partners.form.partnerPlaceholder": "⟦é.ĝ. Áċɱé Ļţď ······⟧",
+  "security.partners.form.partnerPlaceholder": "⟦é.ĝ. Éẋáɱƥļé Ļţď ·······⟧",
   "security.partners.form.partnerTooLong":
     "⟦Áţ ɱöšţ 256 ċĥáŕáċţéŕš. ··········⟧",
   "security.partners.form.reasonRequired":
@@ -2429,7 +2444,7 @@ export default {
   "security.partners.form.signingKey": "⟦Îţš šîĝñîñĝ ķéý (ĴŴĶ) ·········⟧",
   "security.partners.form.tag": "⟦Ţáĝ (öƥţîöñáļ) ······⟧",
   "security.partners.form.tagInvalid": "⟦Áţ ɱöšţ 64 ċĥáŕáċţéŕš. ·········⟧",
-  "security.partners.form.tagPlaceholder": "⟦é.ĝ. áċɱé-ṽ1 ·····⟧",
+  "security.partners.form.tagPlaceholder": "⟦é.ĝ. éẋáɱƥļé-ṽ1 ······⟧",
   "security.partners.form.thumbprint":
     "⟦Îţš ċéŕţîƒîċáţé''š ţĥûɱƀƥŕîñţ ············⟧",
   "security.partners.form.thumbprintHint":
@@ -2525,7 +2540,7 @@ export default {
     "⟦Áñ öŕîĝîñ šûċĥ áš ĥţţƥš://áƥî.éẋáɱƥļé.ċöɱ, ŵîţĥ ñö ƥáţĥ. ·······················⟧",
   "security.partners.settings.reason": "⟦Ŕéášöñ ···⟧",
   "security.partners.settings.reasonPlaceholder":
-    "⟦é.ĝ. Ţĥé ÁƤÎ ɱöṽéď ƀéĥîñď ţĥé ñéŵ ļöáď ƀáļáñċéŕ ···················⟧",
+    "⟦é.ĝ. Ṁöṽéď ƀéĥîñď á ñéŵ ƥŕöẋý ············⟧",
   "security.partners.settings.reasonRequired":
     "⟦Šáý ŵĥý, ƒöŕ ţĥé áûďîţ ļöĝ (ûƥ ţö 500 ċĥáŕáċţéŕš). ····················⟧",
   "security.partners.settings.reload": "⟦Ŕéļöáď ···⟧",

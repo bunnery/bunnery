@@ -26,6 +26,7 @@ import {
   OVERLAP_DAYS,
   parseJwk,
   PEM_EXAMPLE,
+  pemProblem,
   signingCredentials,
   signInCredentials,
 } from "./partnerModel";
@@ -139,6 +140,8 @@ function CredentialForm({
   const [overlap, setOverlap] = useState<Overlap>("");
   const [reason, setReason] = useState("");
   const [tried, setTried] = useState(false);
+  // Reading a certificate checks the field alone, before anything is sent.
+  const [triedPem, setTriedPem] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [preview, setPreview] = useState<
@@ -147,23 +150,32 @@ function CredentialForm({
   const [previewing, setPreviewing] = useState(false);
   const takesPem = action.kind !== "secret";
   const pemText = pem.trim();
+  const pemKind = action.kind === "key" ? "key" : "certificate";
+  const pemIssue = takesPem ? pemProblem(pemKind, pemText) : undefined;
   const problems = {
-    pem: !takesPem
-      ? undefined
-      : pemText === ""
-        ? t("pemRequired")
-        : pemText.length > MAX_PEM
+    pem:
+      pemIssue === undefined
+        ? undefined
+        : pemIssue === "tooLong"
           ? t("pemTooLong", { max: MAX_PEM })
-          : undefined,
+          : pemIssue === "private"
+            ? t("pemPrivate")
+            : pemKind === "key"
+              ? t(pemIssue === "required" ? "keyRequired" : "keyInvalid")
+              : t(
+                  pemIssue === "required"
+                    ? "certificateRequired"
+                    : "certificateInvalid",
+                ),
     keyId: keyId !== "" && !isKeyId(keyId) ? t("keyIdInvalid") : undefined,
-    overlap: overlap === "" ? t("overlapChoose") : undefined,
+    overlap: overlap === "" ? t("overlapRequired") : undefined,
     reason:
       reason.trim() === "" || reason.trim().length > 500
         ? t("reasonRequired")
         : undefined,
   };
   const shown = (field: keyof typeof problems) =>
-    tried ? problems[field] : undefined;
+    tried || (field === "pem" && triedPem) ? problems[field] : undefined;
   const id = client.id;
   const submit = async () => {
     setTried(true);
@@ -228,6 +240,8 @@ function CredentialForm({
   const read = async () => {
     setPreview(null);
     setFailure(null);
+    setTriedPem(true);
+    if (problems.pem !== undefined) return;
     setPreviewing(true);
     try {
       setPreview(
@@ -323,7 +337,11 @@ function CredentialForm({
       {takesPem ? (
         <Field
           label={t("keyId")}
-          hint={t("keyIdHint")}
+          hint={
+            action.kind === "certificate"
+              ? t("certificateKeyIdHint")
+              : t("keyIdHint")
+          }
           error={shown("keyId")}
         >
           <TextInput
