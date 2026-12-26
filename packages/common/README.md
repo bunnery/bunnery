@@ -5937,7 +5937,12 @@ detection: `fromPino`, `fromBunyan`, `fromWinston`, `fromConsola`,
 `fromLog4js`, `fromTslog`, `fromNestLogger` or `fromConsole`. Each takes
 `{ level, name, bindings }`. The adapters are structural, so nothing imports
 those libraries. They default to `level: "trace"`, which leaves the wrapped
-library in charge of its own threshold.
+library in charge of its own threshold. A logged `Error` reaches each library
+where it handles one: pino's and bunyan's `err` field, an argument of its own
+for consola, log4js, tslog and `console`, the stack for NestJS's `error`, and
+for winston `meta.error` as plain data (`name`, `message`, `stack`, `code`,
+`cause` and the error's own properties), which winston's `json` format prints
+in full.
 
 ```ts
 import { BunHttpAdapter, createLogger } from "@bunnery/common";

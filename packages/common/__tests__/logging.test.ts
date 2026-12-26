@@ -478,6 +478,42 @@ describe("logging: adapters", () => {
     expect(calls[1]?.[2]).toEqual({ code: 9, fatal: true });
   });
 
+  it("hands winston an Error as plain data its json format can print", () => {
+    // An `Error`'s name, message and stack are not own enumerable properties,
+    // so winston's `json` format printed `meta.error` as `{}`
+    // (bunnery/bunnery#1423).
+    const calls: unknown[][] = [];
+    const logger = fromWinston({
+      log: (...args: unknown[]) => calls.push(args),
+      error: () => {},
+      warn: () => {},
+      info: () => {},
+      silly: () => {},
+      transports: [],
+    });
+    const cause = new Error("socket closed");
+    const failure = Object.assign(new Error("timed out", { cause }), {
+      code: "ETIMEDOUT",
+      attempt: 3,
+    });
+    logger.error("payment failed", { error: failure, orderId: "o-1" });
+
+    const meta = calls[0]?.[2] as Record<string, unknown>;
+    expect(meta.orderId).toBe("o-1");
+    const printed = JSON.parse(JSON.stringify(meta.error)) as Record<
+      string,
+      unknown
+    >;
+    expect(printed).toMatchObject({
+      name: "Error",
+      message: "timed out",
+      code: "ETIMEDOUT",
+      attempt: 3,
+      cause: { name: "Error", message: "socket closed" },
+    });
+    expect(String(printed.stack)).toContain("Error: timed out");
+  });
+
   it("maps consola and respects its numeric verbosity", () => {
     const { calls, method } = recorder();
     const consola = {

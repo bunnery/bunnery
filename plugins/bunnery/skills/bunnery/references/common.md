@@ -150,7 +150,10 @@ limits and @bunnery/security key on. Presets spread into the options:
   `lib/channel.ts`)
 - Server-sent events: `res.sse()` and `createSseChannel()`. (`lib/sse/index.ts`)
 - Structured logging: `createLogger`. Every `logger` option takes pino,
-  winston, consola, Nest's or a console logger. (`lib/logging.ts`)
+  winston, consola, Nest's or a console logger. Log an error as
+  `logger.error("message", { error })`: pino gets it under `err`, winston
+  under `meta.error` as plain `{ name, message, stack, … }` (an `Error`
+  itself would print as `{}` in winston's `json` format). (`lib/logging.ts`)
 - The API documents: `generateOpenApi` and `docsRouter` come from
   `@bunnery/common/lib/docs`, not the root. Its `"self-hosted"` viewer
   takes `{ name: "self-hosted", theme?, layout?, extensions?, csrfHeader?,
