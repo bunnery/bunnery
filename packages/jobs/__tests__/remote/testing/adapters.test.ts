@@ -5,14 +5,7 @@
  * Functions v4 `HttpRequest`, and a plain fetch handler served by
  * `Bun.serve`.
  */
-import type {
-  AzureHttpRequest,
-  AzureHttpResponseInit,
-} from "../../../lib/remote/adapters/azure";
-import type {
-  LambdaHttpEvent,
-  LambdaHttpResult,
-} from "../../../lib/remote/adapters/lambda";
+import type { LambdaHttpEvent } from "../../../lib/remote/adapters/lambda";
 import { describe, expect, it } from "bun:test";
 import { createAzureHandler } from "../../../lib/remote/adapters/azure";
 import { createCloudflareHandler } from "../../../lib/remote/adapters/cloudflare";
@@ -20,6 +13,12 @@ import { createHttpHandler } from "../../../lib/remote/adapters/http";
 import { createLambdaHandler } from "../../../lib/remote/adapters/lambda";
 import { conformRemoteExecutor } from "../../../lib/remote/testing/conform";
 import { runRuntimeAdapterConformance } from "../../../lib/remote/testing/adapter";
+import {
+  fromAzureResponse,
+  fromLambdaResult,
+  toAzureRequest,
+  toLambdaEvent,
+} from "../../helpers/adapterHosts";
 import { SECRET } from "../../helpers/remoteExecutor";
 
 const handlers = { echo: (job: { data: unknown }) => job.data };
@@ -94,49 +93,8 @@ describe("createCloudflareHandler", () => {
 });
 
 describe("createLambdaHandler", () => {
-  /** How a Function URL builds a payload format 2.0 event, cookies split out and text bodies left as text. */
-  async function toEvent(request: Request): Promise<[LambdaHttpEvent]> {
-    const url = new URL(request.url);
-    const headers: Record<string, string> = {};
-    let cookies: string[] | undefined;
-    for (const [name, value] of request.headers) {
-      if (name === "cookie") {
-        cookies = value.split("; ");
-      } else {
-        headers[name] = value;
-      }
-    }
-    const bytes = new Uint8Array(await request.arrayBuffer());
-    const text = (request.headers.get("content-type") ?? "").includes("json");
-    return [
-      {
-        version: "2.0",
-        rawPath: url.pathname,
-        rawQueryString: url.search.slice(1),
-        headers,
-        ...(cookies === undefined ? {} : { cookies }),
-        ...(bytes.byteLength === 0
-          ? {}
-          : text
-            ? { body: new TextDecoder().decode(bytes), isBase64Encoded: false }
-            : { body: bytes.toBase64(), isBase64Encoded: true }),
-        requestContext: {
-          domainName: url.host,
-          http: { method: request.method },
-        },
-      },
-    ];
-  }
-  const toResponse = (result: LambdaHttpResult) => {
-    const headers = new Headers(result.headers);
-    for (const cookie of result.cookies ?? []) {
-      headers.append("set-cookie", cookie);
-    }
-    return new Response(Uint8Array.fromBase64(result.body), {
-      status: result.statusCode,
-      headers,
-    });
-  };
+  const toEvent = toLambdaEvent;
+  const toResponse = fromLambdaResult;
 
   it("passes the kit, and clamps the handshake to the platform's ceilings", async () => {
     const handler = createLambdaHandler({
@@ -199,37 +157,8 @@ describe("createLambdaHandler", () => {
 });
 
 describe("createAzureHandler", () => {
-  /**
-   * How the v4 host hands over a request: its own `HttpRequest`, whose
-   * headers iterate as pairs and whose body is read with `arrayBuffer()`.
-   * `rewrite` stands in for a host that parses and re-serialises the body.
-   */
-  function toAzure(
-    request: Request,
-    rewrite?: (text: string) => string,
-  ): [AzureHttpRequest] {
-    return [
-      {
-        method: request.method,
-        url: request.url,
-        headers: [...request.headers],
-        arrayBuffer: async () => {
-          const bytes = await request.arrayBuffer();
-          if (rewrite === undefined || bytes.byteLength === 0) return bytes;
-          try {
-            return new TextEncoder().encode(
-              rewrite(new TextDecoder().decode(bytes)),
-            ).buffer as ArrayBuffer;
-          } catch {
-            return bytes;
-          }
-        },
-      },
-    ];
-  }
-  /** How the host sends an `HttpResponseInit` back: bytes or a stream. */
-  const toResponse = (init: AzureHttpResponseInit) =>
-    new Response(init.body, { status: init.status, headers: init.headers });
+  const toAzure = toAzureRequest;
+  const toResponse = fromAzureResponse;
   const definition = {
     name: "@bunnery/jobs/adapters/azure",
     version: "0.1.0",
