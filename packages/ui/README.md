@@ -1029,9 +1029,13 @@ jobsUi({ api, shell: "none" });      // the screen alone: the page's own menu is
     name for screen readers and shows as its tooltip; the toggle at the
     rail's top widens it to the full nav, and back. The jobs UI's API docs
     pages (HTTP, WebSocket) show when it is widened.
-  - **Below 768px**: a one-row 56px header with a menu button. A long
-    title wraps onto a second line, and past it ends in an ellipsis, so the
-    live status beside it stays whole. The nav is a
+  - **Below 768px**: a 56px header with a menu button. The title and the
+    live status share its row while both fit whole: a long title wraps onto
+    a second line (past it, an ellipsis), but never narrower than its
+    longest word. When they do not fit, as with a long status such as
+    "Polling 5s · events: local · publishing: no", the status moves to a
+    second row of the header, and wraps there if it is still wider than the
+    screen, so neither is cut and nothing runs past the screen's edge. The nav is a
     drawer over the page, closed until the button opens it; the header's
     tools that do not fit a phone's row (the security UI's scope picker, the
     jobs UI's chips, the theme toggle) sit at the drawer's top. Escape, the
