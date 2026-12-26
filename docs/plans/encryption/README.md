@@ -776,6 +776,10 @@ protocol (`lib/api/ws/`), not a channel contract, so neither E10's `fetch` nor
   server sending plain, each fail them), the console's unit tests (no plain
   socket is ever made, with a negative control), and an e2e case in Chrome
   (`encryptedMount.e2e.test.ts`: every frame both ways binary, none readable).
+- **Follow-up (#1299):** a public client of the socket for apps, the
+  console's client moved into `@bunnery/jobs/api/contract`
+  (`connectJobsLive`): [`jobs-live-client.md`](jobs-live-client.md),
+  approved 2026-12-25.
 
 ### 16.4 Debugging in development (E12)
 
