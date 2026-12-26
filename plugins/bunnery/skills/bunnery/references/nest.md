@@ -112,6 +112,12 @@ run **below** Nest: no guards, interceptors, global prefix or Swagger.
   - `AuthModule.forRoot({ auth })` mounts better-auth ahead of Nest.
   - `AuthGuard` answers 401 with no session and 403 for a missing role, with
     `@Session()`, `@CurrentUser()`, `@RequireRoles()` and `@AllowAnonymous()`.
+  - `AuthModule.forRoot({ auth, refusals: "problem" })` makes those refusals
+    the Problem Details body `requireSession()` answers
+    (`application/problem+json`, `code` `UNAUTHORIZED` or `FORBIDDEN`), so a
+    client written for a @bunnery/common app reads a Nest one too; the
+    default `"nest"` is Nest's own body. Exception filters still catch the
+    same exceptions. (`lib/auth/auth.guard.ts`)
 - **`@bunnery/nest/encryption`** (`lib/encryption/index.ts`):
   - `EncryptionModule.forRoot({ keys })` and `@Encrypted()` on a handler or a
     controller: pipes and the handler see the opened request, and every answer

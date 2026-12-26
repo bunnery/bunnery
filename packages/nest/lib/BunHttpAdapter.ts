@@ -129,6 +129,7 @@ import { BaseExceptionFilter } from "@nestjs/core/exceptions/base-exception-filt
 import { MiddlewareModule } from "@nestjs/core/middleware/middleware-module.js";
 import { LegacyRouteConverter } from "@nestjs/core/router/legacy-route-converter.js";
 import { BunNestWebsocketAdapter } from "./BunWebSocketAdapter";
+import { isProblemBody } from "./problemBody";
 import { withDefaultCharset } from "./defaultCharset";
 import { readHttpsOptions } from "./httpsOptions";
 import { RAW_BODY_ON } from "./rawBody";
@@ -3679,6 +3680,16 @@ export class BunHttpAdapter<
         statusCode: response.statusCode,
         message: STATUS_CODES[response.statusCode] ?? "Error",
       };
+    }
+
+    // A Problem Details body a guard of this package refused with
+    // (`AuthModule`'s `refusals: "problem"`), replied by Nest's exception
+    // layer: sent under its own type, as @bunnery/auth's `requireSession()`
+    // sends it.
+    if (isProblemBody(body)) {
+      response.setHeader("Content-Type", "application/problem+json");
+      response.setHeader("Cache-Control", "no-store");
+      return response.send(JSON.stringify(body));
     }
 
     // As @nestjs/platform-express 12.2: an error body under a Content-Type

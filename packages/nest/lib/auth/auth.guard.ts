@@ -5,7 +5,7 @@
  */
 import type { CanActivate, ExecutionContext } from "@nestjs/common";
 import type { SessionRefusal } from "@bunnery/auth/lib/session";
-import { sessionRefusal } from "@bunnery/auth/lib/session";
+import { sessionProblem, sessionRefusal } from "@bunnery/auth/lib/session";
 import {
   ForbiddenException,
   Inject,
@@ -13,6 +13,7 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
+import { markProblemBody } from "../problemBody";
 import {
   ALLOW_ANONYMOUS_METADATA,
   REQUIRE_ROLES_METADATA,
@@ -52,6 +53,11 @@ function wsRefusal(refusal: SessionRefusal): Error {
  *   one or several separated by commas): `403` (`ForbiddenException`, or a
  *   `WsException` with `status: 403`).
  *
+ * An HTTP refusal's body is Nest's own, or with the module's
+ * `refusals: "problem"` the Problem Details body of @bunnery/auth's
+ * `requireSession()`, sent as `application/problem+json`; exception filters
+ * see the same exceptions either way.
+ *
  * The session it looks up is on `req.session` and `req.user`, and read by
  * `@Session()` and `@CurrentUser()`, also on an `@AllowAnonymous()` handler
  * (`null` there without one). On a gateway the session is the one the
@@ -90,8 +96,15 @@ export class AuthGuard implements CanActivate {
     const refusal = sessionRefusal(session, { roles });
     if (refusal === undefined) return true;
     if (context.getType() === "ws") throw wsRefusal(refusal);
+    // With `refusals: "problem"`, the exception carries requireSession()'s
+    // own body, which the adapter sends as application/problem+json when
+    // Nest's exception layer replies with it.
+    const body =
+      this.service.refusals === "problem"
+        ? markProblemBody(sessionProblem(refusal))
+        : refusal.detail;
     throw refusal.status === 401
-      ? new UnauthorizedException(refusal.detail)
-      : new ForbiddenException(refusal.detail);
+      ? new UnauthorizedException(body)
+      : new ForbiddenException(body);
   }
 }

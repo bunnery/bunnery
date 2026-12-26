@@ -276,6 +276,12 @@ package README's
 |---|---|
 | [`webhook.ts`](./20-signatures/webhook.ts) | A guard that checks each webhook's signature with `verifyRequestSignature()` from `@bunnery/signatures/server`, reading `req.buffer`, `req.headersObj` and `req.originalUrl` after the public origin (the app sits behind a proxy), then claims the nonce: an event accepted once, its copy `signature-replay`, a changed body `signature-digest`, no signature `signature-missing`, and a key deleted from the registry refused at once as `signature-unknown-key`. The module is in `modules/webhooks/`. See [`examples/signatures`](../signatures) for the rest of the package |
 
+### 21 — Authentication
+
+| File | Shows |
+|---|---|
+| [`refusals.ts`](./21-auth/refusals.ts) | `AuthGuard`'s refusals: Nest's own `401` body by default, and with `AuthModule.forRoot({ auth, refusals: "problem" })` the `401` and `403` @bunnery/auth's `requireSession()` answers (`application/problem+json`, the same body), compared with a @bunnery/common router |
+
 ## Checking the examples
 
 ```bash

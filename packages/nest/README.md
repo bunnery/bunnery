@@ -5286,7 +5286,7 @@ export class MeController {
 }
 ```
 
-- **`AuthModule.forRoot({ auth, global? })`** mounts better-auth on its base
+- **`AuthModule.forRoot({ auth, global?, refusals? })`** mounts better-auth on its base
   path with @bunnery/auth's `mountAuth`, on the adapter's router while Nest builds
   the application. It runs ahead of Nest's body parsers, middleware, guards
   and routes, with the body and the client's address handed over intact.
@@ -5391,6 +5391,23 @@ export class MeController {
   or on every route as `APP_GUARD`, with `@AllowAnonymous()` opening a public
   route. better-auth's own routes need no exemption: they are answered
   before Nest's guards run.
+- **`refusals`** on `AuthModule.forRoot()` (or returned by
+  `forRootAsync()`'s factory) chooses the body of those refusals. `"nest"`,
+  the default, is Nest's own: `{ message, error, statusCode }` as
+  `application/json`. `"problem"` is what @bunnery/auth's `requireSession()`
+  answers, as `application/problem+json` with `Cache-Control: no-store`, so a
+  Nest app and a @bunnery/common app answer alike:
+
+  ```json
+  {"type":"urn:bun-auth:error:UNAUTHORIZED","title":"Unauthorized","status":401,"code":"UNAUTHORIZED","detail":"A session is required."}
+  ```
+
+  The guard throws an `UnauthorizedException` or `ForbiddenException` either
+  way, so an exception filter of your own still catches it; with `"problem"`
+  its `getResponse()` is that body, and Nest's default filter sends it under
+  that type. Any other value fails the boot with a `ConfigError`. A
+  gateway's refusal is the same for both. See
+  [`21-auth/refusals.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/21-auth/refusals.ts).
 - **`@Session()` and `@CurrentUser()`** read the session `AuthGuard` looked
   up: `{ session, user }` and the user, which you type with
   `AuthSession<typeof auth>`. On an `@AllowAnonymous()` handler they are

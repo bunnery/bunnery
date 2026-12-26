@@ -164,22 +164,37 @@ export function sessionRefusal(
   return undefined;
 }
 
+/** The Problem Details body of a {@link SessionRefusal}, as {@link requireSession} answers it. */
+export interface SessionProblem {
+  /** `urn:bun-auth:error:UNAUTHORIZED` or `urn:bun-auth:error:FORBIDDEN`. */
+  readonly type: `urn:bun-auth:error:${SessionRefusal["code"]}`;
+  /** The status's title. */
+  readonly title: SessionRefusal["title"];
+  /** `401` or `403`. */
+  readonly status: SessionRefusal["status"];
+  /** `UNAUTHORIZED` or `FORBIDDEN`. */
+  readonly code: SessionRefusal["code"];
+  /** What was missing. */
+  readonly detail: string;
+}
+
+/**
+ * The body {@link requireSession} answers `refusal` with, sent as
+ * `application/problem+json`. Shared with @bunnery/nest's `AuthGuard`, whose
+ * `refusals: "problem"` answers the same body.
+ */
+export function sessionProblem(refusal: SessionRefusal): SessionProblem {
+  const { status, code, title, detail } = refusal;
+  return { type: `urn:bun-auth:error:${code}`, title, status, code, detail };
+}
+
 /** Sends a problem+json refusal in @bunnery/common's error style. */
 function refuse(res: BunResponse, refusal: SessionRefusal): void {
-  const { status, code, title, detail } = refusal;
   if (res.headersSent) return;
-  res.status(status);
+  res.status(refusal.status);
   res.setHeader("Content-Type", "application/problem+json");
   res.setHeader("Cache-Control", "no-store");
-  res.send(
-    JSON.stringify({
-      type: `urn:bun-auth:error:${code}`,
-      title,
-      status,
-      code,
-      detail,
-    }),
-  );
+  res.send(JSON.stringify(sessionProblem(refusal)));
 }
 
 /** The roles in better-auth admin's `user.role`: one, or several separated by commas. */
