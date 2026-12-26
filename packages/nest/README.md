@@ -389,6 +389,7 @@ What differs by release, and what the adapter reads to tell:
 | A WS exception whose `cause` cannot be serialised | dropped | sent without it from 11.2.8 | an `ERROR` packet | sent without it | `emitErrorPayload` on Nest's filter |
 | A `StreamableFile` failing mid-body | ends the body | ends it, resets from 11.2.8 | ends the body | ends it, resets from 12.3.0 | what the file's own `errorHandler` did |
 | A returned web `Response`, `ReadableStream`, generator or `Readable` | streamed by the adapter | streamed by the adapter | streamed by the adapter | by the adapter, by the core from 12.4.0 | — |
+| `app.getUrl()`'s scheme with the adapter's `server: { tls }` | `http` | `http` | `http` | `http`, `https` from 12.3.0 | the server, `instanceof tls.Server`; before 12.3.0 `httpsOptions` alone (see [HTTPS](#listen-and-close)) |
 | WS exception frame | ours | ours | ours | ours | `emitMessage` on Nest's filter |
 | `handleDisconnect` 2nd argument | none | none | close code | close code | — |
 | Express's redirect page, filenames | 5.2.1's | 5.2.1's | 5.2.1's | 5.3.0's | — |
@@ -453,7 +454,7 @@ class under a second name. Its constructor is
 | `etag` | `boolean \| "weak" \| "strong" \| (body) => string \| undefined` | `false` | How every response is tagged with an `ETag`, so a matching `If-None-Match` is answered `304`: `true`/`"strong"`, `"weak"`, or a function returning the tag. A controller overrules it for its own response with `@Res({ passthrough: true }) res` and `res.setEtag(false)` (or `res.etag = "weak"`); see @bunnery/common's `setEtag`. |
 | `logger` | NestJS `Logger` | `new Logger()` | Logger for adapter diagnostics: bind failures and unhandled errors. |
 | `closeDrainTimeout` | `number` (ms) | `10_000` | The longest `close()` (and `app.close()`) waits for in-flight requests before cutting them. `0` waits for nothing; `forceCloseConnections: true` skips the wait whatever it says. A negative or non-finite value throws a `RangeError` at construction. See [`listen()` and `close()`](#listen-and-close). |
-| `server` | `BunServeNormalOptions` | `{}` | Base `Bun.serve` options (TLS, `idleTimeout`, `maxRequestBodySize`, …). `port`, `hostname`, `fetch`, `websocket`, `error` and `development` are set by the adapter and override these. `routes` serves constants (a health check, `robots.txt`) natively, ahead of Nest: every method, no middleware, guards or interceptors; see @bunnery/common's [Native static routes](https://github.com/bunnery/bunnery/blob/develop/packages/common/README.md#native-static-routes-serverroutes). |
+| `server` | `BunServeNormalOptions` | `{}` | Base `Bun.serve` options (TLS, `idleTimeout`, `maxRequestBodySize`, …); Nest's `httpsOptions` works too, but not beside `server.tls` (see [HTTPS](#listen-and-close)). `port`, `hostname`, `fetch`, `websocket`, `error` and `development` are set by the adapter and override these. `routes` serves constants (a health check, `robots.txt`) natively, ahead of Nest: every method, no middleware, guards or interceptors; see @bunnery/common's [Native static routes](https://github.com/bunnery/bunnery/blob/develop/packages/common/README.md#native-static-routes-serverroutes). |
 | `websocket` | `Partial<WebsocketOptions>` | bound to this adapter | Overrides for the built-in WebSocket adapter. See [the `websocket` option](#the-websocket-option). |
 | `trustProxy` | `boolean \| number \| string \| string[] \| (addr, i) => boolean` | `false` | Which proxies to believe about the client, as Express's `trust proxy`; `app.set("trust proxy", value)` sets it too. See [Client IP behind proxies](#client-ip-behind-proxies-trust-proxy). |
 | `clientIpHeader` | `string` | none | A header carrying the client address as one value (`"cf-connecting-ip"`), believed only when `trustProxy` trusts the whole chain. @bunnery/common's `behindCloudflare()` sets both. |
@@ -1429,6 +1430,25 @@ it.
   `app.getUrl()` gives `http+unix://%2Frun%2Fapp.sock`. Bun removes the
   socket file when the server stops; a file already at the path is
   `EADDRINUSE`, as on Node.
+- **HTTPS.** Give the certificate either way, not both:
+  - Nest's own `httpsOptions`, as on `@nestjs/platform-express`:
+    `NestFactory.create(AppModule, new BunHttpAdapter(), { httpsOptions: { key, cert } })`.
+    `key`, `cert`, `ca`, `passphrase`, `requestCert` and
+    `rejectUnauthorized` become `Bun.serve`'s `tls` (`key`, `cert` and `ca`
+    as PEM strings, Buffers or lists of them). Anything else (`pfx`,
+    `ciphers`, `SNICallback`, a `{ pem, passphrase }` key, …), or
+    `httpsOptions` beside the adapter's `server: { tls }`, is a
+    `ConfigError` that `app.listen()` rejects with, rather than a plain-HTTP
+    server.
+  - The adapter's `server: { tls }`: `new BunHttpAdapter(0, { server: { tls } })`
+    takes all of `Bun.serve`'s TLS options, `mtls()` from
+    `@bunnery/common/mtls` among them.
+
+  `app.getUrl()` reports `https://` for both on Nest 12.3 and later, which
+  ask the server. Nest 11, and 12 before 12.3, decide from `httpsOptions`
+  alone, so there `server: { tls }` still reports `http://`: use
+  `httpsOptions` when something reads `getUrl()`. See
+  [`listen-and-bodies.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/02-http-adapter/listen-and-bodies.ts).
 - **Already listening.** On the same address (or port `0`), `listen` resolves
   the running server. On a different address, it stops that server and binds
   the new one.

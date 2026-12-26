@@ -381,6 +381,14 @@ The silent ones come first, then the loud ones.
     cast the job inside the method. The untyped `@DefineJob` and `@Process`
     stay plain `MethodDecorator`s for `applyDecorators()`; their typed forms,
     and every `@OnWorkerEvent`, do not fit it.
+32. **HTTPS given twice, or in Node's form only.** Give the certificate as
+    Nest's `httpsOptions` (`key`, `cert`, `ca`, `passphrase`, `requestCert`,
+    `rejectUnauthorized` are served by `Bun.serve`) or as the adapter's
+    `server: { tls }`, never both; `pfx`, `ciphers`, `SNICallback` or a
+    `{ pem, passphrase }` key in `httpsOptions` make `app.listen()` reject
+    with a `ConfigError`. Use `server: { tls }` for Bun-only options
+    (`mtls()`). On Nest 11 and 12 before 12.3, `app.getUrl()` says `https`
+    only for `httpsOptions`. (`lib/httpsOptions.ts`, `lib/BunHttpAdapter.ts`)
 
 ## Testing
 

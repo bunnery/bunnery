@@ -56,6 +56,7 @@ import type {
 } from "./BunWebSocketAdapter";
 import { EventEmitter } from "node:events";
 import { STATUS_CODES } from "node:http";
+import { Server as TlsServer } from "node:tls";
 import {
   applyErrorTransforms,
   assertExpressPath,
@@ -129,6 +130,7 @@ import { MiddlewareModule } from "@nestjs/core/middleware/middleware-module.js";
 import { LegacyRouteConverter } from "@nestjs/core/router/legacy-route-converter.js";
 import { BunNestWebsocketAdapter } from "./BunWebSocketAdapter";
 import { withDefaultCharset } from "./defaultCharset";
+import { readHttpsOptions } from "./httpsOptions";
 import { RAW_BODY_ON } from "./rawBody";
 
 export type VersionedRoute = (
@@ -1314,6 +1316,13 @@ export class BunHttpAdapter<
 
   /** Whether the `return503OnClosing` middleware is registered (once per adapter). */
   #closingGuardRegistered = false;
+
+  /**
+   * Nest's `httpsOptions` from {@link initHttpServer}, read into the server's
+   * `tls` by the first {@link listen} (refused there if `Bun.serve` cannot
+   * take them), then cleared.
+   */
+  #httpsOptions: NestApplicationOptions["httpsOptions"] = undefined;
 
   /**
    * The longest {@link close} waits for in-flight requests to finish before
@@ -3293,6 +3302,24 @@ export class BunHttpAdapter<
       this.isServerListening = false;
     }
 
+    if (this.#httpsOptions !== undefined) {
+      // Refused here rather than in `initHttpServer()`, which Nest does not
+      // await: `app.listen()` rejects with it, as with a bad port.
+      let tls: ReturnType<typeof readHttpsOptions>;
+      try {
+        tls = readHttpsOptions(this.#httpsOptions, this.serverOptions?.tls);
+      } catch (error) {
+        return this.#reportListenError(error);
+      }
+      this.#httpsOptions = undefined;
+      if (tls !== undefined) {
+        this.serverOptions = {
+          ...this.serverOptions,
+          tls,
+        };
+      }
+    }
+
     let httpServer: BunWebSocketServerType<customWebsocketDataType>;
     try {
       httpServer = this.#bind(
@@ -4317,6 +4344,14 @@ export class BunHttpAdapter<
     this.httpServer = new Proxy(
       {} as BunWebSocketServerType<customWebsocketDataType>,
       {
+        // Nest 12.3 and later decide `app.getUrl()`'s scheme with
+        // `httpServer instanceof tls.Server`: answer as one while the server
+        // speaks TLS (the target is extensible, so any prototype is allowed).
+        getPrototypeOf: () =>
+          this.serverOptions?.tls === undefined ||
+          this.serverOptions.tls === null
+            ? Object.prototype
+            : TlsServer.prototype,
         get: (_, prop) => {
           switch (true) {
             case [
@@ -4426,6 +4461,7 @@ export class BunHttpAdapter<
    * is read by name: Nest 11's `NestApplicationOptions` has no such key.
    */
   #applyApplicationOptions(options: NestApplicationOptions | undefined): void {
+    this.#httpsOptions = options?.httpsOptions;
     if (options?.forceCloseConnections) {
       this.#forceCloseConnections = true;
     }
