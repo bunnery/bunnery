@@ -137,7 +137,7 @@ with no socket at all.
 |---|---|
 | [`structured-logger.ts`](./10-logging/structured-logger.ts) | `createLogger` with every option, the six levels, `child`, `isLevelEnabled`, errors lifted onto the record |
 | [`sinks.ts`](./10-logging/sinks.ts) | `consoleSink` pretty and JSON, `multiSink`, `collectSink`, a custom sink, `noopLogger`, `createTestLogger` |
-| [`adapters.ts`](./10-logging/adapters.ts) | pino, bunyan, winston, consola, log4js, tslog, NestJS and console loggers adapted; `resolveLogger` detection |
+| [`adapters.ts`](./10-logging/adapters.ts) | pino, bunyan, winston, consola, log4js, tslog, NestJS and console loggers adapted, each library's calls asserted: the levels it is asked about and the ones dropped, the bindings, and where a logged `Error` goes (pino and bunyan under `err`; winston's `meta.error` as plain data, its `code`, own properties and five levels of `cause`, printed in full by a JSON line where the `Error` itself, the negative control, prints `{}`; consola, log4js and tslog an argument; NestJS the stack); `resolveLogger` detection in its fixed order, `BunRouter.logger`, `setLogger` and the adapter's `logger` |
 | [`request-ids.ts`](./10-logging/request-ids.ts) | `requestId()`: a time-ordered id on every request as `req.id`, echoed in `x-request-id` (the adapter's 404 and error answers included) and bound into `req.log`; `trust: "proxy"` believing only the trusted proxy, `true` and `false`; a malformed id replaced (a line break, 129 characters, a slash); `header`, `generate` and `log: false`; a bad option's `ConfigError`; `req.id` and `req.log` without the middleware |
 
 ### 11 — Utilities
