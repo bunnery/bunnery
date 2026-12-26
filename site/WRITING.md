@@ -69,10 +69,14 @@ Write so that they can read the page once and act on it.
 ## Pages
 
 16. **The title is what someone would type into a search engine**: "Limit
-    login attempts in Bun", not "The limits layer". The build allows 60
-    characters, and a section's pages carry " | @bunnery/security" (or their
-    package) after the title, so keep a guide's own title to about 45. The
-    description is one or two sentences, up to 160.
+    login attempts in Bun", not "The limits layer". The build adds
+    " | bunnery" (10 characters) to every title that does not already say
+    "bunnery", and allows 60 characters in all, so a guide's own title has
+    50. A title that names its package, such as "@bunnery/security errors
+    and common mistakes", gets no suffix and may use all 60. The
+    description is one or two sentences, 140 to 160 characters: say what
+    the page shows and who it is for, and never repeat the title with
+    words added.
 17. **Name the trap before the reader meets it.** @bunnery/security trusts your
     own computer, so a first limit seems not to work: say so beside the line
     that fixes it.

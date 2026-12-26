@@ -4,7 +4,7 @@ navTitle: Which package?
 description: Pick the bunnery package for what your Bun server should do, from routes and sign-in to background jobs, caching and security. Most apps need one or two.
 ---
 
-bunnery is eleven packages, and you install only the ones you need. Each solves one problem. Find your problem below, and start with the package beside it. A package installs the packages it is built on, such as @bunnery/common, so you never add those by hand.
+bunnery is thirteen packages, and you install only the ones you need. Each solves one problem. Find your problem below, and start with the package beside it. A package installs the packages it is built on, such as @bunnery/common, so you never add those by hand.
 
 ## Pick by what your server should do
 
@@ -21,6 +21,8 @@ bunnery is eleven packages, and you install only the ones you need. Each solves 
 | Call your own server from a browser, with types                                                 | [@bunnery/client](/client/)         |
 | Describe database tables once, for Postgres, MySQL, MariaDB and SQLite                          | [@bunnery/sql](/sql/)               |
 | Check every message a browser and a server send each other                                      | [@bunnery/contract](/contract/)     |
+| Show your app's text in each visitor's language, on the server and in the browser               | [@bunnery/i18n](/i18n/)             |
+| Prove a request came from its caller, unchanged and sent once, with signed HTTP requests        | [@bunnery/signatures](/signatures/) |
 
 Install a package by its name, such as `bun add @bunnery/security`. @bunnery/auth also needs better-auth, the sign-in library it builds on: `bun add @bunnery/auth better-auth`. Every package needs [Bun](https://bun.com/docs/installation) 1.4.2 or later.
 
@@ -44,7 +46,7 @@ flowchart TB
 - **@bunnery/encryption hides a value on its way to you.** It needs none of the others, and you can add it to one field at a time.
 - **@bunnery/jobs and @bunnery/cache take work off your requests.** @bunnery/jobs runs slow work, such as sending an email, after the answer has gone. @bunnery/cache keeps an answer you worked out once, so you do not work it out again.
 - **@bunnery/ui shows it all**, with a dashboard for @bunnery/jobs and one for @bunnery/security.
-- **@bunnery/client, @bunnery/contract and @bunnery/sql** are for later. Reach for them when you need them, not on day one.
+- **@bunnery/client, @bunnery/contract, @bunnery/sql, @bunnery/i18n and @bunnery/signatures** are for later. Reach for them when you need them, not on day one.
 
 ## Common combinations
 
