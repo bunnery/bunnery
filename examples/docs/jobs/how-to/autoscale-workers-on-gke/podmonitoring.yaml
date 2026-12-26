@@ -1,0 +1,22 @@
+# Managed Service for Prometheus scrapes the scaler API's
+# figures every 30 seconds, sending the token.
+apiVersion: monitoring.googleapis.com/v1
+kind: PodMonitoring
+metadata:
+  name: jobs-demand
+spec:
+  selector:
+    matchLabels:
+      app: jobs-scaler-api
+  endpoints:
+    - port: http
+      path: /scaler/demand
+      params:
+        format: [prometheus]
+      interval: 30s
+      authorization:
+        type: Bearer
+        credentials:
+          secret:
+            name: jobs-scaler
+            key: token

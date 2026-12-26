@@ -1,0 +1,238 @@
+---
+title: Autoscale Bun job workers on GKE with an HPA
+navTitle: GKE autoscaling
+description: Scale a GKE Deployment of @bunnery/jobs workers with a Horizontal Pod Autoscaler on an external metric, scraped from the queue's depth by Managed Prometheus.
+related:
+  - /jobs/how-to/autoscale-workers-with-keda/
+  - /jobs/how-to/export-queue-metrics-to-prometheus/
+  - /jobs/how-to/run-workers-on-kubernetes/
+  - /jobs/scaling/
+---
+
+On Google Kubernetes Engine, a Horizontal Pod Autoscaler can set how many worker pods run from a figure outside the cluster: here, how many @bunnery/jobs jobs are not finished yet. Your app serves that figure in Prometheus's format, Google Cloud Managed Service for Prometheus scrapes it, and the HPA reads it back as an external metric.
+
+**You will need** a GKE cluster with Managed Service for Prometheus turned on, Google's Custom Metrics Stackdriver Adapter at v0.13.1 or later, and the worker Deployment of [Run Bun job workers on Kubernetes](/jobs/how-to/run-workers-on-kubernetes/), here called `emails-worker`.
+
+## Serve the figures
+
+The figures come from a small read-only API in your app, not in a worker: something has to answer while no worker runs.
+
+```sh title="Terminal"
+bun add @bunnery/jobs @bunnery/common
+```
+
+Create `scaler-api.ts`. It answers only with the token, and only with figures:
+
+```ts title="scaler-api.ts" from="examples/docs/jobs/how-to/autoscale-workers-on-gke/scaler-api.ts"
+import { Buffer } from "node:buffer";
+import { timingSafeEqual } from "node:crypto";
+import process from "node:process";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+
+const token = process.env.SCALER_TOKEN;
+if (!token) {
+  // Else "Bearer undefined" would be let in.
+  throw new Error("SCALER_TOKEN is not set");
+}
+const expected = Buffer.from(`Bearer ${token}`);
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: {
+    type: "sql",
+    url: process.env.JOBS_URL ?? "sqlite://jobs.db",
+  },
+});
+
+// Read-only, figures only: no job, payload or worker.
+// queues.list serves /demand, every queue in one scrape.
+const scalerApi = createJobsApi({
+  jobs,
+  basePath: "/scaler",
+  readOnly: true,
+  actions: ["queues.list", "queues.read"],
+  authorize: (req) => {
+    const sent = Buffer.from(req.getHeader("authorization") ?? "");
+    return sent.length === expected.length && timingSafeEqual(sent, expected);
+  },
+});
+
+const app = new BunHttpAdapter();
+app.use(scalerApi.basePath, scalerApi.router);
+await app.listen(3000, "127.0.0.1");
+console.log("Listening on http://127.0.0.1:3000");
+```
+
+```sh title="Terminal"
+SCALER_TOKEN=replace-me-with-32-random-characters bun scaler-api.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Leave it running.
+
+## See what Prometheus will scrape
+
+In a second terminal, create `add.ts`, which adds three jobs:
+
+```ts title="add.ts" from="examples/docs/jobs/how-to/autoscale-workers-on-gke/add.ts"
+import { BunQueue } from "@bunnery/jobs";
+
+const emails = new BunQueue<{ to: string }>("emails", {
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+for (const name of ["ada", "lin", "sam"]) {
+  await emails.add("welcome", { to: `${name}@example.com` });
+}
+console.log(`Waiting: ${await emails.count("waiting")}`);
+await emails.close();
+```
+
+```sh title="Terminal"
+bun add.ts
+```
+
+```text title="You should see"
+Waiting: 3
+```
+
+Then ask for the figures as the scraper will, with the token, and keep the one the HPA reads:
+
+```sh title="Terminal"
+curl -s -H "authorization: Bearer replace-me-with-32-random-characters" "http://127.0.0.1:3000/scaler/demand?format=prometheus" | grep "outstanding{"
+```
+
+```text title="You should see"
+bunjobs_queue_outstanding{ns="my-app",queue="emails"} 3
+```
+
+**`bunjobs_queue_outstanding`** counts every job not finished yet: the waiting and due ones, and those running now. Scale on it rather than on `bunjobs_queue_demand`, which is already 0 while the last jobs run, so the HPA would stop a worker mid-job. Without the token, the API answers `403`.
+
+## Run the API in the cluster
+
+Create `scaler-api.yaml`: one replica of the API, labelled so the scraper finds it, and the token as a Secret. `JOBS_URL` is your store's URL, from a Secret of your own:
+
+```yaml title="scaler-api.yaml" from="examples/docs/jobs/how-to/autoscale-workers-on-gke/scaler-api.yaml"
+# The scaler API: one replica, so the metric is one series.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jobs-scaler-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: jobs-scaler-api
+  template:
+    metadata:
+      labels:
+        app: jobs-scaler-api
+    spec:
+      containers:
+        - name: api
+          image: registry.example.com/my-app/scaler-api:1.0.0
+          command: ["bun", "scaler-api.ts"]
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: SCALER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: jobs-scaler
+                  key: token
+            - name: JOBS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: jobs-store
+                  key: url
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: jobs-scaler
+stringData:
+  token: replace-me-with-32-random-characters
+```
+
+Keep it at **one replica**. Each replica would report the same figure as a series of its own, and an external metric's series are added together, which would count every job once per replica.
+
+## Scrape it
+
+Create `podmonitoring.yaml`. Managed Service for Prometheus reads the figures every 30 seconds, sending the token from the same Secret:
+
+```yaml title="podmonitoring.yaml" from="examples/docs/jobs/how-to/autoscale-workers-on-gke/podmonitoring.yaml"
+# Managed Service for Prometheus scrapes the scaler API's
+# figures every 30 seconds, sending the token.
+apiVersion: monitoring.googleapis.com/v1
+kind: PodMonitoring
+metadata:
+  name: jobs-demand
+spec:
+  selector:
+    matchLabels:
+      app: jobs-scaler-api
+  endpoints:
+    - port: http
+      path: /scaler/demand
+      params:
+        format: [prometheus]
+      interval: 30s
+      authorization:
+        type: Bearer
+        credentials:
+          secret:
+            name: jobs-scaler
+            key: token
+```
+
+## Scale on it
+
+Create `hpa.yaml`. It asks for one worker per 200 jobs not yet finished, between one and five:
+
+```yaml title="hpa.yaml" from="examples/docs/jobs/how-to/autoscale-workers-on-gke/hpa.yaml"
+# One worker per 200 jobs not yet finished, from one to five.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: emails-worker
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: emails-worker
+  minReplicas: 1
+  maxReplicas: 5
+  metrics:
+    - type: External
+      external:
+        metric:
+          name: prometheus.googleapis.com|bunjobs_queue_outstanding|gauge
+          selector:
+            matchLabels:
+              metric.labels.queue: emails
+        target:
+          type: AverageValue
+          averageValue: "200"
+```
+
+```sh title="Terminal" needs="a GKE cluster"
+kubectl apply -f scaler-api.yaml -f podmonitoring.yaml -f hpa.yaml
+```
+
+- **The metric's name** follows Google's convention, `prometheus.googleapis.com/<name>/<kind>`, with each `/` written as `|`.
+- **`averageValue: "200"`** divides the figure by the number of pods: at 1,000 jobs not finished, the HPA asks for five.
+- **`minReplicas: 1`** keeps one worker running. Scaling to none with GKE's own HPA has not been checked with this setup; [Autoscale Bun job workers with KEDA](/jobs/how-to/autoscale-workers-with-keda/) is the checked way to scale to none.
+- **With Workload Identity**, the adapter's service account needs the Monitoring Viewer role to read the metric.
+
+## What has been checked
+
+The scaler API and the figures it serves were run, as above. The three YAML files were written from Google's documentation (the PodMonitoring reference, and its guides to an HPA on Managed Service for Prometheus) but have not been applied to a cluster. Two parts are not confirmed even there: selecting the series by its `queue` label as `metric.labels.queue`, which follows the convention of Google's examples for resource labels, and that the series of several replicas are added together. Check them against Google's current documentation before you rely on them, and watch `kubectl describe hpa emails-worker` after the first scrape.
+
+## Next
+
+[Export job queue metrics to Prometheus](/jobs/how-to/export-queue-metrics-to-prometheus/) lists every figure the same route serves, for charts and alerts.

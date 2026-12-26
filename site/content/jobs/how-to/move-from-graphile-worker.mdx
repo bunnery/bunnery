@@ -1,0 +1,184 @@
+---
+title: Migrate from Graphile Worker to @bunnery/jobs
+navTitle: From Graphile Worker
+description: "Move Graphile Worker tasks to @bunnery/jobs on Bun: addJob, job keys and their replace and dedupe modes, crontab and retries side by side, on your Postgres."
+related:
+  - /jobs/how-to/use-postgres/
+  - /jobs/compare/
+  - /jobs/how-to/debounce-jobs/
+---
+
+Graphile Worker runs tasks from a Postgres database: a task list of functions, `addJob()` to queue one, job keys to replace or keep a job, and a crontab. @bunnery/jobs can keep its jobs in the same Postgres, so the move needs no new server. Its job keys become two options, `jobId` and `debounce`, and its crontab lines become schedules on a queue. This page lists each Graphile Worker call beside the one that replaces it, shows the tasks after the move, and names the places where the two behave differently.
+
+## Before
+
+A Graphile Worker runner with one task, a job added once by key, a job that the next add with its key replaces, and a nightly crontab line:
+
+```ts title="graphile-worker.ts" from="examples/docs/move-from/jobs/how-to/move-from-graphile-worker/graphile-worker.ts"
+import { run } from "graphile-worker";
+import type { Task } from "graphile-worker";
+
+interface Invoice {
+  order: number;
+}
+
+const sendInvoice: Task = async (payload, helpers) => {
+  const { order } = payload as Invoice;
+  helpers.logger.info(`Invoiced order ${order}`);
+};
+
+// The app before the move: Graphile Worker on Postgres.
+const runner = await run({
+  connectionString: "postgres://user:password@127.0.0.1/shop",
+  concurrency: 5,
+  taskList: { send_invoice: sendInvoice },
+  crontab: "0 2 * * * send_invoice",
+});
+
+// Added once: a second add with this key does nothing.
+await runner.addJob(
+  "send_invoice",
+  { order: 1001 },
+  { jobKey: "invoice-1001", jobKeyMode: "unsafe_dedupe" },
+);
+
+// Replaced by the next add with this key, and pushed back.
+await runner.addJob(
+  "send_invoice",
+  { order: 1002 },
+  {
+    jobKey: "invoice-1002",
+    runAt: new Date(Date.now() + 30_000),
+    maxAttempts: 5,
+  },
+);
+```
+
+## Side by side
+
+| Graphile Worker                               | @bunnery/jobs                                                       |
+| --------------------------------------------- | ------------------------------------------------------------------- |
+| `run({ connectionString, taskList })`         | `new BunJobs({ namespace, driver: { type: "sql", url } })`          |
+| a task in `taskList`                          | `jobs.define(name, async (job, ctx) => ...)`                        |
+| `addJob(task, payload, spec)`                 | `jobs.now(name, data, options)`                                     |
+| `addJobs(specs)`                              | `queue.addBulk(jobs)`                                               |
+| `concurrency: 5`                              | `jobs.start({ concurrency: 5 })`                                    |
+| `jobKey` with `jobKeyMode: "unsafe_dedupe"`   | `jobId`: a second add returns the stored job                        |
+| `jobKey` in the default `"replace"` mode      | `debounce: { id, ttl }`: the latest data, `ttl` after the last add  |
+| `jobKey` with `jobKeyMode: "preserve_run_at"` | `throttle: { id, ttl }`, which keeps the first data, not the latest |
+| `runAt`                                       | `runAt`, or `delay` in milliseconds                                 |
+| `maxAttempts: 25`                             | `attempts: 25`: both count the first try                            |
+| `priority`, smaller runs first                | `priority`, smaller runs first                                      |
+| `queueName`, to run jobs one at a time        | a queue of its own with `queue.setLimits({ concurrency: 1 })`       |
+| a crontab line, `0 2 * * * send_invoice`      | `repeat: { cron: "0 2 * * *", tz: "UTC", key }`                     |
+| `helpers.logger.info(text)`                   | `ctx.log(text)`, kept with the job                                  |
+| `helpers.addJob(...)` inside a task           | `jobs.now(...)` on the `BunJobs` in scope                           |
+| `runner.stop()`                               | `jobs.close()`                                                      |
+
+## After the move
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `jobs.ts`. Set `DATABASE_URL` to your Postgres; left unset, as here, a SQLite file stands in, so the page runs with no server.
+
+```ts title="jobs.ts" from="examples/docs/move-from/jobs/how-to/move-from-graphile-worker/jobs.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+interface Invoice {
+  order: number;
+}
+
+// Graphile Worker's connectionString. With your Postgres, set
+// DATABASE_URL; without it, a SQLite file stands in.
+const url = process.env.DATABASE_URL ?? "sqlite://jobs.db";
+const jobs = new BunJobs({
+  namespace: "shop",
+  driver: { type: "sql", url },
+});
+
+// Graphile Worker: taskList: { send_invoice: ... }
+jobs.define<Invoice>("send_invoice", async (job, ctx) => {
+  const line = `Invoiced order ${job.data.order}`;
+  await ctx.log(line); // Graphile Worker: helpers.logger
+  console.log(line);
+});
+
+// Graphile Worker: jobKeyMode: "unsafe_dedupe"
+const first = await jobs.now(
+  "send_invoice",
+  { order: 1001 },
+  { jobId: "invoice-1001" },
+);
+const again = await jobs.now(
+  "send_invoice",
+  { order: 1001 },
+  { jobId: "invoice-1001" },
+);
+console.log(`Added twice, stored once: ${first.id === again.id}`);
+
+// Graphile Worker: a jobKey in the default "replace" mode,
+// runAt 30 s away. Each add replaces the data and pushes the
+// job back; it runs 30 s after the last one.
+for (const order of [1002, 1003]) {
+  await jobs.now(
+    "send_invoice",
+    { order },
+    {
+      debounce: { id: "invoice-latest", ttl: "30 seconds" },
+      attempts: 5, // maxAttempts: 5
+    },
+  );
+}
+
+// Graphile Worker: crontab "0 2 * * * send_invoice"
+const invoices = jobs.queue("jobs");
+await invoices.add(
+  "send_invoice",
+  { order: 0 },
+  { repeat: { cron: "0 2 * * *", tz: "UTC", key: "nightly" } },
+);
+
+// Graphile Worker: run({ concurrency: 5, ... })
+const worker = await jobs.start({ concurrency: 5 });
+await new Promise((resolve) => worker.once("completed", resolve));
+const counts = await invoices.count();
+console.log(`Waiting for later: ${counts.delayed}`);
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun jobs.ts
+```
+
+```text title="You should see"
+Added twice, stored once: true
+Invoiced order 1001
+Waiting for later: 2
+```
+
+The two waiting jobs are order 1003, which replaced order 1002 and runs 30 seconds after it was added, and the nightly series, which waits for 2:00 UTC.
+
+## What behaves differently
+
+- **Retries are off unless you ask.** Graphile Worker gives every job 25 attempts; here a job gets one. Set `attempts` on the job, or on the queue's `defaultJobOptions` for every job.
+- **The wait between tries is shorter.** Graphile Worker waits about 3 s after the first failure, 7 s after the second, 20 s after the third, growing by a factor of e each time up to about 6 hours. Here the default is 1 s, then 2 s, 4 s, up to 5 minutes, and `backoff` sets your own.
+- **A crontab line runs in UTC there.** Here a schedule names its zone, so `tz: "UTC"` keeps the same times, and `tz: "Europe/London"` follows the clocks instead.
+- **`preserve_run_at` and `throttle` keep different data.** Both keep the first run time. Graphile Worker updates the job's payload with each add; `throttle` keeps the first add's data and adds nothing until its window ends.
+- **A failed job is `failed` while it has tries left**, and `dead` once it has none. Graphile Worker keeps a job that has used all its attempts in its table; here a dead job can also be copied to a [dead-letter queue](/jobs/how-to/dead-letter-queue/).
+
+## Keep your Postgres
+
+The SQL driver makes its own tables, so it can share the database Graphile Worker uses, apart from Graphile Worker's `graphile_worker` schema. [Use Postgres as a Bun job queue store](/jobs/how-to/use-postgres/) sets it up and shows where the tables go.
+
+## Move the jobs in flight
+
+Graphile Worker's jobs stay in its own schema, where @bunnery/jobs does not read them. Point your producers at @bunnery/jobs and start its workers beside the Graphile Worker ones. Once Graphile Worker has no jobs left, stop it and remove its crontab, so a nightly job does not run twice.
+
+## Next
+
+[Debounce jobs in a Bun job queue](/jobs/how-to/debounce-jobs/) shows the job key's `replace` mode at work: many adds, one run, with the latest data.
