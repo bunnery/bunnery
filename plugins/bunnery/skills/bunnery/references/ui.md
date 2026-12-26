@@ -769,7 +769,7 @@ Each link is the Markdown copy of a page on https://bunnery.kingsleyweb.net; fet
 ### Guides
 
 - ["@bunnery/ui: ready-made dashboards for your Bun app"](https://bunnery.kingsleyweb.net/ui.md): What @bunnery/ui's dashboards show for background jobs, request security and API documentation, when you need them, and which guide to read first.
-- [Serve your API's reference from your own server](https://bunnery.kingsleyweb.net/ui/docs-viewer.md): Show an OpenAPI or AsyncAPI document as a readable reference with @bunnery/ui's docs viewer, served by your Bun app itself, loading nothing from another site.
+- [Self-hosted OpenAPI docs viewer for Bun](https://bunnery.kingsleyweb.net/ui/docs-viewer.md): Show an OpenAPI or AsyncAPI document as a readable reference with @bunnery/ui's docs viewer, served by your Bun app itself, loading nothing from another site.
 - [Send signed-out visitors to your sign-in page](https://bunnery.kingsleyweb.net/ui/how-to/send-visitors-to-sign-in.md): Put a @bunnery/ui dashboard behind your app's sign-in. A visitor who is not signed in is sent to your sign-in page, and back to the screen they asked for after.
 - ["@bunnery/ui errors and how to fix them"](https://bunnery.kingsleyweb.net/ui/mistakes.md): The messages @bunnery/ui's dashboards and their options show when a package, a path, a colour or a sign-in setting is wrong, what each one means, and the fix.
 - [Add a jobs dashboard to your Bun app](https://bunnery.kingsleyweb.net/ui/quick-start.md): Serve @bunnery/ui's ready-made jobs dashboard beside your app's background jobs and watch them run in the browser. One file, about ten minutes, no build step.
@@ -779,10 +779,10 @@ Each link is the Markdown copy of a page on https://bunnery.kingsleyweb.net; fet
 
 - [@bunnery/ui docs viewer options and embedding](https://bunnery.kingsleyweb.net/ui/reference/docs.md): Every option of docsUi(), serving the viewer from @bunnery/common's docsRouter, and embedding its screens in a React app of your own.
 - [Install @bunnery/ui and pick its entries](https://bunnery.kingsleyweb.net/ui/reference/install.md): How to install @bunnery/ui and the peer each dashboard needs, every entry it publishes, what reaches a browser bundle, and the full guides.
-- [@bunnery/ui jobs dashboard options](https://bunnery.kingsleyweb.net/ui/reference/jobs.md): Every option of jobsUi(), the jobs dashboard for @bunnery/jobs' management API, and how to mount it beside the API or on NestJS.
+- [@bunnery/ui jobs dashboard options for Bun](https://bunnery.kingsleyweb.net/ui/reference/jobs.md): Every option of jobsUi(), the jobs dashboard for @bunnery/jobs' management API, and how to mount it beside that API on @bunnery/common or on NestJS.
 - [@bunnery/ui themes, layout, frame and forms](https://bunnery.kingsleyweb.net/ui/reference/look.md): Every colour token of @bunnery/ui's themes, the layout and density options, the frame each dashboard draws, its sections as data, and its forms.
 - [Show a @bunnery/ui dashboard inside your own page](https://bunnery.kingsleyweb.net/ui/reference/mounting.md): How to show a @bunnery/ui dashboard in your own page's layout with mountJobsUi and its siblings, or in your own React app, and its scoped stylesheet.
-- [@bunnery/ui security dashboard options and screens](https://bunnery.kingsleyweb.net/ui/reference/security.md): Every option of securityUi(), the dashboard for @bunnery/security's control plane, and the screens it shows each operator.
+- [@bunnery/ui security dashboard options and screens](https://bunnery.kingsleyweb.net/ui/reference/security.md): Every option of securityUi(), the dashboard for @bunnery/security's control plane, how to mount it beside that API, and the screens it shows each operator.
 - [What a @bunnery/ui dashboard serves, and troubleshooting](https://bunnery.kingsleyweb.net/ui/reference/serving.md): The files and headers each @bunnery/ui dashboard serves, its caching and security policy, and the problems people meet most often.
 - [@bunnery/ui authorize and sign-in redirects](https://bunnery.kingsleyweb.net/ui/reference/sign-in.md): How a @bunnery/ui dashboard's authorize guards its page, and the unauthorized option that sends a signed-out visitor to your sign-in page.
 

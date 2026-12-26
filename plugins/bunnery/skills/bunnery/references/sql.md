@@ -301,11 +301,11 @@ Each link is the Markdown copy of a page on https://bunnery.kingsleyweb.net; fet
 
 - ["@bunnery/sql: one schema for four databases in Bun"](https://bunnery.kingsleyweb.net/sql.md): What @bunnery/sql does for code that keeps its own tables on SQLite, Postgres, MySQL or MariaDB, when you need it and when you do not, and where to start.
 - [Connect to SQLite, Postgres, MySQL or MariaDB](https://bunnery.kingsleyweb.net/sql/connections.md): Open a database from one URL setting with @bunnery/sql, see what changes between engines, and retry a statement when another writer holds a lock.
-- [Page through database rows with @bunnery/sql cursors](https://bunnery.kingsleyweb.net/sql/cursors.md): Show a long list a page at a time with @bunnery/sql's keyset cursors. Each page seeks past the last row instead of counting; a cursor for another list fails.
+- [Keyset pagination for SQLite, Postgres and MySQL](https://bunnery.kingsleyweb.net/sql/cursors.md): Show a long list a page at a time with @bunnery/sql's keyset cursors. Each page seeks past the last row instead of counting; a cursor for another list fails.
 - [Check a database schema before you deploy](https://bunnery.kingsleyweb.net/sql/how-to/check-the-schema-in-ci.md): Stop a deploy when the database is behind your code. A @bunnery/sql dry run lists the changes a sync would make, and the script fails while there are any.
 - [Throw your own error class from @bunnery/sql](https://bunnery.kingsleyweb.net/sql/how-to/use-your-own-error-class.md): Make @bunnery/sql throw your app's own error class, with the same messages, by passing a configError function. Useful when your error handler checks the class.
 - ["@bunnery/sql errors and how to fix them"](https://bunnery.kingsleyweb.net/sql/mistakes.md): The messages @bunnery/sql and the databases under it show when a URL, a schema, a sync or a cursor is wrong, what each one means, and the fix.
-- [Create database tables that work on four databases](https://bunnery.kingsleyweb.net/sql/quick-start.md): Describe a table once as data, create it on SQLite with @bunnery/sql, save rows with an upsert, and print the same table for Postgres. Ten minutes, no server.
+- [Define a table once for SQLite, Postgres and MySQL](https://bunnery.kingsleyweb.net/sql/quick-start.md): Describe a table once as data, create it on SQLite with @bunnery/sql, save rows with an upsert, and print the same table for Postgres. Ten minutes, no server.
 - [Add a column to a live database with @bunnery/sql](https://bunnery.kingsleyweb.net/sql/schema-sync.md): Change a table that already holds data. @bunnery/sql compares your schema with the database, lists what differs, and makes only changes that never stall an app.
 
 ### Reference (the README, section by section)
@@ -313,8 +313,8 @@ Each link is the Markdown copy of a page on https://bunnery.kingsleyweb.net; fet
 - [@bunnery/sql connections, errors and tests](https://bunnery.kingsleyweb.net/sql/reference/connections.md): How @bunnery/sql opens a connection from a URL or its parts, the MySQL key option, lock retries, its own error class option and how its tests run.
 - [@bunnery/sql keyset cursors and keysetAfter](https://bunnery.kingsleyweb.net/sql/reference/cursors.md): How @bunnery/sql's keyset cursors are made, bound to their list and read back, and the seek condition keysetAfter writes for each database.
 - [@bunnery/sql dialects: types and SQL per database](https://bunnery.kingsleyweb.net/sql/reference/dialects.md): Every member of a @bunnery/sql dialect: the column types, the statements, the JSON helpers and what differs between Postgres, MySQL, MariaDB and SQLite.
-- [Install @bunnery/sql and import only what you use](https://bunnery.kingsleyweb.net/sql/reference/install.md): What @bunnery/sql needs, how to install it, every entry point with what each one holds, and its licence.
-- [@bunnery/sql MongoDB index sync](https://bunnery.kingsleyweb.net/sql/reference/mongodb.md): How @bunnery/sql keeps a MongoDB database's indexes in step with a list, and why it drops only the indexes you retire by name.
+- [Install @bunnery/sql and import only what you use](https://bunnery.kingsleyweb.net/sql/reference/install.md): What @bunnery/sql needs and how to add it to a Bun app, every subpath entry point and what it holds, so a program loads only its own part, and the licence.
+- [Sync MongoDB indexes from Bun with @bunnery/sql](https://bunnery.kingsleyweb.net/sql/reference/mongodb.md): How @bunnery/sql keeps a MongoDB database's indexes in step with a list from Bun, and why it drops only the indexes you retire by name, never one added by hand.
 - [@bunnery/sql schemas and the schema sync options](https://bunnery.kingsleyweb.net/sql/reference/schemas.md): How @bunnery/sql renders a schema to DDL, and every option of the schema sync: what it adds, drops and rebuilds, and what it leaves alone.
 
 <!-- END generated -->

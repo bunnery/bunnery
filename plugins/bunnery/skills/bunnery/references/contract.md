@@ -254,10 +254,10 @@ Each link is the Markdown copy of a page on https://bunnery.kingsleyweb.net; fet
 
 ### Guides
 
-- ["@bunnery/contract: check messages in Bun and the browser"](https://bunnery.kingsleyweb.net/contract.md): What @bunnery/contract does, when a Bun app or a browser needs it and when it does not, and which guide to read first.
+- ["@bunnery/contract: check messages in Bun and the browser"](https://bunnery.kingsleyweb.net/contract.md): What @bunnery/contract does, when a Bun app, a browser or a worker needs its message checks and when it does not, and which of its guides to read first.
 - [Check each line of a JSON Lines file in Bun](https://bunnery.kingsleyweb.net/contract/how-to/check-a-file-of-messages.md): Import a file of orders with Bun and keep only the lines that follow a contract. @bunnery/contract names each refused line and the fields that were wrong.
 - [Write a @bunnery/contract contract with valibot](https://bunnery.kingsleyweb.net/contract/how-to/use-valibot.md): Use valibot instead of zod for a @bunnery/contract contract. Its schemas plug in as they are, and a message that quotes a sent value is replaced.
-- ["@bunnery/contract errors and how to fix them"](https://bunnery.kingsleyweb.net/contract/mistakes.md): The messages @bunnery/contract and TypeScript show when a contract or a guard is used the wrong way, what each one means, and the fix.
+- ["@bunnery/contract errors and how to fix them"](https://bunnery.kingsleyweb.net/contract/mistakes.md): The messages @bunnery/contract and TypeScript show when a contract or a guard is used the wrong way, what each one means, and the change that fixes it.
 - [Log or refuse messages that break a contract](https://bunnery.kingsleyweb.net/contract/policies.md): Decide what @bunnery/contract does with a bad message. Refuse it, log it and let it through, or check nothing, and count the problems as they come.
 - [Check messages against a contract in Bun](https://bunnery.kingsleyweb.net/contract/quick-start.md): Write the rules a message must follow once, with zod, and check every message against them with @bunnery/contract. One file of rules, one script, five minutes.
 - [Share one contract between a browser and Bun](https://bunnery.kingsleyweb.net/contract/share-with-the-server.md): Write a contract once and check a form in the browser and the same request on a Bun server with it, so the page never sends what the server will refuse.
@@ -266,6 +266,6 @@ Each link is the Markdown copy of a page on https://bunnery.kingsleyweb.net; fet
 
 - [What @bunnery/contract exports, and browser safety](https://bunnery.kingsleyweb.net/contract/reference/exports.md): Every function, error and type @bunnery/contract exports, and why it is safe in a browser bundle: no server API, no dependency, no side effects.
 - [@bunnery/contract guard options and logging](https://bunnery.kingsleyweb.net/contract/reference/guard-options.md): Every option of createReceiver and createSender: the policy, the logger, onIssues, unknown keys, redacted paths, generic messages and prototype keys.
-- [Install @bunnery/contract and write a first guard](https://bunnery.kingsleyweb.net/contract/reference/install.md): What @bunnery/contract needs, how to install it, and a transport, a contract, a receiver and a sender in one example.
+- [Install @bunnery/contract and write a first guard](https://bunnery.kingsleyweb.net/contract/reference/install.md): What @bunnery/contract needs, how to install it in a Bun app or a browser bundle, and a transport, a contract, a receiver and a sender in one first example.
 
 <!-- END generated -->

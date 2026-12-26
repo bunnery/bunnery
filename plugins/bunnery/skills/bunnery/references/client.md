@@ -443,8 +443,8 @@ Each link is the Markdown copy of a page on https://bunnery.kingsleyweb.net; fet
 
 ### Guides
 
-- ["@bunnery/client: a typed client for your Bun API"](https://bunnery.kingsleyweb.net/client.md): What @bunnery/client does, when a page or a script calling your Bun server needs it and when it does not, and which guide to read first.
-- [Keep a typed client in step with your Bun API](https://bunnery.kingsleyweb.net/client/generate.md): Regenerate @bunnery/client's route map when your Bun API changes, catch a forgotten one in CI with --check, and keep it current with bun-client watch.
+- ["@bunnery/client: a typed client for your Bun API"](https://bunnery.kingsleyweb.net/client.md): What @bunnery/client does, when a browser page or a script calling your Bun server needs it and when it does not, and which of its guides to read first.
+- [Generate a typed client from your Bun API](https://bunnery.kingsleyweb.net/client/generate.md): Regenerate @bunnery/client's route map when your Bun API changes, catch a forgotten one in CI with --check, and keep it current with bun-client watch.
 - [Bundle arktype schemas without the parser](https://bunnery.kingsleyweb.net/client/how-to/bundle-arktype-schemas.md): "@bunnery/client writes arktype schemas from your OpenAPI document. Compile them ahead of time with @ark/aot, so the browser bundle leaves arktype's parser out."
 - [Refresh an expired token once with @bunnery/client](https://bunnery.kingsleyweb.net/client/how-to/refresh-an-expired-token.md): When a sign-in token expires, let @bunnery/client get a new one once and send the failed calls again, even when several calls fail together.
 - [Test a Bun API through its typed client](https://bunnery.kingsleyweb.net/client/how-to/test-with-the-client.md): Run @bunnery/client against your @bunnery/common app inside bun test, with no server and no port, so tests call the API the way the browser does.
@@ -455,17 +455,17 @@ Each link is the Markdown copy of a page on https://bunnery.kingsleyweb.net; fet
 
 ### Reference (the README, section by section)
 
-- [@bunnery/client uploads, downloads and streams](https://bunnery.kingsleyweb.net/client/reference/bodies.md): How @bunnery/client types and sends multipart uploads and forms, reads downloads and streams, and writes the query string.
-- [@bunnery/client typed WebSocket channels](https://bunnery.kingsleyweb.net/client/reference/channels.md): A WebSocket channel with typed, validated messages both ways in @bunnery/client: requests, reconnection and backpressure.
-- [bun-client generate and watch options](https://bunnery.kingsleyweb.net/client/reference/generate.md): Every flag of bun-client generate and bun-client watch: sources, --check, --zod, one client per frontend and the targets file.
-- [@bunnery/client typed GraphQL calls](https://bunnery.kingsleyweb.net/client/reference/graphql.md): Typed GraphQL calls over @bunnery/client, typed by the app's gql.tada or graphql-codegen documents.
-- [@bunnery/client entries, peers and bundle size](https://bunnery.kingsleyweb.net/client/reference/packaging.md): Every entry @bunnery/client publishes, the optional peer each one needs, and what reaches a browser bundle.
-- [@bunnery/client query layer for TanStack Query](https://bunnery.kingsleyweb.net/client/reference/query.md): @bunnery/client's routes on TanStack Query: query keys, cache tags, ETag revalidation, optimistic updates and live invalidation.
-- [@bunnery/client React hooks and cache persistence](https://bunnery.kingsleyweb.net/client/reference/react.md): Typed React hooks over @bunnery/client's query layer, and keeping the query cache in IndexedDB across page loads.
+- [@bunnery/client uploads, downloads and streams](https://bunnery.kingsleyweb.net/client/reference/bodies.md): Calls beyond plain JSON with @bunnery/client: multipart forms and files sent typed, file and streamed answers read back, and how the query string is written.
+- [@bunnery/client typed WebSocket channels](https://bunnery.kingsleyweb.net/client/reference/channels.md): A WebSocket channel with typed, validated messages both ways in @bunnery/client: requests and their replies, reconnection and backpressure, in a browser or Bun.
+- [bun-client generate and watch options](https://bunnery.kingsleyweb.net/client/reference/generate.md): Every flag of the route map generator and its watcher: the sources it reads, --check for CI, --zod, one client per frontend, and the targets file.
+- [Typed GraphQL queries in TypeScript with @bunnery/client](https://bunnery.kingsleyweb.net/client/reference/graphql.md): Typed GraphQL queries and mutations through @bunnery/client, typed by your app's gql.tada or graphql-codegen documents, with partial errors and safe retries.
+- [@bunnery/client entries, peers and bundle size](https://bunnery.kingsleyweb.net/client/reference/packaging.md): Every entry @bunnery/client publishes, the optional peer each one needs, such as zod or TanStack Query, and what reaches a browser bundle when you import one.
+- [@bunnery/client query layer for TanStack Query](https://bunnery.kingsleyweb.net/client/reference/query.md): @bunnery/client's routes on TanStack Query: query keys, cache tags, ETag revalidation, optimistic updates and live invalidation, for a typed browser app.
+- [@bunnery/client React hooks and cache persistence](https://bunnery.kingsleyweb.net/client/reference/react.md): Typed React hooks over @bunnery/client's query layer, such as useApi and useApiMutation, and keeping the query cache in IndexedDB across page loads.
 - [@bunnery/client results, retries, auth and options](https://bunnery.kingsleyweb.net/client/reference/results.md): What a @bunnery/client call returns or throws for each outcome, and every client option: retries, timeouts, middleware and the token refresh.
-- [@bunnery/client typed server-sent events](https://bunnery.kingsleyweb.net/client/reference/sse.md): Typed, validated and resumable server-sent events with @bunnery/client's sse(), and how it reconnects.
-- [Create a @bunnery/client client and its route map](https://bunnery.kingsleyweb.net/client/reference/usage.md): How to create a @bunnery/client client, each way to call a route, and the shape of the route map and manifest it reads.
+- [@bunnery/client typed server-sent events](https://bunnery.kingsleyweb.net/client/reference/sse.md): Typed, validated and resumable event streams with @bunnery/client's sse(): how it resumes from the last id, reconnects, watches a heartbeat and stops.
+- [Create a @bunnery/client client and its route map](https://bunnery.kingsleyweb.net/client/reference/usage.md): Making a typed client in a browser or in Bun, each way to call a route through it, and the shape of the route map and manifest that give it its types.
 - [@bunnery/client validation, zod and arktype schemas](https://bunnery.kingsleyweb.net/client/reference/validation.md): How @bunnery/client checks requests and answers: where its schemas come from, how to configure the checks, and what the generated zod and arktype modules hold.
-- [@bunnery/client WebRTC peers and data channels](https://bunnery.kingsleyweb.net/client/reference/webrtc.md): WebRTC peers over a typed signalling channel with @bunnery/client, and typed data channels between them.
+- [@bunnery/client WebRTC peers and data channels](https://bunnery.kingsleyweb.net/client/reference/webrtc.md): Peer-to-peer connections over a typed signalling channel with @bunnery/client, trickle ICE and refused candidates, and typed messages with backpressure.
 
 <!-- END generated -->

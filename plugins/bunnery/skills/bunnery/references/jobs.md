@@ -958,7 +958,7 @@ Each link is the Markdown copy of a page on https://bunnery.kingsleyweb.net; fet
 
 ### Guides
 
-- ["@bunnery/jobs: background jobs and queues for Bun"](https://bunnery.kingsleyweb.net/jobs.md): What @bunnery/jobs does, when you need a job queue in a Bun app and when you do not, and which guide to read first.
+- ["@bunnery/jobs: background jobs and queues for Bun"](https://bunnery.kingsleyweb.net/jobs.md): What @bunnery/jobs does, when a Bun app needs a job queue and when it does not, the parts it is made of, and which of its guides to read first.
 - [Listen for job events in Bun](https://bunnery.kingsleyweb.net/jobs/events.md): Hear when a @bunnery/jobs job is added, starts, finishes or fails, in the same program or in another one, to log it, alert someone or update a page.
 - [Run a job after other jobs finish in Bun](https://bunnery.kingsleyweb.net/jobs/flows.md): Make one @bunnery/jobs job wait until several others are done, read their results, and decide what happens when one of them fails.
 - [Rate limit calls to an API from Bun jobs](https://bunnery.kingsleyweb.net/jobs/how-to/limit-calls-to-an-api.md): Keep @bunnery/jobs workers under another service's rate limit, such as two text messages a second, however many workers and programs you run.
@@ -968,7 +968,7 @@ Each link is the Markdown copy of a page on https://bunnery.kingsleyweb.net; fet
 - [Add an admin API for background jobs in Bun](https://bunnery.kingsleyweb.net/jobs/management.md): Serve an HTTP API to list, retry and pause @bunnery/jobs queues, workers and runners, protected by your own check, with an OpenAPI document and live events.
 - ["@bunnery/jobs errors and common mistakes"](https://bunnery.kingsleyweb.net/jobs/mistakes.md): Why a @bunnery/jobs worker never picks up a job, why a job ran twice or not at all, and what each error message means, with the fix for each.
 - [Add jobs to a queue in Bun](https://bunnery.kingsleyweb.net/jobs/queues.md): How a Bun job queue holds work until a worker is free, and how to add a job now, later, or ahead of the others, with code you can run.
-- [Run background jobs in Bun](https://bunnery.kingsleyweb.net/jobs/quick-start.md): Add a job from one Bun program and run it in another. Two short files, no database, and you see the job wait, then finish.
+- [Run background jobs in Bun](https://bunnery.kingsleyweb.net/jobs/quick-start.md): "Add a job from one Bun program and run it in another with @bunnery/jobs. Two short files and no database: you watch the job wait, then finish."
 - [Retry failed jobs with backoff in Bun](https://bunnery.kingsleyweb.net/jobs/retries.md): Make a @bunnery/jobs job try again when it fails, wait longer between tries, give up on errors that cannot be fixed, and run dead jobs again later.
 - [Run a script on a schedule in Bun](https://bunnery.kingsleyweb.net/jobs/runner.md): Run one TypeScript file every night, or when you ask, in its own process, once at a time across all your servers, with @bunnery/jobs' runner.
 - [Scale background job workers in Bun](https://bunnery.kingsleyweb.net/jobs/scaling.md): Run more @bunnery/jobs workers when jobs pile up, cap how fast all of them call another service, and tell an autoscaler how much work is waiting.
@@ -979,9 +979,9 @@ Each link is the Markdown copy of a page on https://bunnery.kingsleyweb.net; fet
 ### Reference (the README, section by section)
 
 - [@bunnery/jobs drivers, schema sync and failover](https://bunnery.kingsleyweb.net/jobs/reference/drivers.md): Choosing a @bunnery/jobs driver, every driver's options and connection fields, syncing the schema of existing tables, and running on a database with failover.
-- [Job events, analytics, errors and logging](https://bunnery.kingsleyweb.net/jobs/reference/events.md): @bunnery/jobs events and JobsNotifier, the metrics it records on each driver, the JobsError codes it throws, and its logging.
-- [@bunnery/jobs examples, benchmarks and packages](https://bunnery.kingsleyweb.net/jobs/reference/examples.md): Every @bunnery/jobs example program and what it shows, where its benchmarks live, the packages it works with, and its licence.
-- [Job flow options: parents and children](https://bunnery.kingsleyweb.net/jobs/reference/flows.md): How a @bunnery/jobs flow runs a parent job after its children finish, and every option that shapes the tree.
+- [Job events, analytics, errors and logging](https://bunnery.kingsleyweb.net/jobs/reference/events.md): @bunnery/jobs events and JobsNotifier, the analytics it records on each driver, the JobsError codes it throws, and how it logs, for a Bun app's job queue.
+- [@bunnery/jobs examples, benchmarks and packages](https://bunnery.kingsleyweb.net/jobs/reference/examples.md): Every @bunnery/jobs example program and what it shows, where its benchmarks against other job queues live, the packages it works with, and its licence.
+- [Job flow options: parents and children](https://bunnery.kingsleyweb.net/jobs/reference/flows.md): How a @bunnery/jobs flow runs a parent job after its children finish, every option that shapes the tree, child results and failures, and what each driver needs.
 - [Install @bunnery/jobs: imports and concepts](https://bunnery.kingsleyweb.net/jobs/reference/install.md): How to install @bunnery/jobs, which subpath holds what, the quick start's queue, registry and runner, and the ideas all pages use: namespaces, queues, drivers.
 - [Job management API: mounting and access](https://bunnery.kingsleyweb.net/jobs/reference/management-api.md): How to mount @bunnery/jobs' management API, authorize callers, choose its mode, check its responses, secure it and write a client for it.
 - [Job management API routes and live events](https://bunnery.kingsleyweb.net/jobs/reference/management-routes.md): Every route of @bunnery/jobs' management API, the compute provider and analytics routes, paging and filters, its errors and its live events.
@@ -992,7 +992,7 @@ Each link is the Markdown copy of a page on https://bunnery.kingsleyweb.net; fet
 - [Scaling recipes: KEDA, Cloud Run and GKE](https://bunnery.kingsleyweb.net/jobs/reference/scaling.md): Recipes for summoning workers and scaling on queue depth: where the summoner runs, the worker file, shutdown budgets, KEDA, Cloud Run and GKE.
 - [Repeatable jobs, debounce and throttle options](https://bunnery.kingsleyweb.net/jobs/reference/schedules.md): How @bunnery/jobs repeats a job on a cron or an interval, disables a series, and debounces or throttles adds with an id and a time to live.
 - [Summon policies, budgets and compute providers](https://bunnery.kingsleyweb.net/jobs/reference/summon-policy.md): One summon policy, budget or unit for several queues, the summon policy's fields, when the summoner fails, testing a provider and the compute providers.
-- [Summoned workers: runSummoned and summoning](https://bunnery.kingsleyweb.net/jobs/reference/summon.md): How @bunnery/jobs starts a worker only when a queue needs one: runSummoned, summoning from code and from the management API.
+- [Summoned workers: runSummoned and summoning](https://bunnery.kingsleyweb.net/jobs/reference/summon.md): How @bunnery/jobs starts a worker only when a queue needs one: runSummoned in the worker, and summoning one from your own code or from the management API.
 - [Where job attempts run: threads and processes](https://bunnery.kingsleyweb.net/jobs/reference/targets.md): Where a @bunnery/jobs attempt runs: in process, on a worker thread, in a hardened child process or a container, a target of your own, or a remote executor.
 - [Worker options: retries, limits and stalls](https://bunnery.kingsleyweb.net/jobs/reference/workers.md): Every worker option: maintenance, retries and backoff, rate and concurrency limits, dead letters, pausing and shutdown, remote control and stalled jobs.
 

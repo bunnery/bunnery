@@ -517,7 +517,7 @@ Each link is the Markdown copy of a page on https://bunnery.kingsleyweb.net; fet
 
 ### Guides
 
-- ["@bunnery/cache: a cache for Bun apps"](https://bunnery.kingsleyweb.net/cache.md): What @bunnery/cache does, when a Bun app needs a cache and when it does not, and which guide to read first.
+- ["@bunnery/cache: a cache for Bun apps"](https://bunnery.kingsleyweb.net/cache.md): What @bunnery/cache does, when a Bun app needs a cache in memory, Redis or SQL and when it does not, the parts it is made of, and which guide to read first.
 - [Encrypt cached data at rest in Bun](https://bunnery.kingsleyweb.net/cache/encryption.md): Seal every value @bunnery/cache stores with AES-256-GCM, so a copy of your Redis, database or cache files shows nothing readable, and change keys safely.
 - [Make cached values expire in Bun](https://bunnery.kingsleyweb.net/cache/expiry.md): Choose how long @bunnery/cache keeps each value with a TTL, keep some values for ever, and stop many values expiring at the same moment.
 - [Get and set values in a Bun cache](https://bunnery.kingsleyweb.net/cache/get-and-set.md): Keep, read and delete values in a @bunnery/cache cache, wrap a slow function so it is cached, and give your keys and values types.
@@ -528,7 +528,7 @@ Each link is the Markdown copy of a page on https://bunnery.kingsleyweb.net; fet
 - ["@bunnery/cache errors and common mistakes"](https://bunnery.kingsleyweb.net/cache/mistakes.md): Why a @bunnery/cache value is never cached, why every call is slow, and what each @bunnery/cache error message means, with the fix for each.
 - [Add a cache to a Bun app](https://bunnery.kingsleyweb.net/cache/quick-start.md): Cache a slow function in Bun with @bunnery/cache. One file, no database, and you watch the slow work run once, then again only when the value expires.
 - [Stop a cache stampede in Bun](https://bunnery.kingsleyweb.net/cache/stampedes.md): When a popular cached value expires, every visitor can start the same slow work. How @bunnery/cache runs it once, and serves the old value while it does.
-- [Choose where a Bun cache lives](https://bunnery.kingsleyweb.net/cache/storage.md): Keep a @bunnery/cache cache in memory, a file, SQLite, Postgres, MySQL or Redis, share it between servers, and change it with one line.
+- ["Pick a Bun cache store: memory, Redis or SQL"](https://bunnery.kingsleyweb.net/cache/storage.md): Keep a @bunnery/cache cache in memory, a file, SQLite, Postgres, MySQL or Redis, share it between servers, and choose what your app does when the store is down.
 - [Clear related cache entries at once in Bun](https://bunnery.kingsleyweb.net/cache/tags.md): Label cached values with tags in @bunnery/cache, then throw away every value about one author, product or account with one call when it changes.
 - [Add an in-memory cache in front of Redis](https://bunnery.kingsleyweb.net/cache/tiers.md): Give each Bun program its own fast memory copy in front of a shared @bunnery/cache store, kept up to date when another program changes a value.
 
@@ -536,15 +536,15 @@ Each link is the Markdown copy of a page on https://bunnery.kingsleyweb.net; fet
 
 - [createCache options and cache methods](https://bunnery.kingsleyweb.net/cache/reference/api.md): Every method of a @bunnery/cache cache and every createCache option, with namespaces and versions, typed caches and runtime-checked reads.
 - [Write and test a custom cache driver](https://bunnery.kingsleyweb.net/cache/reference/custom-drivers.md): How to write a @bunnery/cache driver of your own, prove it with the conformance kit, and the testing helpers: faulty drivers and a fake clock.
-- [Memory, file, SQLite and SQL cache drivers](https://bunnery.kingsleyweb.net/cache/reference/drivers.md): The @bunnery/cache driver matrix, and every option of the memory, file, SQLite, Postgres, MySQL and MariaDB drivers.
+- [Memory, file, SQLite and SQL cache drivers](https://bunnery.kingsleyweb.net/cache/reference/drivers.md): The @bunnery/cache driver matrix of what each store supports, and each option of the in-process and SQL drivers: memory, file, SQLite, Postgres, MySQL, MariaDB.
 - [Cache encryption at rest options](https://bunnery.kingsleyweb.net/cache/reference/encryption.md): @bunnery/cache encryption at rest: keys and rotation, entries that do not open, user ciphers, the cost, the format, hiding names and sealing one field.
 - [Cache events, failure policy and errors](https://bunnery.kingsleyweb.net/cache/reference/failures.md): @bunnery/cache's events and statistics, its logging, the failure policy and circuit breaker that bypass a cache that is down, and the errors it throws.
 - [Stampede and stale-while-revalidate options](https://bunnery.kingsleyweb.net/cache/reference/freshness.md): How @bunnery/cache's getOrSet and wrap share one load between callers, the cross-process lock, and the options for serving stale values while refreshing.
-- [HTTP response caching options](https://bunnery.kingsleyweb.net/cache/reference/http.md): Every option of @bunnery/cache's HTTP middleware for @bunnery/common: what is cached, stale serving, CDN tags (surrogate keys) and idempotency keys.
-- [Install @bunnery/cache: features and imports](https://bunnery.kingsleyweb.net/cache/reference/install.md): How to install @bunnery/cache, what it does, which subpath holds what, and the quick start from its README.
+- [HTTP caching and idempotency options for Bun](https://bunnery.kingsleyweb.net/cache/reference/http.md): Every option of @bunnery/cache's HTTP middleware for @bunnery/common: what is cached, stale serving, CDN tags (surrogate keys) and idempotency keys.
+- [Install @bunnery/cache: features and imports](https://bunnery.kingsleyweb.net/cache/reference/install.md): What @bunnery/cache needs and how to add it to a Bun app, the parts it is made of, the subpath to import each from, and the short quick start from its README.
 - [Keyv, throttle and live invalidation stores](https://bunnery.kingsleyweb.net/cache/reference/integrations.md): @bunnery/cache as a Keyv store for cache-manager and @nestjs/cache-manager, as a bus for live invalidation, and as the store of @bunnery/common's throttle.
-- [Redis, MongoDB, S3 and Cloudflare drivers](https://bunnery.kingsleyweb.net/cache/reference/remote-drivers.md): Every option of @bunnery/cache's Redis (and Upstash), MongoDB, S3, Azure Blob Storage, Cloudflare KV and Cloudflare D1 drivers.
-- [Cache tags, counters and distinct counts](https://bunnery.kingsleyweb.net/cache/reference/tags.md): How @bunnery/cache's tags invalidate related entries, the soft purge, counters, and distinct counts.
+- [Redis, MongoDB, S3 and Cloudflare drivers](https://bunnery.kingsleyweb.net/cache/reference/remote-drivers.md): Every option of the @bunnery/cache drivers that keep a cache many servers share: Redis and Upstash, MongoDB, S3, Azure Blob Storage, and Cloudflare's KV and D1.
+- [Cache tags, counters and distinct counts](https://bunnery.kingsleyweb.net/cache/reference/tags.md): How @bunnery/cache invalidates every entry that carries a tag, the soft purge that keeps purged entries as stale, counters, and pfAdd to count unique values.
 - [Multi-tier caches and redundant drivers](https://bunnery.kingsleyweb.net/cache/reference/tiers.md): How @bunnery/cache keeps a memory tier in each process over a shared driver, the bus that keeps them coherent, and one driver made of several with failover.
 - [Cache codecs, compression and size limits](https://bunnery.kingsleyweb.net/cache/reference/values.md): How @bunnery/cache turns a value into bytes: the codecs, compression from zstd to raw DEFLATE, the decompression cap and the size limits.
 
