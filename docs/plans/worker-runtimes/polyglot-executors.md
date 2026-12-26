@@ -136,7 +136,7 @@ code where the standard library lacks a piece:
 | Node.js 24 | `node:http` | `node:crypto` | `JSON` | nothing |
 | Python 3.10+ | `http.server` (`ThreadingHTTPServer`) | `hmac`, `hashlib` | `json` | chunked writing |
 | Go | `net/http` | `crypto/hmac`, `crypto/sha256` | `encoding/json` | nothing |
-| C# (.NET 8+) | ASP.NET Core minimal API (in the SDK's shared framework, no NuGet) | `System.Security.Cryptography` | `System.Text.Json` | nothing |
+| C# (.NET 10) | ASP.NET Core minimal API (in the SDK's shared framework, no NuGet) | `System.Security.Cryptography` | `System.Text.Json` | nothing |
 | Java 17+ | `com.sun.net.httpserver` | `javax.crypto.Mac`, `MessageDigest` | none | a small JSON reader and writer |
 | Kotlin | the same JDK classes | the same | none | the same, in Kotlin |
 | Rust (std) | none | none | none | HTTP/1.1, SHA-256, HMAC, JSON |
@@ -444,6 +444,7 @@ finds a tool on `PATH` whichever way it came.
 | Go | `golang:1.27` (Go 1.27.5, digest `sha256:3e9fdd830830…`) | 887 MB on disk | 2026-12-26 |
 | PHP | `php:8.5-cli` (PHP 8.5.14, digest `sha256:50449b46baf9…`; no `pcntl`, so `run.sh` turns SIGTERM into a drain line on standard input) | 572 MB on disk | 2026-12-26 |
 | Ruby | `ruby:3.3` (Ruby 3.3.14, json 2.7.2, openssl 3.2.4, digest `sha256:8a8d74808599…`) | 1.09 GB on disk | 2026-12-26 |
+| C# | `mcr.microsoft.com/dotnet/sdk:10.0` (SDK 10.0.405, digest `sha256:20ea3ff66cb4…`; the project targets `net10.0`, its only runtime) | 911 MB on disk | 2026-12-26 |
 
 ## 9. Documentation
 

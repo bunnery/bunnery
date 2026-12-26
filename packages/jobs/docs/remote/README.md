@@ -16,7 +16,7 @@ change an outcome.
 | Know whether the executor is well | [Health](health.md) |
 | Run a runner's runs on an executor | the package README's [Runs on a remote executor](../../README.md#runs-on-a-remote-executor-remoterunner) |
 | Carry the requests through a platform's API | [Writing a compute provider](../providers/author-guide.md#14-an-execute-facet) |
-| Run an executor written in another language | [The reference executors](https://github.com/bunnery/bunnery/tree/develop/executors#readme): C++, Go, Java, Node.js, PHP, Python, Ruby and Rust, each one file or a few, no dependency |
+| Run an executor written in another language | [The reference executors](https://github.com/bunnery/bunnery/tree/develop/executors#readme): C#, C++, Go, Java, Node.js, PHP, Python, Ruby and Rust, each one file or a few, no dependency |
 | Write an executor or a worker in another language | [The protocol](PROTOCOL.md), with [its OpenAPI document](openapi.json) |
 | Know what it does not do | [Limitations](LIMITATIONS.md) |
 
