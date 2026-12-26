@@ -30,6 +30,8 @@ import { tcpFacet } from "../../providers/tcp/facet";
 import { parseTcpUrl } from "../../providers/tcp/socket";
 import { wsListenFacet } from "../../providers/ws/listen";
 import { ConfigError } from "../../shared/errors";
+import type { SseFacetOptions } from "./sse";
+import { sseFacet } from "./sse";
 
 /** How much two limits may differ before the worker says so. */
 const LIMIT_TOLERANCE = 0.1;
@@ -197,6 +199,10 @@ export class EndpointTransport {
   readonly #tls: Readonly<RemoteTlsOptions> | undefined;
   /** Signs the headers of a channel's opening request. */
   readonly #openHeaders: () => Promise<Record<string, string>>;
+  /** Set once the `sse` binding was given up for `http-stream`: why. */
+  #fellBack: string | undefined;
+  /** Told once the `sse` binding is given up. */
+  #onFallBack: ((reason: string) => void) | undefined;
 
   constructor(
     /** The target's URL, if it gave one. */
@@ -213,6 +219,8 @@ export class EndpointTransport {
     label?: string,
     /** Whether the worker listens for executors: a plain `url` is then the built-in WebSocket listener's address. */
     listens = false,
+    /** The `sse` binding's signer and verifier, when the target asks for that binding. */
+    sse?: Omit<SseFacetOptions, "elsewhere">,
   ) {
     this.#openHeaders = openHeaders;
     this.#url = url;
@@ -226,11 +234,16 @@ export class EndpointTransport {
       const tcp = url === undefined ? undefined : parseTcpUrl(url);
       this.#facet = listens
         ? wsListenFacet()
-        : tcp?.ok === true
-          ? tcpFacet({ endpoint: tcp.endpoint })
-          : url !== undefined && url.protocol.startsWith("ws")
-            ? wsFacet()
-            : httpsFacet();
+        : sse !== undefined
+          ? sseFacet({
+              ...sse,
+              elsewhere: (reason) => this.#fallBack(reason),
+            })
+          : tcp?.ok === true
+            ? tcpFacet({ endpoint: tcp.endpoint })
+            : url !== undefined && url.protocol.startsWith("ws")
+              ? wsFacet()
+              : httpsFacet();
     } else {
       this.#facet = executeReadiness(provider.execute!).settled();
     }
@@ -245,6 +258,35 @@ export class EndpointTransport {
       this.#located?.label ??
       (this.#url === undefined ? undefined : endpointOrigin(this.#url))
     );
+  }
+
+  /**
+   * Gives the `sse` binding up for `http-stream`, once: a session's request
+   * reached an instance that does not hold the session, so the host has
+   * several and its sessions cannot work. From here on {@link sessions} is
+   * `false`, and what the sessions carried is settled over plain HTTP.
+   */
+  #fallBack(reason: string): void {
+    if (this.#fellBack !== undefined) {
+      return;
+    }
+    this.#fellBack = reason;
+    this.#facet = httpsFacet();
+    this.#logger.warn(
+      `The remote executor at ${this.name()} cannot hold sse sessions: ${reason}. The worker uses http-stream instead. The sse binding needs one executor instance, or routing that keeps a session's requests on one`,
+      { endpoint: this.name(), binding: "sse" },
+    );
+    this.#onFallBack?.(reason);
+  }
+
+  /** Tells `listener` once the `sse` binding is given up for `http-stream`. */
+  onFallBack(listener: (reason: string) => void): void {
+    this.#onFallBack = listener;
+  }
+
+  /** Why the `sse` binding was given up, once it was. */
+  fellBack(): string | undefined {
+    return this.#fellBack;
   }
 
   /** The endpoint as messages name it: {@link label}, else the provider that will locate it. */

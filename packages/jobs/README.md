@@ -3892,7 +3892,7 @@ from `@bunnery/nest/jobs` registers the same worker in the application, and
 | `batch` | `1` | Most attempts sent in one call to the executor, 1 to 1,000, capped by the executor's own `maxBatch`. Each job still has its own outcome. |
 | `batchWindow` | `0` | How long, in ms, the worker waits to fill a batch once one attempt is ready. `0` sends what is ready at once. |
 | `heartbeat` | `{ acceptTimeoutMs: 5000 }` | `acceptTimeoutMs`: how long the executor has to confirm that it started a job. Asked through its attempt status once that much has passed with no answer; a job it has not started is sent again. Applies only to an executor that keeps outcomes (it advertises attempt status), or to a streamed answer. |
-| `binding` | chosen | How the executor answers: `"http-stream"`, a stream of signed frames as the job runs, or `"http"`, one answer at its end. Unset, the worker streams when the executor's handshake says it can and nothing on the way holds the stream back; see [Streamed answers](#streamed-answers-binding). |
+| `binding` | chosen | How the executor answers: `"http-stream"`, a stream of signed frames as the job runs, or `"http"`, one answer at its end. Unset, the worker streams when the executor's handshake says it can and nothing on the way holds the stream back; see [Streamed answers](#streamed-answers-binding). `"sse"` holds sessions over plain HTTP/1.1 instead, to one executor instance ([Over SSE sessions](#over-sse-sessions-binding-sse)). |
 | `tls` | the system's trust store | `{ ca?, serverName?, cert?, key? }`: `ca` trusts a private CA (PEM, or a list), `serverName` is the name the executor's certificate is checked against, and `cert` with `key` is a client certificate for an executor that requires mutual TLS. For an `https:`, `wss:` or `tcp+tls:` url only; `serverName` on `wss:` needs Bun 1.4.4 or later. |
 
 How each answer is handled:
@@ -3986,6 +3986,8 @@ the executor keeps outcomes.
   does not declare `streaming: true`, is refused (the breaker opens, and
   attempts wait in their claims); a path that holds the stream back is
   reported in a `warn`, and the answers then arrive whole at the end.
+- **`binding: "sse"`** holds sessions over HTTP/1.1 rather than a request
+  per invoke: see [Over SSE sessions](#over-sse-sessions-binding-sse).
 - **Through a provider**, the stream goes through its facet: `httpsExecute`
   streams as a plain `url` does, and a plugin's facet streams when it
   declares `streaming: true`. Unset, a facet that does not is answered once,
@@ -4116,6 +4118,47 @@ const worker = jobs.remoteWorker("media", {
 
 [The `tcp` guide](docs/remote/transports/tcp.md) has the rest, and the
 protocol's [Appendix D](docs/remote/PROTOCOL.md#appendix-d-the-tcp-binding)
+the bytes.
+
+#### Over SSE sessions: `binding: "sse"`
+
+`binding: "sse"` with an `https:` url (or `http:` to a loopback address)
+carries the attempts over sessions on plain HTTP/1.1, for a path that
+streams answers but strips WebSockets. Each session is one long-lived event
+stream from the executor, opened by `POST <url>?session=open`, carrying its
+frames; the worker's frames go as signed `POST <url>?session=<session id>`
+requests. `createRemoteExecutor()` serves it from its fetch handler, which
+advertises the feature `sse-session`; nothing else is needed on the
+executor's side.
+
+```ts
+const worker = jobs.remoteWorker("media", {
+  url: "https://media.example.com/jobs",
+  binding: "sse",
+  secret: process.env.MEDIA_EXECUTOR_SECRET!,
+});
+```
+
+- **One executor instance.** The sessions are held in the executor
+  process's memory. A request that reaches another instance is answered
+  `409 SESSION_ELSEWHERE`; the worker then logs a `warn`, ends its
+  sessions, settles their attempts with `status` over plain HTTP, and uses
+  `http-stream` from then on (`remote.binding` says so). It is never chosen
+  unless you set it.
+- **Every request is signed.** The worker's `POST`s are signed over the
+  session's id and their frames, so knowing a session's id is not enough to
+  post into it, and a request sent again is refused (401); every frame is
+  MAC'd and numbered too. One goes at a time per session; frames sent
+  meanwhile go together in the next, one per line.
+- **A dropped stream is resumed** with a new open whose `hello` names the
+  session, as any resumable session is (below). `Last-Event-ID` is not
+  used.
+- **An executor that does not serve it** answers the open as an ordinary
+  request: the breaker opens, naming the missing `sse-session` feature.
+- It takes no `provider`, and no url but `https:` or `http:`.
+
+[The `sse` guide](docs/remote/transports/sse.md) has the rest, and the
+protocol's [Appendix I](docs/remote/PROTOCOL.md#appendix-i-the-sse-binding)
 the bytes.
 
 - **A silent channel is dropped.** The executor sends a `heartbeat` listing
@@ -5981,8 +6024,9 @@ package: [the executor guide](docs/remote/executor-guide.md) (handlers,
 serving, what it keeps), [choosing a binding](docs/remote/transports.md)
 with a guide each for [`http`](docs/remote/transports/http.md),
 [`http-stream`](docs/remote/transports/http-stream.md),
-[`ws`](docs/remote/transports/websocket.md) and
-[`tcp`](docs/remote/transports/tcp.md), and
+[`ws`](docs/remote/transports/websocket.md),
+[`tcp`](docs/remote/transports/tcp.md) and
+[`sse`](docs/remote/transports/sse.md), and
 [health](docs/remote/health.md).
 
 **In another language.** The protocol is specified in

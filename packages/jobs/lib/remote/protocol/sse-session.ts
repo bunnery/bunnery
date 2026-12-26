@@ -1,0 +1,106 @@
+/**
+ * The `sse` binding's wire rules: a session over plain HTTP/1.1, shared by
+ * the worker that opens one and the executor that serves it.
+ *
+ * - **Open.** `POST <url>?session=open` with `accept: text/event-stream`;
+ *   the body is the worker's `hello` text frame (`./frame.ts`), and the
+ *   request is signed as any `POST` is, over that body. The answer is a
+ *   `200` event stream: each executor frame is one event, `id: <seq>` and
+ *   `data: <the frame line>`, the `welcome` first. A `hello` the executor
+ *   refuses is answered with the problem instead of a stream.
+ * - **Worker to executor.** `POST <url>?session=<sid>`: one or more text
+ *   frames, one per line (LF), answered `204`. Signed in the envelope's body
+ *   form over {@link sessionSignedBase}, which puts the `sid` under the MAC,
+ *   so knowing a session's id is not enough to post a frame into it. One at
+ *   a time per session, so frames never overtake each other.
+ * - **Elsewhere.** A `POST` naming a session this process does not hold is
+ *   answered `409 SESSION_ELSEWHERE`: the request reached another instance
+ *   than the one holding the stream.
+ *
+ * A dropped stream is resumed by the session layer: a new open whose `hello`
+ * carries `resume`. Every frame is MAC'd and sequenced as on any session.
+ *
+ * Internal; browser-safe.
+ */
+
+import { sessionId } from "./frame";
+
+/** The query parameter a session request names its session with. */
+export const SESSION_QUERY = "session";
+
+/** The {@link SESSION_QUERY} value of the request that opens a session. */
+export const SESSION_OPEN = "open";
+
+/** The first line of a session `POST`'s signed base. */
+export const SESSION_MAGIC = "BJ1-SESSION";
+
+/** The UTF-8 encoder, made once. */
+const encoder = new TextEncoder();
+
+/**
+ * What a session `POST` is signed over: {@link SESSION_MAGIC}, the session's
+ * id and the body, one per line. Passed to the envelope's signer as the
+ * body. The magic is no JSON envelope's first byte, so a signed session
+ * `POST` is never mistaken for any other signed request, nor the reverse.
+ */
+export function sessionSignedBase(sid: string, body: Uint8Array): Uint8Array {
+  const head = encoder.encode(`${SESSION_MAGIC}\n${sid}\n`);
+  const out = new Uint8Array(head.byteLength + body.byteLength);
+  out.set(head, 0);
+  out.set(body, head.byteLength);
+  return out;
+}
+
+/** One executor frame as an event of the session's stream. */
+export function sessionEvent(seq: number, line: string): string {
+  return `id: ${seq}\ndata: ${line}\n\n`;
+}
+
+/** What opens a session's stream: a comment, written at once, so the headers go. */
+export const SESSION_STREAM_OPENING = ": open\n\n";
+
+/** A text frame's message, unverified: the JSON after the frame's four spaces. */
+export function frameJson(line: string): Record<string, unknown> | undefined {
+  let at = -1;
+  for (let space = 0; space < 4; space += 1) {
+    at = line.indexOf(" ", at + 1);
+    if (at < 0) {
+      return undefined;
+    }
+  }
+  try {
+    const value: unknown = JSON.parse(line.slice(at + 1));
+    return value !== null && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The session a `welcome` opens or resumes, from it and the `hello` it
+ * answers: the resumed `sid`, else the id made of the two nonces.
+ * `undefined` when either is not what it should be. Read without verifying:
+ * both sides verify every frame, so this only routes.
+ */
+export function sessionOfWelcome(
+  hello: Record<string, unknown> | undefined,
+  welcome: Record<string, unknown> | undefined,
+): string | undefined {
+  if (welcome?.op !== "welcome") {
+    return undefined;
+  }
+  const resumed = welcome.resumed as { sid?: unknown } | null | undefined;
+  if (resumed !== null && typeof resumed?.sid === "string") {
+    return resumed.sid;
+  }
+  if (typeof hello?.nonce !== "string" || typeof welcome.nonce !== "string") {
+    return undefined;
+  }
+  try {
+    return sessionId(hello.nonce, welcome.nonce);
+  } catch {
+    return undefined;
+  }
+}

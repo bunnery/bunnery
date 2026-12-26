@@ -55,6 +55,7 @@ import {
   STREAM_ACCEPT,
   streamFormatOf,
 } from "../../remote/protocol/http-stream";
+import { sessionSignedBase } from "../../remote/protocol/sse-session";
 import { wssServerNameProblem, wsUrlProblem } from "../../providers/ws/facet";
 import { wsListenUrlProblem } from "../../providers/ws/listen";
 import { parseRemoteResponse } from "../../remote/schemas";
@@ -212,8 +213,16 @@ export interface RemoteEndpointTarget {
    * `"http"` never streams. `"http-stream"` always does: an executor that
    * cannot is refused (the worker waits, as for any executor it cannot use),
    * and a path found to buffer is reported but not given up on.
+   *
+   * `"sse"` holds sessions over plain HTTP/1.1 instead: one long-lived event
+   * stream per session carries the executor's frames, and the worker's go
+   * as signed `POST`s, for a path that strips WebSockets. It needs an
+   * `https:` url and one executor instance (or routing that keeps every
+   * request of a session on one): a request that reaches another instance
+   * is answered `409`, and the worker then gives the binding up for
+   * `"http-stream"`. Only ever used when asked for.
    */
-  binding?: "http" | "http-stream";
+  binding?: "http" | "http-stream" | "sse";
   /** TLS for reaching the executor. Unset, the system's trust store and the URL's host are used. */
   tls?: RemoteTlsOptions;
   /**
@@ -423,7 +432,7 @@ export interface ResolvedEndpointTarget {
   /** The longest wait between two tries, in ms. */
   maxDelay: number;
   /** The binding asked for, or `undefined` to let the handshake and the probe decide. */
-  binding: "http" | "http-stream" | undefined;
+  binding: "http" | "http-stream" | "sse" | undefined;
   /** What `fetch` is given as `tls`, or `undefined` for its defaults. */
   tls: Readonly<RemoteTlsOptions> | undefined;
   /** How long a session may be quiet before a `ping`, in ms. */
@@ -1150,12 +1159,31 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
   if (
     target.binding !== undefined &&
     target.binding !== "http" &&
-    target.binding !== "http-stream"
+    target.binding !== "http-stream" &&
+    target.binding !== "sse"
   ) {
     throw new ConfigError(
-      `target { kind: "endpoint" } binding must be "http" or "http-stream", not ${JSON.stringify(target.binding)}`,
+      `target { kind: "endpoint" } binding must be "http", "http-stream" or "sse", not ${JSON.stringify(target.binding)}`,
       { target: "endpoint", binding: target.binding },
     );
+  }
+  if (target.binding === "sse") {
+    if (provider !== undefined) {
+      throw new ConfigError(
+        `target { kind: "endpoint" } binding "sse" takes a url, not a provider: its provider ${provider.provider.name} brings its own transport`,
+        { target: "endpoint", binding: "sse" },
+      );
+    }
+    if (
+      url !== undefined &&
+      url.protocol !== "https:" &&
+      url.protocol !== "http:"
+    ) {
+      throw new ConfigError(
+        `target { kind: "endpoint" } binding "sse" takes an https: url, and this one is ${url.protocol}`,
+        { target: "endpoint", binding: "sse" },
+      );
+    }
   }
 
   return {
@@ -1729,7 +1757,44 @@ export class RemoteTarget implements WorkerTargetExecutor {
       },
       target.listen?.label,
       target.listen !== undefined,
+      target.binding === "sse"
+        ? {
+            // The open is signed over its hello, as any POST over its body;
+            // a session POST over its session's id and its frames.
+            sign: async (body, sid) => {
+              const id = requestId("ss");
+              return {
+                ...target.headers,
+                [REMOTE_HEADERS.protocol]: String(WORKER_PROTOCOL_VERSION),
+                [REMOTE_HEADERS.id]: id,
+                [REMOTE_HEADERS.signature]: await signEnvelopeWith(
+                  nodeHmacSha256,
+                  sid === undefined ? body : sessionSignedBase(sid, body),
+                  { direction: "request", secret: target.secret },
+                ),
+              };
+            },
+            verify: async (body, header) =>
+              (
+                await verifyEnvelopeWith(nodeHmacSha256, body, header, {
+                  direction: "response",
+                  secret: target.secret,
+                })
+              ).ok,
+          }
+        : undefined,
     );
+    // The sse binding given up: what the sessions carried is settled over
+    // plain HTTP, and the next attempt asks for the HTTP handshake (the
+    // session's is kept, out of date, for the record until then).
+    this.#transport.onFallBack(() => {
+      const pool = this.#sessions;
+      this.#sessions = undefined;
+      if (this.#handshake !== undefined) {
+        this.#handshake = { ...this.#handshake, at: 0 };
+      }
+      void pool?.close();
+    });
     if (target.listen !== undefined) {
       // The executors dial in: the worker claims only what they have free.
       // Not a declared member, so no public type names it.
@@ -1962,6 +2027,10 @@ export class RemoteTarget implements WorkerTargetExecutor {
    * carries a run's messages: `undefined` until the transport is known.
    */
   carriesSessions(): boolean | undefined {
+    if (this.#target.binding === "sse") {
+      // Until the binding is given up for http-stream.
+      return this.#transport.sessions();
+    }
     // A plain `url`'s facet is known at once: `ws:` and `wss:` carry
     // sessions, `http:` and `https:` do not.
     const capabilities = this.#transport.capabilities();
@@ -3135,6 +3204,16 @@ export class RemoteTarget implements WorkerTargetExecutor {
     throw markRetryable(error);
   }
 
+  /**
+   * The binding the HTTP exchange keeps to: the target's, with `"sse"` read
+   * as `"http-stream"`, what the worker falls back to when sessions cannot
+   * be held.
+   */
+  get #exchangeBinding(): "http" | "http-stream" | undefined {
+    const binding = this.#target.binding;
+    return binding === "sse" ? "http-stream" : binding;
+  }
+
   /** Whether attempts are sent for a streamed answer under this handshake. */
   #streams(handshake: Handshake): boolean {
     if (this.#transport.sessions()) {
@@ -3142,13 +3221,13 @@ export class RemoteTarget implements WorkerTargetExecutor {
       return true;
     }
     if (
-      this.#target.binding === "http" ||
+      this.#exchangeBinding === "http" ||
       !handshake.stream ||
       !this.#transport.streams()
     ) {
       return false;
     }
-    return this.#target.binding === "http-stream" || this.#buffered !== true;
+    return this.#exchangeBinding === "http-stream" || this.#buffered !== true;
   }
 
   /** The record's binding: `"http-stream"` while the `http` facet streams, else the facet's own. */
@@ -3167,7 +3246,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
    */
   async #probeIfDue(handshake: Handshake, signal: AbortSignal): Promise<void> {
     if (
-      this.#target.binding === "http" ||
+      this.#exchangeBinding === "http" ||
       !handshake.stream ||
       !this.#canaries(handshake) ||
       !this.#transport.streams() ||
@@ -3215,7 +3294,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
     this.#buffered = held;
     if (this.#buffered && was !== true) {
       this.#worker.logger.warn(
-        this.#target.binding === "http-stream"
+        this.#exchangeBinding === "http-stream"
           ? `Something between this worker and the remote executor at ${this.#origin} holds its streamed answers back: the probe's frames, sent 100ms apart, arrived together. The target's binding is "http-stream", so attempts still stream, but nothing arrives until each ends`
           : `Something between this worker and the remote executor at ${this.#origin} holds its streamed answers back: the probe's frames, sent 100ms apart, arrived together. Attempts are answered once, at their end, until a later probe finds the stream live`,
         { endpoint: this.#origin, binding: "http-stream" },
@@ -3236,7 +3315,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
   #prove(handshake: Handshake): Promise<CanaryOutcome> {
     this.#canaryRun ??= (async () => {
       const streamed =
-        this.#target.binding !== "http" &&
+        this.#exchangeBinding !== "http" &&
         handshake.stream &&
         this.#transport.streams();
       if (streamed) {
@@ -4547,12 +4626,12 @@ export class RemoteTarget implements WorkerTargetExecutor {
       health: document.features?.health !== undefined,
       at: Date.now(),
     };
-    if (this.#target.binding === "http-stream" && !this.#transport.streams()) {
+    if (this.#exchangeBinding === "http-stream" && !this.#transport.streams()) {
       const reason = `its transport (${this.#transport.binding()}) cannot carry a streamed answer, and the target's binding is "http-stream": set binding "http", or use a provider whose facet streams`;
       this.#trip(reason, null);
       throw new TransientHandshake(reason);
     }
-    if (this.#target.binding === "http-stream" && !handshake.stream) {
+    if (this.#exchangeBinding === "http-stream" && !handshake.stream) {
       const reason =
         'it does not stream its answers (its handshake does not advertise progress-stream), and the target\'s binding is "http-stream": set binding "http", or use an executor that streams';
       this.#trip(reason, 200);

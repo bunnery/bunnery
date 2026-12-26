@@ -44,6 +44,7 @@ describe("docs/remote", () => {
       "docs/remote/transports.md",
       "docs/remote/transports/http-stream.md",
       "docs/remote/transports/http.md",
+      "docs/remote/transports/sse.md",
       "docs/remote/transports/tcp.md",
       "docs/remote/transports/websocket.md",
     ]);
@@ -78,6 +79,7 @@ describe("docs/remote", () => {
       "transports/http-stream",
       "transports/websocket",
       "transports/tcp",
+      "transports/sse",
       "health",
       "executor-guide",
       "PROTOCOL",

@@ -24,6 +24,7 @@ const TITLES: Partial<Record<RemoteProblemCode, string>> = {
   TOO_LARGE: "Message too large",
   VALIDATION: "Message validation failed",
   INTERNAL: "Internal executor error",
+  SESSION_ELSEWHERE: "Session held by another instance",
 };
 
 /** Headers every answer carries. */

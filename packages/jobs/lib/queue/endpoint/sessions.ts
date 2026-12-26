@@ -147,6 +147,8 @@ const REFUSALS: Record<string, string> = {
   SIGNATURE_TIMESTAMP: "the two clocks disagree by more than the window",
   REPLAYED: "its nonce was seen before",
   UNSUPPORTED_PROTOCOL: "the two sides speak no protocol version in common",
+  UNSUPPORTED_OP:
+    "it does not serve sessions over this binding (an executor without the sse-session feature answers the open as an ordinary request)",
 };
 
 /** One open session. */

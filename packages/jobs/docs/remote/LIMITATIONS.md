@@ -109,15 +109,35 @@ knowing what it leaves to you.
 - **No proxy speaks it.** Put it behind a TCP (layer 4) load balancer or
   none; an HTTP one cannot carry it.
 
+## `sse`
+
+- **One executor instance.** The executor's sessions are held in its
+  process's memory, by session id. A request of a session that reaches
+  another instance is answered `409 SESSION_ELSEWHERE`, and the worker
+  ends its sessions, settles their attempts through `status` and uses
+  `http-stream` from then on, until it restarts. Sticky routing only helps
+  when it is guaranteed for every request, not best effort.
+- **Never chosen for you.** The worker uses it only with `binding: "sse"`,
+  whatever the executor advertises, since nothing tells a worker in
+  advance whether the executor's host has one instance.
+- **A request per batch of the worker's frames.** Its invokes and
+  acknowledgements go as signed `POST`s, one at a time per session; what
+  the worker sends meanwhile waits for the next. On a fast path with many
+  tiny attempts a WebSocket costs less.
+- **A buffering path cannot carry it.** The session opens with the
+  executor's `welcome` on the stream; a host that holds streamed answers
+  back holds that too, and no session opens.
+
 ## Not specified yet
 
-Reverse TCP (the executor dialling the worker over TCP), UDP, HTTP/2
-specifics, a `.proto` of the messages and brokered transports are not part
-of version 1. The WebSocket bindings (`ws`: `wsExecute` and
-`serveWebSocket`; `ws-reverse`: a worker's `listen` or `wsListen`, and
-`dialWebSocket` on the executor) and the TCP binding (`tcp`: `tcpExecute`
-and `serveTcp`, over TCP, TLS or a Unix socket) are, and a session over a
-channel you open yourself works as well.
+Reverse TCP, UDP, HTTP/2 specifics, a `.proto` of the messages and
+brokered transports are not part of version 1. The WebSocket bindings
+(`ws`: `wsExecute` and `serveWebSocket`; `ws-reverse`: a worker's `listen`
+or `wsListen`, and `dialWebSocket` on the executor), the TCP binding
+(`tcp`: `tcpExecute` and `serveTcp`, over TCP, TLS or a Unix socket) and
+the SSE session binding (`sse`: `binding: "sse"`, served by
+`createRemoteExecutor()` itself) are, and a session over a channel you open
+yourself works as well.
 
 - **WebSockets over HTTP/2 or HTTP/3 are not carried**: Bun serves and dials
   them over HTTP/1.1 only, so a path in front that speaks only HTTP/2 to the

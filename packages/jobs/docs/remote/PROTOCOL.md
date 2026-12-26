@@ -46,6 +46,7 @@ requirement.
 - [Appendix C: the `ws` binding](#appendix-c-the-ws-binding)
 - [Appendix D: the `tcp` binding](#appendix-d-the-tcp-binding)
 - [Appendices E to H: not yet specified](#appendices-e-to-h-not-yet-specified)
+- [Appendix I: the `sse` binding](#appendix-i-the-sse-binding)
 - [Appendix V: test vectors](#appendix-v-test-vectors)
 
 ## 1. The parties and the bindings
@@ -66,6 +67,7 @@ Everything is **push**: the worker sends, the executor answers. A
 | session | a long-lived two-way channel (a WebSocket, a platform's duplex stream) carrying signed, numbered text frames | [§10](#10-sessions-and-text-frames) |
 | `ws` | a session over one WebSocket the worker dials | [§10](#10-sessions-and-text-frames), [Appendix C](#appendix-c-the-ws-binding) |
 | `tcp` | a session over TCP, TLS or a Unix socket, carrying signed, numbered binary frames, sealed where the channel is not confidential | [Appendix D](#appendix-d-the-tcp-binding) |
+| `sse` | a session over plain HTTP/1.1: the executor's frames on one event stream, the worker's in signed `POST`s | [Appendix I](#appendix-i-the-sse-binding) |
 
 Every binding carries the same messages ([§2](#2-messages)). What differs is
 how they are framed and authenticated: an HTTP message is signed as a
@@ -245,6 +247,7 @@ does not know.
 | `session` | it serves sessions ([§10](#10-sessions-and-text-frames)) |
 | `resume` | it resumes a dropped session ([§10.5](#105-resumption)), on a session's `welcome` only |
 | `run` | it runs runners' runs ([§11](#11-runs)) |
+| `sse-session` | it serves sessions over the `sse` binding ([Appendix I](#appendix-i-the-sse-binding)) |
 
 ## 5. Invoking jobs
 
@@ -436,6 +439,7 @@ a session it is a `problem` message (`fatal: true` ends the session) or a
 | `EXECUTOR_UNKNOWN` | 403 | An authentic `hello` from an executor whose name the listening worker does not accept ([§10.8](#108-executors-that-dial-in)) |
 | `ISOLATION_REQUIRED` | 403 | An authentic `hello` from an executor whose declared `isolation` falls short of what the listening worker requires ([§10.8](#108-executors-that-dial-in)) |
 | `ATTEMPT_UNKNOWN` | 404 | A stream or attempt this instance does not hold |
+| `SESSION_ELSEWHERE` | 409 | An `sse` session's request reached an instance that does not hold the session ([Appendix I](#appendix-i-the-sse-binding)) |
 | `TOO_LARGE` | 413 | A body above `maxBodyBytes` |
 | `INTERNAL` | 500 | The receiver itself failed to answer, never a job's failure. A worker treats it as a transport error |
 | `BUSY`, `DRAINING`, `DUPLICATE_RUNNING`, `STALE_FENCE` | (outcome) | Per attempt, in a `rejected` outcome ([§6](#6-outcomes)) |
@@ -852,11 +856,11 @@ bun-jobs-signature: t=1790000000,v1=505b41badfb0071404425209f1fac5cf29f9d5448fe3
 HTTP/1.1 200
 bun-jobs-id: hs-1
 bun-jobs-protocol: 1
-bun-jobs-signature: t=1790000000,v1=5886ef7ab039bec6f4a6e132b26ae0f5cc23235ae3cf9148e5f3d055f84e7649
+bun-jobs-signature: t=1790000000,v1=08a069ce2e12407007481ae8c1dbb23342a53739e98b30dc6bf50b5c7e6293c2
 cache-control: no-store
 content-type: application/json
 
-{"v":1,"op":"handshake","protocols":[1],"authenticated":true,"maxBatch":1,"maxDurationMs":300000,"now":1790000000000,"name":"media","runtime":"Bun/1.5.0","sdk":"@bunnery/jobs/remote","names":["resize"],"maxBodyBytes":1048576,"features":{"cancel":"v1","health":"v1","canary":"v1","replay-protection":"v1","progress-stream":"v1","stream-resume":"v1","idempotency":"v1","fencing":"v1","attempt-status":"v1"},"secretHash":"57e1bd308b409f0cb94164c8c98724eea5daf830677d034c9353c6168a95fd2d"}
+{"v":1,"op":"handshake","protocols":[1],"authenticated":true,"maxBatch":1,"maxDurationMs":300000,"now":1790000000000,"name":"media","runtime":"Bun/1.5.0","sdk":"@bunnery/jobs/remote","names":["resize"],"maxBodyBytes":1048576,"features":{"cancel":"v1","health":"v1","canary":"v1","replay-protection":"v1","progress-stream":"v1","stream-resume":"v1","sse-session":"v1","idempotency":"v1","fencing":"v1","attempt-status":"v1"},"secretHash":"57e1bd308b409f0cb94164c8c98724eea5daf830677d034c9353c6168a95fd2d"}
 ```
 
 #### A unary invoke
@@ -1470,6 +1474,100 @@ assume a worker speaks them:
 | F | HTTP/2 notes |
 | G | An informative `.proto` of the messages |
 | H | Brokered transports: routing and capabilities |
+
+## Appendix I: the `sse` binding
+
+A session ([§10](#10-sessions-and-text-frames)) over plain HTTP/1.1, for a
+path that carries ordinary requests and streamed answers but not
+WebSockets. The executor's frames go on one long-lived event stream; the
+worker's go as signed `POST`s. Every frame is a text frame
+([§10.2](#102-the-text-frame)), MAC'd and numbered as on any session. An
+executor that serves it lists the feature `sse-session`
+([§4.2](#42-features)). A worker uses it only when its configuration asks
+for it: never because of the feature alone.
+
+**It works only where every request of a session reaches the process that
+holds the session**: one long-lived instance, or routing that guarantees
+it. Best-effort affinity is not enough.
+
+### I.1 Opening
+
+The worker opens a session with `POST <url>?session=open`, with
+`accept: text/event-stream`. The body is the `hello` text frame, one line,
+and the request is signed as any `POST` is ([§3.1](#31-the-signature-header)),
+over that body. The executor MUST verify the signature first, answering
+`401` as for any request when it fails, then the `hello` ([§10.1](#101-opening)).
+
+- A `hello` it refuses is answered with the problem instead of a stream,
+  signed: `401` for `SIGNATURE_INVALID`, `SIGNATURE_TIMESTAMP` or
+  `REPLAYED`, `400` for `UNSUPPORTED_PROTOCOL` (with `supported`) or
+  `VALIDATION`.
+- Otherwise it answers `200`, `content-type: text/event-stream`, and the
+  stream carries each of its frames as one event, the `welcome` first:
+
+```text
+id: <seq>
+data: <the text frame>
+
+```
+
+The `id` is the frame's `seq` (`0` for `welcome` and a bare `ack`), for
+reading the stream; resumption does not use it (I.3). An executor SHOULD
+write a comment line (`: open`) at once, before the `welcome`, so the
+answer's headers leave without waiting, and SHOULD send `cache-control:
+no-cache, no-transform` and `x-accel-buffering: no`. Heartbeats are the
+session's own frames ([§10.4](#104-keeping-a-session-alive)).
+
+*Informative:* an executor that does not serve this binding answers the
+open as an ordinary `POST`, `400` (the body is not JSON). A worker reads
+any `400`, `404` or `405` to an open as the executor not serving the
+binding.
+
+### I.2 The worker's frames
+
+Every frame the worker sends after `hello` goes in
+`POST <url>?session=<sid>`, with `sid` the session's id: `welcome.resumed.sid`
+when the `welcome` resumed a session, otherwise the id made of the two
+nonces ([§10.2](#102-the-text-frame)). The body is one or more text frames,
+each ended by LF except perhaps the last; a receiver ignores empty lines
+and a CR before an LF. The request is signed in the envelope's body form
+([§3.1](#31-the-signature-header)) over the bytes
+
+```text
+base = "BJ1-SESSION" LF sid LF body
+```
+
+so the session's id is under the MAC: knowing it is not enough to post a
+frame into a session. The executor MUST verify the signature, with its
+replay window and nonce cache, before it reads a frame, and answer `401`
+when it fails. Then:
+
+- `204` once the frames are taken, in the order of the body;
+- `409` `SESSION_ELSEWHERE`, signed, when this process holds no session
+  with that id;
+- `413` `TOO_LARGE` for a body above `maxBodyBytes`.
+
+A worker MUST NOT send a session's next `POST` before the one before it is
+answered, so frames never overtake each other; what it sends meanwhile
+goes together in the next one. A `POST` that fails for any other reason
+ends the channel: the frames it carried are in the session's outbox, and
+are sent again on resumption.
+
+### I.3 Resumption and fallback
+
+A dropped event stream is resumed through the session layer alone
+([§10.5](#105-resumption)): a new `POST ?session=open` whose `hello`
+carries `resume`. `Last-Event-ID` is not used. An executor keeps a session
+whose stream dropped routable, for a resume and for any `POST` still on
+its way, while it keeps the session ([§10.5](#105-resumption)).
+
+A worker that receives a verified `409` `SESSION_ELSEWHERE` MUST end the
+session without resuming it, settle its attempts with `status` over the
+`http` binding ([§8.2](#82-status)), and SHOULD send new work over
+`http-stream` ([Appendix B](#appendix-b-the-http-stream-binding)): the
+executor's host spreads requests over instances, and sessions cannot work
+there. *Informative:* the reference worker does so once, logs a warning,
+and does not try the binding again until it restarts.
 
 ## Appendix V: test vectors
 

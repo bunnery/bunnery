@@ -642,6 +642,21 @@ The silent ones come first, then the loud ones.
     trusts what a keyed executor declares and cannot verify it: a policy
     guard, not proof of isolation. (`lib/gateway/gateway.ts`,
     `lib/gateway/queue.ts`)
+34. **An `sse` worker that switches itself to `http-stream`.** `binding:
+    "sse"` holds sessions over HTTP/1.1 (`POST ?session=open` answered with
+    an event stream, the worker's frames as signed `POST ?session=<sid>`),
+    and the executor keeps them in one process's memory. Behind a load
+    balancer that spreads requests over several instances, a request
+    reaches the wrong one, is answered `409 SESSION_ELSEWHERE`, and the
+    worker logs "cannot hold sse sessions" and uses `http-stream` until it
+    restarts: that is the fallback working, not a bug. Use `sse` only for
+    one long-lived executor (or routing guaranteed to keep a session's
+    requests together), with an `https:` url and no `provider`; it is never
+    chosen automatically. A breaker naming `UNSUPPORTED_OP` and
+    `sse-session` means the executor is an older version that does not
+    serve it. Mount the executor where the body is unread, as for any
+    request: the session `POST`s are signed over their bytes.
+    (`lib/queue/endpoint/sse.ts`, `lib/remote/executor/sse.ts`)
 
 ## Testing
 

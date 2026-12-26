@@ -90,7 +90,7 @@ reconciled ones of `worker-runtimes/README.md` §11.
 | **2b**: the reliability layer, `ws` | NOT STARTED | — | PR-2b1, 2b2, 2b3 | ~9.5 d / ~9.5 d |
 | **2r**: the gateway (`worker-gateway-and-isolation.md`) | NOT STARTED | — | Carries this plan's `ws-reverse` and its claim gate: PR-g1a (~2.5 d) and PR-g1b (~2 d), moved out of 2d. Its other PRs (g2–g6) belong to the gateway plan | ~4.5 d of this plan's work, within 2r's ~22 d |
 | **2c**: `tcp`, TLS, Unix, the binary codec, sealing, the Python executor | BUILT 2026-12-26, not merged (Track C): the binary codec and sealing (`lib/remote/protocol/binary.ts`, `lib/remote/aead.ts`), the seal agreed in `hello`/`welcome`, `./providers/tcp` `tcpExecute`, the `tcp+tls:`/`tcp:`/`unix:` urls, `serveTcp`, Appendix D and vectors V.4/V.5, the Python fixture. The executor's refusal code does not reach the gateway over TCP (no close reason on the wire) | — | All of §7.7, §4.3.2, §4.4.3 | ~10 d / ~10 d |
-| **2d** (what remains): reverse TCP, SSE session mode | NOT STARTED | — | §7.6's reverse TCP; §7.4 (c) | ~4.5 d / ~4.5 d (was ~8.5 d) |
+| **2d** (what remains): reverse TCP, SSE session mode | IN PROGRESS (batch 5): SSE session mode BUILT (2d3, unmerged; signed session POSTs and resume through `hello.resume` only, as the user accepted when Track C asked); reverse TCP NOT STARTED | — | §7.6's reverse TCP; §7.4 (c) | ~4.5 d / ~4.5 d (was ~8.5 d) |
 | **2e**: `udp` | NOT STARTED | — | All of §7.8 and §4.5.3 | ~10 d / ~10 d |
 | **2f**: HTTP/2 flag, informative `.proto` | NOT STARTED | — | §7.9, appendices F and G | ~1.5 d / ~1.5 d |
 | **Phase 3**, this plan's part (§13.2) | NOT STARTED | — | The per-binding conformance, the shipped fakes, the session-shape kit checks, "Writing a transport" | ~5.5 d |
@@ -147,7 +147,7 @@ The PRs are those sliced in `worker-runtimes/README.md` §11.
 | §5.7 | Buffering probe | NOT STARTED (PR-2a8). The probe rule was measured by the slicing spike (`evidence/phase2-slicing/`) |
 | §7.2 `http` | Unary binding | Executor **DONE** (#270); gateway NOT STARTED (PR-2a4) |
 | §7.3 `http-stream` | Streamed binding | NOT STARTED (PR-2a8) |
-| §7.4 `sse` | (a) parser, (b) `Last-Event-ID`, (c) session mode | (a) **DONE** (#263); (b) NOT STARTED (PR-2a8); (c) NOT STARTED (2d) |
+| §7.4 `sse` | (a) parser, (b) `Last-Event-ID`, (c) session mode | (a) **DONE** (#263); (b) NOT STARTED (PR-2a8); (c) BUILT in 2d3 (batch 5, unmerged): binding `sse`, feature `sse-session`, `SESSION_ELSEWHERE` |
 | §7.5 `ws` | Forward WebSocket | NOT STARTED (PR-2b2) |
 | §7.6 `ws-reverse`, reverse TCP | Reversed bindings | NOT STARTED. `ws-reverse` **moved to 2r** (PR-g1a, PR-g1b); reverse TCP stays in 2d |
 | §7.7 `tcp` / §7.8 `udp` / §7.9 HTTP/2 | Bindings | `tcp` BUILT (2c, not merged); `udp` and HTTP/2 NOT STARTED (2e / 2f) |
