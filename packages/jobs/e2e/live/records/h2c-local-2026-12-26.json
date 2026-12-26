@@ -1,17 +1,30 @@
 {
   "probe": "h2c",
-  "where": "loopback: a Bun.serve started by network.ts h2c, asked with HTTP/2's cleartext preface",
-  "at": "2026-12-26T12:49:51Z",
+  "where": "loopback: network.ts h2c sends HTTP/2's cleartext preface and an empty SETTINGS frame to a Bun.serve it starts, once without the http2 option and once with http2: true (no tls)",
+  "at": "2026-12-26T12:58:58Z",
   "results": [
     {
       "bun": "9749a871ac9f4fec0bc51eea60116890314e5e37",
-      "serves": false,
-      "answer": "HTTP/1.1 400 Bad Request..Connection: close...."
+      "default": {
+        "serves": false,
+        "answer": "HTTP/1.1 400 Bad Request..Connection: close...."
+      },
+      "http2": {
+        "serves": true,
+        "answer": ".........................@.....@......................."
+      }
     },
     {
       "bun": "744846f844374847c902b5e7fd59b4342a51ef99",
-      "serves": false,
-      "answer": "HTTP/1.1 400 Bad Request..Connection: close...."
+      "default": {
+        "serves": false,
+        "answer": "HTTP/1.1 400 Bad Request..Connection: close...."
+      },
+      "http2": {
+        "serves": true,
+        "answer": ".........................@.....@......................."
+      }
     }
-  ]
+  ],
+  "crossCheck": "node:http2 (a prior-knowledge client) against the same two servers: default answers a protocol error, http2: true answers 200; plain HTTP/1.1 fetch answers 200 from both, on both revisions"
 }

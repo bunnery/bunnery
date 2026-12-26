@@ -21,8 +21,8 @@
  *       mtu        the largest datagram echoed whole       (needs --udp)
  *       udp-path   loss, reordering and duplication        (needs --udp)
  * bun network.ts h2c [--url <origin>]
- *     The h2c probe alone. With no --url it asks a Bun.serve started here,
- *     which is the local measurement.
+ *     The h2c probe alone. With no --url it asks two Bun.serve started here,
+ *     one default and one with `http2: true`: the local measurement.
  * bun network.ts selftest
  *     The script's own check, offline: the server on loopback, every probe
  *     against it, then against a proxy that holds streamed answers (which
@@ -387,6 +387,44 @@ export async function probeH2c(host: string, port: number): Promise<H2cResult> {
   return { serves, answer };
 }
 
+/** What {@link h2cLocally} found: the preface asked of a default `Bun.serve` and of one with `http2: true`. */
+export interface H2cLocalResult {
+  /** `bun --revision`. */
+  readonly bun: string;
+  /** A `Bun.serve` with no `http2` option. */
+  readonly default: H2cResult;
+  /** A `Bun.serve` with `http2: true` and no `tls`: cleartext HTTP/2 beside HTTP/1.1. */
+  readonly http2: H2cResult;
+}
+
+/**
+ * The local measurement: HTTP/2's cleartext preface sent to a `Bun.serve`
+ * started here, once without the `http2` option and once with
+ * `http2: true`. Bun answers h2c only when asked to.
+ */
+export async function h2cLocally(): Promise<H2cLocalResult> {
+  const ask = async (http2: boolean): Promise<H2cResult> => {
+    // `http2` is newer than the Bun types the packages read: passed as an option bag.
+    const options = {
+      hostname: "127.0.0.1",
+      port: 0,
+      ...(http2 ? { http2: true } : {}),
+      fetch: () => new Response("ok"),
+    } as Parameters<typeof Bun.serve>[0];
+    const local = Bun.serve(options);
+    try {
+      return await probeH2c("127.0.0.1", Number(local.port));
+    } finally {
+      await local.stop(true);
+    }
+  };
+  return {
+    bun: Bun.revision,
+    default: await ask(false),
+    http2: await ask(true),
+  };
+}
+
 /** What the MTU probe found. */
 export interface MtuResult {
   /** Each size tried, in bytes, with whether its echo came back whole. */
@@ -604,6 +642,15 @@ export async function selftest(): Promise<number> {
     }
     process.stdout.write(`direct: ${JSON.stringify(p)}\n`);
 
+    // h2c: answered only by a server asked for it, so the probe can tell.
+    const local = await h2cLocally();
+    if (local.default.serves || !local.http2.serves) {
+      problems.push(`h2c locally: ${JSON.stringify(local)}`);
+    }
+    process.stdout.write(
+      `h2c: default ${local.default.serves}, http2: true ${local.http2.serves}\n`,
+    );
+
     // The controls: each probe must see what a proxy does to the path.
     const holding = bufferingHttpProxy(server.origin, { mode: "hold" });
     try {
@@ -698,19 +745,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       );
       return 0;
     }
-    const local = Bun.serve({
-      hostname: "127.0.0.1",
-      port: 0,
-      fetch: () => new Response("ok"),
-    });
-    try {
-      const result = await probeH2c("127.0.0.1", local.port!);
-      process.stdout.write(
-        `${JSON.stringify({ bun: Bun.revision, ...result })}\n`,
-      );
-    } finally {
-      await local.stop(true);
-    }
+    process.stdout.write(`${JSON.stringify(await h2cLocally())}\n`);
     return 0;
   }
   if (command === "probe") {
