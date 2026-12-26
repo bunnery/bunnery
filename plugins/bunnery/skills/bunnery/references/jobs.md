@@ -347,7 +347,9 @@ The silent ones come first, then the loud ones.
     which retries and counts as an attempt, and so does a confirmed one whose
     streamed answer is cut when the executor (stopped or hung, its
     connections still accepted) then answers neither the re-attach nor the
-    status question within one `heartbeat.keepaliveMs`. `batch` and the
+    status question within one `heartbeat.keepaliveMs`. Over `"http"` a hung
+    executor is seen only at the job's `timeout`: give remote jobs one.
+    `batch` and the
     `endpoint…` config keys apply only to a remote worker; a local worker drops those keys from
     an override and says so in `control.lastError`.
 20. **A remote executor that must refuse callers without a certificate**
@@ -382,7 +384,9 @@ The silent ones come first, then the loud ones.
     `remote.sessions.lost`.
     A worker's secret key under 32 bytes is refused when the worker is built,
     as the executor refuses one. On Nest, `BunJobsModule.registerRemoteWorker`
-    registers the worker.
+    registers the worker. Outside a context, the class form is
+    `new RemoteWorker(queue, endpoint, { namespace, driver })`; a
+    `BunQueueWorker` given `target: { kind: "endpoint" }` is a `ConfigError`.
 23. **A runner meant to run elsewhere written as a `file` runner.** A
     `BunRunner` runs its file here, in a child, a thread or this process.
     For a run on another service, use

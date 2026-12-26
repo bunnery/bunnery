@@ -3750,14 +3750,16 @@ names another).
 
 ### A remote executor per attempt: `RemoteWorker`
 
-A `RemoteWorker` (`jobs.remoteWorker()`, or a `BunQueueWorker` with
-`target: { kind: "endpoint", … }`) sends each attempt to a
+A `RemoteWorker` (`jobs.remoteWorker(queue, endpoint, options?)`, or
+`new RemoteWorker(queue, endpoint, { namespace, driver, … })` from the
+package root) sends each attempt to a
 [remote executor](#remote-executors-createremoteexecutor): a serverless
 function, a container service or any process that answers HTTP, with no
 access to the queue's store. The worker keeps the claim, renews the lease for
 the whole call and records how the attempt ended; the executor's handler for
 the job's name runs it. It takes no processor, since the executor's handlers
-run the jobs.
+run the jobs: a `BunQueueWorker` given `target: { kind: "endpoint", … }` is a
+`ConfigError` whatever its processor.
 
 ```ts
 // The worker, beside the store:
@@ -3981,6 +3983,13 @@ waits for the executor to dial in (`"reverse"`) is refused with a
   executor confirmed and then stops listing for `heartbeat.attemptSilenceMs`
   (default 3 × the keepalive, at least twice it) is asked about, as for a
   lost answer.
+- **Over `"http"`, a hung executor is seen only at the job's `timeout`.**
+  Its answer comes once, when the job ends, and nothing arrives meanwhile,
+  so a process that stops answering (stopped, hung, or behind a path that
+  still accepts the connection) holds the attempt until the job's `timeout`
+  ends it, or the executor's `maxDurationMs` (5 minutes by default) when the
+  job has none. Give a remote job a `timeout`, or use `"http-stream"`, whose
+  heartbeats find it within `heartbeat.attemptSilenceMs` plus one interval.
 - **A refused `hello` opens the breaker at once.** The executor closes the
   channel with the reason: `SIGNATURE_INVALID` (the two sides do not share
   the key), `SIGNATURE_TIMESTAMP` (the clocks disagree), `REPLAYED` or
