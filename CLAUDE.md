@@ -545,7 +545,11 @@ So plain `bun test` is still the one-process run, as is
     successful runs of the job's key. No history, or none with CPU recorded:
     a slot. Median cores at or above `HEAVY_EXCLUSIVE_CORES` (75% of the
     cores): exclusive. Median under `HEAVY_DIRECT_SECONDS` (60) and under
-    `HEAVY_DIRECT_CORES` (2): it runs at once, holding no slot. Otherwise a
+    `HEAVY_DIRECT_CORES` (2): it runs at once, holding no slot, except while
+    an exclusive job is waiting or running, when it takes a slot and so waits
+    for that job to end (`auto → slot (…: direct by history, but an exclusive
+    job is waiting or running)`; a short 1.9-core site build inside an
+    exclusive bench run skewed it, 2026-12-26). Otherwise a
     slot, or at once when no slot is free but it fits: the 1-minute load,
     plus the cores of jobs started in the last minute (the load does not show
     them yet), plus its own median cores is under `HEAVY_MAX_LOAD`, and no
