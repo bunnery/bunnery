@@ -3633,10 +3633,16 @@ afterwards. The reverse race is also told as it happened: a stop that lands
 before the result decides the attempt (`killed`), and if the processor still
 finished and its container exited cleanly before the kill took, the exit
 code reported is that clean 0 — killed, though the processor ran to the end. A forced close kills at once, with no `close` first. A
-`docker stop` from outside is handled as a close: the runner inside asks the
-processor to stop, the attempt fails with `RunKilledError`, and the container
-exits 143 by `closeTimeout` at the latest; a processor that sends itself
-`SIGTERM` ends the same way. A killed container counts as gone once its
+`docker stop` from outside, once the runner inside has been given the
+attempt, is handled as a close: the runner asks the processor to stop, the
+attempt fails with `RunKilledError` (even while the processor is still
+loading), and the container exits 143 by `closeTimeout` at the latest; a
+processor that sends itself `SIGTERM` ends the same way. A `docker stop` that
+lands earlier, while the container is still starting and before its runner
+has said it is ready and taken the attempt, ends the container at once with
+143 and no run begun, so the attempt fails with `ChildExitError` ("Child
+exited (code 143, …) before reporting a result"), as a `child-process`
+attempt whose process is sent `SIGTERM` from outside does at any point. A killed container counts as gone once its
 attached `docker run --rm` has exited, which the engine allows only after the
 container is destroyed; the `docker kill` and `docker rm` commands that
 killed it may return a little later, after `close()` has resolved.
@@ -3838,7 +3844,9 @@ How each answer is handled:
 - **A busy executor is waited for inside the claim.** A 429, a 503 with
   `BUSY` or `DRAINING`, or a job it turned away as `BUSY`, `DRAINING` or
   `DUPLICATE_RUNNING` is tried again after its `retry-after` (else a
-  backoff), without using a transport try or counting toward the breaker.
+  backoff), never waiting longer than `transportRetry.maxDelay` (5 s by
+  default) whatever the executor asked, and without using a transport try or
+  counting toward the breaker.
 - **A stale claim ends the attempt at once.** A job the executor turns away
   as `STALE_FENCE` (a newer claim of it has reached the executor) fails with
   `RemoteEndpointError` (`problem: "STALE_FENCE"`) without another try.
@@ -3936,7 +3944,8 @@ const worker = jobs.remoteWorker("media", {
 - **A provider's errors feed the breaker by kind.** `auth` and
   `misconfigured` open it at once, and `misconfigured` makes the provider
   find the endpoint again; `transient` and `quota` count toward it; a
-  `throttled` platform is waited out (`retryAfterMs`) without counting.
+  `throttled` platform is waited out (`retryAfterMs`, up to
+  `transportRetry.maxDelay`) without counting.
   The outage's log line names the provider and its `PROVIDER_<KIND>` code.
 - **Its declared secrets are redacted** from what it logs, as a summon
   provider's are, and it is listed by `GET /providers` with

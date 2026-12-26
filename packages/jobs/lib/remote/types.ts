@@ -204,7 +204,11 @@ export interface RemoteRejectedOutcome {
   fence?: string;
   /** Why: a problem code. */
   code: string;
-  /** How long to back off before sending to this remote again, in ms. */
+  /**
+   * How long to back off before sending to this remote again, in ms. A
+   * worker waits no longer than its `transportRetry.maxDelay` (5 s by
+   * default), whatever this asks.
+   */
   retryAfterMs?: number;
   /** The sender's clock, epoch ms; informative. */
   at?: number;

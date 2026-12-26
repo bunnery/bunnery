@@ -207,7 +207,11 @@ export interface RemoteEndpointTarget {
   transportRetry?: {
     /** Tries in all, the first included. Defaults to `3`. */
     attempts?: number;
-    /** The longest wait between two tries, in ms. Defaults to `5_000`. */
+    /**
+     * The longest wait between two tries, in ms, a busy or draining
+     * executor's `retry-after` included: a longer one is cut to this.
+     * Defaults to `5_000`.
+     */
     maxDelay?: number;
   };
 }

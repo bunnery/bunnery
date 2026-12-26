@@ -162,7 +162,12 @@ not in `docker run`'s environment. `reuse: "worker"` runs attempt after
 attempt in one container, on a fresh thread each, and is for trusted code
 only: `/tmp`, processes and the channel carry from one job to the next.
 `spares` and `recycleAfter` each belong to one `reuse` mode, and the other
-mode refuses them with a `ConfigError`. (`lib/queue/container/executor.ts`)
+mode refuses them with a `ConfigError`. A `docker stop` from outside fails an
+attempt with `RunKilledError` once the runner inside has taken it, even
+while the processor is still loading; one that lands while the container is
+still starting fails it with `ChildExitError` (exit code 143), as an outside
+`SIGTERM` does to a `child-process` attempt at any point. Match both when an
+app tells a stop from a crash. (`lib/queue/container/executor.ts`)
 
 A container has no network unless `network: { name }` names one that
 already exists (`worker.run()` fails with `IsolationUnavailableError`, step
@@ -328,8 +333,11 @@ The silent ones come first, then the loud ones.
     line names the provider and its `PROVIDER_AUTH` or
     `PROVIDER_MISCONFIGURED` code: the platform's credentials or endpoint,
     not the executor's. Give `url` only to a provider without `locate()`:
-    `httpsExecute` takes its own. (`lib/queue/endpoint/target.ts`,
-    `lib/queue/endpoint/transport.ts`)
+    `httpsExecute` takes its own. A busy or draining executor's (or a
+    throttled platform's) `retry-after` is waited inside the claim too, but
+    never longer than `transportRetry.maxDelay` (5 s by default): an
+    executor asking for a minute is asked again within five seconds.
+    (`lib/queue/endpoint/target.ts`, `lib/queue/endpoint/transport.ts`)
 19. **A remote job runs twice behind a load balancer.** After a lost answer
     the worker asks the executor what became of the attempt (`status`) before
     sending it again, and a later instance that never saw the attempt answers
