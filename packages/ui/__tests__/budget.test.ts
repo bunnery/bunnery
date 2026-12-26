@@ -181,8 +181,12 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     // names and the shared options: 387.7 KiB (125.0 KiB gzipped), measured
     // 2026-12-25 on Bun 1.5.0+9749a871a, with the step-up notice's dialog and
     // the step-up itself loaded on demand and the view of a host's query
-    // client left to the mount (395.0 / 127.4 KiB before).
-    entryBytes: 390 * 1024,
+    // client left to the mount (395.0 / 127.4 KiB before). Raised to 391 KiB
+    // for the kit's readable error code line, a failed submit's focus on the
+    // first invalid field and the phone header's wrapping title: 390.8 KiB
+    // (126.5 KiB gzipped), measured 2026-12-25 on Bun 1.5.0+9749a871a, up
+    // 848 B (213 B gzipped) from 389.95 KiB.
+    entryBytes: 391 * 1024,
     entryGzipBytes: 127 * 1024,
     chunkBytes: 61 * 1024,
     chunkGzipBytes: 21 * 1024,
@@ -212,8 +216,13 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     // chunk-loading runtime, which the entry needed for the first time; the
     // encryption itself is a lazy chunk of 8.3 KiB (3.8 KiB gzipped). Raised
     // to 383 KiB, gzip kept at 121, the maintainer's decision, 2026-12-25.
-    entryBytes: 383 * 1024,
-    entryGzipBytes: 121 * 1024,
+    // Raised to 384 / 122 KiB for the kit's readable error code line and a
+    // failed submit's focus on the first invalid field, with every UI's
+    // `encryption` option and the step-up page moving into the kit beside
+    // them: 383.4 KiB (121.17 KiB gzipped, 392,621 B), measured 2026-12-26
+    // on Bun 1.5.0+9749a871a, the maintainer's decision, 2026-12-26.
+    entryBytes: 384 * 1024,
+    entryGzipBytes: 122 * 1024,
     chunkBytes: 120 * 1024,
     chunkGzipBytes: 40 * 1024,
     lazy: false,
@@ -235,10 +244,14 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   // needs a token, each provider a chunk of its own. A message for each of
   // better-auth's error codes took it to 318.0 KiB (100.9 KiB gzipped),
   // measured 2026-12-25 on Bun 1.5.0+9749a871a: raised to 320 / 102 KiB,
-  // the maintainer's decision, 2026-12-25.
+  // the maintainer's decision, 2026-12-25. The pages' `encryption` option,
+  // "Confirm it's you" (the step-up page in the kit) and the kit's error code
+  // line and failed-submit focus took it to 319.6 KiB (102.05 KiB gzipped,
+  // 327,227 B), measured 2026-12-26 on Bun 1.5.0+9749a871a: gzip raised to
+  // 103 KiB, the maintainer's decision, 2026-12-26.
   auth: {
     entryBytes: 320 * 1024,
-    entryGzipBytes: 102 * 1024,
+    entryGzipBytes: 103 * 1024,
     chunkBytes: 23 * 1024,
     chunkGzipBytes: 9 * 1024,
     lazy: true,
