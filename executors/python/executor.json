@@ -1,0 +1,9 @@
+{
+  "lang": "python",
+  "tools": [{ "name": "python3", "version": ["python3", "--version"] }],
+  "build": [
+    ["python3", "-m", "py_compile", "bunjobs_protocol.py", "http_executor.py"]
+  ],
+  "run": ["python3", "-u", "http_executor.py"],
+  "bindings": ["http", "http-stream"]
+}

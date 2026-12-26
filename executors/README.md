@@ -15,6 +15,7 @@ protocol, and what to change to put your own handlers in it.
 | Language | Folder | Needs | Bindings |
 |---|---|---|---|
 | Node.js | [`node/`](node/README.md) | Node.js (checked on 24) | `http`, `http-stream` |
+| Python | [`python/`](python/README.md) | Python 3.10 or later (checked on 3.14) | `http`, `http-stream` |
 
 ## The contract every reference keeps
 
