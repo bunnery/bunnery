@@ -760,6 +760,12 @@ export function wireRequest(
     kind: string;
     /** The summoner's style. */
     style: "launch" | "scale" | "wake";
+    /**
+     * The summoner's stop signal (`capabilities.shutdown.signal`): `"none"`
+     * marks a platform whose unit runs inside an invocation. Defaults to a
+     * signal.
+     */
+    stopSignal?: "SIGTERM" | "SIGINT" | "none";
     /** The dedupe-key builder. */
     dedupeKey: (id: string) => string;
     /** The platform's grace, in ms. */
@@ -789,8 +795,14 @@ export function wireRequest(
   const group = context.group;
   // A launch or wake unit ends when its process exits, so it exits on idle; a
   // scale unit would only be restarted by its platform, so it runs until
-  // stopped (and the controller scales it to zero).
-  const mode = context.style === "scale" ? "until-stopped" : "exit-on-idle";
+  // stopped (and the controller scales it to zero); a unit with no stop
+  // signal runs inside an invocation, and must return rather than exit.
+  const mode =
+    context.style === "scale"
+      ? "until-stopped"
+      : context.stopSignal === "none"
+        ? "in-invocation"
+        : "exit-on-idle";
   const argv = [
     `${SUMMON_ARGS.id}=${claim.id}`,
     `${SUMMON_ARGS.kind}=${context.kind}`,
@@ -1318,6 +1330,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         ...this.#wireQueues(),
         kind: this.#summoner.provider.kind,
         style: capabilities.style,
+        stopSignal: capabilities.shutdown.signal,
         dedupeKey,
         graceMs: capabilities.shutdown.graceMs,
         maxLifetime: policy.maxLifetime,
@@ -1427,9 +1440,14 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         jobsPerWorker,
       });
     }
+    // Unset, it is the default or the platform's own cap, whichever is
+    // lower: only a lifetime the policy asked for can be refused for it.
     const maxLifetime = positiveInt(
       "maxLifetime",
-      options.maxLifetime ?? DEFAULT_MAX_LIFETIME,
+      options.maxLifetime ??
+        (capabilities.maxLifetimeMs === null
+          ? DEFAULT_MAX_LIFETIME
+          : Math.min(DEFAULT_MAX_LIFETIME, capabilities.maxLifetimeMs)),
     );
     if (
       capabilities.maxLifetimeMs !== null &&
@@ -2783,6 +2801,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
             ...this.#wireQueues(),
             kind,
             style: capabilities.style,
+            stopSignal: capabilities.shutdown.signal,
             dedupeKey: this.#dedupeKey,
             graceMs: capabilities.shutdown.graceMs,
             maxLifetime: this.#policy.maxLifetime,

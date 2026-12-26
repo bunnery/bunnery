@@ -562,7 +562,8 @@ export function unreachable(cause: unknown): ProviderError {
 
 The controller puts the attempt's identity in `request.argv`, as
 `--bun-jobs-summon-*=` arguments: its id, the provider's kind, the mode
-(`until-stopped` for a scale style, `exit-on-idle` otherwise), the namespace
+(`until-stopped` for a scale style, `in-invocation` for a platform with no
+stop signal, `shutdown.signal: "none"`, `exit-on-idle` otherwise), the namespace
 and queue, the maximum lifetime and the grace. Pass them to the unit's command line, as Acme's `args` does,
 **whole and in order**: a unit summoned for several queues (a summon group
 sharing one unit) gets `--bun-jobs-summon-queue=` once per queue, plus

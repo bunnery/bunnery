@@ -193,7 +193,7 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/summon` | summoning on its own: `SummonController`, `defineSummoner`, `summonedFromArgs`, `runSummoned` and their types (all also in the root): see [Summoning a worker](#summoning-a-worker) |
 | `@bunnery/jobs/provider` | the compute provider plugin API (`defineComputeProvider`, `ProviderError`): see [Compute providers](#compute-providers) |
 | `@bunnery/jobs/provider/testing` | the provider conformance kit, for a provider's own tests: see [Testing a provider](#testing-a-provider-providertesting) |
-| `@bunnery/jobs/providers/aws` | summoning workers on AWS: `ecsRunTask`, an ECS task per unit: see [On AWS](#on-aws-providersaws) |
+| `@bunnery/jobs/providers/aws` | summoning workers on AWS: `ecsRunTask`, an ECS task per unit, and `lambdaInvoke`, a Lambda invocation per unit: see [On AWS](#on-aws-providersaws) |
 | `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4) and `resolveAwsCredentials` (AWS's credential chain): see [Signing AWS calls](#signing-aws-calls-providerauth) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](#remote-executors-createremoteexecutor) |
 | `@bunnery/jobs/container-entry` | the runner a `container` target's image runs; you never import it yourself: see [A container per attempt](#a-container-per-attempt--kind-container-) |
@@ -2739,6 +2739,7 @@ it fires on the first empty pass, before a dead worker's locks have lapsed.
 | Option | Type | Default | Meaning |
 |---|---|---|---|
 | `mode` | `"exit-on-idle" \| "until-stopped" \| "in-invocation"` | the summoner's `--bun-jobs-summon-mode=`, else `"exit-on-idle"` | `"exit-on-idle"` exits once idle for `idleFor`. `"until-stopped"` never exits on idle or when parked, only on a signal or the deadline, for a platform that restarts an exited service. `"in-invocation"` is `"exit-on-idle"` that resolves instead of exiting and installs no signal handlers, for a Lambda handler. |
+| `summon` | `SummonedArgs` | `summonedFromArgs()`, the process's own command line | The unit's provenance, the same `summon` its workers were built with: it sets the default `mode`, `deadline` and `grace`, and the queues the unit must run a worker for. Pass it where the summon arguments arrive another way, such as a [Lambda invoke's payload](#aws-lambda-lambdainvoke). Workers given another attempt than this one are refused with a `ConfigError`; workers given one when none is found run on the options alone, with a warning. |
 | `idleFor` | `number` | `30000` | How long idleness must hold before it stops, in ms; also how long a parked worker waits before it exits. |
 | `idleCheckInterval` | `number` | `5000` | How often idleness, parking and a function `deadline` are checked, in ms. |
 | `deadline` | `number \| () => number` | now + the summoner's `--bun-jobs-summon-max-lifetime-ms=`, else none | The latest it may run to, epoch ms. A function is re-read at every check. |
@@ -2860,7 +2861,9 @@ Every platform's grace, and what it leaves the jobs, is in
 [Shutdown budgets per platform](#shutdown-budgets-per-platform).
 
 For Lambda, where the worker must live inside one invocation, build the worker
-in the handler, never at module scope:
+in the handler, never at module scope. A worker that `lambdaInvoke` summoned
+reads its summon from the payload, and passes it to `runSummoned` too
+([AWS Lambda](#aws-lambda-lambdainvoke)):
 
 ```ts
 export async function handler(_event: unknown, context: { getRemainingTimeInMillis: () => number }) {
@@ -5034,7 +5037,7 @@ Example: [`02-queues/summon-shared-unit.ts`](https://github.com/bunnery/bunnery/
 | `backoff` | `30_000` to `900_000` | The wait after a failed or lost attempt, doubling. |
 | `circuit` | `5` failures, `900_000` | When to stop, and for how long; half-open once it closes (see above). |
 | `budget` | `30`/hour, `300`/day; off in a group with a budget | Attempts per queue, or `false` for no limit (attempts are still counted and shown). A hit never fails a job. |
-| `maxLifetime` | `3_600_000` | Passed to the worker as `--bun-jobs-summon-max-lifetime-ms`. |
+| `maxLifetime` | `3_600_000`, or the summoner's own cap when lower (Lambda's 15 minutes) | Passed to the worker as `--bun-jobs-summon-max-lifetime-ms`. Above the summoner's cap it is a `ConfigError`. |
 | `servedBy` | `"any-worker"` | Or `"summoned-only"`. Paused and parked workers never serve. |
 | `requireIsolation` | none | The least isolation the summoner must declare (its `capabilities.isolation`): a boundary, `"none"` < `"container"` < `"gvisor"` < `"microvm"` = `"vm"`, or `{ boundary, perJob?, egress? }` with `perJob: true` for a boundary per job and `egress` (`"none"` < `"restricted"` < `"open"`) the most open network access accepted. A summoner that declares less, or nothing (none), is a `ConfigError` when the controller binds it; a provider whose config validates asynchronously is checked once it is ready, and then every check throws it and the summon status's `summoner.readiness` is `"failed"`. |
 | `scaleDown` | `300_000` | Scale style: how long nothing is outstanding before the count goes to 0. |
@@ -5203,6 +5206,87 @@ const jobs = new BunJobs({
 - **Its errors** map ECS's codes: throttling is `throttled` (waiting two
   seconds, since ECS sends no `Retry-After`), a missing cluster or a bad
   parameter `misconfigured`, a refused signature `auth`.
+
+#### AWS Lambda: `lambdaInvoke`
+
+An asynchronous invocation (`X-Amz-Invocation-Type: Event`) per summoned
+unit. The summon arguments travel in the invoke's payload, and the function's
+handler runs the worker inside the invocation, in `"in-invocation"` mode, so
+it returns with nothing left behind.
+
+```ts
+import { BunJobs } from "@bunnery/jobs";
+import { lambdaInvoke } from "@bunnery/jobs/providers/aws";
+
+// The producer's side: summon a Lambda while emails wait.
+const jobs = new BunJobs({
+  driver: { type: "sql", url: process.env.DATABASE_URL! },
+  summon: {
+    emails: { summoner: lambdaInvoke({ region: "eu-west-1", functionName: "jobs-worker" }) },
+  },
+});
+```
+
+```ts
+import { BunJobs, runSummoned, summonedFromArgs } from "@bunnery/jobs";
+import { SUMMON_PAYLOAD_KEY } from "@bunnery/jobs/providers/aws";
+
+// The function's side: a context with no summon policies of its own.
+const workers = new BunJobs({ driver: { type: "sql", url: process.env.DATABASE_URL! } });
+
+export async function handler(
+  event: { [SUMMON_PAYLOAD_KEY]?: { argv: string[] } },
+  context: { getRemainingTimeInMillis(): number },
+) {
+  const summon = summonedFromArgs(event[SUMMON_PAYLOAD_KEY]?.argv ?? []);
+  const worker = workers.worker("emails", sendEmail, { summon });
+  return await runSummoned(worker, {
+    summon,
+    mode: "in-invocation",
+    deadline: Date.now() + context.getRemainingTimeInMillis(),
+  });
+}
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `region` | required | The AWS region. |
+| `functionName` | required | The function's name, never its ARN. |
+| `qualifier` | none (`$LATEST`) | A version or alias to invoke. |
+| `credentials` | the AWS chain | As for `ecsRunTask`. |
+| `endpoint` | `https://lambda.<region>.amazonaws.com` | Another origin, for tests. |
+| `bootBudget` | `60_000` | How long an invocation may take to register its worker, in ms. |
+
+- **The payload is `{ bunJobsSummon: { argv: [...] } }`**, the same
+  arguments every other summoner passes on a command line, read with
+  `summonedFromArgs(argv)`. They ask for `"in-invocation"`, since Lambda
+  sends no stop signal, and a lifetime of 15 minutes unless the policy's
+  `maxLifetime` is shorter. `SUMMON_PAYLOAD_KEY` is the key. Pass the result
+  to `runSummoned` as `summon` too: Lambda's own `process.argv` names no
+  summon, so without it the mode, the deadline and the queue check would be
+  missing.
+- **Build the function's `BunJobs` with no `summon` policies.** It is built
+  when the module loads, before any event, so it cannot know it was
+  summoned, and a policy there would run a summon controller inside Lambda.
+- **No dedupe.** An asynchronous invoke takes no idempotency key, and Lambda
+  may deliver an event twice. Set the function's asynchronous retries to 0
+  (`MaximumRetryAttempts`), which `validate()` checks; a duplicate runs as an
+  ordinary worker and finds little to claim.
+- **The policy's `env` is refused** when the controller is built: a
+  function's environment is its own configuration, not the invocation's.
+- **An inactive function** (a VPC function left idle) fails its invoke while
+  Lambda wakes it: that is `unavailable`, retried in 30 seconds. A function
+  being updated is `unavailable` for 5 seconds.
+- **The role needs** `lambda:InvokeFunction`, and for `validate()`
+  `lambda:GetFunctionConfiguration` and `lambda:GetFunctionEventInvokeConfig`.
+- **Jobs must fit the invocation**: 15 minutes at most, and the function's
+  own timeout. `runSummoned`'s `deadline` stops claiming `shutdownBuffer`
+  before it.
+- **Isolation**: it declares `"microvm"`. AWS: Lambda's workers are "bare
+  metal Amazon EC2 AWS Nitro instances" running "hardware-virtualized Micro
+  Virtual Machines (MVM) created by Firecracker"
+  ([Security Overview of AWS Lambda](https://docs.aws.amazon.com/pdfs/whitepapers/latest/security-overview-aws-lambda/security-overview-aws-lambda.pdf)).
+  Not per job (an invocation's worker runs many jobs), and egress `"open"`.
 
 ### When the summoner fails: provider errors
 
@@ -8794,7 +8878,7 @@ await runSummoned(worker, {
   `"until-stopped"` for a replica a platform keeps running: a KEDA
   `ScaledObject`, a Cloud Run worker pool, an HPA's Deployment, which would
   restart an exited worker. `"in-invocation"` for
-  [Lambda](#summoned-workers-runsummoned).
+  [Lambda](#aws-lambda-lambdainvoke).
 - **Build it with `jobs.worker(...)`**, never `autorun` or `jobs.start()`:
   `runSummoned` starts the worker itself.
 - **Exit 0 for everything but a failed `run()`**, so a Job's `backoffLimit`

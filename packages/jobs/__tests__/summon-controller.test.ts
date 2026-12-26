@@ -990,6 +990,8 @@ describe("SummonController: construction", () => {
       () =>
         new SummonController({
           ...base,
+          // Asked for above the platform's cap; unset, it would take the cap.
+          maxLifetime: 2_000,
           summoner: {
             ...summoner,
             summon: {

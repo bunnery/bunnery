@@ -15,6 +15,7 @@ import { TARGET_CLOSE_GRACE, TARGET_CLOSE_REAP } from "../queue/workerTarget";
 import { DEFAULT_CLOSE_TIMEOUT } from "../shared/constants";
 import { ConfigError } from "../shared/errors";
 import { resolveLogger } from "../shared/logger";
+import type { SummonedArgs } from "./args";
 import { summonedFromArgs } from "./args";
 import { markSummonClaimExit } from "./claim";
 
@@ -42,6 +43,17 @@ export interface RunSummonedOptions {
    * summoner requested (`--bun-jobs-summon-mode=`), else `"exit-on-idle"`.
    */
   mode?: "exit-on-idle" | "until-stopped" | "in-invocation";
+  /**
+   * The unit's provenance: the {@link SummonedArgs} its workers were built
+   * with. Defaults to {@link summonedFromArgs}, which reads the process's own
+   * command line. Pass it wherever the summon arguments arrive another way,
+   * such as a Lambda invoke's payload read with `summonedFromArgs(argv)`: it
+   * sets the default mode, the deadline from the summon's maximum lifetime,
+   * the grace, and the queues the unit must run a worker for. When the
+   * workers were given a summon attempt, this must be the same one, or
+   * `runSummoned` throws a `ConfigError`.
+   */
+  summon?: SummonedArgs;
   /**
    * How long the queue must stay idle before an `"exit-on-idle"` or
    * `"in-invocation"` worker stops, in ms, and how long a parked one waits
@@ -481,6 +493,8 @@ interface SummonedStop {
 interface ResolvedSummonedOptions {
   /** The mode in force. */
   mode: SummonedMode;
+  /** The unit's provenance, from `summon` or the command line; `undefined` when not summoned. */
+  summoned: SummonedArgs | undefined;
   /** {@link RunSummonedOptions.idleFor}. */
   idleFor: number;
   /** {@link RunSummonedOptions.idleCheckInterval}. */
@@ -513,12 +527,35 @@ interface ResolvedSummonedOptions {
   deadlineIsLive: boolean;
 }
 
+/**
+ * The unit's provenance: `options.summon` when given, else the process's own
+ * command line. Throws a `ConfigError` when `summon` is not an object with an
+ * id.
+ */
+function provenanceOf(options: RunSummonedOptions): SummonedArgs | undefined {
+  const given = options.summon;
+  if (given === undefined) {
+    return summonedFromArgs();
+  }
+  if (
+    typeof given !== "object" ||
+    given === null ||
+    typeof (given as { id?: unknown }).id !== "string"
+  ) {
+    throw new ConfigError(
+      "runSummoned: summon must be what summonedFromArgs() answered, an object with an id",
+      { summon: given === null ? "null" : typeof given },
+    );
+  }
+  return given;
+}
+
 /** Resolves and checks the options. Throws a `ConfigError` on a bad one. */
 function resolveOptions(
   options: RunSummonedOptions,
   workerLogger: Logger,
 ): ResolvedSummonedOptions {
-  const summoned = summonedFromArgs();
+  const summoned = provenanceOf(options);
   const mode = options.mode ?? summoned?.mode ?? "exit-on-idle";
   if (!isMode(mode)) {
     throw new ConfigError(
@@ -555,6 +592,7 @@ function resolveOptions(
 
   return {
     mode,
+    summoned,
     idleFor: duration(
       "idleFor",
       options.idleFor,
@@ -1646,6 +1684,8 @@ function checkUnit(
   workers: readonly BunQueueWorker<unknown, unknown, never>[],
   /** Where the warning goes. */
   logger: Logger,
+  /** The unit's provenance, as resolved. */
+  summoned: SummonedArgs | undefined,
 ): void {
   const queues = workers.map((worker) => worker.ref.queue);
   const twice = queues.find((queue, index) => queues.indexOf(queue) !== index);
@@ -1668,8 +1708,23 @@ function checkUnit(
       { ids },
     );
   }
+  if (ids.length === 1 && summoned !== undefined && summoned.id !== ids[0]) {
+    throw new ConfigError(
+      "runSummoned: the workers were given another summon attempt than runSummoned's: pass runSummoned the summon you built the workers with",
+      { workers: ids[0], summon: summoned.id },
+    );
+  }
+  if (ids.length === 1 && summoned === undefined) {
+    // A worker given a summon by hand, run in a process whose command line
+    // names none: it runs, on the options alone. Where the arguments arrived
+    // another way (a Lambda payload), the default mode, the deadline, the
+    // grace and the queue check are then all missing, so say so.
+    logger.warn(
+      "runSummoned found no summon arguments for workers given a summon attempt: it runs on its options alone. Pass runSummoned the summon you built the workers with",
+      { summon: ids[0] },
+    );
+  }
 
-  const summoned = summonedFromArgs();
   const named = summoned?.queues ?? [];
   if (named.length === 0) {
     return;
@@ -1847,7 +1902,7 @@ export async function runSummoned(
       );
     }
   }
-  checkUnit(workers, resolved.logger);
+  checkUnit(workers, resolved.logger, resolved.summoned);
 
   // The mode it runs in, on the record beside the mode the summoner asked
   // for: once, before `run()`, and only on a worker given `summon` (the

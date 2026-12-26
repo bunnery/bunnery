@@ -44,7 +44,8 @@ import: there is no registry and nothing to register.
 
 Some ship in @bunnery/jobs itself, built on the same public API:
 `localCompute` (`./provider`, on this host; [below](#summoning-on-this-host-localcompute))
-and `ecsRunTask` (`./providers/aws`, an ECS task per unit; see
+and `./providers/aws`'s `ecsRunTask` (an ECS task per unit) and
+`lambdaInvoke` (a Lambda invocation per unit; see
 [On AWS](../../README.md#on-aws-providersaws)).
 
 ## 3. Checking compatibility

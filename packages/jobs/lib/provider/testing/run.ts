@@ -312,6 +312,7 @@ export function createRun(input: {
             ...(options.group === undefined ? {} : { group: options.group }),
             kind: input.identity.kind,
             style: capabilities.style,
+            stopSignal: capabilities.shutdown.signal,
             dedupeKey: dedupeKeyFor(capabilities.dedupe),
             graceMs: capabilities.shutdown.graceMs,
             maxLifetime: options.maxLifetimeMs ?? kitLifetime(capabilities),

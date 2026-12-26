@@ -465,6 +465,17 @@ The silent ones come first, then the loud ones.
     `command`. Overrides over 8,192 characters are a `ConfigError` at
     construction (the facet's `preflight`). Fargate declares `"microvm"`,
     other capacity `"container"`. (`lib/providers/aws/ecs.ts`)
+27. **Running a `lambdaInvoke` worker without passing `summon` to
+    `runSummoned`.** The summon arrives in the invoke's payload
+    (`event[SUMMON_PAYLOAD_KEY].argv`, read with `summonedFromArgs(argv)`),
+    not on Lambda's `process.argv`, so pass the result both to
+    `jobs.worker(queue, fn, { summon })` and to
+    `runSummoned(worker, { summon, mode: "in-invocation", deadline })`.
+    Without it the mode, the deadline and the queue check are missing, and
+    a warning says so; another attempt's `summon` is a `ConfigError`. Build
+    the function's `BunJobs` with no `summon` policies, set the function's
+    async retries to 0 (no dedupe), and leave the policy's `env` empty
+    (refused). (`lib/providers/aws/lambda.ts`, `lib/summon/worker.ts`)
 
 ## Testing
 
@@ -555,7 +566,7 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/summon` | summoning on its own: `SummonController`, `defineSummoner`, `summonedFromArgs`, `runSummoned` and their types (all also in the root): see [Summoning a worker](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/provider` | the compute provider plugin API (`defineComputeProvider`, `ProviderError`): see [Compute providers](https://bunnery.kingsleyweb.net/jobs/reference/summon-policy.md) |
 | `@bunnery/jobs/provider/testing` | the provider conformance kit, for a provider's own tests: see [Testing a provider](https://bunnery.kingsleyweb.net/jobs/reference/summon-policy.md) |
-| `@bunnery/jobs/providers/aws` | summoning workers on AWS: `ecsRunTask`, an ECS task per unit: see [On AWS](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
+| `@bunnery/jobs/providers/aws` | summoning workers on AWS: `ecsRunTask`, an ECS task per unit, and `lambdaInvoke`, a Lambda invocation per unit: see [On AWS](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4) and `resolveAwsCredentials` (AWS's credential chain): see [Signing AWS calls](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](https://bunnery.kingsleyweb.net/jobs/reference/targets.md) |
 | `@bunnery/jobs/container-entry` | the runner a `container` target's image runs; you never import it yourself: see [A container per attempt](https://bunnery.kingsleyweb.net/jobs/reference/targets.md) |
@@ -809,9 +820,9 @@ Types: `ConformanceCheck`, `ConformanceOptions`, `ConformanceReport`, `FakeFault
 
 ### `@bunnery/jobs/providers/aws`
 
-Values: `ecsRunTask`
+Values: `SUMMON_PAYLOAD_KEY`, `ecsRunTask`, `lambdaInvoke`
 
-Types: `EcsRunTaskOptions`
+Types: `EcsRunTaskOptions`, `LambdaInvokeOptions`
 
 ### `@bunnery/jobs/providers/https`
 

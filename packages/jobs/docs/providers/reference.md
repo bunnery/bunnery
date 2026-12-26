@@ -246,12 +246,14 @@ the provider is configured.
 - `bootBudgetMs`: how long an attempt counts as a worker on its way, by
   default. `SummonPolicy.bootBudget` overrides it.
 - `shutdown`: `{ signal, graceMs, graceMaxMs? }`: the stop signal
-  (`"SIGTERM"`, `"SIGINT"`, or `"none"` for in-invocation), the grace after
+  (`"SIGTERM"`, `"SIGINT"`, or `"none"` for in-invocation, whose summon
+  arguments then ask for `--bun-jobs-summon-mode=in-invocation`), the grace after
   it (passed to the worker as `--bun-jobs-summon-grace-ms`), and the most the
   platform allows the grace to be raised to. A grace below `runSummoned`'s
   7,000 ms `shutdownBuffer` logs one `warn` per controller.
 - `maxLifetimeMs`: the platform's cap on one unit's life, or `null` for none
-  known. A policy `maxLifetime` above it is a `ConfigError`.
+  known. A policy `maxLifetime` above it is a `ConfigError`; a policy that
+  sets none takes it when it is under the default hour.
 - `enforcesLifetime`: whether the facet maps `request.maxLifetimeMs` onto the
   platform's cap.
 - `maxCountPerCall`: optional. The most units one call may start; `count` is
@@ -1906,6 +1908,10 @@ the main thread. See
 
 How a summoned worker drains and stops.
 
+- `summon`: optional. The unit's summon arguments, the same the workers were
+  built with. Defaults to `summonedFromArgs()`, read from the process's
+  command line; pass it where they arrive another way, such as a Lambda
+  invoke's payload. Workers given another attempt are a `ConfigError`.
 - `mode`: optional. `"exit-on-idle"`, `"until-stopped"` or `"in-invocation"`.
   Defaults to the summoner's requested mode, else `"exit-on-idle"`.
 - `idleFor`: optional. How long the queue must be idle before the worker

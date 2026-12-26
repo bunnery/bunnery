@@ -95,6 +95,12 @@ const ECS_APP = `import { ecsRunTask } from "${MANIFEST.name}/providers/aws";\ne
 /** The ECS provider's identity, kept as written in any bundle holding it. */
 const ECS_TEXT = "@bunnery/jobs:ecs";
 
+/** An app taking only `lambdaInvoke`. */
+const LAMBDA_APP = `import { lambdaInvoke } from "${MANIFEST.name}/providers/aws";\nexport const lambda = lambdaInvoke;\n`;
+
+/** The Lambda provider's identity. */
+const LAMBDA_TEXT = "@bunnery/jobs:lambda";
+
 /** The local provider's identity: no part of an AWS provider. */
 const LOCAL_TEXT = "@bunnery/jobs:local";
 
@@ -263,8 +269,37 @@ describe("./providers/aws", () => {
     const code = await bundle(copyPackage(MANIFEST.sideEffects), ECS_APP);
     expect(code).toContain(ECS_TEXT);
     expect(code).toContain(SIGNER_TEXT);
+    expect(code).not.toContain(LAMBDA_TEXT);
     expect(code).not.toContain(LOCAL_TEXT);
     expect(code).not.toContain(CONTROLLER_TEXT);
+  });
+
+  it("bundles lambdaInvoke without ECS, another provider or the summon controller", async () => {
+    const code = await bundle(copyPackage(MANIFEST.sideEffects), LAMBDA_APP);
+    expect(code).toContain(LAMBDA_TEXT);
+    expect(code).toContain(SIGNER_TEXT);
+    expect(code).not.toContain(ECS_TEXT);
+    expect(code).not.toContain(LOCAL_TEXT);
+    expect(code).not.toContain(CONTROLLER_TEXT);
+  });
+
+  it("negative control: a Lambda provider that reaches ECS bundles it", async () => {
+    const dir = copyPackage(MANIFEST.sideEffects);
+    const lambda = join(
+      dir,
+      "node_modules",
+      ...MANIFEST.name.split("/"),
+      "lib",
+      "providers",
+      "aws",
+      "lambda.ts",
+    );
+    writeFileSync(
+      lambda,
+      `${readFileSync(lambda, "utf8")}\nimport { ecsRunTask as planted } from "./ecs";\nconsole.log(planted);\n`,
+    );
+    const code = await bundle(dir, LAMBDA_APP);
+    expect(code).toContain(ECS_TEXT);
   });
 
   it("negative control: an ECS provider that reaches the local one bundles it", async () => {
