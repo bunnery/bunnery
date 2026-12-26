@@ -262,6 +262,7 @@
     "build:types": "bun scripts/build.ts --exports && bun scripts/build-declarations-embed.ts",
     "prepack": "bun scripts/build.ts && bun scripts/build-declarations-embed.ts",
     "test": "bun test --check --parallel --timings=bun-timings.json",
+    "test:seeded": "bun scripts/test-seeded.ts",
     "test:serial": "bun test --check",
     "test:timings": "rm -f bun-timings.json && bun test --check --parallel --timings=bun-timings.json --update-timings",
     "check": "bun check && bun check -p app && bun check -p __tests__/jobs/app/pkg",
