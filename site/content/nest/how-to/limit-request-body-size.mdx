@@ -1,0 +1,144 @@
+---
+title: Limit request body size in NestJS on Bun
+navTitle: Limit body size
+description: Refuse request bodies over a size you choose in a NestJS app on Bun, for JSON, forms and text, and read the 413 answer. Bun sets no limit unless you do.
+related:
+  - /nest/adapter/
+  - /nest/differences-from-express/
+  - /common/requests/
+---
+
+A request body is what a caller sends with a `POST` or `PUT`: a form, some JSON, a file. Without a limit, one caller can send a gigabyte and make your app read it all into memory. Express refuses bodies over 100 KB by default. @bunnery/nest's adapter has no default, so a NestJS app on Bun accepts any size until you set one. In this page you set a limit of 16 KB, and see a larger body refused with `413 Payload Too Large` before your controller runs.
+
+## Try it
+
+Make a project:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+A route that takes a note:
+
+```ts title="notes.controller.ts" from="examples/docs/nest/how-to/limit-request-body-size/notes.controller.ts"
+import { Body, Controller, Post } from "@nestjs/common";
+
+@Controller("notes")
+export class NotesController {
+  @Post()
+  save(@Body() body: { text: string }) {
+    return { saved: body.text.length };
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/limit-request-body-size/app.module.ts"
+import { Module } from "@nestjs/common";
+import { NotesController } from "./notes.controller";
+
+@Module({ controllers: [NotesController] })
+export class AppModule {}
+```
+
+`main.ts` sets the limit on the adapter:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/limit-request-body-size/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const parseBody = { maxContentLength: "16kb" };
+
+const adapter = new BunHttpAdapter(0, { request: { parseBody } });
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+- **`maxContentLength: "16kb"`** is the largest body the adapter reads, for every route and every type: JSON, forms, text and uploads. It takes bytes as a number, or a size such as `"512kb"` or `"10mb"`.
+- **`request`** is merged over the adapter's defaults, so cookies are still read.
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It sends a short note, then one of about 20 KB:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/limit-request-body-size/try.ts"
+const url = "http://localhost:3000/notes";
+
+async function send(text: string) {
+  const answer = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+  });
+  console.log(answer.status, await answer.text());
+}
+
+await send("Buy bread"); // a few bytes
+await send("x".repeat(20_000)); // about 20 KB
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+201 {"saved":9}
+413 {"statusCode":413,"error":"Payload Too Large","message":"Request body exceeds the maximum allowed size of 16384 bytes"}
+```
+
+The second body was refused with `413`, and the message names the limit. Your controller never ran, and no middleware or guard did either: the adapter checks the size while it reads the request.
+
+## A limit for each type
+
+`app.useBodyParser(type, { limit })` sets a limit for one kind of body, under the adapter's, as `@nestjs/platform-express` does. Call it after `NestFactory.create`:
+
+- `app.useBodyParser("json", { limit: "1mb" })` for JSON;
+- `app.useBodyParser("urlencoded", { limit: "100kb" })` for HTML forms;
+- `app.useBodyParser("text", { limit: "1kb" })` for plain text.
+
+A body over it is a `413` too. Keep the adapter's `maxContentLength` as the largest of them, since it is checked first.
+
+## Before you go live
+
+1. **Pick a limit from what your routes take.** A JSON API rarely needs more than 1 MB. Express's 100 KB is a fair start.
+2. **Allow more on an upload route alone.** Give one route a larger limit, rather than the whole app. File uploads have their own limits too, as [Upload files in NestJS on Bun](/nest/uploads/) shows.
+
+## Next
+
+[NestJS on Bun vs Express: what changes](/nest/differences-from-express/) lists the other defaults that differ from Express.

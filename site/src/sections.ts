@@ -640,6 +640,7 @@ export const sections: Section[] = [
         title: "One idea at a time",
         pages: [
           "adapter",
+          "differences-from-express",
           "uploads",
           "websockets",
           "validation",
@@ -662,7 +663,14 @@ export const sections: Section[] = [
       },
       {
         title: "Requests and responses",
-        pages: ["how-to/server-sent-events", "how-to/serve-static-files"],
+        pages: [
+          "how-to/enable-cors",
+          "how-to/limit-request-body-size",
+          "how-to/render-html-templates",
+          "how-to/server-sent-events",
+          "how-to/serve-static-files",
+          "how-to/version-an-api",
+        ],
       },
       {
         title: "Deploy",
@@ -676,9 +684,22 @@ export const sections: Section[] = [
       },
       {
         title: "Security and sign-in",
-        pages: ["how-to/add-sign-in-pages", "how-to/verify-a-webhook"],
+        pages: [
+          "how-to/add-a-captcha",
+          "how-to/add-sign-in-pages",
+          "how-to/protect-forms-from-csrf",
+          "how-to/require-a-role",
+          "how-to/verify-a-webhook",
+        ],
       },
       { title: "WebSockets", pages: ["how-to/encrypt-a-gateway"] },
+      {
+        title: "Tests and typed clients",
+        pages: [
+          "how-to/test-without-a-server",
+          "how-to/typed-client-from-controllers",
+        ],
+      },
       { title: "Background jobs", pages: ["how-to/schedule-cron-jobs"] },
       {
         title: "Cache and rate limits",

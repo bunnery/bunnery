@@ -1,0 +1,157 @@
+---
+title: Protect NestJS forms from CSRF on Bun
+navTitle: Protect forms from CSRF
+description: Refuse forged form posts with NestJS 12's enableCsrfProtection() on Bun, and see why a refused request is answered 403 before its body is even read.
+related:
+  - /nest/how-to/enable-cors/
+  - /nest/security/
+  - /nest/adapter/
+---
+
+Cross-site request forgery (CSRF) is a page on another site that posts a form to yours. Your visitor's browser sends their cookies with it, so the post looks like it came from them: "send 900 to Eve", from a page they only opened. NestJS 12.1 added `app.enableCsrfProtection()`, which refuses such posts, and it works on @bunnery/nest's adapter as on `@nestjs/platform-express`. It needs no token in your forms. Browsers say where each request comes from in a `Sec-Fetch-Site` header, and the protection refuses a `POST`, `PUT`, `PATCH` or `DELETE` that comes from another site. In this page your own page's post goes through, another site's is refused with `403`, and the refused body is never read.
+
+**You will need** NestJS 12.1 or later. `bun add @nestjs/common @nestjs/core` installs it.
+
+## Try it
+
+Make a project:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+A route a form posts to:
+
+```ts title="form.controller.ts" from="examples/docs/nest/how-to/protect-forms-from-csrf/form.controller.ts"
+import { Body, Controller, HttpCode, Post } from "@nestjs/common";
+
+@Controller("transfer")
+export class FormController {
+  @Post()
+  @HttpCode(200)
+  send(@Body() body: { to: string; amount: string }) {
+    return `Sent ${body.amount} to ${body.to}`;
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/protect-forms-from-csrf/app.module.ts"
+import { Module } from "@nestjs/common";
+import { FormController } from "./form.controller";
+
+@Module({ controllers: [FormController] })
+export class AppModule {}
+```
+
+`main.ts` turns the protection on, before `listen()`:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/protect-forms-from-csrf/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+app.enableCsrfProtection(); // before listen()
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It sends the headers a browser would, once as your own page and once as another site, with a form and then with JSON that does not parse:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/protect-forms-from-csrf/try.ts"
+const url = "http://localhost:3000/transfer";
+const form = "application/x-www-form-urlencoded";
+const json = "application/json";
+
+/** Posts a body with the headers a browser adds. */
+async function post(label: string, site: string, type: string, body: string) {
+  const answer = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": type,
+      Origin: "https://bank.example.com",
+      "Sec-Fetch-Site": site,
+    },
+    body,
+  });
+  const text = answer.ok ? await answer.text() : answer.statusText;
+  console.log(label, answer.status, text);
+}
+
+await post("your page:", "same-origin", form, "to=Ada&amount=10");
+await post("another site:", "cross-site", form, "to=Eve&amount=900");
+await post("your page, bad JSON:", "same-origin", json, "{not json");
+await post("another site, bad JSON:", "cross-site", json, "{not json");
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+your page: 200 Sent 10 to Ada
+another site: 403 Forbidden
+your page, bad JSON: 400 Bad Request
+another site, bad JSON: 403 Forbidden
+```
+
+Your page's form went through, and another site's was refused. Look at the last two lines: the same broken body is a `400` from your page, because it was read and did not parse, and a `403` from another site, because it was refused before anyone read it.
+
+## Why the body is never read
+
+The check runs first: before Nest's middleware, body parsing, guards and your controller. So @bunnery/nest's adapter reads a request's body only when something first needs it, once `enableCsrfProtection()` or `useSecurityHeaders()` is on. A refused request costs only its headers, however large or broken its body. An allowed body is read as before.
+
+To read every body up front again, pass `request: { deferBody: false }` to `new BunHttpAdapter()`. A broken body from another site is then a `400`, refused as it is read, before the check.
+
+## Let some sites through
+
+- **Your other sites:** `enableCsrfProtection({ trustedOrigins: ["https://admin.example.com"] })`. Origins allowed by CORS are not trusted for this until you list them here too.
+- **A webhook from another company's server:** `enableCsrfProtection({ exclude: ["webhooks/payments"] })` skips the check on that route.
+- **Scripts and other servers** send neither `Sec-Fetch-Site` nor `Origin`, so they are allowed. CSRF protects browsers' cookies, and is no sign-in.
+
+## Before you go live
+
+1. **Behind a proxy that rewrites `Host`**, keep the original `Host` or list your public address in `trustedOrigins`. Over plain HTTP to any host but `localhost`, browsers send no `Sec-Fetch-Site`, so the check compares `Origin` with `Host`.
+2. **Add the security headers** with `app.useSecurityHeaders()`, the same headers helmet sets. It shares the check's hook, so a `403` carries them too.
+
+## Next
+
+[Enable CORS in a NestJS app on Bun](/nest/how-to/enable-cors/) lets one other website read your API's answers.

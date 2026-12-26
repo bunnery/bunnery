@@ -1,0 +1,195 @@
+---
+title: Allow only admins on a NestJS route on Bun
+navTitle: Require a role
+description: Let only people with the admin role reach some NestJS routes on Bun with @RequireRoles, after better-auth sign-in, and read the 403 everyone else gets.
+related:
+  - /nest/auth/
+  - /auth/roles/
+  - /auth/nestjs/
+---
+
+Some routes are for staff only: the numbers page, the button that deletes an account. Signing in is not enough there, since every customer can sign in too. A **role** is a word kept on each user, such as `admin` or `user`, and better-auth's admin plugin keeps it. @bunnery/nest's `@RequireRoles("admin")` lets a request through only when the signed-in user has that role. In this page a visitor who is not signed in gets `401`, a signed-in customer gets `403`, and the admin gets the answer.
+
+## Try it
+
+Make a project:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add better-auth @bunnery/auth
+bun add @bunnery/nest @bunnery/sql
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+`auth.ts` sets up better-auth with the admin plugin. The database is SQLite in memory, so every start is a clean slate:
+
+```ts title="auth.ts" from="examples/docs/nest/how-to/require-a-role/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { betterAuth } from "better-auth";
+import { admin } from "better-auth/plugins";
+
+/** Who becomes an admin on signing up: one address, from the environment. */
+const adminEmail = Bun.env.ADMIN_EMAIL ?? "ada@example.com";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({ url: "sqlite://:memory:", syncSchema: true }),
+  emailAndPassword: { enabled: true },
+  plugins: [admin()],
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: { ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER] },
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        before: (user) => {
+          const role = user.email === adminEmail ? "admin" : "user";
+          return Promise.resolve({ data: { ...user, role } });
+        },
+      },
+    },
+  },
+});
+```
+
+- **`admin()`** adds the `role` field to every user.
+- **`databaseHooks.user.create.before`** gives the address in `ADMIN_EMAIL` the `admin` role as it signs up, and everyone else `user`. That is how the first admin is made; later ones can be made by an admin through the plugin's routes.
+
+A controller only admins may reach:
+
+```ts title="admin.controller.ts" from="examples/docs/nest/how-to/require-a-role/admin.controller.ts"
+import { RequireRoles } from "@bunnery/nest/auth";
+import { Controller, Get } from "@nestjs/common";
+
+@Controller("admin")
+@RequireRoles("admin")
+export class AdminController {
+  @Get("stats")
+  stats() {
+    return { signups: 2 };
+  }
+}
+```
+
+`@RequireRoles("admin")` on the controller covers each of its methods. The module mounts better-auth and puts `AuthGuard` on every route:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/require-a-role/app.module.ts"
+import { AuthGuard, AuthModule } from "@bunnery/nest/auth";
+import { Module } from "@nestjs/common";
+import { APP_GUARD } from "@nestjs/core";
+import { AdminController } from "./admin.controller";
+import { auth } from "./auth";
+
+@Module({
+  imports: [AuthModule.forRoot({ auth })],
+  controllers: [AdminController],
+  providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
+})
+export class AppModule {}
+```
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It asks for the numbers with no session, then signs up Grace, a customer, and Ada, the admin, and asks as each:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/require-a-role/try.ts"
+const base = "http://localhost:3000";
+const password = "correct horse battery staple";
+
+/** Signs up, and returns the session cookie. */
+async function signUp(name: string, email: string) {
+  const answer = await fetch(`${base}/api/auth/sign-up/email`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name, email, password }),
+  });
+  return answer.headers
+    .getSetCookie()
+    .map((line) => line.split(";")[0])
+    .join("; ");
+}
+
+async function stats(who: string, cookie = "") {
+  const answer = await fetch(`${base}/admin/stats`, { headers: { cookie } });
+  console.log(`${who}: ${answer.status} ${await answer.text()}`);
+}
+
+await stats("nobody");
+await stats("Grace", await signUp("Grace", "grace@example.com"));
+await stats("Ada", await signUp("Ada", "ada@example.com"));
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+nobody: 401 {"message":"A session is required.","error":"Unauthorized","statusCode":401}
+Grace: 403 {"message":"The signed-in user does not have a role this route requires.","error":"Forbidden","statusCode":403}
+Ada: 200 {"signups":2}
+```
+
+`401` means "sign in first", and `403` means "signed in, but not allowed". A page can tell the two apart: send the first to the sign-in form, and show the second a message.
+
+## More than one role
+
+- **Any of several:** `@RequireRoles("admin", "support")` lets in a user with either.
+- **One method differs from its controller:** a method's `@RequireRoles` wins over its controller's.
+- **A public route on a guarded controller:** `@AllowAnonymous()` on the method opens it to everyone.
+
+## Before you go live
+
+1. **Keep the database on disk.** Use `sqlite://app.sqlite`, or Postgres or MySQL, so users and their roles outlive a restart. [Add better-auth sign-in to a NestJS app on Bun](/auth/nestjs/) shares one connection with the rest of the app.
+2. **Prove the admin's address.** Anyone who signs up with `ADMIN_EMAIL` first becomes the admin, so set it to your own address, sign up at once, and turn on better-auth's `requireEmailVerification` so an address must be proved before it can sign in.
+
+## Next
+
+[Give users roles and admin-only pages in Bun](/auth/roles/) shows the admin plugin's routes for changing a role later.

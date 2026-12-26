@@ -1,0 +1,227 @@
+---
+title: Generate a typed client from NestJS controllers
+navTitle: Typed client from controllers
+description: Turn NestJS controllers on Bun into an OpenAPI document and a typed browser client with bun-client generate, so a renamed field breaks the build, not the page.
+related:
+  - /client/quick-start/
+  - /client/generate/
+  - /nest/validation/
+---
+
+A frontend that calls your API with plain `fetch` guesses the answer's shape, and a renamed field shows up as `undefined` on a live page. A typed client knows the shape: each route, its parameters, its body and each answer, as TypeScript types. @bunnery/nest's `@Validate` already holds that shape on your controllers. @bunnery/common's `generateOpenApi` reads it into an OpenAPI document, and @bunnery/client's `bun-client generate` turns the document into a route map the client is typed from. In this page a users controller becomes a client that finds a user, reads a typed `404` and adds one.
+
+## Try it
+
+Make a project:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/common @bunnery/client zod
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The shapes, as zod schemas. `.meta({ id })` names a shape, so the client gets a `User` type rather than an unnamed one:
+
+```ts title="users.dto.ts" from="examples/docs/nest/how-to/typed-client-from-controllers/users.dto.ts"
+import { z } from "zod";
+
+/** A user, as the API answers it. */
+export const User = z
+  .object({ id: z.number(), name: z.string() })
+  .meta({ id: "User" });
+
+/** What a new user is sent as. */
+export const NewUser = z.object({ name: z.string().min(1) });
+
+/** The id in `/users/:id`. */
+export const UserParams = z.object({ id: z.coerce.number() });
+
+/** The body of a 404. */
+export const Problem = z
+  .object({ message: z.string(), code: z.string() })
+  .meta({ id: "Problem" });
+```
+
+The controller:
+
+```ts title="users.controller.ts" from="examples/docs/nest/how-to/typed-client-from-controllers/users.controller.ts"
+import type { z } from "zod";
+import { Describe, Validate } from "@bunnery/nest";
+import {
+  Body,
+  Controller,
+  Get,
+  NotFoundException,
+  Param,
+  Post,
+} from "@nestjs/common";
+import { NewUser, Problem, User, UserParams } from "./users.dto";
+
+const users: z.infer<typeof User>[] = [{ id: 1, name: "Ada" }];
+
+@Controller("users")
+export class UsersController {
+  @Get(":id")
+  @Validate({ params: UserParams, responses: { 200: User, 404: Problem } })
+  @Describe({ summary: "Read one user", errors: ["NOT_FOUND"] })
+  one(@Param("id") id: number) {
+    const user = users.find((one) => one.id === id);
+    if (!user) {
+      const message = "No such user";
+      throw new NotFoundException({ message, code: "NOT_FOUND" });
+    }
+    return user;
+  }
+
+  @Post()
+  @Validate({ body: NewUser, responses: { 201: User } })
+  @Describe({ summary: "Add a user" })
+  add(@Body() body: z.infer<typeof NewUser>) {
+    const user = { id: users.length + 1, name: body.name };
+    users.push(user);
+    return user;
+  }
+}
+```
+
+- **`@Validate`** checks each request's `params` and `body` against its schemas, and lists each answer by status: `200` a `User`, `404` a `Problem`.
+- **`@Describe`** adds what a schema cannot say: a summary for the docs, and `errors: ["NOT_FOUND"]`, the error codes the client may meet.
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/typed-client-from-controllers/app.module.ts"
+import { Module } from "@nestjs/common";
+import { UsersController } from "./users.controller";
+
+@Module({ controllers: [UsersController] })
+export class AppModule {}
+```
+
+`documents.ts` starts the app without a port, reads its OpenAPI document and closes it again:
+
+```ts title="documents.ts" from="examples/docs/nest/how-to/typed-client-from-controllers/documents.ts"
+import "reflect-metadata";
+import { generateOpenApi } from "@bunnery/common/lib/docs";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+/** The app's OpenAPI document, read with no server left running. */
+export default async function documents() {
+  const adapter = new BunHttpAdapter();
+  const app = await NestFactory.create(AppModule, adapter, {
+    logger: false,
+  });
+  await app.init();
+  try {
+    const info = { title: "Users", version: "1.0.0" };
+    return generateOpenApi(adapter.instance, info);
+  } finally {
+    await app.close();
+  }
+}
+```
+
+`generateOpenApi(adapter.instance)` lists every controller route with its final path, a global prefix included. Generate the client from it:
+
+```sh title="Terminal"
+bunx bun-client generate --module ./documents.ts --out api.gen.ts
+```
+
+```text title="You should see"
+bun-client generate: wrote api.gen.ts (typesHash 43261d7d13876069)
+```
+
+`api.gen.ts` holds `Routes`, every route with its parameters, body and answers, and a small `manifest` the client reads at run time. The `404` answer's `code` is the literal `"NOT_FOUND"`, from `@Describe`'s `errors`. Commit the file with your code.
+
+## Call the API
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `client.ts`. It runs in a browser as well as here:
+
+```ts title="client.ts" from="examples/docs/nest/how-to/typed-client-from-controllers/client.ts"
+import { createClient } from "@bunnery/client";
+import { manifest } from "./api.gen";
+import type { Routes } from "./api.gen";
+
+const api = createClient<Routes>({
+  baseUrl: "http://localhost:3000",
+  manifest,
+});
+
+const found = await api.get("/users/:id", { params: { id: 1 } });
+if (found.ok) console.log("Found:", found.data.name);
+
+const missing = await api.get("/users/:id", { params: { id: 99 } });
+if (missing.status === 404) console.log("404:", missing.error.code);
+
+const added = await api.post("/users", { body: { name: "Grace" } });
+if (added.ok) console.log("Added:", added.data.id, added.data.name);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun client.ts
+```
+
+```text title="You should see"
+Found: Ada
+404: NOT_FOUND
+Added: 2 Grace
+```
+
+`found.data.name` is typed as a `string`, and `missing.error.code` as `"NOT_FOUND"`. Write `found.data.nmae` and your editor marks it before anything runs.
+
+## When a field is renamed
+
+Rename `name` to `fullName` in `users.dto.ts` and run the `bun-client generate` command again. `api.gen.ts` changes, and every line of the frontend that still reads `name` is now a type error, found by `bun check` or your editor rather than by a visitor.
+
+To catch a forgotten regeneration, run the same command with `--check` in CI. It writes nothing, and exits `1` when `api.gen.ts` no longer matches the controllers. [Generate a typed client from your Bun API](/client/generate/) also shows `bun-client watch`, which rewrites the file while you work.
+
+## Next
+
+[Call your Bun API with a typed client](/client/quick-start/) goes through the client's calls, answers and errors.
