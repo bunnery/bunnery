@@ -236,7 +236,7 @@ app.http("jobs", {
             private: true,
             type: "module",
             main: "index.mjs",
-            dependencies: { "@azure/functions": "4.7.0" },
+            dependencies: { "@azure/functions": "4.17.1" },
           },
           null,
           2,

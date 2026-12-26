@@ -873,6 +873,11 @@ binary arrives as an optional dependency and its postinstall is not needed;
 `bun run smoke` there runs the executor in workerd on a loopback port the OS
 picks and holds it to `conformRemoteExecutor`, with a wrong-secret control;
 unpublished, outside `workspaces`), in
+`packages/jobs/e2e/adapter-types/` (the runtime adapters assigned where each
+platform's own published types take a handler: `@cloudflare/workers-types`
+5.20261223.1, `@types/aws-lambda` 8.10.166 and `@azure/functions` 4.17.1,
+pinned exactly, `trustedDependencies: []`; checked by `scripts/typecheck.ts`,
+nothing runs), in
 `tools/vscode-bun-lint/` (the editor extension, for `@types/vscode`) and in
 `examples/docs/client/how-to/bundle-arktype-schemas/` (a guide's files, a
 project of their own: arktype 3 and the `@ark/aot` that pins it, beside the
