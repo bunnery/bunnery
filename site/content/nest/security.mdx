@@ -177,6 +177,8 @@ All four come from `@bunnery/nest/security`. Its options are @bunnery/security's
 
 @bunnery/nest also has `BunThrottlerModule`, with `@nestjs/throttler`'s names: `@Throttle()`, `@SkipThrottle()` and `ThrottlerGuard`'s behaviour. It counts per route and per visitor, and does nothing else. Use it to move an app that already uses `@nestjs/throttler`. Use `SecurityModule` for bans, block lists and checks on what a request asks for.
 
+`BunThrottlerModule` can also count only some requests: [Count only failed requests toward a limit](/nest/how-to/count-only-failed-requests/) counts only wrong passwords on a sign-in, and gives each customer plan its own limit.
+
 ## Next
 
 [Add better-auth sign-in to a NestJS app on Bun](/auth/nestjs/) adds better-auth's sessions, so a limit can count by account as well as by visitor.

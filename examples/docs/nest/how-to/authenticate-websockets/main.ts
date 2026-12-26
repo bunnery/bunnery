@@ -8,7 +8,7 @@ import { findUser } from "./sessions.service";
 
 /** Runs before each connection opens: refuse it, or say whose it is. */
 function onUpgrade(req: BunRequest, res: BunResponse) {
-  const user = findUser(req.cookies.sid);
+  const user = findUser(req.cookies?.sid);
   if (!user) {
     res.status(401).send("Sign in first");
     return;

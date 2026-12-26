@@ -1,0 +1,267 @@
+---
+title: React to background job events in NestJS
+navTitle: Job events
+description: Run NestJS code when a job on Bun completes, fails or stalls, with @OnWorkerEvent, @OnQueueEvent and @OnJobsEvent, even for jobs another process added.
+related:
+  - /nest/jobs/
+  - /jobs/events/
+  - /nest/how-to/retry-failed-jobs/
+---
+
+Some code should run after a job rather than inside it: count the emails sent, raise an alert when one dies, log every job another service adds. @bunnery/nest turns @bunnery/jobs' events into method decorators, so a NestJS class can listen with no `on(…)` calls of its own. In this page the app writes down each email its worker sends and each one it gives up on, and hears about every job another process adds, a plain script with no NestJS in it.
+
+## Which decorator hears what
+
+| Decorator                              | Hears                                                                                                        | Put it on            |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------ | -------------------- |
+| `@OnWorkerEvent(event)`                | This app's worker for the class's queue: `completed`, `failed`, `retrying`, `dead`, `stalled` and more       | A `@Processor` class |
+| `@OnQueueEvent(queue, event)`          | One queue's events in this app, and other processes' too when the queue is registered with `subscribe: true` | Any provider         |
+| `@OnJobsEvent({ kind, type, target })` | The events every process publishes in the namespace: queues, workers, runners                                | Any provider         |
+
+`completed:welcome` in place of `completed` hears only jobs named `welcome`.
+
+## Try it
+
+Make a project with @bunnery/jobs:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/jobs
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+What a welcome email job carries, and a service that keeps what the listeners hear:
+
+```ts title="emails.interface.ts" from="examples/docs/nest/how-to/react-to-job-events/emails.interface.ts"
+/** What a welcome email job carries. */
+export interface WelcomeEmail {
+  /** Who the email goes to. */
+  to: string;
+}
+```
+
+```ts title="heard.service.ts" from="examples/docs/nest/how-to/react-to-job-events/heard.service.ts"
+import { Injectable } from "@nestjs/common";
+
+/** What the listeners heard, for a route to show. */
+@Injectable()
+export class HeardService {
+  readonly added: string[] = [];
+  readonly sent: string[] = [];
+  readonly dead: string[] = [];
+}
+```
+
+The worker. It sends each email, fails for a mailbox that is gone, and listens to its own events:
+
+```ts title="emails.service.ts" from="examples/docs/nest/how-to/react-to-job-events/emails.service.ts"
+import type { Job } from "@bunnery/jobs";
+import type { WelcomeEmail } from "./emails.interface";
+import { OnWorkerEvent, Process, Processor } from "@bunnery/nest/jobs";
+import { HeardService } from "./heard.service";
+
+@Processor("emails")
+export class EmailsService {
+  constructor(private readonly heard: HeardService) {}
+
+  @Process("welcome")
+  welcome(job: Job<WelcomeEmail>) {
+    if (job.data.to.endsWith("@gone.example.com")) {
+      throw new Error(`no mailbox for ${job.data.to}`);
+    }
+    return job.data.to;
+  }
+
+  @OnWorkerEvent("completed")
+  completed(_job: Job, result: unknown) {
+    this.heard.sent.push(String(result));
+  }
+
+  @OnWorkerEvent("dead")
+  died(_job: Job, error: Error) {
+    this.heard.dead.push(error.message);
+  }
+}
+```
+
+- **`@OnWorkerEvent("completed")`** runs after each job this worker finishes, with the job and what its handler returned.
+- **`@OnWorkerEvent("dead")`** runs when a job has no tries left, with its last error. This job has one try, so its first error ends it. `failed` runs after every failed try instead, retried or not.
+
+A second provider hears every job added to the queue, by any process:
+
+```ts title="audit.service.ts" from="examples/docs/nest/how-to/react-to-job-events/audit.service.ts"
+import type { BunQueue } from "@bunnery/jobs";
+import type { JobsEventOf } from "@bunnery/nest/jobs";
+import type { WelcomeEmail } from "./emails.interface";
+import { InjectQueue, OnJobsEvent } from "@bunnery/nest/jobs";
+import { Injectable } from "@nestjs/common";
+import { HeardService } from "./heard.service";
+
+type Added = JobsEventOf<"queue", "added">;
+
+/** A new job on the emails queue, from any process. */
+const newEmail = {
+  kind: "queue",
+  type: "added",
+  target: "emails",
+} as const;
+
+@Injectable()
+export class AuditService {
+  constructor(
+    @InjectQueue("emails")
+    private readonly emails: BunQueue<WelcomeEmail>,
+    private readonly heard: HeardService,
+  ) {}
+
+  @OnJobsEvent(newEmail)
+  async added(event: Added) {
+    const job = await this.emails.getJob(event.payload.id);
+    if (job) this.heard.added.push(job.data.to);
+  }
+}
+```
+
+- **`@OnJobsEvent(newEmail)`** hears the `added` events of the `emails` queue that any process in the namespace publishes, this app's included.
+- **`event.payload.id`** is all the event carries, so the listener reads the job by its id for the address.
+- **`JobsEventOf<"queue", "added">`** types the event, and the decorator checks at compile time that the method takes it.
+
+A route to show what was heard, and the module:
+
+```ts title="events.controller.ts" from="examples/docs/nest/how-to/react-to-job-events/events.controller.ts"
+import { Controller, Get } from "@nestjs/common";
+import { HeardService } from "./heard.service";
+
+@Controller("events")
+export class EventsController {
+  constructor(private readonly heard: HeardService) {}
+
+  @Get()
+  list() {
+    const { added, sent, dead } = this.heard;
+    return { added: added.toSorted(), sent, dead };
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/react-to-job-events/app.module.ts"
+import { BunJobsModule } from "@bunnery/nest/jobs";
+import { Module } from "@nestjs/common";
+import { AuditService } from "./audit.service";
+import { EmailsService } from "./emails.service";
+import { EventsController } from "./events.controller";
+import { HeardService } from "./heard.service";
+
+@Module({
+  imports: [
+    BunJobsModule.forRoot({
+      namespace: "my-app",
+      driver: { type: "file", root: "./jobs" },
+      publishEvents: true,
+    }),
+    BunJobsModule.registerQueue({ name: "emails" }),
+  ],
+  controllers: [EventsController],
+  providers: [HeardService, EmailsService, AuditService],
+})
+export class AppModule {}
+```
+
+- **`driver: { type: "file", root: "./jobs" }`** keeps the jobs in files in `./jobs`, which a second process on the same machine can open. With Redis or Postgres, processes on other machines can share them too.
+- **`publishEvents: true`** makes this app send its own events to every listener in the namespace, as the other process does below.
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`, the other process. It opens the same folder with @bunnery/jobs alone, adds two emails, then asks the app what it heard:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/react-to-job-events/try.ts"
+import { BunJobs } from "@bunnery/jobs";
+
+// Another process, with no NestJS, on the app's folder.
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "file", root: "./jobs" },
+  publishEvents: true,
+});
+const emails = jobs.queue("emails");
+const gone = "old@gone.example.com";
+await emails.add("welcome", { to: "ada@example.com" });
+await emails.add("welcome", { to: gone });
+await jobs.close();
+
+await Bun.sleep(1500); // time for the app to run them
+const heard = await fetch("http://localhost:3000/events");
+console.log(await heard.json());
+```
+
+Run it in a second terminal, in the same folder:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+{
+  added: [ "ada@example.com", "old@gone.example.com" ],
+  sent: [ "ada@example.com" ],
+  dead: [ "no mailbox for old@gone.example.com" ],
+}
+```
+
+The app heard both jobs being added, though another process added them, then sent one and gave up on the other.
+
+## Not working
+
+- **`@OnJobsEvent` hears nothing from another process.** That process must publish its events: `publishEvents: true` where it creates its jobs, as in `try.ts`. Without it, its jobs still run, and `added` stays empty. When this app does not publish either, `BunJobsModule` logs one warning about it at start-up, as a reminder.
+- **A listener throws.** Its error is logged with its class and method, and the job it heard is not affected. A listener only watches.
+- **`ConfigError` at start-up.** A listener must be on a singleton provider, not a request-scoped one, and `@OnWorkerEvent` only on a `@Processor` class.
+
+## Next
+
+[Retry failed background jobs in NestJS](/nest/how-to/retry-failed-jobs/) gives a job more tries before `dead` runs.
+
+[Listen for job events in Bun](/jobs/events/) lists every event and what it carries, without NestJS.

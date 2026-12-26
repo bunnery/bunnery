@@ -694,7 +694,11 @@ export const sections: Section[] = [
       },
       {
         title: "WebSockets",
-        pages: ["how-to/authenticate-websockets", "how-to/encrypt-a-gateway"],
+        pages: [
+          "how-to/authenticate-websockets",
+          "how-to/send-to-websocket-rooms",
+          "how-to/encrypt-a-gateway",
+        ],
       },
       {
         title: "Tests and typed clients",
@@ -703,10 +707,28 @@ export const sections: Section[] = [
           "how-to/typed-client-from-controllers",
         ],
       },
-      { title: "Background jobs", pages: ["how-to/schedule-cron-jobs"] },
+      {
+        title: "With other packages",
+        pages: ["how-to/add-a-jobs-dashboard", "how-to/translate-responses"],
+      },
+      {
+        title: "Background jobs",
+        pages: [
+          "how-to/schedule-cron-jobs",
+          "how-to/add-a-jobs-admin-api",
+          "how-to/react-to-job-events",
+          "how-to/retry-failed-jobs",
+          "how-to/run-jobs-in-another-thread",
+        ],
+      },
       {
         title: "Cache and rate limits",
-        pages: ["how-to/cache-get-responses", "how-to/cache-with-redis"],
+        pages: [
+          "how-to/cache-get-responses",
+          "how-to/cache-with-redis",
+          "how-to/count-only-failed-requests",
+          "how-to/safe-retries-with-idempotency-keys",
+        ],
       },
       { title: "How to", pages: ["how-to/let-executors-dial-in"] },
       { title: "When it goes wrong", pages: ["mistakes"] },

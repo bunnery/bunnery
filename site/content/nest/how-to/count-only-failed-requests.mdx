@@ -1,0 +1,271 @@
+---
+title: Count only failed requests toward a limit
+navTitle: Count only failures
+description: Make a NestJS rate limit on Bun count only failed logins or only successful calls, and give each customer plan its own limit, with BunThrottlerModule.
+related:
+  - /nest/security/
+  - /common/rate-limits/
+  - /nest/how-to/safe-retries-with-idempotency-keys/
+---
+
+A plain rate limit counts every request. On a sign-in form that is the wrong thing to count: someone who signs in ten times a day is no threat, while ten wrong passwords in a row are. On a paid report the opposite holds: a request that failed should not use up what the customer paid for. @bunnery/nest's `BunThrottlerModule` can give each request back once it is answered, so only failures count, or only successes. In this page a sign-in allows three wrong passwords and any number of right ones, and reports count only when they work, three a minute on the pro plan and one on free.
+
+## Try it
+
+Make a project:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest zod
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+Who each request counts against, and which plan it is on. Here two tokens are written into the code; in your app they are your accounts:
+
+```ts title="accounts.service.ts" from="examples/docs/nest/how-to/count-only-failed-requests/accounts.service.ts"
+import type { BunRequest } from "@bunnery/nest";
+import type { ExecutionContext } from "@nestjs/common";
+
+/** API tokens and the plan each account pays for. */
+const plans = new Map([
+  ["token-ada", "pro"],
+  ["token-grace", "free"],
+]);
+
+/** Who a request counts against: its token, else its address. */
+export function trackerOf(req: BunRequest) {
+  return req.get("authorization") ?? req.clientAddress;
+}
+
+/** The plan of the account that sent the request. */
+export function planOf(context: ExecutionContext) {
+  const req = context.switchToHttp().getRequest<BunRequest>();
+  const token = req.get("authorization")?.replace(/^Bearer /, "");
+  return (token && plans.get(token)) || "free";
+}
+```
+
+The sign-in counts only its failures:
+
+```ts title="login.dto.ts" from="examples/docs/nest/how-to/count-only-failed-requests/login.dto.ts"
+import { SchemaDto } from "@bunnery/nest";
+import { z } from "zod";
+
+const login = z.object({ password: z.string() });
+
+/** What a caller sends to sign in. */
+export class LoginDto extends SchemaDto(login) {}
+```
+
+```ts title="login.controller.ts" from="examples/docs/nest/how-to/count-only-failed-requests/login.controller.ts"
+import { Throttle } from "@bunnery/nest";
+import {
+  Body,
+  Controller,
+  HttpCode,
+  Post,
+  UnauthorizedException,
+} from "@nestjs/common";
+import { LoginDto } from "./login.dto";
+
+@Controller("login")
+export class LoginController {
+  /** Only failed sign-ins count toward the limit. */
+  @Throttle({ default: { skipSuccessfulRequests: true } })
+  @Post()
+  @HttpCode(200)
+  signIn(@Body() body: LoginDto) {
+    if (body.password !== "correct horse") {
+      throw new UnauthorizedException("Wrong password");
+    }
+    return { welcome: true };
+  }
+}
+```
+
+- **`skipSuccessfulRequests: true`** gives a request back once it has been answered with a success, a status under 400. Every request counts while it runs, so a burst of guesses cannot slip past the limit before the first is answered. `@nestjs/throttler` has no such option.
+
+The reports count only what worked, and the limit depends on the plan:
+
+```ts title="reports.controller.ts" from="examples/docs/nest/how-to/count-only-failed-requests/reports.controller.ts"
+import type { ExecutionContext } from "@nestjs/common";
+import { Throttle } from "@bunnery/nest";
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  ParseIntPipe,
+  Query,
+} from "@nestjs/common";
+import { planOf } from "./accounts.service";
+
+/** Three reports a minute on the pro plan, one on free. */
+const perPlan = (context: ExecutionContext) =>
+  planOf(context) === "pro" ? 3 : 1;
+
+@Controller("reports")
+export class ReportsController {
+  /** Only reports that worked count toward the limit. */
+  @Throttle({
+    default: { limit: perPlan, ttl: "1m", skipFailedRequests: true },
+  })
+  @Get()
+  report(@Query("month", ParseIntPipe) month: number) {
+    if (month < 1 || month > 12) {
+      throw new BadRequestException("month is 1 to 12");
+    }
+    return { month };
+  }
+}
+```
+
+- **`skipFailedRequests: true`** gives a request back when it was answered with a status of 400 or more: here a month that does not exist. A `429` refusal is given back too, so a refused request uses up nothing either.
+- **`limit: perPlan`** is a function of the request, asked each time. It reads the plan from the request's token.
+
+The module sets the limit everything else gets, three per quarter of an hour, and says who a request counts against:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/count-only-failed-requests/app.module.ts"
+import {
+  BunThrottlerGuard,
+  BunThrottlerModule,
+  StandardValidationModule,
+} from "@bunnery/nest";
+import { Module } from "@nestjs/common";
+import { APP_GUARD } from "@nestjs/core";
+import { trackerOf } from "./accounts.service";
+import { LoginController } from "./login.controller";
+import { ReportsController } from "./reports.controller";
+
+@Module({
+  imports: [
+    BunThrottlerModule.forRoot({
+      throttlers: [{ limit: 3, ttl: "15m" }],
+      getTracker: trackerOf,
+    }),
+    StandardValidationModule,
+  ],
+  controllers: [LoginController, ReportsController],
+  providers: [{ provide: APP_GUARD, useClass: BunThrottlerGuard }],
+})
+export class AppModule {}
+```
+
+- **`getTracker: trackerOf`** counts each token on its own, and a request without one by its address. Without it, every request from one address shares one count.
+- **`APP_GUARD`** puts the throttler in front of every route.
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It signs in five times with the right password, four times with a wrong one and once more with the right one, then asks for reports as Grace and as Ada:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/count-only-failed-requests/try.ts"
+const base = "http://localhost:3000";
+
+/** Signs in with a password, and returns the status. */
+async function signIn(password: string) {
+  const answer = await fetch(`${base}/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ password }),
+  });
+  return answer.status;
+}
+
+/** Asks for a month's report as someone, and returns the status. */
+async function report(who: string, month: number) {
+  const headers = { authorization: `Bearer token-${who}` };
+  const url = `${base}/reports?month=${month}`;
+  return (await fetch(url, { headers })).status;
+}
+
+const good = [];
+for (let i = 0; i < 5; i++) good.push(await signIn("correct horse"));
+console.log("five right passwords:", good.join(" "));
+
+const bad = [];
+for (let i = 0; i < 4; i++) bad.push(await signIn("guess"));
+console.log("four wrong passwords:", bad.join(" "));
+console.log("then the right one:", await signIn("correct horse"));
+
+const grace = [await report("grace", 13), await report("grace", 5)];
+grace.push(await report("grace", 6));
+console.log("grace (free):", grace.join(" "));
+
+const ada = [];
+for (let i = 1; i <= 4; i++) ada.push(await report("ada", i));
+console.log("ada (pro):", ada.join(" "));
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+five right passwords: 200 200 200 200 200
+four wrong passwords: 401 401 401 429
+then the right one: 429
+grace (free): 400 200 429
+ada (pro): 200 200 200 429
+```
+
+- The right passwords never counted. The wrong ones did, and the fourth was refused.
+- Once refused, the right password is refused too, for up to a quarter of an hour. Otherwise a guesser would only need to be lucky.
+- Grace's bad request for month 13 did not count, so her one report for the minute still went through.
+- Ada, on the pro plan, got three.
+
+## What counts as a success
+
+A success is a status under 400, read once NestJS has answered, an exception included by the status it was answered with. To decide otherwise, give the module `requestWasSuccessful: (req, res) => …`. For example `res.statusCode < 400 || res.statusCode === 404` treats a lookup that found nothing as a success, so it counts under `skipSuccessfulRequests` like any other.
+
+## Go live
+
+The counts here are in this process's memory. When several copies of the app run behind a load balancer, each keeps its own, and a guesser gets three tries on each. Give the module a store they share: `store: cacheThrottleStore(cache)` from `@bunnery/nest/cache`, over a Redis or SQL cache. [Keep the NestJS cache in Redis on Bun](/nest/how-to/cache-with-redis/) sets one up.
+
+## Next
+
+[Rate limit a NestJS app on Bun](/nest/security/) blocks repeat offenders and known bad addresses, before your routes run.

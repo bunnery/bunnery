@@ -1,0 +1,256 @@
+---
+title: Send WebSocket messages to rooms in NestJS
+navTitle: Send to rooms
+description: Group the clients of a NestJS gateway on Bun into rooms and send one message to a whole room with Bun's publish, without looping over every connection yourself.
+related:
+  - /nest/websockets/
+  - /common/websockets/
+  - /nest/how-to/authenticate-websockets/
+  - /nest/how-to/move-from-socket-io/
+---
+
+A chat with one room can keep its connections in a `Set` and send to each in turn. Once there are many rooms, that loop has to know who is in which, and it runs in your code for every message. Bun keeps those groups itself: a connection **subscribes** to a topic, and one `publish` sends a message to every connection subscribed to it. In this page each connection joins the room its address names, a message said in the kitchen reaches only the kitchen, and an ordinary HTTP route speaks to the garden.
+
+## Try it
+
+Make a project:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest zod
+bun add @nestjs/common @nestjs/core @nestjs/websockets
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+What every connection carries, its room:
+
+```ts title="room.interface.ts" from="examples/docs/nest/how-to/send-to-websocket-rooms/room.interface.ts"
+/** What each connection carries: the room it asked for. */
+export interface Seat {
+  room: string;
+}
+```
+
+The gateway puts each connection in its room as it opens, and sends what anyone says to their room:
+
+```ts title="lobby.gateway.ts" from="examples/docs/nest/how-to/send-to-websocket-rooms/lobby.gateway.ts"
+import type {
+  BunNestWebSocketClient,
+  BunWebSocketServerType,
+} from "@bunnery/nest";
+import type { Seat } from "./room.interface";
+import { MessageEventTypes } from "@bunnery/nest";
+import { SubscribeMessage, WebSocketGateway } from "@nestjs/websockets";
+
+type Client = BunNestWebSocketClient<Seat>;
+type Server = BunWebSocketServerType<Seat>;
+
+@WebSocketGateway({ path: "/lobby" })
+export class LobbyGateway {
+  private server: Server | undefined;
+
+  handleConnection(client: Client, server: Server) {
+    this.server = server;
+    client.subscribe(client.data.custom.room);
+  }
+
+  @SubscribeMessage("say")
+  say(client: Client, text: string) {
+    this.announce(client.data.custom.room, text);
+  }
+
+  /** Sends one event to everyone in a room. */
+  announce(room: string, text: string) {
+    const packet = JSON.stringify({
+      type: MessageEventTypes.EVENT,
+      namespace: "/lobby",
+      data: ["said", text],
+    });
+    this.server?.publish(room, packet);
+  }
+}
+```
+
+- **`client.subscribe(room)`** adds the connection to the room. Bun takes it out again when the connection closes.
+- **`handleConnection(client, server)`** receives the live server as its second argument. The gateway keeps it, because `publish` is the server's.
+- **`this.server.publish(room, packet)`** sends one message to every connection in the room, the sender's included. The message is built once, however many are listening.
+- **`say(client, text)`** gets the connection and the message, as NestJS passes them to a handler with no decorators on its arguments.
+- **`announce`** is an ordinary method, so the rest of the app can call it too.
+
+A controller that speaks to a room from outside the gateway. A gateway is a provider, so the controller asks for it in its constructor:
+
+```ts title="announce.dto.ts" from="examples/docs/nest/how-to/send-to-websocket-rooms/announce.dto.ts"
+import { SchemaDto } from "@bunnery/nest";
+import { z } from "zod";
+
+const announcement = z.object({
+  room: z.string().min(1),
+  text: z.string().min(1).max(200),
+});
+
+/** What a caller sends to speak to a whole room. */
+export class AnnounceDto extends SchemaDto(announcement) {}
+```
+
+```ts title="rooms.controller.ts" from="examples/docs/nest/how-to/send-to-websocket-rooms/rooms.controller.ts"
+import { Body, Controller, Post } from "@nestjs/common";
+import { AnnounceDto } from "./announce.dto";
+import { LobbyGateway } from "./lobby.gateway";
+
+@Controller("announcements")
+export class RoomsController {
+  constructor(private readonly lobby: LobbyGateway) {}
+
+  @Post()
+  announce(@Body() body: AnnounceDto) {
+    this.lobby.announce(body.room, body.text);
+    return { sent: body.room };
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/send-to-websocket-rooms/app.module.ts"
+import { StandardValidationModule } from "@bunnery/nest";
+import { Module } from "@nestjs/common";
+import { LobbyGateway } from "./lobby.gateway";
+import { RoomsController } from "./rooms.controller";
+
+@Module({
+  imports: [StandardValidationModule],
+  controllers: [RoomsController],
+  providers: [LobbyGateway],
+})
+export class AppModule {}
+```
+
+`main.ts` reads the room from the address each connection opens, `?room=kitchen`, before the connection opens:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/send-to-websocket-rooms/main.ts"
+import "reflect-metadata";
+import type { BunRequest } from "@bunnery/nest";
+import type { Seat } from "./room.interface";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+/** Puts each connection in the room its address names. */
+function onUpgrade(req: BunRequest) {
+  const query = new URLSearchParams(req.search);
+  const room = query.get("room") ?? "lobby";
+  return { custom: { room } };
+}
+
+const adapter = new BunHttpAdapter<Seat>(0, {
+  websocket: { onUpgrade },
+});
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+app.useWebSocketAdapter(adapter.webSocketAdapter);
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. Ada and Bob sit in the kitchen and Cleo in the garden. Ada calls everyone to dinner, then an HTTP request warns the garden about the rain:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/send-to-websocket-rooms/try.ts"
+const base = "ws://localhost:3000/lobby";
+
+/** Joins a room, and prints what the connection hears. */
+async function join(who: string, room: string) {
+  const socket = new WebSocket(`${base}?room=${room}`);
+  socket.addEventListener("message", (message) => {
+    const [, text] = JSON.parse(String(message.data)).data;
+    console.log(`${who} (${room}) hears: ${text}`);
+  });
+  await new Promise((opened) => {
+    socket.addEventListener("open", opened);
+  });
+  return socket;
+}
+
+const pause = () => Bun.sleep(100);
+
+const ada = await join("ada", "kitchen");
+const bob = await join("bob", "kitchen");
+const cleo = await join("cleo", "garden");
+
+const say = {
+  type: 2, // an event
+  namespace: "/lobby",
+  data: ["say", "Dinner!"],
+};
+ada.send(JSON.stringify(say));
+await pause();
+
+// From outside the gateway: an ordinary HTTP request.
+const rain = { room: "garden", text: "Rain at four" };
+await fetch("http://localhost:3000/announcements", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify(rain),
+});
+await pause();
+
+for (const socket of [ada, bob, cleo]) socket.close();
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+ada (kitchen) hears: Dinner!
+bob (kitchen) hears: Dinner!
+cleo (garden) hears: Rain at four
+```
+
+Cleo never heard the dinner call, and nobody in the kitchen heard about the rain.
+
+## Change rooms while connected
+
+A connection can sit in several rooms, and move between them at any time. In a handler, `client.unsubscribe("kitchen")` takes it out of one and `client.subscribe("garden")` puts it in another; `client.isSubscribed("garden")` says whether it is there. Keep the room on `client.data.custom` up to date if your handlers read it, as `say` does here.
+
+To reach everyone in a room except the sender, call `client.publish(room, packet)` instead of the server's. Bun leaves the sender out unless the adapter's `wsOptions` set `publishToSelf: true`.
+
+## Not working
+
+- **Nobody hears anything, and nothing fails.** `publish` reaches only connections of the same server. Use the server `handleConnection` receives, not the one `@WebSocketServer()` injects: for a gateway that shares the app's port, NestJS injects `undefined` there, because it connects gateways before the server starts.
+- **The client cannot read the message.** `publish` sends exactly the text you give it, so build the same packet a gateway's own answers use, `{ type: 2, namespace, data: [event, ...args] }`, as `announce` does.
+
+## Next
+
+[Authenticate NestJS WebSocket connections on Bun](/nest/how-to/authenticate-websockets/) decides who may open a connection, in the same `onUpgrade` that picks the room here.
+
+For every adapter option, `wsOptions` included, read [BunWebSocketAdapter gateways and options](/nest/reference/websockets/).

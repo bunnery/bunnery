@@ -7,6 +7,6 @@ const sessions = new Map<string, User>([
 ]);
 
 /** The user a session cookie belongs to, if any. */
-export function findUser(sid: string | undefined) {
-  return sid === undefined ? undefined : sessions.get(sid);
+export function findUser(sid: unknown) {
+  return typeof sid === "string" ? sessions.get(sid) : undefined;
 }

@@ -1,0 +1,272 @@
+---
+title: Retry failed background jobs in NestJS
+navTitle: Retry failed jobs
+description: Give NestJS background jobs on Bun retries with a growing delay, stop retrying errors that will never succeed, and see where a job that gave up ends.
+related:
+  - /nest/jobs/
+  - /jobs/retries/
+  - /nest/how-to/schedule-cron-jobs/
+---
+
+A job that talks to another service fails now and then: the mail server is busy, the network drops. Trying again a moment later usually works, but some errors will be the same every time, such as an address that no longer exists. In this page a welcome email gets three tries with a growing wait between them, an email to a mailbox that is gone stops after its first try, and the job that gave up is kept in a second queue for you to look at.
+
+**A job gets one try unless you say otherwise.** Without `attempts`, the first error ends it.
+
+## Try it
+
+Make a project with @bunnery/jobs:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/jobs
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+What a welcome email job carries:
+
+```ts title="emails.interface.ts" from="examples/docs/nest/how-to/retry-failed-jobs/emails.interface.ts"
+/** What a welcome email job carries. */
+export interface WelcomeEmail {
+  /** Who the email goes to. */
+  to: string;
+}
+```
+
+A pretend mail server. It is busy for the first two tries of each address, and refuses any address at `gone.example.com` with an error of its own:
+
+```ts title="mailer.service.ts" from="examples/docs/nest/how-to/retry-failed-jobs/mailer.service.ts"
+import { Injectable } from "@nestjs/common";
+
+/** The address is gone: sending again cannot help. */
+export class MailboxGoneError extends Error {
+  override name = "MailboxGoneError";
+}
+
+/** A pretend mail server: busy twice, then it sends. */
+@Injectable()
+export class MailerService {
+  private readonly tries = new Map<string, number>();
+
+  send(to: string) {
+    if (to.endsWith("@gone.example.com")) {
+      throw new MailboxGoneError(`no mailbox for ${to}`);
+    }
+    const tries = (this.tries.get(to) ?? 0) + 1;
+    this.tries.set(to, tries);
+    if (tries < 3) throw new Error("mail server busy");
+  }
+}
+```
+
+The worker sends each email, and says which error is not worth another try:
+
+```ts title="emails.service.ts" from="examples/docs/nest/how-to/retry-failed-jobs/emails.service.ts"
+import type { Job } from "@bunnery/jobs";
+import type { WelcomeEmail } from "./emails.interface";
+import { Process, Processor, UnrecoverableOn } from "@bunnery/nest/jobs";
+import { UseFilters } from "@nestjs/common";
+import { MailboxGoneError, MailerService } from "./mailer.service";
+
+@Processor("emails", { deadLetterQueue: "emails-dead" })
+@UseFilters(UnrecoverableOn(MailboxGoneError))
+export class EmailsService {
+  constructor(private readonly mailer: MailerService) {}
+
+  @Process("welcome")
+  welcome(job: Job<WelcomeEmail>) {
+    this.mailer.send(job.data.to);
+    return `sent to ${job.data.to}`;
+  }
+}
+```
+
+- **`@UseFilters(UnrecoverableOn(MailboxGoneError))`** ends a job at once when its handler throws a `MailboxGoneError`, however many tries it has left. Its state becomes `dead`. Any other error is retried.
+- **`deadLetterQueue: "emails-dead"`** puts a copy of every job that dies, its data and its last error, in a second queue.
+
+The controller queues an email, and answers how a job is doing and which emails were given up on:
+
+```ts title="emails.controller.ts" from="examples/docs/nest/how-to/retry-failed-jobs/emails.controller.ts"
+import type { DeadLetter } from "@bunnery/jobs";
+import type { WelcomeEmail } from "./emails.interface";
+import { BunQueue } from "@bunnery/jobs";
+import { InjectQueue } from "@bunnery/nest/jobs";
+import { Body, Controller, Get, Param, Post } from "@nestjs/common";
+
+@Controller("emails")
+export class EmailsController {
+  constructor(
+    @InjectQueue("emails")
+    private readonly emails: BunQueue<WelcomeEmail>,
+    @InjectQueue("emails-dead")
+    private readonly dead: BunQueue<DeadLetter<WelcomeEmail>>,
+  ) {}
+
+  @Post()
+  async send(@Body() body: WelcomeEmail) {
+    const job = await this.emails.add("welcome", body);
+    return { id: job.id };
+  }
+
+  @Get("dead")
+  async gaveUp() {
+    const letters = await this.dead.list("waiting");
+    return letters.map((letter) => letter.data.data.to);
+  }
+
+  @Get(":id")
+  async status(@Param("id") id: string) {
+    const job = await this.emails.getJob(id);
+    return {
+      state: job?.state,
+      tries: job?.attemptsMade,
+      lastError: job?.failedReason?.message ?? null,
+    };
+  }
+}
+```
+
+The module gives every job on the `emails` queue its tries, and registers the second queue so the controller can read it:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/retry-failed-jobs/app.module.ts"
+import { BunJobsModule } from "@bunnery/nest/jobs";
+import { Module } from "@nestjs/common";
+import { EmailsController } from "./emails.controller";
+import { EmailsService } from "./emails.service";
+import { MailerService } from "./mailer.service";
+
+/** Three tries: waits of 100 ms, then 200 ms. */
+const retries = {
+  attempts: 3,
+  backoff: { type: "exponential", delay: 100 },
+} as const;
+const emailOptions = { defaultJobOptions: retries };
+
+@Module({
+  imports: [
+    BunJobsModule.forRoot({
+      namespace: "my-app",
+      driver: { type: "memory" },
+    }),
+    BunJobsModule.registerQueue(
+      { name: "emails", options: emailOptions },
+      { name: "emails-dead" },
+    ),
+  ],
+  controllers: [EmailsController],
+  providers: [EmailsService, MailerService],
+})
+export class AppModule {}
+```
+
+- **`attempts: 3`** is the most tries a job gets, the first one included.
+- **`backoff`** is the wait before each retry. `exponential` with `delay: 100` waits 100 ms before the second try and 200 ms before the third, doubling each time. A real mail server wants seconds, not milliseconds.
+- **`defaultJobOptions`** applies to every job added to the queue. A single job can still say otherwise: `add("welcome", data, { attempts: 5 })`.
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It queues one email to Ada and one to a mailbox that is gone, waits for the retries, and asks how each job ended:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/retry-failed-jobs/try.ts"
+const base = "http://localhost:3000/emails";
+
+/** Queues a welcome email, and returns its job's id. */
+async function send(to: string): Promise<string> {
+  const answer = await fetch(base, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ to }),
+  });
+  const { id } = (await answer.json()) as { id: string };
+  return id;
+}
+
+const ada = await send("ada@example.com");
+const old = await send("old@gone.example.com");
+await Bun.sleep(1500); // time for both retries
+
+for (const [who, id] of Object.entries({ ada, old })) {
+  const status = await fetch(`${base}/${id}`);
+  console.log(`${who}:`, await status.text());
+}
+const dead = await fetch(`${base}/dead`);
+console.log("gave up on:", await dead.text());
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+ada: {"state":"completed","tries":3,"lastError":"mail server busy"}
+old: {"state":"dead","tries":1,"lastError":"no mailbox for old@gone.example.com"}
+gave up on: ["old@gone.example.com"]
+```
+
+Ada's email failed twice and went out on the third try. The other was given up on after one try of three, and waits in `emails-dead`.
+
+The app's terminal shows each failed try with its stack. NestJS logs every job error it does not filter, once per try, as it does for a microservice. A `@Catch()` filter of your own on the class that rethrows the error stops that logging.
+
+## While a job waits for its next try
+
+A job that failed and has tries left is `failed`, and one with none left is `dead`. Any worker can take a `failed` job once its wait is over, so a retry may run in another copy of your app. [Retry failed jobs with backoff in Bun](/jobs/retries/) lists every `backoff` and how to put dead jobs back on the queue once the cause is fixed.
+
+## The same tries wherever a job is added from
+
+`defaultJobOptions` belongs to one queue in one app. When several apps add the same job, give its name the defaults instead, with `@DefineJob("send-report", { attempts: 5, backoff: { type: "exponential", delay: 1000 } })` on the method that runs it. @bunnery/jobs then applies them wherever the job is added.
+
+## Not working
+
+- **A job is tried once and is `dead`, though it has tries left.** Its error is one of the types you passed to `UnrecoverableOn`, or the handler threw `UnrecoverableJobError`. A guard that returns `false` and a validation pipe that refuses the job's data end it at once too, because a retry would get the same answer.
+- **A job that failed is not tried again.** It has no `attempts`, so it had one try. Set them on the queue, as here, or on the `add` call.
+
+## Next
+
+[React to background job events in NestJS](/nest/how-to/react-to-job-events/) runs your own code each time a job fails, such as an alert when one dies.
+
+For every option, read [BunJobsModule: queues, workers and schedules](/nest/reference/jobs/).

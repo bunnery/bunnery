@@ -62,8 +62,8 @@ const sessions = new Map<string, User>([
 ]);
 
 /** The user a session cookie belongs to, if any. */
-export function findUser(sid: string | undefined) {
-  return sid === undefined ? undefined : sessions.get(sid);
+export function findUser(sid: unknown) {
+  return typeof sid === "string" ? sessions.get(sid) : undefined;
 }
 ```
 
@@ -106,7 +106,7 @@ import { findUser } from "./sessions.service";
 
 /** Runs before each connection opens: refuse it, or say whose it is. */
 function onUpgrade(req: BunRequest, res: BunResponse) {
-  const user = findUser(req.cookies.sid);
+  const user = findUser(req.cookies?.sid);
   if (!user) {
     res.status(401).send("Sign in first");
     return;
