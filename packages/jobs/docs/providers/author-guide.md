@@ -400,6 +400,14 @@ summon: (config) => ({
   scale style, the absolute count to run.
 - **`request.env`** is the policy's static environment, never identity.
 
+**A platform limit tighter than the 8 KiB of arguments** (ECS caps a
+task's whole `overrides` at 8,192 characters) gets a `preflight(request)` on
+the facet (summon `0.3`): the controller calls it once with a sample request
+as long as every attempt's, when it binds the facet, and a throw refuses the
+policy with a `ConfigError` before anything is summoned. Check again in
+`summon()`, throwing a `misconfigured` `ProviderError`, and never cut what
+you send.
+
 **For an AWS service**, sign each call with `signAwsRequest` and get the
 credentials from `resolveAwsCredentials`, both from
 `@bunnery/jobs/provider/auth`, instead of an SDK. The first-party AWS

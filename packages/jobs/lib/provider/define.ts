@@ -210,6 +210,20 @@ export interface SummonFacet {
     request: SummonRequest,
     context: ProviderCallContext,
   ) => Promise<SummonResult>;
+  /**
+   * Checks the platform's own limits on what a summon sends, before anything
+   * is summoned: called once when the controller is built (or adopts the
+   * provider), with a sample request whose arguments are the length every
+   * attempt's will be, and no `demand`, `demands` or `reason` (there is no
+   * check yet). Throw to refuse the policy: the controller reports the
+   * message as a `ConfigError`. Synchronous, and it must not call the
+   * platform. Optional; a provider checks again in `summon()`, throwing a
+   * `misconfigured` `ProviderError`, never cutting what it sends. Since
+   * summon `0.3`.
+   */
+  preflight?: (
+    request: Omit<SummonRequest, "demand" | "demands" | "reason">,
+  ) => void;
   /** Scale style only, and then required: set the platform's count, usually to `0`. */
   release?: (
     request: SummonReleaseRequest,

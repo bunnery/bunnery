@@ -40,6 +40,11 @@ function importsOf(source: string): ImportSpec[] {
   // read from the `import`/`export` keyword that opens its statement.
   const specifier = /\b(?:from|import)\s*["']([^"']+)["']/g;
   for (const match of source.matchAll(specifier)) {
+    // A specifier in a comment (a JSDoc example) imports nothing.
+    const line = source.slice(source.lastIndexOf("\n", match.index) + 1);
+    if (/^\s*(?:\*|\/\*|\/\/)/.test(line)) {
+      continue;
+    }
     const before = source.slice(0, match.index + 6);
     const opener = Math.max(
       before.lastIndexOf("import"),
@@ -231,6 +236,27 @@ describe("first-party providers and adapters import only the public API", () => 
         'import { S3 } from "@aws-sdk/client-s3";',
       ),
     ).toHaveLength(1);
+  });
+
+  it("reads no import from a comment, and still catches the real one beside it", () => {
+    const example = [
+      "/**",
+      " * ```ts",
+      ' * import { ecsRunTask } from "@bunnery/jobs/providers/aws";',
+      " * ```",
+      " */",
+      '// import { S3 } from "@aws-sdk/client-s3";',
+      '/** import { x } from "../summon/marker"; */',
+    ].join("\n");
+    expect(violations("providers/acme.ts", example)).toEqual([]);
+    expect(
+      violations(
+        "providers/acme.ts",
+        `${example}\nimport { S3 } from "@aws-sdk/client-s3";`,
+      ),
+    ).toEqual([
+      "providers/acme.ts: @aws-sdk/client-s3 (only @bunnery/common and built-ins)",
+    ]);
   });
 
   it("catches a built-in in an adapter, and anything but ./remote", () => {

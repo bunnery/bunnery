@@ -1274,8 +1274,8 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
    *
    * @throws {ConfigError} for a scale style without `release`, a dedupe
    *   charset that is not a character class, a policy the capabilities
-   *   rule out (see `#resolve`), or summon arguments over 8 KiB (see
-   *   `wireRequest`).
+   *   rule out (see `#resolve`), summon arguments over 8 KiB (see
+   *   `wireRequest`), or a sample request the facet's `preflight` refuses.
    */
   #bind(facet: SummonFacet, capabilities: SummonCapabilities): void {
     if (capabilities.style === "scale" && typeof facet.release !== "function") {
@@ -1304,8 +1304,9 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
     const policy = this.#resolve(this.#options, capabilities);
     // The arguments every attempt passes, built once now (an attempt id has
     // a fixed length): arguments over the limit are refused at
-    // construction, or at adoption, never at a first attempt.
-    wireRequest(
+    // construction, or at adoption, never at a first attempt. The provider's
+    // own limits are checked on the same sample.
+    const sample = wireRequest(
       {
         id: attemptId(this.namespace, this.#attemptKey, "", 0),
         count: 1,
@@ -1323,6 +1324,16 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         env: policy.env,
       },
     );
+    if (typeof facet.preflight === "function") {
+      try {
+        facet.preflight(sample);
+      } catch (error) {
+        throw new ConfigError(
+          `The summoner refused this policy: ${error instanceof Error ? error.message : String(error)}`,
+          { kind: this.#summoner.provider.kind, error: String(error) },
+        );
+      }
+    }
     const caps = new Map<string, number>();
     for (const [queue, capacity] of policy.perQueue) {
       const product = capacity.maxWorkers * capacity.jobsPerWorker;

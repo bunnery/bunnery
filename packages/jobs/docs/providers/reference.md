@@ -106,10 +106,11 @@ is the host's, and copying it would make the check meaningless.
 ### `COMPUTE_PROVIDER_API`
 
 The plugin API versions this build of @bunnery/jobs speaks: `{ core: "0.1",
-summon: "0.2", execute: "0.2" }`. Execute `0.1` is the exchange shape: one
+summon: "0.3", execute: "0.2" }`. Execute `0.1` is the exchange shape: one
 signed request, one response; `0.2` added the session shape (`open()`) and
 `probe()`, additively, so a facet written for `0.1` runs unchanged. Summon `0.2` added `SummonRequest.queues`, `.group` and
-`.demands` and `SummonReleaseRequest.queues` and `.group`, all additive: a provider
+`.demands` and `SummonReleaseRequest.queues` and `.group`, and summon `0.3`
+added `SummonFacet.preflight`, all additive: a provider
 written for `0.1` runs unchanged, negotiated at `0.1`. At definition, a different major is a `ConfigError`. At
 registration (when a controller is handed a provider), a newer minor, the
 API being `0.x`, and a second version of the same provider name in one
@@ -209,6 +210,15 @@ What the controller calls.
   attempt. Answers a result when the platform answered normally, and throws a
   [`ProviderError`](#providererror) when it did not. Anything else thrown is
   treated as `transient`.
+- `preflight`: optional (summon `0.3`). `(request) => void`: checks the
+  platform's own limits on what a summon sends, before anything is
+  summoned. Called once when the controller binds the facet (built, or
+  adopting a provider whose config validates later), with a sample request
+  whose arguments are as long as every attempt's, without `demand`,
+  `demands` or `reason`. A throw refuses the policy
+  with a `ConfigError`, `The summoner refused this policy: <message>`.
+  Synchronous, and it calls no platform; `summon` checks again, throwing a
+  `misconfigured` `ProviderError`.
 - `release`: optional. `(request, ctx) => Promise<void>`: sets a scale-style
   platform's count, usually to `0`. Required for style `"scale"`.
 - `status`: optional. `(handles, ctx) => Promise<UnitStatus[]>`: what the

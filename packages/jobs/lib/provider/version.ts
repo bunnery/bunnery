@@ -23,10 +23,11 @@ export const COMPUTE_PROVIDER_API: {
   readonly core: "0.1";
   /**
    * The summon facet. `0.2` added `SummonRequest.queues`, `.group` and
-   * `.demands` and `SummonReleaseRequest.queues` and `.group`, all
-   * additive: a provider written for `0.1` runs unchanged.
+   * `.demands` and `SummonReleaseRequest.queues` and `.group`; `0.3` added
+   * `SummonFacet.preflight`. All additive: a provider written for `0.1`
+   * runs unchanged.
    */
-  readonly summon: "0.2";
+  readonly summon: "0.3";
   /**
    * The execute facet: how a remote worker's signed requests reach the
    * platform its executor runs on. `0.1` carries the exchange shape (one
@@ -35,7 +36,7 @@ export const COMPUTE_PROVIDER_API: {
    * provider written for `0.1` runs unchanged.
    */
   readonly execute: "0.2";
-} = Object.freeze({ core: "0.1", summon: "0.2", execute: "0.2" } as const);
+} = Object.freeze({ core: "0.1", summon: "0.3", execute: "0.2" } as const);
 
 /** The facets this build implements, besides the core. */
 const FACETS = ["summon", "execute"] as const;
