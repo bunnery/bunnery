@@ -1,7 +1,7 @@
 ---
 title: Serve a NestJS app over HTTPS on Bun
 navTitle: Serve over HTTPS
-description: Give @bunnery/nest's adapter a certificate and key so a NestJS app on Bun answers over HTTPS, with no proxy in front, and check it from a script.
+description: Serve a NestJS app on Bun over HTTPS with its usual httpsOptions, or Bun's own TLS options, with no proxy in front, and check it from a script.
 related:
   - /nest/client-certificates/
   - /common/client-certificates/
@@ -97,7 +97,7 @@ import { HelloController } from "./hello.controller";
 export class AppModule {}
 ```
 
-`main.ts` hands the certificate and key to the adapter:
+`main.ts` hands the certificate and key to NestJS, as on any other platform:
 
 ```ts title="main.ts" from="examples/docs/nest/how-to/serve-over-https/main.ts"
 import "reflect-metadata";
@@ -105,17 +105,17 @@ import { BunHttpAdapter } from "@bunnery/nest";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
 
-const tls = {
-  cert: Bun.file("certs/localhost.pem"),
-  key: Bun.file("certs/localhost.key"),
+const httpsOptions = {
+  cert: await Bun.file("certs/localhost.pem").text(),
+  key: await Bun.file("certs/localhost.key").text(),
 };
 
-const adapter = new BunHttpAdapter(0, { server: { tls } });
-const app = await NestFactory.create(AppModule, adapter, {
+const app = await NestFactory.create(AppModule, new BunHttpAdapter(0), {
+  httpsOptions,
   logger: ["error", "warn"],
 });
 await app.listen(3000);
-console.log("Listening on https://localhost:3000");
+console.log(`Listening on ${await app.getUrl()}`);
 ```
 
 ```sh title="Terminal"
@@ -123,7 +123,7 @@ bun main.ts
 ```
 
 ```text title="You should see"
-Listening on https://localhost:3000
+Listening on https://127.0.0.1:3000
 ```
 
 Create `try.ts`. It trusts your own authority, for this one script, and calls the app:
@@ -152,10 +152,37 @@ The request arrived over HTTPS, and `request.secure` says so.
 
 ## What the important lines do
 
-- **`server: { tls }`** is handed to Bun's own server. `cert` and `key` take a `Bun.file()`, a string or a buffer of PEM text, the format certificates usually come in.
-- **NestJS's own `httpsOptions`** is not read by this adapter, so the app would answer plain HTTP. Give the certificate to the adapter's `server` option instead.
-- **`main.ts` prints the address itself**, because `app.getUrl()` reports `http://` even when the server speaks HTTPS.
+- **`httpsOptions`** is NestJS's own option. The adapter hands its `key`, `cert`, `ca`, `passphrase`, `requestCert` and `rejectUnauthorized` to Bun's server, as PEM text or a buffer, the format certificates usually come in.
+- **Anything else in `httpsOptions`**, such as `pfx`, `ciphers` or `SNICallback`, stops the app at `listen()` with a `ConfigError`, rather than serving without it. So does giving the certificate both ways. Use the adapter's own option for those, below.
+- **`app.getUrl()`** reports `https://`.
 - **`tls: { ca }` in `try.ts`** trusts your own authority for that one request. A browser does not trust it, and shows a warning on this certificate.
+
+## Bun's own TLS options
+
+To use an option only Bun's server has, such as a `Bun.file()` for the files, or [client certificates](/nest/client-certificates/) with `mtls()`, give `tls` to the adapter instead of `httpsOptions`:
+
+```ts title="server-tls.ts" from="examples/docs/nest/how-to/serve-over-https/server-tls.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+// Bun's own TLS options: Bun.file() for the files, and any option
+// Bun.serve takes.
+const tls = {
+  cert: Bun.file("certs/localhost.pem"),
+  key: Bun.file("certs/localhost.key"),
+};
+
+const adapter = new BunHttpAdapter(0, { server: { tls } });
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+It serves the same app. `app.getUrl()` reports `https://` for it on NestJS 12.3 and later; on NestJS 11, and on 12 before 12.3, it says `http://` unless the certificate came in `httpsOptions`.
 
 ## Before you go live
 
