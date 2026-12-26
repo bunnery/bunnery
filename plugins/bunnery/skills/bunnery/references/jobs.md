@@ -547,6 +547,11 @@ The silent ones come first, then the loud ones.
     own `worker.close({ timeout })` well inside it, and start the worker in
     exec form, `CMD ["bun", "worker.ts"]`, since a shell as PID 1 may not
     pass the signal on. (`lib/summon/worker.ts`)
+34. **Probing the backend before `jobs.start()`.** Not needed: `await
+    jobs.start()` resolves once its worker is connected and rejects with the
+    driver's `DriverError` when it cannot connect, leaving nothing running.
+    Await it before serving, and exit on the rejection; a later `start()`
+    tries again. (`lib/BunJobs.ts`)
 
 ## Testing
 

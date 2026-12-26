@@ -1446,7 +1446,7 @@ The context has these members:
 | `processEvery(interval)` | Sets how often the registry worker looks for due work. See [Registry polling](#registry-polling). |
 | `processEveryMs` | That interval in milliseconds, or `undefined` when it was never set. Readable before `start()`. |
 | `publishesEvents` | Whether what the context creates publishes its events: the resolved `publishEvents` option, `false` when unset. The management API reports it as `publishing` on `GET /meta`. |
-| `start(workerOpts?)` | Starts consuming the defined jobs. |
+| `start(workerOpts?)` | Starts consuming the defined jobs, and resolves the registry worker once it is ready: connected, its queue created. A backend it cannot reach makes it reject with the driver's `DriverError`, leaving nothing running; a later `start()` tries again. |
 | `stop({ force?, timeout? })` | Stops consuming, letting in-flight jobs finish. |
 | `drain({ delayed? })` | Drops pending jobs from the registry's queue. |
 | `notifier(opts?)` | Opens a [`JobsNotifier`](#events-and-jobsnotifier). |
@@ -1473,6 +1473,11 @@ await jobs.now("sendEmail", { to });
 The options given to `define` are defaults for every job of that name, wherever
 it is added from. `concurrency` is stored as the name's limit when you call
 `start()`.
+
+`await jobs.start()` resolves once the worker is ready, so a backend it
+cannot reach (a wrong URL, a server that is down) fails start-up there, with
+the driver's `DriverError`, instead of later. See
+[`backend-unreachable.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/06-failures/backend-unreachable.ts).
 
 Defining a name again replaces the earlier definition. Adding a name that
 was never defined throws `ConfigError`; to send one to another queue, see
