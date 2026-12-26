@@ -226,7 +226,7 @@ async function readPages(
     heading: "Search the guides",
     navTitle: "Search",
     description:
-      "Search every bunnery guide by what you want your server to do, or pick one from the full list.",
+      "Search every bunnery guide by what you want your Bun server to do, such as rate limits, sign-in or background jobs, or pick one from the full list below.",
     modified: [...pages.values()]
       .map((page) => page.modified)
       .sort()

@@ -14,7 +14,7 @@ Put a limit wherever a program could do harm by asking again and again: logging 
 
 @bunnery/common has a small rate limiter of its own, `throttle`. It is **middleware**, code that runs before your route's code and can answer instead of it. It counts in memory, in the process that serves the request.
 
-Choose @bunnery/security instead when you also want bans, allow and deny lists, limits you change from a dashboard, or one count shared by many servers. Its guide is [Rate limit an API in Bun](/security/rate-limits/). For a few limits in one app, `throttle` is enough.
+Choose @bunnery/security instead when you also want bans, allow and deny lists, limits you change from a dashboard, or one count shared by many servers. Its guide is [Rate limit an API in Bun with @bunnery/security](/security/rate-limits/). For a few limits in one app, `throttle` is enough.
 
 ## 1. Make a project
 

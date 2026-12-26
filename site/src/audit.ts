@@ -2,6 +2,8 @@
 import { planCitations } from "../../scripts/docsCheck";
 import type { Files } from "./build";
 import { SITE, sections } from "./sections";
+import type { PageRecord } from "./standards";
+import { standardsProblems } from "./standards";
 
 /** Script each page may load, in bytes after gzip. Search comes later, and is not counted. */
 const SCRIPT_LIMIT = 2048;
@@ -186,6 +188,7 @@ export async function audit(
   };
 
   const titles = new Map<string, string>();
+  const records: PageRecord[] = [];
   for (const [url, page] of [...pages, ["/404.html", missing] as const]) {
     const say = (problem: string) => problems.push(`${url}: ${problem}`);
     const live = page !== missing;
@@ -310,6 +313,8 @@ export async function audit(
         say(`its HTML lacks the text: ${line}`);
     }
   }
+
+  problems.push(...standardsProblems(records));
 
   const reached = new Set(["/"]);
   for (const url of reached)

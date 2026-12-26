@@ -4,7 +4,7 @@
     "title": "Install @bunnery/cache: features and imports",
     "navTitle": "Install and imports",
     "description": "What @bunnery/cache needs and how to add it to a Bun app, the parts it is made of, the subpath to import each from, and the short quick start from its README.",
-    "intro": "How to install @bunnery/cache, and where each part is imported from. For a first cache, start with [Add a cache to a Bun app](/cache/quick-start/).",
+    "intro": "How to install @bunnery/cache, and where each part is imported from. For a first cache, start with [Add a cache to a Bun app in five minutes](/cache/quick-start/).",
     "from": [
       "packages/cache/README.md#installation",
       "packages/cache/README.md#features",

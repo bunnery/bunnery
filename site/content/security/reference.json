@@ -33,7 +33,7 @@
     "title": "Rate limit and counted rule options",
     "navTitle": "Limits",
     "description": "Every option of @bunnery/security's rate limits, counted rules and built-in presets: keys, routes, windows, algorithms, events and what each preset counts.",
-    "intro": "Every option of a rate limit, a counted rule and the built-in presets. For how counting works, with a server to copy, read [Rate limit an API in Bun](/security/rate-limits/).",
+    "intro": "Every option of a rate limit, a counted rule and the built-in presets. For how counting works, with a server to copy, read [Rate limit an API in Bun with @bunnery/security](/security/rate-limits/).",
     "from": [
       "packages/security/README.md#rate-limits",
       "packages/security/README.md#counted-rules",
