@@ -800,6 +800,53 @@ describe("httpsExecute", () => {
     expect((await stored(jobs, job.id)).state).toBe("active");
   });
 
+  for (const force of [false, true]) {
+    it(`${force ? "a forced" : "a graceful"} close ends an attempt the executor never saw at once, and fails nothing`, async () => {
+      const platform = acmeProvider({ resize: async () => "ok" });
+      const { logger, events } = createTestLogger();
+      const jobs = context(logger);
+      const parked = jobs.remoteWorker(
+        "media",
+        { provider: platform.provider, secret: SECRET, binding: "http-stream" },
+        { pollInterval: 5, maxBlock: 10, lockDuration: 2_000 },
+      );
+      void parked.run();
+      const job = await jobs.queue("media").add("resize", {}, { attempts: 1 });
+      await waitFor(() => lines(events, "error").length > 0, {
+        timeout: 5_000,
+      });
+      expect(lines(events, "error")[0]).toContain("cannot be used");
+
+      // The drain would wait lockDuration (2 s) for it; nothing of it runs.
+      const started = performance.now();
+      await parked.close(force ? { force: true } : undefined);
+      expect(performance.now() - started).toBeLessThan(1_000);
+      const left = await stored(jobs, job.id);
+      expect(left.state).toBe("active");
+      expect(left.failedReason).toBeNull();
+      expect(platform.calls.map((call) => call.op)).not.toContain("invoke");
+
+      // Its lock lapses, and the next worker runs it.
+      const next = jobs.remoteWorker(
+        "media",
+        { provider: platform.provider, secret: SECRET },
+        {
+          pollInterval: 5,
+          maxBlock: 10,
+          lockDuration: 500,
+          stalledInterval: 200,
+        },
+      );
+      void next.run();
+      const done = await waitFor(
+        async () => (await stored(jobs, job.id)).state === "completed",
+        { timeout: 8_000 },
+      ).then(() => stored(jobs, job.id));
+      expect(done.returnValue).toBe("ok");
+      await next.close();
+    });
+  }
+
   it("refuses a URL or a header it cannot use", () => {
     expect(() => httpsExecute({ url: "http://example.com/jobs" })).toThrow(
       /must be https: unless it is a loopback address/,

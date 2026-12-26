@@ -13,7 +13,11 @@ import { randomHex } from "./run";
 /** A failure of the platform itself (not of the executor behind it) the fake can answer with. */
 export type ExecuteFault = "auth" | "throttled" | "misconfigured" | "transient";
 
-/** The header the fake's generic fault renderings carry, naming the fault. */
+/**
+ * The header the fake's generic fault renderings carry, naming the fault.
+ * Internal: the `faults` option is how a test renders a platform's failures
+ * the way that platform does.
+ */
 export const FAKE_FAULT_HEADER = "x-fake-platform-error";
 
 /** What {@link fakeExecutePlatform} takes. */
@@ -40,11 +44,13 @@ export interface FakeExecutePlatformOptions {
     maxConcurrency?: number;
   };
   /**
-   * How the platform answers each of its own failures, when its shape
-   * matters to the provider. A fault without one gets a generic rendering:
-   * `auth` 403, `throttled` 429 with `Retry-After: 1`, `misconfigured` 404,
-   * `transient` 503, each with the {@link FAKE_FAULT_HEADER} header and a
-   * JSON body `{ "error": { "code", "message" } }`.
+   * How the platform answers each of its own failures: the supported way
+   * to make the fake fail the way a real platform does (its status, its
+   * headers, its body), so the provider is tested against that shape. A
+   * fault without one gets a generic rendering: `auth` 403, `throttled` 429
+   * with `Retry-After: 1`, `misconfigured` 404, `transient` 503, each with
+   * an `x-fake-platform-error: <fault>` header and a JSON body
+   * `{ "error": { "code", "message" } }`.
    */
   faults?: Partial<
     Record<ExecuteFault, (request: Request) => Response | Promise<Response>>

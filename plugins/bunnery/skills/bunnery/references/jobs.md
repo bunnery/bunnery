@@ -350,7 +350,9 @@ The silent ones come first, then the loud ones.
     throttled platform's) `retry-after` is waited inside the claim too, but
     never longer than `transportRetry.maxDelay` (5 s by default): an
     executor asking for a minute is asked again within five seconds.
-    (`lib/queue/endpoint/target.ts`, `lib/queue/endpoint/transport.ts`)
+    Closing such a worker ends those waiting attempts at once and fails
+    none: each job's lock lapses and the stalled sweep hands it to the next
+    worker. (`lib/queue/endpoint/target.ts`, `lib/queue/endpoint/transport.ts`)
 19. **A remote job runs twice behind a load balancer.** After a lost answer
     the worker asks the executor what became of the attempt (`status`) before
     sending it again, and a later instance that never saw the attempt answers
