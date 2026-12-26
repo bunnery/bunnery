@@ -124,6 +124,7 @@ export type {
   RemoteEndpointTarget,
   RemoteHealthOptions,
   RemoteHeartbeatOptions,
+  RemoteListenOptions,
   RemoteTlsOptions,
 } from "./endpoint/target";
 

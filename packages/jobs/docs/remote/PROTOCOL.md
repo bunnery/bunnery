@@ -428,6 +428,7 @@ a session it is a `problem` message (`fatal: true` ends the session) or a
 | `SIGNATURE_INVALID` | 401 | The MAC matches no secret, or was made for the other direction |
 | `SIGNATURE_TIMESTAMP` | 401 | Authentic, but outside the replay window |
 | `REPLAYED` | 401 | Authentic and fresh, but already accepted |
+| `EXECUTOR_UNKNOWN` | 403 | An authentic `hello` from an executor whose name the listening worker does not accept ([§10.8](#108-executors-that-dial-in)) |
 | `ATTEMPT_UNKNOWN` | 404 | A stream or attempt this instance does not hold |
 | `TOO_LARGE` | 413 | A body above `maxBodyBytes` |
 | `INTERNAL` | 500 | The receiver itself failed to answer, never a job's failure. A worker treats it as a transport error |
@@ -482,6 +483,10 @@ answered without it MUST end the session (`VALIDATION`): both messages are
 MAC'd, so nothing on the way can have removed the flag. Text frames have
 no sealed form: a `hello` asking for it on text frames is refused with
 `VALIDATION`.
+
+A dialled side MAY refuse a `hello` for its own reasons with a code of
+[§9](#9-problems), the same way: a listening worker refuses an executor it
+does not accept with `EXECUTOR_UNKNOWN` ([§10.8](#108-executors-that-dial-in)).
 
 ### 10.2 The text frame
 
@@ -681,6 +686,47 @@ like a MAC that does not verify (`SIGNATURE_INVALID`).
 *Informative:* sealing gives the frames confidentiality and integrity on
 the way. It does not authenticate the executor's address, and it is no
 substitute for TLS where the network itself is hostile to the connection.
+
+### 10.8 Executors that dial in
+
+A worker MAY listen for executors instead of dialling one: an executor
+with no inbound path (behind NAT, ingress off) dials out to it. The
+executor is then the dialler, and everything after the handshake is as
+above.
+
+The executor's `hello` has `role: "executor"` and carries the handshake
+document a `welcome` would: `names`, `maxBatch`, `maxDurationMs` and
+`capacity` (all four required, else `VALIDATION`), and MAY carry `name`,
+`runtime`, `sdk`, `runners`, `maxMessageBytes`, `timing` and `features`.
+It SHOULD carry `executor`, an id of its own, random per process: a worker
+counts the capacity of several sessions from one executor once, and
+resumes a session only for the executor that opened it.
+
+The worker refuses the `hello` as in [§10.1](#101-opening), and also one
+whose `role` is not `executor` (`VALIDATION`), and one whose `name` it
+does not accept when it lists the executors it accepts
+(`EXECUTOR_UNKNOWN`). Otherwise it answers `welcome` with `role:
+"gateway"`, its fresh `nonce`, `protocol`, `features`, the `timing` it
+keeps (`keepaliveMs`: the executor MUST send a `heartbeat` within it),
+`maxMessageBytes` (the largest frame it takes), `resumed`, and MAY carry
+`resumeAt`. A gateway runs no job: it fills the document's required
+members with `names: []`, `maxBatch: 1`, `maxDurationMs: 1` and `capacity:
+{ "inFlight": 0, "max": 0 }`, which an executor MUST ignore. The `sid` is
+the executor's nonce, `"."`, the worker's ([§10.2](#102-the-text-frame)).
+
+`resumeAt` is the worker's own direct address. Several workers of one
+queue MAY listen behind one shared address, and a resume needs the worker
+that holds the session, so an executor that lost its channel SHOULD redial
+`resumeAt` first and the shared address second. The worker holds a dropped
+session for its resume window, sending it no new attempt, then gives it up
+and asks the executor's next session about its attempts, as in
+[§10.5](#105-resumption).
+
+*Informative:* the reference worker claims only as many jobs as its
+connected executors have free: for each executor, its `capacity.max` less
+the attempts other workers run there (its last `capacity.inFlight`
+beyond this worker's own at that moment) and this worker's attempts open
+there now. With no executor connected it claims nothing.
 
 ## 11. Runs
 
@@ -1236,6 +1282,7 @@ the close reason text of the session's `close` code when it has one:
 | `1000` | `COMPLETE`, or none | The session ended as agreed |
 | `4400` | `UNSUPPORTED_PROTOCOL`, `SEQUENCE_GAP`, `VALIDATION` | A message the protocol does not allow |
 | `4401` | `SIGNATURE_*`, `REPLAYED` | A signature failed |
+| `4403` | `EXECUTOR_UNKNOWN` | The listening worker does not accept this executor ([§10.8](#108-executors-that-dial-in)) |
 | `4408` | `LIVENESS` | The peer was silent past the liveness timeout |
 | `4409` | `SUPERSEDED` | A resume on another socket took the session over ([§10.5](#105-resumption)) |
 | `4413` | `TOO_LARGE`, `FRAME_TOO_LARGE` | A message over the largest the other side takes |

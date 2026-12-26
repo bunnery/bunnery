@@ -35,9 +35,9 @@ export interface TransportCapabilities {
   readonly shape: "exchange" | "session";
   /**
    * Who dials: the worker (`"forward"`), the executor (`"reverse"`), or both
-   * reach a broker (`"brokered"`). An exchange is `"forward"`; a session is
-   * `"forward"` or `"brokered"` (an executor dialling in is not carried by
-   * this version, and is refused when the provider is configured).
+   * reach a broker (`"brokered"`). An exchange is `"forward"`. A session
+   * dialled forward or through a broker has `open`; one the executors dial
+   * into (`"reverse"`) has `listen` instead.
    */
   readonly direction: "forward" | "reverse" | "brokered";
   /** Whether the executor can send something while an attempt runs. `false` for unary HTTP, which then has no word from the executor until the answer. */
@@ -237,6 +237,21 @@ export interface ExecuteFacet {
    */
   readonly open?: (context: ExecuteOpenContext) => Promise<DuplexSession>;
   /**
+   * Listens for executors dialling in, for a session whose direction is
+   * `"reverse"`: yields one channel per executor connection, as it arrives,
+   * and ends once `context.signal` aborts, closing the listener. The
+   * executor sends `hello` first on each, and @bunnery/jobs verifies it
+   * before anything else crosses.
+   *
+   * `context.endpoint.url` is the target's `listen` address and
+   * `context.tls` its TLS; `context.headers` is empty. Throw a
+   * `ProviderError` from the iterator when the address cannot be listened
+   * on: the worker logs it and tries again.
+   */
+  readonly listen?: (
+    context: ExecuteOpenContext,
+  ) => AsyncIterable<DuplexSession>;
+  /**
    * Asks the platform, not the executor, whether it is up: a control-plane
    * read such as a function's state. Called only when the target's
    * `health.probePlatform` is `true`, on its readiness interval; its answer
@@ -364,28 +379,43 @@ function positiveWhole(value: unknown): boolean {
   return Number.isSafeInteger(value) && (value as number) >= 1;
 }
 
-/** The session shape's members: `open`, no `send`, a direction this build dials. */
+/**
+ * The session shape's members: `open` when the worker dials (forward or
+ * through a broker), `listen` when the executors dial in (reverse), never
+ * both, and no `send`.
+ */
 function checkSessionMembers(
   identity: ProviderIdentity | undefined,
   candidate: Partial<ExecuteFacet> & Record<string, unknown>,
   capabilities: Partial<TransportCapabilities>,
 ): void {
-  if (capabilities.direction === "reverse" || candidate.listen !== undefined) {
-    throw malformed(
-      identity,
-      'has direction "reverse" (the executor dials in), which this @bunnery/jobs does not carry yet: dial forward with open(), or through a broker',
-    );
-  }
-  if (
+  if (capabilities.direction === "reverse") {
+    if (typeof candidate.listen !== "function") {
+      throw malformed(
+        identity,
+        'has direction "reverse" (the executors dial in) and needs a listen function',
+      );
+    }
+    if (candidate.open !== undefined) {
+      throw malformed(
+        identity,
+        'has direction "reverse" and must not have open: the executors dial in, so the worker opens nothing',
+      );
+    }
+  } else if (
     capabilities.direction !== "forward" &&
     capabilities.direction !== "brokered"
   ) {
     throw malformed(
       identity,
-      'has shape "session", whose direction must be "forward" or "brokered"',
+      'has shape "session", whose direction must be "forward", "reverse" or "brokered"',
     );
-  }
-  if (typeof candidate.open !== "function") {
+  } else if (candidate.listen !== undefined) {
+    throw malformed(
+      identity,
+      `has direction "${capabilities.direction}" and must not have listen, which is for direction "reverse" (the executors dial in)`,
+    );
+  } else if (typeof candidate.open !== "function") {
     throw malformed(identity, 'has shape "session" and needs an open function');
   }
   if (candidate.send !== undefined) {
@@ -404,8 +434,9 @@ const BINDING = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
 /**
  * Internal: the registration check. An exchange needs `send` and must not
- * have the session members; a session needs `open`, must not have `send`,
- * and dials forward or through a broker. Every
+ * have the session members; a session must not have `send`, and needs
+ * `open` when it dials forward or through a broker, or `listen` when the
+ * executors dial in. Every
  * capability is checked once, so a remote worker never meets a shape it
  * cannot read.
  *

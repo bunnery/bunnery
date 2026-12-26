@@ -208,6 +208,8 @@ export class EndpointTransport {
     tls?: Readonly<RemoteTlsOptions>,
     /** Signs the headers of a channel's opening request, fresh for each open. */
     openHeaders: () => Promise<Record<string, string>> = async () => ({}),
+    /** The record's name for the address, when `url` is where the worker listens rather than its origin. */
+    label?: string,
   ) {
     this.#openHeaders = openHeaders;
     this.#url = url;
@@ -229,7 +231,7 @@ export class EndpointTransport {
       this.#facet = executeReadiness(provider.execute!).settled();
     }
     if (url !== undefined && this.#facet?.locate === undefined) {
-      this.#located = { url, label: endpointOrigin(url) };
+      this.#located = { url, label: label ?? endpointOrigin(url) };
     }
   }
 
@@ -289,6 +291,40 @@ export class EndpointTransport {
         throw signal.reason;
       }
       throw this.#failure(error, "open");
+    }
+  }
+
+  /**
+   * Listens for executors through a reverse facet's `listen()`: one channel
+   * per connection, ending when `signal` aborts. A facet that has none, or
+   * whose config is unusable, throws a {@link TransportFailed} from the
+   * iterator.
+   */
+  async *listen(signal: AbortSignal): AsyncGenerator<DuplexSession> {
+    const facet = await this.#ready();
+    const endpoint = this.#located;
+    if (typeof facet.listen !== "function" || endpoint === undefined) {
+      throw new TransportFailed({
+        kind: "refused",
+        status: null,
+        problem: "PROVIDER_MISCONFIGURED",
+        reason: "its provider's execute facet has no listen()",
+        cause: undefined,
+      });
+    }
+    try {
+      yield* facet.listen({
+        ...this.#context(signal),
+        kind: "job",
+        endpoint: { url: endpoint.url.href, label: endpoint.label },
+        headers: {},
+        ...(this.#tls === undefined ? {} : { tls: this.#tls }),
+      } satisfies ExecuteOpenContext);
+    } catch (error) {
+      if (signal.aborted) {
+        return;
+      }
+      throw this.#failure(error, "listen");
     }
   }
 

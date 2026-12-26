@@ -291,6 +291,12 @@ export function resolveRunnerOptions<TArgs>(options: BunRunnerOptions<TArgs>): {
   ];
   const remote =
     endpoint === undefined ? undefined : resolveEndpointTarget(endpoint);
+  if (remote?.listen !== undefined) {
+    throw new ConfigError(
+      "A remote runner dials its executor: give it a url. listen, where executors dial in, is for a remote worker",
+      { key: "listen" },
+    );
+  }
 
   const resolved: ResolvedRunnerOptions<TArgs> = {
     id,

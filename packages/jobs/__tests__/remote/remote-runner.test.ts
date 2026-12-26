@@ -23,6 +23,7 @@ import {
 } from "../../lib/index";
 import { defineComputeProvider } from "../../lib/provider/index";
 import { createRemoteExecutor } from "../../lib/remote";
+import { serveWebSocket } from "../../lib/remote/serve";
 import { testNamespace, waitFor } from "../helpers";
 import {
   invoke,
@@ -552,6 +553,33 @@ describe("a remote runner over a session", () => {
     expect(received.filter((data) => data !== "ready")).toEqual(
       Array.from({ length: 20 }, (_, i) => ({ echo: i + 1 })),
     );
+  });
+
+  it("keeps a message sent before the run reached its session over a plain ws: url, as over a provider's", async () => {
+    const { executor, heard } = echoing();
+    const served = serveWebSocket(executor, { port: 0, hostname: "127.0.0.1" });
+    const jobs = context();
+    const runner = jobs.remoteRunner("chat", {
+      url: served.url.href,
+      secret: SECRET,
+      health: { canary: false },
+    });
+    const received: unknown[] = [];
+    runner.on("message", (_record, data) => received.push(data));
+    try {
+      await runner.start();
+      const runId = await trigger(runner);
+      // Before its session: it must be kept, not refused as on plain HTTP.
+      expect(runner.send(1, runId)).toBe(true);
+      await waitFor(() => received.includes("ready"));
+      expect(runner.send("end", runId)).toBe(true);
+      const run = await finished(runner, runId);
+      expect(run.status).toBe("success");
+      expect(heard).toEqual([1, "end"]);
+    } finally {
+      await jobs.close();
+      await served.stop(true);
+    }
   });
 
   it("refuses a message over the session's frame limit, both ways", async () => {

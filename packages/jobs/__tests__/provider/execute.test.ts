@@ -164,15 +164,21 @@ describe("the registration check", () => {
     expect(() =>
       configure({ capabilities: { ...session, duplex: false }, open }),
     ).toThrow(/which is duplex: true/);
+    const reverse = { ...session, direction: "reverse" };
+    expect(() => configure({ capabilities: reverse, open })).toThrow(
+      /direction "reverse" \(the executors dial in\) and needs a listen function/,
+    );
     expect(() =>
-      configure({
-        capabilities: { ...session, direction: "reverse" },
-        open,
-      }),
-    ).toThrow(/direction "reverse" \(the executor dials in\)/);
+      configure({ capabilities: reverse, open, listen: () => {} }),
+    ).toThrow(/direction "reverse" and must not have open/);
     expect(() =>
       configure({ capabilities: session, open, listen: () => {} }),
-    ).toThrow(/direction "reverse"/);
+    ).toThrow(/direction "forward" and must not have listen/);
+    expect(
+      configure({ capabilities: reverse, listen: () => {} }).execute
+        ?.capabilities.direction,
+      "a reverse session with listen is accepted",
+    ).toBe("reverse");
     expect(() =>
       configure({ capabilities: CAPABILITIES, send, probe: "x" }),
     ).toThrow(/probe that is not a function/);

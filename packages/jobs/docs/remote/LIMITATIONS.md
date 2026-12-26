@@ -15,9 +15,9 @@ knowing what it leaves to you.
   attempt runs again. Key a handler's durable writes by its
   `idempotencyKey`.
 - **No pull.** The worker sends attempts to the executor; an executor
-  cannot ask for work. An executor that must sit behind a firewall needs a
-  session dialled out from its side, which version 1 does not carry yet
-  (`ws-reverse` is not specified).
+  cannot ask for work. An executor that must sit behind a firewall dials
+  out to a worker that listens (the target's `listen`), and the worker
+  still pushes the attempts down the session the executor opened.
 - **No confidentiality of its own over HTTP.** Every HTTP message is
   signed, not encrypted: anyone on the path reads the jobs' data and
   results. Use TLS (HTTPS, or mutual TLS where the caller should be known

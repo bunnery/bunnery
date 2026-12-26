@@ -640,6 +640,7 @@ export {
   type RemoteEndpointTarget,
   type RemoteHealthOptions,
   type RemoteHeartbeatOptions,
+  type RemoteListenOptions,
   type RemoteTlsOptions,
   RemoteWorker,
   type RemoteWorkerOptions,

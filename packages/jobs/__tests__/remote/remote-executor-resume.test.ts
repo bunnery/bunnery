@@ -161,7 +161,20 @@ describe("acceptSession: resuming a session", () => {
     // The outcome is lost on the way, and the channel drops.
     one.pair.hold("g");
     release();
-    await Bun.sleep(30);
+    // The result is sent on the first connection (and held there) before it
+    // drops: wait for it, rather than for a fixed time a busy machine can
+    // outrun.
+    const sentFirst = (): boolean =>
+      one.pair.wire.some(
+        (frame) => frame.from === "e" && frame.text.includes('"op":"result"'),
+      );
+    const deadline = Date.now() + 5_000;
+    while (!sentFirst() && Date.now() < deadline) {
+      await Bun.sleep(5);
+    }
+    expect(sentFirst(), "the result went out on the first connection").toBe(
+      true,
+    );
     one.pair.drop();
     expect((await one.closed).clean).toBe(false);
     const two = await dial(handle, { channel: one.channel });

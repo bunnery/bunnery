@@ -4072,8 +4072,8 @@ so the channel itself need not be trusted. On the executor's side,
 `executor.acceptSession(io)` serves one channel
 ([below](#remote-executors-createremoteexecutor)). The facet dials out
 (`direction: "forward"`, or through a broker) and has no `send`; one that
-waits for the executor to dial in (`"reverse"`) is refused with a
-`ConfigError`, as this version does not carry that yet.
+waits for the executors to dial in (`"reverse"`) has `listen()` instead,
+and serves a target that listens ([below](#executors-that-dial-in-listen)).
 
 #### Over TCP, TLS or a Unix socket
 
@@ -4211,6 +4211,50 @@ const worker = jobs.remoteWorker("media", {
   frame the protocol does not allow (a binary message), `4401` a signature,
   `4408` liveness, `4409` taken over by a resume, `4413` too large, `4429`
   busy, `4503` draining.
+
+#### Executors that dial in: `listen`
+
+An executor with no inbound path (behind NAT, a platform with ingress
+off) cannot be dialled. Give the target `listen` instead of `url`: the
+worker listens, each executor dials out to it, and the worker pushes the
+attempts down the session the executor opened. The provider's facet
+listens (`direction: "reverse"`, with `listen()`); everything after the
+handshake is as for any session, resumes included.
+
+```ts
+const worker = jobs.remoteWorker("media", {
+  provider: platformListener({ region: "eu-west-1" }),
+  listen: {
+    url: "wss://0.0.0.0:8443/bun-jobs",
+    tls: { cert: process.env.LISTEN_CERT!, key: process.env.LISTEN_KEY! },
+    executors: ["media-executor"],
+    advertise: "wss://worker-1.internal:8443/bun-jobs",
+  },
+  secret: process.env.MEDIA_EXECUTOR_SECRET!,
+});
+```
+
+- **It claims only what the executors have free.** With no executor
+  connected the worker claims nothing, and leaves its jobs to other
+  workers. Connected, it claims up to the executors' free slots: each
+  executor's `capacity.max`, less the attempts other workers run there (its
+  heartbeat's `inFlight` beyond this worker's own) and this worker's own
+  there. An executor connecting, or a heartbeat or outcome freeing a slot,
+  wakes the claim loop at once. `concurrency` still caps it.
+- **The executor's `hello` is checked before anything else crosses.** Its
+  signature, its clock and its nonce, as for a worker's `hello`, then its
+  name: with `executors`, any executor not named there is refused with
+  `EXECUTOR_UNKNOWN`. Each refusal is a `warn` naming the code.
+- **A dropped session waits for its executor.** It takes no new attempt,
+  and is held for `heartbeat.resumeWindowMs` (30 s by default) for the
+  executor to dial again and resume it; past that it is counted `lost`, and
+  its attempts are asked about on the executor's next session. Several
+  workers may listen behind one address: `advertise` gives the executor
+  this worker's own address (`welcome.resumeAt`), which it redials first,
+  since a resume needs the same worker.
+- **The executors decide their sessions:** a target with `listen` takes no
+  `sessions` and no `binding`. A remote runner dials its executor, and
+  refuses `listen`.
 
 #### Health: the canary and readiness
 
