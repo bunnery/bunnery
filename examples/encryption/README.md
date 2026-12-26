@@ -92,6 +92,21 @@ bun run check:client   # exit 1 when it is stale
 | [`reconnect.ts`](./07-channels/reconnect.ts) | a lost connection: what waited is sent again in order, encrypted for the new one; a message that goes round the encryption, refused by the client |
 | [`refusals.ts`](./07-channels/refusals.ts) | what an encrypted channel refuses at start-up, word for word: a `decryptor`, an `encryptor` or a `fallback` in the declaration and a non-boolean `encrypted` (`TypeError`s); `handler()` without its `decryptor` and `channel()` without its `encryptor`, or either half on a channel that is not encrypted (`ConfigError`s); `typedDataChannel()` over an encrypted contract; reading `meta.envelope`, as a version that cannot encrypt does |
 
+### 08 — The jobs API's live events
+
+Read with `connectJobsLive({ url, encryptor })` of `@bunnery/jobs/api/contract`,
+the jobs console's own client, against `createJobsApi`'s
+`websocket.encryption` (helper: [`helpers/jobs.ts`](./08-jobs-live/helpers/jobs.ts)).
+
+| File | Shows |
+|---|---|
+| [`connect.ts`](./08-jobs-live/connect.ts) | an encrypted client reading a failure's error, and the proxy reading none of it; the plain twin, read in full |
+| [`refusals.ts`](./08-jobs-live/refusals.ts) | a plain client refused at the upgrade by an encrypted-only socket, and let in by `allowPlain`; refused for another key (`UNKNOWN_KEY`), another `audience` (`DECRYPTION_FAILED`) and without ML-KEM under `requirePostQuantum` (`POST_QUANTUM_REQUIRED`), each `encryption-refused` |
+| [`tampering.ts`](./08-jobs-live/tampering.ts) | a message changed on the way, to the server and to the client: `4700` `ENCRYPTION_FAILED`, a new connection with new keys, every event once; with `replay: false`, a `resume-expired` gap |
+| [`unavailable.ts`](./08-jobs-live/unavailable.ts) | a key source that fails: `1011` `ENCRYPTION_UNAVAILABLE`, the client refused after `maxRefusedRetries`, and one that keeps trying connecting once the keys load |
+| [`behind-a-proxy.ts`](./08-jobs-live/behind-a-proxy.ts) | a proxy that rewrites the path: `WRONG_ROUTE` without the server's `websocket.encryption.path`, live with it; a client past the proxy with `sealedPath`, and its control |
+| [`cli-tail.ts`](./08-jobs-live/cli-tail.ts) | an ops command tailing a queue's failures: `createSocket` sending a bearer token, a state line from `onChange`, and a wrong token refused |
+
 A NestJS application is in
 [`examples/nest/16-encryption`](../nest/16-encryption), and a page to try it on
 by hand in the [playground](../../playground).
