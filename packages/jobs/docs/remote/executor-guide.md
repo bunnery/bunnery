@@ -128,6 +128,33 @@ request whose body something already read is answered `500 INTERNAL`,
 naming the cause. A proxy in front of a streaming executor must not buffer
 `text/event-stream` (see [`http-stream`](transports/http-stream.md)).
 
+### Over WebSockets
+
+`serveWebSocket()`, from the same entry, serves the executor's sessions
+instead: one per socket, for workers with a `wss:` url or `wsExecute()`.
+
+<!-- excerpt: examples/jobs/09-integrations/remote-worker-websocket.ts -->
+<!-- eslint-skip -->
+```ts
+const server = serveWebSocket(executor, {
+  port,
+  hostname: "127.0.0.1",
+  path: "/bun-jobs",
+});
+```
+
+It checks each upgrade's signature with the executor's keys before the
+socket opens (`401` otherwise), answers `/healthz` and `/readyz` on the same
+server, and closes each socket with the code of its ending (`4503` when it
+drains, `4409` when a resume elsewhere took the session over). `unix:
+"/run/media.sock"` listens on a Unix socket for a worker on the same
+machine (`ws+unix:///run/media.sock`). `server.stop()` drains first;
+`stop(true)` cuts every socket, and the workers resume their sessions on a
+server holding the same executor, or ask `status`. Sessions live in the
+executor's memory, so several instances behind one url need a sticky route
+for a resume to land on the one that holds the session. See
+[the `ws` binding](transports/websocket.md).
+
 ## 3. What it keeps
 
 The executor remembers three things, each in memory and per instance unless

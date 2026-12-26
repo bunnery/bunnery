@@ -4,7 +4,7 @@ A remote worker reaches its executor in one of three ways. The executor
 runs the same handlers whichever it is; what changes is what the worker
 sees while an attempt runs, and what the network between them must allow.
 
-| | [`http`](transports/http.md) | [`http-stream`](transports/http-stream.md) | session |
+| | [`http`](transports/http.md) | [`http-stream`](transports/http-stream.md) | session ([`ws`](transports/websocket.md)) |
 |---|---|---|---|
 | One attempt is | one request, answered at its end | one request, answered with a stream of signed frames | frames on a channel shared by many attempts |
 | Progress and logs | at the end, in the outcome | live, as the handler makes them | live |
@@ -31,8 +31,8 @@ sees while an attempt runs, and what the network between them must allow.
 - **A session** when attempts are many and short, where a request each
   costs more than the work, or when the platform's own channel is a
   WebSocket or a duplex stream. A `wss:` url (or `wsExecute`) gives one over
-  a WebSocket, served by `serveWebSocket`; see the package README's
-  "Over a WebSocket". For a platform's own channel, see
+  a WebSocket, served by `serveWebSocket`; see
+  [the `ws` binding](transports/websocket.md). For a platform's own channel, see
   [Writing a compute provider](../providers/author-guide.md#a-session-facet).
 
 Whichever you choose, the outcome rules are the same: an attempt is

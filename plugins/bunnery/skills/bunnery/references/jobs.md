@@ -498,7 +498,11 @@ The silent ones come first, then the loud ones.
     binding's codes (`4409` superseded by a resume, `4503` draining). Behind
     several instances, a dropped socket resumes only with a sticky route;
     otherwise the attempts settle through `status`. A third-party facet
-    sends `ctx.headers` on its upgrade. (`lib/remote/serve/websocket.ts`)
+    sends `ctx.headers` on its upgrade. A wrong key opens the worker's
+    breaker at the first refused upgrade, naming `SIGNATURE_INVALID`; jobs
+    wait in their claims rather than fail. A job above the server's
+    `maxMessageBytes` fails `TOO_LARGE` before it is sent.
+    (`lib/remote/serve/websocket.ts`, `docs/remote/transports/websocket.md`)
 
 ## Testing
 

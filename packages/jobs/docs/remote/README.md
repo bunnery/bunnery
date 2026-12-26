@@ -12,7 +12,7 @@ change an outcome.
 |---|---|
 | Run a queue's jobs on an executor | the package README's [A remote executor per attempt](../../README.md#a-remote-executor-per-attempt-remoteworker) |
 | Run an executor | [The executor guide](executor-guide.md) |
-| Choose how the two talk | [Choosing a binding](transports.md), then [`http`](transports/http.md) or [`http-stream`](transports/http-stream.md) |
+| Choose how the two talk | [Choosing a binding](transports.md), then [`http`](transports/http.md), [`http-stream`](transports/http-stream.md) or [`ws`](transports/websocket.md) |
 | Know whether the executor is well | [Health](health.md) |
 | Run a runner's runs on an executor | the package README's [Runs on a remote executor](../../README.md#runs-on-a-remote-executor-remoterunner) |
 | Carry the requests through a platform's API | [Writing a compute provider](../providers/author-guide.md#14-an-execute-facet) |

@@ -4069,7 +4069,9 @@ waits for the executor to dial in (`"reverse"`) is refused with a
 A `wss:` url, or `wsExecute()` from `@bunnery/jobs/providers/ws`, carries
 the worker's sessions over WebSockets, one socket per session, each session
 frame one text message. Serve the executor's side with
-[`serveWebSocket`](#serving-it-over-websockets-servewebsocket).
+[`serveWebSocket`](#serving-it-over-websockets-servewebsocket);
+[the `ws` guide](docs/remote/transports/websocket.md) covers both sides,
+what each failure looks like and what to put in front of it.
 
 ```ts
 import { wsExecute } from "@bunnery/jobs/providers/ws";
@@ -4088,8 +4090,10 @@ const worker = jobs.remoteWorker("media", {
 - **The upgrade is signed.** It names the subprotocol `bun-jobs.v1` and
   carries a fresh `bun-jobs-id` and its `bun-jobs-signature`, as the
   handshake's `GET` does, so the executor refuses an unsigned, wrongly
-  signed or replayed upgrade with `401` before any socket opens. A
-  provider's facet gets those headers as `ctx.headers` in `open()`.
+  signed or replayed upgrade with `401` before any socket opens, and a
+  worker whose key or clock is refused opens its breaker at the first
+  refusal, naming the code. A provider's facet gets those headers as
+  `ctx.headers` in `open()`.
 - **`wss:` everywhere but this machine.** `ws:` is accepted only to a
   loopback address, and `ws+unix:///path/to.sock` reaches an executor on a
   Unix socket. The target's `tls` (`ca`, `serverName`, `cert`, `key`) applies
@@ -5648,8 +5652,9 @@ is the end that calls it.
 **The guides.** [`docs/remote/`](docs/remote/README.md) ships in the
 package: [the executor guide](docs/remote/executor-guide.md) (handlers,
 serving, what it keeps), [choosing a binding](docs/remote/transports.md)
-with a guide each for [`http`](docs/remote/transports/http.md) and
-[`http-stream`](docs/remote/transports/http-stream.md), and
+with a guide each for [`http`](docs/remote/transports/http.md),
+[`http-stream`](docs/remote/transports/http-stream.md) and
+[`ws`](docs/remote/transports/websocket.md), and
 [health](docs/remote/health.md).
 
 **In another language.** The protocol is specified in

@@ -38,7 +38,8 @@ requirement.
 13. [Transcripts](#13-transcripts)
 - [Appendix A: the `http` binding](#appendix-a-the-http-binding)
 - [Appendix B: the `http-stream` binding](#appendix-b-the-http-stream-binding)
-- [Appendices C to H: not yet specified](#appendices-c-to-h-not-yet-specified)
+- [Appendix C: the `ws` binding](#appendix-c-the-ws-binding)
+- [Appendices D to H: not yet specified](#appendices-d-to-h-not-yet-specified)
 - [Appendix V: test vectors](#appendix-v-test-vectors)
 
 ## 1. The parties and the bindings
@@ -57,6 +58,7 @@ Everything is **push**: the worker sends, the executor answers. A
 | `http` | one signed `POST` per operation, one signed answer at its end | [Appendix A](#appendix-a-the-http-binding) |
 | `http-stream` | the same `POST` for an invoke, answered with a stream of signed text frames | [Appendix B](#appendix-b-the-http-stream-binding) |
 | session | a long-lived two-way channel (a WebSocket, a platform's duplex stream) carrying signed, numbered text frames | [§10](#10-sessions-and-text-frames) |
+| `ws` | a session over one WebSocket the worker dials | [§10](#10-sessions-and-text-frames), [Appendix C](#appendix-c-the-ws-binding) |
 
 Every binding carries the same messages ([§2](#2-messages)). What differs is
 how they are framed and authenticated: an HTTP message is signed as a
@@ -1069,23 +1071,102 @@ answers instead, and check again later. An executor SHOULD set
 `cache-control: no-cache, no-transform` and `x-accel-buffering: no` on a
 stream, which some proxies honour.
 
-## Appendices C to H: not yet specified
+## Appendix C: the `ws` binding
+
+A session ([§10](#10-sessions-and-text-frames)) over one WebSocket
+(RFC 6455), dialled by the worker. `ws-reverse`, the executor dialling the
+worker, is not part of version 1.
+
+### C.1 The upgrade
+
+The worker opens the socket with a `GET` to the executor's URL (`wss:`; `ws:`
+only to a loopback address; or over a Unix socket), carrying:
+
+```text
+sec-websocket-protocol: bun-jobs.v1
+bun-jobs-protocol: 1
+bun-jobs-id: <a new id>
+bun-jobs-signature: t=<unix seconds>,v1=<hex HMAC-SHA256>
+```
+
+The signature is a bodyless request's ([§3.1](#31-the-signature-header)):
+over `t "." "q" "." id`, with `id` the upgrade's `bun-jobs-id`. An
+executor MUST verify it, with its replay window and its nonce cache, before
+it accepts the upgrade, and MUST answer:
+
+- `401` with a problem (`SIGNATURE_MISSING`, `SIGNATURE_INVALID`,
+  `SIGNATURE_TIMESTAMP` or `REPLAYED`) when it fails;
+- `400` `UNSUPPORTED_PROTOCOL` when `bun-jobs.v1` is not offered;
+- `101` with `sec-websocket-protocol: bun-jobs.v1` otherwise.
+
+A worker MUST NOT send a frame on a socket whose `101` did not agree
+`bun-jobs.v1`. A worker MUST sign a new upgrade for each socket it opens,
+resumes included.
+
+### C.2 Messages
+
+Each text frame of [§10.2](#102-the-text-frame) is one WebSocket **text**
+message, the line without a trailing newline. The first message on a
+socket is the worker's `hello`. A binary message is a protocol error: the
+receiver closes the socket with `4400`.
+
+The largest message a side takes is the executor's `welcome.maxMessageBytes`
+for what the worker sends. A sender MUST NOT send a larger one: it refuses
+the frame itself (a worker fails the attempt with a message-too-large
+error), since some servers close a socket that receives one without a code
+the sender can read.
+
+### C.3 Close codes
+
+A side that ends a socket SHOULD close it with the code of its reason, and
+the close reason text of the session's `close` code when it has one:
+
+| Code | Reason | Meaning |
+|---|---|---|
+| `1000` | `COMPLETE`, or none | The session ended as agreed |
+| `4400` | `UNSUPPORTED_PROTOCOL`, `SEQUENCE_GAP`, `VALIDATION` | A message the protocol does not allow |
+| `4401` | `SIGNATURE_*`, `REPLAYED` | A signature failed |
+| `4408` | `LIVENESS` | The peer was silent past the liveness timeout |
+| `4409` | `SUPERSEDED` | A resume on another socket took the session over ([§10.5](#105-resumption)) |
+| `4413` | `TOO_LARGE`, `FRAME_TOO_LARGE` | A message over the largest the other side takes |
+| `4429` | `BUSY` | At capacity, or a frame could not be queued |
+| `4503` | `DRAINING` | The executor is draining |
+
+A receiver MUST NOT settle anything from a close code alone: what was sent
+before the close is in the frames, and what was not is asked about
+([§10.5](#105-resumption), [§8.2](#82-status)).
+
+### C.4 Liveness and back-pressure
+
+WebSocket pings are not the protocol's liveness: a side MUST judge the
+peer by the session's frames ([§10.4](#104-keeping-a-session-alive)).
+*Informative:* a peer that stops reading can leave a socket that still
+reports itself open, which only the session's own heartbeats reveal.
+
+A sender SHOULD bound what a socket holds unsent and wait for it to drain
+above the bound. A frame the socket refuses outright is not on its way: the
+sender MUST treat the socket as dead (close `4429`) and resume, never carry
+on as if the frame was sent.
+
+### C.5 Resumption
+
+A dropped socket is resumed by a new socket with a new signed upgrade,
+whose `hello` carries `resume` ([§10.5](#105-resumption)). The new socket
+MUST reach the executor instance that holds the session for the resume to
+succeed; otherwise the executor answers `resumed: null`.
+
+## Appendices D to H: not yet specified
 
 These bindings are not part of version 1 yet, and an executor MUST NOT
 assume a worker speaks them:
 
 | Appendix | Binding |
 |---|---|
-| C | `ws` and `ws-reverse`: subprotocol, close codes, resumption |
 | D | `tcp`: preface, length prefix, ALPN, Unix sockets |
 | E | `udp`: datagram layouts, handshake padding, reliability, stateless reset |
 | F | HTTP/2 notes |
 | G | An informative `.proto` of the messages |
 | H | Brokered transports: routing and capabilities |
-
-A session over a WebSocket or a platform's duplex stream already works with
-[§10](#10-sessions-and-text-frames) as it stands; Appendix C will add what
-is specific to WebSockets.
 
 ## Appendix V: test vectors
 

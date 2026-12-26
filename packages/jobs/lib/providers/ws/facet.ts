@@ -117,6 +117,77 @@ function openFailed(
   );
 }
 
+/** What the executor's refusal of a signature says, for the worker's breaker. */
+const SIGNATURE_REFUSALS: Readonly<Record<string, string>> = {
+  SIGNATURE_MISSING:
+    "something on the way removed the upgrade's signature headers",
+  SIGNATURE_INVALID: "the two sides do not share the key",
+  SIGNATURE_TIMESTAMP: "the two clocks are more than 300 seconds apart",
+};
+
+/** How long the second look at a refused upgrade may take, in ms. */
+const REFUSAL_TIMEOUT_MS = 5_000;
+
+/**
+ * Asks `url` the upgrade again with `fetch`, and answers the `auth` error
+ * its answer names when it refused the upgrade's signature; `undefined`
+ * for anything else, which stays a transient failure to open.
+ */
+async function refusalOf(
+  url: URL,
+  headers: Readonly<Record<string, string>>,
+  tls: Record<string, unknown> | undefined,
+  signal: AbortSignal,
+  label: string,
+  detail: string,
+): Promise<ProviderError | undefined> {
+  if (headers["bun-jobs-signature"] === undefined) {
+    return undefined;
+  }
+  const unix = url.protocol === "ws+unix:";
+  const target = unix ? "http://localhost/" : url.href.replace(/^ws/, "http");
+  try {
+    const response = await fetch(target, {
+      headers: {
+        ...headers,
+        upgrade: "websocket",
+        connection: "Upgrade",
+        "sec-websocket-version": "13",
+        "sec-websocket-key": btoa(
+          String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))),
+        ),
+        "sec-websocket-protocol": WS_SUBPROTOCOL,
+      },
+      redirect: "manual",
+      signal: AbortSignal.any([
+        signal,
+        AbortSignal.timeout(REFUSAL_TIMEOUT_MS),
+      ]),
+      ...(unix ? { unix: url.pathname } : {}),
+      ...(tls === undefined ? {} : { tls }),
+    });
+    if (response.status !== 401) {
+      await response.body?.cancel().catch(() => {});
+      return undefined;
+    }
+    const problem = (await response.json().catch(() => null)) as {
+      code?: unknown;
+    } | null;
+    const code = typeof problem?.code === "string" ? problem.code : "";
+    const why = SIGNATURE_REFUSALS[code];
+    if (why === undefined) {
+      return undefined;
+    }
+    return new ProviderError(
+      `the executor at ${label} refused the WebSocket upgrade (${code}): ${why}`,
+      "auth",
+      { status: 401, platformCode: code, cause: new Error(detail) },
+    );
+  } catch {
+    return undefined;
+  }
+}
+
 /** The TLS options Bun's WebSocket client takes, from the target's. */
 function clientTls(
   tls: ExecuteOpenContext["tls"],
@@ -224,16 +295,22 @@ async function openSocket(
       },
       { once: true },
     );
-    void closed.then((close) => {
+    void closed.then(async (close) => {
       clearTimeout(timer);
       ctx.signal.removeEventListener("abort", abort);
-      // Settled already when the socket opened first.
+      if (ws.protocol !== "" || ctx.signal.aborted) {
+        // Settled already: the socket opened first, or the abort said why.
+        return;
+      }
+      const detail =
+        failure ??
+        `closed with ${String(close.code)} ${close.reason ?? ""}`.trim();
+      // Bun's client does not say why an upgrade was refused (1.4.2 not even
+      // the status), so the same upgrade is asked again with `fetch`, which
+      // reads the answer. Its signature was refused, so it is not spent.
       reject(
-        openFailed(
-          label,
-          failure ??
-            `closed with ${String(close.code)} ${close.reason ?? ""}`.trim(),
-        ),
+        (await refusalOf(url, headers, tls, ctx.signal, label, detail)) ??
+          openFailed(label, detail),
       );
     });
   });

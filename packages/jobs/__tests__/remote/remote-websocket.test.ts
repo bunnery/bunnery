@@ -8,7 +8,8 @@
 
 import type { RemoteExecutor } from "../../lib/remote";
 import type { RemoteWebSocketServer } from "../../lib/remote/serve";
-import { noopLogger } from "@bunnery/common";
+import type { Logger } from "@bunnery/common";
+import { createTestLogger, noopLogger } from "@bunnery/common";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -44,11 +45,11 @@ afterEach(async () => {
 });
 
 /** A context on a memory driver, closed after the test. */
-function context() {
+function context(logger: Logger = noopLogger) {
   const jobs = new BunJobs({
     namespace: testNamespace("rws"),
     driver: new MemoryDriver(),
-    logger: noopLogger,
+    logger,
   });
   opened.jobs.push(jobs);
   return jobs;
@@ -248,6 +249,33 @@ describe("a remote worker over WebSockets", () => {
     expect((await settles(local, second.id, "completed")).returnValue).toEqual({
       width: 160,
     });
+  });
+
+  it("opens the breaker at once when the upgrade's signature is refused, naming why, on a port and on a Unix socket", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "rws-key-"));
+    opened.dirs.push(dir);
+    const tcp = serve(executorOf());
+    const unix = serve(executorOf(), { unix: join(dir, "media.sock") });
+    for (const url of [tcp.url.href, unix.url.href]) {
+      const { logger, events } = createTestLogger();
+      const jobs = context(logger);
+      const worker = workerOf(jobs, { url, secret: WRONG_SECRET });
+      const job = await jobs.queue("media").add("resize", { width: 1 });
+      await waitFor(() => events.some((event) => event.level === "error"), {
+        timeout: 5_000,
+      });
+      const alert = events.find((event) => event.level === "error")!.message;
+      expect(alert).toContain("cannot be used");
+      expect(alert).toContain(
+        "refused the WebSocket upgrade (SIGNATURE_INVALID)",
+      );
+      expect(alert).toContain("do not share the key");
+      // One refusal opened it: not five failures to connect in a row.
+      expect(alert).not.toContain("in a row");
+      expect((await jobs.queue("media").getJob(job.id))?.state).toBe("active");
+      // Its attempt waits in its claim behind the breaker: not waited for.
+      await worker.close({ force: true });
+    }
   });
 
   it("refuses a job over the server's maxMessageBytes itself, before Bun would close the socket for it", async () => {
