@@ -28,6 +28,12 @@
  *   `auto_destroy`, so the Machine is gone once its worker exits.
  * - **`validate()` warns about a Machine with services**: Fly Proxy may stop
  *   it under a running worker.
+ * - **Fly's refusals map to the controller's kinds**: a `402` is a quota
+ *   (`unavailable`, counted), a `429` throttled (`unavailable`, not counted,
+ *   waiting out `Retry-After`), and an error naming insufficient resources
+ *   `unavailable` with its reason.
+ * - **`stop_config` is the declared shutdown**: its signal, and its timeout
+ *   (nanoseconds, up to 300 s) as the grace.
  */
 import { noopLogger } from "@bunnery/common";
 import { BunJobs } from "@bunnery/jobs";
@@ -53,6 +59,9 @@ const machines = new Map<
 /** Every call the stand-in received, as `METHOD /path`. */
 const calls: string[] = [];
 
+/** How the stand-in answers the next creates, in order; empty answers normally. */
+const createAnswers: ("quota" | "throttled" | "capacity")[] = [];
+
 // A stand-in for Fly's Machines API.
 const fly = Bun.serve({
   port: 0,
@@ -66,6 +75,23 @@ const fly = Bun.serve({
     if (pathname === base) return Response.json({ name: "jobs-workers" });
     if (pathname === `${base}/machines`) {
       if (request.method === "POST") {
+        // How the next create is answered: Fly's own statuses.
+        const answer = createAnswers.shift();
+        if (answer === "quota") {
+          return Response.json({ error: "payment required" }, { status: 402 });
+        }
+        if (answer === "throttled") {
+          return Response.json(
+            { error: "rate limited" },
+            { status: 429, headers: { "retry-after": "7" } },
+          );
+        }
+        if (answer === "capacity") {
+          return Response.json(
+            { error: "insufficient resources to create new machine" },
+            { status: 412 },
+          );
+        }
         const body = (await request.json()) as { config: unknown };
         const id = `c${machines.size}0000000000000`;
         machines.set(id, {
@@ -220,6 +246,100 @@ try {
     "the token and the pool pass, the services warn",
     checks.map((one) => `${one.id}:${one.status}`),
     ["token:pass", "machines:pass", "services:warn"],
+  );
+
+  step("5. Fly's refusals of a create: quota, throttled, no room");
+  /** The create-mode summoner, against the stand-in. */
+  const creator = () =>
+    flyMachines({
+      ...ACCESS,
+      mode: "create",
+      config: {
+        image: "registry.fly.io/jobs-workers:latest",
+        init: { cmd: ["bun", "worker.ts"] },
+      },
+    });
+  createAnswers.push("quota");
+  const spent = producer("quota", creator());
+  checkEqual(
+    "a 402 is a quota: unavailable",
+    await summonOnce(spent),
+    "unavailable",
+  );
+  checkEqual(
+    "its detail is the kind's code",
+    (await spent.summonController("emails").status()).last?.detail,
+    "PROVIDER_QUOTA",
+  );
+  checkEqual(
+    "and counted toward the circuit",
+    (await spent.summonController("emails").status()).failures,
+    1,
+  );
+  createAnswers.push("throttled");
+  const busy = producer("throttled", creator());
+  checkEqual(
+    "a 429 is throttled: unavailable",
+    await summonOnce(busy),
+    "unavailable",
+  );
+  const throttled = await busy.summonController("emails").status();
+  checkEqual("never counted toward the circuit", throttled.failures, 0);
+  check(
+    "the next check waits out Retry-After's 7 s",
+    (throttled.backoffUntil ?? 0) - Date.now() > 6_000,
+  );
+  createAnswers.push("capacity");
+  const full = producer("capacity", creator());
+  checkEqual(
+    "no room for the Machine: unavailable",
+    await summonOnce(full),
+    "unavailable",
+  );
+  checkEqual(
+    "with Fly's reason",
+    (await full.summonController("emails").status()).last?.detail,
+    "Fly has no room for the Machine",
+  );
+
+  step("6. stop_config sets the shutdown grace the summoner declares");
+  const graced = flyMachines({
+    ...ACCESS,
+    mode: "create",
+    config: {
+      image: "registry.fly.io/jobs-workers:latest",
+      init: { cmd: ["bun", "worker.ts"] },
+      stop_config: { signal: "SIGINT", timeout: 120_000_000_000 },
+    },
+  });
+  checkEqual(
+    "SIGINT, with 120 s of grace",
+    {
+      signal: graced.summon.capabilities.shutdown?.signal,
+      graceMs: graced.summon.capabilities.shutdown?.graceMs,
+    },
+    { signal: "SIGINT", graceMs: 120_000 },
+  );
+  await checkRejects(
+    "a grace over 300 s is refused",
+    () =>
+      flyMachines({
+        ...ACCESS,
+        mode: "create",
+        config: {
+          image: "registry.fly.io/jobs-workers:latest",
+          init: { cmd: ["bun", "worker.ts"] },
+          stop_config: { timeout: 301_000_000_000 },
+        },
+      }),
+    { message: /stop_config\.timeout must be whole milliseconds/ },
+  );
+
+  step("7. What it declares: a Firecracker microVM, not one per job");
+  checkEqual(
+    "isolation",
+    flyMachines({ ...ACCESS, machines: POOL }).summon.capabilities.isolation,
+    { boundary: "microvm", perJob: false, egress: "open" },
   );
 } finally {
   for (const jobs of opened) await jobs.close().catch(() => {});
