@@ -748,13 +748,31 @@ export const sections: Section[] = [
           "how-to/keep-serving-when-a-service-is-down",
           "how-to/cache-database-queries-with-redis",
           "how-to/limit-memory-cache-size",
+          "how-to/negative-caching",
+          "how-to/time-out-a-slow-loader",
+          "how-to/read-and-write-many-keys",
         ],
       },
-      { title: "Where to keep it", pages: ["how-to/use-sqlite"] },
+      {
+        title: "Where to keep it",
+        pages: [
+          "how-to/use-sqlite",
+          "how-to/use-postgres",
+          "how-to/use-upstash",
+        ],
+      },
       {
         title: "HTTP",
-        pages: ["how-to/cache-with-cache-control", "how-to/purge-a-cdn-by-tag"],
+        pages: [
+          "how-to/cache-with-cache-control",
+          "how-to/purge-a-cdn-by-tag",
+          "how-to/serve-stale-pages",
+          "how-to/cache-pages-per-language",
+          "how-to/collapse-duplicate-requests",
+          "how-to/share-idempotency-keys",
+        ],
       },
+      { title: "With other packages", pages: ["how-to/share-a-rate-limit"] },
       {
         title: "Move from another library",
         pages: [

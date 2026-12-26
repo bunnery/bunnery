@@ -1,0 +1,112 @@
+---
+title: Read and write many cache keys at once in Bun
+navTitle: Many keys at once
+description: Fetch a list of keys in one call with getMany and store a batch with setMany in @bunnery/cache, one round trip to Redis or SQL instead of one per key.
+related:
+  - /cache/get-and-set/
+  - /cache/how-to/use-sqlite/
+  - /cache/how-to/cache-database-queries-with-redis/
+---
+
+A page that lists twenty products, each cached under its own key, makes twenty trips to the cache if it asks for them one by one. With Redis or a SQL database, each trip is a network round trip. This recipe asks for all twenty in one call, loads only the ones that were missing in one database query, and stores them back in one write.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir many-keys
+cd many-keys
+bun init -y
+bun add @bunnery/cache
+```
+
+## 2. Write the program
+
+Create `batch.ts`. The cache keeps its values in a SQLite file, and `findProducts` stands in for a database that answers many ids in one query:
+
+```ts title="batch.ts" from="examples/docs/cache/how-to/read-and-write-many-keys/batch.ts"
+import { createCache, sqliteDriver } from "@bunnery/cache";
+
+interface Product {
+  id: number;
+  name: string;
+}
+
+// The database: answers many ids in one query, and counts queries.
+const names = ["Tea", "Coffee", "Juice", "Milk", "Water"];
+let queries = 0;
+async function findProducts(ids: number[]) {
+  queries += 1;
+  await Bun.sleep(20);
+  return ids.map((id) => ({ id, name: names[id - 1] ?? "?" }));
+}
+
+const cache = createCache<Record<string, Product>>({
+  driver: sqliteDriver({ path: "cache.sqlite" }),
+  ttl: 60_000,
+});
+await cache.clear(); // start empty each run
+
+// The products a page shows, by id.
+async function productsFor(ids: number[]) {
+  const keys = ids.map((id) => `product:${id}`);
+  const cached = await cache.getMany(keys); // one read
+  const missing = ids.filter((_, at) => cached[at] === undefined);
+  if (missing.length > 0) {
+    const found = await findProducts(missing); // one query
+    const stored = await cache.setMany(
+      found.map((product) => [`product:${product.id}`, product]),
+    ); // one write
+    console.log(`  ${missing.length} missing, ${stored} stored`);
+    for (const product of found) {
+      cached[ids.indexOf(product.id)] = product;
+    }
+  }
+  return cached.map((product) => product?.name).join(", ");
+}
+
+await cache.set("product:1", { id: 1, name: "Tea" });
+console.log(`First page: ${await productsFor([1, 2, 3, 4, 5])}`);
+console.log(`Again: ${await productsFor([1, 2, 3, 4, 5])}`);
+console.log(`Database queries: ${queries}`);
+
+// Several keys go at once too.
+const deleted = await cache.deleteMany(["product:2", "product:3"]);
+console.log(`Deleted: ${deleted}`);
+console.log(`After that: ${await productsFor([1, 2, 3])}`);
+
+await cache.close();
+```
+
+- **`getMany(keys)`** reads every key in one call to the store, and answers in the order you asked, with `undefined` for each key it does not have. Like `get`, it answers fresh values only.
+- **`setMany(entries)`** takes `[key, value, options?]` entries and stores them in one call: one transaction on SQLite, MySQL and MariaDB, one statement per 1,000 entries on Postgres, one script per 1,000 entries on Redis. It answers how many it stored. Each entry may have its own `ttl` and `tags` as its third item.
+- **`deleteMany(keys)`** removes several keys at once, and answers how many there were.
+
+## 3. Run it
+
+```sh title="Terminal"
+bun batch.ts
+```
+
+```text title="You should see"
+  4 missing, 4 stored
+First page: Tea, Coffee, Juice, Milk, Water
+Again: Tea, Coffee, Juice, Milk, Water
+Database queries: 1
+Deleted: 2
+  2 missing, 2 stored
+After that: Tea, Coffee, Juice
+```
+
+- **The first page** found Tea in the cache, and loaded the other four in one query.
+- **Again**: all five came from the cache, and the database saw one query in all.
+- **After `deleteMany`**, the two deleted products were loaded again, the third was still cached.
+
+## When to use it
+
+- **Lists of things cached one by one**: products, users, prices. A batch saves a round trip per key, which is most of the time a small read takes on a network store.
+- **On the memory driver** there is no round trip to save, but the code is the same, so it is ready for a shared store.
+- **For a single value with a loader**, `getOrSet` is simpler: it also makes callers who miss at once share one load, which `getMany` does not.
+
+## Next
+
+[Cache database queries with Redis in Bun](/cache/how-to/cache-database-queries-with-redis/) keeps the same cache in Redis, shared by every server.

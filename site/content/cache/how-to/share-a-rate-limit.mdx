@@ -1,0 +1,133 @@
+---
+title: Share one rate limit across Bun servers
+navTitle: Share a rate limit
+description: Keep throttle() counts in Redis, Postgres or SQLite with cacheThrottleStore, so a limit of 100 a minute holds across three servers instead of allowing 300.
+related:
+  - /common/rate-limits/
+  - /auth/how-to/share-rate-limits/
+  - /cache/how-to/use-sqlite/
+  - /security/rate-limits/
+---
+
+@bunnery/common's `throttle` counts each visitor's requests in the memory of the server that answers them. With one server that is the whole count. With three behind a load balancer, each counts a third of the requests, and a limit of 100 a minute lets 300 through. This recipe keeps the count in a store every server shares, so the limit holds however many servers there are. It uses a SQLite file, which two servers on one machine can share; on several machines, use Redis or Postgres the same way.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir shared-limit
+cd shared-limit
+bun init -y
+bun add @bunnery/cache @bunnery/common
+```
+
+## 2. Write the server
+
+Create `server.ts`. It has two routes with the same limit, five requests a minute: one counted in the shared store, one counted by each server on its own, to compare:
+
+```ts title="server.ts" from="examples/docs/cache/how-to/share-a-rate-limit/server.ts"
+import type { BunRequest, BunResponse } from "@bunnery/common";
+import { createCache, sqliteDriver } from "@bunnery/cache";
+import { cacheThrottleStore } from "@bunnery/cache/throttle";
+import { BunHttpAdapter, throttle } from "@bunnery/common";
+
+// Every server opens the same store. Here, one SQLite file.
+const cache = createCache({
+  driver: sqliteDriver({ path: "limits.sqlite" }),
+});
+
+// Five requests a minute for each visitor, counted in the store...
+const shared = throttle({
+  limit: 5,
+  window: "1m",
+  store: cacheThrottleStore(cache),
+});
+// ...and the same limit counted by each server on its own.
+const local = throttle({ limit: 5, window: "1m" });
+
+const app = new BunHttpAdapter();
+const port = Number(Bun.env.PORT ?? 3000);
+const hello = (_req: BunRequest, res: BunResponse) => {
+  res.send(`Hello from the server on ${port}`);
+};
+app.get("/shared", shared, hello);
+app.get("/local", local, hello);
+
+await app.listen(port);
+console.log(`Listening on http://localhost:${port}/`);
+```
+
+- **`cacheThrottleStore(cache)`** is a store for `throttle` that counts in the cache's driver. On Redis, Postgres, MySQL, MariaDB and SQLite each request is one round trip, which adds to the count and reads it in one step, so two servers cannot both let the fifth request through.
+- **`store`** is the `throttle` option that takes it. Without it, `throttle` counts in memory.
+- **The time** comes from the store too, so servers whose clocks differ a little still share one window.
+
+[Add a throttle middleware to a Bun server](/common/rate-limits/) covers `throttle` itself: the window, the key, the answer it sends.
+
+Start the first server:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+And a second one, on port 4000, in another terminal:
+
+```sh title="Terminal"
+PORT=4000 bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:4000/
+```
+
+## 3. Send requests to both
+
+Create `try.ts`. It sends eight requests, taking turns between the two servers, as a load balancer would, first to the shared route and then to the other:
+
+```ts title="try.ts" from="examples/docs/cache/how-to/share-a-rate-limit/try.ts"
+// Two servers behind one address, as a load balancer would
+// share them out: each request goes to the next one.
+const servers = ["http://localhost:3000", "http://localhost:4000"];
+
+for (const path of ["/shared", "/local"]) {
+  const statuses: number[] = [];
+  for (let request = 0; request < 8; request += 1) {
+    const server = servers[request % servers.length];
+    const response = await fetch(`${server}${path}`);
+    statuses.push(response.status);
+  }
+  const through = statuses.filter((status) => status === 200).length;
+  console.log(`${path}: ${through} of 8 let through`);
+  console.log(`  ${statuses.join(" ")}`);
+}
+```
+
+In a third terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/shared: 5 of 8 let through
+  200 200 200 200 200 429 429 429
+/local: 8 of 8 let through
+  200 200 200 200 200 200 200 200
+```
+
+- **`/shared`** let five through between the two servers, then answered `429 Too Many Requests`.
+- **`/local`** let all eight through: each server saw four requests, under its own limit of five.
+
+## Go live
+
+1. **Use a store every server reaches.** A SQLite file works for servers on one machine. Across machines, give the cache `redisDriver({ url })` or `postgresDriver({ url })`; nothing else changes. [Use SQLite as a cache in Bun](/cache/how-to/use-sqlite/) shows the SQLite driver's options.
+2. **Decide what happens when the store is down.** `throttle`'s `failMode: "open"` lets requests through, and `"closed"` refuses them with a `503`.
+3. **Count each visitor by their own address.** Behind a proxy, give `BunHttpAdapter` the `trustProxy` option, or every visitor shares the proxy's address and its limit.
+
+For bans, allow lists and limits you change without a deploy, [Rate limit an API in Bun with @bunnery/security](/security/rate-limits/) is the fuller limiter.
+
+## Next
+
+[Share better-auth rate limits between servers](/auth/how-to/share-rate-limits/) does the same for better-auth's own sign-in limits.

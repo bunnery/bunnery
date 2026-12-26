@@ -1,0 +1,104 @@
+---
+title: Use Upstash Redis as a cache in Bun
+navTitle: Upstash
+description: Point @bunnery/cache at an Upstash or other managed Redis over rediss://, keep the command count and bill down, and turn on per-key script locking safely.
+related:
+  - /cache/how-to/cache-database-queries-with-redis/
+  - /cache/tiers/
+  - /cache/storage/
+---
+
+[Upstash](https://upstash.com) runs Redis for you and bills per command. @bunnery/cache's Redis driver works on it unchanged, over its `rediss://` address. This recipe covers what differs from a Redis next to your app: every command is a trip to the database's region and a line on the bill, so keep hot keys in memory, and let scripts lock one namespace instead of the whole database.
+
+> **You will need** an Upstash Redis database (the free plan is enough) and its `rediss://` address, from the database's page in the Upstash console. Running this sends a few hundred commands.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir upstash-cache
+cd upstash-cache
+bun init -y
+bun add @bunnery/cache
+```
+
+## 2. Write the program
+
+Create `upstash.ts`:
+
+```ts title="upstash.ts" from="examples/docs/cache/how-to/use-upstash/upstash.ts"
+import { createCache, redisDriver } from "@bunnery/cache";
+
+const url = Bun.env.UPSTASH_REDIS_URL;
+if (!url) throw new Error("Set UPSTASH_REDIS_URL to your database's URL");
+
+const cache = createCache<Record<string, string>>({
+  driver: redisDriver({
+    url, // the database's rediss:// address, from the Upstash console
+    keyLocking: true, // lock one namespace per script, not the database
+  }),
+  namespace: "shop",
+  // Hot keys from memory: no round trip, and no command billed.
+  l1: { maxEntries: 1_000, ttl: 5_000 },
+  ttl: 60_000,
+});
+
+let loads = 0;
+async function price(item: string) {
+  return await cache.getOrSet(`price:${item}`, async () => {
+    loads += 1;
+    return "2.50";
+  });
+}
+
+for (let read = 0; read < 100; read += 1) await price("tea");
+console.log(`100 reads, ${loads} load`);
+const memory = cache.stats().l1?.hits ?? 0;
+console.log(`From memory, with no command billed: ${memory}`);
+
+await cache.delete("price:tea");
+await cache.close();
+```
+
+- **`rediss://`**, with two `s`, is Redis over TLS, which Upstash requires. The password is in the address: keep it in an environment variable, never in the code.
+- **`keyLocking: true`** turns on Upstash's per-key script locking. The driver runs several steps as one Lua script, and by default Upstash runs a script with the whole database locked. With this flag, it locks only the script's namespace, so other namespaces, and other apps sharing the database, are not held up. It is Upstash's own: plain Redis refuses the flag, and every write then fails, so set it only on Upstash.
+- **`l1`** keeps a copy of each value read in this program's memory for 5 seconds, so a hot key costs no round trip and no command. When another server changes a value, the driver tells this one to drop its copy, at a cost of one command per change. [Add an in-memory cache in front of Redis](/cache/tiers/) explains the two tiers.
+
+## 3. Run it
+
+Upstash's user is always `default`, and the password is on the database's page in the Upstash console. Put the password in `UPSTASH_PASSWORD`, and your database's host in place of `your-db.upstash.io`:
+
+```sh title="Terminal" needs="an Upstash database"
+UPSTASH_REDIS_URL="rediss://default:${UPSTASH_PASSWORD}@your-db.upstash.io:6379" bun upstash.ts
+```
+
+```text title="You should see" needs="an Upstash database"
+100 reads, 1 load
+From memory, with no command billed: 98
+```
+
+The loader ran once, and 98 of the 100 reads were answered from memory. The other two went to Upstash: the first read, which missed, and one more read as the value was stored.
+
+## Keep the bill down
+
+Upstash counts a Lua script as one command plus each command inside it. Roughly:
+
+| Operation                   | Commands                                   |
+| --------------------------- | ------------------------------------------ |
+| `get`, a hit or a miss      | 1                                          |
+| `getMany`                   | 1 per key                                  |
+| `set` of a new key, no tags | 5, and 1 more per tag                      |
+| `increment`                 | 3 for an existing counter, 6 for a new one |
+| `delete`                    | about 4 per key, and 1 per tag it carried  |
+
+- **An `l1`** turns repeated reads of hot keys into none.
+- **`clear()`** walks the whole database, 1,000 keys a command: avoid it on a large database.
+- **Put your app in the database's region.** Each command is a round trip: under a millisecond in the same region, hundreds from another continent.
+
+## Go live
+
+1. **Turn on eviction, or watch the size.** Upstash's eviction is off by default, so writes fail at the plan's size limit. With eviction on, it may also evict the sets the cache uses for tags, so a tag invalidation can then miss entries.
+2. **Keep entries under Upstash's request limit**, 10 MB on the free and pay-as-you-go plans. The cache's own `maxEntryBytes`, 4 MiB by default, already is.
+
+## Next
+
+[Cache database queries with Redis in Bun](/cache/how-to/cache-database-queries-with-redis/) uses the same driver to cache your database's answers.

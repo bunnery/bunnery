@@ -1,0 +1,124 @@
+---
+title: Cache "not found" results in Bun
+navTitle: Cache "not found"
+description: "Stop a missing row from reaching your database on every request: cache the miss with @bunnery/cache's cacheUndefined and negativeTtl, or require a value."
+related:
+  - /cache/get-and-set/
+  - /cache/expiry/
+  - /cache/how-to/cache-database-queries-with-redis/
+---
+
+A cache keeps the answers it gets. But when a lookup finds nothing, `getOrSet` keeps nothing, so the next request for the same missing row asks the database again, and so does the one after. A bot asking for `/users/404` a thousand times a minute is a thousand queries. This recipe keeps "not found" too, for a short time of its own, and shows how to say that a value must exist.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir missing-rows
+cd missing-rows
+bun init -y
+bun add @bunnery/cache
+```
+
+## 2. Write the program
+
+Create `missing.ts`. A `Map` stands in for the database, and counts the queries it answers:
+
+```ts title="missing.ts" from="examples/docs/cache/how-to/negative-caching/missing.ts"
+import { createCache, memoryDriver } from "@bunnery/cache";
+
+interface User {
+  id: number;
+  name: string;
+}
+
+// The database: one user, and a count of the queries it answers.
+const users = new Map<number, User>([[1, { id: 1, name: "Ada" }]]);
+let queries = 0;
+async function findUser(id: number) {
+  queries += 1;
+  await Bun.sleep(50);
+  return users.get(id); // undefined when there is no such user
+}
+
+// 1. By default "not found" is not kept: every ask is a query.
+const plain = createCache<Record<string, User>>({
+  driver: memoryDriver(),
+  ttl: 60_000,
+});
+for (let time = 0; time < 5; time += 1) {
+  await plain.getOrSet("user:404", () => findUser(404));
+}
+console.log(`Without cacheUndefined: ${queries} queries`);
+await plain.close();
+
+// 2. With it, the miss is kept, for a time of its own.
+const cache = createCache<Record<string, User>>({
+  driver: memoryDriver(),
+  ttl: 60_000, // a found user: one minute
+  cacheUndefined: true, // remember "not found" too
+  negativeTtl: 1_000, // but only for a second
+});
+const lookUp = (id: number) => cache.getOrSet(`user:${id}`, () => findUser(id));
+
+queries = 0;
+for (let time = 0; time < 5; time += 1) await lookUp(404);
+console.log(`With cacheUndefined: ${queries} query`);
+
+// 3. The miss expires after a second, so a new user is found.
+users.set(404, { id: 404, name: "Grace" });
+console.log(`At once: ${(await lookUp(404))?.name ?? "not found"}`);
+await Bun.sleep(1_100);
+console.log(`A second later: ${(await lookUp(404))?.name}`);
+
+// 4. User 7 is not found, and the miss is kept. Then Alan signs up.
+await lookUp(7);
+users.set(7, { id: 7, name: "Alan" });
+console.log(`User 7, plain: ${(await lookUp(7))?.name ?? "not found"}`);
+
+// Where a value must exist, say so: a kept "not found" is then
+// ignored, the loader runs, and the answer is typed User.
+async function mustFind(id: number): Promise<User> {
+  const found = await findUser(id);
+  if (!found) throw new Error(`No user ${id}`);
+  return found;
+}
+const alan = await cache.getOrSet("user:7", () => mustFind(7), {
+  required: true,
+});
+console.log(`User 7, required: ${alan.name}`);
+
+await cache.close();
+```
+
+- **`cacheUndefined: true`** keeps a loader's `undefined` as a marker, so the next `getOrSet` for that key answers `undefined` without calling the loader. `cache.has()` answers `true` for it. `null` is a value and is always kept.
+- **`negativeTtl: 1_000`** gives the marker its own time to live. Keep it short: a user who signs up a moment later should be found. Found values keep the cache's `ttl`.
+- **`required: true`** says this call needs a value. A marker for the key is then a miss, so the loader runs and its value replaces the marker. With a loader typed to return a `User`, as `mustFind` is, the answer is typed `User`, not `User | undefined`. A loader typed to return `User | undefined`, as `findUser` is, keeps the wider type. A required loader that resolves `undefined` anyway rejects with a `TypeError`, and nothing is cached.
+
+## 3. Run it
+
+```sh title="Terminal"
+bun missing.ts
+```
+
+```text title="You should see"
+Without cacheUndefined: 5 queries
+With cacheUndefined: 1 query
+At once: not found
+A second later: Grace
+User 7, plain: not found
+User 7, required: Alan
+```
+
+- **Five asks, five queries** without `cacheUndefined`: nothing was kept.
+- **Five asks, one query** with it.
+- **"not found", then Grace**: user 404 was added at once, but the marker answered until its second was up.
+- **User 7, plain** is "not found": Alan signed up after the miss was kept, and the marker still answers.
+- **User 7, required** is Alan: the marker was ignored, and the loader found him.
+
+## Choose the time
+
+The marker's time is how long a new row can stay invisible. A second or a few is enough to absorb a burst of the same request. To end it at once when the row is created, delete the key where you create the row, with `cache.delete(key)`.
+
+## Next
+
+[Stop a cache stampede in Bun](/cache/stampedes/) makes many callers who miss at once share one load.

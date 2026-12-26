@@ -1,0 +1,90 @@
+---
+title: Use Postgres as a cache in Bun
+navTitle: Postgres
+description: Keep a @bunnery/cache cache in Postgres, shared by every server, with unlogged tables, a schema of its own and LISTEN/NOTIFY to keep memory copies in step.
+related:
+  - /cache/storage/
+  - /cache/tiers/
+  - /cache/how-to/use-sqlite/
+---
+
+If your app already has Postgres, it can be your cache too: every server reads and writes the same values, and you run nothing new. This recipe keeps the cache's tables in a schema of their own, makes writes faster by skipping Postgres's crash log for them, and gives each server a copy in memory that Postgres keeps in step.
+
+> **You will need** a Postgres server you can create a schema in, and its URL.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir pg-cache
+cd pg-cache
+bun init -y
+bun add @bunnery/cache
+```
+
+## 2. Write the program
+
+Create `postgres.ts`. It opens the cache twice, as two of your servers would:
+
+```ts title="postgres.ts" from="examples/docs/cache/how-to/use-postgres/postgres.ts"
+import { createCache, postgresDriver } from "@bunnery/cache";
+
+const url = Bun.env.DATABASE_URL;
+if (!url) throw new Error("Set DATABASE_URL to your Postgres server");
+
+// What each of your servers does: the same database, and a copy
+// of what it read in its own memory.
+function openCache() {
+  return createCache<Record<string, string>>({
+    driver: postgresDriver({
+      url,
+      schema: "cache", // the cache's tables, apart from your app's
+      unlogged: true, // faster writes; emptied after a crash
+    }),
+    l1: true, // a copy in memory, kept in step by LISTEN/NOTIFY
+    ttl: 60_000,
+  });
+}
+
+const serverA = openCache();
+const serverB = openCache();
+
+await serverA.set("price:tea", "2.50");
+console.log(`Server B reads: ${await serverB.get("price:tea")}`);
+
+// Server A changes it. Postgres tells server B to drop its copy.
+await serverA.set("price:tea", "2.75");
+await Bun.sleep(200);
+console.log(`After the change, B reads: ${await serverB.get("price:tea")}`);
+
+await serverA.delete("price:tea");
+await Promise.all([serverA.close(), serverB.close()]);
+```
+
+- **`postgresDriver({ url })`** connects with Bun's own Postgres client; nothing else to install. It creates its tables when it first connects.
+- **`schema: "cache"`** puts those tables in the `cache` schema, apart from your app's, and creates the schema when it is missing. A database user who may not create one gets an error that says what to grant.
+- **`unlogged: true`** makes the tables `UNLOGGED`: Postgres skips its write-ahead log for them, so writes are faster. The price: they are emptied after a crash, and **not copied to standby servers**, so after a failover the cache starts empty. For a cache, that is usually fine. It applies when the tables are made.
+- **`l1: true`** keeps a copy of what each server read in its own memory. When one server changes a value, Postgres's `LISTEN`/`NOTIFY` tells the others, at once, to drop their copy.
+
+## 3. Run it
+
+```sh title="Terminal" needs="a Postgres server"
+DATABASE_URL=postgres://user:pass@localhost:5432/app bun postgres.ts
+```
+
+```text title="You should see" needs="a Postgres server"
+Server B reads: 2.50
+After the change, B reads: 2.75
+```
+
+- **`2.50`**: server B read what server A wrote, and kept a copy in its memory.
+- **`2.75`**: server A changed the price; Postgres told server B, which dropped its copy and read the new one. Without that message, B would answer `2.50` from memory until its copy expired.
+
+## Go live
+
+1. **Give the cache its own user,** or at least know what it may do: it needs `USAGE` and `CREATE` on its schema, and nothing on your app's tables.
+2. **Keep an eye on connections.** Each cache holds a pool, and the memory copies hold one more connection to listen on. Size Postgres's `max_connections` for every server.
+3. **Choose `unlogged` deliberately.** If a cold cache after a failover would overload your database, leave it off: the tables are then logged and copied like any other.
+
+## Next
+
+[Pick a Bun cache store: memory, Redis or SQL](/cache/storage/) compares Postgres with memory, SQLite and Redis.
