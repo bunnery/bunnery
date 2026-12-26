@@ -1,0 +1,128 @@
+---
+title: Show job counts, workers and throughput in Bun
+navTitle: Build a queue dashboard
+description: Read every @bunnery/jobs queue's counts, the workers running now and jobs finished per minute, and print them as a dashboard, on any store, from any program.
+related:
+  - /jobs/analytics/
+  - /ui/quick-start/
+  - /jobs/management/
+  - /jobs/how-to/export-queue-metrics-to-prometheus/
+---
+
+"Are the emails going out?" is a question you want answered in one glance: how many jobs are waiting in each queue, which have died, whether a queue is paused, which workers are running, and how much got done in the last hour. @bunnery/jobs answers each of those with one call, on every store, from any program that can reach the store: a status page, an admin route, or a script you run over SSH.
+
+If you want a finished screen rather than your own, @bunnery/ui has one: [Add a jobs dashboard to your Bun app](/ui/quick-start/). This page is for a dashboard of your own, such as a status page or a chat message each morning.
+
+## Try it
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `dashboard.ts`. It does some work first, on two queues, so the dashboard has something to show, then prints it:
+
+```ts title="dashboard.ts" from="examples/docs/jobs/how-to/build-a-queue-dashboard/dashboard.ts"
+import { BunJobs } from "@bunnery/jobs";
+
+const jobs = new BunJobs({ namespace: "my-app" });
+
+// Keep finished jobs, so the counts have something to show.
+const keep = {
+  defaultJobOptions: { removeOnComplete: false, removeOnFail: false },
+};
+const emails = jobs.queue<{ to: string }>("emails", keep);
+const images = jobs.queue<{ id: string }>("images", keep);
+
+async function sendEmail(job: { data: { to: string } }) {
+  if (job.data.to.startsWith("full")) throw new Error("full");
+}
+const options = { id: "emails-1", concurrency: 4 };
+void jobs.worker("emails", sendEmail, options).run();
+void jobs.worker("images", async () => {}, { id: "images-1" }).run();
+
+// Some work: eight emails, and one that fails both its tries.
+for (const name of ["a", "b", "c", "d", "e", "f", "g", "h"]) {
+  await emails.add("welcome", { to: `${name}@example.com` });
+}
+const twice = { attempts: 2, backoff: 0 };
+await emails.add("welcome", { to: "full@example.com" }, twice);
+await images.add("resize", { id: "img-1" });
+async function settled() {
+  const sent = await emails.count("completed");
+  const dead = await emails.count("dead");
+  const resized = await images.count("completed");
+  return sent === 8 && dead === 1 && resized === 1;
+}
+while (!(await settled())) await Bun.sleep(50);
+await images.pause();
+
+// One line of a table: each cell padded to its width.
+function row(cells: (string | number)[], widths: number[]) {
+  return cells.map((c, i) => String(c).padEnd(widths[i] ?? 0)).join("");
+}
+
+// The dashboard: every queue, every worker, the last hour.
+const queueWidths = [9, 8, 6];
+console.log(row(["Queue", "Paused", "Jobs", "By state"], queueWidths));
+for (const queue of await jobs.getQueueSummaries()) {
+  const states = Object.entries(queue.counts)
+    .filter(([, count]) => count > 0)
+    .map(([state, count]) => `${state}=${count}`)
+    .join(" ");
+  const paused = queue.paused ? "yes" : "no";
+  const cells = [queue.name, paused, queue.total, states];
+  console.log(row(cells, queueWidths));
+}
+
+const workerWidths = [10, 8];
+console.log(`\n${row(["Worker", "Queue", "Concurrency"], workerWidths)}`);
+for (const worker of await jobs.listWorkers()) {
+  const cells = [worker.id, worker.queue, worker.concurrency];
+  console.log(row(cells, workerWidths));
+}
+
+const hour = await emails.getThroughput({ minutes: 60 });
+const failed = `${hour.failed} failed attempts`;
+console.log(`\nEmails, last hour: ${hour.completed} sent, ${failed}`);
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun dashboard.ts
+```
+
+```text title="You should see"
+Queue    Paused  Jobs  By state
+emails   no      9     completed=8 dead=1
+images   yes     1     completed=1
+
+Worker    Queue   Concurrency
+emails-1  emails  4
+images-1  images  1
+
+Emails, last hour: 8 sent, 2 failed attempts
+```
+
+One email failed both its tries and is `dead`. It counts twice among the failed attempts, once for each try.
+
+## The three calls
+
+- **`jobs.getQueueSummaries()`** lists every queue in the namespace, each with its name, its `paused` flag, its `total` and its `counts` by state: `waiting`, `active`, `delayed`, `failed` (waiting for its next try), `completed`, `dead`, and `waiting-children` for a flow's parent. Counting is one grouped query on SQL and MongoDB.
+- **`jobs.listWorkers()`** lists the workers consuming any queue in the namespace, in any process: each one's `id`, `queue`, `host`, `pid`, `concurrency`, how many jobs it has in flight as `active`, and whether it is `paused`. `queue.listWorkers()` is the same for one queue.
+- **`queue.getThroughput({ minutes })`** counts the jobs completed and the attempts failed, a minute per bucket, the current minute last. Its totals are `completed` and `failed`, and `buckets` holds each minute, for a chart.
+
+## What the figures mean
+
+- **A worker writes its record when it starts, then every 10 seconds**, and never once per job, so listing workers costs the store nothing per job. Change the interval with the worker's `reportInterval`. A worker that dies drops out of the list within three intervals; one that closes leaves it at once.
+- **Throughput is counted as jobs finish**, by the store, so it covers every worker in every process, and it outlives the jobs themselves: a job removed by `removeOnComplete` still counts. This page keeps finished jobs only so the counts above have something to show.
+- **`failed` counts attempts, not jobs.** A job that failed and then worked on its next try counts once there, and once among the completed.
+
+## From another program
+
+The calls read the store, not the worker, so a dashboard can run anywhere that reaches it. Give it the same `namespace` and `driver` as your app, such as `{ type: "sql", url: "postgres://…" }`, and it sees every queue and every worker. The memory store on this page is the one exception: it lives inside one program, so only that program can read it.
+
+## Next
+
+[Job queue metrics and throughput in Bun](/jobs/analytics/) counts run times and worker busyness too, by the second and by the minute, for a chart.

@@ -196,9 +196,21 @@ export const sections: Section[] = [
           "how-to/run-one-schedule-on-several-servers",
           "how-to/schedule-in-plain-english",
           "how-to/schedule-per-time-zone",
+          "how-to/check-a-cron-expression",
+          "how-to/run-a-script-on-demand",
+          "how-to/stop-a-stuck-script",
+          "how-to/split-a-nightly-script-into-jobs",
         ],
       },
-      { title: "Watch and manage", pages: ["how-to/watch-live-events"] },
+      {
+        title: "Watch and manage",
+        pages: [
+          "how-to/watch-live-events",
+          "how-to/build-a-queue-dashboard",
+          "how-to/log-jobs-with-pino",
+          "how-to/export-queue-metrics-to-prometheus",
+        ],
+      },
       {
         title: "How to",
         pages: [
@@ -214,7 +226,13 @@ export const sections: Section[] = [
       },
       {
         title: "Store",
-        pages: ["how-to/use-redis", "how-to/use-postgres"],
+        pages: [
+          "how-to/use-redis",
+          "how-to/use-postgres",
+          "how-to/use-mysql",
+          "how-to/use-mongodb",
+          "how-to/use-sqlite",
+        ],
       },
       {
         title: "Run jobs elsewhere",

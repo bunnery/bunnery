@@ -105,6 +105,8 @@ The claim and the lock live in the runner's store, so the servers must share one
 
 `runMode: "parallel"` turns the lock off for scripts that may overlap, and then every server runs every scheduled time, as each server's own copy of the work. To keep one run per scheduled time in parallel mode, add `scheduleScope: "cluster"`; to have every server run it in single mode, `scheduleScope: "process"`.
 
+To run a script when somebody asks, stop one that hangs, or hand its work to a queue: [Run a script on demand from your Bun app](/jobs/how-to/run-a-script-on-demand/), [Time out and kill a stuck script in Bun](/jobs/how-to/stop-a-stuck-script/) and [Split a nightly script into many queue jobs](/jobs/how-to/split-a-nightly-script-into-jobs/).
+
 Moving from another scheduler: [Migrate from Bree to the @bunnery/jobs runner](/jobs/how-to/move-from-bree/) and [Replace node-cron or croner with a Bun runner](/jobs/how-to/move-from-node-cron/).
 
 ## Next

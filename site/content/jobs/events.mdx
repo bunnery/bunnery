@@ -119,6 +119,8 @@ Redis delivers an event at once. The other stores are checked for new events eve
 
 **An event no one hears is gone.** Name the queues you follow, as `queues: ["jobs"]` does here, so the notifier listens from the start. With `"all"`, it looks for new queues every two seconds, and misses what a new queue said before then.
 
+For a line in your logs for each job instead, with its queue and id: [Log background jobs with pino or winston in Bun](/jobs/how-to/log-jobs-with-pino/).
+
 ## Next
 
 [Management](/jobs/management/) puts the same events, and every job, behind an admin API. [Watch live events](/jobs/how-to/watch-live-events/) reads them from that API's socket, from a script or another service.

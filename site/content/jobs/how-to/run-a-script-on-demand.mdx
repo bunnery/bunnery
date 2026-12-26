@@ -1,0 +1,117 @@
+---
+title: Run a script on demand from your Bun app
+navTitle: Run a script on demand
+description: Trigger a @bunnery/jobs runner script from a button or an API call, know whether it started, queued or was skipped, and choose one run at a time or many.
+related:
+  - /jobs/runner/
+  - /jobs/how-to/stop-a-stuck-script/
+  - /jobs/how-to/accept-work-over-http/
+  - /jobs/reference/runner/
+---
+
+Some scripts run on a timetable and also when somebody asks: an admin presses "Rebuild the report", or a deploy calls an API route to warm a cache. The person asking needs an honest answer at once. Did it start? Is one already running? Is it paused? A @bunnery/jobs runner's `trigger()` answers exactly that, and never throws for an ordinary "not now", so the button can say what happened.
+
+## Try it
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+First the script. Its handler is the file's default export, and it takes the month to report on:
+
+```ts title="report.ts" from="examples/docs/jobs/how-to/run-a-script-on-demand/report.ts"
+import { defineHandler } from "@bunnery/jobs";
+
+interface Args {
+  month: string;
+}
+
+export default defineHandler<Args, string>(async (ctx) => {
+  await Bun.sleep(300); // pretend to build the report
+  return `report for ${ctx.args.month}`;
+});
+```
+
+Then `runner.ts`. Its `ask()` is what a button's route would call. It asks four times: once while nothing runs, once while the first run is busy, and twice while the runner is paused:
+
+```ts title="runner.ts" from="examples/docs/jobs/how-to/run-a-script-on-demand/runner.ts"
+import { BunRunner } from "@bunnery/jobs";
+
+const runner = new BunRunner<{ month: string }, string>({
+  id: "monthly-report",
+  namespace: "my-app",
+  file: new URL("./report.ts", import.meta.url),
+  // One run at a time; a trigger while busy waits its turn.
+  runMode: "single",
+  queueRuns: true,
+});
+
+// Resolves once all three runs have finished.
+const allDone = Promise.withResolvers<void>();
+let finished = 0;
+runner.on("finished", (run, result) => {
+  console.log(`Finished (${run.source}): ${result}`);
+  if (++finished === 3) allDone.resolve();
+});
+await runner.start();
+
+// What a button or an API route would call.
+async function ask(month: string, force = false) {
+  const answer = await runner.trigger({ args: { month }, force });
+  if (answer.outcome === "skipped") {
+    return `skipped, ${answer.reason}`;
+  }
+  return answer.outcome;
+}
+
+console.log(`November: ${await ask("2026-11")}`);
+console.log(`December: ${await ask("2026-12")}`);
+
+await runner.pause();
+console.log(`While paused: ${await ask("2027-01")}`);
+console.log(`Forced: ${await ask("2027-01", true)}`);
+await runner.resume();
+
+await allDone.promise;
+await runner.stop();
+```
+
+```sh title="Terminal"
+bun runner.ts
+```
+
+```text title="You should see"
+November: started
+December: queued
+While paused: skipped, paused
+Forced: queued
+Finished (manual): report for 2026-11
+Finished (queued): report for 2026-12
+Finished (queued): report for 2027-01
+```
+
+November started at once. December arrived while November was running, so it waited its turn. While the runner was paused, an ordinary trigger was refused and a forced one waited, and both waiting runs went once `resume()` was called.
+
+## What trigger() answers
+
+- **`{ outcome: "started", runId }`**: the run has begun. Keep the `runId` to find it in `runner.history()` later, or to stop it with `kill(runId)`.
+- **`{ outcome: "queued", position }`**: it could not start now, and `queueRuns: true` keeps it until it can. Without `queueRuns`, the same trigger is skipped with `busy`. `maxQueuedRuns` caps the line, at 100 by default; past it the answer is skipped with `queue-full`.
+- **`{ outcome: "skipped", reason }`**: nothing will run. The reason is `paused`, `busy`, `lock-held` (another server is running it), `max-concurrency`, `queue-full` or `stopped`.
+- **A stopped runner** throws `RunnerStoppedError` instead, because a call to a runner that has been shut down is a mistake in the program, not a "not now".
+
+On a route, turn the outcome into the answer: `202 Accepted` for `started` and `queued`, and `409 Conflict` with the reason for `skipped`, so the button can say "already running" or "paused".
+
+## One run at a time, or many
+
+- **`runMode: "single"`**, the default, allows one run at a time. The lock lives in the runner's store, so with a shared store, such as Postgres or Redis, it holds across every server: a second server's trigger answers `queued` or `skipped` with `lock-held`.
+- **`runMode: "parallel"`** lets runs overlap, for a script that is safe to run twice at once, such as one that renders one customer's invoice. `maxConcurrency` caps how many run together; past it a trigger is queued or skipped with `max-concurrency`.
+
+## Paused, and forced
+
+`pause()` stops the timetable and refuses ordinary triggers, and it holds back what is already waiting. It is stored with the runner, so every server sees it. `trigger({ force: true })` runs even while paused, for an operator who means it. A forced trigger that has to wait keeps its place in the line behind the others, and `resume()` runs the line in order.
+
+## Next
+
+[Time out and kill a stuck script in Bun](/jobs/how-to/stop-a-stuck-script/) stops a run that has taken too long, from a time limit or a button.
