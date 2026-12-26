@@ -26,7 +26,10 @@
  * - behind two instances (the stream on one, the posts on the other) the
  *   post is answered `409 SESSION_ELSEWHERE`, and the worker falls back to
  *   `http-stream`, the job still run once, with a `warn` saying why;
- * - what `binding: "sse"` refuses.
+ * - what `binding: "sse"` refuses;
+ * - an executor without the `sse-session` feature: the open is refused as
+ *   `UNSUPPORTED_OP`, and the worker's breaker opens at once, naming the
+ *   feature.
  */
 import type { RemoteExecutor } from "@bunnery/jobs/remote";
 import type { Server } from "bun";
@@ -433,6 +436,50 @@ try {
       "http: only to a loopback address",
       plain.includes("url must be https: unless it is a loopback address"),
       plain,
+    );
+  }
+
+  step("6. An executor without sse-session: the breaker names the feature");
+  {
+    // An executor that predates SSE sessions reads `?session=open` as any
+    // other POST: here, a front that drops the query does the same to an
+    // executor of today. The open is refused as an operation it lacks.
+    const executor = executorOf({ count: 0, gate: Promise.resolve() });
+    const older = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: (request) => {
+        const url = new URL(request.url);
+        url.searchParams.delete("session");
+        return executor(new Request(url.href, request));
+      },
+    });
+    servers.push(older);
+    logged.length = 0;
+    const { queue } = workerOf(older.url.href);
+    const job = await queue.add("resize", { width: 100 });
+    await waitFor(
+      "the breaker to open",
+      () => logged.some((entry) => entry.level === "error"),
+      { timeout: 10_000 },
+    );
+    const said = logged.find((entry) => entry.level === "error")!.message;
+    show("the worker said", said);
+    check(
+      "it names the refusal and the feature the executor lacks",
+      said.includes("refused the session's hello (UNSUPPORTED_OP)") &&
+        said.includes("without the sse-session feature"),
+      said,
+    );
+    check(
+      "one refusal opened it, not failures in a row",
+      !said.includes("in a row"),
+      said,
+    );
+    checkEqual(
+      "the job waits in its claim, unfailed",
+      (await queue.getJob(job.id))?.state,
+      "active",
     );
   }
 } finally {
