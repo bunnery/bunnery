@@ -179,6 +179,8 @@ export interface LiveHold {
   release: () => void;
   /** The holder's current rejections. */
   rejected: () => readonly JobsApiAckRejection[];
+  /** Settles once the server holds the holder's current channels, or refuses one (see `JobsLiveSubscription.ready`). */
+  ready: () => Promise<void>;
 }
 
 /** Options of {@link LiveClient}: `connectJobsLive()`'s, flattened, with its test seams. */
@@ -245,6 +247,45 @@ interface Holder {
   filter: ReadonlySet<string> | undefined;
   /** The rejections last reported to it, by channel. */
   rejected: JobsApiAckRejection[];
+  /** Its `ready` for its current channels and filter. */
+  ready: Ready;
+}
+
+/** A holder's `ready` promise and how to settle it. */
+interface Ready {
+  /** The promise handed out; a rejection is marked handled, so one nobody reads goes unreported. */
+  promise: Promise<void>;
+  /** Resolves it. */
+  resolve: () => void;
+  /** Rejects it. */
+  reject: (error: Error) => void;
+  /** Whether it settled. */
+  settled: boolean;
+}
+
+/** A pending {@link Ready}. */
+function newReady(): Ready {
+  let resolve!: () => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<void>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  // An app that never reads `ready` must not see an unhandled rejection.
+  promise.catch(() => {});
+  const ready: Ready = {
+    promise,
+    settled: false,
+    resolve: () => {
+      ready.settled = true;
+      resolve();
+    },
+    reject: (error) => {
+      ready.settled = true;
+      reject(error);
+    },
+  };
+  return ready;
 }
 
 /** What this connection has asked the server for, per channel as sent. */
@@ -513,6 +554,12 @@ export class LiveClient {
   /** The current status; the same object until something changes. */
   getSnapshot = (): JobsLiveSnapshot => this.#snapshot;
 
+  /** The epoch and the highest `seq` seen in it; `undefined` before the first `hello`. */
+  position = (): { epoch: string; seq: number } | undefined =>
+    this.#epoch === undefined
+      ? undefined
+      : { epoch: this.#epoch, seq: this.#lastSeq };
+
   /** The `hello`'s session id, while connected. */
   sessionId: string | undefined;
 
@@ -541,6 +588,13 @@ export class LiveClient {
       return;
     }
     this.#snapshot = next;
+    if (
+      next.state !== current.state &&
+      (next.state === "refused" ||
+        (next.state === "closed" && next.reason !== null))
+    ) {
+      this.#abandonReady(next.reason);
+    }
     for (const listener of [...this.#listeners]) {
       listener();
     }
@@ -876,9 +930,11 @@ export class LiveClient {
       spec,
       filter: spec.events ? new Set(spec.events) : undefined,
       rejected: [],
+      ready: newReady(),
     };
     this.#holders.add(holder);
     this.#refreshRejected(holder);
+    this.#settleReady(holder);
     this.#scheduleFlush();
     let released = false;
     return {
@@ -894,7 +950,11 @@ export class LiveClient {
           filterKey(before.events ? new Set(before.events) : undefined) !==
             filterKey(holder.filter)
         ) {
+          if (holder.ready.settled) {
+            holder.ready = newReady();
+          }
           this.#refreshRejected(holder);
+          this.#settleReady(holder);
           this.#scheduleFlush();
         }
       },
@@ -910,6 +970,7 @@ export class LiveClient {
         this.#scheduleFlush();
       },
       rejected: () => holder.rejected,
+      ready: () => holder.ready.promise,
     };
   }
 
@@ -1037,6 +1098,7 @@ export class LiveClient {
       this.#pending.set(id, { op: "unsubscribe", channels: chunk, filter: "" });
       this.#send({ op: "unsubscribe", id, channels: chunk });
     }
+    this.#settleAllReady();
   }
 
   /** Splits channels into frames of at most 256 names and a bounded size. */
@@ -1102,7 +1164,77 @@ export class LiveClient {
       return;
     }
     holder.rejected = next;
+    this.#settleReady(holder);
     this.#call(() => holder.spec.onRejected?.(next));
+  }
+
+  /**
+   * Settles a holder's `ready` when it can: rejected once any of its
+   * channels is refused, resolved once the server has acknowledged each of
+   * them with a filter that covers the holder's and no frame for it is
+   * still unanswered.
+   */
+  #settleReady(holder: Holder): void {
+    const { ready } = holder;
+    if (ready.settled) {
+      return;
+    }
+    if (holder.rejected.length > 0) {
+      const refused = holder.rejected
+        .map((rejection) => `${rejection.channel} (${rejection.code})`)
+        .join(", ");
+      ready.reject(
+        new Error(`the server refused ${refused}`, {
+          cause: [...holder.rejected],
+        }),
+      );
+      return;
+    }
+    const unanswered = new Set<string>();
+    for (const pending of this.#pending.values()) {
+      if (pending.op === "subscribe") {
+        for (const channel of pending.channels) {
+          unanswered.add(channel);
+        }
+      }
+    }
+    for (const channel of holder.spec.channels) {
+      const sent = this.#sent.get(channel);
+      if (
+        !sent ||
+        sent.rejected ||
+        unanswered.has(channel) ||
+        (sent.filter !== ALL &&
+          (holder.filter === undefined ||
+            [...holder.filter].some(
+              (type) => !sent.filter.split(",").includes(type),
+            )))
+      ) {
+        return;
+      }
+    }
+    ready.resolve();
+  }
+
+  /** Settles every holder's `ready` that can be. */
+  #settleAllReady(): void {
+    for (const holder of this.#holders) {
+      this.#settleReady(holder);
+    }
+  }
+
+  /** Rejects every unsettled `ready`: the client closed or was refused before the server held them. */
+  #abandonReady(reason: JobsLiveReason | null): void {
+    for (const holder of this.#holders) {
+      if (!holder.ready.settled) {
+        holder.ready.reject(
+          new Error(
+            `the live connection ended (${reason ?? "closed"}) before the server held the subscription`,
+            { cause: reason },
+          ),
+        );
+      }
+    }
   }
 
   /** Runs a holder callback, so one failing screen cannot break the socket. */
@@ -1335,6 +1467,7 @@ export class LiveClient {
         this.#refreshRejected(holder);
       }
     }
+    this.#settleAllReady();
     for (const rejection of rejected) {
       this.#reportAuthFailure(rejection.status);
     }

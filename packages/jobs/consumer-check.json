@@ -158,7 +158,8 @@
         "JobsLiveReason",
         "JobsLiveEncryptor",
         "JobsLiveSocket"
-      ]
+      ],
+      "snippet": "const live = m.connectJobsLive({ url: \"wss://jobs.example/ws\" });\nconst sub: t.JobsLiveSubscription<\"failed\"> = live.subscribe([m.jobsLiveChannels.queue(\"mail\")], { events: [\"failed\"], onEvent: (event) => { const _message: string = event.payload.error.message; } });\nexport const _ready: Promise<void> = sub.ready;\nexport type _readyAny = Expect<IsAny<typeof sub.ready>>;"
     },
     {
       "spelling": "@bunnery/jobs/summon",

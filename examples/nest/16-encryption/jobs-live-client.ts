@@ -79,8 +79,8 @@ const watcher = await NestFactory.createApplicationContext(
 await watcher.init();
 const alerts = watcher.get(FailureAlertsService);
 try {
-  await waitFor("live", () => alerts.state().state === "live");
-  await Bun.sleep(100); // its subscription is held a moment after it is sent
+  await alerts.ready; // the server holds its subscription
+  checkEqual("live", alerts.state().state, "live");
 
   step("A job fails");
   await jobs

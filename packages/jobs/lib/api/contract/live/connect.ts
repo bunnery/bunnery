@@ -9,7 +9,9 @@ import type {
   LiveTimers,
 } from "./client";
 import type { JobsLiveEncryptor } from "./encrypted";
+import type { JobsLiveEventsOptions, JobsLiveItem } from "./events";
 import { LiveClient, socketUrl } from "./client";
+import { liveEvents } from "./events";
 
 /** What one subscription is told: each callback is optional. */
 export interface JobsLiveHandlers<E extends EventName = EventName> {
@@ -42,6 +44,17 @@ export interface JobsLiveSubscription<E extends EventName = EventName> {
   readonly unsubscribe: () => void;
   /** The channels the server refused for this hold, each with why. */
   readonly rejected: () => readonly JobsApiAckRejection[];
+  /**
+   * Settles once the server answered this hold: resolves when it holds every
+   * channel (with a filter covering `events`), so an event published from
+   * then on reaches the handlers; rejects with an `Error` when it refused
+   * one, whose `cause` is the refusals (`rejected()`), or when the client
+   * closed or was refused first, whose `cause` is the snapshot's `reason`.
+   * Before the first connection, and while reconnecting, it waits. After
+   * `update()` with other channels or events it is a new promise, for them.
+   * A rejection nobody reads is not reported as unhandled.
+   */
+  readonly ready: Promise<void>;
 }
 
 /** Options of {@link connectJobsLive}. */
@@ -147,6 +160,24 @@ export interface JobsLive {
     channels: readonly string[],
     handlers?: JobsLiveHandlers<E>,
   ) => JobsLiveSubscription<E>;
+  /**
+   * The events on `channels` as an async iterator, for `for await`: each
+   * event once, and inline, each gap where events may be missing. Leaving
+   * the loop (`break`, `return`, a throw) or the `signal` aborting
+   * unsubscribes. `close()`, a refused connection, or every channel
+   * refused ends it once the items already waiting are read; one made
+   * while closed or refused ends at once. Events wait in a bounded buffer
+   * (`maxBuffered`), so a slow loop never slows the socket.
+   *
+   * @param channels Channel names, from `jobsLiveChannels`.
+   * @throws a `TypeError` for a `channels` that is not an array of strings,
+   *   a `signal` that is not an `AbortSignal`, or a `maxBuffered` that is
+   *   not a positive integer.
+   */
+  readonly events: <const E extends EventName = EventName>(
+    channels: readonly string[],
+    options?: JobsLiveEventsOptions<E>,
+  ) => AsyncIterableIterator<JobsLiveItem<E>>;
   /** Where the connection stands: the same object until something changes. */
   readonly snapshot: () => JobsLiveSnapshot;
   /** Calls `listener` after each change of the snapshot; returns what stops it. */
@@ -186,14 +217,42 @@ function checkCount(
 }
 
 /** Checks a list of channel names. */
-function checkChannels(channels: readonly string[]): void {
+function checkChannels(
+  channels: readonly string[],
+  method: "subscribe" | "events" = "subscribe",
+): void {
   if (
     !Array.isArray(channels) ||
     !channels.every((channel) => typeof channel === "string")
   )
     throw new TypeError(
-      "JobsLive.subscribe: channels must be an array of channel names",
+      `JobsLive.${method}: channels must be an array of channel names`,
     );
+}
+
+/** Checks the options of `JobsLive.events()`. */
+function checkEventsOptions(options: JobsLiveEventsOptions<EventName>): void {
+  const fail = (message: string): never => {
+    throw new TypeError(`JobsLive.events: ${message}`);
+  };
+  if (typeof options !== "object" || options === null)
+    fail("options must be an object");
+  const { signal, maxBuffered } = options;
+  if (
+    signal !== undefined &&
+    (typeof signal !== "object" ||
+      signal === null ||
+      typeof signal.addEventListener !== "function" ||
+      typeof signal.aborted !== "boolean")
+  )
+    fail("signal must be an AbortSignal");
+  if (
+    maxBuffered !== undefined &&
+    (typeof maxBuffered !== "number" ||
+      !Number.isInteger(maxBuffered) ||
+      maxBuffered < 1)
+  )
+    fail("maxBuffered must be a positive integer");
 }
 
 /** The hold spec for a subscription's channels and handlers. */
@@ -326,7 +385,27 @@ export function connectJobsLive(options: JobsLiveOptions): JobsLive {
         },
         unsubscribe: hold.release,
         rejected: hold.rejected,
+        get ready() {
+          return hold.ready();
+        },
       };
+    },
+    events: <const E extends EventName = EventName>(
+      channels: readonly string[],
+      options: JobsLiveEventsOptions<E> = {},
+    ): AsyncIterableIterator<JobsLiveItem<E>> => {
+      checkChannels(channels, "events");
+      checkEventsOptions(options);
+      return liveEvents(
+        {
+          hold: (spec) => client.hold(spec),
+          snapshot: client.getSnapshot,
+          onChange: client.subscribe,
+          position: client.position,
+        },
+        [...channels],
+        options,
+      );
     },
     snapshot: client.getSnapshot,
     onChange: (listener) =>

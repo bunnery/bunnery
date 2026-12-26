@@ -29,6 +29,7 @@ export type {
   JobsLiveSubscription,
 } from "./live/connect";
 export type { JobsLiveEncryptor } from "./live/encrypted";
+export type { JobsLiveEventsOptions, JobsLiveItem } from "./live/events";
 export { jobsLiveUrl } from "./live/url";
 export type * from "./types";
 export type * from "./ws";

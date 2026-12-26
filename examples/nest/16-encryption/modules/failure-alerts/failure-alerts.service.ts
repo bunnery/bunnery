@@ -25,6 +25,8 @@ export class FailureAlertsService
   readonly gaps: string[] = [];
   /** The connection, from bootstrap until shutdown. */
   private live: JobsLive | undefined;
+  /** Settles once the server holds the subscription to the failures. */
+  ready: Promise<void> = Promise.resolve();
   /** This service's log. */
   private readonly logger = new Logger(FailureAlertsService.name);
 
@@ -47,7 +49,7 @@ export class FailureAlertsService
           headers: { authorization: `Bearer ${token}` },
         }),
     });
-    this.live.subscribe(
+    this.ready = this.live.subscribe(
       queues.map((queue) => jobsLiveChannels.queue(queue)),
       {
         events: ["failed"],
@@ -69,7 +71,7 @@ export class FailureAlertsService
           this.logger.warn(`events may be missing: ${gap.reason}`);
         },
       },
-    );
+    ).ready;
   }
 
   /** Where the connection stands. */

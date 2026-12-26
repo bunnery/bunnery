@@ -99,8 +99,53 @@ State: closed
 - **`url`** is the API's socket, `<basePath>/ws`. An `http:` or `https:` address works too.
 - **`createSocket`** makes the connection. Here it adds the header that `authorize` checks, which a browser's `WebSocket` cannot send and Bun's can. Leave it out in a browser, where the cookies of the page go with the upgrade.
 - **`subscribe`** names the channels: `jobsLiveChannels.queue("emails")` is one queue, `jobsLiveChannels.queues` every queue, `jobsLiveChannels.job("emails", id)` one job. `events` keeps the types you want, and `event` is typed by them: a `failed` event has its `error`.
+- **`ready`**, on what `subscribe` returns, resolves once the server holds the subscription. A test or a script awaits it before it adds the job it wants to hear about; it rejects if the server refuses a channel.
 - **`reconnect: false`** ends the script at the first close. Without it the client reconnects, with a growing delay, and picks up where it left off; an event it could not get back is reported to `onGap`, so you can fetch the queue again.
 - **`onChange`** hears every change of the connection's state: `connecting`, `live`, `reconnecting`, `refused` or `closed`.
+
+## Loop over the events
+
+`events()` gives the same events as an async iterator, for a `for await` loop. Create `loop.ts`, which prints two failures and stops:
+
+```ts title="loop.ts" from="examples/docs/jobs/how-to/watch-live-events/loop.ts"
+import { connectJobsLive, jobsLiveChannels } from "@bunnery/jobs/api/contract";
+
+const live = connectJobsLive({
+  url: "ws://localhost:3000/admin/jobs/ws",
+  reconnect: false,
+  createSocket: (url, protocols) =>
+    new WebSocket(url, {
+      protocols,
+      headers: { authorization: "Bearer let-me-in" },
+    }),
+});
+
+let failures = 0;
+for await (const item of live.events([jobsLiveChannels.queue("emails")], {
+  events: ["failed"],
+})) {
+  if (item.kind === "gap") {
+    console.log(`Some events may be missing (${item.gap.reason})`);
+    continue;
+  }
+  console.log(`A job failed: ${item.event.payload.error.message}`);
+  if (++failures === 2) break;
+}
+live.close();
+console.log("Done");
+```
+
+```sh title="Terminal"
+bun loop.ts
+```
+
+```text title="You should see"
+A job failed: The mail server refused the message
+A job failed: The mail server refused the message
+Done
+```
+
+Each item is an event, or a gap where events may be missing, in the order they came. Leaving the loop with `break` unsubscribes, and so does an `AbortSignal` passed as `signal`; `close()` ends the loop. Events wait for the loop in a buffer of 1000 (`maxBuffered`): a loop slower than the events loses the oldest, and is told so by a `slow-consumer` gap, rather than slowing the socket.
 
 ## When the server says no
 

@@ -53,7 +53,7 @@ async function contractFiles(): Promise<string[]> {
 
 /** What a contract file may import: its siblings, and the live client's files their own and the contract's. */
 const SIBLING =
-  /^(?:\.\/(?:constants|types|ws|live\/(?:channels|client|connect|encrypted|url))|\.\.\/(?:constants|types|ws)|\.\/(?:channels|client|connect|encrypted|url))$/;
+  /^(?:\.\/(?:constants|types|ws|live\/(?:channels|client|connect|encrypted|events|url))|\.\.\/(?:constants|types|ws)|\.\/(?:channels|client|connect|encrypted|events|url))$/;
 
 /** Every module specifier a file names: static, `export … from`, type-only and dynamic alike. */
 function specifiersOf(source: string): string[] {
@@ -124,6 +124,7 @@ describe("the contract's import graph", () => {
         "live/client.ts",
         "live/connect.ts",
         "live/encrypted.ts",
+        "live/events.ts",
         "live/url.ts",
         "types.ts",
         "ws.ts",
@@ -146,7 +147,7 @@ describe("the contract's import graph", () => {
         expect({ file, path }).toEqual({
           file,
           path: expect.stringMatching(
-            /^(?:\.\.?\/constants|\.\/live\/(?:channels|connect|url)|\.\/(?:client|encrypted))$/,
+            /^(?:\.\.?\/constants|\.\/live\/(?:channels|connect|url)|\.\/(?:client|encrypted|events))$/,
           ),
         });
       }
@@ -195,6 +196,7 @@ describe("the contract's import graph", () => {
       "./client",
       "./constants",
       "./encrypted",
+      "./events",
       "./live/channels",
       "./live/connect",
       "./live/url",
