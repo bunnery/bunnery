@@ -654,3 +654,36 @@ download (~1 min). The site page through `bun run pages` ~7 s.
 - **The matrix needs the network** for third-party packages (npm through
   the local registry); offline it fails visibly, never silently passes.
 - **Windows and macOS** untested without a runner (§9.4).
+
+## 15. As built: the modules (C6 to C9)
+
+Changes from the sections above, each decided before it was built:
+
+- **One URL setting per backend** (the user, 2026-12-26), in place of §6.3's
+  two: `JOBS_URL` (unset: the memory driver; `redis://`/`rediss://`: Redis;
+  any other URL or a SQLite path: the SQL driver) instead of `JOBS_DRIVER`
+  and `JOBS_URL`, and `CACHE_URL` (unset: memory; `redis://`/`rediss://`:
+  Redis) instead of `CACHE_STORE` and `CACHE_URL`. The scheme picks the
+  driver.
+- **`ENCRYPTION_PRIVATE_KEYS`** (the user, 2026-12-26), the `bxk1.…` value
+  `bunx @bunnery/encryption keygen` prints and the name @bunnery/encryption's
+  README uses, instead of `ENCRYPTION_KEYS_DIR` and a `keys/` folder.
+  `DATABASE_URL`, `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` are as §6.3.
+- **Two files every app has** (main, 2026-12-26): `src/lifecycle.ts`
+  (`onClose(app, fn)` and `closeApp(app)`; `src/server.ts` closes the app
+  through it, so a SIGTERM closes the jobs' workers, the cache and the
+  database after the server), and `test/setup.ts`, the tests' preload
+  (`bunfig.toml`'s `[test] preload`), whose marked places
+  `// bunnery:test-imports` and `// bunnery:test-env` take each module's
+  test-only settings (an in-memory `DATABASE_URL`, a secret made for the
+  run), so `bun test` needs no `.env`.
+- **The routes each module adds** (main, 2026-12-26): jobs `POST /welcome`
+  and `GET /welcome/:id`; cache `GET /squares/:n`; sql `GET /notes` and
+  `POST /notes`.
+- **The modules' templates are not type-checked in place**: they read their
+  settings (`env.JOBS_URL`) from `src/env.ts`, which has them only once a
+  module's line fills it, so `templates/tsconfig.json` lists their folders in
+  `rootDirs` but not in `include`, and `__tests__/composedApps.test.ts`
+  checks them in each option set's app.
+- **The matrix may give a start the secrets a set requires**, made at run
+  time, since a required secret correctly stops a start with no `.env`.

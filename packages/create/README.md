@@ -82,8 +82,14 @@ when a question is cancelled.
   limit of five tries a minute per address.
 - `src/client/`: a typed client for the app's own routes, its map generated
   from them by `bun run gen:client` and checked by `bun run check:client`.
+- `src/lifecycle.ts`: what the app closes when it stops. A part that opens
+  something (a worker, a connection) registers it with `onClose(app, fn)`,
+  and `src/server.ts` stops the server, then runs those, on Ctrl-C or
+  SIGTERM.
 - `test/`: tests that run the app without a socket (`app.fetch()`), the
-  typed client included.
+  typed client included. `test/setup.ts` runs before them (`bunfig.toml`'s
+  `[test] preload`) and gives them settings of their own, such as an
+  in-memory database, so `bun test` needs no `.env`.
 - `README.md`, `AGENTS.md` (instructions for coding agents; leave it out
   with `--no-agent-rules`), `bunfig.toml` with the same lint rules as the
   bunnery packages, `tsconfig.json` and `.gitignore`.
@@ -107,6 +113,31 @@ for you.
 
 Every app has @bunnery/security unless it is left out. The base is a
 @bunnery/common server by default, or a NestJS app on @bunnery/nest.
+
+### What each package adds
+
+Each is installed in `createApp()` after security and before the app's own
+routes, adds its test, and documents its settings in a section of its own in
+`.env.example`. A setting that names a server is one URL, whose scheme picks
+the driver.
+
+- **`jobs`**: `src/jobs.ts`, a `BunJobs` context with the `sendWelcome` job
+  defined and a worker running it, `POST /welcome` (adds a job, `202` with
+  its id) and `GET /welcome/:id` (its state and result). `JOBS_URL` says
+  where the jobs are kept: unset, in memory (lost on a restart, seen by one
+  process); a `redis://` or `rediss://` URL, Redis; any other URL or a
+  SQLite file's path, a SQL database. A URL nothing answers at stops the
+  start.
+- **`cache`**: `src/cache.ts`, a cache from `createCache()` and
+  `GET /squares/:n`, which works its answer out once and then answers from
+  the cache for a minute (`getOrSet`). `CACHE_URL`: unset, in memory (one
+  per process, emptied on a restart); a `redis://` or `rediss://` URL,
+  Redis, shared by every process.
+- **`sql`**: `src/db.ts`, the database `DATABASE_URL` names (default
+  `./data/app.sqlite`, its folder made when missing; or a `postgres://`,
+  `mysql://` or `mariadb://` URL), its tables as data (`schema()`), created
+  and brought in step at every start, and `GET /notes` and `POST /notes`.
+  The tests run on an in-memory database.
 
 ## Dependencies
 

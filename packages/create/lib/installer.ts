@@ -11,8 +11,21 @@ import type { ThirdPartyName } from "./versions";
  * The places in the templates' code that installers fill: a line holding
  * only `// bunnery:<place>`. The line is replaced by the snippets given for
  * it, indented as it was, or removed when there are none.
+ *
+ * - `imports` and `install`: `src/app.ts`'s imports, and what `createApp()`
+ *   puts on the app ahead of its routes;
+ * - `env`: a key per line in `src/env.ts`'s schema;
+ * - `test-imports` and `test-env`: `test/setup.ts`, the tests' preload, which
+ *   sets the settings the tests run with (an in-memory database, a secret
+ *   made for the run).
  */
-export const MARKED_PLACES = ["imports", "install", "env"] as const;
+export const MARKED_PLACES = [
+  "imports",
+  "install",
+  "env",
+  "test-imports",
+  "test-env",
+] as const;
 
 /** A place in the templates' code that installers fill. */
 export type MarkedPlace = (typeof MARKED_PLACES)[number];

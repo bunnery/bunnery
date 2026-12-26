@@ -307,6 +307,10 @@ rules = { "@typescript-eslint/no-unsafe-argument" = "off", "@typescript-eslint/n
 files = ["src/app.ts"]
 rules = { "@typescript-eslint/require-await" = "off" }
 
+[test]
+# Settings of the tests' own, set before any test file loads (test/setup.ts).
+preload = ["./test/setup.ts"]
+
 [fmt]
 singleAttributePerLine = true
 ignorePatterns = ["**/*.md"] # Markdown is not formatted

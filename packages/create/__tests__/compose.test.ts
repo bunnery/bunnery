@@ -10,6 +10,8 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "bun:test";
 import { compose, fillMarkedPlaces, installersFor } from "../lib/compose";
 import { ScaffoldError } from "../lib/errors";
+import { MODULE_INSTALLERS } from "../lib/installers/table";
+import { MODULE_NAMES } from "../lib/modules";
 import { resolveSelection, selectionKey } from "../lib/selection";
 
 const OPTIONS = {
@@ -121,12 +123,14 @@ describe("the default app", () => {
       "src/client/api.gen.ts",
       "src/client/index.ts",
       "src/env.ts",
+      "src/lifecycle.ts",
       "src/schemas.ts",
       "src/security.ts",
       "src/server.ts",
       "test/app.test.ts",
       "test/client.test.ts",
       "test/security.test.ts",
+      "test/setup.ts",
       "tsconfig.json",
     ]);
   });
@@ -242,12 +246,100 @@ describe("the app without security", () => {
 
 describe("a module this version cannot make yet", () => {
   it("is refused, not half made", () => {
-    const error = thrown(() =>
-      installersFor(resolveSelection({ modules: ["jobs"] })),
+    for (const name of MODULE_NAMES) {
+      const error = thrown(() =>
+        installersFor(resolveSelection({ modules: [name] })),
+      );
+      // A module whose installer has landed is made, not refused.
+      if (MODULE_INSTALLERS[name]) expect(error).toBeUndefined();
+      else expect((error as ScaffoldError).code).toBe("not-available");
+    }
+  });
+});
+
+describe("the modules", () => {
+  /** The files `modules` add to the default app. */
+  const added = (...modules: string[]) => {
+    const base = new Set(paths(resolveSelection({})));
+    return paths(resolveSelection({ modules })).filter(
+      (path) => !base.has(path),
     );
-    // Once the module's installer lands this is no longer refused.
-    if (error === undefined) return;
-    expect((error as ScaffoldError).code).toBe("not-available");
+  };
+
+  it("jobs adds its file, test, package and setting", () => {
+    const selection = resolveSelection({ modules: ["jobs"] });
+    expect(added("jobs")).toEqual(["src/jobs.ts", "test/jobs.test.ts"]);
+    expect(compose(selection, OPTIONS).manifest.dependencies).toHaveProperty(
+      "@bunnery/jobs",
+      "^9.8.7",
+    );
+    expect(text(selection, "src/env.ts")).toContain(
+      "JOBS_URL: z.string().min(1).optional(),",
+    );
+    expect(text(selection, ".env.example")).toContain("# ── 2. Jobs ");
+  });
+
+  it("cache adds its file, test, package and setting", () => {
+    const selection = resolveSelection({ modules: ["cache"] });
+    expect(added("cache")).toEqual(["src/cache.ts", "test/cache.test.ts"]);
+    expect(compose(selection, OPTIONS).manifest.dependencies).toHaveProperty(
+      "@bunnery/cache",
+      "^9.8.7",
+    );
+    expect(text(selection, ".env.example")).toContain("\nCACHE_URL=\n");
+  });
+
+  it("sql adds its file and test, and gives the tests an in-memory database", () => {
+    const selection = resolveSelection({ modules: ["sql"] });
+    expect(added("sql")).toEqual(["src/db.ts", "test/db.test.ts"]);
+    expect(compose(selection, OPTIONS).manifest.dependencies).toHaveProperty(
+      "@bunnery/sql",
+      "^9.8.7",
+    );
+    expect(text(selection, "test/setup.ts")).toContain(
+      'Bun.env.DATABASE_URL = ":memory:";',
+    );
+    expect(
+      compose(selection, { ...OPTIONS, env: true }).files.find(
+        (file) => file.path === ".env",
+      )?.content,
+    ).toContain("\nDATABASE_URL=./data/app.sqlite\n");
+  });
+
+  it("installs each module after security and before the routes, in the table's order", () => {
+    const app = text(
+      resolveSelection({ modules: ["sql", "cache", "jobs"] }),
+      "src/app.ts",
+    );
+    const at = (line: string) => app.indexOf(line);
+    expect(at("await installAppSecurity(app);")).toBeLessThan(
+      at("await installJobs(app);"),
+    );
+    expect(at("await installJobs(app);")).toBeLessThan(
+      at("await installCache(app);"),
+    );
+    expect(at("await installCache(app);")).toBeLessThan(
+      at("await installDatabase(app);"),
+    );
+    expect(at("await installDatabase(app);")).toBeLessThan(at("app.get("));
+  });
+
+  it("each module has a section of its own in .env.example, after the app's, in the table's order", () => {
+    const example = text(
+      resolveSelection({ modules: ["sql", "jobs"] }),
+      ".env.example",
+    );
+    expect(example.indexOf("1. App")).toBeLessThan(example.indexOf("2. Jobs"));
+    expect(example.indexOf("2. Jobs")).toBeLessThan(
+      example.indexOf("3. Database"),
+    );
+  });
+
+  it("negative control: an app without a module has none of its files", () => {
+    expect(added()).toEqual([]);
+    expect(text(resolveSelection({}), "src/app.ts")).not.toContain(
+      "installJobs",
+    );
   });
 });
 
@@ -256,6 +348,8 @@ describe("the marked places", () => {
     imports: ["import a;"],
     install: ["one();", "two();"],
     env: [],
+    "test-imports": [],
+    "test-env": [],
   };
 
   it("are replaced by their snippets at their indent, or removed when there are none", () => {

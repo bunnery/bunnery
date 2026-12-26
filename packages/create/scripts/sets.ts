@@ -29,6 +29,27 @@ export const OPTION_SETS: readonly OptionSet[] = [
     without: ["security"],
     args: ["--without", "security"],
   },
+  {
+    key: "common+jobs",
+    base: "common",
+    modules: ["jobs"],
+    without: [],
+    args: ["--with", "jobs"],
+  },
+  {
+    key: "common+cache",
+    base: "common",
+    modules: ["cache"],
+    without: [],
+    args: ["--with", "cache"],
+  },
+  {
+    key: "common+sql",
+    base: "common",
+    modules: ["sql"],
+    without: [],
+    args: ["--with", "sql"],
+  },
 ];
 
 /** The sets whose typed client's map ships with the package, for an app made with `--no-install`. */

@@ -6,12 +6,20 @@
   // folders over the base's, so a module's `src/jobs.ts` finds `./env` and a
   // core test finds `../src/app` as it will in a new app. The marked places
   // (`// bunnery:…`) compile only once filled, so the compositions are checked
-  // too, by the package's `__tests__/compose.typecheck.test.ts`. The Nest base
+  // too, by the package's `__tests__/composedApps.test.ts`. The modules'
+  // folders are in `rootDirs` but not in `include`: a module reads settings
+  // (`env.JOBS_URL`) that exist only once its key fills `src/env.ts`, so its
+  // files are checked in each option set's composed app instead. The Nest base
   // has a project of its own, for its decorator settings.
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
     "types": ["bun"],
-    "rootDirs": ["./base-common", "./core/security"]
+    "rootDirs": [
+      "./base-common",
+      "./core/security",
+      "./modules/jobs",
+      "./modules/cache"
+    ]
   },
   "include": [
     "./base-common/**/*.ts",

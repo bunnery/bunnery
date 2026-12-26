@@ -1,7 +1,10 @@
 /** Every installer, by the part of the app it adds. */
 import type { Installer } from "../installer";
 import type { BaseName, CoreName, ModuleName } from "../modules";
+import { cacheModule } from "./cache";
 import { commonBase } from "./common";
+import { jobsModule } from "./jobs";
+import { sqlModule } from "./sql";
 import { securityCore } from "./security";
 
 /** The installer of each base; a base without one cannot be scaffolded by this version yet. */
@@ -17,4 +20,8 @@ export const CORE_INSTALLERS: Readonly<Record<CoreName, Installer>> = {
 /** The installer of each module; a module without one cannot be scaffolded by this version yet. */
 export const MODULE_INSTALLERS: Readonly<
   Partial<Record<ModuleName, Installer>>
-> = {};
+> = {
+  jobs: jobsModule,
+  cache: cacheModule,
+  sql: sqlModule,
+};

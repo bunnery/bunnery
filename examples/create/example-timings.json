@@ -1,7 +1,10 @@
 {
   "version": 1,
   "files": {
-    "02-cli/options.ts": 2632,
-    "01-scaffold/scaffold.ts": 100
+    "03-modules/jobs.ts": 21073,
+    "03-modules/sql.ts": 20457,
+    "03-modules/cache.ts": 20208,
+    "02-cli/options.ts": 1603,
+    "01-scaffold/scaffold.ts": 102
   }
 }

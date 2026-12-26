@@ -20,7 +20,11 @@ bun run-all.ts 02                  # only folder 02-*
 No install step and no setting: the examples use the workspace package
 through the repo's root `node_modules`, and every app is made in a temporary
 folder, removed at the end. Nothing is installed or fetched: the command runs
-with `--no-install --no-git`. A new app's install, typed client, tests and
+with `--no-install --no-git`, and the apps that `03-modules` starts take their
+packages from the repo's `node_modules`, linked into the app's folder
+(`shared/app.ts`). Two parts there need a server and are skipped, saying so,
+without one: `EXAMPLE_REDIS_URL` (`cache.ts`) and `EXAMPLE_POSTGRES_URL`
+(`sql.ts`, in a schema of the run's own, dropped after). A new app's install, typed client, tests and
 start are checked by the package's scaffold matrix
 (`cd packages/create && bun run matrix`), and the guide is
 [Start a new app](https://bunnery.kingsleyweb.net/start/new-app/).
@@ -36,3 +40,15 @@ start are checked by the package's scaffold matrix
 | File | Shows |
 |---|---|
 | [`options.ts`](./02-cli/options.ts) | `--version` and `--help`; a run with no terminal taking the defaults and printing the command that asks nothing, and `--yes` without that note; a wrong option, `-y` and an unknown package exiting 2 with nothing written; `--no-interactive` needing the directory; `--dry-run`; `--json` for a result and for a refusal; `--with <list>` and one flag each (and `--with all`) choosing the same app; a directory with files exiting 1, then `--force`; `--env`, `--no-agent-rules` and `--without security`; `--ui --without security` with no jobs refused, naming both ways out |
+
+### 03 — Each package an app can add
+
+Each app is made with `scaffold()`, started with `bun src/server.ts` and asked
+over HTTP, as a user would, beside an app made without the package as the
+negative control.
+
+| File | Shows |
+|---|---|
+| [`jobs.ts`](./03-modules/jobs.ts) | `--with jobs`: `src/jobs.ts`, its test, @bunnery/jobs and `JOBS_URL`; `POST /welcome` answering `202`, the worker running the job, `GET /welcome/:id` reading it `completed` with its result, a `400` for data the job's schema refuses and a `404` for an unknown job; SIGTERM closing the workers (exit 0); unset `JOBS_URL` losing the job on a restart, a SQLite file keeping it; a `JOBS_URL` nothing answers stopping the start |
+| [`cache.ts`](./03-modules/cache.ts) | `--with cache`: `src/cache.ts`, its test, @bunnery/cache and `CACHE_URL`; `GET /squares/:n` answering the second time from the cache (the same `computedAt`), a `400` for a number it refuses; unset `CACHE_URL` emptied by a restart, Redis (`EXAMPLE_REDIS_URL`) outliving it |
+| [`sql.ts`](./03-modules/sql.ts) | `--with sql`: `src/db.ts`, its test, @bunnery/sql, `DATABASE_URL` with its default and the tests' in-memory database; notes posted and listed newest first, a `400` for an empty one; the default `data/app.sqlite` made with its folder and kept over a restart, `:memory:` starting empty; the same app on Postgres (`EXAMPLE_POSTGRES_URL`) |
