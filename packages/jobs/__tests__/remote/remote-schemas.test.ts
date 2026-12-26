@@ -352,6 +352,13 @@ const MESSAGES: Record<string, Record<string, unknown>> = {
     fatal: false,
     at: 1,
   },
+  message: {
+    op: "message",
+    run: "R1",
+    attempt: 1,
+    data: { step: "compact", rows: 3 },
+    at: 1,
+  },
 };
 
 /** The envelopes a gateway sends (requests) and a remote answers (responses). */
@@ -389,9 +396,9 @@ describe("coverage", () => {
     expect([...covered].sort()).toEqual([...REMOTE_OPS].sort());
   });
 
-  it("the twenty session messages are the first twenty ops", () => {
+  it("the twenty-one session messages are the first twenty-one ops", () => {
     expect(Object.keys(REMOTE_MESSAGE_SCHEMAS).sort()).toEqual(
-      REMOTE_OPS.slice(0, 20).sort(),
+      REMOTE_OPS.slice(0, 21).sort(),
     );
   });
 
@@ -533,7 +540,7 @@ describe("negative cases", () => {
   });
 
   it("an invoke of a kind not yet designed", () => {
-    refuses(parseRemoteRequest, { ...invoke, kind: "run" }, "kind");
+    refuses(parseRemoteRequest, { ...invoke, kind: "flow" }, "kind");
   });
 
   it("a job without its idempotency key, fence or delivery", () => {

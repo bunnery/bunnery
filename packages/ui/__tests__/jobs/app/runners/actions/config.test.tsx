@@ -227,15 +227,51 @@ describe("the settings editor: what it shows", () => {
     );
   });
 
-  it("offers every execution mode the contract names, in its order", async () => {
+  it("offers every local execution mode the contract names, in its order", async () => {
     const { dialog } = await openSettings();
     const options = Array.from(
       choices(control(dialog, "Execution mode")),
       (option) => option.getAttribute("value"),
     );
     // Built from EXECUTION_MODES, not a list restated here: a mode the API
-    // gains reaches the picker without an edit to the UI.
-    expect(options).toEqual([...EXECUTION_MODES]);
+    // gains reaches the picker without an edit to the UI. "remote" is not
+    // one an override chooses: only jobs.remoteRunner() makes such a runner.
+    expect(options).toEqual(
+      EXECUTION_MODES.filter((mode) => mode !== "remote"),
+    );
+    expect(options).not.toContain("remote");
+  });
+
+  it("offers a remote runner only its own mode, with no note about the local ones", async () => {
+    const { dialog } = await openSettings({
+      runner: configurable({
+        allowed: ["remote"],
+        effective: {
+          executionMode: "remote",
+          runMode: "single",
+          maxConcurrency: null,
+          scheduleScope: "cluster",
+        },
+        code: {
+          executionMode: "remote",
+          runMode: "single",
+          maxConcurrency: null,
+          scheduleScope: "cluster",
+        },
+        overridden: [],
+      }),
+    });
+    const options = Array.from(
+      choices(control(dialog, "Execution mode")),
+      (option) => [option.getAttribute("value"), option.textContent],
+    );
+    expect(options).toEqual([
+      [
+        "remote",
+        "remote — on a remote executor, fixed by how the runner was made",
+      ],
+    ]);
+    expect(within(dialog).queryByTestId("config-modes-limited")).toBeNull();
   });
 
   it("offers only the modes the runner's code allows, and says why the rest are absent", async () => {

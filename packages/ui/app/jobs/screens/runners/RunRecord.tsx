@@ -64,7 +64,10 @@ export function RunRecordDetails({ run }: RunRecordDetailsProps) {
           },
           { label: t("attempt"), value: f.number(run.attempt) },
           { label: t("source"), value: t(RUN_SOURCE[run.source]) },
-          { label: t("execution"), value: run.mode },
+          {
+            label: t("execution"),
+            value: run.mode === "remote" ? t("executionRemote") : run.mode,
+          },
           where !== null && { label: t("where"), value: where },
           {
             label: t("started"),

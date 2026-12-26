@@ -316,6 +316,8 @@ export const RUNNER_CONFIG_TEXT = defineMessages("jobs.runnerConfig", {
   modeWorkerThread: "worker-thread — a Worker thread per run",
   /** The execution mode picker's choice: in the runner's own process. */
   modeInProcess: "in-process — in the runner's own process",
+  /** The execution mode picker's choice: on a remote executor, the only one a remote runner has. */
+  modeRemote: "remote — on a remote executor, fixed by how the runner was made",
   /** The run mode picker's choice: runs may overlap. */
   runModeParallel: "parallel — runs may overlap",
   /** The run mode picker's choice: one run at a time. */

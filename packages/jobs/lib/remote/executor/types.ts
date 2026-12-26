@@ -110,6 +110,77 @@ export type RemoteJobHandler<TData = unknown, TResult = unknown> = {
   handle(job: RemoteJob<TData>, ctx: RemoteContext): TResult | Promise<TResult>;
 }["handle"];
 
+/**
+ * What a remote run handler is handed: one run of a runner whose runs happen
+ * on this executor (`jobs.remoteRunner()` on the other side). The runner
+ * keeps the schedule, the history, overlap, stop and kill; this is the run
+ * itself.
+ */
+export interface RemoteRunContext<TArgs = unknown> {
+  /** The run's id, as the runner's history names it. */
+  readonly runId: string;
+  /** The runner's id: the key it was found under in `runs`. */
+  readonly runnerId: string;
+  /** The runner's display name. */
+  readonly runnerName: string;
+  /** The runner's namespace. */
+  readonly namespace: string;
+  /** The attempt, 1-based. */
+  readonly attempt: number;
+  /** What started the run: `"schedule"`, `"manual"`, `"queued"` or `"resume"`. */
+  readonly source: string;
+  /** The run's arguments, as the trigger passed them. */
+  readonly args: TArgs;
+  /** When the run started, epoch ms, the runner's clock. */
+  readonly startedAt: number;
+  /** When the runner's own timeout ends the run, epoch ms, or `null` for none. */
+  readonly deadline: number | null;
+  /**
+   * `<namespace>:<runner id>:<run id>:<attempt>`: the same on every delivery
+   * of the run. Key durable writes by it: a run whose answer was lost is sent
+   * again, and without a store it runs again.
+   */
+  readonly idempotencyKey: string;
+  /** How many times this run has been delivered, 1-based. */
+  readonly delivery: number;
+  /** The invoke's id (`bun-jobs-id`), to join logs with the runner's. */
+  readonly invokeId: string;
+  /**
+   * Aborted when the run is stopped, killed or times out on the runner's
+   * side, or this executor's `maxDurationMs` runs out. The outcome is
+   * answered at that moment; what the handler returns afterwards is discarded.
+   */
+  readonly signal: AbortSignal;
+  /** Appends a line to the run's log; answers how many lines it holds. A line after the run ended is dropped. */
+  log: (line: string) => Promise<number>;
+  /** Records the run's progress; the last value travels back with the outcome. */
+  progress: (value: RunProgress) => Promise<void>;
+  /**
+   * Sends a message to the runner, which emits it as its `message` event.
+   * Carried only over a session: answers `true` once handed to one, and
+   * `false` when no session carries the run (the `http` and `http-stream`
+   * bindings, or a session that has closed). Throws
+   * `RemoteMessageTooLargeError` for a message over the session's frame limit.
+   */
+  send: (data: unknown) => boolean;
+  /**
+   * Hears the messages `runner.send()` sends to this run, in the order sent.
+   * Messages that arrive before the first listener wait for it. Answers the
+   * function that removes the listener.
+   */
+  onMessage: (listener: (data: unknown) => void) => () => void;
+}
+
+/**
+ * Runs one run of a remote runner: return its result (any JSON), or throw.
+ * Keyed by runner id in `createRemoteExecutor({ runs })`.
+ */
+export type RemoteRunHandler<TArgs = unknown, TResult = unknown> = {
+  /** The handler. */
+  // eslint-disable-next-line @typescript-eslint/method-signature-style -- the method form is what makes the parameter bivariant
+  handle(run: RemoteRunContext<TArgs>): TResult | Promise<TResult>;
+}["handle"];
+
 /** The author's readiness checks: run by `/readyz`, a `health` probe and the canary. */
 export interface RemoteExecutorHealthOptions {
   /**
@@ -255,7 +326,8 @@ export interface RemoteExecutorOptions {
    * with no handler of its own, and the handshake then advertises `["*"]`.
    * The name `bun-jobs:canary` is reserved for the built-in canary.
    *
-   * Required unless `target` is given; the two do not mix.
+   * Required unless `target` or `runs` is given; `handlers` and `target` do
+   * not mix.
    */
   handlers?: Record<string, RemoteJobHandler>;
   /**
@@ -267,6 +339,17 @@ export interface RemoteExecutorOptions {
    * `ConfigError`: a job name would have two places to run.
    */
   target?: RemoteExecutorTarget;
+  /**
+   * What this executor runs of runners' runs, by runner id: the runs of a
+   * `jobs.remoteRunner()` with that id. A handler under `"*"` runs any runner
+   * with no handler of its own. The handshake advertises the `run` feature
+   * and these ids (`runners`); a runner whose id is not here never sends its
+   * runs.
+   *
+   * Takes `handlers` beside it, and one of the two is required. Given with
+   * `target`, it is a `ConfigError`: a target runs jobs, not runs.
+   */
+  runs?: Record<string, RemoteRunHandler>;
   /**
    * The shared secret every request is verified against and every response
    * signed with. A list accepts any of its keys and signs with the first, for

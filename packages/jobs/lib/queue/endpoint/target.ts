@@ -25,15 +25,14 @@ import type {
   RemoteCapacity,
   RemoteHealthCheck,
   RemoteOutcome,
+  RemoteRun,
   StatusEnvelope,
 } from "../../remote/types";
 import type { Logger } from "../../shared/logger";
 import type { RunProgress } from "../../shared/progress";
 import type { WorkerTargetInfo } from "../../shared/workers";
-import type {
-  WorkerTargetAttempt,
-  WorkerTargetExecutor,
-} from "../workerTarget";
+import type { Job } from "../Job";
+import type { WorkerTargetExecutor } from "../workerTarget";
 import type { TransportFailure } from "./transport";
 import type { StreamFormat } from "../../remote/protocol/http-stream";
 import type { StreamEnd, StreamJob } from "./stream";
@@ -878,6 +877,8 @@ interface Handshake {
   runtime: string | undefined;
   /** The names it runs, or `undefined` when it listed none. */
   names: readonly string[] | undefined;
+  /** The runner ids whose runs it runs, or `undefined` when it does not advertise `run`. */
+  runners: readonly string[] | undefined;
   /** The most jobs one invoke may carry there. */
   maxBatch: number;
   /** The longest one invoke may run there, in ms. */
@@ -963,7 +964,7 @@ type Delivered = (
 /** One delivery of an attempt, alone or in a batch. */
 interface Delivery {
   /** The attempt. */
-  readonly attempt: WorkerTargetAttempt;
+  readonly attempt: EndpointAttempt;
   /** Which send of the attempt this is, 1-based. */
   readonly delivery: number;
   /** When the worker stops waiting for it, epoch ms. */
@@ -1111,6 +1112,39 @@ function jobTimeoutOf(record: JobRecord): number | undefined {
     : undefined;
 }
 
+/**
+ * One attempt as the target is handed it: a worker's (`WorkerTargetAttempt`
+ * is one), or a remote runner's run, which has no `Job` and writes its
+ * progress and log lines through the run instead. Internal.
+ */
+export interface EndpointAttempt {
+  /** Where its progress and log lines go: the worker's `Job`, or the run's own. */
+  job: Pick<Job<unknown, unknown>, "log" | "updateProgress">;
+  /** The claimed record, or the record a run is sent as. */
+  record: JobRecord;
+  /** The attempt's context: its signal. */
+  context: {
+    /** Aborted when the attempt is abandoned. */
+    signal: AbortSignal;
+  };
+  /** A run's own part of the invoke: present exactly for a run. */
+  run?: RemoteRun;
+  /** A run's messages over a session; absent for a job. */
+  messages?: EndpointRunMessages;
+}
+
+/** How a run's messages meet the session carrying it. Internal. */
+export interface EndpointRunMessages {
+  /**
+   * The run's invoke went out on a session: `post` sends a message on it,
+   * `true` once handed over and `false` once that session or the run there
+   * has ended. Called again when a later delivery goes out on another.
+   */
+  opened: (post: (data: unknown) => boolean) => void;
+  /** The executor's run sent a message. */
+  received: (data: unknown) => void;
+}
+
 /** What the worker tells its executor about itself. */
 export interface EndpointWorker {
   /** The namespace the worker consumes from. */
@@ -1123,6 +1157,13 @@ export interface EndpointWorker {
   workerKey: string;
   /** Its logger. */
   logger: Logger;
+  /**
+   * What it sends: a worker's jobs (the default), or a remote runner's runs.
+   * A run waits for nothing an executor could clear on its own: a breaker
+   * that is open, an executor that is not ready and a canary that fails
+   * each fail it at once with `RemoteEndpointError`.
+   */
+  unit?: "job" | "run";
   /** Told when the endpoint's health changes. */
   onHealth?: (health: {
     /** The new state. */
@@ -1230,6 +1271,10 @@ export class RemoteTarget implements WorkerTargetExecutor {
   #announced: { state: string; reason?: string } = { state: "unknown" };
   /** What has been warned about and not yet recovered from. */
   readonly #warned = new Set<"canary" | "readiness">();
+  /** Whether this target sends runs rather than jobs. */
+  readonly #runs: boolean;
+  /** Attempts `stop()` asked about, by record id, until their `run()` ends: none is sent after. */
+  readonly #stopped = new Set<string>();
 
   constructor(
     /** The validated target. */
@@ -1239,6 +1284,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
   ) {
     this.#target = target;
     this.#worker = worker;
+    this.#runs = worker.unit === "run";
     this.#keys = keysOf(target.secret);
     this.#health = new EndpointHealth(target.health.canaryTimeoutMs);
     this.#transport = new EndpointTransport(
@@ -1265,7 +1311,9 @@ export class RemoteTarget implements WorkerTargetExecutor {
     if (handshake === undefined) {
       return undefined;
     }
-    const names = this.#target.names ?? handshake.names;
+    const names = this.#runs
+      ? handshake.runners
+      : (this.#target.names ?? handshake.names);
     return {
       binding: this.#bindingOf(handshake),
       ...(handshake.name === undefined ? {} : { name: handshake.name }),
@@ -1379,17 +1427,53 @@ export class RemoteTarget implements WorkerTargetExecutor {
   }
 
   /** Runs one attempt on the executor. */
-  async run(attempt: WorkerTargetAttempt): Promise<unknown> {
+  async run(attempt: EndpointAttempt): Promise<unknown> {
     const signal = AbortSignal.any([
       attempt.context.signal,
       this.#closed.signal,
     ]);
-    await this.#acquire(signal);
     try {
-      return await this.#attempt(attempt, signal);
+      await this.#acquire(signal);
+      try {
+        return await this.#attempt(attempt, signal);
+      } finally {
+        this.#release();
+      }
     } finally {
-      this.#release();
+      this.#stopped.delete(attempt.record.id);
     }
+  }
+
+  /**
+   * Asks the executor to stop an attempt still running, without abandoning
+   * it here: its outcome, which the executor answers as it aborts the
+   * handler, still arrives through `run()`. A courtesy, as every cancel is.
+   */
+  async stop(record: JobRecord, why: "timeout" | "cancelled"): Promise<void> {
+    // Not sent yet: it never will be.
+    this.#stopped.add(record.id);
+    const handshake = this.#handshake;
+    if (handshake === undefined) {
+      return;
+    }
+    const reason = new Error(why);
+    reason.name = why === "timeout" ? "TimeoutError" : "AbortError";
+    await this.#cancel({ record } as EndpointAttempt, handshake, reason);
+  }
+
+  /**
+   * Whether the executor is reached over sessions, the one binding that
+   * carries a run's messages: `undefined` until the transport is known.
+   */
+  carriesSessions(): boolean | undefined {
+    if (this.#target.provider === undefined) {
+      // A `url` alone is the HTTP exchange: only a provider opens sessions.
+      return false;
+    }
+    const capabilities = this.#transport.capabilities();
+    return capabilities === undefined
+      ? undefined
+      : capabilities.shape === "session";
   }
 
   /** Stops every wait; in-flight requests are aborted by their attempts. */
@@ -1422,6 +1506,10 @@ export class RemoteTarget implements WorkerTargetExecutor {
 
   /** How many jobs one invoke carries now, under the executor's cap. */
   #batchSize(handshake: Handshake): number {
+    if (this.#runs) {
+      // A run's invoke carries exactly one run.
+      return 1;
+    }
     return Math.max(
       1,
       Math.min(
@@ -1441,25 +1529,34 @@ export class RemoteTarget implements WorkerTargetExecutor {
 
   /** One attempt: the handshake, the checks, then sends until an outcome. */
   async #attempt(
-    attempt: WorkerTargetAttempt,
+    attempt: EndpointAttempt,
     signal: AbortSignal,
   ): Promise<unknown> {
     const { record } = attempt;
     let handshake = await this.#ready(signal);
 
     if (
-      !this.#runs(handshake, record.name) &&
+      !this.#serves(handshake, record.name) &&
       this.#target.names === undefined
     ) {
       // The cache may predate a deploy that added the name: ask once more.
       handshake = await this.#ready(signal, true);
     }
-    if (!this.#runs(handshake, record.name)) {
+    if (!this.#serves(handshake, record.name)) {
       throw new HandlerNotFoundError(
         record.name,
-        `The remote executor at ${this.#origin} has no handler for "${record.name}"`,
+        this.#runs
+          ? handshake.runners === undefined
+            ? `The remote executor at ${this.#origin} runs no runner's runs: it does not advertise "run"`
+            : `The remote executor at ${this.#origin} has no run handler for runner "${record.name}"`
+          : `The remote executor at ${this.#origin} has no handler for "${record.name}"`,
         { endpoint: this.#origin },
       );
+    }
+    if (this.#runs && handshake.health) {
+      // A run has no claim to wait in: whether the executor is ready is
+      // asked before each one, not on a timer.
+      await this.#readiness();
     }
     const jobTimeout = record.opts.timeout;
     if (
@@ -1468,7 +1565,9 @@ export class RemoteTarget implements WorkerTargetExecutor {
       jobTimeout > handshake.maxDurationMs
     ) {
       throw new UnrecoverableJobError(
-        `Job ${record.id} ("${record.name}") has a ${jobTimeout}ms timeout, longer than the ${handshake.maxDurationMs}ms the remote executor at ${this.#origin} lets one invoke run`,
+        this.#runs
+          ? `Run ${record.id} of runner "${record.name}" has a ${jobTimeout}ms timeout, longer than the ${handshake.maxDurationMs}ms the remote executor at ${this.#origin} lets one invoke run`
+          : `Job ${record.id} ("${record.name}") has a ${jobTimeout}ms timeout, longer than the ${handshake.maxDurationMs}ms the remote executor at ${this.#origin} lets one invoke run`,
         {
           endpoint: this.#origin,
           timeout: jobTimeout,
@@ -1483,7 +1582,21 @@ export class RemoteTarget implements WorkerTargetExecutor {
     let accepted = false;
     for (;;) {
       handshake = await this.#ready(signal);
+      if (this.#stopped.has(record.id)) {
+        const stopped = new Error(
+          `${this.#runs ? "The run" : "The attempt"} was stopped before it was sent`,
+        );
+        stopped.name = "AbortError";
+        throw stopped;
+      }
       if (this.#health.notReady !== undefined) {
+        if (this.#runs) {
+          throw new RemoteEndpointError(
+            `The remote executor at ${this.#origin} is not ready (${this.#health.notReady}), so the run was not sent`,
+            { status: null },
+            { endpoint: this.#origin, reason: this.#health.notReady },
+          );
+        }
         // The executor said it is not ready: no new attempt until it is.
         await this.#whenReady(signal);
         continue;
@@ -1579,7 +1692,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
         );
       }
 
-      if (this.#open !== undefined) {
+      if (this.#open !== undefined && !this.#runs) {
         // The breaker is open: wait in the claim for it to close, then start
         // a fresh round of tries. Nothing burns an attempt meanwhile.
         continue;
@@ -1624,8 +1737,19 @@ export class RemoteTarget implements WorkerTargetExecutor {
     }
   }
 
-  /** Whether the executor runs this name, by the target's list or the handshake's. */
-  #runs(handshake: Handshake, name: string): boolean {
+  /**
+   * Whether the executor runs this name, by the target's list or the
+   * handshake's: a job's name, or for a run its runner id, which only an
+   * executor advertising `run` serves.
+   */
+  #serves(handshake: Handshake, name: string): boolean {
+    if (this.#runs) {
+      const runners = handshake.runners;
+      return (
+        runners !== undefined &&
+        (runners.includes("*") || runners.includes(name))
+      );
+    }
     const names = this.#target.names ?? handshake.names;
     return names === undefined || names.includes("*") || names.includes(name);
   }
@@ -1636,7 +1760,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
    * attempt's own abort reason when the attempt ends first.
    */
   #deliver(
-    attempt: WorkerTargetAttempt,
+    attempt: EndpointAttempt,
     handshake: Handshake,
     delivery: number,
     remaining: number,
@@ -1754,11 +1878,12 @@ export class RemoteTarget implements WorkerTargetExecutor {
     const longest = timeouts.every((value) => value !== undefined)
       ? Math.max(...(timeouts as number[]))
       : undefined;
+    const run = deliveries[0].attempt.run;
     const envelope: InvokeEnvelope = {
       v: WORKER_PROTOCOL_VERSION,
       op: "invoke",
       id: requestId("inv"),
-      kind: "job",
+      kind: run === undefined ? "job" : "run",
       now,
       deadlineAt: now + Math.min(remaining, longest ?? remaining),
       namespace: this.#worker.namespace,
@@ -1767,6 +1892,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
       jobs: deliveries.map((entry, index) =>
         this.#jobOf(entry.attempt.record, entry.delivery, timeouts[index]),
       ),
+      ...(run === undefined ? {} : { run }),
     };
     const body = JSON.stringify(envelope);
     const size = Buffer.byteLength(body);
@@ -2424,7 +2550,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
 
   /** Applies a settled outcome through the attempt's own `Job`. */
   async #apply(
-    attempt: WorkerTargetAttempt,
+    attempt: EndpointAttempt,
     outcome: SettledOutcome,
   ): Promise<unknown> {
     const { job } = attempt;
@@ -3303,6 +3429,17 @@ export class RemoteTarget implements WorkerTargetExecutor {
       progress: (message) =>
         quietly(() => job.updateProgress(message.progress as RunProgress)),
       log: (message) => quietly(() => job.log(message.message)),
+      ...(entry.attempt.messages === undefined
+        ? {}
+        : {
+            message: (data: unknown) => {
+              if (!entry.done) {
+                entry.attempt.messages?.received(data);
+              }
+            },
+            opened: (post: (data: unknown) => boolean) =>
+              entry.attempt.messages?.opened(post),
+          }),
       silent: () => {
         void this.#lost(
           [entry],
@@ -3384,7 +3521,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
 
   /** A best-effort `cancel` of an aborted attempt, when the executor takes one. */
   async #cancel(
-    attempt: WorkerTargetAttempt,
+    attempt: EndpointAttempt,
     handshake: Handshake,
     reason: unknown,
   ): Promise<void> {
@@ -3446,6 +3583,9 @@ export class RemoteTarget implements WorkerTargetExecutor {
    * one while it is fresh, else a new one. `fresh` asks again regardless.
    */
   async #ready(signal: AbortSignal, fresh = false): Promise<Handshake> {
+    if (this.#runs) {
+      return await this.#readyForRun(signal, fresh);
+    }
     for (;;) {
       if (this.#open !== undefined) {
         await this.#waitForBreaker(signal);
@@ -3484,6 +3624,60 @@ export class RemoteTarget implements WorkerTargetExecutor {
         }
         fresh = false;
       }
+    }
+  }
+
+  /**
+   * The handshake for a run, which waits for nothing: an open breaker whose
+   * probe is not due, a probe that fails, a handshake that fails and a canary
+   * that fails each end the run at once with `RemoteEndpointError`. A probe
+   * that is due runs first, so a runner finds a recovered executor on its
+   * next run.
+   */
+  async #readyForRun(signal: AbortSignal, fresh: boolean): Promise<Handshake> {
+    if (this.#open !== undefined) {
+      if (this.#open.until <= Date.now() || this.#probing !== undefined) {
+        this.#probing ??= this.#probe().finally(() => {
+          this.#probing = undefined;
+        });
+        await untilAborted(this.#probing, signal);
+      }
+      const open = this.#open;
+      if (open !== undefined) {
+        throw new RemoteEndpointError(
+          `The remote executor at ${this.#origin} is unreachable (${open.reason}), so the run was not sent`,
+          { status: null },
+          { endpoint: this.#origin },
+        );
+      }
+    }
+    const cached = this.#handshake;
+    if (
+      !fresh &&
+      cached !== undefined &&
+      this.#proven &&
+      Date.now() - cached.at < this.#target.introspectTtl
+    ) {
+      return cached;
+    }
+    this.#handshaking ??= this.#shake().finally(() => {
+      this.#handshaking = undefined;
+    });
+    try {
+      return await untilAborted(this.#handshaking, signal);
+    } catch (error) {
+      if (signal.aborted) {
+        throw signal.reason;
+      }
+      if (error instanceof RemoteEndpointError) {
+        throw error;
+      }
+      throw new RemoteEndpointError(
+        `The remote executor at ${this.#origin} could not be reached, so the run was not sent: ${messageOf(error)}`,
+        { status: null },
+        { endpoint: this.#origin },
+        { cause: error },
+      );
     }
   }
 
@@ -3613,6 +3807,10 @@ export class RemoteTarget implements WorkerTargetExecutor {
       name: welcome.name,
       runtime: welcome.runtime,
       names: welcome.names,
+      runners:
+        welcome.features?.run === undefined
+          ? undefined
+          : (welcome.runners ?? []),
       maxBatch: welcome.maxBatch,
       maxDurationMs: limits.maxDurationMs,
       maxBodyBytes: limits.maxBodyBytes,
@@ -3725,6 +3923,10 @@ export class RemoteTarget implements WorkerTargetExecutor {
       name: document.name,
       runtime: document.runtime,
       names: document.names,
+      runners:
+        document.features?.run === undefined
+          ? undefined
+          : (document.runners ?? []),
       maxBatch: document.maxBatch,
       maxDurationMs: limits.maxDurationMs,
       maxBodyBytes: limits.maxBodyBytes,

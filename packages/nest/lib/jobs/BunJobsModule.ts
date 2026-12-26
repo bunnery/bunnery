@@ -4,6 +4,9 @@ import type {
   BunRunner,
   BunRunnerOptions,
   RemoteEndpointTarget,
+  RemoteRunner,
+  RemoteRunnerEndpoint,
+  RemoteRunnerOptions,
   RemoteWorkerOptions,
   SummonPolicy,
 } from "@bunnery/jobs";
@@ -321,6 +324,54 @@ export type RegisterRunnerOptions = Omit<
   context?: string;
 };
 
+/**
+ * One remote runner to register: a runner whose runs happen on a remote
+ * executor, as `jobs.remoteRunner(id, target, options)` builds it. Its id
+ * and context, the `target`, and the rest of the runner's options beside
+ * them.
+ */
+export type RegisterRemoteRunnerOptions<TArgs = unknown> = Omit<
+  RemoteRunnerOptions<TArgs>,
+  "namespace" | "driver"
+> & {
+  /** The runner's id: the executor's `runs` handler is found by it. */
+  id: string;
+  /** The context's `name`; the default context when left out. */
+  context?: string;
+  /**
+   * The remote executor its runs go to: its `url` or a compute `provider`,
+   * the `secret` it shares, and the endpoint's other options (`binding`,
+   * `heartbeat`, `health`, `sessions`, …). `kind` may be left out.
+   */
+  target: RemoteRunnerEndpoint;
+};
+
+/**
+ * One remote runner to register with its target and options built while the
+ * application boots, so the secret can come from configuration.
+ */
+export interface RegisterRemoteRunnerAsyncOptions<TArgs = unknown> extends Pick<
+  ModuleMetadata,
+  "imports"
+> {
+  /** The runner's id: the executor's `runs` handler is found by it. */
+  id: string;
+  /** The context's `name`; the default context when left out. */
+  context?: string;
+  /** Providers injected into {@link useFactory}. */
+  inject?: (InjectionToken | OptionalFactoryDependency)[];
+  /**
+   * Builds `{ target, ...options }`, as {@link RegisterRemoteRunnerOptions}
+   * takes them without `id` and `context`, with whatever {@link inject}
+   * resolved.
+   */
+  useFactory: (
+    ...args: any[]
+  ) =>
+    | Omit<RegisterRemoteRunnerOptions<TArgs>, "id" | "context">
+    | Promise<Omit<RegisterRemoteRunnerOptions<TArgs>, "id" | "context">>;
+}
+
 /** A context this module provides. */
 interface ContextEntry {
   /** The context. */
@@ -345,6 +396,73 @@ const REGISTERED_WORKER = Symbol("BUN_JOBS_REGISTERED_WORKER");
 
 /** The provider of one `registerRemoteWorker()`. The explorer finds it by its class. */
 const REGISTERED_REMOTE_WORKER = Symbol("BUN_JOBS_REGISTERED_REMOTE_WORKER");
+
+/**
+ * The module of one remote runner: a provider under its runner token that
+ * builds it with `jobs.remoteRunner()` from what `make` returns, and
+ * registers it with the context's runners.
+ */
+function remoteRunnerModule(
+  caller: string,
+  id: string,
+  context: string | undefined,
+  imports: NonNullable<ModuleMetadata["imports"]>,
+  inject: (InjectionToken | OptionalFactoryDependency)[],
+  make: (
+    ...args: any[]
+  ) =>
+    | Omit<RegisterRemoteRunnerOptions<any>, "id" | "context">
+    | Promise<Omit<RegisterRemoteRunnerOptions<any>, "id" | "context">>,
+): DynamicModule {
+  if (typeof id !== "string" || id.length === 0) {
+    throw new ConfigError(`${caller}: id must be a non-empty string`, {
+      id,
+    });
+  }
+  const token = getRunnerToken(id, context);
+  return {
+    module: BunJobsModule,
+    imports: [BunJobsRegistryModule, ...imports],
+    providers: [
+      { provide: MODULE_CALL, useValue: crypto.randomUUID() },
+      {
+        provide: token,
+        useFactory: async (
+          jobs: BunJobs<any, any> | undefined,
+          registry: BunJobsRegistry,
+          ...args: unknown[]
+        ): Promise<RemoteRunner<any, any>> => {
+          if (jobs === undefined) {
+            throw new ConfigError(
+              `BunJobsModule: remote runner "${id}" is registered, but this module cannot see ${context === undefined ? "BunJobsModule.forRoot()" : `BunJobsModule.forRoot({ name: "${context}" })`}`,
+              { runner: id, context },
+            );
+          }
+          const made: unknown = await make(...args);
+          if (
+            typeof made !== "object" ||
+            made === null ||
+            Array.isArray(made)
+          ) {
+            throw new ConfigError(
+              `${caller}: the factory for runner "${id}" must return { target, ...options }, not ${made === null ? "null" : Array.isArray(made) ? "an array" : typeof made}`,
+              { runner: id, context },
+            );
+          }
+          const { target, ...options } = made as Omit<
+            RegisterRemoteRunnerOptions<any>,
+            "id" | "context"
+          >;
+          const runner = jobs.remoteRunner(id, target, options);
+          registry.addRunner(context, runner);
+          return runner;
+        },
+        inject: [contextDependency(context), BunJobsRegistry, ...inject],
+      },
+    ],
+    exports: [token],
+  };
+}
 
 /** Builds or takes the context the options describe. */
 function buildEntry(options: BunJobsContextOptions): ContextEntry {
@@ -881,6 +999,77 @@ export class BunJobsModule {
       providers,
       exports: exported,
     };
+  }
+
+  /**
+   * Registers a runner whose runs happen on a remote executor, as
+   * `jobs.remoteRunner()` builds it: the schedule, the history, the overlap
+   * rules, stop and kill stay with the runner, while the handler the
+   * executor registered under its id in `createRemoteExecutor({ runs })`
+   * runs each run. It starts at bootstrap (unless `autoStart: false`) and
+   * stops with the others; `@InjectRunner(id, context?)` injects it where
+   * this is imported, and `@OnRunnerEvent` hears it.
+   *
+   * ```ts
+   * BunJobsModule.registerRemoteRunner({
+   *   id: "nightly-report",
+   *   target: { url: "https://reports.example.com/jobs", secret },
+   *   schedule: "0 2 * * *",
+   * })
+   * ```
+   *
+   * An id registered twice in one context is @bunnery/jobs' `ConfigError`, as
+   * is a target it refuses (one with no `secret`, say).
+   *
+   * @param runner The id, its context, the target and the runner's options.
+   */
+  static registerRemoteRunner<TArgs = unknown>(
+    runner: RegisterRemoteRunnerOptions<TArgs>,
+  ): DynamicModule {
+    const { id, context, target, ...options } = runner;
+    return remoteRunnerModule(
+      "BunJobsModule.registerRemoteRunner()",
+      id,
+      context,
+      [],
+      [],
+      () => ({ target, ...options }),
+    );
+  }
+
+  /**
+   * {@link registerRemoteRunner} with the target and the runner's options
+   * built by a factory, with injected providers: the secret read from
+   * configuration rather than written in the module.
+   *
+   * ```ts
+   * BunJobsModule.registerRemoteRunnerAsync({
+   *   id: "nightly-report",
+   *   imports: [ConfigModule],
+   *   inject: [ConfigService],
+   *   useFactory: (config: ConfigService) => ({
+   *     target: {
+   *       url: config.getOrThrow("REPORTS_EXECUTOR_URL"),
+   *       secret: config.getOrThrow("REPORTS_EXECUTOR_SECRET"),
+   *     },
+   *     schedule: "0 2 * * *",
+   *   }),
+   * })
+   * ```
+   *
+   * @param runner The id, its context and the factory.
+   */
+  static registerRemoteRunnerAsync<TArgs = unknown>(
+    runner: RegisterRemoteRunnerAsyncOptions<TArgs>,
+  ): DynamicModule {
+    return remoteRunnerModule(
+      "BunJobsModule.registerRemoteRunnerAsync()",
+      runner.id,
+      runner.context,
+      runner.imports ?? [],
+      runner.inject ?? [],
+      runner.useFactory,
+    );
   }
 
   /**

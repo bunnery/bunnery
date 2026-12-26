@@ -11,6 +11,7 @@ import {
   AWKWARD_RUNNER_ENCODED,
   historyFixture,
   nonLocalRunnerFixture,
+  NOW,
   renderRunner,
   runFixture,
   runnerApiPath,
@@ -209,6 +210,61 @@ describe("the runner screen", () => {
     expect(
       page().getByRole("region", { name: "Last run" }).textContent,
     ).toContain("has not run yet");
+  });
+
+  it("shows a runner whose runs happen on a remote executor: Remote, and its Target card", async () => {
+    await renderLoaded(
+      runnerFixture({
+        executionMode: "remote",
+        endpoint: "https://reports.example.com/jobs",
+        remote: {
+          binding: "http-session",
+          protocol: 1,
+          name: "reports-executor",
+          names: ["nightly", "weekly"],
+          lastSeenAt: NOW - 5_000,
+          failures: 0,
+          health: { state: "healthy" },
+          sessions: { open: 1, resumed: 2, lost: 0 },
+        },
+      }),
+    );
+    expect(page().getByTestId("runner-mode").textContent).toBe("Remote");
+    expect(summaryValue("Execution mode")).toContain("no override moves it");
+    const card = page().getByRole("region", { name: "Target" });
+    expect(within(card).getByTestId("worker-target-endpoint").textContent).toBe(
+      "https://reports.example.com/jobs",
+    );
+    expect(within(card).getByTestId("worker-target-executor").textContent).toBe(
+      "reports-executor",
+    );
+    expect(within(card).getByTestId("worker-target-binding").textContent).toBe(
+      "http-session",
+    );
+    expect(within(card).getByTestId("worker-target-names").textContent).toBe(
+      "nightly, weekly",
+    );
+    expect(within(card).getByTestId("worker-target-health").textContent).toBe(
+      "Healthy",
+    );
+    expect(within(card).getByTestId("worker-target-sessions").textContent).toBe(
+      "1 open, 2 resumed, 0 lost",
+    );
+  });
+
+  it("says a remote runner's executor has not answered before its first run", async () => {
+    await renderLoaded(runnerFixture({ executionMode: "remote" }));
+    const card = page().getByRole("region", { name: "Target" });
+    expect(
+      within(card).getByTestId("worker-target-remote-pending").textContent,
+    ).toContain("known after its first run");
+    expect(within(card).queryByTestId("worker-target-health")).toBeNull();
+  });
+
+  it("shows no Target card for a runner that runs here", async () => {
+    await renderLoaded(runnerFixture());
+    expect(summaryValue("Execution mode")).toBe("worker-thread");
+    expect(page().queryByRole("region", { name: "Target" })).toBeNull();
   });
 
   it("words every schedule form in the summary", async () => {

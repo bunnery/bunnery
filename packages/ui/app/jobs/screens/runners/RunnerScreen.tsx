@@ -35,6 +35,7 @@ import {
   runnerBadges,
 } from "./runnerFormat";
 import { RunnerHistory } from "./RunnerHistory";
+import { RemoteExecutorFacts } from "../workers/WorkerTargetCard";
 import { RunRecordDetails } from "./RunRecord";
 import type { PlainKey } from "./text";
 import { RUNNER_TEXT } from "./text";
@@ -166,11 +167,21 @@ export function RunnerSummary({ runner }: RunnerSummaryProps) {
                 })
               : undefined,
         },
-        {
-          label: t("executionMode"),
-          value: runner.executionMode,
-          hint: describeOverride(runner.config, "executionMode"),
-        },
+        runner.executionMode === "remote"
+          ? {
+              label: t("executionMode"),
+              value: (
+                <span data-testid="runner-mode">
+                  {t("executionModeRemote")}
+                </span>
+              ),
+              hint: t("executionModeRemoteHint"),
+            }
+          : {
+              label: t("executionMode"),
+              value: runner.executionMode,
+              hint: describeOverride(runner.config, "executionMode"),
+            },
         {
           label: t("runMode"),
           value: runner.runMode,
@@ -348,9 +359,21 @@ function RunnerDetail({
 
       <DetailLayout
         side={
-          <Card title={t("cardSummary")}>
-            <RunnerSummary runner={runner} />
-          </Card>
+          <>
+            <Card title={t("cardSummary")}>
+              <RunnerSummary runner={runner} />
+            </Card>
+            {runner.executionMode === "remote" && (
+              <Card title={t("cardTarget")}>
+                <RemoteExecutorFacts
+                  endpoint={runner.endpoint}
+                  remote={runner.remote}
+                  names={t("targetNames")}
+                  pending={t("targetPending")}
+                />
+              </Card>
+            )}
+          </>
         }
       >
         <Card title={t("cardStats")}>

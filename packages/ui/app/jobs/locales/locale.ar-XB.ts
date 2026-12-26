@@ -1654,6 +1654,7 @@ export default {
   "jobs.runRecord.duration": "‮Duration‬",
   "jobs.runRecord.errorLabel": "‮Error of run ‬{runId}",
   "jobs.runRecord.execution": "‮Execution‬",
+  "jobs.runRecord.executionRemote": "‮Remote‬",
   "jobs.runRecord.exitCode": "‮Exit code‬",
   "jobs.runRecord.finished": "‮Finished‬",
   "jobs.runRecord.resultLabel": "‮Result of run ‬{runId}",
@@ -1683,8 +1684,12 @@ export default {
   "jobs.runner.cardLastRun": "‮Last run‬",
   "jobs.runner.cardStats": "‮Stats‬",
   "jobs.runner.cardSummary": "‮Summary‬",
+  "jobs.runner.cardTarget": "‮Target‬",
   "jobs.runner.crumbRunners": "‮Runners‬",
   "jobs.runner.executionMode": "‮Execution mode‬",
+  "jobs.runner.executionModeRemote": "‮Remote‬",
+  "jobs.runner.executionModeRemoteHint":
+    "‮Its runs happen on a remote executor, in the handler it registered under this runner''s id. Set by how the runner was made; no override moves it.‬",
   "jobs.runner.file": "‮File‬",
   "jobs.runner.hiddenDescription": "‮You may not read this runner.‬",
   "jobs.runner.hiddenTitle": "‮Runner hidden‬",
@@ -1750,6 +1755,9 @@ export default {
   "jobs.runner.statusStopped": "‮Stopped‬",
   "jobs.runner.statusStoppedHint":
     "‮Stopped in its process: it takes no more triggers.‬",
+  "jobs.runner.targetNames": "‮Runs runners‬",
+  "jobs.runner.targetPending":
+    "‮The executor has not answered this runner yet: what it is and how it is doing are known after its first run.‬",
   "jobs.runner.ticker": "‮This process''s ticker: ‬<time></time>",
   "jobs.runner.unlimited": "‮unlimited‬",
   "jobs.runner.updated": "‮Updated‬",
@@ -1878,6 +1886,8 @@ export default {
     "‮child-process — a child process per run‬",
   "jobs.runnerConfig.modeInProcess":
     "‮in-process — in the runner''s own process‬",
+  "jobs.runnerConfig.modeRemote":
+    "‮remote — on a remote executor, fixed by how the runner was made‬",
   "jobs.runnerConfig.modeWorkerThread":
     "‮worker-thread — a Worker thread per run‬",
   "jobs.runnerConfig.modesLimited":
@@ -2861,6 +2871,7 @@ export default {
   "jobs.workerTarget.differs":
     "‮Not every instance of this key runs the same way: a redeploy is still rolling out, or the instances were built from different code. Each row is one way, with the instances that report it.‬",
   "jobs.workerTarget.endpoint": "‮Endpoint‬",
+  "jobs.workerTarget.executorName": "‮Executor‬",
   "jobs.workerTarget.file": "‮File‬",
   "jobs.workerTarget.fixedNote":
     "‮Set in the worker''s code when it was built; changing it is a redeploy, not a setting.‬",
@@ -2902,11 +2913,13 @@ export default {
   "jobs.workerTarget.kindEndpoint": "‮Remote executor‬",
   "jobs.workerTarget.kindInProcess": "‮In process‬",
   "jobs.workerTarget.kindWorkerThread": "‮Worker thread‬",
+  "jobs.workerTarget.lastAnswer": "‮Last answer‬",
   "jobs.workerTarget.lastCanary": "‮Last canary‬",
   "jobs.workerTarget.more":
     "‮and ‬{count, plural, zero {#‮ more‬} one {#‮ more‬} two {#‮ more‬} few {#‮ more‬} many {#‮ more‬} other {#‮ more‬}}",
   "jobs.workerTarget.name": "‮Name‬",
   "jobs.workerTarget.named": '‮Named "‬{name}‮" by the application.‬',
+  "jobs.workerTarget.namesAny": "‮Any‬",
   "jobs.workerTarget.network": "‮Network‬",
   "jobs.workerTarget.networkNamedHint":
     "‮A network the operator made. Every container on it reaches what it reaches, and each other.‬",

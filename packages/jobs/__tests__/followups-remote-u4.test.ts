@@ -402,6 +402,8 @@ describe("root exports", () => {
       "child-process",
       "worker-thread",
       "in-process",
+      // A remote runner's own: jobs.remoteRunner() is the only way to it.
+      "remote",
     ]);
   });
 });

@@ -339,6 +339,11 @@ The silent ones come first, then the loud ones.
     (`<SignInForm>` under `<AuthUiProvider>`) draws only its card, over the
     host's background, so the host's layout sets the width and padding
     around it. (`app/auth/styles/auth.css`)
+38. **A remote runner's mode looks stuck on Remote.** A runner made with
+    `jobs.remoteRunner()` runs on its executor, and Settings… offers it no
+    other execution mode; its Target card says which executor it is and
+    whether it has answered yet. To run it here, make it a plain runner.
+    (`app/jobs/screens/runners/RunnerScreen.tsx`)
 
 ## Testing
 

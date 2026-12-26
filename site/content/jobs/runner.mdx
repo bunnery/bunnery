@@ -80,6 +80,8 @@ By default each run is a fresh **child process**, a second Bun program the runne
 
 `executionMode` changes that: `"worker-thread"` runs it on a thread of your program, and `"in-process"` runs it inside your program, which is the fastest but shares its fate.
 
+To run it on another machine instead, such as a serverless function or a container service, make the runner with `jobs.remoteRunner(id, { url, secret })`. Its schedule, history and locks stay in your app, and each run goes to a remote executor that registered a handler under the runner's id. Read [Runs on a remote executor](/jobs/reference/runner/#runs-on-a-remote-executor-remoterunner).
+
 **A child process does not see your environment variables.** A script that reads `process.env.DATABASE_URL` gets `undefined`, with no error. It is deliberate, so secrets do not leak into every script. Name the variables the script needs:
 
 ```ts title="env.ts" from="examples/docs/jobs/runner/env.ts"

@@ -3964,8 +3964,19 @@ export interface RunnerInfoDto {
   isLocal: boolean;
   /** Its display name. */
   name: string;
-  /** Handler file; only with `exposeRunnerFiles`. */
+  /** Handler file; only with `exposeRunnerFiles`. Absent for a remote runner. */
   file?: string;
+  /**
+   * For a remote runner: where its executor is, the origin alone. Omitted
+   * unless the server enables `serialize.exposeEndpoints`.
+   */
+  endpoint?: string;
+  /**
+   * For a remote runner: what its executor said about itself, and how it has
+   * been answering, as the runner's owner last recorded it. Its `names` are
+   * the runner ids it runs runs for. Absent until it has answered once.
+   */
+  remote?: WorkerTargetInfoDto["remote"];
   /** Its schedule. */
   schedule: RunnerScheduleDto;
   /** When the stored schedule next fires, epoch ms, or `null`. */

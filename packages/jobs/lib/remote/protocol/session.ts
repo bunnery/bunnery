@@ -26,6 +26,14 @@ import { TextFrameWindow } from "./sequence";
 /** The largest frame a session takes by default, in UTF-8 bytes: 16 MiB. */
 export const SESSION_MAX_FRAME_BYTES = 16 * 1024 * 1024;
 
+/**
+ * How many UTF-8 bytes a frame carrying `message` takes, its header included:
+ * the magic, `seq`, `ack` and MAC, about 70 bytes, are counted as 96.
+ */
+export function messageFrameBytes(message: object): number {
+  return new TextEncoder().encode(JSON.stringify(message)).byteLength + 96;
+}
+
 /** What {@link SessionChannel.receive} found in one frame. */
 export type SessionReceipt =
   | {

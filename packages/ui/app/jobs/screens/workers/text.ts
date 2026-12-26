@@ -508,6 +508,12 @@ export const WORKER_TARGET_TEXT = defineMessages("jobs.workerTarget", {
   endpoint: "Endpoint",
   /** A fact's label: how the worker reaches its executor. */
   binding: "Binding",
+  /** A fact's label: the name the remote executor declares. */
+  executorName: "Executor",
+  /** What the executor runs, when it runs any name it is sent. */
+  namesAny: "Any",
+  /** A fact's label: when the executor last answered. */
+  lastAnswer: "Last answer",
   /** A fact's label and a column header: the executor's health. */
   health: "Health",
   /** A fact's label and a column header: the executor's last canary. */

@@ -89,6 +89,12 @@ export const RemoteJobRefSchema = open({
 
 export const RemoteJobParentSchema = open({ queue: ident(), id: jobId() });
 
+export const RemoteRunSchema = open({
+  runnerName: s.string(),
+  source: ident(),
+  startedAt: instant(),
+});
+
 export const RemoteInvokeJobSchema = open({
   id: jobId(),
   name: ident(),
@@ -235,6 +241,7 @@ export const HandshakeEnvelopeSchema = open({
   runtime: s.optional(s.string()),
   sdk: s.optional(s.string()),
   names: s.optional(s.array(ident())),
+  runners: s.optional(s.array(ident())),
   maxBatch: ordinal(),
   maxDurationMs: ordinal(),
   maxBodyBytes: s.optional(ordinal()),
@@ -248,12 +255,13 @@ const invokeFields = {
   v: version(),
   op: s.literal("invoke"),
   id: ident(),
-  kind: s.optional(s.literal("job")),
+  kind: s.optional(s.enum(["job", "run"])),
   now: instant(),
   deadlineAt: instant(),
   namespace: ident(),
   queue: ident(),
   jobs: s.array(RemoteInvokeJobSchema, { minItems: 1 }),
+  run: s.optional(RemoteRunSchema),
   at: at(),
 };
 
@@ -387,6 +395,7 @@ export const WelcomeMessageSchema = open({
   runtime: s.optional(s.string()),
   sdk: s.optional(s.string()),
   names: s.array(ident()),
+  runners: s.optional(s.array(ident())),
   maxBatch: ordinal(),
   maxDurationMs: ordinal(),
   maxMessageBytes: s.optional(ordinal()),
@@ -461,6 +470,14 @@ export const CloseMessageSchema = open({
   at: at(),
 });
 
+export const RunMessageSchema = open({
+  op: s.literal("message"),
+  run: jobId(),
+  attempt: ordinal(),
+  data: s.unknown(),
+  at: at(),
+});
+
 export const ProblemMessageSchema = open({
   op: s.literal("problem"),
   problem: RemoteProblemSchema,
@@ -485,7 +502,7 @@ export const REMOTE_ENVELOPE_SCHEMAS = Object.freeze({
   "status-result": StatusResultEnvelopeSchema,
 });
 
-/** Every session message's schema, by its `op`: the twenty the protocol defines. */
+/** Every session message's schema, by its `op`: the twenty-one the protocol defines. */
 export const REMOTE_MESSAGE_SCHEMAS = Object.freeze({
   hello: HelloMessageSchema,
   welcome: WelcomeMessageSchema,
@@ -507,6 +524,7 @@ export const REMOTE_MESSAGE_SCHEMAS = Object.freeze({
   ack: AckMessageSchema,
   close: CloseMessageSchema,
   problem: ProblemMessageSchema,
+  message: RunMessageSchema,
 });
 
 /**

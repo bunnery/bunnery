@@ -214,7 +214,12 @@ function texts(page: RunLogPageDto, stream: RunLogLineDto["stream"]): string[] {
 /* ------------------------------------------------------------------ */
 step("What is captured, per execution mode");
 
-for (const mode of EXECUTION_MODES as readonly ExecutionMode[]) {
+// The modes `new BunRunner` takes: "remote" comes only from jobs.remoteRunner(),
+// and any other runner refuses it with a ConfigError.
+const localModes = EXECUTION_MODES.filter(
+  (mode): mode is Exclude<ExecutionMode, "remote"> => mode !== "remote",
+);
+for (const mode of localModes) {
   const runner = writer(`writer-${mode}`, { executionMode: mode });
   /** `log` events, whose message is the `ctx.log()` text. */
   const logEvents: string[] = [];

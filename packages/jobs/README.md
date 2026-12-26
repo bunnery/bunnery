@@ -5246,6 +5246,7 @@ timer handled for long jobs and streams.
 | `nonces` | in memory | Where seen signatures are kept, to refuse a replay. |
 | `heartbeatMs` | `5_000` | How often a streamed answer or a session says what runs, from 1 s to 60 s; a session uses the worker's `keepaliveMs` when that is longer. |
 | `target` | none | Runs every job somewhere else instead of in `handlers`: see [Each job in a container](#each-job-in-a-container-target). |
+| `runs` | none | The handlers of [remote runners'](#runs-on-a-remote-executor-remoterunner) runs, by runner id (`"*"` for any other). Takes `handlers` beside it, not `target`. |
 
 **Mount it where the body is untouched.** The signature covers the exact
 bytes sent, so the executor reads the body itself and must be handed the
@@ -5453,7 +5454,7 @@ Examples:
 | `name` | `string` | `id` | Display name. |
 | `file` | `string \| URL` | required | The handler file, resolved once, relative to `spawn.cwd` or the cwd. |
 | `schedule` | `ScheduleInput` | none (manual only) | A cron string (five or six fields), interval ms, a `Date`, `{ cron, tz }`, `{ every, anchor }` or `{ at }`. |
-| `executionMode` | `"child-process" \| "worker-thread" \| "in-process"` | `"child-process"` | Where runs execute: a fresh child process, a `Worker` thread, or the owner's own event loop. The same words a worker's `target` uses. The spellings before them, `"spawn"` and `"worker"`, are a `ConfigError` naming the current one; see [Upgrading from `"spawn"` and `"worker"`](#upgrading-from-spawn-and-worker). |
+| `executionMode` | `"child-process" \| "worker-thread" \| "in-process"` | `"child-process"` | Where runs execute: a fresh child process, a `Worker` thread, or the owner's own event loop. (`"remote"` is a [`RemoteRunner`'s](#runs-on-a-remote-executor-remoterunner) own, refused here.) The same words a worker's `target` uses. The spellings before them, `"spawn"` and `"worker"`, are a `ConfigError` naming the current one; see [Upgrading from `"spawn"` and `"worker"`](#upgrading-from-spawn-and-worker). |
 | `runMode` | `"single" \| "parallel"` | `"single"` | `single` holds a cluster-wide lock. `parallel` lets runs overlap up to `maxConcurrency`, with no lock. |
 | `scheduleScope` | `"cluster" \| "process"` | `"cluster"` in `single`, `"process"` in `parallel` | Where the schedule fires when several processes own the runner. `cluster` runs each scheduled time once across them; `process` lets every process run it. Left out, it follows the `runMode` in force. See [Several processes, one schedule](#triggers-and-run-modes). |
 | `queueRuns` | `boolean` | `false` | Queue a trigger that cannot start now, instead of dropping it. |
@@ -6169,6 +6170,86 @@ which is off by default. See [Routes](#routes).
 
 Example:
 [`10-options/cross-process-control.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/cross-process-control.ts).
+
+### Runs on a remote executor: `RemoteRunner`
+
+`jobs.remoteRunner(id, endpoint, options?)` is a runner whose runs happen
+on a [remote executor](#remote-executors-createremoteexecutor). The runner
+keeps everything a runner owns here: the schedule, the triggers and their
+queue, the history and counters, the overlap rules, pause, stop and kill. Each
+run goes to the executor as one signed request, and the executor runs it with
+the handler it registered under the runner's id in `runs`. The runs record
+`mode: "remote"`, and `info()` says where they go (`endpoint`, the origin
+when the API exposes it) and what the executor said of itself (`remote`: its
+name, binding, health and the runner ids it runs).
+
+```ts
+// beside the store
+const nightly = jobs.remoteRunner(
+  "nightly-report",
+  { url: "https://reports.example.com/jobs", secret: process.env.REPORTS_SECRET! },
+  { schedule: "0 2 * * *", timeout: 10 * 60_000 },
+);
+await nightly.start();
+
+// on the executor (from @bunnery/jobs/remote)
+const executor = createRemoteExecutor({
+  secret: process.env.REPORTS_SECRET!,
+  runs: {
+    "nightly-report": async (run) => {
+      await run.log(`building the report, run ${run.runId}`);
+      await run.progress(50);
+      return await buildReport(run.args, { signal: run.signal });
+    },
+  },
+});
+```
+
+The endpoint is a [remote worker's](#a-remote-executor-per-attempt-remoteworker)
+`{ url | provider, secret, binding?, health?, … }`, without the options that
+batch jobs or name them (`batch`, `batchWindow`, `names`). The options are a
+runner's, without the ones that say where a run executes here (`file`,
+`executionMode`, `allowedOverrides`, `spawn`, `worker`, `inProcess`,
+`childDriver`, `forwardLogs`): the executor's handler is the run.
+
+- **A run that cannot be sent fails at once.** If the executor is
+  unreachable, says it is not ready, or its canary fails, the run fails with
+  `RemoteEndpointError`, recorded in the history; it does not wait for the
+  executor to come back, so the next schedule or trigger is a fresh try. An
+  executor without a handler for the runner (no `runs`, or none under its id
+  and no `"*"`) fails it with `HandlerNotFoundError`, and the run is never
+  sent. The endpoint's `health` options (the canary, readiness) work as
+  they do for a remote worker.
+- **Stop, kill and timeout ask the executor to stop the run.** The handler's
+  `signal` aborts. The runner waits for the executor's answer: `closeTimeout`
+  after a timeout, `closeTimeout + killTimeout` after `kill()` or `stop()`,
+  `killTimeout` after `kill(id, { force: true })`. With no answer by then the
+  run is given up and recorded `detached`, since the runner cannot end it
+  there.
+- **A run whose answer was lost is sent again**, with the same
+  `idempotencyKey` (`<namespace>:<runner id>:<run id>:<attempt>`): an
+  executor with a `store` answers it from there instead of running it twice.
+  Key a run's durable writes by it.
+- **Messages need a session.** `runner.send()` and the handler's
+  `run.send()` / `run.onMessage()` travel only over a compute provider's
+  `"session"` binding, in order and across a resume. Over `http` and
+  `http-stream`, `runner.send()` returns `false`, with one warning per
+  runner; a message over the session's frame limit throws
+  `RemoteMessageTooLargeError` on the side that sends it.
+- **`executionMode: "remote"` belongs to `remoteRunner()`.** A runner made
+  any other way refuses it, and refuses `"remote"` in
+  `allowedOverrides.executionModes`; a remote runner offers no other mode to
+  a [configuration override](#changing-a-runners-configuration-remotely).
+  `EXECUTION_MODES` lists `"remote"` too, so code that makes a runner for
+  each of its values filters it out first.
+
+The handler gets a `RemoteRunContext`: the run's `runId`, `runnerId`,
+`runnerName`, `namespace`, `attempt`, `source`, `args`, `startedAt` and
+`deadline`, its `idempotencyKey`, `delivery` count and `invokeId`, the
+`signal`, and `log(line)`, `progress(value)`, `send(data)` and
+`onMessage(listener)`. An executor serves runs beside its jobs' `handlers`
+(one of the two is required), but not beside a `target`, which runs jobs
+only.
 
 ### BunRunnerManager
 

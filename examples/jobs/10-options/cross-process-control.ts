@@ -723,7 +723,8 @@ step("A runner's configuration, changed by one owner, adopted by the other");
 checkEqual(
   "EXECUTION_MODES",
   [...EXECUTION_MODES],
-  ["child-process", "worker-thread", "in-process"],
+  // "remote" is a runner made by jobs.remoteRunner(); no option or override sets it.
+  ["child-process", "worker-thread", "in-process", "remote"],
 );
 checkEqual(
   "RUNNER_CONFIG_KEYS",

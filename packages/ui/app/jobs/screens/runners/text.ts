@@ -183,6 +183,11 @@ export const RUNNER_TEXT = defineMessages("jobs.runner", {
   ticker: "This process's ticker: <time></time>",
   /** A summary row's label: where runs execute. */
   executionMode: "Execution mode",
+  /** A remote runner's execution mode, in the summary. */
+  executionModeRemote: "Remote",
+  /** The hint under a remote runner's execution mode. */
+  executionModeRemoteHint:
+    "Its runs happen on a remote executor, in the handler it registered under this runner's id. Set by how the runner was made; no override moves it.",
   /** A summary row's label: whether runs may overlap. */
   runMode: "Run mode",
   /** A summary row's label: whether triggers queue while it is busy. */
@@ -216,6 +221,13 @@ export const RUNNER_TEXT = defineMessages("jobs.runner", {
   cardSummary: "Summary",
   /** The counters card's title. */
   cardStats: "Stats",
+  /** A remote runner's card of its remote executor. */
+  cardTarget: "Target",
+  /** The Target card's row label: the runners the executor runs. */
+  targetNames: "Runs runners",
+  /** The Target card, while the executor has not answered this runner. */
+  targetPending:
+    "The executor has not answered this runner yet: what it is and how it is doing are known after its first run.",
   /** The card of the runs in flight in this process, and its list's name. */
   cardActiveRuns: "Active runs",
   /** The active runs card when nothing runs. */
@@ -268,6 +280,8 @@ export const RUN_RECORD_TEXT = defineMessages("jobs.runRecord", {
   source: "Source",
   /** A details row's label: the execution mode it ran in. */
   execution: "Execution",
+  /** The execution row's value for a run on a remote executor. */
+  executionRemote: "Remote",
   /** A details row's label: the host and process it ran in. */
   where: "Where",
   /** The "Where" value with both; `host` is the host's name, `pid` the process id. */

@@ -44,6 +44,10 @@ import type {
   SchemaResult,
   WorkerValidationOptions,
 } from "./queue/jobSchema";
+import type {
+  RemoteRunnerEndpoint,
+  RemoteRunnerOptions,
+} from "./runner/RemoteRunner";
 import type { BunRunner, BunRunnerOptions } from "./runner/index";
 import type { DateParser } from "./shared/humanTime";
 import type { Logger, LoggerLike } from "./shared/logger";
@@ -77,6 +81,7 @@ import {
   QUEUE_CHECKS,
 } from "./queue/jobSchema";
 import { BunRunnerManager } from "./runner/index";
+import { RemoteRunner } from "./runner/RemoteRunner";
 import { mapConcurrent } from "./shared/bounded";
 import {
   ConfigError,
@@ -1028,6 +1033,52 @@ export class BunJobs<
         >,
       ),
     );
+  }
+
+  /**
+   * Creates a runner whose runs happen on a remote executor, registered with
+   * {@link runners} like any runner: the schedule, the history, the overlap
+   * rules, stop and kill stay here, and the handler the executor registered
+   * under `id` in `createRemoteExecutor({ runs })` runs each run. Its runs
+   * record `mode: "remote"`.
+   *
+   * ```ts
+   * const nightly = jobs.remoteRunner("nightly-report", {
+   *   url: "https://reports.example.com/jobs",
+   *   secret: process.env.REPORTS_EXECUTOR_SECRET!,
+   * }, { schedule: "0 2 * * *" });
+   * ```
+   *
+   * @throws {JobsClosedError} once `close()` has reached the runners.
+   */
+  remoteRunner<TArgs = unknown, TResult = unknown>(
+    id: string,
+    endpoint: RemoteRunnerEndpoint,
+    options?: Omit<RemoteRunnerOptions<TArgs>, "namespace" | "driver">,
+  ): RemoteRunner<TArgs, TResult> {
+    this.#assertOpen("work", "remoteRunner()");
+    this.#followInNotifiers("runner", id);
+    const {
+      executionMode: _mode,
+      allowedOverrides: _allowed,
+      spawn: _spawn,
+      worker: _worker,
+      inProcess: _inProcess,
+      forwardLogs: _forwardLogs,
+      ...defaults
+    } = this.#runnerDefaults ?? {};
+    return this.runners.add<TArgs, TResult>(
+      new RemoteRunner<TArgs, TResult>(id, endpoint, {
+        ...defaults,
+        ...(this.#publishEvents ? { publish: true } : {}),
+        publishGate: this.#publishGate,
+        ...options,
+        ...this.#mergeMetrics(this.#runnerDefaults?.metrics, options?.metrics),
+        namespace: this.namespace,
+        driver: this.driver,
+        logger: options?.logger ?? this.#loggerOption,
+      } as RemoteRunnerOptions<TArgs>),
+    ) as RemoteRunner<TArgs, TResult>;
   }
 
   /**

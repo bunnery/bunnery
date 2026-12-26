@@ -84,7 +84,8 @@ export function InjectWorker(
 }
 
 /**
- * Injects a `BunRunner` that `BunJobsModule.registerRunner()` registered, for
+ * Injects a `BunRunner` that `BunJobsModule.registerRunner()` (or
+ * `registerRemoteRunner()`, a `RemoteRunner`) registered, for
  * `trigger()`, `pause()`, `kill()` and `updateSchedule()`. Import that module where
  * this is injected.
  *

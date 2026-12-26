@@ -50,6 +50,7 @@ export const EXECUTION_MODE_LABELS: Readonly<
   "child-process": "modeChildProcess",
   "worker-thread": "modeWorkerThread",
   "in-process": "modeInProcess",
+  remote: "modeRemote",
 };
 
 /**
@@ -62,6 +63,11 @@ export function executionModeLabel(mode: ExecutionModeDto): string | undefined {
   )[mode];
   return key === undefined ? undefined : getText(RUNNER_CONFIG_TEXT)(key);
 }
+
+/** The modes a runner runs in here: the only ones an override may choose. */
+const LOCAL_MODES: readonly ExecutionModeDto[] = EXECUTION_MODES.filter(
+  (mode) => mode !== "remote",
+);
 
 /** The two overlap policies, in the order the picker offers them. */
 export const RUN_MODES: readonly {
@@ -422,19 +428,22 @@ export function pendingAdoption(
     : null;
 }
 
-/** The execution modes this runner's code does not permit; `[]` when it permits all of them. */
+/**
+ * The local execution modes this runner's code does not permit; `[]` when it
+ * permits all of them, and for a remote runner, whose mode no override moves.
+ */
 export function unavailableModes(config: RunnerConfigDto): ExecutionModeDto[] {
   const allowed = config.allowed;
-  return allowed === undefined
+  return allowed === undefined || allowed.includes("remote")
     ? []
-    : EXECUTION_MODES.filter((mode) => !allowed.includes(mode));
+    : LOCAL_MODES.filter((mode) => !allowed.includes(mode));
 }
 
-/** The execution modes to offer: the runner's `allowed`, else all three. */
+/** The execution modes to offer: the runner's `allowed`, else the three local ones. */
 export function availableModes(config: RunnerConfigDto): ExecutionModeDto[] {
   const allowed = config.allowed;
   return allowed === undefined
-    ? [...EXECUTION_MODES]
+    ? [...LOCAL_MODES]
     : EXECUTION_MODES.filter((mode) => allowed.includes(mode));
 }
 

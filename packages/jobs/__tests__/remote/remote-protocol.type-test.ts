@@ -155,6 +155,12 @@ export type CloseOk = Expect<
 export type ProblemMessageOk = Expect<
   Matches<typeof S.ProblemMessageSchema, T.ProblemMessage>
 >;
+export type RunMessageOk = Expect<
+  Matches<typeof S.RunMessageSchema, T.RunMessage>
+>;
+export type RemoteRunOk = Expect<
+  Matches<typeof S.RemoteRunSchema, Remote.RemoteRun>
+>;
 
 /** The message union is exactly what the by-op table validates into. */
 export type MessageUnionOk = Expect<

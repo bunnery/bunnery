@@ -1735,6 +1735,7 @@ export default {
   "jobs.runRecord.duration": "⟦Ďûŕáţîöñ ····⟧",
   "jobs.runRecord.errorLabel": "⟦Éŕŕöŕ öƒ ŕûñ {runId} ······⟧",
   "jobs.runRecord.execution": "⟦Éẋéċûţîöñ ····⟧",
+  "jobs.runRecord.executionRemote": "⟦Ŕéɱöţé ···⟧",
   "jobs.runRecord.exitCode": "⟦Éẋîţ ċöďé ····⟧",
   "jobs.runRecord.finished": "⟦Ƒîñîšĥéď ····⟧",
   "jobs.runRecord.resultLabel": "⟦Ŕéšûļţ öƒ ŕûñ {runId} ······⟧",
@@ -1764,8 +1765,12 @@ export default {
   "jobs.runner.cardLastRun": "⟦Ļášţ ŕûñ ····⟧",
   "jobs.runner.cardStats": "⟦Šţáţš ··⟧",
   "jobs.runner.cardSummary": "⟦Šûɱɱáŕý ···⟧",
+  "jobs.runner.cardTarget": "⟦Ţáŕĝéţ ···⟧",
   "jobs.runner.crumbRunners": "⟦Ŕûññéŕš ···⟧",
   "jobs.runner.executionMode": "⟦Éẋéċûţîöñ ɱöďé ······⟧",
+  "jobs.runner.executionModeRemote": "⟦Ŕéɱöţé ···⟧",
+  "jobs.runner.executionModeRemoteHint":
+    "⟦Îţš ŕûñš ĥáƥƥéñ öñ á ŕéɱöţé éẋéċûţöŕ, îñ ţĥé ĥáñďļéŕ îţ ŕéĝîšţéŕéď ûñďéŕ ţĥîš ŕûññéŕ''š îď. Šéţ ƀý ĥöŵ ţĥé ŕûññéŕ ŵáš ɱáďé; ñö öṽéŕŕîďé ɱöṽéš îţ. ··························································⟧",
   "jobs.runner.file": "⟦Ƒîļé ··⟧",
   "jobs.runner.hiddenDescription":
     "⟦Ýöû ɱáý ñöţ ŕéáď ţĥîš ŕûññéŕ. ············⟧",
@@ -1836,6 +1841,9 @@ export default {
   "jobs.runner.statusStopped": "⟦Šţöƥƥéď ···⟧",
   "jobs.runner.statusStoppedHint":
     "⟦Šţöƥƥéď îñ îţš ƥŕöċéšš: îţ ţáķéš ñö ɱöŕé ţŕîĝĝéŕš. ····················⟧",
+  "jobs.runner.targetNames": "⟦Ŕûñš ŕûññéŕš ·····⟧",
+  "jobs.runner.targetPending":
+    "⟦Ţĥé éẋéċûţöŕ ĥáš ñöţ áñšŵéŕéď ţĥîš ŕûññéŕ ýéţ: ŵĥáţ îţ îš áñď ĥöŵ îţ îš ďöîñĝ áŕé ķñöŵñ áƒţéŕ îţš ƒîŕšţ ŕûñ. ············································⟧",
   "jobs.runner.ticker": "⟦Ţĥîš ƥŕöċéšš''š ţîċķéŕ: <time></time> ··········⟧",
   "jobs.runner.unlimited": "⟦ûñļîɱîţéď ····⟧",
   "jobs.runner.updated": "⟦Ûƥďáţéď ···⟧",
@@ -1969,6 +1977,8 @@ export default {
     "⟦ċĥîļď-ƥŕöċéšš — á ċĥîļď ƥŕöċéšš ƥéŕ ŕûñ ················⟧",
   "jobs.runnerConfig.modeInProcess":
     "⟦îñ-ƥŕöċéšš — îñ ţĥé ŕûññéŕ''š öŵñ ƥŕöċéšš ················⟧",
+  "jobs.runnerConfig.modeRemote":
+    "⟦ŕéɱöţé — öñ á ŕéɱöţé éẋéċûţöŕ, ƒîẋéď ƀý ĥöŵ ţĥé ŕûññéŕ ŵáš ɱáďé ··························⟧",
   "jobs.runnerConfig.modeWorkerThread":
     "⟦ŵöŕķéŕ-ţĥŕéáď — á Ŵöŕķéŕ ţĥŕéáď ƥéŕ ŕûñ ················⟧",
   "jobs.runnerConfig.modesLimited":
@@ -3003,6 +3013,7 @@ export default {
   "jobs.workerTarget.differs":
     "⟦Ñöţ éṽéŕý îñšţáñċé öƒ ţĥîš ķéý ŕûñš ţĥé šáɱé ŵáý: á ŕéďéƥļöý îš šţîļļ ŕöļļîñĝ öûţ, öŕ ţĥé îñšţáñċéš ŵéŕé ƀûîļţ ƒŕöɱ ďîƒƒéŕéñţ ċöďé. Éáċĥ ŕöŵ îš öñé ŵáý, ŵîţĥ ţĥé îñšţáñċéš ţĥáţ ŕéƥöŕţ îţ. ···········································································⟧",
   "jobs.workerTarget.endpoint": "⟦Éñďƥöîñţ ····⟧",
+  "jobs.workerTarget.executorName": "⟦Éẋéċûţöŕ ····⟧",
   "jobs.workerTarget.file": "⟦Ƒîļé ··⟧",
   "jobs.workerTarget.fixedNote":
     "⟦Šéţ îñ ţĥé ŵöŕķéŕ''š ċöďé ŵĥéñ îţ ŵáš ƀûîļţ; ċĥáñĝîñĝ îţ îš á ŕéďéƥļöý, ñöţ á šéţţîñĝ. ··································⟧",
@@ -3044,12 +3055,14 @@ export default {
   "jobs.workerTarget.kindEndpoint": "⟦Ŕéɱöţé éẋéċûţöŕ ······⟧",
   "jobs.workerTarget.kindInProcess": "⟦Îñ ƥŕöċéšš ····⟧",
   "jobs.workerTarget.kindWorkerThread": "⟦Ŵöŕķéŕ ţĥŕéáď ······⟧",
+  "jobs.workerTarget.lastAnswer": "⟦Ļášţ áñšŵéŕ ·····⟧",
   "jobs.workerTarget.lastCanary": "⟦Ļášţ ċáñáŕý ·····⟧",
   "jobs.workerTarget.more":
     "⟦áñď {count, plural, one {# ɱöŕé} other {# ɱöŕé}} ····⟧",
   "jobs.workerTarget.name": "⟦Ñáɱé ··⟧",
   "jobs.workerTarget.named":
     '⟦Ñáɱéď "{name}" ƀý ţĥé áƥƥļîċáţîöñ. ············⟧',
+  "jobs.workerTarget.namesAny": "⟦Áñý ··⟧",
   "jobs.workerTarget.network": "⟦Ñéţŵöŕķ ···⟧",
   "jobs.workerTarget.networkNamedHint":
     "⟦Á ñéţŵöŕķ ţĥé öƥéŕáţöŕ ɱáďé. Éṽéŕý ċöñţáîñéŕ öñ îţ ŕéáċĥéš ŵĥáţ îţ ŕéáċĥéš, áñď éáċĥ öţĥéŕ. ·····································⟧",
