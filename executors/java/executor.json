@@ -1,0 +1,20 @@
+{
+  "lang": "java",
+  "tools": [
+    { "name": "javac", "version": ["javac", "-version"] },
+    { "name": "java", "version": ["java", "-version"] }
+  ],
+  "build": [
+    [
+      "javac",
+      "-Xlint:all",
+      "-Werror",
+      "-d",
+      "build",
+      "src/Json.java",
+      "src/Executor.java"
+    ]
+  ],
+  "run": ["java", "-cp", "build", "Executor"],
+  "bindings": ["http", "http-stream"]
+}
