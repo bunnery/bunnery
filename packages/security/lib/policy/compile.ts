@@ -118,6 +118,13 @@ export interface CompiledCountedRule {
   readonly onStoreError: "local" | "open";
   /** Only occurrences on routes with this profile count; every route when undefined. */
   readonly profile: string | undefined;
+  /**
+   * The route profiles its bans ask on: `[profile]` for a rule whose
+   * action is `captcha` and that names a profile (a counted rule's, or a
+   * CAPTCHA rule's `require: { afterFailures }`); `undefined` (every
+   * request of the key) for any other rule.
+   */
+  readonly banProfiles?: readonly string[];
 }
 
 /** The failure event a CAPTCHA rule's `require: { afterFailures }` counts. */
@@ -902,6 +909,10 @@ export function compilePolicy(
         rule.onStoreError ??
         (source.state?.onStoreError === "open" ? "open" : "local"),
       profile: rule.profile,
+      // A rule asking for a CAPTCHA on one profile's routes asks only there.
+      ...(rule.action === "captcha" && rule.profile !== undefined
+        ? { banProfiles: Object.freeze([rule.profile]) }
+        : {}),
     });
     countedRules.push(compiledRule);
     const byEvent = countedByEvent.get(rule.event);

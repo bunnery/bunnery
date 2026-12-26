@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: 1ba34bc9088caccb
+ * typesHash: 3f775b19b285c91b
  *
  * Warnings:
  * - GET /agent/artefacts/:sha256: no response is declared; typed `{ 200: unknown }`
@@ -23,7 +23,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "1ba34bc9088caccb";
+export const typesHash = "3f775b19b285c91b";
 
 export interface Schema1 {
   id: string;
@@ -80,6 +80,7 @@ export interface Schema14 {
   asn?: number;
   /** the ladder's step that wrote an automatic ban */
   step?: number;
+  profiles?: string[];
 }
 
 export type Schema15 = string;
@@ -11164,6 +11165,7 @@ export interface Routes {
           asn?: number;
           /** the ladder's step that wrote an automatic ban */
           step?: number;
+          profiles?: string[];
         }[];
         next?: string;
         totalEstimate?: number;
@@ -11389,6 +11391,7 @@ export interface Routes {
         asn?: number;
         /** the ladder's step that wrote an automatic ban */
         step?: number;
+        profiles?: string[];
       };
       400: {
         type: string;
@@ -11915,6 +11918,7 @@ export interface Routes {
         asn?: number;
         /** the ladder's step that wrote an automatic ban */
         step?: number;
+        profiles?: string[];
       };
       400: {
         type: string;
@@ -12210,6 +12214,7 @@ export interface Routes {
         asn?: number;
         /** the ladder's step that wrote an automatic ban */
         step?: number;
+        profiles?: string[];
       };
       400: {
         type: string;
@@ -12505,6 +12510,7 @@ export interface Routes {
         asn?: number;
         /** the ladder's step that wrote an automatic ban */
         step?: number;
+        profiles?: string[];
       };
       400: {
         type: string;
@@ -15389,6 +15395,7 @@ export interface Routes {
           asn?: number;
           /** the ladder's step that wrote an automatic ban */
           step?: number;
+          profiles?: string[];
         };
       };
       "ban.changed": {

@@ -20,6 +20,11 @@ import type {
 import { ConfigError } from "@bunnery/common";
 import { decodePageCursor, encodePageCursor } from "@bunnery/sql/cursor";
 import {
+  isBanProfiles,
+  mergeBanProfiles,
+  normalBanProfiles,
+} from "../engine/banProfiles";
+import {
   DOC_KINDS,
   MAX_AUDIT_SCOPES,
   MAX_BAN_SEARCH_VALUES,
@@ -682,8 +687,10 @@ export function checkBanInput(ban: BanInputRecord): BanInputRecord {
         ban.asn >= 0 &&
         ban.asn <= 4_294_967_295)) &&
     (ban.step === undefined ||
-      (Number.isSafeInteger(ban.step) && ban.step >= 1 && ban.step <= 100));
+      (Number.isSafeInteger(ban.step) && ban.step >= 1 && ban.step <= 100)) &&
+    (ban.profiles === undefined || isBanProfiles(ban.profiles));
   if (!ok) throw new ConfigError("security store: a malformed ban", { ban });
+  const profiles = normalBanProfiles(ban.profiles);
   return Object.freeze({
     scope: ban.scope,
     subject: Object.freeze({
@@ -701,6 +708,7 @@ export function checkBanInput(ban: BanInputRecord): BanInputRecord {
     ...(ban.country === undefined ? {} : { country: ban.country }),
     ...(ban.asn === undefined ? {} : { asn: ban.asn }),
     ...(ban.step === undefined ? {} : { step: ban.step }),
+    ...(profiles === undefined ? {} : { profiles }),
   });
 }
 
@@ -771,6 +779,8 @@ export function mergeStoredBan(
       liftedAt: null,
     });
   }
+  // The profiles asked on: the union, or every request when either names none.
+  const profiles = mergeBanProfiles(existing.profiles, input.profiles);
   // The description of a manual record wins over an automatic one, then the greater text.
   const inputWins =
     input.source !== existing.source
@@ -796,6 +806,7 @@ export function mergeStoredBan(
       ? {}
       : { service: describing.service }),
     ...facts,
+    ...(profiles === undefined ? {} : { profiles }),
     id,
     createdAt: existing.createdAt,
     updatedAt: now,

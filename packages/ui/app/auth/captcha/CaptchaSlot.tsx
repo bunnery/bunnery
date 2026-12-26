@@ -29,9 +29,18 @@ export function CaptchaSlot({ gate }: CaptchaSlotProps) {
     const sent = (): void => {
       gate.active = slot;
     };
+    // Loaded on the first touch of the form, before it is sent: a refusal
+    // may come with a ban on the page's later requests.
+    const warm = (): void => {
+      gate.warm();
+    };
     form?.addEventListener("submit", sent);
+    form?.addEventListener("focusin", warm, { once: true });
+    form?.addEventListener("pointerdown", warm, { once: true });
     return () => {
       form?.removeEventListener("submit", sent);
+      form?.removeEventListener("focusin", warm);
+      form?.removeEventListener("pointerdown", warm);
       releaseSlot(gate, slot);
     };
   }, [gate]);

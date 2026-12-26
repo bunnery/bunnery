@@ -155,6 +155,35 @@ describe("the bans list", () => {
     expect(row.textContent).toContain("auto (ladder, step 2)");
   });
 
+  it("a CAPTCHA ban that asks on some profiles says so in its row; one that asks everywhere, and any other ban, says nothing more", async () => {
+    renderApp({
+      path: "/bans",
+      routes: bansRoutes([
+        ban("b9", {
+          action: "captcha",
+          source: "auto",
+          rule: "counted:captcha:sign-in:address",
+          profiles: ["login", "otp"],
+        }),
+        ban("b10", { action: "captcha", source: "auto", rule: "counted:x" }),
+        ban("b11", { profiles: ["login"] }),
+      ]),
+    });
+    const rows = await page().findAllByTestId("ban-row", {}, LOADED);
+    expect(rows).toHaveLength(3);
+    expect(within(rows[0]).getByTestId("ban-profiles").textContent).toContain(
+      "only on the login or otp profiles",
+    );
+    expect(
+      within(rows[1]).queryByTestId("ban-profiles"),
+      "a CAPTCHA ban asking everywhere",
+    ).toBeNull();
+    expect(
+      within(rows[2]).queryByTestId("ban-profiles"),
+      "a ban, whatever profiles it names",
+    ).toBeNull();
+  });
+
   it("negative control: an automatic ban makes the source offer it", async () => {
     renderApp({
       path: "/bans",
@@ -677,6 +706,38 @@ describe("a ban's detail", () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
     expect(page().queryByTestId("ban-actions"), "the actions").toBeNull();
+  });
+
+  it("a CAPTCHA ban's facts say which requests it asks on", async () => {
+    for (const [profiles, text] of [
+      [["login"], "Requests to routes with the login profile"],
+      [undefined, "Every request"],
+    ] as const) {
+      const { view } = renderApp({
+        path: "/bans/b1",
+        routes: {
+          "GET /bans/:id": {
+            body: detail({
+              ban: ban("b1", {
+                action: "captcha",
+                ...(profiles === undefined ? {} : { profiles }),
+              }),
+            }),
+          },
+        },
+      });
+      expect(
+        (await page().findByTestId("ban-asks-on", {}, LOADED)).textContent,
+      ).toBe(text);
+      view.unmount();
+    }
+    // Not a CAPTCHA ban: no such fact.
+    renderApp({
+      path: "/bans/b1",
+      routes: { "GET /bans/:id": { body: detail() } },
+    });
+    await page().findByTestId("ban-facts", {}, LOADED);
+    expect(page().queryByTestId("ban-asks-on"), "a ban's asks-on").toBeNull();
   });
 
   it("widens to the range and opens the new ban", async () => {

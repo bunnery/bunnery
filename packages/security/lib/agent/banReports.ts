@@ -2,7 +2,9 @@
  * An agent's reports of the bans its engine writes itself (counted rules,
  * the ladder, canaries) to the control plane (`POST /agent/ban-reports`),
  * by the user's defaults ({@link BAN_REPORT_LIMITS}): batched, one report
- * per subject per minute unless the ban escalates, capped at 600 a minute.
+ * per subject per minute unless the ban escalates (a later end, a higher
+ * ladder step, a stronger action, more route profiles asked on), capped at
+ * 600 a minute.
  * What the cap (or an unreachable control plane) drops is counted, never
  * silent: the heartbeat carries it (`bansDropped`) and the control plane
  * alerts. Only automatic bans are reported: the bans the agent applies
@@ -28,6 +30,27 @@ interface LastReport {
   readonly expiresAt: number | null;
   /** Its ladder step then. */
   readonly step: number;
+  /** Its action then. */
+  readonly action: Ban["action"];
+  /** The route profiles it asked on then; `undefined` for every request. */
+  readonly profiles: readonly string[] | undefined;
+}
+
+/** Each ban action's strength, for escalation. */
+const ACTION_RANK: Readonly<Record<Ban["action"], number>> = Object.freeze({
+  captcha: 0,
+  challenge: 1,
+  ban: 2,
+});
+
+/** Whether `now` asks on more requests than `then`: from some profiles to more, or to every request. */
+function widened(
+  then: readonly string[] | undefined,
+  now: readonly string[] | undefined,
+): boolean {
+  if (then === undefined) return false;
+  if (now === undefined) return true;
+  return now.some((profile) => !then.includes(profile));
 }
 
 /** Options of {@link BanReporter}. */
@@ -72,7 +95,9 @@ export class BanReporter {
         (ban.expiresAt !== null &&
           last.expiresAt !== null &&
           ban.expiresAt > last.expiresAt) ||
-        step > last.step;
+        step > last.step ||
+        ACTION_RANK[ban.action] > ACTION_RANK[last.action] ||
+        widened(last.profiles, ban.profiles);
       if (!escalates) return;
     }
     if (now - this.#minute.start >= 60_000) {
@@ -83,7 +108,13 @@ export class BanReporter {
       return;
     }
     this.#minute.taken++;
-    this.#last.set(key, { at: now, expiresAt: ban.expiresAt, step });
+    this.#last.set(key, {
+      at: now,
+      expiresAt: ban.expiresAt,
+      step,
+      action: ban.action,
+      profiles: ban.profiles,
+    });
     if (this.#last.size > 10_000) {
       // Forget the oldest windows: they are long past.
       for (const [old, seen] of this.#last) {
@@ -106,6 +137,7 @@ export class BanReporter {
       expiresAt: ban.expiresAt,
       ...(step > 0 ? { step: Math.min(step, 100) } : {}),
       ...(ban.code === undefined ? {} : { code: ban.code.slice(0, 200) }),
+      ...(ban.profiles === undefined ? {} : { profiles: ban.profiles }),
     });
   }
 

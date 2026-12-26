@@ -307,7 +307,13 @@ The silent ones come first, then the loud ones.
     `captcha={() => import("@bunnery/security/challenge/browser")}`, so a
     host without @bunnery/security bundles none of it; without it a guarded
     form goes out with no token and the console says why. The prebuilt
-    mount needs nothing. (`app/auth/captcha/gate.ts`)
+    mount needs nothing. The CAPTCHA code loads when a form is first
+    touched, before it is sent, so a CAPTCHA rule without a profile, which
+    asks on every request of the address (the page's scripts among them),
+    never strands it: a refusal whose code could not load still reaches the
+    form as "Complete the check…".
+    A host `captcha` import is warmed the same way.
+    (`app/auth/captcha/gate.ts`)
 34. **An e-mail callback that builds its own link.** better-auth's
     `sendResetPassword`, `sendVerificationEmail`, `sendMagicLink` and
     `sendChangeEmailConfirmation` get a `url` whose landing the pages chose

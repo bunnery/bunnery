@@ -885,6 +885,17 @@ export const Ban: Schema<BanDto> = s.object({
       description: "the ladder's step that wrote an automatic ban",
     }),
   ),
+  profiles: s.optional(
+    s.array(
+      s.string({
+        min: 1,
+        max: 200,
+        description:
+          "a route profile a captcha ban asks on (the list is sorted; absent, every request of the subject)",
+      }),
+      16,
+    ),
+  ),
 });
 
 /** A page of bans. */

@@ -59,6 +59,13 @@ export const BAN_DETAIL_TEXT = defineMessages("security.banDetail", {
   state: "State",
   /** The fact: what the ban does; also the events table's column of what each event did. */
   action: "Action",
+  /** The fact, on a CAPTCHA ban: which of the subject's requests it asks for a CAPTCHA. */
+  asksOn: "Asks on",
+  /** A CAPTCHA ban that asks on every request of its subject. */
+  everyRequest: "Every request",
+  /** A CAPTCHA ban that asks only on routes with some profiles; `profiles` is their names joined as a list (`login or otp`), `count` how many. */
+  profileRequests:
+    "{count, plural, one {Requests to routes with the {profiles} profile} other {Requests to routes with the {profiles} profiles}}",
   /** The fact: why the ban was written. */
   reason: "Reason",
   /** The fact: where the ban came from. */

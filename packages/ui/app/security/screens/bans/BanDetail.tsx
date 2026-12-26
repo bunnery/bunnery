@@ -346,6 +346,19 @@ export function BanDetail({ scope }: BanDetailProps) {
             </dd>
             <dt>{t("action")}</dt>
             <dd>{actionText(ban.action)}</dd>
+            {ban.action !== "captcha" ? null : (
+              <>
+                <dt>{t("asksOn")}</dt>
+                <dd data-testid="ban-asks-on">
+                  {ban.profiles === undefined
+                    ? t("everyRequest")
+                    : t("profileRequests", {
+                        profiles: f.list(ban.profiles, "disjunction"),
+                        count: ban.profiles.length,
+                      })}
+                </dd>
+              </>
+            )}
             <dt>{t("reason")}</dt>
             <dd>{ban.reason}</dd>
             <dt>{t("source")}</dt>

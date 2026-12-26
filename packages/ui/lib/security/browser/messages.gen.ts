@@ -918,9 +918,11 @@ export type SecurityUiMessageKey =
   | "security.banDetail.actionFailed"
   | "security.banDetail.actions"
   | "security.banDetail.allEvents"
+  | "security.banDetail.asksOn"
   | "security.banDetail.atBy"
   | "security.banDetail.bans"
   | "security.banDetail.ends"
+  | "security.banDetail.everyRequest"
   | "security.banDetail.expired"
   | "security.banDetail.extend"
   | "security.banDetail.extend24h"
@@ -952,6 +954,7 @@ export type SecurityUiMessageKey =
   | "security.banDetail.otherInactive"
   | "security.banDetail.otherScopes"
   | "security.banDetail.permanent"
+  | "security.banDetail.profileRequests"
   | "security.banDetail.readError"
   | "security.banDetail.reason"
   | "security.banDetail.route"
@@ -1025,6 +1028,7 @@ export type SecurityUiMessageKey =
   | "security.bans.newBan"
   | "security.bans.newestFirst"
   | "security.bans.oldestFirst"
+  | "security.bans.onlyOnProfiles"
   | "security.bans.order"
   | "security.bans.pages"
   | "security.bans.permanent"
@@ -3635,9 +3639,11 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.banDetail.actionFailed": { args: [], tags: [] },
   "security.banDetail.actions": { args: [], tags: [] },
   "security.banDetail.allEvents": { args: [], tags: [] },
+  "security.banDetail.asksOn": { args: [], tags: [] },
   "security.banDetail.atBy": { args: ["at"], tags: ["actor"] },
   "security.banDetail.bans": { args: [], tags: [] },
   "security.banDetail.ends": { args: [], tags: [] },
+  "security.banDetail.everyRequest": { args: [], tags: [] },
   "security.banDetail.expired": { args: [], tags: [] },
   "security.banDetail.extend": { args: [], tags: [] },
   "security.banDetail.extend24h": { args: [], tags: [] },
@@ -3675,6 +3681,10 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.banDetail.otherInactive": { args: ["scope"], tags: [] },
   "security.banDetail.otherScopes": { args: [], tags: [] },
   "security.banDetail.permanent": { args: [], tags: [] },
+  "security.banDetail.profileRequests": {
+    args: ["count", "profiles"],
+    tags: [],
+  },
   "security.banDetail.readError": { args: [], tags: [] },
   "security.banDetail.reason": { args: [], tags: [] },
   "security.banDetail.route": { args: [], tags: [] },
@@ -3748,6 +3758,7 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.bans.newBan": { args: [], tags: [] },
   "security.bans.newestFirst": { args: [], tags: [] },
   "security.bans.oldestFirst": { args: [], tags: [] },
+  "security.bans.onlyOnProfiles": { args: ["count", "profiles"], tags: [] },
   "security.bans.order": { args: [], tags: [] },
   "security.bans.pages": { args: [], tags: [] },
   "security.bans.permanent": { args: [], tags: [] },

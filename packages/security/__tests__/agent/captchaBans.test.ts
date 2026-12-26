@@ -12,8 +12,10 @@
  * - every reader takes an action it does not know as `challenge`.
  */
 import { afterAll, describe, expect, it } from "bun:test";
+import { captchaProviders } from "../../lib/captcha/providers";
+import { turnstile } from "../../lib/challenge/captcha";
 import { createSecurity } from "../../lib/index";
-import type { Security } from "../../lib/index";
+import type { Security, SecurityPolicy } from "../../lib/index";
 import {
   AGENT_SIGNATURE_HEADER,
   agentEnvelope,
@@ -133,23 +135,47 @@ describe("captcha bans to agents", () => {
 
 describe("captcha bans reported by agents", () => {
   /** An agent whose engine writes a CAPTCHA ban at the second sign-in failure. */
-  async function setup(olderPlane: boolean) {
+  async function setup(olderPlane: boolean, scoped = false) {
     const cp = await controlPlane();
     const security = createSecurity({
-      policy: {
-        countedRules: [
-          {
-            id: "fails",
-            event: "auth.failure",
-            threshold: 2,
-            window: "1m",
-            duration: "10m",
-            action: "captcha",
+      policy: scoped
+        ? {
+            captcha: {
+              rules: [
+                {
+                  id: "sign-in",
+                  profile: "login",
+                  provider: "turnstile",
+                  require: { afterFailures: 2, window: "1m", for: "10m" },
+                },
+              ],
+            },
+          }
+        : {
+            countedRules: [
+              {
+                id: "fails",
+                event: "auth.failure",
+                threshold: 2,
+                window: "1m",
+                duration: "10m",
+                action: "captcha",
+              },
+            ],
           },
-        ],
-      },
       logger: () => {},
       now: cp.clock.now,
+      ...(scoped
+        ? {
+            captcha: captchaProviders({
+              turnstile: turnstile({
+                siteKey: "site-key",
+                secret: "s",
+                verifyUrl: "http://127.0.0.1:9/never",
+              }),
+            }),
+          }
+        : {}),
     });
     const sent: string[] = [];
     const { agent } = agentOn(cp, {
@@ -186,7 +212,10 @@ describe("captcha bans reported by agents", () => {
       },
     });
     await agent.ready;
-    const client = facts({ client: "203.0.113.70" });
+    const client = facts({
+      client: "203.0.113.70",
+      ...(scoped ? { profile: "login" } : {}),
+    });
     await security.signal(client, "auth.failure");
     await security.signal(client, "auth.failure");
     return { cp, agent, sent };
@@ -230,6 +259,40 @@ describe("captcha bans reported by agents", () => {
     ).toBe(false);
   });
 
+  it("isBanReportBatch takes a CAPTCHA ban's profiles and refuses malformed ones", () => {
+    const report = {
+      subject: { type: "ip", value: "203.0.113.1" },
+      action: "captcha",
+      reason: "r",
+      createdAt: 1,
+      expiresAt: null,
+    };
+    const batch = (profiles: unknown) => ({
+      route: "banReports",
+      sentAt: 1,
+      bans: [{ ...report, profiles }],
+    });
+    expect(isBanReportBatch(batch(["login", "otp"]))).toBe(true);
+    for (const bad of [
+      [],
+      [""],
+      "login",
+      [5],
+      Array.from({ length: 17 }, (_, at) => `p${at}`),
+    ]) {
+      expect(isBanReportBatch(batch(bad))).toBe(false);
+    }
+  });
+
+  it("a control plane that refuses them gets a profile-scoped one again as a challenge, without its profiles", async () => {
+    const { agent, sent } = await setup(true, true);
+    await agent.reportBans().catch(() => {});
+    expect(sent).toHaveLength(2);
+    expect(sent[0]).toContain('"profiles":["login"]');
+    expect(sent[1]).toContain('"action":"challenge"');
+    expect(sent[1]).not.toContain("profiles");
+  });
+
   it("a control plane that refuses them gets them again as challenges", async () => {
     const { cp, agent, sent } = await setup(true);
     await agent.reportBans().catch(() => {});
@@ -242,5 +305,70 @@ describe("captcha bans reported by agents", () => {
     expect(sent[0]).toContain('"action":"captcha"');
     expect(sent[1]).toContain('"action":"challenge"');
     expect(actions).toContain("challenge");
+  });
+});
+
+describe("a CAPTCHA rule's profile-scoped bans through the control plane", () => {
+  it("are reported with their profiles, stored and shown with them, and applied back on that profile alone", async () => {
+    const cp = await controlPlane();
+    const policy = {
+      captcha: {
+        rules: [
+          {
+            id: "sign-in",
+            profile: "login",
+            provider: "turnstile",
+            require: { afterFailures: 2, window: "15m", for: "15m" },
+          },
+        ],
+      },
+    } satisfies SecurityPolicy;
+    const security = createSecurity({
+      policy,
+      logger: () => {},
+      now: cp.clock.now,
+      captcha: captchaProviders({
+        turnstile: turnstile({
+          siteKey: "site-key",
+          secret: "s",
+          verifyUrl: "http://127.0.0.1:9/never",
+        }),
+      }),
+    });
+    const { agent } = agentOn(cp, { security });
+    await agent.ready;
+    const login = facts({
+      client: "203.0.113.71",
+      method: "POST",
+      path: "/login",
+      rawPath: "/login",
+      profile: "login",
+    });
+    const page = facts({
+      client: "203.0.113.71",
+      path: "/app",
+      rawPath: "/app",
+    });
+    await security.signal(login, "auth.failure");
+    await security.signal(login, "auth.failure");
+    await agent.reportBans();
+    const listed = await cp.call(
+      "GET",
+      "/bans?scope=service%3Acheckout&source=auto",
+    );
+    expect(listed.body.items).toHaveLength(1);
+    expect(listed.body.items[0]).toMatchObject({
+      action: "captcha",
+      profiles: ["login"],
+    });
+    const detail = await cp.call("GET", `/bans/${listed.body.items[0].id}`);
+    expect(detail.body.ban.profiles).toEqual(["login"]);
+    // The agent applies the control plane's record (as a manual ban): it
+    // keeps asking on the profile alone, never widened to every request.
+    await agent.sync();
+    const held = security.bans().find((ban) => ban.id === "ip:203.0.113.71");
+    expect(held?.profiles).toEqual(["login"]);
+    expect((await security.evaluate(login)).action).toBe("captcha");
+    expect((await security.evaluate(page)).action).toBe("allow");
   });
 });

@@ -10,7 +10,9 @@
  *
  * - **Merging**: a new ban on a subject with an active ban extends it, the
  *   later expiry winning and "until lifted" beating any date; a manual ban
- *   replaces an automatic one's reason; `ban` beats `challenge`.
+ *   replaces an automatic one's reason; `ban` beats `challenge`; the route
+ *   profiles a `captcha` ban asks on are the union of both records', and
+ *   none (every request) when either names none.
  * - **Unban** lifts a ban (`liftedAt`, `liftedBy`), which the engine follows
  *   by resetting the address's score for an automatic one.
  * - **Bounds**: at most `maxActive` bans. Past it a new automatic ban of an
@@ -28,6 +30,11 @@
 import { formatAddress, maskWords, parseCidr } from "../ip/address";
 import type { ParsedAddress, ParsedCidr } from "../ip/address";
 import { CidrTrie } from "../ip/trie";
+import {
+  mergeBanProfiles,
+  normalBanProfiles,
+  sameBanProfiles,
+} from "./banProfiles";
 
 /**
  * What a ban refuses: a client address key (`ip`: IPv4, or an IPv6 `/64`),
@@ -82,6 +89,15 @@ export interface Ban {
   readonly scope?: "service";
   /** The escalation ladder's step that wrote it (1 for the lowest step), for a ladder ban; the highest reached when merged. */
   readonly step?: number;
+  /**
+   * The route profiles (`login`, `otp`) a `captcha` ban asks on, sorted and
+   * without repeats: a CAPTCHA rule that names a profile writes it, so the
+   * subject's other requests (the app's pages, its scripts) go on unasked.
+   * Absent, the ban applies to every request of the subject. Two records
+   * merge to the union of theirs, and to none when either has none; a
+   * `ban` or `challenge` record applies to every request whatever it says.
+   */
+  readonly profiles?: readonly string[];
 }
 
 /** What {@link BanTable.add} writes. */
@@ -108,6 +124,8 @@ export interface BanWrite {
   readonly scope?: "service";
   /** The ladder's step, for a ladder ban. */
   readonly step?: number;
+  /** The route profiles a `captcha` ban asks on (see {@link Ban.profiles}); every request when absent. */
+  readonly profiles?: readonly string[];
 }
 
 /** What {@link BanTable.add} did. */
@@ -147,6 +165,19 @@ export function readBanAction(
     : undefined;
 }
 
+/**
+ * Whether `ban` asks only on some route profiles: a `captcha` ban with
+ * `profiles`. Any other is enforced on every request of its subject.
+ */
+export function profileScoped(ban: Ban): boolean {
+  return ban.action === "captcha" && ban.profiles !== undefined;
+}
+
+/** Whether a {@link profileScoped} ban applies to a request on a route with `profile` (none: `undefined`). */
+export function inBanProfiles(ban: Ban, profile: string | undefined): boolean {
+  return profile !== undefined && ban.profiles?.includes(profile) === true;
+}
+
 /** Whether `ban` is in force at `now`. */
 function active(ban: Ban, now: number): boolean {
   return ban.expiresAt === null || ban.expiresAt > now;
@@ -180,7 +211,9 @@ function precedes(a: Ban, b: Ban): boolean {
  * {@link BanTable.merge}).
  */
 export function mergeBans(a: Ban, b: Ban): Ban {
-  const winner = precedes(a, b) ? b : a;
+  // `profiles` is worked out from both records, never taken from the winner.
+  const { profiles: _winners, ...winner } = precedes(a, b) ? b : a;
+  const profiles = mergeBanProfiles(a.profiles, b.profiles);
   return Object.freeze({
     ...winner,
     action: strongerBanAction(a.action, b.action),
@@ -193,6 +226,7 @@ export function mergeBans(a: Ban, b: Ban): Ban {
     ...(a.step === undefined && b.step === undefined
       ? {}
       : { step: Math.max(a.step ?? 0, b.step ?? 0) }),
+    ...(profiles === undefined ? {} : { profiles }),
   });
 }
 
@@ -210,7 +244,8 @@ function sameBan(a: Ban, b: Ban): boolean {
     a.createdBy === b.createdBy &&
     a.service === b.service &&
     a.scope === b.scope &&
-    a.step === b.step
+    a.step === b.step &&
+    sameBanProfiles(a.profiles, b.profiles)
   );
 }
 
@@ -230,6 +265,14 @@ function widen(key: string): ParsedCidr | null {
   );
 }
 
+/** `{ profiles }` of a write, normalised, or nothing when it names none. */
+function profilesOf(profiles: readonly string[] | undefined): {
+  readonly profiles?: readonly string[];
+} {
+  const normal = normalBanProfiles(profiles);
+  return normal === undefined ? {} : { profiles: normal };
+}
+
 /** The bans held, by subject. */
 export class BanTable {
   /** Bans of exact subjects, by id, oldest first. */
@@ -247,6 +290,8 @@ export class BanTable {
   trieRebuilds = 0;
   /** How many exact bans each type has. */
   readonly #types = new Map<string, number>();
+  /** How many bans held are {@link profileScoped}: the route stage looks address bans up only while some are. */
+  #scoped = 0;
   /** Automatic bans dropped at the bound. */
   dropped = 0;
 
@@ -258,6 +303,11 @@ export class BanTable {
   /** Bans held (ended ones may linger until read). */
   get size(): number {
     return this.#exact.size + this.#ranges.size;
+  }
+
+  /** How many bans held ask only on some route profiles ({@link profileScoped}), ended ones included until read. */
+  get scoped(): number {
+    return this.#scoped;
   }
 
   /** The types with an exact ban, for the lookup. */
@@ -272,6 +322,9 @@ export class BanTable {
 
   /** Stores `ban`. */
   #put(ban: Ban): void {
+    const held = this.get(ban.id);
+    if (held !== undefined && profileScoped(held)) this.#scoped--;
+    if (profileScoped(ban)) this.#scoped++;
     if (ban.subject.type === "cidr") {
       this.#ranges.set(ban.id, ban);
       if (!this.#inTrie.has(ban.id)) {
@@ -296,6 +349,7 @@ export class BanTable {
   #remove(id: string): Ban | undefined {
     const exact = this.#exact.get(id);
     if (exact !== undefined) {
+      if (profileScoped(exact)) this.#scoped--;
       this.#exact.delete(id);
       const left = (this.#types.get(exact.subject.type) ?? 1) - 1;
       if (left <= 0) this.#types.delete(exact.subject.type);
@@ -305,6 +359,7 @@ export class BanTable {
     const range = this.#ranges.get(id);
     if (range !== undefined) {
       // Left in the trie as a stale id; compacted once stale ids dominate.
+      if (profileScoped(range)) this.#scoped--;
       this.#ranges.delete(id);
       if (
         this.#inTrie.size - this.#ranges.size >
@@ -362,8 +417,14 @@ export class BanTable {
   /** `existing` extended by `write`. */
   #merge(existing: Ban, write: BanWrite): Ban {
     const keepOld = existing.source === "manual" && write.source !== "manual";
+    // The profiles asked on: the union, or every request when either names none.
+    const { profiles: _held, ...rest } = existing;
+    const profiles = mergeBanProfiles(
+      existing.profiles,
+      normalBanProfiles(write.profiles),
+    );
     const merged: Ban = Object.freeze({
-      ...existing,
+      ...rest,
       action: strongerBanAction(existing.action, write.action),
       expiresAt:
         existing.expiresAt === null || write.expiresAt === null
@@ -387,6 +448,7 @@ export class BanTable {
       ...(write.step === undefined && existing.step === undefined
         ? {}
         : { step: Math.max(existing.step ?? 0, write.step ?? 0) }),
+      ...(profiles === undefined ? {} : { profiles }),
     });
     this.#put(merged);
     return merged;
@@ -409,6 +471,7 @@ export class BanTable {
       ...(write.service === undefined ? {} : { service: write.service }),
       ...(write.scope === undefined ? {} : { scope: write.scope }),
       ...(write.step === undefined ? {} : { step: write.step }),
+      ...profilesOf(write.profiles),
     });
   }
 
@@ -559,6 +622,7 @@ export class BanTable {
     this.#exact.clear();
     this.#ranges.clear();
     this.#types.clear();
+    this.#scoped = 0;
     this.#trie = new CidrTrie<string>();
     this.#inTrie.clear();
   }

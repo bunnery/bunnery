@@ -9,6 +9,8 @@
  */
 import { afterEach, describe, expect, it } from "bun:test";
 import type { SecurityPolicy, SecurityWarning } from "../../lib/index";
+import { captchaProviders } from "../../lib/captcha/providers";
+import { turnstile } from "../../lib/challenge/captcha";
 import { facts, fakeClock } from "../helpers";
 import { fleet } from "./fleet";
 import type { Fleet } from "./fleet";
@@ -106,6 +108,60 @@ describe("bans across engines", () => {
       service: "auth",
     });
     expect((await a.evaluate(client)).action).toBe("ban");
+  });
+
+  it("a CAPTCHA rule's ban asks on its profile alone on every engine, its profiles carried", async () => {
+    const policy = {
+      service: "auth",
+      captcha: {
+        rules: [
+          {
+            id: "sign-in",
+            profile: "login",
+            provider: "turnstile",
+            require: { afterFailures: 2, window: "15m", for: "15m" },
+          },
+        ],
+      },
+    } satisfies SecurityPolicy;
+    const f = make(2, policy, {
+      security: {
+        captcha: captchaProviders({
+          turnstile: turnstile({
+            siteKey: "site-key",
+            secret: "s",
+            verifyUrl: "http://127.0.0.1:9/never",
+          }),
+        }),
+      },
+    });
+    const [a, b] = pair(f);
+    await Promise.all([a.ready(), b.ready()]);
+    const login = facts({
+      client: "198.51.100.8",
+      method: "POST",
+      path: "/login",
+      rawPath: "/login",
+      profile: "login",
+    });
+    const page = facts({
+      client: "198.51.100.8",
+      path: "/app",
+      rawPath: "/app",
+    });
+    await a.signal(login, "auth.failure");
+    await b.signal(login, "auth.failure");
+    await b.flush();
+    await a.flush();
+    await until(() => a.bans().length === 1 && b.bans().length === 1);
+    for (const engine of [a, b]) {
+      expect(engine.bans()[0]).toMatchObject({
+        action: "captcha",
+        profiles: ["login"],
+      });
+      expect((await engine.evaluate(login)).action).toBe("captcha");
+      expect((await engine.evaluate(page)).action).toBe("allow");
+    }
   });
 
   it("an engine started later loads the bans before its first request (ready)", async () => {

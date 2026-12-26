@@ -78,7 +78,8 @@ import type {
   SubjectKeyPart,
 } from "../policy/types";
 import { ACTION_SEVERITY, refuses } from "./actions";
-import { BanTable, banId } from "./bans";
+import { isBanProfiles } from "./banProfiles";
+import { BanTable, banId, inBanProfiles, profileScoped } from "./bans";
 import type { Ban, BanSubject, BanWrite } from "./bans";
 import { BanSync, scopeKey } from "./banSync";
 import type { BanSink } from "./banSync";
@@ -811,6 +812,14 @@ export interface BanInput {
   readonly by?: string;
   /** The problem code it answers with. Default the policy's `bans.code`. */
   readonly code?: string;
+  /**
+   * The route profiles a `captcha` ban asks on (`["login"]`), 1 to 16
+   * names of 1 to 200 characters: the subject's requests on other routes go
+   * on unasked. Default every request. A `ban` or `challenge` applies to
+   * every request whatever it says. An agent passes it on for the bans the
+   * control plane holds from CAPTCHA rules that name a profile.
+   */
+  readonly profiles?: readonly string[];
 }
 
 /** Options for {@link Security.unban}. */
@@ -1054,6 +1063,12 @@ function keyOfType(type: string): CompiledKey {
     if (TYPE_KEYS.size < 256) TYPE_KEYS.set(type, key);
   }
   return key;
+}
+
+/** A ban's profiles for an explanation: `the "login" profile`, or `the "login", "otp" profiles`. */
+function profileList(ban: Ban): string {
+  const profiles = ban.profiles ?? [];
+  return `the ${profiles.map((profile) => `"${profile}"`).join(", ")} profile${profiles.length === 1 ? "" : "s"}`;
 }
 
 /** One WebSocket connection's state for its message limits. */
@@ -3269,6 +3284,11 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
         '@bunnery/security: ban(): action must be "ban", "challenge" or "captcha"',
       );
     }
+    if (input.profiles !== undefined && !isBanProfiles(input.profiles)) {
+      throw new TypeError(
+        "@bunnery/security: ban(): profiles must be 1 to 16 route profile names of 1 to 200 characters",
+      );
+    }
     const now = this.#now();
     let length: number;
     try {
@@ -3296,6 +3316,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
         expiresAt: Number.isFinite(length) ? now + length : null,
         ...(input.by === undefined ? {} : { createdBy: input.by }),
         ...(input.code === undefined ? {} : { code: input.code }),
+        ...(input.profiles === undefined ? {} : { profiles: input.profiles }),
         ...this.#stamp(),
       },
       now,
@@ -3888,6 +3909,9 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
           source: "auto",
           expiresAt: until,
           ...(rule.code === undefined ? {} : { code: rule.code }),
+          ...(rule.banProfiles === undefined
+            ? {}
+            : { profiles: rule.banProfiles }),
         },
         now,
       );
@@ -4102,6 +4126,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
         ...(ban.rule === undefined ? {} : { rule: ban.rule }),
         ...(ban.code === undefined ? {} : { code: ban.code }),
         ...(ban.step === undefined ? {} : { step: ban.step }),
+        ...(ban.profiles === undefined ? {} : { profiles: ban.profiles }),
       },
       now,
     );
@@ -4120,7 +4145,11 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
    * by each banned key type and the ranges through the trie. A ban on an
    * address alone never refuses an internal client; a service exempt from
    * bans is refused only by the bans of counted rules that apply to
-   * services. Answers whether an enforced ban refused the request.
+   * services. A `captcha` ban that names route profiles applies only to a
+   * request on a route with one of them; since only routing knows the
+   * profile, the early stage leaves such a ban to the route stage, which
+   * looks the address's bans up again for it while any is held. Answers
+   * whether an enforced ban refused the request.
    */
   #banned(pass: Pass): boolean {
     const { flags, subject, now, writes, trace, run } = pass;
@@ -4129,20 +4158,33 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     const exempt = flags.service?.exempt.has("bans") === true;
     const found: Ban[] = [];
     const rotating = this.#rotating;
+    // Bans that ask only on some profiles: the route stage reads the early
+    // stage's keys again for them, and every stage filters them.
+    const scoped = this.#bans.scoped > 0;
+    const routeStage = pass.stage === "route";
     for (const type of this.#bans.types()) {
       const key = keyOfType(type);
-      // A ban is enforced in the stage its key can be read in.
-      if (pass.stage !== undefined && keyStage(key) !== pass.stage) continue;
+      // A ban is enforced in the stage its key can be read in, except a
+      // profile-scoped one, enforced where the route's profile is known.
+      const late = pass.stage !== undefined && keyStage(key) !== pass.stage;
+      if (late && !(routeStage && scoped)) continue;
       if (flags.internal && key.addressOnly) continue;
       const value = keyOf(key, subject, pass.route);
       if (value === undefined) continue;
       const ban =
         this.#bans.find(`${type}:${value}`, now, writes) ??
         (rotating ? this.#previousBan(type, key, pass, value) : undefined);
-      if (ban) found.push(ban);
+      if (ban === undefined) continue;
+      if (late && !profileScoped(ban)) continue;
+      if (scoped && !this.#banApplies(ban, pass)) continue;
+      found.push(ban);
     }
-    if (pass.address && !flags.internal && pass.stage !== "route") {
-      found.push(...this.#bans.ranges(pass.address, now));
+    if (pass.address && !flags.internal && (!routeStage || scoped)) {
+      for (const ban of this.#bans.ranges(pass.address, now)) {
+        if (routeStage && !profileScoped(ban)) continue;
+        if (scoped && !this.#banApplies(ban, pass)) continue;
+        found.push(ban);
+      }
     }
     // A verified crawler on its allowance: automatic bans are skipped
     // (`autoBans`); manual ones still apply (layers.md L3.2).
@@ -4200,6 +4242,29 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       outcome: `${reason}: ${dry ? "would have refused (dry run)" : `refused: ${action}`}`,
     });
     return run.refused;
+  }
+
+  /**
+   * Whether a ban found for the request applies to it: any ban that is not
+   * {@link profileScoped} does; a profile-scoped one only on a route with
+   * one of its profiles, and never in the early stage, which does not know
+   * the route's profile (the route stage enforces it).
+   */
+  #banApplies(ban: Ban, pass: Pass): boolean {
+    if (!profileScoped(ban)) return true;
+    if (pass.stage !== "early" && inBanProfiles(ban, pass.route.profile)) {
+      return true;
+    }
+    pass.trace?.push({
+      layer: "L4",
+      check: "ban",
+      rule: `ban:${ban.id}`,
+      outcome:
+        pass.stage === "early"
+          ? `asks only on ${profileList(ban)}: left to the route stage`
+          : `asks only on ${profileList(ban)}: not this route's${pass.route.profile === undefined ? " (it has none)" : ` ("${pass.route.profile}")`}`,
+    });
+    return false;
   }
 
   /**

@@ -88,6 +88,37 @@ describe("BanReporter", () => {
     expect(reporter.pending).toBe(1);
   });
 
+  it("reports a CAPTCHA ban's profiles, and a ban asking on more requests is an escalation", () => {
+    let now = 0;
+    const reporter = new BanReporter({ now: () => now });
+    const captcha = (profiles?: readonly string[]): [Ban, BanWrite] => {
+      const [ban, write] = written("192.0.2.9");
+      return [
+        {
+          ...ban,
+          action: "captcha",
+          ...(profiles === undefined ? {} : { profiles }),
+        },
+        { ...write, action: "captcha" },
+      ];
+    };
+    reporter.offer(...captcha(["login"]));
+    expect(reporter.take().map((r) => r.profiles)).toEqual([["login"]]);
+    now = 10_000;
+    // The same within the minute: not again.
+    reporter.offer(...captcha(["login"]));
+    expect(reporter.pending).toBe(0);
+    // One more profile, then every request, then a stronger action: each an escalation.
+    reporter.offer(...captcha(["login", "otp"]));
+    expect(reporter.take().map((r) => r.profiles)).toEqual([["login", "otp"]]);
+    reporter.offer(...captcha());
+    const widened = reporter.take();
+    expect(widened).toHaveLength(1);
+    expect(widened[0]?.profiles).toBeUndefined();
+    reporter.offer(...written("192.0.2.9"));
+    expect(reporter.take().map((r) => r.action)).toEqual(["ban"]);
+  });
+
   it("reports only automatic bans of addresses, ranges and account keys", () => {
     const reporter = new BanReporter({ now: () => 0 });
     reporter.offer(...written("192.0.2.9", { source: "manual" }));

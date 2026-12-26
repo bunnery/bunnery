@@ -202,6 +202,70 @@ describe("the ban log", () => {
   });
 });
 
+describe("a CAPTCHA ban's profiles across processes", () => {
+  /** A CAPTCHA ban of `ip` for an hour, asking on `profiles` when given. */
+  const captcha = (
+    ip: string,
+    clock: FakeClock,
+    profiles?: readonly string[],
+  ): BanWrite => ({
+    subject: { type: "ip", value: ip },
+    action: "captcha",
+    reason: "too many failed sign-ins",
+    rule: "counted:captcha:login:address",
+    source: "auto",
+    expiresAt: clock.now() + 3_600_000,
+    ...(profiles === undefined ? {} : { profiles }),
+  });
+
+  it("carries them, and two processes' writes end with the union in both", async () => {
+    const { clock, process } = backend();
+    const a = process();
+    const b = process();
+    a.ban(captcha("203.0.113.20", clock, ["login"]));
+    b.ban(captcha("203.0.113.20", clock, ["otp"]));
+    await a.sync.write();
+    await b.sync.write();
+    await a.sync.read();
+    await b.sync.read();
+    for (const side of [a, b]) {
+      expect(side.table.get("ip:203.0.113.20")?.profiles).toEqual([
+        "login",
+        "otp",
+      ]);
+      expect(side.table.scoped).toBe(1);
+    }
+  });
+
+  it("a record naming none, from either process, leaves none in both", async () => {
+    const { clock, process } = backend();
+    const a = process();
+    const b = process();
+    a.ban(captcha("203.0.113.21", clock, ["login"]));
+    b.ban(captcha("203.0.113.21", clock));
+    await a.sync.write();
+    await b.sync.write();
+    await a.sync.read();
+    await b.sync.read();
+    for (const side of [a, b]) {
+      expect(side.table.get("ip:203.0.113.21")?.profiles).toBeUndefined();
+      expect(side.table.scoped).toBe(0);
+    }
+  });
+
+  it("a process started later loads them from the snapshot", async () => {
+    const { clock, process } = backend();
+    const a = process();
+    a.ban(captcha("203.0.113.22", clock, ["login"]));
+    await a.sync.write();
+    await a.sync.reload();
+    expect(await a.sync.compact()).toBe(true);
+    const late = process();
+    await late.sync.reload();
+    expect(late.table.get("ip:203.0.113.22")?.profiles).toEqual(["login"]);
+  });
+});
+
 describe("the snapshot and the reload", () => {
   it("one process per period writes the snapshot, and a new process loads it with the log after it", async () => {
     const { process, clock } = backend();
@@ -397,6 +461,24 @@ describe("readBan: what comes out of the store is checked", () => {
       "challenge",
     );
     expect(readBan({ ...good, action: "x".repeat(65) })).toBeUndefined();
+  });
+
+  it("carries a CAPTCHA ban's profiles, sorted without repeats, and refuses malformed ones", () => {
+    expect(
+      readBan({ ...good, action: "captcha", profiles: ["otp", "login", "otp"] })
+        ?.profiles,
+    ).toEqual(["login", "otp"]);
+    expect(readBan({ ...good, action: "captcha" })?.profiles).toBeUndefined();
+    for (const profiles of [
+      [],
+      [""],
+      "login",
+      [5],
+      ["x".repeat(201)],
+      Array.from({ length: 17 }, (_, at) => `p${at}`),
+    ]) {
+      expect(readBan({ ...good, action: "captcha", profiles })).toBeUndefined();
+    }
   });
 
   it("merges two records of one ban to the stronger action, whichever comes first", () => {

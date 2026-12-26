@@ -850,6 +850,13 @@ export interface BanDto {
   readonly asn?: number;
   /** The escalation ladder's step that wrote an automatic ban (1 for the lowest), as its agent reported it. */
   readonly step?: number;
+  /**
+   * The route profiles a `captcha` ban asks on (`["login"]`), sorted: a
+   * CAPTCHA rule that names a profile writes it. Absent, it applies to every
+   * request of the subject; a `ban` or `challenge` applies everywhere
+   * whatever it says.
+   */
+  readonly profiles?: readonly string[];
 }
 
 /** `GET /bans/:id`: a ban with what explains it. */

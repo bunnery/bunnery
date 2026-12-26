@@ -385,4 +385,154 @@ describe("CAPTCHAs on the sign-in pages", () => {
     expect((await send()).status).toBe(403);
     expect(readers, "the CAPTCHA refusal reader, for captcha_required").toBe(1);
   });
+
+  // A defence that asks for a CAPTCHA may refuse the page's own later
+  // requests too (a CAPTCHA ban on the address), its chunks among them: what
+  // answers a refusal is loaded on the form's first touch, and a load that
+  // fails hands the refusal to the form, which asks for the check, instead
+  // of a rejected fetch read as the service being unreachable.
+  describe("when the page's own chunks are refused", () => {
+    const refusal = () =>
+      new Response(
+        JSON.stringify({ code: "captcha_required", message: "Prove it" }),
+        { status: 403, headers: { "content-type": "application/json" } },
+      );
+    const signIn = () =>
+      new Request("http://localhost/api/auth/sign-in/email", {
+        method: "POST",
+        body: "{}",
+      });
+    const refusing = () => ({
+      loader: async () => undefined,
+      problem:
+        async () =>
+        (_body: unknown): _body is CaptchaProblem =>
+          false,
+    });
+
+    it("warm() loads what answers a refusal once, before any form is sent", async () => {
+      const { createCaptchaGate } =
+        await import("../../../app/auth/captcha/gate");
+      const run = await import("../../../app/auth/captcha/run");
+      let loads = 0;
+      let warms = 0;
+      const gate = createCaptchaGate(
+        fixtureConfig(),
+        { ...refusing(), warm: () => (warms += 1) },
+        async () => refusal(),
+        async () => {
+          loads += 1;
+          return run;
+        },
+      );
+      gate.warm();
+      gate.warm();
+      expect({ loads, warms }).toEqual({ loads: 1, warms: 1 });
+      // The refusal is answered with the module loaded then, not again.
+      expect((await gate.fetch(signIn())).status).toBe(403);
+      expect(loads).toBe(1);
+      // Control: a gate with no widgets has nothing to warm.
+      const bare = createCaptchaGate(fixtureConfig(), undefined, async () =>
+        refusal(),
+      );
+      bare.warm();
+    });
+
+    it("a refusal whose reader cannot load reaches the form as it came, and a later load is tried again", async () => {
+      const { createCaptchaGate } =
+        await import("../../../app/auth/captcha/gate");
+      const run = await import("../../../app/auth/captcha/run");
+      const warn = mock(() => {});
+      const original = console.warn;
+      console.warn = warn;
+      try {
+        let fail = true;
+        let loads = 0;
+        const gate = createCaptchaGate(
+          fixtureConfig(),
+          refusing(),
+          async () => refusal(),
+          async () => {
+            loads += 1;
+            if (fail) throw new TypeError("Failed to fetch a chunk");
+            return run;
+          },
+        );
+        gate.warm();
+        const answered = await gate.fetch(signIn());
+        expect(answered.status).toBe(403);
+        expect(await answered.json()).toEqual({
+          code: "captcha_required",
+          message: "Prove it",
+        });
+        expect(warn).toHaveBeenCalled();
+        fail = false;
+        expect((await gate.fetch(signIn())).status).toBe(403);
+        expect(loads, "the warm-up, the failed use, the retried one").toBe(3);
+      } finally {
+        console.warn = original;
+      }
+    });
+
+    it("a reader of refusals that cannot load hands the refusal back", async () => {
+      const { answerRefusal, createCaptchaGate } = {
+        ...(await import("../../../app/auth/captcha/gate")),
+        ...(await import("../../../app/auth/captcha/run")),
+      };
+      const warn = mock(() => {});
+      const original = console.warn;
+      console.warn = warn;
+      try {
+        const widgets = {
+          loader: async () => undefined,
+          problem: async (): Promise<
+            (body: unknown) => body is CaptchaProblem
+          > => {
+            throw new TypeError("Failed to fetch a chunk");
+          },
+        };
+        const gate = createCaptchaGate(fixtureConfig(), widgets, async () =>
+          refusal(),
+        );
+        const first = refusal();
+        const answered = await answerRefusal(
+          gate,
+          widgets,
+          async () => refusal(),
+          signIn(),
+          first,
+        );
+        expect(answered).toBe(first);
+        expect(warn).toHaveBeenCalled();
+      } finally {
+        console.warn = original;
+      }
+    });
+
+    it("the form's CAPTCHA slot warms the gate on the form's first focus", async () => {
+      const { render } = await import("./dom");
+      const { CaptchaSlot } =
+        await import("../../../app/auth/captcha/CaptchaSlot");
+      const { createCaptchaGate } =
+        await import("../../../app/auth/captcha/gate");
+      let warms = 0;
+      const gate = createCaptchaGate(
+        fixtureConfig(),
+        { ...refusing(), warm: () => (warms += 1) },
+        async () => refusal(),
+        async () => await import("../../../app/auth/captcha/run"),
+      );
+      const view = render(
+        <form>
+          <input aria-label="E-mail" />
+          <CaptchaSlot gate={gate} />
+        </form>,
+      );
+      expect(warms, "before the form is touched").toBe(0);
+      fireEvent.focusIn(view.getByLabelText("E-mail"));
+      fireEvent.pointerDown(view.getByLabelText("E-mail"));
+      expect(warms).toBe(1);
+      view.unmount();
+    });
+  });
 });

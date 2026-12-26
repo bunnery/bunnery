@@ -345,6 +345,7 @@ function banBody(ban: BanRecord, now: number): JsonObject {
     ...(ban.country === undefined ? {} : { country: ban.country }),
     ...(ban.asn === undefined ? {} : { asn: ban.asn }),
     ...(ban.step === undefined ? {} : { step: ban.step }),
+    ...(ban.profiles === undefined ? {} : { profiles: ban.profiles }),
   };
 }
 
@@ -497,6 +498,7 @@ export async function rekeyStore(
       ...(ban.country === undefined ? {} : { country: ban.country }),
       ...(ban.asn === undefined ? {} : { asn: ban.asn }),
       ...(ban.step === undefined ? {} : { step: ban.step }),
+      ...(ban.profiles === undefined ? {} : { profiles: ban.profiles }),
     };
     const id = banId(ban.scope, subject);
     const before = await store.getBan(id);

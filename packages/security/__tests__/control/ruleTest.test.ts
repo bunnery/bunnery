@@ -269,6 +269,31 @@ describe("test a request", () => {
     expect(shop.body.decision.action).toBe("allow");
   });
 
+  it("a CAPTCHA ban that asks on a profile is tested as the engines apply it: on that profile's requests alone", async () => {
+    const t = await setup();
+    await t.store.upsertBan({
+      scope: "service:pay",
+      subject: { type: "ip", value: "203.0.113.5" },
+      action: "captcha",
+      reason: "too many failed sign-ins",
+      source: "auto",
+      expiresAt: Date.now() + 3_600_000,
+      rule: "counted:captcha:sign-in:address",
+      service: "pay",
+      profiles: ["login"],
+    });
+    const login = await t.call("POST", "/rules/test", {
+      ...REQUEST,
+      method: "POST",
+      path: "/login",
+      profile: "login",
+    });
+    expect(login.body.decision.action).not.toBe("allow");
+    // The control: the same address's other requests go on.
+    const other = await t.call("POST", "/rules/test", REQUEST);
+    expect(other.body.decision.action).toBe("allow");
+  });
+
   it("resolves the client through trusted proxies as the service would", async () => {
     const t = await setup();
     const via = {

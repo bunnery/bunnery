@@ -1145,9 +1145,11 @@ export default {
   "security.banDetail.actions": "⟦Áċţîöñš ···⟧",
   "security.banDetail.allEvents":
     "⟦Áļļ ţĥé šûƀĵéċţ''š éṽéñţš ƀéƒöŕé îţ ··············⟧",
+  "security.banDetail.asksOn": "⟦Ášķš öñ ···⟧",
   "security.banDetail.atBy": "⟦{at} ƀý <actor></actor> ··⟧",
   "security.banDetail.bans": "⟦Ɓáñš ··⟧",
   "security.banDetail.ends": "⟦Éñďš ··⟧",
+  "security.banDetail.everyRequest": "⟦Éṽéŕý ŕéʠûéšţ ······⟧",
   "security.banDetail.expired": "⟦Éẋƥîŕéď ···⟧",
   "security.banDetail.extend": "⟦Éẋţéñď ···⟧",
   "security.banDetail.extend24h": "⟦24ĥ ƒŕöɱ ñöŵ ·····⟧",
@@ -1182,6 +1184,8 @@ export default {
   "security.banDetail.otherInactive": "⟦{scope}: ñöţ îñ ƒöŕċé ······⟧",
   "security.banDetail.otherScopes": "⟦Ɓáñš îñ öţĥéŕ šċöƥéš ········⟧",
   "security.banDetail.permanent": "⟦Ƥéŕɱáñéñţ ····⟧",
+  "security.banDetail.profileRequests":
+    "⟦{count, plural, one {Ŕéʠûéšţš ţö ŕöûţéš ŵîţĥ ţĥé {profiles} ƥŕöƒîļé} other {Ŕéʠûéšţš ţö ŕöûţéš ŵîţĥ ţĥé {profiles} ƥŕöƒîļéš}} ······························⟧",
   "security.banDetail.readError": "⟦Ţĥé ƀáñ ċöûļď ñöţ ƀé ŕéáď ··········⟧",
   "security.banDetail.reason": "⟦Ŕéášöñ ···⟧",
   "security.banDetail.route": "⟦Ŕöûţé ··⟧",
@@ -1268,6 +1272,8 @@ export default {
   "security.bans.newBan": "⟦Ñéŵ ƀáñ ···⟧",
   "security.bans.newestFirst": "⟦Ñéŵéšţ ƒîŕšţ ·····⟧",
   "security.bans.oldestFirst": "⟦Öļďéšţ ƒîŕšţ ·····⟧",
+  "security.bans.onlyOnProfiles":
+    "⟦{count, plural, one {öñļý öñ ţĥé {profiles} ƥŕöƒîļé} other {öñļý öñ ţĥé {profiles} ƥŕöƒîļéš}} ·················⟧",
   "security.bans.order": "⟦Öŕďéŕ ··⟧",
   "security.bans.pages": "⟦Ɓáñš ƥáĝéš ····⟧",
   "security.bans.permanent": "⟦Ƥéŕɱáñéñţ ····⟧",
