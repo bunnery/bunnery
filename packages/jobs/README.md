@@ -4217,13 +4217,17 @@ const worker = jobs.remoteWorker("media", {
 An executor with no inbound path (behind NAT, a platform with ingress
 off) cannot be dialled. Give the target `listen` instead of `url`: the
 worker listens, each executor dials out to it, and the worker pushes the
-attempts down the session the executor opened. The provider's facet
-listens (`direction: "reverse"`, with `listen()`); everything after the
-handshake is as for any session, resumes included.
+attempts down the session the executor opened. A `wss:` address (with
+`tls`), `ws:` on a loopback address or `ws+unix:///path` needs no provider:
+the worker listens over WebSockets
+([`ws-reverse`](docs/remote/transports/websocket.md#executors-that-dial-in-ws-reverse)),
+as `wsListen({ listen })` from `@bunnery/jobs/providers/ws` does with the
+address in the provider. Other schemes take a provider whose facet listens
+(`direction: "reverse"`, with `listen()`). Everything after the handshake
+is as for any session, resumes included.
 
 ```ts
 const worker = jobs.remoteWorker("media", {
-  provider: platformListener({ region: "eu-west-1" }),
   listen: {
     url: "wss://0.0.0.0:8443/bun-jobs",
     tls: { cert: process.env.LISTEN_CERT!, key: process.env.LISTEN_KEY! },

@@ -77,7 +77,10 @@ export const executor = createRemoteExecutor({
   as they happen over `http-stream`, with the outcome over `http`.
 - **A thrown error** fails the attempt, and the job retries as its
   `attempts` say; an `UnrecoverableJobError` (matched by name, so one from
-  another copy of the package counts) ends it.
+  another copy of the package counts) ends it. On the wire that is the
+  outcome's `status`, which alone decides: `failed` is retried and
+  `failed-fatal` is not, whatever the error's name, so an executor in
+  another language sends `failed-fatal` to end a job.
 - **Handlers must be idempotent.** An attempt can be delivered again
   (`ctx.delivery` above `1`) when the worker did not hear an answer. The
   executor answers a redelivery from its store when it kept the outcome, but

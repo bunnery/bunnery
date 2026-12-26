@@ -5,6 +5,11 @@ import {
   toStandardSchema,
 } from "../provider/index";
 import { WS_MAX_BUFFERED_BYTES, wsFacet, wsUrlProblem } from "./ws/facet";
+import {
+  WS_LISTEN_MAX_BUFFERED_BYTES,
+  wsListenFacet,
+  wsListenUrlProblem,
+} from "./ws/listen";
 
 /**
  * `wsExecute`: an execute provider that reaches a remote executor over one
@@ -207,5 +212,191 @@ export const wsExecute: ComputeProvider<
       url: new URL(config.url),
       headers: config.headers ?? {},
       maxBufferedBytes: config.maxBufferedBytes ?? WS_MAX_BUFFERED_BYTES,
+    }),
+});
+
+/** What `wsListen` takes. */
+export interface WsListenConfig {
+  /**
+   * Where the worker listens for executors: `wss://0.0.0.0:8443/jobs`
+   * with `tls`, `ws:` only on a loopback address, or `ws+unix:///path`
+   * for executors on this machine. A string is the address alone.
+   */
+  listen: string | WsListenAddressConfig;
+  /**
+   * The bytes a socket may hold unsent before the worker waits to send
+   * more, from 16384 to 268435456. Default 1048576 (1 MiB).
+   */
+  maxBufferedBytes?: number;
+}
+
+/** The address and certificate `wsListen` listens with. */
+export interface WsListenAddressConfig {
+  /** The address, as in {@link WsListenConfig.listen}. */
+  url: string;
+  /** The listener's certificate, for `wss:`. Read the key from the environment or a secret store; never commit one. */
+  tls?: {
+    /** The certificate chain, PEM. */
+    cert: string;
+    /** Its private key, PEM. */
+    key: string;
+    /** The certificates an executor's client certificate is checked against, PEM. */
+    ca?: string | string[];
+    /** Ask each executor for a client certificate, checked against `ca`. Default `false`. */
+    requestCert?: boolean;
+  };
+}
+
+/** Checks `wsListen`'s config, as a Standard Schema. */
+function validateListen(
+  input: unknown,
+): StandardSchemaV1.Result<WsListenConfig> {
+  if (typeof input !== "object" || input === null) {
+    return issue(
+      'wsListen needs { listen }, e.g. { listen: "wss://0.0.0.0:8443/jobs" }',
+    );
+  }
+  const config = input as Partial<WsListenConfig> & Record<string, unknown>;
+  for (const key of Object.keys(config)) {
+    if (
+      key !== "listen" &&
+      key !== "maxBufferedBytes" &&
+      config[key] !== undefined
+    ) {
+      return issue(
+        `wsListen does not take ${key}: it takes listen, maxBufferedBytes`,
+        [key],
+      );
+    }
+  }
+  const raw = config.listen;
+  const address = (typeof raw === "string" ? { url: raw } : raw) as
+    (Partial<WsListenAddressConfig> & Record<string, unknown>) | undefined;
+  if (
+    address === undefined ||
+    address === null ||
+    typeof address !== "object" ||
+    typeof address.url !== "string" ||
+    address.url.length === 0
+  ) {
+    return issue(
+      'listen is required: where the worker listens, e.g. "wss://0.0.0.0:8443/jobs" or { url, tls }',
+      ["listen"],
+    );
+  }
+  for (const key of Object.keys(address)) {
+    if (key !== "url" && key !== "tls" && address[key] !== undefined) {
+      return issue(`listen does not take ${key}: it takes url, tls`, [
+        "listen",
+        key,
+      ]);
+    }
+  }
+  let url: URL;
+  try {
+    url = new URL(address.url);
+  } catch {
+    return issue(`listen is not a URL: ${JSON.stringify(address.url)}`, [
+      "listen",
+    ]);
+  }
+  const tls = address.tls;
+  if (
+    tls !== undefined &&
+    (tls === null ||
+      typeof tls !== "object" ||
+      typeof tls.cert !== "string" ||
+      typeof tls.key !== "string")
+  ) {
+    return issue("listen.tls needs cert and key, PEM text", ["listen", "tls"]);
+  }
+  const problem = wsListenUrlProblem(url, tls);
+  if (problem !== undefined) {
+    return issue(problem, ["listen"]);
+  }
+  url.hash = "";
+  const buffered = config.maxBufferedBytes;
+  if (
+    buffered !== undefined &&
+    (typeof buffered !== "number" ||
+      !Number.isInteger(buffered) ||
+      buffered < MIN_BUFFERED ||
+      buffered > MAX_BUFFERED)
+  ) {
+    return issue(
+      `maxBufferedBytes must be a whole number from ${MIN_BUFFERED} to ${MAX_BUFFERED}, not ${JSON.stringify(buffered)}`,
+      ["maxBufferedBytes"],
+    );
+  }
+  return {
+    value: {
+      listen: { url: url.href, ...(tls === undefined ? {} : { tls }) },
+      ...(buffered === undefined ? {} : { maxBufferedBytes: buffered }),
+    },
+  };
+}
+
+/**
+ * An execute provider for executors that dial in: the worker listens with
+ * `Bun.serve`, and each executor that connects opens one session on a
+ * WebSocket of its own, with the subprotocol `bun-jobs.v1`. Its first
+ * frame, the executor's signed `hello`, is checked before anything else
+ * crosses. The binding is `ws-reverse`.
+ *
+ * Exported by `@bunnery/jobs/providers/ws`:
+ *
+ * ```ts
+ * const worker = jobs.remoteWorker("media", {
+ *   provider: wsListen({
+ *     listen: { url: "wss://0.0.0.0:8443/jobs", tls: { cert, key } },
+ *   }),
+ *   secret: process.env.MEDIA_EXECUTOR_SECRET!,
+ * });
+ * ```
+ *
+ * It does what a plain `{ listen: "wss://…", secret }` target does, which
+ * also takes `executors` and `advertise`. Executors dial in with
+ * `dialWebSocket` from `@bunnery/jobs/remote/serve`.
+ *
+ * @throws {ConfigError} for a config it refuses: an address that is not
+ *   `wss:` (or `ws:` on a loopback address, or `ws+unix:`), `wss:` without
+ *   `tls`, or a `maxBufferedBytes` out of range.
+ */
+export const wsListen: ComputeProvider<
+  WsListenConfig,
+  WsListenConfig,
+  false,
+  true
+> = defineComputeProvider<WsListenConfig, WsListenConfig>({
+  name: "@bunnery/jobs:ws-reverse",
+  version: "0.1.0",
+  kind: "ws-reverse",
+  displayName: "WebSocket (executors dial in)",
+  apiVersion: {
+    core: COMPUTE_PROVIDER_API.core,
+    execute: COMPUTE_PROVIDER_API.execute,
+  },
+  config: toStandardSchema<WsListenConfig, WsListenConfig>(validateListen, {
+    vendor: "bun-jobs",
+  }),
+  secrets: ["listen.tls.key"],
+  describe: (config) => {
+    const address =
+      typeof config.listen === "string"
+        ? { url: config.listen }
+        : config.listen;
+    const url = new URL(address.url);
+    return {
+      scheme: url.protocol.slice(0, -1),
+      host: url.protocol === "ws+unix:" ? url.pathname : url.host,
+    };
+  },
+  execute: (config) =>
+    wsListenFacet({
+      listen:
+        typeof config.listen === "string"
+          ? { url: config.listen }
+          : config.listen,
+      maxBufferedBytes: config.maxBufferedBytes ?? WS_LISTEN_MAX_BUFFERED_BYTES,
     }),
 });

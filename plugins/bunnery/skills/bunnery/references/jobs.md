@@ -599,6 +599,11 @@ The silent ones come first, then the loud ones.
 38. **An executor behind NAT, dialled anyway.** Give the remote target
     `listen` (not `url`) with a provider whose facet listens
     (`direction: "reverse"`, `listen()`): the executors dial in. Such a
+39. **An executor behind NAT, dialled anyway.** Give the remote target
+    `listen` (not `url`): the executors dial in. A `wss:` address with
+    `tls`, loopback `ws:` or `ws+unix:` needs no provider (or use
+    `wsListen` from `./providers/ws`); other schemes need a provider whose
+    facet listens (`direction: "reverse"`, `listen()`). Such a
     worker claims nothing while no executor is connected and then only what
     their capacity frees, so jobs are not held on a lease while it waits.
     `listen.executors` refuses other names (`EXECUTOR_UNKNOWN`, 4403);
@@ -1021,9 +1026,9 @@ Types: `TcpExecuteConfig`, `TcpTlsOptions`
 
 ### `@bunnery/jobs/providers/ws`
 
-Values: `wsExecute`
+Values: `wsExecute`, `wsListen`
 
-Types: `WsExecuteConfig`
+Types: `WsExecuteConfig`, `WsListenAddressConfig`, `WsListenConfig`
 
 ### `@bunnery/jobs/remote`
 

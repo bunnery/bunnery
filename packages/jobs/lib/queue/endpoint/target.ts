@@ -56,6 +56,7 @@ import {
   streamFormatOf,
 } from "../../remote/protocol/http-stream";
 import { wssServerNameProblem, wsUrlProblem } from "../../providers/ws/facet";
+import { wsListenUrlProblem } from "../../providers/ws/listen";
 import { parseRemoteResponse } from "../../remote/schemas";
 import {
   keysOf,
@@ -72,6 +73,7 @@ import {
 } from "../../shared/errors";
 import { EndpointHealth } from "./health";
 import { CLAIM_GATE } from "../claimGate";
+import { markRetryable } from "../retryDecided";
 import { ExecutorListener } from "./listener";
 import {
   EndpointSessions,
@@ -451,10 +453,10 @@ export interface ResolvedEndpointTarget {
 
 /** A target's `listen`, checked. */
 export interface ResolvedListen {
-  /** The address, parsed, without its fragment. */
-  url: URL;
-  /** What logs and the record name it by: the address without query or credentials. */
-  label: string;
+  /** The address, parsed, without its fragment; `undefined` when the provider names its own (`wsListen`). */
+  url: URL | undefined;
+  /** What logs and the record name it by: the address without query or credentials; `undefined` with the provider's own. */
+  label: string | undefined;
   /** The listener's certificate. */
   tls: Readonly<NonNullable<RemoteListenOptions["tls"]>> | undefined;
   /** The executor names accepted, or `undefined` for any. */
@@ -872,18 +874,27 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
         { target: "endpoint" },
       );
     }
-    if (provider === undefined) {
-      throw new ConfigError(
-        'target { kind: "endpoint" } listen needs a provider whose execute facet listens (direction "reverse")',
-        { target: "endpoint", key: "listen" },
-      );
-    }
-    if (settled !== undefined && settled.capabilities.direction !== "reverse") {
+    if (
+      provider !== undefined &&
+      settled !== undefined &&
+      settled.capabilities.direction !== "reverse"
+    ) {
       throw new ConfigError(
         `target { kind: "endpoint" } listen needs a provider whose execute facet listens, and ${provider.provider.name}'s dials (direction "${settled.capabilities.direction}")`,
         { target: "endpoint", provider: provider.provider.name },
       );
     }
+    if (locates) {
+      throw new ConfigError(
+        `target { kind: "endpoint" } takes listen or a provider that names its own address, not both: ${provider!.provider.name} listens at its own; to give executors or advertise, give listen with no provider`,
+        { target: "endpoint", provider: provider!.provider.name },
+      );
+    }
+  }
+  if (
+    target.listen !== undefined ||
+    settled?.capabilities.direction === "reverse"
+  ) {
     for (const key of ["sessions", "binding"] as const) {
       if (target[key] !== undefined) {
         throw new ConfigError(
@@ -892,14 +903,48 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
         );
       }
     }
-  } else if (settled?.capabilities.direction === "reverse") {
+  }
+  if (
+    target.listen === undefined &&
+    settled?.capabilities.direction === "reverse" &&
+    !locates
+  ) {
     throw new ConfigError(
       `target { kind: "endpoint" } provider ${provider!.provider.name} listens for executors that dial in: give listen, the address to listen on`,
       { target: "endpoint", provider: provider!.provider.name },
     );
   }
-  const listen =
-    target.listen === undefined ? undefined : listenOf(target.listen);
+  let listen: ResolvedListen | undefined;
+  if (target.listen !== undefined) {
+    listen = listenOf(target.listen);
+    if (provider === undefined) {
+      // No provider: the built-in WebSocket listener, for its schemes.
+      const scheme = listen.url!.protocol;
+      if (scheme !== "wss:" && scheme !== "ws:" && scheme !== "ws+unix:") {
+        throw new ConfigError(
+          `target { kind: "endpoint" } listen on ${scheme} needs a provider whose execute facet listens there: with no provider, listen is wss:, ws: on a loopback address or ws+unix:`,
+          { target: "endpoint", key: "listen", protocol: scheme },
+        );
+      }
+      const problem = wsListenUrlProblem(listen.url!, listen.tls);
+      if (problem !== undefined) {
+        throw new ConfigError(`target { kind: "endpoint" } ${problem}`, {
+          target: "endpoint",
+          key: "listen",
+          protocol: scheme,
+        });
+      }
+    }
+  } else if (settled?.capabilities.direction === "reverse") {
+    // The provider listens at its own address (`wsListen`).
+    listen = {
+      url: undefined,
+      label: undefined,
+      tls: undefined,
+      executors: undefined,
+      advertise: undefined,
+    };
+  }
   if (provider !== undefined && locates && target.url !== undefined) {
     throw new ConfigError(
       `target { kind: "endpoint" } takes a url or a provider that finds the endpoint itself, not both: ${provider.provider.name} locates it`,
@@ -1663,6 +1708,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
         };
       },
       target.listen?.label,
+      target.listen !== undefined,
     );
     if (target.listen !== undefined) {
       // The executors dial in: the worker claims only what they have free.
@@ -1708,7 +1754,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
       ...(this.#transport.capabilities()?.maxFrameBytes === undefined
         ? {}
         : { maxFrameBytes: this.#transport.capabilities()!.maxFrameBytes }),
-      label: listen.label,
+      label: listen.label ?? this.#transport.name(),
       logger: this.#worker.logger,
     });
     this.#listener.start();
@@ -3061,7 +3107,10 @@ export class RemoteTarget implements WorkerTargetExecutor {
         { cause: error },
       );
     }
-    throw error;
+    // `failed`: the status decides, never the error's name. An error the
+    // handler named `UnrecoverableJobError` but the executor reported as
+    // `failed` is retried.
+    throw markRetryable(error);
   }
 
   /** Whether attempts are sent for a streamed answer under this handshake. */

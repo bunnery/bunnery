@@ -297,7 +297,12 @@ Every job of an invoke gets exactly one outcome, keyed by `job` and
 - **`fail`**: `status` is `failed` (retryable), `failed-fatal` (never
   retried) or `handler-not-found`; `error` is the error, as
   `{ name, message, code?, stack?, cause?, data? }`; `retryAfterMs` MAY ask
-  the worker to wait before the next attempt.
+  the worker to wait before the next attempt. The `status` alone decides
+  whether the job is retried: a worker MUST retry a `failed` attempt as the
+  job's attempts allow and MUST NOT retry a `failed-fatal` one, whatever
+  the error's `name` or `code` says. An executor that means "never retry"
+  sends `failed-fatal`; naming the error `UnrecoverableJobError` under
+  `failed` does not.
 - **`rejected`**: the attempt was not started. `code` says why:
 
   | `code` | Meaning | Burns the attempt? |
@@ -1230,8 +1235,8 @@ stream, which some proxies honour.
 ## Appendix C: the `ws` binding
 
 A session ([§10](#10-sessions-and-text-frames)) over one WebSocket
-(RFC 6455), dialled by the worker. `ws-reverse`, the executor dialling the
-worker, is not part of version 1.
+(RFC 6455), dialled by the worker. `ws-reverse`, the executor dialling a
+worker that listens, is [C.6](#c6-ws-reverse-the-executor-dials-in).
 
 ### C.1 The upgrade
 
@@ -1311,6 +1316,25 @@ A dropped socket is resumed by a new socket with a new signed upgrade,
 whose `hello` carries `resume` ([§10.5](#105-resumption)). The new socket
 MUST reach the executor instance that holds the session for the resume to
 succeed; otherwise the executor answers `resumed: null`.
+
+### C.6 `ws-reverse`: the executor dials in
+
+The same binding with the roles of the connection swapped, for a worker
+that listens ([§10.8](#108-executors-that-dial-in)): the executor opens
+the socket to the worker's address (`wss:`; `ws:` only to a loopback
+address; or over a Unix socket), offering the subprotocol `bun-jobs.v1`,
+and sends the first frame, its `hello`.
+
+- The upgrade is not signed: the `hello` is, and the worker MUST verify it
+  before it sends or accepts anything else. A worker answers an upgrade
+  that does not offer the subprotocol with `400`, a request to another
+  path with `404`, and a request that is not an upgrade with `426`.
+- Messages, close codes, liveness and back-pressure are as in C.2 to C.4.
+  A worker refuses an executor it does not accept with close `4403`
+  (`EXECUTOR_UNKNOWN`), and closes every socket with `4503` when it stops.
+- A dropped socket is resumed by the executor, on a new socket to the
+  worker that holds the session: `welcome.resumeAt` when the worker gave
+  one, else the address it dialled.
 
 ## Appendix D: the `tcp` binding
 

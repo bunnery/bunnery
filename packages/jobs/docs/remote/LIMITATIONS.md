@@ -109,12 +109,12 @@ knowing what it leaves to you.
 
 ## Not specified yet
 
-A reversed WebSocket (`ws-reverse`, the executor dialling the worker),
-reverse TCP, UDP, HTTP/2 specifics, a `.proto` of the messages and brokered
-transports are not part of version 1. The forward WebSocket binding (`ws`:
-`wsExecute` and `serveWebSocket`) and the TCP binding (`tcp`: `tcpExecute`
-and `serveTcp`, over TCP, TLS or a Unix socket) are, and a session over a
-channel you open yourself works as well.
+Reverse TCP (the executor dialling the worker over TCP), UDP, HTTP/2
+specifics, a `.proto` of the messages and brokered transports are not part
+of version 1. The WebSocket bindings (`ws`: `wsExecute` and
+`serveWebSocket`; `ws-reverse`: a worker's `listen` or `wsListen`) and the
+TCP binding (`tcp`: `tcpExecute` and `serveTcp`, over TCP, TLS or a Unix
+socket) are, and a session over a channel you open yourself works as well.
 
 - **WebSockets over HTTP/2 or HTTP/3 are not carried**: Bun serves and dials
   them over HTTP/1.1 only, so a path in front that speaks only HTTP/2 to the

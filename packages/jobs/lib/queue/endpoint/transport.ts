@@ -28,6 +28,7 @@ import { httpsFacet, isLoopback } from "../../providers/https/facet";
 import { wsFacet } from "../../providers/ws/facet";
 import { tcpFacet } from "../../providers/tcp/facet";
 import { parseTcpUrl } from "../../providers/tcp/socket";
+import { wsListenFacet } from "../../providers/ws/listen";
 import { ConfigError } from "../../shared/errors";
 
 /** How much two limits may differ before the worker says so. */
@@ -210,6 +211,8 @@ export class EndpointTransport {
     openHeaders: () => Promise<Record<string, string>> = async () => ({}),
     /** The record's name for the address, when `url` is where the worker listens rather than its origin. */
     label?: string,
+    /** Whether the worker listens for executors: a plain `url` is then the built-in WebSocket listener's address. */
+    listens = false,
   ) {
     this.#openHeaders = openHeaders;
     this.#url = url;
@@ -219,10 +222,11 @@ export class EndpointTransport {
     this.#logger = logger;
     if (provider === undefined) {
       // A plain url: the built-in facet of its scheme, as `httpsExecute`,
-      // `wsExecute` or `tcpExecute` builds it.
+      // `wsExecute` or `tcpExecute` builds it, or a plain `listen`'s.
       const tcp = url === undefined ? undefined : parseTcpUrl(url);
-      this.#facet =
-        tcp?.ok === true
+      this.#facet = listens
+        ? wsListenFacet()
+        : tcp?.ok === true
           ? tcpFacet({ endpoint: tcp.endpoint })
           : url !== undefined && url.protocol.startsWith("ws")
             ? wsFacet()
@@ -302,8 +306,8 @@ export class EndpointTransport {
    */
   async *listen(signal: AbortSignal): AsyncGenerator<DuplexSession> {
     const facet = await this.#ready();
-    const endpoint = this.#located;
-    if (typeof facet.listen !== "function" || endpoint === undefined) {
+    const endpoint = this.#located ?? (await this.endpoint(signal));
+    if (typeof facet.listen !== "function") {
       throw new TransportFailed({
         kind: "refused",
         status: null,

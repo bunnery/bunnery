@@ -11,24 +11,17 @@ import type {
   DuplexSession,
   TransportCapabilities,
 } from "../../lib/provider/index";
-import type { FrameMessage } from "../../lib/remote/protocol/frame";
 import type { SessionPair } from "../helpers/sessionPair";
 import { createTestLogger, noopLogger } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import { BunJobs, ConfigError, MemoryDriver } from "../../lib/index";
 import { defineComputeProvider } from "../../lib/provider/index";
-import { nodeHmacSha256 } from "../../lib/remote/host/mac";
-import {
-  createFrameNonce,
-  HELLO_SID,
-  sessionId,
-} from "../../lib/remote/protocol/frame";
-import { SessionChannel } from "../../lib/remote/protocol/session";
+import { createFrameNonce } from "../../lib/remote/protocol/frame";
 import { testNamespace, waitFor } from "../helpers";
 import { SECRET } from "../helpers/remoteExecutor";
+import type { DialOptions } from "../helpers/dialIn";
+import { dialIn } from "../helpers/dialIn";
 import { sessionPair } from "../helpers/sessionPair";
-
-const KEYS = [new TextEncoder().encode(SECRET)];
 
 const CAPABILITIES: TransportCapabilities = {
   binding: "memory-reverse",
@@ -107,165 +100,6 @@ function reverseProvider() {
       return pair;
     },
   };
-}
-
-/** What a fake executor's `hello` says, beside the protocol's own members. */
-interface DialOptions {
-  name?: string;
-  executor?: string;
-  max?: number;
-  keys?: Uint8Array[];
-  role?: "executor" | "gateway";
-  omitDocument?: boolean;
-  nonce?: string;
-  resume?: { sid: string; received: number };
-  /** Finish each job as soon as it arrives. */
-  auto?: boolean;
-}
-
-/** A minimal executor that dialled in: runs nothing, answers what it is told to. */
-async function dialIn(pair: SessionPair, options: DialOptions = {}) {
-  const encoder = new TextEncoder();
-  const decoder = new TextDecoder();
-  const channel =
-    options.resume === undefined
-      ? new SessionChannel({
-          role: "e",
-          keys: options.keys ?? KEYS,
-          mac: nodeHmacSha256,
-          send: (frame) => pair.executor.send(frame),
-        })
-      : (options as { channel?: SessionChannel }).channel!;
-  const max = options.max ?? 2;
-  const running = new Map<string, { attempt: number; fence: string }>();
-  const nonce = options.nonce ?? createFrameNonce();
-  const now = Date.now();
-  const hello = {
-    op: "hello",
-    v: 1,
-    protocols: [1],
-    role: options.role ?? "executor",
-    nonce,
-    t: Math.floor(now / 1000),
-    ...(options.executor === undefined ? {} : { executor: options.executor }),
-    ...(options.omitDocument === true
-      ? {}
-      : {
-          name: options.name ?? "media-executor",
-          names: ["*"],
-          maxBatch: 1,
-          maxDurationMs: 60_000,
-          capacity: { inFlight: 0, max },
-          features: { resume: "1" },
-        }),
-    ...(options.resume === undefined ? {} : { resume: options.resume }),
-    at: now,
-  } as unknown as FrameMessage;
-  const iterator = pair.executor.frames[Symbol.asyncIterator]();
-  // A hello is MAC'd under "-": sent outside any session.
-  const throwaway = new SessionChannel({
-    role: "e",
-    keys: options.keys ?? KEYS,
-    mac: nodeHmacSha256,
-    send: (frame) => pair.executor.send(frame),
-  });
-  await throwaway.handshake(hello, HELLO_SID);
-  const first = await Promise.race([
-    iterator.next(),
-    Bun.sleep(2_000).then(() => "timeout" as const),
-  ]);
-  if (first === "timeout" || first.done === true) {
-    return {
-      welcome: undefined,
-      channel,
-      running,
-      nonce,
-      finish: async () => {},
-      heartbeat: async () => {},
-    };
-  }
-  const opened = await throwaway.receiveHandshake(first.value, nonce);
-  if (!opened.ok) {
-    throw new Error(`the welcome does not verify: ${opened.detail}`);
-  }
-  const welcome = opened.message;
-  if (options.resume === undefined) {
-    channel.begin(sessionId(nonce, String(welcome.nonce)));
-  } else {
-    const resumed = welcome.resumed as { received: number } | null;
-    if (resumed !== null) {
-      channel.attach((frame) => pair.executor.send(frame), resumed.received);
-    }
-  }
-  /** Sends a heartbeat; `inFlight` beyond what runs here is other workers'. */
-  const heartbeat = (inFlight = running.size) =>
-    channel
-      .send({
-        op: "heartbeat",
-        running: [...running.keys()].map((job) => ({ job, attempt: 1 })),
-        capacity: { inFlight, max },
-        at: Date.now(),
-      } as unknown as FrameMessage)
-      .catch(() => {});
-  const finish = async (job: string, result: unknown = "done") => {
-    const held = running.get(job);
-    if (held === undefined) {
-      throw new Error(`no job ${job} runs here`);
-    }
-    running.delete(job);
-    await channel.send({
-      op: "result",
-      job,
-      attempt: held.attempt,
-      fence: held.fence,
-      status: "completed",
-      result,
-      at: Date.now(),
-    } as unknown as FrameMessage);
-  };
-  void (async () => {
-    for (;;) {
-      const next = await iterator.next();
-      if (next.done === true) {
-        return;
-      }
-      const receipt = await channel.receive(next.value);
-      if (receipt.kind !== "message") {
-        continue;
-      }
-      const message = receipt.message;
-      if (message.op === "invoke") {
-        for (const job of message.jobs as {
-          id: string;
-          attempt: number;
-          fence: string;
-        }[]) {
-          running.set(job.id, { attempt: job.attempt, fence: job.fence });
-          await channel.send({
-            op: "accepted",
-            job: job.id,
-            attempt: job.attempt,
-            fence: job.fence,
-            at: Date.now(),
-          } as unknown as FrameMessage);
-          if (options.auto === true) {
-            await finish(job.id);
-          }
-        }
-      } else if (message.op === "ping") {
-        await channel
-          .send({ op: "pong", id: message.id, at: Date.now() })
-          .catch(() => {});
-      } else if (message.op === "status") {
-        await channel
-          .send({ op: "status-result", jobs: [], at: Date.now() } as never)
-          .catch(() => {});
-      }
-    }
-  })();
-  void encoder;
-  void decoder;
-  return { welcome, channel, running, nonce, finish, heartbeat };
 }
 
 /** A worker listening through the reverse provider. */
@@ -557,6 +391,49 @@ describe("a remote worker that listens", () => {
   });
 });
 
+describe("a remote failure's retry", () => {
+  it("follows the outcome's status, not the error's name", async () => {
+    const reverse = reverseProvider();
+    const jobs = context();
+    const worker = listening(jobs, reverse.provider);
+    const retried = await jobs
+      .queue("media")
+      .add("resize", { n: 1 }, { attempts: 2, backoff: 0 });
+    void worker.run();
+    const executor = await dialIn(reverse.connect(), { max: 1 });
+    await waitFor(() => executor.running.has(retried.id));
+    // A name the worker would end retries for, under status "failed".
+    await executor.fail(retried.id, "failed", {
+      name: "UnrecoverableJobError",
+      message: "the handler said so, the executor did not",
+    });
+    await waitFor(() => executor.running.has(retried.id), {
+      timeout: 3_000,
+      message: () => "the attempt was not retried",
+    });
+    await executor.finish(retried.id);
+    const done = await settled(jobs, retried.id);
+    expect(done.attemptsMade).toBe(2);
+
+    // The control: "failed-fatal" ends it, whatever the name.
+    const ended = await jobs
+      .queue("media")
+      .add("resize", { n: 2 }, { attempts: 3, backoff: 0 });
+    await waitFor(() => executor.running.has(ended.id));
+    await executor.fail(ended.id, "failed-fatal", {
+      name: "Error",
+      message: "not worth another try",
+    });
+    await waitFor(
+      async () =>
+        (await jobs.queue("media").getJob(ended.id))?.state === "dead",
+      { timeout: 3_000 },
+    );
+    expect((await jobs.queue("media").getJob(ended.id))?.attemptsMade).toBe(1);
+    await worker.close();
+  });
+});
+
 describe("listen options", () => {
   const base = { kind: "endpoint", secret: SECRET } as const;
   const reverse = reverseProvider();
@@ -575,8 +452,15 @@ describe("listen options", () => {
     expect(() =>
       make({ provider: reverse.provider, url: "https://a.example.com" }),
     ).toThrow(/listens for executors that dial in: give listen/);
+    // With no provider, the built-in WebSocket listener takes its schemes.
+    expect(() => make({ listen: "tcp+tls://0.0.0.0:7443" })).toThrow(
+      /listen on tcp\+tls: needs a provider whose execute facet listens there/,
+    );
     expect(() => make({ listen: "wss://0.0.0.0:8443/jobs" })).toThrow(
-      /listen needs a provider whose execute facet listens/,
+      /listen on wss: needs tls \{ cert, key \}/,
+    );
+    expect(() => make({ listen: "ws://0.0.0.0:8080/jobs" })).toThrow(
+      /listen must be wss: unless it is a loopback address/,
     );
     expect(() =>
       make({ provider: reverse.provider, listen: "memory://x", sessions: 2 }),

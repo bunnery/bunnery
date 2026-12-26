@@ -51,6 +51,7 @@ import type {
 } from "./types";
 import type { WorkerControlEntry } from "./workerControl";
 import type { WorkerTargetExecutor } from "./workerTarget";
+import { retryDecided } from "./retryDecided";
 import { RemoteTarget, UnsentOnClose } from "./endpoint/target";
 import process from "node:process";
 import {
@@ -4422,10 +4423,12 @@ export class BunQueueWorker<
       // By name too: an error from a worker-thread, child-process or custom
       // target is rebuilt from a serialized form, and is no longer an instance
       // of the class.
-      !(
-        error instanceof UnrecoverableJobError ||
-        (error instanceof Error && UNRECOVERABLE_NAMES.has(error.name))
-      );
+      // Unless a remote executor's outcome already said to retry it.
+      (retryDecided(error) ||
+        !(
+          error instanceof UnrecoverableJobError ||
+          (error instanceof Error && UNRECOVERABLE_NAMES.has(error.name))
+        ));
     // `false` when the job's own strategy says to stop, attempts left or not.
     const delay = retryable
       ? nextBackoff(

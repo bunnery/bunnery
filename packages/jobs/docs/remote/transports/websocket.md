@@ -137,6 +137,48 @@ waits above `wsExecute`'s `maxBufferedBytes` (1 MiB).
   timeout (some do, at 30 seconds) cuts every long session: the sessions
   resume each time, which works but costs a reconnect per cut.
 
+## Executors that dial in: `ws-reverse`
+
+Turned around, the worker listens and each executor dials out to it, for an
+executor that cannot be reached (behind NAT, ingress off). Give the remote
+target `listen` with a `wss:` address and its certificate, or `ws:` on a
+loopback address, or `ws+unix:///path`, and no provider; or use `wsListen`
+from `@bunnery/jobs/providers/ws`, which carries the address itself:
+
+```ts
+import { BunJobs } from "@bunnery/jobs";
+import { wsListen } from "@bunnery/jobs/providers/ws";
+
+const jobs = new BunJobs({ namespace: "app" });
+
+const worker = jobs.remoteWorker("media", {
+  listen: {
+    url: "wss://0.0.0.0:8443/bun-jobs",
+    tls: { cert: process.env.LISTEN_CERT!, key: process.env.LISTEN_KEY! },
+    executors: ["media-executor"],
+  },
+  secret: process.env.MEDIA_EXECUTOR_SECRET!,
+});
+// or, with the address in the provider:
+const same = jobs.remoteWorker("media", {
+  provider: wsListen({ listen: "ws://127.0.0.1:8080/bun-jobs" }),
+  secret: process.env.MEDIA_EXECUTOR_SECRET!,
+});
+```
+
+- **The executor's `hello` is what is checked**, not the upgrade: its
+  signature, clock and nonce, then its name against `executors`. A refused
+  executor's socket closes with `4403` (`EXECUTOR_UNKNOWN`) or the
+  signature's `4401`, and the worker logs a `warn` naming the code.
+- **The listener refuses before a socket opens** an upgrade without the
+  subprotocol (`400`), another path (`404`) and a plain request (`426`).
+- **Stopping the worker** closes every executor's socket with `4503`.
+- **A resume needs the same worker.** Behind one shared address, set
+  `advertise` to each worker's own, which the executor redials first.
+- `wsListen` takes `listen` and `maxBufferedBytes` (1 MiB by default);
+  `executors` and `advertise` come with a target's own `listen`, so a
+  target takes one or the other.
+
 ## What each failure looks like
 
 | What happened | What the worker does |

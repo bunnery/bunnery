@@ -269,9 +269,9 @@
     },
     {
       "spelling": "@bunnery/jobs/providers/ws",
-      "values": ["wsExecute"],
-      "types": ["WsExecuteConfig"],
-      "snippet": "const provider = m.wsExecute({ url: \"wss://media.example.com/jobs\", headers: { authorization: \"Bearer placeholder\" }, maxBufferedBytes: 1_048_576 });\nexport type _provider = Expect<IsAny<typeof provider>>;\nexport const _config: t.WsExecuteConfig = provider.config;\nexport const _url: string = provider.config.url;\nexport const _facet: import(\"@bunnery/jobs/provider\").ExecuteFacet = provider.execute;\nexport const _typed: import(\"@bunnery/jobs/provider\").ComputeProvider<t.WsExecuteConfig, t.WsExecuteConfig, false, true> = m.wsExecute;\ndeclare const jobs: import(\"@bunnery/jobs\").BunJobs;\nexport const _worker = jobs.remoteWorker(\"media\", { provider, secret: \"placeholder-secret-of-32-characters\" });\nexport const _plain = jobs.remoteWorker(\"media\", { url: \"wss://media.example.com/jobs\", secret: \"placeholder-secret-of-32-characters\" });\n// @ts-expect-error maxBufferedBytes is a number\nm.wsExecute({ url: \"wss://media.example.com/jobs\", maxBufferedBytes: \"1MiB\" });"
+      "values": ["wsExecute", "wsListen"],
+      "types": ["WsExecuteConfig", "WsListenConfig", "WsListenAddressConfig"],
+      "snippet": "const provider = m.wsExecute({ url: \"wss://media.example.com/jobs\", headers: { authorization: \"Bearer placeholder\" }, maxBufferedBytes: 1_048_576 });\nexport type _provider = Expect<IsAny<typeof provider>>;\nexport const _config: t.WsExecuteConfig = provider.config;\nexport const _url: string = provider.config.url;\nexport const _facet: import(\"@bunnery/jobs/provider\").ExecuteFacet = provider.execute;\nexport const _typed: import(\"@bunnery/jobs/provider\").ComputeProvider<t.WsExecuteConfig, t.WsExecuteConfig, false, true> = m.wsExecute;\ndeclare const jobs: import(\"@bunnery/jobs\").BunJobs;\nexport const _worker = jobs.remoteWorker(\"media\", { provider, secret: \"placeholder-secret-of-32-characters\" });\nexport const _plain = jobs.remoteWorker(\"media\", { url: \"wss://media.example.com/jobs\", secret: \"placeholder-secret-of-32-characters\" });\n// @ts-expect-error maxBufferedBytes is a number\nm.wsExecute({ url: \"wss://media.example.com/jobs\", maxBufferedBytes: \"1MiB\" });\nconst listener = m.wsListen({ listen: { url: \"wss://0.0.0.0:8443/jobs\", tls: { cert: \"placeholder-cert\", key: \"placeholder-key\" } } });\nexport const _listenConfig: t.WsListenConfig = listener.config;\nexport const _address: t.WsListenAddressConfig | string = listener.config.listen;\nexport const _listening = jobs.remoteWorker(\"media\", { provider: listener, secret: \"placeholder-secret-of-32-characters\" });\nexport const _plainListen = jobs.remoteWorker(\"media\", { listen: { url: \"ws://127.0.0.1:8080/jobs\", executors: [\"media-executor\"] }, secret: \"placeholder-secret-of-32-characters\" });\n// @ts-expect-error listen is required\nm.wsListen({});"
     },
     {
       "spelling": "@bunnery/jobs/providers/tcp",
@@ -540,8 +540,8 @@
     },
     {
       "spelling": "@bunnery/jobs/lib/providers/ws",
-      "values": ["wsExecute"],
-      "types": ["WsExecuteConfig"]
+      "values": ["wsExecute", "wsListen"],
+      "types": ["WsExecuteConfig", "WsListenConfig", "WsListenAddressConfig"]
     },
     {
       "spelling": "@bunnery/jobs/lib/providers/tcp",
