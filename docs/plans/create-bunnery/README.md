@@ -777,3 +777,17 @@ Changes from the sections above, each decided before it was built:
   `__tests__/nestBase.test.ts` and by `examples/create/04-nest/client.ts`
   from apps generating their own. The templates are checked in place by a
   project of their own, `templates/nest-check/`.
+- **The packages on the nest base (C9b)**: `templates/modules-nest/<package>/`,
+  chosen by each installer from `selection.base`, with the same settings,
+  routes, tests and maps as the common modules. Jobs: `JobsModule`
+  (`BunJobsModule.forRootAsync` with the same `jobsDriver()`, and
+  `registerQueue` with the job schema and three attempts), `WelcomeQueue`
+  as the queue's type and token (`@QueueToken`), and `JobsService` as the
+  `@Processor`, whose `onModuleInit` calls `count()` so a bad `JOBS_URL`
+  stops the start. Cache: `AppCacheModule` (`BunCacheModule.forRootAsync`,
+  global). SQL: @bunnery/nest has no SQL entry, so `DatabaseModule` (global)
+  provides the app's own `DatabaseService`, opened by a factory and closed
+  in its `onApplicationShutdown`; its test proves the client is closed
+  after `app.close()`. New sets: `nest+jobs`, `nest+cache`, `nest+sql`, and
+  the composed `nest+jobs+cache+sql` beside its twin
+  `common+jobs+cache+sql`.

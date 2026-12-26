@@ -49,6 +49,8 @@ export interface RunningApp {
   readonly fetch: (path: string, init?: RequestInit) => Promise<Response>;
   /** Stops it with SIGTERM; resolves its exit code (143 when the SIGTERM itself ended it, as Nest's shutdown hooks do). */
   readonly stop: () => Promise<number>;
+  /** Ends it with SIGKILL, so nothing of its own runs; resolves its exit code (137). */
+  readonly kill: () => Promise<number>;
 }
 
 /** A made app, in its own temporary folder. */
@@ -123,6 +125,10 @@ export async function makeApp(
           return -1;
         }
         return code;
+      },
+      kill: async () => {
+        proc.kill("SIGKILL");
+        return proc.exited;
       },
     };
   };

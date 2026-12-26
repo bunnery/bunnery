@@ -35,6 +35,10 @@ title("--base nest: the same typed client as the common base");
 const SETS: { modules: ModuleName[]; without: "security"[] }[] = [
   { modules: [], without: [] },
   { modules: [], without: ["security"] },
+  { modules: ["jobs"], without: [] },
+  { modules: ["cache"], without: [] },
+  { modules: ["sql"], without: [] },
+  { modules: ["jobs", "cache", "sql"], without: [] },
 ];
 
 /** Runs `script` in `dir` as a user does (`bun run <script>`); resolves its exit code and output. */

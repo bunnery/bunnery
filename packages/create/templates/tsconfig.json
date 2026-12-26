@@ -10,9 +10,10 @@
   // folders are in `rootDirs` but not in `include`: a module reads settings
   // (`env.JOBS_URL`) that exist only once its key fills `src/env.ts`, so its
   // files are checked in each option set's composed app instead, and so are
-  // `core/security-auth`'s, which read the auth module's `./auth`. The Nest
-  // base has a project of its own, `nest-check/`, since its files share their
-  // paths with this base's.
+  // `core/security-auth`'s, which read the auth module's `./auth`, and
+  // `modules-nest/`'s, the packages as Nest modules. The Nest base has a
+  // project of its own, `nest-check/`, since its files share their paths with
+  // this base's.
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
     "types": ["bun"],

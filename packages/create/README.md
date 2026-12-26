@@ -122,6 +122,20 @@ settings, routes, typed client and tests, one role per file.
   them from the `tsconfig.json` of the folder it runs in, so run the app's
   commands from its own folder.
 
+- Each package is a module folder of its own, with the same settings and
+  routes as on the common base, imported by `AppModule`:
+  - `--with jobs`: `src/jobs/`, `JobsModule` on @bunnery/nest's
+    `BunJobsModule`. `WelcomeQueue` (`jobs.interface.ts`) is the `jobs`
+    queue's type and its injection token; `JobsService` is its worker, whose
+    `@Process("sendWelcome")` method runs the job, and the routes add and
+    read jobs through it. The worker starts with the app and drains when it
+    closes.
+  - `--with cache`: `src/cache/`, `AppCacheModule` on `BunCacheModule`; the
+    cache is injected with `@InjectCache()`.
+  - `--with sql`: `src/db/`, `DatabaseModule`. `DatabaseService` is the
+    database, opened (its tables brought in step) while the app starts and
+    closed in its `onApplicationShutdown`; any module can inject it.
+
 The typed client a Nest app generates is the common app's, byte for byte,
 for the same packages.
 

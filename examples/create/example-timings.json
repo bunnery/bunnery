@@ -9,6 +9,7 @@
     "03-modules/cache.ts": 20189,
     "04-nest/client.ts": 9149,
     "04-nest/base.ts": 3047,
+    "04-nest/modules.ts": 1185,
     "02-cli/options.ts": 777,
     "01-scaffold/scaffold.ts": 35
   }

@@ -183,3 +183,87 @@ describe("what the two bases share", () => {
     }
   });
 });
+
+describe("the packages on the nest base", () => {
+  const all = resolveSelection({
+    base: "nest",
+    modules: ["jobs", "cache", "sql"],
+  });
+  const twin = resolveSelection({ modules: ["jobs", "cache", "sql"] });
+
+  it("adds a module folder per package, one role per file, and none of the common base's files", () => {
+    const made = paths(all).filter(
+      (path) => !paths(nest).includes(path) && path.startsWith("src/"),
+    );
+    expect(made).toEqual([
+      "src/cache/cache.controller.ts",
+      "src/cache/cache.dto.ts",
+      "src/cache/cache.module.ts",
+      "src/cache/cache.service.ts",
+      "src/db/db.controller.ts",
+      "src/db/db.dto.ts",
+      "src/db/db.interface.ts",
+      "src/db/db.module.ts",
+      "src/db/db.service.ts",
+      "src/jobs/jobs.controller.ts",
+      "src/jobs/jobs.dto.ts",
+      "src/jobs/jobs.interface.ts",
+      "src/jobs/jobs.module.ts",
+      "src/jobs/jobs.service.ts",
+    ]);
+    for (const path of made) {
+      expect(path, path).toMatch(
+        /\/[a-z]+\.(?:module|controller|service|dto|interface)\.ts$/,
+      );
+    }
+  });
+
+  it("imports each package's module in AppModule, after security", () => {
+    const appModule = text(all, "src/app.module.ts");
+    const order = [
+      "AppSecurityModule,",
+      "JobsModule,",
+      "AppCacheModule,",
+      "DatabaseModule,",
+    ].map((line) => appModule.indexOf(line));
+    expect(order.every((at) => at > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(appModule).not.toContain("bunnery:");
+    expect(appModule).not.toContain("installJobs");
+  });
+
+  it("has the common app's settings, scripts and dependencies on the packages", () => {
+    expect(text(all, ".env.example")).toBe(text(twin, ".env.example"));
+    const manifest = (selection: Selection) =>
+      JSON.parse(text(selection, "package.json")) as {
+        dependencies: Record<string, string>;
+      };
+    for (const name of ["@bunnery/jobs", "@bunnery/cache", "@bunnery/sql"]) {
+      expect(manifest(all).dependencies[name], name).toBe(
+        manifest(twin).dependencies[name],
+      );
+    }
+    expect(text(all, "src/env.ts")).toBe(text(twin, "src/env.ts"));
+  });
+
+  it("names the Nest files in README and AGENTS.md, not the common ones (negative control: the common app names its own)", () => {
+    for (const path of ["README.md", "AGENTS.md"]) {
+      const nestText = text(all, path);
+      expect(nestText, path).toContain("`src/jobs/`");
+      expect(nestText, path).not.toContain("`src/jobs.ts`");
+      expect(text(twin, path), path).toContain("`src/jobs.ts`");
+    }
+    expect(text(all, "AGENTS.md")).toContain("src/db/db.service.ts");
+  });
+
+  it("keeps the tests the common app runs, against createApp()", () => {
+    for (const path of [
+      "test/jobs.test.ts",
+      "test/cache.test.ts",
+      "test/db.test.ts",
+    ]) {
+      expect(text(all, path), path).toContain("await app.close();");
+      expect(text(all, path), path).not.toContain("closeApp");
+    }
+  });
+});

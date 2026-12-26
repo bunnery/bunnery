@@ -57,7 +57,10 @@ is the same app on NestJS: `src/main.ts` starts it with
 and `src/app.module.ts` holds the marked places: `imports` above the class,
 `install` inside `AppModule`'s `imports` array, where each part of the core
 and each module adds its Nest module (`AppSecurityModule`, from
-`templates/core/security-nest/`). Its files are one role per file
+`templates/core/security-nest/`; the packages' from
+`templates/modules-nest/<package>/`: `JobsModule` in `src/jobs/`,
+`AppCacheModule` in `src/cache/`, `DatabaseModule` in `src/db/`, each
+installer choosing its folder by `selection.base`). Its files are one role per file
 (`hello.controller.ts`, `hello.service.ts`, `hello.dto.ts`), its routes use
 `@Validate()`, and its typed client equals the common app's for the same
 packages.
