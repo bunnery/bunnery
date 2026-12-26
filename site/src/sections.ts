@@ -167,6 +167,7 @@ export const sections: Section[] = [
           "how-to/run-one-schedule-on-several-servers",
           "how-to/watch-live-events",
           "how-to/run-jobs-you-do-not-trust",
+          "how-to/run-jobs-in-another-language",
         ],
       },
       { title: "When it goes wrong", pages: ["mistakes"] },

@@ -14,6 +14,11 @@ below are real exchanges with the reference executor,
   generated from the same schemas the reference executor validates with.
 - [`LIMITATIONS.md`](LIMITATIONS.md) says what the protocol and each
   binding do not do.
+- [The reference executors](https://github.com/bunnery/bunnery/tree/develop/executors#readme) implement the `http`
+  and `http-stream` bindings of this document in C++, Java, Node.js, Python
+  and Rust, on each language's standard library, and are held to the same
+  conformance checks as `createRemoteExecutor()`. Start from one of them
+  rather than from nothing.
 
 The key words MUST, MUST NOT, REQUIRED, SHALL, SHALL NOT, SHOULD, SHOULD
 NOT, RECOMMENDED, MAY and OPTIONAL are to be read as described in RFC 2119

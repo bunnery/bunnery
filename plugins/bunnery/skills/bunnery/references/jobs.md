@@ -360,7 +360,10 @@ The silent ones come first, then the loud ones.
     package's `docs/remote/` has the guides (the executor, choosing a
     binding, `http`, `http-stream`, health); an executor in another
     language follows `docs/remote/PROTOCOL.md` (transcripts, vectors), with
-    `docs/remote/openapi.json`.
+    `docs/remote/openapi.json`; the repository's `executors/<lang>/` folders
+    (C++, Java, Node.js, Python, Rust) are reference executors to copy, each
+    on its language's standard library alone, checked by
+    `bun scripts/executors.ts`.
     `batch` and the
     `endpoint…` config keys apply only to a remote worker; a local worker drops those keys from
     an override and says so in `control.lastError`.

@@ -9,9 +9,12 @@ run as the reference executor, `createRemoteExecutor()`.
 
 ## Status (2026-12-26)
 
-**PLANNED.** Written on the worker-runtimes stack at 028b47d69 (Track A's
-tip: 2a9a to 2a12, i5, i7, 1.5c-1, 1.5c-2). Nothing under `executors/` exists
-yet.
+**BUILDING.** Written on the worker-runtimes stack at 028b47d69 (Track A's
+tip: 2a9a to 2a12, i5, i7, 1.5c-1, 1.5c-2). D1 to D9 are built and gated:
+the hook, the checks, `scripts/executors.ts`, and the Node.js, Python, Java,
+Rust and C++ references, each 56 of 56 on Bun 1.5.0 and 1.4.2, and the docs.
+The six Docker languages (D10 to D15) follow. The parts' numbers below are
+the order they were built in.
 
 ## Decisions already made (the user, 2026-12-26)
 
@@ -21,6 +24,10 @@ yet.
 | D-2 | **In-repo references, not published.** Publishing to crates.io, NuGet, PyPI, npm, Packagist, RubyGems, Maven Central or the Swift index is the user's later call. |
 | D-3 | **Plain HTTP first** (2a's `http`, and `http-stream` where it fits), **then TCP** once 2c lands. |
 | D-4 | The names: this file; a top-level **`executors/<lang>/`** (rust, node, csharp, go, cpp, swift, java, kotlin, php, ruby, python), outside the workspaces and not published; **`scripts/executors.ts`** with `--list`, `--only <lang>`, `--require <lang>`, where a missing toolchain prints `SKIP <lang>: <tool> not found` and fails only under `--require`. |
+| D-6 | (Q-D1, the user, 2026-12-26) **Every missing toolchain runs in Docker, nothing is installed on the host.** Go, C#, Kotlin, Swift, PHP and Ruby run in their official images; node, python, java, rust and cpp stay on the host. `executor.json` gains a `docker` form, used when the host tool is missing and `docker` is present; the skip line becomes `SKIP <lang>: <tool> not found and no docker`. Pulling the images used is approved; each one's tag and size is recorded in §8. |
+| D-7 | (Q-D2) The interface names as §3.3, §3.5 and §5.3 name them: the `EXECUTOR_*` variables, the stdout JSON lines, `--self-test`, `executor.json`, `BUN_JOBS_TEST_EXECUTORS`. |
+| D-8 | (Q-D3, Q-D6) A README per language and one site page in the jobs section listing them all; Java and Kotlin are two folders. |
+| D-9 | (Q-D4, Q-D5) `scripts/executors.ts` runs once per merge window and on PRs touching `executors/**`, `lib/remote/**` or `docs/remote/**`; each language's own linter is reported, not gating. |
 | D-5 | Track C's Python standard-library TCP executor is a **test fixture** first (`packages/jobs/__tests__/fixtures/polyglot/python_tcp_executor.py`, `tcp+tls` and `unix`, HMAC only, since Python's standard library has no AES-GCM), folded into `executors/python/` later, beside the HTTP one. |
 
 ## 1. What this is, and what it is not
@@ -408,6 +415,11 @@ host's loopback. It installs nothing on the host, but pulls several GB, makes
 each run slower to start (seconds per container), and needs the network on
 first use.
 
+**Decided** (D-6): everything missing runs in Docker. The images pulled,
+with their tags and sizes as `docker image ls` reports them, are listed in
+§8.1 as each language is built. What follows was the recommendation the
+user did not take.
+
 **Recommendation** (asked, §12 Q-D1):
 
 - **The Ubuntu archive** for Go (79 MB), PHP (12 MB) and Ruby (29 MB): small,
@@ -424,6 +436,11 @@ first use.
 
 The executors' code does not depend on the choice: `scripts/executors.ts`
 finds a tool on `PATH` whichever way it came.
+
+### 8.1 The images pulled
+
+| Language | Image | Size | Pulled |
+|---|---|---|---|
 
 ## 9. Documentation
 
@@ -465,9 +482,9 @@ same hook. Planned in detail when 2c's patch is available.
 | D3 | `scripts/executors.ts` and its test, `executors/README.md`, `executors/.gitignore` | D2 | 1 d |
 | D4 | Node.js | D2 | 1 d |
 | D5 | Python | D2 | 1.5 d |
-| D6 | Rust | D2 | 2.5 d |
-| D7 | C++ | D2 | 3 d |
-| D8 | Java | D2 | 2 d |
+| D6 | Java | D2 | 2 d |
+| D7 | Rust | D2 | 2.5 d |
+| D8 | C++ | D2 | 3 d |
 | D9 | The docs rows, the site page, the skill line | D4–D8 | 0.5 d |
 | D10–D15 | Go, C#, Kotlin, Swift, PHP, Ruby | the toolchain decision | 11.5 d |
 | D16 | TCP in the references | 2c | planned then |
@@ -476,6 +493,9 @@ D4 to D8 are independent of each other once D2 is in; each is its own
 commit, stacked on D3.
 
 ## 12. Questions for the user
+
+All six were answered on 2026-12-26 (D-6 to D-9): Q-D1 took Docker for
+every missing toolchain, the others as recommended.
 
 - **Q-D1. The missing toolchains.** Install Go, PHP, Ruby and the .NET SDK
   from the Ubuntu archive, Kotlin from JetBrains' snap, and run Swift in
