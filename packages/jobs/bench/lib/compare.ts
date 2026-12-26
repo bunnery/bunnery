@@ -261,6 +261,162 @@ export function compare(
   return regressions;
 }
 
+/**
+ * How many times `--compare` re-measures a row that moved before it believes
+ * it.
+ *
+ * Each row is one sample — `payload/memory` is a single drain of about 40 ms —
+ * so one burst of load from outside reads as a regression of four to six
+ * times (measured 2026-12-26: two such rows, both gone on a quiet re-run of
+ * the same tree). A real regression is slow in every fresh process, and stays.
+ */
+export const RECHECKS = 2;
+
+/** What {@link confirmRegressions} needs to decide whether a run regressed. */
+export interface ConfirmOptions {
+  /** The committed baseline. */
+  baseline: Baseline;
+  /** The run's measurements, every contender of every row it attempted. */
+  results: Measurement[];
+  /** The ids of our own contenders. */
+  ours: ReadonlySet<string>;
+  /**
+   * Measures the given rows (`<scenario>/<backend>` keys) again, every
+   * contender of each row, in fresh processes, and returns what they measured.
+   */
+  remeasure: (rows: ReadonlySet<string>) => Promise<Measurement[]>;
+  /** How many re-measurements a moved row gets at most; default {@link RECHECKS}. */
+  rechecks?: number;
+  /** Where the re-measurement is reported, one line per call; default `console.log`. */
+  log?: (line: string) => void;
+}
+
+/** A measurement's figure as the tables show it, or why it has none. */
+function describe(measurement: Measurement): string {
+  const figure = figureOf(measurement);
+  if (figure) return format(figure.value, figure.higherIsBetter);
+  if (measurement.failed) return `failed: ${measurement.failed}`;
+  if (measurement.skipped) return `skipped: ${measurement.skipped}`;
+  return "no figure";
+}
+
+/**
+ * Whether a regression found in the first run still stands after a
+ * re-measurement of its row.
+ *
+ * Only a figure clears it: a re-run that failed, or that lost the rival an
+ * overtake was measured against, has nothing to clear it with.
+ */
+function stillStands(
+  regression: Regression,
+  found: Regression[],
+  current: Baseline,
+): boolean {
+  if (
+    found.some((r) => r.key === regression.key && r.kind === regression.kind)
+  ) {
+    return true;
+  }
+  const now = current.entries[regression.key];
+  if (!now) return true;
+  return regression.kind === "overtaken" && now.rival === undefined;
+}
+
+/**
+ * Compares a run against a baseline, re-measuring each row that moved before
+ * failing it.
+ *
+ * A row that fell behind its baseline, or whose rival overtook us, is measured
+ * again, that scenario on that backend alone, every contender of it, in fresh
+ * processes, at most {@link RECHECKS} times. A regression is reported only when
+ * every measurement agrees: the first run and each re-measurement found the
+ * same kind of regression in the same row. One measurement that does not clears
+ * it, and the row is not measured again.
+ *
+ * Each pass is judged on its own, ours against the rival measured beside it,
+ * never one pass's figure against another's: a rival's quiet pass is not
+ * weighed against a loaded pass of ours.
+ *
+ * A figure the run should have produced and did not (a `missing` row: a run of
+ * ours that failed or answered wrongly) is not noise, and is never re-measured
+ * away.
+ */
+export async function confirmRegressions(
+  options: ConfirmOptions,
+): Promise<Regression[]> {
+  const { baseline, ours, remeasure } = options;
+  const rechecks = options.rechecks ?? RECHECKS;
+  // eslint-disable-next-line no-console -- a benchmark's output is its product
+  const log = options.log ?? ((line: string) => console.log(line));
+  const first = compare(baseline, options.results, ours);
+  const missing = first.filter((r) => r.kind === "missing");
+  // Every pass's finding for a regression still in question, first run first.
+  let pending = first
+    .filter((r) => r.kind !== "missing")
+    .map((regression) => ({ regression, passes: [regression.now] }));
+
+  for (let recheck = 1; recheck <= rechecks && pending.length > 0; recheck++) {
+    const rows = new Set(pending.map((p) => p.regression.key));
+    log(
+      `\nRe-measuring ${rows.size} row${rows.size === 1 ? "" : "s"} (${recheck} of ${rechecks}), in fresh processes: ${[...rows].join(", ")}`,
+    );
+    const again = await remeasure(rows);
+    const found = compare(baseline, again, ours);
+    const current = toBaseline(again, { bun: "", jobs: baseline.jobs, ours });
+
+    for (const row of rows) {
+      const was = baseline.entries[row];
+      log(
+        `  ${row}  baseline: ours ${was ? format(was.ours, was.higherIsBetter) : "?"}${
+          was?.rival
+            ? `, ${was.rival.contender} ${format(was.rival.value, was.higherIsBetter)}`
+            : ""
+        }`,
+      );
+      for (const measurement of again) {
+        if (keyOf(measurement.scenario, measurement.backend) !== row) continue;
+        const mark = ours.has(measurement.contender) ? "*" : " ";
+        log(
+          `    ${mark} ${measurement.contender.padEnd(28)} ${describe(measurement)}`,
+        );
+      }
+    }
+
+    const next: typeof pending = [];
+    for (const entry of pending) {
+      const match = found.find(
+        (r) =>
+          r.key === entry.regression.key && r.kind === entry.regression.kind,
+      );
+      if (stillStands(entry.regression, found, current)) {
+        log(
+          `    ${entry.regression.key} ${entry.regression.kind}: still ${match ? match.now : "(no figure to clear it)"}`,
+        );
+        next.push({
+          regression: entry.regression,
+          passes: [...entry.passes, match?.now ?? "no figure"],
+        });
+      } else {
+        log(
+          `    ${entry.regression.key} ${entry.regression.kind}: cleared, this measurement held`,
+        );
+      }
+    }
+    pending = next;
+  }
+
+  return [
+    ...missing,
+    ...pending.map(({ regression, passes }) => ({
+      ...regression,
+      now:
+        passes.length === 1
+          ? regression.now
+          : `${passes[0]}; re-measured: ${passes.slice(1).join("; ")}`,
+    })),
+  ];
+}
+
 /** A figure as the tables show it. */
 function format(value: number, higherIsBetter: boolean): string {
   if (!higherIsBetter) {

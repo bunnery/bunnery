@@ -1513,15 +1513,29 @@ O(n), a wakeup lost for a whole second, a table analysed on every insert. A
 baseline is only meaningful on the machine that recorded it, which is why the
 file records the platform and Bun version.
 
+**A row that moved is re-measured before it fails** (the user's decision,
+2026-12-26). Each row is one sample (`payload/memory` is a single drain of
+about 40 ms), so one burst of outside load read as a 4–6× regression that a
+quiet re-run of the same tree did not have. So a row that fell behind its
+baseline, or whose rival overtook us, is measured again, that scenario on that
+backend alone, every contender of it, in fresh processes, at most twice
+(`RECHECKS`); `--compare` prints each re-measured row and every figure. It
+fails only when every measurement agrees: one pass that holds clears the row.
+Each pass is judged on its own, ours against the rival measured beside it,
+never one pass's best against another's. A figure of ours that is missing (the
+run failed or answered wrongly) is not noise and is never re-measured away.
+The decision is `confirmRegressions` in `lib/compare.ts`, tested with fake
+measurements by `cd packages/jobs/bench && bun test lib/compare.test.ts`.
+
 @bunnery/cache's bench copies the design (`cd packages/cache/bench && bun
 cache.ts --compare`, `baselines/cache.json`) with one difference: a lead is
 lost only when the rival is now ahead by more than 10% (`OVERTAKE_MARGIN`),
 because several cache scenarios are near-ties by construction (a `stampede`
 p99 is mostly its 20 ms loader). A run of ours that answers wrongly is
 recorded under the baseline's `failed`, not as a figure, and a row that
-moved is re-measured in fresh processes (twice at most) before it fails.
-Like any benchmark run here, it goes through the heavy-run wrapper,
-exclusive.
+moved is re-measured in fresh processes (twice at most) before it fails,
+keeping each contender's best figure across the passes. Like any benchmark
+run here, it goes through the heavy-run wrapper, exclusive.
 
 **The AOT counts are recorded, not guarded.** `bun scripts/aot-explain.ts
 [<selector>…]` runs `bun check --aot --explain` (text and `=json`) on every

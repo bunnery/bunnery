@@ -59,6 +59,29 @@ bun runner.ts -c bun-runner-spawn,bree -s cycle
 
 `--help` on either lists every option.
 
+### Guarding against regressions
+
+```bash
+bun queue.ts --compare             # fails if anything regressed
+bun runner.ts --compare
+bun queue.ts --save-baseline       # re-record, after a deliberate change
+```
+
+`baselines/queue.json` and `baselines/runner.json` record what each scenario
+measured and who led it. `--compare` fails when one of our figures falls more
+than 35% behind its baseline, or when a rival we led has overtaken us. A
+baseline is only meaningful on the machine and Bun version that recorded it,
+which the file names.
+
+Each row is one sample, so a burst of load from outside the benchmark can
+make one look several times slower. A row that moved is therefore measured
+again, that scenario on that backend alone, every contender of it, in fresh
+processes, at most twice; the output lists each re-measured row and every
+figure. The row fails only when every measurement agrees, each pass judged on
+its own (ours against the rival measured beside it). A figure of ours that is
+missing because the run failed or answered wrongly is never re-measured away.
+`bun test lib/compare.test.ts` tests the decision on fake measurements.
+
 ---
 
 ## The queue suite
