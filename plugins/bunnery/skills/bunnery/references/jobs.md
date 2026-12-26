@@ -336,8 +336,11 @@ The silent ones come first, then the loud ones.
     "unknown", so the job is sent and runs again. Give every executor
     instance the same `store`. A job an instance had confirmed running and
     then lost fails with `RemoteAttemptLostError` (code `REMOTE_ATTEMPT_LOST`),
-    which retries and counts as an attempt. `batch` and the `endpoint…` config
-    keys apply only to a remote worker; a local worker drops those keys from
+    which retries and counts as an attempt, and so does a confirmed one whose
+    streamed answer is cut when the executor (stopped or hung, its
+    connections still accepted) then answers neither the re-attach nor the
+    status question within one `heartbeat.keepaliveMs`. `batch` and the
+    `endpoint…` config keys apply only to a remote worker; a local worker drops those keys from
     an override and says so in `control.lastError`.
 20. **A remote executor that must refuse callers without a certificate**
     needs a listener that verifies one: `Bun.serve({ tls: mtls({ cert, key,

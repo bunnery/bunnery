@@ -3817,7 +3817,10 @@ How each answer is handled:
   the executor had confirmed it was running a job and later has no record of
   it (it restarted mid-run, say), the attempt fails with
   `RemoteAttemptLostError` and retries per the job's `attempts`, as a crashed
-  child process's would.
+  child process's would. So does one whose streamed answer is cut when the
+  executor then answers neither the re-attach nor the status question within
+  one `heartbeat.keepaliveMs` (a process stopped or hung, whose connections
+  the kernel still accepts): it is known lost one interval after the cut.
 - **Behind a load balancer, the executors need a shared store.** The
   worker's questions about an attempt (its status, a re-sent try) can reach
   another instance than the one running it. Give every instance the same
@@ -3962,7 +3965,9 @@ waits for the executor to dial in (`"reverse"`) is refused with a
   pings a quiet one. Nothing at all for `heartbeat.livenessTimeoutMs`
   (default 2.5 × the keepalive, at least twice it) drops the channel with a
   `warn`, counts it `lost`, and asks the executor about its attempts as for a
-  lost answer. A streamed HTTP answer follows the same rule.
+  lost answer. A streamed HTTP answer follows the same rule: once it is cut,
+  the worker re-attaches and asks the attempt's status together, and waits
+  for each at most one keepalive interval.
 - **An attempt left out of the heartbeats is asked about.** A job the
   executor confirmed and then stops listing for `heartbeat.attemptSilenceMs`
   (default 3 × the keepalive, at least twice it) is asked about, as for a
@@ -9590,7 +9595,7 @@ so a caller can add to them but never overwrite them.
 | `SerializationError` | `SERIALIZATION` | A value (job data, a result) is not JSON-serialisable. |
 | `WorkerStateConflictError` | `WORKER_STATE_CONFLICT` | `WorkerController.pause()` or `resume()` addressed a worker that is `stopped` or `stopping` (`action`, and `workers`: each refused worker's `id` and `state`). Nothing was written. The management API answers 409 `WORKER_STATE_CONFLICT`. |
 | `RemoteMessageTooLargeError` | `TOO_LARGE` | A [remote executor](#remote-executors-createremoteexecutor) message is larger than its receiver accepts (`bytes`, `max`). Not retryable. |
-| `RemoteAttemptLostError` | `REMOTE_ATTEMPT_LOST` | A [remote worker](#a-remote-executor-per-attempt-remoteworker)'s executor had started an attempt and then had no record of it (it restarted mid-run, for example). Retryable, and it counts as one of the job's attempts (`endpoint`, `job`, `attempt` in its context). |
+| `RemoteAttemptLostError` | `REMOTE_ATTEMPT_LOST` | A [remote worker](#a-remote-executor-per-attempt-remoteworker)'s executor had started an attempt and then had no record of it (it restarted mid-run, for example), or, after its streamed answer was cut, did not answer within one keepalive interval. Retryable, and it counts as one of the job's attempts (`endpoint`, `job`, `attempt` in its context). |
 | `RemoteEndpointError` | `REMOTE_ENDPOINT` | A [remote worker](#a-remote-executor-per-attempt-remoteworker) could not get an answer from its executor within its transport tries (`status`, `null` when none arrived, and `problem`, the executor's code). Retryable per the job's `attempts`. |
 | `ProviderError` | `PROVIDER_<KIND>` | Thrown by a [compute provider](#when-the-summoner-fails-provider-errors) when its platform did not answer normally; `kind` is `transient`, `throttled`, `quota`, `auth`, `misconfigured` or `conflict`. From `@bunnery/jobs/provider`. |
 | `ApiError` | an `ApiErrorCode` | Thrown inside the [management API](#management-api) and answered as the problem it names (`status`, `code`); see its [error codes](#errors). |
