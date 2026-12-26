@@ -16,6 +16,8 @@
  *   (`GET /audit/export`) as well as the screens' calls.
  * - **Without it**, `encryptedRoute()` answers the console's first call with
  *   `415`, and the console shows its error, never a screen of data.
+ * - **The API reference** (`/api`) reads the API's document sealed too, and
+ *   is read-only: no Send on any operation.
  * - The step-up page the console opens is a page of its own, and is not
  *   encrypted.
  */
@@ -239,6 +241,41 @@ try {
     "GET /audit/export reached the API sealed",
     await called(`GET ${api.basePath}/audit/export sealed`),
     [...new Set(seen["/host/sealed"])],
+  );
+
+  /* ---------------------------------------------------------------- */
+  step("The API reference: its document read sealed, and no Send");
+
+  // An operation of the API's own document, read here without a socket.
+  const apiDocument = (await (
+    await api.router.fetch("/openapi.json")
+  ).json()) as {
+    paths: Record<string, Record<string, { operationId?: string }>>;
+  };
+  const operationId = Object.values(apiDocument.paths)
+    .flatMap((methods) => Object.values(methods))
+    .map((operation) => operation.operationId)
+    .find((id) => id !== undefined)!;
+  show("an operation", operationId);
+  await view.navigate(`${origin}/host/sealed/api/http/${operationId}`);
+  check(
+    "the operation is drawn",
+    await until(
+      `${root}?.querySelector("h1, h2")?.textContent.length > 0 && !${root}.querySelector(".spinner")`,
+    ),
+    await text(),
+  );
+  check(
+    "the document was read sealed",
+    await called(`GET ${api.basePath}/openapi.json sealed`),
+    [...new Set(seen["/host/sealed"])],
+  );
+  checkEqual(
+    "and it offers no Send: the reference is read-only",
+    await view.evaluate<string[]>(
+      `[...${root}.querySelectorAll("button")].map((b) => b.textContent.trim()).filter((t) => /^Send/.test(t))`,
+    ),
+    [],
   );
 
   /* ---------------------------------------------------------------- */

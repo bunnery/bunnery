@@ -19,6 +19,9 @@
  *
  * Worth knowing:
  *
+ * - **An empty list grows no pager**: a tab with no jobs shows its empty
+ *   state alone. An empty page past the end (an `offset` beyond the jobs)
+ *   keeps the pager, so Previous leads back.
  * - **The headline: a walk sees rows an offset turn does not.** Two queues
  *   seeded identically, each read to its first page and then drained by
  *   exactly the five jobs that page showed. The one turned with the **Page**
@@ -118,7 +121,7 @@ import { exampleBackend, exampleDriver } from "../shared/backend";
 import { button, chromeOrSkip, openView } from "../shared/browser";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
-import { choose, pagerOf, poll, typeInto } from "./helpers/page";
+import { choose, pagerOf, pagersWhen, poll, typeInto } from "./helpers/page";
 
 // Decide whether to skip before printing anything: run-all.ts recognises a
 // skip by the output *starting* with `skipped:`.
@@ -1058,6 +1061,51 @@ try {
     "so Next is spent though the page came back full",
     { next: lastPager?.next, prev: lastPager?.prev },
     { next: false, prev: true },
+  );
+
+  /* ---------------------------------------------------------------- */
+  step("An empty list grows no pager; an empty page past the end keeps it");
+
+  // octet has no failed job: the tab's first page is empty, with nowhere to go.
+  await view.navigate(
+    `${main.origin}${queuePath(main, OCTET)}?state=failed&limit=${OCTET_PAGE}`,
+  );
+  check(
+    "the failed tab says it is empty",
+    await view.evaluate<boolean>(
+      poll(
+        `document.querySelector(${JSON.stringify(`${JOBS} .empty-state`)}) ? true : null`,
+      ),
+    ),
+    pageConsole,
+  );
+  const emptyPagers = await view.evaluate<string[] | null>(pagersWhen("true"));
+  check(
+    "and draws no pager under it",
+    emptyPagers !== null && !emptyPagers.includes("Job pages"),
+    emptyPagers,
+  );
+
+  // Past the end: an offset beyond the queue's eight jobs. The page is
+  // empty, but Previous leads back, so the pager stays (the control: the
+  // same empty state with the pager drawn).
+  await view.navigate(
+    `${main.origin}${queuePath(main, OCTET)}?state=waiting&limit=${OCTET_PAGE}&offset=40`,
+  );
+  check(
+    "a page past the end is empty",
+    await view.evaluate<boolean>(
+      poll(
+        `document.querySelector(${JSON.stringify(`${JOBS} .empty-state`)}) ? true : null`,
+      ),
+    ),
+    pageConsole,
+  );
+  const pastEnd = await view.evaluate<PagerView | null>(pagerOf("Job pages"));
+  checkEqual(
+    "and keeps its pager, Previous offered, Next not",
+    { drawn: pastEnd !== null, prev: pastEnd?.prev, next: pastEnd?.next },
+    { drawn: true, prev: true, next: false },
   );
 
   /* ---------------------------------------------------------------- */
