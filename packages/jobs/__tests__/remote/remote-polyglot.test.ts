@@ -33,7 +33,7 @@ import {
   fenceRewritingProxy,
   macFlippingProxy,
   manifestSpec,
-  missingTool,
+  placeOf,
   readManifest,
   runSelfTest,
   selfTestCase,
@@ -110,10 +110,10 @@ for (const target of targets) {
 
     beforeAll(async () => {
       if (target.manifest !== undefined) {
-        const missing = missingTool(target.manifest);
-        if (missing !== undefined) {
+        const place = placeOf(target.manifest);
+        if (place.where === "none") {
           throw new Error(
-            `BUN_JOBS_TEST_EXECUTORS names ${target.label}, but ${missing} is not on PATH`,
+            `BUN_JOBS_TEST_EXECUTORS names ${target.label}, but ${place.missing} is not on PATH${target.manifest.docker === undefined ? "" : " and docker is not either"}`,
           );
         }
         await buildExecutor(target.manifest);

@@ -25,7 +25,7 @@ import { SECRET } from "./remoteExecutor";
 export interface SpawnedExecutor {
   /** The executor's URL, mount path included: what a worker's `url` names. */
   readonly url: string;
-  /** The executor's own process id, from its `listening` line: the one signalled. */
+  /** The executor's own process id, from its `listening` line: the one signalled; in a container, the `docker` client's. */
   readonly pid: number;
   /** The jobs it has started, in order: one entry per start, from its own report. */
   readonly ran: readonly {
@@ -61,6 +61,80 @@ export interface ExternalExecutorSpec {
   env?: Record<string, string>;
   /** How long it may take to print its `listening` line, in ms. Default 20 s. */
   readyTimeoutMs?: number;
+  /**
+   * Runs `command` in a container instead of on the host, for a language
+   * whose toolchain is not installed: `cwd` is mounted at `/work`, the
+   * network is the host's, and the signals go through the `docker` CLI
+   * (`docker pause` freezes it, as SIGSTOP would).
+   */
+  container?: ContainerSpec;
+}
+
+/** A container to run an executor's commands in. */
+export interface ContainerSpec {
+  /** The image, by tag: `golang:1.27`. */
+  image: string;
+  /** Variables set inside it, beside the spec's `env` (which pass through by name). */
+  env?: Record<string, string>;
+  /** More bind mounts, each `<host path>:<container path>`. */
+  mounts?: string[];
+}
+
+/** The label on every container this helper starts, to find a leftover: `docker ps -f label=…`. */
+export const CONTAINER_LABEL = "bunnery.executor=test";
+
+/**
+ * The `docker run` command that runs `command` in the spec's container. It
+ * runs as the caller's user, so what a build writes in the mounted folder is
+ * the caller's; the spec's `env` is passed by name, never on the command
+ * line, so a secret does not show in `ps`. With `lifetimeS`, coreutils'
+ * `timeout` inside the container bounds its life, since killing the `docker`
+ * client would leave the container running.
+ */
+export function containerCommand(
+  spec: Pick<ExternalExecutorSpec, "cwd" | "env" | "container">,
+  command: readonly string[],
+  options: { name?: string; stdin?: boolean; lifetimeS?: number } = {},
+): string[] {
+  const container = spec.container!;
+  return [
+    "docker",
+    "run",
+    "--rm",
+    "--init",
+    "--network",
+    "host",
+    ...(options.stdin === true ? ["-i"] : []),
+    ...(options.name === undefined
+      ? []
+      : ["--name", options.name, "--label", CONTAINER_LABEL]),
+    "--user",
+    `${process.getuid?.() ?? 0}:${process.getgid?.() ?? 0}`,
+    "-v",
+    `${spec.cwd ?? process.cwd()}:/work`,
+    "-w",
+    "/work",
+    ...(container.mounts ?? []).flatMap((mount) => ["-v", mount]),
+    ...Object.keys(spec.env ?? {}).flatMap((name) => ["-e", name]),
+    ...Object.entries(container.env ?? {}).flatMap(([name, value]) => [
+      "-e",
+      `${name}=${value}`,
+    ]),
+    container.image,
+    ...(options.lifetimeS === undefined
+      ? []
+      : ["timeout", "-s", "KILL", String(options.lifetimeS)]),
+    ...command,
+  ];
+}
+
+/** Runs a `docker` command to its end, ignoring its output and its failure. */
+function docker(...args: string[]): void {
+  Bun.spawnSync(["docker", ...args], {
+    stdin: "ignore",
+    stdout: "ignore",
+    stderr: "ignore",
+  });
 }
 
 const FIXTURE = new URL(
@@ -76,6 +150,10 @@ const TIMEOUT_BIN = Bun.which("timeout");
 const MAX_OUTPUT = 64 * 1024;
 /** Executors still alive, killed when the test process exits. */
 const alive = new Set<number>();
+/** Containers still running, killed when the test process exits. */
+const aliveContainers = new Set<string>();
+/** Numbers the containers this process starts. */
+let containerSeq = 0;
 let reaping = false;
 
 /** Kills every executor still alive, at the test process's exit. */
@@ -93,6 +171,10 @@ function reapAtExit(): void {
         // Already gone.
       }
     }
+    for (const name of aliveContainers) {
+      docker("unpause", name);
+      docker("kill", name);
+    }
   });
 }
 
@@ -105,10 +187,22 @@ export async function spawnExternalExecutor(
   spec: ExternalExecutorSpec,
 ): Promise<SpawnedExecutor> {
   reapAtExit();
+  const container =
+    spec.container === undefined
+      ? undefined
+      : `bunjobs-executor-${process.pid}-${(containerSeq += 1)}`;
   const command =
-    TIMEOUT_BIN === null
-      ? [...spec.command]
-      : [TIMEOUT_BIN, "-s", "KILL", String(MAX_LIFETIME_S), ...spec.command];
+    container !== undefined
+      ? containerCommand(spec, spec.command, {
+          name: container,
+          lifetimeS: MAX_LIFETIME_S,
+        })
+      : TIMEOUT_BIN === null
+        ? [...spec.command]
+        : [TIMEOUT_BIN, "-s", "KILL", String(MAX_LIFETIME_S), ...spec.command];
+  if (container !== undefined) {
+    aliveContainers.add(container);
+  }
   const proc: Subprocess<"ignore", "pipe", "pipe"> = Bun.spawn(command, {
     cwd: spec.cwd,
     env: { ...process.env, ...spec.env },
@@ -162,7 +256,11 @@ export async function spawnExternalExecutor(
           continue;
         }
         if (parsed.listening !== undefined) {
-          listening(parsed.listening, parsed.pid ?? proc.pid);
+          // A container's pid is its own namespace's: signal the client.
+          listening(
+            parsed.listening,
+            container === undefined ? (parsed.pid ?? proc.pid) : proc.pid,
+          );
         } else if (parsed.ran !== undefined) {
           ran.push({
             ran: parsed.ran,
@@ -194,16 +292,47 @@ export async function spawnExternalExecutor(
   try {
     ({ url, pid } = await started);
   } catch (error) {
+    if (container !== undefined) {
+      docker("kill", container);
+      aliveContainers.delete(container);
+    }
     proc.kill("SIGKILL");
     throw error;
   } finally {
     clearTimeout(timeout);
   }
-  alive.add(pid);
+  if (container === undefined) {
+    alive.add(pid);
+  }
   const exited = proc.exited.then((code) => {
     alive.delete(pid);
+    if (container !== undefined) {
+      aliveContainers.delete(container);
+    }
     return proc.signalCode === null ? code : null;
   });
+  if (container !== undefined) {
+    return {
+      url,
+      pid,
+      ran,
+      get output() {
+        return output;
+      },
+      exited,
+      freeze: () => docker("pause", container),
+      thaw: () => docker("unpause", container),
+      stop: () => docker("kill", "--signal", "TERM", container),
+      kill: async () => {
+        if (proc.exitCode === null && proc.signalCode === null) {
+          docker("unpause", container);
+          docker("kill", container);
+        }
+        await proc.exited;
+        aliveContainers.delete(container);
+      },
+    };
+  }
   return {
     url,
     pid,

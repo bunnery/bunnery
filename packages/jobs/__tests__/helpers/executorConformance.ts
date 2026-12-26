@@ -18,7 +18,7 @@
 import type { InvokeEnvelope, RemoteInvokeJob } from "../../lib/remote";
 import type { HttpProxy } from "./faultProxies";
 import type { ExternalExecutorSpec, SpawnedExecutor } from "./spawnExecutor";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import process from "node:process";
 import { expect } from "bun:test";
 import { BunJobs, MemoryDriver } from "../../lib/index";
@@ -42,7 +42,7 @@ import {
   until,
   WRONG_SECRET,
 } from "./remoteExecutor";
-import { spawnExternalExecutor } from "./spawnExecutor";
+import { containerCommand, spawnExternalExecutor } from "./spawnExecutor";
 
 // ── What a check sees ───────────────────────────────────────────────────
 
@@ -535,13 +535,19 @@ export async function runSelfTest(
   spec: ExternalExecutorSpec,
   input: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
-  const proc = Bun.spawn([...spec.command, "--self-test"], {
-    cwd: spec.cwd,
-    env: { ...process.env, ...spec.env },
-    stdin: new TextEncoder().encode(JSON.stringify(input)),
-    stdout: "pipe",
-    stderr: "pipe",
-  });
+  const command = [...spec.command, "--self-test"];
+  const proc = Bun.spawn(
+    spec.container === undefined
+      ? command
+      : containerCommand(spec, command, { stdin: true }),
+    {
+      cwd: spec.cwd,
+      env: { ...process.env, ...spec.env },
+      stdin: new TextEncoder().encode(JSON.stringify(input)),
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  );
   const [out, err, code] = await Promise.all([
     new Response(proc.stdout).text(),
     new Response(proc.stderr).text(),
@@ -1869,6 +1875,61 @@ export interface ExecutorManifest {
   run: string[];
   /** The bindings it serves. */
   bindings: string[];
+  /** Where its tools are not on `PATH`: the same build and run, in an image. */
+  docker?: ManifestDocker;
+}
+
+/** A manifest's `docker` form: its toolchain's official image, and the commands inside it. */
+export interface ManifestDocker {
+  /** The image, by tag. */
+  image: string;
+  /** Variables set inside the container (caches under `/cache`, which persists). */
+  env?: Record<string, string>;
+  /** Commands run in its folder, mounted at `/work`, before it starts. */
+  build: string[][];
+  /** The command that starts it, in the container. */
+  run: string[];
+}
+
+/** Where a manifest's executor runs: on the host, in its image, or nowhere (the tool missing). */
+export type ExecutorPlace =
+  | { where: "host" }
+  | { where: "docker"; docker: ManifestDocker }
+  | { where: "none"; missing: string };
+
+/** Decides where a manifest's executor runs: the host when its tools are on `PATH`, else its image when `docker` is. */
+export function placeOf(manifest: ExecutorManifest): ExecutorPlace {
+  const missing = missingTool(manifest);
+  if (missing === undefined) {
+    return { where: "host" };
+  }
+  if (manifest.docker !== undefined && Bun.which("docker") !== null) {
+    return { where: "docker", docker: manifest.docker };
+  }
+  return { where: "none", missing };
+}
+
+/**
+ * A language's persistent cache for its container runs, mounted at `/cache`:
+ * beside the checkout, under `_scratch/bunnery/`, since snap Docker reads
+ * neither `/tmp` nor a dot-directory.
+ */
+function cacheDir(lang: string): string {
+  const dir = new URL(
+    `../../../../../_scratch/bunnery/executors-cache/${lang}`,
+    import.meta.url,
+  ).pathname;
+  mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+/** The container a manifest's docker form runs in. */
+function containerOf(manifest: ExecutorManifest, docker: ManifestDocker) {
+  return {
+    image: docker.image,
+    env: { HOME: "/tmp", ...docker.env },
+    mounts: [`${cacheDir(manifest.lang)}:/cache`],
+  };
 }
 
 /** Reads `executors/<lang>/executor.json`. */
@@ -1883,11 +1944,31 @@ export function missingTool(manifest: ExecutorManifest): string | undefined {
   return manifest.tools.find((tool) => Bun.which(tool.name) === null)?.name;
 }
 
-/** Runs a manifest's build commands in its folder; throws with their output on failure. */
+/**
+ * Runs a manifest's build commands in its folder, in its image when its
+ * tools are not on `PATH` (pulled first if it is not here); throws with
+ * their output on failure.
+ */
 export async function buildExecutor(manifest: ExecutorManifest): Promise<void> {
-  for (const command of manifest.build) {
+  const cwd = `${EXECUTORS_DIR}${manifest.lang}`;
+  const place = placeOf(manifest);
+  let commands = manifest.build;
+  if (place.where === "docker") {
+    const container = containerOf(manifest, place.docker);
+    const here = Bun.spawnSync(
+      ["docker", "image", "inspect", place.docker.image],
+      { stdout: "ignore", stderr: "ignore" },
+    );
+    commands = [
+      ...(here.exitCode === 0 ? [] : [["docker", "pull", place.docker.image]]),
+      ...place.docker.build.map((command) =>
+        containerCommand({ cwd, container }, command),
+      ),
+    ];
+  }
+  for (const command of commands) {
     const proc = Bun.spawn(command, {
-      cwd: `${EXECUTORS_DIR}${manifest.lang}`,
+      cwd,
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -1909,12 +1990,22 @@ export function manifestSpec(
   manifest: ExecutorManifest,
   env: Record<string, string> = {},
 ): ExternalExecutorSpec {
-  return {
+  const place = placeOf(manifest);
+  const base: ExternalExecutorSpec = {
     label: manifest.lang,
     command: manifest.run,
     cwd: `${EXECUTORS_DIR}${manifest.lang}`,
     env: { EXECUTOR_SECRET: SECRET, EXECUTOR_NAME: manifest.lang, ...env },
   };
+  return place.where === "docker"
+    ? {
+        ...base,
+        command: place.docker.run,
+        container: containerOf(manifest, place.docker),
+        // A container takes seconds to start.
+        readyTimeoutMs: 60_000,
+      }
+    : base;
 }
 
 /** The TypeScript reference under the same contract (`fixtures/processes/conformance-executor.ts`). */

@@ -56,7 +56,8 @@ set of checks can drive them all.
   and prints what it computes, which the checks compare with the protocol's
   published vectors.
 - **`executor.json`** names its tools, its build commands and the command
-  that starts it.
+  that starts it, and, for a toolchain that may not be installed, a
+  `docker` form: its official image, and the same build and run inside it.
 
 ## Running the checks
 
@@ -69,7 +70,12 @@ bun scripts/executors.ts --only node       # one (repeatable, or a comma list)
 bun scripts/executors.ts --require all     # a missing toolchain fails instead of skipping
 ```
 
-A language whose tool is not on `PATH` prints `SKIP <lang>: <tool> not found`.
+A language whose tool is not on `PATH` runs in the image its
+`executor.json` names under `docker`, when it has one and `docker` is on
+`PATH`: the folder is mounted at `/work`, the network is the host's, and its
+caches go to `_scratch/bunnery/executors-cache/<lang>` beside the checkout.
+Otherwise it prints `SKIP <lang>: <tool> not found and no docker` (or
+`… not found`, for a language with no image).
 In `packages/jobs`, `BUN_JOBS_TEST_EXECUTORS=node bun test
 __tests__/remote/remote-polyglot.test.ts` runs the same checks directly.
 

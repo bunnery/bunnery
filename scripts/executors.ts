@@ -10,8 +10,11 @@
  * Each language is `bun test __tests__/remote/remote-polyglot.test.ts` in
  * `packages/jobs` with `BUN_JOBS_TEST_EXECUTORS=<lang>`, which builds it from
  * its `executor.json` and runs every check against it. A language whose tool
- * is not on `PATH` prints `SKIP <lang>: <tool> not found` and fails the run
- * only under `--require`. The exit status is the worst of the languages'.
+ * is not on `PATH` runs in its manifest's `docker` image instead, when it has
+ * one and `docker` is on `PATH`; otherwise it prints
+ * `SKIP <lang>: <tool> not found and no docker` (`… not found` for a
+ * manifest without an image) and fails the run only under `--require`. The
+ * exit status is the worst of the languages'.
  *
  * Heavy (the builds use several cores): run it through the heavy-run wrapper.
  */
@@ -39,6 +42,17 @@ export interface ExecutorManifest {
   run: string[];
   /** The bindings it serves. */
   bindings: string[];
+  /** Where its tools are not on `PATH`: the same build and run, in an image. */
+  docker?: {
+    /** The image, by tag. */
+    image: string;
+    /** Variables set inside the container. */
+    env?: Record<string, string>;
+    /** Commands run in its folder, mounted at `/work`. */
+    build: string[][];
+    /** The command that starts it. */
+    run: string[];
+  };
 }
 
 /** What the command line asked for. */
@@ -156,10 +170,16 @@ export async function runExecutors(
     args.require.includes("all") || args.require.includes(lang);
   const missingOf = (manifest: ExecutorManifest) =>
     manifest.tools.find((tool) => host.which(tool.name) === null)?.name;
+  const docker = host.which("docker") !== null;
 
   if (args.list) {
     for (const manifest of chosen) {
       host.print(`${manifest.lang} (${manifest.bindings.join(", ")})`);
+      if (manifest.docker !== undefined) {
+        host.print(
+          `  docker: ${manifest.docker.image}, used when a tool is not found (docker ${docker ? "found" : "not found"})`,
+        );
+      }
       for (const tool of manifest.tools) {
         if (host.which(tool.name) === null) {
           host.print(`  ${tool.name}: not found`);
@@ -185,20 +205,24 @@ export async function runExecutors(
   const summary: string[] = [];
   for (const manifest of chosen) {
     const missing = missingOf(manifest);
-    if (missing !== undefined) {
-      host.print(`SKIP ${manifest.lang}: ${missing} not found`);
+    const inDocker =
+      missing !== undefined && manifest.docker !== undefined && docker;
+    if (missing !== undefined && !inDocker) {
+      const why = `${missing} not found${manifest.docker === undefined ? "" : " and no docker"}`;
+      host.print(`SKIP ${manifest.lang}: ${why}`);
       summary.push(
-        `${manifest.lang}: skipped (${missing} not found)${required(manifest.lang) ? ", required" : ""}`,
+        `${manifest.lang}: skipped (${why})${required(manifest.lang) ? ", required" : ""}`,
       );
       if (required(manifest.lang)) {
         worst = Math.max(worst, 1);
       }
       continue;
     }
-    host.print(`RUN ${manifest.lang}`);
+    const where = inDocker ? ` in docker (${manifest.docker!.image})` : "";
+    host.print(`RUN ${manifest.lang}${where}`);
     const code = await host.runLanguage(manifest.lang);
     summary.push(
-      `${manifest.lang}: ${code === 0 ? "pass" : `fail (exit ${code})`}`,
+      `${manifest.lang}${where}: ${code === 0 ? "pass" : `fail (exit ${code})`}`,
     );
     worst = Math.max(worst, code);
   }

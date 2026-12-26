@@ -11,8 +11,12 @@ import { loadManifests, parseArgs, runExecutors } from "../executors";
 const root = mkdtempSync(join(tmpdir(), "executors-test-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-/** Writes a fixture `executors/` with these languages and their tools. */
-function tree(name: string, languages: Record<string, string[]>): string {
+/** Writes a fixture `executors/` with these languages and their tools; `images` gives some a docker form. */
+function tree(
+  name: string,
+  languages: Record<string, string[]>,
+  images: Record<string, string> = {},
+): string {
   const dir = join(root, name);
   for (const [lang, tools] of Object.entries(languages)) {
     mkdirSync(join(dir, lang), { recursive: true });
@@ -27,6 +31,9 @@ function tree(name: string, languages: Record<string, string[]>): string {
         build: [],
         run: [tools[0] ?? lang],
         bindings: ["http", "http-stream"],
+        ...(images[lang] === undefined
+          ? {}
+          : { docker: { image: images[lang], build: [], run: [lang] } }),
       }),
     );
   }
@@ -170,5 +177,56 @@ describe("runExecutors", () => {
       "  cargo: cargo 9.9.9",
       "  rustc: not found",
     ]);
+  });
+});
+
+describe("the docker form", () => {
+  const DOCKERED = tree(
+    "dockered",
+    { go: ["go"], node: ["node"], swift: ["swiftc"] },
+    { go: "golang:1.27", swift: "swift:6.1" },
+  );
+
+  it("runs a language whose tool is missing in its image when docker is found", async () => {
+    const machine = host(DOCKERED, ["docker", "node"]);
+    expect(await runExecutors(["--require", "all"], machine)).toBe(0);
+    expect(machine.ran).toEqual(["go", "node", "swift"]);
+    expect(machine.lines).toContain("RUN go in docker (golang:1.27)");
+    expect(machine.lines).toContain("RUN node");
+    expect(machine.lines).toContain("go in docker (golang:1.27): pass");
+  });
+
+  it("prefers the host's tool to the image", async () => {
+    const machine = host(DOCKERED, ["docker", "go", "node", "swiftc"]);
+    expect(await runExecutors([], machine)).toBe(0);
+    expect(machine.lines).toContain("RUN go");
+    expect(machine.lines.some((line) => line.includes("in docker"))).toBe(
+      false,
+    );
+  });
+
+  it("without docker, skips with 'not found and no docker', failing only under --require", async () => {
+    const machine = host(DOCKERED, ["node"]);
+    expect(await runExecutors([], machine)).toBe(0);
+    expect(machine.ran).toEqual(["node"]);
+    expect(machine.lines).toContain("SKIP go: go not found and no docker");
+    expect(machine.lines).toContain(
+      "SKIP swift: swiftc not found and no docker",
+    );
+    expect(await runExecutors(["--require", "go"], host(DOCKERED, []))).toBe(1);
+  });
+
+  it("a manifest without an image skips with 'not found' even with docker", async () => {
+    const machine = host(DOCKERED, ["docker"]);
+    await runExecutors(["--only", "node"], machine);
+    expect(machine.lines).toContain("SKIP node: node not found");
+  });
+
+  it("--list names the image and whether docker is found", async () => {
+    const machine = host(DOCKERED, ["node"]);
+    await runExecutors(["--list", "--only", "go"], machine);
+    expect(machine.lines).toContain(
+      "  docker: golang:1.27, used when a tool is not found (docker not found)",
+    );
   });
 });
