@@ -26,6 +26,10 @@ import { byBackend, footnotes, throughputTable } from "./lib/report";
  * the README's "Push mode" section says why, and each figure is guarded only
  * against its own baseline.
  *
+ * `target-local` runs the same drain without leaving the machine, on each
+ * local target (in-process, a fresh Worker, a fresh child process), as the
+ * frame the push figures are read against.
+ *
  * Like the other suites, every contender runs in its own freshly spawned
  * process, and its executor in another.
  */
@@ -36,6 +40,7 @@ const ALL_SCENARIOS: PushScenario[] = [
   "push-batch",
   "push-workerd",
   "gateway-loopback",
+  "target-local",
 ];
 
 /** What each scenario measures, for the report heading. */
@@ -48,6 +53,8 @@ const SCENARIO_BLURB: Record<PushScenario, string> = {
     "the same drain against the Cloudflare adapter in a real workerd (miniflare)",
   "gateway-loopback":
     "the same drain with the worker listening and the executor dialling in",
+  "target-local":
+    "the same drain run on this machine: in-process, in a fresh Worker, in a fresh child process",
 };
 
 /** The jobs each contender drains under --verify: a handful, for correctness. */

@@ -254,6 +254,7 @@ the protocol itself, before any network is added.
 | `push-batch`       | the same at each `--batches` size (1, 5, 25 and 100 by default): where batching stops paying | memory, redis  |
 | `push-workerd`     | the same against the Cloudflare adapter in a real workerd, run by miniflare         | memory         |
 | `gateway-loopback` | the same with the worker listening and the executor dialling in (`ws-reverse`)      | memory, redis  |
+| `target-local`     | the same drain kept on this machine: `in-process`, `worker-thread`, `child-process` | memory, redis  |
 
 Every scenario is a drain timed as `throughput` is in the queue suite: from
 the worker starting to the last completion it recorded, at `--concurrency`
@@ -263,6 +264,12 @@ off, so no request of their own lands in the drain.
 
 `push-batch` runs only on `http` and `http-stream`: a batch shares one signed
 request, and the session bindings carry each attempt in a frame of its own.
+
+`target-local` is the frame the push figures are read against: a
+`BunQueueWorker` running the same job from a processor file, with its
+`target` set to each local kind. A `worker-thread` or `child-process` target
+starts a fresh `Worker` or process for every attempt, so those figures are
+dominated by that start, as the push figures are by the round trip.
 
 `push-workerd` takes miniflare from `packages/jobs/e2e/workerd`, where it is
 pinned for the Cloudflare adapter's smoke test: run
@@ -276,7 +283,9 @@ Every job is checked on both sides: the worker must record it completed
 exactly once, with the result that belongs to it (the executor hands back the
 job's sequence number), and the executor must have run it exactly once (it
 counts its runs and reports them when it stops). In workerd only the worker's
-side is checked. `--verify` drains 50 jobs through every contender and checks
+side is checked. In `target-local` each result also says where it ran
+(`BUN_JOBS_MODE`), and an attempt that ran anywhere but the target asked for
+fails the run. `--verify` drains 50 jobs through every contender and checks
 exactly that, timing nothing.
 
 ### Why there is no rival

@@ -1,11 +1,17 @@
 /* eslint-disable no-console -- a benchmark's output is its product */
 import type { RemoteEndpointTarget } from "../../lib/index";
-import type { PushContender, PushScenario } from "../contenders/push/index";
+import type {
+  LocalContender,
+  PushContender,
+  PushScenario,
+  RemoteContender,
+} from "../contenders/push/index";
 import type { Measurement } from "./types";
 import { join } from "node:path";
 import process from "node:process";
 import {
   BunQueue,
+  BunQueueWorker,
   ConfigError,
   createDriver,
   RemoteWorker,
@@ -60,6 +66,14 @@ interface PushJob {
   seq: number;
 }
 
+/** What the local targets' processor answers. */
+interface LocalResult {
+  /** The job's sequence number. */
+  seq: number;
+  /** Where it ran: `BUN_JOBS_MODE`, or `"in-process"`. */
+  mode: string;
+}
+
 /** A contender that cannot run here, with the reason shown in the table. */
 class Skip extends Error {}
 
@@ -71,12 +85,16 @@ interface RunningExecutor {
   stop: () => Promise<ExecutorRuns | undefined>;
 }
 
-/** The figure's name in the report and the baseline: scenario, binding and batch. */
+/**
+ * The figure's name in the report and the baseline: scenario, then binding
+ * and batch, or the local target.
+ */
 export function scenarioKey(
   scenario: PushScenario,
   contender: PushContender,
   batch: number,
 ): string {
+  if (contender.host === "local") return `${scenario}:${contender.target}`;
   return scenario === "push-batch"
     ? `${scenario}:${contender.binding}:${batch}`
     : `${scenario}:${contender.binding}`;
@@ -88,7 +106,7 @@ const FIXTURE = new URL("../fixtures/push-executor.ts", import.meta.url)
 
 /** Starts the executor fixture under Bun, in its own process. */
 async function bunExecutor(
-  contender: PushContender,
+  contender: RemoteContender,
   config: PushConfig,
 ): Promise<RunningExecutor> {
   const proc = Bun.spawn([process.execPath, FIXTURE], {
@@ -294,6 +312,9 @@ export async function runPushScenario(
       skipped: `not part of ${scenario}`,
     };
   }
+  if (contender.host === "local") {
+    return await runLocalScenario(contender, config, identity);
+  }
 
   const errors: unknown[] = [];
   const completions = new Arrivals(config.jobs);
@@ -438,7 +459,7 @@ export async function runPushScenario(
  * have run every job exactly once; in workerd it keeps no count.
  */
 function runsProblem(
-  contender: PushContender,
+  contender: RemoteContender,
   runs: ExecutorRuns | undefined,
   expected: number,
 ): string | null {
@@ -452,4 +473,126 @@ function runsProblem(
     return `the executor ran ${runs.distinct} of ${expected} jobs`;
   }
   return null;
+}
+
+/** The processor file every local target runs. */
+const PROCESSOR = new URL("../fixtures/target-processor.ts", import.meta.url);
+
+/**
+ * The `target-local` drain: the same backlog run by a `BunQueueWorker` whose
+ * attempts stay on this machine, in-process, in a fresh `Worker` or in a
+ * fresh child process, so the push figures have their frame.
+ *
+ * Checked like the push drains: every job recorded completed exactly once,
+ * with its own result, and each result saying it ran on the target asked
+ * for (the processor reports `BUN_JOBS_MODE`).
+ */
+async function runLocalScenario(
+  contender: LocalContender,
+  config: PushConfig,
+  identity: Pick<Measurement, "contender" | "scenario" | "backend">,
+): Promise<Measurement> {
+  const errors: unknown[] = [];
+  const completions = new Arrivals(config.jobs);
+  let failures = 0;
+  let mismatched = 0;
+  let elsewhere = 0;
+  let worker: BunQueueWorker<PushJob, LocalResult> | undefined;
+  const driver = createDriver(driverConfig(contender.backend, config.url));
+  const queue = new BunQueue<PushJob>(config.name, {
+    namespace: NAMESPACE,
+    driver,
+    defaultJobOptions: { attempts: 1, removeOnComplete: true },
+  });
+  queue.on("error", (error) => errors.push(error));
+
+  try {
+    worker = new BunQueueWorker<PushJob, LocalResult>(config.name, PROCESSOR, {
+      namespace: NAMESPACE,
+      driver,
+      concurrency: config.concurrency,
+      autorun: false,
+      target: contender.target,
+    });
+    worker.on("error", (error) => errors.push(error));
+    worker.on("completed", (job, result) => {
+      completions.record(job.data.seq);
+      if (result?.seq !== job.data.seq) mismatched++;
+      if (result?.mode !== contender.target) elsewhere++;
+    });
+    worker.on("failed", (_job, error) => {
+      failures++;
+      errors.push(error);
+    });
+
+    for (let seq = 0; seq < config.jobs; seq += 500) {
+      const count = Math.min(500, config.jobs - seq);
+      await queue.addBulk(
+        Array.from({ length: count }, (_unused, index) => ({
+          name: "bench" as const,
+          data: { seq: seq + index },
+        })),
+      );
+    }
+
+    const started = performance.now();
+    void worker.run();
+    await waitFor(
+      () =>
+        completions.distinct + completions.duplicates + failures >= config.jobs,
+      { timeoutMs: config.budgetSeconds * 1000, message: "" },
+    ).catch(() => {
+      throw new Error(
+        `only ${completions.distinct}/${config.jobs} jobs were recorded completed (waited ${config.budgetSeconds * 1000}ms)`,
+      );
+    });
+    const elapsedMs = completions.lastAt - started;
+    await worker.close({ timeout: 5000 });
+    worker = undefined;
+
+    const problem =
+      (failures > 0 ? `${failures} jobs failed` : null) ??
+      completions.problem(config.jobs, "completion") ??
+      (mismatched > 0
+        ? `${mismatched} jobs completed with another job's result`
+        : null) ??
+      (elsewhere > 0
+        ? `${elsewhere} jobs ran somewhere other than ${contender.target}`
+        : null);
+
+    if (problem !== null) {
+      return {
+        ...identity,
+        count: completions.distinct,
+        elapsedMs,
+        failed: problem,
+      };
+    }
+    return {
+      ...identity,
+      opsPerSec: rate(config.jobs, elapsedMs),
+      count: config.jobs,
+      elapsedMs,
+    };
+  } catch (error) {
+    return {
+      ...identity,
+      count: completions.distinct,
+      elapsedMs: 0,
+      failed: error instanceof Error ? error.message : String(error),
+    };
+  } finally {
+    await worker?.close({ force: true }).catch(() => {});
+    await queue.drain({ delayed: true }).catch(() => {});
+    await queue.close().catch(() => {});
+    await driver.close().catch(() => {});
+    if (errors.length > 0) {
+      const first = errors[0];
+      console.error(
+        `  ! ${contender.id}/target-local: ${errors.length} runtime error(s), first: ${
+          first instanceof Error ? first.message : String(first)
+        }`,
+      );
+    }
+  }
 }
