@@ -1,0 +1,843 @@
+import type {
+  HandshakeEnvelope,
+  RemoteInvokeJob,
+  RemoteOutcome,
+} from "../../types";
+import type { ReadAnswer } from "../client";
+import type {
+  ConformanceBinding,
+  ConformanceContext,
+  ExecutorCheck,
+} from "../run";
+import { REMOTE_CANARY_JOB } from "../../executor/canary";
+import { REMOTE_HEADERS, WORKER_PROTOCOL_VERSION } from "../../constants";
+import { get, invokeEnvelope, invokeJob, post, read } from "../client";
+import { expectThat } from "../run";
+
+/**
+ * The `http` binding's checks: the protocol's rules as an executor behind
+ * plain HTTP must keep them (the handshake, signing, the order of the
+ * refusals, invoke, batches, idempotency, fencing, status, cancel, ping,
+ * health, the size limit and the probes). Every other binding over HTTP
+ * builds on these: `http-stream` runs after them.
+ */
+
+/** A payload that round-trips JSON exactly only if nothing re-encodes it. */
+const ECHO_DATA = Object.freeze({
+  text: "conformance ✓ — ünïcödé \u2028 line\r\nbreak",
+  emoji: "🧪",
+  numbers: [0, -1, 1.5, 1e21, Number.MAX_SAFE_INTEGER],
+  nested: { empty: {}, list: [], flag: true, nothing: null },
+});
+
+/** The problem `code` of an answer, when its body is a problem. */
+function problemOf(answer: ReadAnswer): string | undefined {
+  const code = (answer.body as { code?: unknown } | undefined)?.code;
+  return typeof code === "string" ? code : undefined;
+}
+
+/** A short description of an answer, for a failed check's detail. */
+function describe(answer: ReadAnswer): string {
+  const code = problemOf(answer);
+  return `HTTP ${answer.status}${code === undefined ? "" : ` ${code}`}${answer.text.length > 0 ? `: ${answer.text.slice(0, 200)}` : ""}`;
+}
+
+/** Sends a signed invoke of `jobs` and reads its unary answer. */
+async function invoke(
+  context: ConformanceContext,
+  jobs: readonly RemoteInvokeJob[],
+  options: {
+    now?: number;
+    budgetMs?: number;
+    extra?: Record<string, unknown>;
+  } = {},
+): Promise<{ id: string; answer: ReadAnswer; outcomes: RemoteOutcome[] }> {
+  const envelope = invokeEnvelope(context.client, jobs, options);
+  const answer = await read(
+    context.client,
+    await context.client.send(await post(context.client, envelope)),
+  );
+  const outcomes =
+    (answer.body as { outcomes?: RemoteOutcome[] } | undefined)?.outcomes ?? [];
+  return { id: envelope.id as string, answer, outcomes };
+}
+
+/** Fails unless `answer` is a signed `200` invoke-result answering `id`. */
+function expectInvokeResult(answer: ReadAnswer, id: string): void {
+  expectThat(
+    answer.status === 200,
+    () => `expected 200, got ${describe(answer)}`,
+  );
+  expectThat(
+    answer.signed,
+    "the answer's signature does not verify as a response under the secret",
+  );
+  const body = answer.body as { op?: unknown; id?: unknown } | undefined;
+  expectThat(
+    body?.op === "invoke-result",
+    () => `expected op "invoke-result", got ${JSON.stringify(body?.op)}`,
+  );
+  expectThat(
+    body?.id === id,
+    () =>
+      `the answer's id ${JSON.stringify(body?.id)} is not the request's ${id}`,
+  );
+}
+
+/** Expects a `401` refusal with `code`, unsigned. */
+function expectRefusal(answer: ReadAnswer, status: number, code: string): void {
+  expectThat(
+    answer.status === status && problemOf(answer) === code,
+    () => `expected ${status} ${code}, got ${describe(answer)}`,
+  );
+  if (status === 401) {
+    expectThat(
+      !answer.hasSignature,
+      "a 401 refusal carries a signature: a caller without the secret obtained one over bytes it chose",
+    );
+  }
+}
+
+/** A signed invoke of one echo job, as a request ready to send. */
+async function echoRequest(
+  context: ConformanceContext,
+  options: Parameters<typeof post>[2] = {},
+): Promise<Request> {
+  const envelope = invokeEnvelope(context.client, [
+    invokeJob(context.client, context.echoName, { ping: 1 }),
+  ]);
+  return await post(context.client, envelope, options);
+}
+
+/** Sends `request` and reads the answer. */
+async function answerTo(
+  context: ConformanceContext,
+  request: Request,
+): Promise<ReadAnswer> {
+  return await read(context.client, await context.client.send(request));
+}
+
+const HS = "executor.handshake.full";
+
+/** The checks, in order. */
+const checks: ExecutorCheck[] = [
+  {
+    id: "executor.handshake.public",
+    level: "must",
+    async run(context) {
+      const answer = await answerTo(
+        context,
+        await get(context.client, { unsigned: true }),
+      );
+      expectThat(
+        answer.status === 200,
+        () => `an unsigned GET answered ${describe(answer)}`,
+      );
+      const body = answer.body as Partial<HandshakeEnvelope> | undefined;
+      expectThat(
+        body?.op === "handshake",
+        () => `expected op "handshake", got ${JSON.stringify(body?.op)}`,
+      );
+      expectThat(
+        Array.isArray(body.protocols) &&
+          body.protocols.includes(WORKER_PROTOCOL_VERSION),
+        () =>
+          `protocols ${JSON.stringify(body.protocols)} does not list ${WORKER_PROTOCOL_VERSION}`,
+      );
+      expectThat(
+        body.authenticated === null || body.authenticated === undefined,
+        `an unsigned GET answered authenticated: ${String(body.authenticated)}`,
+      );
+      for (const field of [
+        "names",
+        "features",
+        "secretHash",
+        "maxBodyBytes",
+      ] as const) {
+        expectThat(
+          body[field] === undefined,
+          `the public handshake discloses "${field}"`,
+        );
+      }
+      expectThat(
+        typeof body.maxBatch === "number" &&
+          typeof body.maxDurationMs === "number",
+        "maxBatch or maxDurationMs is missing",
+      );
+      context.notes.set("protocols", body.protocols);
+    },
+  },
+  {
+    id: HS,
+    level: "must",
+    async run(context) {
+      const answer = await answerTo(context, await get(context.client));
+      expectThat(
+        answer.status === 200,
+        () => `a signed GET answered ${describe(answer)}`,
+      );
+      expectThat(
+        answer.signed,
+        "the full handshake's signature does not verify as a response",
+      );
+      const body = answer.body as HandshakeEnvelope;
+      expectThat(
+        body.authenticated === true,
+        `a signed GET answered authenticated: ${String(body.authenticated)}`,
+      );
+      expectThat(
+        Array.isArray(body.protocols) &&
+          body.protocols.includes(WORKER_PROTOCOL_VERSION),
+        "protocols does not list 1",
+      );
+      expectThat(
+        Number.isInteger(body.maxBatch) && body.maxBatch >= 1,
+        `maxBatch ${String(body.maxBatch)} is not a positive integer`,
+      );
+      expectThat(
+        Number.isFinite(body.maxDurationMs) && body.maxDurationMs > 0,
+        `maxDurationMs ${String(body.maxDurationMs)} is not positive`,
+      );
+      expectThat(
+        typeof body.features === "object" && body.features !== null,
+        "features is missing",
+      );
+      expectThat(
+        Array.isArray(body.names) &&
+          (body.names.includes("*") || body.names.includes(context.echoName)),
+        () =>
+          `names ${JSON.stringify(body.names)} does not list the echo job "${context.echoName}"`,
+      );
+      context.handshake = body;
+      context.notes.set("protocols", body.protocols);
+      return `${body.name ?? "unnamed"}, maxBatch ${body.maxBatch}, maxDurationMs ${body.maxDurationMs}, features ${Object.keys(body.features ?? {}).join(" ")}`;
+    },
+  },
+  {
+    id: "executor.handshake.wrong-key",
+    level: "should",
+    after: [HS],
+    async run(context) {
+      const answer = await answerTo(
+        context,
+        await get(context.client, {
+          secret: "conformance-not-the-secret-0123456789",
+        }),
+      );
+      const body = answer.body as Partial<HandshakeEnvelope> | undefined;
+      expectThat(
+        !answer.signed && !answer.hasSignature,
+        "a GET signed with another key got a signed answer",
+      );
+      expectThat(
+        body?.names === undefined && body?.secretHash === undefined,
+        "a GET signed with another key got the full handshake",
+      );
+    },
+  },
+  {
+    id: "executor.signing.accepted",
+    level: "must",
+    after: [HS],
+    async run(context) {
+      const request = await echoRequest(context);
+      const id = request.headers.get(REMOTE_HEADERS.id)!;
+      const answer = await answerTo(context, request);
+      expectInvokeResult(answer, id);
+      expectThat(
+        answer.headers.get(REMOTE_HEADERS.id) === id,
+        "the answer's bun-jobs-id header is not the request's",
+      );
+    },
+  },
+  {
+    id: "executor.signing.no-store",
+    level: "should",
+    after: ["executor.signing.accepted"],
+    async run(context) {
+      const answer = await answerTo(context, await echoRequest(context));
+      const value = answer.headers.get("cache-control") ?? "";
+      expectThat(
+        value.includes("no-store"),
+        `cache-control is ${JSON.stringify(value)}, not no-store`,
+      );
+    },
+  },
+  ...(
+    [
+      ["missing", { unsigned: true }, "SIGNATURE_MISSING"],
+      ["malformed", { signature: "t=abc,v1=nothex" }, "SIGNATURE_MISSING"],
+      [
+        "wrong-key",
+        { secret: "conformance-not-the-secret-0123456789" },
+        "SIGNATURE_INVALID",
+      ],
+      ["wrong-direction", { direction: "response" }, "SIGNATURE_INVALID"],
+      [
+        "body-changed",
+        { signedBody: '{"op":"invoke","changed":true}' },
+        "SIGNATURE_INVALID",
+      ],
+      ["timestamp-past", { now: Date.now() - 400_000 }, "SIGNATURE_TIMESTAMP"],
+      [
+        "timestamp-future",
+        { now: Date.now() + 400_000 },
+        "SIGNATURE_TIMESTAMP",
+      ],
+    ] as const
+  ).map(([name, options, code]): ExecutorCheck => ({
+    id: `executor.signing.${name}`,
+    level: "must",
+    after: [HS],
+    async run(context) {
+      // The clock is read when the check runs, not when the list was built.
+      const fresh =
+        name === "timestamp-past"
+          ? { now: Date.now() - 400_000 }
+          : name === "timestamp-future"
+            ? { now: Date.now() + 400_000 }
+            : options;
+      expectRefusal(
+        await answerTo(context, await echoRequest(context, fresh)),
+        401,
+        code,
+      );
+    },
+  })),
+  {
+    id: "executor.signing.replayed",
+    level: "should",
+    after: ["executor.signing.accepted"],
+    feature: "replay-protection",
+    async run(context) {
+      const request = await echoRequest(context);
+      const copy = request.clone() as Request;
+      const first = await answerTo(context, request);
+      expectThat(
+        first.status === 200,
+        () => `the first copy answered ${describe(first)}`,
+      );
+      expectRefusal(await answerTo(context, copy), 401, "REPLAYED");
+    },
+  },
+  {
+    id: "executor.versioning.unsupported-protocol",
+    level: "must",
+    after: [HS],
+    async run(context) {
+      const answer = await answerTo(
+        context,
+        await echoRequest(context, {
+          headers: { [REMOTE_HEADERS.protocol]: "999" },
+        }),
+      );
+      expectThat(
+        answer.status === 400 && problemOf(answer) === "UNSUPPORTED_PROTOCOL",
+        () => `expected 400 UNSUPPORTED_PROTOCOL, got ${describe(answer)}`,
+      );
+      const supported = (answer.body as { supported?: unknown }).supported;
+      expectThat(
+        Array.isArray(supported) && supported.includes(WORKER_PROTOCOL_VERSION),
+        () =>
+          `supported is ${JSON.stringify(supported)}, not a list with ${WORKER_PROTOCOL_VERSION}`,
+      );
+    },
+  },
+  {
+    id: "executor.versioning.unknown-op",
+    level: "must",
+    after: [HS],
+    async run(context) {
+      const envelope = {
+        v: 1,
+        op: "x-conformance-op",
+        id: context.client.id("op"),
+      };
+      const answer = await answerTo(
+        context,
+        await post(context.client, envelope),
+      );
+      expectThat(
+        answer.status === 400 && problemOf(answer) === "UNSUPPORTED_OP",
+        () => `expected 400 UNSUPPORTED_OP, got ${describe(answer)}`,
+      );
+    },
+  },
+  {
+    id: "executor.versioning.response-op",
+    level: "must",
+    after: [HS],
+    async run(context) {
+      const envelope = { v: 1, op: "pong", id: context.client.id("op") };
+      const answer = await answerTo(
+        context,
+        await post(context.client, envelope),
+      );
+      expectThat(
+        answer.status === 400 && problemOf(answer) === "UNSUPPORTED_OP",
+        () =>
+          `a response's op sent as a request: expected 400 UNSUPPORTED_OP, got ${describe(answer)}`,
+      );
+    },
+  },
+  {
+    id: "executor.versioning.not-json",
+    level: "must",
+    after: [HS],
+    async run(context) {
+      // Unique bytes: the same body signed twice in one second is a replay.
+      const answer = await answerTo(
+        context,
+        await post(context.client, `{not json ${context.client.id("nj")}`),
+      );
+      expectThat(
+        answer.status === 400 && problemOf(answer) === "VALIDATION",
+        () => `expected 400 VALIDATION, got ${describe(answer)}`,
+      );
+      expectThat(
+        answer.signed,
+        "a refusal of an authentic request is not signed",
+      );
+    },
+  },
+  {
+    id: "executor.invoke.completed",
+    level: "must",
+    after: ["executor.signing.accepted"],
+    async run(context) {
+      const job = invokeJob(context.client, context.echoName, ECHO_DATA);
+      const { id, answer, outcomes } = await invoke(context, [job]);
+      expectInvokeResult(answer, id);
+      expectThat(
+        outcomes.length === 1,
+        () => `expected one outcome, got ${outcomes.length}`,
+      );
+      const [outcome] = outcomes;
+      expectThat(
+        outcome.op === "result" && outcome.status === "completed",
+        () => `the echo job answered ${JSON.stringify(outcome)}`,
+      );
+      expectThat(
+        outcome.job === job.id && outcome.attempt === job.attempt,
+        "the outcome is not keyed by the job's id and attempt",
+      );
+      expectThat(
+        outcome.fence === job.fence,
+        "the outcome does not carry the attempt's fence",
+      );
+      expectThat(
+        JSON.stringify(outcome.result) === JSON.stringify(ECHO_DATA),
+        () =>
+          `the result did not round-trip: ${JSON.stringify(outcome.result)}`,
+      );
+    },
+  },
+  {
+    id: "executor.invoke.unknown-members",
+    level: "must",
+    after: ["executor.invoke.completed"],
+    async run(context) {
+      const job = {
+        ...invokeJob(context.client, context.echoName, { ok: true }),
+        "x-conformance": { future: 1 },
+      };
+      const { id, answer, outcomes } = await invoke(context, [job], {
+        extra: { "x-conformance": "a member from a newer worker" },
+      });
+      expectInvokeResult(answer, id);
+      expectThat(
+        outcomes[0]?.op === "result",
+        () =>
+          `with unknown members the job answered ${JSON.stringify(outcomes[0])}`,
+      );
+    },
+  },
+  {
+    id: "executor.invoke.handler-not-found",
+    level: "must",
+    after: ["executor.signing.accepted"],
+    async run(context) {
+      const job = invokeJob(context.client, context.unknownName, null);
+      const { id, answer, outcomes } = await invoke(context, [job]);
+      expectInvokeResult(answer, id);
+      const outcome = outcomes[0];
+      expectThat(
+        outcome?.op === "fail" && outcome.status === "handler-not-found",
+        () =>
+          `an unknown name answered ${JSON.stringify(outcome)}, not a fail with status "handler-not-found"`,
+      );
+      expectThat(
+        typeof outcome.error?.name === "string" &&
+          typeof outcome.error.message === "string",
+        "the error is not { name, message }",
+      );
+    },
+  },
+  {
+    id: "executor.invoke.worker-clock",
+    level: "must",
+    after: ["executor.invoke.completed"],
+    async run(context) {
+      // The worker's clock an hour behind the executor's: the time left is
+      // `deadlineAt - now`, read from the worker's clock alone.
+      const job = invokeJob(context.client, context.echoName, {
+        clock: "skewed",
+      });
+      const { id, answer, outcomes } = await invoke(context, [job], {
+        now: Date.now() - 3_600_000,
+      });
+      expectInvokeResult(answer, id);
+      expectThat(
+        outcomes[0]?.op === "result",
+        () =>
+          `with the worker's clock an hour behind, the job answered ${JSON.stringify(outcomes[0])}: did the executor compare deadlineAt with its own clock?`,
+      );
+    },
+  },
+  {
+    id: "executor.batching.keyed-outcomes",
+    level: "must",
+    after: ["executor.invoke.completed", "executor.invoke.handler-not-found"],
+    async run(context) {
+      if ((context.handshake?.maxBatch ?? 1) < 2) {
+        return { skip: "maxBatch is 1" };
+      }
+      const jobs = [
+        invokeJob(context.client, context.unknownName, null),
+        invokeJob(context.client, context.echoName, { n: 1 }),
+      ];
+      const { id, answer, outcomes } = await invoke(context, jobs);
+      expectInvokeResult(answer, id);
+      expectThat(
+        outcomes.length === 2,
+        () => `two jobs, ${outcomes.length} outcomes`,
+      );
+      const byId = new Map(outcomes.map((outcome) => [outcome.job, outcome]));
+      expectThat(
+        byId.get(jobs[1].id)?.op === "result",
+        "the echo job failed beside a failing one: one job's failure failed the batch",
+      );
+      expectThat(
+        byId.get(jobs[0].id)?.op === "fail",
+        "the unknown job did not fail",
+      );
+      expectThat(
+        outcomes.every((outcome) => jobs.some((job) => job.id === outcome.job)),
+        "an outcome names a job that was not sent",
+      );
+    },
+  },
+  {
+    id: "executor.batching.max-batch",
+    level: "must",
+    after: ["executor.invoke.completed"],
+    async run(context) {
+      const max = context.handshake?.maxBatch ?? 1;
+      if (max > 64) {
+        return { skip: `maxBatch is ${max}, above what the kit sends` };
+      }
+      const jobs = Array.from({ length: max + 1 }, (_, n) =>
+        invokeJob(context.client, context.echoName, { n }),
+      );
+      const { id, answer, outcomes } = await invoke(context, jobs);
+      expectInvokeResult(answer, id);
+      expectThat(
+        outcomes.length === jobs.length,
+        () =>
+          `${jobs.length} jobs, ${outcomes.length} outcomes: every job gets exactly one`,
+      );
+      const rejected = outcomes.filter((outcome) => outcome.op === "rejected");
+      expectThat(
+        rejected.length >= 1 &&
+          rejected.every((outcome) => outcome.code === "BUSY"),
+        () =>
+          `one past maxBatch ${max}: expected a rejected BUSY, got ${JSON.stringify(outcomes.map((outcome) => outcome.op))}`,
+      );
+      const ran = outcomes.filter((outcome) => outcome.op === "result").length;
+      expectThat(
+        ran <= max,
+        () => `${ran} jobs ran, more than maxBatch ${max}`,
+      );
+    },
+  },
+  {
+    id: "executor.idempotency.redelivery",
+    level: "should",
+    after: ["executor.invoke.completed"],
+    feature: "idempotency",
+    async run(context) {
+      const job = invokeJob(context.client, context.echoName, {
+        once: context.client.id("k"),
+      });
+      const first = await invoke(context, [job]);
+      expectInvokeResult(first.answer, first.id);
+      const again = await invoke(context, [{ ...job, delivery: 2 }]);
+      expectInvokeResult(again.answer, again.id);
+      expectThat(
+        JSON.stringify(again.outcomes[0]) ===
+          JSON.stringify(first.outcomes[0]) ||
+          (again.outcomes[0]?.op === "result" &&
+            JSON.stringify(
+              (again.outcomes[0] as { result?: unknown }).result,
+            ) ===
+              JSON.stringify(
+                (first.outcomes[0] as { result?: unknown }).result,
+              )),
+        () =>
+          `a redelivery answered ${JSON.stringify(again.outcomes[0])}, not the recorded ${JSON.stringify(first.outcomes[0])}`,
+      );
+    },
+  },
+  {
+    id: "executor.fencing.stale",
+    level: "should",
+    after: ["executor.invoke.completed"],
+    feature: "fencing",
+    async run(context) {
+      const id = context.client.id("job");
+      const newer = invokeJob(context.client, context.echoName, null, {
+        id,
+        attempt: 2,
+        fence: "conf-newer:2000",
+      });
+      const older = invokeJob(context.client, context.echoName, null, {
+        id,
+        attempt: 1,
+        fence: "conf-older:1000",
+      });
+      const first = await invoke(context, [newer]);
+      expectInvokeResult(first.answer, first.id);
+      const stale = await invoke(context, [older]);
+      expectInvokeResult(stale.answer, stale.id);
+      const outcome = stale.outcomes[0];
+      expectThat(
+        outcome?.op === "rejected" && outcome.code === "STALE_FENCE",
+        () =>
+          `an older fence after a newer one answered ${JSON.stringify(outcome)}, not rejected STALE_FENCE`,
+      );
+    },
+  },
+  {
+    id: "executor.status.done-and-unknown",
+    level: "should",
+    after: ["executor.invoke.completed"],
+    feature: "attempt-status",
+    async run(context) {
+      const job = invokeJob(context.client, context.echoName, { status: true });
+      const ran = await invoke(context, [job]);
+      expectInvokeResult(ran.answer, ran.id);
+      const queue = { ns: "conformance", queue: "conformance" };
+      const unknown = context.client.id("job");
+      const envelope = {
+        v: 1,
+        op: "status",
+        id: context.client.id("st"),
+        jobs: [
+          { queue, job: job.id, attempt: 1 },
+          { queue, job: unknown, attempt: 1 },
+        ],
+      };
+      const answer = await answerTo(
+        context,
+        await post(context.client, envelope),
+      );
+      expectThat(
+        answer.status === 200 && answer.signed,
+        () => `status answered ${describe(answer)}`,
+      );
+      const states =
+        (answer.body as { jobs?: { job: string; state: string }[] }).jobs ?? [];
+      const of = (id: string) =>
+        states.find((entry) => entry.job === id)?.state;
+      expectThat(
+        of(job.id) === "done",
+        () => `a finished attempt's state is ${String(of(job.id))}, not "done"`,
+      );
+      expectThat(
+        of(unknown) === "unknown",
+        () => `an attempt never sent is ${String(of(unknown))}, not "unknown"`,
+      );
+    },
+  },
+  {
+    id: "executor.cancel.answers",
+    level: "should",
+    after: ["executor.signing.accepted"],
+    feature: "cancel",
+    async run(context) {
+      const envelope = {
+        v: 1,
+        op: "cancel",
+        id: context.client.id("cx"),
+        reason: "cancelled",
+        jobs: [
+          {
+            queue: { ns: "conformance", queue: "conformance" },
+            job: context.client.id("job"),
+            attempt: 1,
+          },
+        ],
+      };
+      const answer = await answerTo(
+        context,
+        await post(context.client, envelope),
+      );
+      expectThat(
+        answer.status === 200 && answer.signed,
+        () => `cancel answered ${describe(answer)}`,
+      );
+      const body = answer.body as {
+        op?: string;
+        jobs?: { cancelled?: boolean }[];
+      };
+      expectThat(
+        body.op === "cancel-result",
+        `expected op "cancel-result", got ${JSON.stringify(body.op)}`,
+      );
+      expectThat(
+        body.jobs?.[0]?.cancelled === false,
+        "a cancel of an attempt not running here did not answer cancelled: false",
+      );
+    },
+  },
+  {
+    id: "executor.health.ping",
+    level: "must",
+    after: ["executor.signing.accepted"],
+    async run(context) {
+      const envelope = { v: 1, op: "ping", id: context.client.id("pg") };
+      const answer = await answerTo(
+        context,
+        await post(context.client, envelope),
+      );
+      expectThat(
+        answer.status === 200 && answer.signed,
+        () => `ping answered ${describe(answer)}`,
+      );
+      expectThat(
+        (answer.body as { op?: string }).op === "pong",
+        "ping was not answered with pong",
+      );
+    },
+  },
+  {
+    id: "executor.health.checks",
+    level: "should",
+    after: ["executor.signing.accepted"],
+    feature: "health",
+    async run(context) {
+      const envelope = { v: 1, op: "health", id: context.client.id("hl") };
+      const answer = await answerTo(
+        context,
+        await post(context.client, envelope),
+      );
+      expectThat(
+        answer.status === 200 && answer.signed,
+        () => `health answered ${describe(answer)}`,
+      );
+      const body = answer.body as {
+        op?: string;
+        ok?: unknown;
+        checks?: unknown;
+      };
+      expectThat(
+        body.op === "health-result" && typeof body.ok === "boolean",
+        "health was not answered with health-result and ok",
+      );
+      expectThat(
+        body.checks === undefined || Array.isArray(body.checks),
+        "checks is not a list",
+      );
+    },
+  },
+  {
+    id: "executor.health.canary",
+    level: "should",
+    after: ["executor.invoke.completed"],
+    feature: "canary",
+    async run(context) {
+      const job = invokeJob(context.client, REMOTE_CANARY_JOB, {
+        nonce: context.client.id("n"),
+      });
+      const { id, answer, outcomes } = await invoke(context, [job]);
+      expectInvokeResult(answer, id);
+      expectThat(
+        outcomes[0]?.op === "result",
+        () => `the canary answered ${JSON.stringify(outcomes[0])}`,
+      );
+    },
+  },
+  {
+    id: "executor.limits.too-large",
+    level: "must",
+    after: [HS],
+    async run(context) {
+      const max = context.handshake?.maxBodyBytes;
+      if (max === undefined) {
+        return { skip: "the handshake does not say maxBodyBytes" };
+      }
+      if (max > 16 * 1024 * 1024) {
+        return { skip: `maxBodyBytes is ${max}, above what the kit sends` };
+      }
+      const job = invokeJob(
+        context.client,
+        context.echoName,
+        "x".repeat(max + 1),
+      );
+      const envelope = invokeEnvelope(context.client, [job]);
+      const answer = await answerTo(
+        context,
+        await post(context.client, envelope),
+      );
+      expectThat(
+        answer.status === 413 && problemOf(answer) === "TOO_LARGE",
+        () =>
+          `a body of ${max + 1} bytes or more answered ${describe(answer)}, not 413 TOO_LARGE`,
+      );
+    },
+  },
+  {
+    id: "executor.probe.healthz",
+    level: "must",
+    async run(context) {
+      const answer = await answerTo(
+        context,
+        await get(context.client, { unsigned: true, path: "/healthz" }),
+      );
+      expectThat(
+        answer.status === 200,
+        () => `GET /healthz answered ${describe(answer)}`,
+      );
+      expectThat(
+        (answer.body as { ok?: unknown } | undefined)?.ok === true,
+        () => `/healthz answered ${answer.text}, not {"ok":true}`,
+      );
+    },
+  },
+  {
+    id: "executor.probe.readyz",
+    level: "must",
+    async run(context) {
+      const answer = await answerTo(
+        context,
+        await get(context.client, { unsigned: true, path: "/readyz" }),
+      );
+      const body = answer.body as
+        { ready?: unknown; reason?: unknown } | undefined;
+      expectThat(
+        (answer.status === 200 && body?.ready === true) ||
+          (answer.status === 503 && typeof body?.reason === "string"),
+        () => `GET /readyz answered ${describe(answer)}`,
+      );
+      return answer.status === 200
+        ? "ready"
+        : `not ready: ${String(body?.reason)}`;
+    },
+  },
+];
+
+/** The `http` binding. */
+export const httpBinding: ConformanceBinding = {
+  binding: "http",
+  checks,
+};

@@ -64,24 +64,16 @@ export function buildReport(
   const ok = frozen.every(
     (check) => check.level !== "must" || check.status !== "fail",
   );
-  const toMarkdown = (): string => {
-    const lines = [
-      `# Conformance: ${subject}`,
-      "",
-      "Tested against a fake: passing means the provider behaves correctly against its own fake platform, not that @bunnery/jobs has reviewed it or that the platform behaves as the fake does.",
-      "",
-      `API versions: declared ${versions(apiVersion.declared)}; host ${versions(apiVersion.host)}.`,
-      "",
-      `Result: ${ok ? "conforms" : "does not conform"} (${count(frozen, "pass")} passed, ${count(frozen, "fail")} failed, ${count(frozen, "warn")} warned, ${count(frozen, "skip")} skipped).`,
-      "",
-    ];
-    for (const check of frozen) {
-      lines.push(
-        `- ${MARKS[check.status]} \`${check.id}\` (${check.level})${check.detail === undefined ? "" : `: ${check.detail}`}`,
-      );
-    }
-    return `${lines.join("\n")}\n`;
-  };
+  const toMarkdown = (): string =>
+    renderChecklist(
+      subject,
+      [
+        "Tested against a fake: passing means the provider behaves correctly against its own fake platform, not that @bunnery/jobs has reviewed it or that the platform behaves as the fake does.",
+        `API versions: declared ${versions(apiVersion.declared)}; host ${versions(apiVersion.host)}.`,
+      ],
+      frozen,
+      ok,
+    );
   return Object.freeze({
     subject,
     apiVersion,
@@ -89,6 +81,36 @@ export function buildReport(
     ok,
     toMarkdown,
   });
+}
+
+/**
+ * Internal: renders checks as the Markdown checklist every kit prints, under
+ * `# Conformance: <subject>`, with `notes` as paragraphs before the result.
+ */
+export function renderChecklist(
+  /** What was tested. */
+  subject: string,
+  /** Paragraphs between the title and the result line. */
+  notes: readonly string[],
+  /** The checks, in order. */
+  checks: readonly ConformanceCheck[],
+  /** Whether no `must` check failed. */
+  ok: boolean,
+): string {
+  const lines = [`# Conformance: ${subject}`, ""];
+  for (const note of notes) {
+    lines.push(note, "");
+  }
+  lines.push(
+    `Result: ${ok ? "conforms" : "does not conform"} (${count(checks, "pass")} passed, ${count(checks, "fail")} failed, ${count(checks, "warn")} warned, ${count(checks, "skip")} skipped).`,
+    "",
+  );
+  for (const check of checks) {
+    lines.push(
+      `- ${MARKS[check.status]} \`${check.id}\` (${check.level})${check.detail === undefined ? "" : `: ${check.detail}`}`,
+    );
+  }
+  return `${lines.join("\n")}\n`;
 }
 
 /** `core 0.1, summon 0.1`. */
@@ -122,7 +144,9 @@ function count(
  *   failed `must` check and carries the rendered report, and whose
  *   `context.failed` lists their ids.
  */
-export function assertConformance(report: ConformanceReport): void {
+export function assertConformance(
+  report: Pick<ConformanceReport, "subject" | "checks" | "ok" | "toMarkdown">,
+): void {
   if (report.ok) {
     return;
   }

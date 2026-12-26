@@ -1,0 +1,126 @@
+import type { ConformanceCheck } from "../../provider/testing/report";
+import type { HandshakeEnvelope } from "../types";
+import type { ProtocolClient } from "./client";
+
+/**
+ * How the executor kit runs its checks: each binding contributes an ordered
+ * list of {@link ExecutorCheck}s, and the runner runs them in order, skipping
+ * what the candidate's handshake says does not apply and what depends on a
+ * check that failed. Internal to `./remote/testing`.
+ *
+ * **Adding a binding** (WebSocket, TCP, UDP…): write a module under
+ * `bindings/` exporting a {@link ConformanceBinding}, and add it to the
+ * table in `bindings/table.ts` with the URL schemes it serves. Its checks
+ * get the same context and the same report as HTTP's.
+ */
+
+/** Thrown by a check to fail it with `detail`. */
+export class CheckFailed extends Error {
+  override readonly name = "CheckFailed";
+}
+
+/** Fails the running check with `detail` unless `condition` holds. */
+export function expectThat(
+  condition: boolean,
+  detail: string | (() => string),
+): asserts condition {
+  if (!condition) {
+    throw new CheckFailed(typeof detail === "string" ? detail : detail());
+  }
+}
+
+/** What every check sees. */
+export interface ConformanceContext {
+  /** Talks to the candidate. */
+  readonly client: ProtocolClient;
+  /** A job name whose handler answers its job's `data`. */
+  readonly echoName: string;
+  /** A job name the candidate does not run. */
+  readonly unknownName: string;
+  /** The candidate's full handshake, once `executor.handshake.full` passed. */
+  handshake?: HandshakeEnvelope;
+  /** What checks leave for later ones (an invoke's id, a stream's frames). */
+  readonly notes: Map<string, unknown>;
+  /** The ids of the checks that passed so far, across every binding. */
+  readonly passed: Set<string>;
+}
+
+/** What a check's run gives: a detail for the report, nothing, or a reason it does not apply. */
+export type CheckResult = string | void | { readonly skip: string };
+
+/** One check. */
+export interface ExecutorCheck {
+  /** Its stable id, `<binding or "executor">.<group>.<check>`. */
+  readonly id: string;
+  /** `"must"` fails the report; `"should"` warns. */
+  readonly level: "must" | "should";
+  /** Checks that must have passed first; otherwise this one is skipped. */
+  readonly after?: readonly string[];
+  /** A handshake feature the check needs; without it the check is skipped. */
+  readonly feature?: string;
+  /**
+   * Runs the check: resolves (optionally with a detail for the report) to
+   * pass, throws {@link CheckFailed} (or anything) to fail, or resolves
+   * `{ skip }` when it does not apply to this candidate.
+   */
+  readonly run: (
+    context: ConformanceContext,
+  ) => CheckResult | Promise<CheckResult>;
+}
+
+/** A binding's checks, for the URL schemes it serves. */
+export interface ConformanceBinding {
+  /** The binding's name, e.g. `"http"`. */
+  readonly binding: string;
+  /** The checks, in the order they run. */
+  readonly checks: readonly ExecutorCheck[];
+}
+
+/** Runs `checks` in order and returns their outcomes. */
+export async function runChecks(
+  context: ConformanceContext,
+  checks: readonly ExecutorCheck[],
+  skip: ReadonlySet<string>,
+): Promise<ConformanceCheck[]> {
+  const out: ConformanceCheck[] = [];
+  const { passed } = context;
+  for (const check of checks) {
+    const record = (status: ConformanceCheck["status"], detail?: string) => {
+      out.push({ id: check.id, level: check.level, status, detail });
+      if (status === "pass") {
+        passed.add(check.id);
+      }
+    };
+    if (skip.has(check.id)) {
+      record("skip", "skipped by the caller");
+      continue;
+    }
+    const missing = (check.after ?? []).filter((id) => !passed.has(id));
+    if (missing.length > 0) {
+      record("skip", `needs ${missing.join(", ")}`);
+      continue;
+    }
+    if (
+      check.feature !== undefined &&
+      context.handshake?.features?.[check.feature] === undefined
+    ) {
+      record("skip", `the handshake does not list "${check.feature}"`);
+      continue;
+    }
+    try {
+      const result = await check.run(context);
+      if (typeof result === "object" && result !== null) {
+        record("skip", result.skip);
+      } else {
+        record("pass", result ?? undefined);
+      }
+    } catch (error) {
+      const detail =
+        error instanceof CheckFailed
+          ? error.message
+          : `threw ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`;
+      record(check.level === "must" ? "fail" : "warn", detail);
+    }
+  }
+  return out;
+}
