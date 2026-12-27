@@ -1,0 +1,129 @@
+---
+title: Answer JSON, CSV or HTML from one Bun route
+navTitle: JSON, CSV or HTML
+description: Send each client the format it asks for from one Bun route. JSON for code, CSV for a spreadsheet, HTML for a browser, chosen from the request's Accept header.
+related:
+  - /common/responses/
+  - /common/http-headers-for-caching/
+  - /common/views/
+---
+
+The same list of loaves can be useful in three shapes: JSON for a script, CSV for a spreadsheet, HTML for a person in a browser. You could give each its own address, but the request already says what it wants, in its `Accept` header. `res.format()` reads that header and runs the handler for the best match, so one route serves all three. This page builds it, and shows what a client gets when it asks for a format the route does not have.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir loaves
+cd loaves
+bun init -y
+bun add @bunnery/common
+```
+
+## The route
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/answer-json-or-csv/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+
+interface Loaf {
+  name: string;
+  left: number;
+}
+
+const loaves: Loaf[] = [
+  { name: "rye", left: 4 },
+  { name: "sourdough", left: 0 },
+];
+
+// Built once: the same list in each format.
+const line = (l: Loaf) => `${l.name},${l.left}`;
+const item = (l: Loaf) => `<li>${l.name}: ${l.left}</li>`;
+const csv = ["name,left", ...loaves.map(line)].join("\n");
+const rows = loaves.map(item).join("");
+const html = `<ul>${rows}</ul>`;
+const formats = "Ask for JSON, CSV or HTML\n";
+
+const app = new BunHttpAdapter();
+
+app.get("/loaves", (_req, res) => {
+  res.format({
+    json: (_q, r) => r.json(loaves),
+    csv: (_q, r) => r.send(`${csv}\n`),
+    html: (_q, r) => r.send(html),
+    // Anything else: say which formats there are.
+    default: (_q, r) => r.status(406).send(formats),
+  });
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+- **`res.format({ … })`** takes one handler for each format, by a short name (`json`, `csv`, `html`) or a full type such as `"text/csv"`. It runs the one that best matches `Accept`, and sets its `Content-Type`.
+- **`default`** runs when nothing matches. Without one, the request goes to your error handlers as a `406 Not Acceptable` error.
+- **The three bodies are built once**, when the server starts. A route that reads its data per request would build them inside each handler instead.
+
+## Ask for each format
+
+Save this as `try.ts`, and run it in a second terminal. The third `Accept` is the one a browser sends for a page:
+
+```ts title="try.ts" from="examples/docs/common/how-to/answer-json-or-csv/try.ts"
+const url = "http://localhost:3000/loaves";
+
+const accepts = [
+  "application/json",
+  "text/csv",
+  "text/html,application/xhtml+xml,*/*;q=0.8",
+];
+
+for (const accept of accepts) {
+  const answer = await fetch(url, { headers: { accept } });
+  const type = answer.headers.get("content-type");
+  console.log(`${answer.status} ${type}`);
+  console.log(await answer.text());
+}
+
+// A format the route does not offer.
+const png = { accept: "image/png" };
+const refused = await fetch(url, { headers: png });
+console.log(refused.status, await refused.text());
+console.log("Vary:", refused.headers.get("vary"));
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+200 application/json; charset=utf-8
+[{"name":"rye","left":4},{"name":"sourdough","left":0}]
+200 text/csv; charset=utf-8
+name,left
+rye,4
+sourdough,0
+
+200 text/html; charset=utf-8
+<ul><li>rye: 4</li><li>sourdough: 0</li></ul>
+406 Ask for JSON, CSV or HTML
+
+Vary: Accept
+```
+
+**`Vary: Accept`** tells a cache, such as a CDN or the browser's own, that this address answers differently for each `Accept`. Without it, a cache could hand the CSV it stored to the next visitor who asked for HTML. `res.format()` sets it, and the `default` handler's answer keeps it. Keep a `default`: the `406` your error handlers answer without one does not carry the header.
+
+## Check what a client accepts yourself
+
+To decide in your own code, without `res.format()`, call `req.accepts(["json", "csv"])`. It answers the best match from the list, such as `"csv"`, or `false` when the request accepts none of them. Set `Vary: Accept` yourself then, with `res.vary("Accept")`.
+
+## Next
+
+[Send JSON, files and redirects from Bun](/common/responses/) covers every way a route can answer.

@@ -1,0 +1,158 @@
+---
+title: Stop cross-site WebSocket hijacking in Bun
+navTitle: Check the Origin
+description: A WebSocket upgrade carries the visitor's cookies from any website. Check its Origin header in Bun, sign in at the upgrade, and refuse other sites' pages.
+related:
+  - /common/websockets/
+  - /common/cookies/
+  - /auth/protecting-routes/
+---
+
+A page on any website can open a WebSocket to yours, and the browser sends your visitor's cookies with it. CORS, which stops that page reading your other answers, does not cover WebSockets. So a socket that checks only "is there a session cookie?" lets a stranger's page act as your signed-in visitor: read their orders, send messages in their name. This is **cross-site WebSocket hijacking**. The fix is one check at the upgrade: the browser always says which page opened the socket, in the `Origin` header, and a page cannot change it.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir orders-socket
+cd orders-socket
+bun init -y
+bun add @bunnery/common
+```
+
+## Check at the upgrade
+
+Save this as `server.ts`. Two middleware run before the socket opens: the page must be your own, and the visitor must be signed in:
+
+```ts title="server.ts" from="examples/docs/common/how-to/check-websocket-origin/server.ts"
+import type {
+  BunRequest,
+  RouterMiddlewareHandler as Middleware,
+} from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+
+// The pages allowed to open a socket: your own site.
+const pages = new Set(["https://bakery.example.com"]);
+// Who each session cookie belongs to. A real app asks
+// its session store.
+const sessions = new Map([["s-ada-1", "ada"]]);
+
+function visitor(req: BunRequest) {
+  const id = req.cookies?.session;
+  if (typeof id !== "string") return undefined;
+  return sessions.get(id);
+}
+
+// Refuses a page of another site. A script, or an app
+// that is not a browser, sends no Origin.
+const ownPages: Middleware = (req, res, next) => {
+  const origin = req.get("origin");
+  if (!origin || pages.has(origin)) return next();
+  res.status(403).send("Not from this site");
+};
+
+const signedIn: Middleware = (req, res, next) => {
+  if (visitor(req)) return next();
+  res.status(401).send("Sign in first");
+};
+
+const app = new BunHttpAdapter<{ name: string }>();
+
+app.ws(
+  "/orders",
+  ownPages,
+  signedIn,
+  {
+    open(ws) {
+      ws.send(`hello ${ws.data.custom.name}`);
+    },
+    message(ws, order) {
+      ws.send(`order taken: ${String(order)}`);
+    },
+  },
+  // Runs once both checks passed.
+  {
+    onUpgrade(req) {
+      return { custom: { name: visitor(req)! } };
+    },
+  },
+);
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+- **Middleware between the path and the handler** run before the upgrade, as on any route. One that answers instead of calling `next()` refuses the socket; it is never opened.
+- **`ownPages` goes first**, so a page of another site is refused before anything reads its cookies.
+- **No `Origin` at all** is let through: a browser always sends one with a WebSocket, so a request without it comes from a script or an app, not from a page borrowing your visitor's cookies. It still has to pass `signedIn`.
+- **`onUpgrade`** runs once both have passed, and puts the visitor's name on the socket as `ws.data.custom`.
+
+## Try four visitors
+
+Save this as `try.ts`, and run it in a second terminal. Bun's `WebSocket` can set any header, so it plays each visitor's browser:
+
+```ts title="try.ts" from="examples/docs/common/how-to/check-websocket-origin/try.ts"
+const url = "ws://localhost:3000/orders";
+const cookie = "session=s-ada-1";
+
+type Sent = Record<string, string>;
+
+// Opens a socket with the headers a browser would send,
+// and says what happened.
+function connect(label: string, headers: Sent) {
+  const done = Promise.withResolvers<void>();
+  const ws = new WebSocket(url, { headers });
+  ws.onmessage = (event) => {
+    console.log(`${label}: ${String(event.data)}`);
+    ws.close();
+  };
+  ws.onerror = () => console.log(`${label}: refused`);
+  ws.onclose = () => done.resolve();
+  return done.promise;
+}
+
+const own = "https://bakery.example.com";
+const other = "https://evil.example.net";
+
+await connect("own page", { origin: own, cookie });
+await connect("other site", { origin: other, cookie });
+await connect("a script", { cookie });
+await connect("signed out", { origin: own });
+
+// The same checks answer a plain request, with a reason.
+const answer = await fetch("http://localhost:3000/orders", {
+  headers: { origin: other, cookie },
+});
+console.log(answer.status, await answer.text());
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+own page: hello ada
+other site: refused
+a script: hello ada
+signed out: refused
+403 Not from this site
+```
+
+The other site's page had Ada's cookie and was still refused. A browser sees only that the socket failed, never the reason, so the last request sends the same headers as a plain `GET`: the same middleware answer it, with their status and text.
+
+## Keep the list right
+
+- **List every address your pages are served from**, with the scheme and port: `https://bakery.example.com` and `https://www.bakery.example.com` are two origins, and `http://localhost:5173` is a third, for development only.
+- **Compare whole origins, never a prefix.** `origin.startsWith("https://bakery.example.com")` lets in `https://bakery.example.com.evil.example`.
+- **A token instead of a cookie** removes the problem: a page of another site cannot read your token, so it cannot send it. A socket signed in by cookie needs the `Origin` check.
+
+## Next
+
+[Real-time chat with WebSockets in Bun](/common/websockets/) builds rooms and broadcasts on top of a socket like this one.

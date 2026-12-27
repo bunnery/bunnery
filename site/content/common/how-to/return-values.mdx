@@ -317,7 +317,7 @@ The table does three jobs:
 - **The server checks each body it sends**, when the app's `responseValidation` is `"error"`. Book `2` was read from a file and only said to be a book: its `id` is a number. TypeScript believed the `as`, but the server did not, and the body went to the error handler instead of the caller. The default, `"off"`, checks nothing while the app runs, and `"warn"` logs the problem and sends the body.
 - **The API document lists each status** with its schema, so the docs and a generated client know the `404` too.
 
-`returns(Book, handler)` is short for `returns({ 200: Book }, handler)`.
+`returns(Book, handler)` is short for `returns({ 200: Book }, handler)`. [Declare every status a Bun route can return](/common/how-to/declare-response-statuses/) puts a table on a route that creates, with its `201`, `409` and `422`.
 
 Create `mistake.ts` to see TypeScript refuse a body:
 

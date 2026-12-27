@@ -1,0 +1,161 @@
+---
+title: Declare every status a Bun route can return
+navTitle: Declare statuses
+description: Declare each status a Bun route answers in one table, 201, 404 and 409 included, with its body schema and headers, so the docs and the typed client match it.
+related:
+  - /common/how-to/return-values/
+  - /common/api-docs/
+  - /common/response-checks/
+---
+
+A route that adds a book does not only answer `200`. It answers `201` with the new book and where to find it, `409` when the book is already there, and `422` when the request is wrong. Each of those is part of your API, and a client has to handle each one. With `returns()` you list them in one table, a schema per status. TypeScript then holds the handler to the table, the server checks each body it sends, and the API document lists every status. This page builds a small bookshelf with them.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir shelf
+cd shelf
+bun init -y
+bun add @bunnery/common zod
+```
+
+## The table
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/declare-response-statuses/server.ts"
+import { BunHttpAdapter, reply, returns } from "@bunnery/common";
+import { z } from "zod";
+
+const Book = z.object({
+  id: z.string(),
+  title: z.string(),
+});
+const Problem = z.object({ error: z.string() });
+const NewBook = z.object({ title: z.string().min(1) });
+
+const emma = { id: "emma", title: "Emma" };
+const shelf = new Map([[emma.id, emma]]);
+function idOf(title: string) {
+  return title.toLowerCase().replaceAll(" ", "-");
+}
+
+// "error": a body that does not match its status is
+// not sent.
+export const app = new BunHttpAdapter(0, {
+  responseValidation: "error",
+});
+
+// Each status the route can answer, with its body.
+const created = {
+  201: {
+    headers: z.object({ location: z.string() }),
+    content: { "application/json": Book },
+  },
+  409: Problem,
+  422: Problem,
+};
+
+app.post(
+  "/books",
+  returns(created, (req) => {
+    const input = NewBook.safeParse(req.body);
+    if (!input.success) {
+      return reply(422, { error: "A title is needed" });
+    }
+    const id = idOf(input.data.title);
+    if (shelf.has(id)) {
+      return reply(409, { error: `${id} is on the shelf` });
+    }
+    const book = { id, title: input.data.title };
+    shelf.set(id, book);
+    const location = `/books/${id}`;
+    return reply(201, book, { headers: { location } });
+  }),
+);
+
+app.get(
+  "/books/:id",
+  returns({ 200: Book, 404: Problem }, (req) => {
+    const book = shelf.get(req.params.id);
+    return book ?? reply(404, { error: "No such book" });
+  }),
+);
+
+if (import.meta.main) {
+  await app.listen(3000);
+  console.log(`Listening on ${app.url}`);
+}
+```
+
+- **Each key of the table is a status**, and its value is the body's schema. `{ 200: Book, 404: Problem }` is the short form.
+- **A status with headers** takes `headers` and `content` (its body by media type), as `201` does here with its `location`.
+- **`reply(status, body, { headers })`** answers with a status from the table. A plain `return book` is the `200`.
+- **TypeScript checks every answer against the table.** `reply(201, book)` without the `location` does not compile, and neither does `reply(410, …)`, a status the table does not list.
+- **`responseValidation: "error"`** has the server check each body as it is sent, so a body that lies about its type (a value read from a file, cast with `as`) goes to your error handler instead of the client. The default, `"off"`, leaves it to TypeScript.
+
+## Try every status
+
+Save this as `try.ts`. It calls the app without a port, then asks for the API document:
+
+```ts title="try.ts" from="examples/docs/common/how-to/declare-response-statuses/try.ts"
+import { generateOpenApi } from "@bunnery/common/lib/docs";
+import { z } from "zod";
+import { app } from "./server";
+
+async function show(answer: Response) {
+  const where = answer.headers.get("location");
+  const text = await answer.text();
+  const after = where ? ` (location ${where})` : "";
+  console.log(`${answer.status} ${text}${after}`);
+}
+
+const json = { "content-type": "application/json" };
+function add(title: string) {
+  const body = JSON.stringify({ title });
+  const init = { method: "POST", headers: json, body };
+  return app.fetch("/books", init);
+}
+
+await show(await add("Persuasion"));
+await show(await add("Persuasion"));
+await show(await add(""));
+await show(await app.fetch("/books/persuasion"));
+await show(await app.fetch("/books/lady-susan"));
+
+// The API document lists each status, from the same table.
+const info = { title: "Shelf", version: "1.0.0" };
+const { document } = generateOpenApi(app, info);
+// Read the part we print with a schema: the statuses.
+const Statuses = z.record(z.string(), z.object({}));
+const Operation = z.object({ responses: Statuses });
+const Paths = z.record(z.string(), z.record(z.string(), Operation));
+const paths = Paths.parse(document.paths);
+for (const [path, verbs] of Object.entries(paths)) {
+  for (const [verb, operation] of Object.entries(verbs)) {
+    const codes = Object.keys(operation.responses);
+    const name = `${verb.toUpperCase()} ${path}`;
+    console.log(`${name}: ${codes.join(", ")}`);
+  }
+}
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+201 {"id":"persuasion","title":"Persuasion"} (location /books/persuasion)
+409 {"error":"persuasion is on the shelf"}
+422 {"error":"A title is needed"}
+200 {"id":"persuasion","title":"Persuasion"}
+404 {"error":"No such book"}
+POST /books: 201, 409, 422
+GET /books/{id}: 200, 404
+```
+
+The document's statuses come from the same tables, so the docs never list fewer answers than the route gives.
+
+## Next
+
+[Return a value instead of res.json() in Bun](/common/how-to/return-values/) covers `returns()` from the start, with media types and variants of one status.

@@ -151,6 +151,8 @@ All three calls failed with the old token, and all three succeeded after one ref
 
 Here the page keeps the token in a variable. In a real page it comes from where your sign-in keeps it, and `refresh` usually calls your sign-in service. If the server sets the token as a cookie instead, you need none of this: the browser sends the cookie by itself.
 
+A bearer token works for whoever holds a copy of it. To make a stolen copy useless, [Bind access tokens to a key with DPoP](/signatures/dpop/), and to prove that each request came from your client, [Sign every request a typed API client sends](/signatures/how-to/sign-client-requests/).
+
 ## Next
 
 [Handle errors from a typed Bun API client](/client/results-and-errors/) covers the other answers a call can give.

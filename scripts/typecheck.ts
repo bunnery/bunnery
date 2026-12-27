@@ -106,6 +106,10 @@ export const PROJECTS = [
   // pins it, beside the repo's arktype 2. Needs `bun install
   // --frozen-lockfile` there first, like the benches.
   "examples/docs/client/how-to/bundle-arktype-schemas/tsconfig.json",
+  // One guide's files, a project of its own: the arktype 3 a reader's
+  // install gets, beside the repo's arktype 2. Needs `bun install
+  // --frozen-lockfile` there first, like the benches.
+  "examples/docs/contract/how-to/use-arktype/tsconfig.json",
   // The "Move from another library" guides' files, a project of its own: the
   // libraries a reader moves from (cache-manager, Keyv, lru-cache, …), kept
   // out of the repo's dependencies. Needs `bun install --frozen-lockfile`

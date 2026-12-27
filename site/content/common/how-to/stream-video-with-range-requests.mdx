@@ -1,0 +1,126 @@
+---
+title: Stream video with range requests in Bun
+navTitle: Stream video
+description: Let a video player seek through a file served by Bun. Answer range requests with 206 Partial Content, refuse impossible ranges, and cache files the right way.
+related:
+  - /common/how-to/serve-static-files/
+  - /common/how-to/send-a-file-download/
+  - /common/http-headers-for-caching/
+---
+
+A video player never downloads the whole file before it plays. It asks for the first piece, then for the piece at the place you drag the slider to, with a `Range` header: "bytes 900000 to the end, please". A server that ignores the header sends the whole file every time, so seeking waits for the download, and Safari will not play the video at all. `res.sendFile()` answers ranges for you. This page serves a file and asks for it the way a player does.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir videos-demo
+cd videos-demo
+bun init -y
+bun add @bunnery/common
+```
+
+Put a video in a `videos` folder. To follow along without one, make a stand-in of one million random bytes:
+
+```sh title="Terminal"
+mkdir videos
+head -c 1000000 /dev/urandom > videos/clip.mp4
+```
+
+## Serve the folder
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/stream-video-with-range-requests/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+
+const app = new BunHttpAdapter();
+
+app.get("/videos/:name", async (req, res) => {
+  await res.sendFile(req.params.name, {
+    root: "videos",
+    // Answer Range requests with 206 (the default).
+    acceptRanges: true,
+    // A video file never changes under its name: let
+    // browsers and CDNs keep it for a year.
+    maxAge: "365d",
+    immutable: true,
+  });
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+- **`root: "videos"`** keeps every request inside that folder: a name such as `../server.ts` is refused, never served.
+- **`acceptRanges`** is on by default. It sends `Accept-Ranges: bytes`, which tells a player it may ask for pieces, and answers each range with `206 Partial Content`.
+- **`maxAge` and `immutable`** let browsers and CDNs keep each piece. Use them only when a file never changes under its name; give a new version a new name, such as `clip-v2.mp4`.
+
+## Ask like a player
+
+Save this as `try.ts`, and run it in a second terminal:
+
+```ts title="try.ts" from="examples/docs/common/how-to/stream-video-with-range-requests/try.ts"
+const url = "http://localhost:3000/videos/clip.mp4";
+
+type Sent = Record<string, string>;
+
+async function ask(label: string, headers: Sent = {}) {
+  const answer = await fetch(url, { headers });
+  const size = (await answer.arrayBuffer()).byteLength;
+  const range = answer.headers.get("content-range") ?? "-";
+  const { status } = answer;
+  const text = `${status}, ${size} bytes, ${range}`;
+  console.log(`${label}: ${text}`);
+  return answer;
+}
+
+// The whole file, as a download asks for it.
+const whole = await ask("whole");
+for (const name of ["accept-ranges", "cache-control"]) {
+  console.log(`  ${name}: ${whole.headers.get(name)}`);
+}
+// The first kilobyte: what a player asks for first.
+await ask("start", { range: "bytes=0-1023" });
+// A seek near the end.
+await ask("seek", { range: "bytes=900000-" });
+// Past the end of the file.
+await ask("too far", { range: "bytes=5000000-" });
+
+// A range, if the file is still the one the player had.
+const etag = whole.headers.get("etag") ?? "";
+const range = "bytes=0-9";
+await ask("same file", { range, "if-range": etag });
+await ask("changed", { range, "if-range": '"v1"' });
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+whole: 200, 1000000 bytes, -
+  accept-ranges: bytes
+  cache-control: public, max-age=31536000, immutable
+start: 206, 1024 bytes, bytes 0-1023/1000000
+seek: 206, 100000 bytes, bytes 900000-999999/1000000
+too far: 416, 0 bytes, bytes */1000000
+same file: 206, 10 bytes, bytes 0-9/1000000
+changed: 200, 1000000 bytes, -
+```
+
+- **`206`** carries only the bytes asked for, and `Content-Range` says which, out of how many.
+- **`416 Range Not Satisfiable`** answers a range past the end, with `bytes */1000000` so the player learns the real size.
+- **`If-Range`** asks for a range only if the file is still the one the player had, named by its `ETag`. When it no longer matches, the server sends the whole new file with `200`, so a player never joins pieces of two versions.
+- **Several ranges in one request** (`bytes=0-9,100-109`) are answered with the whole file. Players ask for one range at a time.
+
+## Next
+
+[Send ETag and Cache-Control headers from Bun](/common/http-headers-for-caching/) explains the caching headers in this answer.

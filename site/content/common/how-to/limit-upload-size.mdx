@@ -1,0 +1,162 @@
+---
+title: Limit upload size and file types in Bun
+navTitle: Limit uploads
+description: Cap the size and number of files a Bun API accepts, refuse types you do not want by their real content rather than their name, and clean up a refused upload.
+related:
+  - /common/uploads/
+  - /common/how-to/upload-several-files/
+  - /common/how-to/raise-the-body-size-limit/
+---
+
+An upload form is an open door: without limits, anyone can send a 2 GB file, a thousand small ones, or a script named `cat.png`. This page closes it with three checks, each refusing with its own code: a size for each file, a number of files, and a type judged from the file's bytes rather than its name. A refused upload leaves nothing behind, even the files of it that had already been saved.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir photo-limits
+cd photo-limits
+bun init -y
+bun add @bunnery/common
+```
+
+## The limits
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/limit-upload-size/server.ts"
+import {
+  BunHttpAdapter,
+  handleMultipartAnyFiles,
+  transformUploadOptions,
+  UploadError,
+} from "@bunnery/common";
+
+const KB = 1024;
+
+const photos = transformUploadOptions({
+  storageType: "disk",
+  dest: "uploads",
+  // At most three files, of 100 KB each.
+  limits: { files: 3, fileSize: 100 * KB },
+  // Judge each file by its bytes, not its name.
+  filter: (_req, file) => {
+    const real = file.validatedMimeType?.mime ?? "unknown";
+    if (real === "image/png" || real === "image/jpeg") {
+      return true;
+    }
+    const name = file.originalFilename;
+    return `${name} is ${real}, not a photo`;
+  },
+});
+
+const app = new BunHttpAdapter(0, {
+  // The whole request, files and fields together.
+  request: { parseBody: { maxContentLength: 400 * KB } },
+});
+
+app.post("/photos", async (req, res) => {
+  try {
+    const upload = handleMultipartAnyFiles;
+    const { files } = await upload(req, photos);
+    const names = files.map((f) => f.originalFilename);
+    res.status(201).json({ saved: names });
+  } catch (error) {
+    if (!(error instanceof UploadError)) throw error;
+    const { code, field, message } = error;
+    res.status(error.status).json({ code, field, message });
+  }
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+- **`limits.fileSize`** is the most bytes one file may have, and **`limits.files`** the most files one request may carry. Over either, the upload is refused with `413` and `LIMIT_FILE_SIZE` or `LIMIT_FILE_COUNT`. A file is never cut short to fit.
+- **`filter`** sees each file once it has arrived. `file.validatedMimeType` is the type read from its first bytes, and is `undefined` when the bytes match no known type. Return `true` to keep the file, `false` to leave it out quietly, or a message to refuse the whole upload with `400` and `FILTER_REJECTED`.
+- **`maxContentLength`** caps the whole request, files and text fields together. Over it, the adapter answers `413` before any route runs. Set it a little over what your limits allow (here 3 files of 100 KB, plus room for the fields).
+
+## Try each limit
+
+Save this as `try.ts`, and run it in a second terminal. Its pictures are a real 1 by 1 pixel PNG, padded to the size each case needs:
+
+```ts title="try.ts" from="examples/docs/common/how-to/limit-upload-size/try.ts"
+import { readdir } from "node:fs/promises";
+
+const KB = 1024;
+// A real 1 by 1 pixel PNG picture.
+const PIXEL = Uint8Array.fromBase64(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAf" +
+    "FcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAA" +
+    "AABJRU5ErkJggg==",
+);
+
+// The picture, padded to `size` bytes.
+function png(name: string, size = KB) {
+  const bytes = new Uint8Array(size);
+  bytes.set(PIXEL);
+  return new File([bytes], name, { type: "image/png" });
+}
+
+async function upload(label: string, files: File[]) {
+  const form = new FormData();
+  for (const file of files) form.append("photos", file);
+  const url = "http://localhost:3000/photos";
+  const init = { method: "POST", body: form };
+  const answer = await fetch(url, init);
+  const text = await answer.text();
+  console.log(`${label}: ${answer.status} ${text}`);
+}
+
+await upload("two photos", [png("a.png"), png("b.png")]);
+await upload("too big", [png("huge.png", 150 * KB)]);
+const names = ["1.png", "2.png", "3.png", "4.png"];
+const four = names.map((name) => png(name));
+await upload("four photos", four);
+
+// Text in a file named like a picture.
+const fake = new File(["not a picture"], "cat.png", {
+  type: "image/png",
+});
+await upload("renamed", [png("c.png"), fake]);
+
+const kept = await readdir("uploads");
+console.log(`files in uploads: ${kept.length}`);
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+two photos: 201 {"saved":["a.png","b.png"]}
+too big: 413 {"code":"LIMIT_FILE_SIZE","field":"photos","message":"File too large"}
+four photos: 413 {"code":"LIMIT_FILE_COUNT","message":"Too many files"}
+renamed: 400 {"code":"FILTER_REJECTED","field":"photos","message":"cat.png is unknown, not a photo"}
+files in uploads: 2
+```
+
+Only the first two photos were kept. In the last case, `c.png` was a real photo and had been saved already; when `cat.png` was refused, the whole upload was, and `c.png` was removed from `uploads` with it. The name `cat.png` and the type the client claimed, `image/png`, changed nothing: the bytes were text.
+
+## The codes
+
+The codes are multer's, so a client written for an Express API reads them unchanged:
+
+| Code                    | Status | When                                      |
+| ----------------------- | ------ | ----------------------------------------- |
+| `LIMIT_FILE_SIZE`       | 413    | a file is over `limits.fileSize`          |
+| `LIMIT_FILE_COUNT`      | 413    | more files than `limits.files`            |
+| `LIMIT_FIELD_COUNT`     | 413    | more text fields than `limits.fields`     |
+| `LIMIT_UNEXPECTED_FILE` | 400    | a file on a field the route does not take |
+| `FILTER_REJECTED`       | 400    | the filter answered a message             |
+
+## Next
+
+[Upload several files in one Bun request](/common/how-to/upload-several-files/) takes files on several fields, each with its own count.

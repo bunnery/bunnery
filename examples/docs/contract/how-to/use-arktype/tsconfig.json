@@ -1,0 +1,13 @@
+{
+  // The guide "Write a @bunnery/contract contract with arktype": its own
+  // project, with its own node_modules (arktype 3, the version a reader's
+  // install gets), so examples/docs/tsconfig.json leaves it out.
+  // @bunnery/contract resolves from the repository's node_modules, above.
+  "extends": "../../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "typeRoots": ["../../../../../node_modules/@types"],
+    "types": ["bun"]
+  },
+  "include": ["./**/*.ts"],
+  "exclude": ["node_modules"]
+}

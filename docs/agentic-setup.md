@@ -113,7 +113,8 @@ The machine rebooted on 2026-10-22, which empties `/tmp`. Before any gate:
    `packages/common/bench`, `packages/jobs/bench`,
    `packages/cache/bench`, `packages/jobs/e2e/workerd`, `benchmarks/`, `templates/compute-provider/`,
    `site/`, `tools/vscode-bun-lint/`,
-   `examples/docs/client/how-to/bundle-arktype-schemas/` and
+   `examples/docs/client/how-to/bundle-arktype-schemas/`,
+   `examples/docs/contract/how-to/use-arktype/` and
    `examples/docs/move-from/`, then
    `bun scripts/typecheck.ts` (32 projects).
 
@@ -791,7 +792,8 @@ short:
   `packages/common/bench`, `packages/jobs/bench`,
   `packages/cache/bench`, `packages/jobs/e2e/workerd`, `benchmarks/`, `templates/compute-provider/`,
   `site/`, `tools/vscode-bun-lint/`,
-  `examples/docs/client/how-to/bundle-arktype-schemas/` and
+  `examples/docs/client/how-to/bundle-arktype-schemas/`,
+  `examples/docs/contract/how-to/use-arktype/` and
   `examples/docs/move-from/`: without them those projects fail on missing
   modules, and that noise hides real errors in the same projects. Frozen,
   because a plain install re-resolves and rewrites the lock, so the gate would
