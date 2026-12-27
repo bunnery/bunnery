@@ -23,10 +23,7 @@ export function installJobsConsole(
   signIn: SignInRedirect,
 ): void {
   const api = createJobsApi({
-    // `createJobsApi` takes an untyped context for now
-    // (https://github.com/bunnery/bunnery/issues/1434); the cast goes once it
-    // takes any job map.
-    jobs: jobs as unknown as BunJobs,
+    jobs,
     basePath: ADMIN_PATHS.jobsApi,
     authorize: async (req) => {
       const who = await operatorOf(auth, req);
