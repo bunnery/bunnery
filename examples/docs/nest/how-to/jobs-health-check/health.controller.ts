@@ -11,7 +11,7 @@ export class HealthController {
     private readonly health: HealthCheckService,
     @Inject(BunJobsHealthIndicator)
     private readonly jobs: BunJobsHealthIndicator,
-    @InjectQueue("emails") private readonly emails: BunQueue,
+    @InjectQueue("emails") private readonly emails: BunQueue<{ to: string }>,
   ) {}
 
   @Get("health")

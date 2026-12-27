@@ -1,8 +1,11 @@
+import { z } from "zod";
+
 const base = "http://localhost:3000/admin";
 const signedIn = { headers: { cookie: "sid=sid-ada" } };
 
 const stranger = await fetch(`${base}/jobs`);
-const problem = (await stranger.json()) as { detail: string };
+const Problem = z.object({ detail: z.string() });
+const problem = Problem.parse(await stranger.json());
 console.log("stranger:", stranger.status, problem.detail);
 
 const page = await fetch(`${base}/jobs`, signedIn);

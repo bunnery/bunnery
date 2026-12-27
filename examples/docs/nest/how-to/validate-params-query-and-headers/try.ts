@@ -1,11 +1,13 @@
+import { z } from "zod";
+
 const base = "http://localhost:3000/shops";
 
 /** One problem in a refused request. */
-interface Issue {
-  target: string;
-  path: string;
-  message: string;
-}
+const Refusal = z.object({
+  issues: z.array(
+    z.object({ target: z.string(), path: z.string(), message: z.string() }),
+  ),
+});
 
 /** Searches, and prints the answer or each problem. */
 async function search(path: string, headers: Record<string, string>) {
@@ -14,7 +16,7 @@ async function search(path: string, headers: Record<string, string>) {
     console.log(answer.status, await answer.text());
     return;
   }
-  const { issues } = (await answer.json()) as { issues: Issue[] };
+  const { issues } = Refusal.parse(await answer.json());
   console.log(answer.status);
   for (const { target, path, message } of issues) {
     console.log(`  ${target} ${path}: ${message}`);

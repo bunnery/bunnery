@@ -5,7 +5,9 @@ import { Controller, HttpCode, Post } from "@nestjs/common";
 /** One of your own routes, which adds a job. */
 @Controller("signups")
 export class SignupsController {
-  constructor(@InjectQueue("emails") private emails: BunQueue) {}
+  constructor(
+    @InjectQueue("emails") private emails: BunQueue<{ to: string }>,
+  ) {}
 
   @Post()
   @HttpCode(202)

@@ -1,10 +1,15 @@
+import { z } from "zod";
+
 const base = "ws://localhost:3000/lobby";
+
+/** A packet the gateway sends: its event name and its text. */
+const Packet = z.object({ data: z.tuple([z.string(), z.string()]) });
 
 /** Joins a room, and prints what the connection hears. */
 async function join(who: string, room: string) {
   const socket = new WebSocket(`${base}?room=${room}`);
   socket.addEventListener("message", (message) => {
-    const [, text] = JSON.parse(String(message.data)).data;
+    const [, text] = Packet.parse(JSON.parse(String(message.data))).data;
     console.log(`${who} (${room}) hears: ${text}`);
   });
   await new Promise((opened) => {

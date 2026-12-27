@@ -183,13 +183,18 @@ Listening on http://127.0.0.1:3000
 Create `try.ts`. Ada and Bob sit in the kitchen and Cleo in the garden. Ada calls everyone to dinner, then an HTTP request warns the garden about the rain:
 
 ```ts title="try.ts" from="examples/docs/nest/how-to/send-to-websocket-rooms/try.ts"
+import { z } from "zod";
+
 const base = "ws://localhost:3000/lobby";
+
+/** A packet the gateway sends: its event name and its text. */
+const Packet = z.object({ data: z.tuple([z.string(), z.string()]) });
 
 /** Joins a room, and prints what the connection hears. */
 async function join(who: string, room: string) {
   const socket = new WebSocket(`${base}?room=${room}`);
   socket.addEventListener("message", (message) => {
-    const [, text] = JSON.parse(String(message.data)).data;
+    const [, text] = Packet.parse(JSON.parse(String(message.data))).data;
     console.log(`${who} (${room}) hears: ${text}`);
   });
   await new Promise((opened) => {

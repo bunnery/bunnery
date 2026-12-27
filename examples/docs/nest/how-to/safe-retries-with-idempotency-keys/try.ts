@@ -1,10 +1,12 @@
+import { z } from "zod";
+
 const url = "http://localhost:3000/payments";
 
 /** A payment, or a refusal with its code or its title. */
-interface Answer {
-  code?: string;
-  title?: string;
-}
+const Answer = z.object({
+  code: z.string().optional(),
+  title: z.string().optional(),
+});
 
 /** Pays as someone, with a key or without, and prints the answer. */
 async function pay(who: string, amount: number, key = "") {
@@ -19,8 +21,9 @@ async function pay(who: string, amount: number, key = "") {
     body: JSON.stringify({ amount }),
   });
   const replayed = answer.headers.get("idempotent-replayed");
-  const body = (await answer.json()) as Answer;
-  const said = body.code ?? body.title ?? JSON.stringify(body);
+  const text = await answer.text();
+  const body = Answer.parse(JSON.parse(text));
+  const said = body.code ?? body.title ?? text;
   console.log(who, answer.status, replayed ?? "-", said);
 }
 

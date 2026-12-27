@@ -1,5 +1,12 @@
+import { z } from "zod";
+
+/** Any JSON value. */
+const Json = z.json();
+type JsonValue = z.output<typeof Json>;
+
 /** One message from the gateway: its event name and its data. */
-export type Message = [event: string, data: unknown];
+const Packet = z.object({ data: z.tuple([z.string(), Json]) });
+export type Message = z.output<typeof Packet>["data"];
 
 /** Opens a connection, and keeps every message until a test reads it. */
 export async function connect(url: string) {
@@ -8,9 +15,7 @@ export async function connect(url: string) {
   const waiting: ((message: Message) => void)[] = [];
 
   socket.addEventListener("message", (event) => {
-    const packet = JSON.parse(String(event.data)) as {
-      data: Message;
-    };
+    const packet = Packet.parse(JSON.parse(String(event.data)));
     const reader = waiting.shift();
     if (reader) reader(packet.data);
     else arrived.push(packet.data);
@@ -28,7 +33,7 @@ export async function connect(url: string) {
       return new Promise((resolve) => waiting.push(resolve));
     },
     /** Sends one event, in the gateway's packet shape. */
-    send(event: string, data: unknown) {
+    send(event: string, data: JsonValue) {
       const packet = { type: 2, namespace: "/", data: [event, data] };
       socket.send(JSON.stringify(packet));
     },

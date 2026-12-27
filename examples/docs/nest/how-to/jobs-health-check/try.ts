@@ -1,12 +1,16 @@
+import { z } from "zod";
+
 const base = "http://localhost:3000";
 
-interface Health {
-  details: { jobs: { status: string; message?: string } };
-}
+const Health = z.object({
+  details: z.object({
+    jobs: z.object({ status: z.string(), message: z.string().optional() }),
+  }),
+});
 
 async function health() {
   const answer = await fetch(`${base}/health`);
-  const body = (await answer.json()) as Health;
+  const body = Health.parse(await answer.json());
   const { status, message } = body.details.jobs;
   return `${answer.status} ${status}${message ? ` (${message})` : ""}`;
 }

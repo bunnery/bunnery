@@ -1,9 +1,8 @@
 import { llmTranslator } from "@bunnery/i18n/llm";
+import { z } from "zod";
 
 /** The answer of a chat API that takes and gives JSON. */
-interface ModelAnswer {
-  text: string;
-}
+const ModelAnswer = z.object({ text: z.string() });
 
 export const translate = llmTranslator({
   name: "my-model",
@@ -21,7 +20,7 @@ export const translate = llmTranslator({
       const refused = new Error(`model API answered ${response.status}`);
       throw Object.assign(refused, { retryable: false });
     }
-    const answer = (await response.json()) as ModelAnswer;
+    const answer = ModelAnswer.parse(await response.json());
     return answer.text;
   },
 });

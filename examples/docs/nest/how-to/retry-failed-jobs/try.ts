@@ -1,4 +1,7 @@
+import { z } from "zod";
+
 const base = "http://localhost:3000/emails";
+const Added = z.object({ id: z.string() });
 
 /** Queues a welcome email, and returns its job's id. */
 async function send(to: string): Promise<string> {
@@ -7,7 +10,7 @@ async function send(to: string): Promise<string> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ to }),
   });
-  const { id } = (await answer.json()) as { id: string };
+  const { id } = Added.parse(await answer.json());
   return id;
 }
 

@@ -19,7 +19,7 @@ Make a project with @bunnery/jobs and @bunnery/ui:
 mkdir my-app
 cd my-app
 bun init -y
-bun add @bunnery/nest @bunnery/jobs @bunnery/ui
+bun add @bunnery/nest @bunnery/jobs @bunnery/ui zod
 bun add @nestjs/common @nestjs/core
 bun add reflect-metadata rxjs
 ```
@@ -167,11 +167,14 @@ Dashboard at http://127.0.0.1:3000/admin/jobs
 Open that address in a browser to see it. A browser without the cookie gets the `401` answer. Create `try.ts`, which asks for the page and the API with the cookie and without it:
 
 ```ts title="try.ts" from="examples/docs/nest/how-to/add-a-jobs-dashboard/try.ts"
+import { z } from "zod";
+
 const base = "http://localhost:3000/admin";
 const signedIn = { headers: { cookie: "sid=sid-ada" } };
 
 const stranger = await fetch(`${base}/jobs`);
-const problem = (await stranger.json()) as { detail: string };
+const Problem = z.object({ detail: z.string() });
+const problem = Problem.parse(await stranger.json());
 console.log("stranger:", stranger.status, problem.detail);
 
 const page = await fetch(`${base}/jobs`, signedIn);

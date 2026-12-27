@@ -19,7 +19,7 @@ Make a project with @bunnery/jobs:
 mkdir my-app
 cd my-app
 bun init -y
-bun add @bunnery/nest @bunnery/jobs
+bun add @bunnery/nest @bunnery/jobs zod
 bun add @nestjs/common @nestjs/core
 bun add reflect-metadata rxjs
 ```
@@ -116,7 +116,9 @@ import { Controller, HttpCode, Post } from "@nestjs/common";
 /** One of your own routes, which adds a job. */
 @Controller("signups")
 export class SignupsController {
-  constructor(@InjectQueue("emails") private emails: BunQueue) {}
+  constructor(
+    @InjectQueue("emails") private emails: BunQueue<{ to: string }>,
+  ) {}
 
   @Post()
   @HttpCode(202)
@@ -194,13 +196,15 @@ Listening on http://127.0.0.1:3000
 Create `try.ts`. It signs up through the app's own route, then calls the API as nobody, as Grace the viewer, and as Ada the admin:
 
 ```ts title="try.ts" from="examples/docs/nest/how-to/add-a-jobs-admin-api/try.ts"
+import { z } from "zod";
+
 const app = "http://localhost:3000";
 
 /** What the API answers: a refusal's code, or the queue. */
-interface Answer {
-  code?: string;
-  paused?: boolean;
-}
+const Answer = z.object({
+  code: z.string().optional(),
+  paused: z.boolean().optional(),
+});
 
 /** Calls the jobs API as someone, and prints the answer. */
 async function call(who: string, path: string, body?: object) {
@@ -212,7 +216,7 @@ async function call(who: string, path: string, body?: object) {
     },
     body: body && JSON.stringify(body),
   });
-  const { code, paused } = (await answer.json()) as Answer;
+  const { code, paused } = Answer.parse(await answer.json());
   const said = code ?? `paused: ${paused}`;
   console.log(`${who} ${path}: ${answer.status} ${said}`);
 }

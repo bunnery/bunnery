@@ -1,12 +1,18 @@
+import { z } from "zod";
+
+/** Any JSON value. */
+const Json = z.json();
+type JsonValue = z.output<typeof Json>;
+
 /** A stand-in for socket.io-client's socket. */
-type Listener = (...args: unknown[]) => void;
+type Listener = (...args: JsonValue[]) => void;
 
 /** One packet on the connection. */
-interface Packet {
-  type: number;
-  id?: number;
-  data: unknown[];
-}
+const Packet = z.object({
+  type: z.number(),
+  id: z.number().optional(),
+  data: z.array(Json),
+});
 
 const EVENT = 2;
 const ACK = 3;
@@ -16,7 +22,7 @@ export class ChatSocket {
   readonly ready: Promise<void>;
   private readonly socket: WebSocket;
   private readonly listeners = new Map<string, Listener>();
-  private readonly waiting = new Map<number, Listener>();
+  private readonly waiting = new Map<number, (reply: JsonValue) => void>();
   private nextId = 1;
 
   constructor(url: string) {
@@ -25,8 +31,7 @@ export class ChatSocket {
       this.socket.addEventListener("open", () => resolve());
     });
     this.socket.addEventListener("message", (message) => {
-      const packet = JSON.parse(String(message.data)) as Packet;
-      this.receive(packet);
+      this.receive(Packet.parse(JSON.parse(String(message.data))));
     });
   }
 
@@ -36,15 +41,15 @@ export class ChatSocket {
   }
 
   /** Sends an event, as socket.emit does. */
-  emit(event: string, ...args: unknown[]) {
+  emit(event: string, ...args: JsonValue[]) {
     this.send({ type: EVENT, data: [event, ...args] });
   }
 
   /** Sends an event and waits for its acknowledgement. */
-  emitWithAck(event: string, ...args: unknown[]) {
+  emitWithAck(event: string, ...args: JsonValue[]) {
     const id = this.nextId++;
     const data = [event, ...args];
-    return new Promise<unknown>((resolve) => {
+    return new Promise<JsonValue>((resolve) => {
       this.waiting.set(id, resolve);
       this.send({ type: EVENT, id, data });
     });
@@ -54,13 +59,13 @@ export class ChatSocket {
     this.socket.close();
   }
 
-  private send(packet: Packet) {
+  private send(packet: z.input<typeof Packet>) {
     this.socket.send(JSON.stringify(packet));
   }
 
-  private receive(packet: Packet) {
+  private receive(packet: z.output<typeof Packet>) {
     if (packet.type === ACK && packet.id !== undefined) {
-      this.waiting.get(packet.id)?.(packet.data[0]);
+      this.waiting.get(packet.id)?.(packet.data[0] ?? null);
       this.waiting.delete(packet.id);
     } else if (packet.type === EVENT) {
       const [event, ...args] = packet.data;

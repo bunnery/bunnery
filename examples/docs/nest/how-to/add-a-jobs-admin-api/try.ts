@@ -1,10 +1,12 @@
+import { z } from "zod";
+
 const app = "http://localhost:3000";
 
 /** What the API answers: a refusal's code, or the queue. */
-interface Answer {
-  code?: string;
-  paused?: boolean;
-}
+const Answer = z.object({
+  code: z.string().optional(),
+  paused: z.boolean().optional(),
+});
 
 /** Calls the jobs API as someone, and prints the answer. */
 async function call(who: string, path: string, body?: object) {
@@ -16,7 +18,7 @@ async function call(who: string, path: string, body?: object) {
     },
     body: body && JSON.stringify(body),
   });
-  const { code, paused } = (await answer.json()) as Answer;
+  const { code, paused } = Answer.parse(await answer.json());
   const said = code ?? `paused: ${paused}`;
   console.log(`${who} ${path}: ${answer.status} ${said}`);
 }

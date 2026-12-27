@@ -1,16 +1,22 @@
 import { solvePowChallenge } from "@bunnery/security/challenge";
-import type { PowChallengeData } from "@bunnery/security/challenge";
+import { z } from "zod";
 
 // What a refusal holds: the widgets that would do.
-interface Widget {
-  provider: string;
-  field: string;
-  data: PowChallengeData;
-}
-interface Refusal {
-  code: string;
-  captcha: { providers: Widget[] };
-}
+const Widget = z.object({
+  provider: z.string(),
+  field: z.string(),
+  data: z.object({
+    algorithm: z.literal("SHA-256"),
+    challenge: z.string(),
+    maxnumber: z.number(),
+    salt: z.string(),
+    signature: z.string(),
+  }),
+});
+const Refusal = z.object({
+  code: z.string(),
+  captcha: z.object({ providers: z.array(Widget) }),
+});
 
 const url = "http://localhost:3000/signup";
 const email = "ada@example.com";
@@ -20,7 +26,7 @@ const first = await fetch(url, {
   method: "POST",
   body: new URLSearchParams({ email }),
 });
-const refusal = (await first.json()) as Refusal;
+const refusal = Refusal.parse(await first.json());
 const [widget] = refusal.captcha.providers;
 if (!widget) throw new Error("no widget offered");
 console.log(`No token: ${first.status} ${refusal.code}`);

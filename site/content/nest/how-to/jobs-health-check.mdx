@@ -24,7 +24,7 @@ Make a project. The indicator needs `@nestjs/terminus` beside @bunnery/jobs:
 mkdir my-app
 cd my-app
 bun init -y
-bun add @bunnery/nest @bunnery/jobs
+bun add @bunnery/nest @bunnery/jobs zod
 bun add @nestjs/common @nestjs/core @nestjs/terminus
 bun add reflect-metadata rxjs
 ```
@@ -79,7 +79,7 @@ export class HealthController {
     private readonly health: HealthCheckService,
     @Inject(BunJobsHealthIndicator)
     private readonly jobs: BunJobsHealthIndicator,
-    @InjectQueue("emails") private readonly emails: BunQueue,
+    @InjectQueue("emails") private readonly emails: BunQueue<{ to: string }>,
   ) {}
 
   @Get("health")
@@ -152,15 +152,19 @@ Listening on http://127.0.0.1:3000
 Create `try.ts`. It asks for the health, queues the emails, asks again, then waits for the queue to drain:
 
 ```ts title="try.ts" from="examples/docs/nest/how-to/jobs-health-check/try.ts"
+import { z } from "zod";
+
 const base = "http://localhost:3000";
 
-interface Health {
-  details: { jobs: { status: string; message?: string } };
-}
+const Health = z.object({
+  details: z.object({
+    jobs: z.object({ status: z.string(), message: z.string().optional() }),
+  }),
+});
 
 async function health() {
   const answer = await fetch(`${base}/health`);
-  const body = (await answer.json()) as Health;
+  const body = Health.parse(await answer.json());
   const { status, message } = body.details.jobs;
   return `${answer.status} ${status}${message ? ` (${message})` : ""}`;
 }

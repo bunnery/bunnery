@@ -1,4 +1,5 @@
 import { readSse } from "@bunnery/common/sse";
+import { z } from "zod";
 
 const url = "http://localhost:3000/prices";
 
@@ -25,6 +26,9 @@ async function listen(name: string, lastEventId = "") {
   };
 }
 
+/** What a price change answers. */
+const Sent = z.object({ listeners: z.number() });
+
 /** Sets the price; the answer says how many listeners heard it. */
 async function setPrice(price: number) {
   const answer = await fetch(url, {
@@ -32,7 +36,7 @@ async function setPrice(price: number) {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ price }),
   });
-  return (await answer.json()) as { listeners: number };
+  return Sent.parse(await answer.json());
 }
 
 const ada = await listen("ada");
