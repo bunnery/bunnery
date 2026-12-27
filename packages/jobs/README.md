@@ -6305,6 +6305,14 @@ skips to the end of that escalation.
 An in-process run can only be stopped through its signal. If it ignores the
 signal, it may be reported `detached`.
 
+A `child-process` run whose parent dies without stopping it (a crash, a
+`SIGKILL`) stops too: the child sees its channel to the parent close, aborts
+the run's signal, and exits once the handler returns, or `closeTimeout` less
+500 ms later if it does not. A child still waiting to start exits at once.
+Nothing records the outcome, since the process that would is gone. A handler
+that blocks its event loop (a synchronous loop with no `await`) cannot hear
+the parent go, and runs until it yields or something kills it.
+
 `stop({ timeout?, force? })` stops the ticker, waits for runs in flight
 (killing them at `timeout`), releases the lock, and closes an owned driver.
 

@@ -554,6 +554,13 @@ The silent ones come first, then the loud ones.
     driver's `DriverError` when it cannot connect, leaving nothing running.
     Await it before serving, and exit on the rejection; a later `start()`
     tries again. (`lib/BunJobs.ts`)
+35. **A handler that never yields cannot be stopped.** Every stop (a kill, a
+    timeout, `stop()`, and a `child-process` child whose parent died) first
+    aborts `ctx.signal`. A handler with a synchronous loop and no `await`
+    never sees it: in a child it runs until `SIGTERM` (`closeTimeout`), and a
+    child whose parent died has nobody left to send one. Check
+    `ctx.signal.aborted` between steps and await between them.
+    (`lib/runner/bootstrap/child-runtime.ts`)
 
 ## Testing
 
