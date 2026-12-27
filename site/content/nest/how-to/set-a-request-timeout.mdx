@@ -173,7 +173,7 @@ bun try.ts
 - **`isRequestTimeoutError(exception.cause)`**, from @bunnery/common, is `true` only for the adapter's timeout, so a filter can tell it from a `RequestTimeoutException` your own code throws.
 - **The first answer stands.** A handler that finishes after the timeout has its answer dropped, and the adapter logs a warning naming the request.
 
-The README's [request timeout](/nest/reference/adapter-http/#the-request-timeout) section has the rest, such as a hook that holds a request past the limit.
+The [HTTP adapter reference](/nest/reference/adapter-http/) has the rest, such as a hook that holds a request past the limit.
 
 ## Long streams and the idle timeout
 
