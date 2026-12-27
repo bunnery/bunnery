@@ -395,6 +395,15 @@ The silent ones come first, then the loud ones.
     with a `ConfigError`. Use `server: { tls }` for Bun-only options
     (`mtls()`). On Nest 11 and 12 before 12.3, `app.getUrl()` says `https`
     only for `httpsOptions`. (`lib/httpsOptions.ts`, `lib/BunHttpAdapter.ts`)
+33. **Shaping a request timeout with a controller-scoped filter.** A request
+    `new BunHttpAdapter(ms)` cuts short reaches Nest's exception layer as a
+    `RequestTimeoutException` (Nest's `408` JSON by default; before 4.4.0 an
+    HTML `500` no filter saw). Only global filters see it
+    (`app.useGlobalFilters()` before `listen()`/`init()`, or `APP_FILTER`):
+    the handler's own `@UseFilters()` does not, since it is still running.
+    Tell it from a controller's own throw with
+    `isRequestTimeoutError(exception.cause)` (@bunnery/common). A handler
+    answering after the timeout has its answer dropped with a warning.
 
 ## Testing
 

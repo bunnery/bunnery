@@ -101,6 +101,7 @@ import {
   InternalServerErrorException,
   Logger,
   RequestMethod,
+  RequestTimeoutException,
   StreamableFile,
   VERSION_NEUTRAL,
   VersioningType,
@@ -805,8 +806,12 @@ function noteTimedOutRequest(
 /**
  * `error`, raised while `req` was handled, as the pipeline throws it: with the
  * request beside it, for the error handlers. A pipeline parked past the
- * request timeout is passed on as is: it is answered as a timed-out response
- * wait always was, without the request.
+ * request timeout goes to them as Nest's `RequestTimeoutException` (408),
+ * whose `cause` is the timeout itself (`isRequestTimeoutError(cause)`), so
+ * Nest's exception layer, and the application's exception filters, answer it
+ * as they answer any other exception. With no error handler registered (the
+ * adapter outside a Nest application) it is passed on as is, and answered as
+ * @bunnery/common's adapter answers it, without the request.
  *
  * `res`, when given, is the response the pipeline was building, which goes
  * along too: the error handlers then answer on it, as Express's error
@@ -816,11 +821,26 @@ function noteTimedOutRequest(
 function pipelineError(
   error: unknown,
   req: BunRequest,
-  res?: BunResponse,
+  res: BunResponse | undefined,
+  /** Whether an error handler (Nest's exception layer) is registered. */
+  handled: boolean,
 ): unknown {
   if (isRequestTimeoutError(error)) {
     noteTimedOutRequest(error, req.method, req.path);
-    return error;
+    if (!handled) {
+      return error;
+    }
+    return failRequest(
+      // The description goes in the options beside the cause: given an
+      // options object, Nest 11 builds the body with no default message,
+      // `{ statusCode: 408 }` alone, where Nest 12 adds "Request Timeout".
+      new RequestTimeoutException(undefined, {
+        cause: error,
+        description: "Request Timeout",
+      }),
+      req,
+      res,
+    );
   }
   return failRequest(error, req, res);
 }
@@ -1423,6 +1443,13 @@ export class BunHttpAdapter<
     /**
      * Per-request timeout in milliseconds applied when finalising a response
      * (passed to {@link BunResponse.getNativeResponse}). `0` means no timeout.
+     * In a Nest application, a request whose handler (or a before-write
+     * hook's hold) has not answered when it runs out goes to Nest's exception
+     * layer as a `RequestTimeoutException`, Nest's `408` JSON by default,
+     * which the application's global exception filters can shape; its `cause`
+     * is the timeout, which `isRequestTimeoutError()` recognises. A
+     * before-read hook that outlasts it is answered with a `500`, as there is
+     * no request yet.
      */
     protected requestTimeout = 0,
     options?: {
@@ -1954,7 +1981,7 @@ export class BunHttpAdapter<
             ? this.#produceResponse(res, nativeRequest, server)
             : this.#dispatch(options, nativeRequest, server),
         (error: unknown) => {
-          throw pipelineError(error, req, res);
+          throw pipelineError(error, req, res, this._errorHandlers.length > 0);
         },
       );
     }
@@ -1989,7 +2016,7 @@ export class BunHttpAdapter<
         this.#serveHooks.lateError(options, error);
       });
     } catch (error) {
-      throw pipelineError(error, req, res);
+      throw pipelineError(error, req, res, this._errorHandlers.length > 0);
     }
     return routed.then(
       (outcome) => {
@@ -2001,7 +2028,7 @@ export class BunHttpAdapter<
           : this.#beforeWrite(res, produced, outcome.stream !== undefined);
       },
       (error: unknown) => {
-        throw pipelineError(error, req, res);
+        throw pipelineError(error, req, res, this._errorHandlers.length > 0);
       },
     );
   }
@@ -2038,7 +2065,12 @@ export class BunHttpAdapter<
             true,
           ) as unknown as Response),
     error: (options, error) =>
-      pipelineError(error, options.request, options.response),
+      pipelineError(
+        error,
+        options.request,
+        options.response,
+        this._errorHandlers.length > 0,
+      ),
     lateError: (options, error) => {
       // Headers are gone, so nothing but the stream's end can answer it,
       // as Express's finalhandler does once headers were sent.
@@ -2464,9 +2496,9 @@ export class BunHttpAdapter<
   /**
    * Discards a refused response — its body cancelled (which destroys a
    * piped source), a `StreamableFile`'s source destroyed, an open stream
-   * destroyed — and rejects with `error` for the error handling: with the
-   * request, unless it is a hold's timeout, which is answered as a timed-out
-   * handler is, without it.
+   * destroyed — and rejects with `error` for the error handling, with the
+   * request. A hold's timeout is answered as a timed-out handler is (see
+   * `pipelineError`).
    */
   #refuseBeforeWrite(
     res: BunResponse,
@@ -2480,13 +2512,6 @@ export class BunHttpAdapter<
     this.#beforeWriteState?.files.get(res)?.getStream().destroy();
     if (res.isStreamOpen) {
       res.destroy();
-    }
-    // A hold's timeout (@bunnery/common's `createRequestTimeoutError()`) is
-    // answered as the router's own: without the request. Every error the
-    // check recognises is an `Error`; `instanceof` only says so to the types.
-    if (error instanceof Error && isRequestTimeoutError(error)) {
-      noteTimedOutRequest(error, res.req.method, res.req.path);
-      return Promise.reject(error);
     }
     // The error is answered on a fresh response carrying the refused one's
     // request-wide headers (CORS, `Vary`, a security hook's), never its own.
@@ -2502,7 +2527,9 @@ export class BunHttpAdapter<
       }
     }
     // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- passes on whatever the hook threw, unchanged, so Nest's filters see the hook's own value
-    return Promise.reject(pipelineError(error, res.req, fresh));
+    return Promise.reject(
+      pipelineError(error, res.req, fresh, this._errorHandlers.length > 0),
+    );
   }
 
   /**

@@ -11,7 +11,11 @@
  * that with no hook registered the response path is the same code.
  */
 import type { BunRequest, BunResponse } from "@bunnery/common";
-import type { INestApplication } from "@nestjs/common";
+import type {
+  ArgumentsHost,
+  ExceptionFilter,
+  INestApplication,
+} from "@nestjs/common";
 import type {
   BunBeforeWriteBody,
   BunBeforeWriteContext,
@@ -21,6 +25,7 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { FETCH_STUB_SERVER, isRequestTimeoutError } from "@bunnery/common";
 import {
+  Catch,
   Controller,
   Get,
   Header,
@@ -30,6 +35,7 @@ import {
   Module,
   Param,
   Redirect,
+  RequestTimeoutException,
   Res,
   StreamableFile,
 } from "@nestjs/common";
@@ -461,7 +467,7 @@ describe("addBeforeWriteHook: holding for an async check", () => {
       const stuckHook = await adapter.fetch("/bw/json");
       remove();
       expect(Date.now() - started).toBeGreaterThanOrEqual(90);
-      expect(stuckHandler.status).toBe(500);
+      expect(stuckHandler.status).toBe(408);
       expect(stuckHook.status).toBe(stuckHandler.status);
       expect(await stuckHook.text()).toBe(await stuckHandler.text());
     } finally {
@@ -471,29 +477,33 @@ describe("addBeforeWriteHook: holding for an async check", () => {
 });
 
 describe("addBeforeWriteHook: the hold's timeout error", () => {
-  /** An adapter recording each error its final error handling is given. */
-  class Recording extends BunHttpAdapter {
-    readonly errors: unknown[] = [];
-
-    protected override async handleRequestError(
-      error: unknown,
-    ): Promise<Response> {
-      this.errors.push(error);
-      return super.handleRequestError(error);
+  it("reaches Nest's exception layer as a RequestTimeoutException caused by bun-common's request timeout", async () => {
+    const caught: unknown[] = [];
+    @Catch()
+    class Recording implements ExceptionFilter {
+      catch(exception: unknown, host: ArgumentsHost) {
+        caught.push(exception);
+        host.switchToHttp().getResponse<RouteRes>().status(504).end("held");
+      }
     }
-  }
-
-  it("is bun-common's request timeout, which isRequestTimeoutError recognises", async () => {
-    const adapter = new Recording(50);
-    const { app } = await start(adapter);
+    const adapter = new BunHttpAdapter(50);
+    const app = await NestFactory.create(BeforeWriteModule, adapter, {
+      logger: false,
+    });
+    // Before `init()`, which builds the exception layer with the filters
+    // registered by then.
+    app.useGlobalFilters(new Recording());
+    await app.init();
     try {
       adapter.addBeforeWriteHook(() => new Promise<void>(() => undefined));
       const res = await adapter.fetch("/bw/json");
-      expect(res.status).toBe(500);
-      expect(adapter.errors.length).toBe(1);
-      const holdTimeoutError = adapter.errors[0];
-      expect(isRequestTimeoutError(holdTimeoutError)).toBe(true);
-      expect((holdTimeoutError as Error).message).toBe("Request Timedout");
+      expect(res.status).toBe(504);
+      expect(caught.length).toBe(1);
+      const exception = caught[0];
+      expect(exception).toBeInstanceOf(RequestTimeoutException);
+      const cause = (exception as RequestTimeoutException).cause;
+      expect(isRequestTimeoutError(cause)).toBe(true);
+      expect((cause as Error).message).toBe("Request Timedout");
     } finally {
       await app.close();
     }

@@ -92,7 +92,7 @@ describe("returns() beside a Nest app", () => {
   });
 
   it("a @Res() handler that returns a value and never responds still times out", async () => {
-    expect((await adapter.fetch("/res-unsent")).status).toBe(500);
+    expect((await adapter.fetch("/res-unsent")).status).toBe(408);
     expect(warnings()).toEqual([]);
   });
 
@@ -103,6 +103,6 @@ describe("returns() beside a Nest app", () => {
   });
 
   it("an unmarked plain route does not (negative control)", async () => {
-    expect((await adapter.fetch("/unmarked")).status).toBe(500);
+    expect((await adapter.fetch("/unmarked")).status).toBe(408);
   });
 });

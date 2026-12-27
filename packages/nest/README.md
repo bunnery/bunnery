@@ -447,7 +447,7 @@ class under a second name. Its constructor is
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `requestTimeout` (1st argument) | `number` | `0` | Milliseconds allowed to finalise a response once routing is done. `0` means no timeout. Also settable with `setTimeout()`. |
+| `requestTimeout` (1st argument) | `number` | `0` | Milliseconds allowed to finalise a response once routing is done. `0` means no timeout. Also settable with `setTimeout()`. In a Nest application a request it cuts short reaches Nest's exception layer as a `RequestTimeoutException` (Nest's `408` JSON by default), which your exception filters can shape; see [The request timeout](#the-request-timeout). |
 | `request` | `Partial<BunRequestOptions>` | `{ parseBody: true, parseCookies: true }` | Request parsing forwarded to every `BunRequest`: body, cookie and query parsing, size caps (`parseBody.maxContentLength`, `parseBody.contentTypes`, …) and the cookie secret (`parseCookies: { secret }`). Merged over the default object (`mergeBunRequestOptions`, nested `parseBody`, `parseQuery` and `parseCookies` objects included), so `{ parseCookies: { secret } }` alone keeps body parsing on; set a default explicitly to turn it off (`{ parseBody: false }`). |
 | `router` | `BunRouterOptions` | `{ caseSensitive: false, debug: false }` | Options for the `BunRouter`, merged over the default. Paths match case-insensitively, as on `@nestjs/platform-express`; `{ caseSensitive: true }` opts in to exact case. |
 | `routeCacheMax` | `number` | `50_000` (`DEFAULT_ROUTE_CACHE_MAX`) | Upper bound on the router's matched-pipeline cache before FIFO eviction. `0` disables it. The cache is keyed by resolved path, so size it above the number of distinct paths in flight, or use `0`. |
@@ -1231,6 +1231,50 @@ adapter.setErrorHandler(((err, _req, res, _next) => {
 See
 [`pipeline.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/02-http-adapter/pipeline.ts),
 [`undecodable-bodies.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/02-http-adapter/undecodable-bodies.ts).
+
+#### The request timeout
+
+A request whose handler has not answered when the adapter's `requestTimeout`
+runs out (`new BunHttpAdapter(30_000)`, or `setTimeout()`) goes to the second
+layer above as Nest's `RequestTimeoutException`. With no filter of yours, Nest
+answers it as any `HttpException`: a `408` with
+`{"message":"Request Timeout","statusCode":408}`. A global exception filter
+(`app.useGlobalFilters()` before `listen()` or `init()`, or an `APP_FILTER`
+provider) can answer it in your API's own shape, or with another status such
+as a `503` with `Retry-After`:
+
+```ts
+import { isRequestTimeoutError } from "@bunnery/common";
+import { Catch, RequestTimeoutException } from "@nestjs/common";
+import type { ArgumentsHost, ExceptionFilter } from "@nestjs/common";
+
+@Catch(RequestTimeoutException)
+class SlowRequestFilter implements ExceptionFilter {
+  catch(exception: RequestTimeoutException, host: ArgumentsHost) {
+    // `cause` is the adapter's own timeout; a controller's throw has none.
+    const fromAdapter = isRequestTimeoutError(exception.cause);
+    const res = host.switchToHttp().getResponse();
+    res.setHeader("Retry-After", "5");
+    res.status(fromAdapter ? 503 : 408).json({ error: "busy" });
+  }
+}
+```
+
+- **Only global filters see it.** A filter scoped with `@UseFilters()` on the
+  controller or the method does not: that handler is still running when the
+  timeout answers.
+- **The first answer stands.** A handler that finishes after the timeout has
+  its answer dropped, and the adapter logs a warning naming the request.
+- **A before-write hook's hold** that outlasts the timeout is answered the
+  same way (see [Instrumentation hooks and response
+  checks](#instrumentation-hooks-and-response-checks)). A before-read hook's
+  is answered with a `500`, since no request exists yet.
+- **Outside a Nest application** (the adapter used on its own, with no error
+  handler), a timeout is answered with a `500`, as @bunnery/common's adapter
+  answers it.
+
+Before 4.4.0 a timed-out request was answered with an HTML `500` that no
+exception filter saw.
 
 ### Instrumentation hooks and response checks
 

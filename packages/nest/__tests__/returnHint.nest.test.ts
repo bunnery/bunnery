@@ -91,12 +91,12 @@ describe("the return-value hint on a Nest app", () => {
 
   it("is silent for a @Res() handler that returns a value and times out", async () => {
     const response = await adapter.fetch("/res-unsent");
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(408);
     expect(hints()).toEqual([]);
   });
 
   it("still fires for a plain route on the same adapter (positive control)", async () => {
-    expect((await adapter.fetch("/plain")).status).toBe(500);
+    expect((await adapter.fetch("/plain")).status).toBe(408);
     expect(hints().map((event) => event.fields)).toEqual([
       { method: "GET", path: "/plain" },
     ]);
