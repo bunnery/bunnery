@@ -53,7 +53,11 @@ export async function listOrders(shop: string, cursor?: string) {
       "orders",
       [shop],
       ["number", "string"],
-    ) as [number, string];
+    );
+    // decodePageCursor checked the types: narrow them here.
+    if (typeof at !== "number" || typeof id !== "string") {
+      throw new TypeError("a cursor of another shape");
+    }
     const seek = keysetAfter(dialect, bind, {
       columns: ["placed_at"],
       values: [at],

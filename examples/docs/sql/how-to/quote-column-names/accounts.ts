@@ -31,7 +31,7 @@ const save = dialect.upsert(
 );
 await sql.unsafe(save, ["a1", "ada", "k-1", 1]);
 
-const rows: Record<string, unknown>[] = await sql.unsafe(
+const rows: Record<string, string | number>[] = await sql.unsafe(
   `SELECT ${columns.map(q).join(", ")} FROM accounts`,
 );
 console.log(rows[0]);

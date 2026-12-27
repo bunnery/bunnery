@@ -32,6 +32,10 @@ import {
 
 const driver = new MemoryDriver();
 const options = { namespace: "my-app", driver };
+// Children may return anything: keep the strings.
+function isText<T>(value: T): value is T & string {
+  return typeof value === "string";
+}
 
 // Step 1, on the "encode" queue: each part on its own.
 const encoder = new BunQueueWorker<{ part: string }, string>(
@@ -52,7 +56,7 @@ const joiner = new BunQueueWorker<{ video: string }, string>(
   async (job) => {
     const values = await job.getChildrenValues();
     const failed = await job.getChildrenFailures();
-    const files = (Object.values(values) as string[]).sort();
+    const files = Object.values(values).filter(isText).sort();
     console.log(`Joined ${files.join(" + ")}`);
     console.log(`Left out: ${Object.keys(failed).length} part`);
     return `${job.data.video}.mp4`;
@@ -65,7 +69,7 @@ const publisher = new BunQueueWorker<{ video: string }>(
   "publish",
   async (job) => {
     const values = await job.getChildrenValues();
-    const [file] = Object.values(values) as string[];
+    const [file] = Object.values(values).filter(isText);
     console.log(`Published ${file}`);
     for (const worker of [encoder, joiner, publisher]) {
       void worker.close();
@@ -124,7 +128,7 @@ The join job waited for its four encode jobs, and the publish job waited for the
 
 - **A child with `children`** is a parent too. `join` is a child of `publish` and the parent of the encodes, so `publish` runs only once `join` has, and `join` only once every encode has settled.
 - **`queue`** on each node puts it on its own queue. Each queue has its own workers, so the encode workers can run on the machines with graphics cards and the others anywhere. All the queues must be in the same namespace.
-- **`getChildrenValues()`** returns what each child that completed returned, keyed by its queue and id. A parent reads only its own children's values, so a step passes its result up by returning it: the encodes return their files, and `join` returns the joined file for `publish`. `as string[]` tells TypeScript what the children returned.
+- **`getChildrenValues()`** returns what each child that completed returned, keyed by its queue and id. A parent reads only its own children's values, so a step passes its result up by returning it: the encodes return their files, and `join` returns the joined file for `publish`. `isText` keeps the values that are strings, and tells TypeScript so.
 - **`ignoreFailure: true`** lets a parent carry on when that child fails for good. **`getChildrenFailures()`** lists those failures, so the parent can say what it left out.
 - **A child without it**, such as `part-2`, fails its parent if it fails for good. The failure goes up the pipeline: `join` and then `publish` go to `dead` with a `ChildFailedError` naming the part.
 

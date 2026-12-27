@@ -52,7 +52,7 @@ interface LambdaContext {
   getRemainingTimeInMillis: () => number;
 }
 
-export async function handler(_event: unknown, context: LambdaContext) {
+export async function handler(_event: object, context: LambdaContext) {
   // The worker lives inside this one invocation.
   const worker = jobs.worker("emails", sendEmail);
   return await runSummoned(worker, {

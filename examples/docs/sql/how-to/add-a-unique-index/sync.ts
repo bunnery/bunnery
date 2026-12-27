@@ -18,7 +18,8 @@ try {
   }
 } catch (error) {
   // The index cannot be built while two rows share a value.
-  console.log(`The sync stopped: ${(error as Error).message}`);
+  if (!(error instanceof Error)) throw error;
+  console.log(`The sync stopped: ${error.message}`);
   const rows: { email: string; n: number }[] = await sql.unsafe(duplicates);
   for (const row of rows) {
     console.log(`  ${row.email} is in ${row.n} rows`);

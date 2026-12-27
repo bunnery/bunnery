@@ -52,7 +52,8 @@ const add = () => quick.unsafe("UPDATE counter SET n = n + 1");
 try {
   await add();
 } catch (error) {
-  console.log(`Without a retry: ${(error as Error).message}`);
+  if (!(error instanceof Error)) throw error;
+  console.log(`Without a retry: ${error.message}`);
 }
 await withLockRetry(add);
 console.log("With withLockRetry: written");

@@ -44,7 +44,9 @@ function retryAfterMs(response: Response): number | null {
   return Number.isNaN(at) ? null : Math.max(0, at - Date.now());
 }
 
-const jobs = new BunJobs({ namespace: "my-app" });
+const jobs = new BunJobs<{ sync: { data: Sync } }>({
+  namespace: "my-app",
+});
 
 jobs.defineBackoff("retryAfter", ({ attempt, error, options }) => {
   // Our own wait: 200 ms, then 400, 800 and so on.
@@ -74,7 +76,7 @@ interface Sync {
   feed: string;
 }
 
-jobs.define<Sync>("sync", async (job) => {
+jobs.define("sync", async (job) => {
   const response = answers[job.data.feed]?.shift() ?? new Response("ok");
   if (!response.ok) {
     throw new ApiError(response.status, retryAfterMs(response));
@@ -94,8 +96,7 @@ function settled(id: string) {
   });
 }
 worker.on("dead", (job) => {
-  const { feed } = job.data as Sync;
-  console.log(`${feed}: dead after ${job.attemptsMade} try`);
+  console.log(`${job.data.feed}: dead after ${job.attemptsMade} try`);
 });
 
 const retry = {

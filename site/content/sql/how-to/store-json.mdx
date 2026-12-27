@@ -55,7 +55,8 @@ const save = `INSERT INTO users (id, prefs)
   prefs = ${dialect.upsertIncoming("prefs")}`;
 await sql.unsafe(save, ["ada", dialect.jsonIn(prefs)]);
 
-const rows: { prefs: unknown }[] = await sql.unsafe(
+// JSON text, or already parsed on Postgres.
+const rows: { prefs: string | Prefs | null }[] = await sql.unsafe(
   `SELECT prefs FROM users WHERE id = ${p(1)}`,
   ["ada"],
 );

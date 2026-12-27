@@ -7,6 +7,10 @@ import {
 
 const driver = new MemoryDriver();
 const options = { namespace: "my-app", driver };
+// Children may return anything: keep the strings.
+function isText<T>(value: T): value is T & string {
+  return typeof value === "string";
+}
 
 // Step 1, on the "encode" queue: each part on its own.
 const encoder = new BunQueueWorker<{ part: string }, string>(
@@ -27,7 +31,7 @@ const joiner = new BunQueueWorker<{ video: string }, string>(
   async (job) => {
     const values = await job.getChildrenValues();
     const failed = await job.getChildrenFailures();
-    const files = (Object.values(values) as string[]).sort();
+    const files = Object.values(values).filter(isText).sort();
     console.log(`Joined ${files.join(" + ")}`);
     console.log(`Left out: ${Object.keys(failed).length} part`);
     return `${job.data.video}.mp4`;
@@ -40,7 +44,7 @@ const publisher = new BunQueueWorker<{ video: string }>(
   "publish",
   async (job) => {
     const values = await job.getChildrenValues();
-    const [file] = Object.values(values) as string[];
+    const [file] = Object.values(values).filter(isText);
     console.log(`Published ${file}`);
     for (const worker of [encoder, joiner, publisher]) {
       void worker.close();

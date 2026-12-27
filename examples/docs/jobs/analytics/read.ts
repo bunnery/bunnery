@@ -1,4 +1,10 @@
-import type { JobsBucketDto } from "@bunnery/jobs/api/contract";
+import { z } from "zod";
+
+// What the analytics route answers, the parts read here.
+const Series = z.object({
+  buckets: z.array(z.object({ completed: z.number() })),
+  totals: z.object({ completed: z.number(), failed: z.number() }),
+});
 
 // The last minute of the "jobs" queue, one bucket per second.
 const now = Date.now();
@@ -11,10 +17,7 @@ const url = `http://localhost:3000/admin/jobs/queues/jobs/analytics/jobs?${query
 const answer = await fetch(url, {
   headers: { authorization: "Bearer let-me-in" },
 });
-const series = (await answer.json()) as {
-  buckets: JobsBucketDto[];
-  totals: { completed: number; failed: number };
-};
+const series = Series.parse(await answer.json());
 
 console.log(`Completed: ${series.totals.completed}`);
 console.log(`Failed attempts: ${series.totals.failed}`);

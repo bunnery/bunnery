@@ -1,5 +1,6 @@
 import process from "node:process";
 import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import type { RemoteContext, RemoteJob } from "@bunnery/jobs/remote";
 
 // The same secret on both sides, 32 bytes or more.
 const secret =
@@ -9,8 +10,11 @@ const executor = createRemoteExecutor({
   secret,
   name: "thumbnails",
   handlers: {
-    thumbnail: async (job, ctx) => {
-      const { width } = job.data as { width: number };
+    thumbnail: async (
+      job: RemoteJob<{ width: number }>,
+      ctx: RemoteContext,
+    ) => {
+      const { width } = job.data;
       ctx.signal.throwIfAborted();
       await job.log(`making a ${width}px thumbnail`);
       await Bun.sleep(50); // pretend to resize

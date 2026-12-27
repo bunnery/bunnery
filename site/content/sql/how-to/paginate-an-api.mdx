@@ -15,7 +15,7 @@ An API that lists orders should not send ten thousand at once. It sends a page, 
 In a folder with both packages installed:
 
 ```sh title="Terminal"
-bun add @bunnery/sql @bunnery/common
+bun add @bunnery/sql @bunnery/common zod
 ```
 
 Create `orders.ts`. It makes a table in memory, adds eight orders, and lists one page:
@@ -76,7 +76,11 @@ export async function listOrders(shop: string, cursor?: string) {
       "orders",
       [shop],
       ["number", "string"],
-    ) as [number, string];
+    );
+    // decodePageCursor checked the types: narrow them here.
+    if (typeof at !== "number" || typeof id !== "string") {
+      throw new TypeError("a cursor of another shape");
+    }
     const seek = keysetAfter(dialect, bind, {
       columns: ["placed_at"],
       values: [at],
@@ -138,17 +142,21 @@ A bad cursor is the client's mistake, so the route answers `400`, not `500`.
 Create `try.ts`. It sends requests through the app without opening a port:
 
 ```ts title="try.ts" from="examples/docs/sql/how-to/paginate-an-api/try.ts"
+import { z } from "zod";
 import { app } from "./app";
+
+// One page, as the route answers it.
+const Page = z.object({
+  orders: z.array(z.string()),
+  next: z.string().nullable(),
+});
 
 // Walk every page, as a client would.
 let path: string | null = "/shops/ada/orders";
 let first = "";
 while (path) {
   const response = await app.fetch(path);
-  const page = (await response.json()) as {
-    orders: string[];
-    next: string | null;
-  };
+  const page = Page.parse(await response.json());
   console.log(page.orders.join(", "));
   first ||= page.next ?? "";
   path = page.next

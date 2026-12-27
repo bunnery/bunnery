@@ -1,9 +1,13 @@
-import { BunHttpAdapter } from "@bunnery/common";
+import { BunHttpAdapter, validate } from "@bunnery/common";
 import { BunJobs } from "@bunnery/jobs";
+import { z } from "zod";
 
-interface Report {
-  month: string;
-}
+// What a request must send, checked before the handler.
+const ReportBody = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/, "month must look like 2026-12"),
+});
+type Report = z.infer<typeof ReportBody>;
+const respond = { onFailure: "respond" } as const;
 
 const jobs = new BunJobs({
   namespace: "my-app",
@@ -27,13 +31,10 @@ await jobs.start({ concurrency: 2 });
 
 const app = new BunHttpAdapter();
 
-app.post("/reports", async (req, res) => {
-  const { month } = (req.body ?? {}) as Partial<Report>;
-  if (!month || !/^\d{4}-\d{2}$/.test(month)) {
-    res.status(400).json({ error: "month must look like 2026-12" });
-    return;
-  }
-  const job = await jobs.now("report", { month });
+const checked = validate({ body: ReportBody }, respond);
+app.post("/reports", checked, async (req, res) => {
+  // req.body is { month: string }, or the request got a 400.
+  const job = await jobs.now("report", req.body);
   const status = `/reports/${job.id}`;
   res.status(202).location(status).json({ status });
 });

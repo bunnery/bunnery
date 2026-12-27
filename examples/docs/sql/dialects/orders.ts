@@ -26,7 +26,8 @@ try {
     throw new Error("the card was declined");
   });
 } catch (error) {
-  console.log(`o2: ${(error as Error).message}`);
+  if (!(error instanceof Error)) throw error;
+  console.log(`o2: ${error.message}`);
 }
 
 // The same id again: each database words the refusal its own way.
@@ -36,11 +37,12 @@ try {
   console.log(`o1 again: unique? ${dialect.isUniqueViolation(error)}`);
 }
 
-const rows: { id: string; items: unknown }[] = await sql.unsafe(
+// items comes back as JSON text, or parsed on Postgres.
+const rows: { id: string; items: string | string[] }[] = await sql.unsafe(
   "SELECT id, items FROM orders",
 );
 for (const row of rows) {
-  const items = dialect.jsonOut(row.items, []);
+  const items = dialect.jsonOut<string[]>(row.items, []);
   console.log(`${row.id}: ${JSON.stringify(items)}`);
 }
 await sql.close();

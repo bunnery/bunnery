@@ -18,18 +18,22 @@ Make a project with @bunnery/common for the HTTP side and @bunnery/jobs for the 
 mkdir reports
 cd reports
 bun init -y
-bun add @bunnery/common @bunnery/jobs
+bun add @bunnery/common @bunnery/jobs zod
 ```
 
 Create `server.ts`:
 
 ```ts title="server.ts" from="examples/docs/jobs/how-to/accept-work-over-http/server.ts"
-import { BunHttpAdapter } from "@bunnery/common";
+import { BunHttpAdapter, validate } from "@bunnery/common";
 import { BunJobs } from "@bunnery/jobs";
+import { z } from "zod";
 
-interface Report {
-  month: string;
-}
+// What a request must send, checked before the handler.
+const ReportBody = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/, "month must look like 2026-12"),
+});
+type Report = z.infer<typeof ReportBody>;
+const respond = { onFailure: "respond" } as const;
 
 const jobs = new BunJobs({
   namespace: "my-app",
@@ -53,13 +57,10 @@ await jobs.start({ concurrency: 2 });
 
 const app = new BunHttpAdapter();
 
-app.post("/reports", async (req, res) => {
-  const { month } = (req.body ?? {}) as Partial<Report>;
-  if (!month || !/^\d{4}-\d{2}$/.test(month)) {
-    res.status(400).json({ error: "month must look like 2026-12" });
-    return;
-  }
-  const job = await jobs.now("report", { month });
+const checked = validate({ body: ReportBody }, respond);
+app.post("/reports", checked, async (req, res) => {
+  // req.body is { month: string }, or the request got a 400.
+  const job = await jobs.now("report", req.body);
   const status = `/reports/${job.id}`;
   res.status(202).location(status).json({ status });
 });
@@ -96,26 +97,30 @@ Leave it running.
 Create `try.ts` in a second terminal. It asks for a report, checks the status address until the job is done, and then sends a month the server refuses:
 
 ```ts title="try.ts" from="examples/docs/jobs/how-to/accept-work-over-http/try.ts"
+import { z } from "zod";
+
 const base = "http://127.0.0.1:3000";
+// The two answers this script reads, checked as they come.
+const Accepted = z.object({ status: z.string() });
+const Status = z.object({
+  state: z.string(),
+  file: z.string().nullable(),
+});
 
 const asked = await fetch(`${base}/reports`, {
   method: "POST",
   headers: { "content-type": "application/json" },
   body: JSON.stringify({ month: "2026-12" }),
 });
-const { status } = (await asked.json()) as { status: string };
+const { status } = Accepted.parse(await asked.json());
 console.log(asked.status, "Accepted");
 
 // Ask how it went until it is done.
-interface Status {
-  state: string;
-  file: string | null;
-}
-let report: Status;
+let report: z.infer<typeof Status>;
 do {
   await Bun.sleep(150);
   const reply = await fetch(`${base}${status}`);
-  report = (await reply.json()) as Status;
+  report = Status.parse(await reply.json());
 } while (report.state !== "completed" && report.state !== "dead");
 console.log(report.state, report.file);
 
@@ -134,7 +139,7 @@ bun try.ts
 ```text title="You should see"
 202 Accepted
 completed https://files.example.com/2026-12.csv
-400 {"error":"month must look like 2026-12"}
+400 {"error":"Validation failed","issues":[{"target":"body","message":"month must look like 2026-12","path":"month"}]}
 ```
 
 ## What the important lines do
@@ -143,7 +148,7 @@ completed https://files.example.com/2026-12.csv
 - **`res.status(202).location(status)`** answers `202 Accepted`, which means "taken, not done yet". The `Location` header and the body both name the address to check.
 - **`queue.getJob(req.params.id)`** reads the job back by its id, from any program that shares the store. `state` is `waiting`, `active`, `completed` or, once its attempts run out, `dead`.
 - **`job.updateProgress(part * 25)`** records how far the job has got, so the status answer can show `progress` while it runs.
-- **The check before `jobs.now`** refuses bad input with `400` in the request. A job should never be the first place a mistake is found, because by then nobody is waiting for the answer.
+- **`validate({ body: ReportBody })`** checks the body against the zod schema before the handler runs, refuses bad input with `400` in the request, and types `req.body` from the schema. [Validate a request body in Bun with zod](/common/validation/) shows the rest. A job should never be the first place a mistake is found, because by then nobody is waiting for the answer.
 
 ## Go live
 

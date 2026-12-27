@@ -18,7 +18,7 @@ Think of a shop's till roll. Each sale is not written on its own page; the till 
 In a folder with @bunnery/jobs and @bunnery/common installed:
 
 ```sh title="Terminal"
-bun add @bunnery/jobs @bunnery/common
+bun add @bunnery/jobs @bunnery/common zod
 ```
 
 Create `server.ts`. It sends thirty emails, of which every third fails once and succeeds on its retry, then serves the management API:
@@ -81,7 +81,13 @@ Listening on http://localhost:3000/admin/jobs
 In a second terminal, create `read.ts`, which asks for the last minute of the queue:
 
 ```ts title="read.ts" from="examples/docs/jobs/analytics/read.ts"
-import type { JobsBucketDto } from "@bunnery/jobs/api/contract";
+import { z } from "zod";
+
+// What the analytics route answers, the parts read here.
+const Series = z.object({
+  buckets: z.array(z.object({ completed: z.number() })),
+  totals: z.object({ completed: z.number(), failed: z.number() }),
+});
 
 // The last minute of the "jobs" queue, one bucket per second.
 const now = Date.now();
@@ -94,10 +100,7 @@ const url = `http://localhost:3000/admin/jobs/queues/jobs/analytics/jobs?${query
 const answer = await fetch(url, {
   headers: { authorization: "Bearer let-me-in" },
 });
-const series = (await answer.json()) as {
-  buckets: JobsBucketDto[];
-  totals: { completed: number; failed: number };
-};
+const series = Series.parse(await answer.json());
 
 console.log(`Completed: ${series.totals.completed}`);
 console.log(`Failed attempts: ${series.totals.failed}`);
