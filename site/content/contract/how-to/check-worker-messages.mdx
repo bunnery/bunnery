@@ -58,7 +58,7 @@ declare const self: Worker;
 const receive = createReceiver(thumbnail, "inbound");
 const reply = createSender(thumbnail, "outbound");
 
-self.onmessage = async (event: MessageEvent) => {
+self.onmessage = async (event: MessageEvent<unknown>) => {
   // Whatever was posted, the worker reads it here.
   const job = await receive(event.data);
   if (job instanceof ContractError) {
@@ -82,14 +82,35 @@ self.onmessage = async (event: MessageEvent) => {
 Save this as `main.ts`. It sends a negative width, a string, and then a real job:
 
 ```ts title="main.ts" from="examples/docs/contract/how-to/check-worker-messages/main.ts"
+import { ContractError, createReceiver } from "@bunnery/contract";
+import { z } from "zod";
+import { thumbnail } from "./contract";
+
 const file = new URL("./worker.ts", import.meta.url);
 const worker = new Worker(file.href);
 
+// The worker's answers: a result the contract checks, or
+// a refusal, which a schema of its own reads.
+const read = createReceiver(thumbnail, "outbound");
+const Issue = z.object({
+  target: z.string(),
+  message: z.string(),
+  path: z.string(),
+});
+const Refusal = z.object({
+  issues: z.array(Issue),
+});
+async function check(value: unknown) {
+  const refusal = Refusal.safeParse(value);
+  return refusal.success ? refusal.data : read(value);
+}
+type Answer = Awaited<ReturnType<typeof check>>;
+
 // Posts one message and waits for the worker's answer.
-function ask(message: unknown): Promise<unknown> {
+function ask(message: object | string): Promise<Answer> {
   return new Promise((resolve) => {
-    function answered(event: MessageEvent) {
-      resolve(event.data);
+    function answered(event: MessageEvent<unknown>) {
+      resolve(check(event.data));
     }
     const once = { once: true };
     worker.addEventListener("message", answered, once);
@@ -97,8 +118,9 @@ function ask(message: unknown): Promise<unknown> {
   });
 }
 
-function show(answer: unknown) {
-  console.log(JSON.stringify(answer));
+function show(answer: Answer) {
+  if (answer instanceof ContractError) console.log("bad answer");
+  else console.log(JSON.stringify(answer));
 }
 
 show(await ask({ data: { width: -1, height: 600 } }));
@@ -120,7 +142,7 @@ bun main.ts
 
 The worker refused the first two and still answered the third. Each issue names the part (`target`) and the field (`path`) that failed, and never the value that was sent.
 
-To check the worker's answers in the main thread too, build `createReceiver(thumbnail, "outbound")` there and call it on each answer.
+The main thread checks the answers too. `createReceiver(thumbnail, "outbound")` checks a result, and a refusal, which the contract does not describe, is read by a zod schema of its own. Nothing in `main.ts` reads an answer before one of them has checked it.
 
 ## In a browser
 

@@ -6,7 +6,7 @@ declare const self: Worker;
 const receive = createReceiver(thumbnail, "inbound");
 const reply = createSender(thumbnail, "outbound");
 
-self.onmessage = async (event: MessageEvent) => {
+self.onmessage = async (event: MessageEvent<unknown>) => {
   // Whatever was posted, the worker reads it here.
   const job = await receive(event.data);
   if (job instanceof ContractError) {

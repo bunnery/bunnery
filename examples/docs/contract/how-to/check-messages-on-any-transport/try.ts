@@ -1,47 +1,61 @@
 import { ContractError, createReceiver, createSender } from "@bunnery/contract";
+import { z } from "zod";
 import { stock } from "./transport";
 
 const ask = createSender(stock, "inbound");
 const read = createReceiver(stock, "outbound");
 
-// Each answer settles the request with the same id.
-interface Frame {
-  id: string;
-  type: string;
-  issues?: unknown;
+// What can come back: the server's refusal, or a reply.
+const Tagged = z.object({ id: z.string() });
+const Issue = z.object({
+  target: z.string(),
+  message: z.string(),
+  path: z.string(),
+});
+const Refusal = z.object({
+  type: z.literal("error"),
+  issues: z.array(Issue),
+});
+async function check(value: unknown) {
+  const refusal = Refusal.safeParse(value);
+  return refusal.success ? refusal.data : read(value);
 }
+type Answer = Awaited<ReturnType<typeof check>>;
+
+// Each answer settles the request with the same id.
 const decoder = new TextDecoder();
-const waiting = new Map<string, (frame: Frame) => void>();
+const waiting = new Map<string, (answer: Answer) => void>();
+async function settle(value: unknown) {
+  const tagged = Tagged.safeParse(value);
+  if (tagged.success) {
+    waiting.get(tagged.data.id)?.(await check(value));
+  }
+}
 const client = await Bun.udpSocket({
   socket: {
     data(_socket, bytes) {
-      const text = decoder.decode(bytes);
-      const frame = JSON.parse(text) as Frame;
-      waiting.get(frame.id)?.(frame);
+      void settle(JSON.parse(decoder.decode(bytes)));
     },
   },
 });
 
 function send(id: string, message: object) {
   const frame = JSON.stringify({ id, ...message });
-  const answer = new Promise<Frame>((resolve) => {
+  const answer = new Promise<Answer>((resolve) => {
     waiting.set(id, resolve);
   });
   client.send(frame, 3000, "127.0.0.1");
   return answer;
 }
 
-async function show(id: string, frame: Frame) {
-  if (frame.type === "error") {
-    const issues = JSON.stringify(frame.issues);
-    console.log(id, "refused:", issues);
-    return;
-  }
-  const reply = await read(frame);
-  if (reply instanceof ContractError) {
+function show(id: string, answer: Answer) {
+  if (answer instanceof ContractError) {
     console.log(id, "bad answer");
+  } else if (answer.type === "error") {
+    const issues = JSON.stringify(answer.issues);
+    console.log(id, "refused:", issues);
   } else {
-    const { item, left } = reply.payload;
+    const { item, left } = answer.payload;
     console.log(id, `${item}: ${left} left`);
   }
 }
@@ -52,7 +66,7 @@ const good = await ask({
   payload: { item: "rye" },
 });
 if (!(good instanceof ContractError)) {
-  await show("a1", await send("a1", good));
+  show("a1", await send("a1", good));
 }
 
 // 2. Refused here: nothing is sent.
@@ -66,6 +80,6 @@ if (empty instanceof ContractError) {
 
 // 3. Sent without a check: the server refuses it.
 const raw = { type: "stock.order", payload: {} };
-await show("a3", await send("a3", raw));
+show("a3", await send("a3", raw));
 
 client.close();

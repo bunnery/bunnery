@@ -1,26 +1,30 @@
 import { ContractError, createReceiver, createSender } from "@bunnery/contract";
+import { z } from "zod";
 import { stock } from "./transport";
 
 // Built once, used for every datagram.
 const receive = createReceiver(stock, "inbound");
 const check = createSender(stock, "outbound");
+const Tagged = z.object({ id: z.string().min(1).max(40) });
 const shelf = new Map([
   ["rye", 4],
   ["sourdough", 0],
 ]);
 
-const decoder = new TextDecoder();
+// One datagram: its id, and its message checked by the contract.
+async function read(value: unknown) {
+  const id = Tagged.safeParse(value).data?.id;
+  return { id, asked: await receive(value) };
+}
 
-// A datagram that is not a JSON object reads as {}.
-function read(bytes: Uint8Array): Record<string, unknown> {
+const decoder = new TextDecoder();
+function parse(bytes: Uint8Array) {
   try {
-    const text = decoder.decode(bytes);
-    const value: unknown = JSON.parse(text);
-    if (typeof value === "object" && value !== null) {
-      return value as Record<string, unknown>;
-    }
-  } catch {}
-  return {};
+    return read(JSON.parse(decoder.decode(bytes)));
+  } catch {
+    // Text that is not JSON: the receiver refuses it.
+    return read(null);
+  }
 }
 
 await Bun.udpSocket({
@@ -30,10 +34,9 @@ await Bun.udpSocket({
     async data(socket, bytes, port, address) {
       const answer = (frame: object) =>
         socket.send(JSON.stringify(frame), port, address);
-      const { id, ...message } = read(bytes);
+      const { id, asked } = await parse(bytes);
 
       // Parse what arrives.
-      const asked = await receive(message);
       if (asked instanceof ContractError) {
         answer({ id, type: "error", issues: asked.issues });
         return;
