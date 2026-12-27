@@ -447,30 +447,153 @@ describe("auth and encryption on the nest base", () => {
   });
 });
 
-describe("a module not yet written for the nest base", () => {
-  it("is refused as a set (exit 2), naming it, never made from the common files", () => {
-    const error = thrown(() =>
-      resolveSelection({ base: "nest", modules: ["ui"] }),
-    );
-    expect(error).toBeInstanceOf(ScaffoldError);
-    expect((error as ScaffoldError).code).toBe("refused-set");
-    expect((error as ScaffoldError).message).toStartWith(
-      "ui is not available on the nest base yet.",
-    );
+describe("the ui module on the nest base", () => {
+  const ui = resolveSelection({ base: "nest", modules: ["jobs", "ui"] });
+  const uiTwin = resolveSelection({ modules: ["jobs", "ui"] });
+  const securityOnly = resolveSelection({ base: "nest", modules: ["ui"] });
+  const jobsOnly = resolveSelection({
+    base: "nest",
+    modules: ["jobs", "ui"],
+    without: ["security"],
   });
+  const jobs = resolveSelection({ base: "nest", modules: ["jobs"] });
 
-  it("negative control: on the common base, and for the other modules on nest, nothing is refused here", () => {
-    expect(() => resolveSelection({ modules: ["ui"] })).not.toThrow();
-    expect(() =>
+  it("brings auth, and is refused without security and jobs as on the common base", () => {
+    expect(securityOnly.modules).toContain("auth");
+    const nestError = thrown(() =>
       resolveSelection({
         base: "nest",
-        modules: ["jobs", "cache", "sql", "auth", "encryption"],
+        modules: ["ui"],
+        without: ["security"],
       }),
-    ).not.toThrow();
+    );
+    const commonError = thrown(() =>
+      resolveSelection({ modules: ["ui"], without: ["security"] }),
+    );
+    expect(nestError).toBeInstanceOf(ScaffoldError);
+    expect(nestError).toEqual(commonError);
   });
 
-  it("exits 2 from the command, writing nothing", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "create-nest-refusal-"));
+  it("adds src/admin/, a folder per console and src/documents.ts, one role per file, and no common file", () => {
+    const auth = resolveSelection({
+      base: "nest",
+      modules: ["jobs", "auth"],
+    });
+    expect(
+      paths(ui).filter(
+        (path) => !paths(auth).includes(path) && path.startsWith("src/"),
+      ),
+    ).toEqual([
+      "src/admin/admin.interface.ts",
+      "src/admin/admin.module.ts",
+      "src/admin/admin.service.ts",
+      "src/documents.ts",
+      "src/jobs-console/jobs-console.module.ts",
+      "src/jobs-console/jobs-console.service.ts",
+      "src/security-console/security-console.module.ts",
+      "src/security-console/security-console.service.ts",
+    ]);
+    expect(paths(securityOnly)).not.toContain(
+      "src/jobs-console/jobs-console.module.ts",
+    );
+    expect(paths(jobsOnly)).not.toContain(
+      "src/security-console/security-console.module.ts",
+    );
+    for (const path of paths(ui))
+      expect(path, path).not.toMatch(
+        /^src\/(?:admin|securityConsole|jobsConsole)\.ts$/,
+      );
+  });
+
+  it("imports AdminModule after auth, then each console's module, in AppModule", () => {
+    const appModule = text(ui, "src/app.module.ts");
+    const order = [
+      "JobsModule,",
+      "AppAuthModule,",
+      "AdminModule.forRoot(ADMIN_PATHS.security),",
+      "SecurityConsoleModule,",
+      "JobsConsoleModule,",
+    ].map((line) => appModule.indexOf(line));
+    expect(order.every((at) => at > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(text(jobsOnly, "src/app.module.ts")).toContain(
+      "AdminModule.forRoot(ADMIN_PATHS.jobs),",
+    );
+  });
+
+  it("publishes the jobs' events for the console: its jobs module differs from the plain one by those two lines alone", () => {
+    const plain = text(jobs, "src/jobs/jobs.module.ts").split("\n");
+    const withUi = text(ui, "src/jobs/jobs.module.ts").split("\n");
+    const added = withUi.filter((line) => !plain.includes(line));
+    expect(added).toEqual([
+      "        // The jobs console shows the jobs' events live.",
+      "        publishEvents: true,",
+    ]);
+    expect(plain.filter((line) => !withUi.includes(line))).toEqual([]);
+    expect(withUi).toHaveLength(plain.length + 2);
+    expect(text(jobs, "src/jobs/jobs.module.ts")).not.toContain(
+      "publishEvents",
+    );
+  });
+
+  it("serves the jobs API with @bunnery/nest's BunJobsApiModule, and puts the consoles on the router as the app starts", () => {
+    const module = text(ui, "src/jobs-console/jobs-console.module.ts");
+    expect(module).toContain("BunJobsApiModule.forRootAsync({");
+    expect(text(ui, "src/jobs-console/jobs-console.service.ts")).toContain(
+      "@InjectJobsApi()",
+    );
+    expect(text(ui, "src/admin/admin.module.ts")).toContain("global: true");
+    for (const path of [
+      "src/admin/admin.service.ts",
+      "src/security-console/security-console.service.ts",
+      "src/jobs-console/jobs-console.service.ts",
+    ])
+      expect(text(ui, path), path).toContain("onModuleInit(): void {");
+  });
+
+  it("has the common app's settings, scripts, dependencies and typed-client source", () => {
+    for (const [one, twin] of [
+      [ui, uiTwin],
+      [securityOnly, resolveSelection({ modules: ["ui"] })],
+      [
+        jobsOnly,
+        resolveSelection({ modules: ["jobs", "ui"], without: ["security"] }),
+      ],
+    ] as const) {
+      expect(text(one, ".env.example")).toBe(text(twin, ".env.example"));
+      expect(text(one, "src/env.ts")).toBe(text(twin, "src/env.ts"));
+      const made = compose(one, OPTIONS).manifest;
+      const common = compose(twin, OPTIONS).manifest;
+      for (const name of Object.keys(common.dependencies))
+        expect(made.dependencies[name], name).toBe(common.dependencies[name]);
+      expect(made.scripts["gen:client"]).toBe(common.scripts["gen:client"]);
+    }
+  });
+
+  it("keeps the tests the common app runs, against createApp()", () => {
+    for (const path of [
+      "test/signIn.test.ts",
+      "test/securityConsole.test.ts",
+      "test/jobsConsole.test.ts",
+      "test/operators.ts",
+    ]) {
+      expect(paths(ui), path).toContain(path);
+      expect(text(ui, path), path).not.toContain("closeApp");
+    }
+  });
+
+  it("names the Nest files in README and AGENTS.md (negative control: the common app names its own)", () => {
+    for (const path of ["README.md", "AGENTS.md"]) {
+      expect(text(ui, path), path).toContain("`src/admin/`");
+      expect(text(ui, path), path).toContain("`src/security-console/`");
+      expect(text(ui, path), path).toContain("`src/jobs-console/`");
+      expect(text(ui, path), path).not.toContain("`src/admin.ts`");
+      expect(text(uiTwin, path), path).toContain("`src/admin.ts`");
+    }
+  });
+
+  it("is made by the command (exit 0), as any other set", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "create-nest-ui-"));
     try {
       const run = Bun.spawnSync(
         [
@@ -487,11 +610,8 @@ describe("a module not yet written for the nest base", () => {
         ],
         { stdout: "pipe", stderr: "pipe" },
       );
-      expect(run.exitCode).toBe(2);
-      expect(run.stderr.toString()).toContain(
-        "not available on the nest base yet",
-      );
-      expect(existsSync(join(dir, "app"))).toBe(false);
+      expect(run.exitCode, run.stderr.toString()).toBe(0);
+      expect(existsSync(join(dir, "app/src/admin/admin.module.ts"))).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

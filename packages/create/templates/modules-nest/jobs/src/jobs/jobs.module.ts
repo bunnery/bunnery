@@ -15,7 +15,10 @@ import { JobsService, jobsDriver } from "./jobs.service";
 @Module({
   imports: [
     BunJobsModule.forRootAsync({
-      useFactory: () => ({ namespace: "app", driver: jobsDriver() }),
+      useFactory: () => ({
+        namespace: "app",
+        driver: jobsDriver(),
+      }),
     }),
     BunJobsModule.registerQueue({
       name: WelcomeQueue,

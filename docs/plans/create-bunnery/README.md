@@ -813,3 +813,25 @@ Changes from the sections above, each decided before it was built:
   their twins'. Examples `04-nest/auth.ts` (the `401` compared with the
   common app's, the stored hash at `m=65536,t=2`) and
   `04-nest/encryption.ts`. `ui` stays in `NOT_YET_ON`.
+- **The ui module on the nest base (C9d).** `NOT_YET_ON` is gone: every
+  module is available on both bases. `modules-nest/ui/` is `src/admin/`
+  (`AdminModule.forRoot(afterSignIn)`, global, whose `AdminService` mounts
+  `installSignIn()`'s pages in `onModuleInit`; `ADMIN_PATHS`, `operatorOf`,
+  the `SignInRedirect` interface) and `src/documents.ts`;
+  `modules-nest/ui-security/` is `src/security-console/`
+  (`SecurityConsoleModule`, `SecurityConsoleService` calling
+  `installSecurityConsole()` in `onModuleInit` and closing the control plane
+  in `onApplicationShutdown`); `modules-nest/ui-jobs/` is
+  `src/jobs-console/` (`JobsConsoleModule` importing
+  `BunJobsApiModule.forRootAsync` with the `operatorOf` authorize, and
+  `JobsConsoleService` calling `installJobsConsole()` with the API it
+  injects), plus its own `src/jobs/jobs.module.ts`, the jobs module's with
+  `publishEvents: true` (a test holds the two to those two lines). The
+  consoles' routers are mounted on the BunRouter below Nest's pipeline, so
+  @bunnery/nest's SecurityModule gives them its early and response stages
+  and not its route stage (sent to the bugs agent for triage). No cast: the
+  jobs API comes through `BunJobsApiModule`. New sets `nest+sql+auth+ui`,
+  `nest+jobs+sql+auth+ui` and `nest-without-security+jobs+sql+auth+ui`,
+  whose maps equal their twins'. Example `04-nest/ui.ts` walks both apps
+  (signed out, signed in, an owner after a restart) and compares every
+  answer.

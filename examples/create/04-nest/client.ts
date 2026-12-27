@@ -9,7 +9,8 @@
  * - **The same client on either base**: for each set, a Nest app and a
  *   common app are made with the same packages, and each runs its own
  *   `bun run gen:client` (`bun-client generate --module src/app.ts --export
- *   createApp`), which documents the routes `createApp()` registers. The two
+ *   createApp`, or with ui `src/documents.ts`, which leaves the admin routes
+ *   out), which documents the routes `createApp()` registers. The two
  *   `src/client/api.gen.ts` files are equal byte for byte: the same routes,
  *   the same request and answer types, the same `typesHash`. So a frontend
  *   written against one works against the other.
@@ -42,6 +43,9 @@ const SETS: { modules: ModuleName[]; without: "security"[] }[] = [
   { modules: ["auth"], without: [] },
   { modules: ["auth"], without: ["security"] },
   { modules: ["encryption"], without: [] },
+  { modules: ["ui"], without: [] },
+  { modules: ["jobs", "ui"], without: [] },
+  { modules: ["jobs", "ui"], without: ["security"] },
 ];
 
 /** Runs `script` in `dir` as a user does (`bun run <script>`); resolves its exit code and output. */

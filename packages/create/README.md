@@ -104,9 +104,6 @@ when a question is cancelled.
 `--base nest` makes the same app as a NestJS one, on @bunnery/nest: the same
 settings, routes, typed client and tests, one role per file.
 
-`--ui` is not available on it yet: the command refuses it there (exit
-status 2) and makes nothing.
-
 - `src/main.ts` starts it, with Nest's shutdown hooks on: a SIGTERM stops the
   server, then runs each module's `onApplicationShutdown` (the jobs'
   workers, the cache, the database close there), and Nest then ends the
@@ -158,6 +155,20 @@ status 2) and makes nothing.
     `ENCRYPTION_PRIVATE_KEYS` holds. `POST /secure/echo` takes
     `@Encrypted()` above its `@Validate()`, and `src/client/encrypted.ts` is
     the common app's encrypting client.
+  - `--with ui`: `src/admin/`, `AdminModule` (global): the sign-in pages at
+    `/auth`, which `AdminService` puts on the app's router as it starts, and
+    `operatorOf()`, the `SECURITY_OWNERS` check every console API makes.
+    With security, `src/security-console/`, `SecurityConsoleModule`: the
+    security console and its control plane, put on the router by
+    `SecurityConsoleService` and closed in its `onApplicationShutdown`. With
+    jobs, `src/jobs-console/`, `JobsConsoleModule`: @bunnery/nest's
+    `BunJobsApiModule` serves the jobs API at `/admin/jobs-api` over the
+    app's jobs context, and `JobsConsoleService` puts the console's page on
+    the router; `src/jobs/jobs.module.ts` then publishes the jobs' events,
+    which the console shows live. The consoles are mounted on the app's
+    router, below Nest's pipeline: Nest's guards, pipes and filters do not
+    run for them. `src/documents.ts` is what `bun run gen:client` reads, as
+    on the common base.
 
 The typed client a Nest app generates is the common app's, byte for byte,
 for the same packages.

@@ -162,6 +162,27 @@ export const OPTION_SETS: readonly OptionSet[] = [
     without: [],
     args: ["--base", "nest", "--with", "encryption"],
   },
+  {
+    key: "nest+sql+auth+ui",
+    base: "nest",
+    modules: ["ui"],
+    without: [],
+    args: ["--base", "nest", "--with", "ui"],
+  },
+  {
+    key: "nest+jobs+sql+auth+ui",
+    base: "nest",
+    modules: ["jobs", "ui"],
+    without: [],
+    args: ["--base", "nest", "--with", "jobs,ui"],
+  },
+  {
+    key: "nest-without-security+jobs+sql+auth+ui",
+    base: "nest",
+    modules: ["jobs", "ui"],
+    without: ["security"],
+    args: ["--base", "nest", "--with", "jobs,ui", "--without", "security"],
+  },
 ];
 
 /** The sets whose typed client's map ships with the package, for an app made with `--no-install`. */

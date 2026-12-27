@@ -91,5 +91,69 @@ function onCommon(selection: Selection): InstallerPart {
   };
 }
 
+/** On a NestJS app: `src/admin/` and a module folder per console, which `AppModule` imports after auth. */
+function onNest(selection: Selection): InstallerPart {
+  const security = selection.core.includes("security");
+  const jobs = selection.modules.includes("jobs");
+  const landing = security ? "ADMIN_PATHS.security" : "ADMIN_PATHS.jobs";
+  const common = onCommon(selection);
+  return {
+    ...common,
+    templates: [
+      "modules-nest/ui",
+      ...(security ? ["modules-nest/ui-security"] : []),
+      // With the jobs console, the jobs module publishes its events, which
+      // the console shows live: its `src/jobs/jobs.module.ts` replaces the
+      // jobs module's.
+      ...(jobs ? ["modules-nest/ui-jobs"] : []),
+    ],
+    snippets: {
+      imports: [
+        'import { AdminModule } from "./admin/admin.module";',
+        'import { ADMIN_PATHS } from "./admin/admin.service";',
+        ...(security
+          ? [
+              'import { SecurityConsoleModule } from "./security-console/security-console.module";',
+            ]
+          : []),
+        ...(jobs
+          ? [
+              'import { JobsConsoleModule } from "./jobs-console/jobs-console.module";',
+            ]
+          : []),
+      ],
+      install: [
+        `AdminModule.forRoot(${landing}),`,
+        ...(security ? ["SecurityConsoleModule,"] : []),
+        ...(jobs ? ["JobsConsoleModule,"] : []),
+      ],
+      env: common.snippets?.env ?? [],
+    },
+    layout: [
+      "`src/admin/`: `AdminModule` (global): the admin pages' paths (`ADMIN_PATHS`), the sign-in pages at `/auth` (`installSignIn`, which `AdminService` calls as the app starts), and who may use the consoles (`operatorOf`, `SECURITY_OWNERS`).",
+      "`src/documents.ts`: the routes `bun run gen:client` reads, all but the admin ones.",
+      ...(security
+        ? [
+            "`src/security-console/`: `SecurityConsoleModule`: the security console at `/admin/security`, over @bunnery/security's control plane at `/admin/security-api` (kept in memory: it starts empty on every start), put on the app by `SecurityConsoleService`.",
+          ]
+        : []),
+      ...(jobs
+        ? [
+            "`src/jobs-console/`: `JobsConsoleModule`: @bunnery/jobs' management API at `/admin/jobs-api` (@bunnery/nest's `BunJobsApiModule`) and the jobs console at `/admin/jobs`, put on the app by `JobsConsoleService`.",
+          ]
+        : []),
+    ],
+    rules: [
+      "**The consoles are for the `SECURITY_OWNERS` users only**: keep that check (`operatorOf`) on every console API; a console's page may be served to anyone signed in, since its API decides what they see. The consoles' routes are mounted on the app's router, below Nest's pipeline: Nest's guards, pipes and filters do not run for them.",
+      ...(security
+        ? [
+            "**The security control plane lives in memory**, with keys made at start: to keep what is set up in it, give it `sqliteStore()` from `@bunnery/security/store` and two Ed25519 keys from the environment (`src/security-console/security-console.service.ts`).",
+          ]
+        : []),
+    ],
+  };
+}
+
 /** @bunnery/ui: the sign-in pages at `/auth`, the security console (with security) and the jobs console (with jobs). */
-export const uiModule: Installer = (selection) => onCommon(selection);
+export const uiModule: Installer = (selection) =>
+  selection.base === "nest" ? onNest(selection) : onCommon(selection);

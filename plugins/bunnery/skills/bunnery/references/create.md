@@ -61,13 +61,14 @@ and each module adds its Nest module (`AppSecurityModule`, from
 `templates/modules-nest/<package>/`: `JobsModule` in `src/jobs/`,
 `AppCacheModule` in `src/cache/`, `DatabaseModule` in `src/db/`,
 `AppAuthModule` in `src/auth/`, `AppEncryptionModule` in `src/encryption/`,
+`AdminModule` in `src/admin/` with `SecurityConsoleModule` and
+`JobsConsoleModule` in `src/security-console/` and `src/jobs-console/`,
 each installer choosing its folder by `selection.base`; with auth, security
 is `templates/core/security-auth-nest/`, whose `SignInProfilesService` marks
 better-auth's sign-in routes). Its files are one role per file
 (`hello.controller.ts`, `hello.service.ts`, `hello.dto.ts`), its routes use
 `@Validate()`, and its typed client equals the common app's for the same
-packages. `ui` is refused on it for now (`NOT_YET_ON` in
-`lib/selection.ts`, a `refused-set`, exit 2) until its Nest folders land.
+packages. Every module is available on it.
 
 ## Pitfalls
 
@@ -136,6 +137,14 @@ packages. `ui` is refused on it for now (`NOT_YET_ON` in
   base. better-auth's options are `createAuth()` in
   `src/auth/auth.service.ts`. An encrypted route takes `@Encrypted()` from
   `@bunnery/nest/encryption` above its `@Validate()`.
+- On a `--base nest` ui app, the consoles are routers put on the app's
+  router as it starts (`AdminService`, `SecurityConsoleService`,
+  `JobsConsoleService`, in `onModuleInit`), below Nest's pipeline: Nest's
+  guards, pipes and filters never see their requests, so their check is
+  `operatorOf()` in `src/admin/admin.service.ts` and the APIs' own
+  `authorize`. The jobs API is @bunnery/nest's `BunJobsApiModule`
+  (`src/jobs-console/jobs-console.module.ts`); inject it with
+  `@InjectJobsApi()`.
 - A generated encryption app's `POST /secure/echo` takes encrypted requests
   only (`415` plain, `409` a copy): call it with `createEncryptedApi()`
   (`src/client/encrypted.ts`) or `encryptedFetch()`, and run
