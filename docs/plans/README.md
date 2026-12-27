@@ -82,6 +82,7 @@ plan you are about to work on.
 | [`bun-security/captcha.md`](bun-security/captcha.md) (a sub-plan of the @bunnery/security plan) | researched 2026-12-23, not started; open questions await the maintainer | the maintainer's answers to its open questions | the sub-plan, §13 |
 | [`i18n/`](i18n/README.md) | researched 2026-12-24, not started; open questions await the maintainer | the maintainer's answers to its §17; built for 4.4.0 by the maintainer's decision, after #1240 | the plan, §13 |
 | [`mtls/partner-verification.md`](mtls/partner-verification.md) (a sub-plan of the mTLS plan) | approved 2026-12-24 (the 32 proposals, the type names and behaviours of P1–P3, those P4–P6 added, and the engine warning hook for 4.4.0); being built for 4.4.0, PR-P1 to PR-P6b and the site section built | PR-P4 needs the parent's `./mtls` (stubbed until then) | the sub-plan, §14 |
+| [`strict-types/`](strict-types/README.md) | plan written 2026-12-27: no `any`, casts or `unknown` (beyond guard and reader inputs and untyped jobs) in the shipped code for 4.4.0, behind a lint ratchet; nothing built | the maintainer's answers to its §6 (Q1–Q11), and `fix/jobs-api-typed-bunjobs` for the jobs and nest parts | the plan, §5 |
 
 **Held** means the user has not scheduled it, not that it is blocked. The
 user's order (2026-10-17): Nest 12 parity, then BunValidate complete and
