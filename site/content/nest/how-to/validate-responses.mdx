@@ -1,0 +1,165 @@
+---
+title: Check NestJS responses against a schema
+navTitle: Check responses
+description: Make sure a NestJS route on Bun only answers with the shapes you declared, per status code, so a field that should stay private never leaves your server.
+related:
+  - /nest/how-to/validate-params-query-and-headers/
+  - /nest/validation/
+  - /nest/how-to/typed-client-from-controllers/
+---
+
+A controller that returns a database row sends every column of it. Add a `passwordHash` column next month, and every route that returns a user starts sending it. @bunnery/nest's `@Validate()` takes a schema for each status a route may answer with, and holds each answer to it before it is sent. In this page a route answers with only the fields its schema names, refuses to send a user its schema says is broken, and types each answer by its status.
+
+## Try it
+
+Make a project with zod for the schemas:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest zod
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The controller holds two users, the second of them broken, with no name. Each has a `passwordHash` that must not leave the server:
+
+```ts title="users.controller.ts" from="examples/docs/nest/how-to/validate-responses/users.controller.ts"
+import { reply, Validate } from "@bunnery/nest";
+import { Controller, Get, Param } from "@nestjs/common";
+import { z } from "zod";
+
+/** What the app keeps about a user, secrets included. */
+const rows = new Map([
+  ["1", { id: "1", name: "Ada", passwordHash: "x1y2z3" }],
+  ["2", { id: "2", name: "", passwordHash: "a1b2c3" }],
+]);
+
+/** What a caller may see of a user. */
+const User = z.object({ id: z.string(), name: z.string().min(1) });
+
+/** The answers this route may give, by status. */
+const responses = {
+  200: User,
+  404: z.object({ error: z.literal("No such user") }),
+} as const;
+
+@Controller("users")
+export class UsersController {
+  @Validate({
+    responses,
+    responseValidation: "error",
+    responseOutput: "parsed",
+  })
+  @Get(":id")
+  find(@Param("id") id: string) {
+    const row = rows.get(id);
+    if (!row) {
+      return reply<typeof responses>(404, { error: "No such user" });
+    }
+    return reply<typeof responses>(200, row);
+  }
+}
+```
+
+- **`responses`** names a schema for each status the route may answer with: `200` and `404`.
+- **`responseValidation: "error"`** refuses an answer that does not match its status's schema. The default, `"off"`, checks nothing.
+- **`responseOutput: "parsed"`** sends what the schema let through instead of what the method returned. zod leaves out keys a schema does not name, so `passwordHash` is dropped.
+- **`reply<typeof responses>(404, …)`** sets the status, and types it from the table: TypeScript refuses a status the table does not name, such as `201`, and a body that fits none of its schemas, before the app runs.
+
+`StandardValidationModule` writes the answer for a refused response:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/validate-responses/app.module.ts"
+import { StandardValidationModule } from "@bunnery/nest";
+import { Module } from "@nestjs/common";
+import { UsersController } from "./users.controller";
+
+@Module({
+  imports: [StandardValidationModule],
+  controllers: [UsersController],
+})
+export class AppModule {}
+```
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It asks for the good user, the broken one, and one that does not exist:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/validate-responses/try.ts"
+for (const id of ["1", "2", "3"]) {
+  const url = `http://localhost:3000/users/${id}`;
+  const answer = await fetch(url);
+  console.log(answer.status, await answer.text());
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+200 {"id":"1","name":"Ada"}
+500 {"error":"Response validation failed","issues":[{"target":"body","message":"Too small: expected string to have >=1 characters","path":"name","key":"200","mediaType":"application/json"}]}
+404 {"error":"No such user"}
+```
+
+The first answer has no `passwordHash`. The broken user was never sent: the caller got a `500`, because a response that breaks its schema is the server's mistake, not the caller's. `key` names the status whose schema it broke. The first terminal shows the same problem as an error in the log, so you hear about it before your users do.
+
+## Refuse or strip
+
+Two ways to keep a field private, for two kinds of mistake:
+
+| You want                                                             | Set                                                                |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Fields the schema does not name are dropped, and the answer goes out | `responseOutput: "parsed"`                                         |
+| An answer with any field the schema does not name is refused         | a strict schema, `z.strictObject({ … })`, without `responseOutput` |
+
+Checking every answer costs a little time on each request. To check in development and testing only, leave `responseValidation` out of the routes and turn it on for the whole app with `app.useGlobalInterceptors(new ResponseValidationInterceptor())`, from `@bunnery/nest`, where `NODE_ENV` is not `production`.
+
+## Next
+
+[Generate a typed client from NestJS controllers](/nest/how-to/typed-client-from-controllers/) reads the same `responses` table, so a frontend's types match what the route may answer.

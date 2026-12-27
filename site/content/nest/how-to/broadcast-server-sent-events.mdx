@@ -1,0 +1,243 @@
+---
+title: Broadcast server-sent events from NestJS
+navTitle: Broadcast events
+description: Send one event to every browser listening to a NestJS app on Bun, give newcomers the current state, and replay what a reconnecting browser missed.
+related:
+  - /nest/how-to/server-sent-events/
+  - /common/live-updates/
+  - /nest/adapter/
+---
+
+NestJS's `@Sse()` gives each browser its own stream of events. A price board, a live score or a progress bar needs the other way round: one change, sent to every browser that is watching. A browser that opens the page late needs the price as it is now, and one whose connection dropped for a second needs what it missed. A channel from @bunnery/common does all three, and @bunnery/nest's `channelObservable()` hands it to `@Sse()`. In this page two listeners watch a price, one drops out while it changes twice, and comes back with nothing lost.
+
+## Try it
+
+Make a project. @bunnery/common holds the channel:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/common
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The channel, and the one function that changes the price:
+
+```ts title="prices.channel.ts" from="examples/docs/nest/how-to/broadcast-server-sent-events/prices.channel.ts"
+import { createSseChannel } from "@bunnery/common/sse";
+
+/** The price every listener sees. */
+let price = 100;
+
+/** One stream of events, shared by every listener. */
+export const prices = createSseChannel({
+  // What a newcomer gets first: the price right now.
+  initial: () => [{ event: "price", data: { price } }],
+  // The last 20 events, for a browser that reconnects.
+  replay: 20,
+});
+
+/** Changes the price and tells every listener. */
+export function setPrice(next: number) {
+  price = next;
+  return prices.send({ event: "price", data: { price } });
+}
+```
+
+- **`createSseChannel()`** makes one stream that many listeners share. Each event is turned into text once, however many browsers are listening.
+- **`initial`** is what every newcomer gets before any live event: the price right now.
+- **`replay: 20`** keeps the last 20 events, each with an id, for browsers that reconnect.
+- **`prices.send()`** reaches every listener, and returns how many it reached. Call it from anywhere: a service, a controller, a background job.
+
+A controller that serves the stream, and changes the price on a `POST`:
+
+```ts title="prices.controller.ts" from="examples/docs/nest/how-to/broadcast-server-sent-events/prices.controller.ts"
+import type { MessageEvent } from "@nestjs/common";
+import type { Observable } from "rxjs";
+import { channelObservable } from "@bunnery/nest";
+import {
+  Body,
+  Controller,
+  Headers,
+  Post,
+  Sse,
+  SseSignal,
+} from "@nestjs/common";
+import { prices, setPrice } from "./prices.channel";
+
+@Controller("prices")
+export class PricesController {
+  @Sse()
+  listen(
+    @Headers("last-event-id") lastEventId: string | undefined,
+    @SseSignal() signal: AbortSignal,
+  ): Observable<MessageEvent> {
+    return channelObservable(prices, { lastEventId, signal });
+  }
+
+  @Post()
+  change(@Body() body: { price: number }) {
+    return { listeners: setPrice(body.price) };
+  }
+}
+```
+
+- **`channelObservable(prices, …)`** is the `Observable` that `@Sse()` expects, joined to the channel.
+- **`lastEventId`** is the id a reconnecting browser sends back in the `Last-Event-ID` header. With it, the channel sends what was missed instead of the newcomer's price.
+- **`@SseSignal()`** fires when the browser leaves, so the listener is removed from the channel at once.
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/broadcast-server-sent-events/app.module.ts"
+import { Module } from "@nestjs/common";
+import { PricesController } from "./prices.controller";
+
+@Module({ controllers: [PricesController] })
+export class AppModule {}
+```
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It plays two browsers, `ada` and `bo`, with @bunnery/common's `readSse()` reading the stream as a browser's `EventSource` would:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/broadcast-server-sent-events/try.ts"
+import { readSse } from "@bunnery/common/sse";
+
+const url = "http://localhost:3000/prices";
+
+/** Opens the stream; next() waits for the next event. */
+async function listen(name: string, lastEventId = "") {
+  const headers: Record<string, string> = {};
+  if (lastEventId) headers["last-event-id"] = lastEventId;
+  const response = await fetch(url, { headers });
+  const events = readSse(response.body!)[Symbol.asyncIterator]();
+  let lastId = "";
+  return {
+    async next() {
+      for (;;) {
+        const { value, done } = await events.next();
+        if (done) return;
+        if (value.kind !== "event") continue;
+        lastId = value.id;
+        console.log(`${name} got ${value.event} ${value.data}`);
+        return;
+      }
+    },
+    lastId: () => lastId,
+    leave: () => events.return?.(),
+  };
+}
+
+/** Sets the price; the answer says how many listeners heard it. */
+async function setPrice(price: number) {
+  const answer = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ price }),
+  });
+  return (await answer.json()) as { listeners: number };
+}
+
+const ada = await listen("ada");
+await ada.next();
+const bo = await listen("bo");
+await bo.next();
+
+const sent = await setPrice(101);
+console.log(`101 reached ${sent.listeners} listeners`);
+await ada.next();
+await bo.next();
+
+// ada's connection drops, and the price changes twice.
+await ada.leave();
+await setPrice(102);
+await setPrice(103);
+
+// ada comes back with the id of the last event it read.
+const back = await listen("ada again", ada.lastId());
+await back.next();
+await back.next();
+
+await back.leave();
+await bo.leave();
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+ada got price {"price":100}
+bo got price {"price":100}
+101 reached 2 listeners
+ada got price {"price":101}
+bo got price {"price":101}
+ada again got price {"price":102}
+ada again got price {"price":103}
+```
+
+Both listeners got the price on arrival, then the change to `101`. `ada` left, and missed `102` and `103`. Coming back with the id of the last event it had read, it got the two it missed, in order, and not the newcomer's price.
+
+## In a browser
+
+`EventSource` reconnects by itself, and sends the last id it saw for you:
+
+```html
+<script>
+  const prices = new EventSource("/prices");
+  prices.addEventListener("price", (event) => {
+    console.log(JSON.parse(event.data).price);
+  });
+</script>
+```
+
+## More than one server
+
+A channel lives in one process. With two copies of the app behind a load balancer, a price set on one reaches only the browsers connected to that one. The channel's `transport` option takes an object with a `publish` and a `subscribe` that you write over a message service, such as Redis's publish and subscribe, and then every copy sends every event. [Live updates with server-sent events in Bun](/common/live-updates/) covers the channel's other options.
+
+## Next
+
+[Log every request in a NestJS app on Bun](/nest/how-to/log-every-request/) counts the listeners that connect and leave, with the rest of the app's requests.

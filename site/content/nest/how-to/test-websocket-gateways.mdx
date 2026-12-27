@@ -1,0 +1,210 @@
+---
+title: Test NestJS WebSocket gateways with bun test
+navTitle: Test gateways
+description: Start a NestJS gateway on a free port in bun test, connect a real WebSocket client, wait for its replies without sleeping, and close everything after.
+related:
+  - /nest/websockets/
+  - /nest/how-to/test-without-a-server/
+  - /common/websockets/
+---
+
+A WebSocket test that sends a message, sleeps a second and then looks for the answer is slow when it passes, and fails on a busy computer where the answer takes a second and a half. A gateway also needs a real connection: unlike a route, it cannot be reached without a port. In this page `bun test` starts a NestJS app on a free port, connects real WebSocket clients to its chat gateway, and waits for each message as it arrives, so the tests take as long as the messages do and no longer.
+
+## Try it
+
+Make a project with @nestjs/websockets:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest
+bun add @nestjs/common @nestjs/core @nestjs/websockets
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The gateway under test welcomes each connection, and sends what anyone says to everyone in the room:
+
+```ts title="chat.gateway.ts" from="examples/docs/nest/how-to/test-websocket-gateways/chat.gateway.ts"
+import type { BunNestWebSocketClient } from "@bunnery/nest";
+import {
+  MessageBody,
+  SubscribeMessage,
+  WebSocketGateway,
+} from "@nestjs/websockets";
+
+@WebSocketGateway({ path: "/chat" })
+export class ChatGateway {
+  private readonly room = new Set<BunNestWebSocketClient>();
+
+  handleConnection(client: BunNestWebSocketClient) {
+    this.room.add(client);
+    client.emit("welcome", "Hello");
+  }
+
+  handleDisconnect(client: BunNestWebSocketClient) {
+    this.room.delete(client);
+  }
+
+  @SubscribeMessage("say")
+  say(@MessageBody() text: string) {
+    for (const one of this.room) one.emit("said", text);
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/test-websocket-gateways/app.module.ts"
+import { Module } from "@nestjs/common";
+import { ChatGateway } from "./chat.gateway";
+
+@Module({ providers: [ChatGateway] })
+export class AppModule {}
+```
+
+A small client for the tests. It keeps every message that arrives, so a test that asks a moment late still gets it:
+
+```ts title="ws-client.ts" from="examples/docs/nest/how-to/test-websocket-gateways/ws-client.ts"
+/** One message from the gateway: its event name and its data. */
+export type Message = [event: string, data: unknown];
+
+/** Opens a connection, and keeps every message until a test reads it. */
+export async function connect(url: string) {
+  const socket = new WebSocket(url);
+  const arrived: Message[] = [];
+  const waiting: ((message: Message) => void)[] = [];
+
+  socket.addEventListener("message", (event) => {
+    const packet = JSON.parse(String(event.data)) as {
+      data: Message;
+    };
+    const reader = waiting.shift();
+    if (reader) reader(packet.data);
+    else arrived.push(packet.data);
+  });
+  await new Promise((resolve, reject) => {
+    socket.addEventListener("open", resolve, { once: true });
+    socket.addEventListener("error", reject, { once: true });
+  });
+
+  return {
+    /** The next message, as soon as it arrives. */
+    next(): Promise<Message> {
+      const early = arrived.shift();
+      if (early) return Promise.resolve(early);
+      return new Promise((resolve) => waiting.push(resolve));
+    },
+    /** Sends one event, in the gateway's packet shape. */
+    send(event: string, data: unknown) {
+      const packet = { type: 2, namespace: "/", data: [event, data] };
+      socket.send(JSON.stringify(packet));
+    },
+    /** Closes the connection, and waits until it is closed. */
+    async close() {
+      const closed = new Promise((resolve) =>
+        socket.addEventListener("close", resolve, { once: true }),
+      );
+      socket.close();
+      await closed;
+    },
+  };
+}
+```
+
+- **`next()`** answers with a message already waiting, or with the next one as soon as it arrives. No test sleeps.
+- **`send(event, data)`** writes the packet the gateway reads: `type: 2` is an event, and `data` holds its name and what it carries.
+- **`close()`** waits until the connection has closed, so a test ends with nothing left open.
+
+The tests:
+
+```ts title="chat.test.ts" from="examples/docs/nest/how-to/test-websocket-gateways/chat.test.ts"
+import type { INestApplication } from "@nestjs/common";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { AppModule } from "./app.module";
+import { connect } from "./ws-client";
+import "reflect-metadata";
+
+let app: INestApplication;
+let url: string;
+
+beforeAll(async () => {
+  const adapter = new BunHttpAdapter();
+  app = await NestFactory.create(AppModule, adapter, {
+    logger: ["error", "warn"],
+  });
+  app.useWebSocketAdapter(adapter.webSocketAdapter);
+  await app.listen(0); // any free port
+  url = `${(await app.getUrl()).replace("http", "ws")}/chat`;
+});
+
+afterAll(() => app.close());
+
+test("welcomes a new connection", async () => {
+  const ada = await connect(url);
+  expect(await ada.next()).toEqual(["welcome", "Hello"]);
+  await ada.close();
+});
+
+test("sends what one says to everyone in the room", async () => {
+  const ada = await connect(url);
+  const grace = await connect(url);
+  await ada.next(); // the welcome
+  await grace.next();
+
+  ada.send("say", "Lunch is ready");
+  expect(await ada.next()).toEqual(["said", "Lunch is ready"]);
+  expect(await grace.next()).toEqual(["said", "Lunch is ready"]);
+
+  await ada.close();
+  await grace.close();
+});
+```
+
+- **`app.listen(0)`** asks for any free port, so two test files never fight over one.
+- **`app.getUrl()`** says which port it got. The test turns `http` into `ws` and adds the gateway's path.
+- **`afterAll(() => app.close())`** stops the app, which closes the gateway and frees the port.
+
+Run them:
+
+```sh title="Terminal"
+bun test
+```
+
+Among what it prints, you should see these lines:
+
+```text
+ 2 pass
+ 0 fail
+```
+
+`bun test` also prints its version and how long the run took, which change from run to run.
+
+To see a test catch a mistake, delete the line `this.room.add(client);` in `chat.gateway.ts`, and run `bun test` again. "sends what one says to everyone in the room" fails after five seconds, bun test's limit for one test: nobody is in the room, so no `said` message ever comes. Put the line back.
+
+## When an answer never comes
+
+A missing message fails the test at bun test's limit of five seconds, as above. To fail sooner, give the test a limit of its own: `test("…", async () => { … }, 1000)`. Keep it well above how long the message takes on a slow computer, or the test fails for the wrong reason.
+
+## Next
+
+[NestJS WebSocket gateways on Bun](/nest/websockets/) explains the packet shape that `ws-client.ts` speaks, and what else a gateway can send.

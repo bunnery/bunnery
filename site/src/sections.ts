@@ -677,6 +677,8 @@ export const sections: Section[] = [
           "how-to/send-a-file-download",
           "how-to/render-html-templates",
           "how-to/server-sent-events",
+          "how-to/broadcast-server-sent-events",
+          "how-to/log-every-request",
           "how-to/serve-static-files",
           "how-to/version-an-api",
         ],
@@ -695,6 +697,7 @@ export const sections: Section[] = [
         title: "Security and sign-in",
         pages: [
           "how-to/add-a-captcha",
+          "how-to/add-security-headers",
           "how-to/add-sign-in-pages",
           "how-to/protect-forms-from-csrf",
           "how-to/require-a-role",
@@ -710,10 +713,13 @@ export const sections: Section[] = [
         ],
       },
       {
-        title: "Tests and typed clients",
+        title: "Validation and typed clients",
         pages: [
-          "how-to/test-without-a-server",
           "how-to/typed-client-from-controllers",
+          "how-to/asyncapi-for-gateways",
+          "how-to/validate-params-query-and-headers",
+          "how-to/validate-responses",
+          "how-to/validate-with-valibot-or-arktype",
         ],
       },
       {
@@ -729,6 +735,15 @@ export const sections: Section[] = [
           "how-to/react-to-job-events",
           "how-to/retry-failed-jobs",
           "how-to/run-jobs-in-another-thread",
+        ],
+      },
+      {
+        title: "Test",
+        pages: [
+          "how-to/test-without-a-server",
+          "how-to/test-background-jobs",
+          "how-to/test-signed-in-routes",
+          "how-to/test-websocket-gateways",
         ],
       },
       {

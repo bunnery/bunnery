@@ -1,0 +1,184 @@
+---
+title: Generate AsyncAPI docs for NestJS gateways
+navTitle: AsyncAPI for gateways
+description: Build an AsyncAPI 3.0 document from your NestJS WebSocket gateways on Bun with gatewayAsyncApi(), and serve it as a readable reference page beside the app.
+related:
+  - /nest/websockets/
+  - /nest/api-docs/
+  - /common/api-docs/
+---
+
+Swagger describes HTTP routes: a request goes in, an answer comes out. A WebSocket gateway works another way. Messages go both ways on one connection, and the server sends some on its own. AsyncAPI is the format for describing that: which messages a visitor may send, what each one carries, what comes back, and what the server sends unasked. @bunnery/nest's `gatewayAsyncApi()` writes an AsyncAPI 3.0 document from your gateways' decorators, and @bunnery/common's `docsRouter()` serves it with a page to read it in. In this page a chat gateway becomes a document and a reference page, with no description written by hand.
+
+## Try it
+
+Make a project with @nestjs/websockets for the gateway, zod for its messages, and @bunnery/common for the page:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/common zod
+bun add @nestjs/common @nestjs/core @nestjs/websockets
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The gateway says what it takes and what it sends, in two decorators:
+
+```ts title="chat.gateway.ts" from="examples/docs/nest/how-to/asyncapi-for-gateways/chat.gateway.ts"
+import { Emits, ValidateMessage } from "@bunnery/nest";
+import {
+  MessageBody,
+  SubscribeMessage,
+  WebSocketGateway,
+} from "@nestjs/websockets";
+import { z } from "zod";
+
+/** What a visitor sends to say something. */
+const Say = z.object({ text: z.string().min(1) });
+/** The answer to "say". */
+const SayAck = z.object({ ok: z.boolean() });
+/** What every visitor in the room receives. */
+const Said = z.object({ by: z.string(), text: z.string() });
+
+@WebSocketGateway({ path: "/chat" })
+@Emits({ said: Said })
+export class ChatGateway {
+  @SubscribeMessage("say")
+  @ValidateMessage(Say, { ack: SayAck })
+  say(@MessageBody() message: z.output<typeof Say>) {
+    return { ok: message.text.length > 0 };
+  }
+}
+```
+
+- **`@ValidateMessage(Say, { ack: SayAck })`** checks each `say` message against `Say`, and names the shape of its reply. The document takes both from it.
+- **`@Emits({ said: Said })`** lists what the gateway sends on its own, with no message asking for it.
+- **The schemas** are the description. Change one, and the next document changes with it.
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/asyncapi-for-gateways/app.module.ts"
+import { Module } from "@nestjs/common";
+import { ChatGateway } from "./chat.gateway";
+
+@Module({ providers: [ChatGateway] })
+export class AppModule {}
+```
+
+`main.ts` serves the app, its gateway, and the docs under `/docs`:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/asyncapi-for-gateways/main.ts"
+import "reflect-metadata";
+import { docsRouter } from "@bunnery/common/lib/docs";
+import { BunHttpAdapter, gatewayAsyncApi } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+app.useWebSocketAdapter(adapter.webSocketAdapter);
+
+const about = { title: "Chat", version: "1.0.0" };
+adapter.use(
+  "/docs",
+  docsRouter({
+    asyncapi: () => gatewayAsyncApi(app, about).document,
+    viewer: { asyncapi: "asyncapi" },
+  }),
+);
+
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+- **`gatewayAsyncApi(app, about)`** reads every gateway of the app and returns the document. It runs on each request for it, so it always describes the app as it is.
+- **`docsRouter({ asyncapi, viewer })`** serves the document as JSON at `/docs/asyncapi.json`, and a page for reading it at `/docs/asyncapi`.
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It reads the document and prints what it found, then asks for the page:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/asyncapi-for-gateways/try.ts"
+const docs = "http://localhost:3000/docs";
+
+const json = await fetch(`${docs}/asyncapi.json`);
+const document = (await json.json()) as {
+  asyncapi: string;
+  channels: Record<string, { address: string }>;
+  operations: Record<string, { action: string }>;
+  components: { messages: Record<string, unknown> };
+};
+console.log("AsyncAPI", document.asyncapi);
+for (const [name, channel] of Object.entries(document.channels)) {
+  console.log("channel", name, "at", channel.address);
+}
+for (const [name, operation] of Object.entries(document.operations)) {
+  console.log("operation", name, operation.action);
+}
+const messages = Object.keys(document.components.messages);
+console.log("messages", messages.join(", "));
+
+const page = await fetch(`${docs}/asyncapi`);
+console.log("page", page.status, page.headers.get("content-type"));
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+AsyncAPI 3.0.0
+channel chat at /chat
+operation receiveChatSay receive
+operation lifecycleChat receive
+operation sendChat send
+messages chat.connect, chat.disconnect, chat.error, chat.exception, chat.in.say, chat.in.say.ack, chat.out.said
+page 200 text/html; charset=utf-8
+```
+
+Open `http://localhost:3000/docs/asyncapi` in a browser to read the same document as a page.
+
+## What the document holds
+
+- **One channel for each gateway**, at its path: `/chat`.
+- **`receiveChatSay`**, what the gateway receives: `chat.in.say`, with `Say`'s fields, and `chat.in.say.ack`, its reply.
+- **`sendChat`**, what the gateway sends: `chat.out.said`, from `@Emits`, and `chat.exception`, the message a thrown `WsException` becomes.
+- **`lifecycleChat`**, the connect, disconnect and error messages every connection has.
+
+Each message is described as it travels on the connection, in @bunnery/nest's packet shape, so a client written from the document talks to the gateway as it is. A handler with no `@ValidateMessage` is listed with an empty payload, so add one to every handler you want described.
+
+## Before you go live
+
+The page loads its viewer from a CDN, jsDelivr, pinned to one version with a hash. To keep the docs to people who may read them, give `docsRouter()` an `authorize` middleware, which runs before both the JSON and the page.
+
+## Next
+
+[Swagger docs for NestJS on Bun](/nest/api-docs/) describes the app's HTTP routes beside its gateways.

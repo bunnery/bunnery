@@ -1,0 +1,221 @@
+---
+title: Validate params, query and headers in NestJS
+navTitle: Params, query and headers
+description: Check a NestJS route's path parameters, query, headers and cookies on Bun with one @Validate decorator, and get each part typed and converted for you.
+related:
+  - /nest/validation/
+  - /nest/how-to/validate-responses/
+  - /common/validation/
+---
+
+Everything in a URL arrives as text. `?page=2` is the string `"2"`, a shop name in the path can hold any character, and a header the caller forgot is simply missing. A DTO on `@Body()` checks only the body. @bunnery/nest's `@Validate()` checks every other part of a request too, path parameters, query, headers and cookies, with a schema for each, before your method runs. In this page a search route gets its page as a number, refuses a bad request with every problem listed, and fills in a default for a missing cookie.
+
+## Try it
+
+Make a project with zod for the schemas:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest zod
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+One schema for each part of the request:
+
+```ts title="search.schemas.ts" from="examples/docs/nest/how-to/validate-params-query-and-headers/search.schemas.ts"
+import { z } from "zod";
+
+/** The shop's name, from the path. */
+export const Params = z.object({
+  shop: z.string().regex(/^[a-z-]+$/),
+});
+
+/** What to search for, and which page of results. */
+export const Query = z.object({
+  q: z.string().min(2),
+  page: z.coerce.number().int().min(1).default(1),
+});
+
+/** The version of the API the caller was written for. */
+export const Headers = z.object({
+  "x-api-version": z.enum(["1", "2"]),
+});
+
+/** The visitor's currency, kept in a cookie. */
+export const Cookies = z.object({
+  currency: z.enum(["EUR", "USD"]).default("EUR"),
+});
+```
+
+- **`z.coerce.number()`** turns the text `"2"` into the number `2`, then checks it.
+- **`.default(1)`** fills in a value when the caller sent none, so the route never sees an empty page.
+- **The header's name is lower case**, `x-api-version`, because headers reach the app in lower case whatever the caller typed.
+
+The controller names the schemas once, in `@Validate()`, and reads each checked part with its own decorator:
+
+```ts title="search.controller.ts" from="examples/docs/nest/how-to/validate-params-query-and-headers/search.controller.ts"
+import type { z } from "zod";
+import {
+  Validate,
+  ValidCookies,
+  ValidHeaders,
+  ValidParams,
+  ValidQuery,
+} from "@bunnery/nest";
+import { Controller, Get } from "@nestjs/common";
+import { Cookies, Headers, Params, Query } from "./search.schemas";
+
+@Controller("shops/:shop/search")
+export class SearchController {
+  @Validate({
+    params: Params,
+    query: Query,
+    headers: Headers,
+    cookies: Cookies,
+  })
+  @Get()
+  search(
+    @ValidParams() params: z.output<typeof Params>,
+    @ValidQuery() query: z.output<typeof Query>,
+    @ValidHeaders() headers: z.output<typeof Headers>,
+    @ValidCookies() cookies: z.output<typeof Cookies>,
+  ) {
+    return {
+      shop: params.shop,
+      q: query.q,
+      page: query.page,
+      version: headers["x-api-version"],
+      currency: cookies.currency,
+    };
+  }
+}
+```
+
+- **`@Validate({ params, query, headers, cookies })`** checks the four parts before the method runs. A body schema would go in the same object, as `body`.
+- **`@ValidQuery()`** and the three others hand the method each part as its schema left it: `page` a number, `currency` filled in.
+- **`z.output<typeof Query>`** gives the parameter the schema's type. Write it out: NestJS cannot read a type from a decorator.
+
+`StandardValidationModule` turns the refusal into a `400` that lists the problems:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/validate-params-query-and-headers/app.module.ts"
+import { StandardValidationModule } from "@bunnery/nest";
+import { Module } from "@nestjs/common";
+import { SearchController } from "./search.controller";
+
+@Module({
+  imports: [StandardValidationModule],
+  controllers: [SearchController],
+})
+export class AppModule {}
+```
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It searches twice correctly, the second time with a currency cookie, then once with a mistake in every part:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/validate-params-query-and-headers/try.ts"
+const base = "http://localhost:3000/shops";
+
+/** One problem in a refused request. */
+interface Issue {
+  target: string;
+  path: string;
+  message: string;
+}
+
+/** Searches, and prints the answer or each problem. */
+async function search(path: string, headers: Record<string, string>) {
+  const answer = await fetch(`${base}${path}`, { headers });
+  if (answer.ok) {
+    console.log(answer.status, await answer.text());
+    return;
+  }
+  const { issues } = (await answer.json()) as { issues: Issue[] };
+  console.log(answer.status);
+  for (const { target, path, message } of issues) {
+    console.log(`  ${target} ${path}: ${message}`);
+  }
+}
+
+const v2 = { "x-api-version": "2" };
+await search("/books/search?q=hobbit&page=2", v2);
+await search("/books/search?q=hobbit", {
+  ...v2,
+  cookie: "currency=USD",
+});
+await search("/Books!/search?q=h&page=0", { "x-api-version": "9" });
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+200 {"shop":"books","q":"hobbit","page":2,"version":"2","currency":"EUR"}
+200 {"shop":"books","q":"hobbit","page":1,"version":"2","currency":"USD"}
+400
+  headers x-api-version: Invalid option: expected one of "1"|"2"
+  params shop: Invalid string: must match pattern /^[a-z-]+$/
+  query q: Too small: expected string to have >=2 characters
+  query page: Too small: expected number to be >=1
+```
+
+`page` came back as the number `2`, not the text `"2"`. With no `page` and no cookie, the defaults filled in `1` and `EUR`. The last request never reached the method, and its answer named all four problems, each with the part of the request it is in.
+
+## What else reads the checked values
+
+`@Validate()` writes each checked part back onto the request, so NestJS's own `@Query("page")` and `@Param("shop")` read the converted values too. Headers are the one exception: they are left as they arrived, because the adapter reads them itself. `@Headers("x-api-version")` is still the raw text, and `@ValidHeaders()` is the checked view.
+
+## Schemas for a whole controller
+
+Put `@Validate()` on the class to check every route of the controller, such as the version header that every route needs. A part named on both the class and a method is the method's.
+
+## Next
+
+[Check NestJS responses against a schema](/nest/how-to/validate-responses/) uses the same decorator on what the route answers.

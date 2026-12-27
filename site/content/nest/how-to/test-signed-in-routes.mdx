@@ -1,0 +1,192 @@
+---
+title: Test NestJS routes that need sign-in on Bun
+navTitle: Test signed-in routes
+description: Sign a test user in and call guarded NestJS routes on Bun from bun test, with no browser and no server bound to a port, through the adapter's fetch().
+related:
+  - /nest/auth/
+  - /auth/nestjs/
+  - /nest/how-to/test-without-a-server/
+---
+
+A route behind a sign-in answers `401` to a test that has no session, so the test needs one. A test that clicks through a sign-in page in a browser is slow and breaks when the page changes. With @bunnery/auth on NestJS, a test can sign up through better-auth's own route, keep the cookie it gets back, and send it with the next request, all through the adapter's `fetch()`, with no port opened. In this page `bun test` checks that a visitor without a session is refused, and that a signed-in user sees their own notes.
+
+## Try it
+
+Make a project, with better-auth and @bunnery/auth for the sign-in:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add better-auth @bunnery/auth
+bun add @bunnery/nest @bunnery/sql
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+better-auth, with its tables in memory. Each test run starts with no users:
+
+```ts title="auth.ts" from="examples/docs/nest/how-to/test-signed-in-routes/auth.ts"
+import type { AuthSession } from "@bunnery/auth";
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { betterAuth } from "better-auth";
+
+/** better-auth, with its tables in a database that lives in memory. */
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({ url: "sqlite://:memory:", syncSchema: true }),
+  emailAndPassword: { enabled: true },
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: { ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER] },
+  },
+});
+
+/** The signed-in person, typed from this setup. */
+export type AppUser = AuthSession<typeof auth>["user"];
+```
+
+The route under test, which reads the signed-in user:
+
+```ts title="notes.controller.ts" from="examples/docs/nest/how-to/test-signed-in-routes/notes.controller.ts"
+import type { AppUser } from "./auth";
+import { CurrentUser } from "@bunnery/nest/auth";
+import { Controller, Get } from "@nestjs/common";
+
+@Controller("notes")
+export class NotesController {
+  @Get()
+  mine(@CurrentUser() user: AppUser) {
+    return { owner: user.email, notes: [] };
+  }
+}
+```
+
+The module puts `AuthGuard` in front of every route:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/test-signed-in-routes/app.module.ts"
+import { AuthGuard, AuthModule } from "@bunnery/nest/auth";
+import { Module } from "@nestjs/common";
+import { APP_GUARD } from "@nestjs/core";
+import { auth } from "./auth";
+import { NotesController } from "./notes.controller";
+
+@Module({
+  imports: [AuthModule.forRoot({ auth })],
+  controllers: [NotesController],
+  providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
+})
+export class AppModule {}
+```
+
+The tests:
+
+```ts title="notes.test.ts" from="examples/docs/nest/how-to/test-signed-in-routes/notes.test.ts"
+import type { INestApplication } from "@nestjs/common";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { AppModule } from "./app.module";
+import "reflect-metadata";
+
+const adapter = new BunHttpAdapter();
+let app: INestApplication;
+
+beforeAll(async () => {
+  app = await NestFactory.create(AppModule, adapter, {
+    logger: ["error", "warn"],
+  });
+  await app.init();
+});
+
+afterAll(() => app.close());
+
+/** Signs a new user up, and returns their session cookie. */
+async function signUp(email: string) {
+  const answer = await adapter.fetch("/api/auth/sign-up/email", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      name: "Test user",
+      email,
+      password: "correct horse battery staple",
+    }),
+  });
+  expect(answer.status).toBe(200);
+  return answer.headers
+    .getSetCookie()
+    .map((line) => line.split(";")[0])
+    .join("; ");
+}
+
+test("refuses a visitor who has not signed in", async () => {
+  const answer = await adapter.fetch("/notes");
+  expect(answer.status).toBe(401);
+});
+
+test("shows a signed-in user their own notes", async () => {
+  const cookie = await signUp("ada@example.com");
+  const answer = await adapter.fetch("/notes", {
+    headers: { cookie },
+  });
+  expect(answer.status).toBe(200);
+  expect(await answer.json()).toEqual({
+    owner: "ada@example.com",
+    notes: [],
+  });
+});
+```
+
+- **`NestFactory.create(AppModule, adapter)`** builds the whole app on @bunnery/nest's adapter, and **`app.init()`** sets up its routes without listening.
+- **`signUp()`** posts to better-auth's sign-up route, `/api/auth/sign-up/email`, and keeps the `name=value` part of each `Set-Cookie` line. That is the cookie a browser would send back.
+- **`headers: { cookie }`** sends it with the next request, so `AuthGuard` finds the session and `@CurrentUser()` gets the user.
+- **`adapter.fetch()`** takes the browser's `fetch` arguments and sends the request through the whole app, its guards included.
+
+Run them:
+
+```sh title="Terminal"
+bun test
+```
+
+Among what it prints, you should see these lines:
+
+```text
+ 2 pass
+ 0 fail
+```
+
+`bun test` also prints its version and how long the run took, which change from run to run.
+
+To see a test catch a mistake, delete the `providers` line in `app.module.ts`, and run `bun test` again. Both tests fail with a `500`: with no guard, no request has a session, and `user` is empty when the controller reads it. Put the line back.
+
+## Why not Test.createTestingModule
+
+`AuthModule` mounts better-auth's routes on the adapter while NestJS builds the app, so it needs the adapter from the start. `Test.createTestingModule(…).compile()` builds the providers before any adapter is given, and `AuthModule` refuses with `ConfigError: AuthModule.forRoot(): the application must be served by @bunnery/nest's BunHttpAdapter`. Build the app with `NestFactory.create()` and the adapter, as here, and give the test its own `auth.ts` with an in-memory database.
+
+## Several users
+
+Each call to `signUp()` with a new email address is a new user with their own cookie, so one test file can check that Ada never sees Grace's notes. To give a user a role, sign them up with the address that `auth.ts` makes an admin, as in [Allow only admins on a NestJS route on Bun](/nest/how-to/require-a-role/).
+
+## Next
+
+[Test NestJS WebSocket gateways with bun test](/nest/how-to/test-websocket-gateways/) tests the other kind of connection, a WebSocket.
