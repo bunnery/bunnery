@@ -228,6 +228,8 @@ Your two notes are still there, each with `done` set to `0`.
 - **It does not change a column's type unless you ask.** Changing a type rewrites the whole table and blocks every read and write while it does. The sync lists that change with `blocking: true` and `applied: false`. Pass `alterColumns: true` to `resolveSyncOptions` to make it, at a quiet time. SQLite cannot change a column's type at all, so there the sync leaves it.
 - **It does not create tables.** Run `createSchema` first, as `notes.ts` does, and the sync after it.
 
+More with the sync: [Sync the database schema when a Bun app starts](/sql/how-to/sync-on-start/), [Add a unique index with schema sync](/sql/how-to/add-a-unique-index/), and [Quote camelCase and reserved SQL column names](/sql/how-to/quote-column-names/).
+
 ## Next
 
 [Check the schema before you deploy](/sql/how-to/check-the-schema-in-ci/) runs the dry run in CI, so a database that is behind stops the deploy.

@@ -1,0 +1,223 @@
+---
+title: Add a unique index with schema sync
+navTitle: Unique index
+description: Mark an index unique in a @bunnery/sql schema, let the sync create it, find the duplicate rows that stop it, and see why a sync never drops a unique index.
+related:
+  - /sql/schema-sync/
+  - /sql/how-to/upsert-a-row/
+  - /sql/migrations-or-sync/
+---
+
+A unique index makes the database refuse a second row with the same value, such as a second account for one email address. Adding one to a table that already holds rows can fail: if two rows share a value now, the index cannot be built. This page marks an index unique in a @bunnery/sql schema, watches the sync stop on the duplicates, finds them, removes them, and syncs again. It runs on SQLite, with no server.
+
+## The schema
+
+```sh title="Terminal"
+bun add @bunnery/sql
+```
+
+Create `db.ts`, which opens the database and gives the sync a way to use it:
+
+```ts title="db.ts" from="examples/docs/sql/how-to/add-a-unique-index/db.ts"
+import { openSqlClient } from "@bunnery/sql/connection";
+import { detectAdapter, dialectFor } from "@bunnery/sql/dialect";
+
+const url = "./users.sqlite";
+const adapter = detectAdapter(url);
+export const dialect = dialectFor(adapter);
+export const sql = openSqlClient(adapter, { url }, "The users database");
+
+// How the sync reads the database and runs a statement.
+export const backend = {
+  all: <T>(text: string, params: unknown[]): Promise<T[]> =>
+    sql.unsafe(text, params),
+  run: (text: string) => sql.unsafe(text),
+};
+```
+
+Create `schema.ts`. Its index has `unique: true`:
+
+```ts title="schema.ts" from="examples/docs/sql/how-to/add-a-unique-index/schema.ts"
+import type { SqlDialect } from "@bunnery/sql/dialect";
+import type { SchemaDefinition, TableDefinition } from "@bunnery/sql/schema";
+
+export function usersTable(dialect: SqlDialect): TableDefinition {
+  return {
+    name: "users",
+    primaryKey: ["id"],
+    columns: [
+      { name: "id", type: dialect.idType, suffix: "NOT NULL" },
+      { name: "email", type: dialect.idType, suffix: "NOT NULL" },
+    ],
+  };
+}
+
+// New in this version: one account per email address.
+export function usersSchema(dialect: SqlDialect): SchemaDefinition {
+  return {
+    tables: [usersTable(dialect)],
+    indexes: [
+      {
+        name: "ix_users_email",
+        table: "users",
+        columns: ["email"],
+        unique: true,
+      },
+    ],
+  };
+}
+```
+
+## A table that already has duplicates
+
+Create `setup.ts`. It makes the table as an earlier version would have, with no index, and adds three users, two with the same email:
+
+```ts title="setup.ts" from="examples/docs/sql/how-to/add-a-unique-index/setup.ts"
+import { createSchema } from "@bunnery/sql/schema";
+import { dialect, sql } from "./db";
+import { usersTable } from "./schema";
+
+// The table as the first version made it: no index yet.
+const first = { tables: [usersTable(dialect)], indexes: [] };
+for (const statement of createSchema(first, dialect)) {
+  await sql.unsafe(statement);
+}
+await sql.unsafe(`INSERT INTO users (id, email) VALUES
+  ('u1', 'ada@example.com'),
+  ('u2', 'lin@example.com'),
+  ('u3', 'ada@example.com')`);
+console.log("3 users, two with the same email");
+await sql.close();
+```
+
+```sh title="Terminal"
+bun setup.ts
+```
+
+```text title="You should see"
+3 users, two with the same email
+```
+
+## Sync, and find what stops it
+
+Create `sync.ts`. It syncs the new schema and, when the database refuses the index, lists the values that appear more than once:
+
+```ts title="sync.ts" from="examples/docs/sql/how-to/add-a-unique-index/sync.ts"
+import { resolveSyncOptions, syncSqlSchema } from "@bunnery/sql/sync";
+import { backend, dialect, sql } from "./db";
+import { usersSchema } from "./schema";
+
+const duplicates = `SELECT email, COUNT(*) AS n FROM users
+  GROUP BY email HAVING COUNT(*) > 1`;
+
+try {
+  const changes = await syncSqlSchema(
+    backend,
+    dialect,
+    usersSchema(dialect),
+    resolveSyncOptions({}),
+  );
+  if (changes.length === 0) console.log("Nothing to change.");
+  for (const change of changes) {
+    console.log(`done: ${change.kind} ${change.target}`);
+  }
+} catch (error) {
+  // The index cannot be built while two rows share a value.
+  console.log(`The sync stopped: ${(error as Error).message}`);
+  const rows: { email: string; n: number }[] = await sql.unsafe(duplicates);
+  for (const row of rows) {
+    console.log(`  ${row.email} is in ${row.n} rows`);
+  }
+}
+await sql.close();
+```
+
+```sh title="Terminal"
+bun sync.ts
+```
+
+```text title="You should see"
+The sync stopped: UNIQUE constraint failed: users.email
+  ada@example.com is in 2 rows
+```
+
+The rows are as they were, and your app keeps running. Each database words the refusal its own way: MySQL and MariaDB say `Duplicate entry 'ada@example.com' for key …`, and Postgres `could not create unique index "ix_users_email"`.
+
+## Remove the duplicates, then sync again
+
+Which row to keep is your decision, not the sync's. Here, the first account of each email stays. Create `dedupe.ts`:
+
+```ts title="dedupe.ts" from="examples/docs/sql/how-to/add-a-unique-index/dedupe.ts"
+import { sql } from "./db";
+
+// Keep the first account of each email, remove the others.
+// Look at what you delete first: here, u3.
+const removed = await sql.unsafe(`DELETE FROM users
+  WHERE id NOT IN (SELECT MIN(id) FROM users GROUP BY email)
+  RETURNING id`);
+console.log(`Removed ${removed.length} duplicate`);
+await sql.close();
+```
+
+```sh title="Terminal"
+bun dedupe.ts
+bun sync.ts
+bun sync.ts
+```
+
+```text title="You should see"
+Removed 1 duplicate
+done: create-index ix_users_email
+Nothing to change.
+```
+
+A real table's duplicates often belong to someone. Merge what they own into the row you keep before you delete the others.
+
+## The database now refuses a second account
+
+Create `signup.ts`, which signs up an email that is already taken:
+
+```ts title="signup.ts" from="examples/docs/sql/how-to/add-a-unique-index/signup.ts"
+import { dialect, sql } from "./db";
+
+const insert = `INSERT INTO users (id, email) VALUES (
+  ${dialect.placeholder(1)}, ${dialect.placeholder(2)})`;
+
+try {
+  await sql.unsafe(insert, ["u4", "lin@example.com"]);
+  console.log("Signed up");
+} catch (error) {
+  if (!dialect.isUniqueViolation(error)) throw error;
+  console.log("That email already has an account");
+}
+await sql.close();
+```
+
+```sh title="Terminal"
+bun signup.ts
+```
+
+```text title="You should see"
+That email already has an account
+```
+
+**`dialect.isUniqueViolation(error)`** recognises the refusal on each database, so your code answers it the same way on all four. To update the row instead of refusing, use an upsert: [Upsert a row on Postgres, MySQL and SQLite](/sql/how-to/upsert-a-row/).
+
+## On Postgres, after a failed build
+
+On Postgres the sync builds an index `CONCURRENTLY`, so the table stays writable while it runs. When such a build fails, Postgres keeps the index, marked invalid: it enforces nothing. The next sync finds it, drops it and builds it again, so on Postgres the second run after removing the duplicates reports two changes:
+
+```text
+done: drop-index ix_users_email
+done: create-index ix_users_email
+```
+
+A dry run lists both before they are made. Their `reason` says why: the index "is invalid: an earlier build of it failed and left it behind", and it is "rebuilt, as its earlier build did not finish". MySQL, MariaDB and SQLite leave nothing behind after a failed build, so there the next sync only creates it.
+
+## Why a sync never drops a unique index
+
+Take the index out of `schema.ts`, and the sync leaves it where it is. A unique index is a rule your data relies on, so dropping one is a migration you make on purpose, never a side effect of a sync. A plain index works the other way: one named `ix_…` that left your schema is dropped, and one the schema now marks `unique` is rebuilt unique.
+
+## Next
+
+[Sync the database schema when a Bun app starts](/sql/how-to/sync-on-start/) runs the same sync each time your app starts.

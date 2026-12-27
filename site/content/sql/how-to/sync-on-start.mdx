@@ -1,0 +1,213 @@
+---
+title: Sync the database schema when a Bun app starts
+navTitle: Sync on start
+description: Run @bunnery/sql's schema sync as your Bun app starts, apply only the changes that cannot stall it, and log the blocking ones for a planned window instead.
+related:
+  - /sql/schema-sync/
+  - /sql/how-to/check-the-schema-in-ci/
+  - /sql/how-to/change-a-column-type/
+  - /sql/migrations-or-sync/
+---
+
+When your app owns its tables, the simplest deploy has no migration step: each time the app starts, it brings the database in step with its code. This page writes that start-up step with @bunnery/sql. It creates the tables a new install lacks, adds new columns and indexes to tables that exist, and lists, without making them, the changes that would lock a table while your app waits.
+
+The steps run on SQLite, with no server. The last one runs the same file on Postgres.
+
+**You will need** nothing for the SQLite steps. For the last step, a Postgres server, such as `docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=password postgres:17`.
+
+## The first version
+
+```sh title="Terminal"
+bun add @bunnery/sql
+```
+
+Create `db.ts`. It reads the database's address from `DATABASE_URL`, with a SQLite file when none is set:
+
+```ts title="db.ts" from="examples/docs/sql/how-to/sync-on-start/db.ts"
+import process from "node:process";
+import { openSqlClient } from "@bunnery/sql/connection";
+import { detectAdapter, dialectFor } from "@bunnery/sql/dialect";
+
+const url = process.env.DATABASE_URL ?? "./blog.sqlite";
+const adapter = detectAdapter(url);
+export const dialect = dialectFor(adapter);
+export const sql = openSqlClient(adapter, { url }, "The blog database");
+
+// How the sync reads the database and runs a statement.
+export const backend = {
+  all: <T>(text: string, params: unknown[]): Promise<T[]> =>
+    sql.unsafe(text, params),
+  run: (text: string) => sql.unsafe(text),
+};
+```
+
+Create `schema.ts`, the tables of your app's first version:
+
+```ts title="schema.ts" from="examples/docs/sql/how-to/sync-on-start/schema-first.ts"
+import type { SqlDialect } from "@bunnery/sql/dialect";
+import type { SchemaDefinition } from "@bunnery/sql/schema";
+
+export function blogSchema(dialect: SqlDialect): SchemaDefinition {
+  return {
+    tables: [
+      {
+        name: "posts",
+        primaryKey: ["id"],
+        columns: [
+          { name: "id", type: dialect.idType, suffix: "NOT NULL" },
+          { name: "title", type: dialect.longTextType },
+          { name: "views", type: "INTEGER" },
+        ],
+      },
+    ],
+    indexes: [],
+  };
+}
+```
+
+## The start-up step
+
+Create `start.ts`. Your app runs it before it serves anything:
+
+```ts title="start.ts" from="examples/docs/sql/how-to/sync-on-start/start.ts"
+import { createSchema } from "@bunnery/sql/schema";
+import {
+  readColumns,
+  resolveSyncOptions,
+  syncSqlSchema,
+} from "@bunnery/sql/sync";
+import { backend, dialect, sql } from "./db";
+import { blogSchema } from "./schema";
+
+const schema = blogSchema(dialect);
+const names = schema.tables.map((table) => table.name);
+
+// Tables that are there already: their new indexes are left
+// to the sync, which builds them without stalling writes.
+const found = await readColumns(backend, dialect, names);
+const existing = new Set(found.keys());
+
+// Create what is missing. Each statement is safe to repeat.
+for (const statement of createSchema(schema, dialect, {
+  existing,
+})) {
+  try {
+    await sql.unsafe(statement);
+  } catch (error) {
+    // MySQL has no CREATE INDEX IF NOT EXISTS.
+    if (!dialect.isDuplicateIndex(error)) throw error;
+  }
+}
+
+// Bring existing tables in step. By default the sync never
+// rewrites a table: a changed type is listed, not made.
+const changes = await syncSqlSchema(
+  backend,
+  dialect,
+  schema,
+  resolveSyncOptions({}),
+);
+for (const change of changes) {
+  const what = `${change.kind} ${change.target}`;
+  if (change.applied) console.log(`Schema: ${what}`);
+  else console.log(`Schema: left for a quiet time: ${what}`);
+}
+
+console.log("Ready");
+await sql.close();
+```
+
+```sh title="Terminal"
+bun start.ts
+bun start.ts
+```
+
+```text title="You should see"
+Ready
+Ready
+```
+
+The first start created the table. The second found it in step, and did nothing.
+
+- **`existing`** names the tables that are already there. `createSchema` leaves their indexes to the sync. A plain `CREATE INDEX` on a large table blocks its writes, while the sync builds one `CONCURRENTLY` on Postgres and online on MySQL and MariaDB.
+- **`resolveSyncOptions({})`** is the safe default: it adds columns and indexes, and drops the `ix_` indexes your schema no longer names. It never rewrites a table.
+- **A change with `applied: false`** is one the sync left: a column's new type, or on MySQL and MariaDB a column's collation. Each rewrites the whole table while it locks out readers and writers.
+
+## The next version
+
+Replace `schema.ts` with the second version. It adds a column and an index, and widens `views`:
+
+```ts title="schema.ts" from="examples/docs/sql/how-to/sync-on-start/schema.ts"
+import type { SqlDialect } from "@bunnery/sql/dialect";
+import type { SchemaDefinition } from "@bunnery/sql/schema";
+
+export function blogSchema(dialect: SqlDialect): SchemaDefinition {
+  return {
+    tables: [
+      {
+        name: "posts",
+        primaryKey: ["id"],
+        columns: [
+          { name: "id", type: dialect.idType, suffix: "NOT NULL" },
+          { name: "title", type: dialect.longTextType },
+          // Changed: INTEGER was too small for some posts.
+          { name: "views", type: "BIGINT" },
+          // New: when the post went out.
+          { name: "published_at", type: dialect.timeType },
+        ],
+      },
+    ],
+    indexes: [
+      // New: the latest posts first.
+      {
+        name: "ix_posts_published",
+        table: "posts",
+        columns: ["published_at"],
+      },
+    ],
+  };
+}
+```
+
+Start the app again, twice:
+
+```sh title="Terminal"
+bun start.ts
+bun start.ts
+```
+
+```text title="You should see"
+Schema: add-column published_at
+Schema: create-index ix_posts_published
+Ready
+Ready
+```
+
+The new column and index were added once. SQLite cannot change a column's type, so on SQLite the sync does not report `views` at all. On SQLite, building an index also stops other writers until it finishes: quick on a small table, and worth a quiet moment on one of millions of rows.
+
+## On Postgres
+
+Run the same two versions against Postgres: start once with the first `schema.ts`, then replace it with the second and start again:
+
+```sh title="Terminal" needs="a Postgres server"
+DATABASE_URL=postgres://user:password@localhost:5432/postgres bun start.ts
+```
+
+```text title="You should see" needs="a Postgres server"
+Schema: left for a quiet time: alter-column views
+Schema: add-column published_at
+Schema: create-index ix_posts_published
+Ready
+```
+
+Postgres can change `views` to `BIGINT`, but it rewrites the table to do so, so the sync leaves it and says so. The app starts at once. The same output comes from MySQL and MariaDB. Every later start lists the change again, until you make it.
+
+## Make the left changes in a planned window
+
+When the app is quiet, run the sync once with `alterColumns: true`. [Change a column's type on a live database](/sql/how-to/change-a-column-type/) shows that run. Never pass `alterColumns: true` from the start-up step itself: a rewrite of a large table could hold every copy of your app at start.
+
+To see every change before a deploy, rather than at start, run the sync's dry run in your build: [Check a database schema before you deploy](/sql/how-to/check-the-schema-in-ci/).
+
+## Next
+
+[Add a unique index with schema sync](/sql/how-to/add-a-unique-index/) adds an index that refuses duplicates, and finds the rows that stop it.

@@ -138,7 +138,7 @@ CREATE TABLE IF NOT EXISTS notes (
 CREATE INDEX IF NOT EXISTS ix_notes_updated ON notes (updated_at);
 ```
 
-The schema did not change; only the dialect did. On Postgres the time column is a `BIGINT`, where SQLite used `INTEGER`. The same is true for MySQL and MariaDB: give `dialectFor` their name, or a URL to `detectAdapter`, and the rest of your code stays as it is.
+The schema did not change; only the dialect did. On Postgres the time column is a `BIGINT`, where SQLite used `INTEGER`. The same is true for MySQL and MariaDB: give `dialectFor` their name, or a URL to `detectAdapter`, and the rest of your code stays as it is. [Write SQL for Postgres, MySQL and SQLite at once](/sql/dialects/) lists what else a dialect answers for you.
 
 ## Not working?
 

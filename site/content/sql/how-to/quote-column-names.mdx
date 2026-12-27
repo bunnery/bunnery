@@ -1,0 +1,155 @@
+---
+title: Quote camelCase and reserved SQL column names
+navTitle: Quote column names
+description: Use column names such as emailVerified, user or key on every engine with @bunnery/sql's quoteIdentifiers, in the schema, the sync and your own statements alike.
+related:
+  - /sql/quick-start/
+  - /sql/schema-sync/
+  - /auth/database/
+---
+
+Some column names are not yours to choose: another library's tables call a column `user` or `key`, or name it in camelCase, `emailVerified`. Written bare, `user` is a reserved word on Postgres and `key` on MySQL, so the table is refused. Postgres also folds an unquoted `emailVerified` to `emailverified`, so code that reads `emailVerified` finds nothing. Quoting each name fixes all three. This page has @bunnery/sql quote them in the schema, then quotes them the same way in your own statements and in the sync. It runs on SQLite, with no server.
+
+## The schema
+
+```sh title="Terminal"
+bun add @bunnery/sql
+```
+
+Create `schema.ts`:
+
+```ts title="schema.ts" from="examples/docs/sql/how-to/quote-column-names/schema.ts"
+import type { SqlDialect } from "@bunnery/sql/dialect";
+import type { SchemaDefinition } from "@bunnery/sql/schema";
+
+// Names other code chose: a reserved word on Postgres (user),
+// one on MySQL (key), and one in camelCase (emailVerified).
+export function accountsSchema(dialect: SqlDialect): SchemaDefinition {
+  return {
+    tables: [
+      {
+        name: "accounts",
+        primaryKey: ["id"],
+        columns: [
+          { name: "id", type: dialect.idType, suffix: "NOT NULL" },
+          { name: "user", type: dialect.idType, suffix: "NOT NULL" },
+          { name: "key", type: dialect.idType },
+          { name: "emailVerified", type: "INTEGER" },
+        ],
+      },
+    ],
+    indexes: [
+      {
+        name: "ix_accounts_user",
+        table: "accounts",
+        columns: ["user"],
+      },
+    ],
+  };
+}
+```
+
+Create `show.ts`, which prints the index's statement for Postgres and MySQL with every name quoted:
+
+```ts title="show.ts" from="examples/docs/sql/how-to/quote-column-names/show.ts"
+import { dialectFor } from "@bunnery/sql/dialect";
+import { createSchema } from "@bunnery/sql/schema";
+import { accountsSchema } from "./schema";
+
+for (const adapter of ["postgres", "mysql"] as const) {
+  const dialect = dialectFor(adapter);
+  const [, index] = createSchema(accountsSchema(dialect), dialect, {
+    quoteIdentifiers: true,
+  });
+  console.log(`${adapter}: ${index}`);
+}
+```
+
+```sh title="Terminal"
+bun show.ts
+```
+
+```text title="You should see"
+postgres: CREATE INDEX IF NOT EXISTS ix_accounts_user ON "accounts" ("user")
+mysql: CREATE INDEX ix_accounts_user ON `accounts` (`user`)
+```
+
+**`quoteIdentifiers: true`** quotes every table and column name in the way the database expects: double quotes on Postgres and SQLite, backticks on MySQL and MariaDB. Index names stay as you wrote them. Without it, Postgres refuses this table with `syntax error at or near "user"`, and MySQL refuses it too.
+
+## Create, write and sync
+
+Create `accounts.ts`:
+
+```ts title="accounts.ts" from="examples/docs/sql/how-to/quote-column-names/accounts.ts"
+import { openSqlClient } from "@bunnery/sql/connection";
+import { detectAdapter, dialectFor } from "@bunnery/sql/dialect";
+import { createSchema } from "@bunnery/sql/schema";
+import { resolveSyncOptions, syncSqlSchema } from "@bunnery/sql/sync";
+import { accountsSchema } from "./schema";
+
+const url = "./accounts.sqlite";
+const adapter = detectAdapter(url);
+const dialect = dialectFor(adapter);
+const sql = openSqlClient(adapter, { url }, "The accounts database");
+const backend = {
+  all: <T>(text: string, params: unknown[]): Promise<T[]> =>
+    sql.unsafe(text, params),
+  run: (text: string) => sql.unsafe(text),
+};
+
+const schema = accountsSchema(dialect);
+const quoted = { quoteIdentifiers: true };
+for (const statement of createSchema(schema, dialect, quoted)) {
+  await sql.unsafe(statement);
+}
+
+// Your own statements quote the same names with dialect.quote.
+const q = dialect.quote;
+const columns = ["id", "user", "key", "emailVerified"];
+const save = dialect.upsert(
+  "accounts",
+  columns.map(q),
+  [q("id")],
+  [q("emailVerified")],
+);
+await sql.unsafe(save, ["a1", "ada", "k-1", 1]);
+
+const rows: Record<string, unknown>[] = await sql.unsafe(
+  `SELECT ${columns.map(q).join(", ")} FROM accounts`,
+);
+console.log(rows[0]);
+
+// The sync needs the same option, or it reads other names.
+const changes = await syncSqlSchema(
+  backend,
+  dialect,
+  schema,
+  resolveSyncOptions(quoted),
+);
+console.log(`Sync: ${changes.length} changes`);
+await sql.close();
+```
+
+```sh title="Terminal"
+bun accounts.ts
+```
+
+```text title="You should see"
+{
+  id: "a1",
+  user: "ada",
+  key: "k-1",
+  emailVerified: 1,
+}
+Sync: 0 changes
+```
+
+- **`dialect.quote(name)`** quotes one name the same way the schema did. Use it for every name in your own statements, here in the upsert and the `SELECT`.
+- **The rows come back under the names as written**, `emailVerified` with its capital `V`. On Postgres that holds only because the table was made with its names quoted.
+- **`resolveSyncOptions({ quoteIdentifiers: true })`** gives the sync the same option, so the statements it writes later, such as an added column, quote the names too.
+
+Quote a table from the start or never. A table made with unquoted mixed-case names on Postgres holds them folded to lower case, and quoting later would ask for columns that do not exist.
+
+## Next
+
+[Add a column to a live database with @bunnery/sql](/sql/schema-sync/) shows what the sync does to a table that already holds data.

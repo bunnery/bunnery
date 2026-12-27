@@ -146,6 +146,8 @@ export const driver: DriverConfig = {
 
 The changes it makes by default do not stop a running queue, apart from new indexes on SQLite, which hold up new jobs while they are built.
 
+@bunnery/cache and @bunnery/security can keep their tables in the same database as the queues, each under its own prefix: [One database for jobs, cache and security](/sql/how-to/share-a-database-between-packages/).
+
 ## Next
 
 [Events](/jobs/events/) let one program hear what happens to jobs in another.

@@ -1,0 +1,194 @@
+---
+title: One database for jobs, cache and security
+navTitle: Share a database
+description: Run @bunnery/jobs, @bunnery/cache and @bunnery/security on one Postgres or SQLite database, each in its own tables, each keeping its schema in step.
+related:
+  - /jobs/storage/
+  - /cache/storage/
+  - /security/control-plane/
+  - /sql/how-to/use-a-postgres-schema/
+---
+
+An app that uses @bunnery/jobs, @bunnery/cache and @bunnery/security needs somewhere to keep their data. It does not need three databases. All three keep their tables with @bunnery/sql, each under a prefix of its own, so they can share one Postgres database or one SQLite file without meeting. This page runs all three on one SQLite file, lists the tables each one made, and shows the same app on Postgres.
+
+**You will need** nothing for the SQLite steps. For the Postgres step, a Postgres server, such as `docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=password postgres:17`.
+
+## Three packages, one file
+
+```sh title="Terminal"
+bun add @bunnery/jobs @bunnery/cache @bunnery/security @bunnery/sql
+```
+
+Create `app.ts`:
+
+```ts title="app.ts" from="examples/docs/sql/how-to/share-a-database-between-packages/app.ts"
+import process from "node:process";
+import { createCache, sqliteDriver } from "@bunnery/cache";
+import { BunJobs } from "@bunnery/jobs";
+import { sqliteStore } from "@bunnery/security/store";
+
+// One file for all three. Each keeps its tables under its
+// own prefix, and brings them in step as it opens them.
+const path = process.env.APP_DB ?? "./app.db";
+
+const url = `sqlite://${path}`;
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url, syncSchema: true },
+});
+const cache = createCache({
+  driver: sqliteDriver({ path, syncSchema: true }),
+});
+const security = sqliteStore({ path, syncSchema: true });
+
+// Use each once, so each makes its tables. The job id
+// keeps a second run from adding a second job.
+const emails = jobs.queue<{ to: string }>("emails");
+const to = "ada@example.com";
+const jobId = "welcome-ada";
+await emails.add("welcome", { to }, { jobId });
+await cache.set("greeting", "hello", { ttl: 60_000 });
+const before = await security.get("service", "checkout");
+const owner = { owner: "ada" };
+const revision = before?.revision ?? null;
+await security.put("service", "checkout", owner, revision);
+
+const service = await security.get("service", "checkout");
+const waiting = await emails.count("waiting");
+console.log(`Emails waiting: ${waiting}`);
+const greeting = String(await cache.get("greeting"));
+console.log(`Cached: ${greeting}`);
+const doc = JSON.stringify(service?.doc) ?? "none";
+console.log(`Service: ${doc}`);
+
+await jobs.close();
+await cache.close();
+await security.close();
+```
+
+```sh title="Terminal"
+bun app.ts
+bun app.ts
+```
+
+```text title="You should see"
+Emails waiting: 1
+Cached: hello
+Service: {"owner":"ada"}
+Emails waiting: 1
+Cached: hello
+Service: {"owner":"ada"}
+```
+
+- **@bunnery/jobs** takes the file as a URL, `sqlite://./app.db`, and keeps its queue there: [Store job queues in Redis, Postgres or SQLite](/jobs/storage/).
+- **@bunnery/cache** takes it as a path, with `sqliteDriver`: [Pick a Bun cache store: memory, Redis or SQL](/cache/storage/).
+- **@bunnery/security** keeps its settings in a store, here `sqliteStore`, as in [Manage security for many Bun services](/security/control-plane/).
+- **`syncSchema: true`** on each one brings that package's tables in step with its version when it opens them, so an upgrade of any of the three needs no step of its own. Each sync reads only its own package's tables.
+
+The second run added no second job, because the job id `welcome-ada` was already taken.
+
+## See whose tables are whose
+
+Create `tables.ts`, which counts the tables in the file by their prefix:
+
+```ts title="tables.ts" from="examples/docs/sql/how-to/share-a-database-between-packages/tables.ts"
+import process from "node:process";
+import { openSqlClient } from "@bunnery/sql/connection";
+
+const path = process.env.APP_DB ?? "./app.db";
+const sql = openSqlClient("sqlite", { url: path }, "App");
+
+const rows: { name: string }[] = await sql.unsafe(
+  `SELECT name FROM sqlite_master
+   WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`,
+);
+// Count the tables under each package's prefix.
+const counts = new Map<string, number>();
+for (const { name } of rows) {
+  const prefix = /^bun_[a-z]+_/.exec(name)?.[0] ?? name;
+  counts.set(prefix, (counts.get(prefix) ?? 0) + 1);
+}
+for (const [prefix, n] of [...counts].sort()) {
+  console.log(`${prefix}: ${n} tables`);
+}
+await sql.close();
+```
+
+```sh title="Terminal"
+bun tables.ts
+```
+
+```text title="You should see"
+bun_cache_: 5 tables
+bun_jobs_: 11 tables
+bun_security_: 13 tables
+```
+
+Each package names its tables with its own prefix: `bun_jobs_`, `bun_cache_` and `bun_security_` by default. Your app's own tables go beside them under any name that does not start with one of those. To run two copies of a package on one database, give the second its own prefix: `tablePrefix` for @bunnery/jobs, `prefix` for @bunnery/cache's driver and for the security store.
+
+## On Postgres
+
+The same app on Postgres changes only how each package is opened. Create `postgres.ts`:
+
+```ts title="postgres.ts" from="examples/docs/sql/how-to/share-a-database-between-packages/postgres.ts"
+import process from "node:process";
+import { createCache, postgresDriver } from "@bunnery/cache";
+import { BunJobs } from "@bunnery/jobs";
+import { postgresStore } from "@bunnery/security/store";
+
+// The same three on one Postgres database.
+const url = process.env.DATABASE_URL ?? "";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url, syncSchema: true },
+});
+const cache = createCache({
+  driver: postgresDriver({ url, syncSchema: true }),
+});
+const security = postgresStore({ url, syncSchema: true });
+
+// Use each once, so each makes its tables. The job id
+// keeps a second run from adding a second job.
+const emails = jobs.queue<{ to: string }>("emails");
+const to = "ada@example.com";
+const jobId = "welcome-ada";
+await emails.add("welcome", { to }, { jobId });
+await cache.set("greeting", "hello", { ttl: 60_000 });
+const before = await security.get("service", "checkout");
+const owner = { owner: "ada" };
+const revision = before?.revision ?? null;
+await security.put("service", "checkout", owner, revision);
+
+const service = await security.get("service", "checkout");
+const waiting = await emails.count("waiting");
+console.log(`Emails waiting: ${waiting}`);
+const greeting = String(await cache.get("greeting"));
+console.log(`Cached: ${greeting}`);
+const doc = JSON.stringify(service?.doc) ?? "none";
+console.log(`Service: ${doc}`);
+
+await jobs.close();
+await cache.close();
+await security.close();
+```
+
+```sh title="Terminal" needs="a Postgres server"
+DATABASE_URL=postgres://user:password@localhost:5432/postgres bun postgres.ts
+```
+
+```text title="You should see" needs="a Postgres server"
+Emails waiting: 1
+Cached: hello
+Service: {"owner":"ada"}
+```
+
+On Postgres, each package can also keep its tables in a schema of its own (`schema` on @bunnery/jobs' driver and on `postgresDriver`), so one database user's tables stay apart from another's: [Keep tables in their own Postgres schema](/sql/how-to/use-a-postgres-schema/).
+
+## When to keep them apart
+
+One database is one thing to run and back up. Give a package a database of its own when its load is not like the others': a busy queue writes all day, and a cache may be emptied at any time. On SQLite, every writer to the file waits for the one writing now, so a file that the queue keeps busy slows the cache's writes too.
+
+## Next
+
+[Store job queues in Redis, Postgres or SQLite](/jobs/storage/) compares the stores @bunnery/jobs can use, for when one database stops being enough.

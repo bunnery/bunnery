@@ -55,6 +55,10 @@ Another connection was writing to the same file for longer than the busy timeout
 
 Changing a column's type rewrites the table and blocks every read and write while it does, so the sync lists it with `applied: false` and waits for `alterColumns: true`. On SQLite it cannot change a type at all. See [Change a column's type on a live database](/sql/how-to/change-a-column-type/).
 
+## On MySQL, a lookup for `ord-1` finds `ORD-1`
+
+The column is in a collation that ignores case, such as `utf8mb4_general_ci`, so two ids that differ only in case are treated as one. The sync can rewrite it to compare letter for letter: [Fix case-insensitive ID columns in MySQL](/sql/how-to/fix-mysql-collation/).
+
 ## An index you added by hand is not in the sync's plan
 
 That is on purpose. The sync drops or rebuilds only indexes whose names start with `ix_`. Give your own indexes that prefix, in the schema, if you want the sync to manage them.

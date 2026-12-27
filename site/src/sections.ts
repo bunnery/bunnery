@@ -792,7 +792,13 @@ export const sections: Section[] = [
       { title: "Start here", pages: ["quick-start", "ai-agents"] },
       {
         title: "One idea at a time",
-        pages: ["schema-sync", "migrations-or-sync", "cursors", "connections"],
+        pages: [
+          "schema-sync",
+          "migrations-or-sync",
+          "dialects",
+          "cursors",
+          "connections",
+        ],
       },
       {
         title: "How to",
@@ -801,15 +807,28 @@ export const sections: Section[] = [
           "how-to/insert-many-rows",
           "how-to/store-json",
           "how-to/paginate-an-api",
+          "how-to/sync-on-start",
+          "how-to/add-a-unique-index",
+          "how-to/quote-column-names",
           "how-to/change-a-column-type",
           "how-to/check-the-schema-in-ci",
+          "how-to/use-a-postgres-schema",
+          "how-to/sync-mongodb-indexes",
           "how-to/retry-deadlocks",
           "how-to/use-your-own-error-class",
         ],
       },
       {
+        title: "With other packages",
+        pages: ["how-to/share-a-database-between-packages"],
+      },
+      {
         title: "When it goes wrong",
-        pages: ["mistakes", "how-to/fix-mysql-public-key-retrieval"],
+        pages: [
+          "mistakes",
+          "how-to/fix-mysql-public-key-retrieval",
+          "how-to/fix-mysql-collation",
+        ],
       },
       {
         title: "Reference",
