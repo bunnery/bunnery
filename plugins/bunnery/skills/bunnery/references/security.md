@@ -347,7 +347,10 @@ The silent ones come first, then the loud ones.
     the secrets in them. From 4.2.0 they fail with `SealedFieldError`. Give the
     key a new id first in `keys`, keep the old id on `new Uint8Array(32)`, run
     `resealStore(store, codec)` until `resealed` is 0, then remove the old
-    entry (the 4.2.0 changelog has the steps). A string or plain `Uint8Array`
+    entry (the 4.2.0 changelog has the steps). Before 4.4.0 a codec built
+    apart from the store's reported 0 at once and moved nothing: pass the
+    store's codec, or, from 4.4.0, one built from the same keys and fields
+    (another key or field map is a `ConfigError`). A string or plain `Uint8Array`
     key was never affected.
 
 15. **CAPTCHA test keys refused in tests.** Turnstile's and hCaptcha's

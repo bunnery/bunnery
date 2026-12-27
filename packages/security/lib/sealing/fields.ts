@@ -186,6 +186,42 @@ type Segments = readonly string[];
 /** A path segment: a property name, or `*`. */
 const SEGMENT = /^[^.]{1,200}$/;
 
+/**
+ * What a `sealedFields()` codec found opening one body: the key it seals
+ * under, its field map, and whether the body needs sealing again. Recorded
+ * per body rather than per codec, so `resealStore()` reads the store's own
+ * finding whichever equal codec it is handed, and refuses one that differs.
+ */
+interface Opening {
+  /** The opening codec's first key id: what a write seals under. */
+  readonly primary: string;
+  /** The opening codec's field map, as {@link fieldsKeyOf} writes it. */
+  readonly fields: string;
+  /** Whether a field was under another key, or plain at a sealed path. */
+  readonly stale: boolean;
+}
+
+/** Every body a `sealedFields()` codec opened, with what it found. */
+const openings = new WeakMap<object, Opening>();
+
+/**
+ * A field map written in one order, so two maps naming the same paths
+ * compare equal however their objects were built.
+ */
+function fieldsKeyOf(fields: SealedFieldPaths): string {
+  const sorted = (paths: readonly string[] | undefined): string[] =>
+    [...(paths ?? [])].toSorted();
+  const doc = Object.entries(fields.doc ?? {})
+    .map(([kind, paths]): [string, string[]] => [kind, sorted(paths)])
+    .filter(([, paths]) => paths.length > 0)
+    .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return JSON.stringify({
+    doc,
+    policy: sorted(fields.policy),
+    bundle: sorted(fields.bundle),
+  });
+}
+
 /** Splits and checks one path; throws a `ConfigError`. */
 function parsePath(path: unknown, where: string): Segments {
   if (typeof path !== "string" || path.length === 0) {
@@ -416,6 +452,7 @@ export function sealedFields(options: SealedFieldsOptions): SealedFieldsCodec {
     options.fields === undefined ? DEFAULT_SEALED_FIELDS : options.fields;
   const parsed = parseFields(fields);
   const primary = ring.primaryKeyId;
+  const fieldsKey = fieldsKeyOf(fields);
   /** The bodies opened with a stale field, for {@link SealedFieldsCodec.isStale}. */
   const stale = new WeakSet<object>();
 
@@ -488,7 +525,10 @@ export function sealedFields(options: SealedFieldsOptions): SealedFieldsCodec {
         }
       });
     }
-    if (outdated && typeof out === "object" && out !== null) stale.add(out);
+    if (typeof out === "object" && out !== null) {
+      openings.set(out, { primary, fields: fieldsKey, stale: outdated });
+      if (outdated) stale.add(out);
+    }
     return out;
   };
 
@@ -528,7 +568,14 @@ export interface ResealResult {
  * rewritten (and a change in the feed), and a document written in between
  * is a conflict, left as its writer sealed it. Policy versions and bundles
  * are never rewritten (they are append-only); the default seals none of
- * their fields. `store` must be built with `codec`.
+ * their fields.
+ *
+ * `codec` is the store's, or one built from the same keys and fields: what
+ * is stale is what the store's own codec found opening each document.
+ *
+ * @throws ConfigError when `codec` seals under another key, or another field
+ * map, than the store's codec, and when the store was not built with a
+ * `sealedFields()` codec: rather than report nothing to reseal.
  */
 export async function resealStore(
   store: SecurityStoreDriver,
@@ -546,6 +593,8 @@ export async function resealStore(
       "resealStore(): pageSize must be an integer from 1 to 1000",
     );
   }
+  const primary = codec.keyIds[0];
+  const fieldsKey = fieldsKeyOf(codec.fields);
   let scanned = 0;
   let resealed = 0;
   let conflicts = 0;
@@ -555,7 +604,26 @@ export async function resealStore(
       const page = await store.list(kind, { limit, cursor });
       for (const item of page.items) {
         scanned += 1;
-        if (!codec.isStale(item.doc)) continue;
+        const opening =
+          typeof item.doc === "object" && item.doc !== null
+            ? openings.get(item.doc)
+            : undefined;
+        if (opening === undefined) {
+          throw new ConfigError(
+            "resealStore(): the store was not built with a sealedFields() codec, so there is nothing it can reseal",
+          );
+        }
+        if (opening.primary !== primary) {
+          throw new ConfigError(
+            `resealStore(): the codec seals under key "${primary}" but the store's seals under "${opening.primary}": pass the codec the store was built with`,
+          );
+        }
+        if (opening.fields !== fieldsKey) {
+          throw new ConfigError(
+            "resealStore(): the codec seals other fields than the store's: pass the codec the store was built with",
+          );
+        }
+        if (!opening.stale) continue;
         const written = await store.put(kind, item.id, item.doc, item.revision);
         if (written.ok) resealed += 1;
         else conflicts += 1;

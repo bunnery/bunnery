@@ -2333,7 +2333,14 @@ const store = postgresStore({ url: process.env.SECURITY_STORE_URL!, codec });
   holding a plain value, with `acceptUnsealed`) at the revision it read,
   which uses a revision and a change per document; one changed in between is
   counted as a conflict and left as its writer sealed it. Once it reports
-  nothing left, drop the old key.
+  nothing left, drop the old key. Pass the store's codec, or one built from
+  the same keys and fields (a separate script may build its own): what is
+  stale is what the store's codec found. A codec that seals under another
+  key or other fields than the store's, or a store built without a
+  `sealedFields()` codec, is a `ConfigError` rather than a report of
+  nothing to do. (Before 4.4.0 any codec but the store's own instance
+  reported `resealed: 0`; if you resealed that way, run it again before
+  dropping the old key.)
 - **Keys** come from the environment or a secret manager, never from the
   store they protect. The codec is synchronous: resolve a KMS's keys before
   building it, and build a new codec (and store) to take a new ring.
