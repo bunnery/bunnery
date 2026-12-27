@@ -8,7 +8,7 @@ import { describe, expect, it } from "bun:test";
 import * as v from "valibot";
 import { z } from "zod";
 import { describeContract, mergeContracts } from "../lib/describe";
-import { createReceiver } from "../lib/guard";
+import { ContractError, createReceiver } from "../lib/guard";
 import { validateStandard } from "../lib/issues";
 import { documented, kindOf, markKind, recordOf } from "../lib/schemas";
 import { createTestLogger } from "./testLogger";
@@ -247,7 +247,7 @@ describe("mergeContracts (M3, Q-C11)", () => {
     expect(events.map((e) => [e.level, e.message, e.fields])).toEqual([
       [
         "warn",
-        "contract part refined by an inner layer",
+        "contract part refined by an inner layer; documents show the outer layer's schema, and the inner one still runs",
         {
           transport: "http",
           side: "inbound",
@@ -256,6 +256,34 @@ describe("mergeContracts (M3, Q-C11)", () => {
           refinedBy: ["GET /posts"],
         },
       ],
+    ]);
+  });
+
+  it("inbound: a guard built from the merged contract checks the wire schema alone, so guard with each layer's own contract to enforce them", async () => {
+    const { logger } = createTestLogger();
+    const anyTenant = z.object({ tenant: z.string() });
+    const ownTenant = z.object({ tenant: z.literal("acme") });
+    const router = http.contract({ inbound: { query: anyTenant } });
+    const route = http.contract({ inbound: { query: ownTenant } });
+    const merged = mergeContracts(
+      [
+        { contract: router, origin: "router /t" },
+        { contract: route, origin: "GET /t/data" },
+      ],
+      { logger },
+    );
+    const other = { query: { tenant: "other" } };
+    // What the JSDoc and README say: the merged contract describes the wire.
+    expect(
+      (await createReceiver(merged, "inbound")(other)) instanceof ContractError,
+    ).toBe(false);
+    // Each layer's own contract, outermost first, refuses it.
+    const layered = [router, route].map((c) => createReceiver(c, "inbound"));
+    const results = [];
+    for (const guard of layered) results.push(await guard(other));
+    expect(results.map((r) => r instanceof ContractError)).toEqual([
+      false,
+      true,
     ]);
   });
 

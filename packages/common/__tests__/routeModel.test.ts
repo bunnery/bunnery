@@ -110,7 +110,9 @@ describe("listRoutes: a mounted sub-router", () => {
     // The refinement is logged.
     expect(
       events.some(
-        (event) => event.message === "contract part refined by an inner layer",
+        (event) =>
+          event.message ===
+          "contract part refined by an inner layer; documents show the outer layer's schema, and the inner one still runs",
       ),
     ).toBe(true);
   });

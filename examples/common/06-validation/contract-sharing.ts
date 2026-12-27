@@ -461,7 +461,12 @@ checkEqual(
   events
     .filter((e) => e.level === "warn")
     .map((e) => [e.message, e.fields?.part]),
-  [["contract part refined by an inner layer", "query"]],
+  [
+    [
+      "contract part refined by an inner layer; documents show the outer layer's schema, and the inner one still runs",
+      "query",
+    ],
+  ],
 );
 
 // Outbound: the adapter declares the errors every route can answer; a route

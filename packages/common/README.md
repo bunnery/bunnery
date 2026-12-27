@@ -3566,7 +3566,11 @@ export const send = createSender(sendMail, "outbound"); // checks, and hands bac
   an `sse()` row lists its events as `nested` rows, keyed by `event` with the
   parts `data` and `id`). `mergeContracts(layers)` merges nested layers. Inbound, the outermost
   declaring a part is the wire schema. Outbound, the innermost wins (a route
-  over its router). Every row records its `origin`.
+  over its router). Every row records its `origin`. The merged contract
+  describes the wire, for documents and clients: an inner layer's inbound
+  refinement is left out of it, with a warning, and still runs as that
+  layer's own validator. To enforce the layers yourself, guard with each
+  layer's contract in order, outermost first, never with the merged one.
 - **Media maps** (a part the transport lists in `media`, such as HTTP's
   `body`) match a message's media type case-insensitively with parameters
   stripped on both sides, and take `type/*` and `*/*` keys, the most
