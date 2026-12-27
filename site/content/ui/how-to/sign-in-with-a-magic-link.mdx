@@ -1,0 +1,171 @@
+---
+title: Sign in with a magic link in Bun
+navTitle: Magic link page
+description: Let people sign in to your Bun app from a link sent by e-mail, with better-auth's magicLink plugin and @bunnery/ui's ready-made sign-in page for it.
+related:
+  - /auth/how-to/sign-in-with-a-magic-link/
+  - /ui/how-to/send-sign-in-emails/
+  - /ui/how-to/add-sign-in-pages/
+---
+
+A password is one more thing to forget. A **magic link** signs a person in from their inbox instead: they type their e-mail address, receive a link, and open it. better-auth's `magicLink` plugin makes and checks the links, and @bunnery/ui's sign-in pages have the page that asks for the address. In this guide you turn both on, then sign in from a link without opening a mailbox: the server writes each link to a file.
+
+This builds on [Add sign-in pages to your Bun app](/ui/how-to/add-sign-in-pages/). You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir magic-link
+cd magic-link
+bun init -y
+bun add @bunnery/common @bunnery/auth @bunnery/ui better-auth
+```
+
+## 2. Turn on magic links
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/sign-in-with-a-magic-link/server.ts"
+import { mountAuth } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
+import { authUi, authUiLinks } from "@bunnery/ui/auth";
+import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
+import { magicLink } from "better-auth/plugins";
+
+// Stands in for your e-mail service while you try it:
+// prints the link, and keeps the last one in mail.txt.
+async function sendMail(to: string, link: string) {
+  console.log(`Link for ${to} written to mail.txt`);
+  await Bun.write("mail.txt", link);
+}
+
+const links = authUiLinks({ basePath: "/auth" });
+
+const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  // Make your own: openssl rand -base64 32
+  secret: Bun.env.BETTER_AUTH_SECRET ?? "change-me-to-a-long-random-secret",
+  database: memoryAdapter({
+    user: [],
+    session: [],
+    account: [],
+    verification: [],
+  }),
+  plugins: [
+    magicLink({
+      expiresIn: 600, // seconds: the link works for 10 minutes
+      sendMagicLink: ({ email, url }) => sendMail(email, url),
+    }),
+  ],
+  // An expired or used link lands on the pages' error page.
+  onAPIError: { throw: true, errorURL: links.error },
+  advanced: { ipAddress: { ipAddressHeaders: ["x-bun-auth-client-ip"] } },
+});
+
+const app = new BunHttpAdapter();
+const ui = authUi({ auth, basePath: "/auth", afterSignIn: "/" });
+app.use(ui.basePath, ui.router);
+mountAuth(app, auth);
+
+app.get("/", async (req, res) => {
+  const session = await auth.api.getSession({
+    headers: req.request.headers,
+  });
+  if (session === null) {
+    res.redirect(ui.links.signIn("/"));
+    return;
+  }
+  res.send(`Hello, ${session.user.email}`);
+});
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/");
+```
+
+- **`magicLink`** is better-auth's plugin. `sendMagicLink` gets the address and the link to send; here `sendMail` writes the link to `mail.txt` in place of an e-mail. `expiresIn` is how long a link works.
+- **`authUi`** sees the plugin when it starts, so the sign-in page offers the magic link, at `/auth/sign-in/link`, the page that asks for the address.
+- **`errorURL: links.error`** is where better-auth sends a person whose sign-in failed outside the pages.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/
+```
+
+## 3. Check the page
+
+In a second terminal, check that the pages know about magic links, and serve the page for them:
+
+```sh title="Terminal"
+curl -s http://localhost:3000/auth/config.json | grep -o '"magicLink":[a-z]*'
+```
+
+```text title="You should see"
+"magicLink":true
+```
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code} %{content_type}\n" http://localhost:3000/auth/sign-in/link
+```
+
+```text title="You should see"
+200 text/html; charset=utf-8
+```
+
+## 4. Sign in from a link
+
+Ask for a link, the way the page does when Ada types her address. `callbackURL` is where the link lands; `errorCallbackURL` is where a used or expired one goes:
+
+```sh title="Terminal"
+curl -s -H "content-type: application/json" -H "origin: http://localhost:3000" -d '{"email":"ada@example.com","callbackURL":"/","errorCallbackURL":"/auth/error"}' http://localhost:3000/api/auth/sign-in/magic-link
+```
+
+```text title="You should see"
+{"status":true}
+```
+
+The answer is the same whether or not the address has an account, so nobody can use the page to learn who signs in here. The first terminal says `Link for ada@example.com written to mail.txt`. Open the link, as Ada would from her inbox, and keep the cookie it sets:
+
+```sh title="Terminal"
+curl -s -o /dev/null -c cookies.txt -w "%{http_code} %{redirect_url}\n" "$(cat mail.txt)"
+```
+
+```text title="You should see"
+302 http://localhost:3000/
+```
+
+```sh title="Terminal"
+curl -s -b cookies.txt http://localhost:3000/
+```
+
+```text title="You should see"
+Hello, ada@example.com
+```
+
+Ada had no account, so better-auth made one as she signed in. A link works once. Opened again, it lands on the pages' error page, which says what went wrong and offers the way back:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" "$(cat mail.txt)"
+```
+
+```text title="You should see"
+302 http://localhost:3000/auth/error?error=INVALID_TOKEN
+```
+
+## 5. In the browser
+
+Open `http://localhost:3000/` in a private window. You land on the sign-in page. Choose "E-mail me a sign-in link", type an address and press "E-mail me a link": the page says "Check your e-mail", in the same words whether or not the address has an account. Open the link from `mail.txt` in the same browser, and you are signed in.
+
+## Go live
+
+- **Send real e-mail** from `sendMagicLink`, through your mail service. [Send better-auth sign-in e-mails and texts](/ui/how-to/send-sign-in-emails/) wires every e-mail better-auth sends to the right page.
+- **Only invited people?** `magicLink({ disableSignUp: true, … })` sends links to existing accounts only.
+- **Use your real address** in `baseURL`: the link is built from it.
+- **A code instead of a link:** better-auth's `emailOTP` plugin e-mails a 6-digit code, and the pages add `/auth/sign-in/code`, which asks for it. [Sign in with a one-time e-mail code in Bun](/auth/how-to/sign-in-with-an-email-code/) covers the server side.
+
+## Next
+
+[Add two-factor sign-in with an authenticator](/ui/how-to/add-two-factor-sign-in/), for the people who sign in with a password.

@@ -991,11 +991,37 @@ export const sections: Section[] = [
         pages: ["docs-viewer", "themes-and-layout"],
       },
       {
-        title: "How to",
+        title: "Security dashboard",
+        pages: ["how-to/add-a-security-dashboard"],
+      },
+      {
+        title: "Deploy",
+        pages: [
+          "how-to/serve-a-dashboard-behind-a-proxy",
+          "how-to/serve-the-dashboard-on-another-origin",
+        ],
+      },
+      {
+        title: "Look and language",
+        pages: ["how-to/translate-a-dashboard"],
+      },
+      {
+        title: "In your own page",
+        pages: [
+          "how-to/idle-timeout-in-react",
+          "how-to/jobs-console-in-react",
+          "how-to/mount-a-dashboard-in-your-page",
+        ],
+      },
+      {
+        title: "Sign-in pages",
         pages: [
           "how-to/send-visitors-to-sign-in",
           "how-to/add-sign-in-pages",
-          "how-to/translate-a-dashboard",
+          "how-to/add-google-and-github-sign-in",
+          "how-to/sign-in-with-a-magic-link",
+          "how-to/add-two-factor-sign-in",
+          "how-to/add-a-captcha-to-sign-in",
           "how-to/add-your-own-sign-up-fields",
           "how-to/send-sign-in-emails",
           "how-to/brand-the-sign-in-pages",

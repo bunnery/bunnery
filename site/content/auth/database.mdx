@@ -159,6 +159,8 @@ The columns are added to the tables that are already there. Rows already in the 
 | `adapter`   | The database, when the adapter cannot tell from the address. A `mysql://` address to a MariaDB server needs `adapter: "mariadb"` |
 | `usePlural` | Plural table names: `users`, `sessions`                                                                                          |
 
+To keep the sign-in tables in the same database as your other bunnery packages, read [Share a database between packages](/sql/how-to/share-a-database-between-packages/).
+
 ## Next
 
 [Call better-auth from the browser with types](/auth/typed-client/) checks your sign-in forms' requests before they run.

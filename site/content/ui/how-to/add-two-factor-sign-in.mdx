@@ -1,0 +1,154 @@
+---
+title: Add two-factor sign-in with an authenticator
+navTitle: Two-factor pages
+description: Ask for a code from an authenticator app after the password, with better-auth's twoFactor plugin and @bunnery/ui's set-up, prompt and backup code pages.
+related:
+  - /auth/how-to/add-two-factor-authentication/
+  - /ui/how-to/add-sign-in-pages/
+  - /ui/how-to/add-google-and-github-sign-in/
+---
+
+A stolen password opens an account. **Two-factor sign-in** asks for a second thing after the password: a 6-digit code from an **authenticator app** (an app on a phone, such as Google Authenticator or 1Password, that shows a new code every 30 seconds). better-auth's `twoFactor` plugin checks the codes, and @bunnery/ui's sign-in pages have every page around it: setting up the app with a QR code, saving backup codes, and asking for the code at sign-in. In this guide you turn it on and set it up for an account.
+
+> **You will need** an authenticator app on your phone to finish the set-up in the browser. Everything before that runs with `curl`.
+
+This builds on [Add sign-in pages to your Bun app](/ui/how-to/add-sign-in-pages/). You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir two-factor-pages
+cd two-factor-pages
+bun init -y
+bun add @bunnery/common @bunnery/auth @bunnery/ui better-auth
+```
+
+## 2. Turn on two-factor sign-in
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/add-two-factor-sign-in/server.ts"
+import { mountAuth } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
+import { authUi } from "@bunnery/ui/auth";
+import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
+import { twoFactor } from "better-auth/plugins";
+
+const auth = betterAuth({
+  appName: "Acme",
+  baseURL: "http://localhost:3000",
+  // Make your own: openssl rand -base64 32
+  secret: Bun.env.BETTER_AUTH_SECRET ?? "change-me-to-a-long-random-secret",
+  database: memoryAdapter({
+    user: [],
+    session: [],
+    account: [],
+    verification: [],
+    twoFactor: [],
+  }),
+  emailAndPassword: { enabled: true },
+  // The second step: a code from an authenticator app,
+  // or a backup code.
+  plugins: [twoFactor({ issuer: "Acme" })],
+  onAPIError: { throw: true },
+  advanced: { ipAddress: { ipAddressHeaders: ["x-bun-auth-client-ip"] } },
+});
+
+const app = new BunHttpAdapter();
+const ui = authUi({
+  auth,
+  basePath: "/auth",
+  afterSignIn: "/",
+  // Offer "Trust this device" on the code prompt.
+  twoFactor: { trustDevice: true },
+});
+app.use(ui.basePath, ui.router);
+mountAuth(app, auth);
+
+app.get("/", async (req, res) => {
+  const session = await auth.api.getSession({
+    headers: req.request.headers,
+  });
+  if (session === null) {
+    res.redirect(ui.links.signIn("/"));
+    return;
+  }
+  const { name, twoFactorEnabled } = session.user;
+  const second = twoFactorEnabled ? "on" : "off";
+  res.send(`Hello, ${name}. Two-factor sign-in: ${second}`);
+});
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/");
+```
+
+- **`twoFactor({ issuer: "Acme" })`** is better-auth's plugin. `issuer` is the name the authenticator app shows beside the code. The plugin keeps each account's key in its own table, `twoFactor`, so the memory database lists it too.
+- **`authUi`** sees the plugin when it starts and adds its pages: `/auth/account/two-factor` to set it up, and `/auth/two-factor`, the step after the password.
+- **`twoFactor: { trustDevice: true }`** shows "Trust this device" on that step. A person who ticks it is not asked for a code on that browser for 30 days. It is off by default, because a trusted browser then signs in with the password alone.
+- **`/`** says whether the signed-in person has two-factor sign-in on.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/
+```
+
+## 3. Check the pages
+
+In a second terminal, check what the pages read from better-auth: two-factor sign-in, with backup codes, under the name "Acme":
+
+```sh title="Terminal"
+curl -s http://localhost:3000/auth/config.json | grep -o '"twoFactor":{"enabled[^}]*}'
+```
+
+```text title="You should see"
+"twoFactor":{"enabled":true,"otp":false,"backupCodes":true,"issuer":"Acme"}
+```
+
+`"otp":false` means no code is sent by e-mail or text: the plugin's `otpOptions.sendOTP` would turn that on, and the prompt would offer it.
+
+Make an account, and keep its cookie:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code}\n" -c cookies.txt -H "content-type: application/json" -H "origin: http://localhost:3000" -d '{"name":"Ada Lovelace","email":"ada@example.com","password":"a long enough passphrase"}' http://localhost:3000/api/auth/sign-up/email
+```
+
+```text title="You should see"
+200
+```
+
+```sh title="Terminal"
+curl -s -b cookies.txt http://localhost:3000/
+```
+
+```text title="You should see"
+Hello, Ada Lovelace. Two-factor sign-in: off
+```
+
+## 4. Set it up in the browser
+
+Open `http://localhost:3000/auth/sign-in` and sign in as `ada@example.com` with `a long enough passphrase`. Then open `http://localhost:3000/auth/account/two-factor`:
+
+1. **"Set up an authenticator app"** asks for your password again, so somebody at an unlocked computer cannot turn it on or off.
+2. **"Scan this code with your authenticator app"** shows a QR code, with the same key as text under it for an app that cannot scan. Scan it: the app adds "Acme" with a code.
+3. **Type the 6-digit code** the app shows. That proves the app works, and turns two-factor sign-in on.
+4. **"Save your backup codes"** shows ten codes, each good for one sign-in without the phone, with "Copy codes" and "Download". They are shown once, and the page asks before you leave until you press "I've saved these codes".
+
+Open `http://localhost:3000/`: it now says `Two-factor sign-in: on`.
+
+## 5. Sign in with the code
+
+Sign out at `http://localhost:3000/auth/sign-out`, then sign in again. After the password, the pages show **"Confirm it's you"** and ask for the app's code. They send it as soon as its six digits are in. "Use a backup code" takes one of the saved codes instead, and "Trust this device" skips this step on this browser next time.
+
+## Go live
+
+- **A real database:** the plugin adds its `twoFactor` table and a `twoFactorEnabled` column on the user, so run better-auth's migration, or `bunSqlAdapter({ syncSchema: true })` from `@bunnery/auth/sql`.
+- **Decide on `trustDevice`.** Leave it off for an admin app, where a stolen laptop with a trusted browser needs the password alone.
+- **Lost phone and lost codes:** the person cannot sign in. Decide who may turn two-factor sign-in off for them, and how they prove who they are.
+
+## Next
+
+[Add two-factor authentication (TOTP) in Bun](/auth/how-to/add-two-factor-authentication/) shows the same steps as calls to better-auth, for a script or an app with its own pages.

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+    <title>Back office</title>
+    <!-- The dashboard's styles, scoped to it -->
+    <link
+      rel="stylesheet"
+      href="/jobs.css"
+    />
+    <style>
+      body {
+        display: grid;
+        grid-template-columns: 12rem 1fr;
+        margin: 0;
+        font-family: system-ui, sans-serif;
+      }
+      header {
+        grid-column: 1 / -1;
+        padding: 1rem;
+        background: #1e293b;
+        color: white;
+      }
+      nav {
+        display: grid;
+        align-content: start;
+        gap: 0.5rem;
+        padding: 1rem;
+      }
+    </style>
+  </head>
+  <body>
+    <header>Acme back office</header>
+    <nav>
+      <a href="/admin">Home</a>
+      <a href="/admin/jobs">Jobs</a>
+      <a href="/admin/jobs/queues">Queues</a>
+      <a href="/admin/jobs/workers">Workers</a>
+    </nav>
+    <div id="content"></div>
+    <script
+      type="module"
+      src="/public/page.js"
+    ></script>
+  </body>
+</html>

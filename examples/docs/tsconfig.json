@@ -29,6 +29,9 @@
     "security/challenges/widget.ts",
     "ui/how-to/sign-in-inside-your-react-app/app.tsx",
     "i18n/how-to/translate-a-react-app",
-    "security/how-to/show-a-captcha-widget/page.ts"
+    "security/how-to/show-a-captcha-widget/page.ts",
+    "ui/how-to/idle-timeout-in-react/app.tsx",
+    "ui/how-to/jobs-console-in-react/app.tsx",
+    "ui/how-to/mount-a-dashboard-in-your-page/page.ts"
   ]
 }

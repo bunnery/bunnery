@@ -1,0 +1,248 @@
+---
+title: Show the jobs dashboard inside your admin page
+navTitle: Mount in your page
+description: Draw @bunnery/ui's jobs dashboard in your own admin page's content area with mountJobsUi(), under your header and menu, with your router owning the history.
+related:
+  - /ui/how-to/jobs-console-in-react/
+  - /ui/themes-and-layout/
+  - /jobs/management/
+---
+
+Your admin app already has a header, a side menu and a sign-in. Sending people to the jobs dashboard's own page takes them out of it. `mountJobsUi()` draws the dashboard inside your page instead, in the element you give it, under your header and beside your menu. It brings its own React, so your page can be plain JavaScript, Vue, or a React of any version. In this guide you build a small admin page with a menu, and show the dashboard in its content area.
+
+For a React 19 app, [Render the jobs dashboard as a React component](/ui/how-to/jobs-console-in-react/) uses your app's React instead. You need [Bun](https://bun.com/docs/installation) 1.4.2 or later and a web browser.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir mounted-dashboard
+cd mounted-dashboard
+bun init -y
+bun add @bunnery/common @bunnery/jobs @bunnery/ui
+```
+
+## 2. Serve the API and your page
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/mount-a-dashboard-in-your-page/server.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+
+const namespace = "my-app";
+const jobs = new BunJobs({ namespace, publishEvents: true });
+jobs.define<{ to: string }>("send-email", async (job) => {
+  await Bun.sleep(1000);
+  return `sent to ${job.data.to}`;
+});
+await jobs.start({ concurrency: 1 });
+await jobs.now("send-email", { to: "ada@example.com" });
+
+// Only you, on this computer, for now.
+const fromThisComputer = (req: BunRequest) =>
+  ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.ip);
+
+// The API the dashboard reads. No jobsUi(): your page
+// draws the dashboard itself.
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs-api",
+  authorize: fromThisComputer,
+});
+
+// The dashboard's stylesheet, scoped to it, from the package.
+const sheet = "@bunnery/ui/jobs/mount.css";
+const css = Bun.resolveSync(sheet, import.meta.dir);
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+api.websocket?.attach(app);
+app.get("/jobs.css", async (_req, res) => {
+  await res.sendFile(css);
+});
+app.useStaticAssets(`${import.meta.dir}/public`, { prefix: "/public" });
+// Your admin page, for every address it routes.
+const page = `${import.meta.dir}/index.html`;
+app.get("/admin", async (_req, res) => {
+  await res.sendFile(page);
+});
+app.get("/admin/jobs{/*rest}", async (_req, res) => {
+  await res.sendFile(page);
+});
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/admin");
+```
+
+- **`createJobsApi`** is the API the dashboard reads, at `/admin/jobs-api`. There is no `jobsUi()`: your page draws the dashboard.
+- **`/jobs.css`** serves the dashboard's mount stylesheet from the package. Every rule in it sits under the dashboard's own element, so none of it restyles your page, and your page's rules do not reach into the dashboard.
+- **`/admin` and `/admin/jobs/…`** all answer your page. The dashboard's screens have addresses under `/admin/jobs`, so a reload or a shared link opens the same screen.
+
+## 3. Write your page
+
+Create `index.html`, your admin page, with its header and menu:
+
+```html title="index.html" from="examples/docs/ui/how-to/mount-a-dashboard-in-your-page/index.html"
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+    <title>Back office</title>
+    <!-- The dashboard's styles, scoped to it -->
+    <link
+      rel="stylesheet"
+      href="/jobs.css"
+    />
+    <style>
+      body {
+        display: grid;
+        grid-template-columns: 12rem 1fr;
+        margin: 0;
+        font-family: system-ui, sans-serif;
+      }
+      header {
+        grid-column: 1 / -1;
+        padding: 1rem;
+        background: #1e293b;
+        color: white;
+      }
+      nav {
+        display: grid;
+        align-content: start;
+        gap: 0.5rem;
+        padding: 1rem;
+      }
+    </style>
+  </head>
+  <body>
+    <header>Acme back office</header>
+    <nav>
+      <a href="/admin">Home</a>
+      <a href="/admin/jobs">Jobs</a>
+      <a href="/admin/jobs/queues">Queues</a>
+      <a href="/admin/jobs/workers">Workers</a>
+    </nav>
+    <div id="content"></div>
+    <script
+      type="module"
+      src="/public/page.js"
+    ></script>
+  </body>
+</html>
+```
+
+Create `page.ts`, which draws the dashboard into `#content`:
+
+```ts title="page.ts" from="examples/docs/ui/how-to/mount-a-dashboard-in-your-page/page.ts"
+import { mountJobsUi } from "@bunnery/ui/jobs/mount";
+
+function byId(id: string): HTMLElement {
+  const element = document.getElementById(id);
+  if (element === null) throw new Error(`No #${id} element`);
+  return element;
+}
+const content = byId("content");
+const base = "/admin/jobs";
+let ui: ReturnType<typeof mountJobsUi> | undefined;
+
+// Your router: show the dashboard under /admin/jobs, and
+// your own page anywhere else.
+function show(path: string) {
+  if (!path.startsWith(base)) {
+    ui?.unmount();
+    ui = undefined;
+    content.textContent = "Welcome to the back office.";
+    return;
+  }
+  if (ui === undefined) {
+    content.textContent = "";
+    ui = mountJobsUi(content, {
+      apiBase: "/admin/jobs-api",
+      basePath: base,
+      // The dashboard hands you each move: you own history.
+      onNavigate: (to, { replace }) => {
+        if (replace) history.replaceState(null, "", to);
+        else history.pushState(null, "", to);
+      },
+    });
+  }
+  // navigate() takes the path under basePath.
+  ui.navigate(path.slice(base.length) || "/");
+}
+
+// Your menu's links, and the browser's back and forward.
+document.querySelectorAll("nav a").forEach((link) => {
+  link.addEventListener("click", (event) => {
+    event.preventDefault();
+    const to = link.getAttribute("href") ?? "/admin";
+    history.pushState(null, "", to);
+    show(to);
+  });
+});
+addEventListener("popstate", () => {
+  show(location.pathname + location.search);
+});
+
+show(location.pathname + location.search);
+```
+
+- **`mountJobsUi(content, …)`** creates a `<div data-bun-ui="jobs">` inside your element and draws there. Your element stays as you styled it.
+- **`apiBase`** is the API's address, and **`basePath`** is where your page puts the dashboard's screens.
+- **`onNavigate`** hands you every move the dashboard makes, such as opening a queue. You write it into the history, so your router stays in charge of the address bar.
+- **`navigate()`** is the other way round: when your menu or the back button moves, you tell the dashboard, with the path under `basePath`.
+- **`unmount()`** removes the dashboard, and every timer, socket and request it opened, when your page shows something else.
+
+Bundle the page, then start the server. `--splitting` keeps each screen in a file of its own, loaded when it is first opened:
+
+```sh title="Terminal"
+bun build ./page.ts --outdir=public --minify --splitting
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/admin
+```
+
+## 4. Check what it serves
+
+In a second terminal, check that a dashboard address answers your page, and that the stylesheet is scoped to the dashboard's element:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code} %{content_type}\n" http://localhost:3000/admin/jobs/queues
+```
+
+```text title="You should see"
+200 text/html;charset=utf-8
+```
+
+```sh title="Terminal"
+curl -s http://localhost:3000/jobs.css | grep -o '\[data-bun-ui="jobs"\]' | head -1
+```
+
+```text title="You should see"
+[data-bun-ui="jobs"]
+```
+
+## 5. Open it
+
+Open `http://localhost:3000/admin`. Your header and menu show "Welcome to the back office". Press **Jobs** in your menu: the dashboard's Overview appears in your content area, under your header. Press **Queues**, then a queue: the address bar follows, and the back button goes back through the dashboard's screens and your own pages alike.
+
+The dashboard draws no header or menu of its own here: a mounted dashboard's `shell` is `"none"` by default, because your menu is the menu. `shell: "tabs"` adds a compact bar of its sections, and `"full"` its whole frame.
+
+## Go live
+
+- **Your sign-in:** replace `fromThisComputer` with your app's own check. A mounted dashboard sends your page's cookies with each call; `headers: () => ({ authorization: … })` adds a token instead, and `unauthorized: { redirectTo: "/login" }` sends a signed-out person to your sign-in.
+- **Your colours:** `theme: "inherit"`, the default, follows your page's light or dark mode. [Match @bunnery/ui's dashboards to your brand](/ui/themes-and-layout/) covers the rest.
+- **No bundler?** Serve the dashboard with `jobsUi()` as well: its router serves `mount.js` and `mount.css`, and `jobsUiMountTags(ui)` gives the tags for your page's `<head>`, with their integrity hashes.
+
+## Next
+
+[Render the jobs dashboard as a React component](/ui/how-to/jobs-console-in-react/), for an app built on React 19.

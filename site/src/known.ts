@@ -61,7 +61,6 @@ export const KNOWN = {
     "/nest/how-to/add-sign-in-pages/",
     "/sql/how-to/check-the-schema-in-ci/",
     "/sql/how-to/use-your-own-error-class/",
-    "/ui/how-to/add-sign-in-pages/",
     "/ui/how-to/add-your-own-sign-up-fields/",
     "/ui/how-to/brand-the-sign-in-pages/",
     "/ui/how-to/send-sign-in-emails/",

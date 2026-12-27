@@ -1,0 +1,184 @@
+---
+title: Serve the jobs dashboard on another origin
+navTitle: On another origin
+description: Put @bunnery/ui's jobs dashboard on one address and the jobs API on another, with apiUrl, and the three settings the API needs so the browser may call it.
+related:
+  - /jobs/management/
+  - /ui/how-to/serve-a-dashboard-behind-a-proxy/
+  - /ui/quick-start/
+---
+
+Sometimes the dashboard and the API it reads cannot share an address. The API runs in your jobs service at `https://jobs.example.com`, and the dashboard lives in your admin site at `https://admin.example.com`. Those are two **origins** (a scheme, a host and a port together), and a browser keeps a page on one origin from reading another's answers unless the other agrees. In this guide you serve the dashboard on one origin and the API on another, and give the API the three settings that let the dashboard in, and nobody else.
+
+This builds on [Add a jobs dashboard to your Bun app](/ui/quick-start/). You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. Here the two origins are two ports on your computer, `localhost:3000` and `localhost:4000`: a different port is a different origin.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir dashboard-on-another-origin
+cd dashboard-on-another-origin
+bun init -y
+bun add @bunnery/common @bunnery/jobs @bunnery/ui
+```
+
+## 2. The API, which lets the dashboard in
+
+Create `api.ts`:
+
+```ts title="api.ts" from="examples/docs/ui/how-to/serve-the-dashboard-on-another-origin/api.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+
+// Where the dashboard is served: another origin.
+const dashboard = "http://localhost:3000";
+
+const namespace = "my-app";
+const jobs = new BunJobs({ namespace, publishEvents: true });
+await jobs.queue("mail").add("welcome", { to: "ada@example.com" });
+
+// Signed in when the session cookie says so. Your app's
+// own sign-in replaces this.
+const refused = { allow: false, status: 401 } as const;
+const signedIn = (req: BunRequest) => {
+  const cookies = new Bun.CookieMap(req.get("cookie") ?? "");
+  return cookies.get("session") === "ada" || refused;
+};
+
+const api = createJobsApi({
+  jobs,
+  basePath: "/jobs-api",
+  authorize: signedIn,
+  // 1. Let the dashboard's page read the answers.
+  cors: { origin: [dashboard], credentials: true },
+  // 2. Let it make changes, and nobody else.
+  csrf: { header: "X-Jobs-CSRF", allowedOrigins: [dashboard] },
+  // 3. Let it open the live-updates socket.
+  websocket: { allowedOrigins: [dashboard] },
+});
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+api.websocket?.attach(app);
+
+// Opening /sign-in signs your browser in, then opens the
+// dashboard.
+app.get("/sign-in", (_req, res) => {
+  res.setHeader("Set-Cookie", "session=ada; Path=/; HttpOnly");
+  res.redirect(`${dashboard}/jobs`);
+});
+
+await app.listen(4000);
+console.log("API on http://localhost:4000/jobs-api");
+```
+
+The API names the dashboard's origin three times, once for each of the browser's defences:
+
+1. **`cors`** lets the page read the API's answers, and send its cookies with each call. With `credentials: true`, `createJobsApi` takes only a list of origins: it refuses `"*"`, which would let any site read your jobs as the signed-in person.
+2. **`csrf.allowedOrigins`** lets the page make changes, such as pausing a queue. A change from any other origin is refused, even one carrying the cookie. `header` names the header every change must carry.
+3. **`websocket.allowedOrigins`** lets the page open the live-updates socket. A socket is not covered by `cors`, so it checks the origin itself.
+
+Start it in a terminal of its own:
+
+```sh title="Terminal"
+bun api.ts
+```
+
+```text title="You should see"
+API on http://localhost:4000/jobs-api
+```
+
+## 3. The dashboard, which points at it
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/serve-the-dashboard-on-another-origin/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { jobsUi } from "@bunnery/ui/jobs";
+
+// No jobs and no API here: only the page, and where the
+// API is.
+const ui = jobsUi({
+  apiUrl: "http://localhost:4000/jobs-api",
+  // The API's CSRF header, which the page cannot read.
+  csrfHeader: "X-Jobs-CSRF",
+});
+
+const app = new BunHttpAdapter();
+app.use(ui.basePath, ui.router);
+await app.listen(3000);
+console.log("Dashboard on http://localhost:3000/jobs");
+```
+
+- **`apiUrl`** takes the place of `api`: this server has no jobs and no API, only the page, and the page calls the API at that address.
+- **`csrfHeader`** repeats the API's `csrf.header`. On the same origin, the dashboard reads it from the API itself; from another origin it cannot, so you name it. Without it, every change is refused with `CSRF_REJECTED`.
+
+Start it in a second terminal:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Dashboard on http://localhost:3000/jobs
+```
+
+## 4. Check each defence
+
+In a third terminal, read the dashboard's security policy. Its `connect-src` names where the page may connect, and now includes the API's origin, as `http://` for calls and `ws://` for the socket:
+
+```sh title="Terminal"
+curl -sI http://localhost:3000/jobs | grep -io "connect-src [^;]*"
+```
+
+```text title="You should see"
+connect-src 'self' ws://localhost:3000 http://localhost:4000 ws://localhost:4000
+```
+
+Before a change, a browser first asks the API whether the page may send it: a **preflight** (an `OPTIONS` request). Send the one a browser sends to pause a queue:
+
+```sh title="Terminal"
+curl -si -X OPTIONS -H "Origin: http://localhost:3000" -H "Access-Control-Request-Method: POST" -H "Access-Control-Request-Headers: content-type,x-jobs-csrf" http://localhost:4000/jobs-api/queues/mail/pause | grep -io "^access-control-allow-[a-z]*: [^[:space:]]*"
+```
+
+```text title="You should see"
+Access-Control-Allow-Origin: http://localhost:3000
+Access-Control-Allow-Credentials: true
+Access-Control-Allow-Methods: GET,HEAD,PUT,PATCH,POST,DELETE
+Access-Control-Allow-Headers: content-type,x-jobs-csrf
+```
+
+Then pause the queue the way the dashboard does, from its origin, with the cookie and the CSRF header:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code}\n" -X POST -H "Origin: http://localhost:3000" -H "Cookie: session=ada" -H "X-Jobs-CSRF: 1" -H "content-type: application/json" -d "{}" http://localhost:4000/jobs-api/queues/mail/pause
+```
+
+```text title="You should see"
+200
+```
+
+The same change from a page on another site is refused, cookie or not:
+
+```sh title="Terminal"
+curl -s -X POST -H "Origin: https://evil.example" -H "Cookie: session=ada" -H "X-Jobs-CSRF: 1" -H "content-type: application/json" -d "{}" http://localhost:4000/jobs-api/queues/mail/resume
+```
+
+```text title="You should see"
+{"type":"urn:bun-jobs:error:CSRF_REJECTED","title":"Cross-site request rejected","status":403,"code":"CSRF_REJECTED","detail":"This origin may not change state","instance":"/jobs-api/queues/mail/resume"}
+```
+
+## 5. Open it
+
+Open `http://localhost:4000/sign-in` in your browser. The API sets the session cookie and sends you to the dashboard on `localhost:3000`, which shows the `mail` queue, paused. The badge at the top right says **Live** once the socket to `localhost:4000` is open.
+
+## Go live
+
+- **Use your real origins**, with `https://`: `cors: { origin: ["https://admin.example.com"], credentials: true }`, and the same in `csrf.allowedOrigins` and `websocket.allowedOrigins`.
+- **Keep the socket on the API's own port.** With `apiUrl`, the page learns of a separate socket port only once it is running, too late for its security policy, which lists the API's origin alone.
+- **Cookies across sites:** two subdomains of one site, such as `admin.example.com` and `jobs.example.com`, share cookies set for `example.com`. Two different sites need the cookie set with `SameSite=None; Secure`.
+- **Replace the `session=ada` cookie** with your sign-in. [Send signed-out visitors to sign in](/ui/how-to/send-visitors-to-sign-in/) shows how.
+
+## Next
+
+[Serve a dashboard behind a proxy or prefix](/ui/how-to/serve-a-dashboard-behind-a-proxy/), for the HTTPS socket address once the origins are real.
