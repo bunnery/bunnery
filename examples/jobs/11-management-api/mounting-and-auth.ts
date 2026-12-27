@@ -25,6 +25,8 @@
  * - **`jobs.add` and `jobs.update` are opt-in**, because they write payloads
  *   your processors will trust. This example lists them in `actions` to show
  *   them; leave them out unless a UI genuinely needs them.
+ * - **A typed context mounts as it is.** `new BunJobs<AppJobs>(…)` goes to
+ *   `createJobsApi({ jobs })` with no cast; the API reaches jobs by name.
  * - Requests here go through `adapter.fetch()`, which runs the real pipeline
  *   with no socket bound. `live-events.ts` uses a real server, because a
  *   WebSocket needs one.
@@ -45,14 +47,21 @@ title("The management API: mounting and authorization");
 /* ------------------------------------------------------------------ */
 step("A context with some work in it");
 
-const jobs = new BunJobs({
+/** The jobs this service defines, by name: a typed context. */
+interface AppJobs {
+  "send-email": { data: Email; result: { sent: true } };
+}
+
+// Typed, as the README recommends: `createJobsApi` takes a context of any job
+// map as it is, with no cast.
+const jobs = new BunJobs<AppJobs>({
   namespace: exampleNamespace("admin"),
   driver: exampleDriver(),
 });
 
 // A defined name is what `jobs.add` will accept by default: `addableNames`
 // falls back to the names in `jobs.definitions()`, read at request time.
-jobs.define<Email, { sent: true }>("send-email", async () => ({ sent: true }), {
+jobs.define("send-email", async () => ({ sent: true }), {
   attempts: 3,
 });
 

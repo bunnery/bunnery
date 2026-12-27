@@ -1,4 +1,4 @@
-import type { BunJobs, JobsApi, JobsApiConfig } from "@bunnery/jobs";
+import type { JobsApi, JobsApiConfig, JobsApiContext } from "@bunnery/jobs";
 import type {
   BeforeApplicationShutdown,
   DynamicModule,
@@ -124,7 +124,7 @@ function apiProvider(context: string | undefined) {
     provide: BUN_JOBS_API,
     useFactory: (
       { context: _context, ...config }: BunJobsApiModuleOptions,
-      jobs?: BunJobs<any, any>,
+      jobs?: JobsApiContext,
     ): JobsApi =>
       createJobsApi(
         jobs !== undefined &&

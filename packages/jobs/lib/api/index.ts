@@ -47,6 +47,7 @@ export {
   type JobsApiAuthorizeContext,
   type JobsApiAuthorizeResult,
   type JobsApiConfig,
+  type JobsApiContext,
   type JobsApiCsrfOptions,
   type JobsApiDocsOptions,
   type JobsApiLimits,

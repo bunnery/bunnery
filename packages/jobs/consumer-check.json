@@ -44,6 +44,7 @@
       "types": [
         "JobsApi",
         "JobsApiConfig",
+        "JobsApiContext",
         "JobsApiAuthorizeResult",
         "BunQueueOptions",
         "BunQueueWorkerOptions",
@@ -103,7 +104,7 @@
         "ProviderListDto",
         "ProviderValidationDto"
       ],
-      "snippet": "interface Email { to: string }\nconst driver = new m.MemoryDriver();\nconst emails = new m.BunQueue<Email, string>(\"emails\", { namespace: \"shop\", driver });\nexport const _job = emails.add(\"welcome\", { to: \"ada@example.com\" }, { attempts: 3 });\nconst worker = new m.BunQueueWorker<Email, string>(\"emails\", async (job) => {\n  type Data = typeof job.data;\n  const _dataNotAny: Expect<IsAny<Data>> = false;\n  const _dataExact: Equal<Data, Email> = true;\n  return `sent to ${job.data.to}`;\n}, { namespace: \"shop\", driver });\nexport type _worker = Expect<IsAny<typeof worker>>;\nexport type _api = Expect<IsAny<ReturnType<typeof m.createJobsApi>>>;\nexport type _mongo = Expect<IsAny<t.MongoDriverOptions[\"client\"]>>;\nexport const _summoned: t.BunQueueWorkerOptions = { namespace: \"shop\", driver, summon: m.summonedFromArgs([]) };\nexport type _summonMode = Expect<IsAny<t.WorkerSummonProvenance[\"mode\"]>>;\nexport type _demand = Expect<IsAny<Awaited<ReturnType<typeof emails.getDemand>>[\"outstanding\"]>>;\nexport const _demandTyped: Equal<Awaited<ReturnType<typeof emails.getDemand>>, t.QueueDemand> = true;\nexport const _runSummoned: () => Promise<t.SummonedExit> = () => m.runSummoned(worker, { mode: \"in-invocation\", idleFor: 1_000 });\nconst fromPayload = m.summonedFromArgs([\"--bun-jobs-summon-id=sm_1\"]);\nexport const _runFromPayload: () => Promise<t.SummonedExit> = () => m.runSummoned(worker, { mode: \"in-invocation\", ...(fromPayload === undefined ? {} : { summon: fromPayload }) });\nexport const _summonOption: t.SummonedArgs | undefined = ({} as t.RunSummonedOptions).summon;\nexport type _exitReason = Expect<IsAny<t.SummonedExit[\"reason\"]>>;\nexport const _exitCode: Equal<t.SummonedExit[\"code\"], 0 | 1> = true;"
+      "snippet": "interface Email { to: string }\nconst driver = new m.MemoryDriver();\nconst emails = new m.BunQueue<Email, string>(\"emails\", { namespace: \"shop\", driver });\nexport const _job = emails.add(\"welcome\", { to: \"ada@example.com\" }, { attempts: 3 });\nconst worker = new m.BunQueueWorker<Email, string>(\"emails\", async (job) => {\n  type Data = typeof job.data;\n  const _dataNotAny: Expect<IsAny<Data>> = false;\n  const _dataExact: Equal<Data, Email> = true;\n  return `sent to ${job.data.to}`;\n}, { namespace: \"shop\", driver });\nexport type _worker = Expect<IsAny<typeof worker>>;\nexport type _api = Expect<IsAny<ReturnType<typeof m.createJobsApi>>>;\nexport type _apiJobs = Expect<IsAny<NonNullable<t.JobsApiConfig[\"jobs\"]>>>;\nexport type _apiOptions = Expect<IsAny<Parameters<typeof m.createJobsApi>[0]>>;\nconst typedJobs = new m.BunJobs<{ welcome: { data: Email; result: string } }>({ namespace: \"shop\", driver });\nexport const _typedContext: t.JobsApiContext = typedJobs;\nexport const _typedApi = m.createJobsApi({ jobs: typedJobs, basePath: \"/jobs-api\", allowUnauthenticated: true });\nexport type _mongo = Expect<IsAny<t.MongoDriverOptions[\"client\"]>>;\nexport const _summoned: t.BunQueueWorkerOptions = { namespace: \"shop\", driver, summon: m.summonedFromArgs([]) };\nexport type _summonMode = Expect<IsAny<t.WorkerSummonProvenance[\"mode\"]>>;\nexport type _demand = Expect<IsAny<Awaited<ReturnType<typeof emails.getDemand>>[\"outstanding\"]>>;\nexport const _demandTyped: Equal<Awaited<ReturnType<typeof emails.getDemand>>, t.QueueDemand> = true;\nexport const _runSummoned: () => Promise<t.SummonedExit> = () => m.runSummoned(worker, { mode: \"in-invocation\", idleFor: 1_000 });\nconst fromPayload = m.summonedFromArgs([\"--bun-jobs-summon-id=sm_1\"]);\nexport const _runFromPayload: () => Promise<t.SummonedExit> = () => m.runSummoned(worker, { mode: \"in-invocation\", ...(fromPayload === undefined ? {} : { summon: fromPayload }) });\nexport const _summonOption: t.SummonedArgs | undefined = ({} as t.RunSummonedOptions).summon;\nexport type _exitReason = Expect<IsAny<t.SummonedExit[\"reason\"]>>;\nexport const _exitCode: Equal<t.SummonedExit[\"code\"], 0 | 1> = true;"
     },
     {
       "spelling": "@bunnery/jobs/api/contract",
@@ -407,7 +408,7 @@
     {
       "spelling": "@bunnery/jobs/lib/api",
       "values": ["createJobsApi"],
-      "types": ["JobsApi"]
+      "types": ["JobsApi", "JobsApiContext"]
     },
     {
       "spelling": "@bunnery/jobs/lib/queue",

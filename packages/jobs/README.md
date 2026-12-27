@@ -7281,6 +7281,11 @@ api.websocket?.attach(app);          // live events, same port
 await app.listen(3000);
 ```
 
+`jobs` takes a context of any job map: a typed `new BunJobs<AppJobs>(…)`
+goes in as it is, with no cast (until 4.4.0 only an untyped `BunJobs`
+type-checked). Its type is `JobsApiContext`, the members of `BunJobs` the API
+reads, none of which take the map's job types.
+
 `api.openapi()` and `api.asyncapi()` return the documents as plain objects;
 `api.routes` lists what was actually registered; `api.close()` releases what
 the API opened — its sessions, its event notifier and a dedicated socket

@@ -12,18 +12,27 @@ import type {
 } from "@bunnery/common";
 import type { OpenApiSecurityScheme as BunCommonOpenApiSecurityScheme } from "@bunnery/common/lib/docs/security";
 import type { Server } from "bun";
-import type { BunJobs } from "../BunJobs";
 import type {
   DriverEvent,
   JobRecord,
   JobsDriver,
   RepeatRecord,
   RunRecord,
+  WorkerInfo,
 } from "../drivers/index";
+import type { JobsNotifier, JobsNotifierOptions } from "../notifier";
 import type { BunQueue } from "../queue/BunQueue";
+import type { JobDefinition } from "../queue/definitions";
+import type { QueueSummary } from "../queue/types";
+import type { WorkerControllerManager } from "../queue/WorkerController";
 import type { BunRunner } from "../runner/BunRunner";
 import type { BunRunnerManager } from "../runner/BunRunnerManager";
 import type { SharedRunnerInfo } from "../runner/types";
+import type {
+  FIND_SUMMON_CONTROLLER,
+  LIST_SUMMON_CONTROLLERS,
+  SummonController,
+} from "../summon/controller";
 import type { JobsApiAction, JobsApiMode } from "./contract/constants";
 import type { JobsApiInfo } from "./contract/types";
 import type {
@@ -537,14 +546,60 @@ export type ResolvedJobsApiCsrfOptions =
     }
   | false;
 
+/**
+ * What `createJobsApi` reads of a `BunJobs` context: a `BunJobs` of any job
+ * map and registry queue name fits it as it is. It names no member that
+ * takes the map's job types (a processor, a listener), so a typed context
+ * is not refused for them.
+ */
+export interface JobsApiContext {
+  /** The namespace everything in the context belongs to. */
+  readonly namespace: string;
+  /** The context's driver. */
+  readonly driver: JobsDriver;
+  /** The context's runners. */
+  readonly runners: BunRunnerManager;
+  /** The context's worker controllers. */
+  readonly workers: WorkerControllerManager;
+  /** The context's logger, the API's when it is given none. */
+  readonly logger: Logger;
+  /** Whether the context publishes the events the API's socket relays. */
+  readonly publishesEvents: boolean;
+  /** The queue `name`, created on first use. */
+  readonly queue: (name: string) => BunQueue;
+  /** The job definitions: their names, options and schemas. */
+  readonly definitions: () => readonly Pick<
+    JobDefinition,
+    "name" | "options" | "schema"
+  >[];
+  /** Every queue the backend knows in the namespace. */
+  readonly listQueues: () => Promise<string[]>;
+  /** A started notifier over the context's driver, for the API's live events. */
+  readonly notifier: (options?: JobsNotifierOptions) => Promise<JobsNotifier>;
+  /** A summary of every queue. */
+  readonly getQueueSummaries: () => Promise<QueueSummary[]>;
+  /** The workers the backend knows. */
+  readonly listWorkers: () => Promise<WorkerInfo[]>;
+  /** The summon controller of the queue `queue`, when this process runs one. */
+  readonly [FIND_SUMMON_CONTROLLER]: (
+    queue: string,
+  ) => SummonController | undefined;
+  /** Every summon controller this process runs. */
+  readonly [LIST_SUMMON_CONTROLLERS]: () => SummonController[];
+}
+
 /** Everything `createJobsApi` accepts. */
 export interface JobsApiConfig {
   /**
    * The context to manage: queues come from `jobs.listQueues()` and
    * `jobs.queue(name)`, runners from `jobs.runners`, events from `jobs.notifier()`.
    * Either this or `queues`/`runners` is required.
+   *
+   * Takes a `BunJobs` of any job map (`new BunJobs<AppJobs>(…)`) and any
+   * registry queue name as it is: the API reaches jobs by name, and reads
+   * only what {@link JobsApiContext} names.
    */
-  jobs?: BunJobs;
+  jobs?: JobsApiContext;
   /**
    * Which queues are reachable. `"all"` (the default with `jobs`) is every queue
    * the backend knows in the namespace. A list restricts to those. `BunQueue`
@@ -837,7 +892,7 @@ export type ResolvedJobsApiSerializers = JobsApiSerializers &
 /** A configuration after `resolveConfig`: validated, normalised and defaulted. */
 export interface ResolvedJobsApiConfig {
   /** The context, when one was given. */
-  jobs: BunJobs | undefined;
+  jobs: JobsApiContext | undefined;
   /** The namespace every source belongs to. */
   namespace: string;
   /** The driver behind the sources, for capability probes. */

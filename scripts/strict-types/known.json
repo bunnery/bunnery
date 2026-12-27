@@ -370,7 +370,7 @@
   "packages/nest/lib/i18n/i18n.service.ts": { "assertion": 3 },
   "packages/nest/lib/interceptors.ts": { "assertion": 12, "unknown": 58 },
   "packages/nest/lib/invalidates.ts": { "assertion": 6, "unknown": 9 },
-  "packages/nest/lib/jobs/BunJobsApiModule.ts": { "any": 3, "assertion": 2, "unknown": 1 },
+  "packages/nest/lib/jobs/BunJobsApiModule.ts": { "any": 1, "assertion": 2, "unknown": 1 },
   "packages/nest/lib/jobs/BunJobsLiveModule.ts": { "any": 1, "assertion": 8, "unknown": 6 },
   "packages/nest/lib/jobs/BunJobsModule.ts": { "any": 36, "assertion": 7, "unknown": 9 },
   "packages/nest/lib/jobs/BunRemoteExecutorModule.ts": { "any": 1, "assertion": 14, "unknown": 4 },
