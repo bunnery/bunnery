@@ -1480,6 +1480,22 @@ was never defined throws `ConfigError`; to send one to another queue, see
 does not define fails the job, leaving it for a deployment that does define
 it.
 
+**A name known only at run time**, such as one a framework reads from a
+decorator, goes through `defineByName(name, handler, options?)`: what
+`define` does, on a context of any job map, with `name` any string and
+`job.data` `unknown`. Give it a `schema` to check the data where a job is
+added and before the handler runs:
+
+```ts
+for (const { name, handler, schema } of discovered) {
+  jobs.defineByName(name, handler, { attempts: 3, schema });
+}
+```
+
+It throws what `define` throws (an empty name, a bad `concurrency`). On a
+typed context the map is a compile-time promise only, so a name outside it is
+defined like any other.
+
 ### Typed jobs
 
 Declare the service's job names and payloads once, as a map, and `define`,

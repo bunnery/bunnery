@@ -4,7 +4,7 @@ import { ConfigError } from "@bunnery/common";
 /** What the explorer gives a {@link JobsHost} at bootstrap. Not exported from the entry. */
 export interface JobsHostBinding {
   /** The worker serving the class's queue. */
-  readonly worker: () => BunQueueWorker<any, any, any>;
+  readonly worker: () => BunQueueWorker<unknown, unknown>;
   /** Closes that worker, within the module's `shutdown` budget. */
   readonly drain: () => Promise<void>;
 }

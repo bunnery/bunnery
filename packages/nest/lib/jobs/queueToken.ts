@@ -3,13 +3,34 @@ import { ConfigError } from "@bunnery/common";
 import { QUEUE_TOKEN_METADATA } from "./metadata";
 
 /**
+ * The members of a `BunQueue` that a queue token's class is held to: those
+ * that take none of the queue's job types, so a `BunQueue` of any payload,
+ * result and job names fits.
+ */
+type AnyQueue = Pick<
+  BunQueue,
+  | "name"
+  | "namespace"
+  | "driver"
+  | "connect"
+  | "pause"
+  | "resume"
+  | "isPaused"
+  | "drain"
+  | "count"
+  | "remove"
+  | "promote"
+  | "listWorkers"
+>;
+
+/**
  * A named class extending `BunQueue` that stands for one registered queue: the
  * injection token and the type at once. Nothing is ever an instance of the
  * class; the provider hands back the real queue.
  */
-export type QueueTokenClass<
-  TQueue extends BunQueue<any, any, any, any> = BunQueue<any, any, any, any>,
-> = abstract new (...args: never[]) => TQueue;
+export type QueueTokenClass<TQueue extends AnyQueue = AnyQueue> = abstract new (
+  ...args: never[]
+) => TQueue;
 
 /** What {@link QueueToken} recorded on a class. */
 export interface QueueTokenTarget {

@@ -68,7 +68,7 @@ export interface BunJobsApiModuleAsyncOptions extends Pick<
   inject?: (InjectionToken | OptionalFactoryDependency)[];
   /** Builds the options, with whatever {@link inject} resolved. */
   useFactory: (
-    ...args: any[]
+    ...args: never[]
   ) =>
     | Omit<BunJobsApiModuleOptions, "context">
     | Promise<Omit<BunJobsApiModuleOptions, "context">>;

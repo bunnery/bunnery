@@ -63,6 +63,13 @@ import {
   bareSchemaProblem,
   differingOptions,
 } from "./registry";
+import type { BunJobsModuleContext } from "./moduleContext";
+
+/**
+ * A worker as the module runs, stops and closes it: the registry worker
+ * `start()` answers, or one the module built. None of it takes the jobs' types.
+ */
+type HeldWorker = Awaited<ReturnType<BunJobsModuleContext["start"]>>;
 
 /** The parts of Nest's `InstanceWrapper` the explorer reads. */
 export interface Wrapper {
@@ -202,7 +209,7 @@ export class RegisteredRemoteWorker {
     readonly target: Omit<RemoteEndpointTarget, "kind"> & { kind?: "endpoint" },
     /** The worker's options, without `target`. */
     readonly options: Omit<
-      RemoteWorkerOptions<any, any>,
+      RemoteWorkerOptions<unknown, unknown>,
       "namespace" | "driver" | "autorun"
     >,
   ) {}
@@ -216,7 +223,7 @@ interface HandlerEntry {
   /** `Class.method`, for messages. */
   readonly label: string;
   /** Calls it. */
-  readonly invoke: JobProcessor<any, any, any>;
+  readonly invoke: JobProcessor<unknown, unknown>;
 }
 
 /** Every class on one queue. */
@@ -258,7 +265,7 @@ interface ListenerEntry {
 /** One running worker the explorer owns. */
 interface ManagedWorker {
   /** The worker. */
-  readonly worker: BunQueueWorker<any, any, any>;
+  readonly worker: BunQueueWorker<unknown, unknown>;
   /** Whether `run()` has been called. */
   ran: boolean;
 }
@@ -433,7 +440,7 @@ export function handlerInvoker(
   onInstance?: (instance: object) => void,
 ): HandlerEntry["invoke"] {
   type Instance = Record<string, (...args: unknown[]) => unknown>;
-  type Run = (job: Job<any, any, any>, ctx: ProcessorContext) => unknown;
+  type Run = (job: Job<unknown, unknown>, ctx: ProcessorContext) => unknown;
   const { enhancers, handlerName } = settings;
   const runOf = (
     instance: Instance,
@@ -444,7 +451,7 @@ export function handlerInvoker(
       : (job, ctx) => instance[method]!(job, ctx);
   const settle = async (
     run: Run,
-    job: Job<any, any, any>,
+    job: Job<unknown, unknown>,
     ctx: ProcessorContext,
   ): Promise<unknown> => {
     recordHandlerName(ctx, handlerName);
@@ -494,7 +501,7 @@ export class BunJobsExplorer
   /** Every worker this context's explorer built. */
   readonly #workers: ManagedWorker[] = [];
   /** The registry's worker, once `jobs.start()` has run. */
-  #registryWorker: BunQueueWorker<any, any, any> | undefined;
+  #registryWorker: HeldWorker | undefined;
   /** Whether any `@DefineJob` was found. */
   #hasDefinitions = false;
   /** The notifiers this explorer opened, closed in the fallback drain. */
@@ -520,7 +527,7 @@ export class BunJobsExplorer
     /** The context's `name`; `undefined` for the default context. */
     readonly context: string | undefined,
     /** The context. */
-    private readonly jobs: BunJobs<any, any>,
+    private readonly jobs: BunJobsModuleContext,
     /** The module's options for workers. */
     private readonly options: ExplorerOptions,
     /** The application's registry. */
@@ -616,7 +623,7 @@ export class BunJobsExplorer
       return [];
     }
     const standing = (
-      worker: BunQueueWorker<any, any, any>,
+      worker: HeldWorker,
       started: boolean,
     ): WorkerStanding => ({
       queue: worker.queueName,
@@ -636,16 +643,12 @@ export class BunJobsExplorer
   }
 
   /** Starts the worker for `@DefineJob`, or resumes it. */
-  async #startRegistryWorker(): Promise<
-    BunQueueWorker<any, any, any> | undefined
-  > {
+  async #startRegistryWorker(): Promise<HeldWorker | undefined> {
     if (!this.#hasDefinitions) {
       return undefined;
     }
     if (this.#registryWorker === undefined) {
-      this.#registryWorker = (await this.jobs.start(
-        this.options.registryWorker,
-      )) as unknown as BunQueueWorker<any, any, any>;
+      this.#registryWorker = await this.jobs.start(this.options.registryWorker);
     } else {
       this.#registryWorker.start();
     }
@@ -720,7 +723,7 @@ export class BunJobsExplorer
   }
 
   /** Closes a worker within the module's budget. A failure is logged: the close goes on. */
-  async #close(worker: BunQueueWorker<any, any, any>): Promise<void> {
+  async #close(worker: HeldWorker): Promise<void> {
     const { timeout = DEFAULT_SHUTDOWN_TIMEOUT, force } =
       this.options.shutdown ?? {};
     try {
@@ -1382,7 +1385,7 @@ export class BunJobsExplorer
     for (const group of groups.values()) {
       const { handlers, queue } = group;
       try {
-        const worker = this.jobs.worker<any, any>(
+        const worker = this.jobs.worker<unknown, unknown>(
           queue,
           (job, ctx) => {
             const handler = handlers.get(job.name) ?? handlers.get(CATCH_ALL);
@@ -1462,12 +1465,7 @@ export class BunJobsExplorer
         ...options
       } = metadata.options ?? {};
       try {
-        (this.jobs.define as (...args: unknown[]) => unknown).call(
-          this.jobs,
-          name,
-          invoke,
-          options,
-        );
+        this.jobs.defineByName(name, invoke, options);
         this.#hasDefinitions = true;
       } catch (error) {
         problems.push(`${label}: ${(error as Error).message}`);

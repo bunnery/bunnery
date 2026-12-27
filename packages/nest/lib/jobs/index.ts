@@ -200,3 +200,4 @@ export type {
   JobsLive,
   JobsLiveOptions,
 } from "@bunnery/jobs/api/contract";
+export type { BunJobsModuleContext } from "./moduleContext";

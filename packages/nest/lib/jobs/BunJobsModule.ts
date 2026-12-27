@@ -59,6 +59,7 @@ import {
   getSummonControllerToken,
   getWorkerToken,
 } from "./tokens";
+import type { BunJobsModuleContext } from "./moduleContext";
 
 /** What every form of the module takes beside the context's own options. */
 export interface BunJobsModuleContextOptions {
@@ -80,9 +81,10 @@ export interface BunJobsModuleContextOptions {
    * A named class extending `BunJobs<Jobs>`, provided as well, so a typed
    * registry keeps its compile-time checks where it is injected. It must be
    * named: an anonymous one fails declaration emit (`TS4094`). Nothing is an
-   * instance of it.
+   * instance of it. `class AppJobs extends BunJobs<Jobs> {}` fits as it is:
+   * the module reads it as a `BunJobsModuleContext`.
    */
-  token?: abstract new (...args: never[]) => BunJobs<any, any>;
+  token?: abstract new (...args: never[]) => BunJobsModuleContext;
 }
 
 /** How the module runs the workers it builds. */
@@ -145,9 +147,10 @@ export interface BunJobsBuildOptions
 export interface BunJobsBorrowOptions extends BunJobsRunOptions {
   /**
    * An existing context to use instead of building one. The application owns
-   * it, so the module never closes it.
+   * it, so the module never closes it. A typed `BunJobs<Jobs>` fits as it is:
+   * the module calls only the members `BunJobsModuleContext` names.
    */
-  jobs: BunJobs<any, any>;
+  jobs: BunJobsModuleContext;
 }
 
 /** What `forRootAsync()`'s factory or options class answers with. */
@@ -175,7 +178,7 @@ export interface BunJobsModuleAsyncOptions
   inject?: (InjectionToken | OptionalFactoryDependency)[];
   /** Builds the options, with whatever {@link inject} resolved. */
   useFactory?: (
-    ...args: any[]
+    ...args: never[]
   ) => BunJobsContextOptions | Promise<BunJobsContextOptions>;
   /** A class the module builds, whose `createBunJobsOptions()` gives the options. */
   useClass?: Type<BunJobsOptionsFactory>;
@@ -228,7 +231,7 @@ export interface RegisterQueueAsyncOptions extends Pick<
   inject?: (InjectionToken | OptionalFactoryDependency)[];
   /** Builds the queue's options, with whatever {@link inject} resolved. */
   useFactory: (
-    ...args: any[]
+    ...args: never[]
   ) =>
     | Pick<RegisterQueueOptions, "options" | "summon">
     | Promise<Pick<RegisterQueueOptions, "options" | "summon">>;
@@ -304,7 +307,7 @@ export interface RegisterRemoteWorkerAsyncOptions<
    * resolved.
    */
   useFactory: (
-    ...args: any[]
+    ...args: never[]
   ) =>
     | Omit<RegisterRemoteWorkerOptions<TData, TResult>, "queue" | "context">
     | Promise<
@@ -366,7 +369,7 @@ export interface RegisterRemoteRunnerAsyncOptions<TArgs = unknown> extends Pick<
    * resolved.
    */
   useFactory: (
-    ...args: any[]
+    ...args: never[]
   ) =>
     | Omit<RegisterRemoteRunnerOptions<TArgs>, "id" | "context">
     | Promise<Omit<RegisterRemoteRunnerOptions<TArgs>, "id" | "context">>;
@@ -375,7 +378,7 @@ export interface RegisterRemoteRunnerAsyncOptions<TArgs = unknown> extends Pick<
 /** A context this module provides. */
 interface ContextEntry {
   /** The context. */
-  readonly jobs: BunJobs<any, any>;
+  readonly jobs: BunJobsModuleContext;
   /** Whether the module built it, and so closes it. */
   readonly owned: boolean;
 }
@@ -409,10 +412,10 @@ function remoteRunnerModule(
   imports: NonNullable<ModuleMetadata["imports"]>,
   inject: (InjectionToken | OptionalFactoryDependency)[],
   make: (
-    ...args: any[]
+    ...args: never[]
   ) =>
-    | Omit<RegisterRemoteRunnerOptions<any>, "id" | "context">
-    | Promise<Omit<RegisterRemoteRunnerOptions<any>, "id" | "context">>,
+    | Omit<RegisterRemoteRunnerOptions<unknown>, "id" | "context">
+    | Promise<Omit<RegisterRemoteRunnerOptions<unknown>, "id" | "context">>,
 ): DynamicModule {
   if (typeof id !== "string" || id.length === 0) {
     throw new ConfigError(`${caller}: id must be a non-empty string`, {
@@ -420,25 +423,28 @@ function remoteRunnerModule(
     });
   }
   const token = getRunnerToken(id, context);
+  // What `make` returns, a provider of its own: Nest calls it with what
+  // `inject` resolved, and hands its answer to the runner's provider.
+  const options = Symbol(`BUN_JOBS_REMOTE_RUNNER_OPTIONS ${id}`);
   return {
     module: BunJobsModule,
     imports: [BunJobsRegistryModule, ...imports],
     providers: [
       { provide: MODULE_CALL, useValue: crypto.randomUUID() },
+      { provide: options, useFactory: make, inject },
       {
         provide: token,
-        useFactory: async (
-          jobs: BunJobs<any, any> | undefined,
+        useFactory: (
+          jobs: BunJobsModuleContext | undefined,
           registry: BunJobsRegistry,
-          ...args: unknown[]
-        ): Promise<RemoteRunner<any, any>> => {
+          made: Awaited<ReturnType<typeof make>> | null,
+        ): RemoteRunner<unknown, unknown> => {
           if (jobs === undefined) {
             throw new ConfigError(
               `BunJobsModule: remote runner "${id}" is registered, but this module cannot see ${context === undefined ? "BunJobsModule.forRoot()" : `BunJobsModule.forRoot({ name: "${context}" })`}`,
               { runner: id, context },
             );
           }
-          const made: unknown = await make(...args);
           if (
             typeof made !== "object" ||
             made === null ||
@@ -449,15 +455,12 @@ function remoteRunnerModule(
               { runner: id, context },
             );
           }
-          const { target, ...options } = made as Omit<
-            RegisterRemoteRunnerOptions<any>,
-            "id" | "context"
-          >;
-          const runner = jobs.remoteRunner(id, target, options);
+          const { target, ...rest } = made;
+          const runner = jobs.remoteRunner(id, target, rest);
           registry.addRunner(context, runner);
           return runner;
         },
-        inject: [contextDependency(context), BunJobsRegistry, ...inject],
+        inject: [contextDependency(context), BunJobsRegistry, options],
       },
     ],
     exports: [token],
@@ -697,23 +700,23 @@ function workerRefProvider(
 }
 
 /** A queue's summon controller; see {@link BunJobsRegistry.summonController}. */
-function summonProvider(
+function summonProvider<TMade = undefined>(
   queue: string,
   context: string | undefined,
   policyOf: (
-    args: unknown[],
+    made: TMade,
   ) => SummonPolicy | undefined | Promise<SummonPolicy | undefined>,
-  inject: (InjectionToken | OptionalFactoryDependency)[] = [],
+  made?: InjectionToken,
 ): Provider {
   const token = getSummonControllerToken(queue, context);
   return {
     provide: token,
     useFactory: async (
-      jobs: BunJobs<any, any> | undefined,
+      jobs: BunJobsModuleContext | undefined,
       registry: BunJobsRegistry,
-      ...args: unknown[]
+      value: TMade,
     ) => {
-      const policy = await policyOf(args);
+      const policy = await policyOf(value);
       const requested = registry.isRequested(token);
       if (jobs === undefined) {
         if (policy === undefined && !requested) {
@@ -723,7 +726,11 @@ function summonProvider(
       }
       return registry.summonController(context, queue, policy, jobs, requested);
     },
-    inject: [contextDependency(context), BunJobsRegistry, ...inject],
+    inject: [
+      contextDependency(context),
+      BunJobsRegistry,
+      ...(made === undefined ? [] : [made]),
+    ],
   };
 }
 
@@ -865,9 +872,9 @@ export class BunJobsModule {
         ...queueProviders(tokens, {
           useFactory: declareQueueFactory(
             (
-              jobs: BunJobs<any, any> | undefined,
+              jobs: BunJobsModuleContext | undefined,
               registry: BunJobsRegistry,
-            ): BunQueue<any, any, any, any> => {
+            ): BunQueue<unknown, unknown> => {
               if (jobs === undefined) {
                 throw missingContext(queue, context);
               }
@@ -915,38 +922,34 @@ export class BunJobsModule {
       );
       const declaration = { queue, context, async: true };
       imports.push(...(entry.imports ?? []));
-      // One call of the factory, for the queue's options and its summon policy.
-      let made: ReturnType<RegisterQueueAsyncOptions["useFactory"]> | undefined;
-      const make = (args: unknown[]) => (made ??= entry.useFactory(...args));
+      // One call of the factory, for the queue's options and its summon
+      // policy: a provider of its own, which both inject.
+      const made = Symbol(`BUN_JOBS_QUEUE_OPTIONS ${queue}`);
+      type Made = Awaited<ReturnType<RegisterQueueAsyncOptions["useFactory"]>>;
       providers.push(
+        {
+          provide: made,
+          useFactory: entry.useFactory,
+          inject: entry.inject ?? [],
+        },
         ...queueProviders(tokens, {
           useFactory: declareQueueFactory(
-            async (
-              jobs: BunJobs<any, any> | undefined,
+            (
+              jobs: BunJobsModuleContext | undefined,
               registry: BunJobsRegistry,
-              ...args: unknown[]
-            ): Promise<BunQueue<any, any, any, any>> => {
+              { options }: Made,
+            ): BunQueue<unknown, unknown> => {
               if (jobs === undefined) {
                 throw missingContext(queue, context);
               }
-              const { options } = await make(args);
               return registry.queue(declaration, jobs, options);
             },
             declaration,
           ),
-          inject: [
-            contextDependency(context),
-            BunJobsRegistry,
-            ...(entry.inject ?? []),
-          ],
+          inject: [contextDependency(context), BunJobsRegistry, made],
         }),
         workerRefProvider(queue, context),
-        summonProvider(
-          queue,
-          context,
-          async (args) => (await make(args)).summon,
-          entry.inject,
-        ),
+        summonProvider(queue, context, ({ summon }: Made) => summon, made),
       );
       exported.push(
         ...tokens,
@@ -976,9 +979,9 @@ export class BunJobsModule {
       providers.push({
         provide: token,
         useFactory: (
-          jobs: BunJobs<any, any> | undefined,
+          jobs: BunJobsModuleContext | undefined,
           registry: BunJobsRegistry,
-        ): BunRunner<any, any> => {
+        ): BunRunner<unknown, unknown> => {
           if (jobs === undefined) {
             throw new ConfigError(
               `BunJobsModule: runner "${options.id}" is registered, but this module cannot see ${context === undefined ? "BunJobsModule.forRoot()" : `BunJobsModule.forRoot({ name: "${context}" })`}`,
@@ -1182,32 +1185,38 @@ export class BunJobsModule {
       { name: worker.queue, context: worker.context },
       caller,
     );
+    const made = Symbol(`BUN_JOBS_REMOTE_WORKER_OPTIONS ${queue}`);
     return {
       module: BunJobsModule,
       imports: [BunJobsRegistryModule, ...(worker.imports ?? [])],
       providers: [
         { provide: MODULE_CALL, useValue: crypto.randomUUID() },
+        // What the factory returns, a provider of its own: Nest calls it with
+        // what `inject` resolved.
+        {
+          provide: made,
+          useFactory: worker.useFactory,
+          inject: worker.inject ?? [],
+        },
         {
           provide: REGISTERED_REMOTE_WORKER,
-          useFactory: async (...args: unknown[]) => {
-            const made: unknown = await worker.useFactory(...args);
+          useFactory: (
+            value: Awaited<ReturnType<typeof worker.useFactory>> | null,
+          ) => {
             if (
-              typeof made !== "object" ||
-              made === null ||
-              Array.isArray(made)
+              typeof value !== "object" ||
+              value === null ||
+              Array.isArray(value)
             ) {
               throw new ConfigError(
-                `${caller}: the factory for queue "${queue}" must return { target, ...options }, not ${made === null ? "null" : Array.isArray(made) ? "an array" : typeof made}`,
+                `${caller}: the factory for queue "${queue}" must return { target, ...options }, not ${value === null ? "null" : Array.isArray(value) ? "an array" : typeof value}`,
                 { queue, context },
               );
             }
-            const { target, ...options } = made as Omit<
-              RegisterRemoteWorkerOptions<TData, TResult>,
-              "queue" | "context"
-            >;
+            const { target, ...options } = value;
             return new RegisteredRemoteWorker(queue, context, target, options);
           },
-          inject: worker.inject ?? [],
+          inject: [made],
         },
         workerRefProvider(queue, context),
       ],

@@ -71,8 +71,17 @@ export type EventListenerMetadata =
   | {
       /** The namespace's published events. */
       readonly source: "jobs";
-      /** Which events. */
-      readonly options: OnJobsEventOptions<any, any>;
+      /** Which events: an `OnJobsEventOptions` of any kind and type, as recorded. */
+      readonly options: {
+        /** The kind of event, when one was named. */
+        readonly kind?: JobsEventKind;
+        /** The event's name, when one was named. */
+        readonly type?: string;
+        /** The queue or runner it is about, when one was named. */
+        readonly target?: string;
+        /** The context's `name`, when one was named. */
+        readonly context?: string;
+      };
     }
   | {
       /** A runner's emitter. */

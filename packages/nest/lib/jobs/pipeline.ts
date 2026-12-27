@@ -39,7 +39,7 @@ export interface FailurePolicy {
 }
 
 /** The arguments a handler is called with, which every enhancer sees too. */
-type JobArgs = [job: Job<any, any, any>, ctx: ProcessorContext];
+type JobArgs = [job: Job<unknown, unknown>, ctx: ProcessorContext];
 
 /** How `(job, ctx)` becomes each decorated parameter. */
 const jobsParamsFactory: ParamsFactory = {
@@ -93,7 +93,7 @@ export function buildPipeline(
   method: string,
   /** The job's context id, for a per-job instance. */
   contextId?: Parameters<ExternalContextCreator["create"]>[5],
-): (job: Job<any, any, any>, ctx: ProcessorContext) => Promise<unknown> {
+): (job: Job<unknown, unknown>, ctx: ProcessorContext) => Promise<unknown> {
   return ecc.create(
     instance as Record<string, (...args: unknown[]) => unknown>,
     (instance as Record<string, (...args: unknown[]) => unknown>)[method]!,
@@ -104,7 +104,7 @@ export function buildPipeline(
     undefined,
     { guards: true, interceptors: true, filters: true },
     BUN_JOBS_CONTEXT_TYPE,
-  ) as (job: Job<any, any, any>, ctx: ProcessorContext) => Promise<unknown>;
+  ) as (job: Job<unknown, unknown>, ctx: ProcessorContext) => Promise<unknown>;
 }
 
 /**
@@ -116,7 +116,7 @@ export function mapPipelineFailure(
   /** What the pipeline threw, after the filters. */
   error: unknown,
   /** The job. */
-  job: Job<any, any, any>,
+  job: Job<unknown, unknown>,
   /** How this handler reads failures. */
   policy: FailurePolicy,
 ): unknown {

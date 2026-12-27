@@ -104,7 +104,7 @@ export interface BunRemoteExecutorModuleAsyncOptions extends Pick<
   inject?: (InjectionToken | OptionalFactoryDependency)[];
   /** Builds the options, with whatever {@link inject} resolved. */
   useFactory: (
-    ...args: any[]
+    ...args: never[]
   ) => BunRemoteExecutorModuleOptions | Promise<BunRemoteExecutorModuleOptions>;
 }
 

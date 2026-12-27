@@ -1,10 +1,11 @@
-import type { BunJobs, Job, JobOptions } from "@bunnery/jobs";
+import type { Job, JobOptions } from "@bunnery/jobs";
 import type { INestApplicationContext } from "@nestjs/common";
 import type { StartableWorkers } from "../lifecycle";
 import { ConfigError } from "@bunnery/common";
 import { ModuleRef } from "@nestjs/core";
 import { BunJobsRegistry } from "../registry";
 import { getBunJobsToken } from "../tokens";
+import type { BunJobsModuleContext } from "../moduleContext";
 
 /**
  * How long {@link runJob} and {@link drainJobs} wait by default, in ms: under the 5 s
@@ -63,7 +64,7 @@ function hostOf(
   app: INestApplicationContext,
   context: string | undefined,
   caller: string,
-): { jobs: BunJobs<any, any>; workers: StartableWorkers } {
+): { jobs: BunJobsModuleContext; workers: StartableWorkers } {
   // Through `ModuleRef`, which every application has: on one from `NestFactory.create`,
   // whose `abortOnError` is on by default, `app.get` of what is missing ends the process.
   const moduleRef = app.get(ModuleRef, { strict: false });
@@ -81,7 +82,7 @@ function hostOf(
     );
   }
   return {
-    jobs: moduleRef.get<BunJobs<any, any>>(getBunJobsToken(context), {
+    jobs: moduleRef.get<BunJobsModuleContext>(getBunJobsToken(context), {
       strict: false,
     }),
     workers,
@@ -169,7 +170,7 @@ export async function runJob<TResult = unknown>(
 
 /** A queue's settled jobs. */
 async function settledOf(
-  queue: ReturnType<BunJobs<any, any>["queue"]>,
+  queue: ReturnType<BunJobsModuleContext["queue"]>,
 ): Promise<Job<unknown, unknown>[]> {
   const found: Job<unknown, unknown>[] = [];
   for (;;) {

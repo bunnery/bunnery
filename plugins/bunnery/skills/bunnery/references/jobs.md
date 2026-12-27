@@ -524,6 +524,15 @@ The silent ones come first, then the loud ones.
     on a new one to the same executor; behind several executors without a
     sticky route, the attempts settle through `status` instead.
     (`lib/providers/tcp/`, `lib/remote/serve/tcp.ts`)
+32. **Calling `define()` with a name known only at run time.** On a typed
+    `BunJobs<Jobs>`, `define()` takes only the declared names, so a name read
+    from a decorator or a config file goes through `jobs.defineByName(name,
+    handler, options?)`: the same definition, refusals and replacing, with
+    `job.data` `unknown`. Pass `schema: { data }` to check it, never a cast.
+    The map is compile-time only: such a name runs like any other, and
+    `definitions()` lists it while its type names the declared jobs alone.
+    Add one with the untyped registry queue, `jobs.queue<unknown,
+    unknown>("jobs").add(name, data)`. (`lib/BunJobs.ts`)
 
 ## Testing
 

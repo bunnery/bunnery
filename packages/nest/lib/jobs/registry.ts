@@ -1,5 +1,4 @@
 import type {
-  BunJobs,
   BunQueue,
   BunQueueWorker,
   BunRunner,
@@ -18,6 +17,7 @@ import {
   NEST_SELF_DECLARED_DEPS_METADATA,
 } from "./metadata";
 import { BunJobsLifecycle, WorkerRef } from "./lifecycle";
+import type { BunJobsModuleContext } from "./moduleContext";
 
 /**
  * The options a queue is created with: `jobs.queue()`'s, which are the queue's
@@ -156,7 +156,7 @@ function contextLabel(context: string | undefined): string {
  */
 export class BunJobsRegistry {
   /** The workers built so far, by context and queue. */
-  readonly #workers = new Map<string, BunQueueWorker<any, any, any>>();
+  readonly #workers = new Map<string, BunQueueWorker<unknown, unknown>>();
   /** The controllers `registerQueue()` built, by context. */
   readonly #controllers = new Map<string | undefined, Set<SummonController>>();
   /** The summon policies `registerQueue()` was given, by context and queue. */
@@ -164,7 +164,10 @@ export class BunJobsRegistry {
   /** What was wrong with them. */
   readonly #summonProblems: string[] = [];
   /** The runners `registerRunner()` built, by context. */
-  readonly #runners = new Map<string | undefined, Set<BunRunner<any, any>>>();
+  readonly #runners = new Map<
+    string | undefined,
+    Set<BunRunner<unknown, unknown>>
+  >();
   /** Each context's workers, for {@link lifecycle}. */
   readonly #startable = new Set<StartableWorkers>();
   /** Starts and stops every context's workers by hand. */
@@ -244,7 +247,7 @@ export class BunJobsRegistry {
     /** The context's `name`; `undefined` for the default context. */
     context: string | undefined,
     /** The runner. */
-    runner: BunRunner<any, any>,
+    runner: BunRunner<unknown, unknown>,
   ): void {
     const runners = this.#runners.get(context) ?? new Set();
     runners.add(runner);
@@ -255,7 +258,7 @@ export class BunJobsRegistry {
   runnersOf(
     /** The context's `name`; `undefined` for the default context. */
     context: string | undefined,
-  ): readonly BunRunner<any, any>[] {
+  ): readonly BunRunner<unknown, unknown>[] {
     return [...(this.#runners.get(context) ?? [])];
   }
 
@@ -275,7 +278,7 @@ export class BunJobsRegistry {
     /** The policy `registerQueue` was given. */
     policy: SummonPolicy | undefined,
     /** The context. */
-    jobs: BunJobs<any, any>,
+    jobs: BunJobsModuleContext,
     /** Whether a class asks for it. */
     requested: boolean,
   ): SummonController | undefined {
@@ -331,7 +334,7 @@ export class BunJobsRegistry {
   summonedWorkers(
     /** This process's summon. */
     summon: SummonedArgs,
-  ): BunQueueWorker<any, any, any>[] {
+  ): BunQueueWorker<unknown, unknown>[] {
     const contexts = [...this.#startable]
       .filter(
         ({ namespace }) =>
@@ -401,7 +404,7 @@ export class BunJobsRegistry {
     /** The queue. */
     queue: string,
     /** The worker. */
-    worker: BunQueueWorker<any, any, any>,
+    worker: BunQueueWorker<unknown, unknown>,
   ): void {
     this.#workers.set(`${context ?? ""}\0${queue}`, worker);
   }
@@ -426,10 +429,10 @@ export class BunJobsRegistry {
     /** The entry. */
     declaration: QueueDeclaration,
     /** The context to take it from. */
-    jobs: BunJobs<any, any>,
+    jobs: BunJobsModuleContext,
     /** An async entry's options, from its factory. */
     resolved?: BunJobsQueueOptions,
-  ): BunQueue<any, any, any, any> {
+  ): BunQueue<unknown, unknown> {
     this.#scan();
     const state = this.#state(declaration.queue, declaration.context);
     if (declaration.async) {

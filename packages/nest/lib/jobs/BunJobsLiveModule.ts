@@ -48,7 +48,7 @@ export interface BunJobsLiveModuleAsyncOptions extends Pick<
   readonly inject?: (InjectionToken | OptionalFactoryDependency)[];
   /** Builds `connectJobsLive()`'s options, with whatever {@link inject} resolved: a token from `ConfigService`, say. */
   readonly useFactory: (
-    ...args: any[]
+    ...args: never[]
   ) => JobsLiveOptions | Promise<JobsLiveOptions>;
   /** {@link BunJobsLiveModuleOptions.global}; here because it shapes the module, ahead of the factory's answer. */
   readonly global?: boolean;

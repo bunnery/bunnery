@@ -1,4 +1,3 @@
-import type { BunJobs } from "@bunnery/jobs";
 import type { HealthIndicatorResult } from "@nestjs/terminus";
 import { withTimeout } from "@bunnery/common";
 import { NotSupportedError } from "@bunnery/jobs";
@@ -7,6 +6,7 @@ import { ModuleRef } from "@nestjs/core";
 import { HealthIndicatorService, TerminusModule } from "@nestjs/terminus";
 import { BunJobsRegistry } from "../registry";
 import { getBunJobsToken } from "../tokens";
+import type { BunJobsModuleContext } from "../moduleContext";
 
 /** How long a check may take by default, in ms: a probe must not hang on a dead backend. */
 const DEFAULT_TIMEOUT = 1_000;
@@ -138,7 +138,7 @@ export class BunJobsHealthIndicator {
   /** Does the reading, and says what is wrong. */
   private async read(options: BunJobsHealthOptions): Promise<Reading> {
     const { context, maxOutstanding, requireWorkers = false } = options;
-    const jobs = this.moduleRef.get<BunJobs<any, any>>(
+    const jobs = this.moduleRef.get<BunJobsModuleContext>(
       getBunJobsToken(context),
       { strict: false },
     );
@@ -230,7 +230,7 @@ export class BunJobsHealthIndicator {
 
   /** Whether a count of 0 means anything on this driver. */
   private async keepsWorkerRecords(
-    jobs: BunJobs<any, any>,
+    jobs: BunJobsModuleContext,
     queue: string,
   ): Promise<boolean> {
     try {

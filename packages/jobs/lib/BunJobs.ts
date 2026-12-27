@@ -1199,6 +1199,42 @@ export class BunJobs<
     handler: JobProcessor<any, any, any>,
     options: JobDefinitionOptions & JobValidationOptions = {},
   ): this {
+    return this.#define(name, handler, options);
+  }
+
+  /**
+   * Defines a job by a name known only at run time, on a context of any job
+   * map: what `define()` does, for code that registers handlers it discovers
+   * (a framework module reading decorators) rather than names it writes.
+   *
+   * ```ts
+   * for (const { name, handler, schema } of discovered) {
+   *   jobs.defineByName(name, handler, { attempts: 3, schema });
+   * }
+   * ```
+   *
+   * The name is any string, even on a typed context: the job map exists only
+   * at compile time, so nothing at run time can refuse a name outside it.
+   * The handler's `job.data` is `unknown`; `options.schema` (any Standard
+   * Schema), when given, checks it where a job of this name is added and
+   * before the handler runs, as `define()`'s does. A name already defined is
+   * replaced. Throws the `ConfigError`s `define()` throws: an empty name, a
+   * `concurrency` that is not a whole number of at least 1.
+   */
+  defineByName(
+    name: string,
+    handler: JobProcessor<unknown, unknown>,
+    options: JobDefinitionOptions & JobValidationOptions = {},
+  ): this {
+    return this.#define(name, handler, options);
+  }
+
+  /** What `define()` and `defineByName()` do: checks, lifts the validation out of the options, and records the definition. */
+  #define(
+    name: string,
+    handler: JobProcessor<unknown, unknown>,
+    options: JobDefinitionOptions & JobValidationOptions,
+  ): this {
     if (typeof name !== "string" || name.length === 0) {
       throw new ConfigError("A job definition needs a name", { name });
     }
