@@ -11,7 +11,11 @@ import type {
   RemoteEndpointTarget,
   RemoteWorkerOptions,
 } from "@bunnery/jobs";
-import type { OnApplicationBootstrap, OnModuleDestroy } from "@nestjs/common";
+import type {
+  InjectionToken,
+  OnApplicationBootstrap,
+  OnModuleDestroy,
+} from "@nestjs/common";
 import type {
   DiscoveryService,
   ExternalContextCreator,
@@ -21,7 +25,6 @@ import type { ScheduleMetadata } from "./decorators/schedule";
 import type {
   BunJobsWorkerOptions,
   DefineJobMetadata,
-  ProcessMetadata,
   ProcessorMetadata,
 } from "./decorators/consumer";
 import type { EventListenerMetadata } from "./decorators/events";
@@ -32,7 +35,7 @@ import type {
   WorkerStanding,
 } from "./lifecycle";
 import type { BunJobsApplicationRole } from "./applicationRole";
-import type { FailurePolicy } from "./pipeline";
+import type { FailurePolicy, PipelineContext, PipelineJob } from "./pipeline";
 import type { BunJobsRegistry } from "./registry";
 import { ConfigError } from "@bunnery/common";
 import { UnrecoverableJobError, validateCron } from "@bunnery/jobs";
@@ -41,11 +44,15 @@ import { resolveRepeat } from "@bunnery/jobs/lib/queue/repeat";
 import { Logger } from "@nestjs/common";
 import { ContextIdFactory, MetadataScanner } from "@nestjs/core";
 import { CACHE_WRAPPED_METADATA } from "../cache/tokens";
-import { processorOf } from "./decorators/consumer";
+import {
+  isDefineJobMetadata,
+  isProcessMetadata,
+  processorOf,
+} from "./decorators/consumer";
 import { listenersOf } from "./decorators/events";
 import { schedulesOf } from "./decorators/schedule";
 import { recordHandlerName } from "./executionContext";
-import { JOBS_HOST_BINDING, JobsHost } from "./JobsHost";
+import { bindJobsHost, JobsHost } from "./JobsHost";
 import {
   DEFINE_JOB_METADATA,
   NEST_ENHANCER_METADATA,
@@ -64,6 +71,22 @@ import {
   differingOptions,
 } from "./registry";
 import type { BunJobsModuleContext } from "./moduleContext";
+import {
+  fieldOf,
+  isClass,
+  isMethod,
+  isObjectLike,
+  isOptionalObject,
+  isRouteArg,
+  isString,
+  methodOf,
+  readMetadata,
+  readInstance,
+  requireMethod,
+  readMetadataList,
+  readMetadataRecord,
+} from "./reflection";
+import { readMessage, readStack } from "./thrown";
 
 /**
  * A worker as the module runs, stops and closes it: the registry worker
@@ -74,7 +97,7 @@ type HeldWorker = Awaited<ReturnType<BunJobsModuleContext["start"]>>;
 /** The parts of Nest's `InstanceWrapper` the explorer reads. */
 export interface Wrapper {
   /** The provider's token. */
-  readonly token: unknown;
+  readonly token: InjectionToken;
   /** The class, or a factory; `null` for a value. */
   readonly metatype?: unknown;
   /** A factory's dependencies; unset for a class. */
@@ -88,7 +111,7 @@ export interface Wrapper {
   /** The module holding it. */
   readonly host?: {
     /** The enhancer classes Nest found on its providers while scanning. */
-    readonly injectables: { has: (token: unknown) => boolean };
+    readonly injectables: { has: (token: InjectionToken) => boolean };
   };
 }
 
@@ -101,6 +124,13 @@ interface ContainerView {
     getGlobalRequestPipes?: () => readonly object[];
     getGlobalRequestFilters?: () => readonly object[];
   };
+}
+
+/** Whether `value` reads as Nest's container: an object whose `applicationConfig`, when set, is one. */
+function isContainerView(value: unknown): value is ContainerView {
+  return (
+    isObjectLike(value) && fieldOf(value, "applicationConfig", isOptionalObject)
+  );
 }
 
 /** Whether a wrapper is a plain class provider, the only kind Nest scans for enhancers. */
@@ -124,18 +154,24 @@ function droppedEnhancers(
   target: { prototype: object },
   method: string,
 ): string[] {
-  const handler = (target.prototype as Record<string, object>)[method]!;
-  const paramPipes = Object.values(
-    (Reflect.getMetadata(NEST_ROUTE_ARGS_METADATA, target, method) ??
-      {}) as Record<string, { pipes?: unknown[] }>,
+  const handler = methodOf(target.prototype, method);
+  const paramPipes = readMetadataRecord(
+    isRouteArg,
+    NEST_ROUTE_ARGS_METADATA,
+    target,
+    {
+      property: method,
+    },
   ).flatMap(({ pipes }) => pipes ?? []);
   const classes = [
     ...NEST_ENHANCER_METADATA.flatMap((key) => [
-      ...((Reflect.getMetadata(key, target) ?? []) as unknown[]),
-      ...((Reflect.getMetadata(key, handler) ?? []) as unknown[]),
+      ...readMetadataList(isMethod, key, target, { mismatch: "ignore" }),
+      ...(handler === undefined
+        ? []
+        : readMetadataList(isMethod, key, handler, { mismatch: "ignore" })),
     ]),
     ...paramPipes,
-  ].filter((enhancer) => typeof enhancer === "function");
+  ].filter(isMethod);
   const scanned =
     isClassProvider(wrapper) && wrapper.token === wrapper.metatype;
   return classes
@@ -143,7 +179,7 @@ function droppedEnhancers(
       (enhancer) =>
         !scanned || wrapper.host?.injectables.has(enhancer) !== true,
     )
-    .map((enhancer) => (enhancer as { name: string }).name);
+    .map((enhancer) => enhancer.name);
 }
 
 /** What a module's `shutdown` option gives each worker's close. */
@@ -275,7 +311,9 @@ export function classOf(wrapper: Wrapper): unknown {
   const made = wrapper.metatype === undefined || wrapper.metatype === null;
   const factory = wrapper.inject !== undefined && wrapper.inject !== null;
   return made || factory
-    ? (wrapper.instance as object | null | undefined)?.constructor
+    ? isObjectLike(wrapper.instance)
+      ? fieldOf(wrapper.instance, "constructor", (field) => field)
+      : undefined
     : wrapper.metatype;
 }
 
@@ -339,7 +377,7 @@ function checkSchedule(
       return `${label}: @Every cannot read ${JSON.stringify(every)}`;
     }
   } catch (error) {
-    return `${label}: ${(error as Error).message}`;
+    return `${label}: ${readMessage(error)}`;
   }
   return undefined;
 }
@@ -360,11 +398,24 @@ function gridStart(schedule: ScheduleMetadata): number | undefined {
     : undefined;
 }
 
+/** `T` with each field optional and never `undefined`. */
+type DefinedOnly<T> = { [K in keyof T]?: Exclude<T[K], undefined> };
+
+/** Whether a field has a value. */
+function isDefined<V>(value: V): value is Exclude<V, undefined> {
+  return value !== undefined;
+}
+
 /** The fields of an object with a value. */
-function definedOnly<T extends object>(value: T): T {
-  return Object.fromEntries(
-    Object.entries(value).filter(([, field]) => field !== undefined),
-  ) as T;
+function definedOnly<T extends object>(value: T): DefinedOnly<T> {
+  const defined: DefinedOnly<T> = {};
+  for (const key in value) {
+    const field = value[key];
+    if (isDefined(field)) {
+      defined[key] = field;
+    }
+  }
+  return defined;
 }
 
 /** Whether a worker target can run a DI-built method. */
@@ -372,9 +423,8 @@ function isInProcess(target: unknown): boolean {
   return (
     target === undefined ||
     target === "in-process" ||
-    (typeof target === "object" &&
-      target !== null &&
-      (target as { kind?: unknown }).kind === "in-process")
+    (isObjectLike(target) &&
+      fieldOf(target, "kind", (field) => field === "in-process"))
   );
 }
 
@@ -387,9 +437,13 @@ export function checkHandlerMethod(
   enhancers: boolean,
   problems: string[],
 ): void {
-  const handler = (target.prototype as Record<string, object>)[method]!;
-  const cached = Reflect.getMetadata(CACHE_WRAPPED_METADATA, handler) as
-    string | undefined;
+  const handler = methodOf(target.prototype, method);
+  const cached =
+    handler === undefined
+      ? undefined
+      : readMetadata(isString, CACHE_WRAPPED_METADATA, handler, {
+          mismatch: "ignore",
+        });
   if (cached !== undefined && cached !== "CacheEvict") {
     problems.push(
       `${label}: @${cached} on a job handler would cache across jobs, so a later job would complete with an earlier one's result without running. Cache inside the method instead`,
@@ -426,7 +480,10 @@ export interface HandlerSettings extends FailurePolicy {
 }
 
 /** How one method is called: through the pipeline, unless told otherwise. */
-export function handlerInvoker(
+export function handlerInvoker<
+  TJob extends PipelineJob = Job<unknown, unknown>,
+  TContext extends PipelineContext = ProcessorContext,
+>(
   /** What the pipeline and a per-job instance need. */
   deps: {
     readonly ecc: ExternalContextCreator;
@@ -438,21 +495,28 @@ export function handlerInvoker(
   settings: HandlerSettings,
   /** Told of each instance built per job. */
   onInstance?: (instance: object) => void,
-): HandlerEntry["invoke"] {
-  type Instance = Record<string, (...args: unknown[]) => unknown>;
-  type Run = (job: Job<unknown, unknown>, ctx: ProcessorContext) => unknown;
+): (job: TJob, ctx: TContext) => Promise<unknown> {
+  type Run = (job: TJob, ctx: TContext) => unknown;
   const { enhancers, handlerName } = settings;
   const runOf = (
-    instance: Instance,
+    instance: object,
     contextId?: Parameters<ExternalContextCreator["create"]>[5],
-  ): Run =>
-    enhancers
-      ? buildPipeline(deps.ecc, instance, method, contextId)
-      : (job, ctx) => instance[method]!(job, ctx);
+  ): Run => {
+    if (enhancers) {
+      return buildPipeline<TJob, TContext>(
+        deps.ecc,
+        instance,
+        method,
+        contextId,
+      );
+    }
+    const handler = requireMethod(instance, method, handlerName);
+    return (job, ctx) => handler.call(instance, job, ctx);
+  };
   const settle = async (
     run: Run,
-    job: Job<unknown, unknown>,
-    ctx: ProcessorContext,
+    job: TJob,
+    ctx: TContext,
   ): Promise<unknown> => {
     recordHandlerName(ctx, handlerName);
     try {
@@ -462,7 +526,7 @@ export function handlerInvoker(
     }
   };
   if (!perJob) {
-    const run = runOf(wrapper.instance as Instance);
+    const run = runOf(readInstance(wrapper.instance, handlerName));
     return (job, ctx) => settle(run, job, ctx);
   }
   return async (job, ctx) => {
@@ -470,11 +534,12 @@ export function handlerInvoker(
     // attach; it writes nothing on the job. Public API only, as @nestjs/cqrs.
     const contextId = ContextIdFactory.getByRequest(job);
     deps.moduleRef.registerRequestByContextId(job, contextId);
-    const instance = await deps.moduleRef.resolve<unknown, Instance>(
-      wrapper.token as never,
+    const resolved: unknown = await deps.moduleRef.resolve(
+      wrapper.token,
       contextId,
       { strict: false },
     );
+    const instance = readInstance(resolved, handlerName);
     onInstance?.(instance);
     return settle(runOf(instance, contextId), job, ctx);
   };
@@ -664,8 +729,8 @@ export class BunJobsExplorer
     managed.ran = true;
     void managed.worker.run().catch((error: unknown) => {
       this.#logger.error(
-        `Worker on queue "${managed.worker.queueName}" stopped: ${(error as Error).message}`,
-        (error as Error).stack,
+        `Worker on queue "${managed.worker.queueName}" stopped: ${readMessage(error)}`,
+        readStack(error),
       );
     });
   }
@@ -701,8 +766,8 @@ export class BunJobsExplorer
           })
           .catch((error: unknown) => {
             this.#logger.error(
-              `Could not stop runner "${runner.id}": ${(error as Error).message}`,
-              (error as Error).stack,
+              `Could not stop runner "${runner.id}": ${readMessage(error)}`,
+              readStack(error),
             );
           }),
       ),
@@ -733,8 +798,8 @@ export class BunJobsExplorer
       });
     } catch (error) {
       this.#logger.error(
-        `Could not close the worker on queue "${worker.queueName}": ${(error as Error).message}`,
-        (error as Error).stack,
+        `Could not close the worker on queue "${worker.queueName}": ${readMessage(error)}`,
+        readStack(error),
       );
     }
   }
@@ -758,14 +823,20 @@ export class BunJobsExplorer
 
     const methodsOf = (target: { prototype: object }) =>
       scanner.getAllMethodNames(target.prototype).flatMap((method) => {
-        const handler = (target.prototype as Record<string, unknown>)[method];
-        if (typeof handler !== "function") {
+        const handler = methodOf(target.prototype, method);
+        if (handler === undefined) {
           return [];
         }
-        const process = Reflect.getMetadata(PROCESS_METADATA, handler) as
-          ProcessMetadata | undefined;
-        const define = Reflect.getMetadata(DEFINE_JOB_METADATA, handler) as
-          DefineJobMetadata | undefined;
+        const process = readMetadata(
+          isProcessMetadata,
+          PROCESS_METADATA,
+          handler,
+        );
+        const define = readMetadata(
+          isDefineJobMetadata,
+          DEFINE_JOB_METADATA,
+          handler,
+        );
         const listeners = listenersOf(handler);
         const schedules = schedulesOf(handler);
         return process === undefined &&
@@ -789,12 +860,12 @@ export class BunJobsExplorer
       return group;
     };
 
-    for (const wrapper of this.discovery.getControllers() as unknown as Wrapper[]) {
+    const controllers: readonly Wrapper[] = this.discovery.getControllers();
+    for (const wrapper of controllers) {
       const target = classOf(wrapper);
       if (
-        typeof target === "function" &&
-        (processorOf(target) !== undefined ||
-          methodsOf(target as { prototype: object }).length > 0)
+        isClass(target) &&
+        (processorOf(target) !== undefined || methodsOf(target).length > 0)
       ) {
         problems.push(
           `${target.name}: a controller cannot consume jobs or listen to their events. Nest builds a job's pipeline for providers only, so make it a provider`,
@@ -803,9 +874,8 @@ export class BunJobsExplorer
     }
 
     // Plain classes first, so an alias of one is seen as that one.
-    const providers = (
-      this.discovery.getProviders() as unknown as Wrapper[]
-    ).toSorted(
+    const discovered: readonly Wrapper[] = this.discovery.getProviders();
+    const providers = discovered.toSorted(
       (a, b) => Number(isClassProvider(b)) - Number(isClassProvider(a)),
     );
     const scopedGlobals = this.#scopedGlobals();
@@ -823,18 +893,18 @@ export class BunJobsExplorer
         continue;
       }
       const target = classOf(wrapper);
-      if (typeof target !== "function" || target.prototype === undefined) {
+      if (!isClass(target)) {
         continue;
       }
-      const prototype = target.prototype as object;
+      const prototype = target.prototype;
       const metadata = processorOf(target);
-      const methods = methodsOf(target as { prototype: object });
+      const methods = methodsOf(target);
       const isHost = prototype instanceof JobsHost;
       if (metadata === undefined && methods.length === 0 && !isHost) {
         continue;
       }
       const perJob = wrapper.isTransient || !wrapper.isDependencyTreeStatic();
-      const instance = wrapper.instance as object;
+      const instance = readInstance(wrapper.instance, target.name);
       if (!perJob) {
         if (seen.has(instance)) {
           continue;
@@ -908,7 +978,7 @@ export class BunJobsExplorer
           });
           checkHandlerMethod(
             wrapper,
-            target as { prototype: object },
+            target,
             method,
             entryLabel,
             this.#enhancersFor(metadata.options.enhancers),
@@ -971,7 +1041,7 @@ export class BunJobsExplorer
         });
         checkHandlerMethod(
           wrapper,
-          target as { prototype: object },
+          target,
           method,
           entryLabel,
           this.#enhancersFor(define.options?.enhancers),
@@ -1036,7 +1106,7 @@ export class BunJobsExplorer
           });
           checkHandlerMethod(
             wrapper,
-            target as { prototype: object },
+            target,
             method,
             entryLabel,
             this.#enhancersFor(enhancers),
@@ -1055,7 +1125,7 @@ export class BunJobsExplorer
             listener.source === "worker"
               ? metadata?.context
               : listener.source === "jobs"
-                ? (listener.options.context as string | undefined)
+                ? listener.options.context
                 : listener.context;
           if (listener.source === "worker" && metadata === undefined) {
             problems.push(
@@ -1158,15 +1228,16 @@ export class BunJobsExplorer
   ): (...args: unknown[]) => void {
     const failed = (error: unknown) => {
       this.#logger.error(
-        `${label}: an event listener failed: ${(error as Error)?.message ?? String(error)}`,
-        (error as Error)?.stack,
+        `${label}: an event listener failed: ${readMessage(error)}`,
+        readStack(error),
       );
     };
     return (...args) => {
       try {
-        const result = (
-          instance as Record<string, (...a: unknown[]) => unknown>
-        )[method]!(...args);
+        const result = requireMethod(instance, method, label).call(
+          instance,
+          ...args,
+        );
         if (result instanceof Promise) {
           result.catch(failed);
         }
@@ -1183,15 +1254,12 @@ export class BunJobsExplorer
       switch (listener.source) {
         case "worker": {
           const worker = this.registry.workerRef(this.context, ownQueue!);
-          (worker.worker as unknown as NodeJS.EventEmitter).on(
-            listener.event,
-            call,
-          );
+          worker.worker.on(listener.event, call);
           break;
         }
         case "queue": {
           const queue = this.jobs.queue<unknown, unknown>(listener.queue);
-          (queue as unknown as NodeJS.EventEmitter).on(listener.event, call);
+          queue.on(listener.event, call);
           this.#listenedQueues.add(listener.queue);
           break;
         }
@@ -1203,7 +1271,7 @@ export class BunJobsExplorer
             );
             break;
           }
-          (runner as unknown as NodeJS.EventEmitter).on(listener.event, call);
+          runner.on(listener.event, call);
           break;
         }
         default:
@@ -1294,18 +1362,17 @@ export class BunJobsExplorer
       ...(config?.getGlobalRequestPipes?.() ?? []),
       ...(config?.getGlobalRequestFilters?.() ?? []),
     ].map((wrapper) => {
-      const { name, metatype } = wrapper as {
-        name?: unknown;
-        metatype?: { name?: string };
-      };
-      return metatype?.name ?? String(name);
+      const metatype = fieldOf(wrapper, "metatype", (field) => field);
+      return isMethod(metatype)
+        ? metatype.name
+        : fieldOf(wrapper, "name", String);
     });
   }
 
   /** Nest's container, through the module's `ModuleRef`, as the throttler's boot check reads it. */
   #container(): ContainerView | undefined {
-    return Reflect.get(this.moduleRef, "container") as
-      ContainerView | undefined;
+    const container = fieldOf(this.moduleRef, "container", (field) => field);
+    return isContainerView(container) ? container : undefined;
   }
 
   /** One debug line naming the global guards a job will meet (risk R6). */
@@ -1316,7 +1383,7 @@ export class BunJobsExplorer
         (guard) => guard.constructor.name,
       ),
       ...(config?.getGlobalRequestGuards?.() ?? []).map((wrapper) =>
-        String((wrapper as { name?: unknown }).name),
+        fieldOf(wrapper, "name", String),
       ),
     ];
     if (guards.length > 0 && this.#workers.length > 0) {
@@ -1361,10 +1428,7 @@ export class BunJobsExplorer
       drain: () =>
         this.#close(this.registry.workerRef(this.context, queue).worker),
     };
-    Object.defineProperty(instance, JOBS_HOST_BINDING, {
-      value: binding,
-      configurable: true,
-    });
+    bindJobsHost(instance, binding);
   }
 
   /** Builds the workers and the definitions; a @bunnery/jobs refusal is one more problem. */
@@ -1423,7 +1487,7 @@ export class BunJobsExplorer
           }
         }
       } catch (error) {
-        problems.push(`queue "${queue}": ${(error as Error).message}`);
+        problems.push(`queue "${queue}": ${readMessage(error)}`);
       }
     }
     for (const file of files) {
@@ -1437,7 +1501,7 @@ export class BunJobsExplorer
         this.registry.bindWorker(this.context, file.queue, worker);
       } catch (error) {
         problems.push(
-          `registerWorker on queue "${file.queue}": ${(error as Error).message}`,
+          `registerWorker on queue "${file.queue}": ${readMessage(error)}`,
         );
       }
     }
@@ -1452,7 +1516,7 @@ export class BunJobsExplorer
         this.registry.bindWorker(this.context, remote.queue, worker);
       } catch (error) {
         problems.push(
-          `registerRemoteWorker on queue "${remote.queue}": ${(error as Error).message}`,
+          `registerRemoteWorker on queue "${remote.queue}": ${readMessage(error)}`,
         );
       }
     }
@@ -1470,7 +1534,7 @@ export class BunJobsExplorer
         this.jobs.defineByName<unknown, unknown>(name, invoke, options);
         this.#hasDefinitions = true;
       } catch (error) {
-        problems.push(`${label}: ${(error as Error).message}`);
+        problems.push(`${label}: ${readMessage(error)}`);
       }
     }
     this.#installDrains();
@@ -1507,15 +1571,14 @@ export class BunJobsExplorer
    */
   #installDrains(): void {
     for (const [instance, drains] of this.#drainsByInstance) {
-      const target = instance as { onModuleDestroy?: () => unknown };
-      const own = target.onModuleDestroy?.bind(instance);
+      const own = methodOf(instance, "onModuleDestroy");
       Object.defineProperty(instance, "onModuleDestroy", {
         configurable: true,
         writable: true,
         enumerable: false,
         value: async () => {
           await Promise.all(drains.map((drain) => drain()));
-          await own?.();
+          await own?.call(instance);
         },
       });
     }
@@ -1621,8 +1684,11 @@ export class BunJobsExplorer
       );
     } catch (error) {
       // A `limit` reached, or an `endAt` passed: a finished series is not a failed boot.
-      if ((error as { code?: unknown }).code !== "REPEAT_EXHAUSTED") {
-        throw new ConfigError(`${label}: ${(error as Error).message}`, {
+      if (
+        !isObjectLike(error) ||
+        fieldOf(error, "code", (field) => field !== "REPEAT_EXHAUSTED")
+      ) {
+        throw new ConfigError(`${label}: ${readMessage(error)}`, {
           key,
         });
       }

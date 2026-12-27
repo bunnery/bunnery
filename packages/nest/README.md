@@ -4099,6 +4099,8 @@ check refuses: put `forRoot()` in the root module, where a test leaves it out.
 stopped, and answers once the job settles, through the real pipeline: guards, pipes, filters, scope.
 
 - A job that fails is an outcome, not a rejection: `state: "dead"`, with `error` and `attempts`.
+- A completed job's `result` is what its handler returned, as the queue stored it: `null` when it
+  returned nothing, so it is typed `TResult | null`.
 - Backoff is `0` unless `options.backoff` says otherwise.
 - `options` is what `add()` takes, plus `context` for a named context and `settleWithin` (4 s), past
   which it rejects with the job's state. `add()`'s own `timeout` is per attempt.

@@ -4,6 +4,7 @@ import type {
   RemoteExecutor,
   RemoteExecutorOptions,
   RemoteExecutorReadiness,
+  RemoteJob,
   RemoteJobHandler,
 } from "@bunnery/jobs/remote";
 import type {
@@ -16,7 +17,7 @@ import type {
   OptionalFactoryDependency,
 } from "@nestjs/common";
 import type { Wrapper } from "./explorer";
-import type { OnDenied, OnInvalid } from "./pipeline";
+import type { OnDenied, OnInvalid, PipelineContext } from "./pipeline";
 import { ConfigError, resolveLogger } from "@bunnery/common";
 import { createRemoteExecutor } from "@bunnery/jobs/remote";
 import { Logger, Module, SetMetadata } from "@nestjs/common";
@@ -31,6 +32,17 @@ import {
 import { checkHandlerMethod, classOf, handlerInvoker } from "./explorer";
 import { REMOTE_HANDLER_METADATA } from "./metadata";
 import { assertNoProblems } from "./registry";
+import { readMessage } from "./thrown";
+import {
+  fieldOf,
+  isClass,
+  isMethod,
+  isObjectLike,
+  isOptionalObject,
+  isString,
+  methodOf,
+  readMetadata,
+} from "./reflection";
 
 /** What {@link RemoteHandler} takes. */
 export interface RemoteHandlerOptions {
@@ -112,6 +124,22 @@ export interface BunRemoteExecutorModuleAsyncOptions extends Pick<
 const EXECUTOR_OPTIONS = Symbol("BUN_REMOTE_EXECUTOR_OPTIONS");
 
 /** The adapter methods the mount uses, read structurally. */
+/** Whether `value` is an adapter with a `use()` to mount on. */
+function isMountAdapter(value: unknown): value is MountAdapter {
+  return isObjectLike(value) && fieldOf(value, "use", isMethod);
+}
+
+/** Whether `value` is what `@RemoteHandler()` stores. */
+function isRemoteHandlerMetadata(
+  value: unknown,
+): value is RemoteHandlerMetadata {
+  return (
+    isObjectLike(value) &&
+    fieldOf(value, "name", isString) &&
+    fieldOf(value, "options", isOptionalObject)
+  );
+}
+
 interface MountAdapter {
   use: (
     path: string,
@@ -134,7 +162,7 @@ function unreadRequest(req: BunRequest): Request {
   if (!request.bodyUsed) {
     return request;
   }
-  const bytes = req.buffer as Uint8Array | undefined;
+  const bytes = req.buffer;
   if (bytes === undefined) {
     throw new ConfigError(
       "BunRemoteExecutorModule: the adapter read this request's body and kept no bytes (retainBuffer: false), and a signature covers the exact bytes. Leave retainBuffer on, or set parseBody: false on the adapter",
@@ -241,9 +269,8 @@ export class BunRemoteExecutorHost
 
   /** Mounts the route ahead of the host's catch-alls, as `BunJobsApiModule` does. */
   onModuleInit(): void {
-    const adapter = this.adapterHost?.httpAdapter as unknown as
-      MountAdapter | undefined;
-    if (typeof adapter?.use !== "function") {
+    const adapter: unknown = this.adapterHost?.httpAdapter;
+    if (!isMountAdapter(adapter)) {
       throw new ConfigError(
         "BunRemoteExecutorModule needs an HTTP adapter to mount on. Create the application with NestFactory.create(AppModule, new BunHttpAdapter())",
       );
@@ -257,7 +284,7 @@ export class BunRemoteExecutorHost
       try {
         request = unreadRequest(req);
       } catch (error) {
-        this.#logger.error((error as Error).message);
+        this.#logger.error(readMessage(error));
         await res.status(500).end();
         return;
       }
@@ -272,26 +299,28 @@ export class BunRemoteExecutorHost
     const labels = new Map<string, string>();
     const seen = new Set<object>();
     const scanner = new MetadataScanner();
-    for (const wrapper of this.discovery.getProviders() as unknown as Wrapper[]) {
+    const providers: readonly Wrapper[] = this.discovery.getProviders();
+    for (const wrapper of providers) {
       const target = classOf(wrapper);
-      if (typeof target !== "function" || target.prototype === undefined) {
+      if (!isClass(target)) {
         continue;
       }
-      for (const method of scanner.getAllMethodNames(
-        target.prototype as object,
-      )) {
-        const handler = (target.prototype as Record<string, object>)[method];
+      for (const method of scanner.getAllMethodNames(target.prototype)) {
+        const handler = methodOf(target.prototype, method);
         const metadata =
-          typeof handler === "function"
-            ? (Reflect.getMetadata(REMOTE_HANDLER_METADATA, handler) as
-                RemoteHandlerMetadata | undefined)
-            : undefined;
+          handler === undefined
+            ? undefined
+            : readMetadata(
+                isRemoteHandlerMetadata,
+                REMOTE_HANDLER_METADATA,
+                handler,
+              );
         if (metadata === undefined) {
           continue;
         }
         const perJob = wrapper.isTransient || !wrapper.isDependencyTreeStatic();
         if (!perJob) {
-          if (seen.has(wrapper.instance as object)) {
+          if (isObjectLike(wrapper.instance) && seen.has(wrapper.instance)) {
             continue;
           }
         }
@@ -305,15 +334,11 @@ export class BunRemoteExecutorHost
         }
         labels.set(metadata.name, label);
         const enhancers = metadata.options?.enhancers ?? true;
-        checkHandlerMethod(
-          wrapper,
-          target as { prototype: object },
-          method,
-          label,
-          enhancers,
-          problems,
-        );
-        const invoke = handlerInvoker(
+        checkHandlerMethod(wrapper, target, method, label, enhancers, problems);
+        const invoke = handlerInvoker<
+          RemoteJob,
+          RemoteContext & PipelineContext
+        >(
           { ecc: this.ecc, moduleRef: this.moduleRef },
           wrapper,
           method,
@@ -330,12 +355,7 @@ export class BunRemoteExecutorHost
         // interceptor read: this one is Nest's, so it reaches `app.useLogger()`.
         const logger = resolveLogger(new Logger("BunRemoteExecutor"));
         handlers[metadata.name] = (job, ctx: RemoteContext) =>
-          invoke(
-            job as never,
-            Object.assign(Object.create(ctx) as RemoteContext, {
-              logger,
-            }) as never,
-          );
+          invoke(job, { ...ctx, logger });
       }
       if (typeof wrapper.instance === "object" && wrapper.instance !== null) {
         seen.add(wrapper.instance);

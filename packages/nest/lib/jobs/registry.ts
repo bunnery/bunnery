@@ -18,6 +18,7 @@ import {
 } from "./metadata";
 import { BunJobsLifecycle, WorkerRef } from "./lifecycle";
 import type { BunJobsModuleContext } from "./moduleContext";
+import { fieldOf, isList, isObjectLike, readMetadataList } from "./reflection";
 
 /**
  * The options a queue is created with: `jobs.queue()`'s, which are the queue's
@@ -93,13 +94,15 @@ export function differingOptions(
   /** The other. */
   right: BunJobsQueueOptions,
 ): string[] {
-  const a = left as Record<string, unknown>;
-  const b = right as Record<string, unknown>;
-  return [...new Set([...Object.keys(a), ...Object.keys(b)])]
+  return [...new Set([...Object.keys(left), ...Object.keys(right)])]
     .filter((key) =>
       IDENTITY_OPTIONS.has(key)
-        ? a[key] !== b[key]
-        : !Bun.deepEquals(a[key], b[key]),
+        ? fieldOf(left, key, (field) => field) !==
+          fieldOf(right, key, (field) => field)
+        : !Bun.deepEquals(
+            fieldOf(left, key, (field) => field),
+            fieldOf(right, key, (field) => field),
+          ),
     )
     .sort();
 }
@@ -211,24 +214,32 @@ export class BunJobsRegistry {
         ...module.controllers.values(),
         ...module.injectables.values(),
       ]) {
-        const asked = (inject ?? []) as unknown[];
-        if (asked.includes(token)) {
+        if (isList(inject) && inject.some((asked) => asked === token)) {
           return true;
         }
         if (typeof metatype !== "function") {
           continue;
         }
-        const params = (Reflect.getMetadata(
+        const nestOwn = { mismatch: "ignore" } as const;
+        const params = readMetadataList(
+          isObjectLike,
           NEST_SELF_DECLARED_DEPS_METADATA,
           metatype,
-        ) ?? []) as { param: unknown }[];
-        const properties = (Reflect.getMetadata(
+          nestOwn,
+        );
+        const properties = readMetadataList(
+          isObjectLike,
           NEST_PROPERTY_DEPS_METADATA,
           metatype,
-        ) ?? []) as { type: unknown }[];
+          nestOwn,
+        );
         if (
-          params.some(({ param }) => param === token) ||
-          properties.some(({ type }) => type === token)
+          params.some((entry) =>
+            fieldOf(entry, "param", (field) => field === token),
+          ) ||
+          properties.some((entry) =>
+            fieldOf(entry, "type", (field) => field === token),
+          )
         ) {
           return true;
         }
@@ -302,7 +313,10 @@ export class BunJobsRegistry {
     try {
       existing = jobs.summonController(queue);
     } catch (error) {
-      if ((error as { code?: unknown }).code !== "NO_SUMMON_POLICY") {
+      if (
+        !isObjectLike(error) ||
+        fieldOf(error, "code", (field) => field !== "NO_SUMMON_POLICY")
+      ) {
         throw error;
       }
     }
@@ -453,7 +467,7 @@ export class BunJobsRegistry {
     // @bunnery/jobs refuses this too, with its own error class: say it in ours,
     // since providers are built before the boot check collects its problems.
     const bare = bareSchemaProblem(
-      (options as { schema?: unknown } | undefined)?.schema,
+      options?.schema,
       `queue "${declaration.queue}"`,
     );
     if (bare !== undefined) {
@@ -480,7 +494,7 @@ export class BunJobsRegistry {
     for (const state of this.#queues.values()) {
       for (const { options } of state.registrations) {
         const bare = bareSchemaProblem(
-          (options as { schema?: unknown }).schema,
+          options.schema,
           `queue "${state.queue}"`,
         );
         if (bare !== undefined) {

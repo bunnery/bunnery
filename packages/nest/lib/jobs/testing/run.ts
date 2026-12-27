@@ -36,8 +36,11 @@ export interface RunJobOutcome<TResult = unknown> {
   id: string;
   /** How it ended: `dead` once its attempts ran out. */
   state: "completed" | "dead";
-  /** What the handler returned. Only for `completed`. */
-  result?: TResult;
+  /**
+   * What the handler returned, as the queue stored it: `null` when it
+   * returned nothing (`undefined` is stored as `null`). Only for `completed`.
+   */
+  result?: TResult | null;
   /** How many attempts were made. */
   attempts: number;
   /** The last failure. Only for `dead`. */
@@ -138,7 +141,7 @@ export async function runJob<TResult = unknown>(
   });
   const by = Date.now() + settleWithin;
   for (;;) {
-    const job = (await target.getJob(id)) as Job<unknown, TResult> | null;
+    const job = await target.getJob(id);
     if (job === null) {
       throw new Error(
         `runJob: job "${name}" (${id}) on queue "${queue}" was removed before it settled`,
@@ -151,9 +154,7 @@ export async function runJob<TResult = unknown>(
         state: job.state,
         attempts: job.attemptsMade,
         logs,
-        ...(job.state === "completed"
-          ? { result: job.returnValue as TResult }
-          : {}),
+        ...(job.state === "completed" ? { result: job.returnValue } : {}),
         ...(job.state === "dead" && job.failedReason !== null
           ? { error: job.failedReason }
           : {}),
@@ -174,10 +175,10 @@ async function settledOf(
 ): Promise<Job<unknown, unknown>[]> {
   const found: Job<unknown, unknown>[] = [];
   for (;;) {
-    const page = (await queue.list(["completed", "dead"], {
+    const page = await queue.list(["completed", "dead"], {
       offset: found.length,
       limit: 500,
-    })) as Job<unknown, unknown>[];
+    });
     found.push(...page);
     if (page.length < 500) {
       return found;

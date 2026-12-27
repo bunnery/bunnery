@@ -3,6 +3,7 @@ import type { StandardSchemaV1 } from "@bunnery/common";
 import type { PipeTransform, Type } from "@nestjs/common";
 import { NEST_BODY_PARAMTYPE, NEST_ROUTE_ARGS_METADATA } from "../metadata";
 import { StandardSchemaPipe } from "../../validation";
+import { fieldOf, isMethod, readMetadataObject } from "../reflection";
 
 /**
  * The parameter types recorded under Nest's `ROUTE_ARGS_METADATA`. Above Nest's
@@ -66,11 +67,11 @@ function recordParam(
     if (key === undefined) {
       return;
     }
-    const args = (Reflect.getMetadata(
+    const args = readMetadataObject(
       NEST_ROUTE_ARGS_METADATA,
       target.constructor,
-      key,
-    ) ?? {}) as Record<string, unknown>;
+      { property: key },
+    );
     Reflect.defineMetadata(
       NEST_ROUTE_ARGS_METADATA,
       { ...args, [`${type}:${index}`]: { index, data, pipes } },
@@ -82,10 +83,7 @@ function recordParam(
 
 /** Whether a first argument is a pipe rather than the object form. */
 function isPipe(value: object): value is JobPipe {
-  return (
-    typeof value === "function" ||
-    typeof (value as { transform?: unknown }).transform === "function"
-  );
+  return typeof value === "function" || fieldOf(value, "transform", isMethod);
 }
 
 /**

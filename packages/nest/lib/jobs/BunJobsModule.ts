@@ -434,7 +434,10 @@ function remoteRunnerModule<TArgs>(
         useFactory: (
           jobs: BunJobsModuleContext | undefined,
           registry: BunJobsRegistry,
-          made: Awaited<ReturnType<typeof make>> | null,
+          made: Omit<
+            RegisterRemoteRunnerOptions<TArgs>,
+            "id" | "context"
+          > | null,
         ) => {
           if (jobs === undefined) {
             throw new ConfigError(
@@ -844,17 +847,16 @@ export class BunJobsModule {
       { provide: MODULE_CALL, useValue: crypto.randomUUID() },
     ];
     const exported: InjectionToken[] = [];
-    for (const entry of queues as unknown[] as (
-      RegisterQueueOptions<TData, TResult> | QueueTokenClass
-    )[]) {
-      if (typeof entry === "string") {
+    for (const entry of queues) {
+      // The types refuse a string, but a JavaScript caller can pass one.
+      const given: unknown = entry;
+      if (typeof given === "string") {
         throw new ConfigError(
-          `BunJobsModule.registerQueue("${entry as string}"): an entry is an object or a @QueueToken() class, so write { name: "${entry as string}" }`,
+          `BunJobsModule.registerQueue("${given}"): an entry is an object or a @QueueToken() class, so write { name: "${given}" }`,
         );
       }
-      const registered = (
-        typeof entry === "function" ? { name: entry } : entry
-      ) as RegisterQueueOptions;
+      const registered: RegisterQueueOptions<TData, TResult> =
+        typeof entry === "function" ? { name: entry } : entry;
       const { queue, context, tokens } = targetOf(
         registered,
         "BunJobsModule.registerQueue()",
@@ -922,7 +924,7 @@ export class BunJobsModule {
       // One call of the factory, for the queue's options and its summon
       // policy: a provider of its own, which both inject.
       const made = Symbol(`BUN_JOBS_QUEUE_OPTIONS ${queue}`);
-      type Made = Awaited<ReturnType<RegisterQueueAsyncOptions["useFactory"]>>;
+      type Made = Pick<RegisterQueueOptions, "options" | "summon">;
       providers.push(
         {
           provide: made,
@@ -1198,7 +1200,10 @@ export class BunJobsModule {
         {
           provide: REGISTERED_REMOTE_WORKER,
           useFactory: (
-            value: Awaited<ReturnType<typeof worker.useFactory>> | null,
+            value: Omit<
+              RegisterRemoteWorkerOptions<TData, TResult>,
+              "queue" | "context"
+            > | null,
           ) => {
             if (
               typeof value !== "object" ||

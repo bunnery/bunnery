@@ -1,6 +1,13 @@
 import type { JobOptions, RepeatOptions } from "@bunnery/jobs";
 import type { OnDenied, OnInvalid } from "../pipeline";
 import { SCHEDULE_METADATA } from "../metadata";
+import {
+  decoratedHolder,
+  fieldOf,
+  isObjectLike,
+  isOptionalString,
+  readMetadataList,
+} from "../reflection";
 
 /** What {@link Cron} and {@link Every} share. */
 export interface ScheduleOptions
@@ -49,6 +56,19 @@ export interface ScheduleMetadata {
   readonly options: ScheduleOptions;
 }
 
+/** Whether `value` is what `@Cron` or `@Every` stores. */
+function isScheduleMetadata(value: unknown): value is ScheduleMetadata {
+  if (!isObjectLike(value)) return false;
+  const every = fieldOf(value, "every", (field) => field);
+  return (
+    fieldOf(value, "cron", isOptionalString) &&
+    (every === undefined ||
+      typeof every === "number" ||
+      typeof every === "string") &&
+    fieldOf(value, "options", isObjectLike)
+  );
+}
+
 /** Adds one series to what a method's decorators recorded. */
 function recordSchedule(
   schedule: ScheduleMetadata,
@@ -58,17 +78,20 @@ function recordSchedule(
   descriptor?: PropertyDescriptor,
 ) => void {
   return (target, _key, descriptor) => {
-    const method = (descriptor?.value ?? target) as object;
-    const existing = (Reflect.getOwnMetadata(SCHEDULE_METADATA, method) ??
-      []) as ScheduleMetadata[];
+    const method = decoratedHolder(target, descriptor);
+    const existing = readMetadataList(
+      isScheduleMetadata,
+      SCHEDULE_METADATA,
+      method,
+      { own: true },
+    );
     Reflect.defineMetadata(SCHEDULE_METADATA, [...existing, schedule], method);
   };
 }
 
 /** What `@Cron` and `@Every` recorded on a method. */
 export function schedulesOf(method: object): readonly ScheduleMetadata[] {
-  return (Reflect.getMetadata(SCHEDULE_METADATA, method) ??
-    []) as ScheduleMetadata[];
+  return readMetadataList(isScheduleMetadata, SCHEDULE_METADATA, method);
 }
 
 /**

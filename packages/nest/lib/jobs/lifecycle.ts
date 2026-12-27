@@ -57,7 +57,7 @@ export class WorkerRef<TData = unknown, TResult = unknown> {
     /** The queue it serves. */
     readonly queue: string,
     /** Finds the worker. Not for callers: Nest provides this class. */
-    private readonly find: () => BunQueueWorker<unknown, unknown> | undefined,
+    private readonly find: () => BunQueueWorker | undefined,
   ) {}
 
   /**

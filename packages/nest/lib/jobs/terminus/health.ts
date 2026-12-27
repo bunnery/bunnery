@@ -5,6 +5,7 @@ import { Inject, Injectable, Logger, Module } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
 import { HealthIndicatorService, TerminusModule } from "@nestjs/terminus";
 import { BunJobsRegistry } from "../registry";
+import { readMessage } from "../thrown";
 import { getBunJobsToken } from "../tokens";
 import type { BunJobsModuleContext } from "../moduleContext";
 
@@ -128,9 +129,7 @@ export class BunJobsHealthIndicator {
         ? indicator.up(details)
         : indicator.down({ message: problems.join("; "), ...details });
     } catch (error) {
-      this.logger.warn(
-        `The jobs health check failed: ${(error as Error)?.message}`,
-      );
+      this.logger.warn(`The jobs health check failed: ${readMessage(error)}`);
       return indicator.down({ message: "The jobs health check failed" });
     }
   }

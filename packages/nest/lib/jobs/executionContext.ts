@@ -9,12 +9,12 @@ export type BunJobsContextType = typeof BUN_JOBS_CONTEXT_TYPE | ContextType;
  * Which `@Process` name each attempt runs under, for {@link BunJobsExecutionContext.getHandlerName}.
  * Keyed by the attempt's `ProcessorContext`.
  */
-const HANDLER_NAMES = new WeakMap<ProcessorContext, string>();
+const HANDLER_NAMES = new WeakMap<object, string>();
 
 /** Records the name an attempt runs under. */
 export function recordHandlerName(
   /** The attempt's context. */
-  ctx: ProcessorContext,
+  ctx: object,
   /** The `@Process` name, or `"*"`. */
   name: string,
 ): void {

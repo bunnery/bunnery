@@ -16,6 +16,15 @@ import {
   MetadataScanner,
 } from "@nestjs/core";
 import { liveListenersOf } from "./decorators/live";
+import {
+  fieldOf,
+  isClass,
+  isMethod,
+  isObjectLike,
+  methodOf,
+  readInstance,
+  requireMethod,
+} from "./reflection";
 import { BUN_JOBS_LIVE, BUN_JOBS_LIVE_OPTIONS } from "./tokens";
 
 /**
@@ -140,7 +149,7 @@ export class BunJobsLiveModule
           );
         continue;
       }
-      const instance = wrapper.instance as Record<string, unknown>;
+      const instance = readInstance(wrapper.instance, this.#className(wrapper));
       for (const name of names) this.#subscribe(instance, name, wrapper);
     }
     if (problems.length > 0)
@@ -160,32 +169,32 @@ export class BunJobsLiveModule
 
   /** The names of a class's methods that carry `@OnJobsLiveEvent()`. */
   #decorated(scanner: MetadataScanner, wrapper: ProviderWrapper): string[] {
-    const instance = wrapper.instance as object | null | undefined;
-    const prototype =
+    const instance = fieldOf(wrapper, "instance", (field) => field);
+    const metatype = fieldOf(wrapper, "metatype", (field) => field);
+    const prototype: unknown =
       instance === null || instance === undefined
-        ? (wrapper.metatype as { prototype?: object } | null | undefined)
-            ?.prototype
-        : (Object.getPrototypeOf(instance) as object | null);
-    if (!prototype) return [];
+        ? isClass(metatype)
+          ? metatype.prototype
+          : undefined
+        : isObjectLike(instance)
+          ? Object.getPrototypeOf(instance)
+          : undefined;
+    if (!isObjectLike(prototype)) return [];
     return scanner.getAllMethodNames(prototype).filter((name) => {
-      const method = (prototype as Record<string, unknown>)[name];
-      return typeof method === "function" && liveListenersOf(method).length > 0;
+      const method = methodOf(prototype, name);
+      return method !== undefined && liveListenersOf(method).length > 0;
     });
   }
 
   /** Subscribes one method to each set of channels it was decorated with. */
-  #subscribe(
-    instance: Record<string, unknown>,
-    name: string,
-    wrapper: ProviderWrapper,
-  ): void {
-    const method = instance[name] as (event: unknown) => unknown;
+  #subscribe(instance: object, name: string, wrapper: ProviderWrapper): void {
     const label = `${this.#className(wrapper)}.${name}`;
     const failed = (type: string, error: unknown) =>
       this.#logger.error(
         `${label} failed on a ${type} event: ${error instanceof Error ? error.message : String(error)}`,
         error instanceof Error ? error.stack : undefined,
       );
+    const method = requireMethod(instance, name, label);
     for (const { channels, events } of liveListenersOf(method))
       this.live.subscribe(channels, {
         ...(events ? { events } : {}),
@@ -213,10 +222,11 @@ export class BunJobsLiveModule
 
   /** A provider's class name, for messages. */
   #className(wrapper: ProviderWrapper): string {
-    const instance = wrapper.instance as object | null | undefined;
-    return (
-      (instance?.constructor as { name?: string } | undefined)?.name ??
-      String(wrapper.name ?? "provider")
-    );
+    const constructor = isObjectLike(wrapper.instance)
+      ? fieldOf(wrapper.instance, "constructor", (field) => field)
+      : undefined;
+    return isMethod(constructor)
+      ? constructor.name
+      : String(wrapper.name ?? "provider");
   }
 }

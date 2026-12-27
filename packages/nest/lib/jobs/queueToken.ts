@@ -1,5 +1,12 @@
 import type { BunQueue } from "@bunnery/jobs";
 import { ConfigError } from "@bunnery/common";
+import {
+  fieldOf,
+  isObjectLike,
+  isOptionalString,
+  isString,
+  readMetadata,
+} from "./reflection";
 import { QUEUE_TOKEN_METADATA } from "./metadata";
 
 /**
@@ -71,8 +78,18 @@ export function queueTokenOf(
   /** The class to read. */
   target: QueueTokenClass,
 ): QueueTokenTarget | undefined {
-  return Reflect.getOwnMetadata(QUEUE_TOKEN_METADATA, target) as
-    QueueTokenTarget | undefined;
+  return readMetadata(isQueueTokenTarget, QUEUE_TOKEN_METADATA, target, {
+    own: true,
+  });
+}
+
+/** Whether `value` is what `@QueueToken()` stores. */
+export function isQueueTokenTarget(value: unknown): value is QueueTokenTarget {
+  return (
+    isObjectLike(value) &&
+    fieldOf(value, "queue", isString) &&
+    fieldOf(value, "context", isOptionalString)
+  );
 }
 
 /**

@@ -18,7 +18,15 @@ import {
   PROCESS_METADATA,
   PROCESSOR_METADATA,
 } from "../metadata";
-import { requireQueueToken } from "../queueToken";
+import { isQueueTokenTarget, requireQueueToken } from "../queueToken";
+import {
+  fieldOf,
+  isObjectLike,
+  isOptionalObject,
+  isOptionalString,
+  isString,
+  readMetadata,
+} from "../reflection";
 
 /**
  * What `jobs.worker()` takes, without what the module owns (`autorun`: it
@@ -289,11 +297,14 @@ export function Process(
   const recorded: ProcessMetadata =
     typeof first === "function"
       ? {
-          name: second as string | undefined,
+          name: typeof second === "string" ? second : undefined,
           options: third,
           token: requireQueueToken(first, "@Process()"),
         }
-      : { name: first, options: second as ProcessOptions | undefined };
+      : {
+          name: first,
+          options: typeof second === "object" ? second : undefined,
+        };
   return SetMetadata(PROCESS_METADATA, recorded);
 }
 
@@ -344,6 +355,37 @@ export function DefineJob(
 
 /** What `@Processor()` recorded on a class. */
 export function processorOf(target: object): ProcessorMetadata | undefined {
-  return Reflect.getMetadata(PROCESSOR_METADATA, target) as
-    ProcessorMetadata | undefined;
+  return readMetadata(isProcessorMetadata, PROCESSOR_METADATA, target);
+}
+
+/** Whether `value` is what `@Processor()` stores. */
+function isProcessorMetadata(value: unknown): value is ProcessorMetadata {
+  return (
+    isObjectLike(value) &&
+    fieldOf(value, "queue", isString) &&
+    fieldOf(value, "context", isOptionalString) &&
+    fieldOf(value, "options", isObjectLike)
+  );
+}
+
+/** Whether `value` is what `@Process()` stores. */
+export function isProcessMetadata(value: unknown): value is ProcessMetadata {
+  if (!isObjectLike(value)) return false;
+  const token = fieldOf(value, "token", (field) => field);
+  return (
+    fieldOf(value, "name", isOptionalString) &&
+    fieldOf(value, "options", isOptionalObject) &&
+    (token === undefined || isQueueTokenTarget(token))
+  );
+}
+
+/** Whether `value` is what `@DefineJob()` stores. */
+export function isDefineJobMetadata(
+  value: unknown,
+): value is DefineJobMetadata {
+  return (
+    isObjectLike(value) &&
+    fieldOf(value, "name", isString) &&
+    fieldOf(value, "options", isOptionalObject)
+  );
 }

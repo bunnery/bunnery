@@ -4,13 +4,18 @@ import { ConfigError } from "@bunnery/common";
 /** What the explorer gives a {@link JobsHost} at bootstrap. Not exported from the entry. */
 export interface JobsHostBinding {
   /** The worker serving the class's queue. */
-  readonly worker: () => BunQueueWorker<unknown, unknown>;
+  readonly worker: () => BunQueueWorker;
   /** Closes that worker, within the module's `shutdown` budget. */
   readonly drain: () => Promise<void>;
 }
 
-/** Where the binding lives on an instance. */
-export const JOBS_HOST_BINDING = Symbol("BUN_JOBS_HOST_BINDING");
+/** Each instance's binding, set by the explorer at bootstrap. */
+const bindings = new WeakMap<object, JobsHostBinding>();
+
+/** Gives `host` its worker and drain. Internal: the explorer's. */
+export function bindJobsHost(host: object, binding: JobsHostBinding): void {
+  bindings.set(host, binding);
+}
 
 /**
  * The base-class form of a processor, for an app coming from `@nestjs/bullmq`'s
@@ -63,8 +68,6 @@ export abstract class JobsHost<TData = unknown, TResult = unknown> {
 
   /** What the explorer gave this instance. */
   #binding(): JobsHostBinding | undefined {
-    return (this as unknown as Record<symbol, JobsHostBinding | undefined>)[
-      JOBS_HOST_BINDING
-    ];
+    return bindings.get(this);
   }
 }

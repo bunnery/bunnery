@@ -8,6 +8,14 @@ import type { QueueTokenClass } from "../queueToken";
 import type { QueueJobData, QueueJobResult } from "./consumer";
 import { EVENT_LISTENERS_METADATA } from "../metadata";
 import { requireQueueToken } from "../queueToken";
+import {
+  decoratedHolder,
+  fieldOf,
+  isObjectLike,
+  isOptionalString,
+  isString,
+  readMetadataList,
+} from "../reflection";
 
 /** Which subsystem a published event came from. */
 export type JobsEventKind = DriverEvent["kind"];
@@ -50,13 +58,30 @@ export type TypedListenerDecorator<TListener> = <M extends TListener>(
   descriptor: TypedPropertyDescriptor<M>,
 ) => void;
 
+/** A worker event's name, a name-scoped one (`completed:send-report`) included. */
+type WorkerEventName = keyof BunQueueWorkerEvents;
+/** A queue event's name. */
+type QueueEventName = keyof BunQueueEvents;
+/** A runner event's name. */
+type RunnerEventName = keyof BunRunnerEvents;
+
+/** The event a token-class `@OnWorkerEvent(Token, event)` names. */
+function requireEvent(event: WorkerEventName | undefined): WorkerEventName {
+  if (event === undefined) {
+    throw new TypeError(
+      "@OnWorkerEvent(): with a queue token class, name the event as the second argument",
+    );
+  }
+  return event;
+}
+
 /** What one event decorator recorded on a method. */
 export type EventListenerMetadata =
   | {
       /** The processor's own worker. */
       readonly source: "worker";
       /** The event. */
-      readonly event: string;
+      readonly event: WorkerEventName;
     }
   | {
       /** A queue's emitter. */
@@ -66,7 +91,7 @@ export type EventListenerMetadata =
       /** The context's `name`. */
       readonly context: string | undefined;
       /** The event. */
-      readonly event: string;
+      readonly event: QueueEventName;
     }
   | {
       /** The namespace's published events. */
@@ -91,10 +116,46 @@ export type EventListenerMetadata =
       /** The context's `name`. */
       readonly context: string | undefined;
       /** The event. */
-      readonly event: string;
+      readonly event: RunnerEventName;
     };
 
 /** Adds one listener to what a method's decorators recorded. */
+/** Whether `value` is what {@link recordListener} stores. */
+export function isEventListenerMetadata(
+  value: unknown,
+): value is EventListenerMetadata {
+  if (!isObjectLike(value)) return false;
+  const event = fieldOf(value, "event", (field) => field);
+  const context = fieldOf(value, "context", (field) => field);
+  switch (fieldOf(value, "source", (field) => field)) {
+    case "worker":
+      return typeof event === "string";
+    case "queue":
+      return (
+        typeof event === "string" &&
+        fieldOf(value, "queue", isString) &&
+        isOptionalString(context)
+      );
+    case "runner":
+      return (
+        typeof event === "string" &&
+        fieldOf(value, "id", isString) &&
+        isOptionalString(context)
+      );
+    case "jobs": {
+      const options = fieldOf(value, "options", (field) => field);
+      return (
+        isObjectLike(options) &&
+        ["kind", "type", "target", "context"].every((name) =>
+          fieldOf(options, name, isOptionalString),
+        )
+      );
+    }
+    default:
+      return false;
+  }
+}
+
 function recordListener(
   listener: EventListenerMetadata,
 ): (
@@ -103,11 +164,13 @@ function recordListener(
   descriptor?: PropertyDescriptor,
 ) => void {
   return (target, _key, descriptor) => {
-    const method = (descriptor?.value ?? target) as object;
-    const existing = (Reflect.getOwnMetadata(
+    const method = decoratedHolder(target, descriptor);
+    const existing = readMetadataList(
+      isEventListenerMetadata,
       EVENT_LISTENERS_METADATA,
       method,
-    ) ?? []) as EventListenerMetadata[];
+      { own: true },
+    );
     Reflect.defineMetadata(
       EVENT_LISTENERS_METADATA,
       [...existing, listener],
@@ -118,8 +181,11 @@ function recordListener(
 
 /** What the event decorators recorded on a method. */
 export function listenersOf(method: object): readonly EventListenerMetadata[] {
-  return (Reflect.getMetadata(EVENT_LISTENERS_METADATA, method) ??
-    []) as EventListenerMetadata[];
+  return readMetadataList(
+    isEventListenerMetadata,
+    EVENT_LISTENERS_METADATA,
+    method,
+  );
 }
 
 /**
@@ -173,8 +239,8 @@ export function OnWorkerEvent<
   BunQueueWorkerEvents<QueueJobData<Q>, QueueJobResult<Q>>[E]
 >;
 export function OnWorkerEvent(
-  first: string | QueueTokenClass,
-  second?: string,
+  first: WorkerEventName | QueueTokenClass,
+  second?: WorkerEventName,
 ): (
   target: object,
   key: string | symbol,
@@ -182,7 +248,7 @@ export function OnWorkerEvent(
 ) => void {
   return recordListener({
     source: "worker",
-    event: (typeof first === "string" ? first : second) as string,
+    event: typeof first === "string" ? first : requireEvent(second),
   });
 }
 
@@ -214,8 +280,8 @@ export function OnQueueEvent<
   return recordListener({
     source: "queue",
     ...named,
-    event: event as string,
-  }) as never;
+    event,
+  });
 }
 
 /**
@@ -239,7 +305,7 @@ export function OnJobsEvent<
 >(
   options: OnJobsEventOptions<TKind, TType> = {},
 ): TypedListenerDecorator<(event: JobsEventOf<TKind, TType>) => unknown> {
-  return recordListener({ source: "jobs", options }) as never;
+  return recordListener({ source: "jobs", options });
 }
 
 /**
@@ -259,6 +325,6 @@ export function OnRunnerEvent<E extends keyof BunRunnerEvents>(
     source: "runner",
     id,
     context: options?.context,
-    event: event as string,
-  }) as never;
+    event,
+  });
 }
