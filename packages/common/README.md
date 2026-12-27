@@ -1238,8 +1238,10 @@ unix socket path.
   for `fetch()` alike.
 
 Both kinds of handler run in registration order and are kept across
-`close()`. Error handlers follow Express's error middleware, against a fresh
-response, and ignore return values:
+`close()`. Error handlers follow Express's error middleware and ignore return
+values. Like Express's, they answer on the request's own response, so the
+headers set before the error (CORS, a security policy, `res.format()`'s
+`Vary`, a cookie, a handler's own) reach their answer:
 
 - `next(err)` passes `err` to the next error handler. When none is left, the
   error gets the final response described below. An object, an `Error` or not,
@@ -1264,6 +1266,11 @@ Express's `finalhandler` does. The standalone
   error's message or stack, so nothing leaks.
 - `Content-Security-Policy: default-src 'none'` and
   `X-Content-Type-Options: nosniff` are set, plus any `err.headers`.
+- The headers the request's response had set before the error stay, as
+  Express writes its page on that response: less `Content-Encoding`,
+  `Content-Language` and `Content-Range`, which finalhandler removes, and with
+  the page's own `Content-Type`, `Content-Length` and the two above set over
+  them. `Set-Cookie` stays too, as in Express.
 - A `HEAD` request gets no body.
 - The adapter logs the error, except under `NODE_ENV=test`: a 4xx (the
   client's doing, such as a malformed body) at `warn`, anything else at
@@ -1331,6 +1338,12 @@ hook's answer. `context.phase` says which:
 | `"early"` | a before-read hook's answer | `undefined` / `undefined` | logged; the response is sent as it stood |
 | `"response"` | the request's own handlers' (route, middleware, not-found handler, the bare `404`, a stream) | the `BunRequest` / its `BunResponse` | refuses it: the body is cancelled, an open stream destroyed, and the error goes to the `setErrorHandler` handlers with the request |
 | `"error"` | the error handling's, or the `413` | the `BunRequest` when one was built / `undefined` | logged; the response is sent as it stood |
+
+A refused response is never sent: the error is answered on a fresh one that
+keeps the refused one's request-wide headers (CORS, `Vary`, a
+`Content-Security-Policy`) and none of its own (`Set-Cookie`, `Location`, its
+other `Content-*`, `ETag`, `Last-Modified`). So is an error a response
+transform throws on a stream as it opens.
 
 `context.request` is the `Request` as received and `context.response` the
 native `Response` about to be written. A hook may change its headers in

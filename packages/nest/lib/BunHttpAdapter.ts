@@ -715,7 +715,8 @@ const RESPONSE_HOOK_WATCHED = Symbol("bun-nest.responseHookWatched");
 /**
  * Whether `name` (lower-case) is a header a refused response set for itself,
  * which the error answering it must not carry: `Location`, `Set-Cookie`,
- * `Content-*`, `ETag`, `Last-Modified` (bun-validate §4.4.2).
+ * `Content-*` but `Content-Security-Policy`, `ETag`, `Last-Modified`
+ * (bun-validate §4.4.2).
  */
 function isRefusedResponseOwnHeader(name: string): boolean {
   return (
@@ -723,7 +724,9 @@ function isRefusedResponseOwnHeader(name: string): boolean {
     name === "set-cookie" ||
     name === "etag" ||
     name === "last-modified" ||
-    name.startsWith("content-")
+    // Its body's own `Content-*`; a `Content-Security-Policy` is the page's
+    // policy, set for the whole request (helmet's), and stays.
+    (name.startsWith("content-") && !name.startsWith("content-security-policy"))
   );
 }
 

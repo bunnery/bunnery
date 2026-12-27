@@ -432,6 +432,32 @@ describe("addBeforeWriteHook: a refusal keeps the request-wide headers", () => {
       await app.close();
     }
   });
+
+  it("keeps a security policy set for the whole request", async () => {
+    const adapter = new BunHttpAdapter();
+    const app = await NestFactory.create(BeforeWriteModule, adapter, {
+      logger: false,
+    });
+    app.use((_req: BunRequest, res: BunResponse, next: () => void) => {
+      res.setHeader("content-security-policy", "default-src 'self'");
+      next();
+    });
+    await app.init();
+    try {
+      adapter.addBeforeWriteHook((context) => {
+        if (context.phase === "response") {
+          throw new Error("refused");
+        }
+      });
+      const res = await adapter.fetch("/bw/json");
+      expect(res.status).toBe(500);
+      expect(res.headers.get("content-security-policy")).toBe(
+        "default-src 'self'",
+      );
+    } finally {
+      await app.close();
+    }
+  });
 });
 
 describe("addBeforeWriteHook: holding for an async check", () => {

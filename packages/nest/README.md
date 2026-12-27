@@ -1333,8 +1333,9 @@ body). Throw, or reject, to refuse it: the response is discarded (its body and
 a replacement's cancelled, a `StreamableFile`'s source destroyed) and the
 error goes to Nest's exception layer, so the client gets a `500`, or the status
 of an `HttpException`. None of the refused response's own headers (`Location`,
-`Set-Cookie`, `Content-*`, `ETag`, `Last-Modified`) reach that answer; its
-request-wide ones (CORS, `Vary`, a security hook's) do. A returned promise holds
+`Set-Cookie`, `Content-*` but `Content-Security-Policy`, `ETag`,
+`Last-Modified`) reach that answer; its request-wide ones (CORS, `Vary`, a
+`Content-Security-Policy`, a security hook's) do. A returned promise holds
 the response, unwritten, until it settles; past the adapter's
 `requestTimeout`, when one is set, the hold fails as a stuck handler does. A
 throw in phase `"error"` is logged and the response sent as the hooks before

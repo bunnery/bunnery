@@ -1951,6 +1951,8 @@ interface GateAccess {
   errorPath: (res: BunResponse, on: boolean) => void;
   /** See {@link exemptResponseFromGate}. */
   exempt: (res: BunResponse) => void;
+  /** See {@link isResponseRefused}. */
+  refused: (res: BunResponse) => boolean;
 }
 
 /** Set by `BunResponse`'s static block, before any instance exists. */
@@ -1990,6 +1992,17 @@ export function markResponseErrorPath(res: BunResponse, on: boolean): void {
  */
 export function exemptResponseFromGate(res: BunResponse): void {
   gateAccess!.exempt(res);
+}
+
+/**
+ * Whether `res`'s commit was refused (by a response check, or by a
+ * transform that threw on its stream) for good: what it writes next goes
+ * nowhere, so an error's answer needs another response. Internal.
+ *
+ * @internal
+ */
+export function isResponseRefused(res: BunResponse): boolean {
+  return gateAccess!.refused(res);
 }
 
 /**
@@ -2926,6 +2939,10 @@ export class BunResponse<
         if (slot !== undefined) {
           slot.done = true;
         }
+      },
+      refused(res) {
+        const slot = res.#state?.gate;
+        return slot !== undefined && slot.refused && !slot.reportOnly;
       },
     };
   }
