@@ -1,10 +1,7 @@
 import type {
   BunJobsOptions,
-  BunQueue,
-  BunRunner,
   BunRunnerOptions,
   RemoteEndpointTarget,
-  RemoteRunner,
   RemoteRunnerEndpoint,
   RemoteRunnerOptions,
   RemoteWorkerOptions,
@@ -405,7 +402,7 @@ const REGISTERED_REMOTE_WORKER = Symbol("BUN_JOBS_REGISTERED_REMOTE_WORKER");
  * builds it with `jobs.remoteRunner()` from what `make` returns, and
  * registers it with the context's runners.
  */
-function remoteRunnerModule(
+function remoteRunnerModule<TArgs>(
   caller: string,
   id: string,
   context: string | undefined,
@@ -414,8 +411,8 @@ function remoteRunnerModule(
   make: (
     ...args: never[]
   ) =>
-    | Omit<RegisterRemoteRunnerOptions<unknown>, "id" | "context">
-    | Promise<Omit<RegisterRemoteRunnerOptions<unknown>, "id" | "context">>,
+    | Omit<RegisterRemoteRunnerOptions<TArgs>, "id" | "context">
+    | Promise<Omit<RegisterRemoteRunnerOptions<TArgs>, "id" | "context">>,
 ): DynamicModule {
   if (typeof id !== "string" || id.length === 0) {
     throw new ConfigError(`${caller}: id must be a non-empty string`, {
@@ -438,7 +435,7 @@ function remoteRunnerModule(
           jobs: BunJobsModuleContext | undefined,
           registry: BunJobsRegistry,
           made: Awaited<ReturnType<typeof make>> | null,
-        ): RemoteRunner<unknown, unknown> => {
+        ) => {
           if (jobs === undefined) {
             throw new ConfigError(
               `BunJobsModule: remote runner "${id}" is registered, but this module cannot see ${context === undefined ? "BunJobsModule.forRoot()" : `BunJobsModule.forRoot({ name: "${context}" })`}`,
@@ -874,7 +871,7 @@ export class BunJobsModule {
             (
               jobs: BunJobsModuleContext | undefined,
               registry: BunJobsRegistry,
-            ): BunQueue<unknown, unknown> => {
+            ) => {
               if (jobs === undefined) {
                 throw missingContext(queue, context);
               }
@@ -938,7 +935,7 @@ export class BunJobsModule {
               jobs: BunJobsModuleContext | undefined,
               registry: BunJobsRegistry,
               { options }: Made,
-            ): BunQueue<unknown, unknown> => {
+            ) => {
               if (jobs === undefined) {
                 throw missingContext(queue, context);
               }
@@ -981,7 +978,7 @@ export class BunJobsModule {
         useFactory: (
           jobs: BunJobsModuleContext | undefined,
           registry: BunJobsRegistry,
-        ): BunRunner<unknown, unknown> => {
+        ) => {
           if (jobs === undefined) {
             throw new ConfigError(
               `BunJobsModule: runner "${options.id}" is registered, but this module cannot see ${context === undefined ? "BunJobsModule.forRoot()" : `BunJobsModule.forRoot({ name: "${context}" })`}`,

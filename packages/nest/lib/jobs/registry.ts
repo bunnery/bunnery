@@ -150,6 +150,12 @@ function contextLabel(context: string | undefined): string {
 }
 
 /**
+ * What the registry keeps of a runner of any payload: the members the
+ * explorer starts and stops it with, which no payload type reaches.
+ */
+type HeldRunner = Pick<BunRunner, "id" | "start" | "stop">;
+
+/**
  * What every `BunJobsModule` of one application shares: which contexts exist,
  * which queues are registered and with what, and so what is wrong with them.
  * One per application, through {@link BunJobsRegistryModule}.
@@ -164,10 +170,7 @@ export class BunJobsRegistry {
   /** What was wrong with them. */
   readonly #summonProblems: string[] = [];
   /** The runners `registerRunner()` built, by context. */
-  readonly #runners = new Map<
-    string | undefined,
-    Set<BunRunner<unknown, unknown>>
-  >();
+  readonly #runners = new Map<string | undefined, Set<HeldRunner>>();
   /** Each context's workers, for {@link lifecycle}. */
   readonly #startable = new Set<StartableWorkers>();
   /** Starts and stops every context's workers by hand. */
@@ -247,7 +250,7 @@ export class BunJobsRegistry {
     /** The context's `name`; `undefined` for the default context. */
     context: string | undefined,
     /** The runner. */
-    runner: BunRunner<unknown, unknown>,
+    runner: HeldRunner,
   ): void {
     const runners = this.#runners.get(context) ?? new Set();
     runners.add(runner);
@@ -258,7 +261,7 @@ export class BunJobsRegistry {
   runnersOf(
     /** The context's `name`; `undefined` for the default context. */
     context: string | undefined,
-  ): readonly BunRunner<unknown, unknown>[] {
+  ): readonly HeldRunner[] {
     return [...(this.#runners.get(context) ?? [])];
   }
 

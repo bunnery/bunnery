@@ -22,7 +22,7 @@ import type {
 } from "../drivers/index";
 import type { JobsNotifier, JobsNotifierOptions } from "../notifier";
 import type { BunQueue } from "../queue/BunQueue";
-import type { JobDefinition } from "../queue/definitions";
+import type { RuntimeJobDefinition } from "../queue/definitions";
 import type { QueueSummary } from "../queue/types";
 import type { WorkerControllerManager } from "../queue/WorkerController";
 import type { BunRunner } from "../runner/BunRunner";
@@ -565,11 +565,15 @@ export interface JobsApiContext {
   readonly logger: Logger;
   /** Whether the context publishes the events the API's socket relays. */
   readonly publishesEvents: boolean;
-  /** The queue `name`, created on first use. */
-  readonly queue: (name: string) => BunQueue;
+  /**
+   * The queue `name`, created on first use: `BunJobs.queue`'s own generic
+   * signature. The API never names the types: it opens a queue known only by
+   * name for a function that works whatever its jobs carry.
+   */
+  readonly queue: <TData, TResult>(name: string) => BunQueue<TData, TResult>;
   /** The job definitions: their names, options and schemas. */
   readonly definitions: () => readonly Pick<
-    JobDefinition,
+    RuntimeJobDefinition,
     "name" | "options" | "schema"
   >[];
   /** Every queue the backend knows in the namespace. */

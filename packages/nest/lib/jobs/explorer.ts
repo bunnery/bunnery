@@ -1465,7 +1465,9 @@ export class BunJobsExplorer
         ...options
       } = metadata.options ?? {};
       try {
-        this.jobs.defineByName(name, invoke, options);
+        // A method found at run time is an untyped job: no type of its data or
+        // result reaches here, so the job's schema is what checks them.
+        this.jobs.defineByName<unknown, unknown>(name, invoke, options);
         this.#hasDefinitions = true;
       } catch (error) {
         problems.push(`${label}: ${(error as Error).message}`);

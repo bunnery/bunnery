@@ -112,6 +112,30 @@ export type QueueJobResult<Q> = QueueTypes<Q>["result"];
 /** The job names a queue token class declares. */
 export type QueueJobName<Q> = QueueTypes<Q>["name"];
 
+/** The options `jobs.defineByName()` takes for a job of these types. */
+type ByNameOptions<TData, TResult> = NonNullable<
+  Parameters<typeof BunJobs.prototype.defineByName<TData, TResult>>[2]
+>;
+
+/** A result schema whose input is `TResult`, as `jobs.defineByName()` takes it. */
+type ResultSchema<TResult> = NonNullable<
+  NonNullable<ByNameOptions<never, TResult>["schema"]>["result"]
+>;
+
+/**
+ * What {@link DefineJob} and the plain {@link Process} return: a method
+ * decorator that checks the method answers with `TResult`, from the
+ * decorator's type argument or its `result` schema, whatever its parameters
+ * are. With neither, any method fits, as before.
+ */
+type ResultCheckedDecorator<TResult> = <
+  M extends (...args: never[]) => TResult | Promise<TResult>,
+>(
+  target: object,
+  key: string | symbol,
+  descriptor: TypedPropertyDescriptor<M>,
+) => void;
+
 /**
  * What the typed form of {@link Process} returns: a decorator whose method must
  * take the queue's job and answer with its result, as `(job, ctx)`. A method
@@ -246,6 +270,17 @@ export function Process(
   name?: string,
   options?: ProcessOptions,
 ): MethodDecorator;
+/**
+ * The plain form with the result it answers with, `@Process<Receipt>("pay")`:
+ * the method must answer with `TResult`, whatever its parameters are.
+ *
+ * @param name The job name; the catch-all when left out.
+ * @param options See {@link ProcessOptions}.
+ */
+export function Process<TResult>(
+  name?: string,
+  options?: ProcessOptions,
+): ResultCheckedDecorator<TResult>;
 export function Process(
   first?: string | QueueTokenClass,
   second?: string | ProcessOptions,
@@ -272,6 +307,25 @@ export function Process(
  * @param name The job name.
  * @param options See {@link DefineJobOptions}.
  */
+export function DefineJob(
+  name: string,
+  options?: DefineJobOptions,
+): MethodDecorator;
+/**
+ * {@link DefineJob} with the result the method answers with,
+ * `@DefineJob<Receipt>("pay")`: the method must answer with `TResult`,
+ * whatever its parameters are, and a `result` schema must take it.
+ *
+ * @param name The job name.
+ * @param options See {@link DefineJobOptions}.
+ */
+export function DefineJob<TResult>(
+  name: string,
+  options?: DefineJobOptions & {
+    /** The job's schemas; a `result` schema's input is what the method answers with. */
+    schema?: { result?: ResultSchema<TResult> };
+  },
+): ResultCheckedDecorator<TResult>;
 export function DefineJob(
   name: string,
   options?: DefineJobOptions,

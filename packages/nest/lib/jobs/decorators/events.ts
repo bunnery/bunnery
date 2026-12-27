@@ -141,6 +141,23 @@ export function OnWorkerEvent<E extends keyof BunQueueWorkerEvents>(
   event: E,
 ): TypedListenerDecorator<BunQueueWorkerEvents[E]>;
 /**
+ * The same, with the job's types named: `@OnWorkerEvent<Email, Receipt>("completed")`
+ * checks the method against the worker's listeners for those types, so its
+ * parameters may be typed `Job<Email, Receipt>` and `Receipt`. The name is checked
+ * at run time; at compile time the method must fit one of the worker's listeners
+ * for those types, so name the event as a third argument,
+ * `<Email, Receipt, "completed">`, for that event's alone.
+ *
+ * @typeParam TData The worker's `job.data`, as the queue's schema checks it.
+ * @typeParam TResult What its jobs answer with.
+ * @param event The event, or `event:name`.
+ */
+export function OnWorkerEvent<
+  TData,
+  TResult,
+  E extends keyof BunQueueWorkerEvents = keyof BunQueueWorkerEvents,
+>(event: E): TypedListenerDecorator<BunQueueWorkerEvents<TData, TResult>[E]>;
+/**
  * The same, with the payload's types read from the queue's token class.
  *
  * @param queue The queue's token class, which must be the class's own queue.

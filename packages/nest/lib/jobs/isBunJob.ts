@@ -11,12 +11,13 @@ import { Job } from "@bunnery/jobs";
  * }
  * ```
  *
- * Its data is `unknown` unless the call names a type: the guard checks that
- * the value is a job, not what the job carries.
+ * The guard checks that the value is a job, not what the job carries: name
+ * the data type the job's schema checks, `isBunJob<{ tenant: string }>(…)`.
+ * Its result is an untyped job's, `unknown`, unless named too.
  *
  * @param value What to test.
  */
-export function isBunJob<TData = unknown, TResult = unknown>(
+export function isBunJob<TData, TResult = unknown>(
   value: unknown,
 ): value is Job<TData, TResult> {
   return value instanceof Job;

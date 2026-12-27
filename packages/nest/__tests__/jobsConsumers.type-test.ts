@@ -5,7 +5,7 @@
  */
 import type { BunQueueWorker, Job, ProcessorContext } from "@bunnery/jobs";
 import type { WorkerRef } from "../lib/jobs/index";
-import { Scope } from "@nestjs/common";
+import { applyDecorators, Scope } from "@nestjs/common";
 import { z } from "zod";
 import {
   BunJobsModule,
@@ -204,3 +204,54 @@ BunJobsModule.registerRemoteRunnerAsync({
   // @ts-expect-error -- the factory answers with the target
   useFactory: () => ({ schedule: "0 2 * * *" }),
 });
+
+/* `@DefineJob` and the plain `@Process` check what the method answers with. */
+export class ResultChecked {
+  /** Answers with the declared string. */
+  @DefineJob<string>("declared")
+  async declared(job: Job<Email>): Promise<string> {
+    return job.data.to;
+  }
+
+  // @ts-expect-error -- the decorator declares a string result
+  @DefineJob<string>("declaredBad")
+  async declaredBad(): Promise<number> {
+    return 1;
+  }
+
+  /** Answers with the declared result, which the result schema takes. */
+  @DefineJob<number>("fromSchema", { schema: { result: z.number() } })
+  fromSchema(): number {
+    return 1;
+  }
+
+  // @ts-expect-error -- the result schema takes a number, not the declared string
+  @DefineJob<string>("fromSchemaBad", { schema: { result: z.number() } })
+  async fromSchemaBad(): Promise<string> {
+    return "x";
+  }
+
+  /** With neither, any method fits, as before. */
+  @DefineJob("free", { attempts: 2 })
+  async free(_job: Job<Email>, _ctx: ProcessorContext): Promise<boolean> {
+    return true;
+  }
+
+  /** The plain `@Process`, with a declared result. */
+  @Process<string>("welcome")
+  async welcome(job: Job<Email>): Promise<string> {
+    return job.data.to;
+  }
+
+  // @ts-expect-error -- the plain form's declared result is a string
+  @Process<string>("welcomeBad")
+  welcomeBad(): boolean {
+    return true;
+  }
+}
+
+/* Still a method decorator where Nest composes them. */
+export const composed = applyDecorators(
+  DefineJob("composed", { attempts: 2 }),
+  Process("composed"),
+);

@@ -367,9 +367,20 @@ The silent ones come first, then the loud ones.
     `jobs as BunJobs` or `as any` there. Inject the context by its class
     (`constructor(readonly jobs: AppJobsContext)`) to keep the map's checks.
     A `@DefineJob` name outside the map is registered by
-    `jobs.defineByName()`, so its `job.data` is `unknown`: give it a
-    `schema`. `definitions()` on a typed context is typed with the declared
-    names only, though it lists those too; read `name` as a `string`.
+    `jobs.defineByName()` as an untyped job: give it a `schema`.
+    `definitions()` on a typed context lists it as a `RuntimeJobDefinition`;
+    check `"visit" in definition` before reading `handler`.
+31. **Typing a job handler's or listener's parameters without telling the
+    decorator.** `@DefineJob("pay")`, `@Process("pay")` and
+    `@OnWorkerEvent("completed")` take any method: the job is untyped, and
+    `@OnWorkerEvent`'s plain form refuses a `Job<Email, string>` parameter
+    (TS1241). Name the types on the decorator: `@DefineJob<Receipt>(…)` and
+    `@Process<Receipt>(…)` hold the method's return to `Receipt`, and
+    `@OnWorkerEvent<Email, string>("completed")` (or the token form,
+    `@OnWorkerEvent(EmailsQueue, "completed")`) types the listener. Never
+    cast the job inside the method. The untyped `@DefineJob` and `@Process`
+    stay plain `MethodDecorator`s for `applyDecorators()`; their typed forms,
+    and every `@OnWorkerEvent`, do not fit it.
 
 ## Testing
 

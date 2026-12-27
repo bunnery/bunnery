@@ -7,7 +7,7 @@ import type {
   StoredSummonStatus,
 } from "../summon/status";
 import type { SummonStatus } from "../summon/types";
-import type { ResolvedJobsApiConfig } from "./config";
+import type { JobsApiContext, ResolvedJobsApiConfig } from "./config";
 import { RunnerController } from "../runner/RunnerController";
 import { ConfigError } from "../shared/errors";
 import { assertSegment } from "../shared/keys";
@@ -236,6 +236,30 @@ type QueueSourceConfig = Pick<
 > &
   Partial<Pick<ResolvedJobsApiConfig, "driver" | "namespace" | "logger">>;
 
+/**
+ * Opens a queue the API knows only by name, for `visit`: a function that
+ * works whatever the queue's jobs carry, so no type is chosen for them here.
+ * Their data is checked, where it is read, by the job's own schema.
+ */
+function withQueue<R>(
+  jobs: Pick<JobsApiContext, "queue">,
+  name: string,
+  visit: <TData, TResult>(queue: BunQueue<TData, TResult>) => R,
+): R {
+  return visit(jobs.queue(name));
+}
+
+/**
+ * The queue type the API's routes work with, as {@link QueueSource.get}
+ * answers it.
+ */
+type ApiQueue = Awaited<ReturnType<QueueSource["get"]>>;
+
+/** A queue the API opened by name, as its routes work with it. */
+function asApiQueue<TData, TResult>(queue: BunQueue<TData, TResult>): ApiQueue {
+  return queue;
+}
+
 /** The queues a configuration can reach. */
 export class QueueSource {
   /** The resolved configuration. */
@@ -319,7 +343,7 @@ export class QueueSource {
         `Queue "${name}" has no instance and there is no \`jobs\` to build one`,
       );
     }
-    return jobs.queue(name);
+    return withQueue(jobs, name, asApiQueue);
   }
 
   /**
@@ -341,7 +365,7 @@ export class QueueSource {
     const name = parseSegment(value, "queue");
     const jobs = this.#config.jobs;
     if (this.#known && jobs && !(await this.has(name))) {
-      return { queue: jobs.queue(name), created: true };
+      return { queue: withQueue(jobs, name, asApiQueue), created: true };
     }
     return { queue: await this.get(name), created: false };
   }

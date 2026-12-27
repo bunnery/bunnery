@@ -26,7 +26,7 @@ export interface BunJobsModuleContext {
   /** The context's runners, for runner event listeners. */
   readonly runners: BunJobs["runners"];
   /** The queue `name`, created with `options` on first use. */
-  readonly queue: <TData = unknown, TResult = unknown>(
+  readonly queue: <TData, TResult>(
     name: string,
     options?: BunJobsQueueOptions<TData, TResult>,
   ) => BunQueue<TData, TResult>;
@@ -45,11 +45,13 @@ export interface BunJobsModuleContext {
   /** A queue's summon controller, built with `policy` the first time. */
   readonly summonController: BunJobs["summonController"];
   /** Defines a `@DefineJob` handler by its name, which the module learns at run time. */
-  readonly defineByName: (
+  readonly defineByName: <TData, TResult>(
     name: string,
-    handler: JobProcessor<unknown, unknown>,
-    options?: Parameters<BunJobs["defineByName"]>[2],
-  ) => unknown;
+    handler: JobProcessor<TData, TResult>,
+    options?: Parameters<
+      typeof BunJobs.prototype.defineByName<TData, TResult>
+    >[2],
+  ) => void;
   /**
    * Starts the registry worker that runs the defined jobs. The module only
    * runs, stops and closes it and reads its state, none of which takes the

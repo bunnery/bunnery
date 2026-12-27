@@ -3224,8 +3224,9 @@ since Nest needs them before any factory runs. None of the three is a
 which takes the job map's types, so `new BunJobs<AppJobs>(…)` and
 `class AppJobsContext extends BunJobs<AppJobs> {}` both fit. The module
 registers each `@DefineJob` handler with `jobs.defineByName()`, by the name it
-reads from the decorator, with `unknown` data that the job's `schema`
-checks. (Before 4.4.0 they were typed `BunJobs<any, any>`.)
+reads from the decorator: a method found at run time is an untyped job, its
+data checked by the job's `schema`. (Before 4.4.0 they were typed
+`BunJobs<any, any>`.)
 
 The context is injected as the class, `constructor(jobs: BunJobs)`, or with
 `@InjectBunJobs(context?)`; `getBunJobsToken(context?)` is its token.
@@ -3806,6 +3807,22 @@ difference from `@Process` is @bunnery/jobs': a defined job lives on the registr
 context, and `forRoot({ token: AppJobs })` keeps a typed registry's compile-time
 checks where it is injected.
 
+**Give the decorator the result type** and the method must answer with it, whatever
+its parameters are: `@DefineJob<Receipt>("pay")` and the plain `@Process<Receipt>("pay")`
+refuse, at compile time, a method whose return is not a `Receipt` (or a promise of one),
+and with `@DefineJob<Receipt>` a `schema.result` must take a `Receipt`. Without a type
+argument the decorators are the plain `MethodDecorator`s they always were, so
+`applyDecorators()` takes them and any method fits; such a job is untyped, its data and
+result `unknown` unless its `schema` checks them at run time. (Since 4.4.0.)
+
+```ts
+@Injectable()
+export class PaymentJobs {
+  @DefineJob<Receipt>("pay", { schema: { data: Payment, result: ReceiptSchema } })
+  async pay(@JobData() payment: Payment): Promise<Receipt> { … }
+}
+```
+
 ### Events
 
 @bunnery/jobs has four event sources, and a decorator for each, attached at bootstrap before
@@ -3832,6 +3849,9 @@ export class EmailProcessor {
 
   @OnWorkerEvent(EmailsQueue, "completed") // the payload typed from the queue's token
   sent(job: Job<Email, string>, result: string) { … }
+
+  @OnWorkerEvent<Email, string>("completed") // the payload's types named, no token
+  delivered(job: Job<Email, string>, result: string) { … }
 }
 
 @Injectable()
@@ -3842,7 +3862,12 @@ export class Audit {
 ```
 
 **The method's parameters are checked against the event at compile time**, and a scoped
-form exists only for the job events that have one. A method can carry several.
+form exists only for the job events that have one. A method can carry several. The plain
+string form types the job as untyped, `Job<unknown, unknown>`, so a parameter typed
+`Job<Email, string>` is refused there: name the types, `@OnWorkerEvent<Email, string>(…)`
+(since 4.4.0), or use the token form. With the types named, the method must fit one of the
+worker's listeners for them; add the event as a third type argument,
+`<Email, string, "completed">`, to hold it to that event's alone.
 
 - **An error in a listener is logged, never rethrown**, with the class and method, thrown
   or rejected, and affects no job. @bunnery/jobs swallows a synchronous throw in silence, and an

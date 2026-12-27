@@ -18,8 +18,9 @@
  *   payload is a compile error (the `@ts-expect-error` line, proved by
  *   `bun scripts/typecheck.ts`). At run time only a schema checks a payload.
  * - **A `@DefineJob` name the map does not declare** still runs: the module
- *   registers it with `jobs.defineByName()`, its data `unknown` and checked by
- *   the decorator's `schema`, which refuses a wrong payload where it is added.
+ *   registers it with `jobs.defineByName()`, its data checked by the
+ *   decorator's `schema`, which refuses a wrong payload where it is added.
+ *   `@DefineJob<void>` makes the compiler check the method's return too.
  *
  * Decorators on constructor parameters need the working directory's
  * `tsconfig.json` (oven-sh/bun#28605): run this from `examples/nest`.
@@ -64,7 +65,7 @@ jobs.define("welcome", (job) => {
 @Injectable()
 class AuditJobs {
   /** A name `AppJobs` does not declare: the module defines it by name. */
-  @DefineJob("audit", { schema: { data: AuditEntry } })
+  @DefineJob<void>("audit", { schema: { data: AuditEntry } })
   audit(job: Job<z.infer<typeof AuditEntry>>) {
     done.push(`audit:${job.data.action}`);
   }
@@ -131,8 +132,8 @@ try {
       .toSorted(),
     ["audit", "welcome"],
   );
-  // The registry queue, read without the job map: a name known at run time.
-  const registry = jobs.queue<unknown, unknown>("jobs");
+  // The registry queue, viewed with the audit job's payload: what its schema takes.
+  const registry = jobs.queue<z.input<typeof AuditEntry>, void>("jobs");
   await registry.add("audit", { action: "sign-in" });
   await waitFor("the audit job", () => done.includes("audit:sign-in"));
   check("its handler ran", done.includes("audit:sign-in"));
