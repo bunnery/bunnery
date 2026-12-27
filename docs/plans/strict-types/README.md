@@ -595,6 +595,21 @@ ui are split by area, each sub-part one PR, stacked.
 
 ## 6. What stays: for the user
 
+**The user's decisions (2026-12-27)** on the questions below:
+
+- **Q1 and Q2: allowed.** `unknown` stays in rest-tuple constraints and in type-level computation (conditional and mapped types, `infer`), never as a value's type.
+- **Q3: approved.** A new public `readError(value): Error` in @bunnery/contract; error hooks take `Error`, and a thrown non-Error arrives wrapped, the original as `cause`. A behaviour change, in the changelog.
+- **Q4: keep the spec's types.** The vendored Standard Schema copies stay as the spec writes them; bunnery's own APIs around them are generic.
+- **Q5: generic per call** for sinks (log fields, `cause`, debug output).
+- **Q6: yes.** The untyped-job exception covers runner handlers' `TArgs = unknown` and the queue-level aliases on the job defaults.
+- **Q7: one checking reader per run-time-loaded module.**
+- **Q8: `object | undefined`** is the WebSocket upgrade data default.
+- **Q9: yes.** The five `no-unsafe-*` rules are errors in shipped code, under the ratchet.
+- **Q10: yes.** No `any` disable directive is left: the router-compat ones are rewritten, the BunJobs one becomes a structural handle.
+- **Q11: literals** over a cast helper.
+- **New names:** `JsonValue`, `JsonObject` and `JsonPrimitive` move to @bunnery/contract (@bunnery/common re-exports them). `readError` is approved. The jobs handles' names are proposed to the user in P11a, before they are built.
+- **Running it:** start now, four agents at once, in the waves of §5; the jobs and nest parts wait for `fix/jobs-api-typed-bunjobs` to merge.
+
 These are the places where I believe `unknown` or a cast is needed beyond the
 two allowed forms, with my reasoning. Each needs the user's decision.
 
