@@ -1,4 +1,4 @@
-import { Controller, Get } from "@nestjs/common";
+import { Controller, Get, RequestTimeoutException } from "@nestjs/common";
 
 @Controller()
 export class SlowController {
@@ -10,5 +10,11 @@ export class SlowController {
   @Get("stuck")
   async stuck() {
     await new Promise(() => {}); // never settles
+  }
+
+  @Get("upstream")
+  async upstream() {
+    await Bun.sleep(100); // as if a call to another service gave up
+    throw new RequestTimeoutException();
   }
 }

@@ -1,9 +1,10 @@
-for (const path of ["/fast", "/stuck"]) {
+for (const path of ["/fast", "/stuck", "/upstream"]) {
   const started = performance.now();
   const answer = await fetch(`http://localhost:3000${path}`);
-  await answer.text();
+  const body = await answer.text();
   const seconds = (performance.now() - started) / 1000;
-  const type = answer.headers.get("content-type");
-  console.log(path, answer.status, type);
+  console.log(path, answer.status, body);
+  const retry = answer.headers.get("retry-after");
+  if (retry) console.log(`  retry-after: ${retry}`);
   console.log(`  after ${seconds.toFixed(0)} s`);
 }
