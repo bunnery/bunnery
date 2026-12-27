@@ -57,12 +57,14 @@ export function checkDirectoryAnswer(name: string): string | undefined {
 /** The prompter on `@clack/prompts`, loaded now. */
 export async function clackPrompter(): Promise<Prompter> {
   const clack = await import("@clack/prompts");
-  const answer = <T>(value: T): Answer<Exclude<T, symbol>> =>
-    clack.isCancel(value) ? CANCELLED : (value as Exclude<T, symbol>);
+  // A prompt answers a symbol only when it is cancelled (clack's isCancel).
+  const answer = <T extends boolean | string | readonly string[]>(
+    value: T | symbol,
+  ): Answer<T> => (typeof value === "symbol" ? CANCELLED : value);
   return {
     intro: (title) => clack.intro(title),
     directory: async (initial) =>
-      answer(
+      answer<string>(
         await clack.text({
           message: "Where should the app go?",
           placeholder: initial,
@@ -74,7 +76,7 @@ export async function clackPrompter(): Promise<Prompter> {
         }),
       ),
     base: async () =>
-      answer(
+      answer<BaseName>(
         await clack.select<BaseName>({
           message: "Which base?",
           initialValue: "common",
@@ -86,7 +88,7 @@ export async function clackPrompter(): Promise<Prompter> {
         }),
       ),
     modules: async () =>
-      answer(
+      answer<ModuleName[]>(
         await clack.multiselect<ModuleName>({
           message: "Add any packages? (space to choose, enter when done)",
           required: false,
@@ -98,7 +100,7 @@ export async function clackPrompter(): Promise<Prompter> {
         }),
       ),
     confirm: async (message, initial) =>
-      answer(await clack.confirm({ message, initialValue: initial })),
+      answer<boolean>(await clack.confirm({ message, initialValue: initial })),
     progress: (message) => {
       const spin = clack.spinner();
       spin.start(message);

@@ -8,7 +8,7 @@
  * the marked places (`// bunnery:<place>`), which the installers fill.
  */
 import type { EnvSection } from "./envFile";
-import type { InstallerPart, MarkedPlace } from "./installer";
+import type { AppScript, InstallerPart, MarkedPlace } from "./installer";
 import type { Selection } from "./selection";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, sep } from "node:path";
@@ -135,7 +135,7 @@ export function installersFor(selection: Selection): InstallerPart[] {
 
 /** Every file under `dir`, as paths relative to it with `/` between folders. */
 function filesUnder(dir: string): string[] {
-  return (readdirSync(dir, { recursive: true }) as string[])
+  return readdirSync(dir, { recursive: true, encoding: "utf8" })
     .filter((path) => statSync(join(dir, path)).isFile())
     .map((path) => path.split(sep).join("/"))
     .sort();
@@ -163,20 +163,30 @@ export function fillMarkedPlaces(
       continue;
     }
     const [, indent = "", place = ""] = match;
-    if (!(MARKED_PLACES as readonly string[]).includes(place)) {
+    if (!isMarkedPlace(place)) {
       throw new Error(`${path}: unknown marked place "${place}"`);
     }
-    for (const snippet of snippets[place as MarkedPlace]) {
+    for (const snippet of snippets[place]) {
       out.push(...snippet.split("\n").map((part) => `${indent}${part}`));
     }
   }
   return out.join("\n");
 }
 
+/** Whether `place` is one the installers fill. */
+function isMarkedPlace(place: string): place is MarkedPlace {
+  return MARKED_PLACES.some((known) => known === place);
+}
+
+/** The listed third-party ranges, by package name. */
+const THIRD_PARTY_RANGES: ReadonlyMap<string, string> = new Map(
+  Object.entries(THIRD_PARTY),
+);
+
 /** The range a dependency is written with. */
 function rangeOf(name: string, version: string): string {
   if (name.startsWith("@bunnery/")) return `^${version}`;
-  const range = (THIRD_PARTY as Record<string, string>)[name];
+  const range = THIRD_PARTY_RANGES.get(name);
   if (range === undefined) {
     throw new Error(`no version is listed for ${name} (lib/versions.ts)`);
   }
@@ -230,17 +240,21 @@ export function compose(
     }
   }
 
-  const snippets = Object.fromEntries(
-    MARKED_PLACES.map((place) => [
-      place,
-      parts.flatMap((part) => part.snippets?.[place] ?? []),
-    ]),
-  ) as Record<MarkedPlace, string[]>;
+  /** Every part's lines for `place`, in the parts' order. */
+  const linesFor = (place: MarkedPlace) =>
+    parts.flatMap((part) => part.snippets?.[place] ?? []);
+  const snippets: Record<MarkedPlace, string[]> = {
+    imports: linesFor("imports"),
+    open: linesFor("open"),
+    install: linesFor("install"),
+    env: linesFor("env"),
+    "auth-options": linesFor("auth-options"),
+    "test-imports": linesFor("test-imports"),
+    "test-env": linesFor("test-env"),
+  };
 
-  const scripts = Object.assign(
-    {},
-    ...parts.map((part) => part.scripts ?? {}),
-  ) as Record<string, { command: string; about: string }>;
+  const scripts: Record<string, AppScript> = {};
+  for (const part of parts) Object.assign(scripts, part.scripts);
   const env = parts.flatMap((part) => (part.env ? [part.env] : []));
   const layout = parts.flatMap((part) => part.layout ?? []);
   const tokens: Record<string, string> = {

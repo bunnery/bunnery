@@ -75,12 +75,24 @@ export interface ScaffoldResult {
   readonly nextSteps: readonly string[];
 }
 
-/** This package's version. */
-async function ownVersion(): Promise<string> {
-  const manifest = (await Bun.file(
-    new URL("../package.json", import.meta.url),
-  ).json()) as { version: string };
-  return manifest.version;
+/** The `version` of a parsed `package.json`, checked. */
+function readVersion(manifest: unknown): string {
+  if (
+    typeof manifest === "object" &&
+    manifest !== null &&
+    "version" in manifest &&
+    typeof manifest.version === "string"
+  ) {
+    return manifest.version;
+  }
+  throw new Error("@bunnery/create's package.json names no version");
+}
+
+/** The package's version, read from its own manifest. */
+export async function packageVersion(): Promise<string> {
+  return readVersion(
+    await Bun.file(new URL("../package.json", import.meta.url)).json(),
+  );
 }
 
 /**
@@ -166,7 +178,7 @@ export async function scaffold(
   const name = options.name ?? packageNameFor(own);
   const composition = compose(selection, {
     name,
-    version: options.version ?? (await ownVersion()),
+    version: options.version ?? (await packageVersion()),
     agentRules: options.agentRules !== false,
     env: options.env === true,
   });

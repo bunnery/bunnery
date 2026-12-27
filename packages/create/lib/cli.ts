@@ -19,7 +19,7 @@ import { ScaffoldError } from "./errors";
 import { quietReason, styles, useColour } from "./modes";
 import { BASES, CORE, MODULES } from "./modules";
 import { CANCELLED, checkDirectoryAnswer } from "./prompts";
-import { scaffold } from "./scaffold";
+import { packageVersion, scaffold } from "./scaffold";
 import { generateClient, gitInit, install, spawnRunner } from "./steps";
 
 /** Where the command writes, so a test can read what it said. */
@@ -55,14 +55,7 @@ export const EXIT = { done: 0, failed: 1, usage: 2, cancelled: 130 } as const;
 export const DEFAULT_DIRECTORY = "my-app";
 
 /** The package's version, read from its own manifest. */
-export async function packageVersion(): Promise<string> {
-  const manifest = (await Bun.file(
-    new URL("../package.json", import.meta.url),
-  ).json()) as {
-    version: string;
-  };
-  return manifest.version;
-}
+export { packageVersion };
 
 /** The help text, built from the tables so it lists every module. */
 export function helpText(): string {

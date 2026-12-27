@@ -42,6 +42,10 @@ import { resolveSelection } from "../lib/selection";
 import { startRegistry } from "../../../scripts/lib/registry";
 import { REPO } from "./inRepo";
 import { OPTION_SETS, QUICK_SETS } from "./sets";
+import { z } from "zod";
+
+/** The part of an app's `package.json` read here: its scripts. */
+const Scripts = z.object({ scripts: z.record(z.string(), z.string()) });
 
 /** One step's result. */
 interface Step {
@@ -112,9 +116,9 @@ const tail = (output: string) =>
 
 /** The file the app's `start` script runs (`bun src/server.ts`), run here without `bun run` so a signal reaches it. */
 function startFile(app: string): string {
-  const manifest = JSON.parse(
-    readFileSync(join(app, "package.json"), "utf8"),
-  ) as { scripts: Record<string, string> };
+  const manifest = Scripts.parse(
+    JSON.parse(readFileSync(join(app, "package.json"), "utf8")),
+  );
   const start = /^bun (\S+)$/.exec(manifest.scripts.start ?? "");
   if (!start?.[1])
     throw new Error(`${app}: the start script is not "bun <file>"`);
@@ -356,7 +360,7 @@ async function check(
 /** The value after `name` in `argv`, every time it appears. */
 function values(argv: readonly string[], name: string): string[] {
   return argv.flatMap((arg, index) =>
-    arg === name && argv[index + 1] ? [argv[index + 1] as string] : [],
+    arg === name && argv[index + 1] !== undefined ? [argv[index + 1]] : [],
   );
 }
 

@@ -19,6 +19,10 @@ import {
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { scaffold } from "../lib/scaffold";
+import { z } from "zod";
+
+/** The part of an app's `package.json` read here: its scripts. */
+const Scripts = z.object({ scripts: z.record(z.string(), z.string()) });
 
 /** The package's root. */
 export const PACKAGE = resolve(import.meta.dir, "..");
@@ -51,9 +55,9 @@ const GENERATOR_PREFIX =
  * arguments.
  */
 export function generateClient(app: string, check = false): string[] {
-  const manifest = JSON.parse(
-    readFileSync(join(app, "package.json"), "utf8"),
-  ) as { scripts: Record<string, string> };
+  const manifest = Scripts.parse(
+    JSON.parse(readFileSync(join(app, "package.json"), "utf8")),
+  );
   const script = manifest.scripts[check ? "check:client" : "gen:client"] ?? "";
   if (!script.startsWith(GENERATOR_PREFIX))
     throw new Error(

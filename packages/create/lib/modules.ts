@@ -126,15 +126,15 @@ export const CORE: readonly CoreInfo[] = [
 
 /** Whether `value` names a base. */
 export function isBaseName(value: string): value is BaseName {
-  return (BASE_NAMES as readonly string[]).includes(value);
+  return BASE_NAMES.some((name) => name === value);
 }
 
 /** Whether `value` names a module. */
 export function isModuleName(value: string): value is ModuleName {
-  return (MODULE_NAMES as readonly string[]).includes(value);
+  return MODULE_NAMES.some((name) => name === value);
 }
 
 /** Whether `value` names a part of the core. */
 export function isCoreName(value: string): value is CoreName {
-  return (CORE_NAMES as readonly string[]).includes(value);
+  return CORE_NAMES.some((name) => name === value);
 }
