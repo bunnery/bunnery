@@ -96,6 +96,33 @@ export async function jobSchemaTypeChecks(): Promise<void> {
     schema: { data: z.object({ to: z.number() }) },
   });
 
+  /* --- defineByName(): the schema or the handler types the job ----------- */
+
+  const Audit = z.object({ actor: z.string(), at: z.coerce.date() });
+  typed.defineByName(
+    "audit-from-a-decorator",
+    async (job) => {
+      type Data = Equal<typeof job.data, { actor: string; at: Date }>;
+      type _Data = Expect<Data>;
+      return job.data.actor.length;
+    },
+    { schema: { data: Audit, result: z.number() } },
+  );
+  const auditSchema = { schema: { data: Audit } };
+  // @ts-expect-error -- the schema's output has no `id`
+  typed.defineByName("audit-bad", async (job) => job.data.id, auditSchema);
+  const resultSchema = { schema: { result: z.number() } };
+  // @ts-expect-error -- the result schema takes a number, not a string
+  typed.defineByName("audit-result", async () => "done", resultSchema);
+  // Without a schema, the handler's annotation names the data.
+  typed.defineByName(
+    "audit-plain",
+    async (job: { data: { actor: string } }) => job.data.actor,
+  );
+  const answersANumber = async (job: { data: { n: number } }) => job.data.n;
+  // @ts-expect-error -- explicit types and a handler that disagrees
+  typed.defineByName<{ n: number }, string>("audit-explicit", answersANumber);
+
   /* --- define() on an untyped context ------------------------------------ */
 
   const jobs = new BunJobs({ namespace: "types", driver });

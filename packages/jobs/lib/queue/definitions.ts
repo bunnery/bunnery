@@ -57,6 +57,36 @@ export interface JobDefinition<TData = unknown, TResult = unknown> {
 }
 
 /**
+ * A job `defineByName()` defined, as a typed context's `definitions()` lists
+ * it: the job map does not name it, so its data and result types are reached
+ * through {@link RuntimeJobDefinition.visit}, which hands the definition to a
+ * function that works for any of them.
+ *
+ * ```ts
+ * for (const definition of jobs.definitions()) {
+ *   if ("visit" in definition) {
+ *     definition.visit((entry) => entry.handler.length);
+ *   }
+ * }
+ * ```
+ */
+export interface RuntimeJobDefinition {
+  /** The name it was defined under: any string, possibly a declared one it replaced. */
+  readonly name: string;
+  /** What its jobs carry by default, as `define()`'s options are recorded. */
+  readonly options: JobDefinitionOptions;
+  /** Its schemas, `{ data, result }`; absent when none was given. */
+  readonly schema?: JobSchema;
+  /**
+   * Hands the definition, with its own data and result types, to `visitor`,
+   * and answers with what `visitor` returns.
+   */
+  readonly visit: <R>(
+    visitor: <TData, TResult>(definition: JobDefinition<TData, TResult>) => R,
+  ) => R;
+}
+
+/**
  * The definitions a context knows about.
  *
  * Deliberately a plain map rather than anything cleverer: the whole value is

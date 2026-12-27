@@ -23,7 +23,11 @@ export { RemoteWorker, type RemoteWorkerOptions } from "./RemoteWorker";
 /**
  * The queue: producers, consumers and the job they exchange.
  */
-export type { JobDefinition, JobDefinitionOptions } from "./definitions";
+export type {
+  JobDefinition,
+  JobDefinitionOptions,
+  RuntimeJobDefinition,
+} from "./definitions";
 export { JobDefinitions } from "./definitions";
 export { Job } from "./Job";
 export type { JobEvent, JobHooks, JobUpdate } from "./Job";

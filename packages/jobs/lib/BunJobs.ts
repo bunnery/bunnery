@@ -9,7 +9,11 @@ import type { JobsNotifierOptions } from "./notifier";
 import type { RemoteEndpointTarget } from "./queue/endpoint/target";
 import type { RemoteWorkerOptions } from "./queue/RemoteWorker";
 import type { BackoffStrategy } from "./queue/backoff";
-import type { JobDefinition, JobDefinitionOptions } from "./queue/definitions";
+import type {
+  JobDefinition,
+  JobDefinitionOptions,
+  RuntimeJobDefinition,
+} from "./queue/definitions";
 import type {
   BunQueueOptions,
   BunQueueWorkerOptions,
@@ -39,6 +43,7 @@ import type {
   JobSchema,
   QueueCheckLookup,
   JobValidationOptions,
+  ProcessorJobSchema,
   QueueValidationOptions,
   SchemaData,
   SchemaResult,
@@ -310,13 +315,16 @@ export type TypedDefinitionSchema<TData> = JobSchema & {
 
 /**
  * What `definitions()` answers with: `JobDefinition<never, never>` with no
- * declared map, exactly as before, and a {@link TypedJobDefinition} with one.
+ * declared map, exactly as before. With one, a {@link TypedJobDefinition}, or
+ * a {@link RuntimeJobDefinition} for a name `defineByName()` defined at run
+ * time. Checking `name` against a declared name keeps both, since
+ * `defineByName()` may have replaced a declared definition too.
  *
  * @typeParam TJobs The declared job map, or the default `JobMap` for none.
  */
 export type JobDefinitionOf<TJobs> = string extends keyof TJobs
   ? JobDefinition<never, never>
-  : TypedJobDefinition<TJobs>;
+  : TypedJobDefinition<TJobs> | RuntimeJobDefinition;
 
 /**
  * The worker `start()` returns: typed over the declared map — its listeners
@@ -1199,7 +1207,8 @@ export class BunJobs<
     handler: JobProcessor<any, any, any>,
     options: JobDefinitionOptions & JobValidationOptions = {},
   ): this {
-    return this.#define(name, handler, options);
+    this.#define(name, handler, options);
+    return this;
   }
 
   /**
@@ -1215,26 +1224,41 @@ export class BunJobs<
    *
    * The name is any string, even on a typed context: the job map exists only
    * at compile time, so nothing at run time can refuse a name outside it.
-   * The handler's `job.data` is `unknown`; `options.schema` (any Standard
-   * Schema), when given, checks it where a job of this name is added and
-   * before the handler runs, as `define()`'s does. A name already defined is
-   * replaced. Throws the `ConfigError`s `define()` throws: an empty name, a
-   * `concurrency` that is not a whole number of at least 1.
+   * With `options.schema` (any Standard Schema), the handler's `job.data` is
+   * the data schema's output, checked where a job of this name is added and
+   * before the handler runs, as `define()`'s is. A name already defined is
+   * replaced. On a typed context, `definitions()` lists it as a
+   * {@link RuntimeJobDefinition}. Throws the `ConfigError`s `define()`
+   * throws: an empty name, a `concurrency` that is not a whole number of at
+   * least 1.
    */
-  defineByName(
+  defineByName<TData, TResult>(
     name: string,
-    handler: JobProcessor<unknown, unknown>,
-    options: JobDefinitionOptions & JobValidationOptions = {},
+    handler: JobProcessor<TData, TResult>,
+    options: JobDefinitionOptions &
+      JobValidationOptions<ProcessorJobSchema<TData, TResult>> = {},
   ): this {
-    return this.#define(name, handler, options);
+    const definition = this.#define(name, handler, options);
+    // The entry `definitions()` lists for this name on a typed context: the
+    // name is not in the job map, so its types travel with the definition.
+    const visit = <R>(
+      visitor: <TVisitData, TVisitResult>(
+        entry: JobDefinition<TVisitData, TVisitResult>,
+      ) => R,
+    ): R => visitor(definition);
+    Object.defineProperty(definition, "visit", {
+      value: visit,
+      enumerable: false,
+    });
+    return this;
   }
 
-  /** What `define()` and `defineByName()` do: checks, lifts the validation out of the options, and records the definition. */
-  #define(
+  /** What `define()` and `defineByName()` do: checks, lifts the validation out of the options, and records the definition, which it answers with. */
+  #define<TData, TResult>(
     name: string,
-    handler: JobProcessor<unknown, unknown>,
+    handler: JobProcessor<TData, TResult>,
     options: JobDefinitionOptions & JobValidationOptions,
-  ): this {
+  ): JobDefinition<TData, TResult> {
     if (typeof name !== "string" || name.length === 0) {
       throw new ConfigError("A job definition needs a name", { name });
     }
@@ -1254,7 +1278,7 @@ export class BunJobs<
     }
 
     const check = compileJobCheck(validation, `define("${name}")`, name);
-    const definition: JobDefinition<unknown, unknown> = {
+    const definition: JobDefinition<TData, TResult> = {
       name,
       handler,
       options: plain,
@@ -1279,7 +1303,7 @@ export class BunJobs<
       this.#checks.set(name, check);
       this.#attachChecks();
     }
-    return this;
+    return definition;
   }
 
   /**
@@ -1333,7 +1357,9 @@ export class BunJobs<
 
   /**
    * Every job name defined here, with how to run it. On a typed context each
-   * one is discriminated by name, so checking `name` types its handler.
+   * declared one is discriminated by name; a name `defineByName()` added is
+   * there too, as a {@link RuntimeJobDefinition} (`"visit" in definition`),
+   * even when the name is a declared one it replaced.
    */
   definitions(): JobDefinitionOf<TJobs>[] {
     // The same objects `define` stored; only the declared map can say which

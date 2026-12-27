@@ -567,6 +567,7 @@ export {
   type JobDefinition,
   type JobDefinitionOptions,
   JobDefinitions,
+  type RuntimeJobDefinition,
   JobDraft,
   type JobEntryData,
   type JobEntryResult,

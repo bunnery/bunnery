@@ -1482,9 +1482,10 @@ it.
 
 **A name known only at run time**, such as one a framework reads from a
 decorator, goes through `defineByName(name, handler, options?)`: what
-`define` does, on a context of any job map, with `name` any string and
-`job.data` `unknown`. Give it a `schema` to check the data where a job is
-added and before the handler runs:
+`define` does, on a context of any job map, with `name` any string. The
+handler's `job.data` is the `schema`'s output when one is given, which checks
+the data where a job is added and before the handler runs; without one, it is
+what the handler's own annotation (or `defineByName<TData, TResult>`) says:
 
 ```ts
 for (const { name, handler, schema } of discovered) {
@@ -1494,7 +1495,22 @@ for (const { name, handler, schema } of discovered) {
 
 It throws what `define` throws (an empty name, a bad `concurrency`). On a
 typed context the map is a compile-time promise only, so a name outside it is
-defined like any other.
+defined like any other, and `definitions()` lists it as a
+`RuntimeJobDefinition`: its `name`, `options` and `schema`, and `visit(f)`,
+which hands the definition, with its own data and result types, to a function
+that works for any of them. Tell the two kinds apart with `"visit" in
+definition`; a declared name that `defineByName()` replaced is a
+`RuntimeJobDefinition` too, until `define()` replaces it back.
+
+```ts
+for (const definition of jobs.definitions()) {
+  if ("visit" in definition) {
+    definition.visit((entry) => console.log(entry.name, entry.options));
+  } else {
+    console.log(definition.name, definition.handler); // a declared job
+  }
+}
+```
 
 ### Typed jobs
 

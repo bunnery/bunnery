@@ -185,9 +185,14 @@ show(
   definitions.map(({ name }) => name),
 );
 
-// Checking `name` narrows the rest of the definition, handler included.
+// Checking `name` narrows the rest of a declared definition, handler
+// included. A name defined at run time with `defineByName()` is listed too,
+// as a `RuntimeJobDefinition`, so the check skips those first.
 let invoiceAttempts: number | undefined;
 for (const definition of definitions) {
+  if ("visit" in definition) {
+    continue;
+  }
   if (definition.name === "generate-invoice") {
     type _Handler = Expect<
       Equal<

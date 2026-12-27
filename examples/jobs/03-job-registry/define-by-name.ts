@@ -9,15 +9,17 @@
  * A framework that reads job names from decorators or a config file cannot
  * call `define()` on a `BunJobs<Jobs>`: `define()` takes only the names the
  * map declares. `defineByName(name, handler, options?)` does what `define()`
- * does for any string, with `job.data` typed `unknown`:
+ * does for any string, with `job.data` typed by its schema:
  *
  * - the job runs on the registry worker beside the typed definitions;
+ * - `definitions()` lists it as a `RuntimeJobDefinition`, whose `visit()`
+ *   hands the definition, with its own types, to a function that works for
+ *   any of them;
  * - `options.schema` checks the data where a job is added and before the
  *   handler runs, as `define()`'s does;
  * - defining a name again replaces the definition;
  * - it refuses what `define()` refuses: an empty name, a bad `concurrency`.
  */
-import type { Job } from "@bunnery/jobs";
 import { BunJobs, ConfigError, JobDataValidationError } from "@bunnery/jobs";
 import { z } from "zod";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
@@ -30,19 +32,32 @@ interface Jobs {
   welcome: { data: { to: string }; result: void };
 }
 
-/** Handlers found at run time, as a framework would read them. */
-const discovered = [
-  {
-    name: "audit",
-    schema: z.object({ action: z.string().min(1) }),
-    attempts: 3,
-  },
-  {
-    name: "reindex",
-    schema: z.object({ index: z.string() }),
-    attempts: 1,
-  },
-];
+/** What an audit job carries, checked by its schema. */
+const Audit = z.object({ action: z.string().min(1) });
+/** What a reindex job carries, checked by its schema. */
+const Reindex = z.object({ index: z.string() });
+
+/** One handler found at run time, as a framework would read it. */
+interface Discovered<TData> {
+  /** The job's name. */
+  name: string;
+  /** What checks its data. */
+  schema: z.ZodType<TData>;
+  /** Its attempts. */
+  attempts: number;
+}
+
+/** Handlers found at run time, each with its own schema. */
+const audit: Discovered<z.infer<typeof Audit>> = {
+  name: "audit",
+  schema: Audit,
+  attempts: 3,
+};
+const reindex: Discovered<z.infer<typeof Reindex>> = {
+  name: "reindex",
+  schema: Reindex,
+  attempts: 1,
+};
 
 title("defineByName: names known at run time");
 
@@ -53,19 +68,10 @@ const jobs = new BunJobs<Jobs>({
 /** What each handler saw, in order. */
 const seen: string[] = [];
 
-/**
- * The attempts a name was defined with. `definitions()` on a typed context
- * names the declared jobs, so the name is read as a plain string here: a name
- * defined at run time is in the list as well.
- */
+/** The attempts a name was defined with, declared or defined by name. */
 function attemptsOf(wanted: string): number | undefined {
-  for (const { name, options } of jobs.definitions()) {
-    const defined: string = name;
-    if (defined === wanted) {
-      return options.attempts;
-    }
-  }
-  return undefined;
+  return jobs.definitions().find(({ name }) => name === wanted)?.options
+    .attempts;
 }
 
 jobs.define("welcome", (job) => {
@@ -75,16 +81,23 @@ jobs.define("welcome", (job) => {
 /* ------------------------------------------------------------------ */
 step("Each discovered name, defined beside the typed one");
 
-for (const { name, schema, attempts } of discovered) {
+/** Defines one discovered handler: its data typed by its own schema. */
+function defineDiscovered<TData>({
+  name,
+  schema,
+  attempts,
+}: Discovered<TData>): void {
   jobs.defineByName(
     name,
-    (job: Job<unknown, unknown>) => {
-      // `job.data` is `unknown`: the schema checked it before the handler ran.
+    (job) => {
+      // `job.data` is the schema's output, checked before the handler ran.
       seen.push(`${name}:${JSON.stringify(job.data)}`);
     },
     { attempts, schema: { data: schema } },
   );
 }
+defineDiscovered(audit);
+defineDiscovered(reindex);
 checkEqual(
   "definitions() lists all three, with their options",
   jobs
@@ -101,10 +114,33 @@ checkEqual(
   ],
 );
 
+/* ------------------------------------------------------------------ */
+step("definitions() lists them as visitor entries");
+
+const auditEntry = jobs.definitions().find(({ name }) => name === "audit");
+check(
+  "a name defined at run time has visit()",
+  auditEntry !== undefined && "visit" in auditEntry,
+);
+if (auditEntry !== undefined && "visit" in auditEntry) {
+  // The visitor gets the definition with its own types, whatever they are.
+  checkEqual(
+    "visit() hands back the definition",
+    auditEntry.visit((definition) => definition.name),
+    "audit",
+  );
+}
+const welcome = jobs.definitions().find(({ name }) => name === "welcome");
+check(
+  "a declared one is a plain definition",
+  welcome !== undefined && !("visit" in welcome),
+);
+
 await jobs.start();
 try {
-  // The registry queue without the job map: names known at run time.
-  const registry = jobs.queue<unknown, unknown>("jobs");
+  // The registry queue, viewed with the audit job's own payload type: what
+  // its schema takes, so the schema is what checks it.
+  const registry = jobs.queue<z.input<typeof Audit>, void>("jobs");
 
   /* ---------------------------------------------------------------- */
   step("They run on the registry worker");
