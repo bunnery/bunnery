@@ -1,0 +1,115 @@
+---
+title: Sliding window or fixed window rate limits
+navTitle: Window or bucket
+description: "Choose how a Bun rate limit counts: a sliding window, a fixed window or GCRA. See each one refuse a burst at a window's edge, with @bunnery/security."
+related:
+  - /security/rate-limits/
+  - /security/shared-state/
+  - /common/rate-limits/
+---
+
+"Ten requests a minute" can be counted three ways, and they differ most at the edge of a minute. In this guide one script sends ten requests at 0:50 and ten more at 1:05, against the same limit counted each way, on a clock it moves by hand so the result is the same every time.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir windows
+cd windows
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Write the script
+
+Create `try.ts`:
+
+```ts title="try.ts" from="examples/docs/security/how-to/sliding-or-fixed-window/try.ts"
+import { createSecurity } from "@bunnery/security";
+import type { LimitAlgorithm } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
+
+// A clock the script moves by hand, starting on a minute.
+let time = Date.UTC(2026, 0, 1, 12, 0, 0);
+const at = (seconds: number) => {
+  time = Date.UTC(2026, 0, 1, 12, 0, seconds);
+};
+
+// One server for each way of counting: 10 a minute.
+function start(algorithm: LimitAlgorithm) {
+  const security = createSecurity({
+    policy: {
+      limits: [
+        {
+          id: "api",
+          limit: 10,
+          window: "1m",
+          algorithm,
+        },
+      ],
+    },
+    now: () => time,
+  });
+  const ok = () => new Response("ok");
+  const fetch = withSecurity(security, ok, {
+    trustProxy: "loopback",
+  });
+  return Bun.serve({ port: 0, fetch });
+}
+
+// Sends `count` requests; how many passed.
+async function burst(url: URL, count: number) {
+  const headers = { "X-Forwarded-For": "203.0.113.5" };
+  let passed = 0;
+  for (let i = 0; i < count; i++) {
+    const response = await fetch(url, { headers });
+    await response.body?.cancel();
+    if (response.ok) passed++;
+  }
+  return passed;
+}
+
+// Two bursts of ten: at 0:50, and 15 seconds later.
+async function compare(algorithm: LimitAlgorithm) {
+  const server = start(algorithm);
+  at(50);
+  const before = await burst(server.url, 10);
+  at(65);
+  const after = await burst(server.url, 10);
+  const counts = `${before} at 0:50, ${after} at 1:05`;
+  console.log(`${algorithm}: ${counts}`);
+  await server.stop();
+}
+
+await compare("fixed-window");
+await compare("sliding-window");
+await compare("gcra");
+```
+
+- **`algorithm`** is how the limit counts: `"sliding-window"` (the default), `"fixed-window"` or `"gcra"`.
+- **`now`** is the engine's clock. The script sets it with `at()`, so no request waits for real time to pass. Leave it out in your app.
+
+## 3. Run it
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+fixed-window: 10 at 0:50, 10 at 1:05
+sliding-window: 10 at 0:50, 0 at 1:05
+gcra: 10 at 0:50, 2 at 1:05
+```
+
+- **A fixed window** counts each clock minute from zero. At 1:05 a new minute has begun, so ten more pass: twenty in fifteen seconds, twice the limit. It is exact and the cheapest to store, but a burst across the edge gets double.
+- **A sliding window** adds the previous minute's count, weighted by how much of it the last sixty seconds still cover. At 1:05 that is 55 of 60 seconds of the ten at 0:50, about nine, so the limit is full and nothing passes. It is smooth at the edges, and nearly as cheap.
+- **GCRA** is a bucket of ten that refills one every six seconds. Fifteen seconds after the burst it holds two. It is exact and smooth, and a refused request takes nothing from it.
+
+## Choosing one
+
+- **Most APIs: keep the default**, `"sliding-window"`. It stops a burst at the edge for the cost of two counters.
+- **A quota people read, such as "100 exports a day"**: `"fixed-window"`, which starts afresh at each window's edge, so the count a person sees resets at a known time.
+- **An even pace, such as a webhook sender or a paid API**: `"gcra"`. It needs a store with an atomic bucket. The memory store has one, and so does @bunnery/cache on Redis, Postgres, MySQL, MariaDB and SQLite. Any other store is refused when the engine starts.
+
+## Next
+
+[Rate limit an API in Bun with @bunnery/security](/security/rate-limits/) covers keys, routes and the answers a refused request gets.

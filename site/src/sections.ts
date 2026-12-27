@@ -97,6 +97,12 @@ export const sections: Section[] = [
           "how-to/limit-one-route",
           "how-to/limit-per-user",
           "how-to/limit-by-api-key",
+          "how-to/limit-expensive-requests",
+          "how-to/limit-requests-in-flight",
+          "how-to/limit-websocket-messages",
+          "how-to/limit-password-reset-requests",
+          "how-to/limit-two-factor-code-guesses",
+          "how-to/sliding-or-fixed-window",
         ],
       },
       {
@@ -130,6 +136,7 @@ export const sections: Section[] = [
           "how-to/let-googlebot-through",
           "how-to/catch-scanners-with-a-honeypot",
           "how-to/ban-an-address-from-code",
+          "how-to/plant-a-canary-api-key",
         ],
       },
       {
@@ -163,6 +170,9 @@ export const sections: Section[] = [
         pages: [
           "how-to/keep-the-policy-in-a-file",
           "how-to/send-security-alerts",
+          "how-to/record-security-events",
+          "how-to/check-the-audit-log",
+          "how-to/trust-your-own-services",
         ],
       },
       {

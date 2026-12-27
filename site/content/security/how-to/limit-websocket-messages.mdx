@@ -1,0 +1,163 @@
+---
+title: Rate limit WebSocket messages in Bun
+navTitle: WebSocket messages
+description: An HTTP limit only sees the upgrade. Limit what an open Bun WebSocket sends per second and per user, and close a socket that keeps flooding after a warning.
+related:
+  - /security/rate-limits/
+  - /common/websockets/
+  - /security/how-to/limit-requests-in-flight/
+---
+
+A rate limit on requests counts a WebSocket once, when it opens. After that, one socket can send thousands of messages a second, and each one runs your handler. In this guide @bunnery/security limits each open socket to five messages a second, drops what is over, and closes a socket that goes over twice.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir live-app
+cd live-app
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Write the server
+
+Create `server.ts`. It echoes each message back:
+
+```ts title="server.ts" from="examples/docs/security/how-to/limit-websocket-messages/server.ts"
+import type { Server } from "bun";
+import { createSecurity } from "@bunnery/security";
+import type { SocketLimiter } from "@bunnery/security";
+import { requestSecurity } from "@bunnery/security/http";
+import { withSecurity } from "@bunnery/security/serve";
+
+const security = createSecurity({
+  policy: {
+    messages: {
+      // Five a second for each socket, with bursts of ten.
+      perConnection: { limit: 5, window: "1s" },
+    },
+  },
+  logger: () => {},
+});
+
+// What each open socket keeps: its own message limiter.
+interface Socket {
+  limiter: SocketLimiter;
+}
+
+function app(request: Request, server: Server<Socket>) {
+  // The facts withSecurity read from the upgrade.
+  const facts = requestSecurity(request)?.facts;
+  if (facts) {
+    const data = { limiter: security.socket(facts) };
+    if (server.upgrade(request, { data })) return;
+  }
+  const text = "Open a WebSocket\n";
+  return new Response(text, { status: 426 });
+}
+
+// The proxy in front of the server is on this machine.
+const proxy = { trustProxy: "loopback" } as const;
+
+const server = Bun.serve<Socket>({
+  port: 3000,
+  fetch: withSecurity(security, app, proxy),
+  websocket: {
+    async message(ws, text) {
+      const decision = await ws.data.limiter.message();
+      if (decision.action === "close") {
+        ws.close(decision.code, decision.reason);
+      } else if (decision.action === "allow") {
+        ws.send(`echo ${String(text)}`);
+      }
+    },
+  },
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+- **`messages.perConnection`** is each socket's limit: five a second, from a bucket of twice that, so a short burst of ten passes.
+- **`withSecurity`** checks the upgrade request as it checks any other: lists, bans and request limits.
+- **`security.socket(facts)`** makes the socket's limiter, from the request that opened it. Its `message()` counts one message and answers what to do with it: `allow`, `drop`, or `close` with a close code.
+- **A message over the limit is dropped.** A second one over it within ten seconds closes the socket, with code `1008` and the reason `rate_limited`.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Flood it
+
+Create `try.ts`. It opens a socket, sends thirty messages at once and counts the echoes:
+
+```ts title="try.ts" from="examples/docs/security/how-to/limit-websocket-messages/try.ts"
+// One visitor's socket, as the proxy in front reports it.
+const headers = { "X-Forwarded-For": "203.0.113.5" };
+const url = "ws://localhost:3000/live";
+const ws = new WebSocket(url, { headers });
+
+let echoes = 0;
+ws.addEventListener("message", () => echoes++);
+const closed = new Promise<CloseEvent>((resolve) => {
+  ws.addEventListener("close", resolve);
+});
+await new Promise((resolve) => {
+  ws.addEventListener("open", resolve);
+});
+
+// Thirty messages at once.
+for (let i = 1; i <= 30; i++) ws.send(`message ${i}`);
+
+const { code, reason } = await closed;
+console.log(`Echoed: ${echoes} of 30`);
+console.log(`Closed: ${code} ${reason}`);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Echoed: 10 of 30
+Closed: 1008 rate_limited
+```
+
+The burst of ten passed. The eleventh was dropped, and the twelfth closed the socket, so the rest never arrived.
+
+## Limit a user's sockets together
+
+`perConnection` counts each socket alone, so a user with ten tabs open gets ten times the limit. `limits` counts across every socket of one subject, with a limit's usual fields:
+
+```ts
+import type { SecurityPolicy } from "@bunnery/security";
+
+export const policy: SecurityPolicy = {
+  messages: {
+    perConnection: { limit: 5, window: "1s" },
+    limits: [
+      {
+        id: "per-user",
+        limit: 600,
+        window: "1m",
+        key: "user",
+      },
+    ],
+  },
+};
+```
+
+The `user` comes from `createSecurity`'s `identify`, read from the upgrade request. With a shared store, the count is shared between your servers too.
+
+## On @bunnery/common
+
+On a @bunnery/common route, `securityWebSocket(security, handlers)` from `@bunnery/security/http` wraps your handlers and does the counting, dropping and closing for you.
+
+## Next
+
+[Rate limit an API in Bun with @bunnery/security](/security/rate-limits/) covers the limits on requests.

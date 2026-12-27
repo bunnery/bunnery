@@ -1,0 +1,162 @@
+---
+title: Record security events and counters in Bun
+navTitle: Record events
+description: Count every security decision per minute and keep each refused request as an event, with tokens and passwords redacted, for a dashboard or an alert.
+related:
+  - /security/how-to/send-security-alerts/
+  - /security/dry-run/
+  - /security/control-plane/
+---
+
+A refused request is worth looking at later: who sent it, to which route, and which rule stopped it. Keeping every request as it arrived would also keep the tokens and passwords it carried. In this guide `@bunnery/security/analytics` counts every decision per minute and keeps each refusal as an event, with anything that looks like a credential replaced by `[redacted]`.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir events
+cd events
+bun init -y
+bun add @bunnery/security zod
+```
+
+## 2. Record and read them
+
+Create `try.ts`. It starts a server that blocks a scanner's range, sends it a minute of traffic, then reads the events and the minute's counters:
+
+```ts title="try.ts" from="examples/docs/security/how-to/record-security-events/try.ts"
+import { createSecurity } from "@bunnery/security";
+import {
+  analyticsHook,
+  createAnalyticsRecorder,
+  createEventRing,
+  createRedactor,
+} from "@bunnery/security/analytics";
+import { withSecurity } from "@bunnery/security/serve";
+import { z } from "zod";
+
+// The parts of an event's request this script prints.
+const Text = z.record(z.string(), z.string());
+const Sample = z.object({
+  method: z.string(),
+  path: z.string(),
+  query: Text.optional(),
+  headers: Text,
+});
+
+// A clock the script moves, so the minutes close at once.
+let time = Date.UTC(2026, 0, 1, 9, 0, 0);
+const now = () => time;
+
+const service = "api";
+const recorder = createAnalyticsRecorder({ service, now });
+const ring = createEventRing({ service, recorder, now });
+const security = createSecurity({
+  policy: {
+    lists: [
+      {
+        id: "scanners",
+        ip: "203.0.113.0/24",
+        action: "block",
+      },
+    ],
+  },
+  now,
+  // Every decision goes to the counters and the events.
+  onDecision: analyticsHook({
+    recorder,
+    ring,
+    redactor: createRedactor(),
+  }),
+  logger: () => {},
+});
+
+const ok = () => new Response("ok");
+// The proxy in front of the server is on this machine.
+const proxy = { trustProxy: "loopback" } as const;
+
+const server = Bun.serve({
+  port: 0,
+  fetch: withSecurity(security, ok, proxy),
+});
+
+interface Visit {
+  ip: string;
+  path: string;
+  token?: string;
+}
+
+async function visit({ ip, path, token }: Visit) {
+  const headers = new Headers({ "X-Forwarded-For": ip });
+  const bearer = `Bearer ${token}`;
+  if (token) headers.set("Authorization", bearer);
+  const response = await fetch(new URL(path, server.url), {
+    headers,
+  });
+  await response.body?.cancel();
+}
+
+// A minute of traffic: three visitors, and a scanner.
+for (const n of [1, 2, 3]) {
+  await visit({ ip: `198.51.100.${n}`, path: "/" });
+}
+const leaky = "/export?token=demo-token-not-a-real-secret";
+const token = "demo-bearer-not-a-real-secret";
+const ip = "203.0.113.7";
+await visit({ ip, path: leaky, token });
+await visit({ ip, path: "/.env" });
+
+// 1. The events: one for each refusal.
+for (const event of ring.take(100)) {
+  const sample = Sample.parse(event.sample);
+  const { method, path, query, headers } = sample;
+  console.log(event.action, method, path);
+  console.log("  query:", JSON.stringify(query ?? {}));
+  console.log("  authorization:", headers.authorization);
+}
+
+// 2. The counters, once the minute has closed.
+time += 60_000;
+for (const row of recorder.flush()) {
+  if (row.metric !== "requests") continue;
+  const dims = JSON.stringify(row.dims);
+  console.log(row.metric, dims, row.value);
+}
+
+await server.stop();
+security.close();
+```
+
+- **`createAnalyticsRecorder`** counts each minute: requests by action, route, rule, country and status class, and the subjects refused most.
+- **`createEventRing`** keeps every refusal, challenge and dry-run hit as an event, and one allowed request in a thousand. It caps how many one subject or one rule can fill, so an attack's volume never floods it.
+- **`createRedactor`** decides what an event keeps of the request: credential headers, query values and anything shaped like a token become `[redacted]`.
+- **`analyticsHook`** joins the three to the engine's `onDecision`.
+- **`Sample`** checks the request an event kept before the script reads it, since a stored event can come from anywhere.
+- **The clock** is the script's own here, so the minute closes at once. Leave `now` out in your app.
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+block GET /export
+  query: {"token":"[redacted]"}
+  authorization: [redacted]
+block GET /.env
+  query: {}
+  authorization: undefined
+requests {"action":"allow"} 3
+requests {"action":"block"} 2
+```
+
+The scanner's two requests are events, its token and bearer header redacted. The counters say three requests were allowed and two blocked in that minute.
+
+## Send them somewhere
+
+`ring.take(n)` and `recorder.flush()` are what you collect, about once a second:
+
+- **With the control plane**, an agent sends them for you, and the security console's analytics screens read them.
+- **On your own**, store them with a store's `appendEvents` and `addCounters`, and run `analyticsMaintenance(store).start()` to roll the minutes into hours and days and delete them by age: events after 14 days, minutes after 7, hours after 90.
+
+## Next
+
+[Send security alerts to Slack or a webhook](/security/how-to/send-security-alerts/) tells you when an attack starts, rather than after.

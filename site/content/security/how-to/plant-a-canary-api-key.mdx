@@ -1,0 +1,155 @@
+---
+title: Catch a leaked API key with a canary in Bun
+navTitle: Canary API key
+description: Plant a fake API key in a backup or a config file. The first time anyone uses it, your Bun server refuses them, bans them and tells you where the leak was.
+related:
+  - /security/api-keys/
+  - /security/how-to/catch-scanners-with-a-honeypot/
+  - /security/how-to/send-security-alerts/
+---
+
+A database backup, a config file or a test seed can leak without anyone noticing. A canary tells you when one has: a fake API key, written into that one place and given to no one. Nobody honest ever sends it, so the first request that does comes from someone who read the leaked copy. In this guide @bunnery/security refuses that request, bans its address, and names the place the key was planted.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir canary-app
+cd canary-app
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/security/how-to/plant-a-canary-api-key/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
+
+// The real keys your app issues. Yours live in a database.
+const adaKey = "demo-key-for-ada-not-a-real-secret";
+const keys = new Set([adaKey]);
+
+// The key in a request's Authorization header, or "".
+function keyOf(request: Request) {
+  const header = request.headers.get("authorization");
+  return (header ?? "").replace(/^Bearer /, "");
+}
+
+const security = createSecurity({
+  policy: {
+    deception: {
+      // A key no one was ever given, written only into
+      // last quarter's database backup.
+      canaries: [
+        {
+          id: "backup-2026-q3",
+          apiKey: "canary-key-in-the-q3-backup",
+        },
+      ],
+    },
+  },
+  // Which key is calling.
+  identify: (request) => {
+    const apiKey = keyOf(request);
+    return apiKey ? { apiKey } : undefined;
+  },
+  onWarning: (warning) => {
+    const { kind, message } = warning;
+    console.log(`warning ${kind}: ${message}`);
+  },
+  logger: () => {},
+});
+
+function app(request: Request) {
+  if (!keys.has(keyOf(request))) {
+    return new Response("Unknown key\n", { status: 401 });
+  }
+  return new Response("Your orders\n");
+}
+
+// The proxy in front of the server is on this machine.
+const proxy = { trustProxy: "loopback" } as const;
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, app, proxy),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+- **`canaries`** lists each planted key with an `id` that says where it went. Use one canary per place, so the id tells you which copy leaked.
+- **`identify`** says which key is calling, read from `Authorization`. The engine compares it with the canaries before your code runs. A canary can name a user id (`user`) instead.
+- **`onWarning`** is told when a canary is used. Send it to your alerts, as [Send security alerts to Slack or a webhook](/security/how-to/send-security-alerts/) does.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Use the canary
+
+Create `try.ts`. Ada calls with her real key, then someone calls with the canary, then with Ada's key from the same address:
+
+```ts title="try.ts" from="examples/docs/security/how-to/plant-a-canary-api-key/try.ts"
+// Calls the API with `key`, from the address `ip`.
+async function call(key: string, ip: string) {
+  const url = "http://localhost:3000/orders";
+  const response = await fetch(url, {
+    headers: {
+      Authorization: `Bearer ${key}`,
+      "X-Forwarded-For": ip,
+    },
+  });
+  await response.body?.cancel();
+  return response.status;
+}
+
+const ada = "demo-key-for-ada-not-a-real-secret";
+const canary = "canary-key-in-the-q3-backup";
+
+console.log("Ada's key:", await call(ada, "198.51.100.4"));
+const office = "203.0.113.77";
+const home = "198.51.100.4";
+console.log("The canary:", await call(canary, office));
+console.log("Then Ada's key:", await call(ada, office));
+console.log("Ada, at home:", await call(ada, home));
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Ada's key: 200
+The canary: 403
+Then Ada's key: 403
+Ada, at home: 200
+```
+
+The server's terminal names the leak:
+
+```text
+warning canary.used: @bunnery/security: canary credential "backup-2026-q3" was used: where it was planted has leaked
+```
+
+- **The canary** is refused at once. Without `canaries` it would only get your app's `401`, and nobody would know.
+- **Its address is banned.** A canary counts 100 toward the address's offence score, enough for a ban, so even a real key it stole elsewhere gets `403` from there.
+- **Ada, from her own address,** is not affected.
+
+## Planting a canary
+
+- **Make it look real**: the same shape as your real keys, so whoever finds it takes it for one. This guide's key says what it is, to keep the example clear.
+- **Put it where only that copy has it**: a row in the backup, a line in the config file, a value in the seed. Never in your code's repository unless that is the place you are watching.
+- **Never give it to anyone**, and keep it out of your real key list, so no honest request can use it.
+
+## Next
+
+[Catch scanners with a honeypot in Bun](/security/how-to/catch-scanners-with-a-honeypot/) does the same for paths only a scanner asks for.

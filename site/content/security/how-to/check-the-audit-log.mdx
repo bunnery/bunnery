@@ -1,0 +1,198 @@
+---
+title: Prove the security audit log was not changed
+navTitle: Check the audit log
+description: Every change to your security policy is kept in a signed hash chain. Check it on a schedule to catch an edited or deleted entry, even by a database admin.
+related:
+  - /security/control-plane/
+  - /security/how-to/record-security-events/
+  - /security/go-live/
+---
+
+The control plane records every change to your security policy: who made it, from where, and what changed. A record like that is only worth something if nobody could quietly rewrite it, including someone with access to the database. In this guide you make a change, then edit one audit entry and delete another by hand, and watch `verifyAudit()` catch both.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir audit
+cd audit
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Set up the control plane
+
+Create `control.ts`:
+
+```ts title="control.ts" from="examples/docs/security/how-to/check-the-audit-log/control.ts"
+import { generateKeyPairSync } from "node:crypto";
+import {
+  createSecurityApi,
+  fileCheckpointSink,
+} from "@bunnery/security/control";
+import { sqliteStore } from "@bunnery/security/store";
+
+// A signing key, made on the first run and kept in a file.
+// Keep real ones in your secret store.
+async function signingKey(path: string) {
+  const file = Bun.file(path);
+  if (!(await file.exists())) {
+    const pair = generateKeyPairSync("ed25519");
+    const pem = { type: "pkcs8", format: "pem" } as const;
+    await Bun.write(path, pair.privateKey.export(pem));
+  }
+  return await file.text();
+}
+const bundleKey = await signingKey("bundle-key.pem");
+const auditKey = await signingKey("audit-key.pem");
+
+export const api = createSecurityApi({
+  store: sqliteStore({ path: "security.sqlite" }),
+  // Who is calling. Your app's own sign-in goes here.
+  authenticate: (req) =>
+    req.get("authorization") === "Bearer ada-token"
+      ? { id: "ada", name: "Ada" }
+      : null,
+  owners: ["ada"],
+  allowWithoutStepUp: true,
+  signing: { keyId: "bundles-1", privateKey: bundleKey },
+  audit: {
+    signing: { keyId: "audit-1", privateKey: auditKey },
+    // A copy of each signed checkpoint, outside the store.
+    sinks: [fileCheckpointSink("checkpoints.jsonl")],
+    // Signs the chain's head every two entries, for this
+    // guide. Leave the default of 1,000 in your app.
+    checkpointEvery: 2,
+  },
+  // A broken chain is an alert, beside your channels.
+  onAlert: (alert) => console.log(`Alert: ${alert.kind}`),
+  logger: () => {},
+  bans: { secret: "replace-me-with-32-random-characters" },
+  basePath: "/security-api",
+});
+```
+
+- **Each entry's hash** is the SHA-256 of the entry before it and the entry itself, so changing one entry breaks every hash after it.
+- **A checkpoint** signs the chain's head with the audit key. A checkpoint sink keeps a copy outside the store: here a file, in your app a webhook or another system somebody else runs.
+- **`onAlert`** hears `audit.verifyFailed` when a check finds the chain broken.
+
+## 3. Make a change, and check
+
+Create `change.ts`, where Ada saves a draft policy, and `verify.ts`, which checks the chain:
+
+```ts title="change.ts" from="examples/docs/security/how-to/check-the-audit-log/change.ts"
+import { api } from "./control";
+
+const headers = {
+  Authorization: "Bearer ada-token",
+  "Content-Type": "application/json",
+  "X-Bun-Security-Csrf": "1",
+};
+
+// Ada saves a draft that blocks one address.
+const lists = [{ ip: "203.0.113.7", action: "block" }];
+const draft = { policy: { lists }, revision: null };
+const body = JSON.stringify(draft);
+const init = { method: "PUT", headers, body };
+const path = "/policies/global/draft";
+const response = await api.router.fetch(path, init);
+console.log(`Draft saved: ${response.status}`);
+```
+
+```ts title="verify.ts" from="examples/docs/security/how-to/check-the-audit-log/verify.ts"
+import { api } from "./control";
+
+const result = await api.verifyAudit();
+console.log(`Entries checked: ${result.checked}`);
+console.log(`Intact: ${result.ok}`);
+for (const problem of result.problems) {
+  console.log(`Entry ${problem.n}: ${problem.reason}`);
+}
+```
+
+```sh title="Terminal"
+bun change.ts
+bun verify.ts
+```
+
+```text title="You should see"
+Draft saved: 200
+Entries checked: 2
+Intact: true
+```
+
+One change is two entries: the intent, written before the change, and the result after it. If the intent cannot be written, the change is refused, so no change happens without a trace.
+
+## 4. Rewrite an entry
+
+Create `edit.ts`. It opens the database and changes who made the first entry:
+
+```ts title="edit.ts" from="examples/docs/security/how-to/check-the-audit-log/edit.ts"
+import { Database } from "bun:sqlite";
+
+// Somebody with access to the database rewrites who
+// made the first change.
+const db = new Database("security.sqlite");
+db.run(
+  `UPDATE bun_security_audit
+   SET entry = replace(entry, '"ada"', '"eve"')
+   WHERE n = 1`,
+);
+db.close();
+console.log("Entry 1 now says eve");
+```
+
+```sh title="Terminal"
+bun edit.ts
+bun verify.ts
+```
+
+```text title="You should see"
+Entry 1 now says eve
+Alert: audit.verifyFailed
+Entries checked: 2
+Intact: false
+Entry 1: hash-mismatch
+```
+
+## 5. Cut off the end
+
+An edit is easy to catch. Deleting the newest entries is harder: what is left is still a valid chain. Create `cut.ts`, which deletes the last entry along with the store's own checkpoints:
+
+```ts title="cut.ts" from="examples/docs/security/how-to/check-the-audit-log/cut.ts"
+import { Database } from "bun:sqlite";
+
+// Somebody deletes the newest entry, with the store's own
+// record of the chain's head and its signed checkpoints.
+const db = new Database("security.sqlite");
+db.run(`DELETE FROM bun_security_audit WHERE n = 2`);
+db.run(`DELETE FROM bun_security_audit_head`);
+db.run(`DELETE FROM bun_security_audit_checkpoints`);
+db.close();
+console.log("Entry 2 deleted");
+```
+
+```sh title="Terminal"
+bun cut.ts
+bun verify.ts
+```
+
+```text title="You should see"
+Entry 2 deleted
+Alert: audit.verifyFailed
+Entries checked: 1
+Intact: false
+Entry 1: hash-mismatch
+Entry 2: truncated
+```
+
+The copy in `checkpoints.jsonl` still vouches for entry 2, so the check knows the chain once went further. Without a sink outside the store, the same cut passes as intact.
+
+## In your app
+
+1. **Run `verifyAudit()` on a schedule**, or call `GET /audit/verify` on the control plane, and send `audit.verifyFailed` to someone who will act on it.
+2. **Keep the sink out of reach** of whoever can write the database: a webhook to another system, or a file on another machine.
+3. **Delete old entries** with `api.purgeAudit({ before })` from a scheduled job. It keeps the oldest entry tied to a checkpoint, so the check still passes.
+
+## Next
+
+[Manage security for many Bun services](/security/control-plane/) sets the control plane up for real.

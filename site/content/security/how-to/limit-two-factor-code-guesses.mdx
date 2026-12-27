@@ -1,0 +1,180 @@
+---
+title: Limit two-factor code guesses in Bun
+navTitle: Two-factor code limits
+description: A six-digit code falls to guessing without a limit. Count wrong codes per account and per address on your Bun app's second-factor route, then refuse more.
+related:
+  - /security/sign-in/
+  - /security/how-to/stop-password-guessing/
+  - /security/bans/
+---
+
+A six-digit code has a million values. Someone who has a password and can try codes as fast as your server answers will find the right one. In this guide you mark the second-factor route, tell @bunnery/security about each wrong code, and its two-factor limits refuse the guessing: a few tries per account, and a ban for an address that keeps failing.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir two-factor
+cd two-factor
+bun init -y
+bun add @bunnery/security zod
+```
+
+## 2. Write the server
+
+Create `server.ts`. The right code is always `424242` here, standing in for your authenticator check:
+
+```ts title="server.ts" from="examples/docs/security/how-to/limit-two-factor-code-guesses/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { requestSecurity } from "@bunnery/security/http";
+import { withSecurity } from "@bunnery/security/serve";
+import { z } from "zod";
+
+const Body = z.object({
+  user: z.string(),
+  code: z.string(),
+});
+
+// The code this guide treats as right. Yours comes from
+// the user's authenticator.
+const rightCode = "424242";
+
+function isCode(request: Request) {
+  return new URL(request.url).pathname === "/2fa";
+}
+
+// Marks the route, so the "mfa" limits apply to it.
+function profile(request: Request) {
+  return isCode(request) ? "mfa" : undefined;
+}
+
+const security = createSecurity({
+  // No limits written: marking the route "mfa" turns on
+  // the second-factor presets.
+  policy: {},
+  // Whose code it is. Your app takes it from the session
+  // the password step started.
+  identify: async (request) => {
+    if (!isCode(request)) return undefined;
+    const copy = request.clone();
+    const { user } = Body.parse(await copy.json());
+    return { user };
+  },
+});
+
+async function app(request: Request) {
+  const { code } = Body.parse(await request.json());
+  // Your app checks the code against the account's
+  // authenticator here.
+  if (code === rightCode) {
+    return new Response("Signed in\n");
+  }
+  // A wrong code: tell the engine, so it counts.
+  const facts = requestSecurity(request)?.facts;
+  if (facts) await security.signal(facts, "mfa.failure");
+  return new Response("Wrong code\n", { status: 401 });
+}
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, app, {
+    trustProxy: "loopback",
+    profile,
+  }),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+- **`profile`** marks `/2fa` as a second factor. That turns on three rules written for it: 5 tries a minute for one account from one address (`mfa.account`), 30 a minute from one address (`mfa.ip`), and a ban of an hour for an address with 10 wrong codes in 15 minutes (`mfa.failures`).
+- **`identify`** names whose code it is, as `user`.
+- **`security.signal(facts, "mfa.failure")`** tells the engine a code was wrong. Only your code knows that, so the ban counts only what you signal.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Guess
+
+Create `try.ts`. It guesses six codes at one account, then three at each of four accounts from another address, then sends the right codes from elsewhere:
+
+```ts title="try.ts" from="examples/docs/security/how-to/limit-two-factor-code-guesses/try.ts"
+interface Guess {
+  user: string;
+  code: string;
+  ip: string;
+}
+
+// Sends `user`'s `code` from the address `ip`.
+async function send({ user, code, ip }: Guess) {
+  const url = "http://localhost:3000/2fa";
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Forwarded-For": ip,
+    },
+    body: JSON.stringify({ user, code }),
+  });
+  await response.body?.cancel();
+  return response.status;
+}
+
+// 1. Six guesses at one account, from one address.
+const one = { user: "ada", ip: "198.51.100.1" };
+const guesses = [];
+for (const code of ["000000", "111111", "222222"]) {
+  guesses.push(await send({ ...one, code }));
+}
+for (const code of ["333333", "444444", "555555"]) {
+  guesses.push(await send({ ...one, code }));
+}
+console.log(`One account: ${guesses.join(" ")}`);
+
+// 2. Three guesses at each of four accounts.
+const ip = "203.0.113.66";
+const spread = [];
+for (const user of ["bob", "cy", "dee", "eve"]) {
+  for (const code of ["000000", "111111", "222222"]) {
+    spread.push(await send({ user, code, ip }));
+  }
+}
+console.log(`Four accounts: ${spread.join(" ")}`);
+
+// 3. The right codes still work, from elsewhere.
+const code = "424242";
+const ada = { user: "ada", code, ip: "198.51.100.2" };
+const bob = { user: "bob", code, ip: "198.51.100.3" };
+console.log(`ada: ${await send(ada)}`);
+console.log(`bob: ${await send(bob)}`);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+One account: 401 401 401 401 401 429
+Four accounts: 401 401 401 401 401 401 401 401 401 401 403 403
+ada: 200
+bob: 200
+```
+
+- **One account**: the sixth try in a minute is refused with `429`, before your code checks it.
+- **Four accounts**: three tries each stays under the per-account limit, but the tenth wrong code from `203.0.113.66` bans that address for an hour. Its next requests get `403`, the right code included. The server's terminal logs the ban as `counted rule "mfa.failures" tripped`.
+- **The owners** still sign in from their own addresses.
+
+## Before you go live
+
+- **Take `user` from the session** the password step started, never from the request body as this guide does, or an attacker can name any account.
+- **Signal only a wrong code**, not an expired one the person typed late, or slow typists count as attackers.
+- **Change a number** with a limit or counted rule of your own with the preset's id, as [Limit password reset e-mails in Bun](/security/how-to/limit-password-reset-requests/) shows.
+
+## Next
+
+[Ban an IP address after failed logins in Bun](/security/bans/) explains bans like this one, and how to lift one by hand.

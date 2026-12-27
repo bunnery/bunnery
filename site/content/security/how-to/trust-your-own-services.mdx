@@ -1,0 +1,140 @@
+---
+title: Let your own services past rate limits
+navTitle: Trust your services
+description: Recognise calls from your own back-end services by a token, so their shared address is never limited or banned, and count the end user each one forwards.
+related:
+  - /security/how-to/protect-several-apis-on-one-host/
+  - /security/behind-a-proxy/
+  - /security/rate-limits/
+---
+
+Your back-end services call each other from a few addresses, often one shared address for all of them. To a rate limit, that address looks like one very busy visitor, and a ban on it cuts off every service at once. In this guide a reports service sends a token with each call, and @bunnery/security lets those calls past the limits, the lists and the bans, while anyone else from the same address is still counted.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir services
+cd services
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/security/how-to/trust-your-own-services/server.ts"
+import { createHash } from "node:crypto";
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
+
+// The reports service's token. In your app, a long random
+// value in the reports service's environment.
+export const token = "replace-me-with-a-long-random-token";
+const sha256 = (text: string) =>
+  createHash("sha256").update(text).digest("hex");
+
+const hash = sha256(token);
+
+export const security = createSecurity({
+  policy: {
+    // Three requests a minute for each address.
+    limits: [{ id: "per-ip", limit: 3, window: "1m" }],
+    serviceIdentity: {
+      services: [
+        // Only the token's SHA-256 is in the policy.
+        { id: "reports", verifier: `sha256:${hash}` },
+      ],
+    },
+  },
+  logger: () => {},
+});
+
+const app = () => new Response("Here are the numbers\n");
+
+// The proxy in front of the server is on this machine.
+const proxy = { trustProxy: "loopback" } as const;
+
+export const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, app, proxy),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+- **`serviceIdentity.services`** lists the services you trust. Each one sends its token in `X-Service-Token`, and the policy holds only the token's SHA-256, never the token.
+- **A verified call is exempt** from lists, bans, counted rules and limits. `exempt: ["bans"]` on a service narrows that to the kinds you list.
+- **Its address is not counted.** A call from `reports` adds nothing to its address's count, so it cannot use up the limit of a visitor behind the same address.
+
+## 3. Call it
+
+Create `try.ts`. It starts the server, then calls it from the shared address `192.0.2.10`: without the token, after a ban, with the token, and with a wrong one:
+
+```ts title="try.ts" from="examples/docs/security/how-to/trust-your-own-services/try.ts"
+import { security, server, token } from "./server";
+
+// The address every call from your back end leaves from.
+const egress = "192.0.2.10";
+
+async function call(token?: string) {
+  const forwarded = { "X-Forwarded-For": egress };
+  const headers = new Headers(forwarded);
+  if (token) headers.set("X-Service-Token", token);
+  const response = await fetch(server.url, { headers });
+  await response.body?.cancel();
+  return response.status;
+}
+
+async function calls(count: number, token?: string) {
+  const statuses = [];
+  for (let i = 0; i < count; i++) {
+    statuses.push(await call(token));
+  }
+  return statuses.join(" ");
+}
+
+console.log(`Without the token: ${await calls(4)}`);
+
+// Something bans the shared address.
+const ban = { ip: egress, duration: "1h", reason: "test" };
+security.ban(ban);
+console.log(`Banned, without it: ${await calls(1)}`);
+
+const passed = await calls(5, token);
+console.log(`With the token: ${passed}`);
+console.log(`A wrong token: ${await calls(1, "guessed")}`);
+
+await server.stop();
+security.close();
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+Without the token: 200 200 200 429
+Banned, without it: 403
+With the token: 200 200 200 200 200
+A wrong token: 403
+```
+
+- **Without the token**, the address gets three a minute, as any visitor does.
+- **With the token**, the reports service passes, over the limit and through the ban.
+- **A wrong token** is an ordinary request from a banned address.
+
+## Count the end user instead
+
+When a service calls on a visitor's behalf, such as a web front end asking an accounts API about the person it is serving, the call should count for that person. Give the service `forwardsClientIp: true`, and have it send the visitor's address in `X-Service-Client-Ip`. Mark the limits that should still apply with `appliesToServices: true`. [Protect several Bun APIs on one host](/security/how-to/protect-several-apis-on-one-host/) shows it working.
+
+## Before you go live
+
+1. **Make the token long and random**, keep it in the calling service's environment, and put its SHA-256 in the policy.
+2. **Two verifiers while you rotate one.** `verifier` takes a list, so the old token and the new one both work until every caller has the new one.
+3. **A client certificate** can name a service instead of a token, when your services already use mutual TLS.
+
+## Next
+
+[Rate limit real visitors behind a proxy in Bun](/security/behind-a-proxy/) makes sure the addresses being counted are your visitors' and not your proxy's.
