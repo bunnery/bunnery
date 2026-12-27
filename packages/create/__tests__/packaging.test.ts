@@ -9,61 +9,65 @@
  * enough to hold on every run.
  */
 
-import type { CheckConfig } from "../scripts/build-declarations";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { Glob } from "bun";
 import { describe, expect, it } from "bun:test";
+import { z } from "zod";
 
 const ROOT = resolve(import.meta.dir, "..");
 
-/** One conditional `exports` entry. */
-interface Conditions {
-  /** In-repo source, selected by the repo's `customConditions`. */
-  "@bunnery/source": string;
-  /** The built declaration. */
-  types: string;
-  /** What Bun runs. */
-  default: string;
-}
+/** One conditional `exports` entry: in-repo source (the repo's `customConditions`), the built declaration, and what Bun runs. */
+const Conditions = z.object({
+  "@bunnery/source": z.string(),
+  types: z.string(),
+  default: z.string(),
+});
 
 /** The fields of `package.json` read here. */
-interface Manifest {
+const Manifest = z.object({
   /** The package's name. */
-  name: string;
+  name: z.string(),
   /** Its version. */
-  version: string;
+  version: z.string(),
   /** The `exports` map. */
-  exports: Record<string, string | Conditions>;
+  exports: z.record(z.string(), z.union([z.string(), Conditions])),
   /** The commands it installs. */
-  bin: Record<string, string>;
+  bin: z.record(z.string(), z.string()),
   /** What is published. */
-  files: string[];
+  files: z.array(z.string()),
   /** The runtime entry. */
-  main: string;
+  main: z.string(),
   /** The declaration entry. */
-  types: string;
-  /** Whether a module runs anything at load. */
-  sideEffects?: unknown;
+  types: z.string(),
   /** The Bun floor. */
-  engines?: Record<string, string>;
+  engines: z.record(z.string(), z.string()).optional(),
   /** Runtime dependencies. */
-  dependencies?: Record<string, string>;
+  dependencies: z.record(z.string(), z.string()).optional(),
   /** Peers: optional ones only. */
-  peerDependencies?: Record<string, string>;
+  peerDependencies: z.record(z.string(), z.string()).optional(),
   /** Which peers are optional. */
-  peerDependenciesMeta?: Record<string, { optional?: boolean }>;
+  peerDependenciesMeta: z
+    .record(z.string(), z.object({ optional: z.boolean().optional() }))
+    .optional(),
   /** Publishing settings. */
-  publishConfig?: { access?: string };
-}
+  publishConfig: z.object({ access: z.string().optional() }).optional(),
+});
 
-const manifest = (await Bun.file(
-  join(ROOT, "package.json"),
-).json()) as Manifest;
+/** The parts of `consumer-check.json` read here: each entry's spelling, and whether it is a browser entry. */
+const CheckConfig = z.object({
+  entries: z
+    .array(z.object({ spelling: z.string(), browser: z.boolean().optional() }))
+    .optional(),
+});
 
-const checkConfig = (await Bun.file(
-  join(ROOT, "consumer-check.json"),
-).json()) as CheckConfig;
+const manifest = Manifest.parse(
+  await Bun.file(join(ROOT, "package.json")).json(),
+);
+
+const checkConfig = CheckConfig.parse(
+  await Bun.file(join(ROOT, "consumer-check.json")).json(),
+);
 
 /**
  * The runtime dependencies, each pinned exactly: `@clack/prompts` draws the
@@ -149,7 +153,8 @@ describe("the bin", () => {
 
 describe("package.json exports", () => {
   const conditional = Object.entries(manifest.exports).filter(
-    (entry): entry is [string, Conditions] => typeof entry[1] === "object",
+    (entry): entry is [string, z.infer<typeof Conditions>] =>
+      typeof entry[1] === "object",
   );
 
   it("lists the source condition first, then types, then default, in every entry", () => {
@@ -216,6 +221,6 @@ describe("the consumer check", () => {
     const entries = checkConfig.entries ?? [];
     const root = entries.find((e) => e.spelling === manifest.name);
     expect(root).toBeDefined();
-    expect((root as { browser?: boolean }).browser).toBeUndefined();
+    expect(root?.browser).toBeUndefined();
   });
 });

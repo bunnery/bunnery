@@ -28,3 +28,9 @@ export const NoteRowDto = z.object({
   body: z.string(),
   created_at: z.coerce.number(),
 });
+
+/** A row of `notes`, as {@link NoteRowDto} reads it. */
+export type NoteRow = z.infer<typeof NoteRowDto>;
+
+/** The rows of a `SELECT` from `notes`. */
+export const NoteRowsDto = z.array(NoteRowDto);

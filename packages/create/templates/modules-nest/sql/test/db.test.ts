@@ -1,9 +1,13 @@
 import { describe, expect, it } from "bun:test";
+import { z } from "zod";
 import { createApp } from "../src/app";
 import { DatabaseService } from "../src/db/db.service";
 
+/** What `GET /notes` answers: the notes, newest first. */
+const Notes = z.object({ notes: z.array(z.object({ text: z.string() })) });
+
 /** Adds a note through the app. */
-function add(app: Awaited<ReturnType<typeof createApp>>, text: unknown) {
+function add<Text>(app: Awaited<ReturnType<typeof createApp>>, text: Text) {
   return app.fetch("/notes", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -22,9 +26,7 @@ describe("the database", () => {
       expect(first.status).toBe(201);
       await Bun.sleep(2);
       await add(app, "  Call Ada  ");
-      const { notes } = (await (await app.fetch("/notes")).json()) as {
-        notes: { text: string }[];
-      };
+      const { notes } = Notes.parse(await (await app.fetch("/notes")).json());
       expect(notes.map((note) => note.text)).toEqual(["Call Ada", "Buy milk"]);
     } finally {
       await app.close();
@@ -34,8 +36,8 @@ describe("the database", () => {
   it("closes the database when the app closes", async () => {
     const app = await createApp();
     const db = app.nest.get(DatabaseService);
-    const rows: unknown[] = await db.sql`SELECT 1 AS one`;
-    expect(rows).toEqual([{ one: 1 }]);
+    const [row] = await db.sql<{ one: number }[]>`SELECT 1 AS one`;
+    expect(row).toEqual({ one: 1 });
     await app.close();
     await expect(Promise.resolve(db.sql`SELECT 1 AS one`)).rejects.toThrow();
   });

@@ -31,9 +31,10 @@ import { Database } from "bun:sqlite";
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 import { check, checkEqual, summary } from "../shared/check";
 import { step, title } from "../shared/console";
-import { json, makeApp } from "../shared/app";
+import { json, makeApp, manifestOf, readJson } from "../shared/app";
 
 title("--with auth: sign-up, sign-in and sessions with better-auth");
 
@@ -74,9 +75,7 @@ const ada = {
 
 try {
   step("what it adds to the app");
-  const manifest = JSON.parse(
-    readFileSync(join(app.dir, "package.json"), "utf8"),
-  ) as { dependencies: Record<string, string> };
+  const manifest = manifestOf(app.dir);
   const example = readFileSync(join(app.dir, ".env.example"), "utf8");
   check(
     "src/auth.ts, its test, and src/db.ts from the sql module it brings in",
@@ -169,14 +168,14 @@ try {
   checkEqual("GET /me with the session: 200", me.status, 200);
   checkEqual(
     "who is signed in",
-    ((await me.json()) as { email: string }).email,
+    (await readJson(me, z.object({ email: z.string() }))).email,
     ada.email,
   );
   const anonymous = await running.fetch("/me");
   checkEqual("GET /me without one: 401", anonymous.status, 401);
   checkEqual(
     "its code",
-    ((await anonymous.json()) as { code: string }).code,
+    (await readJson(anonymous, z.object({ code: z.string() }))).code,
     "UNAUTHORIZED",
   );
 

@@ -26,9 +26,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createEncryptor, encryptedFetch } from "@bunnery/encryption";
 import { generateEncryptionKeys } from "@bunnery/encryption/server";
+import { z } from "zod";
 import { check, checkEqual, summary } from "../shared/check";
 import { step, title } from "../shared/console";
-import { json, makeApp } from "../shared/app";
+import { json, makeApp, manifestOf, readJson } from "../shared/app";
 
 title("--with encryption: requests and replies encrypted end to end");
 
@@ -53,9 +54,7 @@ async function refused(
 
 try {
   step("what it adds to the app");
-  const manifest = JSON.parse(
-    readFileSync(join(app.dir, "package.json"), "utf8"),
-  ) as { dependencies: Record<string, string> };
+  const manifest = manifestOf(app.dir);
   check(
     "src/encryption.ts, the encrypting client, and their test",
     [
@@ -110,24 +109,27 @@ try {
 
   step("an encrypted request, answered encrypted");
   const running = await app.start({ ENCRYPTION_PRIVATE_KEYS: keys.privateKey });
-  const answered = (await (await running.fetch("/encryption-keys")).json()) as {
-    publicKeys: string[];
-  };
+  const answered = await readJson(
+    await running.fetch("/encryption-keys"),
+    z.object({ publicKeys: z.array(z.string()) }),
+  );
   checkEqual(
     "GET /encryption-keys: the pair's public key",
     answered.publicKeys,
     [keys.publicKey],
   );
   let copy: RequestInit | undefined;
+  let sent: ArrayBuffer | undefined;
   const send = encryptedFetch(
     createEncryptor({ publicKeys: answered.publicKeys }),
     {
       // Keeps a copy of what was sent, as someone on the way could.
       fetch: async (request) => {
+        sent = await request.clone().arrayBuffer();
         copy = {
           method: request.method,
           headers: new Headers(request.headers),
-          body: await request.clone().arrayBuffer(),
+          body: sent,
         };
         return fetch(request);
       },
@@ -144,9 +146,8 @@ try {
   });
   check(
     "what was sent is not the text",
-    !new TextDecoder()
-      .decode(copy?.body as ArrayBuffer)
-      .includes("4242 4242 4242 4242"),
+    sent !== undefined &&
+      !new TextDecoder().decode(sent).includes("4242 4242 4242 4242"),
   );
 
   step("what it refuses");
@@ -157,7 +158,7 @@ try {
   checkEqual("a plain request: 415", plainPost.status, 415);
   checkEqual(
     "its code",
-    ((await plainPost.json()) as { code: string }).code,
+    (await readJson(plainPost, z.object({ code: z.string() }))).code,
     "ENCRYPTION_REQUIRED",
   );
   checkEqual(

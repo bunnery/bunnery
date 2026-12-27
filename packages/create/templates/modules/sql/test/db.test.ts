@@ -1,9 +1,13 @@
 import { describe, expect, it } from "bun:test";
+import { z } from "zod";
 import { createApp } from "../src/app";
 import { closeApp } from "../src/lifecycle";
 
+/** What `GET /notes` answers: the notes, newest first. */
+const Notes = z.object({ notes: z.array(z.object({ text: z.string() })) });
+
 /** Adds a note through the app. */
-function add(app: Awaited<ReturnType<typeof createApp>>, text: unknown) {
+function add<Text>(app: Awaited<ReturnType<typeof createApp>>, text: Text) {
   return app.fetch("/notes", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -22,9 +26,7 @@ describe("the database", () => {
       expect(first.status).toBe(201);
       await Bun.sleep(2);
       await add(app, "  Call Ada  ");
-      const { notes } = (await (await app.fetch("/notes")).json()) as {
-        notes: { text: string }[];
-      };
+      const { notes } = Notes.parse(await (await app.fetch("/notes")).json());
       expect(notes.map((note) => note.text)).toEqual(["Call Ada", "Buy milk"]);
     } finally {
       await closeApp(app);

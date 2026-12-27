@@ -5,7 +5,12 @@ import { closeApp } from "../src/lifecycle";
 type App = Awaited<ReturnType<typeof createApp>>;
 
 /** Posts `body` as JSON to one of better-auth's routes. */
-function post(app: App, path: string, body: unknown, address = "192.0.2.10") {
+function post<Body>(
+  app: App,
+  path: string,
+  body: Body,
+  address = "192.0.2.10",
+) {
   return app.fetch(`/api/auth${path}`, {
     method: "POST",
     headers: { "content-type": "application/json" },

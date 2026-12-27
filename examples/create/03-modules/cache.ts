@@ -24,9 +24,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
+import { z } from "zod";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
-import { makeApp } from "../shared/app";
+import { makeApp, manifestOf, readJson } from "../shared/app";
 
 title("--with cache: a cache, and a route answering from it");
 
@@ -34,17 +35,15 @@ const app = await makeApp({ modules: ["cache"] });
 const plain = await makeApp();
 
 /** What `GET /squares/:n` answers. */
-interface Square {
-  n: number;
-  square: number;
-  computedAt: string;
-}
+const Square = z.object({
+  n: z.number(),
+  square: z.number(),
+  computedAt: z.string(),
+});
 
 try {
   step("what it adds to the app");
-  const manifest = JSON.parse(
-    readFileSync(join(app.dir, "package.json"), "utf8"),
-  ) as { dependencies: Record<string, string> };
+  const manifest = manifestOf(app.dir);
   check(
     "src/cache.ts and its test",
     ["src/cache.ts", "test/cache.test.ts"].every((path) =>
@@ -71,11 +70,11 @@ try {
 
   step("the second answer comes from the cache");
   const running = await app.start();
-  const first = (await (await running.fetch("/squares/12")).json()) as Square;
+  const first = await readJson(await running.fetch("/squares/12"), Square);
   show("first", first);
   checkEqual("worked out", [first.n, first.square], [12, 144]);
   await Bun.sleep(5);
-  const second = (await (await running.fetch("/squares/12")).json()) as Square;
+  const second = await readJson(await running.fetch("/squares/12"), Square);
   checkEqual("the same answer, computedAt included", second, first);
   checkEqual(
     "a number the route refuses: 400",
@@ -86,7 +85,7 @@ try {
 
   step("negative control: with CACHE_URL unset, a restart empties the cache");
   const again = await app.start();
-  const fresh = (await (await again.fetch("/squares/12")).json()) as Square;
+  const fresh = await readJson(await again.fetch("/squares/12"), Square);
   check("a new computedAt", fresh.computedAt !== first.computedAt, fresh);
   await again.stop();
 
@@ -101,12 +100,12 @@ try {
     // expires with the cache's TTL, a minute.
     const n = 100_000 + Math.floor(Math.random() * 900_000);
     const one = await app.start({ CACHE_URL: redis });
-    const stored = (await (await one.fetch(`/squares/${n}`)).json()) as Square;
+    const stored = await readJson(await one.fetch(`/squares/${n}`), Square);
     await one.stop();
     const two = await app.start({ CACHE_URL: redis });
     checkEqual(
       "the restarted app answers with what the first one stored",
-      (await (await two.fetch(`/squares/${n}`)).json()) as Square,
+      await readJson(await two.fetch(`/squares/${n}`), Square),
       stored,
     );
     await two.stop();

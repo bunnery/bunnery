@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { describe, expect, it } from "bun:test";
+import { z } from "zod";
 import { compose, TEMPLATES } from "../lib/compose";
 import { ScaffoldError } from "../lib/errors";
 import { resolveSelection } from "../lib/selection";
@@ -34,12 +35,12 @@ const text = (selection: Selection, path: string) =>
 /** The template file at `path`. */
 const template = (path: string) => readFileSync(join(TEMPLATES, path), "utf8");
 
-/** What `run` throws, or `undefined`. */
-function thrown(run: () => unknown): unknown {
+/** What `run` throws, as an `Error` (a thrown value that is not one is wrapped), or `undefined`. */
+function thrown<Result>(run: () => Result): Error | undefined {
   try {
     run();
   } catch (error) {
-    return error;
+    return error instanceof Error ? error : new Error(String(error));
   }
   return undefined;
 }
@@ -259,9 +260,9 @@ describe("the packages on the nest base", () => {
   it("has the common app's settings, scripts and dependencies on the packages", () => {
     expect(text(all, ".env.example")).toBe(text(twin, ".env.example"));
     const manifest = (selection: Selection) =>
-      JSON.parse(text(selection, "package.json")) as {
-        dependencies: Record<string, string>;
-      };
+      z
+        .object({ dependencies: z.record(z.string(), z.string()) })
+        .parse(JSON.parse(text(selection, "package.json")));
     for (const name of ["@bunnery/jobs", "@bunnery/cache", "@bunnery/sql"]) {
       expect(manifest(all).dependencies[name], name).toBe(
         manifest(twin).dependencies[name],

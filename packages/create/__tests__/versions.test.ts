@@ -3,32 +3,34 @@
  * version, and each third party at a range the bunnery packages' peer
  * ranges accept.
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "bun:test";
+import { z } from "zod";
 import { compose } from "../lib/compose";
 import { resolveSelection } from "../lib/selection";
 import { THIRD_PARTY } from "../lib/versions";
 import { OPTION_SETS } from "../scripts/sets";
 
 const PACKAGES = resolve(import.meta.dir, "../..");
-const own = JSON.parse(
-  readFileSync(join(PACKAGES, "create/package.json"), "utf8"),
-) as {
-  version: string;
-};
+const own = z
+  .object({ version: z.string() })
+  .parse(
+    JSON.parse(readFileSync(join(PACKAGES, "create/package.json"), "utf8")),
+  );
+
+/** The parts of a bunnery package's manifest read here. */
+const PeerManifest = z.object({
+  name: z.string(),
+  peerDependencies: z.record(z.string(), z.string()).optional(),
+});
 
 /** Every bunnery package's peer ranges, by peer name. */
 const peerRanges = new Map<string, { from: string; range: string }[]>();
 for (const dir of readdirSync(PACKAGES)) {
-  let manifest: { name: string; peerDependencies?: Record<string, string> };
-  try {
-    manifest = JSON.parse(
-      readFileSync(join(PACKAGES, dir, "package.json"), "utf8"),
-    );
-  } catch {
-    continue;
-  }
+  const path = join(PACKAGES, dir, "package.json");
+  if (!existsSync(path)) continue;
+  const manifest = PeerManifest.parse(JSON.parse(readFileSync(path, "utf8")));
   for (const [peer, range] of Object.entries(manifest.peerDependencies ?? {})) {
     if (range.startsWith("workspace:")) continue;
     peerRanges.set(peer, [

@@ -24,8 +24,15 @@ async function start(): Promise<void> {
   process.once("SIGTERM", stop);
 }
 
-start().catch((error: unknown) => {
-  // eslint-disable-next-line no-console -- the logger may not exist yet when start-up fails
-  console.error(error instanceof Error ? error.message : error);
-  process.exit(1);
-});
+/** Starts the app, or says why it could not and exits with status 1. */
+async function main(): Promise<void> {
+  try {
+    await start();
+  } catch (error) {
+    // eslint-disable-next-line no-console -- the logger may not exist yet when start-up fails
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  }
+}
+
+void main();

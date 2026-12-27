@@ -93,7 +93,11 @@ when a question is cancelled.
   `.env`. `bun run gen:client` reads the routes with the same settings.
 - `README.md`, `AGENTS.md` (instructions for coding agents; leave it out
   with `--no-agent-rules`), `bunfig.toml` with the same lint rules as the
-  bunnery packages, `tsconfig.json` and `.gitignore`.
+  bunnery packages and two more, no `any` and no type assertions (`x as T`;
+  `as const` still passes), `tsconfig.json` and `.gitignore`. The app's
+  code and tests read JSON and database rows through a zod schema, and type
+  their helpers with type parameters, rather than assert a type or write
+  `unknown`.
 
 ### On the nest base
 

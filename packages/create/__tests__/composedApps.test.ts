@@ -76,4 +76,31 @@ describe("each option set's app", () => {
     expect(planted.code, planted.output).not.toBe(0);
     expect(planted.output).toContain("no-var");
   });
+
+  it("negative control: a planted `any` and a planted `x as T` each fail its lint, and `as const` passes", async () => {
+    const app = await composeInRepo(OPTION_SETS[0], "control-casts");
+    const planted = join(app, "src/planted.ts");
+    writeFileSync(
+      planted,
+      'export const point = { x: 1 } as const;\nexport const table = { a: "b" } as const satisfies Record<string, string>;\n',
+    );
+    const constant = await run(["bun", "lint"], app);
+    expect(constant.code, constant.output).toBe(0);
+
+    writeFileSync(
+      planted,
+      "export function read(value: unknown): string {\n  return value as string;\n}\n",
+    );
+    const cast = await run(["bun", "lint"], app);
+    expect(cast.code, cast.output).not.toBe(0);
+    expect(cast.output).toContain("consistent-type-assertions");
+
+    writeFileSync(
+      planted,
+      "export function read(value: any): string {\n  return String(value);\n}\n",
+    );
+    const anyType = await run(["bun", "lint"], app);
+    expect(anyType.code, anyType.output).not.toBe(0);
+    expect(anyType.output).toContain("no-explicit-any");
+  });
 });

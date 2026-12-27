@@ -2,7 +2,7 @@ import type { SqlDialect } from "@bunnery/sql/dialect";
 import type { SchemaDefinition } from "@bunnery/sql/schema";
 import type { SQL } from "bun";
 import type { OnApplicationShutdown } from "@nestjs/common";
-import type { Note } from "./db.dto";
+import type { Note, NoteRow } from "./db.dto";
 import type { Database } from "./db.interface";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
@@ -12,7 +12,7 @@ import { detectAdapter, dialectFor } from "@bunnery/sql/dialect";
 import { createSchema } from "@bunnery/sql/schema";
 import { resolveSyncOptions, syncSqlSchema } from "@bunnery/sql/sync";
 import { env } from "../env";
-import { NoteRowDto } from "./db.dto";
+import { NoteRowsDto } from "./db.dto";
 
 /** The app's tables, as data: created on the first start, and kept in step on every start after. */
 export function schema(dialect: SqlDialect): SchemaDefinition {
@@ -63,7 +63,7 @@ export async function openDatabase(
   await syncSqlSchema(
     {
       all: async <T>(text: string, params: unknown[]) =>
-        (await sql.unsafe(text, params)) as T[],
+        await sql.unsafe<T[]>(text, params),
       run: (text: string) => sql.unsafe(text),
     },
     dialect,
@@ -106,8 +106,7 @@ export class DatabaseService implements Database, OnApplicationShutdown {
 }
 
 /** A row as the routes answer it. */
-function toNote(row: unknown): Note {
-  const note = NoteRowDto.parse(row);
+function toNote(note: NoteRow): Note {
   return {
     id: note.id,
     text: note.body,
@@ -122,8 +121,10 @@ export class NotesService {
 
   /** The newest twenty notes, newest first. */
   async latest(): Promise<Note[]> {
-    const rows: unknown[] = await this.db
-      .sql`SELECT id, body, created_at FROM notes ORDER BY created_at DESC, id DESC LIMIT 20`;
+    const rows = NoteRowsDto.parse(
+      await this.db
+        .sql`SELECT id, body, created_at FROM notes ORDER BY created_at DESC, id DESC LIMIT 20`,
+    );
     return rows.map(toNote);
   }
 

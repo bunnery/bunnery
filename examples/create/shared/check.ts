@@ -26,7 +26,7 @@ let passed = 0;
 const failures: string[] = [];
 
 /** Records a failure: printed now, counted by `summary()`, exit code set. */
-function fail(label: string, detail: unknown): void {
+function fail<Detail>(label: string, detail: Detail): void {
   failures.push(label);
   process.exitCode = 1;
   console.log(`  ✗ ${label}`);
@@ -42,10 +42,10 @@ function pass(label: string): void {
 }
 
 /** Passes when `condition` holds; `detail` is printed if it does not. */
-export function check(
+export function check<Detail>(
   label: string,
   condition: boolean,
-  detail?: unknown,
+  detail?: Detail,
 ): void {
   if (condition) {
     pass(label);
@@ -77,32 +77,35 @@ export interface ExpectedError {
  * Passes when `run` throws or rejects with an error matching `expected`.
  * Answers with the error, so a caller can check more of it.
  */
-export async function checkRejects(
+export async function checkRejects<Result>(
   label: string,
-  run: () => unknown,
+  run: () => Result | Promise<Result>,
   expected: ExpectedError = {},
 ): Promise<Error | undefined> {
-  let error: unknown;
+  let error: Error | undefined;
+  let other = "did not throw";
 
   try {
     await run();
   } catch (caught) {
-    error = caught;
+    if (caught instanceof Error) error = caught;
+    else other = Bun.inspect(caught, { colors: false });
   }
 
-  if (!(error instanceof Error)) {
-    fail(label, { expected, actual: error ?? "did not throw" });
+  if (error === undefined) {
+    fail(label, { expected, actual: other });
     return undefined;
   }
 
-  const code = (error as Error & { code?: unknown }).code;
+  const code =
+    "code" in error && typeof error.code === "string" ? error.code : undefined;
   const matches =
     (expected.name === undefined || error.name === expected.name) &&
     (expected.code === undefined || code === expected.code) &&
     (expected.message === undefined || expected.message.test(error.message));
 
   if (matches) {
-    pass(`${label} — ${error.name}${code ? ` (${String(code)})` : ""}`);
+    pass(`${label} — ${error.name}${code === undefined ? "" : ` (${code})`}`);
   } else {
     fail(label, {
       expected,

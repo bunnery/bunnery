@@ -47,6 +47,7 @@ export const nestBase: Installer = (selection) => {
       "**A module closes what it opens in `onApplicationShutdown`**: `src/main.ts` turns Nest's shutdown hooks on, so a SIGTERM stops the server first, then runs them.",
       "**Inject with `@Inject(Class)`** on each constructor parameter, so injection never depends on the type metadata a tool might not emit.",
       "**Tests run the app in process** through `app.fetch()`, never on a port: `createApp()` makes a fresh app for each test, and `app.close()` closes it.",
+      "**No `any` and no type assertions** (`x as T`), which `bun lint` refuses, and no `unknown` in a type: read a JSON body or a database row through a zod schema (`Schema.parse(await response.json())`), and give a helper a type parameter instead. A const assertion (`as const`) is fine.",
     ],
   };
 };

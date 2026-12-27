@@ -235,6 +235,7 @@
         "bun-types": "catalog:",
         "typescript": "catalog:",
         "typescript-7": "catalog:",
+        "zod": "catalog:",
       },
       "peerDependencies": {
         "@types/bun": ">=1.4.2",

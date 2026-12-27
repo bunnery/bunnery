@@ -26,9 +26,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { SQL } from "bun";
+import { z } from "zod";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
-import { json, makeApp } from "../shared/app";
+import { json, makeApp, manifestOf, readJson } from "../shared/app";
 
 title("--with sql: a database, its tables kept in step");
 
@@ -37,17 +38,16 @@ const plain = await makeApp();
 
 /** The texts `GET /notes` lists. */
 async function texts(running: { fetch: (path: string) => Promise<Response> }) {
-  const { notes } = (await (await running.fetch("/notes")).json()) as {
-    notes: { text: string }[];
-  };
+  const { notes } = await readJson(
+    await running.fetch("/notes"),
+    z.object({ notes: z.array(z.object({ text: z.string() })) }),
+  );
   return notes.map((note) => note.text);
 }
 
 try {
   step("what it adds to the app");
-  const manifest = JSON.parse(
-    readFileSync(join(app.dir, "package.json"), "utf8"),
-  ) as { dependencies: Record<string, string> };
+  const manifest = manifestOf(app.dir);
   check(
     "src/db.ts and its test",
     ["src/db.ts", "test/db.test.ts"].every((path) =>
@@ -132,9 +132,9 @@ try {
       await pg.fetch("/notes", json("POST", { text: "On Postgres" }));
       checkEqual("stored and listed", await texts(pg), ["On Postgres"]);
       await pg.stop();
-      const [table] = (await sql.unsafe(
+      const [table] = await sql.unsafe<{ name: string | null }[]>(
         `SELECT to_regclass('${schemaName}.notes')::text AS name`,
-      )) as { name: string | null }[];
+      );
       checkEqual(
         "the notes table was made there",
         table?.name,

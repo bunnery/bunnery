@@ -6,7 +6,8 @@
  * steps after the files.
  */
 import type { CommandContext } from "../lib/cli";
-import type { Prompter } from "../lib/prompts";
+import type { BaseName, ModuleName } from "../lib/modules";
+import type { Answer, Prompter } from "../lib/prompts";
 import type { RunResult } from "../lib/steps";
 import {
   existsSync,
@@ -19,6 +20,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "bun:test";
+import { z } from "zod";
 import { EXIT, main } from "../lib/cli";
 import { CANCELLED } from "../lib/prompts";
 
@@ -36,33 +38,43 @@ interface Run {
   cwd: string;
 }
 
+/** What the fake prompter answers, by question; one not given takes its default. */
+interface Answers {
+  /** The directory. */
+  directory?: Answer<string>;
+  /** The base. */
+  base?: Answer<BaseName>;
+  /** The packages to add. */
+  modules?: Answer<ModuleName[]>;
+}
+
 /** Runs the command in a fresh folder. */
 async function command(
   argv: string[],
   options: {
     tty?: boolean;
     env?: Record<string, string>;
-    answers?: Partial<Record<string, unknown>>;
+    answers?: Answers;
     exit?: (argv: readonly string[]) => number;
   } = {},
 ): Promise<Run> {
   const cwd = join(scratch, `run-${count++}`);
   mkdirSync(cwd);
   const run: Run = { code: 0, out: "", err: "", ran: [], asked: [], cwd };
-  const answer = <T>(name: string, fallback: T): Promise<T> => {
+  const answer = <T>(name: string, given: T | undefined, fallback: T) => {
     run.asked.push(name);
-    return Promise.resolve(
-      (name in (options.answers ?? {})
-        ? options.answers?.[name]
-        : fallback) as T,
-    );
+    return Promise.resolve(given ?? fallback);
   };
   const prompter: Prompter = {
     intro: () => {},
-    directory: (initial) => answer("directory", initial),
-    base: () => answer("base", "common"),
-    modules: () => answer("modules", []),
-    confirm: (message, initial) => answer(message, initial),
+    directory: (initial) =>
+      answer<Answer<string>>("directory", options.answers?.directory, initial),
+    base: () =>
+      answer<Answer<BaseName>>("base", options.answers?.base, "common"),
+    modules: () =>
+      answer<Answer<ModuleName[]>>("modules", options.answers?.modules, []),
+    confirm: (message, initial) =>
+      answer<Answer<boolean>>(message, undefined, initial),
     progress: () => ({ done: () => {}, failed: () => {} }),
     note: (text) => (run.out += `${text}\n`),
     cancel: (message) => (run.err += `${message}\n`),
@@ -197,7 +209,7 @@ describe("bun create bunnery", () => {
 
   it("--json prints one JSON document, for success and for a refusal", async () => {
     const run = await command(["app", "--json", "--no-git"]);
-    const result = JSON.parse(run.out) as Record<string, unknown>;
+    const result = z.record(z.string(), z.json()).parse(JSON.parse(run.out));
     expect(result).toMatchObject({
       ok: true,
       name: "app",

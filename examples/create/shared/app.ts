@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { scaffold } from "@bunnery/create";
+import { z } from "zod";
 
 /** The repository's `node_modules`, where the workspace's packages are linked. */
 const NODE_MODULES = resolve(import.meta.dir, "../../../node_modules");
@@ -19,11 +20,30 @@ const NODE_MODULES = resolve(import.meta.dir, "../../../node_modules");
 const APP_KEYS =
   /^(?:PORT|HOST|LOG_LEVEL|TRUST_PROXY|JOBS_URL|CACHE_URL|DATABASE_URL|BETTER_AUTH_SECRET|BETTER_AUTH_URL|ENCRYPTION_PRIVATE_KEYS|NODE_ENV|AGENT|CLAUDECODE|REPL_ID)$/;
 
+/** The parts of an app's `package.json` the examples read. */
+const Manifest = z.object({
+  dependencies: z.record(z.string(), z.string()),
+  scripts: z.record(z.string(), z.string()),
+});
+
+/** The dependencies and scripts of the app in `dir`, checked. */
+export function manifestOf(dir: string): z.infer<typeof Manifest> {
+  return Manifest.parse(
+    JSON.parse(readFileSync(join(dir, "package.json"), "utf8")),
+  );
+}
+
+/** A response's JSON body, checked by `schema`. */
+export async function readJson<Schema extends z.ZodType>(
+  response: Response,
+  schema: Schema,
+): Promise<z.output<Schema>> {
+  return schema.parse(await response.json());
+}
+
 /** The file `dir`'s `start` script runs, started here without `bun run` so a signal reaches the app itself. */
 export function startFile(dir: string): string {
-  const manifest = JSON.parse(
-    readFileSync(join(dir, "package.json"), "utf8"),
-  ) as { scripts: Record<string, string> };
+  const manifest = manifestOf(dir);
   const file = /^bun (\S+)$/.exec(manifest.scripts.start ?? "")?.[1];
   if (file === undefined)
     throw new Error(`${dir}: the start script is not "bun <file>"`);
@@ -142,7 +162,7 @@ export async function makeApp(
 }
 
 /** A JSON body's request options, for `fetch`. */
-export function json(method: string, body: unknown): RequestInit {
+export function json<Body>(method: string, body: Body): RequestInit {
   return {
     method,
     headers: { "content-type": "application/json" },

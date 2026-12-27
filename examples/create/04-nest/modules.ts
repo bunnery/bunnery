@@ -25,9 +25,10 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
-import { json, makeApp } from "../shared/app";
+import { json, makeApp, readJson } from "../shared/app";
 
 title("--base nest --with jobs,cache,sql: the packages as Nest modules");
 
@@ -45,6 +46,17 @@ function keys(dir: string): string[] {
     ),
   ].map((match) => match[1] ?? "");
 }
+
+/** A job's id, as `POST /welcome` answers it. */
+const Added = z.object({ id: z.string() });
+
+/** What `GET /welcome/:id` answers, every field of it (`result` is `null` until the job completes). */
+const JobStatus = z.strictObject({
+  id: z.string(),
+  state: z.string(),
+  attemptsMade: z.number(),
+  result: z.object({ sentTo: z.string() }).nullable(),
+});
 
 try {
   step("what it adds to the app");
@@ -99,12 +111,10 @@ try {
     json("POST", { email: "ada@example.com" }),
   );
   checkEqual("POST /welcome answers 202", added.status, 202);
-  const { id } = (await added.json()) as { id: string };
-  let status: { state: string; result: unknown } = { state: "", result: null };
+  const { id } = await readJson(added, Added);
+  let status: z.infer<typeof JobStatus> | undefined;
   await waitFor("the job to complete", async () => {
-    status = (await (
-      await running.fetch(`/welcome/${id}`)
-    ).json()) as typeof status;
+    status = await readJson(await running.fetch(`/welcome/${id}`), JobStatus);
     return status.state === "completed";
   });
   checkEqual("GET /welcome/:id: completed, with what it answered", status, {
@@ -112,20 +122,16 @@ try {
     state: "completed",
     attemptsMade: 1,
     result: { sentTo: "ada@example.com" },
-  } as typeof status);
+  });
   checkEqual(
     "data the job's schema refuses: 400",
     (await running.fetch("/welcome", json("POST", { email: "not an address" })))
       .status,
     400,
   );
-  const first = (await (await running.fetch("/squares/12")).json()) as {
-    square: number;
-    computedAt: string;
-  };
-  const second = (await (await running.fetch("/squares/12")).json()) as {
-    computedAt: string;
-  };
+  const Square = z.object({ square: z.number(), computedAt: z.string() });
+  const first = await readJson(await running.fetch("/squares/12"), Square);
+  const second = await readJson(await running.fetch("/squares/12"), Square);
   check(
     "GET /squares/12: 144, then the same answer from the cache",
     first.square === 144 && second.computedAt === first.computedAt,
@@ -135,9 +141,10 @@ try {
     json("POST", { text: "  milk  " }),
   );
   checkEqual("POST /notes answers 201", note.status, 201);
-  const listed = (await (await running.fetch("/notes")).json()) as {
-    notes: { text: string }[];
-  };
+  const listed = await readJson(
+    await running.fetch("/notes"),
+    z.object({ notes: z.array(z.object({ text: z.string() })) }),
+  );
   checkEqual(
     "GET /notes lists it, its text trimmed",
     listed.notes.map((one) => one.text),

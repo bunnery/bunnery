@@ -77,6 +77,10 @@ packages. `ui` is refused on it for now (`NOT_YET_ON` in
   or an agent: it asks nothing there anyway, and says which defaults it
   took. `--json` gives the result to read back, `--dry-run` the files it
   would write. Options are long only (`--yes`, never `-y`).
+- A generated app's lint refuses `any` and type assertions (`x as T`;
+  `as const` passes), and its code writes no `unknown` in a type: read a
+  JSON body or a database row with a zod schema's `parse`, and give a
+  helper a type parameter, rather than casting.
 - `auth` always brings `sql`: an app with auth stores its users there.
 - `ui` brings `auth` (and so `sql`). Without security and without `jobs`
   it is refused: it would have nothing to show.

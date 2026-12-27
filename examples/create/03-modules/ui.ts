@@ -28,9 +28,10 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { scaffold, ScaffoldError } from "@bunnery/create";
+import { z } from "zod";
 import { check, checkEqual, summary } from "../shared/check";
 import { step, title } from "../shared/console";
-import { json, makeApp } from "../shared/app";
+import { json, makeApp, manifestOf, readJson } from "../shared/app";
 
 title("--with ui: the admin consoles, opened by the SECURITY_OWNERS users");
 
@@ -63,12 +64,7 @@ const QUEUES = "/admin/jobs-api/queues";
 
 try {
   step("what it adds to the app");
-  const manifest = JSON.parse(
-    readFileSync(join(app.dir, "package.json"), "utf8"),
-  ) as {
-    dependencies: Record<string, string>;
-    scripts: Record<string, string>;
-  };
+  const manifest = manifestOf(app.dir);
   const example = readFileSync(join(app.dir, ".env.example"), "utf8");
   check(
     "src/admin.ts, both consoles, src/documents.ts and their tests",
@@ -140,9 +136,10 @@ try {
     json("POST", ada),
   );
   const cookie = cookieOf(signedUp);
-  const { id } = (await (
-    await running.fetch("/me", { headers: { cookie } })
-  ).json()) as { id: string };
+  const { id } = await readJson(
+    await running.fetch("/me", { headers: { cookie } }),
+    z.object({ id: z.string() }),
+  );
   check("GET /me answers the new user's id", id.length > 0);
   checkEqual(
     "the security API, not an owner: 403",
@@ -194,7 +191,7 @@ try {
     existsSync(join(jobsOnly.dir, "src/jobsConsole.ts")) &&
       !existsSync(join(jobsOnly.dir, "src/securityConsole.ts")),
   );
-  let refusal: unknown;
+  let refusal = "none";
   try {
     await scaffold({
       directory: join(jobsOnly.dir, "..", "refused"),
@@ -203,11 +200,11 @@ try {
       dryRun: true,
     });
   } catch (error) {
-    refusal = error;
+    refusal = error instanceof ScaffoldError ? error.code : String(error);
   }
   checkEqual(
     "--with ui --without security alone: refused",
-    refusal instanceof ScaffoldError ? refusal.code : String(refusal),
+    refusal,
     "refused-set",
   );
 } finally {

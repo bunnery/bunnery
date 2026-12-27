@@ -15,7 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "bun:test";
-import type { ScaffoldError } from "../lib/errors";
+import { ScaffoldError } from "../lib/errors";
 import { packageNameFor, scaffold } from "../lib/scaffold";
 
 const scratch = mkdtempSync(join(tmpdir(), "create-writes-"));
@@ -25,12 +25,15 @@ let apps = 0;
 /** A fresh path under the scratch folder. */
 const fresh = () => join(scratch, `app-${apps++}`);
 
-/** What `promise` rejects with. */
-async function rejection(promise: Promise<unknown>): Promise<ScaffoldError> {
+/** The `ScaffoldError` `promise` rejects with; anything else fails the test. */
+async function rejection<Result>(
+  promise: Promise<Result>,
+): Promise<ScaffoldError> {
   try {
     await promise;
   } catch (error) {
-    return error as ScaffoldError;
+    if (error instanceof ScaffoldError) return error;
+    throw error;
   }
   throw new Error("it did not reject");
 }

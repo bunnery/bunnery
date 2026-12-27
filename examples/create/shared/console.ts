@@ -23,7 +23,7 @@ export function step(text: string): void {
 }
 
 /** Prints one line of what happened, stamped with the elapsed time. */
-export function show(text: string, value?: unknown): void {
+export function show<Value>(text: string, value?: Value): void {
   if (value === undefined) {
     console.log(`  [${elapsed()}] ${text}`);
     return;

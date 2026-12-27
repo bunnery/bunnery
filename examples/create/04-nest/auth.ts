@@ -32,9 +32,10 @@ import { Database } from "bun:sqlite";
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
-import { json, makeApp } from "../shared/app";
+import { json, makeApp, readJson } from "../shared/app";
 
 title("--base nest --with auth: better-auth as a Nest module");
 
@@ -162,7 +163,7 @@ try {
   checkEqual("GET /me with the session: 200", me.status, 200);
   checkEqual(
     "who is signed in",
-    ((await me.json()) as { email: string }).email,
+    (await readJson(me, z.object({ email: z.string() }))).email,
     ada.email,
   );
 

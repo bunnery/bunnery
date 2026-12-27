@@ -1,18 +1,27 @@
 import { describe, expect, it } from "bun:test";
+import { z } from "zod";
 import { createApp } from "../src/app";
 import { closeApp } from "../src/lifecycle";
+
+/** What `GET /welcome/:id` answers: the job's state and, once it has run, its result (`null` until then). */
+const JobStatus = z.object({
+  state: z.string(),
+  result: z.object({ sentTo: z.string() }).nullable(),
+});
+
+/** What `POST /welcome` answers: the new job's id. */
+const Added = z.object({ id: z.string() });
 
 /** Reads job `id` until it has finished, for at most five seconds. */
 async function finished(
   app: Awaited<ReturnType<typeof createApp>>,
   id: string,
-): Promise<{ state: string; result: unknown }> {
+): Promise<z.infer<typeof JobStatus>> {
   const deadline = Date.now() + 5000;
   for (;;) {
-    const status = (await (await app.fetch(`/welcome/${id}`)).json()) as {
-      state: string;
-      result: unknown;
-    };
+    const status = JobStatus.parse(
+      await (await app.fetch(`/welcome/${id}`)).json(),
+    );
     if (
       ["completed", "failed", "dead"].includes(status.state) ||
       Date.now() > deadline
@@ -32,7 +41,7 @@ describe("jobs", () => {
         body: JSON.stringify({ email: "ada@example.com" }),
       });
       expect(added.status).toBe(202);
-      const { id } = (await added.json()) as { id: string };
+      const { id } = Added.parse(await added.json());
       expect(await finished(app, id)).toMatchObject({
         state: "completed",
         result: { sentTo: "ada@example.com" },

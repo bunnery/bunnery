@@ -59,8 +59,7 @@ const NoteRow = z.object({
 });
 
 /** A row as the routes answer it. */
-function toNote(row: unknown): z.infer<typeof Note> {
-  const note = NoteRow.parse(row);
+function toNote(note: z.infer<typeof NoteRow>): z.infer<typeof Note> {
   return {
     id: note.id,
     text: note.body,
@@ -97,7 +96,7 @@ export async function openDatabase(
   await syncSqlSchema(
     {
       all: async <T>(text: string, params: unknown[]) =>
-        (await sql.unsafe(text, params)) as T[],
+        await sql.unsafe<T[]>(text, params),
       run: (text: string) => sql.unsafe(text),
     },
     dialect,
@@ -126,8 +125,11 @@ export async function installDatabase(
     "/notes",
     validate({}, { responses: { 200: z.object({ notes: z.array(Note) }) } }),
     async (_req, res) => {
-      const rows: unknown[] =
-        await sql`SELECT id, body, created_at FROM notes ORDER BY created_at DESC, id DESC LIMIT 20`;
+      const rows = z
+        .array(NoteRow)
+        .parse(
+          await sql`SELECT id, body, created_at FROM notes ORDER BY created_at DESC, id DESC LIMIT 20`,
+        );
       res.json({ notes: rows.map(toNote) });
     },
   );

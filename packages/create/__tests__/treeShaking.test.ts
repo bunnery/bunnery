@@ -29,17 +29,21 @@ import { join, resolve } from "node:path";
 import { Glob } from "bun";
 import { afterAll, describe, expect, it } from "bun:test";
 import ts from "typescript";
+import { z } from "zod";
 
 const ROOT = resolve(import.meta.dir, "..");
 
-/** The package's manifest, as published. */
-const MANIFEST = JSON.parse(
-  readFileSync(join(ROOT, "package.json"), "utf8"),
-) as {
-  name: string;
-  files: string[];
-  sideEffects?: unknown;
-};
+/** A manifest's `sideEffects`: none, or the modules that have one. */
+const SideEffects = z.union([z.boolean(), z.array(z.string())]);
+
+/** The package's manifest, as published (every field kept, for the copies). */
+const MANIFEST = z
+  .looseObject({
+    name: z.string(),
+    files: z.array(z.string()),
+    sideEffects: SideEffects.optional(),
+  })
+  .parse(JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")));
 
 /**
  * The most the one-export app may weigh, minified: `isBaseName` and the
@@ -78,7 +82,9 @@ function appDir(dir: string): string {
  * module that prints at load re-exported from the root; returns the app
  * directory beside it.
  */
-function copyPackage(sideEffects: unknown): string {
+function copyPackage(
+  sideEffects: z.infer<typeof SideEffects> | undefined,
+): string {
   const dir = appDir(mkdtempSync(join(WORK, "copy-")));
   const target = join(dir, "node_modules", ...MANIFEST.name.split("/"));
   mkdirSync(target, { recursive: true });
@@ -95,8 +101,8 @@ function copyPackage(sideEffects: unknown): string {
     join(target, "lib", "index.ts"),
     `${readFileSync(join(target, "lib", "index.ts"), "utf8")}export { planted } from "./planted";\n`,
   );
-  const manifest: Record<string, unknown> = { ...MANIFEST, sideEffects };
-  if (sideEffects === undefined) delete manifest.sideEffects;
+  const { sideEffects: _published, ...rest } = MANIFEST;
+  const manifest = sideEffects === undefined ? rest : { ...rest, sideEffects };
   writeFileSync(join(target, "package.json"), JSON.stringify(manifest));
   return dir;
 }

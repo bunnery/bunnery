@@ -108,6 +108,7 @@
     "@types/bun": "catalog:",
     "bun-types": "catalog:",
     "typescript": "catalog:",
-    "typescript-7": "catalog:"
+    "typescript-7": "catalog:",
+    "zod": "catalog:"
   }
 }

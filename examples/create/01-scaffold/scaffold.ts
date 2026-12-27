@@ -16,7 +16,7 @@
  * - The apps here go in a temporary folder, removed at the end. Nothing is
  *   installed.
  */
-import type { ModuleName, ScaffoldErrorCode } from "@bunnery/create";
+import type { ScaffoldErrorCode } from "@bunnery/create";
 import {
   existsSync,
   mkdirSync,
@@ -28,6 +28,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import process from "node:process";
 import {
   BASE_NAMES,
   isModuleName,
@@ -35,25 +36,28 @@ import {
   scaffold,
   ScaffoldError,
 } from "@bunnery/create";
+import { z } from "zod";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 
 title("scaffold(): an app from a script");
 
 const root = mkdtempSync(join(tmpdir(), "create-example-"));
-const own = (await Bun.file(
-  new URL(import.meta.resolve("@bunnery/create/package.json")),
-).json()) as {
-  version: string;
-};
+const own = z
+  .object({ version: z.string() })
+  .parse(
+    await Bun.file(
+      new URL(import.meta.resolve("@bunnery/create/package.json")),
+    ).json(),
+  );
 
 /** The keys of an env file, in order. */
 const keysOf = (text: string) =>
   [...text.matchAll(/^([A-Z][A-Z0-9_]*)=/gm)].map((match) => match[1]);
 
 /** The code of the `ScaffoldError` `run` rejects with, or `"none"`. */
-async function codeOf(
-  run: () => Promise<unknown>,
+async function codeOf<Result>(
+  run: () => Promise<Result>,
 ): Promise<ScaffoldErrorCode | "none"> {
   try {
     await run();
@@ -167,15 +171,27 @@ try {
   );
 
   step("every refusal, before anything is written");
-  // A name read from a user, as a command line or a form gives it: check it
-  // with the guard, or let scaffold() refuse it.
-  const typed = JSON.parse('["queue"]') as ModuleName[];
-  checkEqual("the guard says no", isModuleName("queue"), false);
+  // A name read from a user, as a command line or a form gives it: keep
+  // what the guard knows. From TypeScript, a name that is not a package does
+  // not compile; from JavaScript, scaffold() refuses it.
   checkEqual(
-    "an unknown package",
-    await codeOf(() =>
-      scaffold({ directory: join(root, "a"), modules: typed }),
-    ),
+    "the guard keeps the packages it knows",
+    ["jobs", "queue"].filter(isModuleName),
+    ["jobs"],
+  );
+  const fromJavaScript = Bun.spawnSync(
+    [
+      process.execPath,
+      "-e",
+      `import { scaffold } from "@bunnery/create";
+scaffold({ directory: ${JSON.stringify(join(root, "a"))}, modules: ["queue"] })
+  .then(() => console.log("none"), (error) => console.log(error.code));`,
+    ],
+    { cwd: import.meta.dir, stdout: "pipe", stderr: "pipe" },
+  );
+  checkEqual(
+    "an unknown package, from JavaScript",
+    fromJavaScript.stdout.toString().trim(),
     "unknown-name",
   );
   checkEqual(

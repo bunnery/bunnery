@@ -33,14 +33,23 @@ const text = (selection: Selection, path: string) =>
   compose(selection, OPTIONS).files.find((file) => file.path === path)
     ?.content ?? "";
 
-/** Catches what `fn` throws. */
-function thrown(fn: () => unknown): unknown {
+/** What `run` throws, as an `Error` (a thrown value that is not one is wrapped), or `undefined`. */
+function thrown<Result>(run: () => Result): Error | undefined {
   try {
-    fn();
+    run();
   } catch (error) {
-    return error;
+    return error instanceof Error ? error : new Error(String(error));
   }
   return undefined;
+}
+
+/** The `ScaffoldError` `run` throws; anything else fails the test. */
+function refusalOf<Result>(run: () => Result): ScaffoldError {
+  const error = thrown(run);
+  if (error instanceof ScaffoldError) return error;
+  throw new Error(
+    `expected a ScaffoldError, got ${error === undefined ? "nothing" : error.message}`,
+  );
 }
 
 describe("the selection", () => {
@@ -69,21 +78,21 @@ describe("the selection", () => {
       { modules: ["queue"] },
       { without: ["common"] },
     ]) {
-      const error = thrown(() => resolveSelection(input));
-      expect(error).toBeInstanceOf(ScaffoldError);
-      expect((error as ScaffoldError).code).toBe("unknown-name");
+      expect(refusalOf(() => resolveSelection(input)).code).toBe(
+        "unknown-name",
+      );
     }
     expect(
-      (thrown(() => resolveSelection({ modules: ["queue"] })) as Error).message,
+      thrown(() => resolveSelection({ modules: ["queue"] }))?.message,
     ).toBe(
       'There is no package "queue" to add. Choose from jobs, cache, sql, auth, ui, encryption, or all.',
     );
   });
 
   it("refuses ui without security and without jobs, naming both ways out", () => {
-    const error = thrown(() =>
+    const error = refusalOf(() =>
       resolveSelection({ modules: ["ui"], without: ["security"] }),
-    ) as ScaffoldError;
+    );
     expect(error.code).toBe("refused-set");
     expect(error.message).toContain("--with jobs");
     expect(error.message).toContain("drop --without security");
@@ -265,12 +274,10 @@ describe("the app without security", () => {
 describe("a module this version cannot make yet", () => {
   it("is refused, not half made", () => {
     for (const name of MODULE_NAMES) {
-      const error = thrown(() =>
-        installersFor(resolveSelection({ modules: [name] })),
-      );
+      const run = () => installersFor(resolveSelection({ modules: [name] }));
       // A module whose installer has landed is made, not refused.
-      if (MODULE_INSTALLERS[name]) expect(error).toBeUndefined();
-      else expect((error as ScaffoldError).code).toBe("not-available");
+      if (MODULE_INSTALLERS[name]) expect(thrown(run)).toBeUndefined();
+      else expect(refusalOf(run).code).toBe("not-available");
     }
   });
 });

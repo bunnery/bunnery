@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Glob } from "bun";
 import { describe, expect, it } from "bun:test";
+import { z } from "zod";
 import { PLAN_CITATION } from "../../../scripts/docsCheck";
 
 const TEMPLATES = resolve(import.meta.dir, "../templates");
@@ -57,25 +58,35 @@ describe("the templates", () => {
     ).toHaveLength(0);
   });
 
-  it("lint with the repository's own rules, less its JavaScript plugin's", async () => {
-    interface Bunfig {
-      lint: { rules: Record<string, unknown> };
-    }
-    const root = (
-      (await import(join(REPO, "bunfig.toml"), { with: { type: "toml" } })) as {
-        default: Bunfig;
-      }
+  it("lint with the repository's own rules, less its JavaScript plugin's, and refuse `any` and casts", async () => {
+    // A rule's setting: its level, or its level and options.
+    const Bunfig = z.object({
+      default: z.object({
+        lint: z.object({ rules: z.record(z.string(), z.json()) }),
+      }),
+    });
+    const root = Bunfig.parse(
+      await import(join(REPO, "bunfig.toml"), { with: { type: "toml" } }),
     ).default;
-    const app = (
-      (await import(join(TEMPLATES, "shared/bunfig"), {
+    const app = Bunfig.parse(
+      await import(join(TEMPLATES, "shared/bunfig"), {
         with: { type: "toml" },
-      })) as { default: Bunfig }
+      }),
     ).default;
     const ours = Object.fromEntries(
       Object.entries(root.lint.rules).filter(
         ([rule]) => !rule.startsWith("regexp/"),
       ),
     );
-    expect(app.lint.rules).toEqual(ours);
+    // A generated app is held to more than the repository: no `any`, and no
+    // `x as T` (a const assertion, `as const`, still passes).
+    expect(app.lint.rules).toEqual({
+      ...ours,
+      "@typescript-eslint/no-explicit-any": "error",
+      "@typescript-eslint/consistent-type-assertions": [
+        "error",
+        { assertionStyle: "never" },
+      ],
+    });
   });
 });

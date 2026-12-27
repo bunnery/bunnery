@@ -31,6 +31,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { MODULE_NAMES } from "@bunnery/create";
+import { z } from "zod";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 
@@ -40,11 +41,13 @@ title("bun create bunnery: options and exit codes");
 const COMMAND = fileURLToPath(
   import.meta.resolve("@bunnery/create/lib/cli.ts"),
 );
-const own = (await Bun.file(
-  new URL(import.meta.resolve("@bunnery/create/package.json")),
-).json()) as {
-  version: string;
-};
+const own = z
+  .object({ version: z.string() })
+  .parse(
+    await Bun.file(
+      new URL(import.meta.resolve("@bunnery/create/package.json")),
+    ).json(),
+  );
 const root = mkdtempSync(join(tmpdir(), "create-cli-example-"));
 let runs = 0;
 
@@ -138,8 +141,8 @@ try {
   checkEqual("nothing written", readdirSync(wrong.cwd), []);
   const short = await create(["shop", "-y"]);
   checkEqual("-y exits 2: long options only", short.code, 2);
-  const unknown = await create(["shop", "--with", "queue", ...quiet]);
-  checkEqual("an unknown package exits 2", unknown.code, 2);
+  const notAPackage = await create(["shop", "--with", "queue", ...quiet]);
+  checkEqual("an unknown package exits 2", notAPackage.code, 2);
   checkEqual(
     "negative control: a known option exits 0",
     (await create(["shop", "--yes", ...quiet])).code,
@@ -170,22 +173,23 @@ try {
 
   step("--json: one document, for the result and for a refusal");
   const json = await create(["shop", "--json", ...quiet]);
-  const result = JSON.parse(json.out) as {
-    ok: boolean;
-    name: string;
-    core: string[];
-    files: string[];
-  };
+  const result = z
+    .object({
+      ok: z.boolean(),
+      name: z.string(),
+      core: z.array(z.string()),
+      files: z.array(z.string()),
+    })
+    .parse(JSON.parse(json.out));
   checkEqual(
     "the result",
     [json.code, result.ok, result.name, result.core],
     [0, true, "shop", ["security"]],
   );
   const refusal = await create(["shop", "--json", "--base", "express"]);
-  const refused = JSON.parse(refusal.out) as {
-    ok: boolean;
-    error: { code: string };
-  };
+  const refused = z
+    .object({ ok: z.boolean(), error: z.object({ code: z.string() }) })
+    .parse(JSON.parse(refusal.out));
   checkEqual(
     "the refusal",
     [refusal.code, refused.ok, refused.error.code],
@@ -196,8 +200,7 @@ try {
   /** A run's --json document, without the paths that differ between folders. */
   const document = async (args: string[]) => {
     const run = await create(["shop", "--json", "--dry-run", ...args]);
-    const parsed = JSON.parse(run.out) as Record<string, unknown>;
-    delete parsed.directory;
+    const parsed = run.out.replace(/"directory":\s*"[^"]*",?/, "");
     return { code: run.code, parsed };
   };
   const listed = await document(["--with", "jobs,cache"]);

@@ -1,6 +1,7 @@
 # Lint and format settings for `bun lint` and `bun fmt` (Bun 1.4.4 or later), which read the
 # bunfig.toml nearest the working directory. These are the bunnery repository's own rules, so the
-# app is held to the standard its packages are; change them as you like.
+# app is held to the standard its packages are, and two more: no `any`, and no type assertions
+# (`x as T`; `as const` is still fine). Change them as you like.
 [lint]
 typeAware = true
 ignorePatterns = ["**/dist/**", "**/dts/**"]
@@ -12,6 +13,10 @@ reportUnusedDisableDirectives = "warn"
   { ts-expect-error = "allow-with-description" },
 ]
 "@typescript-eslint/ban-types" = "off"
+"@typescript-eslint/consistent-type-assertions" = [
+  "error",
+  { assertionStyle = "never" },
+]
 "@typescript-eslint/consistent-type-definitions" = ["error", "interface"]
 "@typescript-eslint/consistent-type-imports" = [
   "error",
@@ -28,7 +33,7 @@ reportUnusedDisableDirectives = "warn"
   "error",
   { allowInterfaces = "always" },
 ]
-"@typescript-eslint/no-explicit-any" = "off"
+"@typescript-eslint/no-explicit-any" = "error"
 "@typescript-eslint/no-extra-non-null-assertion" = "error"
 "@typescript-eslint/no-extraneous-class" = "off"
 "@typescript-eslint/no-import-type-side-effects" = "error"

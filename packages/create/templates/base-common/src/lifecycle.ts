@@ -26,13 +26,14 @@ export async function closeApp(app: BunHttpAdapter): Promise<void> {
   await app.close();
   const list = closers.get(app) ?? [];
   closers.delete(app);
-  const failures: unknown[] = [];
+  const failures: Error[] = [];
   for (const close of list.reverse()) {
     try {
       await close();
     } catch (error) {
-      failures.push(error);
+      failures.push(error instanceof Error ? error : new Error(String(error)));
     }
   }
-  if (failures.length > 0) throw failures[0];
+  const [first] = failures;
+  if (first !== undefined) throw first;
 }

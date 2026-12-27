@@ -108,6 +108,7 @@ export const commonBase: Installer = () => ({
   rules: [
     "**Every route validates its input and declares its answers** with `validate(schemas, { responses })` from @bunnery/common. The typed client is generated from those declarations: after changing a route, run `bun run gen:client` and commit `src/client/api.gen.ts`.",
     "**Tests run the app in process** through `app.fetch()`, never on a port: `createApp()` makes a fresh app for each test.",
+    "**No `any` and no type assertions** (`x as T`), which `bun lint` refuses, and no `unknown` in a type: read a JSON body or a database row through a zod schema (`Schema.parse(await response.json())`), and give a helper a type parameter instead. A const assertion (`as const`) is fine.",
   ],
   nextSteps: ["bun run dev", "bun test"],
 });

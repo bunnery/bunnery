@@ -1,12 +1,16 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { createApp } from "../src/app";
 import { env } from "../src/env";
 import { closeApp } from "../src/lifecycle";
 
 /** An app as `createApp()` makes it. */
 export type App = Awaited<ReturnType<typeof createApp>>;
+
+/** What better-auth answers a sign-up with: the user it made. */
+const SignedUp = z.object({ user: z.object({ id: z.string() }) });
 
 /** A signed-in user: their id, and the cookie their requests carry. */
 export interface SignedIn {
@@ -30,7 +34,7 @@ export async function signUp(app: App, email: string): Promise<SignedIn> {
   });
   if (response.status !== 200)
     throw new Error(`sign-up answered ${response.status}`);
-  const { user } = (await response.json()) as { user: { id: string } };
+  const { user } = SignedUp.parse(await response.json());
   const cookie = response.headers
     .getSetCookie()
     .map((line) => line.split(";")[0])

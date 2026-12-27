@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import { createEncryptor, encryptedFetch } from "@bunnery/encryption";
+import { z } from "zod";
 import { createApp } from "../src/app";
 import { createEncryptedApi } from "../src/client/encrypted";
+
+/** What `GET /encryption-keys` answers: the public keys to encrypt to. */
+const PublicKeys = z.object({ publicKeys: z.array(z.string()) });
 
 describe("encryption", () => {
   // test/setup.ts gives the run a key pair of its own.
@@ -9,7 +13,7 @@ describe("encryption", () => {
     const app = await createApp();
     const response = await app.fetch("/encryption-keys");
     expect(response.status).toBe(200);
-    const { publicKeys } = (await response.json()) as { publicKeys: string[] };
+    const { publicKeys } = PublicKeys.parse(await response.json());
     expect(publicKeys[0]).toStartWith("bxp1.");
   });
 
@@ -38,9 +42,9 @@ describe("encryption", () => {
 
   it("refuses a copy of a request it received with 409", async () => {
     const app = await createApp();
-    const { publicKeys } = (await (
-      await app.fetch("/encryption-keys")
-    ).json()) as { publicKeys: string[] };
+    const { publicKeys } = PublicKeys.parse(
+      await (await app.fetch("/encryption-keys")).json(),
+    );
     let copy: RequestInit | undefined;
     const send = encryptedFetch(createEncryptor({ publicKeys }), {
       // Keeps a copy of what was sent, as someone on the way could.

@@ -29,9 +29,10 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
-import { json, makeApp } from "../shared/app";
+import { json, makeApp, manifestOf, readJson } from "../shared/app";
 
 title("--base nest: a NestJS app on @bunnery/nest");
 
@@ -60,12 +61,7 @@ try {
     "main.ts, app.module.ts, the hello controller, service and DTOs, and the security module",
     files.every((path) => existsSync(join(app.dir, path))),
   );
-  const manifest = JSON.parse(
-    readFileSync(join(app.dir, "package.json"), "utf8"),
-  ) as {
-    dependencies: Record<string, string>;
-    scripts: Record<string, string>;
-  };
+  const manifest = manifestOf(app.dir);
   checkEqual(
     "@bunnery/nest and NestJS among its dependencies",
     [
@@ -116,10 +112,13 @@ try {
     { message: "HELLO, ADA!" },
   );
   const refused = await running.fetch("/hello/Ada?shout=loudly");
-  const problem = (await refused.json()) as {
-    error: string;
-    issues: { target: string; path: string }[];
-  };
+  const problem = await readJson(
+    refused,
+    z.object({
+      error: z.string(),
+      issues: z.array(z.object({ target: z.string(), path: z.string() })),
+    }),
+  );
   show("a query it refuses", problem);
   checkEqual(
     "a 400 naming the field, as the common app answers it",

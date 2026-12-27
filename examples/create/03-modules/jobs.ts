@@ -24,20 +24,30 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
-import { json, makeApp } from "../shared/app";
+import { json, makeApp, manifestOf, readJson } from "../shared/app";
 
 title("--with jobs: background jobs");
 
 const app = await makeApp({ modules: ["jobs"] });
 const plain = await makeApp();
 
+/** A job's id, as `POST /welcome` answers it. */
+const Added = z.object({ id: z.string() });
+
+/** What `GET /welcome/:id` answers, every field of it (`result` is `null` until the job completes). */
+const JobStatus = z.strictObject({
+  id: z.string(),
+  state: z.string(),
+  attemptsMade: z.number(),
+  result: z.object({ sentTo: z.string() }).nullable(),
+});
+
 try {
   step("what it adds to the app");
-  const manifest = JSON.parse(
-    readFileSync(join(app.dir, "package.json"), "utf8"),
-  ) as { dependencies: Record<string, string> };
+  const manifest = manifestOf(app.dir);
   check(
     "src/jobs.ts and its test",
     ["src/jobs.ts", "test/jobs.test.ts"].every((path) =>
@@ -74,13 +84,11 @@ try {
     json("POST", { email: "ada@example.com" }),
   );
   checkEqual("POST /welcome answers 202", added.status, 202);
-  const { id } = (await added.json()) as { id: string };
+  const { id } = await readJson(added, Added);
   show("the job's id", id);
-  let status: { state: string; result: unknown } = { state: "", result: null };
+  let status: z.infer<typeof JobStatus> | undefined;
   await waitFor("the job to complete", async () => {
-    status = (await (
-      await running.fetch(`/welcome/${id}`)
-    ).json()) as typeof status;
+    status = await readJson(await running.fetch(`/welcome/${id}`), JobStatus);
     return status.state === "completed";
   });
   checkEqual("GET /welcome/:id: completed, with what it answered", status, {
@@ -88,7 +96,7 @@ try {
     state: "completed",
     attemptsMade: 1,
     result: { sentTo: "ada@example.com" },
-  } as typeof status);
+  });
   checkEqual(
     "data the job's schema refuses: 400",
     (await running.fetch("/welcome", json("POST", { email: "not an address" })))
@@ -114,13 +122,15 @@ try {
   step("JOBS_URL set to a SQLite file: the jobs outlive a restart");
   const settings = { JOBS_URL: join(app.dir, "data/jobs.sqlite") };
   const first = await app.start(settings);
-  const kept = (await (
-    await first.fetch("/welcome", json("POST", { email: "grace@example.com" }))
-  ).json()) as { id: string };
+  const kept = await readJson(
+    await first.fetch("/welcome", json("POST", { email: "grace@example.com" })),
+    Added,
+  );
   await waitFor("the job to complete", async () => {
-    const one = (await (await first.fetch(`/welcome/${kept.id}`)).json()) as {
-      state: string;
-    };
+    const one = await readJson(
+      await first.fetch(`/welcome/${kept.id}`),
+      JobStatus,
+    );
     return one.state === "completed";
   });
   await first.stop();
@@ -129,7 +139,7 @@ try {
   const found = await second.fetch(`/welcome/${kept.id}`);
   checkEqual(
     "the restarted app still finds it, completed",
-    [found.status, ((await found.json()) as { state: string }).state],
+    [found.status, (await readJson(found, JobStatus)).state],
     [200, "completed"],
   );
   await second.stop();
@@ -140,7 +150,7 @@ try {
     const never = await app.start({ JOBS_URL: "postgres://127.0.0.1:9/app" });
     await never.stop();
   } catch (error) {
-    refusal = (error as Error).message;
+    refusal = error instanceof Error ? error.message : String(error);
   }
   show("what the app printed", refusal.split("\n").slice(1, 3).join(" | "));
   check(
