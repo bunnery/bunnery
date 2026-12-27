@@ -1,8 +1,15 @@
 import { createClientAssertion } from "@bunnery/signatures";
-import type { JsonWebKey } from "node:crypto";
+import { z } from "zod";
+
+const PublicJwk = z.object({
+  kty: z.literal("OKP"),
+  crv: z.literal("Ed25519"),
+  x: z.string(),
+});
+const PrivateJwk = PublicJwk.extend({ d: z.string() });
 
 const saved = Bun.env.CLIENT_PRIVATE_KEY ?? "{}";
-const jwk = JSON.parse(saved) as JsonWebKey;
+const jwk = PrivateJwk.parse(JSON.parse(saved));
 const uses = ["sign"] as const;
 const key = await crypto.subtle.importKey(
   "jwk",
@@ -27,10 +34,10 @@ const assertion = (audience: string) =>
   });
 
 /** What the token endpoint answers. */
-interface Answer {
-  token_type?: string;
-  error_description?: string;
-}
+const Answer = z.object({
+  token_type: z.string().optional(),
+  error_description: z.string().optional(),
+});
 
 async function askForToken(label: string, signed: string) {
   const response = await fetch(tokenUrl, {
@@ -42,7 +49,7 @@ async function askForToken(label: string, signed: string) {
       client_assertion: signed,
     }),
   });
-  const body = (await response.json()) as Answer;
+  const body = Answer.parse(await response.json());
   const said = body.token_type ?? body.error_description;
   console.log(label, response.status, said);
 }

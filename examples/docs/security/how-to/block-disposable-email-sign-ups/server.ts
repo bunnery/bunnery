@@ -1,10 +1,9 @@
 import { createSecurity, SecurityRefusal } from "@bunnery/security";
 import { requestSecurity } from "@bunnery/security/http";
 import { withSecurity } from "@bunnery/security/serve";
+import { z } from "zod";
 
-interface Body {
-  email: string;
-}
+const Body = z.object({ email: z.string() });
 
 const security = createSecurity({
   policy: {
@@ -36,7 +35,7 @@ const security = createSecurity({
 });
 
 async function app(request: Request) {
-  const { email } = (await request.json()) as Body;
+  const { email } = Body.parse(await request.json());
   const facts = requestSecurity(request)?.facts;
   try {
     await security.check(facts, "email", email);

@@ -18,8 +18,8 @@ async function send(label: string, request: Request) {
     headers: request.headers,
     body: await request.clone().arrayBuffer(),
   });
-  const body = await response.json();
-  console.log(label, response.status, body);
+  const { status } = response;
+  console.log(label, status, await response.json());
 }
 
 // Sign last, then send exactly what was signed.
@@ -50,5 +50,6 @@ try {
     keyId: "billing",
   });
 } catch (error) {
-  console.log("Short secret:", (error as Error).name);
+  if (!(error instanceof Error)) throw error;
+  console.log("Short secret:", error.name);
 }

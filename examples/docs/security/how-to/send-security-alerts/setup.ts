@@ -1,4 +1,5 @@
 import { alertRulePreset } from "@bunnery/security/control";
+import { z } from "zod";
 
 // Calls the control plane as its admin.
 async function call(method: string, path: string, body: object) {
@@ -12,16 +13,18 @@ async function call(method: string, path: string, body: object) {
     body: JSON.stringify(body),
   });
   console.log(`${method} ${path}: ${response.status}`);
-  return response.json();
+  return response;
 }
 
 // 1. A webhook channel. Its secret is shown this once.
-const channel = (await call("POST", "/alerts/channels", {
+const created = await call("POST", "/alerts/channels", {
   id: "ops",
   name: "Ops webhook",
   type: "webhook",
   url: "http://127.0.0.1:3000/hook",
-})) as { secret: string };
+});
+const Channel = z.object({ secret: z.string() });
+const channel = Channel.parse(await created.json());
 await Bun.write("alert-secret.txt", channel.secret);
 
 // 2. A rule: any one rule refusing 5 times in an hour.

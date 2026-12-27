@@ -18,7 +18,7 @@ You try it with a stand-in for hCaptcha on your own computer, so you need no acc
 mkdir forms-app
 cd forms-app
 bun init -y
-bun add @bunnery/security
+bun add @bunnery/security zod
 ```
 
 ## 2. Write the server
@@ -99,7 +99,8 @@ const server = Bun.serve({
   port: 4000,
   async fetch(request) {
     const form = await request.formData();
-    const token = String(form.get("response"));
+    const value = form.get("response");
+    const token = typeof value === "string" ? value : "";
     return Response.json(answers[token] ?? refused);
   },
 });
@@ -136,6 +137,11 @@ Listening on http://localhost:3000/
 Create `try.ts`. It posts each form with the token in hCaptcha's own form field, `h-captcha-response`, as the widget would:
 
 ```ts title="try.ts" from="examples/docs/security/how-to/use-hcaptcha/try.ts"
+import { z } from "zod";
+
+const Problem = z.object({ code: z.string() });
+const codeOf = (text: string) => Problem.parse(JSON.parse(text)).code;
+
 const sends = [
   ["/contact", "free-1"],
   ["/contact", "bad-token"],
@@ -153,7 +159,7 @@ for (const [path, token] of sends) {
   const response = await fetch(url, { method: "POST", body });
   const text = await response.text();
   const ok = response.status === 200;
-  const answer = ok ? text.trim() : JSON.parse(text).code;
+  const answer = ok ? text.trim() : codeOf(text);
   console.log(`${path} ${token}: ${response.status} ${answer}`);
 }
 ```

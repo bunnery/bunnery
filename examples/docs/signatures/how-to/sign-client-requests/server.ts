@@ -1,10 +1,13 @@
-import { BunHttpAdapter } from "@bunnery/common";
+import { BunHttpAdapter, validate } from "@bunnery/common";
 import {
   memoryReplayStore,
   verifyDpopProof,
   verifyRequestSignature,
 } from "@bunnery/signatures/server";
 import { Buffer } from "node:buffer";
+import { z } from "zod";
+
+const Order = z.object({ id: z.string() });
 
 const encoded = Bun.env.SIGNING_SECRET ?? "";
 const secret = Buffer.from(encoded, "base64");
@@ -22,7 +25,8 @@ const attempts = new Map<string, number>();
 
 const app = new BunHttpAdapter();
 
-app.post("/orders", async (req, res) => {
+const order = validate({ body: Order });
+app.post("/orders", order, async (req, res) => {
   const url = origin + req.originalUrl;
   const signature = verifyRequestSignature(
     {
@@ -59,7 +63,7 @@ app.post("/orders", async (req, res) => {
     return res.status(401).json({ code: "replayed" });
   }
 
-  const { id } = req.body as { id: string };
+  const { id } = req.body;
   const attempt = (attempts.get(id) ?? 0) + 1;
   attempts.set(id, attempt);
   const scheme = header.split(" ")[0];

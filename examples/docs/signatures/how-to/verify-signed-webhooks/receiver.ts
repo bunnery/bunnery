@@ -4,11 +4,17 @@ import {
   verifyRequestSignature,
 } from "@bunnery/signatures/server";
 import { createPublicKey } from "node:crypto";
-import type { JsonWebKey } from "node:crypto";
+import { z } from "zod";
+
+const PublicJwk = z.object({
+  kty: z.literal("OKP"),
+  crv: z.literal("Ed25519"),
+  x: z.string(),
+});
 
 // The sender's public key, under the id it signs with.
 const saved = Bun.env.SENDER_PUBLIC_KEY ?? "{}";
-const jwk = JSON.parse(saved) as JsonWebKey;
+const jwk = PublicJwk.parse(JSON.parse(saved));
 const format = "jwk";
 const senderKey = createPublicKey({ key: jwk, format });
 

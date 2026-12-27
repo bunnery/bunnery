@@ -1,6 +1,7 @@
 import { verifyRequestSignature } from "@bunnery/signatures/server";
 import { createPublicKey } from "node:crypto";
-import type { JsonWebKey, KeyObject } from "node:crypto";
+import type { KeyObject } from "node:crypto";
+import { z } from "zod";
 
 // Each device's public key, by its key id.
 const devices = new Map<string, KeyObject>();
@@ -12,13 +13,15 @@ const html = `<!doctype html><title>Orders</title>
 <script type="module" src="/page.js"></script>`;
 const type = { "content-type": "text/html" };
 
-interface Device {
-  keyId: string;
-  jwk: JsonWebKey;
-}
+const PublicJwk = z.object({
+  kty: z.literal("OKP"),
+  crv: z.literal("Ed25519"),
+  x: z.string(),
+});
+const Device = z.object({ keyId: z.string(), jwk: PublicJwk });
 
 async function register(request: Request) {
-  const { keyId, jwk } = (await request.json()) as Device;
+  const { keyId, jwk } = Device.parse(await request.json());
   const key = createPublicKey({ key: jwk, format: "jwk" });
   devices.set(keyId, key);
   return new Response(null, { status: 201 });

@@ -1,3 +1,8 @@
+import { z } from "zod";
+
+const Problem = z.object({ code: z.string() });
+const codeOf = (text: string) => Problem.parse(JSON.parse(text)).code;
+
 const site = "http://localhost:3000";
 const cookie = { Cookie: "session=ada-session" };
 
@@ -40,6 +45,6 @@ for (const [who, path, headers] of posts) {
   });
   const text = await response.text();
   const ok = response.status === 200;
-  const answer = ok ? text.trim() : JSON.parse(text).code;
+  const answer = ok ? text.trim() : codeOf(text);
   console.log(`${who}: ${response.status} ${answer}`);
 }

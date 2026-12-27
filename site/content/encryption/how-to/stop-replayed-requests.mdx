@@ -19,7 +19,7 @@ You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. If you have no
 mkdir no-copies
 cd no-copies
 bun init -y
-bun add @bunnery/encryption @bunnery/common @bunnery/cache
+bun add @bunnery/encryption @bunnery/common @bunnery/cache zod
 bunx @bunnery/encryption keygen > .env
 ```
 
@@ -86,6 +86,7 @@ Create `try.ts`, and run it in a third terminal. It pays once through the first 
 
 ```ts title="try.ts" from="examples/docs/encryption/how-to/stop-replayed-requests/try.ts"
 import { createEncryptor, encryptedFetch } from "@bunnery/encryption";
+import { z } from "zod";
 
 const publicKeys = Bun.env.ENCRYPTION_PUBLIC_KEY!;
 const encryptor = createEncryptor({ publicKeys });
@@ -102,16 +103,15 @@ const secureFetch = encryptedFetch(encryptor, {
 const one = "http://localhost:3000/api/payments";
 const two = "http://localhost:4000/api/payments";
 
-interface Refusal {
-  code: string;
-}
+const Receipt = z.object({ payments: z.number() });
+const Refusal = z.object({ code: z.string() });
 
 const response = await secureFetch(one, {
   method: "POST",
   headers: { "content-type": "application/json" },
   body: JSON.stringify({ amount: 50 }),
 });
-const receipt: unknown = await response.json();
+const receipt = Receipt.parse(await response.json());
 console.log("Payment:", response.status, receipt);
 
 // The copy, sent again as it was, to each server.
@@ -122,7 +122,7 @@ for (const url of [one, two]) {
     headers: { "content-type": type },
     body: copy,
   });
-  const { code } = (await again.json()) as Refusal;
+  const { code } = Refusal.parse(await again.json());
   console.log("Copy:", again.status, code);
 }
 ```

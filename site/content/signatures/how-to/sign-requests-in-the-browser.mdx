@@ -18,7 +18,7 @@ You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. A browser sign
 mkdir browser-signing
 cd browser-signing
 bun init -y
-bun add @bunnery/signatures
+bun add @bunnery/signatures zod
 ```
 
 ## 2. Write the page's code
@@ -34,10 +34,9 @@ const origin = "http://localhost:3000";
 // A key pair the page can sign with, and nobody can read.
 const { subtle } = crypto;
 const algorithm = { name: "Ed25519" };
-const pair = (await subtle.generateKey(algorithm, false, [
-  "sign",
-  "verify",
-])) as CryptoKeyPair;
+const pair = await subtle.generateKey(algorithm, false, ["sign", "verify"]);
+// Ed25519 makes a pair: this check tells TypeScript so.
+if (!("privateKey" in pair)) throw new TypeError("no pair");
 
 // Register the public half once, under a device id.
 const keyId = crypto.randomUUID();
@@ -113,7 +112,8 @@ Create `server.ts`:
 ```ts title="server.ts" from="examples/docs/signatures/how-to/sign-requests-in-the-browser/server.ts"
 import { verifyRequestSignature } from "@bunnery/signatures/server";
 import { createPublicKey } from "node:crypto";
-import type { JsonWebKey, KeyObject } from "node:crypto";
+import type { KeyObject } from "node:crypto";
+import { z } from "zod";
 
 // Each device's public key, by its key id.
 const devices = new Map<string, KeyObject>();
@@ -125,13 +125,15 @@ const html = `<!doctype html><title>Orders</title>
 <script type="module" src="/page.js"></script>`;
 const type = { "content-type": "text/html" };
 
-interface Device {
-  keyId: string;
-  jwk: JsonWebKey;
-}
+const PublicJwk = z.object({
+  kty: z.literal("OKP"),
+  crv: z.literal("Ed25519"),
+  x: z.string(),
+});
+const Device = z.object({ keyId: z.string(), jwk: PublicJwk });
 
 async function register(request: Request) {
-  const { keyId, jwk } = (await request.json()) as Device;
+  const { keyId, jwk } = Device.parse(await request.json());
   const key = createPublicKey({ key: jwk, format: "jwk" });
   devices.set(keyId, key);
   return new Response(null, { status: 201 });

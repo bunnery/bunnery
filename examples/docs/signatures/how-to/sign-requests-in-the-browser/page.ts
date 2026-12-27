@@ -6,10 +6,9 @@ const origin = "http://localhost:3000";
 // A key pair the page can sign with, and nobody can read.
 const { subtle } = crypto;
 const algorithm = { name: "Ed25519" };
-const pair = (await subtle.generateKey(algorithm, false, [
-  "sign",
-  "verify",
-])) as CryptoKeyPair;
+const pair = await subtle.generateKey(algorithm, false, ["sign", "verify"]);
+// Ed25519 makes a pair: this check tells TypeScript so.
+if (!("privateKey" in pair)) throw new TypeError("no pair");
 
 // Register the public half once, under a device id.
 const keyId = crypto.randomUUID();

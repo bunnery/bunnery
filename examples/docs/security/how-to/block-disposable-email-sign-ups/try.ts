@@ -1,4 +1,7 @@
+import { z } from "zod";
+
 const url = "http://localhost:3000/signup";
+const Problem = z.object({ code: z.string() });
 
 async function signUp(email: string, from: string) {
   const response = await fetch(url, {
@@ -8,7 +11,7 @@ async function signUp(email: string, from: string) {
   });
   const text = await response.text();
   const { ok, status } = response;
-  const answer = ok ? text.trim() : JSON.parse(text).code;
+  const answer = ok ? text.trim() : Problem.parse(JSON.parse(text)).code;
   console.log(`${email}: ${status} ${answer}`);
 }
 

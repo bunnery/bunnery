@@ -1,4 +1,7 @@
 import { verifyContentDigest } from "@bunnery/signatures/server";
+import { z } from "zod";
+
+const Order = z.object({ item: z.string(), quantity: z.number() });
 
 const server = Bun.serve({
   port: 3000,
@@ -11,7 +14,7 @@ const server = Bun.serve({
       return Response.json({ error }, { status: 400 });
     }
     const text = new TextDecoder().decode(body);
-    const received: unknown = JSON.parse(text);
+    const received = Order.parse(JSON.parse(text));
     return Response.json({ received });
   },
 });

@@ -1,3 +1,8 @@
+import { z } from "zod";
+
+const Problem = z.object({ code: z.string() });
+const codeOf = (text: string) => Problem.parse(JSON.parse(text)).code;
+
 const sends = [
   ["/contact", "free-1"],
   ["/contact", "bad-token"],
@@ -15,6 +20,6 @@ for (const [path, token] of sends) {
   const response = await fetch(url, { method: "POST", body });
   const text = await response.text();
   const ok = response.status === 200;
-  const answer = ok ? text.trim() : JSON.parse(text).code;
+  const answer = ok ? text.trim() : codeOf(text);
   console.log(`${path} ${token}: ${response.status} ${answer}`);
 }

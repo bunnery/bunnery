@@ -1,5 +1,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { Buffer } from "node:buffer";
+import { z } from "zod";
+
+const Alert = z.object({ kind: z.string() });
 
 const saved = await Bun.file("alert-secret.txt").text();
 const secret = saved.trim();
@@ -27,7 +30,7 @@ const server = Bun.serve({
       last = "refused: a bad signature";
       return new Response(null, { status: 401 });
     }
-    const alert = JSON.parse(body) as { kind: string };
+    const alert = Alert.parse(JSON.parse(body));
     last = `${alert.kind}, signature good`;
     console.log(`Alert: ${body}`);
     return new Response(null, { status: 204 });

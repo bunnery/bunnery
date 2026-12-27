@@ -1,10 +1,17 @@
 import { BunHttpAdapter } from "@bunnery/common";
 import { signRequest } from "@bunnery/signatures";
-import type { JsonWebKey } from "node:crypto";
+import { z } from "zod";
+
+const PublicJwk = z.object({
+  kty: z.literal("OKP"),
+  crv: z.literal("Ed25519"),
+  x: z.string(),
+});
+const PrivateJwk = PublicJwk.extend({ d: z.string() });
 
 // The private key, from .env. It never leaves this app.
 const saved = Bun.env.WEBHOOK_SIGNING_KEY ?? "{}";
-const jwk = JSON.parse(saved) as JsonWebKey;
+const jwk = PrivateJwk.parse(JSON.parse(saved));
 const keyId = "webhooks-2027";
 const uses = ["sign"] as const;
 const key = await crypto.subtle.importKey(

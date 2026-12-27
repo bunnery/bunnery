@@ -18,7 +18,7 @@ No single sign refuses anyone: a person may use curl. Only signs that add up do.
 mkdir bots-app
 cd bots-app
 bun init -y
-bun add @bunnery/security
+bun add @bunnery/security zod
 ```
 
 ## 2. Write the server
@@ -76,6 +76,11 @@ Listening on http://localhost:3000/
 Create `try.ts`. It calls the server six times, each with the headers a different caller would send:
 
 ```ts title="try.ts" from="examples/docs/security/how-to/detect-bots-by-their-headers/try.ts"
+import { z } from "zod";
+
+const Problem = z.object({ code: z.string() });
+const codeOf = (text: string) => Problem.parse(JSON.parse(text)).code;
+
 const chrome =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36" +
   " (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
@@ -105,7 +110,7 @@ for (const [who, path, headers] of visits) {
   });
   const text = await response.text();
   const { ok } = response;
-  const answer = ok ? text.trim() : JSON.parse(text).code;
+  const answer = ok ? text.trim() : codeOf(text);
   console.log(`${who} ${path}: ${response.status} ${answer}`);
 }
 ```

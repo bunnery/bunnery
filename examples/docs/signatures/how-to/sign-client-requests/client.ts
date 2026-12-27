@@ -20,10 +20,9 @@ const secret = Buffer.from(encoded, "base64");
 // The DPoP key pair: kept for as long as its tokens live.
 const { subtle } = crypto;
 const algorithm = { name: "Ed25519" };
-const pair = (await subtle.generateKey(algorithm, false, [
-  "sign",
-  "verify",
-])) as CryptoKeyPair;
+const pair = await subtle.generateKey(algorithm, false, ["sign", "verify"]);
+// Ed25519 makes a pair: this check tells TypeScript so.
+if (!("privateKey" in pair)) throw new TypeError("no pair");
 
 const proving = dpop({ key: pair });
 const signing = signRequests({

@@ -18,7 +18,7 @@ You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
 mkdir encrypted-tests
 cd encrypted-tests
 bun init -y
-bun add @bunnery/encryption @bunnery/common
+bun add @bunnery/encryption @bunnery/common zod
 ```
 
 ## 2. Let the app take its decryptor
@@ -26,9 +26,12 @@ bun add @bunnery/encryption @bunnery/common
 Create `app.ts`. It makes the app from a decryptor it is given, rather than one it reads from `.env`, so each test run can bring its own keys:
 
 ```ts title="app.ts" from="examples/docs/encryption/how-to/test-encrypted-routes/app.ts"
-import { BunHttpAdapter } from "@bunnery/common";
+import { BunHttpAdapter, validate } from "@bunnery/common";
 import { encryptedRoute, memoryReplayStore } from "@bunnery/encryption/http";
 import type { Decryptor } from "@bunnery/encryption/server";
+import { z } from "zod";
+
+const Card = z.object({ card: z.string() });
 
 // The app takes its decryptor, so a test can give it one.
 export function createApp(decryptor: Decryptor) {
@@ -36,8 +39,9 @@ export function createApp(decryptor: Decryptor) {
   const replay = { store: memoryReplayStore() };
   app.use("/api", encryptedRoute(decryptor, { replay }));
 
-  app.post("/api/cards", (req, res) => {
-    const { card } = req.body as { card: string };
+  const body = validate({ body: Card });
+  app.post("/api/cards", body, (req, res) => {
+    const { card } = req.body;
     res.status(201).json({ last4: card.slice(-4) });
   });
   return app;
@@ -89,10 +93,6 @@ const json = { "content-type": "application/json" };
 const post = { method: "POST", headers: json, body: card };
 const url = "http://localhost/api/cards";
 
-interface Refusal {
-  code: string;
-}
-
 test("saves an encrypted card", async () => {
   const { secureFetch, copies } = pageWithProxy();
   const response = await secureFetch(url, post);
@@ -115,8 +115,8 @@ test("refuses a copy sent again", async () => {
 test("refuses a card sent in plain text", async () => {
   const response = await app.fetch(new Request(url, post));
   expect(response.status).toBe(415);
-  const answer = (await response.json()) as Refusal;
-  expect(answer.code).toBe("ENCRYPTION_REQUIRED");
+  const code = "ENCRYPTION_REQUIRED";
+  expect(await response.json()).toMatchObject({ code });
 });
 ```
 

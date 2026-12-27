@@ -27,7 +27,8 @@ const server = Bun.serve({
   port: 4000,
   async fetch(request) {
     const form = await request.formData();
-    const token = String(form.get("response"));
+    const value = form.get("response");
+    const token = typeof value === "string" ? value : "";
     return Response.json(answers[token] ?? refused);
   },
 });

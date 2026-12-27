@@ -1,7 +1,6 @@
 import { signRequest } from "@bunnery/signatures";
 import { verifyRequestSignature } from "@bunnery/signatures/server";
-import { createPublicKey } from "node:crypto";
-import type { JsonWebKey, KeyObject } from "node:crypto";
+import { KeyObject } from "node:crypto";
 
 /** One of the caller's keys: its id and its key pair. */
 interface CallerKey {
@@ -12,10 +11,9 @@ interface CallerKey {
 const { subtle } = crypto;
 const algorithm = { name: "Ed25519" };
 async function newKey(keyId: string): Promise<CallerKey> {
-  const pair = (await subtle.generateKey(algorithm, true, [
-    "sign",
-    "verify",
-  ])) as CryptoKeyPair;
+  const pair = await subtle.generateKey(algorithm, true, ["sign", "verify"]);
+  // Ed25519 makes a pair: this check tells TypeScript so.
+  if (!("privateKey" in pair)) throw new TypeError("no pair");
   return { keyId, pair };
 }
 
@@ -24,12 +22,8 @@ const registered = new Map<string, KeyObject>();
 const keys = (keyId: string) => registered.get(keyId);
 const options = { alg: "ed25519", keys } as const;
 
-async function register({ keyId, pair }: CallerKey) {
-  const { publicKey } = pair;
-  const jwk = await subtle.exportKey("jwk", publicKey);
-  const key = jwk as JsonWebKey;
-  const format = "jwk";
-  registered.set(keyId, createPublicKey({ key, format }));
+function register({ keyId, pair }: CallerKey) {
+  registered.set(keyId, KeyObject.from(pair.publicKey));
 }
 
 // The caller signs a request; your server checks it.
@@ -53,12 +47,12 @@ async function call(label: string, caller: CallerKey) {
 }
 
 const old = await newKey("orders-2026");
-await register(old);
+register(old);
 await call("Old key:", old);
 
 // 1. Register the new key beside the old one.
 const next = await newKey("orders-2027");
-await register(next);
+register(next);
 await call("Both live, old key:", old);
 await call("Both live, new key:", next);
 

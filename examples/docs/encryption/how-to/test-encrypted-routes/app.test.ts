@@ -36,10 +36,6 @@ const json = { "content-type": "application/json" };
 const post = { method: "POST", headers: json, body: card };
 const url = "http://localhost/api/cards";
 
-interface Refusal {
-  code: string;
-}
-
 test("saves an encrypted card", async () => {
   const { secureFetch, copies } = pageWithProxy();
   const response = await secureFetch(url, post);
@@ -62,6 +58,6 @@ test("refuses a copy sent again", async () => {
 test("refuses a card sent in plain text", async () => {
   const response = await app.fetch(new Request(url, post));
   expect(response.status).toBe(415);
-  const answer = (await response.json()) as Refusal;
-  expect(answer.code).toBe("ENCRYPTION_REQUIRED");
+  const code = "ENCRYPTION_REQUIRED";
+  expect(await response.json()).toMatchObject({ code });
 });

@@ -24,8 +24,8 @@ async function send(label: string, port: number) {
     headers: signed.headers,
     body: await signed.clone().arrayBuffer(),
   });
-  const body = await response.json();
-  console.log(label, response.status, body);
+  const { status } = response;
+  console.log(label, status, await response.json());
 }
 
 await send("Payment:", 3000);

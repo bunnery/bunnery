@@ -1,4 +1,8 @@
+import { z } from "zod";
+
 const url = "http://localhost:3000/signup";
+const Refusal = z.object({ message: z.string() });
+const why = (text: string) => Refusal.parse(JSON.parse(text)).message;
 const email = "ada@mail.org";
 
 async function signUp(password: string) {
@@ -8,8 +12,7 @@ async function signUp(password: string) {
   });
   const text = await response.text();
   const { ok, status } = response;
-  const reply = ok ? text : JSON.parse(text).message;
-  const answer = String(reply).trim();
+  const answer = (ok ? text : why(text)).trim();
   console.log(`${password}: ${status} ${answer}`);
 }
 

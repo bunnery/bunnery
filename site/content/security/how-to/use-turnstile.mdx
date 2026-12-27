@@ -18,7 +18,7 @@ You try it with a stand-in for Cloudflare on your own computer, so you need no a
 mkdir signup-app
 cd signup-app
 bun init -y
-bun add @bunnery/security
+bun add @bunnery/security zod
 ```
 
 ## 2. Write the server
@@ -101,7 +101,8 @@ const server = Bun.serve({
   port: 4000,
   async fetch(request) {
     const form = await request.formData();
-    const token = String(form.get("response"));
+    const value = form.get("response");
+    const token = typeof value === "string" ? value : "";
     return Response.json(answers[token] ?? refused);
   },
 });
@@ -138,6 +139,11 @@ Listening on http://localhost:3000/
 Create `try.ts`. It posts the sign-up form six times, with the token in Turnstile's own form field, as the widget would:
 
 ```ts title="try.ts" from="examples/docs/security/how-to/use-turnstile/try.ts"
+import { z } from "zod";
+
+const Problem = z.object({ code: z.string() });
+const codeOf = (text: string) => Problem.parse(JSON.parse(text)).code;
+
 const tokens = [
   "",
   "bad-token",
@@ -158,7 +164,7 @@ for (const token of tokens) {
   });
   const text = await response.text();
   const ok = response.status === 200;
-  const answer = ok ? text.trim() : JSON.parse(text).code;
+  const answer = ok ? text.trim() : codeOf(text);
   const name = token || "(none)";
   console.log(`${name}: ${response.status} ${answer}`);
 }

@@ -85,6 +85,7 @@ import {
   encryptedFetch,
   PlaintextReplyError,
 } from "@bunnery/encryption";
+import { z } from "zod";
 
 const publicKeys = Bun.env.ENCRYPTION_PUBLIC_KEY!;
 const encryptor = createEncryptor({ publicKeys });
@@ -99,17 +100,15 @@ const moved = encryptedFetch(encryptor, {
   },
 });
 
-interface Options {
-  body?: unknown;
+interface Options<Body> {
+  body?: Body;
   send?: typeof direct;
 }
 
-interface Refusal {
-  code?: string;
-}
+const Refusal = z.object({ code: z.string().optional() });
 
 // What to show the person for each kind of answer.
-async function call(path: string, options: Options = {}) {
+async function call<Body>(path: string, options: Options<Body> = {}) {
   const { body, send = direct } = options;
   const init =
     body === undefined
@@ -127,7 +126,7 @@ async function call(path: string, options: Options = {}) {
     // or for a copy of it.
     if (response.encrypted) return `Refused: ${text}`;
     // Plain: anyone on the way could have written it.
-    const refusal = JSON.parse(text || "{}") as Refusal;
+    const refusal = Refusal.parse(JSON.parse(text || "{}"));
     const why = refusal.code ?? response.status;
     return `Not sent securely (${why}), try again`;
   } catch (error) {

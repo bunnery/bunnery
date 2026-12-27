@@ -1,6 +1,12 @@
 import { createSecurity, SecurityRefusal } from "@bunnery/security";
 import { requestSecurity } from "@bunnery/security/http";
 import { withSecurity } from "@bunnery/security/serve";
+import { z } from "zod";
+
+const SignUp = z.object({
+  email: z.string(),
+  password: z.string(),
+});
 
 // A stand-in for a list of leaked passwords.
 const leaked = new Set<string>();
@@ -16,10 +22,8 @@ const security = createSecurity({
 });
 
 async function app(request: Request) {
-  const { email, password } = (await request.json()) as {
-    email: string;
-    password: string;
-  };
+  const body = SignUp.parse(await request.json());
+  const { email, password } = body;
   const facts = requestSecurity(request)?.facts;
   try {
     await security.check(facts, "password", password);

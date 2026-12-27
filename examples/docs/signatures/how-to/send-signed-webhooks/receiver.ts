@@ -3,15 +3,21 @@ import {
   verifyRequestSignature,
 } from "@bunnery/signatures/server";
 import { createPublicKey } from "node:crypto";
-import type { JsonWebKey, KeyObject } from "node:crypto";
+import type { KeyObject } from "node:crypto";
+import { z } from "zod";
 
 // Your customer's side: load the sender's public keys.
 const source = "http://localhost:3000/webhook-keys";
-interface Published {
-  keys: (JsonWebKey & { kid: string })[];
-}
+const PublicJwk = z.object({
+  kty: z.literal("OKP"),
+  crv: z.literal("Ed25519"),
+  x: z.string(),
+});
+const Published = z.object({
+  keys: z.array(PublicJwk.extend({ kid: z.string() })),
+});
 const response = await fetch(source);
-const list = (await response.json()) as Published;
+const list = Published.parse(await response.json());
 
 const format = "jwk";
 const known = new Map<string, KeyObject>();

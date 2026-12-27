@@ -1,4 +1,5 @@
 import { createEncryptor, encryptedFetch } from "@bunnery/encryption";
+import { z } from "zod";
 
 const publicKeys = Bun.env.ENCRYPTION_PUBLIC_KEY!;
 const encryptor = createEncryptor({ publicKeys });
@@ -15,9 +16,7 @@ const secureFetch = encryptedFetch(encryptor, {
 const api = "http://localhost:3000/api";
 const orders = `${api}/orders`;
 
-interface Prices {
-  run: number;
-}
+const Prices = z.object({ run: z.number() });
 
 // A browser on the shop asks first, in plain text.
 const preflight = await fetch(orders, {
@@ -48,7 +47,7 @@ for (let i = 1; i <= 2; i++) {
   const response = await secureFetch(`${api}/prices`, {
     headers: { "accept-encoding": "gzip" },
   });
-  const { run } = (await response.json()) as Prices;
+  const { run } = Prices.parse(await response.json());
   console.log(`Prices ${i}: from run ${run}`);
   await Bun.sleep(100); // the cache writes just after
 }

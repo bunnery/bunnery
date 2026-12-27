@@ -16,7 +16,7 @@ Throwaway e-mail addresses let one person make hundreds of accounts: to claim a 
 mkdir signup-app
 cd signup-app
 bun init -y
-bun add @bunnery/security
+bun add @bunnery/security zod
 ```
 
 ## 2. Write the server
@@ -27,10 +27,9 @@ Create `server.ts`. The policy's `identifiers` lists what to refuse, and a count
 import { createSecurity, SecurityRefusal } from "@bunnery/security";
 import { requestSecurity } from "@bunnery/security/http";
 import { withSecurity } from "@bunnery/security/serve";
+import { z } from "zod";
 
-interface Body {
-  email: string;
-}
+const Body = z.object({ email: z.string() });
 
 const security = createSecurity({
   policy: {
@@ -62,7 +61,7 @@ const security = createSecurity({
 });
 
 async function app(request: Request) {
-  const { email } = (await request.json()) as Body;
+  const { email } = Body.parse(await request.json());
   const facts = requestSecurity(request)?.facts;
   try {
     await security.check(facts, "email", email);
@@ -98,7 +97,10 @@ Listening on http://localhost:3000/
 Create `try.ts`. A person signs up twice, then a bot tries three refused addresses and one good one:
 
 ```ts title="try.ts" from="examples/docs/security/how-to/block-disposable-email-sign-ups/try.ts"
+import { z } from "zod";
+
 const url = "http://localhost:3000/signup";
+const Problem = z.object({ code: z.string() });
 
 async function signUp(email: string, from: string) {
   const response = await fetch(url, {
@@ -108,7 +110,7 @@ async function signUp(email: string, from: string) {
   });
   const text = await response.text();
   const { ok, status } = response;
-  const answer = ok ? text.trim() : JSON.parse(text).code;
+  const answer = ok ? text.trim() : Problem.parse(JSON.parse(text)).code;
   console.log(`${email}: ${status} ${answer}`);
 }
 

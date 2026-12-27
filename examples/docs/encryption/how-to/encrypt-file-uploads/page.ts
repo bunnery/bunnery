@@ -32,7 +32,8 @@ const upload = async (scan: File) => {
     console.log("Encrypted:", response.encrypted);
     console.log(await response.json());
   } catch (error) {
-    console.log("Not sent:", (error as Error).name);
+    if (!(error instanceof Error)) throw error;
+    console.log("Not sent:", error.name);
   }
 };
 

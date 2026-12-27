@@ -1,8 +1,7 @@
 import { createEncryptor, encryptedFetch } from "@bunnery/encryption";
+import { z } from "zod";
 
-interface KeyAnswer {
-  publicKeys: string[];
-}
+const KeyAnswer = z.object({ publicKeys: z.array(z.string()) });
 
 let server = "http://localhost:3000";
 
@@ -10,7 +9,7 @@ let server = "http://localhost:3000";
 // server answers that it no longer has the key.
 const loadKey = async () => {
   const response = await fetch(`${server}/encryption-keys`);
-  const { publicKeys } = (await response.json()) as KeyAnswer;
+  const { publicKeys } = KeyAnswer.parse(await response.json());
   console.log(`Loaded key ${publicKeys[0]?.slice(0, 10)}…`);
   return publicKeys;
 };

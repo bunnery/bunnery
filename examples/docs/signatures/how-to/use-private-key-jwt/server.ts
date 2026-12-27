@@ -1,14 +1,22 @@
-import { BunHttpAdapter } from "@bunnery/common";
+import { BunHttpAdapter, validate } from "@bunnery/common";
 import {
   memoryReplayStore,
   verifyClientAssertion,
 } from "@bunnery/signatures/server";
 import { createPublicKey } from "node:crypto";
-import type { JsonWebKey } from "node:crypto";
+import { z } from "zod";
+
+const PublicJwk = z.object({
+  kty: z.literal("OKP"),
+  crv: z.literal("Ed25519"),
+  x: z.string(),
+});
+// The token request: a form of strings.
+const Form = z.record(z.string(), z.string());
 
 // The clients you registered, each with its public keys.
 const file = Bun.file("orders-app.json");
-const jwk = (await file.json()) as JsonWebKey;
+const jwk = PublicJwk.parse(await file.json());
 const key = createPublicKey({ key: jwk, format: "jwk" });
 const ordersKeys = [{ keyId: "orders-2027", key }];
 const clients = new Map([["orders-app", ordersKeys]]);
@@ -22,8 +30,9 @@ const skew = 30;
 
 const app = new BunHttpAdapter();
 
-app.post("/oauth/token", async (req, res) => {
-  const form = req.body as Record<string, string>;
+const checked = validate({ body: Form });
+app.post("/oauth/token", checked, async (req, res) => {
+  const form = req.body;
   const refuse = (description: string) =>
     res.status(401).json({
       error: "invalid_client",

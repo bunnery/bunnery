@@ -18,7 +18,7 @@ You try it with a stand-in for Google on your own computer, so you need no keys 
 mkdir login-app
 cd login-app
 bun init -y
-bun add @bunnery/security
+bun add @bunnery/security zod
 ```
 
 ## 2. Write the server
@@ -104,7 +104,8 @@ const server = Bun.serve({
   port: 4000,
   async fetch(request) {
     const form = await request.formData();
-    const token = String(form.get("response"));
+    const value = form.get("response");
+    const token = typeof value === "string" ? value : "";
     return Response.json(answers[token] ?? refused);
   },
 });
@@ -141,11 +142,14 @@ Listening on http://localhost:3000/
 Create `try.ts`. It sends each token in the `x-captcha-response` header, and names the checkbox in `x-captcha-provider` when it sends a checkbox token:
 
 ```ts title="try.ts" from="examples/docs/security/how-to/use-recaptcha-v3/try.ts"
+import { z } from "zod";
+
 // What a refusal names: the widgets that would do.
-interface Refusal {
-  code: string;
-  captcha: { providers: { provider: string }[] };
-}
+const Provider = z.object({ provider: z.string() });
+const Refusal = z.object({
+  code: z.string(),
+  captcha: z.object({ providers: z.array(Provider) }),
+});
 
 async function logIn(token: string, provider?: string) {
   const headers = new Headers({ "x-captcha-response": token });
@@ -156,7 +160,7 @@ async function logIn(token: string, provider?: string) {
   });
   const text = await response.text();
   if (response.ok) return `200 ${text.trim()}`;
-  const refusal = JSON.parse(text) as Refusal;
+  const refusal = Refusal.parse(JSON.parse(text));
   const { providers } = refusal.captcha;
   const asks = providers.map((p) => p.provider).join(", ");
   return `${response.status} ${refusal.code}, asks ${asks}`;

@@ -1,4 +1,5 @@
 import { createDpopProof } from "@bunnery/signatures";
+import { z } from "zod";
 
 const origin = "http://localhost:3000";
 const tokenUrl = `${origin}/token`;
@@ -7,11 +8,12 @@ const ordersUrl = `${origin}/orders`;
 // A key pair the client cannot export, only use.
 const { subtle } = crypto;
 const algorithm = { name: "Ed25519" };
-const newKey = async () =>
-  (await subtle.generateKey(algorithm, false, [
-    "sign",
-    "verify",
-  ])) as CryptoKeyPair;
+async function newKey() {
+  const pair = await subtle.generateKey(algorithm, false, ["sign", "verify"]);
+  // Ed25519 makes a pair: this check tells TypeScript so.
+  if ("privateKey" in pair) return pair;
+  throw new TypeError("no pair");
+}
 const key = await newKey();
 
 // 1. Ask for a token, with a proof and no token yet.
@@ -24,10 +26,8 @@ const issued = await fetch(tokenUrl, {
   method: "POST",
   headers: { dpop: proof },
 });
-const { token, type } = (await issued.json()) as {
-  token: string;
-  type: string;
-};
+const Issued = z.object({ token: z.string(), type: z.string() });
+const { token, type } = Issued.parse(await issued.json());
 console.log("Token:", issued.status, type);
 
 // 2. Call the API: the token, and a proof for this call.
@@ -37,8 +37,8 @@ async function listOrders(label: string, proof?: string) {
   };
   if (proof) headers.dpop = proof;
   const response = await fetch(ordersUrl, { headers });
-  const body = await response.json();
-  console.log(label, response.status, body);
+  const { status } = response;
+  console.log(label, status, await response.json());
 }
 
 const call = (pair: CryptoKeyPair) =>

@@ -1,9 +1,13 @@
 import { createCache, sqliteDriver } from "@bunnery/cache";
 import { idempotency } from "@bunnery/cache/http";
-import { BunHttpAdapter } from "@bunnery/common";
+import { BunHttpAdapter, validate } from "@bunnery/common";
 import type { RouterHandler } from "@bunnery/common";
 import { encryptedRoute } from "@bunnery/encryption/http";
 import { createDecryptor } from "@bunnery/encryption/server";
+import { z } from "zod";
+
+const Payment = z.object({ amount: z.number() });
+const Key = z.object({ paymentId: z.string() });
 
 const keys = Bun.env.ENCRYPTION_PRIVATE_KEYS!;
 const decryptor = createDecryptor({ keys });
@@ -17,11 +21,10 @@ app.use("/api", encryptedRoute(decryptor));
 // Headers are not sealed, so take the key from the body,
 // and never from a header someone on the way could change.
 const keyFromBody: RouterHandler = (req, _res, next) => {
-  const body = req.body as { paymentId?: unknown };
-  const { paymentId } = body;
+  const key = Key.safeParse(req.body);
   req.headersObj.delete("idempotency-key");
-  if (typeof paymentId === "string") {
-    req.headersObj.set("idempotency-key", paymentId);
+  if (key.success) {
+    req.headersObj.set("idempotency-key", key.data.paymentId);
   }
   next();
 };
@@ -31,9 +34,10 @@ const once = idempotency(cache, { scope, required: true });
 
 let charges = 0;
 app.use("/api/payments", keyFromBody);
-app.post("/api/payments", once, (req, res) => {
+const body = validate({ body: Payment });
+app.post("/api/payments", once, body, (req, res) => {
   charges += 1;
-  const { amount } = req.body as { amount: number };
+  const { amount } = req.body;
   console.log(`Charged ${amount}, charge ${charges}`);
   res.status(201).json({ charge: charges, amount });
 });

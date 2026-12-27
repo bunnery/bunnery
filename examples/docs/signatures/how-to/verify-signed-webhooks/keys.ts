@@ -3,10 +3,9 @@
 // half only, and keeps the private one.
 const { subtle } = crypto;
 const algorithm = { name: "Ed25519" };
-const pair = (await subtle.generateKey(algorithm, true, [
-  "sign",
-  "verify",
-])) as CryptoKeyPair;
+const pair = await subtle.generateKey(algorithm, true, ["sign", "verify"]);
+// Ed25519 makes a pair: this check tells TypeScript so.
+if (!("privateKey" in pair)) throw new TypeError("no pair");
 
 async function jwk(key: CryptoKey) {
   const exported = await subtle.exportKey("jwk", key);

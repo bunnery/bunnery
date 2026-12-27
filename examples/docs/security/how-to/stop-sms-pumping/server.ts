@@ -1,9 +1,8 @@
 import { createSecurity } from "@bunnery/security";
 import { withSecurity } from "@bunnery/security/serve";
+import { z } from "zod";
 
-interface Body {
-  phone: string;
-}
+const Body = z.object({ phone: z.string() });
 
 const isSendCode = (request: Request) =>
   new URL(request.url).pathname === "/send-code";
@@ -26,14 +25,14 @@ const security = createSecurity({
   identify: async (request) => {
     if (!isSendCode(request)) return undefined;
     const copy = request.clone();
-    const { phone } = (await copy.json()) as Body;
+    const { phone } = Body.parse(await copy.json());
     return { destination: phone };
   },
   secret: Bun.env.SECURITY_SECRET,
 });
 
 async function app(request: Request) {
-  const { phone } = (await request.json()) as Body;
+  const { phone } = Body.parse(await request.json());
   // Your SMS provider sends the code here.
   return new Response(`Code sent to ${phone}\n`);
 }

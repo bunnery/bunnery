@@ -25,7 +25,7 @@ To sign with a secret you share with each receiver instead, see [Sign HTTP reque
 mkdir webhook-sender
 cd webhook-sender
 bun init -y
-bun add @bunnery/common @bunnery/signatures
+bun add @bunnery/common @bunnery/signatures zod
 ```
 
 Create `keys.ts`:
@@ -35,10 +35,9 @@ Create `keys.ts`:
 // saves the private half in .env. Run it once.
 const { subtle } = crypto;
 const algorithm = { name: "Ed25519" };
-const pair = (await subtle.generateKey(algorithm, true, [
-  "sign",
-  "verify",
-])) as CryptoKeyPair;
+const pair = await subtle.generateKey(algorithm, true, ["sign", "verify"]);
+// Ed25519 makes a pair: this check tells TypeScript so.
+if (!("privateKey" in pair)) throw new TypeError("no pair");
 
 const { privateKey } = pair;
 const jwk = await subtle.exportKey("jwk", privateKey);
@@ -64,11 +63,18 @@ Create `sender.ts`. Each new order sends an `order.created` event to the custome
 ```ts title="sender.ts" from="examples/docs/signatures/how-to/send-signed-webhooks/sender.ts"
 import { BunHttpAdapter } from "@bunnery/common";
 import { signRequest } from "@bunnery/signatures";
-import type { JsonWebKey } from "node:crypto";
+import { z } from "zod";
+
+const PublicJwk = z.object({
+  kty: z.literal("OKP"),
+  crv: z.literal("Ed25519"),
+  x: z.string(),
+});
+const PrivateJwk = PublicJwk.extend({ d: z.string() });
 
 // The private key, from .env. It never leaves this app.
 const saved = Bun.env.WEBHOOK_SIGNING_KEY ?? "{}";
-const jwk = JSON.parse(saved) as JsonWebKey;
+const jwk = PrivateJwk.parse(JSON.parse(saved));
 const keyId = "webhooks-2027";
 const uses = ["sign"] as const;
 const key = await crypto.subtle.importKey(
@@ -140,15 +146,21 @@ import {
   verifyRequestSignature,
 } from "@bunnery/signatures/server";
 import { createPublicKey } from "node:crypto";
-import type { JsonWebKey, KeyObject } from "node:crypto";
+import type { KeyObject } from "node:crypto";
+import { z } from "zod";
 
 // Your customer's side: load the sender's public keys.
 const source = "http://localhost:3000/webhook-keys";
-interface Published {
-  keys: (JsonWebKey & { kid: string })[];
-}
+const PublicJwk = z.object({
+  kty: z.literal("OKP"),
+  crv: z.literal("Ed25519"),
+  x: z.string(),
+});
+const Published = z.object({
+  keys: z.array(PublicJwk.extend({ kid: z.string() })),
+});
 const response = await fetch(source);
-const list = (await response.json()) as Published;
+const list = Published.parse(await response.json());
 
 const format = "jwk";
 const known = new Map<string, KeyObject>();

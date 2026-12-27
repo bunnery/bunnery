@@ -11,5 +11,6 @@ console.log("Again:", await claim("sig:a:1"));
 try {
   await claim("sig:a:3");
 } catch (error) {
-  console.log("Third:", (error as Error).message);
+  if (!(error instanceof Error)) throw error;
+  console.log("Third:", error.message);
 }

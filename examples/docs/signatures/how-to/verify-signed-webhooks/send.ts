@@ -1,9 +1,16 @@
 import { signRequest } from "@bunnery/signatures";
-import type { JsonWebKey } from "node:crypto";
+import { z } from "zod";
+
+const PublicJwk = z.object({
+  kty: z.literal("OKP"),
+  crv: z.literal("Ed25519"),
+  x: z.string(),
+});
+const PrivateJwk = PublicJwk.extend({ d: z.string() });
 
 // Plays the sender, with its private key.
 const saved = Bun.env.SENDER_PRIVATE_KEY ?? "{}";
-const jwk = JSON.parse(saved) as JsonWebKey;
+const jwk = PrivateJwk.parse(JSON.parse(saved));
 const key = await crypto.subtle.importKey(
   "jwk",
   jwk,
@@ -15,7 +22,7 @@ const key = await crypto.subtle.importKey(
 const url = "http://localhost:4000/webhooks/payments";
 const event = { type: "payment.settled", amount: 1250 };
 
-const webhook = (body: unknown) =>
+const webhook = <Body>(body: Body) =>
   new Request(url, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -31,8 +38,8 @@ async function deliver(label: string, request: Request) {
     headers: request.headers,
     body: await request.clone().arrayBuffer(),
   });
-  const body = await response.json();
-  console.log(label, response.status, body);
+  const { status } = response;
+  console.log(label, status, await response.json());
 }
 
 const signed = await signRequest(webhook(event), sign);

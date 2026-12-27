@@ -1,4 +1,5 @@
 import { createEncryptor } from "@bunnery/encryption";
+import { z } from "zod";
 
 const publicKeys = Bun.env.ENCRYPTION_PUBLIC_KEY!;
 const encryptor = createEncryptor({ publicKeys });
@@ -17,19 +18,20 @@ async function order(card: string, street: string) {
   };
 }
 
-interface Answer {
-  saved?: string;
-  issues?: { path: string; message: string }[];
-}
+const Issue = z.object({ path: z.string(), message: z.string() });
+const Answer = z.object({
+  saved: z.string().optional(),
+  issues: z.array(Issue).optional(),
+});
 
-async function send(label: string, form: unknown) {
+async function send<Form>(label: string, form: Form) {
   const url = "http://localhost:3000/orders";
   const response = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(form),
   });
-  const answer = (await response.json()) as Answer;
+  const answer = Answer.parse(await response.json());
   const { saved, issues = [] } = answer;
   console.log(label, response.status);
   if (saved) console.log(`  saved: ${saved}`);

@@ -1,5 +1,4 @@
-import { createPublicKey } from "node:crypto";
-import type { JsonWebKey } from "node:crypto";
+import { KeyObject } from "node:crypto";
 import {
   memoryReplayStore,
   verifyRequestSignature,
@@ -7,10 +6,7 @@ import {
 import { keys, signedOrder } from "./partner";
 
 // Your side: the partner's public key, under the id they sign with.
-const partnerKey = createPublicKey({
-  key: (await crypto.subtle.exportKey("jwk", keys.publicKey)) as JsonWebKey,
-  format: "jwk",
-});
+const partnerKey = KeyObject.from(keys.publicKey);
 const replay = memoryReplayStore();
 
 /** What `receive` reads of a request: any `Request` has it. */

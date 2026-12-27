@@ -19,7 +19,7 @@ You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. The sender's p
 mkdir signed-webhooks
 cd signed-webhooks
 bun init -y
-bun add @bunnery/common @bunnery/signatures
+bun add @bunnery/common @bunnery/signatures zod
 ```
 
 Create `keys.ts`. It plays the sender, making its key pair and saving it in `.env`:
@@ -30,10 +30,9 @@ Create `keys.ts`. It plays the sender, making its key pair and saving it in `.en
 // half only, and keeps the private one.
 const { subtle } = crypto;
 const algorithm = { name: "Ed25519" };
-const pair = (await subtle.generateKey(algorithm, true, [
-  "sign",
-  "verify",
-])) as CryptoKeyPair;
+const pair = await subtle.generateKey(algorithm, true, ["sign", "verify"]);
+// Ed25519 makes a pair: this check tells TypeScript so.
+if (!("privateKey" in pair)) throw new TypeError("no pair");
 
 async function jwk(key: CryptoKey) {
   const exported = await subtle.exportKey("jwk", key);
@@ -67,11 +66,17 @@ import {
   verifyRequestSignature,
 } from "@bunnery/signatures/server";
 import { createPublicKey } from "node:crypto";
-import type { JsonWebKey } from "node:crypto";
+import { z } from "zod";
+
+const PublicJwk = z.object({
+  kty: z.literal("OKP"),
+  crv: z.literal("Ed25519"),
+  x: z.string(),
+});
 
 // The sender's public key, under the id it signs with.
 const saved = Bun.env.SENDER_PUBLIC_KEY ?? "{}";
-const jwk = JSON.parse(saved) as JsonWebKey;
+const jwk = PublicJwk.parse(JSON.parse(saved));
 const format = "jwk";
 const senderKey = createPublicKey({ key: jwk, format });
 
@@ -165,11 +170,18 @@ Create `send.ts`, and run it in a third terminal, in the same folder. It plays t
 
 ```ts title="send.ts" from="examples/docs/signatures/how-to/verify-signed-webhooks/send.ts"
 import { signRequest } from "@bunnery/signatures";
-import type { JsonWebKey } from "node:crypto";
+import { z } from "zod";
+
+const PublicJwk = z.object({
+  kty: z.literal("OKP"),
+  crv: z.literal("Ed25519"),
+  x: z.string(),
+});
+const PrivateJwk = PublicJwk.extend({ d: z.string() });
 
 // Plays the sender, with its private key.
 const saved = Bun.env.SENDER_PRIVATE_KEY ?? "{}";
-const jwk = JSON.parse(saved) as JsonWebKey;
+const jwk = PrivateJwk.parse(JSON.parse(saved));
 const key = await crypto.subtle.importKey(
   "jwk",
   jwk,
@@ -181,7 +193,7 @@ const key = await crypto.subtle.importKey(
 const url = "http://localhost:4000/webhooks/payments";
 const event = { type: "payment.settled", amount: 1250 };
 
-const webhook = (body: unknown) =>
+const webhook = <Body>(body: Body) =>
   new Request(url, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -197,8 +209,8 @@ async function deliver(label: string, request: Request) {
     headers: request.headers,
     body: await request.clone().arrayBuffer(),
   });
-  const body = await response.json();
-  console.log(label, response.status, body);
+  const { status } = response;
+  console.log(label, status, await response.json());
 }
 
 const signed = await signRequest(webhook(event), sign);

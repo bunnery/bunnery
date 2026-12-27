@@ -18,7 +18,7 @@ You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. If you have no
 mkdir reload-the-key
 cd reload-the-key
 bun init -y
-bun add @bunnery/encryption @bunnery/common
+bun add @bunnery/encryption @bunnery/common zod
 bunx @bunnery/encryption keygen --id 2026 > .env
 bunx @bunnery/encryption keygen --id 2027 > new.env
 ```
@@ -80,10 +80,9 @@ Create `app.ts`, and run it in a third terminal. Its `publicKeys` is a function 
 
 ```ts title="app.ts" from="examples/docs/encryption/how-to/serve-the-public-key/app.ts"
 import { createEncryptor, encryptedFetch } from "@bunnery/encryption";
+import { z } from "zod";
 
-interface KeyAnswer {
-  publicKeys: string[];
-}
+const KeyAnswer = z.object({ publicKeys: z.array(z.string()) });
 
 let server = "http://localhost:3000";
 
@@ -91,7 +90,7 @@ let server = "http://localhost:3000";
 // server answers that it no longer has the key.
 const loadKey = async () => {
   const response = await fetch(`${server}/encryption-keys`);
-  const { publicKeys } = (await response.json()) as KeyAnswer;
+  const { publicKeys } = KeyAnswer.parse(await response.json());
   console.log(`Loaded key ${publicKeys[0]?.slice(0, 10)}…`);
   return publicKeys;
 };
