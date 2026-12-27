@@ -1,5 +1,7 @@
 // One browser: it keeps its own cookies, and sends the
 // headers a page on the same origin sends.
+import type { z } from "zod";
+
 const base = "http://localhost:3000";
 
 export function browser() {
@@ -28,7 +30,11 @@ export function browser() {
       } else jar.set(name, value);
     }
     const text = await response.text();
-    const json = JSON.parse(text || "{}");
-    return { status: response.status, body: json };
+    return {
+      status: response.status,
+      /** The answer's JSON body, checked against `schema`. */
+      json: <S extends z.ZodType>(schema: S): z.output<S> =>
+        schema.parse(JSON.parse(text || "{}")),
+    };
   };
 }
