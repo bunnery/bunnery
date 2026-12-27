@@ -21,6 +21,7 @@
 import type { Server } from "bun";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import {
+  appendFileSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -1463,6 +1464,66 @@ describe("devTypes(): the token file and signals", () => {
       none.child.kill("SIGKILL");
     }
   });
+
+  // On Bun 1.5.0 a `--watch` reload first sends SIGTERM to the app's
+  // listeners, in the watcher's own process. Re-raising it there ended the
+  // watcher at the first save (#1438); exiting restarts the app.
+  it("under bun --watch, a save restarts the app, which writes its token file again (#1438)", async () => {
+    const dir = join(scratch, "watched");
+    mkdirSync(dir);
+    const app = join(dir, "app.ts");
+    const lib = join(import.meta.dir, "../../lib");
+    writeFileSync(
+      app,
+      `import { BunHttpAdapter } from ${JSON.stringify(join(lib, "BunHttpAdapter"))};
+import { devTypes } from ${JSON.stringify(join(lib, "docs/devTypes"))};
+const app = new BunHttpAdapter(0);
+const dev = devTypes(app, { enabled: true, tokenFile: ${JSON.stringify(join(dir, "<port>.json"))} });
+app.use(dev);
+await app.listen(0);
+console.log("ready", dev.tokenFile);
+`,
+    );
+    const watcher = Bun.spawn([process.execPath, "--watch", app], {
+      cwd: dir,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const reader = watcher.stdout.getReader();
+    let text = "";
+    /** Reads until `count` ready lines arrived, or the watcher ended. */
+    const readyLines = async (count: number): Promise<string[]> => {
+      for (;;) {
+        const lines = text.split("\n").filter((l) => l.startsWith("ready "));
+        if (lines.length >= count) return lines;
+        const { value, done } = await reader.read();
+        if (done) return lines;
+        text += new TextDecoder().decode(value);
+      }
+    };
+    try {
+      const [first] = await readyLines(1);
+      expect(first).toBeDefined();
+      const file = first.split(" ")[1];
+      expect(await Bun.file(file).exists()).toBe(true);
+
+      appendFileSync(app, "// a save\n");
+      const outcome = await Promise.race([
+        readyLines(2).then((lines) =>
+          lines.length >= 2 ? "restarted" : "ended",
+        ),
+        watcher.exited.then((code) => `ended, exit ${code}`),
+        Bun.sleep(20_000).then(() => "neither"),
+      ]);
+      expect(outcome).toBe("restarted");
+      expect(watcher.exitCode).toBeNull();
+      const second = text.split("\n").filter((l) => l.startsWith("ready "))[1];
+      expect(await Bun.file(second.split(" ")[1]).exists()).toBe(true);
+    } finally {
+      watcher.kill("SIGKILL");
+      await watcher.exited;
+    }
+  }, 30_000);
 
   it("close() removes the listeners it installed", async () => {
     const before = process.listenerCount("SIGTERM");

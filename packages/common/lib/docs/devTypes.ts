@@ -575,14 +575,27 @@ type TermSignal = "SIGTERM" | "SIGINT";
 
 const TERM_SIGNALS: readonly TermSignal[] = ["SIGTERM", "SIGINT"];
 
+/** Each signal's number, for the exit code its default action gives (128 + it). */
+const SIGNAL_NUMBERS: Readonly<Record<TermSignal, number>> = {
+  SIGTERM: 15,
+  SIGINT: 2,
+};
+
 /**
  * Installs `SIGTERM` and `SIGINT` listeners that remove the token files (the
  * `exit` hook does not run when a signal kills the process). A listener
  * suppresses the signal's default exit, so when it is the only one left it
- * removes itself and re-raises the signal, which ends the process as it would
- * have ended (128 + the signal number). When the app has a listener of its own
+ * removes itself and exits with the code the signal's default would have
+ * given (128 + the signal number). When the app has a listener of its own
  * this one does nothing: the app decides, and the `exit` hook removes the files
  * when it exits.
+ *
+ * It exits rather than re-raise the signal: under `bun --watch` the app runs
+ * in the watcher's own process, and on Bun 1.5.0 a reload first sends
+ * `SIGTERM` to the app's listeners. A re-raised signal there ends the watcher
+ * (oven-sh/bun#32648), so the first save stopped `bun --watch` and
+ * `bun-client watch` with it (#1438); `process.exit()` is the reload Bun
+ * expects, and restarts the app.
  */
 function installSignalHooks(): void {
   const reg = registry();
@@ -593,7 +606,7 @@ function installSignalHooks(): void {
       for (const [file, token] of reg.files) removeTokenFile(file, token);
       reg.files.clear();
       removeSignalHooks();
-      process.kill(process.pid, signal);
+      process.exit(128 + SIGNAL_NUMBERS[signal]);
     };
     reg.signalHooks.set(signal, hook);
     process.on(signal, hook);

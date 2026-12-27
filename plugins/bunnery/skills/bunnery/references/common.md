@@ -361,6 +361,13 @@ The silent ones come first, then the loud ones.
     `@bunnery/common/contract`) first. `retry`'s `shouldRetry` and `onRetry`
     get an `Error` the same way, a thrown non-`Error` wrapped with the value
     as its `cause`, while `retry` still rejects with what was thrown.
+24. **`devTypes()` under `bun --watch` before 4.4.0.** On Bun 1.5.0 the first
+    save ended `bun --watch` (exit 143), so `bun-client watch` stopped
+    following: the token file's `SIGTERM` listener re-raised the reload's
+    signal in the watcher's own process. From 4.4.0 it exits with 143
+    instead and the app restarts. On an older @bunnery/common, give the app a
+    `SIGTERM` listener of its own (`await app.close(); process.exit(0)`).
+    (`lib/docs/devTypes.ts`)
 
 ## Testing
 

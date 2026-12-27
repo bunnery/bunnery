@@ -4291,7 +4291,7 @@ so it is built to be absent unless every condition holds:
   when there are any. It is written atomically (a temporary file
   renamed over it), mode `0600`, in a directory created `0700`, when the
   server listens, and removed when it closes, at process exit and on `SIGTERM`
-  or `SIGINT` (the process still ends with that signal's exit code, 143 or 130,
+  or `SIGINT` (the process then exits with that signal's exit code, 143 or 130,
   unless the app has its own listener for it, which then decides) — only while
   it still holds this server's token. A process killed by another signal
   (`SIGKILL`, `SIGHUP`) leaves it behind; the next server on the port replaces it, and a watcher can tell a
@@ -4330,7 +4330,10 @@ own `authorize`; the dev endpoint never replaces them.
   (see [`bun --hot`](#bun---hot)). So an open watcher stays connected and gets
   `changed` with the edited app's hash, and the token file keeps its token.
   Under `bun --watch` the process restarts instead: the new server writes a
-  fresh token file, and the watcher reconnects.
+  fresh token file, and the watcher reconnects. (Before 4.4.0, on Bun 1.5.0,
+  the first save ended `bun --watch` with exit 143: the reload's `SIGTERM`
+  reached the token file's listener, which re-raised it in the watcher's own
+  process. It now exits with that code instead, which Bun's reload expects.)
 
 ### CORS
 
