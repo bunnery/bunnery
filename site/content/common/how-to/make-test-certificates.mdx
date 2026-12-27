@@ -1,0 +1,212 @@
+---
+title: Make test TLS certificates with bunnery-tls
+navTitle: Test certificates
+description: Make a certificate authority, a server certificate and client certificates for local tests with the bunnery-tls command, then call a Bun server over mutual TLS.
+related:
+  - /common/client-certificates/
+  - /common/reference/mtls/
+  - /common/how-to/test-without-a-server/
+---
+
+To try mutual TLS on your own machine, you need three things: a certificate authority (CA) of your own, a certificate for the server that it signed, and one for each client. The `bunnery-tls` command, installed with @bunnery/common, makes all three with one line each. This page makes them, serves a Bun app that lets in only clients of that CA, calls it, and then does the same inside a test with `testCa()`, which makes a fresh CA for each test file. [Verify client certificates with mTLS in Bun](/common/client-certificates/) explains what the server does with them.
+
+**You will need** the `openssl` command, which macOS and most Linux systems have. Check with `openssl version`.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir partner-api
+cd partner-api
+bun init -y
+bun add @bunnery/common
+```
+
+## Make the certificates
+
+```sh title="Terminal"
+bunx bunnery-tls ca --out ./certs --name "Bakery dev CA"
+bunx bunnery-tls server --out ./certs --dns localhost --ip 127.0.0.1
+bunx bunnery-tls client --out ./certs --name billing-api
+echo "certs/" >> .gitignore
+```
+
+Each command says what it wrote, and the certificate's thumbprint, which changes every time:
+
+```text
+Client certificate: /home/you/partner-api/certs/billing-api.pem
+  key (mode 0600): /home/you/partner-api/certs/billing-api.key
+  thumbprint (x5t#S256): Rofsni58dwLqX52icHGkhSzCunFz1ACKzgzplizvaRs
+```
+
+`certs/` now holds `ca.pem` and `ca.key` (the CA), `localhost.pem` and `localhost.key` (the server), and `billing-api.pem` and `billing-api.key` (the client). The last line keeps them out of git: they are for your machine only.
+
+## Serve the app over mutual TLS
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/make-test-certificates/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { mtls } from "@bunnery/common/mtls";
+
+// The files bunnery-tls wrote, read once at start.
+const read = (name: string) => Bun.file(`certs/${name}`).text();
+const tls = mtls({
+  cert: await read("localhost.pem"),
+  key: await read("localhost.key"),
+  // Only clients with a certificate from this CA connect.
+  clientCa: await read("ca.pem"),
+});
+
+const app = new BunHttpAdapter(0, { server: { tls } });
+app.get("/hello", (_req, res) => {
+  res.send("Hello, verified client");
+});
+
+await app.listen(3000, "127.0.0.1");
+console.log(`Listening on https://localhost:${app.listeningPort}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on https://localhost:3000
+```
+
+## Call it
+
+Leave the server running, and in a second terminal save this as `try.ts`:
+
+```ts title="try.ts" from="examples/docs/common/how-to/make-test-certificates/try.ts"
+const read = (name: string) => Bun.file(`certs/${name}`).text();
+const ca = await read("ca.pem");
+const cert = await read("billing-api.pem");
+const key = await read("billing-api.key");
+const url = "https://localhost:3000/hello";
+
+// Trust the dev CA for these calls only, and show the
+// client certificate.
+const ok = await fetch(url, { tls: { ca, cert, key } });
+console.log(ok.status, await ok.text());
+
+interface Tls {
+  ca?: string;
+  cert?: string;
+  key?: string;
+}
+async function attempt(label: string, tls: Tls) {
+  try {
+    const answer = await fetch(url, { tls });
+    console.log(`${label}: ${answer.status}`);
+  } catch {
+    console.log(`${label}: refused`);
+  }
+}
+await attempt("no client certificate", { ca });
+await attempt("not trusting the CA", { cert, key });
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+200 Hello, verified client
+no client certificate: refused
+not trusting the CA: refused
+```
+
+Only the call that shows the client certificate gets in. Without one, the server ends the connection before any route runs. And a caller that has not been told to trust your CA refuses the server, because no computer trusts it unless you say so.
+
+## Make certificates inside a test
+
+A test should not depend on files somebody made by hand. `testCa()` makes a CA in a fresh temporary folder each time it runs. Save this as `certs.test.ts`:
+
+```ts title="certs.test.ts" from="examples/docs/common/how-to/make-test-certificates/certs.test.ts"
+import { afterAll, expect, test } from "bun:test";
+import { BunHttpAdapter } from "@bunnery/common";
+import { mtls } from "@bunnery/common/mtls";
+import { testCa } from "@bunnery/common/mtls/testing";
+
+// A CA of its own for this file, and certificates from it.
+const ca = testCa();
+const server = ca.server(); // for localhost and 127.0.0.1
+const partner = ca.client("billing-api");
+const revoked = ca.client("old-laptop");
+const crl = ca.revoke(revoked);
+
+const app = new BunHttpAdapter(0, {
+  server: {
+    tls: mtls({
+      cert: server.cert,
+      key: server.key,
+      clientCa: ca.cert,
+      crl,
+    }),
+  },
+});
+app.get("/hello", (_req, res) => res.send("hello"));
+await app.listen(0, "127.0.0.1");
+const url = `https://localhost:${app.listeningPort}/hello`;
+
+afterAll(async () => {
+  await app.close();
+  ca.cleanup(); // deletes the CA's folder
+});
+
+type Client = ReturnType<typeof ca.client>;
+const call = ({ cert, key }: Client) =>
+  fetch(url, { tls: { ca: ca.cert, cert, key } });
+
+test("a client of this CA gets in", async () => {
+  const answer = await call(partner);
+  expect(await answer.text()).toBe("hello");
+});
+
+test("a revoked client is refused", async () => {
+  await expect(call(revoked)).rejects.toThrow();
+});
+
+test("a client of another CA is refused", async () => {
+  // Two testCa() calls make two CAs that trust nothing else.
+  const other = testCa();
+  try {
+    const stranger = other.client("billing-api");
+    await expect(call(stranger)).rejects.toThrow();
+  } finally {
+    other.cleanup();
+  }
+});
+```
+
+```sh title="Terminal"
+bun test
+```
+
+Among what it prints, you should see these lines:
+
+```text
+ 3 pass
+ 0 fail
+```
+
+## What the important lines do
+
+- **`bunnery-tls ca`** writes the CA, and never overwrites one that exists: run it again and it stops with status 1. Every certificate you make after it is signed by that CA.
+- **`--dns` and `--ip`** are the names the server certificate is valid for. A client calling `https://localhost` checks that `localhost` is one of them, so add every name you call the server by.
+- **`mtls({ cert, key, clientCa })`** gives `Bun.serve` its TLS settings with the client check turned on: only a client whose certificate `ca.pem` signed connects.
+- **`tls: { ca }` in `fetch`** trusts your CA for that call alone. Nothing is added to your computer's trusted certificates, and nothing else in the process trusts it.
+- **`ca.revoke(client)`** returns a revocation list naming that certificate, and `mtls({ crl })` refuses it. On the command line, `bunx bunnery-tls crl --out ./certs --revoke ./certs/billing-api.pem` writes the same list.
+- **Two `testCa()` calls make two CAs that do not trust each other**, so a test can make a client of the wrong CA. `cleanup()` deletes a CA's folder.
+
+## Not working?
+
+- **`EPROTO: The TLS handshake failed` from `fetch`.** The server wanted a client certificate and got none, or one its CA did not sign. Pass `cert` and `key`, made with the same `ca.pem` the server reads.
+- **`self signed certificate in certificate chain`.** The caller does not trust your CA. Pass `tls: { ca }`, or, for a whole process, start it with `NODE_EXTRA_CA_CERTS=certs/ca.pem`.
+- **`bunnery-tls` says the CA exists already.** It never replaces one, so certificates it signed keep working. To start again, delete `certs/`.
+- **It needs `openssl` on `PATH`.** Both `bunnery-tls` and `testCa()` run it.
+
+## Next
+
+[Verify client certificates with mTLS in Bun](/common/client-certificates/) tells clients apart by their certificate, behind a proxy or on `Bun.serve`. Every option is in [Client certificates: mTLS options](/common/reference/mtls/).

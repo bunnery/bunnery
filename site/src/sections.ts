@@ -262,9 +262,9 @@ export const sections: Section[] = [
       {
         title: "How to: routes and answers",
         pages: [
-          "how-to/validate-query-strings",
-          "how-to/verify-a-webhook-signature",
+          "how-to/version-an-api",
           "how-to/serve-swagger-ui",
+          "how-to/describe-errors-and-tags",
           "how-to/custom-404-page",
           "how-to/log-with-pino",
           "how-to/mount-a-fetch-handler",
@@ -273,7 +273,28 @@ export const sections: Section[] = [
           "how-to/return-values",
           "how-to/declare-response-statuses",
           "how-to/answer-json-or-csv",
+          "how-to/retry-with-backoff",
           "how-to/test-without-a-server",
+        ],
+      },
+      {
+        title: "How to: webhooks, certificates and limits",
+        pages: [
+          "how-to/verify-a-webhook-signature",
+          "how-to/sign-outgoing-webhooks",
+          "how-to/block-prototype-pollution",
+          "how-to/limit-concurrent-work",
+          "how-to/make-test-certificates",
+          "how-to/rate-limit-each-route",
+        ],
+      },
+      {
+        title: "How to: validation",
+        pages: [
+          "how-to/validate-query-strings",
+          "how-to/validate-with-valibot",
+          "how-to/validate-with-arktype",
+          "how-to/validate-with-class-validator",
         ],
       },
       {

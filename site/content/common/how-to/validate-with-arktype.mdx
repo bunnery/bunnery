@@ -1,0 +1,155 @@
+---
+title: Validate a Bun request with arktype
+navTitle: arktype
+description: Check a Bun request's body and query with an arktype type, get the parsed values with their types in the handler, and answer bad requests with a clear 400.
+related:
+  - /common/validation-libraries/
+  - /common/how-to/validate-with-valibot/
+  - /common/how-to/validate-query-strings/
+  - /contract/how-to/use-arktype/
+---
+
+arktype writes a rule the way TypeScript writes a type: `"1 <= number.integer <= 5"` is a whole number from 1 to 5, and the type your code gets is read from that same text. @bunnery/common's `validate()` takes an arktype type as it is: it checks the request before your handler runs, hands the handler the parsed values with their types, and answers a bad request with a `400` that lists what is wrong. This page checks a to-do list's query string and a new to-do's body, with messages of your own. [Use zod, valibot, arktype or yup in Bun](/common/validation-libraries/) compares arktype with the other libraries.
+
+## Make the project
+
+The page installs arktype 2, so the code and messages match what you see here:
+
+```sh title="Terminal"
+mkdir todos-arktype
+cd todos-arktype
+bun init -y
+bun add @bunnery/common arktype@2
+```
+
+## Write the types and routes
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/validate-with-arktype/server.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { type } from "arktype";
+
+// Each rule with a message of its own, which never repeats
+// the value that was sent.
+const say = (message: string) => ({ message });
+
+// A query string is text: parse it into a number, then
+// check the number.
+const Whole = type("string.integer.parse").configure(
+  say("Send the limit as a whole number"),
+);
+const inRange = say("The limit is 1 to 50");
+const Range = type("1 <= number <= 50").configure(inRange);
+const yesOrNo = say('Send "yes" or "no"');
+const YesOrNo = type("'yes' | 'no'").configure(yesOrNo);
+const ListQuery = type({
+  limit: Whole.to(Range).default("10"),
+  "done?": YesOrNo,
+});
+
+const Title = type("0 < string <= 80").configure(
+  say("Give the to-do a title of up to 80 characters"),
+);
+const Priority = type("1 <= number.integer <= 5").configure(
+  say("Priority is 1 to 5"),
+);
+const NewTodo = type({
+  title: type("string.trim").to(Title),
+  priority: Priority,
+});
+export type TodoInput = typeof NewTodo.infer;
+
+interface Todo extends TodoInput {
+  id: number;
+  done: boolean;
+}
+const todos: Todo[] = [];
+const respond = { onFailure: "respond" } as const;
+const checkQuery = validate({ query: ListQuery }, respond);
+const checkBody = validate({ body: NewTodo }, respond);
+
+export const app = new BunHttpAdapter();
+
+app.get("/todos", checkQuery, (req, res) => {
+  // req.query is { limit: number; done?: "yes" | "no" }
+  const { limit, done } = req.query;
+  const isDone = done === "yes";
+  const wanted = todos.filter(
+    (todo) => done === undefined || todo.done === isDone,
+  );
+  res.json(wanted.slice(0, limit));
+});
+
+app.post("/todos", checkBody, (req, res) => {
+  // req.body is { title: string; priority: number }
+  const id = todos.length + 1;
+  const todo = { id, done: false, ...req.body };
+  todos.push(todo);
+  res.status(201).json(todo);
+});
+
+if (import.meta.main) {
+  await app.listen(3000);
+  console.log(`Listening on ${app.url}`);
+}
+```
+
+## Send good and bad requests
+
+Save this as `try.ts`. It sends the requests through the app, without a server:
+
+```ts title="try.ts" from="examples/docs/common/how-to/validate-with-arktype/try.ts"
+import { app } from "./server";
+
+const json = { "Content-Type": "application/json" };
+async function add(todo: object) {
+  const body = JSON.stringify(todo);
+  const init = { method: "POST", headers: json, body };
+  const answer = await app.fetch("/todos", init);
+  console.log(answer.status, await answer.text());
+}
+async function list(query: string) {
+  const answer = await app.fetch(`/todos${query}`);
+  console.log(answer.status, await answer.text());
+}
+
+await add({ title: "  Buy bread  ", priority: 2 });
+await add({ title: "", priority: 9 });
+await list("?limit=5");
+await list("?limit=lots");
+await list("?limit=99");
+await list("?done=maybe");
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+201 {"id":1,"done":false,"title":"Buy bread","priority":2}
+400 {"error":"Validation failed","issues":[{"target":"body","message":"Priority is 1 to 5","path":"priority"},{"target":"body","message":"Give the to-do a title of up to 80 characters","path":"title"}]}
+200 [{"id":1,"done":false,"title":"Buy bread","priority":2}]
+400 {"error":"Validation failed","issues":[{"target":"query","message":"Send the limit as a whole number","path":"limit"}]}
+400 {"error":"Validation failed","issues":[{"target":"query","message":"The limit is 1 to 50","path":"limit"}]}
+400 {"error":"Validation failed","issues":[{"target":"query","message":"Send \"yes\" or \"no\"","path":"done"}]}
+```
+
+## What the important lines do
+
+- **`validate({ query: ListQuery }, respond)`** checks the query string before the handler runs, and `req.query` is then arktype's output: `limit` is a `number`, and `done` is `"yes"`, `"no"` or absent. `validate({ body: NewTodo })` does the same for the body.
+- **`"string.integer.parse"`** reads text such as `"5"` as a number, and refuses `"lots"`. **`.to(Range)`** then checks the number. A range cannot follow the parse in one string (`"string.integer.parse >= 1"` does not parse), so the two are joined with `.to()`.
+- **`.default("10")`** fills in a missing `limit`. The default goes through the parse too, so it arrives as the number `10`.
+- **`"string.trim"`** trims the title before `Title` checks its length, so the handler gets `"Buy bread"`, and a title of spaces is refused as empty.
+- **`.configure({ message })`** gives a rule a message of your own. arktype's own messages repeat the value that was sent, such as `must be at most 5 (was 9)`, and @bunnery/common never sends a value back in an error: it answers those as `Invalid value (max)`. A message of your own, without the value, reaches the client as written.
+- **`typeof NewTodo.infer`** is the type the schema produces. Export it, and the rest of your code uses the same type without writing it again.
+- **The types and validators are built once**, outside the routes, so a request costs a check and nothing more.
+
+## Not working?
+
+- **A message reads `Invalid value (pattern)` or `Invalid value (union)`.** That is arktype's own message withheld because it repeated the value. Give the rule `.configure({ message })`.
+- **`bun add arktype` installed version 3.** arktype 3 words its messages differently. Install `arktype@2` to follow this page as it is, or see [Write a @bunnery/contract contract with arktype](/contract/how-to/use-arktype/), which uses arktype 3.
+
+## Next
+
+[Validate a Bun request with valibot](/common/how-to/validate-with-valibot/) does the same with valibot, and [Validate query strings and headers in Bun](/common/how-to/validate-query-strings/) checks headers too.

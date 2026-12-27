@@ -1,0 +1,133 @@
+---
+title: Block prototype pollution in a Bun API
+navTitle: Prototype pollution
+description: Keep keys such as __proto__ and constructor out of the objects a Bun API parses, refuse fields a schema does not know, and keep user data out of error text.
+related:
+  - /common/validation/
+  - /common/how-to/validate-query-strings/
+  - /security/quick-start/
+---
+
+`JSON.parse('{"__proto__":{"admin":true}}')` gives an object with a key named `__proto__`. Copy that object into another one, with `Object.assign` or a deep merge, and the target's prototype changes: the copy now answers `admin: true`, though nobody set it. That is prototype pollution, and a request body is where it usually arrives. @bunnery/common's `validate()` removes those keys before your schema sees the body. This page shows that, refuses fields your schema does not declare, and keeps an e-mail address used as a key out of an error answer. [Validate a request body in Bun with zod](/common/validation/) explains `validate()` itself.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir profiles
+cd profiles
+bun init -y
+bun add @bunnery/common zod
+```
+
+## Write the routes
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/block-prototype-pollution/server.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { z } from "zod";
+
+// A PATCH sends only the fields it changes.
+const Profile = z
+  .object({
+    name: z.string().min(1).max(50),
+    theme: z.enum(["light", "dark"]),
+  })
+  .partial();
+
+// Keys such as __proto__ and constructor are removed before
+// the schema runs, on every validator. "reject" also refuses
+// any key the schema does not declare.
+const strict = {
+  onFailure: "respond",
+  unknownKeys: "reject",
+} as const;
+const checkProfile = validate({ body: Profile }, strict);
+
+export const profile = { name: "Ada", theme: "light" };
+export const app = new BunHttpAdapter();
+
+app.patch("/profile", checkProfile, (req, res) => {
+  Object.assign(profile, req.body);
+  res.json(profile);
+});
+
+// Invites keyed by e-mail address: an issue's path would be
+// the address, so keep paths and wording out of the answer.
+const Role = z.enum(["reader", "editor"]);
+const Invites = z.record(z.email(), Role);
+const quiet = {
+  onFailure: "respond",
+  messages: "generic",
+  redactPaths: true,
+} as const;
+const checkInvites = validate({ body: Invites }, quiet);
+
+app.post("/invites", checkInvites, (req, res) => {
+  res.status(201).json({ invited: Object.keys(req.body) });
+});
+
+if (import.meta.main) {
+  await app.listen(3000);
+  console.log(`Listening on ${app.url}`);
+}
+```
+
+## Send the attacks
+
+Save this as `try.ts`:
+
+```ts title="try.ts" from="examples/docs/common/how-to/block-prototype-pollution/try.ts"
+import { app, profile } from "./server";
+
+const headers = { "Content-Type": "application/json" };
+async function send(path: string, method: string, body: string) {
+  const init = { method, headers, body };
+  const answer = await app.fetch(path, init);
+  console.log(answer.status, await answer.text());
+}
+const patch = (body: string) => send("/profile", "PATCH", body);
+const invite = (body: string) => send("/invites", "POST", body);
+
+// Written as text, because JSON.parse makes __proto__ a key
+// of its own, as it does for a request's body.
+await patch('{"name":"Grace","__proto__":{"admin":true}}');
+await patch('{"constructor":{"prototype":{"admin":true}}}');
+await patch('{"name":"Grace","admin":true}');
+console.log("the profile has admin:", "admin" in profile);
+console.log("every object has admin:", "admin" in {});
+
+await invite('{"ada@example.com":"owner"}');
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+200 {"name":"Grace","theme":"light"}
+200 {"name":"Grace","theme":"light"}
+400 {"error":"Validation failed","issues":[{"target":"body","message":"Unrecognized key","path":"admin"}]}
+the profile has admin: false
+every object has admin: false
+400 {"error":"Validation failed","issues":[{"target":"body","message":"Invalid value (invalid_value)","path":""}]}
+```
+
+The `__proto__` and `constructor` keys were removed, so `Object.assign` changed only the name, and neither the profile nor any other object gained `admin`. The plain `admin` field was refused by name.
+
+## What the important lines do
+
+- **Every `validate()` removes the dangerous keys first**, at any depth of the body, the query string and the cookies: `__proto__`, `prototype`, and `constructor`. That is NestJS 12's rule, and the default `stripProtoKeys: "nest"`. If your data has a real field named `constructor` or `prototype`, `stripProtoKeys: "minimal"` removes only `__proto__` and a `constructor` that holds a `prototype`.
+- **`unknownKeys: "reject"`** refuses a field the schema does not declare, with an `Unrecognized key` issue for each one, at any depth. Without it, zod's `z.object()` drops such a field without a word, which keeps the handler safe but hides a client's mistake. `"warn"` logs the fields instead, which helps while clients catch up.
+- **`messages: "generic"`** replaces each issue's text with `Invalid value` and the library's code. Without it, the invite would be refused with `Invalid option: expected one of "reader"|"editor"`, which tells a caller the roles you have.
+- **`redactPaths: true`** empties each issue's `path`. The invites are keyed by e-mail address, so without it the path is `ada@example.com`: whatever the caller chose as a key is sent back, and logged.
+- **The checks happen once, before the handler**, so `req.body` holds only declared fields, with the types the schema gives them.
+
+## Not working?
+
+- **A field named `constructor` or `prototype` disappears.** The default rule removes it. Set `stripProtoKeys: "minimal"` on that validator, or rename the field.
+- **A route without `validate()` gets the raw body.** The keys are removed only where a validator runs. Put one on every route that reads a body, or check with a schema yourself before you merge anything a client sent.
+
+## Next
+
+[Validate query strings and headers in Bun](/common/how-to/validate-query-strings/) checks the other parts of a request. To refuse whole requests by their address, rate and shape before your routes run, see [@bunnery/security](/security/quick-start/).

@@ -1,0 +1,153 @@
+---
+title: Retry a failing call with backoff in Bun
+navTitle: Retry with backoff
+description: Retry a call that fails now and then from Bun, wait longer after each try, with jitter, give up after a time limit, and stop on errors not worth retrying.
+related:
+  - /jobs/retries/
+  - /common/how-to/limit-concurrent-work/
+  - /common/reference/utilities/
+---
+
+A service you call answers `503` now and then: it is restarting, or busy for a second. Trying again usually works, but trying again at once, in a loop, makes the busy service busier. @bunnery/common has `retry()`, which waits longer after each failure, and `withTimeout()`, which puts a limit on the whole thing. This page calls a price service that is busy at first, one that answers `404`, and one that never answers, and shows what each does. Both helpers come with @bunnery/common, with nothing else to install; the [utilities reference](/common/reference/utilities/) lists the rest of them.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir prices
+cd prices
+bun init -y
+bun add @bunnery/common zod
+```
+
+## Retry the call
+
+Save this as `retry.ts`. It starts a small stand-in for the price service in the same file, so there is nothing else to run:
+
+```ts title="retry.ts" from="examples/docs/common/how-to/retry-with-backoff/retry.ts"
+import { computeBackoff, retry, withTimeout } from "@bunnery/common";
+import { z } from "zod";
+
+// A stand-in price service: busy for its first two calls,
+// and never answering /slow.
+let calls = 0;
+const service = Bun.serve({
+  port: 0,
+  fetch(req) {
+    const { pathname } = new URL(req.url);
+    if (pathname === "/missing") {
+      return new Response("No such item", { status: 404 });
+    }
+    if (pathname === "/slow") return new Promise(() => {});
+    calls++;
+    const busy = { status: 503 };
+    if (calls <= 2) return new Response("Busy", busy);
+    return Response.json({ item: "rye", price: 4.5 });
+  },
+});
+
+// A failed answer, with its status, so retry can decide.
+class HttpError extends Error {
+  override readonly name = "HttpError";
+  readonly status: number;
+  constructor(status: number) {
+    super(`HTTP ${status}`);
+    this.status = status;
+  }
+}
+
+const Price = z.object({
+  item: z.string(),
+  price: z.number(),
+});
+
+// Wait 200 ms, then 400, 800…, never more than 2 s,
+// each give or take 10%.
+const backoff = {
+  type: "exponential",
+  delay: 200,
+  max: 2_000,
+  jitter: true,
+} as const;
+
+function price(path: string, signal: AbortSignal) {
+  const url = new URL(path, service.url);
+  return retry(
+    async () => {
+      const answer = await fetch(url, { signal });
+      if (!answer.ok) throw new HttpError(answer.status);
+      return Price.parse(await answer.json());
+    },
+    {
+      attempts: 4,
+      backoff,
+      signal,
+      // Busy or down is worth another try; 404 is not.
+      shouldRetry: (error) =>
+        error instanceof HttpError &&
+        (error.status === 429 || error.status >= 500),
+      onRetry: (error, attempt) => {
+        const why = String(error);
+        console.log(`attempt ${attempt} failed: ${why}`);
+      },
+    },
+  );
+}
+
+// Every call gets a time limit for all its attempts.
+async function fetchPrice(path: string) {
+  const stop = new AbortController();
+  const work = price(path, stop.signal);
+  const limit = { onTimeout: () => stop.abort() };
+  try {
+    const found = await withTimeout(work, 1_000, limit);
+    console.log(`${found.item} costs ${found.price}`);
+  } catch (error) {
+    console.log(`${path} gave up: ${String(error)}`);
+  }
+}
+
+await fetchPrice("/rye");
+await fetchPrice("/missing");
+await fetchPrice("/slow");
+
+// The schedule without the jitter, attempt by attempt.
+const plain = { ...backoff, jitter: false };
+const tries = [1, 2, 3, 4, 5];
+const waits = tries.map((n) => computeBackoff(n, plain));
+console.log(`waits: ${waits.join(", ")} ms`);
+
+await service.stop(true);
+```
+
+```sh title="Terminal"
+bun retry.ts
+```
+
+```text title="You should see"
+attempt 1 failed: HttpError: HTTP 503
+attempt 2 failed: HttpError: HTTP 503
+rye costs 4.5
+/missing gave up: HttpError: HTTP 404
+/slow gave up: TimeoutError: Timed out after 1000ms
+waits: 200, 400, 800, 1600, 2000 ms
+```
+
+The first call failed twice and worked on the third try. The `404` was not tried again, and the call that never answered gave up after a second.
+
+## What the important lines do
+
+- **`retry(fn, { attempts: 4 })`** calls `fn` until it returns, at most four times in all, and throws the last error when every try failed.
+- **`backoff`** says how long to wait between tries. `"exponential"` doubles the wait each time, from `delay`, and `max` caps it, as the last line shows. `"linear"`, `"fibonacci"` and `"fixed"` grow more slowly, or not at all.
+- **`jitter: true`** moves each wait by up to 10% either way. When a service comes back after an outage, its callers then try again spread out instead of all at once. `"full-jitter"` and `"decorrelated-jitter"` spread them further.
+- **`shouldRetry`** decides whether a failure is worth another try. Here a busy or failing service is (`429` and `5xx`), and a `404` is not: it will be a `404` next time too. A bad answer that `Price.parse()` refuses is not retried either.
+- **`withTimeout(work, 1_000, { onTimeout })`** stops waiting after a second, for all the tries together, with a `TimeoutError`. It cannot cancel the work itself, so `onTimeout` aborts the signal that `retry()` and `fetch()` were given, and nothing goes on in the background.
+- **`computeBackoff(attempt, options)`** is the schedule on its own: the try that failed in, the wait in milliseconds out. Use it where something else does the waiting, such as a reconnect loop.
+
+## Not working?
+
+- **The script ends before the last try.** The waits keep the process running unless you pass `unref: true`. With it, a script with nothing else to do can end while it waits.
+- **Everything is retried, even mistakes in your own code.** Without `shouldRetry`, every error counts. Check the error's type, as `HttpError` does here, so only the failures that can pass are tried again.
+
+## Next
+
+[Limit concurrent work with a semaphore in Bun](/common/how-to/limit-concurrent-work/) keeps a batch of calls from overwhelming the same service. For background work that must survive a restart, [retries in @bunnery/jobs](/jobs/retries/) keep each job's tries in a queue.

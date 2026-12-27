@@ -275,10 +275,11 @@ export function readerEnv(
 
 /**
  * A line the shell can run with `exec`, so that the program itself is the
- * process. Not one that starts with a variable (`V1=off bun try.ts`): `exec`
- * would take the assignment for the program's name.
+ * process. One that starts with a variable (`V1=off bun try.ts`) is one too:
+ * {@link execLine} puts the setting before `exec`, where `sh` reads it as a
+ * setting rather than the program's name.
  */
-const SIMPLE = /^(?!\w+=)[\w@%+=:,./^~-]+(?:\s+[\w@%+=:,./^~-]+)*$/;
+const SIMPLE = /^[\w@%+=:,./^~-]+(?:\s+[\w@%+=:,./^~-]+)*$/;
 
 /** One `NAME=value` setting, as a command's leading word. */
 const SETTING = /^[a-z_]\w*=\S*$/i;
