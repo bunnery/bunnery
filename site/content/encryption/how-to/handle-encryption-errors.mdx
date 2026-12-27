@@ -1,0 +1,195 @@
+---
+title: Handle encrypted request errors in the page
+navTitle: Handle encryption errors
+description: "Read a refused or failed encrypted request in the browser: which replies to believe, the codes encryptedRoute answers, and what to show the person for each one."
+related:
+  - /encryption/how-to/encrypt-a-whole-request/
+  - /encryption/mistakes/
+  - /encryption/how-to/stop-a-double-payment/
+---
+
+A page that sends encrypted requests gets back two kinds of error. A **sealed** error was written by your server, and opened by `encryptedFetch`: a validation error, or your error handler's answer. A **plain** error could have been written by anyone on the way: a proxy's `502`, or one of `encryptedRoute`'s own refusals, which are never sealed. `response.encrypted` tells them apart. In this guide a page sends six requests, and turns each answer into what to show the person.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
+
+## 1. Make a project and keys
+
+```sh title="Terminal"
+mkdir encryption-errors
+cd encryption-errors
+bun init -y
+bun add @bunnery/encryption @bunnery/common zod
+bunx @bunnery/encryption keygen > .env
+```
+
+## 2. Write the server
+
+Create `server.ts`. Under `/api`, every request is encrypted, and so is every answer, errors included. Outside it, two routes answer in plain text, as a server or a proxy that knows nothing of encryption would:
+
+```ts title="server.ts" from="examples/docs/encryption/how-to/handle-encryption-errors/server.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import type { RouterErrorMiddlewareHandler } from "@bunnery/common";
+import { encryptedRoute } from "@bunnery/encryption/http";
+import { createDecryptor } from "@bunnery/encryption/server";
+import { z } from "zod";
+
+const keys = Bun.env.ENCRYPTION_PRIVATE_KEYS!;
+const decryptor = createDecryptor({ keys });
+const app = new BunHttpAdapter();
+
+// Outside /api: plain answers, as a proxy's could be.
+app.get("/maintenance", (_req, res) => {
+  res.status(503).json({ error: "back in five minutes" });
+});
+app.get("/hello", (_req, res) => {
+  res.json({ hello: "world" });
+});
+
+app.use("/api", encryptedRoute(decryptor));
+
+const quantity = z.number().int().min(1);
+const Order = z.object({ quantity });
+const respond = { onFailure: "respond" } as const;
+const checked = validate({ body: Order }, respond);
+app.post("/api/orders", checked, (req, res) => {
+  res.status(201).json({ ordered: req.body.quantity });
+});
+app.post("/api/refunds", () => {
+  throw new Error("the payment service did not answer");
+});
+
+// Its answer is sealed too, as every answer under /api is.
+app.use(((_error, _req, res, _next) => {
+  res.status(500).json({ error: "try again in a minute" });
+}) satisfies RouterErrorMiddlewareHandler);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000");
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+## 3. Read each answer in the page
+
+Create `page.ts`, and run it in a second terminal, in the same folder:
+
+```ts title="page.ts" from="examples/docs/encryption/how-to/handle-encryption-errors/page.ts"
+import {
+  createEncryptor,
+  encryptedFetch,
+  PlaintextReplyError,
+} from "@bunnery/encryption";
+
+const publicKeys = Bun.env.ENCRYPTION_PUBLIC_KEY!;
+const encryptor = createEncryptor({ publicKeys });
+const origin = "http://localhost:3000";
+const direct = encryptedFetch(encryptor);
+
+// A proxy on the way that sends each request elsewhere.
+const moved = encryptedFetch(encryptor, {
+  fetch: (request) => {
+    const url = `${origin}/api/refunds`;
+    return fetch(new Request(url, request));
+  },
+});
+
+interface Options {
+  body?: unknown;
+  send?: typeof direct;
+}
+
+interface Refusal {
+  code?: string;
+}
+
+// What to show the person for each kind of answer.
+async function call(path: string, options: Options = {}) {
+  const { body, send = direct } = options;
+  const init =
+    body === undefined
+      ? {}
+      : {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        };
+  try {
+    const response = await send(origin + path, init);
+    const text = await response.text();
+    if (response.ok) return `Done: ${text}`;
+    // Sealed: your server wrote it, for this request
+    // or for a copy of it.
+    if (response.encrypted) return `Refused: ${text}`;
+    // Plain: anyone on the way could have written it.
+    const refusal = JSON.parse(text || "{}") as Refusal;
+    const why = refusal.code ?? response.status;
+    return `Not sent securely (${why}), try again`;
+  } catch (error) {
+    // A success in plain text: the route is not encrypted.
+    if (error instanceof PlaintextReplyError) {
+      return `Stop: a plain ${error.status} reply`;
+    }
+    throw error;
+  }
+}
+
+const orders = "/api/orders";
+console.log(await call(orders, { body: { quantity: 2 } }));
+console.log(await call(orders, { body: { quantity: 0 } }));
+const refund = { body: { order: 1 } };
+console.log(await call("/api/refunds", refund));
+const viaProxy = { body: { quantity: 1 }, send: moved };
+console.log(await call(orders, viaProxy));
+console.log(await call("/maintenance"));
+console.log(await call("/hello"));
+```
+
+```sh title="Terminal"
+bun page.ts
+```
+
+```text title="You should see"
+Done: {"ordered":2}
+Refused: {"error":"Validation failed","issues":[{"target":"body","message":"Too small: expected number to be >=1","path":"quantity"}]}
+Refused: {"error":"try again in a minute"}
+Not sent securely (WRONG_ROUTE), try again
+Not sent securely (503), try again
+Stop: a plain 200 reply
+```
+
+## What each answer means
+
+| Answer                 | `response.encrypted`         | Show the person                                                                         |
+| ---------------------- | ---------------------------- | --------------------------------------------------------------------------------------- |
+| `2xx`                  | always `true`                | It worked                                                                               |
+| `4xx` or `5xx`, sealed | `true`                       | Your server's message: the form was refused, or the server failed                       |
+| `4xx` or `5xx`, plain  | `false`                      | "Could not send securely, try again". Never show its text: anyone could have written it |
+| A plain `2xx`          | throws `PlaintextReplyError` | Nothing: the route lost its `encryptedRoute`. Fix the server                            |
+
+`encryptedRoute`'s refusals are plain, and carry a `code`. Read it to choose what to log, never what to tell the person:
+
+| `code`                  | Status | Usual cause                                                                                                                                          |
+| ----------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ENCRYPTION_REQUIRED`   | 415    | The page sent the request without `encryptedFetch`                                                                                                   |
+| `MALFORMED`             | 400    | The body is not an encrypted message                                                                                                                 |
+| `UNKNOWN_KEY`           | 422    | The page has a public key the server no longer has. When `publicKeys` is a function, `encryptedFetch` calls it again and sends the request once more |
+| `DECRYPTION_FAILED`     | 400    | The message was changed on the way, or sealed for another audience                                                                                   |
+| `POST_QUANTUM_REQUIRED` | 400    | The server requires post-quantum protection, and the browser lacks it                                                                                |
+| `WRONG_ROUTE`           | 400    | It arrived at another method, path or query than it was sealed for. Behind a proxy, set `path`                                                       |
+| `TOO_LARGE`             | 413    | The body is over the route's `maxBytes`                                                                                                              |
+| `EXPIRED`               | 400    | With `replay`: it was sealed too long ago, or a clock is wrong                                                                                       |
+| `REPLAYED`              | 409    | With `replay`: the server has received it before                                                                                                     |
+
+## No error says the request did not run
+
+Somebody on the way can let a request through, keep its answer, and send the page the answer to a copy instead. So an error, sealed or plain, never proves that nothing happened. For anything that must happen once, such as a payment, put an idempotency key in the body and send the same key again with every attempt, as [Stop a double payment with encrypted requests](/encryption/how-to/stop-a-double-payment/) shows.
+
+## Next
+
+[Common mistakes](/encryption/mistakes/) lists each error a decryptor or an encryptor throws, and its fix.

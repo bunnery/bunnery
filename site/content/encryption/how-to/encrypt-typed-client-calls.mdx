@@ -1,0 +1,182 @@
+---
+title: Encrypt typed client calls with encryptRoutes
+navTitle: Encrypt typed client calls
+description: Encrypt the routes your Bun API marks as encrypted from a @bunnery/client client, using the generated manifest or a route list, with the types unchanged.
+related:
+  - /common/quick-start/
+  - /client/quick-start/
+  - /encryption/how-to/encrypt-a-whole-request/
+  - /encryption/how-to/test-encrypted-routes/
+---
+
+A typed @bunnery/client client can encrypt the calls to your encrypted routes by itself. `encryptedRoute` marks each route it covers in your API's OpenAPI document, `bun-client generate` carries that mark into the manifest, and the `encryptRoutes` middleware encrypts exactly the calls the manifest marks, then opens their replies. Your calls and their types stay as they were. In this guide a client calls one plain route and one encrypted route, and you see which one went over the wire sealed.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
+
+## 1. Make a project and keys
+
+```sh title="Terminal"
+mkdir typed-encryption
+cd typed-encryption
+bun init -y
+bun add @bunnery/encryption @bunnery/common @bunnery/client zod
+bunx @bunnery/encryption keygen > .env
+```
+
+## 2. Write the API
+
+Create `api.ts`. `/profile` is plain, and `/cards` takes encrypted requests only:
+
+```ts title="api.ts" from="examples/docs/encryption/how-to/encrypt-typed-client-calls/api.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { encryptedRoute } from "@bunnery/encryption/http";
+import { createDecryptor } from "@bunnery/encryption/server";
+import { z } from "zod";
+
+const keys = Bun.env.ENCRYPTION_PRIVATE_KEYS!;
+const decryptor = createDecryptor({ keys });
+
+const Card = z.object({ number: z.string().min(12) });
+const Saved = z.object({ last4: z.string() });
+const Profile = z.object({ name: z.string() });
+
+export const app = new BunHttpAdapter();
+
+// A plain route, which the client sends as it is.
+app.get(
+  "/profile",
+  validate({}, { responses: { 200: Profile } }),
+  (_req, res) => res.json({ name: "Ada" }),
+);
+
+// An encrypted route: the generated manifest says so.
+app.post(
+  "/cards",
+  encryptedRoute(decryptor),
+  validate({ body: Card }, { responses: { 201: Saved } }),
+  (req, res) => {
+    const last4 = req.body.number.slice(-4);
+    res.status(201).json({ last4 });
+  },
+);
+```
+
+Create `server.ts`, which serves it:
+
+```ts title="server.ts" from="examples/docs/encryption/how-to/encrypt-typed-client-calls/server.ts"
+import { app } from "./api";
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000");
+```
+
+## 3. Generate the client's types and manifest
+
+```sh title="Terminal"
+bunx bun-client generate --module ./api.ts --export app --out api.gen.ts
+```
+
+```text title="You should see"
+bun-client generate: wrote api.gen.ts (typesHash a2061fa45caaa2f8)
+```
+
+In `api.gen.ts`, the manifest marks the encrypted route:
+
+```text
+"POST /cards": { operationId: "postCards", statuses: [201], encrypted: true },
+```
+
+Generate it again after you put `encryptedRoute` on another route, and run the same command with `--check` in CI. Until then, the client sends that route in plain text, and the server refuses it.
+
+## 4. Call both routes
+
+Start the server:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+Create `client.ts`, and run it in a second terminal, in the same folder:
+
+```ts title="client.ts" from="examples/docs/encryption/how-to/encrypt-typed-client-calls/client.ts"
+import { createClient } from "@bunnery/client";
+import { createEncryptor } from "@bunnery/encryption";
+import { encryptRoutes } from "@bunnery/encryption/client";
+import { manifest } from "./api.gen";
+import type { Routes } from "./api.gen";
+
+const publicKeys = Bun.env.ENCRYPTION_PUBLIC_KEY!;
+const encryptor = createEncryptor({ publicKeys });
+
+// What went over the wire, as a proxy on the way saw it.
+const seen: string[] = [];
+async function wire(request: Request) {
+  const { headers, method, url } = request;
+  const type = headers.get("content-type") ?? "no body";
+  const { pathname } = new URL(url);
+  console.log(`Sent ${method} ${pathname}: ${type}`);
+  seen.push(await request.clone().text());
+  return fetch(request);
+}
+
+const api = createClient<Routes>({
+  baseUrl: "http://localhost:3000",
+  manifest,
+  fetch: wire,
+  // Last, so nothing after it changes the plain request.
+  middleware: [encryptRoutes(encryptor, { manifest })],
+});
+
+const profile = await api.get("/profile");
+console.log("Profile:", profile.ok && profile.data.name);
+
+const number = "4242 4242 4242 4242";
+const card = { body: { number } };
+const saved = await api.post("/cards", card);
+console.log("Card:", saved.ok && saved.data.last4);
+const shown = seen.some((body) => body.includes("4242"));
+console.log("Card number on the wire:", shown);
+```
+
+```sh title="Terminal"
+bun client.ts
+```
+
+```text title="You should see"
+Sent GET /profile: no body
+Profile: Ada
+Sent POST /cards: application/vnd.bunnery.encrypted
+Card: 4242
+Card number on the wire: false
+```
+
+- **`encryptRoutes(encryptor, { manifest })`** sealed the call to `/cards`, which the manifest marks, and left `/profile` as it was.
+- **`saved.data.last4`** is typed and opened, as without encryption.
+- **Put it last** in `middleware`: what comes before it works with the plain request and reply, and what comes after it would see only the sealed ones.
+
+## Without a generated manifest
+
+Name the routes yourself, typed by your route map, so a misspelt route does not compile:
+
+```ts title="routes.ts" from="examples/docs/encryption/how-to/encrypt-typed-client-calls/routes.ts"
+import { createEncryptor } from "@bunnery/encryption";
+import { encryptRoutes } from "@bunnery/encryption/client";
+import type { Routes } from "./api.gen";
+
+const publicKeys = Bun.env.ENCRYPTION_PUBLIC_KEY!;
+const encryptor = createEncryptor({ publicKeys });
+
+// No manifest: the routes by name, checked against Routes.
+const routes: (keyof Routes)[] = ["POST /cards"];
+export const seal = encryptRoutes(encryptor, { routes });
+```
+
+A route whose document your app did not generate, such as a sign-in service's, can be marked with `markEncrypted(document)` from `@bunnery/encryption/http` before you generate the client.
+
+## Next
+
+[Test encrypted routes in bun:test](/encryption/how-to/test-encrypted-routes/) checks the same routes with no server running.

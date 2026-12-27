@@ -1105,7 +1105,15 @@ export const sections: Section[] = [
     ],
     menu: [
       { title: "Start here", pages: ["quick-start", "ai-agents"] },
-      { title: "One idea at a time", pages: ["post-quantum"] },
+      {
+        title: "One idea at a time",
+        pages: [
+          "post-quantum",
+          "what-stays-readable",
+          "decrypt-and-validate",
+          "purpose-and-audience",
+        ],
+      },
       {
         title: "How to",
         pages: [
@@ -1118,6 +1126,8 @@ export const sections: Section[] = [
           "how-to/roll-out-encryption",
           "how-to/encrypt-sign-in",
           "how-to/encrypt-a-channel",
+          "how-to/reconnect-an-encrypted-channel",
+          "how-to/order-the-middleware",
           "how-to/encrypt-the-consoles",
           "how-to/debug-encrypted-requests",
           "how-to/keep-a-value-encrypted",
@@ -1127,7 +1137,18 @@ export const sections: Section[] = [
           "how-to/replace-a-key",
         ],
       },
-      { title: "When it goes wrong", pages: ["mistakes"] },
+      {
+        title: "With other packages",
+        pages: [
+          "how-to/stop-a-double-payment",
+          "how-to/encrypt-typed-client-calls",
+        ],
+      },
+      { title: "Test", pages: ["how-to/test-encrypted-routes"] },
+      {
+        title: "When it goes wrong",
+        pages: ["mistakes", "how-to/handle-encryption-errors"],
+      },
       {
         title: "Reference",
         pages: [

@@ -1,0 +1,206 @@
+---
+title: Keep channel messages exact across reconnects
+navTitle: Reconnect a channel
+description: What an encrypted WebSocket channel loses when its connection drops, how it reconnects with new keys, and how request(), retries and ids keep work exact.
+related:
+  - /encryption/how-to/encrypt-a-channel/
+  - /encryption/how-to/stop-a-double-payment/
+  - /common/websockets/
+---
+
+A phone goes into a tunnel in the middle of a payment. The encrypted channel connects again by itself, with new keys, and sends what waited. But a message that was already on its way when the connection broke may be lost, and so may its reply. In this guide you send payments over an encrypted channel whose connection is cut, and make each one run exactly once.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. If you have not encrypted a channel yet, start with [Encrypt a WebSocket channel in Bun](/encryption/how-to/encrypt-a-channel/).
+
+## 1. Make a project and a key pair
+
+```sh title="Terminal"
+mkdir channel-payments
+cd channel-payments
+bun init -y
+bun add @bunnery/encryption @bunnery/common @bunnery/client @bunnery/contract zod
+bunx @bunnery/encryption keygen > .env
+```
+
+## 2. Describe the channel
+
+Create `channel.ts`. Each payment carries an `id` that the page makes once, when the person presses Pay:
+
+```ts title="channel.ts" from="examples/docs/encryption/how-to/reconnect-an-encrypted-channel/channel.ts"
+import { channelContract } from "@bunnery/contract";
+import { z } from "zod";
+
+const Payment = z.object({
+  id: z.string(),
+  amount: z.number().int().positive(),
+});
+const Paid = z.object({
+  id: z.string(),
+  charges: z.number(),
+});
+
+export const payments = channelContract({
+  path: "/payments",
+  receives: { pay: Payment },
+  sends: { paid: Paid },
+  replies: { pay: "paid" },
+  encrypted: true,
+});
+```
+
+## 3. Write the server
+
+Create `server.ts`. It charges each id once, and cuts the connection after the first two charges, as a bad network would, before their replies leave:
+
+```ts title="server.ts" from="examples/docs/encryption/how-to/reconnect-an-encrypted-channel/server.ts"
+import { BunHttpAdapter, defineChannel } from "@bunnery/common";
+import { createDecryptor } from "@bunnery/encryption/server";
+import { payments } from "./channel";
+
+const keys = Bun.env.ENCRYPTION_PRIVATE_KEYS!;
+const decryptor = createDecryptor({ keys });
+const channel = defineChannel(payments);
+
+// How many times each payment id was charged.
+// In your app: a table with the id as its primary key.
+const charged = new Map<string, number>();
+
+// A stand-in for a bad network: the connection is cut
+// after these are charged, before the reply leaves.
+const cutAfter = new Set(["order-1", "order-2"]);
+
+const handlers = channel.handler(
+  {
+    pay(ws, { id, amount }) {
+      const before = charged.get(id);
+      if (before !== undefined) {
+        console.log(`Already charged ${id}`);
+        return { id, charges: before };
+      }
+      charged.set(id, 1);
+      console.log(`Charged ${id}: ${amount}`);
+      if (cutAfter.delete(id)) ws.close(1012, "restart");
+      return { id, charges: 1 };
+    },
+  },
+  { decryptor },
+);
+
+const app = new BunHttpAdapter();
+app.ws(channel.path, channel.checks(), handlers);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000");
+```
+
+- **`charged`** remembers each id. A payment that comes again gets the first answer, and is not charged twice.
+- **`ws.close(1012, "restart")`** stands in for the network. Take it out of your own server.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+## 4. Pay while the connection drops
+
+Create `page.ts`, and run it in a second terminal, in the same folder. It works the same way in a browser:
+
+```ts title="page.ts" from="examples/docs/encryption/how-to/reconnect-an-encrypted-channel/page.ts"
+import { createClient } from "@bunnery/client";
+import { channel, DisconnectedError } from "@bunnery/client/channel";
+import { createEncryptor } from "@bunnery/encryption";
+import { payments } from "./channel";
+
+const publicKeys = Bun.env.ENCRYPTION_PUBLIC_KEY!;
+const encryptor = createEncryptor({ publicKeys });
+const baseUrl = "http://localhost:3000";
+const api = createClient({ baseUrl });
+
+const states: string[] = [];
+let opens = 0;
+const pay = channel(api, payments, {
+  encryptor,
+  reconnect: { initialMs: 200, maxMs: 200 },
+  // After every open: send your subscriptions again.
+  resubscribe: () => void opens++,
+});
+pay.on("$state", (state) => void states.push(state));
+
+// With retry: sent again on the next connection.
+const retry = { retry: true };
+const one = { id: "order-1", amount: 1500 };
+const first = await pay.request("pay", one, retry);
+console.log(`order-1: ${first.charges} charge`);
+
+// Without retry: it fails, and nobody knows if it ran.
+const two = { id: "order-2", amount: 900 };
+try {
+  await pay.request("pay", two);
+} catch (error) {
+  if (!(error instanceof DisconnectedError)) throw error;
+  console.log(`order-2: disconnected, ${error.code}`);
+}
+// So ask again, with the same id.
+const again = await pay.request("pay", two);
+console.log(`order-2: ${again.charges} charge`);
+
+console.log(`Connections: ${opens}`);
+console.log(states.join(" → "));
+pay.close();
+```
+
+```sh title="Terminal"
+bun page.ts
+```
+
+```text title="You should see"
+order-1: 1 charge
+order-2: disconnected, 1012
+order-2: 1 charge
+Connections: 3
+open → reconnecting → open → reconnecting → open
+```
+
+The server's terminal shows each payment charged once:
+
+```text
+Charged order-1: 1500
+Already charged order-1
+Charged order-2: 900
+Already charged order-2
+```
+
+- **`order-1`** had `retry: true`. Its reply was lost, so the channel sent it again on the next connection, encrypted for that one, and the server answered from `charged`.
+- **`order-2`** had no retry. It ended with a `DisconnectedError`, and the page could not tell whether it ran. Asking again with the same id was safe.
+- **Three connections**, each with keys of its own. `resubscribe` ran after each open.
+
+Take the `charged` check out of the server and run the page again: both payments are charged twice.
+
+## What a reconnect keeps, and what it loses
+
+- **Within one connection**, the messages that arrive are the ones that were sent, in order, with none missing. A message that was changed, repeated or left out ends the connection, and your handlers never see it.
+- **What you send while the channel is away** waits, and goes out on the next connection, encrypted for it. Up to 100 messages wait, by default.
+- **What was already on its way can be lost**, and so can its reply. Somebody on the way can do that on purpose: leave out one message, then cut the connection. You cannot tell a connection that was cut from one that was closed.
+- **The server forgets** what it knew about the old connection, such as the rooms it joined. Send those again in `resubscribe`, which runs after every open, before the waiting messages leave.
+
+## Keep work exact
+
+- **Use `request()` for what must arrive.** Its reply says that the handler ran. Without one, it rejects, and the handler may have run or not.
+- **Put an id in each message that does work**: one for each payment or order, not for each attempt. Handle each id once, and answer a repeat with the first answer. With `retry: true` this is required, because the handler can then run twice.
+- **Number the messages you only `send`**, so the other side notices a missing one. The last one needs a reply, or a count that comes later.
+- **Keep the ids where a restart does not lose them**, such as a table with the id as its primary key. A `Map` is fine for this guide only.
+
+## Not working?
+
+**The channel stays `closed` after a drop.** The close code is one the client does not retry: 1007, 1008 or 4400 to 4499. A `1008` with `ENCRYPTION_REQUIRED`, `WRONG_ROUTE` or `DECRYPTION_FAILED` means the two sides do not match: see [Encrypt a WebSocket channel in Bun](/encryption/how-to/encrypt-a-channel/).
+
+**It reconnects again and again with `4700`.** A frame did not open. Something on the way changes the messages, or the server sends with `ws.send` instead of the channel's `send`, which goes round the encryption.
+
+**The waiting messages are refused with `ChannelClosedError`.** More than the offline buffer holds were waiting. Use `request()`, or send fewer while the channel is away.
+
+## Next
+
+[Encrypted channels in the reference](/encryption/reference/channels/) lists every close code and what the client does for each. For payments over plain HTTP requests, read [Stop a double payment with encrypted requests](/encryption/how-to/stop-a-double-payment/).

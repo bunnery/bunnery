@@ -72,7 +72,7 @@ The value is, or contains, something that cannot be sent as it is: `undefined`, 
 
 ## `PlaintextReplyError: The reply (status 200) is not encrypted, so it was refused: is encryptedRoute() on this route?`
 
-`encryptedFetch` sent an encrypted request and got a plain reply. The number is the status of that reply. Most often the route has no `encryptedRoute`, or the address is not under the one you gave to `app.use`. It can also be a login page or a proxy that answered in place of your server. With the status `204`, a proxy may have removed the header `x-bunnery-encryption` from the reply: let it through.
+`encryptedFetch` sent an encrypted request and got a plain reply. The number is the status of that reply. Most often the route has no `encryptedRoute`, or the address is not under the one you gave to `app.use`. It can also be a login page or a proxy that answered in place of your server. With the status `204`, a proxy may have removed the header `x-bunnery-encryption` from the reply: let it through. [Handle encrypted request errors in the page](/encryption/how-to/handle-encryption-errors/) shows which replies a page can believe.
 
 ## `This route takes encrypted requests only`
 

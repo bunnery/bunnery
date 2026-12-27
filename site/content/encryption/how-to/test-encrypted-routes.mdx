@@ -1,0 +1,145 @@
+---
+title: Test encrypted routes in bun:test
+navTitle: Test encrypted routes
+description: Encrypt requests in a Bun test with the createEncryptor a page uses, send them through your app's fetch() with no port, and check what a proxy would see.
+related:
+  - /encryption/how-to/encrypt-a-whole-request/
+  - /common/how-to/test-without-a-server/
+  - /encryption/how-to/debug-encrypted-requests/
+---
+
+A route behind `encryptedRoute` refuses a plain request, so a test cannot call it with plain `fetch`. Instead, a test can encrypt its requests exactly as the page does, with `createEncryptor` and `encryptedFetch`, and hand each one to the app's own `fetch()` in the same process, with no port. In this guide you test a route that saves a card number: that it accepts an encrypted card, that nothing on the way shows the number, that a copy is refused and that a plain request is refused.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir encrypted-tests
+cd encrypted-tests
+bun init -y
+bun add @bunnery/encryption @bunnery/common
+```
+
+## 2. Let the app take its decryptor
+
+Create `app.ts`. It makes the app from a decryptor it is given, rather than one it reads from `.env`, so each test run can bring its own keys:
+
+```ts title="app.ts" from="examples/docs/encryption/how-to/test-encrypted-routes/app.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { encryptedRoute, memoryReplayStore } from "@bunnery/encryption/http";
+import type { Decryptor } from "@bunnery/encryption/server";
+
+// The app takes its decryptor, so a test can give it one.
+export function createApp(decryptor: Decryptor) {
+  const app = new BunHttpAdapter();
+  const replay = { store: memoryReplayStore() };
+  app.use("/api", encryptedRoute(decryptor, { replay }));
+
+  app.post("/api/cards", (req, res) => {
+    const { card } = req.body as { card: string };
+    res.status(201).json({ last4: card.slice(-4) });
+  });
+  return app;
+}
+```
+
+Your server file then calls `createApp(createDecryptor({ keys: Bun.env.ENCRYPTION_PRIVATE_KEYS! }))` and listens.
+
+## 3. Write the tests
+
+Create `app.test.ts`:
+
+```ts title="app.test.ts" from="examples/docs/encryption/how-to/test-encrypted-routes/app.test.ts"
+import { createEncryptor, encryptedFetch } from "@bunnery/encryption";
+import {
+  createDecryptor,
+  generateEncryptionKeys,
+} from "@bunnery/encryption/server";
+import { expect, test } from "bun:test";
+import { createApp } from "./app";
+
+// A key pair for this test run only.
+const pair = generateEncryptionKeys();
+const keys = pair.privateKey;
+const decryptor = createDecryptor({ keys });
+const app = createApp(decryptor);
+const publicKeys = pair.publicKey;
+const encryptor = createEncryptor({ publicKeys });
+
+// Sends to the app with no port, and keeps a copy of
+// each request, as a proxy on the way could.
+function pageWithProxy() {
+  const copies: Request[] = [];
+  const secureFetch = encryptedFetch(encryptor, {
+    fetch: async (request) => {
+      const { url, method, headers } = request;
+      const body = await request.arrayBuffer();
+      const init = { method, headers, body };
+      copies.push(new Request(url, init));
+      return app.fetch(new Request(url, init));
+    },
+  });
+  return { secureFetch, copies };
+}
+
+const number = "4242 4242 4242 4242";
+const card = JSON.stringify({ card: number });
+const json = { "content-type": "application/json" };
+const post = { method: "POST", headers: json, body: card };
+const url = "http://localhost/api/cards";
+
+interface Refusal {
+  code: string;
+}
+
+test("saves an encrypted card", async () => {
+  const { secureFetch, copies } = pageWithProxy();
+  const response = await secureFetch(url, post);
+  expect(response.status).toBe(201);
+  expect(response.encrypted).toBe(true);
+  expect(await response.json()).toEqual({ last4: "4242" });
+
+  // The proxy saw no card number.
+  const [copy] = copies;
+  expect(await copy.text()).not.toContain("4242");
+});
+
+test("refuses a copy sent again", async () => {
+  const { secureFetch, copies } = pageWithProxy();
+  await secureFetch(url, post);
+  const response = await app.fetch(copies[0]);
+  expect(response.status).toBe(409);
+});
+
+test("refuses a card sent in plain text", async () => {
+  const response = await app.fetch(new Request(url, post));
+  expect(response.status).toBe(415);
+  const answer = (await response.json()) as Refusal;
+  expect(answer.code).toBe("ENCRYPTION_REQUIRED");
+});
+```
+
+- **`generateEncryptionKeys()`** makes a key pair for this run, so the tests need no `.env` and no secret in your CI.
+- **`encryptedFetch(encryptor, { fetch })`** encrypts each request as a page does, and sends it with the function you give it. Here that function keeps a copy, as a proxy could, and hands the request to `app.fetch()`, which runs it through the app with no port.
+- **`response.encrypted`** is `true`: the app wrote the reply, and `encryptedFetch` opened it.
+- **The copy** is the request exactly as it went out. Sent again, it is refused with `409`, because the app keeps a replay store.
+
+## 4. Run them
+
+```sh title="Terminal"
+bun test
+```
+
+Among what it prints, you should see these lines:
+
+```text
+ 3 pass
+ 0 fail
+```
+
+Check that a test can fail, too: change the `409` to `201`, and `bun test` reports `refuses a copy sent again` as failed.
+
+## Next
+
+[Debug encrypted requests in development](/encryption/how-to/debug-encrypted-requests/) shows what a request held before it was encrypted.

@@ -33,7 +33,7 @@ HTTPS already protects data on its way over the internet. It ends, however, befo
 
 - **It cannot protect a page that was changed.** Someone who can alter your page's JavaScript can read the value before it is encrypted.
 - **It cannot tell a single value that is sent twice.** A copied string decrypts again, for the same purpose. For [whole requests](/encryption/how-to/encrypt-a-whole-request/), it can refuse the copy.
-- **It cannot hide where a request goes.** The address, the headers and the size stay readable.
+- **It cannot hide where a request goes.** The address, the headers and the size stay readable. [What an encrypted request still shows on the way](/encryption/what-stays-readable/) lists all of it.
 - **It cannot protect a stolen session.** Cookies stay readable on the way, and anyone can use the public key. Someone who finds a visitor's cookie in a log can send an encrypted request of their own with it, and read the reply. Keep cookies out of logs.
 - **It cannot help once the private key is stolen.** Everything encrypted for that key can then be read. [Replace a key](/encryption/how-to/replace-a-key/) from time to time, and destroy the old one.
 

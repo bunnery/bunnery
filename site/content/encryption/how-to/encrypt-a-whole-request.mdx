@@ -164,7 +164,7 @@ export const api = createClient<Routes>({
 });
 ```
 
-With [types made from your server](/client/generate/), you do not name the routes: pass the generated `manifest` in place of `routes`. It knows which ones have `encryptedRoute`. Generate it again when that changes, because a route it does not know is sent in plain text.
+With [types made from your server](/client/generate/), you do not name the routes: pass the generated `manifest` in place of `routes`. It knows which ones have `encryptedRoute`. Generate it again when that changes, because a route it does not know is sent in plain text. [Encrypt typed client calls with encryptRoutes](/encryption/how-to/encrypt-typed-client-calls/) shows both ways.
 
 ## In a NestJS app
 
@@ -187,12 +187,12 @@ Your server refuses a request whose path or body was changed on the way, the par
 
 `response.encrypted` says who wrote an error. When it is `true`, your server did, for this request or for a copy of it. When it is `false`, anyone may have: a proxy, or `encryptedRoute` refusing a request.
 
-**If something must not happen twice**, such as a payment, put an id in the body that your page makes once and sends with every attempt. Your server handles each id once.
+**If something must not happen twice**, such as a payment, put an id in the body that your page makes once and sends with every attempt. Your server handles each id once. [Stop a double payment with encrypted requests](/encryption/how-to/stop-a-double-payment/) does it with @bunnery/cache, and [Handle encrypted request errors in the page](/encryption/how-to/handle-encryption-errors/) says what to show for each reply.
 
 ## Before you go live
 
 - **Put a limit on requests first.** Decrypting costs your server some work, and `memoryReplayStore` remembers every request, without a limit. [@bunnery/common](/common/) has `throttle`, which counts each visitor's requests. Use it before `encryptedRoute`.
-- **If your page is on another domain**, put `cors()` before `encryptedRoute`. Browsers ask for permission with a request that is never encrypted.
+- **If your page is on another domain**, put `cors()` before `encryptedRoute`. Browsers ask for permission with a request that is never encrypted. [Use encryption with CORS, rate limits and gzip](/encryption/how-to/order-the-middleware/) shows where each middleware goes.
 - **If you run more than one server**, they must share what they remember. Use `replayStore(cache)` with a [@bunnery/cache](/cache/) cache in Redis or in your database. A Redis that removes keys when it is full forgets requests: set its `maxmemory-policy` to `noeviction`.
 - **If one server answers for several customers**, each at a domain of their own, give each an `audience`, on `createEncryptor` and on `createDecryptor`. The domain is not checked.
 - **If a proxy changes the path**, so that `/v1/answers` outside is `/answers` in your app, tell `encryptedRoute` the outside path with its `path` option. The path is checked, the part after the `?` too, so that a request for one route cannot be used on another. [Encrypt requests behind a path-rewriting proxy](/encryption/how-to/encrypt-behind-a-proxy/) shows how.

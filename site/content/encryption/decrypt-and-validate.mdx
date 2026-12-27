@@ -1,0 +1,168 @@
+---
+title: Decrypt and validate form fields with zod
+navTitle: Decrypt and validate
+description: Decrypt several encrypted fields, nested ones too, and validate the whole form in one zod or valibot schema with @bunnery/encryption, without leaking values.
+related:
+  - /encryption/quick-start/
+  - /common/validation/
+  - /encryption/purpose-and-audience/
+---
+
+A form often has a few private fields, such as a card number or a street, among plain ones. The page seals each private field with `createEncryptor`, and the server has to open them and then check the whole form. `encrypted(decryptor, schema, { fields })` does both in one schema: it opens the fields you name, then runs your zod, valibot or other schema on the plain form. Where a check fails, the answer says which field failed, and never shows its value. In this guide one route opens and checks a form with an encrypted card and an encrypted street, and you send it five forms to see what each refusal says.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
+
+## 1. Make a project and keys
+
+```sh title="Terminal"
+mkdir checked-forms
+cd checked-forms
+bun init -y
+bun add @bunnery/encryption @bunnery/common zod
+bunx @bunnery/encryption keygen > .env
+```
+
+## 2. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/encryption/decrypt-and-validate/server.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { createDecryptor, encrypted } from "@bunnery/encryption/server";
+import { z } from "zod";
+
+const keys = Bun.env.ENCRYPTION_PRIVATE_KEYS!;
+const decryptor = createDecryptor({ keys });
+
+// The schema describes the form as it is once opened.
+const Order = z.object({
+  name: z.string().min(1),
+  card: z.string().regex(/^\d{12,19}$/),
+  address: z.object({
+    street: z.string().min(3),
+    city: z.string().min(1),
+  }),
+});
+
+// Each encrypted field, and the purpose it was sealed for.
+const fields = {
+  card: "card",
+  "address.street": "street",
+};
+const Sealed = encrypted(decryptor, Order, { fields });
+
+const app = new BunHttpAdapter();
+// Answer a refused form at once, with its issues.
+const respond = { onFailure: "respond" } as const;
+const checked = validate({ body: Sealed }, respond);
+app.post("/orders", checked, (req, res) => {
+  const { name, card, address } = req.body;
+  const { street } = address;
+  const last4 = card.slice(-4);
+  const saved = `${name}, card ${last4}, ${street}`;
+  res.status(201).json({ saved });
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000");
+```
+
+- **`Order`** is an ordinary zod schema, written for the form as it is once opened: the card is a string of digits.
+- **`fields`** names each encrypted field and the purpose it was sealed for. `"address.street"` reaches into the nested object. Paths do not reach into lists.
+- **`encrypted(…)`** wraps the whole object, not one field, because zod accepts only its own schemas inside `z.object()`.
+- **`req.body`** is typed as `Order`'s output: `card` is the plain number.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+## 3. Send it five forms
+
+Create `page.ts`, and run it in a second terminal, in the same folder:
+
+```ts title="page.ts" from="examples/docs/encryption/decrypt-and-validate/page.ts"
+import { createEncryptor } from "@bunnery/encryption";
+
+const publicKeys = Bun.env.ENCRYPTION_PUBLIC_KEY!;
+const encryptor = createEncryptor({ publicKeys });
+const seal = (value: string, purpose: string) =>
+  encryptor.encrypt(value, { purpose });
+
+// The form, its two private fields sealed.
+async function order(card: string, street: string) {
+  return {
+    name: "Ada",
+    card: await seal(card, "card"),
+    address: {
+      street: await seal(street, "street"),
+      city: "London",
+    },
+  };
+}
+
+interface Answer {
+  saved?: string;
+  issues?: { path: string; message: string }[];
+}
+
+async function send(label: string, form: unknown) {
+  const url = "http://localhost:3000/orders";
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(form),
+  });
+  const answer = (await response.json()) as Answer;
+  const { saved, issues = [] } = answer;
+  console.log(label, response.status);
+  if (saved) console.log(`  saved: ${saved}`);
+  for (const { path, message } of issues) {
+    console.log(`  ${path}: ${message}`);
+  }
+}
+
+const card = "4242424242424242";
+const good = await order(card, "1 High St");
+await send("Valid:", good);
+await send("Bad card:", await order("4242", "1 High St"));
+await send("Plain card:", { ...good, card });
+await send("No name:", { ...good, name: "" });
+// The street's sealed value, sent as the card.
+const { street } = good.address;
+await send("Swapped:", { ...good, card: street });
+```
+
+```sh title="Terminal"
+bun page.ts
+```
+
+```text title="You should see"
+Valid: 201
+  saved: Ada, card 4242, 1 High St
+Bad card: 400
+  card: The value is not valid (encrypted data was sent with it, so the reason is left out)
+Plain card: 400
+  card: The value is not an encrypted message
+No name: 400
+  name: Too small: expected string to have >=1 characters
+Swapped: 400
+  card: The message was encrypted for another purpose
+```
+
+## What each refusal says
+
+- **A sealed value that fails the schema** is refused at its path, but without the reason. Libraries quote the value in their messages (`must be digits, was "4242"`), and messages end up in logs and answers. So check the field in the form as well, before it is sealed, where you can tell the person what is wrong.
+- **A value sent in plain text** is refused: the field must be sealed, so nobody can leave it out by mistake.
+- **A plain field keeps its own message**, as `name` does, because it owes nothing to the sealed ones.
+- **A sealed value moved to another field** is refused, because it was sealed for another purpose. Without purposes, the street's ciphertext would open as a card number.
+- **A field that is absent or `null`** is left to your schema to accept or refuse.
+
+The same works with valibot, arktype, yup or any other library that implements [Standard Schema](https://standardschema.dev).
+
+## Next
+
+[Keep staging and production encryption apart](/encryption/purpose-and-audience/) keeps a value sealed for one environment from opening in another.

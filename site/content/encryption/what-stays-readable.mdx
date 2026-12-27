@@ -1,0 +1,169 @@
+---
+title: What an encrypted request still shows on the way
+navTitle: What stays readable
+description: "What a proxy, a CDN or a log still sees when @bunnery/encryption encrypts a request: the address, headers, cookies and sizes, and what it can and cannot change."
+related:
+  - /encryption/how-to/encrypt-a-whole-request/
+  - /encryption/purpose-and-audience/
+  - /encryption/how-to/stop-a-double-payment/
+---
+
+`encryptedFetch` seals a request's body, and `encryptedRoute` checks that the method, the path and the query arrived as they were sent. Everything else still travels as it would without encryption: every proxy, CDN and log between the page and your server can read it, and some of it can be changed without anyone noticing. In this guide a proxy sits between a page and a server, prints what it can see, and swaps the page's cookie for another.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
+
+## 1. Make a project and keys
+
+```sh title="Terminal"
+mkdir readable
+cd readable
+bun init -y
+bun add @bunnery/encryption @bunnery/common
+bunx @bunnery/encryption keygen > .env
+```
+
+## 2. Start a server and a proxy
+
+Create `server.ts`. It saves a card and says which session cookie it got:
+
+```ts title="server.ts" from="examples/docs/encryption/what-stays-readable/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { encryptedRoute } from "@bunnery/encryption/http";
+import { createDecryptor } from "@bunnery/encryption/server";
+
+const keys = Bun.env.ENCRYPTION_PRIVATE_KEYS!;
+const decryptor = createDecryptor({ keys });
+const app = new BunHttpAdapter();
+app.use("/api", encryptedRoute(decryptor));
+
+app.post("/api/cards", (req, res) => {
+  const { card } = req.body as { card: string };
+  // The cookie came as the proxy left it.
+  const cookies = req.cookies as { session?: string };
+  const { session } = cookies;
+  res.json({ saved: card.slice(-4), session });
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000");
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+Create `proxy.ts`, and run it in a second terminal, in the same folder:
+
+```ts title="proxy.ts" from="examples/docs/encryption/what-stays-readable/proxy.ts"
+// Stands between the page and the server, as a proxy,
+// a CDN or a log can: it reads all, and changes a cookie.
+Bun.serve({
+  port: 4000,
+  async fetch(request) {
+    const { method, headers } = request;
+    const { pathname, search } = new URL(request.url);
+    const address = pathname + search;
+    const body = await request.bytes();
+    const text = new TextDecoder().decode(body);
+    console.log(`Saw: ${method} ${address}`);
+    console.log(`Saw cookie: ${headers.get("cookie")}`);
+    console.log(`Saw the card: ${text.includes("4242")}`);
+    console.log(`Saw about ${body.length} bytes`);
+
+    const changed = new Headers(headers);
+    changed.set("cookie", "session=someone-else");
+    const target = `http://localhost:3000${address}`;
+    const init = { method, headers: changed, body };
+    const response = await fetch(target, init);
+    console.log(`Saw the reply: ${response.status}`);
+    return response;
+  },
+});
+console.log("Proxy on http://localhost:4000");
+```
+
+```sh title="Terminal"
+bun proxy.ts
+```
+
+```text title="You should see"
+Proxy on http://localhost:4000
+```
+
+## 3. Send a card through it
+
+Create `page.ts`, and run it in a third terminal, in the same folder:
+
+```ts title="page.ts" from="examples/docs/encryption/what-stays-readable/page.ts"
+import { createEncryptor, encryptedFetch } from "@bunnery/encryption";
+
+const publicKeys = Bun.env.ENCRYPTION_PUBLIC_KEY!;
+const encryptor = createEncryptor({ publicKeys });
+const secureFetch = encryptedFetch(encryptor);
+
+// Through the proxy, with a query and a cookie.
+const url = "http://localhost:4000/api/cards?ref=summer";
+const response = await secureFetch(url, {
+  method: "POST",
+  headers: {
+    "content-type": "application/json",
+    cookie: "session=ada",
+  },
+  body: JSON.stringify({ card: "4242 4242 4242 4242" }),
+});
+console.log("Answer:", await response.json());
+```
+
+```sh title="Terminal"
+bun page.ts
+```
+
+```text title="You should see"
+Answer: {
+  saved: "4242",
+  session: "someone-else",
+}
+```
+
+The proxy's terminal shows what it saw:
+
+```text
+Saw: POST /api/cards?ref=summer
+Saw cookie: session=ada
+Saw the card: false
+Saw about 1308 bytes
+Saw the reply: 200
+```
+
+- **The card stayed sealed.** The proxy saw about 1,300 bytes, and not the number.
+- **The address, the query and the cookie did not.** Anyone on the way reads them, and a log keeps them.
+- **The cookie was swapped, and nobody noticed.** The server saved the card in the session the proxy chose.
+
+## What can be read, and what can be changed
+
+|                                              | Readable on the way | Changed on the way                                                     |
+| -------------------------------------------- | ------------------- | ---------------------------------------------------------------------- |
+| The method, the path and the query           | Yes                 | Refused by the server                                                  |
+| The body                                     | No                  | Refused by the server                                                  |
+| The host                                     | Yes                 | Not noticed                                                            |
+| The request's headers and cookies            | Yes                 | Not noticed                                                            |
+| The reply's body, its type and a file's name | No                  | Refused by `encryptedFetch`                                            |
+| The reply's status                           | Yes                 | Refused, unless it becomes a plain error, which has `encrypted: false` |
+| The reply's other headers                    | Yes                 | Not noticed                                                            |
+| When, how often, and about how much          | Yes                 |                                                                        |
+
+## What to do about it
+
+- **Put what matters in the body**: the account a change is for, as well as the change. Compare the account in the body with the session's, so a swapped cookie saves nothing in someone else's account.
+- **Keep secrets out of the address.** A query such as `?card=…` is not hidden.
+- **Keep `Cookie` and `Authorization` out of your proxies' logs.** Whoever reads a session cookie in a log can send encrypted requests of their own with it, with your public key, and read the replies.
+- **Pad a value whose length is a secret.** The size of a message follows the size of what it holds.
+- **Put an idempotency key in the body** of what must run once, as [Stop a double payment with encrypted requests](/encryption/how-to/stop-a-double-payment/) shows: headers are not sealed.
+
+## Next
+
+[Keep staging and production encryption apart](/encryption/purpose-and-audience/) binds each value to what it is for, and to one environment.
