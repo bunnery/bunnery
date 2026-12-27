@@ -1,0 +1,113 @@
+---
+title: Write a @bunnery/contract contract with arktype
+navTitle: Use arktype
+description: Describe a contract's messages with arktype types instead of zod, check them in Bun or a browser, and see the issues arktype reports when a message is wrong.
+related:
+  - /contract/how-to/use-valibot/
+  - /contract/how-to/use-yup/
+  - /common/validation/
+---
+
+arktype writes a type as a short string, such as `"string > 0"` for a text that is not empty, and checks it fast. @bunnery/contract reads any schema that follows the [Standard Schema](https://standardschema.dev) format, and arktype's types do, so they go into a contract as they are. In this recipe you write a table booking contract with arktype, check a good booking and a bad one, and read what arktype reports. [Write a @bunnery/contract contract with valibot](/contract/how-to/use-valibot/) does the same with valibot.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir bookings
+cd bookings
+bun init -y
+bun add @bunnery/contract arktype
+```
+
+## Write the contract
+
+Save this as `contract.ts`:
+
+```ts title="contract.ts" from="examples/docs/contract/how-to/use-arktype/contract.ts"
+import { defineTransport } from "@bunnery/contract";
+import { type } from "arktype";
+
+const bookings = defineTransport({
+  name: "bookings",
+  inbound: { parts: ["data"] },
+});
+
+export const bookTable = bookings.contract({
+  inbound: {
+    data: type({
+      name: "string > 0",
+      guests: "1 <= number.integer <= 12",
+      // Sent as text, handed on as a Date.
+      at: "string.date.iso.parse",
+      "note?": "string <= 200",
+    }),
+  },
+});
+```
+
+- **`"string > 0"`** is a string of at least one character, and **`"1 <= number.integer <= 12"`** a whole number from 1 to 12.
+- **`"string.date.iso.parse"`** takes an ISO date as text and hands on a `Date`. A receiver hands on what the schema produced, so `message.data.at` is a `Date`.
+- **`"note?"`**, with the question mark in the key, is a field the message may leave out.
+
+## Check a booking
+
+Save this as `try.ts`:
+
+```ts title="try.ts" from="examples/docs/contract/how-to/use-arktype/try.ts"
+import { ContractError, createReceiver } from "@bunnery/contract";
+import { bookTable } from "./contract";
+
+const receive = createReceiver(bookTable, "inbound");
+
+function report(error: ContractError) {
+  for (const { path, message } of error.issues) {
+    console.log("refused:", path, "-", message);
+  }
+}
+
+const good = {
+  name: "ada",
+  guests: 4,
+  at: "2026-12-31T19:30:00.000Z",
+};
+const bad = { name: "", guests: 20, at: "tomorrow" };
+
+for (const data of [good, bad]) {
+  // arktype checks at once, so sync() needs no await.
+  const booking = receive.sync({ data });
+  if (booking instanceof ContractError) {
+    report(booking);
+  } else {
+    const { name, at } = booking.data;
+    const day = at.toISOString().slice(0, 10);
+    console.log(`booked: ${name} on ${day}`);
+  }
+}
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+booked: ada on 2026-12-31
+refused: name - must be non-empty
+refused: guests - must be at most 12
+refused: at - must be an ISO 8601 date or date-time
+```
+
+- **`receive.sync({ data })`** checks without a Promise. arktype answers at once, so the result is there on the next line. `await receive({ data })` works too.
+- **Each problem names its field in `path`**, and arktype's message says what the field must be.
+- **These are arktype 3's words**, the version `bun add arktype` installs. arktype 2 put the field and the value that was sent in the message (`guests must be at most 12 (was 20)`). @bunnery/contract never passes on a message that quotes what was sent, so with arktype 2 those two read `Invalid value (max)` and `Invalid value (pattern)`, arktype's code for the check.
+
+## In a browser
+
+The contract file holds only arktype types and @bunnery/contract, and neither uses a Bun or Node API. A page can import `contract.ts` and check a form with the same receiver before it sends anything.
+
+## One trap
+
+A bound cannot follow a parse in arktype's strings. `type("string.integer.parse >= 1")` throws a `ParseError` when the file loads. Check the parsed value in a second step instead: `type("string.integer.parse").to("number >= 1")`.
+
+## Next
+
+[Check messages with yup's async schemas](/contract/how-to/use-yup/) shows a library whose checks need an `await`.

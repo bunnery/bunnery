@@ -763,11 +763,25 @@ export const sections: Section[] = [
       { title: "Start here", pages: ["quick-start", "ai-agents"] },
       {
         title: "One idea at a time",
-        pages: ["policies", "share-with-the-server"],
+        pages: ["policies", "share-with-the-server", "channel-contracts"],
       },
       {
         title: "How to",
-        pages: ["how-to/use-valibot", "how-to/check-a-file-of-messages"],
+        pages: [
+          "how-to/check-messages-on-any-transport",
+          "how-to/check-worker-messages",
+          "how-to/check-a-file-of-messages",
+          "how-to/hide-values-in-errors",
+          "how-to/send-failures-to-telemetry",
+          "how-to/combine-contracts",
+          "how-to/use-valibot",
+          "how-to/use-arktype",
+          "how-to/use-yup",
+        ],
+      },
+      {
+        title: "With other packages",
+        pages: ["how-to/check-job-data"],
       },
       { title: "When it goes wrong", pages: ["mistakes"] },
       {

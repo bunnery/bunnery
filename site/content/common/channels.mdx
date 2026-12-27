@@ -7,9 +7,11 @@ related:
   - /common/validation/
   - /common/typed-routes/
   - /common/live-updates/
+  - /client/websocket-client/
+  - /contract/channel-contracts/
 ---
 
-A WebSocket stays open, and the browser at the other end can send anything down it: a message with no text, a text of a million characters, a type your server has never heard of. Checking each one by hand in every handler is easy to forget once. A **channel** declares, in one place, every message a client may send and every message the server sends back, each with a schema. @bunnery/common then checks each message as it arrives, answers a bad one with an error, and calls your handler only with good ones.
+A WebSocket stays open, and the browser at the other end can send anything down it: a message with no text, a text of a million characters, a type your server has never heard of. Checking each one by hand in every handler leaves one unchecked sooner or later. A **channel** declares, in one place, every message a client may send and every message the server sends back, each with a schema. @bunnery/common then checks each message as it arrives, answers a bad one with an error, and calls your handler only with good ones. This page is the server's side. [A typed WebSocket client for a Bun server](/client/websocket-client/) is the browser's, and [Type WebSocket messages for server and browser](/contract/channel-contracts/) is the contract file they share.
 
 ## The everyday version
 
@@ -146,7 +148,7 @@ To close the connection on a bad message instead of answering it, add `closeOnIn
 
 ## Share it with the browser
 
-Write the declaration with `channelContract({ … })` from `@bunnery/common/contract`, in a file the browser can import too, and pass it to `defineChannel()` on the server. The client then reads the same schemas, and its messages are typed.
+Write the declaration with `channelContract({ … })` from `@bunnery/common/contract`, in a file the browser can import too, and pass it to `defineChannel()` on the server. The client then reads the same schemas, and its messages are typed. [Type WebSocket messages for server and browser](/contract/channel-contracts/) shows that file.
 
 ## Next
 

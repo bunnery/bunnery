@@ -4,13 +4,14 @@ navTitle: WebSocket client
 description: Talk to a Bun WebSocket channel from a browser or a script. Send, ask and await the reply, listen to each message by type, and reconnect by itself after a drop.
 related:
   - /common/channels/
+  - /contract/channel-contracts/
   - /contract/share-with-the-server/
   - /client/server-sent-events/
 ---
 
 A WebSocket gives you a pipe and nothing else. You decide how a message says what it is, match each reply to the question it answers, reconnect when the network drops, and keep what the page tried to send meanwhile. None of it is typed. `channel()` from `@bunnery/client/channel` does that work for a channel a Bun server serves with @bunnery/common's `defineChannel()`. Both ends read one contract, so every message you send and receive is typed by the server's own rules.
 
-This page is the browser's side. The server's side is [Validate WebSocket messages with a schema](/common/channels/).
+This page is the browser's side. The server's side is [Validate WebSocket messages with a schema](/common/channels/), and [Type WebSocket messages for server and browser](/contract/channel-contracts/) is the contract file both import.
 
 ## Make the project
 

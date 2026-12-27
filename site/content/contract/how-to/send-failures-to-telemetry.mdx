@@ -1,0 +1,131 @@
+---
+title: Send contract failures to your error tracker
+navTitle: Report failures
+description: Count and report every message that fails a contract with onIssues, to Sentry, OpenTelemetry or your logs, without logging the values the message carried.
+related:
+  - /contract/policies/
+  - /contract/how-to/hide-values-in-errors/
+  - /common/how-to/log-with-pino/
+---
+
+A contract that refuses bad messages keeps them out of your code, but you still want to know they happened. How many arrive, of which type, and which field is wrong most often? The `onIssues` option of a guard calls your function once for each message that fails, with its issues and where it failed. From there, send it wherever you track problems: an error tracker such as Sentry, an OpenTelemetry counter, or your logs. [Log or refuse messages that break a contract](/contract/policies/) introduces the option. This page puts it to work.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir shop-events
+cd shop-events
+bun init -y
+bun add @bunnery/contract zod
+```
+
+## The messages
+
+Save this as `contract.ts`. The shop sends two kinds of event, picked by their `type`:
+
+```ts title="contract.ts" from="examples/docs/contract/how-to/send-failures-to-telemetry/contract.ts"
+import { defineTransport } from "@bunnery/contract";
+import { z } from "zod";
+
+// Events from the shop, picked by their `type`.
+const events = defineTransport({
+  name: "shop-events",
+  inbound: { key: "type", parts: ["data"] },
+  outbound: { parts: [] },
+});
+
+export const shop = events.contract({
+  inbound: {
+    signup: { data: z.object({ email: z.email() }) },
+    order: {
+      data: z.object({
+        item: z.string().min(1),
+        quantity: z.number().int().positive(),
+      }),
+    },
+  },
+});
+```
+
+## Report each failure
+
+Save this as `try.ts`. It checks four events, three of them bad, then shows what happens when the tracker itself fails:
+
+```ts title="try.ts" from="examples/docs/contract/how-to/send-failures-to-telemetry/try.ts"
+import type {
+  ContractLogSink,
+  IssueContext,
+  ValidationIssue,
+} from "@bunnery/contract";
+import { ContractError, createReceiver } from "@bunnery/contract";
+import { shop } from "./contract";
+
+type Issues = readonly ValidationIssue[];
+
+// Failures counted by message type.
+const failures = new Map<string, number>();
+
+function track(issues: Issues, context: IssueContext) {
+  const type = context.key ?? "unknown";
+  failures.set(type, (failures.get(type) ?? 0) + 1);
+  // Send it to your error tracker here.
+  const fields = issues.map((i) => `${i.target}.${i.path}`);
+  const where = fields.join(", ");
+  console.log(`report: ${type} failed at ${where}`);
+}
+
+// Where the guard's own log lines go.
+const logger: ContractLogSink = (event) =>
+  console.log(`log ${event.level}: ${event.message}`);
+
+const receive = createReceiver(shop, "inbound", {
+  onIssues: track,
+  logger,
+});
+
+const rye = { item: "rye", quantity: 2 };
+await receive({ type: "signup", data: { email: "ada" } });
+await receive({ type: "order", data: { quantity: 0 } });
+await receive({ type: "signup", data: { email: "x" } });
+await receive({ type: "order", data: rye });
+const counts = Object.fromEntries(failures);
+console.log("failures:", JSON.stringify(counts));
+
+// A tracker that throws never breaks the check.
+const fragile = createReceiver(shop, "inbound", {
+  onIssues: () => {
+    throw new Error("tracker is down");
+  },
+  logger,
+});
+const answer = await fragile({ type: "order", data: {} });
+console.log("refused:", answer instanceof ContractError);
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+report: signup failed at data.email
+report: order failed at data.item, data.quantity
+report: signup failed at data.email
+failures: {"signup":2,"order":1}
+log error: contract onIssues hook failed
+refused: true
+```
+
+- **`onIssues(issues, context)`** runs once for each message that fails, never for a good one. `context` names the transport, the side, the message's `key` (here its `type`) and the policy.
+- **The issues carry no values.** Each one has the part (`target`), the field (`path`) and a message, so what you report never holds the email or the item that was sent. If a field name or a key can be personal, add the options of [Keep user data out of validation errors](/contract/how-to/hide-values-in-errors/).
+- **A hook that throws does not change the answer.** The guard writes one error line to its `logger`, and refuses the message as it would have.
+- **`logger`** takes a function that gets each record, or any object with `warn` and `error` methods, such as `console`.
+
+## Send it to your tracker
+
+`track` is where your tracker's call goes. With an OpenTelemetry counter, call its `add(1, { type })`. With Sentry, call `captureMessage` with the type and the fields. Send the message's type and its failed fields, not the message.
+
+The hook runs on every failing message, so keep it fast: count, or hand the report to your tracker's own buffer, and return.
+
+## Next
+
+[Log or refuse messages that break a contract](/contract/policies/) lets a contract log bad messages for a while before it refuses them.
