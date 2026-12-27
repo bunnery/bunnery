@@ -1,0 +1,184 @@
+---
+title: Block a hosting provider's network in Bun
+navTitle: Block a network (ASN)
+description: Refuse or challenge every address of one network (an ASN, such as a cloud host's) with a free ASN database and one line of @bunnery/security policy.
+related:
+  - /security/how-to/block-a-country/
+  - /security/allow-and-deny/
+  - /security/how-to/challenge-cloud-traffic/
+---
+
+When a flood of sign-ups or scraping comes from one hosting company, blocking its addresses one by one never ends: it has millions. But each address belongs to a **network**, and each network has a number, its **ASN** (autonomous system number). Google's is 15169, Cloudflare's 13335. In this recipe you download a free database that maps addresses to their network, and refuse every visitor from one network with one list entry.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir network-app
+cd network-app
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Download an ASN database
+
+@bunnery/security ships no network data. This recipe uses DB-IP's free ASN database, which DB-IP publishes again every month. Create `download.ts`:
+
+```ts title="download.ts" from="examples/docs/security/how-to/block-an-asn/download.ts"
+// Downloads DB-IP's free ASN database: this month's,
+// or last month's early in a month. Saves asn.mmdb.
+const site = "https://download.db-ip.com/free";
+const now = new Date();
+let saved = false;
+for (const back of [0, 1]) {
+  const year = now.getUTCFullYear();
+  const month = now.getUTCMonth() - back;
+  const first = new Date(Date.UTC(year, month));
+  const name = first.toISOString().slice(0, 7);
+  const url = `${site}/dbip-asn-lite-${name}.mmdb.gz`;
+  const response = await fetch(url);
+  if (!response.ok) continue;
+  const packed = await response.arrayBuffer();
+  await Bun.write("asn.mmdb", Bun.gunzipSync(packed));
+  saved = true;
+  break;
+}
+console.log(saved ? "Saved asn.mmdb" : "Nothing found");
+```
+
+```sh title="Terminal"
+bun download.ts
+```
+
+```text title="You should see"
+Saved asn.mmdb
+```
+
+## 3. Write the server
+
+Create `server.ts`. It blocks Google's network, because its addresses are the easiest to test with. Put the ASN you want to block in its place:
+
+```ts title="server.ts" from="examples/docs/security/how-to/block-an-asn/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { ipIntel } from "@bunnery/security/intel";
+import { withSecurity } from "@bunnery/security/serve";
+
+// Which network (ASN) each address belongs to.
+const databases = ["asn.mmdb"];
+const intel = await ipIntel({ databases });
+
+const security = createSecurity({
+  policy: {
+    // AS15169 is Google's network, Google Cloud included.
+    lists: [{ asn: 15169, action: "block" }],
+  },
+  intel,
+});
+
+const welcome = () => new Response("Welcome!\n");
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, welcome, {
+    trustProxy: "loopback",
+  }),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Visit from three networks
+
+Create `try.ts`. `8.8.8.8` is in Google's network, `1.1.1.1` in Cloudflare's, and `198.51.100.7` is set aside for examples, so it belongs to no network:
+
+```ts title="try.ts" from="examples/docs/security/how-to/block-an-asn/try.ts"
+const visitors = [
+  ["8.8.8.8", "Google, AS15169"],
+  ["1.1.1.1", "Cloudflare, AS13335"],
+  ["198.51.100.7", "no network"],
+];
+
+for (const [address, network] of visitors) {
+  const response = await fetch("http://localhost:3000/", {
+    headers: { "X-Forwarded-For": address },
+  });
+  const { status, statusText } = response;
+  const answer = `${status} ${statusText}`;
+  console.log(`${address} (${network}): ${answer}`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+8.8.8.8 (Google, AS15169): 403 Forbidden
+1.1.1.1 (Cloudflare, AS13335): 200 OK
+198.51.100.7 (no network): 200 OK
+```
+
+## What the code does
+
+- **`ipIntel({ databases })`** opens the database. @bunnery/security calls what it knows about an address its **IP intelligence**.
+- **`{ asn: 15169, action: "block" }`** is a list entry. Every request from an address in that network gets `403 Forbidden`.
+- **`intel`** hands the database to @bunnery/security. Without it, `createSecurity` refuses a policy that names an ASN.
+- An address the database does not place is let in, and so is your own computer.
+
+`try.ts` plays visitors from other networks by sending the header a proxy adds, which `trustProxy: "loopback"` lets through from your own computer. [Rate limit real visitors behind a proxy](/security/behind-a-proxy/) explains it.
+
+## Find the network to block
+
+Create `network.ts`. It asks the database about the addresses you give it, such as the ones your logs show behind the flood:
+
+```ts title="network.ts" from="examples/docs/security/how-to/block-an-asn/network.ts"
+import { ipIntel } from "@bunnery/security/intel";
+
+// Prints the network of each address given.
+const intel = await ipIntel({ databases: ["asn.mmdb"] });
+
+for (const address of Bun.argv.slice(2)) {
+  const { asn, asOrganization } = intel.lookup(address);
+  const name = `AS${asn} ${asOrganization}`;
+  const network = asn === undefined ? "none" : name;
+  console.log(`${address}: ${network}`);
+}
+```
+
+```sh title="Terminal"
+bun network.ts 8.8.8.8 198.51.100.7
+```
+
+```text title="You should see"
+8.8.8.8: AS15169 Google LLC
+198.51.100.7: none
+```
+
+The number after `AS` is the one for the list entry.
+
+## Softer than a block
+
+A hosting network also carries real people: a company's VPN, a privacy proxy. Rather than turn them all away:
+
+- **`action: "challenge"`** asks each visitor from the network to prove they are a person first. It needs the challenge page set up: see [Add a CAPTCHA or proof of work to Bun](/security/challenges/).
+- **A request rule** with the condition `{ asn: { in: [15169, 16509] } }` can refuse those networks on one route only, such as `/signup`, and leave the rest of your site open.
+- **To catch every cloud provider at once**, tag their published address ranges as `hosting`: [Challenge requests from cloud servers in Bun](/security/how-to/challenge-cloud-traffic/).
+
+## Before you go live
+
+- **Download a new copy every month**, and restart your server or call `intel.reload()`. Networks change hands.
+- **Credit DB-IP.** Its free database is under the CC BY 4.0 licence, so a page of your site must say "IP Geolocation by DB-IP" with a link to `https://db-ip.com`.
+- **With a country database too**, give both files in `databases`, and the policy can name both a country and an ASN.
+
+## Next
+
+[IP allow and deny list options for Bun](/security/reference/lists/) lists every field a list entry takes.

@@ -27,6 +27,7 @@
     "security/challenges/page.ts",
     "security/challenges/widget.ts",
     "ui/how-to/sign-in-inside-your-react-app/app.tsx",
-    "i18n/how-to/translate-a-react-app"
+    "i18n/how-to/translate-a-react-app",
+    "security/how-to/show-a-captcha-widget/page.ts"
   ]
 }

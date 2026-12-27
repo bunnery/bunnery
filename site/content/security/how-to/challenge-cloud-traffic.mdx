@@ -1,0 +1,195 @@
+---
+title: Challenge requests from cloud servers in Bun
+navTitle: Challenge cloud traffic
+description: Tag addresses from cloud providers' published ranges as hosting, and ask those visitors to prove they are people before they post, with @bunnery/security.
+related:
+  - /security/how-to/block-an-asn/
+  - /security/challenges/
+  - /security/request-rules/
+---
+
+People browse from home, from an office, from a phone. Scripts that post spam, test stolen passwords or scrape your prices mostly run on rented cloud servers. The big cloud providers publish every address range they own, so your server can tell one from the other. In this recipe @bunnery/security reads such a list, puts its addresses in a class called `hosting`, and asks a visitor from one of them to solve a challenge before a `POST`. Reading pages stays open to everyone.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir comments-app
+cd comments-app
+bun init -y
+bun add @bunnery/security zod
+```
+
+## 2. Serve a stand-in list
+
+AWS publishes its ranges at `https://ip-ranges.amazonaws.com/ip-ranges.json`, which is large and changes every few days. To try the recipe with addresses you know, create `feed.ts`, a stand-in in the same shape with two ranges set aside for examples:
+
+```ts title="feed.ts" from="examples/docs/security/how-to/challenge-cloud-traffic/feed.ts"
+// A stand-in for a cloud provider's published ranges, in
+// the shape of AWS's ip-ranges.json. Never in production.
+const prefixes = [
+  { ip_prefix: "203.0.113.0/24", service: "EC2" },
+  { ip_prefix: "192.0.2.0/24", service: "EC2" },
+];
+
+const server = Bun.serve({
+  port: 4000,
+  fetch: () => Response.json({ prefixes }),
+});
+
+console.log(`Feed on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun feed.ts
+```
+
+```text title="You should see"
+Feed on http://localhost:4000/
+```
+
+Leave it running. Point the server at it in a file called `.env`, which Bun reads when your program starts:
+
+```text title=".env"
+CLOUD_RANGES_URL=http://localhost:4000/
+```
+
+## 3. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/security/how-to/challenge-cloud-traffic/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { challenges, powChallenge } from "@bunnery/security/challenge";
+import { ipIntel, rangeFeed } from "@bunnery/security/intel";
+import { withSecurity } from "@bunnery/security/serve";
+
+// AWS publishes its ranges here; others do the same.
+const aws = new URL("https://ip-ranges.amazonaws.com");
+aws.pathname = "/ip-ranges.json";
+const secret = "replace-me-with-32-random-characters";
+
+// Its addresses go in the class "hosting".
+const cloud = rangeFeed({
+  id: "aws",
+  class: "hosting",
+  url: Bun.env.CLOUD_RANGES_URL ?? aws.href,
+  format: "json",
+  interval: "1d",
+});
+const intel = await ipIntel({ feeds: [cloud] });
+await intel.refresh();
+intel.start();
+
+const fromCloud = { class: { equals: "hosting" } };
+const posting = { method: { equals: "POST" } };
+
+const security = createSecurity({
+  policy: {
+    requestRules: {
+      rules: [
+        {
+          id: "cloud-posts",
+          when: { all: [fromCloud, posting] },
+          action: "challenge",
+        },
+      ],
+    },
+  },
+  intel,
+  challenge: challenges({
+    provider: powChallenge({ secret }),
+    secret,
+  }),
+});
+
+const thanks = () => new Response("Thanks!\n");
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, thanks, {
+    trustProxy: "loopback",
+  }),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Post from two places
+
+Create `try.ts`. It plays a cloud server, from `203.0.113.9`, and a home connection, from `198.51.100.7`:
+
+```ts title="try.ts" from="examples/docs/security/how-to/challenge-cloud-traffic/try.ts"
+import { z } from "zod";
+
+const url = "http://localhost:3000/comments";
+
+const visits = [
+  ["GET", "203.0.113.9", "a cloud server"],
+  ["POST", "203.0.113.9", "a cloud server"],
+  ["POST", "198.51.100.7", "a home connection"],
+];
+
+/** A refusal's problem body, and why it was refused. */
+const Problem = z.object({ code: z.string() });
+
+function codeOf(text: string) {
+  return Problem.parse(JSON.parse(text)).code;
+}
+
+for (const [method, address, who] of visits) {
+  const response = await fetch(url, {
+    method,
+    headers: { "X-Forwarded-For": address },
+  });
+  const text = await response.text();
+  const ok = response.status === 200;
+  const says = ok ? text.trim() : codeOf(text);
+  const { status } = response;
+  console.log(`${method} from ${who}: ${status} ${says}`);
+}
+```
+
+Run it in a third terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+GET from a cloud server: 200 Thanks!
+POST from a cloud server: 403 challenge_required
+POST from a home connection: 200 Thanks!
+```
+
+The cloud server could read, but its post was answered with a challenge. A browser gets a page that solves it and sends the post again. A script has to do the work itself, which makes sending thousands of posts slow and costly.
+
+## What the code does
+
+- **`rangeFeed`** downloads a list of ranges and puts every address in it in a class. `format: "json"` finds every address or range anywhere in the document, so the same line reads AWS's, Google Cloud's, Azure's and Oracle's lists.
+- **`intel.refresh()`** downloads it once before the server starts, and **`intel.start()`** again every day (`interval`).
+- **The rule** `cloud-posts` matches a request from the `hosting` class that is a `POST`, and its action, `"challenge"`, asks for a proof of work. [Add a CAPTCHA or proof of work to Bun](/security/challenges/) explains the challenge page.
+- **A bad download never empties the class.** A list that does not answer `200`, is too large, or holds fewer than `minEntries` ranges is refused, and the last good copy stays.
+
+`try.ts` plays visitors from other places by sending the header a proxy adds, which `trustProxy: "loopback"` lets through from your own computer.
+
+## A score instead of a rule
+
+To weigh a cloud address with other signs of a bot rather than challenge it outright, give the class a weight in the bot signals: `botSignals: { classes: { hosting: 1 }, challengeAt: 2 }`. A cloud address then counts one point, and a request challenged needs one more sign, such as a missing `User-Agent`. [Detect bots by their headers in Bun](/security/how-to/detect-bots-by-their-headers/) shows the other signs.
+
+## Before you go live
+
+- **Use each provider's real list**, one `rangeFeed` for each, all with `class: "hosting"`, and set `minEntries` to a number a real copy always passes, such as `1000` for AWS. Remove `CLOUD_RANGES_URL` from `.env`, and delete `feed.ts`.
+- **Give `dir`** to `ipIntel`, a folder where it keeps the last good copy of each list, so a restart while a provider's list cannot be downloaded still knows the ranges.
+- **Let your own services through.** Your other servers, a monitoring service and your partners' integrations may run in the cloud too: [Block or allow an IP address in Bun](/security/allow-and-deny/) lets their addresses past.
+
+## Next
+
+[Block a hosting provider's network in Bun](/security/how-to/block-an-asn/) refuses one network by its number instead.

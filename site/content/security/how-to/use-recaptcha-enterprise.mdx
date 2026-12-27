@@ -1,0 +1,236 @@
+---
+title: Verify reCAPTCHA Enterprise tokens in Bun
+navTitle: reCAPTCHA Enterprise
+description: Check reCAPTCHA Enterprise tokens on a Bun server through Google's assessments API with no SDK, refusing low scores and wrong actions, tried with a stand-in.
+related:
+  - /security/captcha-providers/
+  - /security/how-to/use-recaptcha-v3/
+  - /security/how-to/when-the-captcha-is-down/
+---
+
+reCAPTCHA Enterprise is Google's paid CAPTCHA, kept in a Google Cloud project. Your server sends each token to Google's assessments API, which answers whether the token is real, which action it was made for, and a score from 0 (a bot) to 1 (a person). In this guide @bunnery/security makes that call for each sign-in, with no Google SDK, and lets through only a real token for `login` with a score of 0.5 or more.
+
+You try it with a stand-in for Google on your own computer, so you need no Google Cloud project yet.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir login-app
+cd login-app
+bun init -y
+bun add @bunnery/security zod
+```
+
+## 2. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/security/how-to/use-recaptcha-enterprise/server.ts"
+import { createSecurity } from "@bunnery/security";
+import {
+  captchaProviders,
+  recaptchaEnterprise,
+} from "@bunnery/security/challenge";
+import { withSecurity } from "@bunnery/security/serve";
+
+const env = Bun.env;
+
+const security = createSecurity({
+  policy: {
+    captcha: {
+      rules: [
+        {
+          id: "login",
+          when: { path: { equals: "/login" } },
+          provider: "enterprise",
+          action: "login",
+          minScore: 0.5,
+        },
+      ],
+    },
+  },
+  captcha: captchaProviders({
+    enterprise: recaptchaEnterprise({
+      siteKey: env.RECAPTCHA_SITE_KEY ?? "replace-me",
+      project: env.RECAPTCHA_PROJECT ?? "replace-me",
+      apiKey: env.RECAPTCHA_API_KEY ?? "replace-me",
+      // Unset in production: Google's own address.
+      verifyUrl: env.RECAPTCHA_VERIFY_URL,
+    }),
+  }),
+  onSignal(event, _facts, _subject, detail) {
+    const score = detail?.captchaScore ?? "none";
+    const why = detail?.captchaReason;
+    const reason = why ? `, ${why}` : "";
+    console.log(`${event} (score ${score}${reason})`);
+  },
+});
+
+const logIn = () => new Response("Welcome!\n");
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, logIn),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+- **`siteKey`** is the key your page uses. **`project`** is the Google Cloud project that holds it, its id or its number.
+- **`apiKey`** is a Google Cloud API key allowed to call reCAPTCHA Enterprise. It is sent in a header, never in the address. On Google Cloud, pass `token` instead, a function returning an access token of your service account.
+- **`action: "login"`** refuses a token your page made for another action.
+- **`minScore: 0.5`** is the lowest score that passes.
+- **`onSignal`** is told every check, with the score and, for a failure, its reason.
+
+## 3. Start a stand-in for Google
+
+Create `stand-in.ts`. It answers four made-up tokens the way the assessments API would:
+
+```ts title="stand-in.ts" from="examples/docs/security/how-to/use-recaptcha-enterprise/stand-in.ts"
+import { z } from "zod";
+
+// Answers the way Google's assessments API does, so you
+// can try the server with no account. Never in production.
+const Assessment = z.object({
+  event: z.object({
+    token: z.string(),
+    expectedAction: z.string().optional(),
+  }),
+});
+
+// What Google says about each made-up token.
+const tokens: Record<string, [string, number, string?]> = {
+  person: ["login", 0.9],
+  bot: ["login", 0.1, "AUTOMATION"],
+  other: ["checkout", 0.9],
+  expired: ["login", 0, "EXPIRED"],
+};
+
+function assess(token: string) {
+  const [action, score, reason] = tokens[token] ?? ["", 0];
+  const valid = token in tokens && reason !== "EXPIRED";
+  return {
+    tokenProperties: {
+      valid,
+      invalidReason: valid ? undefined : (reason ?? "MALFORMED"),
+      hostname: "localhost",
+      action,
+    },
+    riskAnalysis: {
+      score,
+      reasons: valid && reason ? [reason] : [],
+    },
+  };
+}
+
+const server = Bun.serve({
+  port: 4000,
+  async fetch(request) {
+    // The API key arrives in a header, never in the URL.
+    const key = request.headers.get("x-goog-api-key");
+    if (key !== "replace-me-with-your-api-key") {
+      const error = { code: 403, status: "PERMISSION_DENIED" };
+      return Response.json({ error }, { status: 403 });
+    }
+    const { event } = Assessment.parse(await request.json());
+    return Response.json(assess(event.token));
+  },
+});
+
+console.log(`Stand-in on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun stand-in.ts
+```
+
+```text title="You should see"
+Stand-in on http://localhost:4000/
+```
+
+Leave it running. Put the keys and the stand-in's address in a file called `.env`, which Bun reads when your program starts:
+
+```text title=".env"
+RECAPTCHA_SITE_KEY=replace-me-with-your-site-key
+RECAPTCHA_PROJECT=my-project-123
+RECAPTCHA_API_KEY=replace-me-with-your-api-key
+RECAPTCHA_VERIFY_URL=http://localhost:4000/
+```
+
+Then start the server in a second terminal:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Sign in with each token
+
+Create `try.ts`. It sends each token in the `x-captcha-response` header:
+
+```ts title="try.ts" from="examples/docs/security/how-to/use-recaptcha-enterprise/try.ts"
+import { z } from "zod";
+
+const Refusal = z.object({ code: z.string() });
+
+async function logIn(token: string) {
+  const headers = { "x-captcha-response": token };
+  const response = await fetch("http://localhost:3000/login", {
+    method: "POST",
+    headers,
+  });
+  const text = await response.text();
+  if (response.ok) return `200 ${text.trim()}`;
+  const { code } = Refusal.parse(JSON.parse(text));
+  return `${response.status} ${code}`;
+}
+
+for (const token of ["person", "bot", "other", "expired"]) {
+  console.log(`${token}: ${await logIn(token)}`);
+}
+```
+
+Run it in a third terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+person: 200 Welcome!
+bot: 403 captcha_failed
+other: 403 captcha_failed
+expired: 403 captcha_failed
+```
+
+The server's terminal shows why each one failed:
+
+```text
+captcha.passed (score 0.9)
+captcha.failed (score 0.1, score)
+captcha.failed (score 0.9, action)
+captcha.failed (score 0, rejected)
+```
+
+- **`score`**: the token was real, but 0.1 is under `minScore`.
+- **`action`**: a high score, but the token was made for `checkout`, not `login`.
+- **`rejected`**: Google called the token invalid, here because it expired. A token lasts two minutes and is good once.
+
+## Not working?
+
+- **Every request gets `503 captcha_unavailable`**, and the server logs "refused our own request (a wrong secret or key?)". Google refused the API key, the project or the key's permission. That is a setting to fix, not the visitor's fault, so your visitors are refused rather than let through unchecked. Change `RECAPTCHA_API_KEY` in `.env` to see it.
+- **Google is down or over quota**: the answer is `unavailable` too. [Keep forms working when a CAPTCHA is down](/security/how-to/when-the-captcha-is-down/) chooses what happens then.
+
+## Before you go live
+
+1. **Make a key** in the Google Cloud console's reCAPTCHA page, of the type you want: a score key, or a checkbox key (pass `size: "normal"`). Add your domain to it.
+2. **Make an API key** limited to the reCAPTCHA Enterprise API, and set the three variables in your server's environment. Leave `RECAPTCHA_VERIFY_URL` unset.
+3. **Ask for the token when the form is sent**, with `grecaptcha.enterprise.execute(siteKey, { action: "login" })`.
+4. **Delete `stand-in.ts`.** It gives any score you write in it.
+
+## Next
+
+[Choose a CAPTCHA provider](/security/captcha-providers/) compares reCAPTCHA Enterprise with the others.

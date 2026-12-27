@@ -1,0 +1,182 @@
+---
+title: Show a CAPTCHA widget in your page
+navTitle: Show the widget
+description: Draw the widget a refusal names in your own form, hold the submission until its token arrives, and send it again, with a few kilobytes of browser code.
+related:
+  - /security/challenges/
+  - /security/how-to/use-turnstile/
+  - /security/how-to/add-a-captcha-to-a-form/
+---
+
+When @bunnery/security wants a CAPTCHA, its refusal names the widget that would do: the provider, the form field its token goes in, and the site key. In this guide your page reads that refusal once, draws the widget in its own form with `attachCaptcha`, and holds each submission until the widget's token is in the form. The page keeps a strict Content Security Policy, so the widget's script is allowed by a nonce.
+
+The guide uses Cloudflare Turnstile's test keys, which need no account: every token passes.
+
+**You will need** a web browser for the last step, and the internet: the widget's script comes from Cloudflare, and the server checks each token with Cloudflare. The steps before it run without either.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir feedback-app
+cd feedback-app
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Write the page's script
+
+Create `page.ts`. It runs in the browser:
+
+```ts title="page.ts" from="examples/docs/security/how-to/show-a-captcha-widget/page.ts"
+import {
+  attachCaptcha,
+  isCaptchaProblem,
+} from "@bunnery/security/challenge/browser";
+
+// The nonce the server put in the page.
+const meta = document.querySelector<HTMLMetaElement>("meta[name=csp-nonce]");
+const nonce = meta?.content;
+const form = document.querySelector<HTMLFormElement>("#feedback")!;
+
+// Ask once with no token: the refusal names the widget.
+const refusal = await fetch(form.action, { method: "POST" });
+const problem: unknown = await refusal.json();
+
+if (isCaptchaProblem(problem)) {
+  const [widget] = problem.captcha.providers;
+  // Draws it in the form, and holds each submission until
+  // its token is in the form's field.
+  attachCaptcha(form, widget, { nonce });
+}
+```
+
+- **The first `fetch`** sends the form's address no token, so the answer is the refusal. `isCaptchaProblem` checks that it is one, and gives its `captcha.providers` their type.
+- **`attachCaptcha(form, widget, { nonce })`** draws the widget at the end of the form. When the form is sent before the widget has a token, it waits for one, puts it in the field the refusal named and sends the form. It then resets the widget, since a token is good once.
+- **`nonce`** lets the widget's script through the page's Content Security Policy.
+
+## 3. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/security/how-to/show-a-captcha-widget/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { captchaProviders, turnstile } from "@bunnery/security/challenge";
+import { withSecurity } from "@bunnery/security/serve";
+
+const security = createSecurity({
+  policy: {
+    captcha: {
+      rules: [
+        {
+          id: "feedback",
+          when: { path: { equals: "/feedback" } },
+          provider: "turnstile",
+        },
+      ],
+    },
+  },
+  captcha: captchaProviders({
+    // Cloudflare's test keys: every token passes.
+    turnstile: turnstile({
+      siteKey: "1x00000000000000000000AA",
+      secret: "1x0000000000000000000000000000000AA",
+      testMode: true,
+    }),
+  }),
+});
+
+// The page's script, bundled for the browser once.
+const built = await Bun.build({
+  entrypoints: ["./page.ts"],
+  minify: true,
+});
+const script = await built.outputs[0].text();
+
+// Turnstile's own address, for the page's policy.
+const cf = "https://challenges.cloudflare.com";
+
+function page() {
+  const nonce = crypto.randomUUID();
+  const policy = [
+    "default-src 'none'",
+    `script-src 'nonce-${nonce}' ${cf}`,
+    `frame-src ${cf}`,
+    `connect-src 'self' ${cf}`,
+    "form-action 'self'",
+  ].join("; ");
+  const html = `<!doctype html>
+<meta name="csp-nonce" content="${nonce}">
+<title>Feedback</title>
+<form id="feedback" method="post" action="/feedback">
+  <label>Feedback <textarea name="text"></textarea></label>
+  <button>Send</button>
+</form>
+<script type="module" nonce="${nonce}">${script}</script>`;
+  const headers = {
+    "Content-Type": "text/html; charset=utf-8",
+    "Content-Security-Policy": policy,
+  };
+  return new Response(html, { headers });
+}
+
+function app(request: Request) {
+  const { pathname } = new URL(request.url);
+  if (pathname === "/") return page();
+  return new Response("Thanks for your feedback!\n");
+}
+
+const server = Bun.serve({
+  port: 3000,
+  // body: true reads the token from a form's fields.
+  fetch: withSecurity(security, app, { captcha: { body: true } }),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+- **`testMode: true`** accepts Turnstile's published test keys. Without it, a token they answer is refused, so they can't pass in production by mistake.
+- **`Bun.build`** bundles `page.ts` with the browser half of @bunnery/security, `@bunnery/security/challenge/browser`. It comes to about 9 kB minified, under 4 kB compressed, with nothing of the server in it.
+- **The page's policy** lets scripts run only with this request's nonce or from Cloudflare's address, and frames only from Cloudflare.
+- **`captcha: { body: true }`** reads the token from the form's fields. Without it, only the `x-captcha-response` header is read.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. See the refusal
+
+In a second terminal, send the form with no token, as the page's first `fetch` does:
+
+```sh title="Terminal"
+curl -s -X POST http://localhost:3000/feedback
+```
+
+```text title="You should see"
+{"type":"about:blank","title":"Forbidden","status":403,"code":"captcha_required","captcha":{"providers":[{"provider":"turnstile","field":"cf-turnstile-response","data":{"siteKey":"1x00000000000000000000AA","field":"cf-turnstile-response"}}],"header":"x-captcha-response"}}
+```
+
+That `providers` entry is what `page.ts` passes to `attachCaptcha`.
+
+## 5. Send it from the page
+
+Open `http://localhost:3000/` in your browser. Turnstile's widget appears under the button and, with the test key, passes at once. Write something and press **Send**:
+
+```text title="You should see" needs="a web browser and the internet"
+Thanks for your feedback!
+```
+
+If you press **Send** before the widget has passed, the page waits for it and then sends. Delete the `attachCaptcha` line and the form posts no token, and the answer is the refusal you saw with `curl`.
+
+## Before you go live
+
+1. **Use your own keys** from Cloudflare's dashboard, in your server's environment, and take out `testMode`.
+2. **Keep the policy strict**: a new nonce for every page, and only the provider's addresses. Each provider has its own: hCaptcha's are `https://hcaptcha.com` and `https://*.hcaptcha.com`, reCAPTCHA's `https://www.google.com` and `https://www.gstatic.com`.
+3. **When your code, not a form, sends the request**, draw one widget with `renderCaptcha` and put `await widget.token()` in the request's header. [Add a CAPTCHA or proof of work to Bun](/security/challenges/) shows it.
+
+## Next
+
+[Verify Cloudflare Turnstile tokens](/security/how-to/use-turnstile/) sets up Turnstile with your own keys.
