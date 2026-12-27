@@ -24,7 +24,8 @@ app.get(
 );
 
 // 2. Prices, from a service that can fail or turn slow.
-let service: "up" | "down" | "slow" = "up";
+const STATES = ["up", "down", "slow"] as const;
+let service: (typeof STATES)[number] = "up";
 let quote = 0;
 app.get(
   "/prices",
@@ -43,7 +44,7 @@ app.use(((_err, _req, res, _next) => {
 
 // A switch for trying it: POST /service?state=down
 app.post("/service", (req: BunRequest, res: BunResponse) => {
-  service = req.query.state as typeof service;
+  service = STATES.find((s) => s === req.query.state) ?? "up";
   res.send(`The price service is ${service}`);
 });
 

@@ -17,7 +17,7 @@ mkdir options-app
 cd options-app
 bun init -y
 bun add better-auth @bunnery/auth
-bun add @bunnery/common @bunnery/sql
+bun add @bunnery/common @bunnery/sql zod
 ```
 
 ## 2. Set up better-auth
@@ -160,19 +160,24 @@ Listening on http://localhost:3000/
 Create `try.ts`. It reads the JSON as a browser page would, then asks for the page the server draws:
 
 ```ts title="try.ts" from="examples/docs/auth/how-to/show-only-the-sign-in-methods-you-serve/try.ts"
+import { z } from "zod";
+
 const base = "http://localhost:3000";
 
 // What a browser page would read.
 const config = await fetch(`${base}/auth/config.json`);
-const { signIn, password } = (await config.json()) as {
-  signIn: {
-    email: boolean;
-    magicLink: boolean;
-    passkey: boolean;
-    social: { id: string; name: string }[];
-  };
-  password: { minLength: number };
-};
+const Config = z.object({
+  signIn: z.object({
+    email: z.boolean(),
+    magicLink: z.boolean(),
+    passkey: z.boolean(),
+    social: z.array(
+      z.object({ id: z.string(), name: z.string(), kind: z.string() }),
+    ),
+  }),
+  password: z.object({ minLength: z.number() }),
+});
+const { signIn, password } = Config.parse(await config.json());
 console.log(`config.json: ${config.status}`);
 console.log(`  e-mail and password: ${signIn.email}`);
 console.log(`  magic link: ${signIn.magicLink}`);

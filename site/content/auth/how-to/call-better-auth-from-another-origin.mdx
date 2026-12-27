@@ -19,7 +19,7 @@ mkdir two-origins
 cd two-origins
 bun init -y
 bun add better-auth @bunnery/auth
-bun add @bunnery/common @bunnery/sql
+bun add @bunnery/common @bunnery/sql zod
 ```
 
 ## 2. Set up better-auth
@@ -150,6 +150,8 @@ Open `http://localhost:4000/` once Ada has an account (step 5 makes one), and pr
 Create `try.ts`. It sends what a browser on the pages' address sends, then what another site would:
 
 ```ts title="try.ts" from="examples/docs/auth/how-to/call-better-auth-from-another-origin/try.ts"
+import { z } from "zod";
+
 // Calls the API as a browser on the pages' address does.
 const API = "http://localhost:3000";
 const ada = {
@@ -197,7 +199,8 @@ console.log(`/me from the pages: ${me.status} ${await me.text()}`);
 // 3. Another site tries to act for Ada with her cookie.
 const other = "https://other.example";
 const forged = await call(other, "/api/auth/sign-out", {});
-const { code } = (await forged.json()) as { code: string };
+const Refused = z.object({ code: z.string() });
+const { code } = Refused.parse(await forged.json());
 console.log(`Sign out from ${other}: ${forged.status} ${code}`);
 ```
 

@@ -68,7 +68,8 @@ try {
     hardTimeout: 300,
   });
 } catch (error) {
-  console.log(`hardTimeout: ${(error as Error).name}`);
+  const name = error instanceof Error ? error.name : String(error);
+  console.log(`hardTimeout: ${name}`);
 }
 
 // 4. The slow load of step 2 finishes in the background.

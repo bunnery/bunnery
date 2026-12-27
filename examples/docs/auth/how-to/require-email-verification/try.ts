@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 const base = "http://localhost:3000";
 const ada = {
   name: "Ada",
@@ -25,7 +27,8 @@ const signedIn = cookieOf(up) === "" ? "no" : "yes";
 console.log(`Sign up: ${up.status}, signed in: ${signedIn}`);
 
 const early = await post("/sign-in/email", ada);
-const { code } = (await early.json()) as { code: string };
+const Refused = z.object({ code: z.string() });
+const { code } = Refused.parse(await early.json());
 console.log(`Sign in first: ${early.status} ${code}`);
 
 // Ada opens the link from her inbox.

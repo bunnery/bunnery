@@ -28,7 +28,10 @@ console.log(`better-auth took it: ${taken.jkt.length > 0}`);
 try {
   await verifyDpopProof(check);
 } catch (error) {
-  const { code } = error as { code?: string };
+  const code =
+    error instanceof Error && "code" in error
+      ? String(error.code)
+      : String(error);
   console.log(`The same proof again: ${code}`);
 }
 

@@ -54,7 +54,10 @@ console.log(`better-auth took it: ${taken.jkt.length > 0}`);
 try {
   await verifyDpopProof(check);
 } catch (error) {
-  const { code } = error as { code?: string };
+  const code =
+    error instanceof Error && "code" in error
+      ? String(error.code)
+      : String(error);
   console.log(`The same proof again: ${code}`);
 }
 
@@ -96,3 +99,5 @@ With several servers, a proof refused on one could be sent to another. Use @bunn
 ## Next
 
 [Verify HTTP message signatures in Bun](/signatures/quick-start/) checks signed requests with the same replay store.
+
+For how a DPoP proof binds an access token to the client's key, read [Bind access tokens to a key with DPoP](/signatures/dpop/). For the replay store on its own, read [Stop replayed requests with a nonce store in Bun](/signatures/how-to/stop-replayed-requests/).

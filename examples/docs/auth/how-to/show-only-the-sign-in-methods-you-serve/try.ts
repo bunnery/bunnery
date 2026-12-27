@@ -1,16 +1,21 @@
+import { z } from "zod";
+
 const base = "http://localhost:3000";
 
 // What a browser page would read.
 const config = await fetch(`${base}/auth/config.json`);
-const { signIn, password } = (await config.json()) as {
-  signIn: {
-    email: boolean;
-    magicLink: boolean;
-    passkey: boolean;
-    social: { id: string; name: string }[];
-  };
-  password: { minLength: number };
-};
+const Config = z.object({
+  signIn: z.object({
+    email: z.boolean(),
+    magicLink: z.boolean(),
+    passkey: z.boolean(),
+    social: z.array(
+      z.object({ id: z.string(), name: z.string(), kind: z.string() }),
+    ),
+  }),
+  password: z.object({ minLength: z.number() }),
+});
+const { signIn, password } = Config.parse(await config.json());
 console.log(`config.json: ${config.status}`);
 console.log(`  e-mail and password: ${signIn.email}`);
 console.log(`  magic link: ${signIn.magicLink}`);

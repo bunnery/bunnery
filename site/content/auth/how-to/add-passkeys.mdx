@@ -19,7 +19,7 @@ mkdir passkey-app
 cd passkey-app
 bun init -y
 bun add better-auth @better-auth/passkey
-bun add @bunnery/auth @bunnery/common @bunnery/sql
+bun add @bunnery/auth @bunnery/common @bunnery/sql zod
 ```
 
 The passkey plugin is a package of its own, `@better-auth/passkey`. Install the same version as `better-auth`.
@@ -184,15 +184,18 @@ Listening on http://localhost:3000/
 Before a sign-in, the browser asks better-auth for a challenge: a random value the device must sign. Create `try.ts`, which asks the same:
 
 ```ts title="try.ts" from="examples/docs/auth/how-to/add-passkeys/try.ts"
+import { z } from "zod";
+
 // What the "Sign in with a passkey" button asks for first.
 const answer = await fetch(
   "http://localhost:3000/api/auth/passkey/generate-authenticate-options",
 );
-const options = (await answer.json()) as {
-  rpId: string;
-  challenge: string;
-  userVerification: string;
-};
+const Options = z.object({
+  rpId: z.string(),
+  challenge: z.string(),
+  userVerification: z.string(),
+});
+const options = Options.parse(await answer.json());
 console.log(`rpId: ${options.rpId}`);
 console.log(`challenge: ${options.challenge.length} characters`);
 console.log(`userVerification: ${options.userVerification}`);

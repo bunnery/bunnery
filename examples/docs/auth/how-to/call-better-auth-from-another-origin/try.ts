@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 // Calls the API as a browser on the pages' address does.
 const API = "http://localhost:3000";
 const ada = {
@@ -45,5 +47,6 @@ console.log(`/me from the pages: ${me.status} ${await me.text()}`);
 // 3. Another site tries to act for Ada with her cookie.
 const other = "https://other.example";
 const forged = await call(other, "/api/auth/sign-out", {});
-const { code } = (await forged.json()) as { code: string };
+const Refused = z.object({ code: z.string() });
+const { code } = Refused.parse(await forged.json());
 console.log(`Sign out from ${other}: ${forged.status} ${code}`);

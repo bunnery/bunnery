@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 const base = "http://localhost:3000/api/auth";
 const password = "correct horse battery staple";
 
@@ -7,7 +9,8 @@ async function post(path: string, body: object) {
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-  const { code } = (await response.json()) as { code?: string };
+  const Answer = z.object({ code: z.string().optional() });
+  const { code } = Answer.parse(await response.json());
   return `${response.status}${code ? ` ${code}` : ""}`;
 }
 

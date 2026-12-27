@@ -1,4 +1,7 @@
+import { z } from "zod";
+
 const url = "http://localhost:3000/report";
+const Report = z.object({ run: z.number() });
 
 // Five people ask at the same moment, each a different request.
 async function burst(headers: Record<string, string> = {}) {
@@ -7,7 +10,7 @@ async function burst(headers: Record<string, string> = {}) {
   );
   const runs = await Promise.all(
     answers.map(async (answer) => {
-      const { run } = (await answer.json()) as { run: number };
+      const { run } = Report.parse(await answer.json());
       return run;
     }),
   );

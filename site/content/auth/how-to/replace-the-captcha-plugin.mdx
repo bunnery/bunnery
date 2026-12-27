@@ -64,7 +64,7 @@ mkdir captcha-move
 cd captcha-move
 bun init -y
 bun add better-auth @bunnery/auth @bunnery/security
-bun add @bunnery/common @bunnery/sql
+bun add @bunnery/common @bunnery/sql zod
 ```
 
 ## 2. Take the plugin out
@@ -203,6 +203,8 @@ Listening on http://localhost:3000/
 Create `try.ts`. It is the client, unchanged: it sends a fresh token with each sign-in, as it did for the plugin, except where it sends none:
 
 ```ts title="try.ts" from="examples/docs/auth/how-to/replace-the-captcha-plugin/try.ts"
+import { z } from "zod";
+
 const url = "http://localhost:3000/api/auth/sign-in/email";
 const password = "correct horse battery staple";
 
@@ -219,7 +221,8 @@ async function signIn(pass: string, token: string) {
     headers,
     body: JSON.stringify(body),
   });
-  const { code } = (await response.json()) as { code?: string };
+  const Answer = z.object({ code: z.string().optional() });
+  const { code } = Answer.parse(await response.json());
   return `${response.status}${code ? ` ${code}` : ""}`;
 }
 

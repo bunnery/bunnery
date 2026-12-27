@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { totp } from "./totp";
 
 const base = "http://localhost:3000";
@@ -28,10 +29,11 @@ await post("/sign-up/email", { name: "Ada", email, password });
 
 // 1. Turn it on: better-auth answers an address for the app.
 const enabled = await post("/two-factor/enable", { password });
-const { totpURI, backupCodes } = (await enabled.json()) as {
-  totpURI: string;
-  backupCodes: string[];
-};
+const Enabled = z.object({
+  totpURI: z.string(),
+  backupCodes: z.array(z.string()),
+});
+const { totpURI, backupCodes } = Enabled.parse(await enabled.json());
 console.log(`Enable: ${new URL(totpURI).protocol}//totp/…`);
 console.log(`Backup codes: ${backupCodes.length}`);
 

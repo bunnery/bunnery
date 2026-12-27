@@ -1,11 +1,20 @@
-import type { PowChallengeData } from "@bunnery/security/challenge";
 import { solvePowChallenge } from "@bunnery/security/challenge";
+import { z } from "zod";
 
-// What a CAPTCHA refusal holds.
-interface Refusal {
-  code: string;
-  captcha: { providers: { data: PowChallengeData }[] };
-}
+// What a CAPTCHA refusal holds: the proof of work's puzzle.
+const Puzzle = z.object({
+  algorithm: z.literal("SHA-256"),
+  challenge: z.string(),
+  maxnumber: z.number(),
+  salt: z.string(),
+  signature: z.string(),
+});
+const Refusal = z.object({
+  code: z.string(),
+  captcha: z.object({
+    providers: z.array(z.object({ data: Puzzle })),
+  }),
+});
 
 const base = "http://localhost:3000/api/auth";
 const password = "correct horse battery staple";
@@ -39,7 +48,7 @@ for (const guess of ["123456", "letmein"]) {
 // Now Ada's account needs a CAPTCHA, even with the
 // right password.
 const asked = await signIn("ada@example.com", password);
-const refusal = (await asked.json()) as Refusal;
+const refusal = Refusal.parse(await asked.json());
 console.log(`Ada, right password: ${asked.status}`);
 console.log(`  code: ${refusal.code}`);
 

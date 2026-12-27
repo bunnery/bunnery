@@ -17,7 +17,7 @@ mkdir keys-app
 cd keys-app
 bun init -y
 bun add better-auth @better-auth/api-key
-bun add @bunnery/auth @bunnery/common @bunnery/sql
+bun add @bunnery/auth @bunnery/common @bunnery/sql zod
 bun add @bunnery/security
 ```
 
@@ -136,6 +136,8 @@ Listening on http://localhost:3000/
 Create `try.ts`. Ada and Bob each sign up and make a key, as a settings page would. Then their scripts call `/reports`:
 
 ```ts title="try.ts" from="examples/docs/auth/how-to/issue-api-keys/try.ts"
+import { z } from "zod";
+
 const base = "http://localhost:3000";
 
 // Signs a person up, then makes them a key, as your
@@ -163,7 +165,8 @@ async function keyFor(name: string) {
     },
     body: JSON.stringify({ name: `${name}'s laptop` }),
   });
-  const { key } = (await made.json()) as { key: string };
+  const Made = z.object({ key: z.string() });
+  const { key } = Made.parse(await made.json());
   return key;
 }
 

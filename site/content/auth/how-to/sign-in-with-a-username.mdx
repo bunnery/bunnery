@@ -17,7 +17,7 @@ mkdir username-app
 cd username-app
 bun init -y
 bun add better-auth @bunnery/auth @bunnery/security
-bun add @bunnery/common @bunnery/sql
+bun add @bunnery/common @bunnery/sql zod
 ```
 
 ## 2. Set up better-auth
@@ -116,6 +116,8 @@ Listening on http://localhost:3000/
 Create `try.ts`. It signs up Ada and Bob, tries a username that is too short, signs in as Ada, then guesses her password four times:
 
 ```ts title="try.ts" from="examples/docs/auth/how-to/sign-in-with-a-username/try.ts"
+import { z } from "zod";
+
 const base = "http://localhost:3000/api/auth";
 const password = "correct horse battery staple";
 
@@ -125,7 +127,8 @@ async function post(path: string, body: object) {
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-  const { code } = (await response.json()) as { code?: string };
+  const Answer = z.object({ code: z.string().optional() });
+  const { code } = Answer.parse(await response.json());
   return `${response.status}${code ? ` ${code}` : ""}`;
 }
 

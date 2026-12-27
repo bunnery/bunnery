@@ -85,9 +85,13 @@ const pages = cacheResponse(cache, {
 
 // Each invalidation purges the CDN by the same tags, once.
 cache.on("invalidate", ({ tags }) => {
-  purgeByTags(tags).catch((error: unknown) => {
-    console.error("The CDN purge failed", error);
-  });
+  void (async () => {
+    try {
+      await purgeByTags(tags);
+    } catch (error) {
+      console.error("The CDN purge failed", error);
+    }
+  })();
 });
 
 const posts = new Map([["7", "Hello from Lagos"]]);

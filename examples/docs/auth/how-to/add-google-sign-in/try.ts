@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 // What the "Sign in with Google" button asks for.
 const start = await fetch("http://localhost:3000/api/auth/sign-in/social", {
   method: "POST",
@@ -7,7 +9,8 @@ const start = await fetch("http://localhost:3000/api/auth/sign-in/social", {
   },
   body: JSON.stringify({ provider: "google", callbackURL: "/me" }),
 });
-const { url } = (await start.json()) as { url: string };
+const Answer = z.object({ url: z.string() });
+const { url } = Answer.parse(await start.json());
 const google = new URL(url);
 const ask = google.searchParams;
 console.log(`Send the browser to: ${google.origin}${google.pathname}`);

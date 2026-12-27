@@ -18,7 +18,7 @@ mkdir dashboard-app
 cd dashboard-app
 bun init -y
 bun add better-auth @bunnery/auth @bunnery/security @bunnery/ui
-bun add @bunnery/common @bunnery/sql
+bun add @bunnery/common @bunnery/sql zod
 ```
 
 ## 2. Set up better-auth
@@ -183,6 +183,8 @@ ada@example.com is now an admin
 Create `try.ts`. It signs in as Ada and as Bob, then asks for the dashboard, a list from the control plane, and who the control plane thinks is asking, as each of them and as nobody:
 
 ```ts title="try.ts" from="examples/docs/auth/how-to/sign-in-to-the-security-dashboard/try.ts"
+import { z } from "zod";
+
 const base = "http://localhost:3000";
 const password = "correct horse battery staple";
 
@@ -199,6 +201,9 @@ async function signIn(email: string) {
     .join("; ");
 }
 
+// What the dashboard's API says about who is signed in.
+const Operator = z.object({ name: z.string() });
+
 const people = {
   Ada: await signIn("ada@example.com"),
   Bob: await signIn("bob@example.com"),
@@ -214,9 +219,7 @@ for (const [who, cookie] of Object.entries(people)) {
   const me = await fetch(`${base}/security-api/operators/me`, {
     headers,
   });
-  const { name } = me.ok
-    ? ((await me.json()) as { name: string })
-    : { name: "-" };
+  const { name } = me.ok ? Operator.parse(await me.json()) : { name: "-" };
   console.log(
     `${who}: dashboard ${page.status}, services ${services.status},` +
       ` named ${name}`,

@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 const url = "http://localhost:3000/api/auth/sign-in/email";
 const password = "correct horse battery staple";
 
@@ -14,7 +16,8 @@ async function signIn(pass: string, token: string) {
     headers,
     body: JSON.stringify(body),
   });
-  const { code } = (await response.json()) as { code?: string };
+  const Answer = z.object({ code: z.string().optional() });
+  const { code } = Answer.parse(await response.json());
   return `${response.status}${code ? ` ${code}` : ""}`;
 }
 

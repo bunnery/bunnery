@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 const base = "http://localhost:3000";
 
 // Each person's cookies, kept as their browser would.
@@ -37,7 +39,8 @@ const made = await ada.send("/api/auth/organization/create", {
   name: "Acme",
   slug: "acme",
 });
-const acme = (await made.json()) as { id: string };
+const Made = z.object({ id: z.string() });
+const acme = Made.parse(await made.json());
 console.log(`Ada makes Acme: ${made.status}`);
 
 // She invites Bob as a member, and he accepts.
@@ -45,7 +48,7 @@ const invited = await ada.send("/api/auth/organization/invite-member", {
   email: "bob@example.com",
   role: "member",
 });
-const invitation = (await invited.json()) as { id: string };
+const invitation = Made.parse(await invited.json());
 const accepted = await bob.send("/api/auth/organization/accept-invitation", {
   invitationId: invitation.id,
 });

@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 const base = "http://localhost:3000";
 
 // Signs a person up, then makes them a key, as your
@@ -25,7 +27,8 @@ async function keyFor(name: string) {
     },
     body: JSON.stringify({ name: `${name}'s laptop` }),
   });
-  const { key } = (await made.json()) as { key: string };
+  const Made = z.object({ key: z.string() });
+  const { key } = Made.parse(await made.json());
   return key;
 }
 

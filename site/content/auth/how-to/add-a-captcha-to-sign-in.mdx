@@ -17,7 +17,7 @@ mkdir captcha-app
 cd captcha-app
 bun init -y
 bun add better-auth @bunnery/auth @bunnery/security
-bun add @bunnery/common @bunnery/sql
+bun add @bunnery/common @bunnery/sql zod
 ```
 
 ## 2. Set up better-auth
@@ -125,14 +125,23 @@ Listening on http://localhost:3000/
 Create `try.ts`. It makes two accounts, gets Ada's password wrong twice, then signs in as Ada and as Bob, and finally solves the puzzle as Ada's page would:
 
 ```ts title="try.ts" from="examples/docs/auth/how-to/add-a-captcha-to-sign-in/try.ts"
-import type { PowChallengeData } from "@bunnery/security/challenge";
 import { solvePowChallenge } from "@bunnery/security/challenge";
+import { z } from "zod";
 
-// What a CAPTCHA refusal holds.
-interface Refusal {
-  code: string;
-  captcha: { providers: { data: PowChallengeData }[] };
-}
+// What a CAPTCHA refusal holds: the proof of work's puzzle.
+const Puzzle = z.object({
+  algorithm: z.literal("SHA-256"),
+  challenge: z.string(),
+  maxnumber: z.number(),
+  salt: z.string(),
+  signature: z.string(),
+});
+const Refusal = z.object({
+  code: z.string(),
+  captcha: z.object({
+    providers: z.array(z.object({ data: Puzzle })),
+  }),
+});
 
 const base = "http://localhost:3000/api/auth";
 const password = "correct horse battery staple";
@@ -166,7 +175,7 @@ for (const guess of ["123456", "letmein"]) {
 // Now Ada's account needs a CAPTCHA, even with the
 // right password.
 const asked = await signIn("ada@example.com", password);
-const refusal = (await asked.json()) as Refusal;
+const refusal = Refusal.parse(await asked.json());
 console.log(`Ada, right password: ${asked.status}`);
 console.log(`  code: ${refusal.code}`);
 
