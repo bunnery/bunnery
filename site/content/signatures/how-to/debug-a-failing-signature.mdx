@@ -1,0 +1,117 @@
+---
+title: Debug an HTTP signature that does not verify
+navTitle: Debug a failing signature
+description: Print the signature base on both sides, find the line that differs, and fix the usual causes, which are the public URL, a re-ordered query and a changed header.
+related:
+  - /signatures/http-message-signatures/
+  - /signatures/mistakes/
+  - /signatures/how-to/verify-signed-webhooks/
+---
+
+When every request is refused with `signature-invalid`, the caller and your server built different signature bases: the text that is signed, one line per covered component. A signature verifies only when the two texts are the same byte for byte, so the fastest way to the cause is to print both and compare them. In this guide one script signs a request, checks it with the wrong URL as a server behind a proxy would, prints the line that differs, and then checks it with the right one.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir debug-signatures
+cd debug-signatures
+bun init -y
+bun add @bunnery/signatures
+```
+
+## 2. Find the line that differs
+
+Create `debug.ts`:
+
+```ts title="debug.ts" from="examples/docs/signatures/how-to/debug-a-failing-signature/debug.ts"
+import {
+  parseSignatureInput,
+  signatureBase,
+  signRequest,
+} from "@bunnery/signatures";
+import { verifyRequestSignature } from "@bunnery/signatures/server";
+
+const secret = crypto.getRandomValues(new Uint8Array(32));
+const keys = () => secret;
+const options = { alg: "hmac-sha256", keys } as const;
+
+// The caller signs for the public address.
+const url = "https://api.example.com/orders?page=2";
+const signed = await signRequest(new Request(url), {
+  alg: "hmac-sha256",
+  key: secret,
+  keyId: "orders-app",
+});
+
+// The caller's side of the base, from what it sent.
+const field = signed.headers.get("signature-input") ?? "";
+const input = parseSignatureInput(field)?.get("sig1");
+const sentBase = input ? signatureBase(signed, input) : "";
+
+// Your server checks a URL: here, the forwarded one.
+function check(checkedUrl: string) {
+  const parts = {
+    method: "GET",
+    url: checkedUrl,
+    headers: signed.headers,
+    body: null,
+  };
+  return verifyRequestSignature(parts, options);
+}
+
+const internal = "http://10.0.0.5:8080/orders?page=2";
+const result = check(internal);
+console.log("Checked with the internal URL:", result.code);
+
+// Compare the two bases line by line.
+if (!result.ok && result.base) {
+  const theirs = sentBase.split("\n");
+  const ours = result.base.split("\n");
+  ours.forEach((line, i) => {
+    if (line === theirs[i]) return;
+    console.log("Caller signed:", theirs[i]);
+    console.log("Server built: ", line);
+  });
+}
+
+// The fix: check the URL the caller addressed.
+const fixed = check(url);
+console.log("Checked with the public URL:", fixed.ok);
+```
+
+```sh title="Terminal"
+bun debug.ts
+```
+
+```text title="You should see"
+Checked with the internal URL: signature-invalid
+Caller signed: "@target-uri": https://api.example.com/orders?page=2
+Server built:  "@target-uri": http://10.0.0.5:8080/orders?page=2
+Checked with the public URL: true
+```
+
+- **`result.base`** is the base your server built, given on `signature-invalid` only.
+- **`signatureBase(signed, input)`** builds the caller's, from the request as it was signed and its `Signature-Input` read back by `parseSignatureInput`. A caller in another language prints its own, and sends it to you.
+- **The line that differs** is the cause. Here it is `@target-uri`: your server checked against the address the proxy forwarded to, not the one the caller called.
+
+Show `result.base` to a caller in development only. In production, log it on your side.
+
+## The usual causes
+
+| Line that differs                   | Cause                                                     | Fix                                                                      |
+| ----------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `"@target-uri"`, its scheme or host | The server checked the URL a proxy forwarded to           | Build the URL from your public origin and the path and query as received |
+| `"@target-uri"`, its query          | The query was re-ordered, or encoded again, after signing | Sign the URL exactly as it is sent, and change nothing after             |
+| `"@target-uri"`, a trailing `/`     | A framework or proxy added or removed it                  | Sign and check the same path                                             |
+| A field's line                      | A header was changed after signing, or by a proxy         | Sign last, and do not cover headers proxies change                       |
+| `"@signature-params"`               | The parameters were re-ordered or re-written              | Read `Signature-Input` as it was sent, never rebuild it                  |
+
+## When the bases are the same
+
+The bases match but the signature still fails when the key is wrong: the caller signed with another private key or secret than the one registered under its key id. Check that the key id names the key you think, and for HMAC that both sides decode the secret the same way.
+
+## Next
+
+[Common mistakes](/signatures/mistakes/) lists every other refusal code.

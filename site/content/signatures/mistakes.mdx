@@ -8,7 +8,7 @@ Each heading below is a code or a message you may see, word for word, from @bunn
 
 ## `signature-invalid`
 
-The signature does not match what the server rebuilt. Almost always, the two sides signed different text: another URL, a query in another order, or a header changed after signing. On the server, print `result.base` in development and compare it, line by line, with the base the caller signed (`signatureBase()` prints it on the caller's side). The second line, `"@target-uri"`, differs when the server checks against an internal URL: build it from your public address and the path the request came with.
+The signature does not match what the server rebuilt. Almost always, the two sides signed different text: another URL, a query in another order, or a header changed after signing. On the server, print `result.base` in development and compare it, line by line, with the base the caller signed (`signatureBase()` prints it on the caller's side). The second line, `"@target-uri"`, differs when the server checks against an internal URL: build it from your public address and the path the request came with. [Debug an HTTP signature that does not verify](/signatures/how-to/debug-a-failing-signature/) walks through it.
 
 ## `signature-digest`
 

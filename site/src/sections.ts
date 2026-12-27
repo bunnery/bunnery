@@ -1170,9 +1170,23 @@ export const sections: Section[] = [
           "how-to/use-private-key-jwt",
           "how-to/stop-replayed-requests",
           "how-to/rotate-signing-keys",
+          "how-to/add-a-content-digest",
+          "how-to/require-more-signed-headers",
+          "how-to/sign-requests-in-the-browser",
+          "how-to/compute-a-jwk-thumbprint",
         ],
       },
-      { title: "When it goes wrong", pages: ["mistakes"] },
+      {
+        title: "With other packages",
+        pages: [
+          "how-to/sign-client-requests",
+          "how-to/retry-signed-webhooks-from-a-job-queue",
+        ],
+      },
+      {
+        title: "When it goes wrong",
+        pages: ["mistakes", "how-to/debug-a-failing-signature"],
+      },
       {
         title: "Reference",
         pages: [

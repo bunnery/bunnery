@@ -17,7 +17,7 @@
     "title": "Verify signed requests with verifyRequestSignature",
     "navTitle": "Verifying",
     "description": "Every option of verifyRequestSignature, the order of its checks, each refusal code, and the replay stores that make a nonce count once.",
-    "intro": "The server's half: every option and every refusal. For a guided example, read [Verify HTTP message signatures in Bun](/signatures/quick-start/).",
+    "intro": "The server's half: every option and every refusal. For a guided example, read [Verify HTTP message signatures in Bun](/signatures/quick-start/). To check webhooks behind a proxy, read [Verify RFC 9421 signed webhooks in Bun](/signatures/how-to/verify-signed-webhooks/), and to share nonces between servers, [Stop replayed requests with a nonce store in Bun](/signatures/how-to/stop-replayed-requests/).",
     "from": [
       "packages/signatures/README.md#verifying-a-request",
       "packages/signatures/README.md#replay-stores"
@@ -28,7 +28,7 @@
     "title": "DPoP proofs and client assertions",
     "navTitle": "DPoP and assertions",
     "description": "Prove that you hold the key a token is bound to (RFC 9449), or authenticate at a token endpoint with private_key_jwt (RFC 7523), with @bunnery/signatures.",
-    "intro": "Tokens bound to a key, and clients that authenticate with a key instead of a secret.",
+    "intro": "Tokens bound to a key, and clients that authenticate with a key instead of a secret. [Bind access tokens to a key with DPoP](/signatures/dpop/) and [Authenticate with private_key_jwt, not a secret](/signatures/how-to/use-private-key-jwt/) show each in use.",
     "from": [
       "packages/signatures/README.md#dpop-proofs",
       "packages/signatures/README.md#client-assertions"
@@ -39,7 +39,7 @@
     "title": "Sign every request a @bunnery/client client sends",
     "navTitle": "With @bunnery/client",
     "description": "The signRequests, dpop and withContentDigest middleware for typed clients, what each one adds to a call, and the order to put them in so that each one works.",
-    "intro": "Middleware that signs, proves or digests each request a typed client sends.",
+    "intro": "Middleware that signs, proves or digests each request a typed client sends. [Sign every request a typed API client sends](/signatures/how-to/sign-client-requests/) shows them in use.",
     "from": ["packages/signatures/README.md#with-bunneryclient"]
   },
   {
@@ -47,7 +47,7 @@
     "title": "Signature bases, digests and JWK thumbprints",
     "navTitle": "Building blocks",
     "description": "The pieces a signed request is built from: the RFC 9421 signature base, the Signature-Input field, Content-Digest and JWK thumbprints.",
-    "intro": "What the signing and verifying functions are built on, for debugging a signature or working with another library.",
+    "intro": "What the signing and verifying functions are built on, for debugging a signature or working with another library. [HTTP message signatures explained](/signatures/http-message-signatures/) prints a base, [Add a Content-Digest header to requests in Bun](/signatures/how-to/add-a-content-digest/) a digest and [Compute a JWK thumbprint in Bun](/signatures/how-to/compute-a-jwk-thumbprint/) a thumbprint.",
     "from": [
       "packages/signatures/README.md#the-signature-base",
       "packages/signatures/README.md#reading-and-writing-signature-input",

@@ -228,6 +228,8 @@ Accepted {"type":"order.created","order":1}
 - **Tell your customers** the address of your keys, the algorithm (`ed25519`), the key id and what the signature covers. They check against the URL they gave you, so it must be the one you send to.
 - **Keep the old key published while you move to a new one.** [Rotate request signing keys without downtime](/signatures/how-to/rotate-signing-keys/) shows how.
 
+A delivery that fails has to be signed again before it is retried: [Retry signed webhooks from a Bun job queue](/signatures/how-to/retry-signed-webhooks-from-a-job-queue/) does that with @bunnery/jobs.
+
 ## Next
 
 [Rotate request signing keys without downtime](/signatures/how-to/rotate-signing-keys/) replaces the key without refusing a delivery.
