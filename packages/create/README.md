@@ -100,8 +100,8 @@ when a question is cancelled.
 `--base nest` makes the same app as a NestJS one, on @bunnery/nest: the same
 settings, routes, typed client and tests, one role per file.
 
-`--with auth`, `--with encryption` and `--ui` are not available on it yet:
-the command refuses them there (exit status 2) and makes nothing.
+`--ui` is not available on it yet: the command refuses it there (exit
+status 2) and makes nothing.
 
 - `src/main.ts` starts it, with Nest's shutdown hooks on: a SIGTERM stops the
   server, then runs each module's `onApplicationShutdown` (the jobs'
@@ -120,7 +120,8 @@ the command refuses them there (exit status 2) and makes nothing.
   declares its answers with @bunnery/nest's `@Validate()`, and a request it
   refuses gets the same `400` as on the common base.
 - `src/security/`: `AppSecurityModule`, @bunnery/nest's `SecurityModule`
-  with the same policy, and the `POST /login` stub it limits.
+  with the same policy, and the `POST /login` stub it limits (with
+  `--with auth`, better-auth's sign-in instead).
 - `tsconfig.json` has the two decorator settings NestJS needs. Bun reads
   them from the `tsconfig.json` of the folder it runs in, so run the app's
   commands from its own folder.
@@ -138,6 +139,21 @@ the command refuses them there (exit status 2) and makes nothing.
   - `--with sql`: `src/db/`, `DatabaseModule`. `DatabaseService` is the
     database, opened (its tables brought in step) while the app starts and
     closed in its `onApplicationShutdown`; any module can inject it.
+  - `--with auth`: `src/auth/`, `AppAuthModule` on @bunnery/nest's
+    `AuthModule`, over the database the sql module opens. better-auth's
+    options are `createAuth()` in `auth.service.ts`, and `src/passwords.ts`
+    is the common app's. `GET /me` takes `@UseGuards(AuthGuard)` and reads
+    the user with `@CurrentUser()`. `AuthModule` is given
+    `refusals: "problem"`, so a request without a session gets the common
+    app's `401`: the same Problem Details body (`code: "UNAUTHORIZED"`), as
+    `application/problem+json`. With security, `SignInProfilesService`
+    (`src/security/security.service.ts`) puts better-auth's sign-in routes
+    under the `login` limit, as on the common base.
+  - `--with encryption`: `src/encryption/`, `AppEncryptionModule` on
+    @bunnery/nest's `EncryptionModule` with the keys
+    `ENCRYPTION_PRIVATE_KEYS` holds. `POST /secure/echo` takes
+    `@Encrypted()` above its `@Validate()`, and `src/client/encrypted.ts` is
+    the common app's encrypting client.
 
 The typed client a Nest app generates is the common app's, byte for byte,
 for the same packages.

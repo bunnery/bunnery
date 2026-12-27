@@ -292,30 +292,179 @@ describe("the packages on the nest base", () => {
   });
 });
 
-describe("a module not yet written for the nest base", () => {
-  it("is refused as a set (exit 2), naming each, never made from the common files", () => {
-    for (const name of ["auth", "encryption", "ui"]) {
-      const error = thrown(() =>
-        resolveSelection({ base: "nest", modules: [name] }),
-      );
-      expect(error, name).toBeInstanceOf(ScaffoldError);
-      expect((error as ScaffoldError).code, name).toBe("refused-set");
-      expect((error as ScaffoldError).message, name).toContain(
-        "not available on the nest base yet",
-      );
+describe("auth and encryption on the nest base", () => {
+  const auth = resolveSelection({ base: "nest", modules: ["auth"] });
+  const authTwin = resolveSelection({ modules: ["auth"] });
+  const authBare = resolveSelection({
+    base: "nest",
+    modules: ["auth"],
+    without: ["security"],
+  });
+  const encryption = resolveSelection({
+    base: "nest",
+    modules: ["encryption"],
+  });
+  const encryptionTwin = resolveSelection({ modules: ["encryption"] });
+
+  /** The app's code (`src/`), joined. */
+  const code = (selection: Selection) =>
+    compose(selection, OPTIONS)
+      .files.filter((file) => file.path.startsWith("src/"))
+      .map((file) => file.content)
+      .join("\n");
+
+  it("adds Nest module folders, one role per file, and no common file", () => {
+    const made = paths(auth).filter(
+      (path) => !paths(nest).includes(path) && path.startsWith("src/"),
+    );
+    expect(made).toEqual([
+      "src/auth/auth.controller.ts",
+      "src/auth/auth.dto.ts",
+      "src/auth/auth.interface.ts",
+      "src/auth/auth.module.ts",
+      "src/auth/auth.service.ts",
+      "src/db/db.controller.ts",
+      "src/db/db.dto.ts",
+      "src/db/db.interface.ts",
+      "src/db/db.module.ts",
+      "src/db/db.service.ts",
+      "src/passwords.ts",
+      "src/security/security.service.ts",
+    ]);
+    expect(
+      paths(encryption).filter(
+        (path) => !paths(nest).includes(path) && path.startsWith("src/"),
+      ),
+    ).toEqual([
+      "src/client/encrypted.ts",
+      "src/encryption/encryption.controller.ts",
+      "src/encryption/encryption.dto.ts",
+      "src/encryption/encryption.module.ts",
+    ]);
+    for (const path of [...paths(auth), ...paths(encryption)]) {
+      expect(path, path).not.toMatch(/^src\/(?:auth|encryption|security)\.ts$/);
     }
-    const both = thrown(() =>
-      resolveSelection({ base: "nest", modules: ["auth", "encryption"] }),
-    ) as ScaffoldError;
-    expect(both.message).toStartWith(
-      "auth and encryption are not available on the nest base yet.",
+  });
+
+  it("hashes passwords with the common app's src/passwords.ts, word for word", () => {
+    expect(template("modules-nest/auth/src/passwords.ts")).toBe(
+      template("modules/auth/src/passwords.ts"),
+    );
+    expect(text(auth, "src/passwords.ts")).toBe(
+      text(authTwin, "src/passwords.ts"),
     );
   });
 
-  it("negative control: on the common base, and for jobs, cache and sql on nest, nothing is refused here", () => {
-    expect(() => resolveSelection({ modules: ["auth"] })).not.toThrow();
+  it("negative control: a changed copy would not pass the comparison above", () => {
+    const changed = template("modules-nest/auth/src/passwords.ts").replace(
+      "timeCost: 1",
+      "timeCost: 2",
+    );
+    expect(changed).not.toBe(template("modules/auth/src/passwords.ts"));
+  });
+
+  it("has the common app's settings and test setup, and the same packages", () => {
+    for (const [one, twin] of [
+      [auth, authTwin],
+      [encryption, encryptionTwin],
+    ] as const) {
+      expect(text(one, ".env.example")).toBe(text(twin, ".env.example"));
+      expect(text(one, "src/env.ts")).toBe(text(twin, "src/env.ts"));
+      const nestDeps = compose(one, OPTIONS).manifest.dependencies;
+      const commonDeps = compose(twin, OPTIONS).manifest.dependencies;
+      for (const name of Object.keys(commonDeps))
+        expect(nestDeps[name], name).toBe(commonDeps[name]);
+    }
+    const setup = text(auth, "test/setup.ts");
+    expect(setup).toContain(
+      'import { hashPasswordsForTests } from "../src/passwords";',
+    );
+    expect(setup).toContain("hashPasswordsForTests();");
+  });
+
+  it("refuses a request without a session as requireSession() does, set in one place", () => {
+    const all = code(auth);
+    expect(all.match(/refusals: "problem"/g)).toHaveLength(1);
+    expect(text(auth, "src/auth/auth.module.ts")).toContain(
+      'refusals: "problem"',
+    );
+  });
+
+  it("limits better-auth's sign-ins with security, and keeps no login stub (negative control: without auth the stub stays)", () => {
+    expect(paths(auth)).not.toContain("src/security/security.controller.ts");
+    expect(text(auth, "src/security/security.module.ts")).toContain(
+      'profile: "login"',
+    );
+    expect(text(auth, "src/auth/auth.service.ts")).toContain(
+      "rateLimit: { enabled: false },",
+    );
+    expect(text(authBare, "src/auth/auth.service.ts")).not.toContain(
+      "rateLimit",
+    );
+    expect(paths(authBare).some((path) => path.includes("security"))).toBe(
+      false,
+    );
+    expect(paths(nest)).toContain("src/security/security.controller.ts");
+  });
+
+  it("imports AppAuthModule after the database, and AppEncryptionModule, in AppModule", () => {
+    const appModule = text(auth, "src/app.module.ts");
+    const order = [
+      "AppSecurityModule,",
+      "DatabaseModule,",
+      "AppAuthModule,",
+    ].map((line) => appModule.indexOf(line));
+    expect(order.every((at) => at > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(text(encryption, "src/app.module.ts")).toContain(
+      "AppEncryptionModule,",
+    );
+  });
+
+  it("names the Nest files in README and AGENTS.md (negative control: the common app names its own)", () => {
+    for (const path of ["README.md", "AGENTS.md"]) {
+      expect(text(auth, path), path).toContain("`src/auth/`");
+      expect(text(auth, path), path).not.toContain("`src/auth.ts`");
+      expect(text(authTwin, path), path).toContain("`src/auth.ts`");
+      expect(text(encryption, path), path).toContain("`src/encryption/`");
+      expect(text(encryptionTwin, path), path).toContain("`src/encryption.ts`");
+    }
+    expect(text(auth, "AGENTS.md")).toContain("@UseGuards(AuthGuard)");
+    expect(text(encryption, "AGENTS.md")).toContain("@Encrypted()");
+  });
+
+  it("keeps the tests the common app runs, against createApp()", () => {
+    for (const [one, path] of [
+      [auth, "test/auth.test.ts"],
+      [auth, "test/security.test.ts"],
+      [encryption, "test/encryption.test.ts"],
+    ] as const) {
+      expect(text(one, path), path).not.toContain("closeApp");
+      expect(text(one, path), path).not.toContain("setDefaultTimeout");
+    }
+    expect(text(auth, "test/security.test.ts")).not.toMatch(/\b30_000\b/);
+  });
+});
+
+describe("a module not yet written for the nest base", () => {
+  it("is refused as a set (exit 2), naming it, never made from the common files", () => {
+    const error = thrown(() =>
+      resolveSelection({ base: "nest", modules: ["ui"] }),
+    );
+    expect(error).toBeInstanceOf(ScaffoldError);
+    expect((error as ScaffoldError).code).toBe("refused-set");
+    expect((error as ScaffoldError).message).toStartWith(
+      "ui is not available on the nest base yet.",
+    );
+  });
+
+  it("negative control: on the common base, and for the other modules on nest, nothing is refused here", () => {
+    expect(() => resolveSelection({ modules: ["ui"] })).not.toThrow();
     expect(() =>
-      resolveSelection({ base: "nest", modules: ["jobs", "cache", "sql"] }),
+      resolveSelection({
+        base: "nest",
+        modules: ["jobs", "cache", "sql", "auth", "encryption"],
+      }),
     ).not.toThrow();
   });
 
@@ -330,7 +479,7 @@ describe("a module not yet written for the nest base", () => {
           "--base",
           "nest",
           "--with",
-          "auth",
+          "ui",
           "--yes",
           "--no-git",
           "--no-install",

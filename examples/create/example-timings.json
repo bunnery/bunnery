@@ -1,16 +1,18 @@
 {
   "version": 1,
   "files": {
-    "03-modules/auth.ts": 23109,
-    "03-modules/jobs.ts": 21815,
-    "03-modules/ui.ts": 21295,
-    "03-modules/sql.ts": 20807,
-    "03-modules/encryption.ts": 20324,
-    "03-modules/cache.ts": 20189,
-    "04-nest/client.ts": 9149,
-    "04-nest/base.ts": 3047,
-    "04-nest/modules.ts": 1185,
-    "02-cli/options.ts": 777,
-    "01-scaffold/scaffold.ts": 35
+    "04-nest/client.ts": 36947,
+    "04-nest/auth.ts": 6740,
+    "03-modules/auth.ts": 4872,
+    "03-modules/ui.ts": 2840,
+    "04-nest/modules.ts": 2344,
+    "03-modules/jobs.ts": 1745,
+    "02-cli/options.ts": 1489,
+    "04-nest/base.ts": 1420,
+    "03-modules/cache.ts": 1193,
+    "03-modules/sql.ts": 1129,
+    "03-modules/encryption.ts": 1095,
+    "04-nest/encryption.ts": 839,
+    "01-scaffold/scaffold.ts": 80
   }
 }

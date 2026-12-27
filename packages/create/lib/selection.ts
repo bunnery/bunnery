@@ -21,7 +21,7 @@ import {
  * another base's files. An entry goes when the module lands on the base.
  */
 const NOT_YET_ON: Readonly<Partial<Record<BaseName, readonly ModuleName[]>>> = {
-  nest: ["auth", "encryption", "ui"],
+  nest: ["ui"],
 };
 
 /** What was asked for. */

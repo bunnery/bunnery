@@ -791,3 +791,25 @@ Changes from the sections above, each decided before it was built:
   after `app.close()`. New sets: `nest+jobs`, `nest+cache`, `nest+sql`, and
   the composed `nest+jobs+cache+sql` beside its twin
   `common+jobs+cache+sql`.
+- **Auth and encryption on the nest base (C9c)**: `modules-nest/auth/`
+  (`AppAuthModule`: a global `AuthInstanceModule` providing
+  `AppAuthService`, whose `createAuth(db)` takes the same options as the
+  common app's over `DatabaseService`, and `AuthModule.forRootAsync` with
+  `refusals: "problem"` (bunnery/bunnery#1437, the user's decision), so
+  `AuthGuard`'s `401` is `requireSession()`'s Problem Details body; `GET /me`
+  is `MeController`, `@UseGuards(AuthGuard)` and `@CurrentUser()`), its own
+  copy of `src/passwords.ts`, held identical to `modules/auth`'s by
+  `nestBase.test.ts`, and C7's test-setup lines. With security the core is
+  `core/security-auth-nest/` instead of `core/security-nest/` (no
+  `POST /login` stub): `SecurityModule.forRootAsync` with the `login` limit
+  on `profile: "login"`, and `SignInProfilesService`, which registers the
+  sign-in markers hidden on the router in `onModuleInit` (#1431), as the
+  common template does. `modules-nest/encryption/`: `AppEncryptionModule`
+  (`EncryptionModule.forRoot({ keys })`), `@Encrypted()` on
+  `POST /secure/echo`, and the common app's encrypting client. The sign-in
+  limit's test takes the common app's fix (the tests' cheap hash) and no
+  longer raises its timeout. New sets: `nest+sql+auth`,
+  `nest-without-security+sql+auth` and `nest+encryption`, whose maps equal
+  their twins'. Examples `04-nest/auth.ts` (the `401` compared with the
+  common app's, the stored hash at `m=65536,t=2`) and
+  `04-nest/encryption.ts`. `ui` stays in `NOT_YET_ON`.

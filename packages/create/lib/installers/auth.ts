@@ -94,6 +94,26 @@ const onCommon: InstallerPart = {
   ],
 };
 
+/** On a NestJS app: @bunnery/nest's `AuthModule` over the app's database, in `AppAuthModule`. */
+const onNest: InstallerPart = {
+  ...SHARED,
+  templates: ["modules-nest/auth"],
+  snippets: {
+    imports: ['import { AppAuthModule } from "./auth/auth.module";'],
+    install: ["AppAuthModule,"],
+    ...SETTINGS,
+  },
+  layout: [
+    "`src/auth/`: `AppAuthModule`, better-auth on @bunnery/nest's `AuthModule` under `/api/auth` (its options in `createAuth()`, `auth.service.ts`), and `GET /me`, which needs a session.",
+    "`src/passwords.ts`: how passwords are hashed (argon2id, at `Bun.password`'s costs; at the lowest in the tests).",
+  ],
+  rules: [
+    "**A route that needs a signed-in user** takes `@UseGuards(AuthGuard)` from @bunnery/nest's `./auth`, and reads the user with `@CurrentUser()`; without a session the guard answers `401`, with the Problem Details body @bunnery/auth's `requireSession()` answers (`refusals: \"problem\"` in `src/auth/auth.module.ts`).",
+    "**better-auth's options live in `createAuth()`** in `src/auth/auth.service.ts`. A plugin that adds tables or columns is synced into the database on the next start.",
+  ],
+};
+
 /** @bunnery/auth: better-auth on the app's database, `/api/auth/*` and `GET /me`. */
 // Each base has its own part; the shared one is `SHARED`.
-export const authModule: Installer = () => onCommon;
+export const authModule: Installer = (selection) =>
+  selection.base === "nest" ? onNest : onCommon;

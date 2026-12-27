@@ -39,6 +39,9 @@ const SETS: { modules: ModuleName[]; without: "security"[] }[] = [
   { modules: ["cache"], without: [] },
   { modules: ["sql"], without: [] },
   { modules: ["jobs", "cache", "sql"], without: [] },
+  { modules: ["auth"], without: [] },
+  { modules: ["auth"], without: ["security"] },
+  { modules: ["encryption"], without: [] },
 ];
 
 /** Runs `script` in `dir` as a user does (`bun run <script>`); resolves its exit code and output. */
@@ -95,10 +98,7 @@ for (const set of SETS) {
   const nest = await generated("nest", set);
   const common = await generated("common", set);
   const routes = nest.match(/^ {2}"[A-Z]+ [^"]+": \{$/gm) ?? [];
-  show(
-    "routes",
-    routes.map((line) => line.trim().slice(1, -4)),
-  );
+  show("routes", [...new Set(routes.map((line) => line.trim().slice(1, -4)))]);
   checkEqual("the Nest app's map is the common app's", nest, common);
   maps.set(label, nest);
 }

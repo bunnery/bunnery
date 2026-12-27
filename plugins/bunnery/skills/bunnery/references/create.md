@@ -59,12 +59,15 @@ and `src/app.module.ts` holds the marked places: `imports` above the class,
 and each module adds its Nest module (`AppSecurityModule`, from
 `templates/core/security-nest/`; the packages' from
 `templates/modules-nest/<package>/`: `JobsModule` in `src/jobs/`,
-`AppCacheModule` in `src/cache/`, `DatabaseModule` in `src/db/`, each
-installer choosing its folder by `selection.base`). Its files are one role per file
+`AppCacheModule` in `src/cache/`, `DatabaseModule` in `src/db/`,
+`AppAuthModule` in `src/auth/`, `AppEncryptionModule` in `src/encryption/`,
+each installer choosing its folder by `selection.base`; with auth, security
+is `templates/core/security-auth-nest/`, whose `SignInProfilesService` marks
+better-auth's sign-in routes). Its files are one role per file
 (`hello.controller.ts`, `hello.service.ts`, `hello.dto.ts`), its routes use
 `@Validate()`, and its typed client equals the common app's for the same
-packages. `auth`, `encryption` and `ui` are refused on it for now (`NOT_YET_ON` in
-`lib/selection.ts`, a `refused-set`, exit 2) until their Nest folders land.
+packages. `ui` is refused on it for now (`NOT_YET_ON` in
+`lib/selection.ts`, a `refused-set`, exit 2) until its Nest folders land.
 
 ## Pitfalls
 
@@ -122,6 +125,13 @@ packages. `auth`, `encryption` and `ui` are refused on it for now (`NOT_YET_ON` 
   `POST /login` route. Its tests hash passwords at the lowest cost
   (`hashPasswordsForTests()` in `test/setup.ts`, from `src/passwords.ts`);
   never call that in the app.
+- On a `--base nest` auth app, a route that needs a user takes
+  `@UseGuards(AuthGuard)` and `@CurrentUser()` from `@bunnery/nest/auth`;
+  `AuthModule` has `refusals: "problem"` (in `src/auth/auth.module.ts`), so
+  its `401` is `requireSession()`'s Problem Details body, as on the common
+  base. better-auth's options are `createAuth()` in
+  `src/auth/auth.service.ts`. An encrypted route takes `@Encrypted()` from
+  `@bunnery/nest/encryption` above its `@Validate()`.
 - A generated encryption app's `POST /secure/echo` takes encrypted requests
   only (`415` plain, `409` a copy): call it with `createEncryptedApi()`
   (`src/client/encrypted.ts`) or `encryptedFetch()`, and run

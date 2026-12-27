@@ -80,6 +80,28 @@ const onCommon: InstallerPart = {
   ],
 };
 
+/** On a NestJS app: @bunnery/nest's `EncryptionModule`, in `AppEncryptionModule`, and the encrypting client. */
+const onNest: InstallerPart = {
+  ...SHARED,
+  templates: ["modules-nest/encryption"],
+  snippets: {
+    imports: [
+      'import { AppEncryptionModule } from "./encryption/encryption.module";',
+    ],
+    install: ["AppEncryptionModule,"],
+    ...SETTINGS,
+  },
+  layout: [
+    "`src/encryption/`: `AppEncryptionModule`, the private keys on @bunnery/nest's `EncryptionModule`, `GET /encryption-keys` and `POST /secure/echo`, which takes encrypted requests only.",
+    "`src/client/encrypted.ts`: the typed client, encrypting the routes marked `@Encrypted()`.",
+  ],
+  rules: [
+    "**A route that takes encrypted requests** has `@Encrypted()` from @bunnery/nest's `./encryption` above its `@Validate()`; run `bun run gen:client` after adding one, so the typed client's map marks it and `createEncryptedApi()` encrypts it.",
+    "**The private keys never leave the server**: never commit `ENCRYPTION_PRIVATE_KEYS` or send it to a browser. To replace a key, put the new one first and keep the old one after it until nothing uses it.",
+  ],
+};
+
 /** @bunnery/encryption: `GET /encryption-keys`, `POST /secure/echo` behind `encryptedRoute()`, and an encrypting typed client. */
 // Each base has its own part; the shared one is `SHARED`.
-export const encryptionModule: Installer = () => onCommon;
+export const encryptionModule: Installer = (selection) =>
+  selection.base === "nest" ? onNest : onCommon;
