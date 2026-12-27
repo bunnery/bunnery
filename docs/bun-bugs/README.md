@@ -10,7 +10,7 @@ it and the test that guards it.
 | Report | Bun | Fixed in | Upstream | Worked around in |
 |---|---|---|---|---|
 | [`bun --hot` misses an atomic save of an entry file outside the working directory](./hot-misses-rename-outside-cwd.md) | 1.4.4-canary.1 | not yet | [#47787](https://github.com/oven-sh/bun/issues/47787) | @bunnery/common's `hotChild.ts` test helper and README |
-| [A served HEAD response loses the implicit `Content-Type` its GET gets](./head-response-loses-implicit-content-type.md) | 1.4.2 | 1.5.0 | [#46337](https://github.com/oven-sh/bun/issues/46337) | `BunResponse` `#respondToHead` |
+| [A served HEAD response loses the implicit `Content-Type` its GET gets](./head-response-loses-implicit-content-type.md) | 1.4.2 | 1.5.0 | [#46337](https://github.com/oven-sh/bun/issues/46337) | `BunResponse` `#respondToHead`, and a typed `Blob` sent with `res.send()` |
 | [A served `new Response("")` has no `Content-Type`, while a non-empty string gets one](./empty-string-response-no-content-type.md) | 1.4.3, 1.4.6-canary.1 | not yet | [#50326](https://github.com/oven-sh/bun/issues/50326) | `BunResponse` `#respondWithText` |
 | [`new Response(string).headers` has no `Content-Type`](./response-headers-miss-body-content-type.md) | 1.4.2 | not yet | not filed | `toFetchResponse` (socket-free `fetch()`) |
 | [`console.log` / `Bun.inspect` print an object's non-enumerable properties](./inspect-shows-non-enumerable-properties.md) | 1.4.2 | 1.5.0 | not filed | `defineHidden` (`err.req`), partially: Errors only |
@@ -29,6 +29,8 @@ it and the test that guards it.
 | [`Bun.WebView#resize()` rejects on a Chrome view that has not navigated](./webview-resize-before-navigate.md) | 1.4.5-canary.1 | not yet | [#49900](https://github.com/oven-sh/bun/issues/49900) | @bunnery/ui's responsive e2e (`responsive.e2e.test.ts`) and the security layout e2e (`screens.e2e.test.ts`) |
 | [On a pipe, `process.stdout` reports nothing pending while a write is, so `process.exit()` cuts the output off](./stdout-pipe-pending-write-unseen.md) | 1.4.5-canary.1 | not yet | [#46187](https://github.com/oven-sh/bun/issues/46187) (`child.stdin`; our case [commented](https://github.com/oven-sh/bun/issues/46187#issuecomment-7500086855)) | @bunnery/client's `bun-client` bin (`lib/codegen/cli.ts`) |
 | [`bun build` leaves `import.meta.require()` with a constant path unbundled, so a `--compile` executable cannot find the file](./import-meta-require-not-bundled.md) | 1.4.6-canary.1 | not yet | [#50327](https://github.com/oven-sh/bun/issues/50327) | @bunnery/jobs' `packageVersion()` (`lib/api/spec/openapi.ts`, `asyncapi.ts`) |
+| [A `Response` rebuilt from a string-backed one's body, or one whose `body` was read, is served as `application/octet-stream`](./rebuilt-response-loses-body-type.md) | 1.4.2 to 1.4.5 | 1.5.0 | not filed (fixed) | `BunResponse`'s `clonedPassThrough` (`res.send(response)`) |
+| [A served `ReadableStream`'s `cancel()` gets no reason when the client leaves](./stream-cancel-no-reason.md) | 1.4.2 | 1.4.3 | [#17175](https://github.com/oven-sh/bun/issues/17175) (closed) | `BunResponse`'s streamed body `cancel` |
 | [A `Response` made of an async iterable is read without end once its `body` is read from JavaScript](./async-iterable-body-no-backpressure.md) | 1.4.2 (fixed in 1.4.3) | 1.4.3 | [#41757](https://github.com/oven-sh/bun/pull/41757) (the fix) | `iterableBodyStream` (`packages/common/lib/iterableBody.ts`), for `res.send()` and Nest's replies |
 | [A JavaScript array passed to `sql.unsafe()` reaches Postgres as bare comma-separated text](./sql-unsafe-array-parameter-bare-csv.md) | 1.4.2 (not 1.5.0-canary.1) | 1.4.4 | [#39878](https://github.com/oven-sh/bun/issues/39878) (closed, duplicate of [#29551](https://github.com/oven-sh/bun/issues/29551)) | @bunnery/cache's `pgTextArray` (`lib/drivers/pg-array.ts`) |
 | [`new SQL({ adapter: "sqlite", url })` ignores the URL and opens `:memory:`](./sqlite-adapter-ignores-url.md) | 1.4.2 (not 1.5.0-canary.1) | 1.4.4 | [#38427](https://github.com/oven-sh/bun/pull/38427) (closed) | @bunnery/sql's `sqlClientOptions` (`lib/connection/connection.ts`) |
@@ -43,7 +45,10 @@ it and the test that guards it.
 in the "Fixed in" column exit 0, and each exits 1 on the release before the
 one named (1.4.3 for the 1.4.4 fixes, 1.4.5 for the 1.5.0 ones; the
 async-iterable one was already 0 on 1.4.3). The other seventeen still exit
-1, one of them by design (SQLite's `sql.begin()`). Development needs Bun 1.5.0, so the workarounds in tests and examples
+1, one of them by design (SQLite's `sql.begin()`). Two added on 2026-12-27, from a run of
+@bunnery/common's suite on 1.4.2, exit 0 on 1.5.0 as well: the rebuilt
+`Response`'s lost type (1 on 1.4.5) and the stream cancel with no reason
+(1 on 1.4.2, 0 from 1.4.3). Development needs Bun 1.5.0, so the workarounds in tests and examples
 are gone. The ones in shipped code stay until the packages' `engines.bun`
 (1.4.2) reaches the release that fixed them, and @bunnery/security's duplicate
 `Host` check and @bunnery/cache's zstd size limit stay even then, as

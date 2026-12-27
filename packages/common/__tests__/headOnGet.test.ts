@@ -15,6 +15,8 @@ import { BunRouter } from "../lib/BunRouter";
  */
 
 const TEXT = "text/plain;charset=utf-8";
+/** Bun 1.4, the packages' floor, which answers a bodiless HEAD as 1.4 did. */
+const BUN_1_4 = Bun.semver.satisfies(Bun.version, "<1.5.0");
 const JSON_TYPE = "application/json;charset=utf-8";
 
 /** Sends a raw request and returns the response head (lower-cased) and body. */
@@ -83,9 +85,10 @@ describe("HEAD on a GET route: what it answers", () => {
       // writes no `Content-Length` on a HEAD answer with no body
       // (oven-sh/bun#49300, Bun 1.5.0: it cannot know what GET would send,
       // and RFC 9110 §8.6 lets a HEAD answer leave it out), as Express 5 on
-      // Node does for this route. Bun 1.4 wrote `0`. A `""` body is still
-      // measured, "0".
-      const NO_BODY = [undefined];
+      // Node does for this route. Bun 1.4, which the packages still support,
+      // writes `0`, which RFC 9110 allows too: each Bun is held to its own.
+      // A `""` body is still measured, "0".
+      const NO_BODY = BUN_1_4 ? ["0"] : [undefined];
       const cases: [string, number, string, (string | undefined)[]][] = [
         ["/text", 200, TEXT, ["5"]],
         ["/created", 201, TEXT, ["4"]],

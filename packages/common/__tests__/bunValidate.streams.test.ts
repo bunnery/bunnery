@@ -529,7 +529,12 @@ describe("a bad FIRST chunk over a socket, under error (accepted behaviour)", ()
     } catch {
       outcome = "reset";
     }
-    expect(outcome).toBe('status 200, "", error');
+    // Bun 1.4, which the packages still support: reset before any response.
+    expect(outcome).toBe(
+      Bun.semver.satisfies(Bun.version, "<1.5.0")
+        ? "reset"
+        : 'status 200, "", error',
+    );
     await until(() => streamLogs(events, "error").length === 1);
     expect(JSON.stringify(events)).not.toContain("LEAK");
   });
@@ -1442,7 +1447,10 @@ describe("opaque(): the media type is declared, the body never read", () => {
 
   it("a passed-through Response is not cloned; negative control: under a whole-body schema it is", async () => {
     // send() writes a copy of the given Response, so the clone is counted on
-    // every Response, not only the one the route built.
+    // every Response, not only the one the route built. On Bun 1.4, which the
+    // packages still support, that copy is itself a clone (it keeps a string
+    // body's type there): one per request, the pass-through's own.
+    const passThrough = Bun.semver.satisfies(Bun.version, "<1.5.0") ? 1 : 0;
     const clone = spyOn(Response.prototype, "clone");
     try {
       const native = (): Response =>
@@ -1450,9 +1458,9 @@ describe("opaque(): the media type is declared, the body never read", () => {
           headers: { "content-type": "image/png" },
         });
       expect((await route(opaque(), native)).status).toBe(200);
-      expect(clone).toHaveBeenCalledTimes(0);
+      expect(clone).toHaveBeenCalledTimes(passThrough);
       expect((await route(never, native)).status).toBe(500);
-      expect(clone.mock.calls.length).toBeGreaterThan(0);
+      expect(clone.mock.calls.length).toBeGreaterThan(passThrough);
     } finally {
       clone.mockRestore();
     }

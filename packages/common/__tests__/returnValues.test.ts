@@ -202,13 +202,31 @@ async function answers(path: string, method: "GET" | "HEAD") {
   };
 }
 
+/**
+ * Bun before 1.5.0, which the packages still support: a served HEAD of a
+ * returned `Response` built from a string has a type of Bun's choosing.
+ */
+const HEAD_LOSES_STRING_TYPE = Bun.semver.satisfies(Bun.version, "<1.5.0");
+
 describe("returns(): each value is sent", () => {
   for (const [name, { sends, servedTypeOnly }] of Object.entries(CASES)) {
     it(`${name}: ${sends.status} ${sends.type ?? "(no type)"}`, async () => {
       const get = await answers(pathOf(name, true), "GET");
       const head = await answers(pathOf(name, true), "HEAD");
       expect(get.served).toEqual(sends);
-      expect(head.served).toEqual({ ...sends, body: "" });
+      if (name === "Response" && HEAD_LOSES_STRING_TYPE) {
+        // Bun before 1.5.0 writes no type for a served HEAD of a Response
+        // built from a string (oven-sh/bun#46337), and the type is not in
+        // the Response's headers to copy (docs/bun-bugs/
+        // response-headers-miss-body-content-type.md): only reading the body
+        // would tell. The status and the empty body still hold.
+        expect({ ...head.served, type: sends.type }).toEqual({
+          ...sends,
+          body: "",
+        });
+      } else {
+        expect(head.served).toEqual({ ...sends, body: "" });
+      }
       if (servedTypeOnly) {
         expect({ ...get.fetch, type: sends.type }).toEqual(sends);
       } else {
