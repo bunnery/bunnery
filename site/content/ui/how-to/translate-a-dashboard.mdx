@@ -162,3 +162,9 @@ A message that does not parse, or that names a value its English does not have, 
 - **A dashboard mounted in your own page** takes the same `locale`, `locales` and `messages`, sets `lang` and `dir` on its own element and never on your page, and switches with `ui.setLocale("fr")`.
 - **Your own side menu** names the dashboard's sections in the same language: `jobsSectionLabels(messages.fr)` from `@bunnery/ui/jobs/browser` (and `securitySectionLabels`, `docsSectionLabels`) reads the same messages, and a mounted dashboard calls `onSectionLabels(names)` with the names it shows, again whenever the language changes or a translation arrives.
 - **Your app's own text** can share the same messages and checks: pass your `createI18n()` instance as `i18n`, as [@bunnery/i18n](/i18n/) describes.
+
+More on the messages themselves, in @bunnery/i18n's guides:
+
+- [Plurals and select in ICU messages for Bun](/i18n/messages/), for a message's arguments and plurals;
+- [Load translation JSON files in Bun](/i18n/how-to/load-translation-files/), for translations kept in files;
+- [Fill missing translations automatically](/i18n/machine-translation/), for what a language lacks.
