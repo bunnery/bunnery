@@ -766,7 +766,10 @@ Example:
 `router.get("/users/:id", h).setName("user")` names the route just
 registered, and `getRouteByName("user")` looks it up. Calling `setName` after
 `use`, `group`, `domain` or a mount throws, because middleware cannot be
-named. A duplicate name also throws.
+named. A name belongs to one route: a duplicate throws
+(`Route with name "user" already exists.`), whether it comes from `setName`,
+a route's `name` option or a mounted router's routes, so a router with named
+routes can be mounted only once.
 
 Matched pipelines are cached per host, path and method. The cache key is the
 **resolved** path, so a route carrying an id needs one entry per distinct id.

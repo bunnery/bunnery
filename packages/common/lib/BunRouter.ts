@@ -2286,7 +2286,7 @@ export class BunRouter<
     const routes = this.routes();
     if (option.name) {
       if (routes.some((route) => route.name === option.name)) {
-        throw new Error(`Route with name "${option.name}" already exists..`);
+        throw new Error(`Route with name "${option.name}" already exists.`);
       }
     }
 
@@ -9144,7 +9144,8 @@ export class BunRouter<
    *
    * @throws TypeError when the previous registration was not a route handler
    *   (`use`, `group`, `domain`, a mount) — middleware cannot be named.
-   * @throws Error when another route already has the name.
+   * @throws Error when another route already has the name, including one a
+   *   mounted router brought: a router with named routes is mounted once.
    */
   setName(name: string): this {
     const route = this.#lastRoute;
@@ -9158,7 +9159,7 @@ export class BunRouter<
         (existing) => existing !== route && existing.name === name,
       )
     ) {
-      throw new Error(`Route with name "${name}" already exists..`);
+      throw new Error(`Route with name "${name}" already exists.`);
     }
 
     route.setName(name);
@@ -9217,7 +9218,9 @@ export class BunRouter<
   /**
    * The path of the route named `name`, built from `params`: a missing
    * optional param leaves its segment out, a missing required one throws a
-   * `TypeError`. The last route with that name wins.
+   * `TypeError`. A name belongs to one route: a second route given a name
+   * already taken, by {@link setName}, a route option or a mounted router's
+   * routes, throws when it is registered.
    *
    * @throws TypeError when no route has that name.
    */
