@@ -102,7 +102,10 @@ export interface SqlDialect {
    * where the engine does not render a definition — MySQL and MariaDB — and
    * `NULL` elsewhere, so an index whose columns changed is still noticed there.
    * `uniq` is whether it is a unique index (a boolean, or `1`/`0` as the
-   * engine returns one), which a sync never drops (#889).
+   * engine returns one), which a sync never drops (#889). `valid`, where the
+   * engine reports it (Postgres), is `false` for an index a failed
+   * `CREATE INDEX CONCURRENTLY` left behind, which a sync rebuilds; absent or
+   * `NULL` elsewhere.
    *
    * Takes the table's name as its bind parameter, and `schema`, when given,
    * as a second one: the Postgres schema the table is in, as the catalog

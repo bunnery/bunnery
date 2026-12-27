@@ -29,6 +29,22 @@ interface IndexRow extends BaseIndexRow {
   columns: string | null;
   /** Whether it is a unique index: a boolean, or `1`/`0` as the engine returns one. */
   uniq: boolean | number | string | null;
+  /**
+   * Whether the index is valid, where the engine reports it (Postgres): an
+   * index a failed concurrent build left behind is `false`. Absent or `null`
+   * elsewhere.
+   */
+  valid?: boolean | number | string | null;
+}
+
+/**
+ * Whether the database reports an index as invalid: on Postgres, one a failed
+ * `CREATE INDEX CONCURRENTLY` left behind (a unique build over duplicates, a
+ * deadlock, a cancelled build). Queries never use it and it may enforce
+ * nothing, so a sync drops and rebuilds it, unique or not (#1443).
+ */
+function isInvalidRow(row: IndexRow): boolean {
+  return row.valid === false || row.valid === "f" || row.valid === 0;
 }
 
 /** Whether the database reports an index as unique, which a sync never drops (#889). */
@@ -261,6 +277,31 @@ export async function syncSqlSchema(
           target: index.name,
           statement: renderIndex(index, dialect, true, { quote, schema }),
           reason: "the driver defines it and the table does not have it",
+          blocking: indexBuildBlocks(dialect),
+          applied: false,
+        });
+        continue;
+      }
+
+      // An index a failed concurrent build left behind exists by name only:
+      // dropped and built again, before any other comparison.
+      if (isInvalidRow(found)) {
+        changes.push({
+          kind: "drop-index",
+          table,
+          target: index.name,
+          statement: dialect.dropIndex(index.name, tableRef(table), schema),
+          reason:
+            "is invalid: an earlier build of it failed and left it behind",
+          blocking: false,
+          applied: false,
+        });
+        changes.push({
+          kind: "create-index",
+          table,
+          target: index.name,
+          statement: renderIndex(index, dialect, true, { quote, schema }),
+          reason: "rebuilt, as its earlier build did not finish",
           blocking: indexBuildBlocks(dialect),
           applied: false,
         });
