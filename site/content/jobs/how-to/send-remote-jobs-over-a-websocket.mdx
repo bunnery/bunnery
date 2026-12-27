@@ -1,0 +1,252 @@
+---
+title: Send remote jobs over one WebSocket
+navTitle: Over a WebSocket
+description: Carry many @bunnery/jobs attempts over one long-lived WebSocket to an executor instead of one HTTP request each, with every frame signed and numbered.
+related:
+  - /jobs/remote-workers/
+  - /jobs/how-to/stream-progress-from-a-remote-job/
+  - /common/websockets/
+---
+
+A remote worker sends each attempt to its executor in an HTTP request of its own. For thousands of short jobs, that is thousands of connections, each with its own setup cost, and some platforms bill or limit per request. A **session** carries them all over one long-lived connection instead: here a WebSocket that the worker opens once and keeps.
+
+The connection itself needs no trust. Each session starts with a signed greeting from each side, and every frame after it is signed and numbered, so a frame that was changed, replayed or dropped on the way is refused.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Both sides need to read a WebSocket's frames in order, as they come. Create `inbox.ts`, which both use:
+
+```ts title="inbox.ts" from="examples/docs/jobs/how-to/send-remote-jobs-over-a-websocket/inbox.ts"
+// The frames one side of a WebSocket has received, read
+// once, in order, as an async iterator.
+export function inbox() {
+  const items: Uint8Array[] = [];
+  let wake = () => {};
+  let ended = false;
+  return {
+    push(frame: Uint8Array) {
+      items.push(frame);
+      wake();
+    },
+    end() {
+      ended = true;
+      wake();
+    },
+    async *frames(): AsyncGenerator<Uint8Array> {
+      for (;;) {
+        const item = items.shift();
+        if (item) yield item;
+        else if (ended) return;
+        else await new Promise<void>((done) => (wake = done));
+      }
+    },
+  };
+}
+```
+
+Create `executor.ts`. It is a WebSocket server, and it hands each connection to `executor.acceptSession()`, which serves every job sent over it:
+
+```ts title="executor.ts" from="examples/docs/jobs/how-to/send-remote-jobs-over-a-websocket/executor.ts"
+import process from "node:process";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { inbox } from "./inbox";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+
+const executor = createRemoteExecutor({
+  secret,
+  handlers: {
+    resize: async (job) => {
+      await job.updateProgress(50);
+      return `${job.id} resized`;
+    },
+  },
+});
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+// Each WebSocket is one session: many jobs, one connection.
+const server = Bun.serve<{ inbound: ReturnType<typeof inbox> }>({
+  port: 4000,
+  fetch(request, srv) {
+    const data = { inbound: inbox() };
+    if (srv.upgrade(request, { data })) return undefined;
+    return new Response("WebSocket only", { status: 426 });
+  },
+  websocket: {
+    open(ws) {
+      executor.acceptSession({
+        capabilities: { encoding: "text" },
+        label: `session from ${ws.remoteAddress}`,
+        send: async (frame) => {
+          ws.send(decoder.decode(frame));
+        },
+        frames: ws.data.inbound.frames(),
+        close: async (options) => {
+          ws.close(4000, options?.reason ?? "");
+        },
+      });
+    },
+    message(ws, message) {
+      const text = typeof message === "string" ? message : "";
+      ws.data.inbound.push(encoder.encode(text));
+    },
+    close(ws) {
+      ws.data.inbound.end();
+    },
+  },
+});
+console.log(`Executor on ${server.url}`);
+```
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun executor.ts
+```
+
+```text title="You should see"
+Executor on http://localhost:4000/
+```
+
+In a second terminal, in the same folder, create `worker.ts`. It describes how to open a WebSocket to the executor as a **compute provider** (a small object that says how the worker reaches a platform), and gives it to a remote worker, which sends three jobs over it:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/send-remote-jobs-over-a-websocket/worker.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+import { defineComputeProvider } from "@bunnery/jobs/provider";
+import type { DuplexSession, TransportClose } from "@bunnery/jobs/provider";
+import { inbox } from "./inbox";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+// Opens one WebSocket to the executor, as a session.
+async function open(url: string): Promise<DuplexSession> {
+  const ws = new WebSocket(url);
+  const inbound = inbox();
+  const closed = Promise.withResolvers<TransportClose>();
+  ws.addEventListener("message", (event) => {
+    inbound.push(encoder.encode(String(event.data)));
+  });
+  ws.addEventListener("close", (event) => {
+    inbound.end();
+    closed.resolve({ clean: event.wasClean, code: event.code });
+  });
+  const opened = Promise.withResolvers<void>();
+  ws.addEventListener("open", () => opened.resolve());
+  ws.addEventListener("error", () => opened.reject());
+  await opened.promise;
+  return {
+    label: url,
+    send: async (frame) => ws.send(decoder.decode(frame)),
+    frames: inbound.frames(),
+    closed: closed.promise,
+    close: async () => ws.close(1000),
+    bufferedBytes: () => ws.bufferedAmount,
+  };
+}
+
+// The worker carries its jobs through this provider.
+const overWebSocket = defineComputeProvider<object>({
+  name: "my-websocket",
+  version: "1.0.0",
+  kind: "websocket",
+  apiVersion: { core: "0.1", execute: "0.2" },
+  execute: () => ({
+    capabilities: {
+      binding: "websocket",
+      shape: "session",
+      direction: "forward",
+      streaming: true,
+      duplex: true,
+      ordered: true,
+      reliable: true,
+      flowControl: true,
+      maxFrameBytes: 1_048_576,
+      maxMessageBytes: 1_048_576, // the executor's own limits
+
+      encoding: "text",
+      confidential: true, // wss: on a real network
+      resumable: false,
+      maxDurationMs: 300_000,
+    },
+    open: async (ctx) => await open(ctx.endpoint.url),
+  }),
+});
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+const media = jobs.queue("media");
+const worker = jobs.remoteWorker("media", {
+  provider: overWebSocket({}),
+  url: "http://127.0.0.1:4000/",
+  secret,
+});
+let completed = 0;
+const done = Promise.withResolvers<void>();
+worker.on("completed", (job, result) => {
+  console.log(`${job.name}: ${String(result)}`);
+  if (++completed === 3) done.resolve();
+});
+
+for (const id of ["a", "b", "c"]) {
+  await media.add("resize", {}, { jobId: `photo-${id}` });
+}
+void worker.run();
+await done.promise;
+
+const { binding, sessions } = worker.target.remote ?? {};
+console.log(`binding: ${binding}, open: ${sessions?.open}`);
+await worker.close();
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+resize: photo-a resized
+resize: photo-b resized
+resize: photo-c resized
+binding: websocket, open: 1
+```
+
+The three jobs ran on the executor over one WebSocket, the one session still open at the end.
+
+## What the code does
+
+- **`executor.acceptSession(io)`** serves one two-way channel. `io` says how to send a frame, gives the frames received, and how to close it. A greeting that does not verify, or that comes from a clock too far off, closes the channel with the reason.
+- **`shape: "session"`** in the provider's `capabilities` tells the worker to hold channels open with `open()` rather than send a request per attempt. `direction: "forward"` says the worker dials out.
+- **`maxMessageBytes` and `maxDurationMs`** are what the channel can carry. Here they match the executor's own defaults, 1 MiB and five minutes. When they are smaller, the worker uses the smaller and logs a warning once.
+- **`confidential: true`** says nobody on the way can read the frames. That is true on your own machine, as here, and over `wss:` on a network.
+- **`sessions`** on the remote worker's options opens more than one channel, up to 64, and spreads the attempts over them. The default is one.
+
+## When a session goes quiet or drops
+
+- **The executor says what runs** every 10 seconds by default, and the worker pings a quiet channel. A channel that says nothing for 25 seconds is dropped, counted as lost, and the worker asks the executor what became of its attempts, as it does for a lost HTTP answer.
+- **A draining executor takes nothing new** on its sessions. The worker sends the next attempts over a fresh session, or waits.
+- **The wrong secret** is refused at the greeting, and the worker stops sending until it is fixed, without failing a job. Its log names the reason, `SIGNATURE_INVALID`.
+
+## Go live
+
+- **Use `wss:`**, a WebSocket over TLS, between two machines, and keep `confidential: true` only then.
+- **Keep the secret in the environment** on both sides, as `EXECUTOR_SECRET` here: `openssl rand -base64 32` makes one.
+- **Give every executor the same `store`** (an option of `createRemoteExecutor`: one you supply, kept in Redis or a KV store) when several sit behind one address, so the worker's questions about an attempt reach one that knows it.
+
+## Next
+
+[Run Bun queue jobs on a serverless function](/jobs/how-to/run-jobs-on-a-serverless-function/) puts the executor where it costs nothing while idle.

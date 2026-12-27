@@ -163,6 +163,7 @@ export const sections: Section[] = [
           "remote-workers",
           "summoning",
           "analytics",
+          "namespaces",
           "compare",
         ],
       },
@@ -245,6 +246,9 @@ export const sections: Section[] = [
         pages: [
           "how-to/run-jobs-on-a-serverless-function",
           "how-to/run-each-job-in-a-container",
+          "how-to/harden-a-child-process",
+          "how-to/stream-progress-from-a-remote-job",
+          "how-to/send-remote-jobs-over-a-websocket",
           "how-to/summon-workers-on-aws",
           "how-to/summon-workers-on-fly-io",
           "how-to/summon-workers-on-google-cloud",

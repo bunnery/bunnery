@@ -1,0 +1,128 @@
+---
+title: Share one job database between Bun services
+navTitle: Namespaces
+description: Let several Bun services use one Redis or Postgres for their jobs without seeing each other's queues, by giving each @bunnery/jobs service its own namespace.
+related:
+  - /jobs/queues/
+  - /jobs/storage/
+  - /sql/how-to/share-a-database-between-packages/
+---
+
+A shop and its billing service often run on the same Redis or Postgres, and both have a queue called `emails`. Without something to tell them apart, the billing worker would take the shop's welcome emails, and a job id one service picked could clash with the other's. A **namespace** is the name that keeps them apart: every queue, job, worker and schedule belongs to one, and two namespaces on one database never see each other.
+
+Think of a shared office building with one post room. Every company on every floor has a "Sales" department, and the post still reaches the right one, because each letter carries the company's name as well as the department's.
+
+## When to use it
+
+- **Every app needs one.** `namespace` is required, so there is no app without one. Use your app's name, such as `"shop"`.
+- **Give each service its own** when several services share one store. They need nothing else to stay apart: no table per service, no key prefix of your own.
+- **Give two programs the same one** when they are the same app: a web server that adds jobs and a worker that runs them must share a namespace, or the worker never sees the jobs.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `shop.ts`. It adds a welcome email with the id `welcome-42` to a queue called `emails`, on a SQLite file both services share:
+
+```ts title="shop.ts" from="examples/docs/jobs/namespaces/shop.ts"
+import { BunJobs } from "@bunnery/jobs";
+
+// The shop's own name for its jobs, on the shared database.
+const jobs = new BunJobs({
+  namespace: "shop",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+const emails = jobs.queue<{ to: string }>("emails");
+
+// The same id twice is one job: adding it again does nothing.
+await emails.add("welcome", { to: "ada@example.com" }, { jobId: "welcome-42" });
+
+const waiting = await emails.count("waiting");
+console.log(`shop: ${waiting} waiting in emails`);
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun shop.ts
+```
+
+```text title="You should see"
+shop: 1 waiting in emails
+```
+
+Create `billing.ts`. It is another service, with a queue of the same name and a job of the same id, and a worker that runs whatever is waiting there:
+
+```ts title="billing.ts" from="examples/docs/jobs/namespaces/billing.ts"
+import { BunJobs } from "@bunnery/jobs";
+
+// Another service, the same database, its own namespace.
+const jobs = new BunJobs({
+  namespace: "billing",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+const emails = jobs.queue<{ to: string }>("emails");
+
+console.log(`billing: ${await emails.count("waiting")} waiting`);
+
+// The same queue name and the same job id as the shop's.
+await emails.add("receipt", { to: "ada@example.com" }, { jobId: "welcome-42" });
+
+const done = Promise.withResolvers<void>();
+const worker = jobs.worker<{ to: string }>(
+  "emails",
+  async (job) => {
+    console.log(`billing ran ${job.id}: ${job.name}`);
+    done.resolve();
+  },
+  { pollInterval: 50 },
+);
+void worker.run();
+
+await done.promise;
+await worker.close();
+console.log(`queues: ${(await jobs.listQueues()).join(", ")}`);
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun billing.ts
+```
+
+```text title="You should see"
+billing: 0 waiting
+billing ran welcome-42: receipt
+queues: emails
+```
+
+Billing saw none of the shop's jobs, so its id `welcome-42` was free, and its worker ran only its own receipt. Run the shop again:
+
+```sh title="Terminal"
+bun shop.ts
+```
+
+```text title="You should see"
+shop: 1 waiting in emails
+```
+
+The shop's welcome email is still waiting: billing's worker never took it. Adding `welcome-42` a second time changed nothing, because a job id is unique within its queue and namespace.
+
+## What the code does
+
+- **`namespace: "shop"`** and **`namespace: "billing"`** put each service's queues, jobs, workers and schedules apart, on the same `driver`.
+- **`jobId: "welcome-42"`** is unique within one queue of one namespace. The same id in another namespace is another job.
+- **`jobs.listQueues()`** lists only the queues of its own namespace, and `jobs.purge()` deletes only its own namespace's data.
+
+## Go live
+
+- **Use one namespace per app, the same in every program of it**: the server that adds jobs, every worker, and the scheduler. A worker in another namespace waits forever and takes nothing.
+- **Spell it the same way everywhere.** `"shop"` and `"Shop"` are two namespaces. Read it from one place, such as a constant your programs share.
+- **Keep it once it is live.** Changing it leaves every job already waiting in the old one, where no worker looks.
+- **A shared database is still shared.** A namespace keeps the jobs apart, not the servers' load or their credentials. Give a service that must not read another's jobs its own database or its own user.
+
+## Next
+
+[Store job queues in Redis, Postgres or SQLite](/jobs/storage/) says which store to share, and how.

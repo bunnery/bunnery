@@ -131,7 +131,7 @@ The image was resized in a process of its own. The runaway job overran its 300 m
 - **Not your environment.** A child gets a short list of variables, such as `PATH`, `HOME` and `TZ`, and none of your secrets. Name the ones it needs with `spawn: { passEnv: ["DATABASE_URL"] }`. A worker thread shares the whole `process.env`.
 - **Not your `.env` file.** It is started with `--no-env-file`.
 
-A worker thread is not a security boundary: it shares the process's memory, files and environment. For code you do not trust, use a child process and harden it, or a container: [Run each job in its own container from Bun](/jobs/how-to/run-each-job-in-a-container/).
+A worker thread is not a security boundary: it shares the process's memory, files and environment. For code you do not trust, use a child process and harden it, as [Limit a job's memory, CPU and environment](/jobs/how-to/harden-a-child-process/) shows, or a container: [Run each job in its own container from Bun](/jobs/how-to/run-each-job-in-a-container/).
 
 ## Next
 

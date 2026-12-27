@@ -148,6 +148,8 @@ The changes it makes by default do not stop a running queue, apart from new inde
 
 @bunnery/cache and @bunnery/security can keep their tables in the same database as the queues, each under its own prefix: [One database for jobs, cache and security](/sql/how-to/share-a-database-between-packages/).
 
+Several services can share one store for their jobs too, each in its own namespace: [Share one job database between Bun services](/jobs/namespaces/).
+
 ## Next
 
 [Events](/jobs/events/) let one program hear what happens to jobs in another.

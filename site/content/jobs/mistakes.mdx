@@ -15,7 +15,7 @@ Every error @bunnery/jobs throws has a `code` that stays the same between versio
 The worker and the code that adds jobs are not looking at the same queue. Check, in both:
 
 - **The same store.** Two `{ type: "memory" }` settings are two separate stores, and the memory store cannot be shared between programs at all. Share one `MemoryDriver` object in one program, or use a store both programs reach, as in the [quick start](/jobs/quick-start/).
-- **The same namespace and queue name**, spelled the same way.
+- **The same namespace and queue name**, spelled the same way: [Share one job database between Bun services](/jobs/namespaces/).
 - **A worker that runs.** `await worker.run()` starts it. A worker you only create does nothing.
 - **A queue that is not paused.** `await queue.isPaused()` says. `queue.resume()` undoes `queue.pause()`.
 - **A job that is due.** A job added with `delay` or `runAt` is `delayed` until then.
@@ -40,7 +40,7 @@ Each server's runner fires its own timetable. A runner in the default `single` m
 
 ### A runner's script reads `undefined` from `process.env`
 
-A runner starts its script as a separate process, which gets only a short list of safe variables, such as `PATH` and `HOME`. Name the others with `spawn: { passEnv: ["DATABASE_URL"] }`. [Runner](/jobs/runner/) shows it.
+A runner starts its script as a separate process, which gets only a short list of safe variables, such as `PATH` and `HOME`. Name the others with `spawn: { passEnv: ["DATABASE_URL"] }`. [Runner](/jobs/runner/) shows it, and [Limit a job's memory, CPU and environment](/jobs/how-to/harden-a-child-process/) says what a child gets.
 
 ### A schedule runs an hour early or late
 
