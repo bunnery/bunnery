@@ -1,0 +1,252 @@
+---
+title: Test machine translation without a service
+navTitle: Fake the translator
+description: Test @bunnery/i18n's machine translation with fakeTranslator and memoryStore in bun:test, and check a translator adapter of your own with the conformance kit.
+related:
+  - /i18n/machine-translation/
+  - /i18n/how-to/translate-with-google/
+  - /i18n/how-to/check-translations-in-ci/
+---
+
+A test of machine translation should not call a service: each call is billed, slow and its words change. `@bunnery/i18n/testing` gives you what a test needs instead. `fakeTranslator()` translates with no request, `memoryStore()` keeps translations as a shared cache would, and `runTranslatorConformance()` checks that a translator adapter of your own keeps every placeholder, plural and tag.
+
+## Try it
+
+```sh title="Terminal"
+mkdir shop-tests
+cd shop-tests
+bun init -y
+bun add @bunnery/i18n zod
+```
+
+Create `messages.ts`:
+
+```ts title="messages.ts" from="examples/docs/i18n/how-to/fake-the-translator/messages.ts"
+import { defineMessages } from "@bunnery/i18n";
+
+export const SHOP = defineMessages("shop", {
+  /** The page's heading. */
+  heading: "Your basket",
+  /** The checkout button. */
+  pay: "Pay now",
+  /** Greets the reader; name is a first name. */
+  hello: "Hello {name}",
+});
+```
+
+Create `shop.ts`. The app takes its translator and store as options, so a test can give it others:
+
+```ts title="shop.ts" from="examples/docs/i18n/how-to/fake-the-translator/shop.ts"
+import type { I18nStore, MachineTranslator } from "@bunnery/i18n";
+import { createI18n } from "@bunnery/i18n";
+import { SHOP } from "./messages";
+
+/** The app's languages, with the translator and store it is given. */
+export function createShopI18n(options: {
+  translate: MachineTranslator;
+  store?: I18nStore;
+}) {
+  return createI18n({
+    catalogues: [SHOP],
+    locales: ["en", "de"],
+    translate: options.translate,
+    cache: { store: options.store },
+  });
+}
+```
+
+## Test the app's translation
+
+Create `translate.test.ts`:
+
+```ts title="translate.test.ts" from="examples/docs/i18n/how-to/fake-the-translator/translate.test.ts"
+import { expect, test } from "bun:test";
+import { fakeTranslator, memoryStore } from "@bunnery/i18n/testing";
+import { SHOP } from "./messages";
+import { createShopI18n } from "./shop";
+
+test("a missing German message is machine-translated", async () => {
+  const i18n = createShopI18n({ translate: fakeTranslator() });
+  await i18n.ready("de");
+  const { t } = i18n.forLocale("de");
+  expect(t(SHOP.heading)).toBe("de: Your basket");
+  expect(t(SHOP.hello, { name: "Ada" })).toBe("de: Hello Ada");
+  expect(i18n.provenance("de", "shop.heading")?.translator).toBe("fake");
+  i18n.close();
+});
+
+test("a translation that renames its argument is refused", async () => {
+  // A service that translates {name} as {nom}: the English shows instead.
+  const i18n = createShopI18n({
+    translate: fakeTranslator(({ enValue }) =>
+      enValue.replace("{name}", "{nom}"),
+    ),
+  });
+  await i18n.ready("de");
+  expect(i18n.forLocale("de").t(SHOP.hello, { name: "Ada" })).toBe("Hello Ada");
+  i18n.close();
+});
+
+test("a second server reads the store and calls no translator", async () => {
+  const store = memoryStore();
+  const first = createShopI18n({ translate: fakeTranslator(), store });
+  await first.ready("de");
+  first.close();
+
+  let calls = 0;
+  const second = createShopI18n({
+    translate: fakeTranslator((request) => {
+      calls++;
+      return `again: ${request.enValue}`;
+    }),
+    store,
+  });
+  await second.ready("de");
+  expect(second.forLocale("de").t(SHOP.pay)).toBe("de: Pay now");
+  expect(calls).toBe(0);
+  second.close();
+});
+```
+
+- **`fakeTranslator()`** answers each message with the language and its English, `"de: Your basket"`, and keeps every argument. It is named `fake` in `provenance()`.
+- **`fakeTranslator(fn)`** answers what `fn` returns, for a service that answers badly: the translation that renames `{name}` is refused, and the English shows.
+- **`memoryStore()`** is a cache in memory. Two instances that share it share their translations, as two servers sharing Redis would.
+
+## Test your own adapter
+
+An adapter of your own, such as the one in [Translate with Google Cloud Translation in Bun](/i18n/how-to/translate-with-google/), turns a message into a request and the answer back into ICU. Copy its `google.ts`:
+
+```ts title="google.ts" from="examples/docs/i18n/how-to/fake-the-translator/google.ts"
+import type { MachineTranslator, TranslateRequest } from "@bunnery/i18n";
+import { z } from "zod";
+
+/** What Cloud Translation's v2 API answers. */
+const Answer = z.object({
+  data: z.object({
+    translations: z.array(z.object({ translatedText: z.string() })),
+  }),
+});
+
+const PLACEHOLDER = /\{[^{}]*\}/g;
+const KEPT = /<span translate="no">(\d+)<\/span>/g;
+
+/** Writes text as HTML, so `&` and `<` reach the service as text. */
+function escapeHtml(text: string): string {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
+
+/** Reads the HTML entities the service answers back into text. */
+function unescapeHtml(html: string): string {
+  return html
+    .replaceAll("&#39;", "'")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&amp;", "&");
+}
+
+/** Google Cloud Translation as a @bunnery/i18n translator. */
+export function googleTranslator(options: {
+  /** The API key. Keep it on the server. */
+  apiKey: string;
+  /** Default: Google's own address. */
+  endpoint?: string;
+}): MachineTranslator {
+  const endpoint = options.endpoint ?? "https://translation.googleapis.com";
+  return {
+    name: "google",
+    async translate({ lang, enValue, signal }: TranslateRequest) {
+      // Each {placeholder} becomes an element Google leaves alone.
+      const kept: string[] = [];
+      const html = escapeHtml(enValue).replace(PLACEHOLDER, (placeholder) => {
+        kept.push(placeholder);
+        return `<span translate="no">${kept.length - 1}</span>`;
+      });
+      const response = await fetch(`${endpoint}/language/translate/v2`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-goog-api-key": options.apiKey,
+        },
+        body: JSON.stringify({
+          q: html,
+          source: "en",
+          target: lang,
+          format: "html",
+        }),
+        signal,
+      });
+      if (!response.ok) {
+        // A wrong key or a disabled API: another try would fail the same way.
+        throw Object.assign(new Error(`Google answered ${response.status}`), {
+          retryable: response.status !== 401 && response.status !== 403,
+        });
+      }
+      const answer = Answer.parse(await response.json());
+      const translated = answer.data.translations[0]?.translatedText ?? "";
+      // Put the placeholders back, then read the HTML as text.
+      return unescapeHtml(
+        translated.replace(KEPT, (_, at: string) => kept[Number(at)] ?? ""),
+      );
+    },
+  };
+}
+```
+
+Create `google.conformance.test.ts`, which runs the kit against it, over a stand-in for the service:
+
+```ts title="google.conformance.test.ts" from="examples/docs/i18n/how-to/fake-the-translator/google.conformance.test.ts"
+import { afterAll } from "bun:test";
+import { runTranslatorConformance } from "@bunnery/i18n/testing";
+import { z } from "zod";
+import { googleTranslator } from "./google";
+
+// A stand-in for Google's API on a free port: it answers each text with
+// "fr: " before it, as a recorded answer would.
+const Asked = z.object({ q: z.string() });
+const service = Bun.serve({
+  port: 0,
+  async fetch(request) {
+    const { q } = Asked.parse(await request.json());
+    return Response.json({
+      data: { translations: [{ translatedText: `fr: ${q}` }] },
+    });
+  },
+});
+afterAll(() => service.stop(true));
+
+runTranslatorConformance(
+  googleTranslator({
+    apiKey: "test-key-not-a-real-one",
+    endpoint: service.url.origin,
+  }),
+  "fr",
+);
+```
+
+```sh title="Terminal"
+bun test
+```
+
+Every test passes. The kit adds six of its own:
+
+```text
+the google translator:
+  translates plain text into fr, keeping its ICU
+  translates argument text into fr, keeping its ICU
+  translates plural text into fr, keeping its ICU
+  translates tag text into fr, keeping its ICU
+  answers a batch whole and in order
+  rejects a request whose signal is aborted
+```
+
+- **Each answer is held to the English** the way the app holds a real translation: it must parse, keep the arguments and tags, and have the plural forms the language uses.
+- **Run it against a stand-in or a recording**, as here, in every test run. Against the real service, run it on purpose only, since each run is billed.
+- **The warning** `bun test` prints, about `{nom}`, is the refused translation of the second test.
+
+## Next
+
+[Fill missing translations automatically](/i18n/machine-translation/) explains what the app does with a translation. [Check translations in CI with bunnery-i18n](/i18n/how-to/check-translations-in-ci/) checks the files a person wrote.

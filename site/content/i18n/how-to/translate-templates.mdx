@@ -1,0 +1,138 @@
+---
+title: Use translations in server-rendered templates
+navTitle: In templates
+description: Hand a server-rendered view its reader's language with res.locals.t and res.locals.locale from i18nMiddleware, and set the page's lang and dir attributes.
+related:
+  - /i18n/quick-start/
+  - /i18n/right-to-left/
+  - /i18n/how-to/remember-the-language/
+---
+
+A page rendered on the server from a template, with ejs, pug or Handlebars, needs the reader's text inside the template. @bunnery/i18n's `i18nMiddleware` puts two values in `res.locals`, which every template sees: `locale`, the request's language, and `t`, its text function. Set the page's `lang` and `dir` from them too, so a browser and a screen reader know the language and an Arabic page reads right to left.
+
+## Try it
+
+```sh title="Terminal"
+mkdir shop-views
+cd shop-views
+bun init -y
+bun add @bunnery/i18n @bunnery/common ejs
+```
+
+Create `messages.ts`:
+
+```ts title="messages.ts" from="examples/docs/i18n/how-to/translate-templates/messages.ts"
+import { defineMessages } from "@bunnery/i18n";
+
+export const SHOP = defineMessages("shop", {
+  /** The basket page's heading. */
+  title: "Your basket",
+  /** How many items are in the basket. */
+  basket: "{count, plural, one {# item} other {# items}} in your basket",
+});
+```
+
+Create a folder `views` with the page's template. `t` takes a message by its full key, and its arguments:
+
+```html title="views/basket.ejs" from="examples/docs/i18n/how-to/translate-templates/views/basket.ejs"
+<!doctype html>
+<html
+  lang="<%= locale %>"
+  dir="<%= dir %>"
+>
+  <head>
+    <title><%= t("shop.title") %></title>
+  </head>
+  <body>
+    <h1><%= t("shop.title") %></h1>
+    <p><%= t("shop.basket", { count }) %></p>
+  </body>
+</html>
+```
+
+Create `server.ts`, with French and Arabic:
+
+```ts title="server.ts" from="examples/docs/i18n/how-to/translate-templates/server.ts"
+import { join } from "node:path";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createI18n } from "@bunnery/i18n";
+import type { I18nRequest } from "@bunnery/i18n/http";
+import { i18nMiddleware } from "@bunnery/i18n/http";
+import { SHOP } from "./messages";
+
+const i18n = createI18n({
+  catalogues: [SHOP],
+  messages: {
+    fr: {
+      "shop.title": "Votre panier",
+      "shop.basket":
+        "{count, plural, one {# article} other {# articles}} dans votre panier",
+    },
+    ar: {
+      "shop.title": "سلتك",
+      "shop.basket":
+        "{count, plural, zero {لا عناصر} one {عنصر واحد} two {عنصران} few {# عناصر} many {# عنصرًا} other {# عنصر}} في سلتك",
+    },
+  },
+});
+
+const app = new BunHttpAdapter();
+app.set("views", join(import.meta.dir, "views"));
+app.set("view engine", "ejs");
+
+// Puts the request's locale and t in res.locals, for every template.
+app.use(i18nMiddleware(i18n));
+
+app.get("/basket", (req: I18nRequest, res) => {
+  // The page's direction: "rtl" for Arabic, "ltr" for the others.
+  res.render("basket", { dir: req.text?.dir ?? "ltr", count: 2 });
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000");
+```
+
+- **`res.locals.locale` and `res.locals.t`** are set on every request by `i18nMiddleware`, so no route passes them.
+- **`dir`** comes from the request's text, `req.text.dir`: `"rtl"` for Arabic, Hebrew and Persian.
+- **`<%= %>`** escapes what it prints, a translation included.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+In a second terminal, create `try.ts`:
+
+```ts title="try.ts" from="examples/docs/i18n/how-to/translate-templates/try.ts"
+for (const language of ["en", "fr", "ar"]) {
+  const answer = await fetch("http://localhost:3000/basket", {
+    headers: { "accept-language": language },
+  });
+  const page = await answer.text();
+  // The page's lang and dir, and its paragraph, as a browser gets them.
+  const lang = page.match(/lang="([^"]*)"/)?.[1];
+  const dir = page.match(/dir="([^"]*)"/)?.[1];
+  console.log(`lang=${lang} dir=${dir}: ${page.match(/<p>.*<\/p>/)?.[0]}`);
+}
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+lang=en dir=ltr: <p>2 items in your basket</p>
+lang=fr dir=ltr: <p>2 articles dans votre panier</p>
+lang=ar dir=rtl: <p>عنصران في سلتك</p>
+```
+
+## Keys in a template are not typed
+
+In TypeScript, `t(SHOP.basket, { count })` is checked: a misspelled argument does not compile. A template is not TypeScript, so `t("shop.basket", …)` takes any key. A key no catalogue has shows as itself, `shop.baskte` on the page, which is easy to spot. Run `bunnery-i18n check` in your build to hold the translations to the English.
+
+## Next
+
+[Support right-to-left languages like Arabic](/i18n/right-to-left/) covers a mirrored layout. [Let visitors pick a language with a cookie](/i18n/how-to/remember-the-language/) lets a reader choose.

@@ -1,0 +1,95 @@
+---
+title: Fall back to English when a translation is missing
+navTitle: Fallbacks
+description: How @bunnery/i18n looks a key up through pt-BR, pt, your fallback language and the English, so a half-translated language still shows a whole page.
+related:
+  - /i18n/messages/
+  - /i18n/choosing-a-language/
+  - /i18n/machine-translation/
+---
+
+Translations are rarely finished. A new message ships before its translation, and a regional variant such as Brazilian Portuguese differs from Portugal's in only a few words. So @bunnery/i18n never shows a gap: when the reader's language has no text for a message, it looks further along a fixed order, and ends at the English you wrote in the catalogue. A half-translated language still shows a whole page, partly in English, never a raw key.
+
+## The order
+
+For a reader of `pt-BR`, each message is looked up in:
+
+1. **`pt-BR`**, the reader's language;
+2. **`pt`**, each less specific tag of it in turn;
+3. **the fallback language**, `fallbackLocale`, English by default;
+4. **`messages.en`**, English you give as messages, such as a reworded line;
+5. **the catalogue's English**, written in `defineMessages()`.
+
+A key that no catalogue has is shown as itself.
+
+## See it
+
+```sh title="Terminal"
+mkdir shop-fallbacks
+cd shop-fallbacks
+bun init -y
+bun add @bunnery/i18n
+```
+
+Create `fallback.ts`. Its Brazilian Portuguese has one message, the European Portuguese all but one, and the English has a reworded line:
+
+```ts title="fallback.ts" from="examples/docs/i18n/fallbacks/fallback.ts"
+import { createI18n, defineMessages } from "@bunnery/i18n";
+
+const SHOP = defineMessages("shop", {
+  hello: "Hello!",
+  basket: "Your basket",
+  pay: "Pay now",
+  help: "Need help? Write to us.",
+});
+
+const i18n = createI18n({
+  catalogues: [SHOP],
+  locales: ["en", "pt", "pt-BR"],
+  messages: {
+    // The English an editor reworded, in place of the catalogue's.
+    en: { "shop.help": "Questions? Write to help@example.com." },
+    // European Portuguese, all but help.
+    pt: {
+      "shop.hello": "Olá!",
+      "shop.basket": "O seu cesto",
+      "shop.pay": "Pagar agora",
+    },
+    // Brazilian Portuguese says only what differs.
+    "pt-BR": { "shop.basket": "Seu carrinho" },
+  },
+});
+
+for (const locale of ["pt-BR", "pt", "fr"]) {
+  const { t, locale: shown } = i18n.forLocale(locale);
+  const keys = [SHOP.hello, SHOP.basket, SHOP.pay, SHOP.help];
+  console.log(`${locale} (${shown}): ${keys.map((key) => t(key)).join(" | ")}`);
+}
+
+// A key no catalogue has is shown as itself.
+console.log(i18n.forLocale("pt").t("shop.nothing"));
+```
+
+```sh title="Terminal"
+bun fallback.ts
+```
+
+```text title="You should see"
+pt-BR (pt-BR): Olá! | Seu carrinho | Pagar agora | Questions? Write to help@example.com.
+pt (pt): Olá! | O seu cesto | Pagar agora | Questions? Write to help@example.com.
+fr (en): Hello! | Your basket | Pay now | Questions? Write to help@example.com.
+shop.nothing
+```
+
+- **`pt-BR`** takes its basket from itself, its greeting and button from `pt`, and the help line from the English.
+- **A variant says only what differs**, so `pt-BR` needs no copy of every `pt` message.
+- **`fr` is not offered**, so `forLocale("fr")` gives the fallback language, and `locale` says so.
+- **`messages.en`** wins over the catalogue's English. Use it for a copy editor's change without touching the code.
+
+## When the text arrives later
+
+A language loaded from a file or a service, and a message sent for machine translation, falls back the same way until its text arrives, and then changes. A page re-renders by itself; text that is sent once, such as an e-mail, waits for it with `ready()`, as in [Send e-mails in the reader's language from Bun](/i18n/how-to/send-translated-emails/).
+
+## Next
+
+[Detect the user's language from Accept-Language](/i18n/choosing-a-language/) explains how the reader's language is chosen. [Fill missing translations automatically](/i18n/machine-translation/) fills the gaps with a machine.

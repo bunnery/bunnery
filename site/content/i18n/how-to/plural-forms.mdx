@@ -5,7 +5,7 @@ description: Write plurals that read right in languages with more forms than Eng
 related:
   - /i18n/messages/
   - /i18n/mistakes/
-  - /i18n/quick-start/
+  - /i18n/how-to/check-translations-in-ci/
 ---
 
 English has two plural forms: "1 file" and "2 files". Polish has four, so 2 files and 5 files take different words, and 22 takes the same word as 2. Russian has four too, and Arabic six, one of them for zero. An ICU plural names each form by its category (`zero`, `one`, `two`, `few`, `many`, `other`), and the language's rules pick the category for each count. A translator writes the categories their language uses, and @bunnery/i18n refuses a translation that leaves one out.

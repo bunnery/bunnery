@@ -1,0 +1,127 @@
+---
+title: Translate a plain Bun.serve app
+navTitle: Plain Bun.serve
+description: Pick each request's language and answer in it on a plain Bun.serve server with no router, using @bunnery/i18n's negotiate and forLocale in your fetch function.
+related:
+  - /i18n/quick-start/
+  - /i18n/choosing-a-language/
+  - /i18n/how-to/remember-the-language/
+---
+
+@bunnery/i18n's middleware is for a @bunnery/common router, but its core needs no server at all: `i18n.negotiate()` picks a language from a request's headers, and `i18n.forLocale()` gives that language's text. On a plain `Bun.serve`, call them in your route and set the headers yourself. Nothing is built per request: each language's text is made once and reused.
+
+## Try it
+
+```sh title="Terminal"
+mkdir shop-serve
+cd shop-serve
+bun init -y
+bun add @bunnery/i18n
+```
+
+Create `messages.ts`:
+
+```ts title="messages.ts" from="examples/docs/i18n/how-to/translate-bun-serve/messages.ts"
+import { defineMessages } from "@bunnery/i18n";
+
+export const SHOP = defineMessages("shop", {
+  /** Greets the visitor by first name. */
+  hello: "Hello, {name}!",
+  /** How many items are in the basket. */
+  basket: "{count, plural, one {# item} other {# items}} in your basket",
+});
+```
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/i18n/how-to/translate-bun-serve/server.ts"
+import { createI18n } from "@bunnery/i18n";
+import { SHOP } from "./messages";
+
+const i18n = createI18n({
+  catalogues: [SHOP],
+  messages: {
+    fr: {
+      "shop.hello": "Bonjour, {name} !",
+      "shop.basket":
+        "{count, plural, one {# article} other {# articles}} dans votre panier",
+    },
+  },
+});
+
+Bun.serve({
+  port: 3000,
+  routes: {
+    "/basket": (request) => {
+      // The reader's language from the browser's Accept-Language header,
+      // or a "lang" cookie when it names an offered language.
+      const locale = i18n.negotiate(request.headers.get("accept-language"), {
+        stored: request.cookies.get("lang"),
+      });
+      const { t } = i18n.forLocale(locale);
+      return new Response(
+        `${t(SHOP.hello, { name: "Ada" })} ${t(SHOP.basket, { count: 2 })}`,
+        {
+          headers: {
+            "content-language": locale,
+            vary: "Accept-Language, Cookie",
+          },
+        },
+      );
+    },
+  },
+});
+console.log("Listening on http://localhost:3000");
+```
+
+- **`i18n.negotiate(header, { stored })`** gives the language to answer in: the `stored` choice when it is offered, else the first offered language the header asks for (`fr-CA` finds `fr`), else English.
+- **`request.cookies.get("lang")`** is Bun's own cookie reader, and gives `null` when there is none.
+- **`Content-Language` and `Vary`** say which language the answer is in, and tell a cache to keep a copy per language. The middleware sends them for you; here you send them.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+In a second terminal, create `try.ts`, which asks as four browsers would:
+
+```ts title="try.ts" from="examples/docs/i18n/how-to/translate-bun-serve/try.ts"
+// The headers of four browsers: English, Canadian French, German, and
+// German with a "lang" cookie that picks French.
+const browsers: Record<string, string>[] = [
+  { "accept-language": "en-GB" },
+  { "accept-language": "fr-CA,fr;q=0.9" },
+  { "accept-language": "de" },
+  { "accept-language": "de", cookie: "lang=fr" },
+];
+
+for (const headers of browsers) {
+  const answer = await fetch("http://localhost:3000/basket", { headers });
+  const lang = answer.headers.get("content-language");
+  console.log(`${JSON.stringify(headers)} → ${lang}: ${await answer.text()}`);
+}
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+{"accept-language":"en-GB"} → en: Hello, Ada! 2 items in your basket
+{"accept-language":"fr-CA,fr;q=0.9"} → fr: Bonjour, Ada ! 2 articles dans votre panier
+{"accept-language":"de"} → en: Hello, Ada! 2 items in your basket
+{"accept-language":"de","cookie":"lang=fr"} → fr: Bonjour, Ada ! 2 articles dans votre panier
+```
+
+German is not offered, so its reader gets English, until their cookie asks for French.
+
+## What a hostile header costs
+
+`negotiate()` reads at most 8 languages from the first 512 characters of the header, and leaves out anything that is not a language tag, so a long or odd `Accept-Language` costs little.
+
+## Next
+
+[Let visitors pick a language with a cookie](/i18n/how-to/remember-the-language/) sets the cookie. [Detect the user's language from Accept-Language](/i18n/choosing-a-language/) explains the header.

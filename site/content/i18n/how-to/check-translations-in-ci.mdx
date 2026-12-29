@@ -1,0 +1,150 @@
+---
+title: Check translations in CI with bunnery-i18n
+navTitle: Check in CI
+description: Fail a build when a translation is missing, has an extra argument or tag, or lacks a plural form, with bunnery-i18n check or checkMessages in a bun:test test.
+related:
+  - /i18n/quick-start/
+  - /i18n/how-to/plural-forms/
+  - /i18n/how-to/extract-messages/
+---
+
+A translation file is written by a person, often in another tool, and a mistake in it reaches your app only when it loads: a message left out, an argument renamed, a plural form missing. Catch them in your build instead. @bunnery/i18n gives you two checks that find the same mistakes: the `bunnery-i18n check` command, a step of its own, and `checkMessages()`, for a test of your own.
+
+## Try it
+
+```sh title="Terminal"
+mkdir shop-ci
+cd shop-ci
+bun init -y
+bun add @bunnery/i18n
+```
+
+Create `messages.ts`:
+
+```ts title="messages.ts" from="examples/docs/i18n/how-to/check-translations-in-ci/messages.ts"
+import { defineMessages } from "@bunnery/i18n";
+
+export const SHOP = defineMessages("shop", {
+  /** The basket page's heading. */
+  title: "Your basket",
+  /** How many items are in the basket. */
+  basket: "{count, plural, one {# item} other {# items}} in your basket",
+});
+```
+
+Create a folder `locales` with two translations. The French is right:
+
+```json title="locales/fr.json" from="examples/docs/i18n/how-to/check-translations-in-ci/locales/fr.json"
+{
+  "shop.title": "Votre panier",
+  "shop.basket": "{count, plural, one {# article} other {# articles}} dans votre panier"
+}
+```
+
+The German heading has an argument the English does not take:
+
+```json title="locales/de.json" from="examples/docs/i18n/how-to/check-translations-in-ci/locales/de.json"
+{
+  "shop.title": "Ihr Warenkorb, {name}",
+  "shop.basket": "{count, plural, one {# Artikel} other {# Artikel}} im Warenkorb"
+}
+```
+
+## With the command
+
+Run `bunx bunnery-i18n check messages.ts`. It reads the English from your code, checks every file in `locales`, prints one line per problem and exits 1:
+
+```text
+de shop.title: {name} is not an argument of the English
+1 problem(s)
+```
+
+## In a test
+
+Create `messages.test.ts`, which holds each file to the English:
+
+```ts title="messages.test.ts" from="examples/docs/i18n/how-to/check-translations-in-ci/messages.test.ts"
+import { expect, test } from "bun:test";
+import { checkMessages } from "@bunnery/i18n";
+import { SHOP } from "./messages";
+
+// Every locales/<locale>.json, read as the app reads it.
+const translations: Record<string, string> = {};
+for (const file of new Bun.Glob("*.json").scanSync("locales")) {
+  translations[file.replace(/\.json$/, "")] = await Bun.file(
+    `locales/${file}`,
+  ).text();
+}
+
+test("every translation fits the English", () => {
+  expect(checkMessages([SHOP], translations)).toEqual([]);
+});
+```
+
+Run `bun test`, and it fails with the same problem:
+
+```text
+- []
++ [
++   "messages["de"]["shop.title"]: {name} is not an argument of this message (it takes none)",
++ ]
+```
+
+## Fix it
+
+Change `locales/de.json` to this:
+
+```json title="locales/de.json" from="examples/docs/i18n/how-to/check-translations-in-ci/de-fixed.json"
+{
+  "shop.title": "Ihr Warenkorb",
+  "shop.basket": "{count, plural, one {# Artikel} other {# Artikel}} im Warenkorb"
+}
+```
+
+```sh title="Terminal"
+bunx bunnery-i18n check messages.ts
+```
+
+```text title="You should see"
+2 locale(s), 2 messages: no problem
+```
+
+```sh title="Terminal"
+bun test
+```
+
+The test passes too.
+
+## What each finds
+
+Both refuse a message that does not parse, a key the English does not have, an argument or a tag added or left out, and a plural without a form the language uses. The command also finds:
+
+- **a message missing or empty**, which `createI18n()` allows, since it falls back to the English;
+- **a translation over three times the length** of its English, often a pasted paragraph;
+- **a stale `en.json`**, when you keep one beside the code;
+- and it counts the machine translations no one has reviewed, without failing.
+
+## In GitHub Actions
+
+Create `.github/workflows/translations.yml`:
+
+```yaml title=".github/workflows/translations.yml" from="examples/docs/i18n/how-to/check-translations-in-ci/translations.yml"
+# Checks the translations of every pull request.
+name: translations
+on: [pull_request]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bunx bunnery-i18n check messages.ts
+      - run: bun test
+```
+
+Any CI that runs Bun works the same way: both steps exit 1 on a problem.
+
+## Next
+
+[Plural forms for Polish, Russian and Arabic](/i18n/how-to/plural-forms/) explains the plural problem. [Export messages for translators as JSON](/i18n/how-to/extract-messages/) writes the English the translators start from.

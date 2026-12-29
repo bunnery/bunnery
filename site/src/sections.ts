@@ -1304,6 +1304,9 @@ export const sections: Section[] = [
           "formatting",
           "choosing-a-language",
           "machine-translation",
+          "typed-messages",
+          "fallbacks",
+          "right-to-left",
         ],
       },
       {
@@ -1333,6 +1336,8 @@ export const sections: Section[] = [
         pages: [
           "how-to/translate-error-responses",
           "how-to/remember-the-language",
+          "how-to/translate-bun-serve",
+          "how-to/translate-templates",
         ],
       },
       {
@@ -1341,6 +1346,18 @@ export const sections: Section[] = [
           "how-to/translate-a-react-app",
           "how-to/serve-translations-to-the-browser",
           "how-to/links-inside-translations",
+        ],
+      },
+      {
+        title: "With other packages",
+        pages: ["how-to/share-machine-translations"],
+      },
+      {
+        title: "Test",
+        pages: [
+          "how-to/check-translations-in-ci",
+          "how-to/test-with-pseudo-locales",
+          "how-to/fake-the-translator",
         ],
       },
       { title: "When it goes wrong", pages: ["mistakes"] },
