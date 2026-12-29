@@ -270,8 +270,12 @@ export function readerEnv(
   };
 }
 
-/** A line the shell can run with `exec`, so that the program itself is the process. */
-const SIMPLE = /^[\w@%+=:,./^~-]+(?:\s+[\w@%+=:,./^~-]+)*$/;
+/**
+ * A line the shell can run with `exec`, so that the program itself is the
+ * process. Not one that starts with a variable (`V1=off bun try.ts`): `exec`
+ * would take the assignment for the program's name.
+ */
+const SIMPLE = /^(?!\w+=)[\w@%+=:,./^~-]+(?:\s+[\w@%+=:,./^~-]+)*$/;
 
 /** Stops a process, and waits for it. */
 async function stop(child: Bun.Subprocess) {

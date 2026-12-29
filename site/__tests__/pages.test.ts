@@ -232,6 +232,17 @@ describe("a page that tells the truth", () => {
     expect(result.checked).toBe(1);
   });
 
+  test("a command that starts by setting a variable runs with it set", async () => {
+    const page = [
+      fence('ts title="mode.ts"', "console.log(process.env.MODE);"),
+      fence('sh title="Terminal"', "MODE=off bun mode.ts"),
+      fence('text title="You should see"', "off"),
+    ].join("\n\n");
+    const [result] = await run(page);
+    expect(result.failed).toBe(0);
+    expect(result.checked).toBe(1);
+  });
+
   test("each tab is followed as its own path", async () => {
     const tab = (title: string, word: string) =>
       [
