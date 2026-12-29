@@ -88,9 +88,8 @@ export async function installJobs(
     },
     { attempts: 3, schema: { data: Welcome } },
   );
-  // Reaching the queue connects to JOBS_URL now, so a wrong one stops the
-  // start with its error instead of failing once the app is serving.
-  await jobs.queue("jobs").count();
+  // start() connects to JOBS_URL, so a wrong one stops the start with its
+  // error instead of failing once the app is serving.
   await jobs.start({ concurrency: 2 });
   onClose(app, () => jobs.close());
 
