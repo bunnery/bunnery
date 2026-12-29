@@ -7,7 +7,9 @@ import type {
   ProviderCallContext,
   ProviderErrorKind,
 } from "../../provider/index";
+import type { JsonBody } from "./read";
 import { ProviderError } from "../../provider/index";
+import { readAny, readField, readObject, readText } from "./read";
 
 /** The API's name, in messages. */
 export const LABEL = "Render";
@@ -38,9 +40,9 @@ function byStatus(status: number): ProviderErrorKind {
 const CODE = /^[a-z][\w.:-]{0,63}$/i;
 
 /** A Render error body's code (`{ id, message, code? }`), when it is shaped like one. */
-export function renderErrorCode(body: unknown): string | undefined {
-  const code = (body as { code?: unknown } | undefined)?.code;
-  return typeof code === "string" && CODE.test(code) ? code : undefined;
+export function renderErrorCode(body: object | undefined): string | undefined {
+  const code = readField(body, "code", readText);
+  return code !== undefined && CODE.test(code) ? code : undefined;
 }
 
 /** RFC 9110 delay-seconds, and Render's `Ratelimit-Reset`. */
@@ -70,7 +72,7 @@ export function waitOf(response: Response, now: number): number | undefined {
  */
 export function renderError(
   response: Response,
-  body: unknown,
+  body: object | undefined,
   now: number,
 ): ProviderError {
   const platformCode = renderErrorCode(body);
@@ -104,15 +106,15 @@ export interface RenderCall {
   /** The method. Defaults to `GET`. */
   readonly method?: string;
   /** The JSON body, when there is one. */
-  readonly body?: unknown;
+  readonly body?: JsonBody;
 }
 
 /** What a call answered: the response and its body read as JSON (or `undefined`). */
 export interface RenderAnswer {
   /** The response, its body read. */
   readonly response: Response;
-  /** Its body as JSON, or `undefined` when empty or not JSON. */
-  readonly body: unknown;
+  /** Its body as a JSON object, or `undefined` when empty, not JSON or not an object. */
+  readonly body: object | undefined;
 }
 
 /**
@@ -146,9 +148,9 @@ export async function renderCall(
     });
   }
   const text = await response.text();
-  let body: unknown;
+  let body: object | undefined;
   try {
-    body = text === "" ? undefined : JSON.parse(text);
+    body = text === "" ? undefined : readObject(JSON.parse(text));
   } catch {
     body = undefined;
   }
@@ -187,13 +189,13 @@ export interface Issue {
 
 /** Checks a required non-empty string option against a pattern, recording an issue when it fails. */
 export function requiredString(
-  given: Record<string, unknown>,
+  given: object,
   name: string,
   issues: Issue[],
   pattern: RegExp,
   shape: string,
 ): string {
-  const value = given[name];
+  const value = readField(given, name, readAny);
   if (typeof value !== "string" || value.length === 0) {
     issues.push({ message: `${name} is required`, path: [name] });
     return "";
@@ -206,13 +208,13 @@ export function requiredString(
 
 /** Checks an optional string option against a pattern; `undefined` when absent. */
 export function optionalString(
-  given: Record<string, unknown>,
+  given: object,
   name: string,
   issues: Issue[],
   pattern: RegExp,
   shape: string,
 ): string | undefined {
-  const value = given[name];
+  const value = readField(given, name, readAny);
   if (value === undefined) return undefined;
   if (typeof value !== "string" || !pattern.test(value)) {
     issues.push({ message: `${name} must be ${shape}`, path: [name] });
@@ -223,14 +225,14 @@ export function optionalString(
 
 /** Checks an optional duration in ms within `[min, max]`. */
 export function optionalMs(
-  given: Record<string, unknown>,
+  given: object,
   name: string,
   fallback: number,
   min: number,
   max: number,
   issues: Issue[],
 ): number {
-  const value = given[name];
+  const value = readField(given, name, readAny);
   if (value === undefined) return fallback;
   if (
     typeof value !== "number" ||
@@ -249,11 +251,11 @@ export function optionalMs(
 
 /** Checks the optional `endpoint`: an absolute http(s) URL, without its trailing slash. */
 export function endpointOption(
-  given: Record<string, unknown>,
+  given: object,
   fallback: string,
   issues: Issue[],
 ): string {
-  const value = given.endpoint;
+  const value = readField(given, "endpoint", readAny);
   if (value === undefined) return fallback;
   const url = typeof value === "string" ? URL.parse(value) : null;
   if (url === null || (url.protocol !== "https:" && url.protocol !== "http:")) {
