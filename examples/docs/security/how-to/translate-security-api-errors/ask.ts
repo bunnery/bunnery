@@ -1,6 +1,5 @@
-import type { ProblemDto } from "@bunnery/security/control/contract";
 import { api } from "./control";
-import { inFrench } from "./words";
+import { inFrench, readProblem } from "./words";
 
 const headers = {
   Authorization: "Bearer ada-token",
@@ -14,7 +13,8 @@ async function call(method: string, path: string, body?: object) {
   const response = await api.router.fetch(path, init);
   console.log(`${method} ${path}: ${response.status}`);
   if (response.ok) return;
-  const problem = (await response.json()) as ProblemDto;
+  const problem = readProblem(await response.json());
+  if (problem === undefined) return;
   console.log(`  params:  ${JSON.stringify(problem.params)}`);
   console.log(`  English: ${problem.detail}`);
   console.log(`  French:  ${inFrench(problem)}`);

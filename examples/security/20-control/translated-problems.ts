@@ -24,6 +24,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { BunHttpAdapter } from "@bunnery/common";
 import { createSecurityApi } from "@bunnery/security/control";
 import type { ProblemDto } from "@bunnery/security/control/contract";
+import { SECURITY_API_ERROR_CODES } from "@bunnery/security/control/contract";
 import { memoryStore } from "@bunnery/security/store";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
@@ -57,13 +58,58 @@ const api = createSecurityApi({
 const app = new BunHttpAdapter(0, { logger: () => {} });
 app.use(api.basePath, api.router);
 
-/** Asks the API as alice; the problem body when it refuses. */
-async function ask(
-  method: string,
-  path: string,
-  body?: object,
-): Promise<{ status: number; problem: ProblemDto }> {
-  const response = await app.fetch(`${api.basePath}${path}`, {
+type Param = string | number | boolean;
+
+/** A flat param value, or `undefined` for anything else. */
+function readParam(value: unknown): Param | undefined {
+  return typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+    ? value
+    : undefined;
+}
+
+/**
+ * A parsed answer read as a problem, member by member, so the checks below
+ * work only with values it has checked: `undefined` for anything else.
+ */
+function readProblem(body: unknown): ProblemDto | undefined {
+  if (typeof body !== "object" || body === null) return undefined;
+  if (!("code" in body && "title" in body && "status" in body))
+    return undefined;
+  const code = SECURITY_API_ERROR_CODES.find((known) => known === body.code);
+  const { title, status } = body;
+  if (code === undefined || typeof title !== "string") return undefined;
+  if (typeof status !== "number") return undefined;
+  const type = "type" in body && typeof body.type === "string" ? body.type : "";
+  const problem: ProblemDto = { type, title, status, code };
+  const detail = "detail" in body ? body.detail : undefined;
+  const given = "params" in body ? body.params : undefined;
+  if (typeof given !== "object" || given === null) {
+    return typeof detail === "string" ? { ...problem, detail } : problem;
+  }
+  const params: Record<string, Param> = {};
+  for (const name of Object.keys(given)) {
+    const value = readParam(Reflect.get(given, name));
+    if (value !== undefined) params[name] = value;
+  }
+  return typeof detail === "string"
+    ? { ...problem, detail, params }
+    : { ...problem, params };
+}
+
+/** A refusal's problem; throws when the body is not one. */
+async function problemIn(response: Response): Promise<ProblemDto> {
+  const problem = readProblem(await response.json());
+  if (problem === undefined) {
+    throw new Error(`a ${response.status} answer is not a problem`);
+  }
+  return problem;
+}
+
+/** Sends a request to the API as alice. */
+function send(method: string, path: string, body?: object): Promise<Response> {
+  return app.fetch(`${api.basePath}${path}`, {
     method,
     headers: {
       "content-type": "application/json",
@@ -72,8 +118,16 @@ async function ask(
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  const problem = (await response.json()) as ProblemDto;
-  return { status: response.status, problem };
+}
+
+/** Asks the API as alice for something it refuses: the status and problem. */
+async function ask(
+  method: string,
+  path: string,
+  body?: object,
+): Promise<{ status: number; problem: ProblemDto }> {
+  const response = await send(method, path, body);
+  return { status: response.status, problem: await problemIn(response) };
 }
 
 /** What each kind is called in French, with its article. */
@@ -122,7 +176,7 @@ checkEqual(
 );
 
 step("a group created twice: conflict, with kind and id");
-const created = await ask("POST", "/groups", { id: "edge", name: "Edge" });
+const created = await send("POST", "/groups", { id: "edge", name: "Edge" });
 checkEqual("the first is created", created.status, 201);
 const again = await ask("POST", "/groups", { id: "edge", name: "Edge" });
 show("the answer", again.problem);
@@ -161,7 +215,7 @@ const unsigned = await app.fetch(`${api.basePath}/groups`, {
   headers: { "content-type": "application/json", "x-op": "alice" },
   body: JSON.stringify({ id: "core", name: "Core" }),
 });
-const csrf = (await unsigned.json()) as ProblemDto;
+const csrf = await problemIn(unsigned);
 show("the answer", csrf);
 checkEqual("403", unsigned.status, 403);
 checkEqual("params name the header it needs", csrf.params, {
@@ -170,7 +224,7 @@ checkEqual("params name the header it needs", csrf.params, {
 
 step("a detail that names no value: no params");
 const anonymous = await app.fetch(`${api.basePath}/services`);
-const signIn = (await anonymous.json()) as ProblemDto;
+const signIn = await problemIn(anonymous);
 show("the answer", signIn);
 checkEqual("401", anonymous.status, 401);
 check("no params", signIn.params === undefined, signIn);
