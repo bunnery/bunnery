@@ -371,8 +371,8 @@ The silent ones come first, then the loud ones.
     (C#, C++, Go, Java, Kotlin, Node.js, PHP, Python, Ruby, Rust, Swift) are reference executors to copy, each
     on its language's standard library alone, checked by
     `bun scripts/executors.ts`. Python's (`tcp_executor.py`), Node's, Go's,
-    Java's and Kotlin's (`EXECUTOR_BINDING=tcp`) also serve the `tcp`
-    binding. Node, Go, Java and Kotlin seal a plain session from another host (AES-256-GCM); Python never seals, so
+    Java's, Kotlin's and C#'s (`EXECUTOR_BINDING=tcp`) also serve the `tcp`
+    binding. Node, Go, Java, Kotlin and C# seal a plain session from another host (AES-256-GCM); Python never seals, so
     plain `tcp://` reaches it only from loopback and another host uses
     `tcp+tls://` (`EXECUTOR_TLS_CERT`, `EXECUTOR_TLS_KEY`).
     `batch` and the

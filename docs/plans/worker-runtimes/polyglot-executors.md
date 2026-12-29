@@ -588,7 +588,8 @@ ignored gap fail `tcp.seal` and `tcp.seq-gap`. Java on the host (OpenJDK
 key, an ignored gap and one nonce constant for both directions fail
 `tcp.seal`, `tcp.seq-gap` and `vectors.binary`. Kotlin in `gradle:jdk17`
 (Kotlin 2.4.21): 37/37 tcp; the same three plants fail the same three
-checks.
+checks. C# in `mcr.microsoft.com/dotnet/sdk:10.0`: 37/37 tcp, and the same
+three plants fail the same three checks.
 
 | Language | Channels | Seals | State |
 |---|---|---|---|
@@ -597,7 +598,8 @@ checks.
 | Go | tcp, unix, tcp+tls | yes | built (`tcp.go`, `EXECUTOR_BINDING=tcp`) |
 | Java | tcp, unix, tcp+tls | yes | built (`Tcp.java`, `EXECUTOR_BINDING=tcp`) |
 | Kotlin | tcp, unix, tcp+tls | yes | built (`Tcp.kt`, `EXECUTOR_BINDING=tcp`) |
-| C#, Ruby, PHP | tcp, unix, tcp+tls | yes | next |
+| C# | tcp, unix, tcp+tls | yes | built (`Tcp.cs`, `EXECUTOR_BINDING=tcp`) |
+| Ruby, PHP | tcp, unix, tcp+tls | yes | next |
 | Rust, C++, Swift | tcp (loopback), unix | no | next |
 
 ## 11. Parts
