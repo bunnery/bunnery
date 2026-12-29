@@ -45,7 +45,7 @@ function withCategories(
   lang: string,
 ): ReadonlyMap<string, readonly MessagePart[]> {
   if (part.kind === PART.select) return part.branches!;
-  const branches = new Map(part.branches!);
+  const branches = new Map(part.branches);
   const other = branches.get("other")!;
   for (const category of categoriesOf(lang, part.kind === PART.selectordinal)) {
     if (!branches.has(category)) branches.set(category, other);

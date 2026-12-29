@@ -115,6 +115,22 @@ describe("i18nMiddleware", () => {
     expect((await asked("other=1")).locale).toBe("fr");
   });
 
+  it("reads the header alone when cookie parsing is off, with a cookie named", async () => {
+    // With `parseCookies: false`, `req.cookies` is undefined: the middleware
+    // used to read a member of it and fail every request with a TypeError.
+    const adapter = new BunHttpAdapter();
+    adapter.requestOpts = { parseCookies: false };
+    adapter.use(i18nMiddleware(make(), { cookie: "lang" }));
+    adapter.get("/where", (req: I18nRequest, res) => {
+      res.json({ locale: req.locale });
+    });
+    const response = await adapter.fetch("/where", {
+      headers: { "accept-language": "fr", cookie: "lang=pt-br" },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ locale: "fr" });
+  });
+
   it("falls back, and adds no Vary with one locale offered", async () => {
     const one = createI18n({ catalogues: [SHOP] });
     instances.push(one);

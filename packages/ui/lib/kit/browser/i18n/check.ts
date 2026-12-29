@@ -47,6 +47,7 @@ export type MountSourceFunction = Extract<
 function isPageLanguage(value: unknown): boolean {
   return (
     isRecord(value) &&
+    "option" in value &&
     typeof value.option === "string" &&
     Object.hasOwn(value, "messagesPath") &&
     internalsOf(value) === undefined

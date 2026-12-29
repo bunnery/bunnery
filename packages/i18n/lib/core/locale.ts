@@ -6,7 +6,7 @@
 import type { TextDirection } from "./types";
 
 /** The canonical form of a BCP 47 tag (`"pt-br"` → `"pt-BR"`), or `undefined` for one that is not a tag. */
-export function canonicalLocale(tag: unknown): string | undefined {
+export function canonicalLocale<TTag>(tag: TTag): string | undefined {
   if (typeof tag !== "string" || tag === "" || tag.length > 64) {
     return undefined;
   }
@@ -114,10 +114,30 @@ const RIGHT_TO_LEFT = new Set([
   "ckb",
 ]);
 
-/** What `Intl.Locale` reports of the text's direction, where the engine has it. */
-interface LocaleTextInfo {
-  /** `"ltr"` or `"rtl"`. */
-  direction?: string;
+/**
+ * The direction `Intl.Locale`'s text info reports (`getTextInfo()`, or the
+ * older `textInfo` getter): `"ltr"`, `"rtl"`, or `undefined` for anything
+ * else, or for an engine without it.
+ */
+function readDirection(info: unknown): TextDirection | undefined {
+  if (typeof info !== "object" || info === null || !("direction" in info)) {
+    return undefined;
+  }
+  return info.direction === "rtl" || info.direction === "ltr"
+    ? info.direction
+    : undefined;
+}
+
+/**
+ * The direction an `Intl.Locale` reports, from `getTextInfo()` or the older
+ * `textInfo` getter. An engine may have neither, and the TypeScript libs
+ * differ on which they declare (ES2022's has neither), so both are read.
+ */
+function readLocaleDirection(locale: object): TextDirection | undefined {
+  if ("getTextInfo" in locale && typeof locale.getTextInfo === "function") {
+    return readDirection(Reflect.apply(locale.getTextInfo, locale, []));
+  }
+  return "textInfo" in locale ? readDirection(locale.textInfo) : undefined;
 }
 
 /**
@@ -132,16 +152,7 @@ export function localeDirection(locale: string): TextDirection {
   } catch {
     return "ltr";
   }
-  const withInfo = parsed as Intl.Locale & {
-    getTextInfo?: () => LocaleTextInfo;
-    textInfo?: LocaleTextInfo;
-  };
-  const info =
-    typeof withInfo.getTextInfo === "function"
-      ? withInfo.getTextInfo()
-      : withInfo.textInfo;
-  if (info?.direction === "rtl" || info?.direction === "ltr") {
-    return info.direction;
-  }
+  const direction = readLocaleDirection(parsed);
+  if (direction !== undefined) return direction;
   return RIGHT_TO_LEFT.has(parsed.language) ? "rtl" : "ltr";
 }

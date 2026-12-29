@@ -68,7 +68,7 @@ export interface I18nInternals {
  */
 const INTERNALS: unique symbol = /* @__PURE__ */ Symbol.for(
   "@bunnery/i18n.internals.v1",
-) as never;
+);
 
 /** Records `internals` for `i18n`, as a property nothing enumerates. */
 export function registerInternals(
@@ -79,10 +79,20 @@ export function registerInternals(
 }
 
 /** The internals of an instance `createI18n()` made (by any copy of this package), or `undefined` for anything else. */
-export function internalsOf(i18n: unknown): I18nInternals | undefined {
-  if (typeof i18n !== "object" || i18n === null) return undefined;
-  const internals = (i18n as { [INTERNALS]?: unknown })[INTERNALS];
-  return typeof internals === "object" && internals !== null
-    ? (internals as I18nInternals)
-    : undefined;
+export function internalsOf<TValue>(i18n: TValue): I18nInternals | undefined {
+  if (typeof i18n !== "object" || i18n === null || !(INTERNALS in i18n)) {
+    return undefined;
+  }
+  const internals = i18n[INTERNALS];
+  return isInternals(internals) ? internals : undefined;
+}
+
+/**
+ * Whether `value` is what {@link registerInternals} recorded: an object
+ * under this package's registered symbol, which only an instance of it
+ * holds. Its members are trusted, not checked: the symbol's versioned name
+ * is what keeps two incompatible copies apart.
+ */
+function isInternals(value: unknown): value is I18nInternals {
+  return typeof value === "object" && value !== null;
 }

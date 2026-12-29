@@ -6,6 +6,7 @@
 import type { MessagePart } from "../core/parse";
 import { categoriesOf } from "../core/check";
 import { messageShape, PART, parseMessage } from "../core/parse";
+import { readErrorMessage } from "../core/read";
 
 /**
  * The length of the longest text a message can read as: literal text,
@@ -52,11 +53,11 @@ function longestReading(parts: readonly MessagePart[]): number {
  * category the language uses, or a length past three times the English
  * (each read at its longest: one branch of each plural and select).
  */
-export function translationProblems(
+export function translationProblems<TTranslation>(
   locale: string,
   key: string,
   english: string,
-  translation: unknown,
+  translation: TTranslation,
 ): string[] {
   const where = `${locale} ${key}`;
   if (typeof translation !== "string" || translation.trim() === "") {
@@ -66,7 +67,7 @@ export function translationProblems(
   try {
     parts = parseMessage(translation);
   } catch (error) {
-    return [`${where}: ${(error as Error).message}`];
+    return [`${where}: ${readErrorMessage(error)}`];
   }
   const problems: string[] = [];
   const wanted = messageShape(parseMessage(english));
@@ -127,9 +128,9 @@ export function translationProblems(
  * {@link translationProblems}. `only` limits the keys checked to those it
  * accepts, for a file that holds part of an app's messages.
  */
-export function localeProblems(
+export function localeProblems<TValue>(
   locale: string,
-  translations: Readonly<Record<string, unknown>>,
+  translations: Readonly<Record<string, TValue>>,
   english: ReadonlyMap<string, string>,
   only: (key: string) => boolean = () => true,
 ): string[] {

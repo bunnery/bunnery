@@ -54,8 +54,11 @@ const PARSER = "Unexpected text";
  *   `ready()`, `refresh()` and `subscribe()`. They live in `createI18n`, so
  *   an app that uses static messages alone carries them too; a test of their
  *   own keeps them from growing unseen.
+ * - 34,599 bytes, 12,699 gzipped (Bun 1.5.0; 32,475 and 12,181 before):
+ *   2026-12-29: raised for the strict-types readers that replace casts
+ *   (maintainer's decision).
  */
-const CORE_BUDGET = { bytes: 32 * 1024, gzip: 12 * 1024 };
+const CORE_BUDGET = { bytes: 35 * 1024, gzip: 13 * 1024 };
 
 /** Text only the test helpers have, which an instance does not need. */
 const TESTING_ONLY = "conformance";

@@ -60,21 +60,34 @@ export function promptFor(
 export function answerOf(answer: string, count: number): string[] {
   const start = answer.indexOf("[");
   const end = answer.lastIndexOf("]");
-  let parsed: unknown;
+  let read: AnswerRead;
   try {
     if (start === -1 || end < start) throw new SyntaxError("no array");
-    parsed = JSON.parse(answer.slice(start, end + 1));
+    read = readStrings(JSON.parse(answer.slice(start, end + 1)));
   } catch {
     throw new Error(`${FN}: the model's answer holds no JSON array of strings`);
   }
-  if (
-    !Array.isArray(parsed) ||
-    parsed.length !== count ||
-    parsed.some((each) => typeof each !== "string")
-  ) {
+  if (read.length !== count || read.texts.length !== count) {
     throw new Error(
-      `${FN}: the model answered ${Array.isArray(parsed) ? parsed.length : "no"} strings for ${count} messages`,
+      `${FN}: the model answered ${read.length ?? "no"} strings for ${count} messages`,
     );
   }
-  return parsed as string[];
+  return read.texts;
+}
+
+/** What a parsed answer holds. */
+interface AnswerRead {
+  /** Its length, when it is an array. */
+  readonly length: number | undefined;
+  /** Its strings. */
+  readonly texts: string[];
+}
+
+/** A parsed answer's length, when it is an array, and its strings. */
+function readStrings(parsed: unknown): AnswerRead {
+  if (!Array.isArray(parsed)) return { length: undefined, texts: [] };
+  return {
+    length: parsed.length,
+    texts: parsed.filter((each): each is string => typeof each === "string"),
+  };
 }

@@ -6,6 +6,7 @@
 import type { MessageTable } from "./core/check";
 import { isRecord, messagesProblems } from "./core/check";
 import { messageShape, parseMessage } from "./core/parse";
+import { readErrorMessage } from "./core/read";
 
 /** Any catalogue, whatever its keys: what a list of catalogues takes. */
 export interface AnyCatalogue {
@@ -55,16 +56,8 @@ export function readCatalogues(
   }
   const english = new Map<string, string>();
   const table: Record<string, MessageTable[string]> = {};
-  for (const catalogue of catalogues as unknown[]) {
-    if (
-      !isRecord(catalogue) ||
-      typeof catalogue.namespace !== "string" ||
-      !isRecord(catalogue.messages)
-    ) {
-      throw new TypeError(
-        `${fn}: each of catalogues must be a defineMessages() catalogue`,
-      );
-    }
+  for (let at = 0; at < catalogues.length; at++) {
+    const catalogue = readCatalogue(catalogues[at], fn);
     for (const [key, message] of Object.entries(catalogue.messages)) {
       const full = `${catalogue.namespace}.${key}`;
       if (english.has(full)) {
@@ -82,7 +75,7 @@ export function readCatalogues(
         shape = messageShape(parseMessage(message));
       } catch (error) {
         throw new TypeError(
-          `${fn}: the English of ${JSON.stringify(full)} does not parse: ${(error as Error).message}`,
+          `${fn}: the English of ${JSON.stringify(full)} does not parse: ${readErrorMessage(error)}`,
           { cause: error },
         );
       }
@@ -100,31 +93,95 @@ export function readCatalogues(
   };
 }
 
+/** One of `catalogues`, as {@link readCatalogues} reads it. */
+interface ReadCatalogue {
+  /** The namespace. */
+  readonly namespace: string;
+  /** The English messages, by key: read one by one. */
+  readonly messages: object;
+}
+
 /**
- * `messages` with each locale's JSON text parsed; a locale's text that is
- * not JSON is reported in `problems` and left out.
+ * One of the catalogues given: its namespace and its messages.
+ *
+ * @throws A `TypeError` naming `fn` for a value that is not a catalogue.
  */
-export function parseJsonMessages(messages: unknown): {
-  messages: unknown;
-  problems: string[];
-} {
-  if (!isRecord(messages)) return { messages, problems: [] };
-  const out: Record<string, unknown> = {};
+function readCatalogue(value: unknown, fn: string): ReadCatalogue {
+  if (
+    !isRecord(value) ||
+    !("namespace" in value) ||
+    typeof value.namespace !== "string" ||
+    !("messages" in value) ||
+    !isRecord(value.messages)
+  ) {
+    throw new TypeError(
+      `${fn}: each of catalogues must be a defineMessages() catalogue`,
+    );
+  }
+  return { namespace: value.namespace, messages: value.messages };
+}
+
+/** Locales' messages, as {@link readMessages} reads them. */
+export interface ReadMessages {
+  /** Each locale's messages, by its tag as given, for the locales with no problem. */
+  readonly messages: ReadonlyMap<string, Readonly<Record<string, string>>>;
+  /** Every problem, one sentence each: the JSON texts that do not parse first. */
+  readonly problems: readonly string[];
+}
+
+/**
+ * `messages` (an object of locales, each an object of keys or its JSON
+ * text), each locale's JSON text parsed and its messages checked against
+ * `table` and `english` (see `messagesProblems`). A locale whose text is not
+ * JSON is reported and left out.
+ */
+export function readMessages<TMessages>(
+  messages: TMessages,
+  table?: MessageTable,
+  english?: Readonly<Record<string, string>>,
+): ReadMessages {
+  if (!isRecord(messages)) {
+    return {
+      messages: new Map(),
+      problems: messagesProblems(messages, table, { english }),
+    };
+  }
+  const out = new Map<string, Readonly<Record<string, string>>>();
+  const json: string[] = [];
   const problems: string[] = [];
+  const checkLocale = (locale: string, value: unknown): string[] => {
+    const found = messagesProblems({ [locale]: value }, table, { english });
+    if (found.length === 0 && isRecord(value)) {
+      out.set(locale, readStrings(value));
+    }
+    return found;
+  };
   for (const [locale, value] of Object.entries(messages)) {
     if (typeof value !== "string") {
-      out[locale] = value;
+      problems.push(...checkLocale(locale, value));
       continue;
     }
+    let found: string[];
     try {
-      out[locale] = JSON.parse(value) as unknown;
+      found = checkLocale(locale, JSON.parse(value));
     } catch (error) {
-      problems.push(
-        `messages[${JSON.stringify(locale)}] is not JSON: ${(error as Error).message}`,
+      json.push(
+        `messages[${JSON.stringify(locale)}] is not JSON: ${readErrorMessage(error)}`,
       );
+      continue;
     }
+    problems.push(...found);
   }
-  return { messages: out, problems };
+  return { messages: out, problems: [...json, ...problems] };
+}
+
+/** The string members of `value`, by key. */
+function readStrings(value: object): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, each] of Object.entries(value)) {
+    if (typeof each === "string") out[key] = each;
+  }
+  return out;
 }
 
 /**
@@ -144,11 +201,5 @@ export function checkMessages(
   messages: unknown,
 ): string[] {
   const read = readCatalogues(catalogues, "checkMessages");
-  const parsed = parseJsonMessages(messages);
-  return [
-    ...parsed.problems,
-    ...messagesProblems(parsed.messages, read.table, {
-      english: read.englishRecord,
-    }),
-  ];
+  return [...readMessages(messages, read.table, read.englishRecord).problems];
 }

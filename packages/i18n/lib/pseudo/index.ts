@@ -6,11 +6,17 @@
  * (`ar-XB`: the English mirrored). Arguments, plurals, selects and tags are
  * kept. Browser-safe; nothing runs at load.
  */
-import { pseudoCatalogue, PSEUDO_LOCALES as LOCALES } from "../core/pseudo";
+import {
+  PSEUDO_ACCENTED,
+  PSEUDO_MIRRORED,
+  pseudoCatalogue,
+} from "../core/pseudo";
 
 /** The two pseudo-locales, `en-XA` and `ar-XB`. */
-export const PSEUDO_LOCALES: readonly ("en-XA" | "ar-XB")[] =
-  LOCALES as readonly ("en-XA" | "ar-XB")[];
+export const PSEUDO_LOCALES: readonly ("en-XA" | "ar-XB")[] = [
+  PSEUDO_ACCENTED,
+  PSEUDO_MIRRORED,
+];
 
 /**
  * A whole set of English messages, by full key, in a pseudo-locale: what an
@@ -27,7 +33,7 @@ export function pseudoMessages(
   english: Readonly<Record<string, string>>,
   locale: "en-XA" | "ar-XB",
 ): Record<string, string> {
-  if (!LOCALES.includes(locale)) {
+  if (!PSEUDO_LOCALES.includes(locale)) {
     throw new TypeError(`pseudoMessages: locale must be en-XA or ar-XB`);
   }
   return pseudoCatalogue(english, locale);

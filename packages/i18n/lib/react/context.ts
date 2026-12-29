@@ -7,7 +7,7 @@
 import type { ReactNode } from "react";
 import type { MessageCatalogue } from "../core/define";
 import type { Formats } from "../core/formats";
-import type { Translator } from "../core/formatter";
+import type { RichRenderer, Translator } from "../core/formatter";
 import type {
   MessageArgsParam,
   PlainKeys,
@@ -78,11 +78,16 @@ function isolateNode(value: string): ReactNode {
   return createElement("bdi", null, value);
 }
 
-/** A {@link Text} called without its key's types: what `getText` forwards to. */
-type PlainText = (
-  key: string,
-  args?: Readonly<Record<string, unknown>>,
-) => string;
+/**
+ * Whether a rich call's argument is a tag's renderer: a function, given
+ * the tag's content as one node. Its signature cannot be checked at run
+ * time; the call's types ask for it.
+ */
+function isNodeRenderer(
+  value: unknown,
+): value is (node: ReactNode) => ReactNode {
+  return typeof value === "function";
+}
 
 /** A catalogue's {@link Text} over `translator`. */
 function textOf<M extends Readonly<Record<string, string>>>(
@@ -90,29 +95,41 @@ function textOf<M extends Readonly<Record<string, string>>>(
   translator: Translator,
 ): Text<M> {
   const prefix = `${catalogue.namespace}.`;
-  const messages = catalogue.messages as Readonly<Record<string, string>>;
-  const plain: PlainText = (key, args) =>
-    translator.text(`${prefix}${key}`, messages[key]!, args);
-  const rich: Text<M>["rich"] = (key, args) => {
-    const values = args as Readonly<Record<string, unknown>>;
-    const parts = translator.rich<ReactNode>(
+  const messages: Readonly<Record<string, string>> = catalogue.messages;
+  function plain<K extends PlainKeys<M>>(
+    key: K,
+    ...args: MessageArgsParam<M[K]>
+  ): string;
+  function plain<TValue>(
+    key: string,
+    args?: Readonly<Record<string, TValue>>,
+  ): string {
+    return translator.text(`${prefix}${key}`, messages[key]!, args);
+  }
+  /** A rich call over its arguments as a record: each tag's renderer is read by its name. */
+  function richOf<TValue>(
+    key: string,
+    args: Readonly<Record<string, TValue>>,
+  ): ReactNode {
+    const render: RichRenderer<ReactNode> = {
+      tag: (name, children) => {
+        const renderer = args[name];
+        const inner = createElement(Fragment, null, ...children);
+        return isNodeRenderer(renderer) ? renderer(inner) : inner;
+      },
+      isolate: isolateNode,
+    };
+    const parts = translator.rich(
       `${prefix}${key}`,
       messages[key]!,
-      values,
-      {
-        tag: (name, children) => {
-          const render = values[name];
-          const inner = createElement(Fragment, null, ...children);
-          return typeof render === "function"
-            ? (render as (node: ReactNode) => ReactNode)(inner)
-            : inner;
-        },
-        isolate: isolateNode,
-      },
+      args,
+      render,
     );
     return createElement(Fragment, null, ...parts);
-  };
-  return Object.assign(plain, { rich }) as unknown as Text<M>;
+  }
+  const rich: Text<M>["rich"] = (key, args) => richOf(key, args);
+  const text: Text<M> = Object.assign(plain, { rich });
+  return text;
 }
 
 /**
@@ -183,8 +200,13 @@ export function getText<M extends Readonly<Record<string, string>>>(
 ): Text<M> {
   const current = (): Text<M> =>
     textOf(catalogue, active ?? englishTranslator());
-  const plain: PlainText = (key, args) =>
-    (current() as unknown as PlainText)(key, args);
+  function plain<K extends PlainKeys<M>>(
+    key: K,
+    ...args: MessageArgsParam<M[K]>
+  ): string {
+    return current()(key, ...args);
+  }
   const rich: Text<M>["rich"] = (key, args) => current().rich(key, args);
-  return Object.assign(plain, { rich }) as unknown as Text<M>;
+  const text: Text<M> = Object.assign(plain, { rich });
+  return text;
 }

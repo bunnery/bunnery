@@ -25,6 +25,14 @@ export type I18nRequest = BunRequest & {
 /** Who the errors are from. */
 const FN = "i18nMiddleware";
 
+/** The `cookie` option, checked. @throws A `TypeError` when it is given and is not a non-empty string. */
+function readCookieName(value: unknown): string | undefined {
+  if (value !== undefined && (typeof value !== "string" || value === "")) {
+    throw new TypeError(`${FN}: cookie must be a non-empty string`);
+  }
+  return value;
+}
+
 /**
  * Chooses each request's language and puts its text on the request:
  * `req.locale`, `req.t` and `req.text`, and `res.locals.locale` and
@@ -50,10 +58,7 @@ export function i18nMiddleware(
   } = {},
 ): RouterMiddlewareHandler {
   const internals = internalsFor(i18n, FN);
-  const cookie: unknown = options.cookie;
-  if (cookie !== undefined && (typeof cookie !== "string" || cookie === "")) {
-    throw new TypeError(`${FN}: cookie must be a non-empty string`);
-  }
+  const cookie = readCookieName(options.cookie);
   const vary =
     internals.locales.length < 2
       ? undefined
@@ -62,21 +67,26 @@ export function i18nMiddleware(
         : ["Accept-Language", "Cookie"];
   // Reused: negotiate() reads it synchronously, so no object per request.
   const ask: { stored: string | null } = { stored: null };
-  return (req, res, next) => {
+  // Typed as the request it leaves: every member it adds is optional, so
+  // any request is one.
+  const handler = (
+    req: I18nRequest,
+    res: Parameters<RouterMiddlewareHandler>[1],
+    next: Parameters<RouterMiddlewareHandler>[2],
+  ): void => {
     const header = req.get("accept-language");
     let locale: string;
     if (cookie === undefined) {
       locale = i18n.negotiate(header);
     } else {
-      const stored = (req.cookies as Record<string, unknown>)[cookie];
+      const stored = req.cookies?.[cookie];
       ask.stored = typeof stored === "string" ? stored : null;
       locale = i18n.negotiate(header, ask);
     }
     const text = i18n.forLocale(locale);
-    const request = req as I18nRequest;
-    request.locale = locale;
-    request.t = text.t;
-    request.text = text;
+    req.locale = locale;
+    req.t = text.t;
+    req.text = text;
     const locals = res.locals;
     locals.locale = locale;
     locals.t = text.t;
@@ -84,4 +94,5 @@ export function i18nMiddleware(
     if (vary !== undefined) res.vary(vary);
     next();
   };
+  return handler;
 }

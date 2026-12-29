@@ -216,6 +216,18 @@
     "reason": "the Standard Schema spec's own types, kept as the spec writes them so that every library's schemas fit"
   },
   {
+    "file": "packages/i18n/lib/i18n.ts",
+    "rule": "no-restricted-syntax",
+    "count": 2,
+    "reason": "the defaults of a bare `I18nOptions`: any store's results, as `I18nStore`'s defaults; `createI18n()` takes them from the store it is given"
+  },
+  {
+    "file": "packages/i18n/lib/machine.ts",
+    "rule": "no-restricted-syntax",
+    "count": 2,
+    "reason": "the defaults of a bare `I18nStore`: any store's results, which the instance reads through a checking reader (get) or not at all (set); an instance takes them from the store it is given"
+  },
+  {
     "file": "packages/jobs/lib/BunJobs.ts",
     "rule": "@typescript-eslint/no-explicit-any",
     "count": 2,

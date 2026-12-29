@@ -14,6 +14,7 @@ import type { Formats } from "./formats";
 import { createFormats } from "./formats";
 import { localeDirection } from "./locale";
 import { PART, messageShape, parseMessage } from "./parse";
+import { readErrorMessage } from "./read";
 
 /** First-strong isolate and pop directional isolate: what keeps a value's own direction inside a right-to-left sentence. */
 export const ISOLATE_START = "\u2068";
@@ -35,7 +36,10 @@ export interface TranslatorOptions {
    * names an argument or tag the English does not have); the lookup then
    * goes on to the next layer, and finally the English. Default: none.
    */
-  warn?: (message: string, details: Record<string, unknown>) => void;
+  warn?: <TValue>(
+    message: string,
+    details: Readonly<Record<string, TValue>>,
+  ) => void;
   /** Who the warnings are from: their first words. Default: `"@bunnery/i18n"`. */
   name?: string;
 }
@@ -57,20 +61,20 @@ export interface Translator {
   /** Its formatters. */
   readonly formats: Formats;
   /** The message at `key` (its English `english` when no layer has it) formatted with `args`, as text. */
-  text: (
+  text: <TValue>(
     key: string,
     english: string,
-    args?: Readonly<Record<string, unknown>>,
+    args?: Readonly<Record<string, TValue>>,
   ) => string;
   /**
    * The same as a list of text and nodes: each tag through `render.tag`
    * (called with the tag's name, so `args[name]` need not be a function
    * here), each value of a right-to-left sentence through `render.isolate`.
    */
-  rich: <Node>(
+  rich: <Node, TValue>(
     key: string,
     english: string,
-    args: Readonly<Record<string, unknown>>,
+    args: Readonly<Record<string, TValue>>,
     render: RichRenderer<Node>,
   ) => (string | Node)[];
 }
@@ -136,7 +140,7 @@ export function translationProblem(
   try {
     theirs = parsed(translation);
   } catch (error) {
-    return (error as Error).message;
+    return readErrorMessage(error);
   }
   return shapeProblem(parsed(english), theirs);
 }
@@ -182,19 +186,20 @@ export function createTranslator(options: TranslatorOptions): Translator {
   let cardinal: Intl.PluralRules | undefined;
   let ordinal: Intl.PluralRules | undefined;
   let plainNumber: Intl.NumberFormat | undefined;
-  const intl = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat>();
+  const numbers = new Map<string, Intl.NumberFormat>();
+  const dates = new Map<string, Intl.DateTimeFormat>();
   const numberFormat = (style: string): Intl.NumberFormat => {
     if (style === "") return (plainNumber ??= new Intl.NumberFormat(locale));
-    let found = intl.get(`n${style}`) as Intl.NumberFormat | undefined;
+    let found = numbers.get(style);
     if (found === undefined) {
       found = new Intl.NumberFormat(locale, NUMBER_OPTIONS[style]);
-      intl.set(`n${style}`, found);
+      numbers.set(style, found);
     }
     return found;
   };
   const dateFormat = (kind: number, style: string): Intl.DateTimeFormat => {
     const key = `${kind}${style}`;
-    let found = intl.get(key) as Intl.DateTimeFormat | undefined;
+    let found = dates.get(key);
     if (found === undefined) {
       found = new Intl.DateTimeFormat(
         locale,
@@ -204,7 +209,7 @@ export function createTranslator(options: TranslatorOptions): Translator {
             : DATE_OPTIONS[style]
           : TIME_OPTIONS[style === "" ? "medium" : style],
       );
-      intl.set(key, found);
+      dates.set(key, found);
     }
     return found;
   };
@@ -242,9 +247,9 @@ export function createTranslator(options: TranslatorOptions): Translator {
   };
 
   /** The branch of a plural or select for `value`. */
-  const branchOf = (
+  const branchOf = <TValue>(
     each: MessagePart,
-    value: unknown,
+    value: TValue,
   ): readonly MessagePart[] => {
     const branches = each.branches!;
     if (each.kind === PART.select) {
@@ -259,7 +264,7 @@ export function createTranslator(options: TranslatorOptions): Translator {
   };
 
   /** A formatted value that is not text or a nested message. */
-  const valueText = (each: MessagePart, value: unknown): string => {
+  const valueText = <TValue>(each: MessagePart, value: TValue): string => {
     switch (each.kind) {
       case PART.argument:
         return typeof value === "string"
@@ -269,17 +274,25 @@ export function createTranslator(options: TranslatorOptions): Translator {
             : value === undefined
               ? `{${each.text}}`
               : // As intl-messageformat writes any other value.
-                String(value as string | number | boolean | Date);
+                String(value);
       case PART.number:
         return numberFormat(each.style).format(Number(value));
       default:
-        return dateFormat(each.kind, each.style).format(value as Date | number);
+        // As `format()` reads its argument: a `Date` or a number, nothing
+        // for now, and anything else as a number.
+        return dateFormat(each.kind, each.style).format(
+          value instanceof Date || typeof value === "number"
+            ? value
+            : value === undefined
+              ? undefined
+              : Number(value),
+        );
     }
   };
 
-  const renderText = (
+  const renderText = <TValue>(
     parts: readonly MessagePart[],
-    args: Readonly<Record<string, unknown>>,
+    args: Readonly<Record<string, TValue>>,
     count: number | undefined,
   ): string => {
     let out = "";
@@ -318,17 +331,18 @@ export function createTranslator(options: TranslatorOptions): Translator {
     return out;
   };
 
-  function renderRich<Node>(
+  function renderRich<Node, TValue>(
     parts: readonly MessagePart[],
-    args: Readonly<Record<string, unknown>>,
+    args: Readonly<Record<string, TValue>>,
     count: number | undefined,
     render: RichRenderer<Node>,
     out: (string | Node)[],
   ): (string | Node)[] {
     const push = (text: string): void => {
       const last = out.length - 1;
-      if (last >= 0 && typeof out[last] === "string") {
-        out[last] = `${out[last] as string}${text}`;
+      const previous = out[last];
+      if (last >= 0 && typeof previous === "string") {
+        out[last] = `${previous}${text}`;
       } else if (text !== "") out.push(text);
     };
     for (const each of parts) {
@@ -381,7 +395,7 @@ export function createTranslator(options: TranslatorOptions): Translator {
   }
 
   /** Nothing, for a message with no arguments. */
-  const none: Readonly<Record<string, unknown>> = Object.freeze({});
+  const none: Readonly<Record<string, never>> = Object.freeze({});
 
   return {
     locale,

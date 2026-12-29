@@ -4,6 +4,8 @@
  * a circuit that stops calling a failing service for a while. One limiter
  * per instance, made when it is; nothing runs at load. Browser-safe.
  */
+import type { TranslatorOptions } from "./core/formatter";
+import { readError } from "./core/read";
 
 /** Limits on the calls made to `translate`. Every field is optional. */
 export interface I18nLimits {
@@ -59,18 +61,23 @@ export interface ResolvedLimits {
 }
 
 /** Checks `limits` and fills in the defaults. @throws A `TypeError` naming the field. */
-export function resolveLimits(limits: unknown, fn: string): ResolvedLimits {
+export function resolveLimits<TLimits>(
+  limits: TLimits,
+  fn: string,
+): ResolvedLimits {
   if (limits !== undefined && (typeof limits !== "object" || limits === null)) {
     throw new TypeError(`${fn}: limits must be an object`);
   }
-  const given = (limits ?? {}) as Record<string, unknown>;
-  const read = (
+  const given: object =
+    typeof limits === "object" && limits !== null ? limits : {};
+  /** One limit's value, checked, or its default. */
+  const readLimit = (
+    value: unknown,
     name: keyof I18nLimits,
     fallback: number,
     minimum: number,
     whole: boolean,
   ): number => {
-    const value = given[name];
     if (value === undefined) return fallback;
     if (
       typeof value !== "number" ||
@@ -84,6 +91,13 @@ export function resolveLimits(limits: unknown, fn: string): ResolvedLimits {
     }
     return value;
   };
+  const read = (
+    name: keyof I18nLimits,
+    fallback: number,
+    minimum: number,
+    whole: boolean,
+  ): number =>
+    readLimit(Reflect.get(given, name), name, fallback, minimum, whole);
   return {
     concurrency: read("concurrency", 4, 1, true),
     batchSize: read("batchSize", 50, 1, true),
@@ -97,6 +111,44 @@ export function resolveLimits(limits: unknown, fn: string): ResolvedLimits {
   };
 }
 
+/** `value` when it is a number. */
+function readNumber(value: unknown): number | undefined {
+  return typeof value === "number" ? value : undefined;
+}
+
+/** The fields of {@link I18nLimits}. */
+const LIMIT_NAMES: readonly (keyof I18nLimits)[] = [
+  "concurrency",
+  "batchSize",
+  "batchCharacters",
+  "perMinute",
+  "charactersPerDay",
+  "retries",
+  "timeoutMs",
+  "cooldownMs",
+  "collectMs",
+];
+
+/**
+ * `limits` read as {@link I18nLimits}: checked as {@link resolveLimits}
+ * checks them, the fields given kept, without their defaults.
+ *
+ * @throws A `TypeError` naming the field.
+ */
+export function readLimits(
+  limits: unknown,
+  fn: string,
+): I18nLimits | undefined {
+  resolveLimits(limits, fn);
+  if (typeof limits !== "object" || limits === null) return undefined;
+  const out: I18nLimits = {};
+  for (const name of LIMIT_NAMES) {
+    const value = readNumber(Reflect.get(limits, name));
+    if (value !== undefined) out[name] = value;
+  }
+  return out;
+}
+
 /** Thrown when a call is not made: the circuit is open, the day's characters are spent, or the instance closed. */
 export class Skipped extends Error {
   /** Why. */
@@ -104,22 +156,27 @@ export class Skipped extends Error {
 }
 
 /** The `retryAfterMs` an error carries, when it is a finite number of at least 0. */
-function retryAfterOf(error: unknown): number | undefined {
-  const value =
-    typeof error === "object" && error !== null
-      ? (error as { retryAfterMs?: unknown }).retryAfterMs
-      : undefined;
+function readRetryAfter(error: unknown): number | undefined {
+  if (
+    typeof error !== "object" ||
+    error === null ||
+    !("retryAfterMs" in error)
+  ) {
+    return undefined;
+  }
+  const value = error.retryAfterMs;
   return typeof value === "number" && Number.isFinite(value) && value >= 0
     ? value
     : undefined;
 }
 
 /** Whether an error says another try would fail the same way: `retryable: false`. */
-function notRetryable(error: unknown): boolean {
+function isFinal(error: unknown): error is { readonly retryable: false } {
   return (
     typeof error === "object" &&
     error !== null &&
-    (error as { retryable?: unknown }).retryable === false
+    "retryable" in error &&
+    error.retryable === false
   );
 }
 
@@ -139,13 +196,13 @@ const DAY = 86_400_000;
 function wait(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
-      reject(signal.reason as Error);
+      reject(readError(signal.reason));
       return;
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
     const onAbort = (): void => {
       clearTimeout(timer);
-      reject(signal.reason as Error);
+      reject(readError(signal.reason));
     };
     timer = setTimeout(() => {
       signal.removeEventListener("abort", onAbort);
@@ -157,9 +214,9 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
 
 /** `promise`, or a rejection as soon as `signal` aborts, for a translator that does not listen to it. */
 function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) return Promise.reject(signal.reason as Error);
+  if (signal.aborted) return Promise.reject(readError(signal.reason));
   return new Promise<T>((resolve, reject) => {
-    const onAbort = (): void => reject(signal.reason as Error);
+    const onAbort = (): void => reject(readError(signal.reason));
     signal.addEventListener("abort", onAbort, { once: true });
     promise.then(
       (value) => {
@@ -168,10 +225,20 @@ function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
       },
       (error: unknown) => {
         signal.removeEventListener("abort", onAbort);
-        reject(error as Error);
+        reject(readError(error));
       },
     );
   });
+}
+
+/** A failed try, as the limiter reads it. */
+interface Failure {
+  /** What the try threw, as an `Error` (anything else wrapped, the original its `cause`). */
+  readonly error: Error;
+  /** The `retryAfterMs` it carried. */
+  readonly retryAfter: number | undefined;
+  /** Whether it carried `retryable: false`. */
+  readonly final: boolean;
 }
 
 /** The limiter (see the module's description). */
@@ -196,7 +263,7 @@ export interface Limiter {
 /** Makes a {@link Limiter}; `warn` is told once per failing streak and once per spent day. */
 export function createLimiter(
   limits: ResolvedLimits,
-  warn: (message: string, details: Record<string, unknown>) => void,
+  warn: NonNullable<TranslatorOptions["warn"]>,
   fn: string,
 ): Limiter {
   let active = 0;
@@ -219,11 +286,11 @@ export function createLimiter(
         const onAbort = (): void => {
           const at = waiting.indexOf(wake);
           if (at !== -1) waiting.splice(at, 1);
-          reject(signal.reason as Error);
+          reject(readError(signal.reason));
         };
         listening.onAbort = onAbort;
         if (signal.aborted) {
-          reject(signal.reason as Error);
+          reject(readError(signal.reason));
           return;
         }
         waiting.push(wake);
@@ -279,12 +346,12 @@ export function createLimiter(
     attempt: (signal: AbortSignal) => Promise<T>,
   ): Promise<T> => {
     for (let tried = 0; ; tried++) {
-      if (signal.aborted) throw signal.reason as Error;
+      if (signal.aborted) throw readError(signal.reason);
       if (Date.now() < openUntil) {
         throw new Skipped("the translator's circuit is open");
       }
       await acquire(signal);
-      let error: unknown;
+      let failure: Failure;
       try {
         await quota(signal);
         spend(characters);
@@ -297,12 +364,18 @@ export function createLimiter(
         return result;
       } catch (caught) {
         if (caught instanceof Skipped || signal.aborted) throw caught;
-        error = caught;
+        // What the thrown value says is read before it is made an `Error`.
+        failure = {
+          error: readError(caught),
+          retryAfter: readRetryAfter(caught),
+          final: isFinal(caught),
+        };
       } finally {
         release();
       }
+      const { error } = failure;
       failures++;
-      if (tried >= limits.retries || notRetryable(error)) {
+      if (tried >= limits.retries || failure.final) {
         if (Date.now() >= openUntil) {
           openUntil = Date.now() + limits.cooldownMs;
           warn(
@@ -316,7 +389,7 @@ export function createLimiter(
         MAX_BACKOFF,
         FIRST_BACKOFF * 2 ** tried * (0.5 + Math.random() / 2),
       );
-      await wait(retryAfterOf(error) ?? backoff, signal);
+      await wait(failure.retryAfter ?? backoff, signal);
     }
   };
 
