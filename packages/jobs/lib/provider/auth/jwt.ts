@@ -54,9 +54,12 @@ export async function signRs256(
   return base64url(new Uint8Array(signature));
 }
 
+/** A JWT claim's value: the JSON scalars the claims here carry. */
+export type JwtClaim = string | number | boolean;
+
 /** A compact JWT over `claims`, with the header `{"alg":"RS256","typ":"JWT"}`. */
 export async function signJwtRs256(
-  claims: Readonly<Record<string, unknown>>,
+  claims: Readonly<Record<string, JwtClaim>>,
   key: CryptoKey,
 ): Promise<string> {
   const input = `${base64url(ENCODER.encode(HEADER_JSON))}.${base64url(

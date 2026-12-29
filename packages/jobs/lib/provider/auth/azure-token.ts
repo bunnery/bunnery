@@ -7,6 +7,7 @@ import type { CredentialWorld } from "./aws-credentials";
 import type { AccessToken } from "./token-cache";
 import process from "node:process";
 import { ProviderError } from "../errors";
+import { readField, readText } from "./read";
 import { TokenCache } from "./token-cache";
 
 /** The resource every token is for: Azure Resource Manager. */
@@ -77,6 +78,27 @@ function authError(
   });
 }
 
+/** A value as a number or its text, as Azure writes a token's lifetime either way. */
+function readNumberOrText(value: unknown): number | string | undefined {
+  return typeof value === "number" || typeof value === "string"
+    ? value
+    : undefined;
+}
+
+/** A token endpoint's answer, read field by field: a field of another type reads as missing. */
+function readTokenAnswer(value: unknown): TokenAnswer {
+  const token = readField(value, "access_token", readText);
+  const expiresIn = readField(value, "expires_in", readNumberOrText);
+  const expiresOn = readField(value, "expires_on", readNumberOrText);
+  const error = readField(value, "error", readText);
+  return {
+    ...(token === undefined ? {} : { access_token: token }),
+    ...(expiresIn === undefined ? {} : { expires_in: expiresIn }),
+    ...(expiresOn === undefined ? {} : { expires_on: expiresOn }),
+    ...(error === undefined ? {} : { error }),
+  };
+}
+
 /** When a token expires, from `expires_on` (epoch seconds) or `expires_in` (seconds from now). */
 function expiryOf(body: TokenAnswer, now: number): number {
   const on = Number(body.expires_on);
@@ -99,7 +121,7 @@ async function readToken(
 ): Promise<AccessToken> {
   let body: TokenAnswer = {};
   try {
-    body = (await response.json()) as TokenAnswer;
+    body = readTokenAnswer(await response.json());
   } catch {
     // Read below as an answer without a token.
   }
@@ -281,7 +303,9 @@ export function azureTokenResolver(
       return cacheFor(source, async () => {
         const found = await fromManagedIdentity(world, clientId, true);
         // `required` makes it throw rather than answer nothing.
-        return found as AccessToken;
+        if (found === undefined)
+          throw authError("Azure's instance metadata service did not answer");
+        return found;
       }).get(world.now());
     }
     if (!source.tenantId || !source.clientId) {
