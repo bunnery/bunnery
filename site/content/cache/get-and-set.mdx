@@ -155,7 +155,7 @@ Hello, Ada
 
 ## Group keys with a namespace
 
-Every key is stored under the cache's **namespace**, a prefix that keeps it apart from other caches in the same store. It is `"cache"` unless you set `namespace: "my-app"`. `cache.namespace("users")` gives a view whose keys all start with `users`, so `clear()` on that view removes the users and nothing else.
+Every key is stored under the cache's **namespace**, a prefix that keeps it apart from other caches in the same store. It is `"cache"` unless you set `namespace: "my-app"`. `cache.namespace("users")` gives a view whose keys all start with `users`, so `clear()` on that view removes the users and nothing else. When a deploy changes what you store, a `version` keeps old entries out of reach: [Change a cached value's shape without a flush](/cache/versions/). What a value may hold, Dates and Maps included, is in [Cache Dates, Maps and bytes in Bun](/cache/values/).
 
 ## Next
 

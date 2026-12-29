@@ -1,0 +1,148 @@
+---
+title: Hide cache keys and tags from a database dump
+navTitle: Hide keys and tags
+description: Store each @bunnery/cache key, namespace and tag as a keyed hash, so a copy of your Redis or SQL tables shows no emails, URLs or tenant names.
+related:
+  - /cache/encryption/
+  - /cache/how-to/encrypt-an-existing-cache/
+  - /cache/how-to/load-keys-from-a-kms/
+---
+
+Encrypting a cache hides what it stores, not what it is called. A key like `user:ada@example.com`, a tag like `org:acme-corp` or a namespace per tenant is often the secret itself: a stolen backup, a support engineer's `redis-cli`, or a read-only database login would list every customer by name. `hashNames` stores each name as a keyed hash instead, so the store holds nothing a person can read.
+
+It is like a cloakroom: the coats hang under numbered tickets, not their owners' names, and only the desk can match a ticket to a person.
+
+## When to use it
+
+- **Keys or tags hold personal data**: e-mail addresses, phone numbers, account names.
+- **Namespaces name your customers**, as in a cache per tenant.
+- **Keys hold URLs with their query**, which can carry tokens or searches.
+- **Not on its own**: it needs encryption turned on, since otherwise each entry would still carry its key in clear.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir hidden-cache-names
+cd hidden-cache-names
+bun init -y
+bun add @bunnery/cache
+```
+
+## 2. Write the program
+
+Create `hidden.ts`. It stores one entry in two SQLite caches, one encrypted and one encrypted with `hashNames`, then reads every row of each database as a copy of it would show:
+
+```ts title="hidden.ts" from="examples/docs/cache/hide-keys/hidden.ts"
+import { Database } from "bun:sqlite";
+import { Buffer } from "node:buffer";
+import { rm } from "node:fs/promises";
+import { createCache, sqliteDriver } from "@bunnery/cache";
+
+// Two keys of 32 random bytes: one seals values, one hashes names.
+// A real app loads both from its secret store, and keeps the names
+// key for good: changing it renames everything in the store.
+const sealKey = crypto.getRandomValues(new Uint8Array(32));
+const namesKey = crypto.getRandomValues(new Uint8Array(32));
+
+interface Profile {
+  plan: string;
+}
+
+function cacheIn(path: string, hideNames: boolean) {
+  return createCache<{ [key: `user:${string}`]: Profile }, `org:${string}`>({
+    driver: sqliteDriver({ path }),
+    namespace: "tenant-acme",
+    encrypt: {
+      keys: [{ id: "2026-12", key: sealKey }],
+      ...(hideNames ? { hashNames: { key: namesKey } } : {}),
+    },
+  });
+}
+
+// Everything a copy of the database would show: every row, as text.
+function dumpOf(path: string) {
+  const db = new Database(path, { readonly: true });
+  const tables = db
+    .query<{ name: string }, []>(
+      "SELECT name FROM sqlite_master WHERE type = 'table'",
+    )
+    .all();
+  const rows = tables.flatMap(({ name }) =>
+    db.query(`SELECT * FROM "${name}"`).values(),
+  );
+  db.close();
+  const text = (
+    cell: string | number | bigint | boolean | Uint8Array | null,
+  ) =>
+    cell instanceof Uint8Array
+      ? Buffer.from(cell).toString("latin1")
+      : String(cell);
+  return rows.map((row) => row.map(text).join(" ")).join("\n");
+}
+
+for (const hideNames of [false, true]) {
+  const path = hideNames ? "hashed.sqlite" : "sealed.sqlite";
+  await rm(path, { force: true });
+  const cache = cacheIn(path, hideNames);
+  await cache.set(
+    "user:ada@example.com",
+    { plan: "pro" },
+    { tags: ["org:acme-corp"] },
+  );
+
+  const dump = dumpOf(path);
+  const label = hideNames ? "With hashNames" : "Sealed only   ";
+  const shows = (text: string) => (dump.includes(text) ? "visible" : "hidden");
+  console.log(
+    `${label}: e-mail ${shows("ada@example.com")}, tag ${shows("acme-corp")}, tenant ${shows("tenant-acme")}, plan ${shows("pro")}`,
+  );
+
+  if (hideNames) {
+    // The cache works as before.
+    console.log(
+      `Read back: ${(await cache.get("user:ada@example.com"))?.plan}`,
+    );
+    await cache.invalidateTags(["org:acme-corp"]);
+    console.log(
+      `After invalidating the tag: ${await cache.has("user:ada@example.com")}`,
+    );
+    // What to search a dump for, when you need to find one entry.
+    const names = cache.describeKey("user:ada@example.com", ["org:acme-corp"]);
+    console.log(`Stored as a key of ${names.key.length} hex characters`);
+  }
+}
+```
+
+Run it:
+
+```sh title="Terminal"
+bun hidden.ts
+```
+
+```text title="You should see"
+Sealed only   : e-mail visible, tag visible, tenant visible, plan hidden
+With hashNames: e-mail hidden, tag hidden, tenant hidden, plan hidden
+Read back: pro
+After invalidating the tag: false
+Stored as a key of 32 hex characters
+```
+
+## What happened
+
+- **Encryption alone sealed the value**, `plan: "pro"`, but the key, the tag and the namespace were there to read.
+- **With `hashNames`**, each name became 32 hex characters: an HMAC-SHA-256 under the names key. A key and a tag are hashed with their namespace, so the same key in two tenants hashes apart and a dump does not show which tenants share one.
+- **Nothing else changes.** Reads, tags, `clear()`, counters and locks work as before, because the cache hashes every name before the store sees it: every server with the same names key agrees.
+- **`describeKey()`** answers the hashed names for a key and its tags, without reading or writing, so you can still find one entry in a dump.
+
+The same holds on every store: Redis key names, SQL columns, MongoDB ids, file and object names.
+
+## Good to know
+
+- **The names key never rotates.** It is separate from the encryption keys, which do: changing the names key renames everything, and the old entries are left under names nobody asks for until they expire.
+- **Turning it on is a flush.** Existing entries are under their plain names, which the cache no longer looks up. [Turn on encryption for a cache already in use](/cache/how-to/encrypt-an-existing-cache/) puts it last, after encryption is everywhere.
+- **Your events and logs** still see plain names: they are your own process's.
+- **Counter values** stay plain integers; their names are hashed.
+
+## Next
+
+[Encrypt cached data at rest in Bun](/cache/encryption/) covers the encryption `hashNames` builds on.

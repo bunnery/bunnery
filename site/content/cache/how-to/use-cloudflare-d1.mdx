@@ -1,0 +1,166 @@
+---
+title: Cache in Cloudflare D1 from a Bun server
+navTitle: Cloudflare D1
+description: Keep a @bunnery/cache cache in a Cloudflare D1 database, reached from your Bun server through the Worker it ships, with counters, locks and indexed tags.
+related:
+  - /cache/how-to/use-cloudflare-kv/
+  - /cache/how-to/use-sqlite/
+  - /cache/storage/
+---
+
+D1 is Cloudflare's SQLite database. Unlike KV, every request goes to one database that runs one statement at a time: counters count exactly, locks hold, and a tag is cleared in one statement. @bunnery/cache reaches it from a Bun server that runs anywhere, through a small Worker the package ships, which holds the database binding.
+
+> **You will need** a Cloudflare account, a D1 database (Workers & Pages, then D1, in the dashboard, or `bunx wrangler d1 create app-cache`) and its id, and Wrangler, Cloudflare's command-line tool (`bunx wrangler`).
+
+## When to use it
+
+- **Your app already lives on Cloudflare**, and you want a shared cache without running Redis.
+- **You need exact counters, locks or tags**, which KV's eventual consistency cannot give.
+- **Values up to 1 MB**: D1 caps what one statement carries, so larger entries are refused before they are sent.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir d1-cache
+cd d1-cache
+bun init -y
+bun add @bunnery/cache
+```
+
+## 2. Deploy the Worker
+
+Create `worker.ts`. The Worker is part of the package, so it is one line:
+
+```ts title="worker.ts" from="examples/docs/cache/how-to/use-cloudflare-d1/worker.ts"
+// The Worker that reads and writes D1 for your Bun servers.
+export { default } from "@bunnery/cache/cloudflare-worker";
+```
+
+And `wrangler.toml`, with your database's id:
+
+```toml title="wrangler.toml" from="examples/docs/cache/how-to/use-cloudflare-d1/wrangler.toml"
+name = "app-cache"
+main = "worker.ts"
+compatibility_date = "2026-07-01"
+d1_databases = [
+  { binding = "CACHE_DB", database_name = "app-cache", database_id = "replace-me-with-the-database-id" },
+]
+```
+
+Give the Worker a secret, then deploy it. Make the secret with `openssl rand -base64 32`:
+
+```sh title="Terminal" needs="a Cloudflare account"
+bunx wrangler secret put BUN_CACHE_PROXY_TOKEN
+bunx wrangler deploy
+```
+
+The Worker answers only requests that carry the secret as a bearer token, and serves only its own bindings. The same Worker can hold a KV namespace too.
+
+## 3. Write the program
+
+Create `d1.ts`:
+
+```ts title="d1.ts" from="examples/docs/cache/how-to/use-cloudflare-d1/d1.ts"
+import { cloudflareD1Driver, createCache } from "@bunnery/cache";
+
+const endpoint = Bun.env.CACHE_WORKER_URL;
+const apiToken = Bun.env.CACHE_PROXY_TOKEN;
+if (!endpoint || !apiToken) {
+  throw new Error("Set CACHE_WORKER_URL and CACHE_PROXY_TOKEN");
+}
+
+interface Schema {
+  [key: `product:${number}`]: { name: string; price: number };
+  [key: `views:${number}`]: number;
+}
+
+// Through the Worker: no request limit.
+const cache = createCache<Schema, `shop:${string}`>({
+  driver: cloudflareD1Driver({
+    endpoint, // https://app-cache.<you>.workers.dev
+    apiToken, // the Worker's secret
+    databaseId: "CACHE_DB", // the binding's name
+  }),
+  ttl: 10 * 60_000,
+});
+
+await cache.set(
+  "product:7",
+  { name: "Teapot", price: 2400 },
+  { tags: ["shop:teapots"] },
+);
+console.log(`Product: ${(await cache.get("product:7"))?.name}`);
+
+// Counters are one upsert each, so twenty at once count twenty.
+await Promise.all(Array.from({ length: 20 }, () => cache.increment("views:7")));
+console.log(`Views: ${await cache.get("views:7")}`);
+
+// One load for many callers, held by a lock in D1.
+let loads = 0;
+const load = () => {
+  loads += 1;
+  return Bun.sleep(200).then(() => ({ name: "Kettle", price: 3100 }));
+};
+await Promise.all(
+  Array.from({ length: 5 }, () =>
+    cache.getOrSet("product:8", load, { lock: true }),
+  ),
+);
+console.log(`Loads for five callers: ${loads}`);
+
+// Tags are indexed: invalidating one deletes its entries at once.
+await cache.invalidateTags(["shop:teapots"]);
+const after = await cache.get("product:7");
+console.log(
+  `After clearing teapots: ${after === undefined ? "nothing" : "still there"}`,
+);
+
+await cache.close();
+```
+
+- **`databaseId`** is the binding's name in `wrangler.toml`, `CACHE_DB`.
+- **The tables are made on first use**, with their indexes and triggers.
+- **Every write is one statement**, since D1 refuses transactions: triggers keep the tag index, and writing a tag's stamp deletes its entries in the same statement.
+- **A counter is one upsert**, and a lock one conditional upsert, so they hold across every server.
+
+## 4. Run it
+
+```sh title="Terminal" needs="a Cloudflare account"
+CACHE_WORKER_URL=https://app-cache.example.workers.dev CACHE_PROXY_TOKEN=replace-me bun d1.ts
+```
+
+```text title="You should see" needs="a Cloudflare account"
+Product: Teapot
+Views: 20
+Loads for five callers: 1
+After clearing teapots: nothing
+```
+
+## Without a Worker: the REST API
+
+For development, tests or light use, the driver can call Cloudflare's REST API, with nothing deployed:
+
+```ts
+import { cloudflareD1Driver, createCache } from "@bunnery/cache";
+
+const cache = createCache({
+  driver: cloudflareD1Driver({
+    accountId: Bun.env.CLOUDFLARE_ACCOUNT_ID,
+    apiToken: Bun.env.CLOUDFLARE_API_TOKEN, // D1: Edit
+    databaseId: "replace-me-with-the-database-id",
+  }),
+});
+```
+
+Cloudflare allows the REST API 1,200 requests per five minutes per token, about four cache operations a second. Use the Worker in production.
+
+## Good to know
+
+- **No bus.** D1 cannot tell your servers about a change, so a memory tier in front needs a bus of its own: `l1: true, bus: redisBus(url)` or `pgBus(url)`.
+- **D1 bills rows read and written**, and a tagged write also writes its tag rows.
+- **To try it without an account,** run the Worker with `bunx wrangler dev` and a local D1 database, and point `endpoint` at it.
+- **`maxEntries`** caps the table, enforced as the cache sweeps.
+
+## Next
+
+[Cache in Cloudflare KV from a Bun server](/cache/how-to/use-cloudflare-kv/) is the choice for values read far more often than written, at the edge.

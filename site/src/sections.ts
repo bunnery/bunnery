@@ -745,6 +745,9 @@ export const sections: Section[] = [
           "compression",
           "soft-purge",
           "redundant-drivers",
+          "versions",
+          "values",
+          "hide-keys",
         ],
       },
       {
@@ -759,6 +762,7 @@ export const sections: Section[] = [
           "how-to/read-and-write-many-keys",
           "how-to/load-keys-from-a-kms",
           "how-to/encrypt-a-database-column",
+          "how-to/encrypt-an-existing-cache",
         ],
       },
       {
@@ -772,6 +776,8 @@ export const sections: Section[] = [
           "how-to/use-s3",
           "how-to/use-cloudflare-kv",
           "how-to/use-files",
+          "how-to/use-azure-blob-storage",
+          "how-to/use-cloudflare-d1",
         ],
       },
       {
@@ -783,6 +789,7 @@ export const sections: Section[] = [
           "how-to/cache-pages-per-language",
           "how-to/collapse-duplicate-requests",
           "how-to/share-idempotency-keys",
+          "how-to/cache-streamed-responses",
         ],
       },
       {

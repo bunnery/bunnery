@@ -1,0 +1,138 @@
+---
+title: Turn on encryption for a cache already in use
+navTitle: Encrypt an existing cache
+description: Seal a @bunnery/cache cache that already holds plain entries in four deploys, without emptying it, with acceptUnencrypted, and turn on hidden names after that.
+related:
+  - /cache/encryption/
+  - /cache/hide-keys/
+  - /cache/how-to/load-keys-from-a-kms/
+---
+
+Your cache already holds thousands of plain entries, and several servers read and write it. Turning on encryption in one deploy would make every new server miss every old entry, and every old server miss every new one, until the whole cache had been loaded again. `acceptUnencrypted` lets the new servers read the old entries while they write sealed ones, so the cache stays warm through the change.
+
+## The four deploys
+
+1. **Upgrade** every server to a version of @bunnery/cache that supports `encrypt`, with encryption still off. An older version reads a sealed entry as bytes it cannot decode, and deletes it.
+2. **Encrypt with `acceptUnencrypted: true`.** Every write is sealed; old plain entries are still read.
+3. **After the longest TTL**, plus any stale window, deploy without `acceptUnencrypted`. Every plain entry has expired or been rewritten.
+4. **Hide names**, if you want them hidden, as a deploy of its own: [Hide cache keys and tags from a database dump](/cache/hide-keys/).
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir encrypt-existing-cache
+cd encrypt-existing-cache
+bun init -y
+bun add @bunnery/cache
+```
+
+## 2. Play the rollout
+
+Create `migrate.ts`. Caches over one store play the servers of each deploy, and each prints when it reads an entry as a miss, and why:
+
+```ts title="migrate.ts" from="examples/docs/cache/how-to/encrypt-an-existing-cache/migrate.ts"
+import type { Cache } from "@bunnery/cache";
+import { CacheDecryptError, createCache, memoryDriver } from "@bunnery/cache";
+
+interface Profile {
+  plan: string;
+}
+interface Schema {
+  [key: `user:${number}`]: Profile;
+}
+
+// The store every deploy shares, as Redis or a SQL table would be.
+const driver = memoryDriver();
+// The encryption key: 32 random bytes from your secret store.
+const keys = [
+  { id: "2026-12", key: crypto.getRandomValues(new Uint8Array(32)) },
+];
+const base = {
+  driver,
+  namespace: "app",
+  ttl: 60 * 60_000,
+};
+
+function watch(name: string, cache: Cache<Schema>) {
+  cache.on("error", (event) => {
+    if (event.error instanceof CacheDecryptError) {
+      console.log(`  ${name}: a miss (${event.error.reason})`);
+    }
+  });
+  return cache;
+}
+
+// Before: the cache holds plain entries.
+const plain = watch("old server", createCache<Schema>(base));
+await plain.set("user:1", { plan: "pro" });
+await plain.set("user:2", { plan: "free" });
+await plain.set("user:3", { plan: "team" });
+
+// Deploy 2: encrypt, and still read what was written before.
+console.log("Deploy 2: encrypt with acceptUnencrypted");
+const rollout = watch(
+  "new server",
+  createCache<Schema>({ ...base, encrypt: { keys, acceptUnencrypted: true } }),
+);
+console.log(
+  `  new server reads a plain entry: ${(await rollout.get("user:1"))?.plan}`,
+);
+await rollout.set("user:4", { plan: "pro" });
+// A server not deployed yet misses the sealed entry, and leaves it be.
+await plain.get("user:4");
+console.log(
+  `  new server still reads it: ${(await rollout.get("user:4"))?.plan}`,
+);
+// touch() rewrites a plain entry sealed.
+await rollout.touch("user:2", 60 * 60_000);
+await plain.get("user:2");
+
+// Deploy 3, after the longest TTL: plain entries are no longer read.
+console.log("Deploy 3: without acceptUnencrypted");
+const sealed = watch(
+  "new server",
+  createCache<Schema>({ ...base, encrypt: { keys } }),
+);
+const user3 = await sealed.getOrSet("user:3", () => ({ plan: "team" }), {
+  required: true,
+});
+console.log(`  loaded again and sealed: ${user3.plan}`);
+console.log(`  a sealed entry reads: ${(await sealed.get("user:4"))?.plan}`);
+```
+
+Run it:
+
+```sh title="Terminal"
+bun migrate.ts
+```
+
+```text title="You should see"
+Deploy 2: encrypt with acceptUnencrypted
+  new server reads a plain entry: pro
+  old server: a miss (cipher)
+  new server still reads it: pro
+  old server: a miss (cipher)
+Deploy 3: without acceptUnencrypted
+  new server: a miss (unencrypted)
+  loaded again and sealed: team
+  a sealed entry reads: pro
+```
+
+## What happened
+
+- **During deploy 2, both kinds of server work.** A new server reads the old plain entries. An old one reads a sealed entry as a miss (`cipher`), and **does not delete it**, so it does not undo its peers' work. It loads the value itself and writes it plain, which the new servers still accept.
+- **`touch()` rewrites a plain entry sealed**, without changing its value: a way to seal hot entries before their TTL runs out.
+- **In deploy 3, a plain entry left over is a miss** (`unencrypted`), loaded again and sealed. Nothing breaks; it costs one load.
+- **A decrypt failure is never thrown**, even with `strict: true`. It is a miss and an `error` event whose error is a `CacheDecryptError` with a `reason`, and a warning in the log at most every 10 seconds.
+
+## Why deploy 3 matters
+
+While `acceptUnencrypted` is on, anyone who can write to the store can plant a plain value that your servers serve as if it were yours. Turn it off as soon as the longest TTL has passed.
+
+## Why names wait until deploy 4
+
+With `hashNames`, the cache looks every entry up under a hashed name, so it never finds the plain entries under their written names: `acceptUnencrypted` cannot help. Turning it on is a flush either way, so do it once encryption is everywhere and the cache can afford to warm up again.
+
+## Next
+
+[Load cache encryption keys from AWS KMS](/cache/how-to/load-keys-from-a-kms/) keeps the key out of your environment variables.
