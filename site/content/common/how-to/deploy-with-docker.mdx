@@ -66,7 +66,7 @@ Stop it with Ctrl+C.
 
 Save this as `Dockerfile`, beside `server.ts`:
 
-```text title="Dockerfile" from="examples/docs/common/how-to/deploy-with-docker/Dockerfile"
+```dockerfile title="Dockerfile" from="examples/docs/common/how-to/deploy-with-docker/Dockerfile"
 FROM oven/bun:1 AS install
 WORKDIR /app
 COPY package.json bun.lock ./
