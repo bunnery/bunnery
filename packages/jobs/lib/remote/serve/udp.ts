@@ -11,8 +11,8 @@
  * buffer is sized), and `Bun.serve` for the health port.
  */
 
-import type { DatagramLink } from "../protocol/datagram";
-import type { RemoteExecutor } from "../executor/types";
+import type { DatagramLink, WithDatagramLink } from "../protocol/datagram";
+import type { ExecutorSessionIO, RemoteExecutor } from "../executor/types";
 import type { Server } from "bun";
 import {
   DatagramInbox,
@@ -110,7 +110,7 @@ interface ServerSocket {
 }
 
 /** A port: a whole number from 0 to 65535, or a `ConfigError` naming it. */
-function portOf(value: unknown, key: string): number {
+function readPort(value: unknown, key: string): number {
   if (
     typeof value !== "number" ||
     !Number.isInteger(value) ||
@@ -228,7 +228,7 @@ export async function serveUdp(
   const dialer = readExecutorDialer(executor);
   if (
     typeof executor !== "function" ||
-    typeof (executor as Partial<RemoteExecutor>).acceptSession !== "function" ||
+    typeof executor.acceptSession !== "function" ||
     dialer === undefined
   ) {
     throw new ConfigError(
@@ -245,8 +245,8 @@ export async function serveUdp(
       "serveUdp(): healthPort is required: a platform's health check cannot reach a UDP executor, so /healthz and /readyz are served over HTTP on it",
     );
   }
-  const port = portOf(options.port ?? UDP_DEFAULT_PORT, "port");
-  const healthPort = portOf(options.healthPort, "healthPort");
+  const port = readPort(options.port ?? UDP_DEFAULT_PORT, "port");
+  const healthPort = readPort(options.healthPort, "healthPort");
   const hostname = options.hostname ?? "0.0.0.0";
   if (typeof hostname !== "string" || hostname.length === 0) {
     throw new ConfigError("serveUdp(): hostname must be a non-empty string");
@@ -340,7 +340,7 @@ export async function serveUdp(
       },
     };
     const label = `udp://${from.address}:${from.port}`;
-    const session = executor.acceptSession({
+    const io: WithDatagramLink<ExecutorSessionIO> = {
       capabilities: {
         encoding: "binary",
         maxFrameBytes: UDP_LIMITS.maxMessageBytesMax,
@@ -365,7 +365,8 @@ export async function serveUdp(
         connections.delete(key);
       },
       [DATAGRAM_LINK]: link,
-    } as Parameters<RemoteExecutor["acceptSession"]>[0]);
+    };
+    const session = executor.acceptSession(io);
     connection.end = (code) => session.close({ code: code ?? "DRAINING" });
   };
 

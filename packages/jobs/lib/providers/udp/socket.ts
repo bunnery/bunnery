@@ -95,39 +95,74 @@ export function isUdpUrl(url: URL): boolean {
  * Checks the datagram options both ends take, returning the first problem
  * as a sentence, or `undefined`.
  */
-export function datagramOptionsProblem(options: {
-  readonly maxDatagramBytes?: unknown;
-  readonly maxMessageBytes?: unknown;
-  readonly window?: unknown;
-}): string | undefined {
-  const whole = (
-    name: string,
-    value: unknown,
-    min: number,
-    max: number,
-  ): string | undefined =>
-    value === undefined ||
+export function datagramOptionsProblem(options: object): string | undefined {
+  return (
+    checkWhole(
+      "maxDatagramBytes",
+      "maxDatagramBytes" in options ? options.maxDatagramBytes : undefined,
+      DATAGRAM_BYTES,
+      DATAGRAM_BYTES_MAX,
+    ) ??
+    checkWhole(
+      "maxMessageBytes",
+      "maxMessageBytes" in options ? options.maxMessageBytes : undefined,
+      1024,
+      DATAGRAM_MESSAGE_BYTES_MAX,
+    ) ??
+    checkWhole(
+      "window",
+      "window" in options ? options.window : undefined,
+      1,
+      DATAGRAM_RECEIVE_AHEAD,
+    )
+  );
+}
+
+/** The datagram options a config gives, once {@link datagramOptionsProblem} passed it. */
+export interface DatagramOptions {
+  /** The largest datagram, header and tag included. */
+  readonly maxDatagramBytes?: number;
+  /** The largest message, once its fragments are joined. */
+  readonly maxMessageBytes?: number;
+  /** The fragments in flight before an acknowledgement, at most. */
+  readonly window?: number;
+}
+
+/** A number, or `undefined` for anything else. */
+function readNumber(value: unknown): number | undefined {
+  return typeof value === "number" ? value : undefined;
+}
+
+/** The datagram options of a config, each left out when unset. */
+export function readDatagramOptions(options: object): DatagramOptions {
+  const datagram = readNumber(
+    "maxDatagramBytes" in options ? options.maxDatagramBytes : undefined,
+  );
+  const message = readNumber(
+    "maxMessageBytes" in options ? options.maxMessageBytes : undefined,
+  );
+  const window = readNumber("window" in options ? options.window : undefined);
+  return {
+    ...(datagram === undefined ? {} : { maxDatagramBytes: datagram }),
+    ...(message === undefined ? {} : { maxMessageBytes: message }),
+    ...(window === undefined ? {} : { window }),
+  };
+}
+
+/** Why an option is not a whole number from `min` to `max`, or `undefined` when it is, or unset. */
+function checkWhole(
+  name: string,
+  value: unknown,
+  min: number,
+  max: number,
+): string | undefined {
+  return value === undefined ||
     (typeof value === "number" &&
       Number.isInteger(value) &&
       value >= min &&
       value <= max)
-      ? undefined
-      : `${name} must be a whole number from ${min} to ${max}`;
-  return (
-    whole(
-      "maxDatagramBytes",
-      options.maxDatagramBytes,
-      DATAGRAM_BYTES,
-      DATAGRAM_BYTES_MAX,
-    ) ??
-    whole(
-      "maxMessageBytes",
-      options.maxMessageBytes,
-      1024,
-      DATAGRAM_MESSAGE_BYTES_MAX,
-    ) ??
-    whole("window", options.window, 1, DATAGRAM_RECEIVE_AHEAD)
-  );
+    ? undefined
+    : `${name} must be a whole number from ${min} to ${max}`;
 }
 
 /** The most datagrams an inbox holds for a slow reader before it drops new ones. */

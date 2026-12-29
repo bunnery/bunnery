@@ -8,6 +8,7 @@ import type {
 import type {
   DatagramLink,
   DatagramTiming,
+  WithDatagramLink,
 } from "../../remote/protocol/datagram";
 import type { UdpEndpoint } from "./socket";
 import { ProviderError } from "../../provider/index";
@@ -49,8 +50,13 @@ export interface UdpFacetOptions {
 }
 
 /** A transport error made to read as a sentence. */
-function messageOf(error: unknown): string {
+function readErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** An abort's reason as the error it throws. */
+function readAbortError(reason: unknown): Error {
+  return reason instanceof Error ? reason : new Error(String(reason));
 }
 
 /** A connected UDP socket as Bun gives it, as this facet uses it. */
@@ -85,7 +91,7 @@ async function connectedSocket(
   receive: (bytes: Uint8Array) => void,
 ): Promise<ConnectedUdpSocket> {
   if (recvBufferBytes === undefined) {
-    return (await Bun.udpSocket({
+    return await Bun.udpSocket({
       connect: { hostname: address, port },
       socket: {
         data: (_socket, data) =>
@@ -98,7 +104,7 @@ async function connectedSocket(
           void error;
         },
       },
-    })) as unknown as ConnectedUdpSocket;
+    });
   }
   const dgram = await import("node:dgram");
   const socket = dgram.createSocket(address.includes(":") ? "udp6" : "udp4");
@@ -140,8 +146,7 @@ export async function dialUdpChannel(
   },
 ): Promise<DuplexSession> {
   if (context.signal.aborted) {
-    const reason: unknown = context.signal.reason;
-    throw reason instanceof Error ? reason : new Error(String(reason));
+    throw readAbortError(context.signal.reason);
   }
   let address: string;
   try {
@@ -149,7 +154,7 @@ export async function dialUdpChannel(
     address = (await Bun.dns.lookup(endpoint.hostname))[0]!.address;
   } catch (error) {
     throw new ProviderError(
-      `could not open a session to ${endpoint.label}: its host does not resolve: ${messageOf(error)}`,
+      `could not open a session to ${endpoint.label}: its host does not resolve: ${readErrorMessage(error)}`,
       "transient",
     );
   }
@@ -208,7 +213,7 @@ export async function dialUdpChannel(
     );
   } catch (error) {
     throw new ProviderError(
-      `could not open a session to ${endpoint.label}: ${messageOf(error)}`,
+      `could not open a session to ${endpoint.label}: ${readErrorMessage(error)}`,
       "transient",
     );
   }
@@ -217,7 +222,7 @@ export async function dialUdpChannel(
   void closed.finally(() =>
     context.signal.removeEventListener("abort", onAbort),
   );
-  return {
+  const session: WithDatagramLink<DuplexSession> = {
     label: endpoint.label,
     send: async (frame) => {
       if (ended) {
@@ -233,7 +238,8 @@ export async function dialUdpChannel(
     close: async () => finish({ clean: true }),
     bufferedBytes: () => 0,
     [DATAGRAM_LINK]: link,
-  } as DuplexSession;
+  };
+  return session;
 }
 
 /**

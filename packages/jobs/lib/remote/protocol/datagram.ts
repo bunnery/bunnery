@@ -258,7 +258,12 @@ export interface DatagramTiming {
 /** The key of a transport session's {@link DatagramLink}. */
 export const DATAGRAM_LINK: unique symbol = Symbol.for(
   "@bunnery/jobs.remote.datagram",
-) as never;
+);
+
+/** A transport session (or channel) that carries its {@link DatagramLink}. */
+export type WithDatagramLink<T extends object> = T & {
+  readonly [DATAGRAM_LINK]: DatagramLink;
+};
 
 /**
  * The key, on a reverse facet's listen context, of the function that
@@ -269,31 +274,44 @@ export const DATAGRAM_LINK: unique symbol = Symbol.for(
  */
 export const DATAGRAM_RESET: unique symbol = Symbol.for(
   "@bunnery/jobs.remote.datagram-reset",
-) as never;
+);
 
 /** Computes the stateless-reset token of a connection id. */
 export type DatagramResetTokens = (connId: Uint8Array) => Promise<Uint8Array>;
 
+/** Whether a value is a reset-token function. */
+function isResetTokens(value: unknown): value is DatagramResetTokens {
+  return typeof value === "function";
+}
+
+/** Whether a value is a {@link DatagramLink}: an object with its `connId` and `fail`. */
+function isDatagramLink(value: unknown): value is DatagramLink {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "connId" in value &&
+    value.connId instanceof Uint8Array &&
+    "fail" in value &&
+    typeof value.fail === "function"
+  );
+}
+
 /** A listen context's reset-token function, or `undefined`. */
 export function datagramResetOf(
-  context: unknown,
+  context: object,
 ): DatagramResetTokens | undefined {
-  const value = (context as { [DATAGRAM_RESET]?: unknown } | null)?.[
-    DATAGRAM_RESET
-  ];
-  return typeof value === "function"
-    ? (value as DatagramResetTokens)
-    : undefined;
+  if (!(DATAGRAM_RESET in context)) return undefined;
+  const value = context[DATAGRAM_RESET];
+  return isResetTokens(value) ? value : undefined;
 }
 
 /** A transport session's datagram link, or `undefined` on a stream transport. */
-export function datagramLinkOf(session: unknown): DatagramLink | undefined {
-  const link = (session as { [DATAGRAM_LINK]?: unknown } | null)?.[
-    DATAGRAM_LINK
-  ];
-  return typeof link === "object" && link !== null
-    ? (link as DatagramLink)
-    : undefined;
+export function datagramLinkOf(
+  session: object | undefined,
+): DatagramLink | undefined {
+  if (session === undefined || !(DATAGRAM_LINK in session)) return undefined;
+  const link = session[DATAGRAM_LINK];
+  return isDatagramLink(link) ? link : undefined;
 }
 
 /** A fresh connection id: 8 random bytes. */

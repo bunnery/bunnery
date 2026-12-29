@@ -42,14 +42,27 @@ function issue(
   return { issues: [{ message, path }] };
 }
 
+/** Whether a value is a string. */
+function isString(value: unknown): value is string {
+  return typeof value === "string";
+}
+
+/** Whether a value is unset or a string. */
+function isOptionalString(value: unknown): value is string | undefined {
+  return value === undefined || typeof value === "string";
+}
+
 /** Whether a value is a string, or a non-empty list of strings. */
-function pems(value: unknown): boolean {
+function isPems(value: unknown): value is string | readonly string[] {
   return (
     typeof value === "string" ||
-    (Array.isArray(value) &&
-      value.length > 0 &&
-      value.every((entry) => typeof entry === "string"))
+    (Array.isArray(value) && value.length > 0 && value.every(isString))
   );
+}
+
+/** A PEM string or list as the config keeps it: a list copied. */
+function pemsCopy(value: string | readonly string[]): string | string[] {
+  return typeof value === "string" ? value : [...value];
 }
 
 /** Checks the config, as a Standard Schema. */
@@ -59,67 +72,78 @@ function validate(input: unknown): StandardSchemaV1.Result<TcpExecuteConfig> {
       'tcpExecute needs { url }, e.g. { url: "tcp+tls://exec.internal:7443" }',
     );
   }
-  const config = input as Partial<TcpExecuteConfig> & Record<string, unknown>;
-  for (const key of Object.keys(config)) {
-    if (key !== "url" && key !== "tls" && config[key] !== undefined) {
+  for (const key of Object.keys(input)) {
+    if (
+      key !== "url" &&
+      key !== "tls" &&
+      Reflect.get(input, key) !== undefined
+    ) {
       return issue(`tcpExecute does not take ${key}: it takes url, tls`, [key]);
     }
   }
-  if (typeof config.url !== "string" || config.url.length === 0) {
+  const url = "url" in input ? input.url : undefined;
+  if (typeof url !== "string" || url.length === 0) {
     return issue(
       'url is required: the remote executor\'s address, e.g. "tcp+tls://exec.internal:7443"',
       ["url"],
     );
   }
-  const parsed = parseTcpUrl(config.url);
+  const parsed = parseTcpUrl(url);
   if (!parsed.ok) {
     return issue(`url ${parsed.reason}`, ["url"]);
   }
-  const tls = config.tls;
-  if (tls !== undefined) {
-    if (tls === null || typeof tls !== "object" || Array.isArray(tls)) {
-      return issue("tls must be { ca?, serverName?, cert?, key? }", ["tls"]);
-    }
-    if (parsed.endpoint.scheme !== "tcp+tls") {
+  const tls = "tls" in input ? input.tls : undefined;
+  if (tls === undefined) {
+    return { value: { url } };
+  }
+  if (tls === null || typeof tls !== "object" || Array.isArray(tls)) {
+    return issue("tls must be { ca?, serverName?, cert?, key? }", ["tls"]);
+  }
+  if (parsed.endpoint.scheme !== "tcp+tls") {
+    return issue(
+      `tls applies to a tcp+tls: URL only, and this one is ${parsed.endpoint.scheme}:`,
+      ["tls"],
+    );
+  }
+  for (const key of Object.keys(tls)) {
+    if (!["ca", "serverName", "cert", "key"].includes(key)) {
       return issue(
-        `tls applies to a tcp+tls: URL only, and this one is ${parsed.endpoint.scheme}:`,
-        ["tls"],
+        `tls does not take ${key}: it takes ca, serverName, cert, key`,
+        ["tls", key],
       );
     }
-    for (const key of Object.keys(tls)) {
-      if (!["ca", "serverName", "cert", "key"].includes(key)) {
-        return issue(
-          `tls does not take ${key}: it takes ca, serverName, cert, key`,
-          ["tls", key],
-        );
-      }
-    }
-    if (tls.ca !== undefined && !pems(tls.ca)) {
-      return issue("tls.ca must be a PEM string or a list of them", [
-        "tls",
-        "ca",
-      ]);
-    }
-    for (const key of ["serverName", "cert", "key"] as const) {
-      if (tls[key] !== undefined && typeof tls[key] !== "string") {
-        return issue(`tls.${key} must be a string`, ["tls", key]);
-      }
-    }
-    if ((tls.cert === undefined) !== (tls.key === undefined)) {
-      return issue("tls.cert and tls.key go together", ["tls"]);
-    }
+  }
+  const ca = "ca" in tls ? tls.ca : undefined;
+  if (ca !== undefined && !isPems(ca)) {
+    return issue("tls.ca must be a PEM string or a list of them", [
+      "tls",
+      "ca",
+    ]);
+  }
+  const serverName = "serverName" in tls ? tls.serverName : undefined;
+  if (!isOptionalString(serverName)) {
+    return issue("tls.serverName must be a string", ["tls", "serverName"]);
+  }
+  const cert = "cert" in tls ? tls.cert : undefined;
+  if (!isOptionalString(cert)) {
+    return issue("tls.cert must be a string", ["tls", "cert"]);
+  }
+  const key = "key" in tls ? tls.key : undefined;
+  if (!isOptionalString(key)) {
+    return issue("tls.key must be a string", ["tls", "key"]);
+  }
+  if ((cert === undefined) !== (key === undefined)) {
+    return issue("tls.cert and tls.key go together", ["tls"]);
   }
   return {
     value: {
-      url: config.url,
-      ...(tls === undefined
-        ? {}
-        : {
-            tls: {
-              ...tls,
-              ...(Array.isArray(tls.ca) ? { ca: [...tls.ca] } : {}),
-            },
-          }),
+      url,
+      tls: {
+        ...(ca === undefined ? {} : { ca: pemsCopy(ca) }),
+        ...(serverName === undefined ? {} : { serverName }),
+        ...(cert === undefined ? {} : { cert }),
+        ...(key === undefined ? {} : { key }),
+      },
     },
   };
 }
@@ -222,7 +246,7 @@ export interface TcpListenConfig {
 const LISTEN_KEYS = ["url", "tls", "maxBufferedBytes", "maxFrameBytes"];
 
 /** Checks a byte bound, or says what is wrong with it. */
-function byteBound(
+function checkBytes(
   value: unknown,
   key: string,
   max: number,
@@ -253,34 +277,35 @@ function validateListen(
       'tcpListen needs { url }, e.g. { url: "tcp+tls://0.0.0.0:7443", tls: { cert, key } }',
     );
   }
-  const config = input as Partial<TcpListenConfig> & Record<string, unknown>;
-  for (const key of Object.keys(config)) {
-    if (!LISTEN_KEYS.includes(key) && config[key] !== undefined) {
+  for (const key of Object.keys(input)) {
+    if (!LISTEN_KEYS.includes(key) && Reflect.get(input, key) !== undefined) {
       return issue(
         `tcpListen does not take ${key}: it takes ${LISTEN_KEYS.join(", ")}`,
         [key],
       );
     }
   }
-  if (typeof config.url !== "string" || config.url.length === 0) {
+  const url = "url" in input ? input.url : undefined;
+  if (typeof url !== "string" || url.length === 0) {
     return issue(
       'url is required: the address to listen on, e.g. "tcp+tls://0.0.0.0:7443"',
       ["url"],
     );
   }
-  const parsed = parseTcpUrl(config.url);
+  const parsed = parseTcpUrl(url);
   if (!parsed.ok) {
     return issue(`url ${parsed.reason}`, ["url"]);
   }
-  const tls = config.tls;
-  if (tls === undefined && parsed.endpoint.scheme === "tcp+tls") {
+  const given = "tls" in input ? input.tls : undefined;
+  if (given === undefined && parsed.endpoint.scheme === "tcp+tls") {
     return issue(
       "tls is required on a tcp+tls: URL: the certificate the executors verify, { cert, key }",
       ["tls"],
     );
   }
-  if (tls !== undefined) {
-    if (tls === null || typeof tls !== "object" || Array.isArray(tls)) {
+  let tls: TcpListenTlsOptions | undefined;
+  if (given !== undefined) {
+    if (given === null || typeof given !== "object" || Array.isArray(given)) {
       return issue("tls must be { cert, key, ca?, requestCert? }", ["tls"]);
     }
     if (parsed.endpoint.scheme !== "tcp+tls") {
@@ -289,7 +314,7 @@ function validateListen(
         ["tls"],
       );
     }
-    for (const key of Object.keys(tls)) {
+    for (const key of Object.keys(given)) {
       if (!["cert", "key", "ca", "requestCert"].includes(key)) {
         return issue(
           `tls does not take ${key}: it takes cert, key, ca, requestCert`,
@@ -297,50 +322,51 @@ function validateListen(
         );
       }
     }
-    for (const key of ["cert", "key"] as const) {
-      if (typeof tls[key] !== "string" || tls[key].length === 0) {
-        return issue(`tls.${key} is required: PEM text`, ["tls", key]);
-      }
+    const cert = "cert" in given ? given.cert : undefined;
+    if (typeof cert !== "string" || cert.length === 0) {
+      return issue("tls.cert is required: PEM text", ["tls", "cert"]);
     }
-    if (tls.ca !== undefined && !pems(tls.ca)) {
+    const key = "key" in given ? given.key : undefined;
+    if (typeof key !== "string" || key.length === 0) {
+      return issue("tls.key is required: PEM text", ["tls", "key"]);
+    }
+    const ca = "ca" in given ? given.ca : undefined;
+    if (ca !== undefined && !isPems(ca)) {
       return issue("tls.ca must be a PEM string or a list of them", [
         "tls",
         "ca",
       ]);
     }
-    if (tls.requestCert !== undefined && typeof tls.requestCert !== "boolean") {
+    const requestCert = "requestCert" in given ? given.requestCert : undefined;
+    if (requestCert !== undefined && typeof requestCert !== "boolean") {
       return issue("tls.requestCert must be true or false", [
         "tls",
         "requestCert",
       ]);
     }
+    tls = {
+      cert,
+      key,
+      ...(ca === undefined ? {} : { ca: pemsCopy(ca) }),
+      ...(requestCert === undefined ? {} : { requestCert }),
+    };
   }
+  const maxBufferedBytes =
+    "maxBufferedBytes" in input ? input.maxBufferedBytes : undefined;
+  const maxFrameBytes =
+    "maxFrameBytes" in input ? input.maxFrameBytes : undefined;
   const bounds =
-    byteBound(
-      config.maxBufferedBytes,
-      "maxBufferedBytes",
-      Number.MAX_SAFE_INTEGER,
-    ) ?? byteBound(config.maxFrameBytes, "maxFrameBytes", 0xff_ff_ff_ff);
+    checkBytes(maxBufferedBytes, "maxBufferedBytes", Number.MAX_SAFE_INTEGER) ??
+    checkBytes(maxFrameBytes, "maxFrameBytes", 0xff_ff_ff_ff);
   if (bounds !== undefined) {
     return bounds;
   }
   return {
     value: {
-      url: config.url,
-      ...(tls === undefined
-        ? {}
-        : {
-            tls: {
-              ...tls,
-              ...(Array.isArray(tls.ca) ? { ca: [...tls.ca] } : {}),
-            },
-          }),
-      ...(config.maxBufferedBytes === undefined
-        ? {}
-        : { maxBufferedBytes: config.maxBufferedBytes }),
-      ...(config.maxFrameBytes === undefined
-        ? {}
-        : { maxFrameBytes: config.maxFrameBytes }),
+      url,
+      ...(tls === undefined ? {} : { tls }),
+      ...(typeof maxBufferedBytes === "number" ? { maxBufferedBytes } : {}),
+      ...(typeof maxFrameBytes === "number" ? { maxFrameBytes } : {}),
     },
   };
 }

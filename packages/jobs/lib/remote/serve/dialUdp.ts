@@ -17,8 +17,10 @@ import {
   parseUdpUrl,
   UDP_LIMITS,
 } from "../../providers/udp/socket";
+import type { UdpEndpoint } from "../../providers/udp/socket";
 import { ConfigError } from "../../shared/errors";
 import { readExecutorDialer } from "../executor/dial";
+import type { WithDatagramLink } from "../protocol/datagram";
 import { DATAGRAM_LINK, datagramLinkOf } from "../protocol/datagram";
 import { createDialer, readDialerSettings } from "./dialer";
 
@@ -75,7 +77,7 @@ export interface DialUdpOptions {
 }
 
 /** The endpoint an address names, or a `ConfigError`. */
-function endpointOf(address: unknown) {
+function readEndpoint(address: unknown): UdpEndpoint {
   if (typeof address !== "string" || !URL.canParse(address)) {
     throw new ConfigError(
       `${FN}: url must be the worker's address, e.g. "udp://worker.internal:7443", not ${JSON.stringify(address)}`,
@@ -144,7 +146,7 @@ export async function dialUdp(
       );
     }
   }
-  endpointOf(options.url);
+  readEndpoint(options.url);
   const problem = datagramOptionsProblem({
     maxDatagramBytes: options.maxDatagramBytes,
     window: options.window,
@@ -195,19 +197,20 @@ export async function dialUdp(
         "The udp-reverse binding is experimental: tested on loopback only, with a secure channel of its own that wants review, no path-MTU discovery and no forward secrecy",
       );
     }
+    const io: WithDatagramLink<DialConnection["io"]> = {
+      capabilities: {
+        encoding: "binary",
+        maxFrameBytes: maxMessageBytes,
+        confidential: false,
+      },
+      label: parsed.endpoint.label,
+      send: (frame) => channel.send(frame),
+      frames: channel.frames,
+      close: () => channel.close(),
+      [DATAGRAM_LINK]: datagramLinkOf(channel)!,
+    };
     return {
-      io: {
-        capabilities: {
-          encoding: "binary",
-          maxFrameBytes: maxMessageBytes,
-          confidential: false,
-        },
-        label: parsed.endpoint.label,
-        send: (frame) => channel.send(frame),
-        frames: channel.frames,
-        close: () => channel.close(),
-        [DATAGRAM_LINK]: datagramLinkOf(channel)!,
-      } as DialConnection["io"],
+      io,
       // UDP carries no close code: a refusal travels as a signed frame,
       // which the executor's dial reads.
       closed: channel.closed.then(() => ({})),

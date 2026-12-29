@@ -59,8 +59,44 @@ export function sessionEvent(seq: number, line: string): string {
 /** What opens a session's stream: a comment, written at once, so the headers go. */
 export const SESSION_STREAM_OPENING = ": open\n\n";
 
-/** A text frame's message, unverified: the JSON after the frame's four spaces. */
-export function frameJson(line: string): Record<string, unknown> | undefined {
+/**
+ * What a session's routing reads of a text frame's message, unverified:
+ * its `op`, its `nonce`, and the `sid` of the session a `welcome` resumes.
+ * Each is `undefined` when the message has none of that type.
+ */
+export interface FrameRoute {
+  /** The message's `op`. */
+  readonly op: string | undefined;
+  /** The message's `nonce`. */
+  readonly nonce: string | undefined;
+  /** A `welcome`'s `resumed.sid`. */
+  readonly resumedSid: string | undefined;
+}
+
+/** The {@link FrameRoute} of a parsed message: an object, not an array. */
+function readRoute(value: unknown): FrameRoute | undefined {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+  return {
+    op: "op" in value && typeof value.op === "string" ? value.op : undefined,
+    nonce:
+      "nonce" in value && typeof value.nonce === "string"
+        ? value.nonce
+        : undefined,
+    resumedSid:
+      "resumed" in value &&
+      typeof value.resumed === "object" &&
+      value.resumed !== null &&
+      "sid" in value.resumed &&
+      typeof value.resumed.sid === "string"
+        ? value.resumed.sid
+        : undefined,
+  };
+}
+
+/** A text frame's {@link FrameRoute}: read from the JSON after the frame's four spaces. */
+export function readFrameRoute(line: string): FrameRoute | undefined {
   let at = -1;
   for (let space = 0; space < 4; space += 1) {
     at = line.indexOf(" ", at + 1);
@@ -69,10 +105,7 @@ export function frameJson(line: string): Record<string, unknown> | undefined {
     }
   }
   try {
-    const value: unknown = JSON.parse(line.slice(at + 1));
-    return value !== null && typeof value === "object" && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : undefined;
+    return readRoute(JSON.parse(line.slice(at + 1)));
   } catch {
     return undefined;
   }
@@ -85,17 +118,16 @@ export function frameJson(line: string): Record<string, unknown> | undefined {
  * both sides verify every frame, so this only routes.
  */
 export function sessionOfWelcome(
-  hello: Record<string, unknown> | undefined,
-  welcome: Record<string, unknown> | undefined,
+  hello: FrameRoute | undefined,
+  welcome: FrameRoute | undefined,
 ): string | undefined {
   if (welcome?.op !== "welcome") {
     return undefined;
   }
-  const resumed = welcome.resumed as { sid?: unknown } | null | undefined;
-  if (resumed !== null && typeof resumed?.sid === "string") {
-    return resumed.sid;
+  if (welcome.resumedSid !== undefined) {
+    return welcome.resumedSid;
   }
-  if (typeof hello?.nonce !== "string" || typeof welcome.nonce !== "string") {
+  if (hello?.nonce === undefined || welcome.nonce === undefined) {
     return undefined;
   }
   try {

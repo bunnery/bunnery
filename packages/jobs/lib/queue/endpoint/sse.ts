@@ -29,8 +29,9 @@ import type {
 import { ProviderError } from "../../provider/errors";
 import { SSE_CONTENT_TYPE } from "../../remote/protocol/http-stream";
 import { readSse } from "../../remote/protocol/sse";
+import type { FrameRoute } from "../../remote/protocol/sse-session";
 import {
-  frameJson,
+  readFrameRoute,
   SESSION_OPEN,
   SESSION_QUERY,
   sessionOfWelcome,
@@ -86,8 +87,18 @@ function sessionUrl(base: string, value: string): string {
 }
 
 /** A transport error made to read as a sentence. */
-function messageOf(error: unknown): string {
+function readErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** A parsed problem document's `code`, or `""`. */
+function readCode(value: unknown): string {
+  return typeof value === "object" &&
+    value !== null &&
+    "code" in value &&
+    typeof value.code === "string"
+    ? value.code
+    : "";
 }
 
 /** The problem code of an answer, when it is a problem document. */
@@ -97,11 +108,7 @@ async function problemCode(response: Response): Promise<{
 }> {
   const text = await response.text().catch(() => "");
   try {
-    const parsed = JSON.parse(text) as { code?: unknown } | null;
-    return {
-      code: typeof parsed?.code === "string" ? parsed.code : "",
-      text,
-    };
+    return { code: readCode(JSON.parse(text)), text };
   } catch {
     return { code: "", text };
   }
@@ -122,7 +129,7 @@ class SseDuplex {
   /** The session, once the welcome named it. */
   #sid: string | undefined;
   /** The hello's message, to read the session id with the welcome. */
-  #hello: Record<string, unknown> | undefined;
+  #hello: FrameRoute | undefined;
   /** Frames waiting for the next `POST`, with their total size. */
   #queue: Uint8Array[] = [];
   #queued = 0;
@@ -191,7 +198,7 @@ class SseDuplex {
 
   /** Sends the open, the `hello` as its body, and starts reading its stream. */
   async #open(hello: Uint8Array): Promise<void> {
-    this.#hello = frameJson(new TextDecoder().decode(hello));
+    this.#hello = readFrameRoute(new TextDecoder().decode(hello));
     let response: Response;
     try {
       response = await this.#ctx.fetch(sessionUrl(this.#url, SESSION_OPEN), {
@@ -206,7 +213,7 @@ class SseDuplex {
         signal: this.#abort.signal,
       });
     } catch (error) {
-      this.#end(false, `the session did not open: ${messageOf(error)}`);
+      this.#end(false, `the session did not open: ${readErrorMessage(error)}`);
       return;
     }
     if (response.status !== 200) {
@@ -247,7 +254,7 @@ class SseDuplex {
           continue;
         }
         if (this.#sid === undefined) {
-          this.#sid = sessionOfWelcome(this.#hello, frameJson(item.data));
+          this.#sid = sessionOfWelcome(this.#hello, readFrameRoute(item.data));
         }
         this.#items.push(encoder.encode(item.data));
         this.#wake?.();
@@ -257,7 +264,10 @@ class SseDuplex {
       }
       this.#end(false, "the event stream ended");
     } catch (error) {
-      this.#end(false, `reading the event stream failed: ${messageOf(error)}`);
+      this.#end(
+        false,
+        `reading the event stream failed: ${readErrorMessage(error)}`,
+      );
     }
   }
 
@@ -314,7 +324,7 @@ class SseDuplex {
         ]),
       });
     } catch (error) {
-      this.#end(false, `a session request failed: ${messageOf(error)}`);
+      this.#end(false, `a session request failed: ${readErrorMessage(error)}`);
       return;
     }
     if (response.status === 204 || response.status === 200) {

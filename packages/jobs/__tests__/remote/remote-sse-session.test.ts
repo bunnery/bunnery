@@ -13,7 +13,11 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { createTestLogger, noopLogger } from "@bunnery/common";
 import { BunJobs, MemoryDriver } from "../../lib/index";
 import { createRemoteExecutor, signEnvelope } from "../../lib/remote";
-import { sessionSignedBase } from "../../lib/remote/protocol/sse-session";
+import {
+  readFrameRoute,
+  sessionOfWelcome,
+  sessionSignedBase,
+} from "../../lib/remote/protocol/sse-session";
 import { testNamespace, waitFor } from "../helpers";
 import { SECRET } from "../helpers/remoteExecutor";
 
@@ -402,6 +406,31 @@ describe("a remote worker over the sse binding", () => {
     expect(seen.at(-1)?.headers.accept).toContain("text/event-stream");
   }, 30_000);
 
+  it("answers an open whose hello it refuses with that refusal's status and code", async () => {
+    const executor = executorOf();
+    const { server } = front(() => executor);
+    // Signed as a POST, so it passes the request check, but the frame is
+    // no hello the session layer can verify.
+    const bytes = new TextEncoder().encode('BJ1 0 0 {"op":"hello"}');
+    const url = new URL(server.url);
+    url.searchParams.set("session", "open");
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "bun-jobs-protocol": "1",
+        "bun-jobs-id": `ss-${crypto.randomUUID()}`,
+        "bun-jobs-signature": await signEnvelope(bytes, {
+          direction: "request",
+          secret: SECRET,
+        }),
+      },
+      body: bytes,
+    });
+    const body = (await response.json()) as { code?: string };
+    expect(response.status).toBe(401);
+    expect(body.code).toBe("SIGNATURE_INVALID");
+  });
+
   it("names an executor that does not serve sse sessions", async () => {
     // An older executor answers the open as an ordinary POST.
     const executor = executorOf();
@@ -425,6 +454,35 @@ describe("a remote worker over the sse binding", () => {
     const alert = events.find((event) => event.level === "error")!.message;
     expect(alert).toContain("UNSUPPORTED_OP");
     expect(alert).toContain("sse-session");
+  });
+});
+
+describe("the sse session's routing", () => {
+  const hello = readFrameRoute(
+    'BJ1 0 0 mac {"op":"hello","nonce":"AAAAAAAAAAAAAAAAAAAAAA"}',
+  );
+
+  it("routes a resumed session by the sid its welcome names, not a new one", () => {
+    const welcome = readFrameRoute(
+      'BJ1 0 0 mac {"op":"welcome","nonce":"BBBBBBBBBBBBBBBBBBBBBB","resumed":{"sid":"held.CCCCCCCCCCCCCCCCCCCCCC","received":3}}',
+    );
+    expect(sessionOfWelcome(hello, welcome)).toBe(
+      "held.CCCCCCCCCCCCCCCCCCCCCC",
+    );
+  });
+
+  it("routes a new session by the two nonces, and nothing that is not a welcome", () => {
+    const welcome = readFrameRoute(
+      'BJ1 0 0 mac {"op":"welcome","nonce":"BBBBBBBBBBBBBBBBBBBBBB","resumed":null}',
+    );
+    expect(sessionOfWelcome(hello, welcome)).toBe(
+      "AAAAAAAAAAAAAAAAAAAAAA.BBBBBBBBBBBBBBBBBBBBBB",
+    );
+    expect(
+      sessionOfWelcome(hello, readFrameRoute('BJ1 0 0 mac {"op":"close"}')),
+    ).toBeUndefined();
+    expect(readFrameRoute("BJ1 0 0 mac [1,2]")).toBeUndefined();
+    expect(readFrameRoute("not a frame")).toBeUndefined();
   });
 });
 

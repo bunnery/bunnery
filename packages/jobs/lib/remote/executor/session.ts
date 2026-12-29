@@ -425,16 +425,14 @@ export function acceptExecutorSession(
       ) => {
         if (binary) {
           opening.useKey(opened.keyIndex);
-          const close: CloseMessage = {
+          const close = {
             op: "close",
             // A hello that does not parse as one is the protocol's VALIDATION.
             code: code === "malformed" ? "VALIDATION" : code,
             ...extra,
             at: Date.now(),
-          };
-          await opening
-            .handshake(close as unknown as FrameMessage, greeting.nonce)
-            .catch(() => {});
+          } satisfies CloseMessage;
+          await opening.handshake(close, greeting.nonce).catch(() => {});
         }
         await refuse(code, reason);
       };

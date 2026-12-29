@@ -380,36 +380,39 @@ describe("a TCP listen over tcp+tls", () => {
     );
   });
 
-  it("with requestCert, admits only an executor with a client certificate the CA signed", async () => {
-    if (server === undefined || client === undefined) {
-      return;
-    }
-    const jobs = context();
-    const url = `tcp+tls://127.0.0.1:${await getPort()}`;
-    listening(jobs, url, {
-      tls: { ...server, ca: client.cert, requestCert: true },
-      via: "tcpListen",
-    });
-    await Bun.sleep(50);
-    const trusted = await dial(
-      await connect(url, {
+  it.each(["tcpListen", "listen"] as const)(
+    "with requestCert, admits only an executor with a client certificate the CA signed (%s)",
+    async (via) => {
+      if (server === undefined || client === undefined) {
+        return;
+      }
+      const jobs = context();
+      const url = `tcp+tls://127.0.0.1:${await getPort()}`;
+      listening(jobs, url, {
+        tls: { ...server, ca: client.cert, requestCert: true },
+        ...(via === "tcpListen" ? { via } : {}),
+      });
+      await Bun.sleep(50);
+      const trusted = await dial(
+        await connect(url, {
+          ca: server.cert,
+          serverName: "worker.test",
+          ...client,
+        }),
+      );
+      expect(trusted.welcome?.op).toBe("welcome");
+      const anonymous = await connect(url, {
         ca: server.cert,
         serverName: "worker.test",
-        ...client,
-      }),
-    );
-    expect(trusted.welcome?.op).toBe("welcome");
-    const anonymous = await connect(url, {
-      ca: server.cert,
-      serverName: "worker.test",
-    }).then(
-      (duplex) => dial(duplex),
-      () => undefined,
-    );
-    expect(anonymous?.welcome, "no client certificate: no session").toBe(
-      undefined,
-    );
-  });
+      }).then(
+        (duplex) => dial(duplex),
+        () => undefined,
+      );
+      expect(anonymous?.welcome, "no client certificate: no session").toBe(
+        undefined,
+      );
+    },
+  );
 });
 
 /** A self-signed certificate and key for `name` (and 127.0.0.1), or `undefined` without openssl. */

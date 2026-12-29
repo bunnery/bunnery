@@ -6,7 +6,12 @@ import {
 } from "../provider/index";
 import { udpFacet } from "./udp/facet";
 import { udpListenFacet } from "./udp/listen";
-import { datagramOptionsProblem, parseUdpUrl, UDP_LIMITS } from "./udp/socket";
+import {
+  datagramOptionsProblem,
+  parseUdpUrl,
+  readDatagramOptions,
+  UDP_LIMITS,
+} from "./udp/socket";
 
 /**
  * `udpExecute`, experimental: an execute provider that reaches a remote
@@ -58,41 +63,30 @@ function validate(input: unknown): StandardSchemaV1.Result<UdpExecuteConfig> {
       'udpExecute needs { url }, e.g. { url: "udp://exec.internal:7443" }',
     );
   }
-  const config = input as Partial<UdpExecuteConfig> & Record<string, unknown>;
-  for (const key of Object.keys(config)) {
-    if (!KEYS.includes(key) && config[key] !== undefined) {
+  for (const key of Object.keys(input)) {
+    if (!KEYS.includes(key) && Reflect.get(input, key) !== undefined) {
       return issue(
         `udpExecute does not take ${key}: it takes ${KEYS.join(", ")}`,
         [key],
       );
     }
   }
-  if (typeof config.url !== "string" || config.url.length === 0) {
+  const url = "url" in input ? input.url : undefined;
+  if (typeof url !== "string" || url.length === 0) {
     return issue(
       'url is required: the remote executor\'s address, e.g. "udp://exec.internal:7443"',
       ["url"],
     );
   }
-  const parsed = parseUdpUrl(config.url);
+  const parsed = parseUdpUrl(url);
   if (!parsed.ok) {
     return issue(`url ${parsed.reason}`, ["url"]);
   }
-  const problem = datagramOptionsProblem(config);
+  const problem = datagramOptionsProblem(input);
   if (problem !== undefined) {
     return issue(problem, [problem.split(" ")[0]!]);
   }
-  return {
-    value: {
-      url: config.url,
-      ...(config.maxDatagramBytes === undefined
-        ? {}
-        : { maxDatagramBytes: config.maxDatagramBytes }),
-      ...(config.maxMessageBytes === undefined
-        ? {}
-        : { maxMessageBytes: config.maxMessageBytes }),
-      ...(config.window === undefined ? {} : { window: config.window }),
-    },
-  };
+  return { value: { url, ...readDatagramOptions(input) } };
 }
 
 /**
@@ -208,6 +202,16 @@ const LISTEN_KEYS = [
   "window",
 ];
 
+/** Whether a value is a non-empty executor name. */
+function isName(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
+/** Whether a value is a non-empty list of executor names. */
+function isNameList(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.length > 0 && value.every(isName);
+}
+
 /** Checks `udpListen`'s config, as a Standard Schema. */
 function validateListen(
   input: unknown,
@@ -215,51 +219,40 @@ function validateListen(
   if (typeof input !== "object" || input === null) {
     return issue('udpListen needs { url }, e.g. { url: "udp://0.0.0.0:7443" }');
   }
-  const config = input as Partial<UdpListenConfig> & Record<string, unknown>;
-  for (const key of Object.keys(config)) {
-    if (!LISTEN_KEYS.includes(key) && config[key] !== undefined) {
+  for (const key of Object.keys(input)) {
+    if (!LISTEN_KEYS.includes(key) && Reflect.get(input, key) !== undefined) {
       return issue(
         `udpListen does not take ${key}: it takes ${LISTEN_KEYS.join(", ")}`,
         [key],
       );
     }
   }
-  if (typeof config.url !== "string" || config.url.length === 0) {
+  const url = "url" in input ? input.url : undefined;
+  if (typeof url !== "string" || url.length === 0) {
     return issue(
       'url is required: the address to listen on, e.g. "udp://0.0.0.0:7443"',
       ["url"],
     );
   }
-  const parsed = parseUdpUrl(config.url);
+  const parsed = parseUdpUrl(url);
   if (!parsed.ok) {
     return issue(`url ${parsed.reason}`, ["url"]);
   }
-  const executors = config.executors;
-  if (
-    executors !== undefined &&
-    (!Array.isArray(executors) ||
-      executors.length === 0 ||
-      !executors.every((name) => typeof name === "string" && name.length > 0))
-  ) {
+  const executors = "executors" in input ? input.executors : undefined;
+  if (executors !== undefined && !isNameList(executors)) {
     return issue("executors must be a non-empty list of executor names", [
       "executors",
     ]);
   }
-  const problem = datagramOptionsProblem(config);
+  const problem = datagramOptionsProblem(input);
   if (problem !== undefined) {
     return issue(problem, [problem.split(" ")[0]!]);
   }
   return {
     value: {
-      url: config.url,
+      url,
       ...(executors === undefined ? {} : { executors: [...executors] }),
-      ...(config.maxDatagramBytes === undefined
-        ? {}
-        : { maxDatagramBytes: config.maxDatagramBytes }),
-      ...(config.maxMessageBytes === undefined
-        ? {}
-        : { maxMessageBytes: config.maxMessageBytes }),
-      ...(config.window === undefined ? {} : { window: config.window }),
+      ...readDatagramOptions(input),
     },
   };
 }

@@ -34,7 +34,6 @@ import type {
 } from "../../provider/execute";
 import type { Logger } from "../../shared/logger";
 import type { RemoteNonceStore } from "../../remote/nonce";
-import type { FrameMessage } from "../../remote/protocol/frame";
 import type {
   CloseMessage,
   HelloMessage,
@@ -491,17 +490,15 @@ export function binaryRefusal(
         ...(link === undefined ? {} : { datagram: link }),
       });
       channel.useKey(verified.keyIndex);
-      const close: CloseMessage = {
+      const close = {
         op: "close",
         code,
         ...(code === "UNSUPPORTED_PROTOCOL"
           ? { supported: [WORKER_PROTOCOL_VERSION] }
           : {}),
         at: Date.now(),
-      };
-      await channel
-        .handshake(close as unknown as FrameMessage, verified.nonce)
-        .catch(() => {});
+      } satisfies CloseMessage;
+      await channel.handshake(close, verified.nonce).catch(() => {});
     }
     await duplex.close({ code, reason: code });
   };

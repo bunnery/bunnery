@@ -22,7 +22,7 @@ import { RemoteMessageTooLargeError } from "../../shared/errors";
 import { REMOTE_HEADERS, WORKER_PROTOCOL_VERSION } from "../constants";
 import { SSE_CONTENT_TYPE, STREAM_HEADERS } from "../protocol/http-stream";
 import {
-  frameJson,
+  readFrameRoute,
   SESSION_STREAM_OPENING,
   sessionEvent,
   sessionOfWelcome,
@@ -50,7 +50,7 @@ export interface SseSessionHostOptions {
 }
 
 /** The status each refusal of a `hello` is answered with. */
-const REFUSED_STATUS: Readonly<Record<string, number>> = {
+const REFUSED_STATUS = {
   SIGNATURE_MISSING: 401,
   SIGNATURE_INVALID: 401,
   SIGNATURE_TIMESTAMP: 401,
@@ -58,7 +58,15 @@ const REFUSED_STATUS: Readonly<Record<string, number>> = {
   UNSUPPORTED_PROTOCOL: 400,
   VALIDATION: 400,
   DRAINING: 503,
-};
+} as const satisfies Readonly<Partial<Record<RemoteProblemCode, number>>>;
+
+/** A code {@link REFUSED_STATUS} answers. */
+type RefusedCode = keyof typeof REFUSED_STATUS;
+
+/** Whether a session's close code is one a refused open answers with. */
+function isRefusedCode(code: string): code is RefusedCode {
+  return Object.hasOwn(REFUSED_STATUS, code);
+}
 
 /** The text decoder, made once. */
 const decoder = new TextDecoder();
@@ -265,7 +273,7 @@ export function createSseSessionHost(
         signer,
       );
     }
-    const hello = frameJson(line);
+    const hello = readFrameRoute(line);
     /** Settles with the first thing the session does: send its welcome, or refuse. */
     let first!: (
       outcome: { sent: true } | { sent: false; code?: string },
@@ -287,7 +295,7 @@ export function createSseSessionHost(
           channels.delete(channel.sid);
         }
       }, options.retentionMs);
-      (timer as { unref?: () => void }).unref?.();
+      timer.unref?.();
     });
     request.signal?.addEventListener("abort", () => channel.end(), {
       once: true,
@@ -299,7 +307,7 @@ export function createSseSessionHost(
         const text = decoder.decode(frame);
         if (channel.sid === undefined) {
           // The welcome: it names the session that posts are routed by.
-          const sid = sessionOfWelcome(hello, frameJson(text));
+          const sid = sessionOfWelcome(hello, readFrameRoute(text));
           if (sid !== undefined) {
             channel.sid = sid;
             channels.set(sid, channel);
@@ -327,12 +335,9 @@ export function createSseSessionHost(
     const outcome = await began;
     if (!outcome.sent) {
       const said = outcome.code ?? "VALIDATION";
-      const code: RemoteProblemCode =
-        REFUSED_STATUS[said] === undefined
-          ? "VALIDATION"
-          : (said as RemoteProblemCode);
+      const code: RefusedCode = isRefusedCode(said) ? said : "VALIDATION";
       return await problem(
-        REFUSED_STATUS[code] ?? 400,
+        REFUSED_STATUS[code],
         code,
         { detail: `The session's hello was refused (${said})` },
         signer,

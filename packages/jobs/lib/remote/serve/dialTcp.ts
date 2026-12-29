@@ -69,7 +69,7 @@ export interface DialTcpOptions {
 }
 
 /** A byte bound, or a `ConfigError`. */
-function bytesOf(
+function readBytes(
   value: unknown,
   key: string,
   fallback: number,
@@ -91,32 +91,49 @@ function bytesOf(
   return value;
 }
 
+/** The keys `tls` takes. */
+const TLS_KEYS = ["ca", "serverName", "cert", "key"];
+
+/** Whether a value is unset, or a non-empty PEM string. */
+function isPem(value: unknown): value is string | undefined {
+  return value === undefined || (typeof value === "string" && value !== "");
+}
+
+/** Whether a value is a non-empty string. */
+function isPemText(value: unknown): value is string {
+  return typeof value === "string" && value !== "";
+}
+
+/** Whether a value is a dial's `tls`: PEM strings, with `cert` and `key` together. */
+function isDialTls(value: unknown): value is TcpTlsOptions {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  if (Object.keys(value).some((key) => !TLS_KEYS.includes(key))) {
+    return false;
+  }
+  const ca = "ca" in value ? value.ca : undefined;
+  const cert = "cert" in value ? value.cert : undefined;
+  const key = "key" in value ? value.key : undefined;
+  return (
+    (isPem(ca) ||
+      (Array.isArray(ca) && ca.length > 0 && ca.every(isPemText))) &&
+    isPem("serverName" in value ? value.serverName : undefined) &&
+    isPem(cert) &&
+    isPem(key) &&
+    (cert === undefined) === (key === undefined)
+  );
+}
+
 /** Checks `tls`, or a `ConfigError` naming what is wrong. */
-function tlsOf(tls: unknown, endpoint: TcpEndpoint): TcpTlsOptions | undefined {
+function readTls(
+  tls: unknown,
+  endpoint: TcpEndpoint,
+): TcpTlsOptions | undefined {
   if (tls === undefined) {
     return undefined;
   }
-  const pem = (value: unknown): boolean =>
-    value === undefined || (typeof value === "string" && value.length > 0);
-  const given = tls as Record<string, unknown> | null;
-  if (
-    given === null ||
-    typeof given !== "object" ||
-    Array.isArray(given) ||
-    Object.keys(given).some(
-      (key) => !["ca", "serverName", "cert", "key"].includes(key),
-    ) ||
-    !(
-      pem(given.ca) ||
-      (Array.isArray(given.ca) &&
-        given.ca.length > 0 &&
-        given.ca.every((entry) => typeof entry === "string" && entry !== ""))
-    ) ||
-    !pem(given.serverName) ||
-    !pem(given.cert) ||
-    !pem(given.key) ||
-    (given.cert === undefined) !== (given.key === undefined)
-  ) {
+  if (!isDialTls(tls)) {
     throw new ConfigError(
       `${FN}: tls must be { ca?, serverName?, cert?, key? }, PEM strings, with cert and key together`,
     );
@@ -126,12 +143,7 @@ function tlsOf(tls: unknown, endpoint: TcpEndpoint): TcpTlsOptions | undefined {
       `${FN}: tls is for a tcp+tls: url, not ${endpoint.scheme}:`,
     );
   }
-  const { ca, serverName, cert, key } = given as {
-    ca?: string | string[];
-    serverName?: string;
-    cert?: string;
-    key?: string;
-  };
+  const { ca, serverName, cert, key } = tls;
   return Object.freeze({
     ...(ca === undefined ? {} : { ca: typeof ca === "string" ? ca : [...ca] }),
     ...(serverName === undefined ? {} : { serverName }),
@@ -140,7 +152,7 @@ function tlsOf(tls: unknown, endpoint: TcpEndpoint): TcpTlsOptions | undefined {
 }
 
 /** The endpoint an address names, or a `ConfigError`. */
-function endpointOf(address: unknown): TcpEndpoint {
+function readEndpoint(address: unknown): TcpEndpoint {
   if (typeof address !== "string" || !URL.canParse(address)) {
     throw new ConfigError(
       `${FN}: url must be the worker's address, e.g. "tcp+tls://worker.internal:7443", not ${JSON.stringify(address)}`,
@@ -190,15 +202,15 @@ export function dialTcp(
       );
     }
   }
-  const shared = endpointOf(options.url);
-  const tls = tlsOf(options.tls, shared);
-  const maxBufferedBytes = bytesOf(
+  const shared = readEndpoint(options.url);
+  const tls = readTls(options.tls, shared);
+  const maxBufferedBytes = readBytes(
     options.maxBufferedBytes,
     "maxBufferedBytes",
     TCP_MAX_BUFFERED_BYTES,
     Number.MAX_SAFE_INTEGER,
   );
-  const maxFrameBytes = bytesOf(
+  const maxFrameBytes = readBytes(
     options.maxFrameBytes,
     "maxFrameBytes",
     TCP_MAX_FRAME_BYTES,

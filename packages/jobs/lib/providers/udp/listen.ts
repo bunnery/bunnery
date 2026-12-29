@@ -9,6 +9,7 @@ import type {
   DatagramLink,
   DatagramResetTokens,
   DatagramTiming,
+  WithDatagramLink,
 } from "../../remote/protocol/datagram";
 import type { UdpEndpoint } from "./socket";
 import { ProviderError } from "../../provider/index";
@@ -55,16 +56,25 @@ const MAX_CONNECTIONS = 4096;
 /** The key, on the facet, of the executor names its provider accepts. */
 export const LISTEN_EXECUTORS: unique symbol = Symbol.for(
   "@bunnery/jobs.remote.listen-executors",
-) as never;
+);
+
+/** Whether a value is a string. */
+function isString(value: unknown): value is string {
+  return typeof value === "string";
+}
+
+/** Whether a value is a list of strings. */
+function isStringList(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.every(isString);
+}
 
 /** The executor names a listening facet accepts, when its provider names them. */
 export function listenExecutorsOf(
-  facet: unknown,
+  facet: object,
 ): readonly string[] | undefined {
-  const value = (facet as { [LISTEN_EXECUTORS]?: unknown } | null)?.[
-    LISTEN_EXECUTORS
-  ];
-  return Array.isArray(value) ? (value as readonly string[]) : undefined;
+  if (!(LISTEN_EXECUTORS in facet)) return undefined;
+  const value = facet[LISTEN_EXECUTORS];
+  return isStringList(value) ? value : undefined;
 }
 
 /** What the listening facet takes. */
@@ -94,7 +104,7 @@ export interface UdpListenFacetOptions {
  */
 export function udpListenUrlProblem(
   url: string | URL,
-  tls: unknown,
+  tls: object | undefined,
 ): string | undefined {
   const parsed = parseUdpUrl(url);
   if (!parsed.ok) {
@@ -144,7 +154,7 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 /** A transport error made to read as a sentence. */
-function messageOf(error: unknown): string {
+function readErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
@@ -165,7 +175,7 @@ async function* accept(
     address = (await Bun.dns.lookup(endpoint.hostname))[0]!.address;
   } catch (error) {
     throw new ProviderError(
-      `could not listen on ${endpoint.label}: its host does not resolve: ${messageOf(error)}`,
+      `could not listen on ${endpoint.label}: its host does not resolve: ${readErrorMessage(error)}`,
       "transient",
     );
   }
@@ -233,7 +243,7 @@ async function* accept(
       return;
     }
     const label = `udp://${from.address}:${from.port}`;
-    const session = {
+    const session: WithDatagramLink<DuplexSession> = {
       label,
       send: (frame: Uint8Array): Promise<void> => {
         if (connection.ended) {
@@ -269,7 +279,7 @@ async function* accept(
         fail: (reason: string) =>
           forget(key, connection, { clean: false, reason }),
       } satisfies DatagramLink,
-    } as DuplexSession;
+    };
     ready.push(session);
     const woken = wake;
     wake = undefined;
@@ -375,7 +385,7 @@ async function* accept(
   } catch (error) {
     clearInterval(sweep);
     throw new ProviderError(
-      `could not listen on ${endpoint.label}: ${messageOf(error)}`,
+      `could not listen on ${endpoint.label}: ${readErrorMessage(error)}`,
       "transient",
     );
   }

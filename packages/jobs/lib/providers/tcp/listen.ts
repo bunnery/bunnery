@@ -45,6 +45,25 @@ export interface TcpListenTlsOptions {
   readonly requestCert?: boolean;
 }
 
+/**
+ * A plain target's `listen.tls`, as the listen context carries it: the
+ * certificate and key it serves, with `ca` and `requestCert` when given.
+ * `undefined` without both a certificate and a key.
+ */
+function listenTlsOf(
+  given: ExecuteOpenContext["tls"],
+): TcpListenTlsOptions | undefined {
+  if (given?.cert === undefined || given.key === undefined) return undefined;
+  return {
+    cert: given.cert,
+    key: given.key,
+    ...(given.ca === undefined ? {} : { ca: given.ca }),
+    ...("requestCert" in given && typeof given.requestCert === "boolean"
+      ? { requestCert: given.requestCert }
+      : {}),
+  };
+}
+
 /** The listening facet's settings. */
 export interface TcpListenFacetOptions {
   /** Where to listen. Its scheme and host decide `confidential`, which the capabilities state. */
@@ -267,33 +286,37 @@ async function* accept(
       socket.data.failure ??= error.message;
     },
   };
-  const listen = Bun.listen as unknown as (options: object) => {
-    stop: (closeActiveConnections?: boolean) => void;
-  };
-  let listener: ReturnType<typeof listen>;
+  const tlsOptions: Bun.TLSOptions | undefined =
+    secure && tls !== undefined
+      ? {
+          cert: tls.cert,
+          key: tls.key,
+          ...(tls.ca === undefined
+            ? {}
+            : { ca: typeof tls.ca === "string" ? tls.ca : [...tls.ca] }),
+          // Wire format: a plain string is accepted and negotiates nothing.
+          ALPNProtocols: TCP_ALPN,
+          ...(tls.requestCert === true
+            ? { requestCert: true, rejectUnauthorized: true }
+            : {}),
+        }
+      : undefined;
+  const withTls = tlsOptions === undefined ? {} : { tls: tlsOptions };
+  let listener: { stop: (closeActiveConnections?: boolean) => void };
   try {
-    listener = listen({
-      ...(endpoint.scheme === "unix"
-        ? { unix: endpoint.path! }
-        : { hostname: endpoint.hostname!, port: endpoint.port! }),
-      ...(secure
-        ? {
-            tls: {
-              cert: tls!.cert,
-              key: tls!.key,
-              ...(tls!.ca === undefined
-                ? {}
-                : { ca: typeof tls!.ca === "string" ? tls!.ca : [...tls!.ca] }),
-              // Wire format: a plain string is accepted and negotiates nothing.
-              ALPNProtocols: TCP_ALPN,
-              ...(tls!.requestCert === true
-                ? { requestCert: true, rejectUnauthorized: true }
-                : {}),
-            },
-          }
-        : {}),
-      socket: handlers,
-    });
+    listener =
+      endpoint.scheme === "unix"
+        ? Bun.listen<Connection>({
+            unix: endpoint.path!,
+            ...withTls,
+            socket: handlers,
+          })
+        : Bun.listen<Connection>({
+            hostname: endpoint.hostname!,
+            port: endpoint.port!,
+            ...withTls,
+            socket: handlers,
+          });
   } catch (error) {
     throw new ProviderError(
       `could not listen on ${endpoint.label}: ${error instanceof Error ? error.message : String(error)}`,
@@ -371,13 +394,9 @@ export function tcpListenFacet(options: TcpListenFacetOptions): ExecuteFacet {
           locate: async () => ({ url: own, label: options.endpoint.label }),
         }),
     listen: (context: ExecuteOpenContext): AsyncIterable<DuplexSession> => {
-      const given = context.tls as TcpListenTlsOptions | undefined;
       return accept(
         options.endpoint,
-        options.tls ??
-          (given?.cert === undefined || given.key === undefined
-            ? undefined
-            : given),
+        options.tls ?? listenTlsOf(context.tls),
         context.signal,
         maxBufferedBytes,
         maxFrameBytes,
