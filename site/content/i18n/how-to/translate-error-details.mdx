@@ -1,0 +1,111 @@
+---
+title: Translate a Bun API's error details
+navTitle: Translate error details
+description: "Answer a Bun API's errors in each reader's language, values included: translateProblems fills a detail's {id} from the problem's context and params."
+related:
+  - /i18n/quick-start/
+  - /i18n/choosing-a-language/
+  - /i18n/messages/
+---
+
+An error answer's `detail` is a sentence with values in it, `"No order A-17 for ada"`. To say it in French, the translation needs those values, and reading them back out of the English would break as soon as the sentence changes. So the API puts them in a member of their own, `context` or `params`, and `translateProblems()` hands them to the translation as arguments. This page answers a missing order in English and in French.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir shop
+cd shop
+bun init -y
+bun add @bunnery/common @bunnery/i18n
+```
+
+## Write the server
+
+Save this as `server.ts`. The catalogue words each error by its `code`: the code's key replaces the `title`, and `<code>_detail` the `detail`:
+
+```ts title="server.ts" from="examples/docs/i18n/how-to/translate-error-details/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { createI18n, defineMessages } from "@bunnery/i18n";
+import { i18nMiddleware, translateProblems } from "@bunnery/i18n/http";
+
+// Each key is a problem's code; <code>_detail words its detail.
+const PROBLEMS = defineMessages("problems", {
+  ORDER_NOT_FOUND: "Order not found",
+  ORDER_NOT_FOUND_detail: "No order {id} for {customer}",
+});
+
+const i18n = createI18n({
+  catalogues: [PROBLEMS],
+  locales: ["en", "fr"],
+  messages: {
+    fr: {
+      "problems.ORDER_NOT_FOUND": "Commande introuvable",
+      "problems.ORDER_NOT_FOUND_detail": "Aucune commande {id} pour {customer}",
+    },
+  },
+});
+
+const app = new BunHttpAdapter();
+app.use(i18nMiddleware(i18n));
+app.use(translateProblems(i18n, PROBLEMS));
+
+app.get("/orders/:id", (req, res) => {
+  const customer = "ada";
+  res.status(404).json({
+    title: "Order not found",
+    detail: `No order ${req.params.id} for ${customer}`,
+    code: "ORDER_NOT_FOUND",
+    // The values the detail names, for a translation to use.
+    context: { id: req.params.id, customer },
+  });
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## Ask in two languages
+
+Save this as `try.ts`, and run it in a second terminal:
+
+```ts title="try.ts" from="examples/docs/i18n/how-to/translate-error-details/try.ts"
+for (const language of ["en", "fr"]) {
+  const answer = await fetch("http://127.0.0.1:3000/orders/A-17", {
+    headers: { "accept-language": language },
+  });
+  console.log(
+    answer.status,
+    answer.headers.get("content-language"),
+    await answer.text(),
+  );
+}
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+404 en {"title":"Order not found","detail":"No order A-17 for ada","code":"ORDER_NOT_FOUND","context":{"id":"A-17","customer":"ada"}}
+404 fr {"title":"Commande introuvable","detail":"Aucune commande A-17 pour ada","code":"ORDER_NOT_FOUND","context":{"id":"A-17","customer":"ada"}}
+```
+
+## What the important lines do
+
+- **`{id}` and `{customer}`** come from the answer's `context`. The strings, numbers and booleans of a `context` or `params` object are arguments, as are the answer's own members (`{instance}`, `{status}`).
+- **A top-level member wins** over a `context` or `params` value of the same name. A nested object or a list inside them is not an argument.
+- **`code` is never translated**, and `context` is sent as it is, so a client still acts on the code and can read the values.
+- **@bunnery/jobs' and @bunnery/security's management APIs** already answer this way: jobs puts a detail's values in `context` (`{queue}`), security in `params` (`{kind}`, `{id}`). A catalogue keyed by their codes translates them with no code of yours.
+- **The language** is the one `i18nMiddleware()` chose for the request, from its `Accept-Language` header. The answer says which in `Content-Language`.
+
+## Next
+
+[Choose each reader's language](/i18n/choosing-a-language/) shows how the language is picked, and how a reader's choice is kept.

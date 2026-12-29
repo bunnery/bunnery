@@ -1349,6 +1349,7 @@ export const sections: Section[] = [
           "how-to/send-translated-emails",
           "how-to/plural-forms",
           "how-to/extract-messages",
+          "how-to/translate-error-details",
         ],
       },
       {

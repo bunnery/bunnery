@@ -388,3 +388,62 @@ describe("translateProblems", () => {
     );
   });
 });
+
+describe("translateProblems: a problem's context and params", () => {
+  const NAMED = defineMessages("named", {
+    QUEUE_NOT_FOUND_detail: "No queue named {queue}",
+    SERVICE_NOT_FOUND_detail: "No {kind} named {id} at {instance}",
+  });
+
+  function named(): BunRouter {
+    const i18n = createI18n({
+      catalogues: [NAMED],
+      locales: ["en", "fr"],
+      messages: {
+        fr: {
+          "named.QUEUE_NOT_FOUND_detail": "Aucune file nommée {queue}",
+          "named.SERVICE_NOT_FOUND_detail":
+            "Aucun {kind} nommé {id} à {instance}",
+        },
+      },
+    });
+    instances.push(i18n);
+    const router = new BunRouter();
+    router.use(translateProblems(i18n, NAMED));
+    router.get("/queue", (_req, res) => {
+      res.status(404).json({
+        title: "Not Found",
+        detail: "No queue named mail",
+        code: "QUEUE_NOT_FOUND",
+        context: { queue: "mail", limits: { max: 1 }, list: ["a"] },
+      });
+    });
+    router.get("/service", (_req, res) => {
+      res.status(404).json({
+        detail: "No service named api",
+        instance: "/top",
+        code: "SERVICE_NOT_FOUND",
+        params: { kind: "service", id: "api", instance: "/inner" },
+      });
+    });
+    return router;
+  }
+
+  it("fills a detail from the values of `context`", async () => {
+    const response = await named().fetch("/queue", fr);
+    expect(await response.json()).toEqual({
+      title: "Not Found",
+      detail: "Aucune file nommée mail",
+      code: "QUEUE_NOT_FOUND",
+      context: { queue: "mail", limits: { max: 1 }, list: ["a"] },
+    });
+  });
+
+  it("fills a detail from the values of `params`, a top-level member winning a clash", async () => {
+    const response = await named().fetch("/service", fr);
+    expect(await response.json()).toMatchObject({
+      detail: "Aucun service nommé api à /top",
+      params: { kind: "service", id: "api", instance: "/inner" },
+    });
+  });
+});

@@ -596,7 +596,13 @@ app.use(translateProblems(i18n, PROBLEMS));
   without one, a string `error`), and `<code>_detail`'s replaces `detail`.
   `code` is kept, so a client still acts on it.
 - **The answer's own members are the arguments**: `{instance}` above is the
-  problem's `instance`.
+  problem's `instance`. So are the strings, numbers and booleans of its
+  `context` and `params` objects, where @bunnery/jobs' and
+  @bunnery/security's problems put the values their detail names:
+  `"Aucune file nommée {queue}"` reads `context.queue`, and `"No {kind}
+  named {id}"` reads `params.kind` and `params.id`. Nested objects and
+  arrays in them are not arguments, and a top-level member wins over one of
+  theirs with the same name.
 - **The language** is `req.locale` after `i18nMiddleware`, else the one the
   `Accept-Language` header asks for. A translated answer carries
   `Content-Language`, the adapter's own error answers (from

@@ -37,6 +37,7 @@ sent out.
 |---|---|
 | [`middleware.ts`](./02-server/middleware.ts) | `i18nMiddleware` on @bunnery/common choosing from `Accept-Language` and a cookie, with `Content-Language` and `Vary`; `translateProblems` translating an error answer by its `code` and keeping it; `i18nRoutes` serving a page its translations with an `ETag` and a `304` |
 | [`more-server.ts`](./02-server/more-server.ts) | The language chosen on a plain `Bun.serve` with `negotiate()` and a stored choice, the headers set by hand; a view reading `res.locals.t`; `i18nRoutes`' `authorize` refusing with a `403` problem coded `FORBIDDEN`, a `HEAD` with the same `ETag`, and a locale not offered going on to the next handler; the adapter's error handler's answer translated by its code, without `Content-Language`; `translateProblems` refusing a catalogue the instance does not hold |
+| [`problem-values.ts`](./02-server/problem-values.ts) | `translateProblems` with the values a detail names: a real `createJobsApi()` 404 translated from its `context.queue`, a problem's `params` values as arguments, a top-level member winning a clash, a nested `context` value not an argument |
 
 ### 03 — Sources
 
