@@ -1310,6 +1310,11 @@ on. These later decisions sit beside them:
   consumer-check once there, and sends each failure to the agent whose part it
   is. Parts that depend on each other are stacked (the later one's index holds
   the earlier one, its own work unstaged); each still gets its own commit and PR.
+  **One full gate per batch** (the user, 2026-12-29): every part of a batch is
+  stacked in one combined worktree and the full gate runs once there; no part,
+  and no single PR, is gated on its own, and no brief asks an agent for a
+  consumer-check, a matrix column, a whole suite or a sweep.
+  [`docs/batched-full-gate.md`](docs/batched-full-gate.md) is the rule.
 - **A change report lists every reworded user-visible message**, old text
   and new: the examples match warnings and errors by their exact text
   (2026-10-11: a reworded warning failed 63 of 64 checks after the report

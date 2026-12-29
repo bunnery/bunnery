@@ -752,8 +752,15 @@ repository.
 
 ## Gates
 
+**One full gate per batch** (the user, 2026-12-29): an agent runs only the
+focused checks of its part, and the main agent runs the full gate once, on
+every part of the batch stacked in one combined worktree. No part and no
+single PR is gated on its own. [`batched-full-gate.md`](batched-full-gate.md)
+is the rule: what counts as the full gate, what an agent runs, and how a
+batch is combined and landed.
+
 Before asking for a commit, run what the change touches; before a merge, the
-full gate on the rebased branch. `CLAUDE.md` has each package's commands; in
+batch's full gate on the combined tree. `CLAUDE.md` has each package's commands; in
 short:
 
 - **Docs in step** (the user's rule, 2026-12-11): every change updates its
