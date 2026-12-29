@@ -21,8 +21,14 @@
  *   and sends its template back: the summon arguments after the worker
  *   container's `args`, its secret references kept by name.
  * - **ARM's code decides before its status**: a `QuotaExceeded` answered
- *   with a 409 is a quota, not a conflict; the attempt is `unavailable` and
- *   does not count against the circuit.
+ *   with a 409 is a quota, not a conflict: the attempt is `unavailable`,
+ *   and counts as one failure toward the circuit, as a quota does.
+ * - **A throttle waits what ARM says**: a 429's `Retry-After` holds the
+ *   next attempt back that long, and is not counted.
+ * - **No room to start is an answer, not an error**: a code naming
+ *   capacity (`AllocationFailed`, `InsufficientCapacity`) makes the attempt
+ *   `unavailable` with that code as its reason, counted like any
+ *   `unavailable`.
  * - **`validate()` reads the job**: its trigger, its container and its
  *   `replicaTimeout`, which a start cannot change.
  */
@@ -55,8 +61,8 @@ interface Container {
 
 /** Every `jobs/start` body the stand-in received. */
 const starts: { containers: Container[] }[] = [];
-/** Whether the next start is refused as a spent quota. */
-let quota = false;
+/** How the next start is refused, if at all. */
+let refuse: "quota" | "throttled" | "capacity" | undefined;
 
 // A stand-in for Azure Resource Manager's Container Apps jobs API.
 const arm = Bun.serve({
@@ -88,10 +94,23 @@ const arm = Bun.serve({
       });
     }
     if (request.method === "POST" && path === `${JOB}/start`) {
-      if (quota) {
-        quota = false;
+      const refusal = refuse;
+      refuse = undefined;
+      if (refusal === "quota") {
         return Response.json(
           { error: { code: "QuotaExceeded" } },
+          { status: 409 },
+        );
+      }
+      if (refusal === "throttled") {
+        return Response.json(
+          { error: { code: "SubscriptionRequestsThrottled" } },
+          { status: 429, headers: { "retry-after": "120" } },
+        );
+      }
+      if (refusal === "capacity") {
+        return Response.json(
+          { error: { code: "AllocationFailed" } },
           { status: 409 },
         );
       }
@@ -171,7 +190,7 @@ try {
   );
 
   step("2. A QuotaExceeded on a 409 is a quota: the attempt is unavailable");
-  quota = true;
+  refuse = "quota";
   const spent = producer("quota");
   checkEqual(
     "the attempt is unavailable",
@@ -179,9 +198,47 @@ try {
     "unavailable",
   );
   checkEqual("nothing more started", starts.length, 1);
+  checkEqual(
+    "a quota is counted",
+    (await spent.summonController("emails").status()).failures,
+    1,
+  );
+
+  step("3. A 429 waits its Retry-After, and is not counted");
+  refuse = "throttled";
+  const throttled = producer("throttled");
+  const askedAt = Date.now();
+  checkEqual(
+    "the attempt is unavailable",
+    await summonOnce(throttled),
+    "unavailable",
+  );
+  const held = await throttled.summonController("emails").status();
+  check(
+    "the next attempt waits the 120 s ARM asked for, past the 30 s backoff",
+    (held.backoffUntil ?? 0) - askedAt >= 119_000,
+    { backoffUntil: held.backoffUntil, askedAt },
+  );
+  checkEqual("no failure counted", held.failures, 0);
+  checkEqual("nothing more started", starts.length, 1);
+
+  step("4. No room to start is an answer: unavailable, with ARM's code");
+  refuse = "capacity";
+  const full = producer("capacity");
+  checkEqual(
+    "the attempt is unavailable",
+    await summonOnce(full),
+    "unavailable",
+  );
+  const fullStatus = await full.summonController("emails").status();
+  checkEqual(
+    "with the code as its reason, counted as one failure",
+    [fullStatus.last?.outcome, fullStatus.last?.detail, fullStatus.failures],
+    ["unavailable", "AllocationFailed", 1],
+  );
 
   step(
-    "3. validate() reads the job: its trigger, its container and its timeout",
+    "5. validate() reads the job: its trigger, its container and its timeout",
   );
   const checks = await acaJob(ACCESS).validate();
   show(

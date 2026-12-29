@@ -23,6 +23,13 @@
  *   seconds, at most 168 hours.
  * - **A rate limit is `throttled`**, waiting what Google's `RetryInfo` asks;
  *   the attempt is `unavailable` and does not count against the circuit.
+ *   A `RESOURCE_QUOTA_EXCEEDED` is a `quota`: `unavailable` too, and
+ *   counted.
+ * - **A run whose operation has already failed out of capacity started
+ *   nothing**: the attempt is `unavailable` with the operation's code, and
+ *   counted, where a rate limit is not.
+ * - **A job with several containers needs `container`**, the one the
+ *   summon arguments and env go to.
  * - **`validate()` asks Cloud Run which permissions the identity holds**,
  *   and fails without `run.jobs.runWithOverrides`.
  */
@@ -32,6 +39,7 @@ import { cloudRunJob } from "@bunnery/jobs/providers/google";
 import { crossProcessDriver, exampleNamespace } from "../shared/backend";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
+import { callContext, summonRequest } from "./helpers/local-calls";
 
 title("Summoning a worker on Google Cloud Run jobs: cloudRunJob");
 
@@ -50,8 +58,10 @@ const runs: {
     timeout: string;
   };
 }[] = [];
-/** Whether the next run is refused as a rate limit. */
-let throttle = false;
+/** How the next run is refused, if at all. */
+let refuse: "throttled" | "quota" | "operation-failed" | undefined;
+/** The job's containers. */
+let containers = [{ name: "worker" }];
 /** The permissions the stand-in's identity holds. */
 let held = [
   "run.jobs.runWithOverrides",
@@ -73,7 +83,7 @@ const cloudRun = Bun.serve({
     if (path === `/v2/${JOB}`) {
       return Response.json({
         name: JOB,
-        template: { template: { containers: [{ name: "worker" }] } },
+        template: { template: { containers } },
       });
     }
     if (path === `/v2/${JOB}:testIamPermissions`) {
@@ -83,8 +93,34 @@ const cloudRun = Bun.serve({
       });
     }
     if (path === `/v2/${JOB}:run`) {
-      if (throttle) {
-        throttle = false;
+      const refusal = refuse;
+      refuse = undefined;
+      if (refusal === "quota") {
+        return Response.json(
+          {
+            error: {
+              code: 429,
+              status: "RESOURCE_EXHAUSTED",
+              details: [
+                {
+                  "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                  reason: "RESOURCE_QUOTA_EXCEEDED",
+                },
+              ],
+            },
+          },
+          { status: 429 },
+        );
+      }
+      if (refusal === "operation-failed") {
+        // An operation that is already over: code 8, RESOURCE_EXHAUSTED.
+        return Response.json({
+          name: "projects/my-project/locations/europe-west1/operations/op-failed",
+          done: true,
+          error: { code: 8, message: "no capacity in the region" },
+        });
+      }
+      if (refusal === "throttled") {
         return Response.json(
           {
             error: {
@@ -174,7 +210,7 @@ try {
   checkEqual("maxLifetime as the task's timeout", overrides.timeout, "900s");
 
   step("2. A rate limit is throttled: the attempt is unavailable");
-  throttle = true;
+  refuse = "throttled";
   const throttled = producer("throttled");
   checkEqual(
     "the attempt is unavailable",
@@ -183,7 +219,68 @@ try {
   );
   checkEqual("nothing more ran", runs.length, 1);
 
-  step("3. validate() checks the job, its container and the permissions");
+  step("3. A spent quota is unavailable too, and counted");
+  refuse = "quota";
+  const spent = producer("quota");
+  checkEqual(
+    "the attempt is unavailable",
+    await summonOnce(spent),
+    "unavailable",
+  );
+  checkEqual(
+    "counted as one failure",
+    (await spent.summonController("emails").status()).failures,
+    1,
+  );
+
+  step("4. An operation already failed out of capacity started nothing");
+  refuse = "operation-failed";
+  const full = producer("capacity");
+  checkEqual(
+    "the attempt is unavailable",
+    await summonOnce(full),
+    "unavailable",
+  );
+  const fullStatus = await full.summonController("emails").status();
+  checkEqual(
+    "with the operation's code as its reason, counted like any unavailable",
+    [fullStatus.last?.detail, fullStatus.failures],
+    ["RESOURCE_EXHAUSTED", 1],
+  );
+  checkEqual("nothing more ran", runs.length, 1);
+
+  step("5. count is the task count: two units are one execution of two tasks");
+  const direct = await cloudRunJob(ACCESS).summon.summon(
+    summonRequest(2),
+    callContext(),
+  );
+  checkEqual("started", direct.status, "started");
+  checkEqual("taskCount 2", runs.at(-1)?.overrides.taskCount, 2);
+
+  step("6. A job with two containers: container names the worker's");
+  containers = [{ name: "proxy" }, { name: "worker" }];
+  const chosen = await cloudRunJob({
+    ...ACCESS,
+    container: "worker",
+  }).summon.summon(summonRequest(), callContext());
+  checkEqual("started", chosen.status, "started");
+  checkEqual(
+    "the overrides name it",
+    (runs.at(-1)?.overrides.containerOverrides[0] as { name?: string }).name,
+    "worker",
+  );
+  const unnamed = (await cloudRunJob(ACCESS).validate()).find(
+    (one) => one.id === "container",
+  );
+  show("without container", unnamed);
+  checkEqual("without container, validate() fails, saying why", unnamed, {
+    id: "container",
+    status: "fail",
+    detail: "job jobs-worker has 2 containers: name the worker's in container",
+  });
+  containers = [{ name: "worker" }];
+
+  step("7. validate() checks the job, its container and the permissions");
   const passing = await cloudRunJob(ACCESS).validate();
   checkEqual(
     "all pass",
