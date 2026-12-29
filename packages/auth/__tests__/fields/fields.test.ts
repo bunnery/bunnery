@@ -14,6 +14,7 @@ import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { z } from "zod";
 import { authFields } from "../../lib/fields";
+import { compileField } from "../../lib/fields/rules";
 import { bunSqlAdapter } from "../../lib/sql";
 import { describeAuth } from "../../lib/ui";
 import { AUTH_FIELD_MARKER } from "../../lib/ui/marker";
@@ -224,22 +225,48 @@ for (const [engine, database] of [
       });
       expect(refused.status).toBe(400);
       expect(refused.body.fields).toEqual([
-        { name: "company", message: "Use 20 characters or fewer." },
-        { name: "seats", message: "Use 1 or more." },
-        { name: "handle", message: "Use at least 3 characters." },
+        {
+          name: "company",
+          message: "Use 20 characters or fewer.",
+          keyword: "maxLength",
+          params: { limit: 20 },
+        },
+        {
+          name: "seats",
+          message: "Use 1 or more.",
+          keyword: "min",
+          params: { limit: 1 },
+        },
+        {
+          name: "handle",
+          message: "Use at least 3 characters.",
+          keyword: "minLength",
+          params: { limit: 3 },
+        },
         {
           name: "website",
           message: "Enter a web address starting with https:// or http://.",
+          keyword: "type",
         },
-        { name: "birthday", message: "Choose 1900-01-01 or later." },
-        { name: "interests", message: "Choose from the options." },
-        { name: "code", message: "Codes start with ABC." },
+        {
+          name: "birthday",
+          message: "Choose 1900-01-01 or later.",
+          keyword: "min",
+          params: { limit: "1900-01-01" },
+        },
+        {
+          name: "interests",
+          message: "Choose from the options.",
+          keyword: "type",
+        },
+        { name: "code", message: "Codes start with ABC.", keyword: "schema" },
       ]);
       const pattern = await signUp(auth, { handle: "Not_Ok" });
       expect(pattern.body.fields).toEqual([
         {
           name: "handle",
           message: "Use lower-case letters, digits and dashes.",
+          keyword: "pattern",
         },
       ]);
     });
@@ -252,7 +279,7 @@ for (const [engine, database] of [
       const second = await signUp(auth, { handle });
       expect(second.status).toBe(400);
       expect(second.body.fields).toEqual([
-        { name: "handle", message: "That handle is taken." },
+        { name: "handle", message: "That handle is taken.", keyword: "unique" },
       ]);
       const update = (body: Record<string, unknown>) =>
         auth.handler(
@@ -294,8 +321,17 @@ for (const [engine, database] of [
       expect(response.status).toBe(400);
       expect(await response.json()).toMatchObject({
         fields: [
-          { name: "seats", message: "Use 500 or less." },
-          { name: "tier", message: "This can't be changed here." },
+          {
+            name: "seats",
+            message: "Use 500 or less.",
+            keyword: "max",
+            params: { limit: 500 },
+          },
+          {
+            name: "tier",
+            message: "This can't be changed here.",
+            keyword: "readOnly",
+          },
         ],
       });
     });
@@ -447,6 +483,32 @@ describe("authFields: what it hands better-auth and the pages", () => {
         "authFields(): a: messages: unknown key colour (known: required, type, minLength, maxLength, pattern, min, max, step, unique)",
       ],
       [
+        { a: { type: "text", messages: { required: { key: "nodots" } } } },
+        "authFields(): a: messages.required.key must be a namespace and a key, dot-separated (app.fields.companyTooLong)",
+      ],
+      [
+        {
+          a: {
+            type: "text",
+            messages: { required: { key: "app.fields.x", text: "y" } },
+          },
+        },
+        "authFields(): a: messages.required: unknown key text (known: key, message)",
+      ],
+      [
+        {
+          a: {
+            type: "text",
+            messages: { required: { key: "app.fields.x", message: "" } },
+          },
+        },
+        "authFields(): a: messages.required.message must be a non-empty string",
+      ],
+      [
+        { a: { type: "text", messages: { required: 7 } } },
+        "authFields(): a: messages.required must be a non-empty string",
+      ],
+      [
         { a: { type: "text", schema: {} } },
         "authFields(): a: schema must be a Standard Schema (zod, valibot, arktype, …)",
       ],
@@ -454,5 +516,145 @@ describe("authFields: what it hands better-auth and the pages", () => {
     for (const [declarations, message] of cases) {
       expect(() => authFields(declarations as never)).toThrow(message);
     }
+  });
+});
+
+describe("authFields: messages that name a translation key", () => {
+  const keyed = authFields({
+    company: {
+      type: "text",
+      label: "Company",
+      placeholder: "Example Org",
+      required: true,
+      maxLength: 8,
+      messages: {
+        maxLength: { key: "app.fields.companyTooLong" },
+        required: {
+          key: "app.fields.companyNeeded",
+          message: "Name your company.",
+        },
+      },
+    },
+    seats: {
+      type: "integer",
+      label: "Seats",
+      placeholder: "5",
+      min: 2,
+      step: 2,
+      messages: { step: { key: "app.fields.seatsStep" } },
+    },
+    team: { type: "text", label: "Team", placeholder: "Core", maxLength: 3 },
+  });
+
+  /** An instance with the keyed fields on memory. */
+  function keyedAuth() {
+    return betterAuth({
+      baseURL: ORIGIN,
+      secret: "x".repeat(40),
+      database: memory(),
+      logger: { disabled: true },
+      rateLimit: { enabled: false },
+      onAPIError: { throw: true, errorURL: "/auth/error" },
+      emailAndPassword: { enabled: true },
+      user: { additionalFields: keyed.additionalFields },
+      plugins: [keyed.plugin()],
+    });
+  }
+
+  test("the description keeps the English and lists each rule's key", () => {
+    const [company, seats, team] = keyed.description;
+    expect(company!.messages.maxLength).toBe("Use 8 characters or fewer.");
+    expect(company!.messages.required).toBe("Name your company.");
+    expect(company!.messageKeys).toEqual({
+      maxLength: "app.fields.companyTooLong",
+      required: "app.fields.companyNeeded",
+    });
+    expect(seats!.messageKeys).toEqual({ step: "app.fields.seatsStep" });
+    // Negative control: a field that names no key has no messageKeys.
+    expect(team!.messageKeys).toBeUndefined();
+    expect(Object.isFrozen(company!.messageKeys)).toBe(true);
+  });
+
+  test("describeAuth carries the keys through", async () => {
+    const description = await describeAuth(keyedAuth(), { warn: false });
+    expect(description.signUp.fields[0]?.messageKeys).toEqual({
+      maxLength: "app.fields.companyTooLong",
+      required: "app.fields.companyNeeded",
+    });
+  });
+
+  test("the 400 answers the key beside the English, with the rule's values; a field without a key has none", async () => {
+    const auth = keyedAuth();
+    const refused = await signUp(auth, {
+      company: "x".repeat(9),
+      seats: 5,
+      team: "abcd",
+    });
+    expect(refused.status).toBe(400);
+    expect(refused.body).toEqual({
+      code: "VALIDATION_ERROR",
+      message: "Use 8 characters or fewer.",
+      fields: [
+        {
+          name: "company",
+          message: "Use 8 characters or fewer.",
+          keyword: "maxLength",
+          key: "app.fields.companyTooLong",
+          params: { limit: 8 },
+        },
+        {
+          name: "seats",
+          message: "Use a multiple of 2.",
+          keyword: "step",
+          key: "app.fields.seatsStep",
+          params: { step: 2, base: 2 },
+        },
+        {
+          name: "team",
+          message: "Use 3 characters or fewer.",
+          keyword: "maxLength",
+          params: { limit: 3 },
+        },
+      ],
+    });
+    const empty = await signUp(auth, {});
+    expect(empty.body.fields).toEqual([
+      {
+        name: "company",
+        message: "Name your company.",
+        keyword: "required",
+        key: "app.fields.companyNeeded",
+      },
+    ]);
+  });
+
+  test("without the plugin, better-auth's own answer is the English message", async () => {
+    const auth = betterAuth({
+      baseURL: ORIGIN,
+      secret: "x".repeat(40),
+      database: memory(),
+      logger: { disabled: true },
+      rateLimit: { enabled: false },
+      onAPIError: { throw: true, errorURL: "/auth/error" },
+      emailAndPassword: { enabled: true },
+      user: { additionalFields: keyed.additionalFields },
+    });
+    const refused = await signUp(auth, { company: "x".repeat(9) });
+    expect(refused.status).toBe(400);
+    expect(refused.body.message).toBe("Use 8 characters or fewer.");
+  });
+
+  test("each rule's refusal is made once, when the field is compiled", () => {
+    const check = compileField(keyed.description[0]!);
+    const first = check("x".repeat(9));
+    const second = check("y".repeat(12));
+    expect(first.failure).toEqual({
+      message: "Use 8 characters or fewer.",
+      keyword: "maxLength",
+      key: "app.fields.companyTooLong",
+      params: { limit: 8 },
+    });
+    expect(second.failure).toBe(first.failure);
+    expect(check("Example").failure).toBeNull();
   });
 });

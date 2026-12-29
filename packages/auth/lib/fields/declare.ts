@@ -80,6 +80,9 @@ const KEYS = new Set([
   "messages",
 ]);
 
+/** A message's translation key: a namespace and a key, as @bunnery/i18n names one. */
+const MESSAGE_KEY = /^[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)*\.[a-zA-Z]\w*$/;
+
 /** A field name better-auth can store: a JavaScript identifier. */
 const NAME = /^[a-z_]\w*$/i;
 
@@ -164,8 +167,27 @@ export interface AuthFieldDeclaration {
   readonly autocomplete?: string;
   /** The input's `inputmode` (`numeric`, `email`, …). */
   readonly inputMode?: string;
-  /** Replacements for the default message of each rule, used by the form and the server alike. */
-  readonly messages?: Partial<Record<(typeof MESSAGE_KEYS)[number], string>>;
+  /**
+   * Replacements for the default message of each rule, used by the form and
+   * the server alike: an English string, or a translation key the sign-in
+   * pages and clients look up in the reader's language,
+   * `{ key: "app.fields.companyTooLong" }`, with the English to show where
+   * the language has no text for it (`message`, by default the rule's
+   * default message). The server answers the key beside the English, with
+   * the rule's values (`{ limit: 80 }`).
+   */
+  readonly messages?: Partial<
+    Record<
+      (typeof MESSAGE_KEYS)[number],
+      | string
+      | {
+          /** The message's translation key: a namespace and a key, dot-separated (`app.fields.companyTooLong`). */
+          readonly key: string;
+          /** The English, for a reader whose language has no text for the key. Default: the rule's default message. */
+          readonly message?: string;
+        }
+    >
+  >;
 }
 
 /** better-auth's storage type for each field type. */
@@ -221,9 +243,10 @@ export interface AuthFields<
   /**
    * A better-auth plugin for the app's `plugins`: it checks every declared
    * field of `/sign-up/email` and `/update-user` at once, answering `400`
-   * with `{ code: "VALIDATION_ERROR", message, fields: [{ name, message }] }`
-   * so a form marks each wrong field, and checks `unique` fields against the
-   * other users.
+   * with `{ code: "VALIDATION_ERROR", message, fields: [{ name, message,
+   * keyword, key?, params? }] }` so a form marks each wrong field (the
+   * English message, the rule broken, the app's translation key for it and
+   * the rule's values), and checks `unique` fields against the other users.
    */
   readonly plugin: () => BetterAuthPlugin;
   /** The fields as the sign-in pages show and check them. */
@@ -493,19 +516,57 @@ function describeDeclaration(
   if (typeof replaced !== "object" || replaced === null) {
     refuse(name, "messages must be an object");
   }
-  for (const [key, value] of Object.entries(replaced)) {
+  for (const key of Object.keys(replaced)) {
     if (!MESSAGE_KEYS.some((known) => known === key)) {
       refuse(
         name,
         `messages: unknown key ${key} (known: ${MESSAGE_KEYS.join(", ")})`,
       );
     }
-    readOptionalText(name, `messages.${key}`, value);
+  }
+  const worded: Partial<Record<(typeof MESSAGE_KEYS)[number], string>> = {};
+  const messageKeys: Partial<Record<(typeof MESSAGE_KEYS)[number], string>> =
+    {};
+  for (const rule of MESSAGE_KEYS) {
+    const value = replaced[rule];
+    if (value === undefined) continue;
+    if (
+      typeof value === "string" ||
+      typeof value !== "object" ||
+      value === null
+    ) {
+      const text = readOptionalText(name, `messages.${rule}`, value);
+      if (text !== null) worded[rule] = text;
+      continue;
+    }
+    const extra = Object.keys(value).filter(
+      (member) => member !== "key" && member !== "message",
+    );
+    if (extra.length > 0) {
+      refuse(
+        name,
+        `messages.${rule}: unknown key${extra.length === 1 ? "" : "s"} ${extra.join(", ")} (known: key, message)`,
+      );
+    }
+    if (typeof value.key !== "string" || !MESSAGE_KEY.test(value.key)) {
+      refuse(
+        name,
+        `messages.${rule}.key must be a namespace and a key, dot-separated (app.fields.companyTooLong)`,
+        value.key,
+      );
+    }
+    messageKeys[rule] = value.key;
+    const text = readOptionalText(
+      name,
+      `messages.${rule}.message`,
+      value.message,
+    );
+    if (text !== null) worded[rule] = text;
   }
   const messages: AuthUiField["messages"] = {
     ...defaults,
     ...(patternMessage === null ? {} : { pattern: patternMessage }),
-    ...replaced,
+    ...worded,
   };
 
   const placeholder =
@@ -534,6 +595,7 @@ function describeDeclaration(
     inputMode,
     enforced: true,
     messages,
+    ...(Object.keys(messageKeys).length === 0 ? {} : { messageKeys }),
   };
 
   if (declaration.defaultValue !== undefined) {

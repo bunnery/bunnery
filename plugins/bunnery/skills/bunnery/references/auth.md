@@ -108,9 +108,14 @@ a proxy use the adapter instead. In your `fetch`, call
   ...rules } })` returns `additionalFields` (each with a validator compiled
   once at start-up that enforces the rules), `plugin()` (checks every
   declared field of `/sign-up/email` and `/update-user`, answers
-  `400 VALIDATION_ERROR` with `fields: [{ name, message }]`, checks
-  `unique`) and `description` (which `describeAuth` finds on the instance).
-  A declaration that cannot work throws `ConfigError` naming the field.
+  `400 VALIDATION_ERROR` with `fields: [{ name, message, keyword, key?,
+  params? }]`: the English message, the rule broken, the app's translation
+  key and the rule's values such as `{ limit: 80 }`; checks `unique`) and
+  `description` (which `describeAuth` finds on the instance). A rule's
+  `messages` entry is an English string or `{ key, message? }`, a
+  translation key (`app.fields.companyTooLong`) listed in the description's
+  `messageKeys`; the English stays in `messages`. A declaration that cannot
+  work throws `ConfigError` naming the field.
   (`lib/fields/declare.ts`, `lib/fields/rules.ts`)
 - `@bunnery/nest/auth`: `AuthModule.forRoot({ auth })`. Add `AuthGuard` as an
   `APP_GUARD` yourself, because `@CurrentUser()` without it is a 500.
@@ -237,19 +242,26 @@ The silent ones come first, then the loud ones.
     but only the first, unnamed, and never checks `unique`. Put
     `profile.plugin()` in `plugins` so the `400` names every wrong field.
     (`lib/fields/plugin.ts`)
-18. **better-auth's `verifyDpopProof` without a `replayStore`** accepts the
+18. **A translated field message is a key, not a second language in
+    `messages`.** Give `messages: { maxLength: { key: "app.fields.x" } }`
+    and put each language's text under that key in `authUi()`'s `messages`
+    (`{ fr: { "app.fields.x": "{limit} caractères au plus." } }`), using the
+    rule's `params` names as arguments; a client of the API reads `key` and
+    `params` from the `400`. A key without a namespace is a `ConfigError`.
+    (`lib/fields/declare.ts`)
+19. **better-auth's `verifyDpopProof` without a `replayStore`** accepts the
     same proof twice, and `createInMemoryDpopReplayStore()` only within one
     process. Pass `replayStore: dpopReplayStore(replayStore(cache))`, the
     @bunnery/signatures store the app's own checks use. A failing store
     makes the check reject with the store's error: answer it as a 503, not
     as a bad proof. (`lib/dpop.ts`)
-19. **`authOperatorNames` shows an e-mail address.** A user without a name is
+20. **`authOperatorNames` shows an e-mail address.** A user without a name is
     named by their e-mail address, as `authOperator` names the caller, to
     every operator holding `operators:read` (every built-in role). Pass both
     helpers the same `name` option, `{ name: (user) => user.name }`, to never
     show one. Rules of `authorizeSecurityApi` that list permissions need
     `operators:read` for the UI to ask for names. (`lib/security/names.ts`)
-20. **`user.changeEmail` on without `emailVerification.sendVerificationEmail`.**
+21. **`user.changeEmail` on without `emailVerification.sendVerificationEmail`.**
     better-auth confirms a new address by e-mail and, with no sender,
     answers `/change-email` with 400 "Verification email isn't enabled"
     (with `updateEmailWithoutVerification`, for a confirmed address only).
