@@ -52,6 +52,8 @@ import {
   startForTcp,
   TCP_CHECKS,
 } from "../helpers/executorTcpConformance";
+import { conformRemoteExecutor } from "../../lib/remote/testing/conform";
+import { CONTRACT_NAMES } from "../helpers/contractHandlers";
 import { SECRET } from "../helpers/remoteExecutor";
 
 /** The languages `executors/` holds: each folder with an `executor.json`. */
@@ -199,6 +201,34 @@ for (const target of targets) {
         check.timeoutMs ?? 15_000,
       );
     }
+
+    it("tiers: the kit's wire, handlers and process checks pass", async () => {
+      // Batches of four, so the keyed-outcomes check has more than one job to key.
+      const batched = { EXECUTOR_MAX_BATCH: "4" };
+      const executor = await ctx.spawn(batched);
+      const report = await conformRemoteExecutor({
+        url: executor.url,
+        secret: ctx.secret,
+        echoName: "echo",
+        handlers: CONTRACT_NAMES,
+        process: {
+          executor,
+          spawn: (env = {}) => ctx.spawn({ ...batched, ...env }),
+        },
+      });
+      const failed = report.checks
+        .filter((check) => check.status === "fail")
+        .map((check) => `${check.id}: ${check.detail ?? ""}`);
+      expect(failed, report.toMarkdown()).toEqual([]);
+      const skipped = report.checks
+        .filter((check) => check.status === "skip")
+        .map((check) => `${check.id}: ${check.detail ?? ""}`);
+      // Only the e2e tier is left out, since it is not asked for here.
+      expect(
+        skipped.filter((line) => !line.startsWith("e2e.")),
+        "no wire, handlers or process check is skipped",
+      ).toEqual([]);
+    }, 300_000);
 
     describe("negative controls", () => {
       const planted: (() => unknown)[] = [];

@@ -264,6 +264,37 @@ as the HTTP part of `conformRemoteExecutor`, and `spawnExternalExecutor`
 beside `spawnExecutor` when the fakes move there. Until then it is internal
 to the tests; nothing is exported.
 
+### 4.1 On the kit's spawn (batch 5, part 1)
+
+Since Track E's E2b (`signal`, `onStderr`, promise-returning `freeze`,
+`thaw`, `stop` on `lib/remote/testing/spawn.ts`), `spawnExternalExecutor` is
+a thin wrapper over the kit's `spawnExecutor` on both paths. On the host it
+passes the spec through, with a 300 s lifetime (coreutils `timeout -s
+KILL`). In a container the command is `containerCommand(...)`, the
+`docker run` with `LIFETIME_WATCHDOG` inside bounding the executor to 300 s,
+and the kit's `signal` hook sends each signal by container name:
+`SIGSTOP` `docker pause`, `SIGCONT` `docker unpause`, `SIGTERM` `docker kill
+--signal TERM`, `SIGKILL` `docker kill`. The `docker` client's own bound is
+the kit's lifetime, 30 s past the watchdog's, so the watchdog ends the
+container first. A container that never listened is killed by name; the
+exit reaper is kept. The helper's own `docker run` reader, stdout parser and
+signalling (about 150 lines) are gone.
+
+Every executor also runs E6's registry as one test,
+`tiers: the kit's wire, handlers and process checks pass`, in each target's
+`remote executor conformance: <lang>` block: `conformRemoteExecutor` with
+`handlers` (the contract's names) and `process` (an instance started with
+`EXECUTOR_MAX_BATCH=4`, so the batching check runs, and `ctx.spawn` for the
+instances the process tier signals). It must report no failed check and no
+skipped one outside `e2e.*`, which is not asked for there (D's own
+end-to-end checks cover it).
+
+Negative controls, 2026-12-29: with the hook's map wrong (`SIGSTOP` to
+`unpause`, `SIGTERM` to a plain `kill`) Go in its container fails
+`drain.sigterm` and `frozen.http-stream`; with Python's `progress` logging
+`halfway` the tier test fails, naming
+`executor.handlers.progress-and-logs`.
+
 ## 5. The conformance run
 
 ### 5.1 What it checks
