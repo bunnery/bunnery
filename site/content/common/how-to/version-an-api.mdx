@@ -68,7 +68,7 @@ const deprecated = {
 };
 
 v1.use((req, res, next) => {
-  res.setHeaders(deprecated);
+  res.set(deprecated);
   // Who still calls v1, so you know when to switch it off.
   const caller = req.get("user-agent") ?? "an unnamed client";
   console.log(`v1 ${req.method} ${req.path} from ${caller}`);
@@ -228,7 +228,7 @@ V1=off bun try.ts
 ## Not working?
 
 - **The shared routes lack v1's headers.** Mount `v1` before `shared` under `/v1`. Middleware runs in the order it was mounted.
-- **`res.set({ … })` with an object fails.** Set several headers at once with `res.setHeaders({ … })`, as `v1.ts` does, or call `res.set(name, value)` for each.
+- **A header list for `Content-Type` throws.** `res.set({ … })` sets each key as its own `res.set(name, value)`, so a list sends a header with several values, except `Content-Type`, which takes one. [Set several response headers at once in Bun](/common/how-to/set-several-headers/) shows the rules.
 
 ## Next
 

@@ -12,7 +12,7 @@ const deprecated = {
 };
 
 v1.use((req, res, next) => {
-  res.setHeaders(deprecated);
+  res.set(deprecated);
   // Who still calls v1, so you know when to switch it off.
   const caller = req.get("user-agent") ?? "an unnamed client";
   console.log(`v1 ${req.method} ${req.path} from ${caller}`);

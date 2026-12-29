@@ -271,6 +271,7 @@ export const sections: Section[] = [
         title: "How to: routes and answers",
         pages: [
           "how-to/version-an-api",
+          "how-to/set-several-headers",
           "how-to/build-urls-from-route-names",
           "how-to/use-the-query-method",
           "how-to/serve-swagger-ui",

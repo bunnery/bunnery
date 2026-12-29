@@ -1,0 +1,111 @@
+---
+title: Set several response headers at once in Bun
+navTitle: Several headers at once
+description: Set many response headers in one call with res.set() or res.header() and an object, as in Express 5, with types completed and lists sent as several values.
+related:
+  - /common/responses/
+  - /common/http-headers-for-caching/
+  - /common/how-to/move-from-express/
+---
+
+A response often needs several headers together: its type, how long it may be cached, an id for the logs, a `Link` to preload. Calling `res.set(name, value)` once for each works, but Express also takes them all in one object, `res.set({ … })`, and so does @bunnery/common, with the same rules. Each key is set as if it had its own call: a short type such as `"html"` becomes a full `Content-Type` with its charset, and a list sends the header with several values. `res.header()` is the same method under Express's other name. This page sets a report's headers in one call, and shows the one value Express refuses. [Send JSON, files and redirects from Bun](/common/responses/) covers the rest of the response.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir reports
+cd reports
+bun init -y
+bun add @bunnery/common
+```
+
+## The server
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/set-several-headers/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+
+export const app = new BunHttpAdapter();
+
+// One call for every header the page needs.
+app.get("/report", (_req, res) => {
+  res.set({
+    "Content-Type": "html", // completed: text/html; charset=utf-8
+    "Cache-Control": "private, max-age=60",
+    "X-Report-Id": "42",
+    Link: ["</app.css>; rel=preload", "</app.js>; rel=preload"],
+  });
+  res.send("<h1>December</h1>");
+});
+
+// header() is the same method under Express's other name.
+app.get("/export", (_req, res) => {
+  res.header({
+    "Content-Disposition": 'attachment; filename="december.csv"',
+    "Content-Type": "csv",
+  });
+  res.send("day,loaves\n1,40\n");
+});
+
+// Content-Type takes one value: a list is refused.
+app.get("/wrong", (_req, res) => {
+  try {
+    res.set("Content-Type", ["text/html", "text/plain"]);
+  } catch (error) {
+    if (error instanceof TypeError) {
+      return res.status(500).send(error.message);
+    }
+    throw error;
+  }
+  res.send("never sent");
+});
+```
+
+## Look at the headers
+
+Save this as `try.ts`. It sends the requests through the app with no port:
+
+```ts title="try.ts" from="examples/docs/common/how-to/set-several-headers/try.ts"
+import { app } from "./server";
+
+const report = await app.fetch("/report");
+console.log("content-type:", report.headers.get("content-type"));
+console.log("cache-control:", report.headers.get("cache-control"));
+console.log("x-report-id:", report.headers.get("x-report-id"));
+console.log("link:", report.headers.get("link"));
+
+const csv = await app.fetch("/export");
+console.log("content-type:", csv.headers.get("content-type"));
+console.log("disposition:", csv.headers.get("content-disposition"));
+
+const wrong = await app.fetch("/wrong");
+console.log(wrong.status, await wrong.text());
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+content-type: text/html; charset=utf-8
+cache-control: private, max-age=60
+x-report-id: 42
+link: </app.css>; rel=preload, </app.js>; rel=preload
+content-type: text/csv; charset=utf-8
+disposition: attachment; filename="december.csv"
+500 Content-Type cannot be set to an Array
+```
+
+## How it works
+
+- **Each key is one `res.set(key, value)`.** So `"Content-Type": "html"` is looked up and completed, and a type that names no charset gets `utf-8` when it is text, JSON or XML, as Express does.
+- **A list sends several values.** `Link` above arrives as one header with both values, comma-separated, which is how HTTP joins a repeated header.
+- **`Content-Type` takes one value.** A list for it throws `TypeError: Content-Type cannot be set to an Array`, Express's own error, so code moved from Express fails the same way. Thrown in a handler, it becomes a `500` like any error.
+- **Values are strings** for the types. At run time a number or another value is written with `String()`, as Express does.
+- **A later call wins.** Setting a header that is already set replaces it; `res.append(name, value)` adds to it instead.
+- **On a route that declares its responses**, each declared header keeps its declared type in the object form too, and a wrong value is reported on its own field.
+
+## Next
+
+[Send ETag and Cache-Control headers from Bun](/common/http-headers-for-caching/) picks the caching headers. [Move an Express app to Bun](/common/how-to/move-from-express/) moves the rest of an Express app.
