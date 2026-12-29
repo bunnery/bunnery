@@ -7234,7 +7234,10 @@ answered with one stateless reset, no larger than the datagram; a datagram
 that does not open is dropped without an answer; and a `hello` shorter
 than its 1,200-byte padding is ignored, so nothing it sends is larger than
 what asked. Every frame after the handshake is sealed, loopback included.
-An option it cannot use is a `ConfigError` before anything listens.
+A worker that has gone (its process exited) is answered at a port nothing
+listens on: the datagrams to it are lost, which the executor's log records
+at `debug`, and it keeps serving every other session. An option it cannot
+use is a `ConfigError` before anything listens.
 
 ### Dialling out to a worker over UDP: `dialUdp` (experimental)
 

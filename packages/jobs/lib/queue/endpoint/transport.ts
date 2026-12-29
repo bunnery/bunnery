@@ -645,11 +645,13 @@ export class EndpointTransport {
     );
     const below = (transport: number, remote: number): boolean =>
       transport < remote * (1 - LIMIT_TOLERANCE);
-    // On udp the transport's message bound is the worker's own
-    // `maxMessageBytes`, and serveUdp advertises its ceiling: a smaller one
-    // is the worker's choice, not a path that cannot carry it.
+    // On udp and udp-reverse the transport's message bound is the worker's
+    // own `maxMessageBytes`, and serveUdp and dialUdp advertise their
+    // ceiling: a smaller one is the worker's choice, not a path that cannot
+    // carry it.
     const bodyBelow =
       capabilities.binding !== "udp" &&
+      capabilities.binding !== "udp-reverse" &&
       below(capabilities.maxMessageBytes, executor.maxBodyBytes);
     if (
       !this.#warned &&

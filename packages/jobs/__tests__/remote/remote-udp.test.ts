@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { Buffer } from "node:buffer";
 import { BunJobs, MemoryDriver } from "../../lib/index";
 import { udpExecute } from "../../lib/providers/udp";
+import { sendDatagram } from "../../lib/providers/udp/socket";
 import { createRemoteExecutor } from "../../lib/remote";
 import { nodeHmacSha256 } from "../../lib/remote/host/mac";
 import { utf8 } from "../../lib/remote/mac";
@@ -296,6 +297,29 @@ describe("the udp binding", () => {
     expect(answers).toHaveLength(1);
   });
 
+  it("keeps serving after answering a peer that is gone, and logs the loss at debug", async () => {
+    const lines: string[] = [];
+    const server = await serve({}, lines);
+    // A stray datagram from a socket that then closes: the executor answers
+    // it with a reset, to a port nothing listens on, and the ICMP
+    // port-unreachable comes back to the executor's socket.
+    for (let i = 0; i < 3; i++) {
+      const gone = await Bun.udpSocket({ hostname: "127.0.0.1", port: 0 });
+      const stray = new Uint8Array(200);
+      stray.set([0x42, 0x4a, 1, 0x03, 9, 9, 9, 9, 9, 9, 9, i]);
+      gone.send(stray, server.port, "127.0.0.1");
+      gone.close();
+    }
+    await waitFor(() => lines.some((line) => line.includes("was lost")), {
+      timeout: 2_000,
+      message: () => `no loss logged: ${JSON.stringify(lines)}`,
+    });
+    const jobs = context();
+    worker(jobs, { url: `udp://127.0.0.1:${server.port}` });
+    const record = await runs(jobs, { after: "a gone peer" });
+    expect(record.returnValue).toEqual({ after: "a gone peer" });
+  });
+
   it("serves /healthz and /readyz on the health port", async () => {
     const server = await serve();
     const health = await fetch(`http://127.0.0.1:${server.healthPort}/healthz`);
@@ -313,6 +337,78 @@ describe("the udp binding", () => {
     worker(jobs, { url: `udp://127.0.0.1:${server.port}` });
     const record = await runs(jobs, { dgram: true });
     expect(record.returnValue).toEqual({ dgram: true });
+  });
+});
+
+describe("sendDatagram", () => {
+  /** A peer that closed, a live one counting what it receives, and the sender. */
+  async function peers() {
+    let received = 0;
+    const live = await Bun.udpSocket({
+      hostname: "127.0.0.1",
+      socket: {
+        data: () => {
+          received++;
+        },
+      },
+    });
+    const sender = await Bun.udpSocket({
+      hostname: "127.0.0.1",
+      socket: { data() {}, error() {} },
+    });
+    const gone = await Bun.udpSocket({ hostname: "127.0.0.1" });
+    const gonePort = gone.port;
+    gone.close();
+    cleanup.push(
+      () => live.close(),
+      () => sender.close(),
+    );
+    // The send to the closed port, then the ICMP answer arriving while the
+    // loop is busy, so it is still pending on the sender's socket.
+    sender.send("to the gone peer", gonePort, "127.0.0.1");
+    Bun.sleepSync(30);
+    return { live, sender, received: () => received };
+  }
+
+  it("delivers to a live peer though a gone peer's error is pending", async () => {
+    const { live, sender, received } = await peers();
+    const lost: Error[] = [];
+    sendDatagram(
+      sender,
+      utf8("to the live peer"),
+      live.port,
+      "127.0.0.1",
+      (error) => lost.push(error),
+    );
+    await waitFor(() => received() === 1, { timeout: 1_000 });
+    expect(lost).toHaveLength(0);
+  });
+
+  it("control: a plain send there throws the gone peer's error and loses the datagram", async () => {
+    const { live, sender, received } = await peers();
+    expect(() =>
+      sender.send("to the live peer", live.port, "127.0.0.1"),
+    ).toThrow(/ECONNREFUSED/);
+    await Bun.sleep(100);
+    expect(received()).toBe(0);
+  });
+
+  it("tells lost of a datagram that fails twice, and never throws", () => {
+    const lost: Error[] = [];
+    let calls = 0;
+    const failing = {
+      send: (): boolean => {
+        calls++;
+        throw new Error("ECONNREFUSED: connection refused, send");
+      },
+    };
+    sendDatagram(failing, new Uint8Array(1), 1, "127.0.0.1", (error) =>
+      lost.push(error),
+    );
+    expect(calls).toBe(2);
+    expect(lost.map((error) => error.message)).toEqual([
+      "ECONNREFUSED: connection refused, send",
+    ]);
   });
 });
 

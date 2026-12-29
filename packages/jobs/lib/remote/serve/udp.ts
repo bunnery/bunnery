@@ -17,6 +17,7 @@ import type { Server } from "bun";
 import {
   DatagramInbox,
   datagramOptionsProblem,
+  sendDatagram,
   UDP_DEFAULT_PORT,
   UDP_LIMITS,
 } from "../../providers/udp/socket";
@@ -143,6 +144,8 @@ async function openSocket(
   port: number,
   recvBufferBytes: number | undefined,
   receive: (data: Uint8Array, port: number, address: string) => void,
+  /** Told of a datagram's failure: loss, which the sessions repair, so the socket keeps serving. */
+  lost: (error: Error) => void,
 ): Promise<ServerSocket> {
   if (recvBufferBytes === undefined) {
     const socket = await Bun.udpSocket({
@@ -155,13 +158,21 @@ async function openSocket(
             fromPort,
             fromAddress,
           ),
+        // A gone peer's ICMP port-unreachable arrives here (its worker exited);
+        // without a handler it is an uncaught error that ends the process.
+        // Bun calls it with the error alone, though its types say
+        // `(socket, error)` (oven-sh/bun#46052): either is read.
+        error: (...args: readonly object[]) =>
+          lost(
+            args.find((arg): arg is Error => arg instanceof Error) ??
+              new Error("a UDP peer is unreachable"),
+          ),
       },
     });
     return {
       port: socket.port,
-      send: (data, toPort, toAddress) => {
-        socket.send(data, toPort, toAddress);
-      },
+      send: (data, toPort, toAddress) =>
+        sendDatagram(socket, data, toPort, toAddress, lost),
       close: () => socket.close(),
     };
   }
@@ -175,7 +186,7 @@ async function openSocket(
     ),
   );
   // A datagram's failure is loss, which the sessions repair.
-  socket.on("error", () => {});
+  socket.on("error", lost);
   await new Promise<void>((resolve, reject) => {
     socket.once("error", reject);
     socket.bind(port, hostname, () => {
@@ -186,7 +197,17 @@ async function openSocket(
   socket.setRecvBufferSize(recvBufferBytes);
   return {
     port: socket.address().port,
-    send: (data, toPort, toAddress) => socket.send(data, toPort, toAddress),
+    send: (data, toPort, toAddress) =>
+      socket.send(data, toPort, toAddress, (error) => {
+        if (error) {
+          // As `sendDatagram` does (oven-sh/bun#51866): once more, then lost.
+          socket.send(data, toPort, toAddress, (again) => {
+            if (again) {
+              lost(again);
+            }
+          });
+        }
+      }),
     close: () => socket.close(),
   };
 }
@@ -416,7 +437,15 @@ export async function serveUdp(
     connection.inbox.push(frame);
   };
 
-  socket = await openSocket(hostname, port, recvBufferBytes, receive);
+  socket = await openSocket(hostname, port, recvBufferBytes, receive, (error) =>
+    dialer.log(
+      "debug",
+      "A UDP datagram was lost: its peer is gone or unreachable",
+      {
+        error,
+      },
+    ),
+  );
 
   const sweep = setInterval(() => {
     const now = Date.now();

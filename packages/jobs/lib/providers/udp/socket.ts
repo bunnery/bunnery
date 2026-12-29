@@ -15,6 +15,35 @@ import {
   DATAGRAM_WINDOW,
 } from "../../remote/protocol/datagram";
 
+/**
+ * Sends one datagram on an unconnected `Bun.udpSocket`, where a failure is
+ * loss, which the sessions repair: told to `lost`, never thrown.
+ *
+ * A gone peer's ICMP port-unreachable, still pending on the socket, fails
+ * the next send whoever it is for, and that failure clears it
+ * (oven-sh/bun#51866): so the datagram goes once more, and a second failure
+ * is that datagram lost.
+ */
+export function sendDatagram(
+  socket: {
+    send: (data: Uint8Array, port: number, address: string) => boolean;
+  },
+  data: Uint8Array,
+  port: number,
+  address: string,
+  lost: (error: Error) => void,
+): void {
+  try {
+    socket.send(data, port, address);
+  } catch {
+    try {
+      socket.send(data, port, address);
+    } catch (error) {
+      lost(error instanceof Error ? error : new Error(String(error)));
+    }
+  }
+}
+
 /** The port a `udp:` URL without one names. */
 export const UDP_DEFAULT_PORT = 7443;
 
