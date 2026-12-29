@@ -650,6 +650,10 @@ class Handler(BaseHTTPRequestHandler):
                 STATE["open"] += 1
             try:
                 self.route()
+            except ConnectionError:
+                # The worker left before its answer (a broken pipe, a reset):
+                # nothing to report, and nowhere to send a 500.
+                raise
             except Exception:  # noqa: BLE001 - one request's failure is answered, not fatal
                 traceback.print_exc()
                 if not getattr(self, "_answered", False):

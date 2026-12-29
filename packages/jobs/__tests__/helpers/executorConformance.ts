@@ -168,6 +168,14 @@ function runsOf(ctx: CheckContext, jobId: string): number {
   return ctx.executor.ran.filter((entry) => entry.job === jobId).length;
 }
 
+/**
+ * A line of a stack trace in any reference's language: the JVM's and .NET's
+ * `at …` frames, Python's and Ruby's tracebacks, PHP's `Stack trace:`, Go's
+ * `goroutine N [`, Rust's backtrace and panic, and JavaScript's frames.
+ */
+const STACK_TRACE =
+  /Traceback \(most recent call last\)|Stack trace:|stack backtrace:|panicked at|goroutine \d+ \[|^\s+at \S.*[):]\d*\)?$|^\s+from \S+:\d+:in /m;
+
 /** Waits until the executor has reported starting `jobId`. */
 async function started(executor: SpawnedExecutor, jobId: string) {
   await until(() => executor.ran.some((entry) => entry.job === jobId), 10_000);
@@ -1068,6 +1076,43 @@ const CHECKS: ConformanceCheck[] = [
       const byJob = new Map(outcomes.map((entry) => [entry.job, entry]));
       expect(byJob.get(one.id)?.op).toBe("result");
       expect(byJob.get(two.id)).toMatchObject({ op: "rejected", code: "BUSY" });
+    },
+  },
+  {
+    id: "invoke.client-gone",
+    group: "invoke",
+    timeoutMs: 20_000,
+    run: async (ctx) => {
+      // A worker that gives up on an answer closes its connection; the
+      // executor's reply then meets a closed socket. That is normal, and
+      // must not reach its stderr as a stack trace.
+      const spawned = await ctx.spawn();
+      const ms = 400;
+      for (let round = 0; round < 3; round += 1) {
+        const job = fresh({ name: "slow", data: { ms } });
+        const leaving = new AbortController();
+        const answer = fetch(
+          await signedPost(spawned.url, invoke([job]), { secret: ctx.secret }),
+          { signal: leaving.signal },
+        ).catch(() => null);
+        await started(spawned, job.id);
+        leaving.abort();
+        await answer;
+        // The job ends, and its answer is written to the closed connection.
+        await Bun.sleep(ms + 400);
+      }
+      const still = await read(
+        await fetch(
+          await signedPost(spawned.url, ping(), { secret: ctx.secret }),
+        ),
+        ctx.secret,
+      );
+      expect(still.status, "it still answers after its peers left").toBe(200);
+      const trace = STACK_TRACE.exec(spawned.output);
+      expect(
+        trace?.[0] ?? null,
+        `a peer leaving before its answer printed a stack trace:\n${spawned.output.slice(-2_000)}`,
+      ).toBeNull();
     },
   },
   {

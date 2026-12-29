@@ -1185,6 +1185,19 @@ public final class Executor {
   }
 
   /** Sends JSON; signed once {@code signed} is the authenticated request's id (or ""), never before. */
+  /** What the JDK says when a write meets a connection its peer closed. */
+  static final Set<String> PEER_GONE = Set.of("Broken pipe", "Connection reset by peer", "Connection reset");
+
+  /** True when error, or one of its causes, says the peer closed the connection: a worker that gave up on an answer. */
+  static boolean peerGone(Throwable error) {
+    for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+      if (cause instanceof IOException && cause.getMessage() != null && PEER_GONE.contains(cause.getMessage())) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   static void send(HttpExchange exchange, int status, Object body, String signed, String type, Map<String, String> extra) throws IOException {
     byte[] text = utf8(Json.write(body));
     var headers = exchange.getResponseHeaders();
@@ -1597,11 +1610,16 @@ public final class Executor {
           try {
             route(exchange);
           } catch (Throwable error) {
-            error.printStackTrace();
-            try {
-              problem(exchange, 500, "INTERNAL", null, "The executor failed to answer");
-            } catch (Throwable ignored) {
+            if (peerGone(error)) {
+              // The worker left before its answer: nothing to report, nowhere to send a 500.
               exchange.close();
+            } else {
+              error.printStackTrace();
+              try {
+                problem(exchange, 500, "INTERNAL", null, "The executor failed to answer");
+              } catch (Throwable ignored) {
+                exchange.close();
+              }
             }
           } finally {
             synchronized (LOCK) {

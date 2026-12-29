@@ -912,6 +912,19 @@ val TITLES =
         "INTERNAL" to "Internal executor error",
     )
 
+/** True when `error`, or one of its causes, says the peer closed the connection: a worker that gave up on an answer. */
+fun peerGone(error: Throwable): Boolean {
+    var cause: Throwable? = error
+    while (cause != null) {
+        if (cause is IOException && cause.message?.let { it in PEER_GONE } == true) return true
+        cause = cause.cause
+    }
+    return false
+}
+
+/** What the JDK says when a write meets a connection its peer closed. */
+val PEER_GONE = setOf("Broken pipe", "Connection reset by peer", "Connection reset")
+
 fun echoable(id: String?): String = if (id != null && ID.matches(id)) id else ""
 
 /** Sends JSON; signed once `signed` is the authenticated request's id (or ""), never before. */
@@ -1230,11 +1243,16 @@ fun main(args: Array<String>) {
         try {
             route(exchange)
         } catch (error: Throwable) {
-            error.printStackTrace()
-            try {
-                problem(exchange, 500, "INTERNAL", null, "The executor failed to answer")
-            } catch (closed: Throwable) {
+            if (peerGone(error)) {
+                // The worker left before its answer: nothing to report, nowhere to send a 500.
                 exchange.close()
+            } else {
+                error.printStackTrace()
+                try {
+                    problem(exchange, 500, "INTERNAL", null, "The executor failed to answer")
+                } catch (closed: Throwable) {
+                    exchange.close()
+                }
             }
         } finally {
             synchronized(LOCK) { open-- }
