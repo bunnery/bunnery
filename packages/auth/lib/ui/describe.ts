@@ -371,6 +371,29 @@ async function build(
         "@bunnery/ui/auth).",
     );
   }
+  // better-auth changes an address only by e-mailing a link, or, with
+  // `updateEmailWithoutVerification`, an unconfirmed one at once: without a
+  // sender every other change answers 400.
+  const changeEmailOn = read(read(user, "changeEmail"), "enabled") === true;
+  const changeUnconfirmed =
+    read(read(user, "changeEmail"), "updateEmailWithoutVerification") === true;
+  if (changeEmailOn && !verificationSender) {
+    warn(
+      "change-email-without-sender",
+      changeUnconfirmed
+        ? "@bunnery/auth: user.changeEmail is on but " +
+            "emailVerification.sendVerificationEmail is not set, so better-auth " +
+            "changes an unconfirmed address at once and refuses to change a " +
+            "confirmed one, which the account page then says it cannot do. " +
+            "Give sendVerificationEmail a function that e-mails the url it is " +
+            "handed."
+        : "@bunnery/auth: user.changeEmail is on but " +
+            "emailVerification.sendVerificationEmail is not set, so better-auth " +
+            "refuses every change of address and the account page leaves the " +
+            "change out. Give sendVerificationEmail a function that e-mails the " +
+            "url it is handed.",
+    );
+  }
   if (email && !reset) {
     warn(
       "reset-without-sender",
@@ -426,7 +449,7 @@ async function build(
     },
     account: {
       profileFields: fields.filter((field) => field.profile !== false),
-      changeEmail: read(read(user, "changeEmail"), "enabled") === true,
+      changeEmail: changeEmailOn && (verificationSender || changeUnconfirmed),
       deleteUser: read(read(user, "deleteUser"), "enabled") === true,
       linkSocial:
         social.length > 0 &&

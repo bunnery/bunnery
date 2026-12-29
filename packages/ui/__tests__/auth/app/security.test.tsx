@@ -254,6 +254,24 @@ describe("the e-mail address", () => {
       },
     ]);
   });
+
+  it("says why when better-auth cannot confirm the change, rather than to try again", async () => {
+    // better-auth 1.7's answer with no sendVerificationEmail: a message, no code.
+    await start({
+      "POST /change-email": () => ({
+        status: 400,
+        body: { message: "Verification email isn't enabled" },
+      }),
+    });
+    await type("New e-mail address", "jane.doe@example.com");
+    await press("Change e-mail");
+    await waitFor(() =>
+      expect(
+        page().getByText("This app doesn't send confirmation e-mails."),
+      ).toBeTruthy(),
+    );
+    expect(page().queryByText("Something went wrong. Try again.")).toBeNull();
+  });
 });
 
 describe("passkeys", () => {

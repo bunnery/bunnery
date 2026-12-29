@@ -191,7 +191,12 @@ export interface AuthDescription {
   readonly account: {
     /** The app's own fields the profile page shows, in order. */
     readonly profileFields: readonly AuthField[];
-    /** Whether the e-mail can be changed (`user.changeEmail.enabled`). */
+    /**
+     * Whether the e-mail can be changed: `user.changeEmail.enabled`, with
+     * `emailVerification.sendVerificationEmail` set or
+     * `user.changeEmail.updateEmailWithoutVerification` on, without which
+     * better-auth refuses every change.
+     */
     readonly changeEmail: boolean;
     /** Whether the account can be deleted (`user.deleteUser.enabled`). */
     readonly deleteUser: boolean;

@@ -109,6 +109,12 @@ function keyOf(code: string | null, status: number): ErrorKey {
   return "unknown";
 }
 
+/**
+ * better-auth's message, with no code, for a change of e-mail address it
+ * cannot confirm: it has no `sendVerificationEmail`.
+ */
+const UNSENT_VERIFICATION_MESSAGE = "Verification email isn't enabled";
+
 /** The organization plugin's code for invitations kept from an account whose e-mail address is not confirmed. */
 export const UNVERIFIED_FOR_INVITATIONS =
   "EMAIL_VERIFICATION_REQUIRED_FOR_INVITATION";
@@ -150,7 +156,10 @@ export function problemOf(result: {
     code === "VALIDATION_ERROR" && typeof body.message === "string"
       ? body.message
       : null;
-  let key = keyOf(code, result.status);
+  let key =
+    code === null && body.message === UNSENT_VERIFICATION_MESSAGE
+      ? "VERIFICATION_EMAIL_NOT_ENABLED"
+      : keyOf(code, result.status);
   const retryAfter = retryAfterOf(result.headers);
   if (key === "tooMany" && retryAfter !== null && retryAfter > 0) {
     key = "tooManyIn";
