@@ -41,6 +41,10 @@
  * - **A lookup summoner is held to one pending attempt** (`maxPending` is
  *   clamped to 1), needs a provider of summon 0.3, and cannot serve a shared
  *   unit of one queue, whose arguments name no group.
+ * - **A lookup provider's fake needs `deploy(argv)`** under the conformance
+ *   kit: nothing on the wire says what the pool was deployed with, so the
+ *   kit tells the fake each policy's static arguments, as a user's deploy
+ *   does. Without it the kit refuses to run, naming it.
  */
 import type { SummonCheckResult, SummonRequest } from "@bunnery/jobs";
 import type { SummonCapabilities } from "@bunnery/jobs/provider";
@@ -52,12 +56,18 @@ import {
   lookupSummon,
   summonStaticArgs,
 } from "@bunnery/jobs";
+import type { ConformanceReport } from "@bunnery/jobs/provider/testing";
 import {
   COMPUTE_PROVIDER_API,
   defineComputeProvider,
+  ProviderError,
 } from "@bunnery/jobs/provider";
+import {
+  fakePlatform,
+  runProviderConformance,
+} from "@bunnery/jobs/provider/testing";
 import { crossProcessDriver, exampleNamespace } from "../shared/backend";
-import { check, checkEqual, summary } from "../shared/check";
+import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
 
 title("A pool on fixed arguments: passes lookup");
@@ -322,6 +332,193 @@ checkEqual(
   ],
   ["ConfigError", "ConfigError"],
 );
+
+/* ------------------------------------------------------------------ */
+step("7. A third-party lookup provider held to the conformance kit");
+
+/** The most instances the made-up HTTP pool runs. */
+const POOL_MAX = 20;
+
+/**
+ * A made-up HTTP pool: `GET /v1/pool` answers its count, `POST /v1/pool`
+ * sets it, and its instances start on the arguments it was deployed with.
+ * `deploy` is how the kit tells it those, as a user's deploy does.
+ */
+async function httpPool(withDeploy: boolean) {
+  let deployedArgv: string[] = [];
+  return await fakePlatform(
+    {
+      "GET /v1/pool": (_request, state) =>
+        Response.json({ count: state.count }),
+      "POST /v1/pool": async (request, state) => {
+        const body = (await request.json()) as { count: number };
+        state.scale(body.count, { argv: deployedArgv });
+        return Response.json({ count: state.count });
+      },
+    },
+    {
+      limits: { maxUnits: POOL_MAX },
+      ...(withDeploy
+        ? {
+            deploy: (argv: readonly string[]) => {
+              deployedArgv = [...argv];
+            },
+          }
+        : {}),
+    },
+  );
+}
+
+/** A refusal, as the `ProviderError` kind its status means. */
+function poolRefusal(response: Response): ProviderError {
+  const kind =
+    response.status === 429
+      ? "throttled"
+      : response.status === 403
+        ? "quota"
+        : response.status === 401
+          ? "auth"
+          : response.status === 404
+            ? "misconfigured"
+            : response.status === 409
+              ? "conflict"
+              : "transient";
+  return new ProviderError(`the pool answered ${response.status}`, kind, {
+    status: response.status,
+    ...(kind === "throttled" || kind === "quota"
+      ? {
+          retryAfterMs:
+            Number(response.headers.get("retry-after") ?? 1) * 1_000,
+        }
+      : {}),
+  });
+}
+
+/** The provider for that pool: raises the count by each summon's `count`. */
+const httpPoolProvider = defineComputeProvider<{ url: string }>({
+  name: "bun-jobs-provider-example-http-pool",
+  version: "1.0.0",
+  kind: "example-http-pool",
+  apiVersion: {
+    core: COMPUTE_PROVIDER_API.core,
+    summon: COMPUTE_PROVIDER_API.summon,
+  },
+  summon: (resolved, setup) => {
+    const answersAtCapacity = setup.api.summon !== "0.2";
+    const capabilities: SummonCapabilities = {
+      style: "scale",
+      dedupe: { kind: "none" },
+      passes: "lookup",
+      bootBudgetMs: 60_000,
+      shutdown: { signal: "SIGTERM", graceMs: 10_000 },
+      maxLifetimeMs: null,
+      enforcesLifetime: false,
+    };
+    /** Reads or sets the count. */
+    const pool = async (
+      ctx: { fetch: typeof fetch; signal: AbortSignal },
+      count?: number,
+    ): Promise<{ count: number; failures?: { reason: string }[] }> => {
+      const response = await ctx.fetch(
+        `${resolved.url}/v1/pool`,
+        count === undefined
+          ? { signal: ctx.signal }
+          : {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ count }),
+              signal: ctx.signal,
+            },
+      );
+      if (!response.ok) throw poolRefusal(response);
+      return (await response.json()) as {
+        count: number;
+        failures?: { reason: string }[];
+      };
+    };
+    return {
+      capabilities,
+      summon: async (request, ctx) => {
+        const now = await pool(ctx);
+        if (now.count >= POOL_MAX) {
+          if (!answersAtCapacity) {
+            throw new ProviderError("the pool is full", "throttled", {
+              retryAfterMs: 60_000,
+            });
+          }
+          return { status: "at-capacity", reason: "pool-full" };
+        }
+        // Raised by the summon's count, never set from its target.
+        const answer = await pool(
+          ctx,
+          Math.min(POOL_MAX, now.count + request.count),
+        );
+        if (answer.failures !== undefined && answer.failures.length > 0) {
+          return { status: "unavailable", reason: answer.failures[0].reason };
+        }
+        return { status: "started", handles: ["example-http-pool"] };
+      },
+      release: async (_release, ctx) => {
+        await pool(ctx, 0);
+      },
+    };
+  },
+});
+
+const fake = await httpPool(true);
+let report: ConformanceReport;
+try {
+  report = await runProviderConformance(httpPoolProvider, {
+    config: { url: fake.url },
+    platform: fake,
+    driver: config,
+  });
+} finally {
+  await fake.close();
+}
+const failed = report.checks
+  .filter((one) => one.status === "fail")
+  .map((one) => `${one.id}: ${one.detail ?? ""}`);
+show(
+  "the kit",
+  `${report.checks.filter((one) => one.status === "pass").length} passed, ${failed.length} failed`,
+);
+checkEqual("no check failed", failed, []);
+const lookupChecks = report.checks
+  .filter(
+    (one) =>
+      one.id.startsWith("summon.handoff.") ||
+      one.id.startsWith("summon.scale."),
+  )
+  .map((one) => `${one.id}:${one.status}`);
+check(
+  "the handoffs ran on the deployed arguments and passed",
+  lookupChecks.length > 0 &&
+    lookupChecks.every(
+      (one) => one.endsWith(":pass") || one.endsWith(":skip"),
+    ) &&
+    lookupChecks.some((one) => one.startsWith("summon.handoff.")),
+  lookupChecks,
+);
+
+const undeployed = await httpPool(false);
+try {
+  await checkRejects(
+    "a lookup fake without deploy",
+    () =>
+      runProviderConformance(httpPoolProvider, {
+        config: { url: undeployed.url },
+        platform: undeployed,
+        driver: config,
+      }),
+    {
+      name: "ConfigError",
+      message: /its fake needs deploy\(argv\)/,
+    },
+  );
+} finally {
+  await undeployed.close();
+}
 
 await misdeployed.close();
 await unit.close();
