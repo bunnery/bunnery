@@ -721,6 +721,9 @@ describe("POST /providers/{id}/validate", () => {
     );
     expect(response.status).toBe(404);
     expect(response.body.code).toBe("PROVIDER_NOT_FOUND");
+    expect(response.body.context).toEqual({
+      provider: "bun-jobs-provider-nowhere@1.0.0~1",
+    });
   });
 });
 
@@ -1378,6 +1381,9 @@ describe("GET /providers/{id}/schema", () => {
       );
       expect(response.status).toBe(404);
       expect(response.body.code).toBe("PROVIDER_SCHEMA_NOT_FOUND");
+      expect(response.body.context).toEqual({
+        provider: `${configured.provider.name}@1.0.0~1`,
+      });
       expect(response.text).not.toContain(TOKEN);
     }
     const unknown = await h.call("GET", path("nobody@0.0.0~9", "/schema"));

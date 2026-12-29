@@ -607,6 +607,12 @@ describe("lifecycle control", () => {
       code: "WORKER_STATE_CONFLICT",
     });
     expect(res.body.detail).toContain("use start");
+    // The values the detail names, for a client wording it in another language.
+    expect(res.body.context).toEqual({
+      worker: "s",
+      state: "stopped",
+      action: "resume",
+    });
     // `start` is what does reach it.
     expect(
       (await h.call("POST", "/queues/mail/workers/s/start", {})).status,

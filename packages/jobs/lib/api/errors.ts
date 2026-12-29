@@ -343,6 +343,7 @@ export function mapCallSiteError<TError>(
       `The job data did not match the schema of "${error.context.name}"`,
       {
         cause: error,
+        context: { name: error.context.name },
         issues: error.issues.map((issue) =>
           withIssueRule(
             {
@@ -799,6 +800,7 @@ export function createNotFoundHandler(): RouterHandler {
           "ROUTE_NOT_FOUND",
           404,
           `No route for ${req.method} ${req.path}`,
+          { context: { method: req.method, path: req.path } },
         ),
         { instance: req.path },
       ),

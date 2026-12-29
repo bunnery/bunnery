@@ -71,7 +71,12 @@ export const ProblemSchema = s.named(
       detail: s.optional(s.string()),
       instance: s.optional(s.string()),
       issues: s.optional(s.array(ProblemIssueSchema)),
-      context: s.optional(s.record(s.unknown())),
+      context: s.optional(
+        s.record(s.unknown(), {
+          description:
+            "Each value the detail names, under a stable key per code (`queue` for QUEUE_NOT_FOUND), so a client can word the problem itself; only what the caller sent or may read.",
+        }),
+      ),
     },
     {
       description:

@@ -684,7 +684,10 @@ describe("authorization and visibility", () => {
     expect(two.status).toBe(200);
     expect(names(two)).toEqual(["b", "a"]);
     // Control: three distinct names are one too many.
-    expect((await h.call("GET", "/demand?queues=a,b,c,a")).status).toBe(400);
+    const many = await h.call("GET", "/demand?queues=a,b,c,a");
+    expect(many.status).toBe(400);
+    // The values the detail names, for a client wording it in another language.
+    expect(many.body.context).toEqual({ limit: 2, count: 3 });
   });
 
   it("serves the scaler recipe: a read-only API allowed queues.read and nothing else", async () => {

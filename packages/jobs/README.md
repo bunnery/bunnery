@@ -9876,7 +9876,8 @@ Every failure is RFC 9457 `application/problem+json`:
   "status": 404,
   "code": "JOB_NOT_FOUND",
   "detail": "Job \"a41\" was not found",
-  "instance": "/admin/jobs/queues/mail/jobs/a41"
+  "instance": "/admin/jobs/queues/mail/jobs/a41",
+  "context": { "queue": "mail", "id": "a41" }
 }
 ```
 
@@ -9888,6 +9889,11 @@ schema's values and never the data's, so a client can word an issue in its
 own language; @bunnery/common's
 [Issues in another language](https://github.com/bunnery/bunnery/tree/develop/packages/common#issues-in-another-language-keyword-and-params)
 lists them).
+
+A 4xx problem whose `detail` names a value carries that value in `context`
+too, under the key [below](#what-a-problems-context-holds), so a client in
+another language can write its own sentence from `code` and `context`
+(`Aucune file nommée « {queue} »`) instead of showing the English `detail`.
 
 Every time a request gives — a job's `runAt`, a schedule's `anchor` or `at` —
 is epoch milliseconds a `Date` can hold (0 to `MAX_DATE_MS`, 8.64e15, exported
@@ -9941,6 +9947,49 @@ threw `{ status }`). Any other library error is answered as 500 `INTERNAL`,
 so a client can switch on `code` exhaustively; `ProblemDto.code` is typed
 with it, and a comparison against a code that does not exist does not
 compile.
+
+#### What a problem's context holds
+
+`context` holds only values the caller sent or may read: a queue, job, runner
+or worker it named, a state it may list, a limit it is held to. Its keys, by
+code:
+
+| Code | `context` |
+|---|---|
+| `QUEUE_NOT_FOUND`, `OPERATION_IN_PROGRESS` | `queue` |
+| `JOB_NOT_FOUND` | `queue`, `id` (the job's) |
+| `JOB_STATE_CONFLICT`, `JOB_ACTIVE` | `state` (the job's now) |
+| `RUNNER_NOT_FOUND`, `RUNNER_NOT_CONFIGURABLE` | `runner` |
+| `RUN_NOT_FOUND`, `LOGS_NOT_RETAINED` | `runner`, `runId` |
+| `RUNNER_NOT_LOCAL` | `runner`, `operation` (`kill` or `resetStats`) |
+| `CONFIG_NOT_ALLOWED` | `runner`, `executionMode` (the one asked for), `allowed` (an array of those it permits) |
+| `REPEATABLE_NOT_FOUND` | `queue`, `key` |
+| `WORKER_NOT_FOUND`, `WORKER_GONE` | `queue`, `worker` |
+| `WORKER_NOT_CONTROLLABLE` | `worker` |
+| `WORKER_STATE_CONFLICT` | `worker`, `state` (the worker's now), `action` (`pause`, `resume`, `start` or `stop`, on a lifecycle route) |
+| `WORKER_PERSISTENCE_NOT_ALLOWED` | `worker`, `stopPersistence` |
+| `CONTROL_CONTENDED` | `queue`, `key`, `seq` |
+| `DEFAULTS_CHANGED` | `queue`, `expectedSeq`, `seq` |
+| `SUMMON_NOT_CONFIGURED` | `queue` or `group` |
+| `SUMMON_MARKER_CONTENDED` | `group`, on a group's reset |
+| `NAME_NOT_ADDABLE` | `name`, and `queue` and `path` on a flow's node |
+| `PROVIDER_NOT_FOUND`, `PROVIDER_SCHEMA_NOT_FOUND` | `provider` |
+| `ROUTE_NOT_FOUND` | `method`, `path` |
+| `RANGE_NOT_RETAINED` | `resolution` (seconds), `retainedFrom` (epoch ms) |
+| `INVALID_ARGUMENT` | what the check names: `from`, `to`, `span`, `maxSpanMs` or `minSpanMs` for an analytics range; `field`, `filter`, `sort`, `features`, `state`, `cursor`, `finishedFrom` or `finishedTo` for a list's query |
+| `INVALID_NAME` | `kind` (`queue`, `runner`, `worker` or `key`): the value itself is never repeated back |
+| `VALIDATION` | `name` (the job's) when its data failed the job's schema; `limit` and `count` when more queues were named than `limits.maxQueues` |
+| `BULK_LIMIT`, `CONNECTION_LIMIT` | `max` |
+| `PAYLOAD_TOO_LARGE` | `limit` (bytes) |
+| `CSRF_REJECTED` | `header`, when the CSRF header was missing |
+| `UNSUPPORTED_SUBPROTOCOL` | `subprotocol`, the one to offer |
+| `UNAUTHORIZED`, `FORBIDDEN` | `queue`, when adding a flow was refused |
+
+Three kinds of `detail` name no value of their own, and carry none: a check's
+own sentence (`INVALID_ARGUMENT`, `INVALID_SCHEDULE` and `SERIALIZATION` on a
+body the queue refused, whose field is in `issues` when there is one), a
+validation issue's message (its path is in `issues`), and an `authorize`
+callback's `reason`, which is the app's own text.
 
 Each OpenAPI operation lists its problem statuses only (no `default`
 response; `components.responses.Problem` describes the body any other status

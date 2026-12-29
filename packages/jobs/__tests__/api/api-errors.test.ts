@@ -561,6 +561,8 @@ describe("the error handler and catch-all", () => {
       code: "ROUTE_NOT_FOUND",
       detail: "No route for POST /nowhere",
       instance: "/nowhere",
+      // The values the detail names, for a client wording it in another language.
+      context: { method: "POST", path: "/nowhere" },
     });
   });
 

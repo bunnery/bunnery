@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: 77da65270bf83db0
+ * typesHash: 8e5f9808cbd417a0
  */
 import type { RouteManifest } from "@bunnery/client";
 
@@ -12,7 +12,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "77da65270bf83db0";
+export const typesHash = "8e5f9808cbd417a0";
 
 /** Any JSON value: what a schema that says nothing of its value describes. */
 type JsonValue =
@@ -750,6 +750,7 @@ export interface Problem {
     /** The rule's values from the schema (`{ limit: 64 }`). */
     params?: Record<string, string | number | boolean>;
   }[];
+  /** Each value the detail names, under a stable key per code (`queue` for QUEUE_NOT_FOUND), so a client can word the problem itself; only what the caller sent or may read. */
   context?: JsonObject;
 }
 

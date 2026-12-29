@@ -103,7 +103,12 @@ export interface ProblemDto<TCode extends string = ApiErrorCode> {
   instance?: string;
   /** Validation issues, as @bunnery/common's `validate()` reports them. */
   issues?: ProblemIssueDto[];
-  /** Safe, whitelisted context (e.g. `{ state: "active" }`, `{ max: 1000 }`). Never `cause`. */
+  /**
+   * Each value the `detail` names, under a stable key per code
+   * (`{ queue: "mail" }` for `QUEUE_NOT_FOUND`), so a client can word the
+   * problem in its own language from `code` and `context`. Only what the
+   * caller sent or may read; never `cause`.
+   */
   context?: Record<string, JsonValue>;
 }
 

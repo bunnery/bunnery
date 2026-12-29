@@ -77,6 +77,7 @@ describe("job data schemas over the management API", () => {
     expect(refused.body).toMatchObject({
       code: "VALIDATION",
       detail: 'The job data did not match the schema of "sendEmail"',
+      context: { name: "sendEmail" },
     });
     expect(refused.body.issues).toEqual([
       expect.objectContaining({ target: "body", path: "data.to" }),
@@ -317,6 +318,7 @@ describe("the API checks whatever the policy says", () => {
     expect(refused.body).toMatchObject({
       code: "VALIDATION",
       detail: 'The job data did not match the schema of "sendEmail"',
+      context: { name: "sendEmail" },
     });
     expect(refused.body.issues).toEqual([
       expect.objectContaining({ target: "body", path: "data.to" }),
