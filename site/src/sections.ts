@@ -314,6 +314,7 @@ export const sections: Section[] = [
         pages: [
           "how-to/raise-the-body-size-limit",
           "how-to/refuse-before-reading-the-body",
+          "how-to/keep-bodies-out-of-logs",
           "how-to/accept-compressed-request-bodies",
           "how-to/send-a-file-download",
           "how-to/stream-video-with-range-requests",
