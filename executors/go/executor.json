@@ -6,7 +6,8 @@
     ["go", "build", "-o", "bin/bunjobs-executor", "."]
   ],
   "run": ["bin/bunjobs-executor"],
-  "bindings": ["http", "http-stream"],
+  "bindings": ["http", "http-stream", "tcp"],
+  "tcp": { "channels": ["unix", "tcp+tls"], "seal": true },
   "docker": {
     "image": "golang:1.27",
     "env": { "GOCACHE": "/cache/go-build", "GOTOOLCHAIN": "local" },

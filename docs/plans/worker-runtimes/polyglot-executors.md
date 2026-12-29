@@ -580,13 +580,17 @@ Bun 1.5.0 and 1.4.2; planted faults in `tcp_executor.py` (gap ignored,
 window ×10, replay cache off) each fail their check. With the LAN and
 concurrency checks, TypeScript, Python and Node 36/36 each; planted faults
 in Node (no seal unless asked, the wrong direction key, one nonce constant
-for both directions) fail `tcp.lan-seals`, `tcp.seal` and `vectors.binary`.
+for both directions) fail `tcp.lan-seals`, `tcp.seal` and `vectors.binary`. Go in
+`golang:1.27`: 37/37 tcp (`tcp.drain-any-thread` skipped visibly, as a
+container's pid is the docker client's); a wrong direction key and an
+ignored gap fail `tcp.seal` and `tcp.seq-gap`.
 
 | Language | Channels | Seals | State |
 |---|---|---|---|
 | Python | tcp (loopback), unix, tcp+tls | no | built |
 | Node | tcp, unix, tcp+tls | yes | built (`EXECUTOR_BINDING=tcp` in `executor.mjs`) |
-| Go, Java, Kotlin, C#, Ruby, PHP | tcp, unix, tcp+tls | yes | next |
+| Go | tcp, unix, tcp+tls | yes | built (`tcp.go`, `EXECUTOR_BINDING=tcp`) |
+| Java, Kotlin, C#, Ruby, PHP | tcp, unix, tcp+tls | yes | next |
 | Rust, C++, Swift | tcp (loopback), unix | no | next |
 
 ## 11. Parts

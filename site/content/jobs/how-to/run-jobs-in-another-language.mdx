@@ -72,7 +72,7 @@ Run it with the same secret, `EXECUTOR_SECRET=change-me-to-a-long-random-secret 
 
 ## Keep one connection open
 
-The Python and Node.js executors also serve the `tcp` binding: one long-lived session per worker, in binary frames, instead of a request per job. Start Python's `tcp_executor.py` instead of `http_executor.py`, or Node's `executor.mjs` with `EXECUTOR_BINDING=tcp`, and give the worker its URL, `tcp://127.0.0.1:41235`, with no `binding`. Between machines, give the executor a certificate (`EXECUTOR_TLS_CERT` and `EXECUTOR_TLS_KEY`) and connect to its `tcp+tls:` URL; Node's also encrypts a plain `tcp:` session from another host itself, where Python's accepts plain `tcp:` only on the same host. On one machine, `EXECUTOR_UNIX` serves a Unix socket, `unix:///run/media.sock`.
+The Python, Node.js and Go executors also serve the `tcp` binding: one long-lived session per worker, in binary frames, instead of a request per job. Start Python's `tcp_executor.py` instead of `http_executor.py`, or Node's and Go's with `EXECUTOR_BINDING=tcp`, and give the worker its URL, `tcp://127.0.0.1:41235`, with no `binding`. Between machines, give the executor a certificate (`EXECUTOR_TLS_CERT` and `EXECUTOR_TLS_KEY`) and connect to its `tcp+tls:` URL; Node's and Go's also encrypt a plain `tcp:` session from another host themselves, where Python's accepts plain `tcp:` only on the same host. On one machine, `EXECUTOR_UNIX` serves a Unix socket, `unix:///run/media.sock`.
 
 ## Keep it running safely
 

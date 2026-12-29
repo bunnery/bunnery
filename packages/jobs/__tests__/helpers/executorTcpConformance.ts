@@ -1235,20 +1235,25 @@ const CHECKS: TcpCheck[] = [
     run: async (ctx) => {
       const draining = await ctx.spawn({ EXECUTOR_DRAIN_GRACE_MS: "10000" });
       const session = await openSession(draining.url, ctx.secret);
-      const slow = fresh({ name: "slow", data: { ms: 800 } });
+      // Long enough that the SIGTERM, through `docker kill` too, lands while it runs.
+      const slow = fresh({ name: "slow", data: { ms: 3_000 } });
       await session.send(invokeMessage([slow]));
       await session.expectMessage(
         (message) => message.op === "accepted" && message.job === slow.id,
       );
       await draining.stop();
-      const close = await session.expectMessage(
-        (message) => message.op === "close",
-      );
+      // An outcome that comes before the close is kept, not skipped.
+      const outcomes = new Map<string, FrameMessage>();
+      const close = await session.expectMessage((message) => {
+        if (outcomeFor(slow.id)(message)) {
+          outcomes.set(slow.id, message);
+        }
+        return message.op === "close";
+      });
       expect(close).toMatchObject({ code: "DRAINING", drain: true });
       const late = fresh();
       await session.send(invokeMessage([late]));
       // Either may come first: the running job's result, or the late job's refusal.
-      const outcomes = new Map<string, FrameMessage>();
       while (outcomes.size < 2) {
         const outcome = await session.expectMessage(
           (message) =>
