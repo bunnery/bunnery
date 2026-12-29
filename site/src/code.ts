@@ -24,6 +24,8 @@ const load = () =>
       "yaml",
       "ini",
       "dockerfile",
+      "python",
+      "kotlin",
     ],
   });
 
