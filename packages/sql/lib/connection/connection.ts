@@ -13,6 +13,7 @@ import type { SQL } from "bun";
 import type { SqlAdapter } from "../dialect/types";
 import type { SqlErrorOptions } from "../errors";
 import { SQL as BunSQL } from "bun";
+import { errorChain } from "../errorChain";
 import { failWith } from "../errors";
 import { sqliteTransactionLock } from "./sqlite-lock";
 
@@ -350,20 +351,10 @@ export function openSqlClient(
  * without TLS, and `allowPublicKeyRetrieval` was not set. Read through the
  * `cause` chain.
  */
-export function isPublicKeyRetrievalRefusal(error: unknown): boolean {
-  for (let at = error, depth = 0; at != null && depth < 5; depth++) {
-    if (typeof at !== "object") {
-      break;
-    }
-    if (
-      (at as { code?: unknown }).code ===
-      "ERR_MYSQL_PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED"
-    ) {
-      return true;
-    }
-    at = (at as { cause?: unknown }).cause;
-  }
-  return false;
+export function isPublicKeyRetrievalRefusal<TError>(error: TError): boolean {
+  return errorChain(error).some(
+    (link) => link.code === "ERR_MYSQL_PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED",
+  );
 }
 
 /** How many times {@link withLockRetry} tries before giving up. */
@@ -379,13 +370,19 @@ const LOCK_RETRIES = 12;
  * Postgres puts its SQLSTATE in `errno` as a string: `40001` serialization
  * failure, `40P01` deadlock.
  */
-const TRANSIENT_ERRNOS = new Set<unknown>([1213, 1205, 1020, "40001", "40P01"]);
+const TRANSIENT_ERRNOS = new Set<string | number>([
+  1213,
+  1205,
+  1020,
+  "40001",
+  "40P01",
+]);
 
 /**
  * The same conditions as a `code` or `sqlState`: SQLSTATE `40001` is what
  * MySQL sends alongside 1213, and Postgres's `code` carries the SQLSTATE too.
  */
-const TRANSIENT_STATES = new Set<unknown>(["40001", "40P01"]);
+const TRANSIENT_STATES = new Set<string | number>(["40001", "40P01"]);
 
 /**
  * Whether an error is the database saying "someone else had it, try again"
@@ -394,64 +391,36 @@ const TRANSIENT_STATES = new Set<unknown>(["40001", "40P01"]);
  * server said in a `DriverError` whose own message is only "sql driver failed
  * during run", so the engine's code and message are one or more links down.
  */
-export function isTransientLockError(error: unknown): boolean {
-  for (let at = error, depth = 0; at != null && depth < 5; depth++) {
-    if (typeof at !== "object") {
-      break;
-    }
-
-    const { errno, code, sqlState, message } = at as {
-      errno?: unknown;
-      code?: unknown;
-      sqlState?: unknown;
-      message?: unknown;
-    };
-
-    if (
-      TRANSIENT_ERRNOS.has(errno) ||
-      TRANSIENT_STATES.has(code) ||
-      TRANSIENT_STATES.has(sqlState) ||
+export function isTransientLockError<TError>(error: TError): boolean {
+  return errorChain(error).some(
+    ({ errno, code, sqlState, message }) =>
+      (errno !== undefined && TRANSIENT_ERRNOS.has(errno)) ||
+      (code !== undefined && TRANSIENT_STATES.has(code)) ||
+      (sqlState !== undefined && TRANSIENT_STATES.has(sqlState)) ||
       // `SQLITE_BUSY_SNAPSHOT` and the other extended forms mean the same.
-      (typeof code === "string" && code.startsWith("SQLITE_BUSY"))
-    ) {
-      return true;
-    }
-
-    if (
+      (typeof code === "string" && code.startsWith("SQLITE_BUSY")) ||
       /deadlock|try restarting transaction|lock wait timeout|could not serialize access|database (?:is|table is) locked/i.test(
-        String(message ?? ""),
-      )
-    ) {
-      return true;
-    }
-
-    at = (at as { cause?: unknown }).cause;
-  }
-
-  return false;
+        message ?? "",
+      ),
+  );
 }
 
 /**
  * Retries `work` while the database keeps saying it was busy. Everything the
  * drivers retry is idempotent or conditional, so repeating it is safe; the
- * backoff is jittered so two losers do not collide again.
+ * backoff is jittered so two losers do not collide again. After the last of
+ * its attempts it throws that attempt's error at once.
  */
 export async function withLockRetry<T>(work: () => Promise<T>): Promise<T> {
-  let lastError: unknown;
-
-  for (let attempt = 1; attempt <= LOCK_RETRIES; attempt++) {
+  for (let attempt = 1; ; attempt++) {
     try {
       return await work();
     } catch (error) {
-      lastError = error;
-
-      if (!isTransientLockError(error)) {
+      if (attempt >= LOCK_RETRIES || !isTransientLockError(error)) {
         throw error;
       }
 
       await Bun.sleep(Math.random() * 15 * attempt);
     }
   }
-
-  throw lastError;
 }

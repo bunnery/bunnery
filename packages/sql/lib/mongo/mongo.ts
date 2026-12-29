@@ -50,29 +50,35 @@ export interface MongoIndexSchema {
 /** A collection, as far as an index sync uses one: a real `mongodb` `Collection` fits. */
 export interface MongoIndexCollection {
   /** The collection's indexes, each with its name. */
-  indexes: () => Promise<readonly { readonly name?: unknown }[]>;
-  /** Creates one index; idempotent. */
+  indexes: () => Promise<readonly { readonly name?: string }[]>;
+  /** Creates one index; idempotent. Resolves the index's name. */
   createIndex: (
     key: Record<string, 1 | -1>,
     options?: { expireAfterSeconds?: number },
-  ) => Promise<unknown>;
-  /** Drops one index by name. */
-  dropIndex: (name: string) => Promise<unknown>;
+  ) => Promise<string>;
+  /** Drops one index by name. Resolves the server's reply, which a sync ignores. */
+  dropIndex: (name: string) => Promise<object>;
 }
 
-/** A database, as far as an index sync uses one: a real `mongodb` `Db` fits. */
-export interface MongoIndexDb {
+/**
+ * A database, as far as an index sync uses one: a real `mongodb` `Db` fits.
+ * `TOptions` is what its `collection` takes as options (`mongodb`'s
+ * `CollectionOptions` for a real `Db`).
+ */
+export interface MongoIndexDb<TOptions = object> {
   /** A collection by name; `options` passed through (a read preference). */
-  collection: (name: string, options?: never) => MongoIndexCollection;
+  collection: (name: string, options?: TOptions) => MongoIndexCollection;
 }
 
-/** Options for {@link syncMongoIndexes}. */
-export interface MongoIndexSyncOptions extends SchemaSyncOptions {
+/** Options for {@link syncMongoIndexes}; `TOptions` is what the database's `collection` takes. */
+export interface MongoIndexSyncOptions<
+  TOptions = object,
+> extends SchemaSyncOptions {
   /**
    * Passed to every `db.collection(name, options)` call: @bunnery/jobs reads every
    * collection from the primary (`{ readPreference: "primary" }`).
    */
-  readonly collectionOptions?: Record<string, unknown>;
+  readonly collectionOptions?: TOptions;
 }
 
 /** MongoDB's own name for an index on `key`, which is what `indexes()` reports back. */
@@ -95,15 +101,15 @@ function indexName(key: Readonly<Record<string, 1 | -1>>): string {
  * A collection whose indexes cannot be read (it does not exist yet) reads as
  * having none. A drop that fails (the index went in the meantime) is ignored.
  */
-export async function syncMongoIndexes(
-  db: MongoIndexDb,
+export async function syncMongoIndexes<TOptions = object>(
+  db: MongoIndexDb<TOptions>,
   schema: MongoIndexSchema,
-  options: MongoIndexSyncOptions = {},
+  options: MongoIndexSyncOptions<NoInfer<TOptions>> = {},
 ): Promise<SchemaChange[]> {
   const resolved = resolveSyncOptions(options);
-  const collectionOptions = options.collectionOptions as never;
+  const { collectionOptions } = options;
   const collection = (name: string): MongoIndexCollection =>
-    options.collectionOptions === undefined
+    collectionOptions === undefined
       ? db.collection(name)
       : db.collection(name, collectionOptions);
   const changes: SchemaChange[] = [];
@@ -192,10 +198,10 @@ export async function syncMongoIndexes(
 
 /** A connected client, as far as a caller of {@link loadMongoClient} needs one. */
 export interface MongoClientLike {
-  /** Connects. */
-  connect: () => Promise<unknown>;
+  /** Connects; resolves the client. */
+  connect: () => Promise<object>;
   /** A database by name, the URL's when omitted. */
-  db: (name?: string) => unknown;
+  db: (name?: string) => MongoIndexDb;
   /** Closes the client. */
   close: (force?: boolean) => Promise<void>;
 }
@@ -203,8 +209,45 @@ export interface MongoClientLike {
 /** The `MongoClient` constructor, structurally. */
 export type MongoClientConstructor = new (
   url: string,
-  options?: Record<string, unknown>,
+  options?: object,
 ) => MongoClientLike;
+
+/**
+ * Whether `value` can be the `MongoClient` constructor. It checks that it is a
+ * function; the constructor's signature is the `mongodb` package's own, which
+ * a module loaded by name at run time cannot show this check.
+ */
+function isMongoClientConstructor(
+  value: unknown,
+): value is MongoClientConstructor {
+  return typeof value === "function";
+}
+
+/**
+ * The `MongoClient` a loaded `mongodb` module exports, under either export
+ * shape (named, or on a CommonJS `default`), or `undefined` when it exports
+ * none.
+ */
+function readMongoClient(module: unknown): MongoClientConstructor | undefined {
+  if (typeof module !== "object" || module === null) {
+    return undefined;
+  }
+  if ("MongoClient" in module && module.MongoClient != null) {
+    return isMongoClientConstructor(module.MongoClient)
+      ? module.MongoClient
+      : undefined;
+  }
+  if (
+    "default" in module &&
+    typeof module.default === "object" &&
+    module.default !== null &&
+    "MongoClient" in module.default &&
+    isMongoClientConstructor(module.default.MongoClient)
+  ) {
+    return module.default.MongoClient;
+  }
+  return undefined;
+}
 
 /**
  * The `mongodb` package's `MongoClient`, loaded on first call: the optional
@@ -220,12 +263,8 @@ export async function loadMongoClient(
     // optional peer, just as a static import is. Both export shapes, since no
     // literal means no CommonJS interop analysis.
     const specifier: string = "mongodb";
-    const loaded = (await import(specifier)) as {
-      MongoClient?: MongoClientConstructor;
-      default?: { MongoClient?: MongoClientConstructor };
-    };
-    const constructor = loaded.MongoClient ?? loaded.default?.MongoClient;
-    if (typeof constructor !== "function") {
+    const constructor = readMongoClient(await import(specifier));
+    if (constructor === undefined) {
       throw new TypeError("mongodb did not export MongoClient");
     }
     return constructor;

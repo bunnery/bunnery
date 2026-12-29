@@ -145,8 +145,11 @@ export async function syncAuthSchema(
       );
       return rows as T[];
     },
-    run: async (text: string) =>
-      runner.exclusive(async () => (await runner.sql.unsafe(text)) as unknown),
+    run: async (text: string) => {
+      await runner.exclusive(async () => {
+        await runner.sql.unsafe(text);
+      });
+    },
   };
 
   const stored = await readColumns(

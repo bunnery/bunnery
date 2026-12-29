@@ -1125,7 +1125,9 @@ class SqliteDriver implements CacheDriver {
           await this.#attempt(
             (db) => db.query(text).all(...(params as string[])) as T[],
           ),
-        run: async (text: string) => await this.#attempt((db) => db.run(text)),
+        run: async (text: string) => {
+          await this.#attempt((db) => db.run(text));
+        },
       },
       "sqlite",
       sqlCacheSchema("sqlite", this.#tables, true),

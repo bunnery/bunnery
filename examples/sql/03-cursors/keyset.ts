@@ -43,8 +43,8 @@ async function page(
 ) {
   const { dialect, sql } = engine;
   const walk = [tenant, direction];
-  const params: unknown[] = [tenant];
-  const bind = (value: unknown) => {
+  const params: (number | string)[] = [tenant];
+  const bind = (value: number | string) => {
     params.push(value);
     return dialect.placeholder(params.length);
   };

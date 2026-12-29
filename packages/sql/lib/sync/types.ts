@@ -100,12 +100,27 @@ export interface IndexRow {
   definition: string;
 }
 
-/** How a sync reads and writes; supplied by the driver. */
+/**
+ * How a sync reads and writes; supplied by the driver. On Bun's `SQL`:
+ *
+ * ```ts
+ * const backend: SyncBackend = {
+ *   all: async <TRow>(text: string, params: string[]) => await sql.unsafe<TRow[]>(text, params),
+ *   run: async (text: string) => {
+ *     await sql.unsafe(text);
+ *   },
+ * };
+ * ```
+ */
 export interface SyncBackend {
-  /** Runs a query and returns its rows. */
-  all: <T>(text: string, params: unknown[]) => Promise<T[]>;
-  /** Runs a statement for its effect. */
-  run: (text: string) => Promise<unknown>;
+  /**
+   * Runs a query and returns its rows, typed by the caller as the query's
+   * columns. `params` are the query's bind values in placeholder order: the
+   * sync's catalog queries bind only names (tables, a Postgres schema).
+   */
+  all: <TRow>(text: string, params: string[]) => Promise<TRow[]>;
+  /** Runs a statement for its effect; its result is not read. */
+  run: (text: string) => Promise<void>;
 }
 
 /** The options a sync runs with once the defaults are filled in. */

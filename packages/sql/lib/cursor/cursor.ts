@@ -124,26 +124,20 @@ export function decodePageCursor(
     throw malformed();
   }
 
-  let parsed: unknown;
+  let envelope: ReadEnvelope | undefined;
 
   try {
-    parsed = JSON.parse(
-      Buffer.from(cursor.slice(prefix.length), "base64url").toString("utf8"),
+    envelope = readCursorEnvelope(
+      JSON.parse(
+        Buffer.from(cursor.slice(prefix.length), "base64url").toString("utf8"),
+      ),
+      kind,
     );
   } catch {
     throw malformed();
   }
 
-  const envelope = parsed as Partial<CursorEnvelope> | null;
-
-  if (
-    typeof envelope !== "object" ||
-    envelope === null ||
-    envelope.v !== 1 ||
-    envelope.k !== kind ||
-    !Array.isArray(envelope.w) ||
-    !Array.isArray(envelope.p)
-  ) {
+  if (envelope === undefined) {
     throw malformed();
   }
 
@@ -164,19 +158,73 @@ export function decodePageCursor(
     });
   }
 
-  if (
-    envelope.p.length !== keyTypes.length ||
-    keyTypes.some((type, index) => {
-      const part: unknown = envelope.p?.[index];
-      return type === "number"
-        ? typeof part !== "number" || !Number.isFinite(part)
-        : typeof part !== "string";
-    })
-  ) {
+  if (envelope.p.length !== keyTypes.length) {
     throw malformed();
   }
 
-  return envelope.p;
+  const key: CursorPart[] = [];
+  for (const [index, type] of keyTypes.entries()) {
+    const part = envelope.p[index];
+    if (
+      type === "number" &&
+      typeof part === "number" &&
+      Number.isFinite(part)
+    ) {
+      key.push(part);
+    } else if (type === "string" && typeof part === "string") {
+      key.push(part);
+    } else {
+      throw malformed();
+    }
+  }
+
+  return key;
+}
+
+/**
+ * A decoded envelope, before its walk and key are checked: each part kept
+ * where it is a cursor part, and `null` where the client sent anything else.
+ */
+interface ReadEnvelope {
+  /** The walk the cursor names. */
+  w: (CursorPart | null)[];
+  /** The ordering key the cursor names. */
+  p: (CursorPart | null)[];
+}
+
+/** `value` when it is a cursor part (a string or a number), else `null`. */
+function readPart(value: unknown): CursorPart | null {
+  return typeof value === "string" || typeof value === "number" ? value : null;
+}
+
+/** The parts of `value` when it is an array, each read by {@link readPart}. */
+function readParts(value: unknown): (CursorPart | null)[] | undefined {
+  return Array.isArray(value) ? Array.from(value, readPart) : undefined;
+}
+
+/**
+ * The envelope `value` holds when it is a version-1 envelope minted for
+ * `kind` with a walk and a key; `undefined` when it is anything else.
+ */
+function readCursorEnvelope(
+  value: unknown,
+  kind: string,
+): ReadEnvelope | undefined {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("v" in value) ||
+    value.v !== 1 ||
+    !("k" in value) ||
+    value.k !== kind ||
+    !("w" in value) ||
+    !("p" in value)
+  ) {
+    return undefined;
+  }
+  const w = readParts(value.w);
+  const p = readParts(value.p);
+  return w === undefined || p === undefined ? undefined : { w, p };
 }
 
 /**
@@ -187,8 +235,8 @@ export function decodePageCursor(
  * and returns its placeholder, in the order the values appear.
  *
  * ```ts
- * const params: unknown[] = [];
- * const bind = (value: unknown) => (params.push(value), dialect.placeholder(params.length));
+ * const params: (number | string)[] = [];
+ * const bind = (value: number | string) => (params.push(value), dialect.placeholder(params.length));
  * const where = keysetAfter(dialect, bind, {
  *   columns: ["created_at"], values: [lastCreatedAt], idColumn: "id", id: lastId, direction: "asc",
  * });
@@ -196,7 +244,7 @@ export function decodePageCursor(
  */
 export function keysetAfter(
   dialect: SqlDialect,
-  bind: (value: unknown) => string,
+  bind: (value: number | string) => string,
   cursor: KeysetCursor,
 ): string {
   return dialect.keysetAfter(bind, cursor);

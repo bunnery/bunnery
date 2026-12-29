@@ -31,8 +31,8 @@ import { Mutex } from "@bunnery/common/lib/utils/native";
 /** Bun's `unsafe`, as a guarded client kept it. */
 type Unsafe = SQL["unsafe"];
 
-/** A statement's `Query`, as `unsafe` returns it. */
-type Query = ReturnType<Unsafe>;
+/** What `unsafe` binds: the values of its placeholders, as Bun takes them. */
+type Values = Parameters<Unsafe>[1];
 
 /**
  * Marks a transaction open (`true`) or settled (`false`) on one client. The
@@ -84,24 +84,24 @@ const LOCKS = new WeakMap<SQL, SqliteTransactionLock>();
  * `finally`), so those three wait for the lock first; its other members
  * (`values()`, `raw()`, its use as a fragment) are left as they are.
  */
-function waitForTransaction(client: SQL, query: Query): Query {
+function waitForTransaction<TRow>(
+  client: SQL,
+  query: SQL.Query<TRow>,
+): SQL.Query<TRow> {
   const lock = LOCKS.get(client);
   if (lock === undefined) {
     return query;
   }
   const run = query.then.bind(query);
-  let settled: Promise<unknown> | undefined;
-  const execute = (): Promise<unknown> =>
-    (settled ??= lock.mutex.runExclusive(async () => (await run()) as unknown));
-  return Object.assign(query, {
-    then: (
-      onFulfilled?: ((value: unknown) => unknown) | null,
-      onRejected?: ((reason: unknown) => unknown) | null,
-    ) => execute().then(onFulfilled, onRejected),
-    catch: (onRejected?: ((reason: unknown) => unknown) | null) =>
-      execute().catch(onRejected),
-    finally: (onFinally?: (() => void) | null) => execute().finally(onFinally),
-  });
+  let settled: Promise<TRow> | undefined;
+  const execute = (): Promise<TRow> =>
+    (settled ??= lock.mutex.runExclusive(async () => await run()));
+  const waiting: Pick<Promise<TRow>, "then" | "catch" | "finally"> = {
+    then: (onFulfilled, onRejected) => execute().then(onFulfilled, onRejected),
+    catch: (onRejected) => execute().catch(onRejected),
+    finally: (onFinally) => execute().finally(onFinally),
+  };
+  return Object.assign(query, waiting);
 }
 
 /**
@@ -122,12 +122,15 @@ export function sqliteTransactionLock(client: SQL): SqliteTransactionLock {
     open = value;
   };
   const statement = client.unsafe.bind(client);
-  client.unsafe = function unsafe(text, values) {
+  client.unsafe = function unsafe<TRow>(
+    text: string,
+    values?: Values,
+  ): SQL.Query<TRow> {
     if (!open || TRANSACTION.getStore() === mark) {
-      return statement(text, values);
+      return statement<TRow>(text, values);
     }
-    return waitForTransaction(client, statement(text, values));
-  } as Unsafe;
+    return waitForTransaction(client, statement<TRow>(text, values));
+  };
   lock = new SqliteTransactionLock(mark);
   LOCKS.set(client, lock);
   return lock;

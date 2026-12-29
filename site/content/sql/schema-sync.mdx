@@ -133,6 +133,7 @@ A new column on a table that holds rows needs a default, or `NOT NULL` would ref
 Create `sync.ts`:
 
 ```ts title="sync.ts" from="examples/docs/sql/schema-sync/sync.ts"
+import type { SyncBackend } from "@bunnery/sql/sync";
 import process from "node:process";
 import { openSqlClient } from "@bunnery/sql/connection";
 import { detectAdapter, dialectFor } from "@bunnery/sql/dialect";
@@ -145,10 +146,12 @@ const dialect = dialectFor(adapter);
 const sql = openSqlClient(adapter, { url }, "The notes database");
 
 // How the sync reads the database and runs a statement.
-const backend = {
-  all: <T>(text: string, params: unknown[]): Promise<T[]> =>
-    sql.unsafe(text, params),
-  run: (text: string) => sql.unsafe(text),
+const backend: SyncBackend = {
+  all: <TRow>(text: string, params: string[]) =>
+    sql.unsafe<TRow[]>(text, params),
+  run: async (text: string) => {
+    await sql.unsafe(text);
+  },
 };
 
 // Plan only with --dry-run; otherwise apply.
@@ -170,7 +173,7 @@ for (const change of changes) {
 await sql.close();
 ```
 
-- **`backend`** is how the sync talks to your database: `all` runs a query and returns its rows, and `run` runs a statement. Here both use the client from `openSqlClient`.
+- **`backend`** is how the sync talks to your database: `all` runs a query with its bind values (always strings, such as table names) and returns its rows, typed by `sql.unsafe<TRow[]>`, and `run` runs a statement and resolves nothing. Here both use the client from `openSqlClient`.
 - **`resolveSyncOptions`** fills in the defaults for the options you leave out.
 - **Each change** says what it is (`kind`), what it changes (`target`), the SQL it runs (`statement`), whether it ran (`applied`), and whether it stops other writes while it runs (`blocking`).
 

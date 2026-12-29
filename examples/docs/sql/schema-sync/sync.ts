@@ -1,3 +1,4 @@
+import type { SyncBackend } from "@bunnery/sql/sync";
 import process from "node:process";
 import { openSqlClient } from "@bunnery/sql/connection";
 import { detectAdapter, dialectFor } from "@bunnery/sql/dialect";
@@ -10,10 +11,12 @@ const dialect = dialectFor(adapter);
 const sql = openSqlClient(adapter, { url }, "The notes database");
 
 // How the sync reads the database and runs a statement.
-const backend = {
-  all: <T>(text: string, params: unknown[]): Promise<T[]> =>
-    sql.unsafe(text, params),
-  run: (text: string) => sql.unsafe(text),
+const backend: SyncBackend = {
+  all: <TRow>(text: string, params: string[]) =>
+    sql.unsafe<TRow[]>(text, params),
+  run: async (text: string) => {
+    await sql.unsafe(text);
+  },
 };
 
 // Plan only with --dry-run; otherwise apply.

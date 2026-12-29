@@ -87,8 +87,8 @@ interface Note {
 
 /** One page of notes, oldest first, and the cursor for the next one. */
 async function listNotes(cursor?: string) {
-  const params: unknown[] = [];
-  const bind = (value: unknown) => {
+  const params: (number | string)[] = [];
+  const bind = (value: number | string) => {
     params.push(value);
     return dialect.placeholder(params.length);
   };
@@ -155,7 +155,7 @@ Refused: cursor is not one this walk issued
 - **The order needs a tie-breaker.** Two notes can share a time, so the list is sorted by `updated_at` and then `id`, and the cursor holds both.
 - **`encodePageCursor(prefix, kind, walk, key)`** makes the cursor. `"nt1."` is a prefix of your choosing; change it when the cursor's contents change, and old cursors stop working. `"notes"` names the list, so a cursor from another list is refused. `walk` holds whatever else decides what the list shows, such as a filter; here there is none. `key` is the last row's sort values.
 - **`decodePageCursor`** checks the cursor and hands back the sort values, each of the type you name. A malformed cursor, or one made for another list or filter, throws an error rather than quietly showing page one.
-- **`keysetAfter`** writes the condition for "after this row", in the form each database reads from an index. `bind` adds each value to the parameters and returns its placeholder, so no value is pasted into the SQL.
+- **`keysetAfter`** writes the condition for "after this row", in the form each database reads from an index. `bind` adds each value to the parameters and returns its placeholder, so no value is pasted into the SQL. The values it receives are the cursor's: numbers and the id string.
 - **Send the cursor to the browser as it is**, and take it back in the next request. It is not secret and not signed: it is the list's name and the last row's sort values, written so a program can read them back, and anyone can decode it. So put nothing in it the reader has not already seen, and keep checking in the query which rows the reader may see.
 
 ## Next
