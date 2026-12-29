@@ -6,6 +6,7 @@
  * to the pages that e-mail a sign-in link or code. The way this browser last
  * signed in is marked "Last used".
  */
+import type { JsonObject } from "@bunnery/contract";
 import { useState } from "react";
 import { Button } from "../../kit/components/Button";
 import { Divider } from "../../kit/components/Divider";
@@ -58,7 +59,7 @@ export function SignInMethods({ divided }: SignInMethodsProps) {
   const options = useRequest((signal) =>
     api.get("/passkey/generate-authenticate-options", { signal }),
   );
-  const verify = useRequest((signal, response: Record<string, unknown>) =>
+  const verify = useRequest((signal, response: JsonObject) =>
     api.post("/passkey/verify-authentication", {
       body: { response },
       signal,
@@ -91,10 +92,7 @@ export function SignInMethods({ divided }: SignInMethodsProps) {
       return;
     }
     const answer = await verify.send(
-      credentialToJSON(credential as PublicKeyCredential) as Record<
-        string,
-        unknown
-      >,
+      credentialToJSON(credential as PublicKeyCredential) as JsonObject,
     );
     if (answer !== undefined) flow.leave(flow.target);
   };

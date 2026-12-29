@@ -14,6 +14,35 @@ import type { RouteManifest } from "@bunnery/client";
  */
 export const typesHash = "eb3a9549edebeb3a";
 
+/** Any JSON value: what a schema that says nothing of its value describes. */
+type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | {
+      [key: string]: JsonValue;
+    };
+
+/** A JSON object: what `{ type: "object" }` alone describes. */
+type JsonObject = Record<string, JsonValue>;
+
+/**
+ * A JSON value whose objects' members may be absent: what a member of an
+ * object its schema leaves open holds, so that the named members (and their
+ * optional members) fit beside it.
+ */
+type JsonMember =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonMember[]
+  | {
+      [key: string]: JsonMember | undefined;
+    };
+
 export interface Account {
   id: string;
   accountId: string;
@@ -136,7 +165,7 @@ export interface Routes {
           providerId: string;
           accountId: string;
         };
-        data: Record<string, unknown>;
+        data: JsonObject;
       };
       400: {
         message: string;
@@ -822,7 +851,7 @@ export interface Routes {
       disableRefresh?: boolean;
     };
     headers: Record<never, never>;
-    body: Record<string, unknown> | undefined;
+    body: JsonObject | undefined;
     responses: {
       200: {
         session: Session;
@@ -941,7 +970,7 @@ export interface Routes {
       loginHint?: string;
       /** Extra query parameters to append to the provider authorization URL (e.g. Cognito identity_provider, Google hd). */
       additionalParams?: Record<string, string>;
-      additionalData?: Record<string, unknown>;
+      additionalData?: JsonObject;
     };
     responses: {
       200: {
@@ -1116,8 +1145,8 @@ export interface Routes {
     };
     responses: {
       200: {
-        invitation?: Record<string, unknown>;
-        member?: Record<string, unknown>;
+        invitation?: JsonObject;
+        member?: JsonObject;
       };
       400: {
         message: string;
@@ -1212,7 +1241,7 @@ export interface Routes {
       /** The logo of the organization */
       logo?: string | null;
       /** The metadata of the organization */
-      metadata?: Record<string, unknown>;
+      metadata?: JsonObject;
       /** Whether to keep the current active organization active after creating a new one. Eg: true */
       keepCurrentActiveOrganization?: boolean;
     };
@@ -1450,9 +1479,9 @@ export interface Routes {
            *
            * @deprecated
            */
-          permission?: Record<string, unknown>;
+          permission?: JsonObject;
           /** The permission to check */
-          permissions: Record<string, unknown>;
+          permissions: JsonObject;
         }
       | undefined;
     responses: {
@@ -1714,8 +1743,8 @@ export interface Routes {
     };
     responses: {
       200: {
-        invitation?: Record<string, unknown>;
-        member?: Record<string, unknown> | null;
+        invitation?: JsonObject;
+        member?: JsonObject | null;
       };
       400: {
         message: string;
@@ -1825,7 +1854,7 @@ export interface Routes {
         /** The logo of the organization */
         logo?: string | null;
         /** The metadata of the organization */
-        metadata?: Record<string, unknown>;
+        metadata?: JsonObject;
       };
       /** The organization ID. Eg: "org-id" */
       organizationId?: string;
@@ -1960,7 +1989,7 @@ export interface Routes {
           requireResidentKey?: boolean;
           userVerification?: string;
         };
-        extensions?: Record<string, unknown>;
+        extensions?: JsonObject;
       };
       400: {
         message: string;
@@ -2031,7 +2060,7 @@ export interface Routes {
           userVerification?: string;
         };
         attestation?: string;
-        extensions?: Record<string, unknown>;
+        extensions?: JsonObject;
       };
       400: {
         message: string;
@@ -2061,11 +2090,11 @@ export interface Routes {
     body: undefined;
     responses: {
       200: (Passkey & {
-        id: unknown;
-        userId: unknown;
-        publicKey: unknown;
-        createdAt: unknown;
-        updatedAt: unknown;
+        id: JsonValue;
+        userId: JsonValue;
+        publicKey: JsonValue;
+        createdAt: JsonValue;
+        updatedAt: JsonValue;
       })[];
       400: {
         message: string;
@@ -2129,7 +2158,7 @@ export interface Routes {
     query: Record<never, never>;
     headers: Record<never, never>;
     body: {
-      response: Record<string, unknown>;
+      response: JsonObject;
     };
     responses: {
       200: {
@@ -2163,7 +2192,7 @@ export interface Routes {
     query: Record<never, never>;
     headers: Record<never, never>;
     body: {
-      response: unknown;
+      response: JsonValue;
       /** Name of the passkey */
       name?: string;
       /** Create a session after registering the passkey */
@@ -2354,7 +2383,7 @@ export interface Routes {
     params: Record<never, never>;
     query: Record<never, never>;
     headers: Record<never, never>;
-    body: Record<string, unknown> | undefined;
+    body: JsonObject | undefined;
     responses: {
       200: {
         /** Indicates if all other sessions were revoked successfully */
@@ -2421,7 +2450,7 @@ export interface Routes {
     params: Record<never, never>;
     query: Record<never, never>;
     headers: Record<never, never>;
-    body: Record<string, unknown> | undefined;
+    body: JsonObject | undefined;
     responses: {
       200: {
         /** Indicates if all sessions were revoked successfully */
@@ -2546,7 +2575,7 @@ export interface Routes {
       name?: string;
       /** User profile image URL. Only used if the user is registering for the first time. */
       image?: string;
-      [key: string]: unknown;
+      [key: string]: JsonMember | undefined;
     };
     responses: {
       200: {
@@ -2592,7 +2621,7 @@ export interface Routes {
       /** URL to redirect after error. */
       errorCallbackURL?: string;
       /** Additional metadata to pass to sendMagicLink. */
-      metadata?: Record<string, unknown>;
+      metadata?: JsonObject;
     };
     responses: {
       200: {
@@ -2698,7 +2727,7 @@ export interface Routes {
       loginHint?: string;
       /** Extra query parameters to append to the provider authorization URL (e.g. Cognito identity_provider, Google hd). */
       additionalParams?: Record<string, string>;
-      additionalData?: Record<string, unknown>;
+      additionalData?: JsonObject;
     };
     responses: {
       200: {
@@ -3256,7 +3285,7 @@ export interface Routes {
     params: Record<never, never>;
     query: Record<never, never>;
     headers: Record<never, never>;
-    body: Record<string, unknown>;
+    body: JsonObject;
     responses: {
       200: {
         session?: Session;

@@ -10,6 +10,7 @@
  * keeps for a recent sign-in offers to confirm it's you (or to sign in
  * again) and come back.
  */
+import type { JsonObject } from "@bunnery/contract";
 import type { FormEvent, ReactNode } from "react";
 import type { AccountUser } from "./AccountFrame";
 import { useRef, useState } from "react";
@@ -397,7 +398,7 @@ function PasskeySection() {
   const options = useRequest((signal) =>
     api.get("/passkey/generate-register-options", { signal }),
   );
-  const register = useRequest((signal, response: Record<string, unknown>) =>
+  const register = useRequest((signal, response: JsonObject) =>
     api.post("/passkey/verify-registration", { body: { response }, signal }),
   );
   const remove = useRequest((signal, id: string) =>
@@ -428,10 +429,7 @@ function PasskeySection() {
       return;
     }
     const answer = await register.send(
-      credentialToJSON(credential as PublicKeyCredential) as Record<
-        string,
-        unknown
-      >,
+      credentialToJSON(credential as PublicKeyCredential) as JsonObject,
     );
     if (answer === undefined) return;
     setSaid(t("passkeyAddedSaid"));

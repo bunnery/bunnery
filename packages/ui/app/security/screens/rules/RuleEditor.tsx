@@ -14,7 +14,7 @@ import { useState } from "react";
 import { Button } from "../../../kit/components/Button";
 import { Card } from "../../../kit/components/Card";
 import { useText } from "../../../kit/i18n";
-import type { RuleForm, RuleJson } from "./ruleModel";
+import type { PolicyRequestRule, RuleForm, RuleJson } from "./ruleModel";
 import { MatcherBuilder } from "./MatcherBuilder";
 import {
   newRule,
@@ -251,7 +251,7 @@ export interface RuleEditorFormProps {
   /** Read-only. */
   disabled?: boolean;
   /** Saves the rule's JSON; a thrown error's message is shown. */
-  onSave: (rule: Record<string, unknown>) => Promise<void>;
+  onSave: (rule: PolicyRequestRule) => Promise<void>;
   /** Leaves the editor. */
   onCancel: () => void;
 }

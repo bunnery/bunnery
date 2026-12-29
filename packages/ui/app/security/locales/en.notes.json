@@ -984,6 +984,7 @@
   "security.conditions.nameIt": "Why a header, query parameter or cookie test with no name cannot be saved; `target` is the target's name.",
   "security.conditions.notNumber": "Why a number test cannot be saved; `target` is the target's name.",
   "security.conditions.rawDoesNotParse": "Why a condition edited as JSON cannot be saved.",
+  "security.conditions.rawNotAnObject": "Why a condition edited as JSON that parses to something other than an object (a list, a number, a string) cannot be saved.",
   "security.conditions.regexRefused": "Why a regular expression test cannot be saved; `target` is the target's name, `reason` the check's reason.",
   "security.conditions.sayWhetherSent": "Why a cookie test cannot be saved; `target` is the target's name.",
   "security.conditions.targetAnyHeader": "A target: the value of any header.",

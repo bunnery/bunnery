@@ -4,6 +4,7 @@
  * above; the schema's controls; the services' figures; the crawler
  * conflicts across agents and the scope's services. No DOM.
  */
+import type { EffectiveView } from "../../../app/security/screens/policies/paths";
 import { describe, expect, it } from "bun:test";
 import {
   conflictsOf,
@@ -27,7 +28,7 @@ import {
   trafficByService,
 } from "../../../app/security/screens/services/figures";
 
-const EFFECTIVE = {
+const EFFECTIVE: EffectiveView = {
   policy: { trustCheck: { threshold: 0.7, minRequests: 50 }, mode: "enforce" },
   origins: {
     "trustCheck.threshold": "global",

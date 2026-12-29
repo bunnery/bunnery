@@ -6,6 +6,9 @@
  * checked), putting a rule into a policy, and the pasted-request readers
  * (a raw HTTP request, a curl command).
  */
+import type { JsonObject } from "@bunnery/contract";
+import type { SecurityPolicy } from "../../../app/security/api/routes.gen";
+import type { RuleJson } from "../../../app/security/screens/rules/ruleModel";
 import { describe, expect, it } from "bun:test";
 import {
   conditionJson,
@@ -16,6 +19,7 @@ import {
 import {
   newRule,
   putRule,
+  readRules,
   removeRule,
   ruleForm,
   ruleJson,
@@ -26,7 +30,7 @@ import {
 } from "../../../app/security/screens/rules/requestParse";
 
 /** Conditions of every target kind, as policies hold them. */
-const CONDITIONS: unknown[] = [
+const CONDITIONS: JsonObject[] = [
   { path: { glob: "/**/.env*" } },
   { header: "user-agent", contains: "sqlmap", ignoreCase: true },
   { queryParam: "q", length: { gt: 200 } },
@@ -70,6 +74,16 @@ describe("the condition model", () => {
     });
   });
 
+  it("refuses a condition written as JSON that is not an object", () => {
+    for (const json of ["[1, 2]", "5", '"a"', "null"])
+      expect(conditionJson({ kind: "raw", json }), json).toEqual({
+        error: "A condition written as JSON must be an object",
+      });
+    expect(
+      conditionJson({ kind: "raw", json: '{ "all": [{ "path": "/a" }] }' }),
+    ).toEqual({ json: { all: [{ path: "/a" }] } });
+  });
+
   it("checks a regex with the control plane's rule, live, and refuses to save a refused one", () => {
     const accepted = {
       ...newMatch(),
@@ -111,7 +125,7 @@ describe("the condition model", () => {
 
 describe("a rule", () => {
   it("round-trips, keeping the fields the editor does not show", () => {
-    const rule = {
+    const rule: RuleJson = {
       id: "block-sqlmap",
       when: { header: "user-agent", contains: "sqlmap", ignoreCase: true },
       action: "ban",
@@ -145,7 +159,7 @@ describe("a rule", () => {
   });
 
   it("is put into a policy (other request-rule settings kept), refused on an id taken, and removed", () => {
-    const policy = {
+    const policy: SecurityPolicy = {
       limits: [{ id: "x" }],
       requestRules: {
         managed: { mode: "enforce" },
@@ -175,6 +189,29 @@ describe("a rule", () => {
       limits: [{ id: "x" }],
       requestRules: { managed: { mode: "enforce" }, rules: [{ id: "b" }] },
     });
+  });
+
+  it("is read from a policy held as plain JSON, without an item that is not a rule", () => {
+    const working = {
+      requestRules: {
+        rules: [
+          { id: "a", when: { path: "/a" }, mode: "dryRun", duration: null },
+          { id: 5 },
+          { id: "b", mode: "sometimes" },
+          { id: "c", when: "/c" },
+          "d",
+          null,
+          { id: "e", note: "kept" },
+        ],
+      },
+    };
+    expect(readRules(working)).toEqual([
+      { id: "a", when: { path: "/a" }, mode: "dryRun", duration: null },
+      { id: "e", note: "kept" },
+    ]);
+    expect(readRules({})).toEqual([]);
+    expect(readRules({ requestRules: { rules: "a" } })).toEqual([]);
+    expect(readRules(null)).toEqual([]);
   });
 });
 

@@ -1636,6 +1636,8 @@ export default {
   "security.conditions.notNumber": "⟦{target} ɱûšţ ƀé á ñûɱƀéŕ ·······⟧",
   "security.conditions.rawDoesNotParse":
     "⟦Á ċöñďîţîöñ ŵŕîţţéñ áš ĴŠÖÑ ďöéš ñöţ ƥáŕšé ·················⟧",
+  "security.conditions.rawNotAnObject":
+    "⟦Á ċöñďîţîöñ ŵŕîţţéñ áš ĴŠÖÑ ɱûšţ ƀé áñ öƀĵéċţ ··················⟧",
   "security.conditions.regexRefused": "⟦{target}: {reason} ·⟧",
   "security.conditions.sayWhetherSent":
     "⟦{target}: šáý ŵĥéţĥéŕ îţ îš šéñţ ··········⟧",

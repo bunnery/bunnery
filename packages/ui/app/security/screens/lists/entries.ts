@@ -7,6 +7,7 @@
  * typed and not yet saved (the control plane keys it on save), and is never
  * shown.
  */
+import type { SecurityPolicy } from "../../api/routes.gen";
 import type { LISTS_TEXT } from "./listsText";
 
 /** What a match does. */
@@ -15,45 +16,11 @@ export type ListAction = "allow" | "block" | "challenge" | "captcha" | "drop";
 /** An entry's mode. */
 export type ListMode = "enforce" | "dryRun" | "off";
 
-/** One list entry. */
-export interface ListEntryDto {
-  /** A stable id, unique in the policy; the subject when absent. */
-  readonly id?: string;
-  /** An IPv4 or IPv6 address or CIDR range. */
-  readonly ip?: string;
-  /** A user id typed by the operator, keyed by the control plane on save. */
-  readonly user?: string;
-  /** A user's key (32 lower-case hex characters). */
-  readonly userHash?: string;
-  /** An API key id typed by the operator, keyed by the control plane on save. */
-  readonly apiKey?: string;
-  /** An API key id's key (32 lower-case hex characters). */
-  readonly apiKeyHash?: string;
-  /** A country, ISO 3166-1 alpha-2, upper case. */
-  readonly country?: string;
-  /** An autonomous system number. */
-  readonly asn?: number;
-  /** What a match does. */
-  readonly action: ListAction;
-  /** An allow entry wins over a block in the same scope. */
-  readonly override?: boolean;
-  /** Lower scopes cannot override it. */
-  readonly locked?: boolean;
-  /** Where the entry was written (`global`, `group`, `service`). */
-  readonly scope?: string;
-  /** Route prefixes it applies to; every path when absent. */
-  readonly paths?: readonly string[];
-  /** When it stops applying, ISO 8601 with its zone. */
-  readonly expiresAt?: string;
-  /** Its mode; `enforce` when absent. */
-  readonly mode?: ListMode;
-  /** Why it exists. */
-  readonly reason?: string;
-  /** Who added it. */
-  readonly createdBy?: string;
-  /** The refusal body's code. */
-  readonly code?: string;
-}
+/** One list entry as the policy holds it. */
+export type PolicyListEntry = NonNullable<SecurityPolicy["lists"]>[number];
+
+/** One list entry, with its action (which the effective policy requires of every entry). */
+export type ListEntryDto = PolicyListEntry & { readonly action: ListAction };
 
 /** The filterable kinds (ui.md §4.1). */
 export type EntryKind = "ip" | "user" | "apiKey" | "asn" | "country";
@@ -99,12 +66,10 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** The list entries of a policy (its `lists`; anything else is skipped). */
-export function listsOf(policy: unknown): ListEntryDto[] {
-  if (!isRecord(policy) || !Array.isArray(policy.lists)) return [];
-  return policy.lists.filter(
-    (entry): entry is ListEntryDto =>
-      isRecord(entry) && typeof entry.action === "string",
+/** The list entries of a policy (its `lists`; an entry without an action is skipped). */
+export function listsOf(policy: SecurityPolicy): ListEntryDto[] {
+  return (policy.lists ?? []).filter(
+    (entry): entry is ListEntryDto => entry.action !== undefined,
   );
 }
 

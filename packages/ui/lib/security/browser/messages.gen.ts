@@ -1293,6 +1293,7 @@ export type SecurityUiMessageKey =
   | "security.conditions.nameIt"
   | "security.conditions.notNumber"
   | "security.conditions.rawDoesNotParse"
+  | "security.conditions.rawNotAnObject"
   | "security.conditions.regexRefused"
   | "security.conditions.sayWhetherSent"
   | "security.conditions.targetAnyHeader"
@@ -4046,6 +4047,7 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.conditions.nameIt": { args: ["target"], tags: [] },
   "security.conditions.notNumber": { args: ["target"], tags: [] },
   "security.conditions.rawDoesNotParse": { args: [], tags: [] },
+  "security.conditions.rawNotAnObject": { args: [], tags: [] },
   "security.conditions.regexRefused": { args: ["reason", "target"], tags: [] },
   "security.conditions.sayWhetherSent": { args: ["target"], tags: [] },
   "security.conditions.targetAnyHeader": { args: [], tags: [] },

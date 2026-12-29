@@ -9,6 +9,7 @@
  * exists) sit in the sticky action bar under the form (layout PR 7), as on
  * every other form.
  */
+import type { JsonObject } from "@bunnery/contract";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Button } from "../../../kit/components/Button";
@@ -174,10 +175,7 @@ function RuleEditor({
             title: title.trim(),
             scope: ruleScope,
             severity,
-            condition: condition.condition as unknown as Record<
-              string,
-              unknown
-            >,
+            condition: condition.condition as unknown as JsonObject,
             channels,
             enabled,
             revision: rule?.revision ?? null,

@@ -8,7 +8,7 @@
  * stale revision is a `409`), through step-up (a service flagged
  * `requireStepUp` asks for one).
  */
-import type { Routes } from "../../api/routes.gen";
+import type { Routes, SecurityPolicy } from "../../api/routes.gen";
 import type { ListEntryDto } from "./entries";
 import type { ListRow } from "./filters";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -19,7 +19,7 @@ import { useSecurityClient } from "../../context";
 import { useRefetchInterval } from "../../live/context";
 import { POLL_INTERVAL_MS } from "../../queryClient";
 import { withStepUp } from "../../stepUp";
-import { entryKey, isRecord, listsOf } from "./entries";
+import { entryKey, listsOf } from "./entries";
 
 /** `GET /policies/:scope`. */
 export type PolicyDto = Routes["GET /policies/:scope"]["responses"][200];
@@ -64,9 +64,9 @@ export interface PolicyLists {
   /** `GET /policies/:scope`'s answer. */
   readonly policy: PolicyDto | undefined;
   /** The policy edited: the draft's, else the head's, else empty. */
-  readonly base: Record<string, unknown>;
+  readonly base: SecurityPolicy;
   /** The head's policy (empty before the first publish). */
-  readonly head: Record<string, unknown>;
+  readonly head: SecurityPolicy;
   /** The base's entries. */
   readonly lists: ListEntryDto[];
   /** The head's entries. */
@@ -132,7 +132,7 @@ export function usePolicyLists(scope: string, poll = true): PolicyLists {
             }),
           ),
   });
-  const headPolicy: Record<string, unknown> =
+  const headPolicy: SecurityPolicy =
     headId === undefined ? {} : (head.data?.policy ?? {});
   const draft = policy.data?.draft ?? null;
   const base = draft === null ? headPolicy : draft.policy;
@@ -152,7 +152,7 @@ export function usePolicyLists(scope: string, poll = true): PolicyLists {
     pending: policy.isPending || (headId !== undefined && head.isPending),
     error: policy.error ?? head.error,
     policy: policy.data,
-    base: isRecord(base) ? base : {},
+    base,
     head: headPolicy,
     lists: listsOf(base),
     headLists: listsOf(headPolicy),
@@ -204,7 +204,7 @@ export function useSaveDraft(scope: string) {
   const queryClient = useQueryClient();
   return useCallback(
     async (
-      policy: Record<string, unknown>,
+      policy: SecurityPolicy,
       revision: number | null,
     ): Promise<DraftDto> => {
       const answer = await withStepUp(() =>

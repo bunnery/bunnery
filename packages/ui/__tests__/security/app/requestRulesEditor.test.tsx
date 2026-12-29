@@ -38,14 +38,14 @@ function mount(
   return changes;
 }
 
-const A = {
+const A: RuleJson = {
   id: "a",
   when: { path: { glob: "/a/**" } },
   action: "block",
   mode: "enforce",
   note: "kept",
 };
-const B = {
+const B: RuleJson = {
   id: "b",
   when: { method: { equals: "TRACE" } },
   action: "drop",

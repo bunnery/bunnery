@@ -10,7 +10,7 @@ import type { SchemaNode } from "./schema";
 import { useText } from "../../../kit/i18n";
 import { SCOPE_PARAM } from "../../scope/scope";
 import { RequestRulesEditor } from "../rules/RequestRulesEditor";
-import { rulesOf } from "../rules/ruleModel";
+import { readRules } from "../rules/ruleModel";
 import { inheritedRules } from "../rules/rulesPolicy";
 import { usePolicyEditor } from "./editorContext";
 import { SchemaFields } from "./fields";
@@ -45,7 +45,7 @@ export function RuleEditorSlot({ node, canTest }: RuleEditorSlotProps) {
         </p>
       ) : null}
       <RequestRulesEditor
-        rules={rulesOf(editor.working)}
+        rules={readRules(editor.working)}
         onChange={(rules) =>
           editor.set(
             ["requestRules", "rules"],

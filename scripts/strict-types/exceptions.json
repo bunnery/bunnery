@@ -220,5 +220,11 @@
     "rule": "@typescript-eslint/no-explicit-any",
     "count": 1,
     "reason": "Nest's factory contract"
+  },
+  {
+    "file": "packages/ui/app/security/screens/policies/PolicyEditor.tsx",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "the generic editor's JSON, checked by the control plane on save; its 422 issues map back to the fields; removed when the security UI is retyped"
   }
 ]

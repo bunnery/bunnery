@@ -17,6 +17,7 @@
  * use is absent.
  */
 import type { ApprovalDto, PublishOutcome } from "../lists/PublishDialog";
+import type { SecurityPolicy } from "../../api/routes.gen";
 import type { JsonObject, PolicyPath } from "./paths";
 import type { PolicyEditorState } from "./editorContext";
 import type { SchemaNode } from "./schema";
@@ -313,7 +314,8 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
     setSaveError(null);
     setIssues([]);
     try {
-      await save(working, draft?.revision ?? null);
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the generic editor's JSON, checked by the control plane on save; its 422 issues map back to the fields; removed when the security UI is retyped
+      await save(working as SecurityPolicy, draft?.revision ?? null);
       setEdits(null);
       toast.success(t("saved"));
     } catch (error) {
