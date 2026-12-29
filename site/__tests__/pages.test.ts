@@ -218,7 +218,7 @@ describe("a page that tells the truth", () => {
     }
   });
 
-  test("more apps, on ports 3000 to 3008, each get a free port of their own", async () => {
+  test("more apps, on ports 3000 to 3010, each get a free port of their own", async () => {
     const serve = fence(
       'ts title="serve.ts"',
       [
@@ -230,7 +230,9 @@ describe("a page that tells the truth", () => {
         "console.log(`On ${server.port}`);",
       ].join("\n"),
     );
-    const ports = [3000, 3001, 3002, 3003, 3004, 3005, 3006, 3007, 3008];
+    const ports = [
+      3000, 3001, 3002, 3003, 3004, 3005, 3006, 3007, 3008, 3009, 3010,
+    ];
     const page = [
       serve,
       ...ports.flatMap((port) => [
@@ -261,6 +263,24 @@ describe("a page that tells the truth", () => {
     } finally {
       await Promise.all(blockers.map((blocker) => blocker.stop(true)));
     }
+    // Eleven servers, each started and stopped in turn.
+  }, 30_000);
+
+  test("a port the page names, printed as text, matches the page", async () => {
+    // The program prints 3000 itself (as a scaffolder's "Open http://…" line
+    // does), so its output carries the page's port, not the swapped one.
+    const page = (says: number) =>
+      [
+        fence('ts title="next.ts"', "console.log('Open port', 2999 + 1);"),
+        fence('sh title="Terminal"', "bun next.ts"),
+        fence('text title="You should see"', `Open port ${says}`),
+      ].join("\n\n");
+    const [same] = await run(page(3000));
+    expect(same.failed).toBe(0);
+    expect(same.checked).toBe(1);
+    // Another of the page's ports is still another port.
+    const [other] = await run(page(3001));
+    expect(other.failed).toBe(1);
   });
 
   test("commands run in the reader's folder, and cd moves it", async () => {

@@ -610,6 +610,25 @@ A route of your own that needs a signed-in user takes `@UseGuards(AuthGuard)` an
 ```sh title="Terminal"
 cd ..
 bun create bunnery nest-vault --base nest --with encryption --yes --no-git
+```
+
+```text title="You should see"
+Made nest-vault in nest-vault: nest with encryption, security included.
+Installing the dependencies…
+  Installed the dependencies.
+Generating the typed client…
+  Generated the typed client's map.
+
+Next:
+  cd nest-vault
+  Make a key pair with `bunx @bunnery/encryption keygen` and put its ENCRYPTION_PRIVATE_KEYS line in .env; copy .env.example to .env first if there is no .env.
+  bun run dev
+  bun test
+```
+
+Put the private key in `.env` and start it on 3007:
+
+```sh title="Terminal"
 cd nest-vault
 bunx @bunnery/encryption keygen | grep ENCRYPTION_PRIVATE_KEYS > .env
 PORT=3007 LOG_LEVEL=warn bun run dev
@@ -707,12 +726,23 @@ Put your id in `SECURITY_OWNERS`, as in step 11:
 echo "SECURITY_OWNERS=$(curl -s -b cookies.txt http://127.0.0.1:3008/me | grep -o '"id":"[^"]*"' | cut -d'"' -f4)" >> .env
 ```
 
-Stop the app (Ctrl-C) and start it again with `PORT=3008 LOG_LEVEL=warn bun run dev`. The same cookie still signs you in, and both consoles' APIs and pages now answer you:
+The app reads `.env` only at start, so stop it (Ctrl-C) and start it again, on 3009:
 
 ```sh title="Terminal"
-curl -s -b cookies.txt -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3008/admin/security-api/services
-curl -s -b cookies.txt -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3008/admin/jobs-api/queues
-curl -s -b cookies.txt -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3008/admin/jobs
+PORT=3009 LOG_LEVEL=warn bun run dev
+```
+
+```text title="You should see"
+$ bun --hot src/main.ts
+Listening on http://127.0.0.1:3009
+```
+
+The same cookie still signs you in, and both consoles' APIs and pages now answer you:
+
+```sh title="Terminal"
+curl -s -b cookies.txt -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3009/admin/security-api/services
+curl -s -b cookies.txt -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3009/admin/jobs-api/queues
+curl -s -b cookies.txt -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3009/admin/jobs
 ```
 
 ```text title="You should see"
@@ -770,7 +800,7 @@ $ bun --hot src/server.ts
 Listening on http://127.0.0.1:3005
 ```
 
-The sign-in pages are at http://127.0.0.1:3005/auth/sign-in and http://127.0.0.1:3005/auth/sign-up. A browser that is not signed in and opens a console is sent there, and comes back after signing in:
+The sign-in pages are at `/auth/sign-in` and `/auth/sign-up`. A browser that is not signed in and opens a console is sent there, and comes back after signing in:
 
 ```sh title="Terminal"
 curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" -H "accept: text/html" http://127.0.0.1:3005/admin/security
@@ -800,11 +830,22 @@ curl -s -b cookies.txt -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3005/ad
 echo "SECURITY_OWNERS=$(curl -s -b cookies.txt http://127.0.0.1:3005/me | grep -o '"id":"[^"]*"' | cut -d'"' -f4)" >> .env
 ```
 
-The app reads `.env` only at start, so stop it (Ctrl-C) and start it again with `PORT=3005 bun run dev`. Your session is kept in the database, so the same cookie still signs you in, and both consoles now answer you:
+The app reads `.env` only at start, so stop it (Ctrl-C) and start it again, on 3010:
 
 ```sh title="Terminal"
-curl -s -b cookies.txt -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3005/admin/security-api/services
-curl -s -b cookies.txt -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3005/admin/jobs-api/queues
+PORT=3010 bun run dev
+```
+
+```text title="You should see"
+$ bun --hot src/server.ts
+Listening on http://127.0.0.1:3010
+```
+
+Your session is kept in the database, so the same cookie still signs you in, and both consoles now answer you:
+
+```sh title="Terminal"
+curl -s -b cookies.txt -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3010/admin/security-api/services
+curl -s -b cookies.txt -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3010/admin/jobs-api/queues
 ```
 
 ```text title="You should see"
@@ -812,7 +853,7 @@ curl -s -b cookies.txt -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3005/ad
 200
 ```
 
-Sign in at http://127.0.0.1:3005/auth/sign-in in a browser, as ada@example.com, and it takes you to the security console at `/admin/security`; the jobs console is at `/admin/jobs`. As an owner you can give other users a role in the security console. A change it guards, such as publishing a policy, asks you to sign in again when you signed in more than 10 minutes ago.
+Sign in at `http://127.0.0.1:3010/auth/sign-in` in a browser, as ada@example.com, and it takes you to the security console at `/admin/security`; the jobs console is at `/admin/jobs`. As an owner you can give other users a role in the security console. A change it guards, such as publishing a policy, asks you to sign in again when you signed in more than 10 minutes ago.
 
 The security console's control plane is kept in memory, with its signing keys made at each start, so what you set up in it is gone after a restart. To keep it, give it `sqliteStore()` from `@bunnery/security/store` and two Ed25519 keys from `.env` (`openssl genpkey -algorithm ed25519`), in `src/securityConsole.ts`.
 
