@@ -600,6 +600,10 @@ per attempt, HKDF over its own HMAC for the self-test's keys; no TLS, no
 seal): 37/37 tcp; its plants: accepting a hello that asks to seal fails
 tcp.seal, an ignored gap fails tcp.seq-gap, and the same HKDF info for both
 directions fails vectors.binary.
+C++ on the host (`src/tcp.hpp`, the standard library and POSIX sockets, a
+thread per session and per attempt; no TLS, no seal): 37/37 tcp, also
+under `make SANITIZE=1`, and the same three plants fail the same three
+checks.
 
 | Language | Channels | Seals | State |
 |---|---|---|---|
@@ -612,7 +616,8 @@ directions fails vectors.binary.
 | Ruby | tcp, unix, tcp+tls | yes | built (`lib/tcp.rb`, `EXECUTOR_BINDING=tcp`) |
 | PHP | tcp, unix, tcp+tls | yes | built (`src/tcp.php`, `EXECUTOR_BINDING=tcp`) |
 | Rust | tcp (loopback), unix | no | built (`src/tcp.rs`, `EXECUTOR_BINDING=tcp`) |
-| C++, Swift | tcp (loopback), unix | no | next |
+| C++ | tcp (loopback), unix | no | built (`src/tcp.hpp`, `EXECUTOR_BINDING=tcp`) |
+| Swift | tcp (loopback), unix | no | next |
 
 ## 11. Parts
 

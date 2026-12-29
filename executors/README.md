@@ -17,7 +17,7 @@ protocol, and what to change to put your own handlers in it.
 | Language | Folder | Needs | Bindings |
 |---|---|---|---|
 | C# | [`csharp/`](csharp/README.md) | The .NET 10 SDK, no NuGet package (checked with 10.0.405), or Docker (`mcr.microsoft.com/dotnet/sdk:10.0`) | `http`, `http-stream`, `tcp` (TLS, Unix socket, sealed TCP) |
-| C++ | [`cpp/`](cpp/README.md) | A C++20 compiler and make (checked with GCC 15) | `http`, `http-stream` |
+| C++ | [`cpp/`](cpp/README.md) | A C++20 compiler and make (checked with GCC 15) | `http`, `http-stream`, `tcp` (loopback, Unix socket) |
 | Go | [`go/`](go/README.md) | Go 1.22 or later (checked with 1.27), or Docker (`golang:1.27`) | `http`, `http-stream`, `tcp` (TLS, Unix socket, sealed TCP) |
 | Java | [`java/`](java/README.md) | Java 17 or later (checked on OpenJDK 17) | `http`, `http-stream`, `tcp` (TLS, Unix socket, sealed TCP) |
 | Kotlin | [`kotlin/`](kotlin/README.md) | Java 17 or later and `kotlinc` (checked with Kotlin 2.4.21), or Docker (`gradle:jdk17`) | `http`, `http-stream`, `tcp` (TLS, Unix socket, sealed TCP) |

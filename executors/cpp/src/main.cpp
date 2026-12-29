@@ -1,6 +1,6 @@
 // A reference remote executor for @bunnery/jobs in C++20, protocol version 1
-// over HTTP (`http` and `http-stream`), on the standard library and POSIX
-// sockets alone.
+// over HTTP (`http` and `http-stream`) and, with EXECUTOR_BINDING=tcp, the
+// `tcp` binding (tcp.hpp), on the standard library and POSIX sockets alone.
 //
 //   make
 //   EXECUTOR_SECRET=change-me-to-a-long-random-secret build/bunjobs-executor
@@ -18,6 +18,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
+#include <cerrno>
 #include <chrono>
 #include <condition_variable>
 #include <csignal>
@@ -1745,6 +1747,12 @@ static void serve_connection(int fd) {
 
 // ── The self-test and the server ────────────────────────────────────────
 
+static volatile std::sig_atomic_t terminated = 0;
+
+extern "C" void on_term(int) { terminated = 1; }
+
+#include "tcp.hpp"
+
 static void self_test() {
   const string text((std::istreambuf_iterator<char>(std::cin)), std::istreambuf_iterator<char>());
   const Value input = json::parse(text);
@@ -1773,17 +1781,13 @@ static void self_test() {
   for (const auto& secret : list("secretHash")) hashes.push_back(Value::str(crypto::hex(crypto::sha256(secret.text))));
   for (const auto& v : list("frames"))
     frames.push_back(Value::str(frame(v.s("sid"), v.n("seq"), v.s("json"), v.s("secret"), v.s("dir"), v.n("ack"))));
-  std::cout << Value::obj({{"sign", Value::arr(signs)},
-                           {"verify", Value::arr(verifies)},
-                           {"secretHash", Value::arr(hashes)},
-                           {"frames", Value::arr(frames)}})
-                   .write()
-            << std::endl;
+  Value answer = Value::obj({{"sign", Value::arr(signs)},
+                             {"verify", Value::arr(verifies)},
+                             {"secretHash", Value::arr(hashes)},
+                             {"frames", Value::arr(frames)}});
+  if (input.has("binary")) tcp::self_test(input, answer);
+  std::cout << answer.write() << std::endl;
 }
-
-static volatile std::sig_atomic_t terminated = 0;
-
-extern "C" void on_term(int) { terminated = 1; }
 
 /// Stops taking work, waits for the attempts and answers in progress, then exits 0.
 [[noreturn]] static void drain() {
@@ -1822,6 +1826,7 @@ int main(int argc, char** argv) {
   action.sa_handler = on_term;
   sigemptyset(&action.sa_mask);
   sigaction(SIGTERM, &action, nullptr);
+  if (text_env("EXECUTOR_BINDING", "http") == "tcp") return tcp::serve();
 
   addrinfo hints{};
   hints.ai_family = AF_UNSPEC;

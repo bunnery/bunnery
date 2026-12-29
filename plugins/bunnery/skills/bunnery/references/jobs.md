@@ -371,11 +371,11 @@ The silent ones come first, then the loud ones.
     (C#, C++, Go, Java, Kotlin, Node.js, PHP, Python, Ruby, Rust, Swift) are reference executors to copy, each
     on its language's standard library alone, checked by
     `bun scripts/executors.ts`. Python's (`tcp_executor.py`), Node's, Go's,
-    Java's, Kotlin's, C#'s, Ruby's, PHP's and Rust's (`EXECUTOR_BINDING=tcp`)
-    also serve the `tcp` binding. Node, Go, Java, Kotlin, C#, Ruby and PHP seal a plain session from another host (AES-256-GCM); Python never seals, so
+    Java's, Kotlin's, C#'s, Ruby's, PHP's, Rust's and C++'s
+    (`EXECUTOR_BINDING=tcp`) also serve the `tcp` binding. Node, Go, Java, Kotlin, C#, Ruby and PHP seal a plain session from another host (AES-256-GCM); Python never seals, so
     plain `tcp://` reaches it only from loopback and another host uses
-    `tcp+tls://` (`EXECUTOR_TLS_CERT`, `EXECUTOR_TLS_KEY`); Rust has no TLS
-    either, so its `tcp` stays on loopback or a Unix socket.
+    `tcp+tls://` (`EXECUTOR_TLS_CERT`, `EXECUTOR_TLS_KEY`); Rust and C++ have
+    no TLS either, so their `tcp` stays on loopback or a Unix socket.
     `batch` and the
     `endpoint…` config keys apply only to a remote worker; a local worker drops those keys from
     an override and says so in `control.lastError`.
