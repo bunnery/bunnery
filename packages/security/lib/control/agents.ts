@@ -327,6 +327,7 @@ export class AgentRegistry {
         400,
         "invalid_request",
         `"${id}" is not an agent id ([\\w-]{1,64})`,
+        { params: { id } },
       );
     }
     if (input.certificate?.length === 0) {
@@ -370,7 +371,7 @@ export class AgentRegistry {
       },
       async () => {
         if (!(await this.#put(id, body, null))) {
-          throw conflict(`agent "${id}" exists`, null);
+          throw conflict(`agent "${id}" exists`, null, { kind: "agent", id });
         }
         return (await this.plane.store.get("agentKey", id))!;
       },
@@ -385,17 +386,21 @@ export class AgentRegistry {
    */
   async #forChange(id: string, revision: number): Promise<KeyRead> {
     const read = await this.#read(id, false);
-    if (read === undefined) throw notFound(`agent "${id}"`);
+    if (read === undefined)
+      throw notFound(`agent "${id}"`, { kind: "agent", id });
     const revokedAt = read.readable
       ? bodyOf("agentKey", read.doc).revokedAt
       : read.fields.revokedAt;
     if (revokedAt !== null) {
-      throw new ApiProblem(409, "conflict", `agent "${id}" is revoked`);
+      throw new ApiProblem(409, "conflict", `agent "${id}" is revoked`, {
+        params: { id },
+      });
     }
     if (read.doc.revision !== revision) {
       throw conflict(
         `agent "${id}" changed since revision ${revision}`,
         await this.#dtoOf(read),
+        { kind: "agent", id, revision },
       );
     }
     return read;
@@ -440,6 +445,7 @@ export class AgentRegistry {
           throw conflict(
             `agent "${id}" changed since revision ${revision}`,
             null,
+            { kind: "agent", id, revision },
           );
         return (await this.plane.store.get("agentKey", id))!;
       },
@@ -482,6 +488,7 @@ export class AgentRegistry {
           throw conflict(
             `agent "${id}" changed since revision ${revision}`,
             null,
+            { kind: "agent", id, revision },
           );
         return (await this.plane.store.get("agentKey", id))!;
       },
@@ -521,7 +528,8 @@ export class AgentRegistry {
   /** One agent; `unreadable` when its secret does not open. */
   async get(id: string): Promise<AgentDto> {
     const read = await this.#read(id);
-    if (read === undefined) throw notFound(`agent "${id}"`);
+    if (read === undefined)
+      throw notFound(`agent "${id}"`, { kind: "agent", id });
     return await this.#dtoOf(read);
   }
 

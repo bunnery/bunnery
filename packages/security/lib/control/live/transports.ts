@@ -220,6 +220,11 @@ export function createLive(
           429,
           "rate_limited",
           `an operator holds at most ${LIVE_LIMITS.connectionsPerOperator} live connections`,
+          {
+            params: {
+              limit: LIVE_LIMITS.connectionsPerOperator,
+            },
+          },
         );
       }
       CALLERS.set(req.request, {

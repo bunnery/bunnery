@@ -75,6 +75,7 @@ function analytics(store: SecurityStoreDriver) {
       404,
       "not_found",
       `the "${store.name}" store keeps no analytics`,
+      { params: { kind: "analytics", store: store.name } },
     );
   }
   return { series, topK, listEvents };
@@ -134,6 +135,7 @@ function counterPermission(
       400,
       "invalid_request",
       `${metric} is read one subject kind at a time: name kind (ip, user, username, apiKey)`,
+      { params: { metric } },
     );
   }
   return ACCOUNT_KINDS.has(kind) ? "events:read" : "analytics:read";
@@ -209,6 +211,7 @@ export function analyticsRoutes(): AnyRoute[] {
             400,
             "invalid_request",
             `groupBy=service reads at most ${MAX_FILTER_SERVICES} services: narrow the scope`,
+            { params: { limit: MAX_FILTER_SERVICES } },
           );
         }
         const points = await asProblem(async () =>
@@ -381,6 +384,7 @@ export function analyticsRoutes(): AnyRoute[] {
             400,
             "invalid_request",
             `the range holds more than ${ANALYTICS_READ_LIMITS.seriesPoints} buckets; widen the bucket`,
+            { params: { limit: ANALYTICS_READ_LIMITS.seriesPoints } },
           );
         }
         const points = new Map<
@@ -454,7 +458,8 @@ export function analyticsRoutes(): AnyRoute[] {
         const { listEvents } = analytics(plane.store);
         const page = await asProblem(async () => listEvents({ limit: 1, id }));
         const event = page.items[0];
-        if (event === undefined) throw notFound(`event "${id}"`);
+        if (event === undefined)
+          throw notFound(`event "${id}"`, { kind: "event", id });
         await require("events:read", `service:${event.service}`);
         const view = eventView(event, { detail: true, live: false });
         return {
@@ -481,7 +486,7 @@ export function analyticsRoutes(): AnyRoute[] {
         const page = await asProblem(async () => listEvents({ limit: 1, id }));
         const event = page.items[0];
         if (event === undefined || addCounters === undefined)
-          throw notFound(`event "${id}"`);
+          throw notFound(`event "${id}"`, { kind: "event", id });
         const scope: PolicyScopeId = `service:${event.service}`;
         await require("events:read", scope);
         const rules = [
@@ -540,6 +545,7 @@ export function analyticsRoutes(): AnyRoute[] {
             404,
             "not_found",
             `the "${plane.store.name}" store keeps no analytics`,
+            { params: { kind: "analytics", store: plane.store.name } },
           );
         }
         const services = await servicesUnder(plane, scope);

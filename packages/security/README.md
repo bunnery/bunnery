@@ -2749,6 +2749,67 @@ const admin = await secureAdmin({ port: 9443, api }); // 127.0.0.1 unless told o
 - `./control/contract` holds the wire types, permission and role names and
   problem codes, browser-safe with no runtime import, for a UI or client.
 
+### Problems in another language
+
+Every refusal is `application/problem+json`: `{ type, title, status, code,
+detail, … }`, where `title` follows the status and `detail` is an English
+sentence for a person and for logs. A value the sentence names (what was not
+found, the revision a write was based on, a limit) is also a member of
+`params`, under a stable name, so a client in another language words the
+problem from `code` and `params` rather than showing the English:
+
+```json
+{
+  "type": "urn:bun-security:problem:not_found",
+  "title": "Not Found",
+  "status": 404,
+  "code": "not_found",
+  "detail": "service \"billing\" was not found",
+  "params": { "kind": "service", "id": "billing" }
+}
+```
+
+`params` holds strings, numbers and booleans only, a list as one
+comma-separated string. It is absent when the detail names no value (`sign
+in to use the security management API`). The `detail` itself is unchanged.
+
+- **`not_found`**: `kind` says what was missing and `id` which one:
+  `service`, `group`, `serviceIdentity`, `partnerClient`, `agent`, `alert`,
+  `alertRule`, `channel`, `deadLetter`, `event`, `approval`,
+  `approvalChange` (a policy change in an approval), `roleBinding`, `ban`,
+  `auditEntry` (`id` is its number), `artefact` (`id` is its SHA-256);
+  `credential` with `id` the key id and `client` the partner client;
+  `version` with `id` and `scope`; `draft` with `scope`; `bundle` with
+  `service`; and `analytics` or `events` with `store`, the store's name,
+  when the store keeps none.
+- **`conflict`** from a write that raced: `kind` (as above, or
+  `partnerSettings`), `id`, and `revision` when the request was based on one
+  (no `revision`: the thing already exists). Other conflicts name their
+  value: `id` (a group that still has members, a revoked agent, a ban not in
+  force), `keyId` and `keyIds` (a partner's credentials), `limit`, `method`
+  and `alg` (a partner client's authentication and signing), `rules` with
+  `id` (a channel the rules still send to), `service` (a bundle that kept
+  changing).
+- **`invalid_request`**: the value refused, by name: `id`, `scope`, `role`,
+  `value` (an address), `field`, `header`, `channel`, `type` (a channel's),
+  `metric`, `factors` (what unlocking needs), `limits` (unknown limit ids),
+  `draft` with `service`, `index` with `message` (a list entry),
+  `at` with `message` (where in a policy), `id` with `issue` and `more` (a
+  refused partner client's first issue and how many follow), and `limit`
+  for a count or size over the most allowed (also `scope` beside it, for an
+  audit read).
+- **`invalid_policy`**: `service` (an effective policy that does not
+  compile) or `message` (the engine's refusal).
+- **`locked`**: `paths` and `lockedBy`, in the same order.
+- **`rate_limited`** and **`too_large`**: `limit`.
+- **`forbidden`**: `permission` and `scope`. **`csrf`**: `header` (the one
+  a change needs) or `refusal` (why a cross-site request was refused).
+- **`approval_closed`**: `id` and `status`. **`self_approval`**:
+  `operators`. **`confirmation_required`**: `scope`.
+- **`partner_certificate_source_in_use`**: `count`, beside `clients`.
+- **`unauthenticated`** for an agent: `route`. **`unsupported_encoding`**:
+  `encoding`.
+
 ### The audit log
 
 Every change through the API is recorded in a hash chain in the store:

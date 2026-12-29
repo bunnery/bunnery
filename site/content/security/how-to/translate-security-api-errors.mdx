@@ -1,0 +1,154 @@
+---
+title: Show security API errors in the reader's language
+navTitle: Translate API errors
+description: Word the @bunnery/security management API's errors in French or any language from their code and params, instead of showing the API's English sentence.
+related:
+  - /security/control-plane/
+  - /security/how-to/check-the-audit-log/
+  - /i18n/quick-start/
+---
+
+The security control plane answers every refusal as a problem: a machine `code` such as `not_found`, and an English `detail` such as `service "billing" was not found`. A screen in another language can translate the heading from the code, but the detail names a value it would otherwise have to dig out of an English sentence. Each problem also carries those values in `params`, under stable names, so your client writes the whole sentence in its own language. In this guide you make the API refuse three requests and word each refusal in French.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir security-errors
+cd security-errors
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Set up the control plane
+
+Create `control.ts`:
+
+```ts title="control.ts" from="examples/docs/security/how-to/translate-security-api-errors/control.ts"
+import { generateKeyPairSync } from "node:crypto";
+import { createSecurityApi } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
+
+// Keys made at each start, for this guide. Keep real ones
+// in your secret store.
+const key = () => generateKeyPairSync("ed25519").privateKey;
+
+export const api = createSecurityApi({
+  store: memoryStore(),
+  // Who is calling. Your app's own sign-in goes here.
+  authenticate: (req) =>
+    req.get("authorization") === "Bearer ada-token"
+      ? { id: "ada", name: "Ada" }
+      : null,
+  owners: ["ada"],
+  allowWithoutStepUp: true,
+  signing: { keyId: "bundles-1", privateKey: key() },
+  audit: {
+    signing: { keyId: "audit-1", privateKey: key() },
+    allowNoExternalCheckpoints: true,
+  },
+  bans: { secret: "replace-me-with-32-random-characters" },
+  basePath: "/security-api",
+  logger: () => {},
+});
+```
+
+## 3. Word a problem in French
+
+Create `words.ts`. It reads the problem's `code` and its `params`, and keeps the English `detail` for a code it has no sentence for:
+
+```ts title="words.ts" from="examples/docs/security/how-to/translate-security-api-errors/words.ts"
+import type { ProblemDto } from "@bunnery/security/control/contract";
+
+// What each kind of thing is called in French.
+const KINDS: Record<string, string> = {
+  service: "Le service",
+  group: "Le groupe",
+  ban: "Le bannissement",
+};
+
+// The problem in French, from its code and params. The
+// English detail is the fallback for a code with no sentence.
+export function inFrench(problem: ProblemDto): string {
+  const params = problem.params ?? {};
+  const what = KINDS[String(params.kind)] ?? "L'élément";
+  switch (problem.code) {
+    case "not_found":
+      return `${what} « ${params.id} » est introuvable.`;
+    case "conflict":
+      return params.revision === undefined
+        ? `${what} « ${params.id} » existe déjà.`
+        : `${what} « ${params.id} » a changé depuis la révision ${params.revision}.`;
+    default:
+      return problem.detail ?? problem.title;
+  }
+}
+```
+
+- **`params.kind`** says what the problem is about: `service`, `group`, `ban`, and the others the package's reference lists.
+- **`params.id`** is which one.
+- **`params.revision`** is on a conflict only when the request was based on a revision. Without it, the thing already existed.
+
+## 4. Make the API refuse
+
+Create `ask.ts`, where Ada reads a service that does not exist, creates a group twice, and updates it at an old revision:
+
+```ts title="ask.ts" from="examples/docs/security/how-to/translate-security-api-errors/ask.ts"
+import type { ProblemDto } from "@bunnery/security/control/contract";
+import { api } from "./control";
+import { inFrench } from "./words";
+
+const headers = {
+  Authorization: "Bearer ada-token",
+  "Content-Type": "application/json",
+  "X-Bun-Security-Csrf": "1",
+};
+
+// Calls the API as Ada, and prints a refusal both ways.
+async function call(method: string, path: string, body?: object) {
+  const init = { method, headers, body: JSON.stringify(body) };
+  const response = await api.router.fetch(path, init);
+  console.log(`${method} ${path}: ${response.status}`);
+  if (response.ok) return;
+  const problem = (await response.json()) as ProblemDto;
+  console.log(`  params:  ${JSON.stringify(problem.params)}`);
+  console.log(`  English: ${problem.detail}`);
+  console.log(`  French:  ${inFrench(problem)}`);
+}
+
+await call("GET", "/services/billing");
+await call("POST", "/groups", { id: "edge", name: "Edge" });
+await call("POST", "/groups", { id: "edge", name: "Edge" });
+await call("PUT", "/groups/edge", { name: "Edge servers", revision: 7 });
+```
+
+```sh title="Terminal"
+bun ask.ts
+```
+
+```text title="You should see"
+GET /services/billing: 404
+  params:  {"kind":"service","id":"billing"}
+  English: service "billing" was not found
+  French:  Le service « billing » est introuvable.
+POST /groups: 201
+POST /groups: 409
+  params:  {"kind":"group","id":"edge"}
+  English: group "edge" exists
+  French:  Le groupe « edge » existe déjà.
+PUT /groups/edge: 409
+  params:  {"kind":"group","id":"edge","revision":7}
+  English: group "edge" changed since revision 7
+  French:  Le groupe « edge » a changé depuis la révision 7.
+```
+
+The English `detail` is the same as before, so logs and clients that show it read as they always did.
+
+## In your app
+
+1. **Word the codes your screens meet**, from `code` and `params`, in your app's own message catalogue. The package's reference lists each code's param names.
+2. **Keep the English as the fallback.** A problem whose detail names no value has no `params`. For a code you have no sentence for, show `detail`, marked as English (`lang="en"`).
+3. **Read the values, never the sentence.** `detail` is for people and logs, and its wording may change between releases. `code` and `params` are what to act on.
+
+## Next
+
+[Manage security for many Bun services](/security/control-plane/) sets the control plane up for real.

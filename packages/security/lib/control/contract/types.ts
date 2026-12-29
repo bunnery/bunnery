@@ -38,8 +38,15 @@ export interface ProblemDto {
   readonly status: number;
   /** The machine-readable code. */
   readonly code: SecurityApiErrorCode;
-  /** What went wrong, for a person. */
+  /** What went wrong, for a person, in English. */
   readonly detail?: string;
+  /**
+   * The values `detail` names, under stable names, so a client can word the
+   * problem in another language from `code` and these: `{ kind: "service",
+   * id: "billing" }` for `service "billing" was not found`. Absent when the
+   * detail names no value. Each code's names are in the package's README.
+   */
+  readonly params?: Readonly<Record<string, string | number | boolean>>;
   /** The request's issues, for `invalid_request` and `invalid_policy`. */
   readonly issues?: readonly {
     readonly message: string;

@@ -163,6 +163,7 @@ export const Problem: Schema<ProblemDto> = s.object({
   status: s.int({ min: 100, max: 599 }),
   code: s.enum(SECURITY_API_ERROR_CODES),
   detail: s.optional(s.string()),
+  params: s.optional(s.record(s.scalar("a value the detail names"), 20)),
   issues: s.optional(
     s.array(
       s.object({

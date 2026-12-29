@@ -68,7 +68,9 @@ function replaced(
 
 /** A `400` about `lists[index]`. */
 function refused(index: number, message: string): ApiProblem {
-  return new ApiProblem(400, "invalid_request", `lists[${index}]${message}`);
+  return new ApiProblem(400, "invalid_request", `lists[${index}]${message}`, {
+    params: { index, message },
+  });
 }
 
 /**
@@ -300,7 +302,9 @@ function walkObject(
 
 /** Where in a policy a `400` points. */
 function refusedAt(at: string, message: string): ApiProblem {
-  return new ApiProblem(400, "invalid_request", `${at}${message}`);
+  return new ApiProblem(400, "invalid_request", `${at}${message}`, {
+    params: { at, message },
+  });
 }
 
 /** The ids a whole-value matcher names (`equals`: one, `in`: each); `undefined` for any other matcher. */

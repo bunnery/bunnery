@@ -206,6 +206,9 @@ export function addRoute<P, Q, B>(
             refusal === undefined
               ? `a change needs the ${options.csrf.header} header`
               : `refused as a cross-site request (${refusal})`,
+            refusal === undefined
+              ? { params: { header: options.csrf.header } }
+              : { params: { refusal } },
           ),
         );
         return;
@@ -253,6 +256,7 @@ export function addRoute<P, Q, B>(
             403,
             "forbidden",
             `this needs ${permission} on ${scope}`,
+            { params: { permission, scope } },
           );
         }
       },

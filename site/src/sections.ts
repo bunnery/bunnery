@@ -202,6 +202,7 @@ export const sections: Section[] = [
           "how-to/send-security-alerts",
           "how-to/record-security-events",
           "how-to/check-the-audit-log",
+          "how-to/translate-security-api-errors",
           "how-to/trust-your-own-services",
           "how-to/keep-bans-to-one-service",
           "how-to/preview-a-rule-change",

@@ -263,7 +263,8 @@ async function storedClient(
   id: string,
 ): Promise<StoredDoc> {
   const doc = await plane.store.get("partnerClient", id, { open: false });
-  if (doc === undefined) throw notFound(`partner client "${id}"`);
+  if (doc === undefined)
+    throw notFound(`partner client "${id}"`, { kind: "partnerClient", id });
   return doc;
 }
 
@@ -360,6 +361,7 @@ function rotate<
         409,
         "conflict",
         `key id "${added.keyId}" is already the client's: give the new credential another`,
+        { params: { keyId: added.keyId } },
       );
     throw error;
   }
@@ -368,6 +370,7 @@ function rotate<
       409,
       "conflict",
       `the client already holds ${MAX_CREDENTIALS} live credentials of this kind: revoke one first`,
+      { params: { limit: MAX_CREDENTIALS } },
     );
   return rotated;
 }
@@ -410,6 +413,7 @@ function checkClient(id: string, client: ClientWrite, now: number): void {
           message: issue.message,
           path: [...issue.path],
         })),
+        params: { id, issue: issues[0].message, more: issues.length - 1 },
       },
     );
 }
@@ -426,6 +430,7 @@ function refuseUnreadable(registry: PartnerRegistry, id: string): void {
       409,
       "conflict",
       `the client has signing secrets that do not open (${stuck.map((entry) => entry.keyId).join(", ")}): revoke them first, or bring back the sealing key`,
+      { params: { keyIds: stuck.map((entry) => entry.keyId).join(", ") } },
     );
 }
 
@@ -441,9 +446,11 @@ async function openedClient(
     throw conflict(
       `partner client "${id}" changed since revision ${revision}`,
       clientDto(doc, registry),
+      { kind: "partnerClient", id, revision },
     );
   const client = await registry.clients(id);
-  if (client === undefined) throw notFound(`partner client "${id}"`);
+  if (client === undefined)
+    throw notFound(`partner client "${id}"`, { kind: "partnerClient", id });
   return { ...client, revision: doc.revision };
 }
 
@@ -487,6 +494,9 @@ async function writeClient(
         ? `partner client "${id}" already exists`
         : `partner client "${id}" changed since revision ${revision}`,
       now === undefined ? null : clientDto(now, registry),
+      revision === null
+        ? { kind: "partnerClient", id }
+        : { kind: "partnerClient", id, revision },
     );
   }
   return await storedClient(plane, id);
@@ -602,6 +612,7 @@ function headersOf(record: Readonly<Record<string, string>>): Headers {
         400,
         "invalid_request",
         `the header ${JSON.stringify(name)} is not a valid header`,
+        { params: { header: name } },
       );
     }
   }
@@ -867,6 +878,7 @@ export function partnerRoutes(
           throw conflict(
             `partner client "${id}" changed since revision ${revision}`,
             now === undefined ? null : clientDto(now, registry),
+            { kind: "partnerClient", id, revision },
           );
         }
         return { status: 204 };
@@ -900,6 +912,7 @@ export function partnerRoutes(
               409,
               "conflict",
               `the client authenticates with ${rest.clientAuth.method}, not a client secret`,
+              { params: { method: rest.clientAuth.method } },
             );
           client = {
             ...rest,
@@ -920,6 +933,7 @@ export function partnerRoutes(
               409,
               "conflict",
               `the client's calls are signed with ${signing.alg}, not an HMAC secret`,
+              { params: { alg: signing.alg } },
             );
           client = {
             ...rest,
@@ -1002,7 +1016,11 @@ export function partnerRoutes(
               : signing;
         const client: ClientWrite = { ...rest, clientAuth, requestSigning };
         if (!keyIdsOf(rest).has(keyId))
-          throw notFound(`credential "${keyId}" of partner client "${id}"`);
+          throw notFound(`credential "${keyId}" of partner client "${id}"`, {
+            kind: "credential",
+            id: keyId,
+            client: id,
+          });
         const doc = await writeClient(
           plane,
           registry,
@@ -1049,6 +1067,7 @@ export function partnerRoutes(
               409,
               "conflict",
               `the client authenticates with ${rest.clientAuth.method}, not client assertions (private_key_jwt)`,
+              { params: { method: rest.clientAuth.method } },
             );
           client = {
             ...rest,
@@ -1069,6 +1088,7 @@ export function partnerRoutes(
               409,
               "conflict",
               `the client's calls are signed with ${signing.alg}, not an Ed25519 key`,
+              { params: { alg: signing.alg } },
             );
           client = {
             ...rest,
@@ -1120,6 +1140,7 @@ export function partnerRoutes(
             409,
             "conflict",
             `the client authenticates with ${rest.clientAuth.method}, not a client certificate (tls_client_auth)`,
+            { params: { method: rest.clientAuth.method } },
           );
         const keyId = input.keyId ?? thumbprint;
         const client: ClientWrite = {
