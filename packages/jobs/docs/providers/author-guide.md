@@ -416,7 +416,9 @@ you send.
 credentials from `resolveAwsCredentials`, both from
 `@bunnery/jobs/provider/auth`, instead of an SDK. The first-party AWS
 providers use exactly these, and the signed `Request` goes out through
-`ctx.fetch` like any other call. See the
+`ctx.fetch` like any other call. **For Google Cloud or Azure**, send
+`Authorization: Bearer ${await resolveGoogleToken()}` (or
+`resolveAzureToken()`), from the same entry. See the
 [API reference](reference.md#bunneryjobsproviderauth).
 
 ## 7. Map errors

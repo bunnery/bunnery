@@ -717,6 +717,16 @@ The silent ones come first, then the loud ones.
     its handlers or `tcp-reverse`.
     (`lib/providers/udp.ts`, `lib/providers/udp/listen.ts`,
     `lib/remote/serve/udp.ts`, `lib/remote/serve/dialUdp.ts`)
+40. **A Google or Azure token from the wrong place.** `resolveGoogleToken()`
+    reads only a service-account key (`GOOGLE_APPLICATION_CREDENTIALS`) or
+    the metadata server: a developer's `gcloud auth application-default
+    login` file (`authorized_user`) is refused as `auth`, not used, so run
+    locally with a key file or pass a function. `resolveAzureToken()` takes
+    the environment's client secret first, so a leftover
+    `AZURE_CLIENT_SECRET` beats the pod's workload or managed identity; and
+    `AZURE_CLIENT_ID` alone turns the managed identity into a user-assigned
+    one. Tokens are cached per source object, so build the source once, not
+    per call. (`lib/provider/auth/google-token.ts`, `azure-token.ts`)
 
 ## Testing
 
@@ -830,7 +840,7 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/provider/testing` | the provider conformance kit, for a provider's own tests: see [Testing a provider](https://bunnery.kingsleyweb.net/jobs/reference/summon-policy.md) |
 | `@bunnery/jobs/providers/aws` | summoning workers on AWS: `ecsRunTask`, an ECS task per unit, and `lambdaInvoke`, a Lambda invocation per unit; and `lambdaExecute`, a remote worker's attempts as synchronous Lambda invocations: see [On AWS](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/providers/fly` | summoning workers on Fly: `flyMachines`, a Machine of a pool woken, or one created, per unit: see [On Fly](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
-| `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4) and `resolveAwsCredentials` (AWS's credential chain): see [Signing AWS calls](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
+| `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4), `resolveAwsCredentials` (AWS's credential chain), `resolveGoogleToken` and `resolveAzureToken` (Google Cloud and Azure access tokens): see [Signing AWS calls](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](https://bunnery.kingsleyweb.net/jobs/reference/targets.md) |
 | `@bunnery/jobs/remote/testing` | the executor test kit, Bun only: `conformRemoteExecutor`, the fault proxies and `spawnExecutor`: see [Testing an executor](https://bunnery.kingsleyweb.net/jobs/reference/targets.md) |
 | `@bunnery/jobs/adapters/http`, `/adapters/cloudflare`, `/adapters/lambda`, `/adapters/azure` | the executor on a platform that does not hand it a `Request`, browser-safe: see [Runtime adapters](https://bunnery.kingsleyweb.net/jobs/reference/targets.md) |
@@ -1103,9 +1113,9 @@ Types: `ComputeProvider`, `ComputeProviderDefinition`, `ConfiguredProvider`, `Du
 
 ### `@bunnery/jobs/provider/auth`
 
-Values: `resolveAwsCredentials`, `signAwsRequest`
+Values: `resolveAwsCredentials`, `resolveAzureToken`, `resolveGoogleToken`, `signAwsRequest`
 
-Types: `AwsCredentialSource`, `AwsCredentials`, `SignAwsRequestOptions`
+Types: `AwsCredentialSource`, `AwsCredentials`, `AzureTokenSource`, `GoogleTokenSource`, `SignAwsRequestOptions`
 
 ### `@bunnery/jobs/provider/testing`
 

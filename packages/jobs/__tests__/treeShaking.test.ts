@@ -85,6 +85,15 @@ const CLIENT_BOUND = 32 * 1024;
 /** An app that signs with SigV4 alone, from `./provider/auth`. */
 const SIGNER_APP = `import { signAwsRequest } from "${MANIFEST.name}/provider/auth";\nexport const sign = signAwsRequest;\n`;
 
+/** An app taking only `resolveGoogleToken`. */
+const GOOGLE_TOKEN_APP = `import { resolveGoogleToken } from "${MANIFEST.name}/provider/auth";\nexport const token = resolveGoogleToken;\n`;
+
+/** Text only the Google token helper carries. */
+const GOOGLE_TOKEN_TEXT = "urn:ietf:params:oauth:grant-type:jwt-bearer";
+
+/** Text only the Azure token helper carries. */
+const AZURE_TOKEN_TEXT = "https://management.azure.com/";
+
 /** Text only the AWS credential chain carries (IMDS's address), which a signer alone must not bundle. */
 const CHAIN_TEXT = "169.254.169.254";
 
@@ -346,6 +355,36 @@ describe("./provider/auth", () => {
     const code = await bundle(copyPackage(MANIFEST.sideEffects), SIGNER_APP);
     expect(code).toContain(SIGNER_TEXT);
     expect(code).not.toContain(CHAIN_TEXT);
+  });
+
+  it("bundles the Google token helper without SigV4, the AWS chain or the Azure helper", async () => {
+    const code = await bundle(
+      copyPackage(MANIFEST.sideEffects),
+      GOOGLE_TOKEN_APP,
+    );
+    expect(code).toContain(GOOGLE_TOKEN_TEXT);
+    expect(code).not.toContain(SIGNER_TEXT);
+    expect(code).not.toContain(CHAIN_TEXT);
+    expect(code).not.toContain(AZURE_TOKEN_TEXT);
+  });
+
+  it("negative control: a Google helper that reaches the Azure one bundles it", async () => {
+    const dir = copyPackage(MANIFEST.sideEffects);
+    const google = join(
+      dir,
+      "node_modules",
+      ...MANIFEST.name.split("/"),
+      "lib",
+      "provider",
+      "auth",
+      "google-token.ts",
+    );
+    writeFileSync(
+      google,
+      `${readFileSync(google, "utf8")}\nimport { resolveAzureToken as planted } from "./azure-token";\nconsole.log(planted);\n`,
+    );
+    const code = await bundle(dir, GOOGLE_TOKEN_APP);
+    expect(code).toContain(AZURE_TOKEN_TEXT);
   });
 
   // Bun drops the chain's module even without the field, since it does

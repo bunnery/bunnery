@@ -203,7 +203,7 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/provider/testing` | the provider conformance kit, for a provider's own tests: see [Testing a provider](#testing-a-provider-providertesting) |
 | `@bunnery/jobs/providers/aws` | summoning workers on AWS: `ecsRunTask`, an ECS task per unit, and `lambdaInvoke`, a Lambda invocation per unit; and `lambdaExecute`, a remote worker's attempts as synchronous Lambda invocations: see [On AWS](#on-aws-providersaws) |
 | `@bunnery/jobs/providers/fly` | summoning workers on Fly: `flyMachines`, a Machine of a pool woken, or one created, per unit: see [On Fly](#on-fly-providersfly) |
-| `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4) and `resolveAwsCredentials` (AWS's credential chain): see [Signing AWS calls](#signing-aws-calls-providerauth) |
+| `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4), `resolveAwsCredentials` (AWS's credential chain), `resolveGoogleToken` and `resolveAzureToken` (Google Cloud and Azure access tokens): see [Signing AWS calls](#signing-aws-calls-providerauth) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](#remote-executors-createremoteexecutor) |
 | `@bunnery/jobs/remote/testing` | the executor test kit, Bun only: `conformRemoteExecutor`, the fault proxies and `spawnExecutor`: see [Testing an executor](#testing-an-executor-remotetesting) |
 | `@bunnery/jobs/adapters/http`, `/adapters/cloudflare`, `/adapters/lambda`, `/adapters/azure` | the executor on a platform that does not hand it a `Request`, browser-safe: see [Runtime adapters](#on-a-serverless-platform-runtime-adapters) |
@@ -6172,6 +6172,48 @@ platform call must go (the conformance kit checks it).
   carries a secret.
 - **Every service but S3.** The path is signed as it goes on the wire,
   encoded once more, as AWS asks of those services.
+
+#### Google Cloud and Azure tokens
+
+`resolveGoogleToken` and `resolveAzureToken` return an OAuth access token,
+to send as `Authorization: Bearer …`. The first-party Google and Azure
+providers use exactly these.
+
+```ts
+import { resolveAzureToken, resolveGoogleToken } from "@bunnery/jobs/provider/auth";
+
+const google = await resolveGoogleToken(); // scope cloud-platform
+const azure = await resolveAzureToken(); // Azure Resource Manager
+```
+
+- **Google's chain**, with no source given: the service-account key file
+  `GOOGLE_APPLICATION_CREDENTIALS` names, signed into a JWT bearer grant at
+  the key's `token_uri`, then the metadata server of the VM, Cloud Run
+  service or GKE pod it runs on (`GCE_METADATA_HOST` moves it). A key file
+  of another type, such as a user's `authorized_user` file, is refused.
+- **Google's other sources**: a key's fields (`client_email`,
+  `private_key`, `token_uri?`), `{ metadata: true }` for the metadata server
+  alone, or a function returning a token.
+- **Azure's chain**, in the order Azure's own libraries use:
+  `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET`; then
+  `AZURE_FEDERATED_TOKEN_FILE` (AKS workload identity), read again for each
+  new token since it rotates; then a managed identity, through the
+  platform's `IDENTITY_ENDPOINT` (Container Apps, App Service) or IMDS, a
+  user-assigned one when `AZURE_CLIENT_ID` is set. `AZURE_AUTHORITY_HOST`
+  moves Entra ID for a sovereign cloud.
+- **Azure's other sources**: `{ tenantId, clientId, clientSecret }`,
+  `{ tenantId, clientId, federatedTokenFile }`,
+  `{ managedIdentity: true | { clientId } }`, or a function returning a
+  token.
+- **Both** cache each source's token and refresh it five minutes before it
+  expires, and concurrent calls share one fetch. A failure rejects with a
+  `ProviderError`: `auth` when nothing yields a token or the platform
+  refuses it, `throttled` on a `429`, `transient` on a `5xx` or no answer.
+  No message carries a key, a secret or a token.
+- **Not yet checked against a live account.** The requests follow Google's
+  and Microsoft's documentation, and each RS256 signature is checked
+  against `node:crypto`, an implementation independent of the WebCrypto
+  signer; none has been sent to a real token endpoint.
 
 It is public at `0.x`, like the rest of the provider API, and frozen when
 the provider core reaches `1.0`. Every member is in the

@@ -8,7 +8,7 @@ each type:
 - [`@bunnery/jobs/provider/testing`](#bunneryjobsprovidertesting):
   the conformance kit;
 - [`@bunnery/jobs/provider/auth`](#bunneryjobsproviderauth): signing a
-  platform's API calls (AWS today);
+  platform's API calls (AWS, Google Cloud, Azure);
 - [`@bunnery/jobs/summon`](#bunneryjobssummon): the summon
   controller, `defineSummoner` and the worker's side.
 
@@ -1255,8 +1255,9 @@ await (workers.length === 1
 ## `@bunnery/jobs/provider/auth`
 
 What a provider signs its platform calls with, with no SDK and no
-dependency: AWS Signature Version 4, and AWS's credential chain. The
-first-party AWS providers use exactly these. Bun only. Public at `0.x`, like
+dependency: AWS Signature Version 4 and AWS's credential chain, and Google
+Cloud's and Azure's access tokens. The first-party providers use exactly
+these. Bun only. Public at `0.x`, like
 the rest of this API: frozen when the provider core reaches `1.0`.
 
 ### `signAwsRequest`
@@ -1333,6 +1334,75 @@ Where credentials come from: one of
   `credentials` (another source; the chain by default), for a summoner in
   one account starting work in another. `sessionName` defaults to
   `"bunnery-jobs"`. Cached per source object.
+
+### `resolveGoogleToken`
+
+`resolveGoogleToken(source?)`: answers a Google Cloud OAuth access token,
+scope `https://www.googleapis.com/auth/cloud-platform`, from a source, or,
+given none, from:
+
+1. the service-account key file `GOOGLE_APPLICATION_CREDENTIALS` names. A
+   file of any other `type` (an `authorized_user` file, an external
+   account) is refused;
+2. the metadata server of the Compute Engine VM, Cloud Run service or GKE
+   pod it runs on, `metadata.google.internal` (`GCE_METADATA_HOST` moves
+   it), asked with `Metadata-Flavor: Google`. The call gives up after 1 s.
+
+A key is signed into a JWT bearer grant (RS256, on WebCrypto, checked
+against `node:crypto`), posted to the key's `token_uri`
+(`https://oauth2.googleapis.com/token` by default). Tokens are cached per
+source and refreshed five minutes before they expire, and concurrent calls
+share one fetch; a failed one is not cached. It rejects with a
+`ProviderError`: `auth` when nothing yields a token or Google refuses it
+(its `platformCode` is the OAuth `error`), `throttled` on a `429`,
+`transient` on a `5xx` or no answer. No message carries a key or a token.
+
+### `GoogleTokenSource`
+
+Where a Google token comes from: one of
+
+- a service-account key's fields: `client_email`, `private_key` (PKCS #8,
+  PEM-encoded, as Google's key files hold it), and optional `token_uri` and
+  `type` (`"service_account"`). A parsed key file is one. Cached per object;
+- `metadata`: `{ metadata: true }`, the metadata server alone, failing
+  when it does not answer;
+- a function returning a token (or a promise of one), called each time, so
+  it caches its own.
+
+### `resolveAzureToken`
+
+`resolveAzureToken(source?)`: answers an Azure Resource Manager access token
+(resource `https://management.azure.com/`) from a source, or, given none,
+from the chain Azure's own libraries use, in their order:
+
+1. a client secret: `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and
+   `AZURE_CLIENT_SECRET`;
+2. a federated token: `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and
+   `AZURE_FEDERATED_TOKEN_FILE` (AKS workload identity), the file read again
+   for every new token, since it rotates;
+3. a managed identity: the platform's `IDENTITY_ENDPOINT` with
+   `IDENTITY_HEADER` (Container Apps, App Service), else IMDS
+   (`169.254.169.254`, giving up after 1 s). A user-assigned identity when
+   `AZURE_CLIENT_ID` is set.
+
+Entra ID is `https://login.microsoftonline.com` unless `AZURE_AUTHORITY_HOST`
+names a sovereign cloud's. Caching, sharing and failures are as for
+`resolveGoogleToken`, the `platformCode` being Entra ID's `error`. No message
+carries a secret or a token.
+
+### `AzureTokenSource`
+
+Where an Azure token comes from: one of
+
+- a service principal's secret, `{ tenantId, clientId, clientSecret }`;
+- a federated token another system writes,
+  `{ tenantId, clientId, federatedTokenFile }`;
+- `managedIdentity`: `{ managedIdentity: true }` for the system-assigned
+  identity, or `{ managedIdentity: { clientId } }` for a user-assigned one;
+- a function returning a token (or a promise of one), called each time, so
+  it caches its own.
+
+Cached per source object.
 
 ## `@bunnery/jobs/summon`
 
