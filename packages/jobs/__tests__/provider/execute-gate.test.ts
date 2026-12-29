@@ -27,12 +27,16 @@ import { runExecuteConformance } from "../../lib/provider/testing/execute";
 import { fakeExecutePlatform } from "../../lib/provider/testing/executeFake";
 import { lambdaExecute } from "../../lib/providers/aws";
 import { httpsExecute } from "../../lib/providers/https";
+import { tcpExecute } from "../../lib/providers/tcp";
+import { wsExecute } from "../../lib/providers/ws";
+import { createRemoteExecutor } from "../../lib/remote";
 import { createAzureHandler } from "../../lib/remote/adapters/azure";
 import { createCloudflareHandler } from "../../lib/remote/adapters/cloudflare";
 import { createHttpHandler } from "../../lib/remote/adapters/http";
 import { createLambdaHandler } from "../../lib/remote/adapters/lambda";
 import { runRuntimeAdapterConformance } from "../../lib/remote/testing/adapter";
 import { conformRemoteExecutor } from "../../lib/remote/testing/conform";
+import { serveHttp, serveTcp, serveWebSocket } from "../../lib/remote/serve";
 import {
   fromAzureResponse,
   fromLambdaResult,
@@ -191,8 +195,66 @@ interface ProviderRow {
   readonly run: () => Promise<ConformanceReport[]>;
 }
 
+/**
+ * Both kits for a session-shaped provider: the host-side kit on the facet
+ * (its exchange checks do not apply to a session, and say so), and the
+ * executor kit on the executor the provider reaches, served over HTTP beside
+ * its session server. The executor kit has no checks of its own for the
+ * `ws` and `tcp` bindings yet: those transports' sessions are held to their
+ * behaviour by their own suites (remote-websocket, remote-tcp*).
+ */
+async function sessionRow<TConfig>(
+  provider: Parameters<typeof runExecuteConformance<TConfig, TConfig>>[0],
+  session: (executor: ReturnType<typeof createRemoteExecutor>) => {
+    readonly url: URL;
+    readonly stop: (force?: boolean) => Promise<void>;
+  },
+  config: (url: URL) => TConfig,
+): Promise<ConformanceReport[]> {
+  const executor = createRemoteExecutor({ secret: SECRET, handlers });
+  const server = session(executor);
+  const http = serveHttp(executor, { port: 0, hostname: "127.0.0.1" });
+  const platform = fakeExecutePlatform();
+  try {
+    return [
+      await runExecuteConformance(provider, {
+        config: config(server.url),
+        platform,
+      }),
+      await conformRemoteExecutor({
+        url: http.url.href,
+        secret: SECRET,
+        echoName: "echo",
+      }),
+    ];
+  } finally {
+    await platform.close();
+    await http.stop(true);
+    await server.stop(true);
+  }
+}
+
 /** One row per first-party execute provider, by its name. */
 const PROVIDERS: Record<string, ProviderRow> = {
+  "@bunnery/jobs:ws": {
+    session: true,
+    run: async () =>
+      await sessionRow(
+        wsExecute,
+        (executor) =>
+          serveWebSocket(executor, { port: 0, hostname: "127.0.0.1" }),
+        (url) => ({ url: url.href }),
+      ),
+  },
+  "@bunnery/jobs:tcp": {
+    session: true,
+    run: async () =>
+      await sessionRow(
+        tcpExecute,
+        (executor) => serveTcp(executor, { port: 0, hostname: "127.0.0.1" }),
+        (url) => ({ url: url.href }),
+      ),
+  },
   "@bunnery/jobs:lambda-execute": {
     session: false,
     run: async () => {

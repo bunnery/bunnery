@@ -11,7 +11,7 @@ import { describe, expect, it } from "bun:test";
  *
  * | From | May import |
  * |---|---|
- * | `lib/providers/**` | `lib/provider/index.ts` (`./provider`), `lib/provider/auth/index.ts` (`./provider/auth`), `lib/summon/index.ts` (`./summon`, types only), its own files under `lib/providers/<name>/`, `@bunnery/common`, `node:*`, `bun:*` |
+ * | `lib/providers/**` | `lib/provider/index.ts` (`./provider`), `lib/provider/auth/index.ts` (`./provider/auth`), `lib/summon/index.ts` (`./summon`, types only), `lib/remote/adapters/<name>.ts` (`./adapters/<name>`, types only: the event shape an execute provider sends a runtime adapter), its own files under `lib/providers/<name>/`, `@bunnery/common`, `node:*`, `bun:*` |
  * | `lib/remote/adapters/**` | `lib/remote/index.ts` (`./remote`) and other adapter files only: no built-ins, no packages |
  *
  * Neither directory exists yet (the first providers land in 1.5c), so today
@@ -134,6 +134,12 @@ function violations(file: string, source: string): string[] {
       }
       continue;
     }
+    if (dirname(target) === join(LIB, "remote", "adapters")) {
+      if (!typeOnly) {
+        bad("an ./adapters/* entry is for types only");
+      }
+      continue;
+    }
     bad("not a public entry");
   }
   return broken;
@@ -177,6 +183,7 @@ describe("first-party providers and adapters import only the public API", () => 
           'import { createLogger } from "@bunnery/common";',
           'import { createHash } from "node:crypto";',
           'import { file } from "bun:jsc";',
+          'import type { LambdaHttpEvent } from "../remote/adapters/lambda";',
         ].join("\n"),
       ),
     ).toEqual([]);
@@ -227,6 +234,20 @@ describe("first-party providers and adapters import only the public API", () => 
     ).toEqual([
       "providers/acme.ts: ../summon/index (the ./summon entry is for types only)",
     ]);
+    expect(
+      violations(
+        "providers/acme.ts",
+        'import { createLambdaHandler } from "../remote/adapters/lambda";',
+      ),
+    ).toEqual([
+      "providers/acme.ts: ../remote/adapters/lambda (an ./adapters/* entry is for types only)",
+    ]);
+    expect(
+      violations(
+        "providers/acme.ts",
+        'import type { Frame } from "../remote/adapters/shared/frame";',
+      ),
+    ).toHaveLength(1);
     expect(
       violations("providers/acme.ts", 'import { x } from "./other/util";'),
     ).toHaveLength(1);

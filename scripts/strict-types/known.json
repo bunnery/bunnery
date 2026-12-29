@@ -297,7 +297,6 @@
   "packages/jobs/lib/remote/testing/conform.ts": { "assertion": 1 },
   "packages/jobs/lib/remote/testing/proxies.ts": { "assertion": 2 },
   "packages/jobs/lib/remote/testing/run.ts": { "unknown": 1 },
-  "packages/jobs/lib/remote/testing/spawn.ts": { "assertion": 1, "unknown": 4 },
   "packages/jobs/lib/remote/types.ts": { "unknown": 8 },
   "packages/jobs/lib/runner/BunRunner.ts": { "assertion": 10, "unknown": 5 },
   "packages/jobs/lib/runner/BunRunnerManager.ts": { "any": 4, "assertion": 5, "unknown": 4 },
