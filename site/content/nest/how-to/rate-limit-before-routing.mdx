@@ -1,0 +1,157 @@
+---
+title: Rate limit every request before NestJS
+navTitle: Rate limit before routing
+description: Count every request to a NestJS app on Bun, unknown paths included, and refuse a burst with 429 before routing, guards or controllers spend any time on it.
+related:
+  - /nest/how-to/move-from-nestjs-throttler/
+  - /nest/how-to/count-only-failed-requests/
+  - /nest/how-to/client-ip-behind-a-proxy/
+---
+
+A NestJS throttler guard counts the routes it guards. A scanner trying `/wp-login.php` and `/.env` reaches no route, so no guard counts it, and every one of its requests still costs a 404. @bunnery/nest's adapter takes a `throttle` option that counts every request, by client, before NestJS routes it, and refuses the rest of a burst with `429`.
+
+## Try it
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/common
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+A controller with one route, and its module:
+
+```ts title="hello.controller.ts" from="examples/docs/nest/how-to/rate-limit-before-routing/hello.controller.ts"
+import { Controller, Get } from "@nestjs/common";
+
+@Controller()
+export class HelloController {
+  @Get("hello")
+  hello(): string {
+    return "Hello";
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/rate-limit-before-routing/app.module.ts"
+import { Module } from "@nestjs/common";
+import { HelloController } from "./hello.controller";
+
+@Module({ controllers: [HelloController] })
+export class AppModule {}
+```
+
+Create `main.ts`, with a limit low enough to see:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/rate-limit-before-routing/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+// 5 requests a minute per client, every path counted, before NestJS
+// routes the request. A real app allows far more: 3000 a minute, say.
+const adapter = new BunHttpAdapter(0, {
+  throttle: { limit: 5, window: "1m" },
+});
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+In a second terminal, create `try.ts`, which asks as a scanner does:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/rate-limit-before-routing/try.ts"
+const site = "http://localhost:3000";
+
+// Seven requests, most of them to paths that do not exist.
+const paths = [
+  "/hello",
+  "/wp-login.php",
+  "/.env",
+  "/admin",
+  "/hello",
+  "/hello",
+  "/x",
+];
+for (const path of paths) {
+  const answer = await fetch(`${site}${path}`);
+  const wait = answer.headers.get("retry-after");
+  console.log(
+    `${path} → ${answer.status}${wait === null ? "" : ", retry after a while"}`,
+  );
+}
+
+// The refusal is a problem document.
+const refused = await fetch(`${site}/hello`);
+console.log(refused.headers.get("content-type"));
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/hello → 200
+/wp-login.php → 404
+/.env → 404
+/admin → 404
+/hello → 200
+/hello → 429, retry after a while
+/x → 429, retry after a while
+application/problem+json; charset=utf-8
+```
+
+- **The three 404s counted** toward the five, so the sixth request was refused, though only two reached a route.
+- **A refusal** is a `429` problem document with `Retry-After`, written before NestJS sees the request: no middleware, guard, interceptor or exception filter of yours runs for it.
+- **`@Throttle()` and `@SkipThrottle()` do not reach it.** It is one budget per client for the whole app.
+- **The client** is the request's address. Behind a proxy, set the adapter's `trustProxy` too, or every visitor counts as the proxy: [Get the client IP in NestJS behind a proxy](/nest/how-to/client-ip-behind-a-proxy/).
+
+## With per-route limits
+
+Use both: this option as a coarse limit on everything, and `BunThrottlerModule` with `@Throttle()` for tighter limits on the routes that need them, such as a sign-in:
+
+```ts
+import { BunHttpAdapter } from "@bunnery/nest";
+
+export const adapter = new BunHttpAdapter(0, {
+  throttle: { limit: 3000, window: "1m" },
+});
+```
+
+[Replace @nestjs/throttler in a NestJS app on Bun](/nest/how-to/move-from-nestjs-throttler/) sets up the per-route limits.
+
+## Next
+
+[Count only failed requests toward a limit](/nest/how-to/count-only-failed-requests/) limits failed sign-ins without slowing the ones that succeed.

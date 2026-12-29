@@ -1,0 +1,153 @@
+---
+title: Answer 304 Not Modified from NestJS on Bun
+navTitle: ETags and 304
+description: Turn on ETags for every answer of a NestJS app on Bun, so a browser that already has the page gets an empty 304, and choose strong, weak or your own tags.
+related:
+  - /nest/how-to/cache-get-responses/
+  - /nest/how-to/serve-static-files/
+  - /nest/adapter/
+---
+
+An ETag is a short tag for one version of an answer. A browser that kept the answer sends the tag back in `If-None-Match`, and when it still matches the server answers `304 Not Modified` with no body, so nothing is sent twice. @bunnery/nest's adapter tags answers when its `etag` option is on. It is off by default, since tagging hashes every body; Express turns it on, weak, by default.
+
+## Try it
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/common
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+A controller with a list, and a route whose answer changes on every request:
+
+```ts title="products.controller.ts" from="examples/docs/nest/how-to/answer-304-with-etags/products.controller.ts"
+import type { BunResponse } from "@bunnery/nest";
+import { Controller, Get, Res } from "@nestjs/common";
+
+const PRODUCTS = [
+  { id: 1, name: "Red umbrella", price: 1500 },
+  { id: 2, name: "Blue umbrella", price: 2500 },
+];
+
+@Controller("products")
+export class ProductsController {
+  // Tagged by the adapter's etag option.
+  @Get()
+  list() {
+    return PRODUCTS;
+  }
+
+  // An answer that changes on every request: no tag for it.
+  @Get("now")
+  now(@Res({ passthrough: true }) res: BunResponse) {
+    res.setEtag(false);
+    return { at: new Date().toISOString() };
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/answer-304-with-etags/app.module.ts"
+import { Module } from "@nestjs/common";
+import { ProductsController } from "./products.controller";
+
+@Module({ controllers: [ProductsController] })
+export class AppModule {}
+```
+
+Create `main.ts`, with ETags on:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/answer-304-with-etags/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+// "weak" tags each answer from a hash of its body, as W/"…".
+const adapter = new BunHttpAdapter(0, { etag: "weak" });
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+In a second terminal, create `try.ts`, which asks as a browser does:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/answer-304-with-etags/try.ts"
+const site = "http://localhost:3000";
+
+// The first visit: the answer, with its tag.
+const first = await fetch(`${site}/products`);
+const tag = first.headers.get("etag") ?? "";
+console.log(`first: ${first.status}, ${(await first.text()).length} bytes`);
+console.log(`weak tag: ${tag.startsWith('W/"')}`);
+
+// A browser that kept the page sends the tag back: 304, no body.
+const again = await fetch(`${site}/products`, {
+  headers: { "if-none-match": tag },
+});
+console.log(`again: ${again.status}, ${(await again.text()).length} bytes`);
+
+// A route that turned its tag off.
+const now = await fetch(`${site}/products/now`);
+console.log(`/products/now etag: ${now.headers.get("etag")}`);
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+first: 200, 90 bytes
+weak tag: true
+again: 304, 0 bytes
+/products/now etag: null
+```
+
+## Which tag
+
+| `etag`                          | The tag                                                                                              |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `false` (the default)           | none                                                                                                 |
+| `true` or `"strong"`            | a hash of the body, `"…"`                                                                            |
+| `"weak"`                        | the same hash, marked weak, `W/"…"`                                                                  |
+| `(body) => string \| undefined` | what the function returns for the body, a string for text and bytes for binary; `undefined` for none |
+
+- **A weak tag** says the two answers mean the same; a strong one, that they are the same bytes. For a 304 either is enough: `If-None-Match` matches both.
+- **One route can overrule the option** with `@Res({ passthrough: true }) res`: `res.setEtag(false)` turns it off, `res.etag = "strong"` changes it.
+- **A tag set by hand**, `res.set("ETag", …)`, always wins, for a version number you already have.
+- **Static files** from `useStaticAssets()` are tagged by that method's own `etag` option, on by default.
+
+## Next
+
+[Cache NestJS GET responses on Bun](/nest/how-to/cache-get-responses/) saves the work of making the answer too, not only sending it.

@@ -1,0 +1,170 @@
+---
+title: Check every NestJS response before it is sent
+navTitle: Check every response
+description: Inspect, change or refuse any answer of a NestJS app on Bun just before it is written, redirects, files and error pages included, with addBeforeWriteHook().
+related:
+  - /nest/how-to/add-security-headers/
+  - /nest/how-to/validate-responses/
+  - /nest/how-to/handle-errors/
+---
+
+A NestJS interceptor sees what a handler returns, but not a redirect, a file, a `@Res()` answer, a 404 or an error page. @bunnery/nest's `adapter.addBeforeWriteHook()` sees every response, just before its first byte is written: it can set headers on all of them, replace one, or refuse it.
+
+## Try it
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/common
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+A controller with four kinds of answer, among them two redirects and an error:
+
+```ts title="account.controller.ts" from="examples/docs/nest/how-to/check-every-response/account.controller.ts"
+import { Controller, Get, NotFoundException, Redirect } from "@nestjs/common";
+
+@Controller()
+export class AccountController {
+  @Get("account")
+  account() {
+    return { name: "Ada", email: "ada@example.com" };
+  }
+
+  // A redirect: an interceptor's map() never sees one.
+  @Get("old-account")
+  @Redirect("/account", 301)
+  oldAccount() {}
+
+  // A redirect a bug sends away from the site.
+  @Get("leave")
+  @Redirect("https://evil.example.com/", 302)
+  leave() {}
+
+  @Get("missing")
+  missing() {
+    throw new NotFoundException("No such page");
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/check-every-response/app.module.ts"
+import { Module } from "@nestjs/common";
+import { AccountController } from "./account.controller";
+
+@Module({ controllers: [AccountController] })
+export class AppModule {}
+```
+
+Create `main.ts`, with two hooks on the adapter:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/check-every-response/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+
+// Every answer, an error page's included, carries these headers.
+adapter.addBeforeWriteHook(({ headers }) => {
+  headers.set("x-content-type-options", "nosniff");
+  headers.set("cache-control", "no-store");
+});
+
+// A redirect may only go to this site: anything else is refused.
+adapter.addBeforeWriteHook(({ phase, status, headers }) => {
+  const location = headers.get("location");
+  if (
+    phase === "response" &&
+    status >= 300 &&
+    status < 400 &&
+    location !== null
+  ) {
+    if (!location.startsWith("/"))
+      throw new Error(`redirect to ${location} refused`);
+  }
+});
+
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+In a second terminal, create `try.ts`:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/check-every-response/try.ts"
+for (const path of ["/account", "/old-account", "/leave", "/missing"]) {
+  const answer = await fetch(`http://localhost:3000${path}`, {
+    redirect: "manual",
+  });
+  const where = answer.headers.get("location") ?? "-";
+  const nosniff = answer.headers.get("x-content-type-options");
+  console.log(`${path} → ${answer.status}, location ${where}, ${nosniff}`);
+}
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/account → 200, location -, nosniff
+/old-account → 301, location /account, nosniff
+/leave → 500, location -, nosniff
+/missing → 404, location -, nosniff
+```
+
+- **The first hook** sets two headers on every answer, the redirect and the 404 included. Headers changed in place are written.
+- **The second hook** refuses the redirect away from the site by throwing. The response is discarded, its `Location` with it, and the error goes to NestJS's exception layer, which answers `500` and logs the error in the first terminal. Throw an `HttpException` to answer its status instead.
+- **Return a `Response`** to send it in place of the one produced.
+- **Hooks run in the order they were added**, and `addBeforeWriteHook()` returns a function that removes its hook.
+
+## What a hook gets
+
+| Field                 | What it is                                                                                                                              |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `phase`               | `"response"`, or `"error"` for an answer the error handling wrote                                                                       |
+| `status`, `headers`   | What will be written; the headers are live                                                                                              |
+| `body`                | The body by kind (`json`, `text`, `binary`, `stream`, `streamable-file`, …), with its value when it is buffered; a stream is never read |
+| `native`              | The `Response` that will be written                                                                                                     |
+| `request`, `response` | The request, and the response object; `response` is `undefined` in phase `"error"`                                                      |
+
+- **A throw in phase `"error"`** is logged, and the error answer sent as it was, so a check cannot loop.
+- **A streamed answer** is checked once, as it opens; its chunks are not.
+- **A promise returned** holds the answer until it settles, within the adapter's `requestTimeout` when one is set.
+
+## Next
+
+[Add security headers to a NestJS app on Bun](/nest/how-to/add-security-headers/) sets the usual headers. [Handle errors in a NestJS app on Bun](/nest/how-to/handle-errors/) covers the exception layer a refusal goes to.

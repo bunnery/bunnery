@@ -896,6 +896,10 @@ export const sections: Section[] = [
           "how-to/log-every-request",
           "how-to/serve-static-files",
           "how-to/version-an-api",
+          "how-to/add-express-style-routes",
+          "how-to/check-every-response",
+          "how-to/use-the-query-method",
+          "how-to/answer-304-with-etags",
         ],
       },
       {
@@ -906,6 +910,7 @@ export const sections: Section[] = [
           "how-to/run-in-docker",
           "how-to/serve-over-https",
           "how-to/shut-down-gracefully",
+          "how-to/listen-on-a-unix-socket",
         ],
       },
       {
@@ -917,6 +922,7 @@ export const sections: Section[] = [
           "how-to/protect-forms-from-csrf",
           "how-to/require-a-role",
           "how-to/verify-a-webhook",
+          "how-to/verify-partner-calls",
         ],
       },
       {
@@ -961,6 +967,8 @@ export const sections: Section[] = [
           "how-to/run-job-handlers-elsewhere",
           "how-to/start-workers-on-demand",
           "how-to/type-your-jobs",
+          "how-to/run-a-script-on-a-schedule",
+          "how-to/request-scoped-job-providers",
         ],
       },
       {
@@ -977,6 +985,8 @@ export const sections: Section[] = [
         pages: [
           "how-to/cache-get-responses",
           "how-to/cache-with-redis",
+          "how-to/cache-for-signed-in-visitors",
+          "how-to/rate-limit-before-routing",
           "how-to/count-only-failed-requests",
           "how-to/safe-retries-with-idempotency-keys",
         ],

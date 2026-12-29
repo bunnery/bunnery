@@ -1,0 +1,157 @@
+---
+title: Listen on a unix socket in NestJS on Bun
+navTitle: Unix socket
+description: Serve a NestJS app on Bun from a unix socket file instead of a port, for nginx on the same machine, and read the address the app reports back to you.
+related:
+  - /nest/how-to/shut-down-gracefully/
+  - /nest/how-to/run-in-docker/
+  - /nest/how-to/client-ip-behind-a-proxy/
+---
+
+When nginx or another proxy runs on the same machine as your app, it can reach the app through a unix socket, a file, rather than a TCP port. No port is open to the network, and no other app can take it. @bunnery/nest's adapter listens on a socket when `app.listen()` is given a path instead of a number, as Node's `http` server does.
+
+## Try it
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/common
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+A controller with one route, and its module:
+
+```ts title="hello.controller.ts" from="examples/docs/nest/how-to/listen-on-a-unix-socket/hello.controller.ts"
+import { Controller, Get } from "@nestjs/common";
+
+@Controller()
+export class HelloController {
+  @Get("hello")
+  hello(): string {
+    return "Hello from the socket";
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/listen-on-a-unix-socket/app.module.ts"
+import { Module } from "@nestjs/common";
+import { HelloController } from "./hello.controller";
+
+@Module({ controllers: [HelloController] })
+export class AppModule {}
+```
+
+Create `main.ts`, which listens on `app.sock`:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/listen-on-a-unix-socket/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+// A socket file in the folder the app starts in. In production, a path
+// such as /run/my-app/app.sock that nginx is told about.
+const socket = "app.sock";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+// On Ctrl+C or a stop, close the app, which removes the socket file.
+app.enableShutdownHooks();
+await app.listen(socket);
+console.log(`Listening on ${await app.getUrl()}`);
+const address = adapter.address();
+console.log(`address(): ${typeof address === "string" ? address : "a port"}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http+unix://app.sock
+address(): app.sock
+```
+
+- **A string that is not a number** is a socket path; `app.listen(3000)` and `app.listen("3000")` are still ports.
+- **`app.getUrl()`** gives an `http+unix://` address, with the path percent-encoded, and `adapter.address()` the path itself.
+- **`enableShutdownHooks()`** closes the app on Ctrl+C or a stop signal, and closing it removes the socket file.
+
+In a second terminal, ask it with curl:
+
+```sh title="Terminal"
+curl -s --unix-socket app.sock http://localhost/hello
+```
+
+```text title="You should see"
+Hello from the socket
+```
+
+Or from Bun, whose `fetch` takes a `unix` option. Create `try.ts`:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/listen-on-a-unix-socket/try.ts"
+// Bun's fetch talks to a unix socket with its unix option. The host in the
+// URL is only the name the request gives.
+const answer = await fetch("http://localhost/hello", { unix: "app.sock" });
+console.log(answer.status, await answer.text());
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+200 Hello from the socket
+```
+
+## Behind nginx
+
+Point an upstream at the socket's path:
+
+```text
+upstream my_app {
+  server unix:/run/my-app/app.sock;
+}
+server {
+  listen 80;
+  location / {
+    proxy_pass http://my_app;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  }
+}
+```
+
+- **nginx must be allowed to write to the socket file.** Run the app in a group nginx is in, in a folder both can reach, such as one systemd makes with `RuntimeDirectory=my-app`.
+- **The client's address** arrives in `X-Forwarded-For`, since a unix socket gives no client address: [Get the client IP in NestJS behind a proxy](/nest/how-to/client-ip-behind-a-proxy/) sets `trustProxy` to read it.
+
+## Not working?
+
+- **`EADDRINUSE: address already in use, listen 'app.sock'`**: a file is already at the path, left by an app that was killed before it could close. Remove it before you start, `rm -f app.sock`, or have your service manager do it.
+- **`ENOENT` from curl or fetch**: the app is not listening there. Check the path, and that the app started from the folder you think: a relative path is relative to it.
+
+## Next
+
+[Shut down a NestJS app on Bun gracefully](/nest/how-to/shut-down-gracefully/) covers what happens to requests in flight when the app stops.

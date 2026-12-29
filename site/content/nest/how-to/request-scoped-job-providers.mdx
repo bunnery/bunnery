@@ -1,0 +1,237 @@
+---
+title: Use request-scoped providers in NestJS jobs
+navTitle: Request-scoped jobs
+description: Give each NestJS background job on Bun its own instance of a request-scoped service, with the job as REQUEST, or share one instance per tenant.
+related:
+  - /nest/jobs/
+  - /nest/how-to/guard-background-jobs/
+  - /nest/how-to/test-background-jobs/
+---
+
+A NestJS service with `scope: Scope.REQUEST` gets a fresh instance per HTTP request, and `REQUEST` injects the request. @bunnery/nest's job processors keep that rule, with the job in place of the request: a request-scoped processor gets a fresh instance per job, whose `REQUEST` is the job. A `ContextIdStrategy` sees jobs too, so a durable provider can be shared by the jobs of one tenant, as a multi-tenant app shares it by the requests of one.
+
+## Try it
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/jobs
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+Create `invoice.interface.ts`, what a job carries:
+
+```ts title="invoice.interface.ts" from="examples/docs/nest/how-to/request-scoped-job-providers/invoice.interface.ts"
+/** An invoice to send, for one tenant of the app. */
+export interface InvoiceJob {
+  /** The tenant the invoice belongs to. */
+  tenant: string;
+  /** The invoice's number. */
+  number: number;
+}
+```
+
+Create `tenant-database.service.ts`, a durable request-scoped provider. It stands in for a connection to one tenant's database, and counts the connections opened:
+
+```ts title="tenant-database.service.ts" from="examples/docs/nest/how-to/request-scoped-job-providers/tenant-database.service.ts"
+import { Injectable, Scope } from "@nestjs/common";
+
+let opened = 0;
+
+/** A connection to one tenant's database: one per tenant, kept between jobs. */
+@Injectable({ scope: Scope.REQUEST, durable: true })
+export class TenantDatabase {
+  /** Which connection this is, counting from 1. */
+  readonly connection = ++opened;
+}
+```
+
+Create `tenant.strategy.ts`, which puts each tenant's jobs in one durable tree:
+
+```ts title="tenant.strategy.ts" from="examples/docs/nest/how-to/request-scoped-job-providers/tenant.strategy.ts"
+import type {
+  ContextId,
+  ContextIdStrategy,
+  HostComponentInfo,
+} from "@nestjs/core";
+import type { InvoiceJob } from "./invoice.interface";
+import { isBunJob } from "@bunnery/nest/jobs";
+import { ContextIdFactory } from "@nestjs/core";
+
+const trees = new Map<string, ContextId>();
+
+/** One durable tree per tenant: a job's tenant is in its data. */
+export const tenantStrategy: ContextIdStrategy = {
+  attach(contextId, request) {
+    // The strategy also sees HTTP requests: tell a job apart.
+    if (!isBunJob<InvoiceJob>(request)) return undefined;
+    const tenant = request.data.tenant;
+    let tree = trees.get(tenant);
+    if (tree === undefined) {
+      tree = ContextIdFactory.create();
+      trees.set(tenant, tree);
+    }
+    const durable = tree;
+    // A durable provider is built once in its tenant's tree; the rest of
+    // the job's providers stay per job.
+    return (info: HostComponentInfo) =>
+      info.isTreeDurable ? durable : contextId;
+  },
+};
+```
+
+Create `invoices.processor.ts`, a processor built for every job:
+
+```ts title="invoices.processor.ts" from="examples/docs/nest/how-to/request-scoped-job-providers/invoices.processor.ts"
+import type { Job } from "@bunnery/jobs";
+import type { InvoiceJob } from "./invoice.interface";
+import { Process, Processor } from "@bunnery/nest/jobs";
+import { Inject, Scope } from "@nestjs/common";
+import { REQUEST } from "@nestjs/core";
+import { Sent } from "./sent.service";
+import { TenantDatabase } from "./tenant-database.service";
+
+let built = 0;
+
+// A fresh instance for every job, whose REQUEST is the job itself.
+@Processor("invoices", { scope: Scope.REQUEST })
+export class InvoicesProcessor {
+  /** Which instance this is, counting from 1. */
+  readonly instance = ++built;
+
+  constructor(
+    @Inject(REQUEST) private readonly job: Job<InvoiceJob>,
+    private readonly database: TenantDatabase,
+    private readonly sent: Sent,
+  ) {}
+
+  @Process()
+  send() {
+    const { tenant, number } = this.job.data;
+    this.sent.record(
+      `invoice ${number} for ${tenant}: processor ${this.instance}, ${tenant}'s connection ${this.database.connection}`,
+    );
+  }
+}
+```
+
+Create `sent.service.ts`, a singleton the jobs report to, so the script knows when they are done:
+
+```ts title="sent.service.ts" from="examples/docs/nest/how-to/request-scoped-job-providers/sent.service.ts"
+import { Injectable } from "@nestjs/common";
+
+/** A singleton the jobs report to, so main.ts knows when they are done. */
+@Injectable()
+export class Sent {
+  readonly lines: string[] = [];
+  #wake = () => {};
+
+  record(line: string): void {
+    this.lines.push(line);
+    this.#wake();
+  }
+
+  /** Resolves once `count` jobs have reported. */
+  async until(count: number): Promise<void> {
+    while (this.lines.length < count) {
+      await new Promise<void>((resolve) => {
+        this.#wake = resolve;
+      });
+    }
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/request-scoped-job-providers/app.module.ts"
+import { BunJobsModule } from "@bunnery/nest/jobs";
+import { Module } from "@nestjs/common";
+import { InvoicesProcessor } from "./invoices.processor";
+import { Sent } from "./sent.service";
+import { TenantDatabase } from "./tenant-database.service";
+
+@Module({
+  imports: [
+    BunJobsModule.forRoot({ namespace: "my-app", driver: { type: "memory" } }),
+    BunJobsModule.registerQueue({ name: "invoices" }),
+  ],
+  providers: [InvoicesProcessor, TenantDatabase, Sent],
+})
+export class AppModule {}
+```
+
+Create `main.ts`, which applies the strategy and adds three jobs for two tenants:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/request-scoped-job-providers/main.ts"
+import "reflect-metadata";
+import type { BunQueue } from "@bunnery/jobs";
+import type { InvoiceJob } from "./invoice.interface";
+import { getQueueToken } from "@bunnery/nest/jobs";
+import { ContextIdFactory, NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+import { Sent } from "./sent.service";
+import { tenantStrategy } from "./tenant.strategy";
+
+// Global: it applies to every request and every job of the app.
+ContextIdFactory.apply(tenantStrategy);
+// (Leave the line out, and every job opens a connection of its own.)
+
+const app = await NestFactory.createApplicationContext(AppModule, {
+  logger: ["error", "warn"],
+});
+const invoices = app.get<BunQueue<InvoiceJob>>(getQueueToken("invoices"));
+const sent = app.get(Sent);
+
+await invoices.add("send", { tenant: "acme", number: 1 });
+await invoices.add("send", { tenant: "acme", number: 2 });
+await invoices.add("send", { tenant: "globex", number: 3 });
+await sent.until(3);
+
+for (const line of sent.lines) console.log(line);
+await app.close();
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+invoice 1 for acme: processor 1, acme's connection 1
+invoice 2 for acme: processor 2, acme's connection 1
+invoice 3 for globex: processor 3, globex's connection 2
+```
+
+- **Three jobs, three processors**: `scope: Scope.REQUEST` on `@Processor()` builds one per job, and its `REQUEST` is that job.
+- **Two tenants, two connections**: acme's two jobs shared its durable tree, and so its `TenantDatabase`. Without the strategy, every job opens one: 1, 2, 3.
+- **Scope bubbles up**, as in an HTTP app: a singleton processor that needs a request-scoped provider is built per job too.
+
+## What to know
+
+- **The strategy is global.** `ContextIdFactory.apply()` sets it for every HTTP request and every job, so it must tell them apart: `isBunJob(request)` does, and an HTTP request goes on as before (`undefined`).
+- **Nothing is written on the job.** A provider that calls `ContextIdFactory.getByRequest()` itself gets a fresh context, not the job's.
+- **No lifecycle hook runs on a scoped instance**, as in NestJS: open and close per-job resources in the handler. A request-scoped processor's worker drains last on `app.close()`.
+- **Each job costs a resolve**, tens of microseconds. Keep processors singletons unless they need something per job.
+
+## Next
+
+[Use guards and pipes on NestJS jobs on Bun](/nest/how-to/guard-background-jobs/) runs the rest of NestJS's pipeline around a job.
