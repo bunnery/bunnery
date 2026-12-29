@@ -603,6 +603,9 @@ directions fails vectors.binary.
 C++ on the host (`src/tcp.hpp`, the standard library and POSIX sockets, a
 thread per session and per attempt; no TLS, no seal): 37/37 tcp, also
 under `make SANITIZE=1`, and the same three plants fail the same three
+checks. Swift in `swift:6.1` (`Sources/Tcp.swift`, Foundation, Dispatch and
+Glibc, a thread per session and per attempt; no TLS, no seal): 37/37 tcp,
+`swift format lint` clean, and the same three plants fail the same three
 checks.
 
 | Language | Channels | Seals | State |
@@ -617,7 +620,7 @@ checks.
 | PHP | tcp, unix, tcp+tls | yes | built (`src/tcp.php`, `EXECUTOR_BINDING=tcp`) |
 | Rust | tcp (loopback), unix | no | built (`src/tcp.rs`, `EXECUTOR_BINDING=tcp`) |
 | C++ | tcp (loopback), unix | no | built (`src/tcp.hpp`, `EXECUTOR_BINDING=tcp`) |
-| Swift | tcp (loopback), unix | no | next |
+| Swift | tcp (loopback), unix | no | built (`Sources/Tcp.swift`, `EXECUTOR_BINDING=tcp`) |
 
 ## 11. Parts
 

@@ -292,7 +292,7 @@
   "packages/jobs/lib/remote/serve/websocket.ts": { "unknown": 1 },
   "packages/jobs/lib/remote/testing/adapter.ts": { "assertion": 2, "unknown": 2 },
   "packages/jobs/lib/remote/testing/bindings/http-stream.ts": { "assertion": 8 },
-  "packages/jobs/lib/remote/testing/bindings/http.ts": { "assertion": 19, "unknown": 12 },
+  "packages/jobs/lib/remote/testing/bindings/http.ts": { "assertion": 17, "unknown": 10 },
   "packages/jobs/lib/remote/testing/client.ts": { "assertion": 3, "unknown": 9 },
   "packages/jobs/lib/remote/testing/conform.ts": { "assertion": 1 },
   "packages/jobs/lib/remote/testing/proxies.ts": { "assertion": 2 },

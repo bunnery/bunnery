@@ -3,7 +3,8 @@
   "tools": [{ "name": "swift", "version": ["swift", "--version"] }],
   "build": [["swift", "build", "-c", "release"]],
   "run": [".build/release/bunjobs-executor"],
-  "bindings": ["http", "http-stream"],
+  "bindings": ["http", "http-stream", "tcp"],
+  "tcp": { "channels": ["unix"], "seal": false },
   "docker": {
     "image": "swift:6.1",
     "env": { "HOME": "/cache/home" },
