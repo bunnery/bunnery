@@ -266,6 +266,7 @@ export const sections: Section[] = [
           "how-to/run-remote-jobs-on-azure-functions",
           "how-to/run-remote-jobs-on-node",
           "how-to/run-jobs-in-python",
+          "how-to/run-jobs-in-kotlin",
           "how-to/write-a-runtime-adapter",
           "how-to/run-each-job-in-a-container",
           "how-to/harden-a-child-process",

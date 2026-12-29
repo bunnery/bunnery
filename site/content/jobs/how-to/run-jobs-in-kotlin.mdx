@@ -1,0 +1,171 @@
+---
+title: Process Bun queue jobs in Kotlin or Java
+navTitle: In Kotlin or Java
+description: Run @bunnery/jobs handlers in a Kotlin or Java service as a remote executor, with signed requests, while the queue, retries and schedules stay in your Bun app.
+related:
+  - /jobs/how-to/run-jobs-in-another-language/
+  - /jobs/how-to/run-jobs-in-python/
+  - /jobs/how-to/test-a-remote-executor/
+---
+
+Your queue lives in a Bun app, but the code a job needs is on the JVM: a Kotlin service, a Java library. Run it in the **Kotlin reference executor**, one runnable jar built from three source files on the JDK and Kotlin's standard library, and have a remote worker in Bun send it each job. The queue, its retries and its schedules stay in Bun. This page adds a handler of your own, builds the jar and sends it a job. The Java executor has the same shape, at the end.
+
+**You will need** Java 17 or later, and Kotlin's compiler (`kotlinc`) or Docker to build the jar. The executor's files are in [`executors/kotlin`](https://github.com/bunnery/bunnery/tree/develop/executors/kotlin#readme).
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Copy the executor's folder in, as `executor/`:
+
+```sh title="Terminal" needs="Java 17 and Kotlin, or Docker"
+git clone --depth 1 https://github.com/bunnery/bunnery.git bunnery-repo
+cp -r bunnery-repo/executors/kotlin executor
+```
+
+Create `executor/src/WordCount.kt`, a handler of your own:
+
+```kotlin title="executor/src/WordCount.kt" from="examples/docs/jobs/how-to/run-jobs-in-kotlin/WordCount.kt"
+// A job handler of your own, beside the executor's files in src/.
+
+private val SPACES = Regex("\\s+")
+
+/** Counts the lines and words of a job's `text`. */
+val countWords =
+    Handler { job, signal ->
+        val text =
+            field(job.data, "text") as? String
+                // Wrong data stays wrong: fail for good, no retry.
+                ?: throw UnrecoverableJobError("data.text must be text")
+        val lines = text.lines()
+        var words = 0
+        lines.forEachIndexed { index, line ->
+            if (signal.aborted) throw signal.reason!!
+            words += line.split(SPACES).count { it.isNotEmpty() }
+            job.progress(Num.of(100 * (index + 1) / lines.size))
+        }
+        job.log("counted ${lines.size} lines")
+        mapOf("lines" to Num.of(lines.size), "words" to Num.of(words))
+    }
+```
+
+In `executor/src/Executor.kt`, add it to `HANDLERS`, the map from a job's name to its handler. Keep the executor's own: the test kit runs them.
+
+```kotlin
+val HANDLERS: Map<String, Handler> =
+    linkedMapOf(
+        "echo" to Handler { job, _ -> job.data },
+        "count-words" to countWords,
+        // … the executor's other handlers, as they are
+    )
+```
+
+Build the jar. `build.sh` uses `kotlinc` when it is on your `PATH`:
+
+```sh title="Terminal" needs="Java 17 and Kotlin, or Docker"
+sh executor/build.sh
+```
+
+Without `kotlinc`, build it in Gradle's image, whose Gradle carries a Kotlin compiler:
+
+```sh title="Terminal" needs="Java 17 and Kotlin, or Docker"
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/executor:/work" -w /work gradle:jdk17 sh build.sh
+```
+
+Start it with a secret of at least 32 bytes, the one the worker will use, and leave it running:
+
+```sh title="Terminal" needs="Java 17 and Kotlin, or Docker"
+EXECUTOR_SECRET=replace-me-with-32-random-characters EXECUTOR_PORT=4000 java -jar executor/build/executor.jar
+```
+
+It prints where it listens, as one line of JSON:
+
+```json
+{ "listening": "http://127.0.0.1:4000/bun-jobs", "pid": 1234 }
+```
+
+In a second terminal, in the same folder, create `worker.ts`, the remote worker in your Bun app:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/run-jobs-in-kotlin/worker.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+const placeholder = "replace-me-with-32-random-characters";
+const secret = process.env.EXECUTOR_SECRET ?? placeholder;
+// Or tcp://127.0.0.1:4000 with EXECUTOR_BINDING=tcp.
+const http = "http://127.0.0.1:4000/bun-jobs";
+const url = process.env.EXECUTOR_URL ?? http;
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+const texts = jobs.queue("texts");
+const worker = jobs.remoteWorker("texts", { url, secret });
+
+const done = Promise.withResolvers<void>();
+worker.on("completed", () => done.resolve());
+
+const text = "one two three\nfour five";
+const job = await texts.add("count-words", { text });
+void worker.run();
+await done.promise;
+await worker.close();
+
+const ended = await job.refresh();
+const { logs } = await texts.getJobLogs(job.id);
+console.log(`result: ${JSON.stringify(ended?.returnValue)}`);
+console.log(`progress: ${String(ended?.progress)}`);
+console.log(`log: ${logs.join(", ")}`);
+console.log(`binding: ${worker.target.remote?.binding}`);
+await jobs.close();
+```
+
+```sh title="Terminal" needs="Java 17 and Kotlin, or Docker"
+bun worker.ts
+```
+
+```text title="You should see" needs="Java 17 and Kotlin, or Docker"
+result: {"lines":2,"words":5}
+progress: 100
+log: counted 2 lines
+binding: http-stream
+```
+
+The job ran on the JVM. Its progress and its log line reached the job in Bun as the handler made them.
+
+## What a handler gets
+
+- **`job`** has `id`, `name`, `data`, `attempt`, `log(line)` and `progress(value)`. `data` is the job's data as a JSON tree: maps, lists, strings, `Num`, `Boolean` and `null`. `field(data, key)` reads one member of a map.
+- **`Num`** is a JSON number kept as its text, so a job's data goes back exactly as it came. Make one with `Num.of(…)`.
+- **`signal`** is aborted when the worker cancels the attempt or its time runs out. Check `signal.aborted` in a long loop, or wait with `signal.waitFor(ms)`, which answers `true` once it is aborted.
+- **What it returns** is the job's result: maps, lists, strings, numbers, booleans, or `null`. An exception fails the attempt, and the queue retries it per the job's `attempts`. `UnrecoverableJobError` fails it for good.
+- **Each attempt runs on a thread of its own.**
+
+## Keep one connection open
+
+The Kotlin executor also serves the `tcp` binding: one session per worker, in binary frames, instead of a request per job. Start the jar with `EXECUTOR_BINDING=tcp`, and the worker with `EXECUTOR_URL=tcp://127.0.0.1:4000`. It prints `binding: tcp`. From another host, a plain `tcp:` session is encrypted by the executor itself, with keys made from the secret, so it needs no certificate: [Run a @bunnery/jobs executor over TCP, TLS or a Unix socket](/jobs/how-to/run-an-executor-over-tcp/).
+
+## In Java
+
+[`executors/java`](https://github.com/bunnery/bunnery/tree/develop/executors/java#readme) is the same executor in Java, with the same structure. Copy that folder in instead, add a handler with `HANDLERS.put("count-words", (job, signal) -> …)` in its `src/Executor.java`, then, in the folder, build and start it with the JDK alone:
+
+```sh title="Terminal" needs="Java 17"
+javac -d build src/Json.java src/Executor.java
+EXECUTOR_SECRET=replace-me-with-32-random-characters EXECUTOR_PORT=4000 java -cp build Executor
+```
+
+## Go live
+
+- **One process holds its state.** The remembered outcomes, the fences and the replay cache are in memory: a restart forgets them, and two copies behind a load balancer do not share them. Run one copy, or keep that state in a shared store.
+- **Put TLS in front of the HTTP server**, a proxy that passes the body through unchanged: a worker accepts `http:` only to a loopback address.
+- **Make a long secret** with `openssl rand -base64 32`. A comma list in `EXECUTOR_SECRET` rotates it: the first key signs, any of them verifies.
+- **Stopping it drains.** On `SIGTERM` it stops taking work, finishes what runs, and exits.
+
+## Next
+
+[Test a remote job executor with the kit](/jobs/how-to/test-a-remote-executor/) checks the jar against the protocol, from the command line.
