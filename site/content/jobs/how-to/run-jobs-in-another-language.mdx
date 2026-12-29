@@ -2,6 +2,8 @@
 title: Run @bunnery/jobs jobs in another language
 navTitle: Run jobs in another language
 description: Run a @bunnery/jobs queue's jobs in another language, such as Python, Go, Rust, Java or PHP, with a reference executor and a remote worker in Bun.
+related:
+  - /jobs/how-to/run-an-executor-over-tcp/
 ---
 
 Your queue lives in a Bun app, but the code a job runs is in another language: a Python model, a Rust parser, a Java library. Run that code in a small server of its own, a **remote executor**, and have a remote worker in Bun send it each job. The queue, its retries and its schedules stay in Bun; the executor only runs the job and answers.
@@ -74,6 +76,8 @@ Run it with the same secret, `EXECUTOR_SECRET=change-me-to-a-long-random-secret 
 
 Every reference executor here also serves the `tcp` binding: one long-lived session per worker, in binary frames, instead of a request per job. Start Python's `tcp_executor.py` instead of `http_executor.py`, or the others with `EXECUTOR_BINDING=tcp`, and give the worker its URL, `tcp://127.0.0.1:41235`, with no `binding`. Between machines, give the executor a certificate (`EXECUTOR_TLS_CERT` and `EXECUTOR_TLS_KEY`) and connect to its `tcp+tls:` URL. The Node.js, Go, Java, Kotlin, C#, Ruby and PHP executors also encrypt a plain `tcp:` session from another host themselves; Python's accepts plain `tcp:` only on the same host; Rust's, C++'s and Swift's serve no TLS, so they stay on one machine. On one machine, `EXECUTOR_UNIX` serves a Unix socket, `unix:///run/media.sock`.
 
+The steps, the worker's code and the certificate: [Run a @bunnery/jobs executor over TCP, TLS or a Unix socket](/jobs/how-to/run-an-executor-over-tcp/).
+
 ## Keep it running safely
 
 - **A job runs again after a lost answer, not twice at once.** The executor remembers each attempt's outcome for ten minutes, so a retried request gets the same answer instead of a second run.
@@ -81,3 +85,7 @@ Every reference executor here also serves the `tcp` binding: one long-lived sess
 - **Give remote jobs a timeout.** A stopped executor is noticed by the job's own `timeout` over `"http"`, and sooner over `"http-stream"`.
 
 To write an executor in a language with no reference, start from [the protocol](https://github.com/bunnery/bunnery/blob/develop/packages/jobs/docs/remote/PROTOCOL.md): every message, signature and test vector is there.
+
+## Next
+
+- [Run a @bunnery/jobs executor over TCP, TLS or a Unix socket](/jobs/how-to/run-an-executor-over-tcp/): one session per worker instead of a request per job.

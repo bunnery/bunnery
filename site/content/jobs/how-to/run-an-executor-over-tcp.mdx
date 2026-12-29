@@ -1,0 +1,112 @@
+---
+title: Run a @bunnery/jobs executor over TCP, TLS or a Unix socket
+navTitle: Run an executor over TCP
+description: Keep one connection open between a Bun worker and a remote executor in another language, over loopback TCP, a Unix socket or TLS, with a reference executor.
+related:
+  - /jobs/how-to/run-jobs-in-another-language/
+---
+
+A remote worker can send each job to its executor as an HTTP request, or keep **one session** open and send every job over it, in small binary frames. The session costs one handshake instead of one per job, and the executor's heartbeats tell the worker at once when it stops. This page runs the Python reference executor that way, on the same host first, then on another one, and then the Node.js or Go one, which needs no certificate between machines.
+
+**You will need** Python 3.10 or later on the executor's host, the three files of [`executors/python`](https://github.com/bunnery/bunnery/tree/develop/executors/python#readme), and, between machines, `openssl` to make a certificate. For the Node.js executor, Node.js 24 and [`executors/node`](https://github.com/bunnery/bunnery/tree/develop/executors/node#readme)'s `executor.mjs`; for the Go one, Go 1.22 or later and [`executors/go`](https://github.com/bunnery/bunnery/tree/develop/executors/go#readme).
+
+## Start it on the same host
+
+Give it a secret of at least 32 bytes, the one the worker will use:
+
+```sh title="Terminal" needs="Python 3.10 and the executors/python files"
+EXECUTOR_SECRET=change-me-to-a-long-random-secret EXECUTOR_PORT=41235 python3 tcp_executor.py
+```
+
+It prints where it listens, as one line of JSON:
+
+```json
+{ "listening": "tcp://127.0.0.1:41235", "pid": 1234 }
+```
+
+Plain `tcp:` is only for the same host. The executor refuses a plain connection from any other address, because nothing would hide the jobs' data on the way.
+
+## Connect the worker
+
+The worker needs no `binding`: a `tcp:`, `tcp+tls:` or `unix:` URL is the session binding. Create `worker.ts`:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/run-an-executor-over-tcp/worker.ts"
+import { BunJobs } from "@bunnery/jobs";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "redis", url: "redis://127.0.0.1:6379" },
+});
+
+await jobs.queue("reports").add("echo", { month: "2026-12" });
+
+// tcp://127.0.0.1:41235 on the same host, unix:///run/reports.sock for a
+// socket, or tcp+tls://reports.internal:7443 between machines.
+const url = Bun.env.EXECUTOR_URL ?? "tcp://127.0.0.1:41235";
+
+// The certificate's issuer, when it is your own and not a public one.
+const ca = Bun.env.EXECUTOR_CA;
+
+const worker = jobs.remoteWorker("reports", {
+  url,
+  secret: Bun.env.EXECUTOR_SECRET!,
+  ...(ca === undefined ? {} : { tls: { ca: await Bun.file(ca).text() } }),
+});
+
+// One session for every job, until the worker is closed.
+await worker.run();
+```
+
+```sh title="Terminal" needs="Python 3.10 and the executors/python files"
+EXECUTOR_SECRET=change-me-to-a-long-random-secret bun worker.ts
+```
+
+The `echo` job is sent over the session and answered with its data. Progress and log lines arrive as the job runs, and every frame is signed with the secret both ways.
+
+## Use a Unix socket instead
+
+On one machine, a socket's file permissions decide who may connect, and no port is open:
+
+```sh title="Terminal" needs="Python 3.10 and the executors/python files"
+EXECUTOR_SECRET=change-me-to-a-long-random-secret EXECUTOR_UNIX=/run/reports.sock python3 tcp_executor.py
+```
+
+Then start the worker with `EXECUTOR_URL=unix:///run/reports.sock`.
+
+## Reach it from another machine over TLS
+
+Make a certificate for the name the worker connects to, and start the executor with it:
+
+```sh title="Terminal" needs="Python 3.10, openssl and the executors/python files"
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 365 -subj /CN=reports.internal -addext subjectAltName=DNS:reports.internal -keyout executor.key -out executor.pem
+EXECUTOR_SECRET=change-me-to-a-long-random-secret EXECUTOR_HOST=0.0.0.0 EXECUTOR_PORT=7443 EXECUTOR_TLS_CERT=executor.pem EXECUTOR_TLS_KEY=executor.key python3 tcp_executor.py
+```
+
+It listens on `tcp+tls://0.0.0.0:7443`. On the worker's machine, with a copy of `executor.pem`, start it with `EXECUTOR_URL=tcp+tls://reports.internal:7443 EXECUTOR_CA=executor.pem`. A certificate from a public authority needs no `EXECUTOR_CA`.
+
+## Reach the Node.js or Go executor without a certificate
+
+The Node.js executor serves the same session from the same file as its HTTP bindings, chosen with `EXECUTOR_BINDING=tcp`. A plain `tcp:` session from another host is encrypted with AES-256-GCM, under keys derived from the secret and both sides' random nonces, whether or not the worker asks, so it can listen beyond loopback without TLS:
+
+```sh title="Terminal" needs="Node.js 24 and executors/node/executor.mjs"
+EXECUTOR_SECRET=change-me-to-a-long-random-secret EXECUTOR_BINDING=tcp EXECUTOR_HOST=0.0.0.0 EXECUTOR_PORT=41235 node executor.mjs
+```
+
+The Go executor does the same, built with `go build -o bin/bunjobs-executor .` in `executors/go`:
+
+```sh title="Terminal" needs="Go 1.22 and the executors/go files"
+EXECUTOR_SECRET=change-me-to-a-long-random-secret EXECUTOR_BINDING=tcp EXECUTOR_HOST=0.0.0.0 EXECUTOR_PORT=41235 ./bin/bunjobs-executor
+```
+
+Start the worker with `EXECUTOR_URL=tcp://reports.internal:41235`. `EXECUTOR_UNIX`, `EXECUTOR_TLS_CERT` and `EXECUTOR_TLS_KEY` work for both as they do for Python's.
+
+## Which references serve it
+
+- **Python's** serves loopback `tcp:`, `unix:` and `tcp+tls:`. Its standard library has no AES-GCM, so it cannot encrypt a plain `tcp:` session itself, and asks for TLS between machines instead.
+- **Node.js's** and **Go's** serve `tcp:`, `unix:` and `tcp+tls:`, and encrypt a plain `tcp:` session from another host themselves.
+
+The other references list what they serve in [the executors' README](https://github.com/bunnery/bunnery/tree/develop/executors#readme).
+
+## Next
+
+- [Run @bunnery/jobs jobs in another language](/jobs/how-to/run-jobs-in-another-language/): the HTTP bindings, the handlers and the other languages.
