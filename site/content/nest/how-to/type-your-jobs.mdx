@@ -1,0 +1,338 @@
+---
+title: Type a NestJS app's background jobs
+navTitle: Type your jobs
+description: Give NestJS background jobs on Bun real types with no casts, so a queue's data and result, a handler's answer and a job event's listener are all checked.
+related:
+  - /nest/jobs/
+  - /nest/how-to/validate-job-data/
+  - /nest/how-to/react-to-job-events/
+  - /jobs/reference/registry/
+---
+
+NestJS finds a job handler at run time, by its decorator, so nothing in a plain `@Process("pay")` tells the compiler what the handler takes or answers. A typo in a return value, or a listener that expects a `Receipt` where the job answers a string, is found in production. @bunnery/nest's job decorators take type arguments: the handler must then answer with the type you name, and a listener is checked against the job's data and result. In this page an app takes a payment and builds a report, each typed end to end, and a file of mistakes shows what the compiler refuses.
+
+## Try it
+
+Make a project with @bunnery/jobs and zod:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/jobs zod
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+Create `payment.schema.ts`. Each schema checks the data at run time, and its type is the one the code below names:
+
+```ts title="payment.schema.ts" from="examples/docs/nest/how-to/type-your-jobs/payment.schema.ts"
+import { z } from "zod";
+
+/** A payment to take: who pays, and how much in cents. */
+export const PaymentSchema = z.object({
+  customer: z.string().min(1),
+  cents: z.number().int().positive(),
+});
+export type Payment = z.output<typeof PaymentSchema>;
+
+/** What a payment job answers with. */
+export const ReceiptSchema = z.object({
+  customer: z.string(),
+  paid: z.number(),
+});
+export type Receipt = z.output<typeof ReceiptSchema>;
+
+/** A report to build, for one month. */
+export const ReportSchema = z.object({ month: z.string().min(1) });
+export type Report = z.output<typeof ReportSchema>;
+```
+
+Create `heard.service.ts`, where the handlers write down what they did:
+
+```ts title="heard.service.ts" from="examples/docs/nest/how-to/type-your-jobs/heard.service.ts"
+import { Injectable } from "@nestjs/common";
+
+/** What the listeners heard, for a route to show. */
+@Injectable()
+export class HeardService {
+  readonly heard: string[] = [];
+}
+```
+
+Create `payments.processor.ts`. `@Process<Receipt>` holds the handler to answering with a `Receipt`, and `@OnWorkerEvent<Payment, Receipt, "completed">` types the listener's job and result:
+
+```ts title="payments.processor.ts" from="examples/docs/nest/how-to/type-your-jobs/payments.processor.ts"
+import type { Job } from "@bunnery/jobs";
+import type { Payment, Receipt } from "./payment.schema";
+import { OnWorkerEvent, Process, Processor } from "@bunnery/nest/jobs";
+import { HeardService } from "./heard.service";
+
+@Processor("payments")
+export class PaymentsProcessor {
+  constructor(private readonly heard: HeardService) {}
+
+  /** Must answer with a Receipt: anything else is a compile error. */
+  @Process<Receipt>("pay")
+  pay(job: Job<Payment>): Receipt {
+    return { customer: job.data.customer, paid: job.data.cents };
+  }
+
+  /** The worker's "completed" event, with the job's types named. */
+  @OnWorkerEvent<Payment, Receipt, "completed">("completed")
+  paid(job: Job<Payment, Receipt>, receipt: Receipt) {
+    this.heard.heard.push(`${job.data.customer} paid ${receipt.paid}`);
+  }
+}
+```
+
+Create `report.jobs.ts`. `@DefineJob<string>` does the same for a job of the registry, which any part of the app adds by name:
+
+```ts title="report.jobs.ts" from="examples/docs/nest/how-to/type-your-jobs/report.jobs.ts"
+import type { Job } from "@bunnery/jobs";
+import type { Report } from "./payment.schema";
+import { DefineJob } from "@bunnery/nest/jobs";
+import { Injectable } from "@nestjs/common";
+import { HeardService } from "./heard.service";
+import { ReportSchema } from "./payment.schema";
+
+@Injectable()
+export class ReportJobs {
+  constructor(private readonly heard: HeardService) {}
+
+  /** A job of the registry: its data checked by the schema, its answer a string. */
+  @DefineJob<string>("report", { schema: { data: ReportSchema } })
+  report(job: Job<Report>): string {
+    const done = `Report for ${job.data.month} is ready`;
+    this.heard.heard.push(done);
+    return done;
+  }
+}
+```
+
+Create `payments.controller.ts`. The queue is a `BunQueue<Payment, Receipt>`, so `add()` takes a `Payment` and a job's `returnValue` is a `Receipt`:
+
+```ts title="payments.controller.ts" from="examples/docs/nest/how-to/type-your-jobs/payments.controller.ts"
+import type { BunJobs, BunQueue } from "@bunnery/jobs";
+import type { Payment, Receipt } from "./payment.schema";
+import { InjectBunJobs, InjectQueue } from "@bunnery/nest/jobs";
+import { Body, Controller, Get, Param, Post } from "@nestjs/common";
+import { HeardService } from "./heard.service";
+
+@Controller()
+export class PaymentsController {
+  constructor(
+    @InjectQueue("payments")
+    private readonly payments: BunQueue<Payment, Receipt>,
+    @InjectBunJobs() private readonly jobs: BunJobs,
+    private readonly heard: HeardService,
+  ) {}
+
+  @Post("payments")
+  async pay(@Body() payment: Payment) {
+    const job = await this.payments.add("pay", payment);
+    return { id: job.id };
+  }
+
+  @Get("payments/:id")
+  async receipt(@Param("id") id: string) {
+    const job = await this.payments.getJob(id);
+    return { state: job?.state, receipt: job?.returnValue };
+  }
+
+  @Get("heard")
+  listHeard() {
+    return this.heard.heard.toSorted();
+  }
+
+  @Post("reports")
+  async report(@Body() body: { month: string }) {
+    const job = await this.jobs.now("report", body);
+    return { id: job.id };
+  }
+}
+```
+
+Create `app.module.ts`. The queue's schema checks each payment when it is added:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/type-your-jobs/app.module.ts"
+import { BunJobsModule } from "@bunnery/nest/jobs";
+import { Module } from "@nestjs/common";
+import { HeardService } from "./heard.service";
+import { PaymentSchema } from "./payment.schema";
+import { PaymentsController } from "./payments.controller";
+import { PaymentsProcessor } from "./payments.processor";
+import { ReportJobs } from "./report.jobs";
+
+@Module({
+  imports: [
+    BunJobsModule.forRoot({ namespace: "my-app", driver: { type: "memory" } }),
+    BunJobsModule.registerQueue({
+      name: "payments",
+      options: { schema: { data: PaymentSchema } },
+    }),
+  ],
+  controllers: [PaymentsController],
+  providers: [HeardService, PaymentsProcessor, ReportJobs],
+})
+export class AppModule {}
+```
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It takes a payment and asks for a report, then reads the payment's receipt and what the handlers heard:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/type-your-jobs/try.ts"
+import { z } from "zod";
+
+const base = "http://localhost:3000";
+
+const Added = z.object({ id: z.string() });
+const Paid = z.object({
+  state: z.string(),
+  receipt: z.object({ customer: z.string(), paid: z.number() }).nullish(),
+});
+
+/** Sends JSON to the app, and reads the job's id from the answer. */
+async function post(path: string, body: object) {
+  const answer = await fetch(`${base}${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return Added.parse(await answer.json()).id;
+}
+
+const id = await post("/payments", { customer: "ada", cents: 2500 });
+await post("/reports", { month: "may" });
+
+// Ask for the payment until its job has finished.
+let paid = Paid.parse(await (await fetch(`${base}/payments/${id}`)).json());
+for (let i = 0; i < 40 && paid.state !== "completed"; i++) {
+  await Bun.sleep(100);
+  paid = Paid.parse(await (await fetch(`${base}/payments/${id}`)).json());
+}
+console.log("payment:", JSON.stringify(paid));
+
+await Bun.sleep(300); // time for the report
+const heard = await fetch(`${base}/heard`);
+console.log("heard:", await heard.text());
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+payment: {"state":"completed","receipt":{"customer":"ada","paid":2500}}
+heard: ["Report for may is ready","ada paid 2500"]
+```
+
+## What the compiler refuses
+
+Create `refused.ts`. Each `@ts-expect-error` line marks a decorator the compiler refuses, and says why. Remove one and `bun check`, or your editor, reports the error on the line under it:
+
+```ts title="refused.ts" from="examples/docs/nest/how-to/type-your-jobs/refused.ts"
+import type { Job } from "@bunnery/jobs";
+import type { Payment, Receipt } from "./payment.schema";
+import {
+  DefineJob,
+  OnWorkerEvent,
+  Process,
+  Processor,
+} from "@bunnery/nest/jobs";
+import { ReportSchema } from "./payment.schema";
+
+// Each line below the comment that says why is a compile error.
+@Processor("payments")
+export class Refused {
+  // @ts-expect-error: a Receipt was promised, and this answers a string.
+  @Process<Receipt>("pay")
+  pay(job: Job<Payment>): string {
+    return job.data.customer;
+  }
+
+  // @ts-expect-error: the plain form types the job Job<unknown, unknown>.
+  @OnWorkerEvent("completed")
+  paid(job: Job<Payment, Receipt>, receipt: Receipt) {
+    console.log(job.data.customer, receipt.paid);
+  }
+
+  // @ts-expect-error: "dead" hands over the last error, not a Receipt.
+  @OnWorkerEvent<Payment, Receipt, "dead">("dead")
+  died(job: Job<Payment, Receipt>, receipt: Receipt) {
+    console.log(job.data.customer, receipt.paid);
+  }
+
+  // @ts-expect-error: the result schema takes a Report, not a Receipt.
+  @DefineJob<Receipt>("refund", { schema: { result: ReportSchema } })
+  refund(job: Job<Payment>): Receipt {
+    return { customer: job.data.customer, paid: -job.data.cents };
+  }
+
+  // Untyped, as before: any method fits, and the job is untyped.
+  @Process("log")
+  log(job: Job) {
+    console.log(job.name);
+  }
+}
+```
+
+- **A wrong answer.** `@Process<Receipt>` and `@DefineJob<Receipt>` take any parameters, but the method must answer with a `Receipt` or a promise of one.
+- **A listener typed without types.** The plain `@OnWorkerEvent("completed")` types the job as `Job<unknown, unknown>`, so a parameter typed `Job<Payment, Receipt>` is refused. Name the types, or use the queue's token class.
+- **The wrong event.** With a third type argument the method must fit that event's listener alone: `"dead"` hands over the last error, not a result.
+- **A result schema of another type.** With `@DefineJob<Receipt>`, a `schema.result` must take a `Receipt`.
+
+## The lines that matter
+
+- **`BunQueue<Payment, Receipt>`** is the queue's data and result. `@InjectQueue("payments")` hands over the same queue whatever type you name, so name the one its schema checks.
+- **Untyped decorators work as before.** `@Process("log")` with no type argument takes any method, and its job is untyped: its data and result are `unknown` unless a `schema` checks them at run time.
+- **`applyDecorators()` takes only the untyped forms.** A typed decorator is not a plain `MethodDecorator`, so `applyDecorators(Process<Receipt>("pay"))` is a compile error. Put a typed decorator on the method itself.
+- **Types are not checks.** A job added by another program, or by an older version of this one, reaches the handler as whatever was stored. The queue's `schema` checks it at run time; [Validate background job data in NestJS](/nest/how-to/validate-job-data/) shows where.
+
+## Next
+
+[React to background job events in NestJS](/nest/how-to/react-to-job-events/) runs code when a job completes or dies, with the listeners typed as here. The [jobs registry reference](/jobs/reference/registry/) explains the jobs `@DefineJob` defines.

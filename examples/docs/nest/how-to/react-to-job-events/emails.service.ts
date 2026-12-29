@@ -7,21 +7,21 @@ import { HeardService } from "./heard.service";
 export class EmailsService {
   constructor(private readonly heard: HeardService) {}
 
-  @Process("welcome")
-  welcome(job: Job<WelcomeEmail>) {
+  @Process<string>("welcome")
+  welcome(job: Job<WelcomeEmail>): string {
     if (job.data.to.endsWith("@gone.example.com")) {
       throw new Error(`no mailbox for ${job.data.to}`);
     }
     return job.data.to;
   }
 
-  @OnWorkerEvent("completed")
-  completed(_job: Job, result: unknown) {
-    this.heard.sent.push(String(result));
+  @OnWorkerEvent<WelcomeEmail, string, "completed">("completed")
+  completed(_job: Job<WelcomeEmail, string>, result: string) {
+    this.heard.sent.push(result);
   }
 
-  @OnWorkerEvent("dead")
-  died(_job: Job, error: Error) {
+  @OnWorkerEvent<WelcomeEmail, string, "dead">("dead")
+  died(_job: Job<WelcomeEmail, string>, error: Error) {
     this.heard.dead.push(error.message);
   }
 }

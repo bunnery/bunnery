@@ -86,27 +86,27 @@ import { HeardService } from "./heard.service";
 export class EmailsService {
   constructor(private readonly heard: HeardService) {}
 
-  @Process("welcome")
-  welcome(job: Job<WelcomeEmail>) {
+  @Process<string>("welcome")
+  welcome(job: Job<WelcomeEmail>): string {
     if (job.data.to.endsWith("@gone.example.com")) {
       throw new Error(`no mailbox for ${job.data.to}`);
     }
     return job.data.to;
   }
 
-  @OnWorkerEvent("completed")
-  completed(_job: Job, result: unknown) {
-    this.heard.sent.push(String(result));
+  @OnWorkerEvent<WelcomeEmail, string, "completed">("completed")
+  completed(_job: Job<WelcomeEmail, string>, result: string) {
+    this.heard.sent.push(result);
   }
 
-  @OnWorkerEvent("dead")
-  died(_job: Job, error: Error) {
+  @OnWorkerEvent<WelcomeEmail, string, "dead">("dead")
+  died(_job: Job<WelcomeEmail, string>, error: Error) {
     this.heard.dead.push(error.message);
   }
 }
 ```
 
-- **`@OnWorkerEvent("completed")`** runs after each job this worker finishes, with the job and what its handler returned.
+- **`@OnWorkerEvent<WelcomeEmail, string, "completed">("completed")`** runs after each job this worker finishes, with the job and what its handler returned. The type arguments name the job's data, its result and the event, so `result` is a `string`. Without them the job is `Job<unknown, unknown>`, and a typed parameter is a compile error. [Type a NestJS app's background jobs](/nest/how-to/type-your-jobs/) has the rest.
 - **`@OnWorkerEvent("dead")`** runs when a job has no tries left, with its last error. This job has one try, so its first error ends it. `failed` runs after every failed try instead, retried or not.
 
 A second provider hears every job added to the queue, by any process:
