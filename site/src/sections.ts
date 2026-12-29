@@ -262,6 +262,8 @@ export const sections: Section[] = [
         pages: [
           "how-to/run-jobs-on-a-serverless-function",
           "how-to/run-remote-jobs-on-cloudflare-workers",
+          "how-to/run-remote-jobs-on-aws-lambda",
+          "how-to/run-remote-jobs-on-azure-functions",
           "how-to/run-each-job-in-a-container",
           "how-to/harden-a-child-process",
           "how-to/stream-progress-from-a-remote-job",
