@@ -181,6 +181,34 @@ describe("FrameWriter", () => {
     expect(() => writer.send(frame(3, 64))).toThrow("closed");
   });
 
+  it("ends the connection when a write throws, in send or in drain: nothing more goes on a stream that may hold part of a frame", () => {
+    for (const where of ["send", "drain"] as const) {
+      let calls = 0;
+      const { socket, written, state } = slowSocket(() => 0);
+      const write = socket.write;
+      socket.write = (data) => {
+        calls += 1;
+        if (calls === 2) {
+          throw new Error("the socket refused the write");
+        }
+        return where === "send" ? data.length : write(data);
+      };
+      const writer = new FrameWriter(socket, 100_000);
+      writer.send(frame(1, 64));
+      if (where === "send") {
+        expect(() => writer.send(frame(2, 64))).toThrow(
+          "the socket refused the write",
+        );
+      } else {
+        writer.drain();
+      }
+      expect(state.terminated, where).toBe(true);
+      expect(writer.buffered, where).toBe(0);
+      expect(() => writer.send(frame(3, 64)), where).toThrow("closed");
+      expect(written, where).toHaveLength(0);
+    }
+  });
+
   it("rejects every send once closed", () => {
     const { socket } = slowSocket(() => 0);
     const writer = new FrameWriter(socket, 1_000);

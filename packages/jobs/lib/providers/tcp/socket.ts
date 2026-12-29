@@ -300,14 +300,22 @@ export class FrameWriter {
     }
     const length = new Uint8Array(4);
     new DataView(length.buffer).setUint32(0, frame.length);
-    if (frame.length <= COALESCE_BYTES) {
-      const whole = new Uint8Array(size);
-      whole.set(length, 0);
-      whole.set(frame, 4);
-      this.#write(whole);
-    } else {
-      this.#write(length);
-      this.#write(frame);
+    try {
+      if (frame.length <= COALESCE_BYTES) {
+        const whole = new Uint8Array(size);
+        whole.set(length, 0);
+        whole.set(frame, 4);
+        this.#write(whole);
+      } else {
+        this.#write(length);
+        this.#write(frame);
+      }
+    } catch (error) {
+      // A write that threw may have left part of a frame on the stream, and
+      // the frame has spent its place in the session's sequence: nothing more
+      // may go on this connection. The session resumes on another.
+      this.#fail();
+      throw error;
     }
   }
 
@@ -315,7 +323,14 @@ export class FrameWriter {
   drain(): void {
     while (this.#queue.length > 0 && !this.#closed) {
       const head = this.#queue[0]!;
-      const taken = this.#socket.write(head);
+      let taken: number;
+      try {
+        taken = this.#socket.write(head);
+      } catch {
+        // As in send(): the stream may hold part of a frame, so it ends.
+        this.#fail();
+        return;
+      }
       if (taken >= head.length) {
         this.#queue.shift();
         this.#queued -= head.length;
@@ -353,6 +368,16 @@ export class FrameWriter {
     this.#flushed = [];
     for (const resolve of waiting) {
       resolve();
+    }
+  }
+
+  /** Ends the connection after a write that threw: closed here, cut at the socket. */
+  #fail(): void {
+    this.close();
+    try {
+      this.#socket.terminate();
+    } catch {
+      // Already gone.
     }
   }
 
