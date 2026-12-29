@@ -1,0 +1,209 @@
+---
+title: Require 2FA when one account is under attack
+navTitle: 2FA under attack
+description: When one account fails from many addresses, @bunnery/security tags its sign-ins so your Bun app asks for a second factor, while the owner's device signs in.
+related:
+  - /security/sign-in/
+  - /security/how-to/limit-two-factor-code-guesses/
+  - /security/how-to/catch-a-password-spray/
+---
+
+Asking for a code from an authenticator app on every sign-in protects an account, and annoys the people who own it. Most days nobody is attacking the account, and the password is enough. When someone tries one account's password from address after address, that changes. In this guide @bunnery/security notices it and tags that account's sign-ins `step-up`, and your app asks for the second factor (a code from the person's phone) on those sign-ins only. The owner's own laptop keeps signing in with the password alone.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir step-up
+cd step-up
+bun init -y
+bun add @bunnery/security zod
+```
+
+## 2. Write the server
+
+Create `server.ts`. It knows one account, `ada`. Once the password is right, it asks for Ada's code only when the request carries the `step-up` tag:
+
+```ts title="server.ts" from="examples/docs/security/how-to/ask-for-2fa-when-attacked/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { requestSecurity } from "@bunnery/security/http";
+import { withSecurity } from "@bunnery/security/serve";
+import { z } from "zod";
+
+const Login = z.object({
+  username: z.string(),
+  password: z.string(),
+  code: z.string().optional(),
+});
+
+// A stand-in for your accounts table. The code is what
+// Ada's authenticator app shows.
+const accounts = new Map([
+  ["ada", { password: "correct horse", code: "424242" }],
+]);
+
+const security = createSecurity({
+  secret: "replace-me-with-32-random-characters",
+  policy: {
+    profiles: {
+      login: {
+        // Five addresses failing one account, to see it
+        // work. The default is ten in an hour.
+        distinctAddresses: { stepUpAt: 5 },
+      },
+    },
+  },
+  identify: async (request) => {
+    if (request.method !== "POST") return undefined;
+    const copy = request.clone();
+    const { username } = Login.parse(await copy.json());
+    return { username };
+  },
+});
+
+async function login(request: Request) {
+  const body = Login.parse(await request.json());
+  const account = accounts.get(body.username);
+  if (account?.password !== body.password) {
+    return new Response("Login failed\n", { status: 401 });
+  }
+  const tags = requestSecurity(request)?.decision?.tags;
+  const attacked = tags?.includes("step-up") === true;
+  if (attacked && body.code !== account.code) {
+    const ask = "Enter the code from your authenticator\n";
+    return new Response(ask, { status: 401 });
+  }
+  return new Response("Welcome!\n");
+}
+
+// Which routes are sign-ins.
+function profile(request: Request) {
+  const { pathname } = new URL(request.url);
+  return pathname === "/login" ? "login" : undefined;
+}
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, login, {
+    trustProxy: "loopback",
+    profile,
+  }),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+- **`distinctAddresses: { stepUpAt: 5 }`** tags the account once five different addresses have failed to sign in to it. The default is ten in an hour, which is what to keep on a real server.
+- **`requestSecurity(request)?.decision?.tags`** is how the handler reads the tag.
+- **`profile`** marks `/login` as a sign-in, and `identify` names the account being tried.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Attack Ada's account
+
+Create `try.ts`. Ada signs in on her laptop and keeps the device cookie it gets back. Someone guesses her password from five addresses. Then Ada signs in again, from the laptop and from a new phone:
+
+```ts title="try.ts" from="examples/docs/security/how-to/ask-for-2fa-when-attacked/try.ts"
+const url = "http://localhost:3000/login";
+const deviceCookie = "__Host-bun-security-device";
+
+interface Attempt {
+  from: string;
+  password: string;
+  code?: string;
+  cookie?: string;
+}
+
+async function signIn(attempt: Attempt) {
+  const headers = new Headers({
+    "Content-Type": "application/json",
+    "X-Forwarded-For": attempt.from,
+  });
+  const { password, code, cookie } = attempt;
+  if (cookie) headers.set("Cookie", cookie);
+  const body = JSON.stringify({
+    username: "ada",
+    password,
+    code,
+  });
+  const response = await fetch(url, {
+    method: "POST",
+    headers,
+    body,
+  });
+  const text = (await response.text()).trim();
+  const status = `${response.status} ${text}`;
+  console.log(`${attempt.from}: ${status}`);
+  // The device cookie a good sign-in sets.
+  return response.headers
+    .getSetCookie()
+    .find((value) => value.startsWith(deviceCookie))
+    ?.split(";")[0];
+}
+
+console.log("Ada signs in on her laptop:");
+const laptop = "203.0.113.5";
+const password = "correct horse";
+const cookie = await signIn({ from: laptop, password });
+
+console.log("Someone guesses from five addresses:");
+for (let i = 1; i <= 5; i++) {
+  const from = `198.51.100.${i}`;
+  await signIn({ from, password: `guess-${i}` });
+}
+
+console.log("Ada's laptop, which holds its cookie:");
+await signIn({ from: laptop, password, cookie });
+
+console.log("Ada on a new phone:");
+const phone = "192.0.2.10";
+await signIn({ from: phone, password });
+await signIn({ from: phone, password, code: "424242" });
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Ada signs in on her laptop:
+203.0.113.5: 200 Welcome!
+Someone guesses from five addresses:
+198.51.100.1: 401 Login failed
+198.51.100.2: 401 Login failed
+198.51.100.3: 401 Login failed
+198.51.100.4: 401 Login failed
+198.51.100.5: 401 Login failed
+Ada's laptop, which holds its cookie:
+203.0.113.5: 200 Welcome!
+Ada on a new phone:
+192.0.2.10: 401 Enter the code from your authenticator
+192.0.2.10: 200 Welcome!
+```
+
+- **The laptop signs in with the password.** A good sign-in sets a device cookie, a signed note that this browser knew the password. A request that carries one for the account is never tagged.
+- **The new phone needs the code.** The attacker has the same thing the phone has, the password at best, so the phone is asked for what the attacker lacks.
+
+With `stepUpAt: 50`, the phone signs in with the password alone, as it does on a day with no attack.
+
+## How long the tag lasts
+
+The addresses are counted over an hour, which `distinctAddresses: { window: "1h" }` changes. Set `distinctAddresses: false` to turn the tag off.
+
+Guessing from one address at a time is caught by the other sign-in defences, which slow, then challenge, the account's sign-ins from new devices. [Protect a Bun login from brute-force attacks](/security/sign-in/) covers them.
+
+## Go live
+
+- **Set `secret`** to 32 random characters of your own, read from the environment. The device cookie is signed with it, so a new secret signs every device out of this exemption.
+- **Count the code too.** A six-digit code falls to guessing without a limit. [Limit two-factor code guesses in Bun](/security/how-to/limit-two-factor-code-guesses/) adds one.
+
+## Next
+
+[Catch a password spray from many addresses](/security/how-to/catch-a-password-spray/) covers the attack that tries many accounts, each from a new address.

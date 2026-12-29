@@ -16,7 +16,7 @@ You do not need it for one process. Memory is faster, and there is nothing to sh
 
 ## What is shared
 
-- **Limits** are counted in the store, so the count is exact across every process.
+- **Limits** are counted in the store, so the count is exact across every process. To skip the round trip at the cost of exact counts, [Fast approximate rate limits across servers](/security/how-to/fast-limits-across-servers/) counts in memory and syncs every 250 ms.
 - **Bans** are written to the store and copied into each process's memory. A ban made by one process reaches the others within a few seconds.
 - **Offence scores** are added up across processes.
 

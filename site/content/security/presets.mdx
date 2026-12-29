@@ -1,0 +1,217 @@
+---
+title: Built-in rate limits and rules in Bun
+navTitle: Presets
+description: "The rules every @bunnery/security policy gets without writing them: per-IP and per-user limits, sign-in counters and the not-found ban. Turn each on or off."
+related:
+  - /security/rate-limits/
+  - /security/sign-in/
+  - /security/how-to/limit-one-route/
+---
+
+An empty @bunnery/security policy, `policy: {}`, still limits requests. It comes with a set of rules already written, called presets, each with a name you can switch. This page lists them, shows what each does as it ships, and changes three of them: one replaced, one turned off and one made to act.
+
+Think of a new flat that comes with locks on the doors and a chain on the front one. You can change a lock, take the chain off, or leave them all as they are, but you never start from an open door.
+
+## When you need it
+
+Read this page when a limit you never wrote refuses a request, or before you go live, to decide which presets your app needs as they ship. You do not need it to start: the presets are chosen so that ordinary visitors never meet them.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir presets-app
+cd presets-app
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. List the presets
+
+Create `list.ts`. `PRESETS` holds every limit and counted rule, and `DETECTOR_PRESETS` the one rule that watches the whole login instead:
+
+```ts title="list.ts" from="examples/docs/security/presets/list.ts"
+import { DETECTOR_PRESETS, PRESETS } from "@bunnery/security";
+
+// How each preset ships: on, or recording only.
+function ships(mode?: string) {
+  return mode === "dryRun" ? "dry run" : "on";
+}
+
+for (const [id, preset] of Object.entries(PRESETS)) {
+  const { rule } = preset;
+  // A sensitive endpoint's preset counts on its routes.
+  const { profile } = rule;
+  const on = profile ? ` (${profile} routes)` : "";
+  // Every preset's window is written as text, such as "1m".
+  const span = typeof rule.window === "string" ? rule.window : "";
+  const what =
+    preset.kind === "limit"
+      ? `${preset.rule.limit} a ${span}`
+      : `${preset.rule.threshold} in ${span}`;
+  console.log(`${id}: ${what}, ${ships(rule.mode)}${on}`);
+}
+
+const detectors = Object.entries(DETECTOR_PRESETS);
+for (const [id, preset] of detectors) {
+  console.log(`${id}: a detector, ${ships(preset.mode)}`);
+}
+```
+
+```sh title="Terminal"
+bun list.ts
+```
+
+```text title="You should see"
+per-ip: 600 a 1m, on
+per-user: 1000 a 1m, on
+login.account: 10 a 1m, on (login routes)
+login.ip: 30 a 1m, on (login routes)
+login.ip-failures: 20 in 15m, on (login routes)
+login.ip-failures-ban: 50 in 15m, on (login routes)
+mfa.account: 5 a 1m, on (mfa routes)
+mfa.ip: 30 a 1m, on (mfa routes)
+mfa.failures: 10 in 15m, on (mfa routes)
+otp.ip: 5 a 1m, on (otp routes)
+otp.ip-hour: 10 a 1h, on (otp routes)
+otp.destination: 3 a 10m, on (otp routes)
+otp.destination-day: 10 a 24h, on (otp routes)
+otp.prefix: 100 a 1h, on (otp routes)
+reset.ip: 5 a 1m, on (reset routes)
+reset.ip-hour: 10 a 1h, on (reset routes)
+reset.destination: 3 a 1h, on (reset routes)
+signup.ip: 5 a 1h, on (signup routes)
+not_found_per_minute: 120 in 1m, dry run
+login.failure-rate: a detector, dry run
+```
+
+They fall into four groups:
+
+- **`per-ip` and `per-user`** count every request: 600 a minute per address and route, and 1,000 a minute per signed-in user.
+- **The sensitive endpoints' rules** count only on routes you mark with their profile: `login` for a sign-in, `mfa` for a second factor, `otp` for a code sent by text or e-mail, `reset` for a password reset and `signup` for a new account. An app with no marked route never meets them.
+- **`not_found_per_minute`** bans an address for a day after 120 answers a minute for pages that do not exist, which is what a scanner looking for weak spots sends. It ships in dry run: it records the ban it would make and refuses nobody.
+- **`login.failure-rate`** watches a sign-in route's share of failures across every visitor, also in dry run. [Catch a password spray from many addresses](/security/how-to/catch-a-password-spray/) covers it.
+
+## 3. Change three of them
+
+Create `server.ts`. It sets `presets` and adds a limit of its own:
+
+```ts title="server.ts" from="examples/docs/security/presets/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
+
+const security = createSecurity({
+  policy: {
+    presets: {
+      // Ships in dry run: ban the scanner for real.
+      not_found_per_minute: "enforce",
+      // This app has no signed-in users.
+      "per-user": false,
+    },
+    limits: [
+      // Same id as the preset: replaces its 600 a minute.
+      {
+        id: "per-ip",
+        limit: 5,
+        window: "1m",
+        key: ["ip", "route"],
+      },
+    ],
+  },
+});
+
+function app(request: Request) {
+  const { pathname } = new URL(request.url);
+  if (pathname === "/") return new Response("Home\n");
+  return new Response("Not found\n", { status: 404 });
+}
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, app, {
+    trustProxy: "loopback",
+    // Every 404 here means no such page.
+    routeNotFound: true,
+  }),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+Each preset takes one of three values in `presets`:
+
+- **`true`** leaves it as it ships. Leaving a preset out is the same.
+- **`"enforce"`** turns it on and makes it act, even one that ships in dry run.
+- **`false`** turns it off.
+
+**A rule of your own with a preset's id replaces the preset.** The limit with `id: "per-ip"` is the app's own `per-ip`, at 5 a minute instead of 600.
+
+`routeNotFound: true` tells @bunnery/security that every `404` this app sends means no such page. Without it, no `404` counts, because an app's own `404` for a missing record must never ban the visitor who asked for it.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Try them
+
+Create `try.ts`. One visitor loads the home page seven times, then a scanner asks for 125 pages that do not exist:
+
+```ts title="try.ts" from="examples/docs/security/presets/try.ts"
+const base = "http://localhost:3000";
+
+// Requests from one address; their statuses, counted.
+async function visit(address: string, paths: string[]) {
+  const counts = new Map<number, number>();
+  const headers = { "X-Forwarded-For": address };
+  for (const path of paths) {
+    const response = await fetch(base + path, { headers });
+    await response.body?.cancel();
+    const seen = counts.get(response.status) ?? 0;
+    counts.set(response.status, seen + 1);
+  }
+  for (const [status, count] of counts) {
+    console.log(`  ${status}: ${count}`);
+  }
+}
+
+console.log("A visitor loads the home page 7 times:");
+const home = Array.from({ length: 7 }, () => "/");
+await visit("203.0.113.5", home);
+
+console.log("A scanner tries 125 missing pages:");
+const probes: string[] = [];
+for (let i = 1; i <= 125; i++) probes.push(`/p${i}`);
+await visit("198.51.100.9", probes);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+A visitor loads the home page 7 times:
+  200: 5
+  429: 2
+A scanner tries 125 missing pages:
+  404: 120
+  403: 5
+```
+
+- **The visitor's sixth and seventh** visits are over the replaced `per-ip` limit of 5.
+- **The scanner is banned** from its 121st request. Its probes are each a different page, so `per-ip` counts each apart and never stops it.
+
+With the presets as they ship, the visitor gets seven `200`s and the scanner 125 `404`s.
+
+## Before you go live
+
+- **Run `not_found_per_minute` in dry run first**, then switch it to `"enforce"` once your logs show it trips only on scanners. A page whose links point at missing images can send a real visitor past 120 in a minute.
+- **Lower `per-ip` with care.** People in one office, school or mobile network share one address, so a low limit refuses them all together.
+
+## Next
+
+[Set a different rate limit per route in Bun](/security/how-to/limit-one-route/) writes limits of your own beside the presets.

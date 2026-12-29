@@ -1,0 +1,157 @@
+---
+title: Fast approximate rate limits across servers
+navTitle: Fast shared limits
+description: Count a limit in each Bun server's memory and sync it with the others every 250 ms, so a request never waits for Redis. When exact counts are worth the wait.
+related:
+  - /security/shared-state/
+  - /cache/quick-start/
+  - /security/how-to/protect-several-apis-on-one-host/
+---
+
+With several servers behind a load balancer, a rate limit must count each visitor's requests on all of them, so each server asks a shared store, such as Redis, before it answers. That is one round trip on every request. A limit in `hybrid` state skips it: each server counts in its own memory at once, and every 250 milliseconds adds its counts to the store and reads back everyone's. In this guide two servers share a limit that way, and you see what it costs: for a moment, a server that has not seen a visitor yet counts from nothing.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir fast-limits
+cd fast-limits
+bun init -y
+bun add @bunnery/security @bunnery/cache
+```
+
+## 2. Write the server
+
+Create `server.ts`. Both servers run this file, each on its own port, and share one SQLite file through @bunnery/cache:
+
+```ts title="server.ts" from="examples/docs/security/how-to/fast-limits-across-servers/server.ts"
+import { createCache, sqliteDriver } from "@bunnery/cache";
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
+import { cacheStore } from "@bunnery/security/stores";
+
+// The port to listen on: `bun server.ts 4000`.
+const port = Number(Bun.argv[2] ?? 3000);
+
+// One file both servers open. With servers on several
+// machines, use Redis or Postgres instead.
+const driver = sqliteDriver({ path: "security.sqlite" });
+const store = cacheStore(createCache({ driver }));
+
+const security = createSecurity({
+  store,
+  // The same secret in every server sharing the store.
+  secret: "replace-me-with-32-random-characters",
+  policy: {
+    limits: [
+      {
+        id: "search",
+        limit: 10,
+        window: "1m",
+        key: "ip",
+        // Counted here at once, synced every 250 ms.
+        state: "hybrid",
+      },
+    ],
+  },
+});
+await security.ready();
+
+function search() {
+  return new Response(`Results from ${port}\n`);
+}
+
+const server = Bun.serve({
+  port,
+  fetch: withSecurity(security, search, {
+    trustProxy: "loopback",
+  }),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+- **`state: "hybrid"`** counts the limit in memory and syncs it with the store. Without it, a limit on an engine with a store is `"shared"`: exact, at one round trip per request.
+- **`store`** is where the servers meet. A SQLite file works for servers on one machine. Across machines, pass `redisDriver` or `postgresDriver` from @bunnery/cache instead.
+- **`await security.ready()`** loads the bans the other servers wrote before the first request.
+
+Start the first server:
+
+```sh title="Terminal"
+bun server.ts 3000
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+Start the second in another terminal:
+
+```sh title="Terminal"
+bun server.ts 4000
+```
+
+```text title="You should see"
+Listening on http://localhost:4000/
+```
+
+## 3. Search on both servers
+
+Create `try.ts`. One visitor searches eleven times on server A, then once on server B, then once more on B after its next sync:
+
+```ts title="try.ts" from="examples/docs/security/how-to/fast-limits-across-servers/try.ts"
+const headers = { "X-Forwarded-For": "203.0.113.5" };
+
+// Searches from one visitor to one server: their statuses.
+async function send(port: number, count: number) {
+  const statuses: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const url = `http://localhost:${port}/search`;
+    const response = await fetch(url, { headers });
+    await response.body?.cancel();
+    statuses.push(response.status);
+  }
+  return statuses.join(" ");
+}
+
+// Long enough for two syncs of 250 ms.
+const sync = () => Bun.sleep(600);
+
+console.log(`Server A, 11: ${await send(3000, 11)}`);
+await sync();
+console.log(`Server B, first: ${await send(4000, 1)}`);
+await sync();
+console.log(`Server B, next: ${await send(4000, 1)}`);
+```
+
+Run it in a third terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Server A, 11: 200 200 200 200 200 200 200 200 200 200 429
+Server B, first: 200
+Server B, next: 429
+```
+
+- **Server A refuses the eleventh search** at once, from its own memory.
+- **Server B lets the first one through.** It had not counted this visitor before, so until its next sync it knew none of A's ten. That is the approximation.
+- **After B's sync, B refuses too.** It has read the total from the store: eleven on A and one on B.
+
+With `state: "shared"` instead, B's first search is refused too, and each search waits for the store.
+
+## How far off it can be
+
+Between two syncs each server counts only what it sees. A burst split across servers can pass the limit by about `rate × 250 ms × servers`: a visitor sending 40 requests a second to four servers gets up to about 40 more than the limit. For a search box or an API's general limit, that is a fair price for answering with no round trip. For a limit that guards money or a password, keep it `"shared"`: a login that lets ten extra guesses through has failed at its job.
+
+The interval is the store's `syncInterval` option, `cacheStore(cache, { syncInterval: "250ms" })`. A shorter one is closer to exact and costs more store calls. `hybrid` cannot be used with the `gcra` algorithm.
+
+## Not working?
+
+- **`ConfigError: @bunnery/security: limit "search" counts in the shared store (state "hybrid"), but the engine has none`**: pass `store` to `createSecurity`, as `server.ts` does.
+- **Each server counts alone forever.** The servers must share the store and the same `secret`, and their clocks must agree. Run a time service such as NTP on every machine.
+
+## Next
+
+[Share rate limits and bans between servers](/security/shared-state/) sets up the shared store with Redis, and covers what happens when it fails.

@@ -1,0 +1,200 @@
+---
+title: Stop account enumeration on a login page
+navTitle: Hide which accounts exist
+description: Answer a wrong password and a missing account the same way, in the same time, so nobody can learn who has an account on your Bun app. With a test to prove it.
+related:
+  - /security/sign-in/
+  - /security/how-to/stop-password-guessing/
+  - /common/how-to/test-without-a-server/
+---
+
+A login that answers "No such account" for one name and "Wrong password" for another tells anyone with a list of e-mail addresses which of them have an account with you. That list is worth money: it is where password guessing starts. The answer's status and its timing leak the same thing, since checking a password takes longer than finding no account. In this guide @bunnery/security makes every failed sign-in on a @bunnery/common app look the same and take the same time, and a test proves it.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir login-app
+cd login-app
+bun init -y
+bun add @bunnery/security @bunnery/common zod
+```
+
+## 2. Write the app
+
+Create `app.ts`. Its login gives two different answers, a `404` for a missing account and a `401` for a wrong password, as many apps do. `uniformAuthResponse()`, before the handler, hides the difference:
+
+```ts title="app.ts" from="examples/docs/security/how-to/hide-which-accounts-exist/app.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
+import {
+  installSecurity,
+  securityProfile,
+  uniformAuthResponse,
+} from "@bunnery/security/http";
+import { z } from "zod";
+
+const Login = z.object({
+  username: z.string(),
+  password: z.string(),
+});
+
+// A stand-in for your accounts table.
+const passwords = new Map([["ada", "correct horse"]]);
+
+const security = createSecurity<BunRequest>({
+  secret: "replace-me-with-32-random-characters",
+  policy: {},
+  // Who is being tried, so guesses are counted per name.
+  identify: (req) => {
+    const login = Login.safeParse(req.body);
+    if (!login.success) return undefined;
+    return { username: login.data.username };
+  },
+});
+
+export const app = new BunHttpAdapter();
+await installSecurity(app, security);
+
+app.post(
+  "/login",
+  securityProfile("login"),
+  uniformAuthResponse(),
+  validate({ body: Login }),
+  (req, res) => {
+    const { username, password } = req.body;
+    const known = passwords.get(username);
+    // Two different answers, as many apps give.
+    if (known === undefined) {
+      return res.status(404).send("No such account");
+    }
+    if (known !== password) {
+      return res.status(401).send("Wrong password");
+    }
+    return res.send("Welcome!");
+  },
+);
+```
+
+- **`securityProfile("login")`** marks the route as a sign-in, which turns on the sign-in defences for it.
+- **`uniformAuthResponse()`** turns every failure the route answers (`400`, `401`, `403`, `404`, `409` and `422`) into one `401` problem, "Login failed". It holds every answer, a success too, to at least 300 milliseconds.
+- **`identify`** names the account being tried, so guesses are counted per name. The name is keyed with `secret`, never kept in clear.
+
+Create `server.ts`, which serves the app on port 3000:
+
+```ts title="server.ts" from="examples/docs/security/how-to/hide-which-accounts-exist/server.ts"
+import { app } from "./app";
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Try a real and a missing account
+
+Create `try.ts`. It signs in as `ada`, who has an account, with a wrong password, then as `grace`, who has none, then as `ada` with her password. It prints whether each answer was held to the minimum time:
+
+```ts title="try.ts" from="examples/docs/security/how-to/hide-which-accounts-exist/try.ts"
+const url = "http://localhost:3000/login";
+
+async function login(username: string, password: string) {
+  const started = performance.now();
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+  const body = await response.text();
+  const ms = performance.now() - started;
+  const held = ms >= 290 ? "held" : "fast";
+  console.log(`${username}: ${response.status} ${held}`);
+  console.log(`  ${body}`);
+}
+
+await login("ada", "wrong guess");
+await login("grace", "wrong guess");
+await login("ada", "correct horse");
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+ada: 401 held
+  {"type":"about:blank","title":"Login failed","status":401,"code":"login_failed"}
+grace: 401 held
+  {"type":"about:blank","title":"Login failed","status":401,"code":"login_failed"}
+ada: 200 held
+  Welcome!
+```
+
+The two failures are the same status, the same body and the same time. Without `uniformAuthResponse()`, the same script prints `401 fast` with `Wrong password` for Ada and `404 fast` with `No such account` for Grace.
+
+## 4. Prove it in a test
+
+A later change to the login, such as a new error message, could bring the leak back. Create `enumeration.test.ts`. It probes four names, one of them real, through the app with no port, and asks what tells them apart:
+
+```ts title="enumeration.test.ts" from="examples/docs/security/how-to/hide-which-accounts-exist/enumeration.test.ts"
+import {
+  accountEnumeration,
+  enumerationLeaks,
+  fetchTarget,
+  probeAnswers,
+} from "@bunnery/security/testing";
+import { expect, test } from "bun:test";
+import { app } from "./app";
+
+const name = "a login does not tell who has an account";
+
+test(name, async () => {
+  const usernames = ["ada", "grace", "alan", "edsger"];
+  const attack = accountEnumeration({ usernames });
+  const target = fetchTarget(app);
+  const answers = await probeAnswers(attack, target);
+
+  const known = new Set(["ada"]);
+  // Every answer must take at least 290 ms.
+  const leaks = enumerationLeaks(answers, known, 290);
+  expect(leaks).toEqual([]);
+});
+```
+
+- **`accountEnumeration`** builds one failed sign-in per name.
+- **`probeAnswers`** sends them through `app.fetch()` and records each answer's status, body and time.
+- **`enumerationLeaks`** returns what differs between the real account and the rest: `"status"`, `"body"`, or `"time"` when any answer came back faster than the minimum. An empty list means nothing does.
+
+Run the test. It needs no server, since it calls the app in its own process:
+
+```sh title="Terminal"
+bun test
+```
+
+Among what it prints, you should see these lines:
+
+```text
+ 1 pass
+ 0 fail
+```
+
+Take `uniformAuthResponse()` out of `app.ts` and the test fails, naming all three leaks: `"status"`, `"body"` and `"time"`.
+
+## What it does not hide
+
+- **@bunnery/security's own refusals pass through unchanged**, held to the same time: a `429` after too many guesses, or a request for a CAPTCHA. They depend on the guessing, not on whether the account exists.
+- **Your other pages can still leak it.** A sign-up form that says "That e-mail is taken", or a password reset that says "No account with that address", tells the same thing. Answer those the same way whatever the address: "If an account exists, we have sent an e-mail."
+
+Raise the minimum with `uniformAuthResponse({ minResponseMs: 500 })` if your password check can take longer than 300 milliseconds, so the slowest real answer is still covered.
+
+## Next
+
+[Protect a Bun login from brute-force attacks](/security/sign-in/) covers what the sign-in defences do once guessing starts.

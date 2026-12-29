@@ -1,0 +1,126 @@
+---
+title: Hide stack traces in Bun error responses
+navTitle: Hide stack traces
+description: Keep a 500 answer from showing your code's stack trace to visitors in production, while your logs still get the whole error. One option, on by default.
+related:
+  - /common/quick-start/
+  - /security/how-to/add-security-headers/
+  - /security/go-live/
+---
+
+A stack trace (the list of functions and files that led to an error) tells an attacker which files your server has, which libraries it uses and where it went wrong. Many apps send one back in a `500` answer while they are being written, and some still do once they are live. In this guide @bunnery/security replaces any `5xx` answer that carries a stack trace with a bare error, in production, and logs that it did.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir errors-app
+cd errors-app
+bun init -y
+bun add @bunnery/security @bunnery/common
+```
+
+## 2. Write the server
+
+Create `server.ts`. Its `/orders` route fails, and its error handler sends the whole error back, stack trace included:
+
+```ts title="server.ts" from="examples/docs/security/how-to/hide-stack-traces/server.ts"
+import type { BunRequest, RouterErrorMiddlewareHandler } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
+import { installSecurity } from "@bunnery/security/http";
+
+// No rules: this app only needs the answer checks.
+const policy = {};
+const security = createSecurity<BunRequest>({ policy });
+
+const app = new BunHttpAdapter();
+// scrub: "production" is the default.
+await installSecurity(app, security);
+
+app.get("/orders", () => {
+  throw new Error("Database password rejected");
+});
+
+// An error handler that sends the whole error back,
+// as many apps do while they are being written.
+const sendError: RouterErrorMiddlewareHandler = (error, _req, res, _next) => {
+  const { message, stack } =
+    error instanceof Error ? error : new Error("Unknown");
+  res.status(500).json({ message, stack });
+};
+app.use(sendError);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+`installSecurity` scrubs stack traces by default, but only while `NODE_ENV` is `production`. In development you still see the whole error in the answer. Create `.env`, which Bun reads at start-up, to run the server as it runs in production:
+
+```text title=".env"
+NODE_ENV=production
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Ask for the failing page
+
+Create `try.ts`:
+
+```ts title="try.ts" from="examples/docs/security/how-to/hide-stack-traces/try.ts"
+const url = "http://localhost:3000/orders";
+const response = await fetch(url);
+
+console.log(response.status);
+console.log(response.headers.get("content-type"));
+console.log(await response.text());
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+500
+application/problem+json
+{"type":"about:blank","title":"Internal Server Error","status":500,"code":"internal_error"}
+```
+
+The visitor gets the status and nothing else. The server's terminal shows a warning with the status, the method and the path, never the body:
+
+```text
+WARN  [bun-security] @bunnery/security: a 5xx answer carried a stack trace; scrubbed {
+  status: 500,
+  method: "GET",
+  path: "/orders",
+}
+```
+
+Delete `.env` and restart the server, and the same request shows the whole stack trace again.
+
+## What it looks for
+
+- **Only `5xx` answers.** A `404` or a `400` is left as it is.
+- **A JSON `"stack"` member, or a line that reads like a stack frame**, such as `at handler (/app/server.ts:16:13)`, in a text, JSON, HTML or XML body.
+- **Not streams.** A streamed answer is passed on unread, since reading it would hold it.
+
+## Choosing when it runs
+
+`installSecurity`'s `scrub` option takes three values:
+
+- **`"production"`**, the default: only while `NODE_ENV` is `production`, read once at start-up.
+- **`"always"`**: in every environment, such as a staging server that runs with its own `NODE_ENV`.
+- **`false`**: never.
+
+Your own error handler should still log the error before it answers, since the scrubbed answer keeps nothing of it. A better handler sends a plain message to the visitor in the first place. The scrub is the net under it.
+
+## Next
+
+[Add security headers to a Bun server](/security/how-to/add-security-headers/) covers the other change `installSecurity` makes to every answer.

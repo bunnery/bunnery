@@ -1,0 +1,363 @@
+---
+title: Secure a partner API with OAuth clients in Bun
+navTitle: Partner APIs
+description: "Check each call a partner's server makes: a token, a signed request, a DPoP-bound key and an address list, each set per client, with @bunnery/security in Bun."
+related:
+  - /signatures/http-message-signatures/
+  - /signatures/dpop/
+  - /signatures/how-to/use-private-key-jwt/
+  - /common/quick-start/
+---
+
+A partner API is one another company's servers call: a shop's orders, a bank's payments. A bearer token alone is weak protection for it. Whoever copies the token, from a log or a proxy, can call as the partner until it expires. @bunnery/security's `./partners` checks each call for more than the token, and lets you choose how much for each partner's client. In this guide one partner signs in with a signed key, gets a token bound to a key it holds, signs every call, and calls only from its own addresses. You then see each check refuse a call that lacks it.
+
+Think of a bank's courier. The bank checks the courier's badge, that the badge is the one issued to this courier, the courier's signature on each delivery, and that the van is one of the courier's own. A stolen badge alone gets nobody in.
+
+## When you need it
+
+Use it when other companies' servers call your API, each with an OAuth client (an account for a program, with its own id and keys) that you register for them. For your own browser app's visitors, use sessions or API keys instead: [Tiered API rate limits and leaked keys in Bun](/security/api-keys/) covers keys.
+
+## The four settings of a client
+
+Each client you register says:
+
+1. **How it signs in** at your token endpoint: a secret your server made, a short JWT signed with its private key (`private_key_jwt`), or a client certificate.
+2. **How it signs each call**: not at all, or with HTTP message signatures, a signature over the method, the address and the body. [HTTP message signatures explained](/signatures/http-message-signatures/) covers them.
+3. **What its tokens are bound to**: nothing, its client certificate, or a DPoP key, a key pair the partner holds whose proof must come with every call. [Bind access tokens to a key with DPoP](/signatures/dpop/) covers DPoP.
+4. **Where it may call from**: a list of addresses and ranges, or any address.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir partner-api
+cd partner-api
+bun init -y
+bun add @bunnery/security @bunnery/common @bunnery/signatures zod
+```
+
+## 2. Make the partner's keys
+
+The partner makes its keys once, keeps the private halves and sends you the public ones. Create `keys.ts`, which does the partner's part here:
+
+```ts title="keys.ts" from="examples/docs/security/partners/keys.ts"
+// The partner makes two key pairs once: one to sign in
+// at your token endpoint, one to sign each call. It
+// keeps the private halves in .env, and sends you the
+// public halves.
+const { subtle } = crypto;
+const ed25519 = { name: "Ed25519" };
+function make() {
+  return subtle.generateKey(ed25519, true, ["sign", "verify"]);
+}
+
+async function newKeys() {
+  const pair = await make();
+  // Ed25519 makes a pair: this check tells TypeScript.
+  if (!("privateKey" in pair)) throw new TypeError("no pair");
+  const { privateKey } = pair;
+  const jwk = await subtle.exportKey("jwk", privateKey);
+  const { kty, crv, x } = jwk;
+  const secret = JSON.stringify(jwk);
+  return { secret, shared: { kty, crv, x } };
+}
+
+const login = await newKeys();
+const signing = await newKeys();
+
+const env = [
+  `PARTNER_LOGIN_KEY=${login.secret}`,
+  `PARTNER_SIGNING_KEY=${signing.secret}`,
+];
+await Bun.write(".env", `${env.join("\n")}\n`);
+const shared = JSON.stringify({
+  login: login.shared,
+  signing: signing.shared,
+});
+await Bun.write("partner-keys.json", shared);
+console.log("Private keys in .env");
+console.log("Public keys in partner-keys.json");
+```
+
+```sh title="Terminal"
+bun keys.ts
+```
+
+```text title="You should see"
+Private keys in .env
+Public keys in partner-keys.json
+```
+
+## 3. Write your API
+
+Create `gateway.ts`. It registers the partner's client with its four settings, issues tokens at `/oauth/token`, and guards `/partner/orders`:
+
+```ts title="gateway.ts" from="examples/docs/security/partners/gateway.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import type { PartnerClient, PartnerToken } from "@bunnery/security/partners";
+import { partnerOf, partnerVerification } from "@bunnery/security/partners";
+import { memoryReplayStore } from "@bunnery/signatures/server";
+import { z } from "zod";
+
+// The public keys the partner sent you.
+const Jwk = z.object({
+  kty: z.literal("OKP"),
+  crv: z.literal("Ed25519"),
+  x: z.string(),
+});
+const Keys = z.object({ login: Jwk, signing: Jwk });
+const file = Bun.file("partner-keys.json");
+const keys = Keys.parse(await file.json());
+
+// One partner's client, with its four settings.
+const client: PartnerClient = {
+  id: "example-orders",
+  partner: "example-partner",
+  active: true,
+  revision: 1,
+  // 1. How it signs in at the token endpoint.
+  clientAuth: {
+    method: "private_key_jwt",
+    keys: [{ keyId: "login-1", jwk: keys.login }],
+  },
+  // 2. How it signs each call.
+  requestSigning: {
+    alg: "ed25519",
+    keys: [{ keyId: "signing-1", jwk: keys.signing }],
+  },
+  // 3. What its tokens are bound to.
+  tokenBinding: { mode: "dpop" },
+  // 4. Where it may call from.
+  ipAllowlist: ["203.0.113.0/24"],
+};
+const clients = new Map([[client.id, client]]);
+
+// The tokens you issued. Yours could be signed JWTs.
+const tokens = new Map<string, PartnerToken>();
+function tokenOf(req: BunRequest) {
+  const header = req.getHeader("authorization") ?? "";
+  const token = header.replace(/^(Bearer|DPoP) /, "");
+  return tokens.get(token);
+}
+
+const origin = "http://localhost:3000";
+const partners = partnerVerification({
+  clients: (id) => clients.get(id),
+  token: tokenOf,
+  // The address partners call, and sign.
+  publicOrigin: origin,
+  tokenEndpoint: `${origin}/oauth/token`,
+  // The proxy whose X-Forwarded-For counts.
+  proxies: ["127.0.0.1", "::1"],
+  replay: memoryReplayStore(),
+});
+
+const app = new BunHttpAdapter();
+
+const endpoint = partners.tokenEndpoint((issued) => {
+  const token = crypto.randomUUID();
+  tokens.set(token, {
+    clientId: issued.client.id,
+    confirmation: issued.confirmation,
+    issuedAt: Date.now(),
+  });
+  return {
+    access_token: token,
+    token_type: issued.tokenType,
+    expires_in: 600,
+  };
+});
+app.post("/oauth/token", endpoint);
+
+app.use("/partner/orders", partners.requests());
+app.get("/partner/orders", (req, res) => {
+  const partner = partnerOf(req);
+  res.json({ orders: [], for: partner?.client.partner });
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+- **`clients`** answers a client by its id on every call. Keep them in a database and a change applies on the next call. `revision` tells @bunnery/security a client changed: raise it on every edit.
+- **`token`** reads the call's token and answers what you issued: the client, what the token is bound to and when it was issued. Here the tokens are random strings in a map. Yours can be signed JWTs that you verify.
+- **`publicOrigin`** is the address partners call and sign. Behind a proxy, the address your server sees is an internal one, so @bunnery/security never builds it from the request's headers.
+- **`proxies`** lists the only peers whose `X-Forwarded-For` header counts for the address list.
+- **`replay`** remembers every signature and proof it has accepted, so each is used once. With several servers, share it: `replayStore(cache)` from `@bunnery/signatures/server` keeps it in @bunnery/cache.
+- **`tokenEndpoint`** checks the client's sign-in and hands you what the token needs. You mint the token yourself. [Authenticate with private_key_jwt, not a secret](/signatures/how-to/use-private-key-jwt/) shows the sign-in from the partner's side.
+
+```sh title="Terminal"
+bun gateway.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Call it as the partner
+
+Create `partner.ts`. It signs in with its login key and a DPoP proof, gets a token, and calls `/partner/orders` with the token, a new DPoP proof and a signature. Then it tries the calls that must fail: the same call twice, a call without a signature, a call from another address, and the token alone:
+
+```ts title="partner.ts" from="examples/docs/security/partners/partner.ts"
+import {
+  createClientAssertion,
+  createDpopProof,
+  signRequest,
+} from "@bunnery/signatures";
+import { z } from "zod";
+
+const origin = "http://localhost:3000";
+const tokenUrl = `${origin}/oauth/token`;
+const ordersUrl = `${origin}/partner/orders`;
+const clientId = "example-orders";
+
+// The private keys keys.ts kept in .env.
+const Jwk = z.object({
+  kty: z.literal("OKP"),
+  crv: z.literal("Ed25519"),
+  x: z.string(),
+  d: z.string(),
+});
+const { subtle } = crypto;
+const ed25519 = { name: "Ed25519" };
+async function privateKey(saved = "{}") {
+  const jwk = Jwk.parse(JSON.parse(saved));
+  const uses = ["sign"] as const;
+  return subtle.importKey("jwk", jwk, ed25519, false, uses);
+}
+const { PARTNER_LOGIN_KEY, PARTNER_SIGNING_KEY } = Bun.env;
+const loginKey = await privateKey(PARTNER_LOGIN_KEY);
+const signingKey = await privateKey(PARTNER_SIGNING_KEY);
+
+// A DPoP key, made for this session. The token is bound
+// to it.
+const p256 = { name: "ECDSA", namedCurve: "P-256" };
+const both = ["sign", "verify"] as const;
+const dpopKey = await subtle.generateKey(p256, false, both);
+
+// 1. Sign in with a client assertion, and get a token.
+const urn = "urn:ietf:params:oauth:client-assertion-type";
+const assertion = await createClientAssertion({
+  key: loginKey,
+  clientId,
+  audience: tokenUrl,
+  keyId: "login-1",
+});
+const form = new URLSearchParams({
+  grant_type: "client_credentials",
+  client_id: clientId,
+  client_assertion_type: `${urn}:jwt-bearer`,
+  client_assertion: assertion,
+});
+const proof = await createDpopProof({
+  key: dpopKey,
+  method: "POST",
+  url: tokenUrl,
+});
+// The partner's address, as your proxy passes it on.
+const partnerIp = "203.0.113.9";
+const tokenAnswer = await fetch(tokenUrl, {
+  method: "POST",
+  headers: { DPoP: proof, "X-Forwarded-For": partnerIp },
+  body: form,
+});
+const Token = z.object({
+  access_token: z.string(),
+  token_type: z.string(),
+});
+const token = Token.parse(await tokenAnswer.json());
+const issued = `${tokenAnswer.status} ${token.token_type}`;
+console.log(`Token: ${issued}`);
+
+// 2. A call: bound to the DPoP key, then signed.
+async function orders(from: string, sign = true) {
+  const accessToken = token.access_token;
+  const dpop = await createDpopProof({
+    key: dpopKey,
+    method: "GET",
+    url: ordersUrl,
+    accessToken,
+  });
+  const request = new Request(ordersUrl, {
+    headers: {
+      Authorization: `DPoP ${accessToken}`,
+      DPoP: dpop,
+      "X-Forwarded-For": from,
+    },
+  });
+  if (!sign) return request;
+  const keyId = "signing-1";
+  const alg = "ed25519";
+  const key = signingKey;
+  return signRequest(request, { alg, key, keyId });
+}
+
+async function show(label: string, request: Request) {
+  const response = await fetch(request);
+  console.log(`${label}: ${response.status}`);
+  console.log(`  ${await response.text()}`);
+}
+
+const call = await orders(partnerIp);
+// A GET has no body, so one request can be sent twice.
+await show("Signed call", call);
+await show("The same call again", call);
+await show("Not signed", await orders(partnerIp, false));
+await show("From elsewhere", await orders("198.51.100.7"));
+
+// Someone who copied the token, but has no DPoP key.
+const copied = new Request(ordersUrl, {
+  headers: {
+    Authorization: `Bearer ${token.access_token}`,
+    "X-Forwarded-For": partnerIp,
+  },
+});
+await show("A copied token alone", copied);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun partner.ts
+```
+
+```text title="You should see"
+Token: 200 DPoP
+Signed call: 200
+  {"orders":[],"for":"example-partner"}
+The same call again: 401
+  {"type":"about:blank","title":"Unauthorized","status":401,"code":"dpop-replay","detail":"The DPoP proof was already used: make a new one for each request."}
+Not signed: 401
+  {"type":"about:blank","title":"Unauthorized","status":401,"code":"signature-missing","detail":"The request signature is not valid (missing): the request has no Signature-Input or no Signature field."}
+From elsewhere: 403
+  {"type":"about:blank","title":"Forbidden","status":403,"code":"address-not-allowed","detail":"This client may not call from this address."}
+A copied token alone: 401
+  {"type":"about:blank","title":"Unauthorized","status":401,"code":"dpop-required","detail":"The access token must be sent with the DPoP scheme and a DPoP proof."}
+```
+
+- **`Token: 200 DPoP`**: the token is bound to the partner's DPoP key, so it is sent with the `DPoP` scheme, not `Bearer`.
+- **The same call again** is refused: every proof and every signature is accepted once, so a call copied on the way cannot be sent again.
+- **A copied token alone** is refused: without the DPoP key, nobody can make the proof that must come with it.
+- **`partnerOf(req)`** gives the route the verified client, here its `partner`.
+
+## The order of the checks
+
+@bunnery/security answers with the first check that fails. The cheap ones come first, so a forged call never costs a signature check or a write to the replay store:
+
+1. the token, and that its client is known and active;
+2. the address list;
+3. the certificate or the DPoP binding;
+4. the request's signature, and its body's digest;
+5. the replay claims, last.
+
+Each refusal has a `code` the partner's developers can look up, and a `detail` that says what to fix.
+
+## Before you go live
+
+- **The floor.** With `NODE_ENV` set to `production`, a client that uses none of a client certificate, request signing and DPoP is refused, since a copied token would be all it takes. The address list does not count towards it.
+- **Share the replay store** across your servers with `replayStore(cache)`, or a call accepted by one can be replayed on another.
+- **Set `publicOrigin`** to your real address, such as `https://api.example.com`, and `proxies` to your proxy's addresses.
+
+## Next
+
+[HTTP message signatures explained](/signatures/http-message-signatures/) shows what the partner's signature covers, and how to read one that fails.

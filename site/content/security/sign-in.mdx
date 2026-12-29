@@ -143,6 +143,8 @@ A locked account would let an attacker lock anyone out. @bunnery/security avoids
 | Twenty failures for one username                     | Locks it for 15 minutes, except on the owner's devices              |
 | A sign-in succeeds from an address with ten failures | Tags it `risky-success`, and warns you                              |
 
+[Require 2FA when one account is under attack](/security/how-to/ask-for-2fa-when-attacked/) reads the `step-up` tag, and [Catch a password spray from many addresses](/security/how-to/catch-a-password-spray/) covers a spray that tries each account once. [Stop account enumeration on a login page](/security/how-to/hide-which-accounts-exist/) keeps your answers from telling who has an account.
+
 The same defences come with the other names `profile` can return: `"mfa"` for a second-factor code, `"otp"` for a code sent by text or email, `"reset"` for a password reset, and `"signup"`.
 
 ## Before you go live
