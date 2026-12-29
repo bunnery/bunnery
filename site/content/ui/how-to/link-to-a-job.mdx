@@ -1,0 +1,160 @@
+---
+title: Link straight to a job in the jobs dashboard
+navTitle: Link to a job
+description: Build links that open @bunnery/ui's jobs dashboard on one queue, one job, a filtered tab, a worker or a runner's log, from an alert, a chat message or a ticket.
+related:
+  - /ui/jobs-dashboard/
+  - /ui/how-to/retry-failed-jobs-from-the-dashboard/
+  - /ui/quick-start/
+---
+
+An alert that says "invoice INV-2026/0042 failed" is more useful with a link that opens that job. Every screen of the jobs dashboard has its own address, and everything a screen filters by is in its query string, so your app can build the link itself: in a chat message, an e-mail or a ticket.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir dashboard-links
+cd dashboard-links
+bun init -y
+bun add @bunnery/common @bunnery/jobs @bunnery/ui
+```
+
+## 2. Write the links
+
+Create `links.ts`, one function per kind of link:
+
+```ts title="links.ts" from="examples/docs/ui/how-to/link-to-a-job/links.ts"
+import { encodeJobId } from "@bunnery/jobs/api/contract";
+
+// Where your app serves the dashboard.
+const dashboard = "http://localhost:3000/admin/jobs";
+const part = encodeURIComponent;
+
+/** One job's page. A job id may hold `/`, `?` or `#`. */
+export const jobLink = (queue: string, id: string) =>
+  `${dashboard}/queues/${part(queue)}/jobs/${encodeJobId(id)}`;
+
+/** A queue's jobs on one tab: "dead", "failed" (Retrying), … */
+export const queueLink = (queue: string, state: string) =>
+  `${dashboard}/queues/${part(queue)}?state=${part(state)}`;
+
+/** One worker key's page: its instances, settings and jobs. */
+export const workerLink = (queue: string, key: string) =>
+  `${dashboard}/workers/${part(queue)}/${part(key)}`;
+
+/** A runner's page, with one run's log open. */
+export const runLogLink = (runner: string, runId: string) =>
+  `${dashboard}/runners/${part(runner)}?logs=${part(runId)}`;
+
+/** A live tail of one job's events. */
+export const jobEventsLink = (queue: string, id: string) =>
+  `${dashboard}/events?channel=${part(`queue/${queue}/job/${encodeJobId(id)}`)}`;
+```
+
+- **A job id goes through `encodeJobId`** from `@bunnery/jobs/api/contract`, which is safe to use in a browser too. Ids often hold a `/`, a `?` or a `#`, and unencoded each would end the path early.
+- **Queue, worker and runner names** go through `encodeURIComponent`, like any part of an address.
+- **The query string is the screen's state**: `?state=` is the tab (`waiting`, `delayed`, `active`, `completed`, `failed` for the tab labelled Retrying, `dead`, `waiting-children`), and `?logs=` on a runner's page opens one run's log. A value the screen does not know falls back to its default.
+
+## 3. Send them
+
+Create `server.ts`. It adds a job and prints the links an alert would carry:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/link-to-a-job/server.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
+import { jobLink, queueLink } from "./links";
+
+const jobs = new BunJobs({ namespace: "my-app", publishEvents: true });
+const invoices = jobs.queue("invoices");
+// An id with a slash in it, as invoice numbers often have.
+const id = "INV-2026/0042";
+await invoices.add("render", { total: 120 }, { jobId: id });
+
+const fromThisComputer = (req: BunRequest) =>
+  ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.ip);
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs-api",
+  authorize: fromThisComputer,
+});
+const ui = jobsUi({ api, basePath: "/admin/jobs" });
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+api.websocket?.attach(app);
+app.use(ui.basePath, ui.router);
+
+await app.listen(3000);
+// What an alert, a chat message or a ticket would carry.
+console.log(`Job: ${jobLink("invoices", id)}`);
+console.log(`Dead jobs: ${queueLink("invoices", "dead")}`);
+```
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Job: http://localhost:3000/admin/jobs/queues/invoices/jobs/INV-2026%2F0042
+Dead jobs: http://localhost:3000/admin/jobs/queues/invoices?state=dead
+```
+
+Open the first link: the dashboard opens on the job, with its id, `INV-2026/0042`, its state and its data. The second opens the queue on its **Dead** tab.
+
+## 4. Check the encoding
+
+Create `try.ts`. It prints the other links, then reads the job from the API by the same encoded id, and by the raw one:
+
+```ts title="try.ts" from="examples/docs/ui/how-to/link-to-a-job/try.ts"
+import { encodeJobId } from "@bunnery/jobs/api/contract";
+import { jobEventsLink, jobLink, runLogLink, workerLink } from "./links";
+
+const id = "INV-2026/0042";
+console.log(jobLink("invoices", id));
+console.log(workerLink("invoices", "invoice-renderer"));
+console.log(runLogLink("nightly-report", "run-3"));
+console.log(jobEventsLink("invoices", id));
+
+// The job page reads the job from the API by the same id.
+const api = "http://localhost:3000/admin/jobs-api";
+const job = await fetch(`${api}/queues/invoices/jobs/${encodeJobId(id)}`);
+console.log(`The API finds the job: ${job.status}`);
+// Without encoding, the slash splits the path in two.
+const raw = await fetch(`${api}/queues/invoices/jobs/${id}`);
+console.log(`Unencoded: ${raw.status}`);
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+http://localhost:3000/admin/jobs/queues/invoices/jobs/INV-2026%2F0042
+http://localhost:3000/admin/jobs/workers/invoices/invoice-renderer
+http://localhost:3000/admin/jobs/runners/nightly-report?logs=run-3
+http://localhost:3000/admin/jobs/events?channel=queue%2Finvoices%2Fjob%2FINV-2026%252F0042
+The API finds the job: 200
+Unencoded: 404
+```
+
+The job's page asks the API for the job by the id in its address, so an id the API cannot find is one the page cannot show.
+
+## More screens a link can open
+
+- **The Overview over a time range**: `/?range=3600s` for the last hour, or `/?range=<from>-<to>` in milliseconds since 1970 for a fixed span, as an incident report would.
+- **A queue's panel**: `/queues/<queue>?panel=throughput&window=1440`, the throughput of the last day.
+- **Workers filtered**: `/workers?service=billing&state=paused`.
+- **A worker key's jobs**: `/workers/<queue>/<key>?jobState=dead`.
+- **The Events console on one job**: the `jobEventsLink` above. The channel name holds the encoded id, and is encoded once more as a query value.
+
+A person who opens a link still needs the right to see what it shows: a job they may not read shows "Job hidden".
+
+## Next
+
+[What the background jobs dashboard shows](/ui/jobs-dashboard/) tours every screen these links open.

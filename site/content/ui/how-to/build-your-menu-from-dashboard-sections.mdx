@@ -1,0 +1,306 @@
+---
+title: Build your menu from a dashboard's sections
+navTitle: Your menu from its sections
+description: Draw your own side menu for a mounted @bunnery/ui dashboard, with each section named in the language the dashboard shows, updated when the language changes.
+related:
+  - /ui/how-to/mount-a-dashboard-in-your-page/
+  - /ui/how-to/translate-a-dashboard/
+  - /ui/how-to/hide-dashboard-sections/
+  - /ui/jobs-dashboard/
+---
+
+A dashboard mounted in your own page draws no menu of its own: your page's menu lists its sections. That menu should list only the sections the dashboard can open for this person, and name them as the dashboard does, in its language. @bunnery/ui gives you both: the sections as data, and a callback with their names whenever they change.
+
+The menu itself shows in a browser; the list of sections and their names are checked in Bun, with none.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir dashboard-menu
+cd dashboard-menu
+bun init -y
+bun add @bunnery/common @bunnery/jobs @bunnery/ui zod
+```
+
+## 2. Read the sections
+
+Create `menu.ts`. It runs in the browser and in Bun alike:
+
+```ts title="menu.ts" from="examples/docs/ui/how-to/build-your-menu-from-dashboard-sections/menu.ts"
+import type { JobsSectionsMeta } from "@bunnery/ui/jobs/browser";
+import { jobsSectionLabels, jobsSectionsFor } from "@bunnery/ui/jobs/browser";
+import { z } from "zod";
+
+/** Your words for the dashboard's sections, per language. */
+export const messages = {
+  fr: {
+    "jobs.sections.overview": "Vue d''ensemble",
+    "jobs.sections.queues": "Files d'attente",
+    "jobs.sections.workers": "Travailleurs",
+    "jobs.sections.summoning": "Démarrage à la demande",
+    "jobs.sections.runners": "Tâches planifiées",
+    "jobs.sections.events": "Événements",
+    "jobs.sections.docs": "Documentation",
+  },
+};
+
+const Meta = z.object({
+  mode: z.string(),
+  features: z.object({
+    workers: z.boolean(),
+    summonList: z.boolean().optional(),
+    providers: z.boolean(),
+  }),
+  websocket: z.object({}).loose().nullable().optional(),
+  docs: z.object({}).loose().nullable().optional(),
+});
+const Permissions = z.object({
+  actions: z.record(z.string(), z.boolean()),
+});
+
+/** What the API serves, and what this person may use. */
+export async function readSections(apiBase: string, init?: RequestInit) {
+  const [meta, permissions] = await Promise.all([
+    fetch(`${apiBase}/meta`, init).then((res) => res.json()),
+    fetch(`${apiBase}/meta/permissions`, init).then((res) => res.json()),
+  ]);
+  const { actions } = Permissions.parse(permissions);
+  const served: JobsSectionsMeta = Meta.parse(meta);
+  return jobsSectionsFor(served, (action) => actions[action] === true);
+}
+
+type Sections = Awaited<ReturnType<typeof readSections>>;
+type Names = ReturnType<typeof jobsSectionLabels>;
+
+/** Your menu's links: the dashboard's sections, in its words. */
+export function menuLinks(sections: Sections, names: Names, base: string) {
+  return sections.map((section) => ({
+    href: `${base}${section.path}`,
+    text: names[section.id],
+  }));
+}
+
+export { jobsSectionLabels };
+```
+
+- **`jobsSectionsFor(meta, can)`** is the exact list the dashboard's own menu would show: the sections the API serves (from `GET <api>/meta`) that this person may use (from `GET <api>/meta/permissions`). A menu built from it never links to a screen the dashboard would answer with "not found".
+- **`jobsSectionLabels(messages)`** names every section, by id, from one language's messages, formatted as the dashboard formats them: `''` is one apostrophe. A section without a message keeps its English.
+- **The messages are the dashboard's own keys**, `jobs.sections.<id>`, so the same object translates the dashboard's screens and your menu.
+
+## 3. Mount the dashboard beside your menu
+
+Create `index.html`, a side bar with a language picker and your menu, and a place for the dashboard:
+
+```html title="index.html" from="examples/docs/ui/how-to/build-your-menu-from-dashboard-sections/index.html"
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+    <title>Back office</title>
+    <link
+      rel="stylesheet"
+      href="/jobs.css"
+    />
+    <style>
+      body {
+        display: grid;
+        grid-template-columns: 14rem 1fr;
+        margin: 0;
+        font-family: system-ui, sans-serif;
+      }
+      aside {
+        display: grid;
+        align-content: start;
+        gap: 0.5rem;
+        padding: 1rem;
+      }
+    </style>
+  </head>
+  <body>
+    <aside>
+      <label>
+        Language
+        <select id="language">
+          <option value="en">English</option>
+          <option value="fr">Français</option>
+        </select>
+      </label>
+      <nav id="menu"></nav>
+    </aside>
+    <div id="content"></div>
+    <script
+      type="module"
+      src="/public/page.js"
+    ></script>
+  </body>
+</html>
+```
+
+Create `page.ts`:
+
+```ts title="page.ts" from="examples/docs/ui/how-to/build-your-menu-from-dashboard-sections/page.ts"
+import { mountJobsUi } from "@bunnery/ui/jobs/mount";
+import { menuLinks, messages, readSections } from "./menu";
+
+function byId(id: string): HTMLElement {
+  const element = document.getElementById(id);
+  if (element === null) throw new Error(`No #${id} element`);
+  return element;
+}
+const menu = byId("menu");
+const base = "/admin/jobs";
+const apiBase = "/admin/jobs-api";
+
+// Which sections to list: what the API serves and allows.
+const sections = await readSections(apiBase);
+
+const ui = mountJobsUi(byId("content"), {
+  apiBase,
+  basePath: base,
+  locales: ["en", "fr"],
+  messages,
+  onNavigate: (to) => history.pushState(null, "", to),
+  // Called once the dashboard has drawn, and again whenever a
+  // name changes: a new language, a translation arriving.
+  onSectionLabels: (names) => {
+    menu.replaceChildren(
+      ...menuLinks(sections, names, base).map(({ href, text }) => {
+        const link = document.createElement("a");
+        link.href = href;
+        link.textContent = text;
+        link.addEventListener("click", (event) => {
+          event.preventDefault();
+          history.pushState(null, "", href);
+          ui.navigate(href.slice(base.length) || "/");
+        });
+        return link;
+      }),
+    );
+  },
+  onLocaleChange: (locale) => {
+    document.documentElement.lang = locale;
+  },
+});
+
+const language = byId("language");
+language.addEventListener("change", () => {
+  if (language instanceof HTMLSelectElement) ui.setLocale(language.value);
+});
+```
+
+- **`onSectionLabels(names)`** is called once the dashboard has drawn, and again whenever a name changes: another language picked, your messages loading later, a machine translation arriving. The menu is redrawn each time.
+- **`onLocaleChange(locale)`** says which language the dashboard shows, so your page can follow: here, its `lang`.
+- **`ui.setLocale("fr")`** switches the dashboard, and so, through the callback, your menu.
+
+Create `report.ts`, the job a runner runs every night, so the Runners section has something in it:
+
+```ts title="report.ts" from="examples/docs/ui/how-to/build-your-menu-from-dashboard-sections/report.ts"
+import { defineHandler } from "@bunnery/jobs";
+
+export default defineHandler(() => "report sent");
+```
+
+And `server.ts`, which serves the API, the dashboard's stylesheet and your page:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/build-your-menu-from-dashboard-sections/server.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+
+const jobs = new BunJobs({ namespace: "my-app", publishEvents: true });
+// A runner, so the Runners section has something to show.
+jobs.runner({
+  id: "nightly-report",
+  file: new URL("./report.ts", import.meta.url),
+  schedule: "0 2 * * *", // every night at 02:00
+});
+await jobs.queue("emails").add("welcome", { to: "ada@example.com" });
+
+const fromThisComputer = (req: BunRequest) =>
+  ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.ip);
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs-api",
+  authorize: fromThisComputer,
+});
+
+// The dashboard's stylesheet, scoped to it, from the package.
+const css = Bun.resolveSync("@bunnery/ui/jobs/mount.css", import.meta.dir);
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+api.websocket?.attach(app);
+app.get("/jobs.css", async (_req, res) => {
+  await res.sendFile(css);
+});
+app.useStaticAssets(`${import.meta.dir}/public`, { prefix: "/public" });
+const page = `${import.meta.dir}/index.html`;
+app.get("/admin/jobs{/*rest}", async (_req, res) => {
+  await res.sendFile(page);
+});
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/admin/jobs");
+```
+
+Bundle the page:
+
+```sh title="Terminal"
+bun build ./page.ts --outdir=public --minify --splitting
+```
+
+Then start the server:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/admin/jobs
+```
+
+## 4. Check the names
+
+Create `try.ts`. It builds the menu in Bun, in English and in French, from the same API:
+
+```ts title="try.ts" from="examples/docs/ui/how-to/build-your-menu-from-dashboard-sections/try.ts"
+import { jobsSectionLabels, menuLinks, messages, readSections } from "./menu";
+
+const sections = await readSections("http://localhost:3000/admin/jobs-api");
+const base = "/admin/jobs";
+
+for (const [lang, names] of [
+  ["en", jobsSectionLabels()],
+  ["fr", jobsSectionLabels(messages.fr)],
+] as const) {
+  const links = menuLinks(sections, names, base);
+  console.log(`${lang}: ${links.map((link) => link.text).join(" · ")}`);
+}
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+en: Overview · Queues · Workers · Summoning · Runners · Events · API docs
+fr: Vue d'ensemble · Files d'attente · Travailleurs · Démarrage à la demande · Tâches planifiées · Événements · Documentation
+```
+
+Open `http://localhost:3000/admin/jobs` and pick **Français**: the dashboard's screens and your menu switch together.
+
+## Good to know
+
+- **The security dashboard and the docs viewer** have the same pair: `securitySectionLabels` and `docsSectionLabels` from their browser entries, and `sectionsFor(SECURITY_SECTIONS, can)`, since the security dashboard's sections depend on permissions alone.
+- **Sections you switch off** with `sections` belong in the menu's rule too: pass the same object as `jobsSectionsFor`'s third argument.
+- **`ui.sectionLabels()`** answers the current names at any time, in English until the dashboard first draws.
+
+## Next
+
+[Show the jobs dashboard inside your admin page](/ui/how-to/mount-a-dashboard-in-your-page/) covers the rest of mounting: navigation, history and unmounting.

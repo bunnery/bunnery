@@ -1,0 +1,198 @@
+---
+title: Pause and stop workers from the jobs dashboard
+navTitle: Manage workers
+description: See every worker of every service in @bunnery/ui's jobs dashboard, grouped by host, then pause, resume, stop or start one, or change its settings there.
+related:
+  - /ui/jobs-dashboard/
+  - /ui/how-to/try-the-dashboard-with-demo-data/
+  - /ui/how-to/give-read-only-access/
+  - /jobs/management/
+---
+
+A payment provider is down, and the worker that charges cards should stop taking jobs until it is back. Or a queue is backing up, and its workers should take more jobs at once. The jobs dashboard's **Workers** screen lists every worker of every service that shares your job store, and lets you act on one without a deploy or a shell on the server.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir manage-workers
+cd manage-workers
+bun init -y
+bun add @bunnery/common @bunnery/jobs @bunnery/ui zod
+```
+
+## 2. Serve workers in two services
+
+Create `server.ts`. Two services share one store, as two deployments of your app would, and the dashboard sees the workers of both:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/manage-workers-from-the-dashboard/server.ts"
+import type { BunRequest } from "@bunnery/common";
+import type { Job } from "@bunnery/jobs";
+import { BunHttpAdapter } from "@bunnery/common";
+import {
+  BunJobs,
+  createJobsApi,
+  JOBS_API_ACTIONS,
+  JOBS_API_OPT_IN_ACTIONS,
+  MemoryDriver,
+} from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
+
+const namespace = "my-app";
+const driver = new MemoryDriver();
+// Two services sharing one store, as two deployments would.
+const api = new BunJobs({
+  namespace,
+  driver,
+  service: "api",
+  publishEvents: true,
+});
+const billing = new BunJobs({
+  namespace,
+  driver,
+  service: "billing",
+  publishEvents: true,
+});
+
+const sendEmail = async (job: Job<{ to: string }>) => {
+  await Bun.sleep(200);
+  return `sent to ${job.data.to}`;
+};
+void api.worker("emails", sendEmail, { name: "send", concurrency: 2 }).run();
+void billing.worker("invoices", () => "rendered", { name: "render" }).run();
+
+const fromThisComputer = (req: BunRequest) =>
+  ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.ip);
+// Every action on by default, plus changing workers' settings,
+// which is off unless you ask for it.
+const defaults = JOBS_API_ACTIONS.filter(
+  (action) => !JOBS_API_OPT_IN_ACTIONS.has(action),
+);
+const jobsApi = createJobsApi({
+  jobs: api,
+  basePath: "/admin/jobs-api",
+  authorize: fromThisComputer,
+  actions: [...defaults, "workers.configure"],
+});
+const ui = jobsUi({ api: jobsApi, basePath: "/admin/jobs" });
+
+const app = new BunHttpAdapter();
+app.use(jobsApi.basePath, jobsApi.router);
+jobsApi.websocket?.attach(app);
+app.use(ui.basePath, ui.router);
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/admin/jobs/workers");
+```
+
+- **A worker's key** is its service, its queue and its name: `api.emails.send`. Several copies of one worker, one per server, share a key; each copy also has an id of its own.
+- **Pause, resume, stop and start** are on by default. **Changing settings** is not: `workers.configure` reconfigures a process from outside it, so the API's `actions` must name it. The list above keeps every default action and adds it.
+- **The workers need nothing else.** Each stores its state and listens for instructions through the job store, so the API can reach workers on other servers.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/admin/jobs/workers
+```
+
+## 3. Act on a worker
+
+Open `http://localhost:3000/admin/jobs/workers`. The workers are grouped by service, then by the server and process that runs them. Each row shows its queue, whether it is running or paused, its active jobs against how many it takes at once, its memory and its last report, with its buttons:
+
+- **Pause** stops this copy taking new jobs; the jobs it is running carry on. **Resume** takes jobs again.
+- **Stop…** waits for its running jobs, then parks it: it stays up but does nothing. It can also abandon them after a time you give, and another worker runs them again from the start. **Start** brings it back.
+- **Settings…** changes how many jobs it takes at once, how often it polls, its lock and its heartbeat, for every copy with this key, now and after a restart. Each setting shows what your code asks for, and a way back to it.
+
+A worker's key links to its own page: its copies, its settings, its throughput over a range you choose, and the jobs it ran last.
+
+## 4. Check it from the API
+
+Each button is one call to the management API. Create `try.ts`. It pauses the emails worker as its row's **Pause** does, resumes it, then sets it to eight jobs at once as **Settings…** does:
+
+```ts title="try.ts" from="examples/docs/ui/how-to/manage-workers-from-the-dashboard/try.ts"
+import { z } from "zod";
+
+const api = "http://localhost:3000/admin/jobs-api";
+const json = { "content-type": "application/json" };
+const Workers = z.object({
+  items: z.array(
+    z.object({
+      id: z.string(),
+      key: z.string(),
+      service: z.string(),
+      state: z.string(),
+      concurrency: z.number(),
+    }),
+  ),
+});
+
+async function workers() {
+  const answer = await fetch(`${api}/workers`);
+  return Workers.parse(await answer.json()).items;
+}
+async function show(when: string) {
+  const rows = (await workers()).map(
+    (w) => `${w.key} ${w.state}, ${w.concurrency} at once`,
+  );
+  console.log(`${when}: ${rows.sort().join("; ")}`);
+}
+
+await show("Now");
+const [emails] = (await workers()).filter((w) => w.key === "api.emails.send");
+if (emails === undefined) throw new Error("no emails worker");
+
+// Pause: one running worker, by its id, as the row's Pause does.
+// ?wait= answers once the worker has applied it.
+const worker = `${api}/queues/emails/workers/${encodeURIComponent(emails.id)}`;
+await fetch(`${worker}/pause?wait=5000`, {
+  method: "POST",
+  headers: json,
+  body: "{}",
+});
+await show("Paused");
+await fetch(`${worker}/resume?wait=5000`, {
+  method: "POST",
+  headers: json,
+  body: "{}",
+});
+
+// Settings…: every worker with this key, now and after a restart.
+const settings = `${api}/queues/emails/worker-configs/api.emails.send`;
+await fetch(settings, {
+  method: "PUT",
+  headers: json,
+  body: JSON.stringify({ concurrency: 8 }),
+});
+// A worker applies it at its next control poll, within seconds.
+const applied = async () =>
+  (await workers()).some((w) => w.key === emails.key && w.concurrency === 8);
+while (!(await applied())) await Bun.sleep(100);
+await show("Resumed, set to 8");
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Now: api.emails.send running, 2 at once; billing.invoices.render running, 1 at once
+Paused: api.emails.send paused, 2 at once; billing.invoices.render running, 1 at once
+Resumed, set to 8: api.emails.send running, 8 at once; billing.invoices.render running, 1 at once
+```
+
+- **Pause, resume, stop and start act on one copy**, by its id. **`?wait=5000`** answers once the worker has applied it, `200`, or `202` if it has not after five seconds.
+- **Settings are stored against the key**, so every copy takes them, a copy started tomorrow included. A worker applies them at its next check, within a few seconds, without a restart.
+- **A pause or stop is for this run of the process**: a deployment that replaces the worker brings it back running.
+
+## Who may press them
+
+Each action is its own permission: `workers.pause`, `workers.resume`, `workers.stop`, `workers.start` and `workers.configure`. The API asks your `authorize` function about each, and the dashboard leaves out the buttons it refuses: [Give read-only access to the jobs dashboard](/ui/how-to/give-read-only-access/) shows the function.
+
+## Next
+
+[Try the jobs dashboard with demo data](/ui/how-to/try-the-dashboard-with-demo-data/) seeds workers in every state to click through.

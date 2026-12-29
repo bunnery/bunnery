@@ -1,0 +1,55 @@
+---
+title: What the security dashboard shows
+navTitle: The security dashboard
+description: "A tour of @bunnery/ui's security dashboard for Bun: traffic, policies, rules, bans, events, audit, approvals, agents, partners and alerts, screen by screen."
+related:
+  - /ui/how-to/add-a-security-dashboard/
+  - /security/control-plane/
+  - /ui/how-to/hide-dashboard-sections/
+  - /ui/jobs-dashboard/
+---
+
+The security dashboard is a page for @bunnery/security's control plane: the place that holds the policies, lists and bans of all your services, and the events they record. Everything the dashboard shows comes from the control plane's API, and every change goes through it. [Add a security dashboard to your Bun app](/ui/how-to/add-a-security-dashboard/) serves one. This page is the tour.
+
+## The screens
+
+| Menu entry        | Address      | What it is for                                                                                                                                                    |
+| ----------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Analytics**     | `/`          | The landing screen: totals, traffic over time, what was blocked and why, over a range you pick, from the last 15 minutes to 30 days.                              |
+| **Services**      | `/services`  | Every service, its groups and environment, its agents' health, its requests a minute and the share blocked.                                                       |
+| **Policies**      | `/policies`  | The policy editor, one section per layer: identity and trust, crawlers, rate limits, request shape, request rules, and more. Changes are a draft until published. |
+| **Rules**         | `/rules`     | The request rules, with **Test a request**: describe a request, or paste one as raw HTTP or `curl`, and see what the policy would do with it.                     |
+| **Lists**         | `/lists`     | Allow and deny entries: addresses and ranges, users, API keys, countries, networks. A service sees what it inherits from above, read-only.                        |
+| **Bans**          | `/bans`      | Every ban, by state and source, searchable by subject: an address finds the ranges that hold it. New bans, and the engines' automatic ones.                       |
+| **Events**        | `/events`    | Every stored event, searched by address and filtered by time, action, rule, route, country and network, with new ones counted as they arrive.                     |
+| **Audit**         | `/audit`     | Who changed what, newest first.                                                                                                                                   |
+| **Approvals**     | `/approvals` | Changes waiting for a second person: what each would do, who asked and when it expires.                                                                           |
+| **Agents**        | `/agents`    | Every service's agent: online, late or offline, the policy version it enforces and the key it verified it with.                                                   |
+| **Partners**      | `/partners`  | The companies that call your API with signed requests, their keys and settings.                                                                                   |
+| **Alerts**        | `/alerts`    | The alerts open now, the rules that raise them and the channels they are sent to.                                                                                 |
+| **Sessions**      | `/sessions`  | The idle timeout: how long an operator may leave the dashboard before it locks.                                                                                   |
+| **API reference** | `/api`       | The control plane's own API, route by route.                                                                                                                      |
+
+## One scope at a time
+
+Every screen shows one **scope**: everything (`global`), a group of services, or one service. The picker in the header lists only the scopes the operator may read, and the scope is in the address, `?scope=service:checkout`, so a link shows what its sender saw.
+
+## Who sees what
+
+An operator's roles grant permissions per scope: `bans:read` to see bans, `bans:write` to add one, `policy:read` for Policies, Rules and Lists, and so on. The dashboard asks the control plane what the operator may do and leaves out the rest: a section nobody may read leaves the menu, a button they may not use is absent. The control plane still decides every call.
+
+- **Risky changes ask again.** Publishing a policy, rolling one back or changing who may sign in need a fresh check of who is at the keyboard, a step-up: the dashboard opens your step-up page in a small window, then runs the change once more.
+- **Some changes need two people.** With `approvals: "two-person"`, a dangerous change, such as an allow entry added or a rule enforced on production, waits under **Approvals** until another operator accepts it.
+- **Names, not ids.** Where a screen says who did something, it names the operator when the control plane is given an `operatorNames` function and the reader may see operators; otherwise it shows their ids.
+
+## It updates itself
+
+The dashboard follows the control plane's live stream for the scope it shows. A ban added on another screen, a new event, a policy published by a colleague: the screen reads again what changed. The header's badge says **Live**, or **Polling 15s** when the stream is refused, and the screen then refreshes every 15 seconds.
+
+## Leave out what you do not use
+
+A deployment with no partners or no agents can take those sections out of the menu with `securityUi({ sections: { partners: false } })`. [Hide sections of a @bunnery/ui dashboard](/ui/how-to/hide-dashboard-sections/) shows how, and why it is no substitute for permissions.
+
+## Next
+
+[Add a security dashboard to your Bun app](/ui/how-to/add-a-security-dashboard/) serves the dashboard over a control plane and opens its screens.

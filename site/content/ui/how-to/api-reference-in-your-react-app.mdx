@@ -1,0 +1,239 @@
+---
+title: Show an API reference inside your React app
+navTitle: API reference in your React app
+description: Render @bunnery/ui's OpenAPI reference screens inside your own React 19 app, bundled with your React and your TanStack Query client, under your own header.
+related:
+  - /ui/docs-viewer/
+  - /ui/how-to/show-an-asyncapi-document/
+  - /ui/how-to/security-console-in-react/
+---
+
+`docsUi()` serves an API reference as a page of its own. When your app is already a React app, a back office with its own header and menu, you may want the reference inside it instead: same screens, same try-it panel, under your layout. `@bunnery/ui/docs/embed` gives you the screens as source that your bundler builds with your copy of React and your query client.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir api-reference-react
+cd api-reference-react
+bun init -y
+bun add @bunnery/common @bunnery/ui zod
+bun add react@^19.2.0 react-dom@^19.2.0 @tanstack/react-query@^5.90.0
+bun add -d @types/react@^19.2.0
+```
+
+The screens use your app's `react`, `react-dom` and `@tanstack/react-query`, so the versions are yours to choose within those ranges.
+
+## 2. Serve an API and its document
+
+Create `server.ts`. It serves one route, the OpenAPI document that describes it, your app's bundle and its page:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/api-reference-in-your-react-app/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+
+// The API, and the OpenAPI document that describes it.
+const orders = { "ord-1": { id: "ord-1", total: 4200, status: "paid" } };
+const openapi = {
+  openapi: "3.1.0",
+  info: { title: "Orders API", version: "1.0.0" },
+  servers: [{ url: "/api" }],
+  paths: {
+    "/orders/{id}": {
+      get: {
+        operationId: "getOrder",
+        summary: "Read one order",
+        parameters: [
+          {
+            name: "id",
+            in: "path",
+            required: true,
+            schema: { type: "string" },
+          },
+        ],
+        responses: {
+          "200": { description: "The order" },
+          "404": { description: "No order has this id" },
+        },
+      },
+    },
+  },
+};
+
+const app = new BunHttpAdapter();
+app.get("/api/orders/:id", (req, res) => {
+  const order = Object.entries(orders).find(([id]) => id === req.params.id);
+  if (order === undefined) res.status(404).json({ error: "not found" });
+  else res.json(order[1]);
+});
+app.get("/openapi.json", (_req, res) => {
+  res.json(openapi);
+});
+
+// Your React app: its bundle, and its page for every address it routes.
+app.useStaticAssets(`${import.meta.dir}/public`, { prefix: "/public" });
+const page = `${import.meta.dir}/index.html`;
+app.get("/{*rest}", async (_req, res) => {
+  await res.sendFile(page);
+});
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/docs");
+```
+
+Your own API's document comes from wherever you keep it: a file, or @bunnery/common's `docsRouter`, built from your routes: see [Generate OpenAPI docs for a Bun API](/common/api-docs/).
+
+## 3. Write the app
+
+Create `app.tsx`:
+
+```tsx title="app.tsx" from="examples/docs/ui/how-to/api-reference-in-your-react-app/app.tsx"
+import type { DocsUiConfig } from "@bunnery/ui/docs/browser";
+import { DEFAULT_UI_LAYOUT } from "@bunnery/ui";
+import {
+  DocsUiConfigContext,
+  HttpReference,
+  RouterProvider,
+} from "@bunnery/ui/docs/embed";
+import { Navigate, Routes } from "@bunnery/ui/docs/embed/router";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+} from "@tanstack/react-query";
+import { createRoot } from "react-dom/client";
+import { z } from "zod";
+
+// What the screens need to know about where they are.
+const config: DocsUiConfig = {
+  version: 1,
+  title: "Orders API",
+  basePath: "/docs",
+  assetsPath: "/public",
+  documentUrl: "/openapi.json",
+  csrfHeader: null,
+  extensions: [],
+  theme: "system",
+  layout: DEFAULT_UI_LAYOUT,
+  // Your app signs people in; the screens never redirect.
+  unauthorized: null,
+};
+
+// An OpenAPI document: checked for its marker, the rest kept as it is.
+const OpenApi = z.looseObject({
+  openapi: z.string(),
+  info: z.object({ title: z.string() }),
+});
+
+function Reference() {
+  const document = useQuery({
+    queryKey: ["openapi"],
+    queryFn: async () =>
+      OpenApi.parse(await (await fetch("/openapi.json")).json()),
+  });
+  if (document.isPending) return <p>Loading the reference…</p>;
+  if (document.isError) return <p>The reference could not be read.</p>;
+  return <HttpReference doc={document.data} />;
+}
+
+// Your app's own query client, shared with the reference.
+const queryClient = new QueryClient();
+
+function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <header>
+        <a href="/">Acme back office</a>
+      </header>
+      <main>
+        <RouterProvider basePath="/docs">
+          <DocsUiConfigContext value={config}>
+            {/* The reference reads the operation from the address. */}
+            <Routes
+              routes={[
+                { path: "/http/:operationId", element: <Reference /> },
+                { path: "/http", element: <Reference /> },
+                {
+                  path: "/",
+                  element: (
+                    <Navigate
+                      to="/http"
+                      replace
+                    />
+                  ),
+                },
+              ]}
+              notFound={<p>No page here.</p>}
+            />
+          </DocsUiConfigContext>
+        </RouterProvider>
+      </main>
+    </QueryClientProvider>
+  );
+}
+
+const root = document.getElementById("root");
+if (root !== null) createRoot(root).render(<App />);
+```
+
+- **`HttpReference`** draws the reference for one document: the operations in a sidebar, then one operation's parameters, responses and try-it panel.
+- **`RouterProvider` and `Routes`** give the screens their address: `/docs/http` lists the operations, `/docs/http/getOrder` opens one, and the browser's back button moves between them.
+- **`DocsUiConfigContext`** says where the screens are. `unauthorized: null` because your app signs people in: the screens never redirect.
+- **Your query client** holds the document. The screens use it for their own reads, under keys of their own.
+- **zod checks** the document is OpenAPI and keeps the rest as it came, which is what `HttpReference` takes.
+
+And `index.html`, the page your app runs in:
+
+```html title="index.html" from="examples/docs/ui/how-to/api-reference-in-your-react-app/index.html"
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+    <title>Acme back office</title>
+    <!-- The reference's styles, from your build -->
+    <link
+      rel="stylesheet"
+      href="/public/app.css"
+    />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script
+      type="module"
+      src="/public/app.js"
+    ></script>
+  </body>
+</html>
+```
+
+## 4. Build and open it
+
+The screens are TSX source with their stylesheets. `bun build` bundles both:
+
+```sh title="Terminal"
+bun build ./app.tsx --outdir=public --minify --splitting
+```
+
+Then start the server:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/docs
+```
+
+Open `http://localhost:3000/docs`. Under your header, the reference lists `GET /orders/{id}`. Open it: its parameter, its two responses, and **Try it**. Type `ord-1` and press **Send GET**: the panel shows `200 OK` and the order from your API, with the `curl` and `fetch()` that send the same request.
+
+## Good to know
+
+- **An AsyncAPI document** renders with `WsReference` from the same entry, at `/ws` and `/ws/:item`.
+- **Your bundler must handle CSS imports.** The entry imports the screens' stylesheets, and `bun build` writes them to `app.css`. Import only `@bunnery/ui/docs/embed/client` and no stylesheet comes with it.
+- **A page of its own** is less work: [Self-hosted OpenAPI docs viewer for Bun](/ui/docs-viewer/) serves the same screens with `docsUi()`, no React app needed.
+
+## Next
+
+[Render the security dashboard in React](/ui/how-to/security-console-in-react/) embeds a whole dashboard the same way.

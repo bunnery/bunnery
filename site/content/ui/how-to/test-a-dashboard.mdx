@@ -1,0 +1,154 @@
+---
+title: Test a @bunnery/ui dashboard with bun test
+navTitle: Test a dashboard
+description: Check the page a @bunnery/ui dashboard serves, its security headers, its settings and its sign-in refusals, in bun test with no browser and no port bound.
+related:
+  - /ui/how-to/send-visitors-to-sign-in/
+  - /ui/quick-start/
+  - /ui/how-to/give-read-only-access/
+---
+
+A dashboard is part of your app, so its wiring deserves tests: that an admin gets the page, that its security headers are there, that it carries the settings you gave it, and that a visitor who is not signed in is sent away. None of that needs a browser or a port: your app answers a `Request` with `app.fetch()`, through the same pipeline a server would run.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir test-a-dashboard
+cd test-a-dashboard
+bun init -y
+bun add @bunnery/common @bunnery/jobs @bunnery/ui zod
+```
+
+## 2. Build the app in a function
+
+Create `app.ts`. It builds the app without starting it, so each test file can make its own:
+
+```ts title="app.ts" from="examples/docs/ui/how-to/test-a-dashboard/app.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
+
+// Your app, built in a function so a test can make its own.
+export function makeApp() {
+  const jobs = new BunJobs({ namespace: "my-app", publishEvents: true });
+  // Signed in when the session cookie says so.
+  const signedIn = (req: BunRequest) => {
+    const cookies = new Bun.CookieMap(req.get("cookie") ?? "");
+    return (
+      cookies.get("session") === "ada" ||
+      ({ allow: false, status: 401 } as const)
+    );
+  };
+  const api = createJobsApi({
+    jobs,
+    basePath: "/admin/jobs-api",
+    authorize: signedIn,
+  });
+  const ui = jobsUi({
+    api,
+    basePath: "/admin/jobs",
+    authorize: signedIn,
+    unauthorized: { redirectTo: "/login" },
+    brand: { name: "Acme" },
+  });
+  const app = new BunHttpAdapter();
+  app.use(api.basePath, api.router);
+  app.use(ui.basePath, ui.router);
+  return { app, jobs };
+}
+```
+
+Your `server.ts` then calls `makeApp()` and `app.listen(3000)`.
+
+## 3. Write the tests
+
+Create `dashboard.test.ts`:
+
+```ts title="dashboard.test.ts" from="examples/docs/ui/how-to/test-a-dashboard/dashboard.test.ts"
+import { afterAll, describe, expect, test } from "bun:test";
+import { z } from "zod";
+import { makeApp } from "./app";
+
+const { app, jobs } = makeApp();
+afterAll(() => jobs.close());
+
+const signedIn = { headers: { cookie: "session=ada" } };
+const Config = z.object({
+  title: z.string(),
+  apiBase: z.string(),
+  brand: z.object({ name: z.string() }),
+});
+
+function configOf(html: string) {
+  const json = /<script type="application\/json"[^>]*>([^<]*)</.exec(html);
+  return Config.parse(JSON.parse(json?.[1] ?? "{}"));
+}
+
+describe("the jobs dashboard", () => {
+  test("serves its page to a signed-in admin", async () => {
+    const page = await app.fetch("/admin/jobs/", signedIn);
+    expect(page.status).toBe(200);
+    expect(page.headers.get("content-type")).toStartWith("text/html");
+    const config = configOf(await page.text());
+    expect(config.apiBase).toBe("/admin/jobs-api");
+    expect(config.brand.name).toBe("Acme");
+  });
+
+  test("sends its security headers", async () => {
+    const page = await app.fetch("/admin/jobs/", signedIn);
+    const policy = page.headers.get("content-security-policy") ?? "";
+    expect(policy).toContain("default-src 'self'");
+    expect(policy).toContain("frame-ancestors 'none'");
+    expect(page.headers.get("x-content-type-options")).toBe("nosniff");
+  });
+
+  test("sends a signed-out visitor to sign in", async () => {
+    // What a browser sends when someone opens the address.
+    const navigate = { headers: { "sec-fetch-mode": "navigate" } };
+    const page = await app.fetch("/admin/jobs/queues?state=dead", navigate);
+    expect(page.status).toBe(303);
+    expect(page.headers.get("location")).toBe(
+      "/login?returnTo=%2Fadmin%2Fjobs%2Fqueues%3Fstate%3Ddead",
+    );
+  });
+
+  test("answers a script with the problem, not a redirect", async () => {
+    const page = await app.fetch("/admin/jobs/");
+    expect(page.status).toBe(401);
+  });
+
+  test("refuses the API to a signed-out caller", async () => {
+    const answer = await app.fetch("/admin/jobs-api/queues");
+    expect(answer.status).toBe(401);
+  });
+});
+```
+
+- **`app.fetch(path, init)`** runs a request through your app and resolves its `Response`, with no port bound: the same not-found and error handling as a served request.
+- **The page's settings** are in its config element, a `<script type="application/json">`. Reading them with zod checks what the dashboard was given: its API's address, your brand.
+- **A sign-in redirect is only for a page a browser opens.** A browser sends `Sec-Fetch-Mode: navigate` when someone opens an address; a script's `fetch` does not, and gets the `401` itself. The test sends the header for one and leaves it out for the other.
+
+## 4. Run them
+
+```sh title="Terminal"
+bun test
+```
+
+Among what it prints, you should see these lines:
+
+```text
+ 5 pass
+ 0 fail
+```
+
+To see a test catch a mistake, remove the `unauthorized` line from `app.ts` and run `bun test` again: "sends a signed-out visitor to sign in" fails, since the page now answers `401` where it redirected.
+
+## Good to know
+
+- **The security dashboard and the docs viewer** are tested the same way: `securityUi()` and `docsUi()` routers on the same app.
+- **What a browser draws** is out of reach here: the screens, the buttons a person sees. Test the API's `authorize` for what a person may do, since the dashboard only shows what the API allows.
+
+## Next
+
+[Send signed-out visitors to sign in](/ui/how-to/send-visitors-to-sign-in/) covers the sign-in redirect these tests check.

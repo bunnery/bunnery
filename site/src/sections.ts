@@ -1018,13 +1018,21 @@ export const sections: Section[] = [
       { title: "Start here", pages: ["quick-start", "ai-agents"] },
       {
         title: "One idea at a time",
-        pages: ["docs-viewer", "themes-and-layout", "jobs-dashboard"],
+        pages: [
+          "docs-viewer",
+          "themes-and-layout",
+          "jobs-dashboard",
+          "security-dashboard",
+        ],
       },
       {
         title: "Jobs dashboard",
         pages: [
           "how-to/give-read-only-access",
           "how-to/retry-failed-jobs-from-the-dashboard",
+          "how-to/link-to-a-job",
+          "how-to/try-the-dashboard-with-demo-data",
+          "how-to/manage-workers-from-the-dashboard",
         ],
       },
       {
@@ -1040,7 +1048,10 @@ export const sections: Section[] = [
       },
       {
         title: "Docs viewer",
-        pages: ["how-to/show-an-asyncapi-document"],
+        pages: [
+          "how-to/show-an-asyncapi-document",
+          "how-to/api-reference-in-your-react-app",
+        ],
       },
       {
         title: "Look and language",
@@ -1048,6 +1059,7 @@ export const sections: Section[] = [
           "how-to/translate-a-dashboard",
           "how-to/machine-translate-a-dashboard",
           "how-to/add-your-logo",
+          "how-to/hide-dashboard-sections",
         ],
       },
       {
@@ -1059,6 +1071,7 @@ export const sections: Section[] = [
           "how-to/idle-timeout-over-your-app",
           "how-to/security-console-in-react",
           "how-to/send-dashboard-calls-through-your-fetch",
+          "how-to/build-your-menu-from-dashboard-sections",
         ],
       },
       {
@@ -1078,8 +1091,11 @@ export const sections: Section[] = [
           "how-to/send-sign-in-emails",
           "how-to/brand-the-sign-in-pages",
           "how-to/sign-in-inside-your-react-app",
+          "how-to/turn-off-public-sign-up",
+          "how-to/let-people-manage-their-account",
         ],
       },
+      { title: "Test", pages: ["how-to/test-a-dashboard"] },
       { title: "When it goes wrong", pages: ["mistakes"] },
       {
         title: "Reference",
