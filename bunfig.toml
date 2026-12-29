@@ -494,7 +494,6 @@ files = [
   "packages/common/lib/webRequest.ts",
   "packages/common/lib/webrtc/relay.ts",
   "packages/common/lib/webrtc/signalling.ts",
-  "packages/nest/lib/security/security.service.ts",
 ]
 [lint.overrides.rules]
 "@typescript-eslint/consistent-type-assertions" = "off"

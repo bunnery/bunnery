@@ -990,6 +990,7 @@ export const sections: Section[] = [
           "how-to/test-without-a-server",
           "how-to/test-background-jobs",
           "how-to/test-signed-in-routes",
+          "how-to/test-auth-with-a-testing-module",
           "how-to/test-websocket-gateways",
         ],
       },

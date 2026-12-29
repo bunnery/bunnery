@@ -5283,6 +5283,15 @@ the `APP_GUARD`, say, raises no error of its own). `SecurityGuard` declares its
 dependencies with `@Inject`, so a subclass of it injects on a cold boot
 without emitted metadata. `selfTest: false` turns the self-test off.
 
+**In a test.** `Test.createTestingModule({ imports: [AppModule] }).compile()`
+builds the module before any adapter exists. The module installs its stages
+when `createNestApplication(new BunHttpAdapter())` gives it the adapter, which
+is still ahead of Nest's body parsers, middleware and routes, in the same
+order as under `NestFactory.create()`. `app.init()` refuses with a
+`ConfigError` a testing module given another adapter, or none
+(`moduleRef.init()` alone). `NestFactory.create()` on another adapter is
+still refused while the application is created.
+
 The security headers and scrubbing ride on @bunnery/common's response transforms,
 which predate `addBeforeWriteHook`'s ability to change a response
 (bunnery#801): they reach every
@@ -5412,6 +5421,11 @@ export class MeController {
   (`@InjectAuth()`), and is global unless `global: false`. It never changes
   the instance's configuration. An application served by another adapter is
   refused with a `ConfigError` while it is created.
+  `Test.createTestingModule()` works too: it builds the module before any
+  adapter exists, and better-auth is mounted when
+  `createNestApplication(new BunHttpAdapter())` gives it one, still ahead of
+  Nest's body parsers, middleware and routes. Then `app.init()` refuses a
+  testing application given another adapter, or none.
 - **`AuthModule.forRootAsync({ imports?, inject?, useFactory, global? })`** is
   the same module over an instance built from the application's own providers:
   `useFactory` gets what `inject` names and answers what `forRoot` takes

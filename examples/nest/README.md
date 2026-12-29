@@ -291,6 +291,7 @@ package README's
 | File | Shows |
 |---|---|
 | [`refusals.ts`](./21-auth/refusals.ts) | `AuthGuard`'s refusals: Nest's own `401` body by default, and with `AuthModule.forRoot({ auth, refusals: "problem" })` the `401` and `403` @bunnery/auth's `requireSession()` answers (`application/problem+json`, the same body), compared with a @bunnery/common router |
+| [`testing-module.ts`](./21-auth/testing-module.ts) | `AuthModule` under `Test.createTestingModule().compile()` and `createNestApplication(new BunHttpAdapter())`: better-auth mounted when the adapter arrives, still ahead of Nest (its own `/api/auth/ok`, a sign-up's body read whole, `AuthGuard` finding the session); `moduleRef.init()` with no adapter refused with a `ConfigError` |
 
 ## Checking the examples
 

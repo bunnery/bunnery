@@ -48,6 +48,7 @@ import type {
 } from "@bunnery/security/http";
 import type { SelfTestTrace } from "@bunnery/security/lib/http/state";
 import type { ArgumentsHost } from "@nestjs/common";
+import type { AbstractHttpAdapter } from "@nestjs/core";
 import type { BunHttpAdapter } from "../BunHttpAdapter";
 import type {
   SecurityModuleSettings,
@@ -74,10 +75,10 @@ import {
 import { createState, stateOf } from "@bunnery/security/lib/http/state";
 import { captchaResponse } from "@bunnery/security/lib/captcha/gate";
 import { admittedWith, tokenReader } from "@bunnery/security/lib/serve/captcha";
-import type { AbstractHttpAdapter } from "@nestjs/core";
 import { readError } from "@bunnery/common/contract";
-import { BaseExceptionFilter } from "@nestjs/core";
+import { BaseExceptionFilter, HttpAdapterHost } from "@nestjs/core";
 import { ExecutionContextHost } from "@nestjs/core/helpers/execution-context-host.js";
+import { whenAdapter } from "../adapterHost";
 import { challengeRefusal } from "./security.challenge";
 import {
   SecurityCaptchaException,
@@ -159,6 +160,52 @@ function scrubbed(response: Response): Response {
  * members, so the class gains no public member for it.
  */
 let mountStageOf: (service: SecurityService) => RouterMiddlewareHandler;
+
+/** Whether `value` is Nest's holder of the application's HTTP adapter. */
+function isAdapterHost(
+  value: unknown,
+): value is HttpAdapterHost<AbstractHttpAdapter> {
+  return value instanceof HttpAdapterHost;
+}
+
+/**
+ * `value` as @bunnery/nest's adapter, recognised by its before-read hook (so
+ * a second copy of the package still counts); a `ConfigError` for anything
+ * else.
+ */
+function readAdapter(value: unknown): BunHttpAdapter {
+  if (!isBunAdapter(value)) {
+    throw new ConfigError(
+      "SecurityModule needs @bunnery/nest's BunHttpAdapter as the application's HTTP adapter",
+    );
+  }
+  return value;
+}
+
+/** Whether `value` has @bunnery/nest's adapter's before-read hook. */
+function isBunAdapter(value: unknown): value is BunHttpAdapter {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "addBeforeReadHook" in value &&
+    typeof value.addBeforeReadHook === "function"
+  );
+}
+
+/**
+ * The check `SecurityModule` runs at `onModuleInit`, set by
+ * {@link SecurityService}'s static block like {@link mountStageOf}.
+ */
+let servedOf: (service: SecurityService) => () => void;
+
+/**
+ * Throws the `ConfigError` of an application that is not served by
+ * `BunHttpAdapter`, once Nest has set its adapter (or never did), for a
+ * service built over Nest's `HttpAdapterHost`.
+ */
+export function assertSecurityServed(service: SecurityService): void {
+  servedOf(service)();
+}
 
 /**
  * The route stage as a router handler, for a mount that answers ahead of
@@ -253,11 +300,15 @@ function guardOf(
  * The engine on the adapter: its hooks, the route stage `SecurityGuard`
  * runs, and the boot self-test. Built by `SecurityModule` while Nest builds
  * the application, so its head middleware runs ahead of everything Nest
- * registers later.
+ * registers later. Given Nest's `HttpAdapterHost` before the host has an
+ * adapter (a module `Test.createTestingModule()` compiled), it installs its
+ * hooks when `createNestApplication(adapter)` sets one, which is still ahead
+ * of Nest's body parsers, middleware and routes.
  */
 export class SecurityService {
   static {
     mountStageOf = (service) => service.#mountStage;
+    servedOf = (service) => service.#served;
   }
 
   /** The engine. */
@@ -266,8 +317,10 @@ export class SecurityService {
   readonly #owned: boolean;
   /** The settings. */
   readonly #settings: SecurityModuleSettings & RefusalOptions;
-  /** The adapter. */
-  readonly #adapter: BunHttpAdapter;
+  /** The adapter, once the application has one. */
+  #adapter: BunHttpAdapter | undefined;
+  /** Throws, at `onModuleInit`, when the hooks could not be installed. */
+  readonly #served: () => void;
   /** Where errors and refusals are logged. */
   readonly #logger: Logger;
   /** The CSRF guard, if on. */
@@ -288,20 +341,12 @@ export class SecurityService {
   constructor(
     /** Where the engine comes from, and the settings. */
     source: SecuritySource & SecurityModuleSettings,
-    /** The application's adapter: @bunnery/nest's `BunHttpAdapter`. */
+    /**
+     * The application's adapter, @bunnery/nest's `BunHttpAdapter`, or Nest's
+     * `HttpAdapterHost`, whose adapter is used as soon as it has one.
+     */
     adapter: unknown,
   ) {
-    if (
-      typeof adapter !== "object" ||
-      adapter === null ||
-      typeof (adapter as Partial<BunHttpAdapter>).addBeforeReadHook !==
-        "function"
-    ) {
-      throw new ConfigError(
-        "SecurityModule needs @bunnery/nest's BunHttpAdapter as the application's HTTP adapter",
-      );
-    }
-    this.#adapter = adapter as BunHttpAdapter;
     const { security, owned } = engineOf(source);
     this.security = security;
     this.#owned = owned;
@@ -319,12 +364,36 @@ export class SecurityService {
     this.#scrub =
       scrub === "always" ||
       (scrub === "production" && Bun.env.NODE_ENV === "production");
-    this.#install();
+    if (isAdapterHost(adapter)) {
+      this.#served = whenAdapter(adapter, (found) =>
+        this.#bind(readAdapter(found)),
+      );
+    } else {
+      this.#bind(readAdapter(adapter));
+      this.#served = () => undefined;
+    }
+  }
+
+  /** Takes `adapter` as the application's, and installs the hooks on it. */
+  #bind(adapter: BunHttpAdapter): void {
+    this.#adapter = adapter;
+    this.#install(adapter);
+  }
+
+  /** The adapter; a `ConfigError` before the application has one. */
+  get #bound(): BunHttpAdapter {
+    const adapter = this.#adapter;
+    if (adapter === undefined) {
+      throw new ConfigError(
+        "SecurityModule needs @bunnery/nest's BunHttpAdapter as the application's HTTP adapter",
+      );
+    }
+    return adapter;
   }
 
   /** The router the adapter routes with. */
   get #router(): BunRouter {
-    return this.#adapter.getInstance();
+    return this.#bound.getInstance();
   }
 
   /** The early stage's facts for `request`. */
@@ -366,8 +435,7 @@ export class SecurityService {
   }
 
   /** Installs the before-read hook, the head middleware and the before-write observer. */
-  #install(): void {
-    const adapter = this.#adapter;
+  #install(adapter: BunHttpAdapter): void {
     const security = this.security;
 
     this.#removers.push(
@@ -734,7 +802,7 @@ export class SecurityService {
           // The adapter is Nest's application reference, as HttpAdapterHost
           // hands it to Nest's own filter (its `useStaticAssets` returns
           // @bunnery/common's router, not the `HttpServer` Nest's type names).
-          const applicationRef: AbstractHttpAdapter = this.#adapter;
+          const applicationRef: AbstractHttpAdapter = this.#bound;
           new BaseExceptionFilter(applicationRef).catch(
             refusal,
             httpHost(req, res, next),
@@ -762,7 +830,7 @@ export class SecurityService {
    * `ConfigError` naming what missed it.
    */
   async selfTest(): Promise<void> {
-    const response = await this.#adapter.fetch(SECURITY_SELF_TEST_PATH, {
+    const response = await this.#bound.fetch(SECURITY_SELF_TEST_PATH, {
       headers: { [SELF_TEST_HEADER]: this.#token },
       remoteAddress: SELF_TEST_PEER,
     });

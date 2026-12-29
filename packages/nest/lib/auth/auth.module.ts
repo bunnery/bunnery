@@ -7,6 +7,7 @@ import type {
   OnModuleInit,
 } from "@nestjs/common";
 import type { AuthInstance } from "@bunnery/auth";
+import type { AbstractHttpAdapter } from "@nestjs/core";
 import type { RouterHandler } from "@bunnery/common";
 import type {
   AuthModuleAsyncOptions,
@@ -109,6 +110,10 @@ export class AuthModule implements OnModuleInit {
   /**
    * Refuses a `forRootAsync()` that injects a request-scoped provider: Nest
    * would build the instance on a request, and so never mount better-auth.
+   * Refuses an application whose adapter is not `BunHttpAdapter`, or that has
+   * none: the adapter of a module `Test.createTestingModule()` compiled is
+   * known only from `createNestApplication(adapter)`, so this is where that
+   * check ends.
    */
   onModuleInit(): void {
     if (this.moduleRef.introspect(AuthService).scope === Scope.REQUEST) {
@@ -119,6 +124,7 @@ export class AuthModule implements OnModuleInit {
     // A SecurityModule this module could not inject (one that is not
     // global): its route stage still runs on better-auth's routes.
     const service = this.moduleRef.get(AuthService);
+    service.assertServed();
     if (service.hasRouteStage) return;
     let stage: RouterHandler | undefined;
     try {
@@ -138,13 +144,13 @@ export class AuthModule implements OnModuleInit {
     return moduleOf(
       {
         useFactory: (
-          host: HttpAdapterHost,
+          host: HttpAdapterHost<AbstractHttpAdapter>,
           routeStage: RouterHandler | undefined,
           encryption?: RouteEncryption,
         ) =>
           new AuthService(
             options,
-            host.httpAdapter,
+            host,
             "AuthModule.forRoot()",
             encryption,
             routeStage,
@@ -182,7 +188,7 @@ export class AuthModule implements OnModuleInit {
     return moduleOf(
       {
         useFactory: (
-          host: HttpAdapterHost,
+          host: HttpAdapterHost<AbstractHttpAdapter>,
           routeStage: RouterHandler | undefined,
           made: Omit<AuthModuleOptions, "global" | "encrypted">,
           encryption?: RouteEncryption,
@@ -199,7 +205,7 @@ export class AuthModule implements OnModuleInit {
           }
           return new AuthService(
             encrypted === undefined ? made : { ...made, encrypted },
-            host.httpAdapter,
+            host,
             where,
             encryption,
             routeStage,

@@ -1,0 +1,228 @@
+---
+title: Test.createTestingModule with NestJS auth on Bun
+navTitle: Test with a testing module
+description: Use NestJS's Test.createTestingModule() and overrideProvider() on Bun for an app with @bunnery/nest's AuthModule and SecurityModule, and no port opened.
+related:
+  - /nest/how-to/test-signed-in-routes/
+  - /nest/how-to/test-without-a-server/
+  - /nest/auth/
+  - /nest/security/
+---
+
+NestJS's own testing builder, `Test.createTestingModule()`, is how a test puts a fake in place of a service: `overrideProvider(NotesService).useValue(fake)`. It works for an app that imports @bunnery/nest's `AuthModule` and `SecurityModule` too. The testing module is compiled first, with no adapter, and the two modules wait for the one `createNestApplication(adapter)` gives them. They then put better-auth's routes and the request defence on it ahead of NestJS's body parsers, middleware and routes, as they do in the app. In this page `bun test` signs a user up, reads their notes from a fake service, and checks that a blocked address is refused before NestJS sees it.
+
+## Try it
+
+Make a project, with better-auth, @bunnery/auth and @bunnery/security:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add better-auth @bunnery/auth @bunnery/security
+bun add @bunnery/nest @bunnery/sql
+bun add @nestjs/common @nestjs/core @nestjs/testing
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+better-auth, with its tables in memory. Each test run starts with no users:
+
+```ts title="auth.ts" from="examples/docs/nest/how-to/test-auth-with-a-testing-module/auth.ts"
+import type { AuthSession } from "@bunnery/auth";
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { betterAuth } from "better-auth";
+
+/** better-auth, with its tables in a database that lives in memory. */
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({ url: "sqlite://:memory:", syncSchema: true }),
+  emailAndPassword: { enabled: true },
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: { ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER] },
+  },
+});
+
+/** The signed-in person, typed from this setup. */
+export type AppUser = AuthSession<typeof auth>["user"];
+```
+
+The service the test replaces. The app's would read a database; this one only throws, so a test that reached it would fail:
+
+```ts title="notes.service.ts" from="examples/docs/nest/how-to/test-auth-with-a-testing-module/notes.service.ts"
+import { Injectable } from "@nestjs/common";
+
+/** Where notes are kept. The app's would read a database. */
+@Injectable()
+export class NotesService {
+  async notesOf(owner: string): Promise<string[]> {
+    throw new Error(`no database in this example, so no notes for ${owner}`);
+  }
+}
+```
+
+The route, which reads the signed-in user and asks the service for their notes:
+
+```ts title="notes.controller.ts" from="examples/docs/nest/how-to/test-auth-with-a-testing-module/notes.controller.ts"
+import type { AppUser } from "./auth";
+import { CurrentUser } from "@bunnery/nest/auth";
+import { Controller, Get } from "@nestjs/common";
+import { NotesService } from "./notes.service";
+
+@Controller("notes")
+export class NotesController {
+  constructor(private readonly notes: NotesService) {}
+
+  @Get()
+  async mine(@CurrentUser() user: AppUser) {
+    return { owner: user.email, notes: await this.notes.notesOf(user.email) };
+  }
+}
+```
+
+The module: better-auth through `AuthModule`, `AuthGuard` in front of every route, and `SecurityModule` with one blocked address:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/test-auth-with-a-testing-module/app.module.ts"
+import { AuthGuard, AuthModule } from "@bunnery/nest/auth";
+import { SecurityModule } from "@bunnery/nest/security";
+import { Module } from "@nestjs/common";
+import { APP_GUARD } from "@nestjs/core";
+import { auth } from "./auth";
+import { NotesController } from "./notes.controller";
+import { NotesService } from "./notes.service";
+
+@Module({
+  imports: [
+    AuthModule.forRoot({ auth }),
+    SecurityModule.forRoot({
+      policy: { lists: [{ ip: "203.0.113.7", action: "block" }] },
+    }),
+  ],
+  controllers: [NotesController],
+  providers: [NotesService, { provide: APP_GUARD, useClass: AuthGuard }],
+})
+export class AppModule {}
+```
+
+The tests:
+
+```ts title="notes.test.ts" from="examples/docs/nest/how-to/test-auth-with-a-testing-module/notes.test.ts"
+import type { INestApplication } from "@nestjs/common";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { Test } from "@nestjs/testing";
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { AppModule } from "./app.module";
+import { NotesService } from "./notes.service";
+import "reflect-metadata";
+
+const adapter = new BunHttpAdapter();
+let app: INestApplication;
+
+beforeAll(async () => {
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(NotesService)
+    .useValue({ notesOf: async () => ["Buy milk"] })
+    .compile();
+  app = moduleRef.createNestApplication(adapter, {
+    logger: ["error", "warn"],
+  });
+  await app.init();
+});
+
+afterAll(() => app.close());
+
+/** Signs a new user up, and returns their session cookie. */
+async function signUp(email: string) {
+  const answer = await adapter.fetch("/api/auth/sign-up/email", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      name: "Test user",
+      email,
+      password: "correct horse battery staple",
+    }),
+  });
+  expect(answer.status).toBe(200);
+  return answer.headers
+    .getSetCookie()
+    .map((line) => line.split(";")[0])
+    .join("; ");
+}
+
+test("shows a signed-in user the notes the fake keeps", async () => {
+  const cookie = await signUp("ada@example.com");
+  const answer = await adapter.fetch("/notes", { headers: { cookie } });
+  expect(answer.status).toBe(200);
+  expect(await answer.json()).toEqual({
+    owner: "ada@example.com",
+    notes: ["Buy milk"],
+  });
+});
+
+test("refuses a visitor who has not signed in", async () => {
+  const answer = await adapter.fetch("/notes");
+  expect(answer.status).toBe(401);
+});
+
+test("refuses a blocked address before NestJS sees it", async () => {
+  const answer = await adapter.fetch("/notes", {
+    remoteAddress: "203.0.113.7",
+  });
+  expect(answer.status).toBe(403);
+});
+```
+
+- **`Test.createTestingModule({ imports: [AppModule] })`** builds the app's providers, with **`overrideProvider(NotesService)`** putting the fake in place of the real service.
+- **`createNestApplication(adapter)`** gives the app @bunnery/nest's adapter. That is when `AuthModule` mounts better-auth and `SecurityModule` installs its stages, still ahead of NestJS's own body parsers, middleware and routes.
+- **`app.init()`** sets up the routes without listening, and **`adapter.fetch()`** sends each request through the whole app.
+- **`remoteAddress`** says which address a request comes from, so the test can send one from the blocked address.
+
+Run them:
+
+```sh title="Terminal"
+bun test
+```
+
+Among what it prints, you should see these lines:
+
+```text
+ 3 pass
+ 0 fail
+```
+
+`bun test` also prints its version and how long the run took, which change from run to run.
+
+To see a test catch a mistake, delete the `.overrideProvider(NotesService)` and `.useValue(…)` lines in `notes.test.ts`, and run `bun test` again. The first test fails with a `500`: the real service throws, as it has no database. Put the lines back.
+
+## When it refuses
+
+Both modules need @bunnery/nest's `BunHttpAdapter`. A testing module given another adapter, such as NestJS's Express one, or initialised on its own with `moduleRef.init()`, is refused when `app.init()` or `moduleRef.init()` runs, with a `ConfigError`:
+
+- `AuthModule.forRoot(): the application must be served by @bunnery/nest's BunHttpAdapter`
+- `SecurityModule needs @bunnery/nest's BunHttpAdapter as the application's HTTP adapter`
+
+Pass `new BunHttpAdapter()` to `createNestApplication()`.
+
+## Next
+
+[Test NestJS WebSocket gateways with bun test](/nest/how-to/test-websocket-gateways/) tests the other kind of connection, a WebSocket.

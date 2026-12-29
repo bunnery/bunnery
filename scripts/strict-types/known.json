@@ -58,5 +58,5 @@
   "packages/common/lib/webrtc/relay.ts": { "assertion": 4, "unknown": 8 },
   "packages/common/lib/webrtc/signalling.ts": { "assertion": 4, "unknown": 6 },
   "packages/nest/lib/mtls/mtls.guard.ts": { "unknown": 2 },
-  "packages/nest/lib/security/security.service.ts": { "assertion": 2, "unknown": 1 }
+  "packages/nest/lib/security/security.service.ts": { "unknown": 1 }
 }
