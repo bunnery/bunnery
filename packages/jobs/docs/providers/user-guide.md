@@ -51,9 +51,11 @@ Some ship in @bunnery/jobs itself, built on the same public API:
 [On Fly](../../README.md#on-fly-providersfly)), `./providers/google`'s
 `cloudRunJob` (a Cloud Run job execution per unit) and
 `cloudRunWorkerPool` (a worker pool's instance count; see
-[On Google Cloud](../../README.md#on-google-cloud-providersgoogle)), and
+[On Google Cloud](../../README.md#on-google-cloud-providersgoogle)),
 `./providers/azure`'s `acaJob` (a Container Apps job execution per unit;
-see [On Azure](../../README.md#on-azure-providersazure)).
+see [On Azure](../../README.md#on-azure-providersazure)), and
+`./providers/render`'s `renderJob` (a Render one-off job per unit; see
+[On Render](../../README.md#on-render-providersrender)).
 
 ## 3. Checking compatibility
 

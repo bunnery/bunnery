@@ -101,6 +101,7 @@ Besides this README, every export carries JSDoc, and the
   - [On Fly: `./providers/fly`](#on-fly-providersfly)
   - [On Google Cloud: `./providers/google`](#on-google-cloud-providersgoogle)
   - [On Azure: `./providers/azure`](#on-azure-providersazure)
+  - [On Render: `./providers/render`](#on-render-providersrender)
   - [When the summoner fails: provider errors](#when-the-summoner-fails-provider-errors)
   - [Testing a provider: `./provider/testing`](#testing-a-provider-providertesting)
   - [Signing AWS calls: `./provider/auth`](#signing-aws-calls-providerauth)
@@ -207,6 +208,7 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/providers/fly` | summoning workers on Fly: `flyMachines`, a Machine of a pool woken, or one created, per unit: see [On Fly](#on-fly-providersfly) |
 | `@bunnery/jobs/providers/google` | summoning workers on Google Cloud: `cloudRunJob`, a Cloud Run job execution per unit, and `cloudRunWorkerPool`, a worker pool's instance count: see [On Google Cloud](#on-google-cloud-providersgoogle) |
 | `@bunnery/jobs/providers/azure` | summoning workers on Azure: `acaJob`, a Container Apps job execution per unit: see [On Azure](#on-azure-providersazure) |
+| `@bunnery/jobs/providers/render` | summoning workers on Render: `renderJob`, a one-off job per unit: see [On Render](#on-render-providersrender) |
 | `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4), `resolveAwsCredentials` (AWS's credential chain), `resolveGoogleToken` and `resolveAzureToken` (Google Cloud and Azure access tokens): see [Signing AWS calls](#signing-aws-calls-providerauth) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](#remote-executors-createremoteexecutor) |
 | `@bunnery/jobs/remote/testing` | the executor test kit, Bun only: `conformRemoteExecutor`, the fault proxies and `spawnExecutor`: see [Testing an executor](#testing-an-executor-remotetesting) |
@@ -6314,6 +6316,81 @@ const jobs = new BunJobs({
 - **Not yet checked against a live account.** It follows Microsoft's REST
   reference (API version `2026-07-01`), and its tests run against a
   stand-in of the API.
+
+### On Render: `./providers/render`
+
+A first-party summoner for [Render one-off jobs](https://render.com/docs/jobs),
+through Render's REST API with an API key, so no SDK is installed. Bun only.
+
+#### Render one-off jobs: `renderJob`
+
+A one-off job per summoned unit, through `POST /v1/services/{serviceId}/jobs`.
+A job runs a command on an existing service's build (a background worker,
+a private or web service, or a cron job), so the worker needs no service of
+its own: Render bills the job by the second while it runs.
+
+```ts
+import { BunJobs } from "@bunnery/jobs";
+import { renderJob } from "@bunnery/jobs/providers/render";
+
+const jobs = new BunJobs({
+  driver: { type: "sql", url: process.env.DATABASE_URL! },
+  summon: {
+    emails: {
+      summoner: renderJob({
+        service: "srv-cph1rs3idesc73a2b2mg",
+        command: "bun worker.ts",
+      }),
+    },
+  },
+});
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `service` | required | The base service's id: `srv-…` (a web service, private service or background worker) or `crn-…` (a cron job). |
+| `command` | required | The start command the summon arguments follow, e.g. `"bun worker.ts"`: a worker file that calls `runSummoned`. One line. |
+| `apiKey` | `RENDER_API_KEY` | The Render API key, sent as `Authorization: Bearer …`. Read from the environment once, when the provider is configured. |
+| `plan` | the service's | The compute plan each job runs on, sent as `planId`. |
+| `endpoint` | `https://api.render.com/v1` | Another base URL, for tests. |
+| `bootBudget` | `180_000` | How long a job may take to register its worker, in ms. |
+
+- **The summon arguments follow `command`** in the job's `startCommand`,
+  each a word of its own. Every summon argument is made of letters, digits
+  and `-_.=`, so it reads the same whether or not a shell runs the command
+  (Render does not say); anything else is single-quoted for a POSIX shell.
+- **The job runs the service's last successful build**, with the service's
+  environment as it is when the job is created. A failed deploy leaves
+  summoned workers on the previous code, and a rotated secret does not reach
+  a job already running. A job has no environment of its own, so a policy's
+  `env` is refused when the controller is built: set it on the service.
+- **A job cannot use the service's persistent disk.**
+- **No dedupe.** A job takes no idempotency key, so the controller's
+  in-flight marker is the only guard: a retried summon can start a second
+  job, as with `lambdaInvoke`.
+- **One job per attempt**: when more units are wanted, the controller starts
+  the others on its next passes. Render allows 100 job creations a minute.
+- **Errors.** A `429` is `throttled`, waiting what `Retry-After` says, then
+  `Ratelimit-Reset` (read as a date when it is one, else as seconds), else a
+  minute. `401` and `403` (`insufficient_token_scope`) are `auth`, `400` and
+  `404` `misconfigured`. Render documents no answer for a spent quota or for
+  no room to start a job: a `402` is read as `quota`, and an error whose code
+  names capacity or insufficient resources as `unavailable`. Both readings
+  are unverified until a live check.
+- **`maxLifetime` is the worker's own limit.** Render ends a job after 30
+  days, and a job cannot be given a shorter cap, so the summoner declares
+  30 days and leaves the policy's `maxLifetime` to `runSummoned`.
+- **Shutdown**: it declares SIGTERM with 30 s, a Render service's default
+  shutdown delay (raised up to 300 s with `maxShutdownDelaySeconds`).
+  Whether cancelling a job follows it is not documented, so let the worker
+  drain within it.
+- **`validate()`** checks the key and the service, fails on a static site
+  (which has no build to run), and warns when the service is suspended.
+- **Isolation**: it declares `"container"`: Render runs a service in "a
+  containerized environment" ([Private network](https://render.com/docs/private-network)).
+  Not per job (a job's worker runs many jobs), and egress `"open"`.
+- **Not yet checked against a live account.** It follows Render's API
+  reference, and its tests run against a stand-in of the API.
 
 ### When the summoner fails: provider errors
 

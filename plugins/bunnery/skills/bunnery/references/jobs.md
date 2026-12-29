@@ -792,6 +792,15 @@ The silent ones come first, then the loud ones.
     worker outside the pool does not shrink it. Set `maxInstances` to the
     pool's real ceiling, and give the identity `run.workerpools.get` and
     `run.workerpools.update`. (`lib/providers/google/cloud-run-pool.ts`)
+39. **A `renderJob` worker that expects the policy's `env`, or new code.**
+    A Render one-off job runs its base service's last successful build with
+    the service's environment as it is when the job starts: a policy's `env`
+    is refused when the controller is built, a failed deploy leaves workers
+    on the previous code, and a job cannot use the service's disk. The
+    summon arguments follow `command` in `startCommand` as plain words, so
+    `command` must start a file that calls `runSummoned`. No dedupe, and a
+    `402` or a capacity code are unverified readings (`quota`,
+    `unavailable`). (`lib/providers/render/job.ts`)
 
 ## Testing
 
@@ -912,6 +921,7 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/providers/fly` | summoning workers on Fly: `flyMachines`, a Machine of a pool woken, or one created, per unit: see [On Fly](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/providers/google` | summoning workers on Google Cloud: `cloudRunJob`, a Cloud Run job execution per unit, and `cloudRunWorkerPool`, a worker pool's instance count: see [On Google Cloud](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/providers/azure` | summoning workers on Azure: `acaJob`, a Container Apps job execution per unit: see [On Azure](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
+| `@bunnery/jobs/providers/render` | summoning workers on Render: `renderJob`, a one-off job per unit: see [On Render](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4), `resolveAwsCredentials` (AWS's credential chain), `resolveGoogleToken` and `resolveAzureToken` (Google Cloud and Azure access tokens): see [Signing AWS calls](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](https://bunnery.kingsleyweb.net/jobs/reference/targets.md) |
 | `@bunnery/jobs/remote/testing` | the executor test kit, Bun only: `conformRemoteExecutor`, the fault proxies and `spawnExecutor`: see [Testing an executor](https://bunnery.kingsleyweb.net/jobs/reference/targets.md) |
@@ -1224,6 +1234,12 @@ Types: `CloudRunJobOptions`, `CloudRunWorkerPoolOptions`
 Values: `httpsExecute`
 
 Types: `HttpsExecuteConfig`
+
+### `@bunnery/jobs/providers/render`
+
+Values: `renderJob`
+
+Types: `RenderJobOptions`
 
 ### `@bunnery/jobs/providers/tcp`
 

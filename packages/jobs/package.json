@@ -96,6 +96,11 @@
       "types": "./dts/providers/azure.d.ts",
       "default": "./lib/providers/azure.ts"
     },
+    "./providers/render": {
+      "@bunnery/source": "./lib/providers/render.ts",
+      "types": "./dts/providers/render.d.ts",
+      "default": "./lib/providers/render.ts"
+    },
     "./providers/google": {
       "@bunnery/source": "./lib/providers/google.ts",
       "types": "./dts/providers/google.d.ts",
