@@ -709,6 +709,10 @@ export const sections: Section[] = [
         pages: [
           "how-to/authenticate-websockets",
           "how-to/send-to-websocket-rooms",
+          "how-to/websocket-namespaces",
+          "how-to/acknowledge-websocket-messages",
+          "how-to/send-websocket-errors",
+          "how-to/validate-websocket-messages",
           "how-to/encrypt-a-gateway",
         ],
       },
@@ -716,7 +720,9 @@ export const sections: Section[] = [
         title: "Validation and typed clients",
         pages: [
           "how-to/typed-client-from-controllers",
+          "how-to/typed-websocket-client",
           "how-to/asyncapi-for-gateways",
+          "how-to/swagger-without-a-cdn",
           "how-to/validate-params-query-and-headers",
           "how-to/validate-responses",
           "how-to/validate-with-valibot-or-arktype",
@@ -735,6 +741,10 @@ export const sections: Section[] = [
           "how-to/react-to-job-events",
           "how-to/retry-failed-jobs",
           "how-to/run-jobs-in-another-thread",
+          "how-to/validate-job-data",
+          "how-to/guard-background-jobs",
+          "how-to/run-job-handlers-elsewhere",
+          "how-to/start-workers-on-demand",
         ],
       },
       {

@@ -1,0 +1,219 @@
+---
+title: Reply to NestJS WebSocket messages with acks
+navTitle: Acknowledgements
+description: Answer a NestJS WebSocket message on Bun with an acknowledgement the client waits for, with @Ack() or a returned value, a Promise or an Observable.
+related:
+  - /nest/websockets/
+  - /nest/how-to/send-websocket-errors/
+  - /nest/how-to/move-from-socket-io/
+---
+
+A WebSocket message goes one way. A client that sends "save this note" has no answer to wait for, as it would with an HTTP request, unless the server sends one back. An acknowledgement, or ack, is that answer: the client numbers its message, and the gateway replies with the same number. @bunnery/nest's WebSocket adapter answers acks as socket.io does on Node. In this page a notes gateway acknowledges five messages in four ways: with a value, a `Promise`, an `Observable` and `@Ack()`, and answers a sixth with an event instead.
+
+## Try it
+
+Make a project with @nestjs/websockets:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest zod
+bun add @nestjs/common @nestjs/core @nestjs/websockets
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The gateway:
+
+```ts title="notes.gateway.ts" from="examples/docs/nest/how-to/acknowledge-websocket-messages/notes.gateway.ts"
+import type { WsAckFunction } from "@bunnery/nest";
+import type { WsResponse } from "@nestjs/websockets";
+import {
+  Ack,
+  MessageBody,
+  SubscribeMessage,
+  WebSocketGateway,
+} from "@nestjs/websockets";
+import { of } from "rxjs";
+
+@WebSocketGateway({ path: "/notes" })
+export class NotesGateway {
+  private readonly notes: string[] = [];
+
+  // The value it returns is the acknowledgement.
+  @SubscribeMessage("add")
+  add(@MessageBody() text: string) {
+    this.notes.push(text);
+    return { id: this.notes.length };
+  }
+
+  // A Promise is waited for, then sent.
+  @SubscribeMessage("count")
+  async count() {
+    await Bun.sleep(10); // as if it asked a database
+    return { count: this.notes.length };
+  }
+
+  // An Observable's first value is the acknowledgement.
+  @SubscribeMessage("first")
+  first() {
+    return of({ first: this.notes[0] ?? null });
+  }
+
+  // With @Ack(), the method answers when it is ready.
+  @SubscribeMessage("save")
+  save(@Ack() ack: WsAckFunction) {
+    setTimeout(() => ack({ saved: this.notes.length }), 10);
+  }
+
+  // A WsResponse is an event sent back, not an acknowledgement.
+  @SubscribeMessage("list")
+  list(): WsResponse<string[]> {
+    return { event: "notes", data: this.notes };
+  }
+}
+```
+
+- **A returned value** is the ack, when the client's message has an id. `add` answers with the new note's number.
+- **A `Promise`** is waited for, and its value sent, so a handler may ask a database first.
+- **An `Observable`**'s first value is the ack.
+- **`@Ack()`** hands the method a function to call when it is ready. The method then owns the ack: what it returns is not sent, and only the first call counts.
+- **A `WsResponse`**, `{ event, data }`, is not an ack. It is an event sent back to the same client, with or without an id.
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/acknowledge-websocket-messages/app.module.ts"
+import { Module } from "@nestjs/common";
+import { NotesGateway } from "./notes.gateway";
+
+@Module({ providers: [NotesGateway] })
+export class AppModule {}
+```
+
+`main.ts` is the one from [NestJS WebSocket gateways on Bun](/nest/websockets/), which runs gateways on Bun's WebSockets:
+
+```ts title="main.ts" from="examples/docs/nest/websockets/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+app.useWebSocketAdapter(adapter.webSocketAdapter);
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It numbers each message, and waits for the ack with the same number:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/acknowledge-websocket-messages/try.ts"
+import { z } from "zod";
+
+/** Any value JSON can carry. */
+const Json = z.json();
+type JsonValue = z.output<typeof Json>;
+
+/** One packet the gateway sends back. */
+const Packet = z.object({
+  type: z.number(),
+  id: z.number().optional(),
+  data: z.array(Json),
+});
+
+const socket = new WebSocket("ws://localhost:3000/notes");
+await new Promise((resolve) => (socket.onopen = resolve));
+
+const acks = new Map<number, (data: JsonValue) => void>();
+let onEvent: (data: JsonValue[]) => void = () => {};
+
+socket.addEventListener("message", (message) => {
+  const packet = Packet.parse(JSON.parse(String(message.data)));
+  if (packet.type === 3 && packet.id !== undefined) {
+    acks.get(packet.id)?.(packet.data[0] ?? null); // an ack
+  } else {
+    onEvent(packet.data); // an event
+  }
+});
+
+let nextId = 1;
+/** Sends an event with an id, and waits for its ack. */
+async function ask(event: string, data?: JsonValue) {
+  const id = nextId++;
+  const packet = { type: 2, namespace: "/", id, data: [event, data] };
+  const answer = new Promise<JsonValue>((resolve) => acks.set(id, resolve));
+  socket.send(JSON.stringify(packet));
+  console.log(`${event}:`, JSON.stringify(await answer));
+}
+
+await ask("add", "Buy milk");
+await ask("add", "Call Ada");
+await ask("count");
+await ask("first");
+await ask("save");
+
+// Without an id, the gateway's answer is an event.
+const event = new Promise((resolve) => (onEvent = resolve));
+const list = { type: 2, namespace: "/", data: ["list"] };
+socket.send(JSON.stringify(list));
+console.log("event:", JSON.stringify(await event));
+socket.close();
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+add: {"id":1}
+add: {"id":2}
+count: {"count":2}
+first: {"first":"Buy milk"}
+save: {"saved":2}
+event: ["notes",["Buy milk","Call Ada"]]
+```
+
+## What travels on the connection
+
+Each message is one JSON packet, in socket.io's shape:
+
+| Packet                       | `type` | Holds                               |
+| ---------------------------- | ------ | ----------------------------------- |
+| A message with an ack wanted | `2`    | `id`, and `data: [event, payload]`  |
+| The ack                      | `3`    | the same `id`, and `data: [answer]` |
+| An event                     | `2`    | `data: [event, payload]`, no `id`   |
+
+A message sent without an `id` asks for no ack, so a handler's returned value is dropped, unless it is a `WsResponse`. A handler that returns nothing, or `null`, sends no ack either, and the client waits for ever: give it a limit of its own.
+
+## Next
+
+[Send errors from a NestJS gateway on Bun](/nest/how-to/send-websocket-errors/) answers a message that cannot be handled, with an error the client can read.

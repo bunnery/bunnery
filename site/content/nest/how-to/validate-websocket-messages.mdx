@@ -1,0 +1,200 @@
+---
+title: Validate NestJS WebSocket messages with zod
+navTitle: Validate messages
+description: Check every message a NestJS gateway on Bun receives and every event it sends against zod schemas, with @ValidateMessage, @Emits and a typed socket.
+related:
+  - /nest/websockets/
+  - /nest/validation/
+  - /nest/how-to/asyncapi-for-gateways/
+---
+
+A gateway's `@MessageBody()` is whatever the client sent: a string where you wanted an object, an empty line, a megabyte of text. A NestJS pipe can check it, but nothing checks what the gateway sends back. @bunnery/nest checks both sides with the same schemas: `@ValidateMessage()` refuses a bad message before your handler runs, and `@Emits()` refuses an event the gateway itself got wrong, before it is sent. In this page a chat gateway accepts a line, refuses an empty one with a list of what is wrong, and TypeScript refuses a badly shaped event while you write it.
+
+## Try it
+
+Make a project with @nestjs/websockets and zod:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest zod
+bun add @nestjs/common @nestjs/core @nestjs/websockets
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The schemas, in a file a client can import too:
+
+```ts title="chat.shared.ts" from="examples/docs/nest/how-to/validate-websocket-messages/chat.shared.ts"
+import { z } from "zod";
+
+/** What a visitor sends: a line of at most 200 characters. */
+export const Say = z.object({
+  text: z.string().min(1).max(200),
+});
+
+/** The answer to "say". */
+export const SayAck = z.object({ saved: z.literal(true) });
+
+/** What the gateway sends, by event name. */
+export const chatEmits = {
+  said: z.object({ from: z.string(), text: z.string() }),
+} as const;
+```
+
+The gateway:
+
+```ts title="chat.gateway.ts" from="examples/docs/nest/how-to/validate-websocket-messages/chat.gateway.ts"
+import type { TypedSocket } from "@bunnery/nest";
+import type { z } from "zod";
+import {
+  Emits,
+  ValidateMessage,
+  ValidationExceptionFilter,
+} from "@bunnery/nest";
+import { UseFilters } from "@nestjs/common";
+import {
+  ConnectedSocket,
+  MessageBody,
+  SubscribeMessage,
+  WebSocketGateway,
+} from "@nestjs/websockets";
+import { chatEmits, Say, SayAck } from "./chat.shared";
+
+/** A connection, typed by what the gateway may send on it. */
+type ChatSocket = TypedSocket<typeof chatEmits>;
+
+@WebSocketGateway({ path: "/chat" })
+@UseFilters(ValidationExceptionFilter)
+@Emits(chatEmits)
+export class ChatGateway {
+  @SubscribeMessage("say")
+  @ValidateMessage(Say, { ack: SayAck })
+  say(
+    @MessageBody() message: z.output<typeof Say>,
+    @ConnectedSocket() socket: ChatSocket,
+  ) {
+    socket.emit("said", { from: "ada", text: message.text });
+    return { saved: true as const };
+  }
+}
+```
+
+- **`@ValidateMessage(Say, { ack: SayAck })`** checks each `say` message against `Say` before the handler runs, and the handler's answer against `SayAck` before it is sent as the acknowledgement.
+- **`@Emits(chatEmits)`** checks each event the gateway sends whose name is in the map. A `said` event with a field missing is never sent: the handler gets the error instead.
+- **`TypedSocket<typeof chatEmits>`** types `socket.emit()` from the same map. `socket.emit("said", { text })`, with `from` left out, fails `bun check` before the app runs.
+- **`ValidationExceptionFilter`** turns a refused message into an `exception` event that lists each problem.
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/validate-websocket-messages/app.module.ts"
+import { Module } from "@nestjs/common";
+import { ChatGateway } from "./chat.gateway";
+
+@Module({ providers: [ChatGateway] })
+export class AppModule {}
+```
+
+`main.ts` is the one from [NestJS WebSocket gateways on Bun](/nest/websockets/), which runs gateways on Bun's WebSockets:
+
+```ts title="main.ts" from="examples/docs/nest/websockets/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+app.useWebSocketAdapter(adapter.webSocketAdapter);
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It says one line, then an empty one, and prints what comes back for each:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/validate-websocket-messages/try.ts"
+import { z } from "zod";
+
+/** One packet the gateway sends: its type, and the event or ack. */
+const Packet = z.object({
+  type: z.number(),
+  data: z.array(z.json()),
+});
+
+const socket = new WebSocket("ws://localhost:3000/chat");
+await new Promise((resolve) => (socket.onopen = resolve));
+
+/** Sends "say" with an id, and prints the next two packets. */
+async function say(id: number, text: string) {
+  const replies: string[] = [];
+  const done = new Promise<void>((resolve) => {
+    socket.onmessage = (message) => {
+      const { type, data } = Packet.parse(JSON.parse(String(message.data)));
+      replies.push(`${type === 3 ? "ack" : "event"} ${JSON.stringify(data)}`);
+      if (type === 3 || data[0] === "exception") resolve();
+    };
+  });
+  const packet = { type: 2, namespace: "/", id, data: ["say", { text }] };
+  socket.send(JSON.stringify(packet));
+  await done;
+  console.log(`say ${JSON.stringify(text)}:`);
+  for (const reply of replies) console.log(`  ${reply}`);
+}
+
+await say(1, "Lunch is ready");
+await say(2, "");
+socket.close();
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+say "Lunch is ready":
+  event ["said",{"from":"ada","text":"Lunch is ready"}]
+  ack [{"saved":true}]
+say "":
+  event ["exception",{"status":400,"code":"VALIDATION","issues":[{"target":"payload","message":"Too small: expected string to have >=1 characters","path":"text","key":"say"}],"ackId":2}]
+```
+
+The first line was sent on as `said`, and acknowledged. The empty one never reached the handler. The client got an `exception` event instead, with `code: "VALIDATION"`, one issue for each problem, the message's event name as `key`, and the id of the message it answers as `ackId`.
+
+## What the client can rely on
+
+- **The handler sees the schema's output.** A schema that converts, such as `z.coerce.date()`, hands the handler a `Date`, not the text that arrived.
+- **No message repeats what the client sent.** A message from zod that quotes the refused value is replaced by `Invalid value (<code>)`, so nothing typed into the wrong field reaches a log.
+- **One schema, one check.** Use `@ValidateMessage()` or a pipe on `@MessageBody()`, not both: the pipe would check the schema's output a second time.
+
+## Next
+
+[Call a NestJS gateway from a typed client](/nest/how-to/typed-websocket-client/) adds a channel to `chat.shared.ts`, so a client is typed and checked by the same schemas.

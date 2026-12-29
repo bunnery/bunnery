@@ -1,0 +1,270 @@
+---
+title: Start NestJS workers only when jobs wait
+navTitle: Workers on demand
+description: Let @bunnery/jobs start a NestJS worker process when a queue has work and stop it once the queue is empty, instead of keeping a worker running all day.
+related:
+  - /nest/jobs/
+  - /jobs/scaling/
+  - /nest/how-to/run-job-handlers-elsewhere/
+---
+
+A queue that gets a few jobs an hour does not need a worker running all day. @bunnery/jobs can watch the queue instead, and **summon** a worker when jobs are waiting and none is running: it starts a process, the process runs the jobs, and it exits once the queue has been empty for a while. On a platform such as a serverless container service, that is compute you pay for only while there is work. In this page a NestJS API has no worker at all, and a job it adds is run by a worker process started for it, which then stops on its own.
+
+## Try it
+
+Make a project with @bunnery/jobs:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/jobs zod
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+### The worker
+
+The processor is an ordinary one. It returns the id of the process it ran in, so you can see where that was:
+
+```ts title="emails.processor.ts" from="examples/docs/nest/how-to/start-workers-on-demand/emails.processor.ts"
+import process from "node:process";
+import { JobData, Process, Processor } from "@bunnery/nest/jobs";
+
+@Processor("emails")
+export class EmailsProcessor {
+  @Process("welcome")
+  async welcome(@JobData("to") to: string) {
+    await Bun.sleep(100); // as if it sent an email
+    return { to, pid: process.pid };
+  }
+}
+```
+
+`worker.ts` is the program a summon starts:
+
+```ts title="worker.ts" from="examples/docs/nest/how-to/start-workers-on-demand/worker.ts"
+import "reflect-metadata";
+import { BunJobsModule, runSummonedApplication } from "@bunnery/nest/jobs";
+import { Module } from "@nestjs/common";
+import { EmailsProcessor } from "./emails.processor";
+
+@Module({
+  imports: [
+    BunJobsModule.forRoot({
+      namespace: "my-app",
+      driver: { type: "file", root: "./jobs" },
+    }),
+  ],
+  providers: [EmailsProcessor],
+})
+class WorkerModule {}
+
+// Runs the queue's jobs, and exits once it has had none for 2 s.
+await runSummonedApplication(WorkerModule, {
+  idleFor: 2000,
+  nest: { logger: ["error", "warn"] },
+});
+```
+
+`runSummonedApplication()` builds the module with nothing listening, runs the worker for the queue it was summoned for, closes the module so your `onModuleDestroy` hooks run, and exits. It handles `SIGTERM` itself, so do not call `app.enableShutdownHooks()` here.
+
+### The API
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/start-workers-on-demand/app.module.ts"
+import { localCompute } from "@bunnery/jobs/provider";
+import { BunJobsModule } from "@bunnery/nest/jobs";
+import { Module } from "@nestjs/common";
+import { EmailsController } from "./emails.controller";
+
+@Module({
+  imports: [
+    BunJobsModule.forRoot({
+      namespace: "my-app",
+      driver: { type: "file", root: "./jobs" },
+    }),
+    // No worker here: one is started when jobs wait.
+    BunJobsModule.registerQueue({
+      name: "emails",
+      summon: {
+        summoner: localCompute({ entry: "./worker.ts", maxUnits: 1 }),
+      },
+    }),
+  ],
+  controllers: [EmailsController],
+})
+export class AppModule {}
+```
+
+- **`summon`** gives the queue a policy: when jobs wait and no worker is running, call the summoner.
+- **`localCompute({ entry: "./worker.ts" })`** is a summoner that starts the worker as a child process on this machine. `maxUnits: 1` allows one at a time.
+- **No `@Processor` in this module.** The API adds jobs and never runs them.
+- **The `file` driver** keeps the jobs in `./jobs`, where the child process can read them.
+
+```ts title="emails.controller.ts" from="examples/docs/nest/how-to/start-workers-on-demand/emails.controller.ts"
+import process from "node:process";
+import type { BunQueue, SummonController } from "@bunnery/jobs";
+import { InjectQueue, InjectSummonController } from "@bunnery/nest/jobs";
+import { Body, Controller, Get, Param, Post } from "@nestjs/common";
+
+/** A welcome email to send. */
+interface Email {
+  to: string;
+}
+
+/** What the worker answers: who, and the process it ran in. */
+interface Sent {
+  to: string;
+  pid: number;
+}
+
+@Controller("emails")
+export class EmailsController {
+  constructor(
+    @InjectQueue("emails")
+    private readonly queue: BunQueue<Email, Sent>,
+    @InjectSummonController("emails")
+    private readonly summon: SummonController,
+  ) {}
+
+  @Post()
+  async add(@Body() body: Email) {
+    const job = await this.queue.add("welcome", body);
+    return { id: job.id };
+  }
+
+  @Get("workers")
+  async workers() {
+    const { last } = await this.summon.status();
+    const running = await this.queue.listWorkers();
+    return { running: running.length, lastSummon: last?.outcome };
+  }
+
+  @Get(":id")
+  async status(@Param("id") id: string) {
+    const job = await this.queue.getJob(id);
+    const result = job?.returnValue;
+    const here = result ? result.pid === process.pid : undefined;
+    return { state: job?.state, ranInThisProcess: here };
+  }
+}
+```
+
+`@InjectSummonController("emails")` gives the queue's summon controller: `status()` says what it last did, `now()` summons at once.
+
+```ts title="main.ts" from="examples/docs/nest/how-to/start-workers-on-demand/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error"], // see "The two warnings" below
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+### Add a job
+
+Create `try.ts`. It reads the workers, adds a job, waits for it, then waits for the worker to stop:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/start-workers-on-demand/try.ts"
+import { z } from "zod";
+
+/** The app's answer to an added job. */
+const Added = z.object({ id: z.string() });
+
+const base = "http://localhost:3000/emails";
+
+/** Reads one of the app's answers. */
+async function read(path: string): Promise<string> {
+  return await (await fetch(`${base}${path}`)).text();
+}
+
+console.log("before:", await read("/workers"));
+
+const added = await fetch(base, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ to: "ada@example.com" }),
+});
+const { id } = Added.parse(await added.json());
+
+// Wait for the summoned worker to start and run the job.
+let job = "";
+for (let tries = 0; !job.includes("completed") && tries < 60; tries++) {
+  await Bun.sleep(250);
+  job = await read(`/${id}`);
+}
+console.log("job:", job);
+console.log("while it runs:", await read("/workers"));
+
+// The worker stops once the queue has been empty for a while.
+let workers = "";
+for (let tries = 0; !workers.includes(":0,") && tries < 120; tries++) {
+  await Bun.sleep(250);
+  workers = await read("/workers");
+}
+console.log("after:", workers);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+before: {"running":0}
+job: {"state":"completed","ranInThisProcess":false}
+while it runs: {"running":1,"lastSummon":"started"}
+after: {"running":0,"lastSummon":"started"}
+```
+
+No worker ran before the job. Adding it started one, in another process, which ran it. A few seconds after the queue emptied, the worker exited, and nothing runs until the next job.
+
+## The two warnings
+
+`main.ts` shows only errors, to keep this page's output short. With warnings on, @bunnery/jobs says two things when the app starts:
+
+- **The `file` driver works on one machine only**, so a summoned worker must run on this machine to reach it. A worker on a platform needs Redis or a database.
+- **The compute provider API is experimental.** A later 0.x release of @bunnery/jobs may change how a summoner is written.
+
+## Before you go live
+
+1. **Summon on your platform**, not on this machine: replace `localCompute` with the summoner for it, and the `file` driver with one the platform's workers can reach. [Scale background job workers in Bun](/jobs/scaling/) covers the choices.
+2. **Set `idleFor` to how long a worker waits for more work** before it exits. A longer wait costs more running time and saves starting a process for each burst.
+3. **Keep one way of running each queue.** A queue with a summon policy and a `@Processor` in the API would have the API's worker take the jobs, and nothing would be summoned.
+
+## Next
+
+[Run NestJS job handlers on another server](/nest/how-to/run-job-handlers-elsewhere/) keeps the worker in the API and runs only each job's handler elsewhere.

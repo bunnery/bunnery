@@ -1,0 +1,256 @@
+---
+title: Run NestJS job handlers on another server
+navTitle: Handlers elsewhere
+description: Keep the queue in one NestJS app on Bun and run each job's handler in another app or a serverless function, called over HTTP with signed requests.
+related:
+  - /nest/jobs/
+  - /nest/how-to/run-jobs-in-another-thread/
+  - /nest/how-to/start-workers-on-demand/
+---
+
+Some jobs need what your API server does not have: a GPU, a large memory limit, a library you would rather not deploy beside the API. With a remote worker, the queue stays in your NestJS app, which claims each job and records how it ended, and the handler runs in another app, reached over HTTP. Each request is signed with a key both sides share, so nobody else can make the executor run a job. In this page the API adds an image resize job, and a second NestJS app runs it and sends back the result and a log line.
+
+## Try it
+
+Make a project with @bunnery/jobs:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/jobs zod
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+### The executor
+
+The app that runs the handlers, in `executor/`:
+
+```ts title="executor/media.handlers.ts" from="examples/docs/nest/how-to/run-job-handlers-elsewhere/executor/media.handlers.ts"
+import type { RemoteJob } from "@bunnery/jobs/remote";
+import { RemoteHandler } from "@bunnery/nest/jobs";
+import { Injectable } from "@nestjs/common";
+
+@Injectable()
+export class MediaHandlers {
+  @RemoteHandler("resize")
+  async resize(job: RemoteJob<{ width: number }>) {
+    await job.log(`resized to ${job.data.width}px on the executor`);
+    return { width: job.data.width, bytes: job.data.width * 480 };
+  }
+}
+```
+
+`@RemoteHandler("resize")` runs each job named `resize`. It gets the job's data, and `job.log()` writes a line the queue's side keeps with the job. What it returns is the job's result.
+
+```ts title="executor/executor.module.ts" from="examples/docs/nest/how-to/run-job-handlers-elsewhere/executor/executor.module.ts"
+import { BunRemoteExecutorModule } from "@bunnery/nest/jobs";
+import { Module } from "@nestjs/common";
+import { MediaHandlers } from "./media.handlers";
+
+@Module({
+  imports: [
+    BunRemoteExecutorModule.forRoot({
+      path: "/jobs",
+      secret: Bun.env.EXECUTOR_SECRET!,
+    }),
+  ],
+  providers: [MediaHandlers],
+})
+export class ExecutorModule {}
+```
+
+`BunRemoteExecutorModule` serves the handlers at `/jobs`, and refuses every request not signed with `secret`. It also answers `/jobs/healthz` and `/jobs/readyz`, for a platform's health checks.
+
+```ts title="executor/main.ts" from="examples/docs/nest/how-to/run-job-handlers-elsewhere/executor/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { ExecutorModule } from "./executor.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(ExecutorModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(4000);
+console.log(`Executor on ${await app.getUrl()}/jobs`);
+```
+
+Start it with a secret of at least 32 bytes. This one is for trying the page only; make a real one with `openssl rand -base64 48`, and keep it in each side's environment.
+
+```sh title="Terminal"
+EXECUTOR_SECRET=demo-secret-not-for-production-0123456789 bun executor/main.ts
+```
+
+```text title="You should see"
+Executor on http://127.0.0.1:4000/jobs
+```
+
+### The API, with the queue
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/run-job-handlers-elsewhere/app.module.ts"
+import { BunJobsModule } from "@bunnery/nest/jobs";
+import { Module } from "@nestjs/common";
+import { MediaController } from "./media.controller";
+
+@Module({
+  imports: [
+    BunJobsModule.forRoot({
+      namespace: "my-app",
+      driver: { type: "memory" },
+    }),
+    BunJobsModule.registerQueue({ name: "media" }),
+    // The queue's jobs run on the executor, not here.
+    BunJobsModule.registerRemoteWorker({
+      queue: "media",
+      target: {
+        url: "http://127.0.0.1:4000/jobs",
+        secret: Bun.env.EXECUTOR_SECRET!,
+      },
+    }),
+  ],
+  controllers: [MediaController],
+})
+export class AppModule {}
+```
+
+`registerRemoteWorker()` is the worker of the `media` queue. It claims each job, signs a request to `target.url` with the same secret, and records what comes back. The queue keeps the job the whole time, so the executor needs no database.
+
+```ts title="media.controller.ts" from="examples/docs/nest/how-to/run-job-handlers-elsewhere/media.controller.ts"
+import type { BunQueue } from "@bunnery/jobs";
+import { InjectQueue } from "@bunnery/nest/jobs";
+import {
+  Body,
+  Controller,
+  Get,
+  NotFoundException,
+  Param,
+  Post,
+} from "@nestjs/common";
+
+/** What the executor answers. */
+interface Resized {
+  width: number;
+  bytes: number;
+}
+
+@Controller("media")
+export class MediaController {
+  constructor(
+    @InjectQueue("media")
+    private readonly queue: BunQueue<{ width: number }, Resized>,
+  ) {}
+
+  @Post("resize")
+  async resize(@Body() body: { width: number }) {
+    const job = await this.queue.add("resize", body);
+    return { id: job.id };
+  }
+
+  @Get(":id")
+  async status(@Param("id") id: string) {
+    const job = await this.queue.getJob(id);
+    if (!job) throw new NotFoundException();
+    const { logs } = await this.queue.getJobLogs(id);
+    return { state: job.state, result: job.returnValue, logs };
+  }
+}
+```
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+Start it in a second terminal, with the same secret:
+
+```sh title="Terminal"
+EXECUTOR_SECRET=demo-secret-not-for-production-0123456789 bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+### Add a job
+
+Create `try.ts`. It adds a resize job to the API, waits a moment, and reads the job back:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/run-job-handlers-elsewhere/try.ts"
+import { z } from "zod";
+
+/** The app's answer to an added job. */
+const Added = z.object({ id: z.string() });
+
+const base = "http://localhost:3000/media";
+
+const added = await fetch(`${base}/resize`, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ width: 640 }),
+});
+const { id } = Added.parse(await added.json());
+
+await Bun.sleep(1000); // the executor runs it
+const status = await fetch(`${base}/${id}`);
+console.log(await status.text());
+```
+
+Run it in a third terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+{"state":"completed","result":{"width":640,"bytes":307200},"logs":["resized to 640px on the executor"]}
+```
+
+The job was added to the API's queue, run by the executor, and its result and log line recorded back in the API, as if a local worker had run it.
+
+## Before you go live
+
+1. **Use `https:`.** A plain `http:` target is accepted only on the same machine, as here.
+2. **Read the secret from configuration**, with `registerRemoteWorkerAsync()` and a `useFactory`, and never commit it.
+3. **Let the executor finish what it runs before it stops.** `drainOnShutdown: true` in `BunRemoteExecutorModule.forRoot()`, with `app.enableShutdownHooks()`, finishes the jobs it is running when the platform stops it, and sends new ones back to wait for another executor.
+4. **Run the handlers as a serverless function** by giving `target` a compute provider instead of a `url`. [Where job attempts run: threads and processes](/jobs/reference/targets/) covers remote executors and their targets.
+
+## Not working?
+
+- **The job stays `active`, and the API logs that the executor "did not accept the worker's signature".** The two sides do not have the same `EXECUTOR_SECRET`, or their clocks disagree. Jobs wait until the executor accepts the worker; none is lost.
+- **The app refuses to start, with a `ConfigError`.** The queue also has a `@Processor` class or another worker in this app. A queue has one kind of worker per app, or two would take each other's jobs.
+
+## Next
+
+[Start NestJS workers only when jobs wait](/nest/how-to/start-workers-on-demand/) starts a worker process when work arrives, and stops it once the queue is empty.

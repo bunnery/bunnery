@@ -1,0 +1,181 @@
+---
+title: Send errors from a NestJS gateway on Bun
+navTitle: Gateway errors
+description: Throw a WsException in a NestJS gateway on Bun and see the exception event the client receives, with its status and message, while the connection stays open.
+related:
+  - /nest/websockets/
+  - /nest/how-to/acknowledge-websocket-messages/
+  - /nest/how-to/handle-errors/
+---
+
+An HTTP route that cannot do its job answers with a status code, such as `404`. A WebSocket message has no status code, and closing the connection over one bad message would throw away a good connection. NestJS's answer is `WsException`: throw one in a gateway, and the client receives an `exception` event while the connection stays open. @bunnery/nest's WebSocket adapter sends it in the same shape as socket.io does on Node. In this page a gateway refuses a room that does not exist and a room that is full, hides the details of a bug, and keeps serving the same client after all three.
+
+## Try it
+
+Make a project with @nestjs/websockets:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest zod
+bun add @nestjs/common @nestjs/core @nestjs/websockets
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The gateway:
+
+```ts title="rooms.gateway.ts" from="examples/docs/nest/how-to/send-websocket-errors/rooms.gateway.ts"
+import {
+  MessageBody,
+  SubscribeMessage,
+  WebSocketGateway,
+  WsException,
+} from "@nestjs/websockets";
+
+/** The rooms there are, and how many people each one holds. */
+const rooms = new Map([
+  ["lobby", 100],
+  ["attic", 0],
+]);
+
+@WebSocketGateway({ path: "/rooms" })
+export class RoomsGateway {
+  @SubscribeMessage("join")
+  join(@MessageBody() room: string) {
+    const places = rooms.get(room);
+    if (places === undefined) {
+      throw new WsException(`There is no room ${room}`);
+    }
+    if (places === 0) {
+      throw new WsException({ code: "ROOM_FULL", room });
+    }
+    return { event: "joined", data: room };
+  }
+
+  @SubscribeMessage("crash")
+  crash(): never {
+    throw new Error("a bug, with details for the log only");
+  }
+}
+```
+
+- **`new WsException("…")`** with a text sends that text as the `message`.
+- **`new WsException({ … })`** with an object sends the object as it is. Give it a `code` a client can act on, such as `ROOM_FULL`.
+- **Any other error**, such as a bug, is sent as `Internal server error`. Its own message goes only to the server's log.
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/send-websocket-errors/app.module.ts"
+import { Module } from "@nestjs/common";
+import { RoomsGateway } from "./rooms.gateway";
+
+@Module({ providers: [RoomsGateway] })
+export class AppModule {}
+```
+
+`main.ts` is the one from [NestJS WebSocket gateways on Bun](/nest/websockets/), which runs gateways on Bun's WebSockets:
+
+```ts title="main.ts" from="examples/docs/nest/websockets/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+app.useWebSocketAdapter(adapter.webSocketAdapter);
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It asks for a room that does not exist, a full one, a bug, then a room that works, on one connection:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/send-websocket-errors/try.ts"
+import { z } from "zod";
+
+/** The event the gateway sends back: its name and payload. */
+const Reply = z.object({ data: z.array(z.json()) });
+
+const socket = new WebSocket("ws://localhost:3000/rooms");
+await new Promise((resolve) => (socket.onopen = resolve));
+
+/** Sends one event, and prints the event that comes back. */
+async function send(event: string, data?: string) {
+  const answer = new Promise<string>((resolve) => {
+    socket.onmessage = (message) => resolve(String(message.data));
+  });
+  const packet = { type: 2, namespace: "/", data: [event, data] };
+  socket.send(JSON.stringify(packet));
+  const reply = Reply.parse(JSON.parse(await answer));
+  console.log(`${event}:`, JSON.stringify(reply.data));
+}
+
+await send("join", "cellar");
+await send("join", "attic");
+await send("crash");
+await send("join", "lobby"); // the connection is still open
+socket.close();
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+join: ["exception",{"status":"error","message":"There is no room cellar","cause":{"pattern":"join","data":"cellar"}}]
+join: ["exception",{"code":"ROOM_FULL","room":"attic"}]
+crash: ["exception",{"status":"error","message":"Internal server error","cause":{"pattern":"crash","data":null}}]
+join: ["joined","lobby"]
+```
+
+Each error arrived as an `exception` event. `cause` names the message that failed, its event name as `pattern` and what it carried as `data`, so a client with several messages in flight knows which one it was. After the three errors the connection was still open, and the last `join` worked. The first terminal shows the bug's own message, with where it was thrown.
+
+## In a browser
+
+A page listens for `exception` as for any other event:
+
+```html
+<script>
+  const socket = new WebSocket(`ws://${location.host}/rooms`);
+  socket.addEventListener("message", (message) => {
+    const [event, data] = JSON.parse(message.data).data;
+    if (event === "exception") console.warn(data.message ?? data.code);
+  });
+</script>
+```
+
+To change the shape of every error, write a NestJS exception filter for the gateway, as you would for HTTP: `@UseFilters()` on the gateway or the handler. [Handle errors in a NestJS app on Bun](/nest/how-to/handle-errors/) shows filters for routes.
+
+## Next
+
+[Validate NestJS WebSocket messages with zod](/nest/how-to/validate-websocket-messages/) refuses a badly shaped message before your handler runs, with the same `exception` event.
