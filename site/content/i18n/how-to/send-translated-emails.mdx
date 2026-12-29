@@ -1,0 +1,146 @@
+---
+title: Send e-mails in the reader's language from Bun
+navTitle: Translated e-mails
+description: Wait for a language's messages before sending an e-mail or a job's report with @bunnery/i18n's ready(), so the text is final and never a fallback that changes.
+related:
+  - /i18n/how-to/load-translation-files/
+  - /i18n/machine-translation/
+  - /i18n/quick-start/
+---
+
+On a page, @bunnery/i18n never makes a reader wait: a language that is still loading, or a message still being machine-translated, shows the English, and the page changes once the text arrives. An e-mail cannot change once it is sent. So before writing one, wait for the reader's language with `i18n.ready()`. In this page an order's shipping e-mail goes to Ada in French, read from a file, and to Grace in German, which a machine translates.
+
+## Try it
+
+```sh title="Terminal"
+mkdir shop-mail
+cd shop-mail
+bun init -y
+bun add @bunnery/i18n
+```
+
+Create `messages.ts`, the e-mail's English:
+
+```ts title="messages.ts" from="examples/docs/i18n/how-to/send-translated-emails/messages.ts"
+import { defineMessages } from "@bunnery/i18n";
+
+// The e-mail's English. Each comment is a note for translators.
+export const MAIL = defineMessages("mail", {
+  /** The subject of the e-mail sent when an order ships. */
+  subject: "Your order {order} has shipped",
+  /** The e-mail's first line. count is how many parcels are on the way. */
+  body: "Hello {name}, {count, plural, one {# parcel is} other {# parcels are}} on the way.",
+});
+```
+
+Create a folder `locales` with the French:
+
+```json title="locales/fr.json" from="examples/docs/i18n/how-to/send-translated-emails/locales/fr.json"
+{
+  "mail.subject": "Votre commande {order} est expédiée",
+  "mail.body": "Bonjour {name}, {count, plural, one {# colis est} other {# colis sont}} en route."
+}
+```
+
+Create `i18n.ts`. The French file is read the first time it is needed, and the German, which has no file, goes to a translator:
+
+```ts title="i18n.ts" from="examples/docs/i18n/how-to/send-translated-emails/i18n.ts"
+import { createI18n } from "@bunnery/i18n";
+import { fakeTranslator } from "@bunnery/i18n/testing";
+import { MAIL } from "./messages";
+
+export const i18n = createI18n({
+  catalogues: [MAIL],
+  locales: ["en", "fr", "de"],
+  messages: {
+    // The French is read from its file the first time it is needed.
+    fr: () => Bun.file("locales/fr.json").text(),
+  },
+  // The German has no file: a machine translates it. This stand-in puts
+  // "de: " before the English; use deeplTranslator() or llmTranslator().
+  translate: fakeTranslator(),
+});
+```
+
+## Without waiting
+
+Create `at-once.ts`, which writes the French subject straight away:
+
+```ts title="at-once.ts" from="examples/docs/i18n/how-to/send-translated-emails/at-once.ts"
+import { i18n } from "./i18n";
+import { MAIL } from "./messages";
+
+// No wait: the French file has not been read yet.
+const { t } = i18n.forLocale("fr");
+console.log(t(MAIL.subject, { order: "A-1042" }));
+i18n.close();
+```
+
+```sh title="Terminal"
+bun at-once.ts
+```
+
+```text title="You should see"
+Your order A-1042 has shipped
+```
+
+The file had not been read yet, so the subject fell back to the English. On a page that lasts a moment; in an e-mail it is what Ada gets.
+
+## Wait, then send
+
+Create `mail.ts`. It waits for each customer's language before writing the e-mail:
+
+```ts title="mail.ts" from="examples/docs/i18n/how-to/send-translated-emails/mail.ts"
+import { i18n } from "./i18n";
+import { MAIL } from "./messages";
+
+/** Stands in for your mailer: prints what it would send. */
+function send(to: string, subject: string, body: string): void {
+  console.log(`to ${to}\n  ${subject}\n  ${body}`);
+}
+
+const customers = [
+  { email: "ada@example.com", name: "Ada", locale: "fr" },
+  { email: "grace@example.com", name: "Grace", locale: "de" },
+];
+
+for (const customer of customers) {
+  // Waits until the language's file is read and its missing messages are
+  // translated, or given up on, so the text is final.
+  await i18n.ready(customer.locale, { catalogues: [MAIL], timeoutMs: 5000 });
+  const { t } = i18n.forLocale(customer.locale);
+  send(
+    customer.email,
+    t(MAIL.subject, { order: "A-1042" }),
+    t(MAIL.body, { name: customer.name, count: 2 }),
+  );
+}
+i18n.close();
+```
+
+```sh title="Terminal"
+bun mail.ts
+```
+
+```text title="You should see"
+to ada@example.com
+  Votre commande A-1042 est expédiée
+  Bonjour Ada, 2 colis sont en route.
+to grace@example.com
+  de: Your order A-1042 has shipped
+  de: Hello Grace, 2 parcels are on the way.
+```
+
+- **`i18n.ready(locale)`** resolves once the language's sources are loaded and each of its missing messages is translated, or given up on.
+- **`catalogues: [MAIL]`** waits only for the e-mail's messages, not every message the app has.
+- **`timeoutMs`** is how long to wait at most; past it, `ready()` rejects. Without it, the wait is 10 seconds.
+- **A translator that fails does not make it reject**: the message falls back to the English, and `ready()` resolves. A failure never stops the e-mail.
+- **`i18n.close()`** stops the timers that reload the file, so the script can end. A server keeps them running.
+
+## In a background job
+
+A job that sends e-mails or writes a report does the same at the start of its handler: `await i18n.ready(locale, { catalogues: [MAIL] })`, then `i18n.forLocale(locale)`. Keep the reader's locale in the job's data, chosen when the job was added, for example from `req.locale` on the request that started it.
+
+## Next
+
+[Load translation JSON files in Bun](/i18n/how-to/load-translation-files/) covers reading every language from a folder. [Fill missing translations automatically](/i18n/machine-translation/) explains what a translator is asked and how its answers are checked.

@@ -1,0 +1,170 @@
+---
+title: Machine-translate a locale file before deploy
+navTitle: Translate a file
+description: Fill a fr.json file's missing messages with a machine translator from the bunnery-i18n command, record which ones a machine wrote, and review them.
+related:
+  - /i18n/how-to/extract-messages/
+  - /i18n/machine-translation/
+  - /i18n/how-to/translate-with-deepl/
+---
+
+@bunnery/i18n can translate a missing message while the app runs, but you may rather have the translation in the file, reviewed and committed, before you deploy. `bunnery-i18n translate` does that: it sends the messages a locale file lacks to a translator, adds the answers to the file, keeps every message already in it, and records which ones a machine wrote, so `bunnery-i18n check` can tell them from a person's work.
+
+## Try it
+
+```sh title="Terminal"
+mkdir shop-cart
+cd shop-cart
+bun init -y
+bun add @bunnery/i18n zod
+```
+
+Create `messages.ts`, the English, with a note for each message:
+
+```ts title="messages.ts" from="examples/docs/i18n/how-to/machine-translate-a-locale-file/messages.ts"
+import { defineMessages } from "@bunnery/i18n";
+
+export const CART = defineMessages("cart", {
+  /** The cart page's heading. */
+  title: "Your cart",
+  /** count is how many items are in the cart. */
+  items: "{count, plural, one {# item} other {# items}}",
+  /** A button. Keep it short: it sits beside the total. */
+  checkout: "Check out",
+});
+```
+
+Create `main.ts`, the entry the command starts reading at:
+
+```ts title="main.ts" from="examples/docs/i18n/how-to/machine-translate-a-locale-file/main.ts"
+import { createI18n } from "@bunnery/i18n";
+import { CART } from "./messages";
+
+export const i18n = createI18n({ catalogues: [CART] });
+console.log(i18n.forLocale("en").t(CART.title));
+```
+
+Create a folder `locales` with a French file a person started. It has the heading only:
+
+```json title="locales/fr.json" from="examples/docs/i18n/how-to/machine-translate-a-locale-file/locales/fr.json"
+{
+  "cart.title": "Votre panier"
+}
+```
+
+## Choose the translator
+
+Create `i18n.config.ts`. Its default export is the translator and its limits, the same options `createI18n()` takes. Here a stand-in swaps a few words, so the page runs without an account:
+
+```ts title="i18n.config.ts" from="examples/docs/i18n/how-to/machine-translate-a-locale-file/i18n.config.ts"
+import type { TranslateRequest } from "@bunnery/i18n";
+
+// A stand-in that swaps a few English words for French ones, so this runs
+// without an account. In your app, put a real translator here, such as
+// deeplTranslator({ apiKey: Bun.env.DEEPL_API_KEY! }) from @bunnery/i18n/deepl.
+const french: [string, string][] = [
+  ["Check out", "Payer"],
+  ["items", "articles"],
+  ["item", "article"],
+];
+
+export default {
+  translate: {
+    name: "stand-in",
+    translate: async ({ enValue }: TranslateRequest) =>
+      french.reduce((text, [en, fr]) => text.replaceAll(en, fr), enValue),
+  },
+  limits: { charactersPerDay: 100_000 },
+};
+```
+
+## Translate what is missing
+
+```sh title="Terminal"
+bunx bunnery-i18n translate main.ts --to fr --config i18n.config.ts
+```
+
+It prints:
+
+```text
+2 of 2 missing messages translated into <your folder>/locales/fr.json; review them before committing
+```
+
+The file now holds every message:
+
+```sh title="Terminal"
+cat locales/fr.json
+```
+
+```text title="You should see"
+{
+  "cart.checkout": "Payer",
+  "cart.items": "{count, plural, one {# article} other {# articles}}",
+  "cart.title": "Votre panier"
+}
+```
+
+- **The person's heading is kept.** Only the missing messages were sent.
+- **Each translation is checked** against the English before it is written: one that drops an argument, adds a tag or misses a plural form is left out and named, and the command exits 1, so a build step fails.
+- **The translator is told each message's note**, read from the comments in `messages.ts`.
+
+## Review what the machine wrote
+
+Beside `fr.json`, the command wrote `fr.machine.json`: each message a machine wrote, with its text, the translator's name and when. Create `review.ts` to list them:
+
+```ts title="review.ts" from="examples/docs/i18n/how-to/machine-translate-a-locale-file/review.ts"
+import { z } from "zod";
+
+// <locale>.machine.json: each message a machine wrote, by key.
+const Machine = z.record(
+  z.string(),
+  z.object({ value: z.string(), translator: z.string(), at: z.string() }),
+);
+
+const written = Machine.parse(await Bun.file("locales/fr.machine.json").json());
+for (const [key, { value, translator }] of Object.entries(written)) {
+  console.log(`${key} (${translator}): ${value}`);
+}
+```
+
+```sh title="Terminal"
+bun review.ts
+```
+
+```text title="You should see"
+cart.checkout (stand-in): Payer
+cart.items (stand-in): {count, plural, one {# article} other {# articles}}
+```
+
+A reviewer finds "Payer" too short for the button and writes their own. Change `locales/fr.json` to this:
+
+```json title="locales/fr.json" from="examples/docs/i18n/how-to/machine-translate-a-locale-file/fr-reviewed.json"
+{
+  "cart.checkout": "Passer la commande",
+  "cart.items": "{count, plural, one {# article} other {# articles}}",
+  "cart.title": "Votre panier"
+}
+```
+
+`bunnery-i18n check` counts the machine translations no one has changed since:
+
+```sh title="Terminal"
+bunx bunnery-i18n check main.ts
+```
+
+It prints:
+
+```text
+fr: 1 of 3 messages are machine translations no one has changed (<your folder>/locales/fr.machine.json)
+1 locale(s), 3 messages: no problem
+```
+
+The edited button no longer counts. A machine translation is not a problem, so `check` still passes: the count is there to say how much is left to review. Commit both files.
+
+## With a real translator
+
+Replace the stand-in in `i18n.config.ts` with `deeplTranslator({ apiKey: Bun.env.DEEPL_API_KEY! })` from `@bunnery/i18n/deepl`, or `llmTranslator()` from `@bunnery/i18n/llm`, and keep the key out of the repository: Bun reads it from `.env`. The `limits` hold the run to a budget, as in [Cap machine translation spend per day](/i18n/how-to/limit-translation-costs/).
+
+## Next
+
+[Export messages for translators as JSON](/i18n/how-to/extract-messages/) writes the English a person translates from. [Translate an app with DeepL in Bun](/i18n/how-to/translate-with-deepl/) sets up DeepL.

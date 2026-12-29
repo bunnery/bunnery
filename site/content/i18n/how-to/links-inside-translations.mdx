@@ -1,0 +1,162 @@
+---
+title: Put links and bold text inside translations
+navTitle: Links and bold text
+description: Mark a link or bold words inside a translated sentence with tags, and render them as React elements or HTML with @bunnery/i18n's rich, so translators move them.
+related:
+  - /i18n/how-to/type-rich-text/
+  - /i18n/how-to/translate-a-react-app/
+  - /i18n/messages/
+---
+
+A sentence with a link in it is one message, not three pieces glued together: "By paying you accept the" + a link + "." reads wrong in a language that puts the link first. Write the whole sentence, and mark the linked words with a tag of your own, `<link>terms of sale</link>`. A translator moves the tag where their language needs it, and `rich()` hands the words inside each tag to a function of yours, which makes the link. In this page the same messages become React elements and then HTML text.
+
+## Try it
+
+```sh title="Terminal"
+mkdir shop-terms
+cd shop-terms
+bun init -y
+bun add @bunnery/i18n react react-dom
+```
+
+Create `messages.ts`, with a link and bold words, and a French translation that moves them:
+
+```ts title="messages.ts" from="examples/docs/i18n/how-to/links-inside-translations/messages.ts"
+import { createI18n, defineMessages } from "@bunnery/i18n";
+
+export const CHECKOUT = defineMessages("checkout", {
+  /** Under the pay button. The link opens the terms of sale. */
+  terms: "By paying you accept the <link>terms of sale</link>.",
+  /** Shown before an order is cancelled; name is the customer's. */
+  cancel: "<b>Careful, {name}:</b> this cannot be undone.",
+});
+
+export const i18n = createI18n({
+  catalogues: [CHECKOUT],
+  messages: {
+    fr: {
+      // The translator moves the tags where French needs them.
+      "checkout.terms":
+        "En payant, vous acceptez les <link>conditions de vente</link>.",
+      "checkout.cancel": "<b>Attention, {name} :</b> c'est définitif.",
+    },
+  },
+});
+```
+
+- **A tag is a name of your choosing**, `<link>` or `<b>`, not HTML: it says only which words a function gets.
+- **A translation may move a tag**, but not add one the English does not have, or leave one out: either is refused.
+
+## In React
+
+Create `Notice.tsx`. `t.rich` takes a function per tag, which returns an element:
+
+```tsx title="Notice.tsx" from="examples/docs/i18n/how-to/links-inside-translations/Notice.tsx"
+import { useText } from "@bunnery/i18n/react";
+import { CHECKOUT } from "./messages";
+
+/** The checkout's small print, in the reader's language. */
+export function Notice({ name }: { name: string }) {
+  const t = useText(CHECKOUT);
+  return (
+    <>
+      <p>
+        {t.rich("terms", { link: (words) => <a href="/terms">{words}</a> })}
+      </p>
+      <p>
+        {t.rich("cancel", { b: (words) => <strong>{words}</strong>, name })}
+      </p>
+    </>
+  );
+}
+```
+
+Create `react.tsx`, which renders it in English and French:
+
+```tsx title="react.tsx" from="examples/docs/i18n/how-to/links-inside-translations/react.tsx"
+import { I18nProvider } from "@bunnery/i18n/react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { i18n } from "./messages";
+import { Notice } from "./Notice";
+
+for (const locale of ["en", "fr"]) {
+  const html = renderToStaticMarkup(
+    <I18nProvider
+      i18n={i18n}
+      locale={locale}
+    >
+      <Notice name="Ada" />
+    </I18nProvider>,
+  );
+  console.log(`${locale}: ${html}`);
+}
+```
+
+```sh title="Terminal"
+bun react.tsx
+```
+
+```text title="You should see"
+en: <p>By paying you accept the <a href="/terms">terms of sale</a>.</p><p><strong>Careful, Ada:</strong> this cannot be undone.</p>
+fr: <p>En payant, vous acceptez les <a href="/terms">conditions de vente</a>.</p><p><strong>Attention, Ada :</strong> c&#x27;est définitif.</p>
+```
+
+- **The `href` is in your code**, not in the message, so a translation can never change where a link goes.
+- **Arguments sit beside the tags**: `{ b, name }` passes the `<b>` function and the `{name}` value together.
+- **React escapes the text**, the translation and the name alike.
+
+## As HTML text
+
+A server that writes HTML as text, for an e-mail or a template, must escape the text itself: a reader's name such as `<Ada>` is their own text, and must never become markup. Create `html.ts`. Its functions return an `Html` object, so the markup they make is told apart from the text around it, which is escaped:
+
+```ts title="html.ts" from="examples/docs/i18n/how-to/links-inside-translations/html.ts"
+import { CHECKOUT, i18n } from "./messages";
+
+/** Markup a renderer made, told apart from text that must be escaped. */
+interface Html {
+  readonly html: string;
+}
+
+function escape(text: string): string {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+/** Joins rich()'s parts: text is escaped, a renderer's markup is not. */
+function toHtml(parts: readonly (string | Html)[]): string {
+  return parts
+    .map((part) => (typeof part === "string" ? escape(part) : part.html))
+    .join("");
+}
+
+const link = (words: readonly (string | Html)[]): Html => ({
+  html: `<a href="/terms">${toHtml(words)}</a>`,
+});
+const b = (words: readonly (string | Html)[]): Html => ({
+  html: `<strong>${toHtml(words)}</strong>`,
+});
+
+const { rich } = i18n.forLocale("fr");
+console.log(toHtml(rich(CHECKOUT.terms, { link })));
+// A name is the reader's own text: it is escaped like any other.
+console.log(toHtml(rich(CHECKOUT.cancel, { b, name: "<Ada>" })));
+```
+
+```sh title="Terminal"
+bun html.ts
+```
+
+```text title="You should see"
+En payant, vous acceptez les <a href="/terms">conditions de vente</a>.
+<strong>Attention, &lt;Ada&gt; :</strong> c'est définitif.
+```
+
+- **`rich()` returns a list**: the text, and what each function returned. Here that is `(string | Html)[]`, typed from the functions' own types, as [Type rich() results with typed renderers](/i18n/how-to/type-rich-text/) shows.
+- **Only your functions make markup.** A translation is text: a `<` a translator writes as text is escaped like the rest.
+
+## Next
+
+[Type rich() results with typed renderers](/i18n/how-to/type-rich-text/) covers the types of `rich()`'s result. [Translate a React app with I18nProvider](/i18n/how-to/translate-a-react-app/) sets up the provider.

@@ -1313,13 +1313,36 @@ export const sections: Section[] = [
           "how-to/load-translations-from-a-database",
           "how-to/reload-translations-from-a-service",
           "how-to/type-rich-text",
+          "how-to/send-translated-emails",
+          "how-to/plural-forms",
+          "how-to/extract-messages",
         ],
       },
       {
         title: "Machine translation",
-        pages: ["how-to/translate-with-deepl", "how-to/translate-with-an-llm"],
+        pages: [
+          "how-to/translate-with-deepl",
+          "how-to/translate-with-an-llm",
+          "how-to/translate-with-google",
+          "how-to/limit-translation-costs",
+          "how-to/machine-translate-a-locale-file",
+        ],
       },
-      { title: "In the browser", pages: ["how-to/translate-a-react-app"] },
+      {
+        title: "On a server",
+        pages: [
+          "how-to/translate-error-responses",
+          "how-to/remember-the-language",
+        ],
+      },
+      {
+        title: "In the browser",
+        pages: [
+          "how-to/translate-a-react-app",
+          "how-to/serve-translations-to-the-browser",
+          "how-to/links-inside-translations",
+        ],
+      },
       { title: "When it goes wrong", pages: ["mistakes"] },
       {
         title: "Reference",

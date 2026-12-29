@@ -1,0 +1,148 @@
+---
+title: Let visitors pick a language with a cookie
+navTitle: Remember the language
+description: Save a visitor's language choice in a cookie that i18nMiddleware reads before Accept-Language, and send the Vary and Content-Language headers caches need.
+related:
+  - /i18n/choosing-a-language/
+  - /i18n/quick-start/
+  - /i18n/how-to/translate-error-responses/
+---
+
+A browser's `Accept-Language` says which languages its owner reads, but not always which one they want on your site: a reader in Berlin with a German browser may prefer your French pages. Let them pick, and keep the choice in a cookie. @bunnery/i18n's `i18nMiddleware` reads that cookie first, when it names a language you offer, and falls back to the browser's header otherwise. It also sends the headers a cache needs to keep one copy of each page per language.
+
+## Try it
+
+```sh title="Terminal"
+mkdir shop-picker
+cd shop-picker
+bun init -y
+bun add @bunnery/i18n @bunnery/common
+```
+
+Create `messages.ts`:
+
+```ts title="messages.ts" from="examples/docs/i18n/how-to/remember-the-language/messages.ts"
+import { defineMessages } from "@bunnery/i18n";
+
+export const SHOP = defineMessages("shop", {
+  /** The basket page's heading. */
+  basket: "Your basket",
+});
+```
+
+Create `server.ts`, with a route the language picker posts to:
+
+```ts title="server.ts" from="examples/docs/i18n/how-to/remember-the-language/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { createI18n } from "@bunnery/i18n";
+import type { I18nRequest } from "@bunnery/i18n/http";
+import { i18nMiddleware } from "@bunnery/i18n/http";
+import { SHOP } from "./messages";
+
+const LOCALES = ["en", "fr", "de"];
+
+const i18n = createI18n({
+  catalogues: [SHOP],
+  locales: LOCALES,
+  messages: {
+    fr: { "shop.basket": "Votre panier" },
+    de: { "shop.basket": "Ihr Warenkorb" },
+  },
+});
+
+const app = new BunHttpAdapter();
+
+// The "lang" cookie, when it names an offered language, wins over the
+// browser's Accept-Language header.
+app.use(i18nMiddleware(i18n, { cookie: "lang" }));
+
+app.get("/basket", (req: I18nRequest, res) => {
+  res.send(req.t!(SHOP.basket));
+});
+
+// The language picker posts here: /language?lang=fr, or lang=auto to
+// forget the choice and follow the browser again.
+app.post("/language", (req, res) => {
+  const lang = String(req.query.lang ?? "");
+  if (lang === "auto") {
+    res.clearCookie("lang").sendStatus(204);
+  } else if (LOCALES.includes(lang)) {
+    const year = 365 * 24 * 60 * 60 * 1000;
+    res.cookie("lang", lang, { maxAge: year, sameSite: "lax" }).sendStatus(204);
+  } else {
+    res.status(400).send(`not offered: ${lang}`);
+  }
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000");
+```
+
+- **`{ cookie: "lang" }`** makes the middleware read the `lang` cookie before the header. A cookie naming a language that is not offered is ignored.
+- **`POST /language`** checks the choice against the offered languages before it stores it, and `lang=auto` clears the cookie, so the browser's languages decide again.
+- **`sameSite: "lax"`** and a year's `maxAge` keep the choice across visits without sending it on other sites' requests.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+In a second terminal, create `try.ts`. It is a German browser whose reader picks French:
+
+```ts title="try.ts" from="examples/docs/i18n/how-to/remember-the-language/try.ts"
+// A browser set to German, which picks French on the site, then goes back.
+const site = "http://localhost:3000";
+const browser = { "accept-language": "de-DE,de;q=0.9" };
+
+async function basket(cookie?: string): Promise<void> {
+  const answer = await fetch(`${site}/basket`, {
+    headers: cookie === undefined ? browser : { ...browser, cookie },
+  });
+  const lang = answer.headers.get("content-language");
+  console.log(
+    `${await answer.text()} (${lang}; vary: ${answer.headers.get("vary")})`,
+  );
+}
+
+await basket();
+
+const picked = await fetch(`${site}/language?lang=fr`, { method: "POST" });
+const cookie = picked.headers.get("set-cookie")?.split(";")[0] ?? "";
+console.log(`picked French: ${picked.status}, ${cookie}`);
+await basket(cookie);
+
+// A cookie naming a language the site does not offer is ignored.
+await basket("lang=xx");
+
+const refused = await fetch(`${site}/language?lang=xx`, { method: "POST" });
+console.log(`${refused.status} ${await refused.text()}`);
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Ihr Warenkorb (de; vary: Accept-Language, Cookie)
+picked French: 204, lang=fr
+Votre panier (fr; vary: Accept-Language, Cookie)
+Ihr Warenkorb (de; vary: Accept-Language, Cookie)
+400 not offered: xx
+```
+
+## The headers caches need
+
+- **`Content-Language`** says which language the answer is in.
+- **`Vary: Accept-Language, Cookie`** tells a browser's or a CDN's cache that the same address answers differently by language and by cookie, so a German reader is never served the French copy. The middleware sends it on every answer when more than one language is offered, and adds `Cookie` only with the `cookie` option.
+- **A CDN that ignores cookies** in its cache key would serve one reader's choice to another: key the cache on the `lang` cookie too, or leave such pages out of the CDN's cache.
+
+## In a browser app
+
+A React app built with `I18nProvider` keeps the choice in `localStorage` instead, through its `storageKey` option, as in [Translate a React app with I18nProvider](/i18n/how-to/translate-a-react-app/). When the server renders the page, set the cookie as well, so the first answer is already in the reader's language.
+
+## Next
+
+[Detect the user's language from Accept-Language](/i18n/choosing-a-language/) explains how the header is read. [Translate API error messages by code in Bun](/i18n/how-to/translate-error-responses/) answers errors in the chosen language.

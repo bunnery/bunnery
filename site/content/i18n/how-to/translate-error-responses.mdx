@@ -1,0 +1,156 @@
+---
+title: Translate API error messages by code in Bun
+navTitle: Translate errors
+description: Translate the title and detail of a Bun API's problem+json errors into the reader's language by their code with translateProblems, keeping the code for clients.
+related:
+  - /i18n/quick-start/
+  - /i18n/how-to/remember-the-language/
+  - /i18n/how-to/serve-translations-to-the-browser/
+---
+
+An API's error answer has two readers: the client's code, which acts on a stable `code`, and a person, who reads its `title` and `detail`. @bunnery/i18n's `translateProblems` translates the words for the person and leaves the code alone. Your handlers keep answering in English; the middleware finds each error's message by its code and writes it in the request's language. It never matches on the English text, so rewording an error never breaks a translation.
+
+## Try it
+
+```sh title="Terminal"
+mkdir shop-errors
+cd shop-errors
+bun init -y
+bun add @bunnery/i18n @bunnery/common zod
+```
+
+Create `problems.ts`, a catalogue of the errors' English by code:
+
+```ts title="problems.ts" from="examples/docs/i18n/how-to/translate-error-responses/problems.ts"
+import { defineMessages } from "@bunnery/i18n";
+
+// Each error's title by its code, and its detail under <code>_detail.
+// An argument is a member of the error answer.
+export const PROBLEMS = defineMessages("problems", {
+  NOT_FOUND: "Not found",
+  NOT_FOUND_detail: "Nothing is at {instance}",
+  OUT_OF_STOCK: "Out of stock",
+  OUT_OF_STOCK_detail: "{item} is sold out",
+});
+```
+
+- **The key is the code.** `NOT_FOUND` is the title of an answer whose `code` is `"NOT_FOUND"`, and `NOT_FOUND_detail` its detail.
+- **An argument is a member of the answer**: `{instance}` is the answer's `instance`, `{item}` its `item`.
+
+Create `server.ts`. Its handlers answer errors in English, each with a code:
+
+```ts title="server.ts" from="examples/docs/i18n/how-to/translate-error-responses/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { createI18n } from "@bunnery/i18n";
+import { i18nMiddleware, translateProblems } from "@bunnery/i18n/http";
+import { PROBLEMS } from "./problems";
+
+const i18n = createI18n({
+  catalogues: [PROBLEMS],
+  messages: {
+    fr: {
+      "problems.NOT_FOUND": "Introuvable",
+      "problems.NOT_FOUND_detail": "Il n'y a rien à {instance}",
+      "problems.OUT_OF_STOCK": "Rupture de stock",
+      "problems.OUT_OF_STOCK_detail": "{item} est épuisé",
+    },
+  },
+});
+
+const app = new BunHttpAdapter();
+app.use(i18nMiddleware(i18n));
+app.use(translateProblems(i18n, PROBLEMS));
+
+// The handlers answer in English, with a code.
+app.get("/orders/:id", (req, res) => {
+  res.status(404).json({
+    code: "NOT_FOUND",
+    title: "Not found",
+    detail: `Nothing is at ${req.path}`,
+    instance: req.path,
+  });
+});
+app.post("/basket", (_req, res) => {
+  res.status(409).json({
+    code: "OUT_OF_STOCK",
+    title: "Out of stock",
+    detail: "The red umbrella is sold out",
+    item: "The red umbrella",
+  });
+});
+app.get("/teapot", (_req, res) => {
+  res.status(418).json({ code: "TEAPOT", title: "I'm a teapot" });
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000");
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+In a second terminal, create `try.ts`, which asks as browsers in English, French and Canadian French would:
+
+```ts title="try.ts" from="examples/docs/i18n/how-to/translate-error-responses/try.ts"
+import { z } from "zod";
+
+const Problem = z.object({
+  code: z.string(),
+  title: z.string(),
+  detail: z.string().optional(),
+});
+
+/** Asks as a browser set to `language` would, and prints the error. */
+async function ask(method: string, path: string, language: string) {
+  const answer = await fetch(`http://localhost:3000${path}`, {
+    method,
+    headers: { "accept-language": language },
+  });
+  const problem = Problem.parse(await answer.json());
+  const lang = answer.headers.get("content-language");
+  console.log(`${method} ${path} (${language}) → ${answer.status} ${lang}`);
+  console.log(`  ${problem.code}: ${problem.title}. ${problem.detail ?? ""}`);
+}
+
+await ask("GET", "/orders/42", "en");
+await ask("GET", "/orders/42", "fr");
+await ask("POST", "/basket", "fr-CA");
+await ask("GET", "/teapot", "fr");
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+GET /orders/42 (en) → 404 en
+  NOT_FOUND: Not found. Nothing is at /orders/42
+GET /orders/42 (fr) → 404 fr
+  NOT_FOUND: Introuvable. Il n'y a rien à /orders/42
+POST /basket (fr-CA) → 409 fr
+  OUT_OF_STOCK: Rupture de stock. The red umbrella est épuisé
+GET /teapot (fr) → 418 fr
+  TEAPOT: I'm a teapot.
+```
+
+- **The code is kept** in every answer, so a client still acts on it, whatever the language.
+- **The language** is the one `i18nMiddleware` chose for the request, here from `Accept-Language`, and the answer says it in `Content-Language`.
+- **An argument is not translated.** `{item}` is the English the handler wrote, so the French sentence holds an English name. Put a product's own translated name in the answer if it has one.
+- **A code the catalogue does not have** is left as it is: `TEAPOT` keeps its English.
+
+## What it translates
+
+- Answers with a status of 400 or more, whose type is `application/json` or `application/problem+json`, and whose body has a `code` the catalogue has. Its message replaces `title`, or a string `error` when there is no `title`.
+- The adapter's own error answers too, from `setErrorHandler` or its final error page.
+- Not a success, a stream, a body that is not JSON, or one over 64 KB.
+
+The catalogue must be one of the instance's `catalogues`, so that `checkMessages()` and machine translation cover the errors too; otherwise `translateProblems` throws a `TypeError` as the app starts.
+
+## Next
+
+[Let visitors pick a language with a cookie](/i18n/how-to/remember-the-language/) lets a reader choose the language rather than their browser. [Translate a Bun server into several languages](/i18n/quick-start/) sets up `i18nMiddleware`.

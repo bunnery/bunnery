@@ -1,0 +1,137 @@
+---
+title: Plural forms for Polish, Russian and Arabic
+navTitle: Plural forms
+description: Write plurals that read right in languages with more forms than English, such as few and many, and let @bunnery/i18n refuse a translation that misses one.
+related:
+  - /i18n/messages/
+  - /i18n/mistakes/
+  - /i18n/quick-start/
+---
+
+English has two plural forms: "1 file" and "2 files". Polish has four, so 2 files and 5 files take different words, and 22 takes the same word as 2. Russian has four too, and Arabic six, one of them for zero. An ICU plural names each form by its category (`zero`, `one`, `two`, `few`, `many`, `other`), and the language's rules pick the category for each count. A translator writes the categories their language uses, and @bunnery/i18n refuses a translation that leaves one out.
+
+## Try it
+
+```sh title="Terminal"
+mkdir file-counts
+cd file-counts
+bun init -y
+bun add @bunnery/i18n
+```
+
+Create `messages.ts`. The English has `one` and `other`:
+
+```ts title="messages.ts" from="examples/docs/i18n/how-to/plural-forms/messages.ts"
+import { defineMessages } from "@bunnery/i18n";
+
+export const FILES = defineMessages("files", {
+  /** How many files were uploaded. */
+  uploaded: "{count, plural, one {# file uploaded} other {# files uploaded}}",
+});
+```
+
+Create `plurals.ts`, with Polish, Russian and Arabic, each with every form its language uses:
+
+```ts title="plurals.ts" from="examples/docs/i18n/how-to/plural-forms/plurals.ts"
+import { createI18n } from "@bunnery/i18n";
+import { FILES } from "./messages";
+
+const i18n = createI18n({
+  catalogues: [FILES],
+  messages: {
+    // Polish: 1 plik, 2-4 pliki, 5-21 plików, 22-24 pliki again.
+    pl: {
+      "files.uploaded":
+        "{count, plural, one {# plik przesłany} few {# pliki przesłane} many {# plików przesłanych} other {# pliku przesłanego}}",
+    },
+    // Russian: 1 and 21 файл, 2-4 файла, 5-20 файлов.
+    ru: {
+      "files.uploaded":
+        "{count, plural, one {# файл загружен} few {# файла загружено} many {# файлов загружено} other {# файла загружено}}",
+    },
+    // Arabic has six forms, one of them for zero.
+    ar: {
+      "files.uploaded":
+        "{count, plural, zero {لم يُرفع أي ملف} one {رُفع ملف واحد} two {رُفع ملفان} few {رُفعت # ملفات} many {رُفع # ملفًا} other {رُفع # ملف}}",
+    },
+  },
+});
+
+for (const locale of ["en", "pl", "ru"]) {
+  const { t } = i18n.forLocale(locale);
+  const counts = [1, 2, 5, 22].map((count) => t(FILES.uploaded, { count }));
+  console.log(`${locale}: ${counts.join(" | ")}`);
+}
+
+const { t } = i18n.forLocale("ar");
+for (const count of [0, 1, 2, 3, 11, 100]) {
+  console.log(`ar ${count}: ${t(FILES.uploaded, { count })}`);
+}
+```
+
+```sh title="Terminal"
+bun plurals.ts
+```
+
+```text title="You should see"
+en: 1 file uploaded | 2 files uploaded | 5 files uploaded | 22 files uploaded
+pl: 1 plik przesłany | 2 pliki przesłane | 5 plików przesłanych | 22 pliki przesłane
+ru: 1 файл загружен | 2 файла загружено | 5 файлов загружено | 22 файла загружено
+ar 0: لم يُرفع أي ملف
+ar 1: رُفع ملف واحد
+ar 2: رُفع ملفان
+ar 3: رُفعت 3 ملفات
+ar 11: رُفع 11 ملفًا
+ar 100: رُفع 100 ملف
+```
+
+- **The language picks the form**, not the number: Polish 22 is `few`, like 2, and 5 is `many`. Never write a form for an exact number such as `=2` when you mean a category.
+- **`#`** is the count, written as the language writes numbers.
+- **A form may leave the number out**, as Arabic's `one` and `two` do: the word itself says how many.
+
+## The forms each language uses
+
+| Language                             | Its forms                                                 |
+| ------------------------------------ | --------------------------------------------------------- |
+| English, German, Dutch               | `one`, `other`                                            |
+| French, Spanish, Italian, Portuguese | `one`, `many`, `other` (`many` is for a million and more) |
+| Polish, Russian, Ukrainian, Czech    | `one`, `few`, `many`, `other`                             |
+| Arabic                               | `zero`, `one`, `two`, `few`, `many`, `other`              |
+| Japanese, Chinese, Korean            | `other`                                                   |
+
+Any other language's are in `new Intl.PluralRules("<tag>").resolvedOptions().pluralCategories`.
+
+## A missing form is refused
+
+Create `check.ts`. Its Polish was written with English's two forms:
+
+```ts title="check.ts" from="examples/docs/i18n/how-to/plural-forms/check.ts"
+import { checkMessages } from "@bunnery/i18n";
+import { FILES } from "./messages";
+
+// A Polish translation written with English's two forms only.
+const problems = checkMessages([FILES], {
+  pl: {
+    "files.uploaded":
+      "{count, plural, one {# plik przesłany} other {# plików przesłanych}}",
+  },
+});
+for (const problem of problems) console.log(problem);
+```
+
+```sh title="Terminal"
+bun check.ts
+```
+
+```text title="You should see"
+messages["pl"]["files.uploaded"]: {count, plural} has no "few", "many" branch, which pl uses
+```
+
+- **`checkMessages()`** lists every problem in a set of translations, one line each. Put it in a test, so a missing form fails the build.
+- **`createI18n()`** refuses the same translation as it starts, with a `TypeError`, and a translation loaded later is left out with a warning, so the English shows rather than a wrong form.
+- **A form only very large counts use**, such as French's `many`, may be left out: it is not refused.
+- **Machine translation** is held to the same rule, and @bunnery/i18n's DeepL adapter asks for every form the language uses.
+
+## Next
+
+[Plurals and select in ICU messages for Bun](/i18n/messages/) covers the rest of a message's syntax. [@bunnery/i18n errors and how to fix them](/i18n/mistakes/) lists what else a translation gets wrong.

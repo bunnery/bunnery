@@ -1,0 +1,166 @@
+---
+title: Serve translations to the browser from Bun
+navTitle: Translations for pages
+description: Answer each language's messages to your pages from a Bun route with i18nRoutes, with ETags and access control, so a translator's key never reaches a browser.
+related:
+  - /i18n/how-to/translate-a-react-app/
+  - /i18n/how-to/translate-with-deepl/
+  - /i18n/how-to/reload-translations-from-a-service/
+---
+
+A page in the browser needs its reader's language too, and it should not hold every translation in its bundle, nor a machine translator's key. @bunnery/i18n's `i18nRoutes` serves each offered language's messages from your Bun server as JSON, built from everything the server's instance has: messages in code, files, a database, and machine translations. The page's own instance loads its language from that route, and revalidates it with an ETag.
+
+## Try it
+
+```sh title="Terminal"
+mkdir shop-pages
+cd shop-pages
+bun init -y
+bun add @bunnery/i18n @bunnery/common
+```
+
+Create `messages.ts`. The server and the page share it:
+
+```ts title="messages.ts" from="examples/docs/i18n/how-to/serve-translations-to-the-browser/messages.ts"
+import { defineMessages } from "@bunnery/i18n";
+
+// Shared by the server and the page: the page has the English in its
+// bundle, and fetches only the other languages.
+export const SHOP = defineMessages("shop", {
+  /** Greets the visitor by first name. */
+  hello: "Hello, {name}!",
+  /** How many items are in the basket. */
+  basket: "{count, plural, one {# item} other {# items}} in your basket",
+});
+```
+
+Create `server.ts`, which serves the translations under `/i18n`:
+
+```ts title="server.ts" from="examples/docs/i18n/how-to/serve-translations-to-the-browser/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { createI18n } from "@bunnery/i18n";
+import { i18nRoutes } from "@bunnery/i18n/http";
+import { SHOP } from "./messages";
+
+const i18n = createI18n({
+  catalogues: [SHOP],
+  locales: ["en", "fr"],
+  messages: {
+    fr: {
+      "shop.hello": "Bonjour, {name} !",
+      "shop.basket":
+        "{count, plural, one {# article} other {# articles}} dans votre panier",
+    },
+  },
+});
+
+const app = new BunHttpAdapter();
+
+// GET /i18n/fr.json answers the French, to signed-in visitors only.
+app.use(
+  "/i18n",
+  i18nRoutes(i18n, {
+    authorize: (req) => req.cookies?.session !== undefined,
+  }),
+);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000");
+```
+
+- **`GET /i18n/<locale>.json`** answers an offered language's whole table: its own messages, those of its less specific tags (`pt` for `pt-BR`) and the fallback language's. The English is left out, since the page has it in its catalogues.
+- **`authorize`** decides who may read them. Here a visitor needs a `session` cookie; `false` answers `403`. Without it, anyone may.
+- **A path it does not serve**, such as a language that is not offered, goes on to your next handler.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+In a second terminal, create `fetch.ts`, which asks for the French as a page would:
+
+```ts title="fetch.ts" from="examples/docs/i18n/how-to/serve-translations-to-the-browser/fetch.ts"
+const url = "http://localhost:3000/i18n/fr.json";
+const signedIn = { cookie: "session=demo-session-not-a-real-one" };
+
+const first = await fetch(url, { headers: signedIn });
+const etag = first.headers.get("etag") ?? "";
+console.log(first.status, first.headers.get("cache-control"));
+console.log(await first.text());
+
+// The page asks again with the ETag it has: nothing changed, no body.
+const again = await fetch(url, {
+  headers: { ...signedIn, "if-none-match": etag },
+});
+console.log(again.status);
+
+// Not signed in.
+const anonymous = await fetch(url);
+console.log(anonymous.status, anonymous.headers.get("content-type"));
+```
+
+```sh title="Terminal"
+bun fetch.ts
+```
+
+```text title="You should see"
+200 no-cache
+{"shop.hello":"Bonjour, {name} !","shop.basket":"{count, plural, one {# article} other {# articles}} dans votre panier"}
+304
+403 application/problem+json; charset=utf-8
+```
+
+- **`Cache-Control: no-cache`** with a strong `ETag` lets a browser keep its copy and ask each time whether it changed: `304` when it did not, with no body.
+- **The refusal** is a `problem+json` answer whose `code` is `FORBIDDEN`.
+
+## The page's side
+
+The page makes its own instance, with a source function that fetches its language from the route. Create `page.ts`, run here in Bun:
+
+```ts title="page.ts" from="examples/docs/i18n/how-to/serve-translations-to-the-browser/page.ts"
+import { createI18n } from "@bunnery/i18n";
+import { SHOP } from "./messages";
+
+// The page's own instance. In a browser, fetch("/i18n/fr.json") on the
+// page's own origin; the cookie goes with it.
+const site = "http://localhost:3000";
+const signedIn = { cookie: "session=demo-session-not-a-real-one" };
+
+const i18n = createI18n({
+  catalogues: [SHOP],
+  locales: ["en", "fr"],
+  messages: {
+    fr: (lang, { etag }) =>
+      fetch(`${site}/i18n/${lang}.json`, {
+        headers:
+          etag === undefined
+            ? signedIn
+            : { ...signedIn, "if-none-match": etag },
+      }),
+  },
+});
+
+await i18n.ready("fr");
+const { t } = i18n.forLocale("fr");
+console.log(t(SHOP.hello, { name: "Ada" }), t(SHOP.basket, { count: 2 }));
+i18n.close();
+```
+
+```sh title="Terminal"
+bun page.ts
+```
+
+```text title="You should see"
+Bonjour, Ada ! 2 articles dans votre panier
+```
+
+- **The `etag`** handed to the function is the one the last answer carried, so a reload costs a `304`.
+- **Until the language has loaded**, the page shows the English: `ready()` waits for it, and a React app re-renders by itself once it arrives.
+- **A machine translator stays on the server.** Give the server's instance `translate` and its key; the route answers what it has translated, and a message still being translated reaches the page on its next reload.
+
+## Next
+
+[Translate a React app with I18nProvider](/i18n/how-to/translate-a-react-app/) puts the page's instance in a React tree. [Reload translations from a service live](/i18n/how-to/reload-translations-from-a-service/) covers ETags and reloads in more depth.

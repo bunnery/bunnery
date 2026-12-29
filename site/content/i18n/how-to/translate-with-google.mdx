@@ -1,0 +1,243 @@
+---
+title: Translate with Google Cloud Translation in Bun
+navTitle: With Google
+description: Use Google Cloud Translation, or any other service, as a @bunnery/i18n translator, keeping placeholders out of its way and letting the checks catch bad answers.
+related:
+  - /i18n/machine-translation/
+  - /i18n/how-to/translate-with-deepl/
+  - /i18n/how-to/limit-translation-costs/
+---
+
+@bunnery/i18n has adapters for DeepL and for language models, and any other service works too: a translator is a function from one message to its translation. The work is keeping the message's ICU out of the service's way, since a service that translates `{name}` into `{nom}` breaks the message. Google Cloud Translation translates HTML and leaves alone what is marked `translate="no"`, so each placeholder is sent inside such an element and put back afterwards. Whatever comes back is checked against the English before it is used.
+
+## Try it
+
+```sh title="Terminal"
+mkdir shop-google
+cd shop-google
+bun init -y
+bun add @bunnery/i18n zod
+```
+
+Create `messages.ts`, the English:
+
+```ts title="messages.ts" from="examples/docs/i18n/how-to/translate-with-google/messages.ts"
+import { defineMessages } from "@bunnery/i18n";
+
+export const ORDER = defineMessages("order", {
+  /** Greets the customer by first name. */
+  hello: "Hello, {name}!",
+  /** Says the parcel has left; day is a weekday. */
+  shipped: "Your parcel left on {day} & it's on its way.",
+});
+```
+
+## The translator
+
+Create `google.ts`, the adapter:
+
+```ts title="google.ts" from="examples/docs/i18n/how-to/translate-with-google/google.ts"
+import type { MachineTranslator, TranslateRequest } from "@bunnery/i18n";
+import { z } from "zod";
+
+/** What Cloud Translation's v2 API answers. */
+const Answer = z.object({
+  data: z.object({
+    translations: z.array(z.object({ translatedText: z.string() })),
+  }),
+});
+
+const PLACEHOLDER = /\{[^{}]*\}/g;
+const KEPT = /<span translate="no">(\d+)<\/span>/g;
+
+/** Writes text as HTML, so `&` and `<` reach the service as text. */
+function escapeHtml(text: string): string {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
+
+/** Reads the HTML entities the service answers back into text. */
+function unescapeHtml(html: string): string {
+  return html
+    .replaceAll("&#39;", "'")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&amp;", "&");
+}
+
+/** Google Cloud Translation as a @bunnery/i18n translator. */
+export function googleTranslator(options: {
+  /** The API key. Keep it on the server. */
+  apiKey: string;
+  /** Default: Google's own address. */
+  endpoint?: string;
+}): MachineTranslator {
+  const endpoint = options.endpoint ?? "https://translation.googleapis.com";
+  return {
+    name: "google",
+    async translate({ lang, enValue, signal }: TranslateRequest) {
+      // Each {placeholder} becomes an element Google leaves alone.
+      const kept: string[] = [];
+      const html = escapeHtml(enValue).replace(PLACEHOLDER, (placeholder) => {
+        kept.push(placeholder);
+        return `<span translate="no">${kept.length - 1}</span>`;
+      });
+      const response = await fetch(`${endpoint}/language/translate/v2`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-goog-api-key": options.apiKey,
+        },
+        body: JSON.stringify({
+          q: html,
+          source: "en",
+          target: lang,
+          format: "html",
+        }),
+        signal,
+      });
+      if (!response.ok) {
+        // A wrong key or a disabled API: another try would fail the same way.
+        throw Object.assign(new Error(`Google answered ${response.status}`), {
+          retryable: response.status !== 401 && response.status !== 403,
+        });
+      }
+      const answer = Answer.parse(await response.json());
+      const translated = answer.data.translations[0]?.translatedText ?? "";
+      // Put the placeholders back, then read the HTML as text.
+      return unescapeHtml(
+        translated.replace(KEPT, (_, at: string) => kept[Number(at)] ?? ""),
+      );
+    },
+  };
+}
+```
+
+- **Each `{placeholder}`** becomes `<span translate="no">0</span>`, numbered, and is put back by its number.
+- **The text is written as HTML** before it is sent, so an `&` or a `<` in the English is text, and the entities in Google's answer (`&#39;` for an apostrophe) are read back into text.
+- **`x-goog-api-key`** carries the key in a header, so it never appears in a URL or a log of one.
+- **A `401` or a `403`** is marked `retryable: false`: another try would be refused too, so the calls pause at once rather than retry.
+- **The answer is read with zod**, so an answer of another shape fails the request rather than the app.
+- **`name: "google"`** is what `i18n.provenance()` records for each translation it makes.
+
+Create `translate.ts`, which offers French and has none of its own:
+
+```ts title="translate.ts" from="examples/docs/i18n/how-to/translate-with-google/translate.ts"
+import { createI18n } from "@bunnery/i18n";
+import { googleTranslator } from "./google";
+import { ORDER } from "./messages";
+
+const i18n = createI18n({
+  catalogues: [ORDER],
+  locales: ["en", "fr"],
+  translate: googleTranslator({
+    apiKey: Bun.env.GOOGLE_API_KEY!,
+    // Leave endpoint out for Google itself.
+    endpoint: Bun.env.GOOGLE_TRANSLATE_ENDPOINT,
+  }),
+});
+
+await i18n.ready("fr");
+const { t } = i18n.forLocale("fr");
+console.log(t(ORDER.hello, { name: "Ada" }));
+console.log(t(ORDER.shipped, { day: "lundi" }));
+console.log("by:", i18n.provenance("fr", "order.hello")?.translator);
+i18n.close();
+```
+
+## Run it against a stand-in
+
+Create `stand-in.ts`. It answers the way Cloud Translation's API does, with a few French words:
+
+```ts title="stand-in.ts" from="examples/docs/i18n/how-to/translate-with-google/stand-in.ts"
+import { z } from "zod";
+
+// A small stand-in for Cloud Translation's v2 API, so the example runs
+// without a key. It swaps a few English words for French ones, keeps each
+// <span translate="no">, and answers HTML, as Google does.
+const french: [string, string][] = [
+  ["Hello", "Bonjour"],
+  ["Your parcel left on", "Votre colis est parti"],
+  ["it's on its way", "il est en route"],
+  ["&amp;", "et"],
+];
+
+/** What @bunnery/i18n sends: the HTML and the language. */
+const Asked = z.object({ q: z.string(), target: z.string() });
+
+Bun.serve({
+  port: 4000,
+  async fetch(request) {
+    const asked = Asked.parse(await request.json());
+    console.log(`Google stand-in: into ${asked.target}: ${asked.q}`);
+    const translatedText = french
+      .reduce((text, [en, fr]) => text.replaceAll(en, fr), asked.q)
+      .replaceAll("'", "&#39;");
+    return Response.json({ data: { translations: [{ translatedText }] } });
+  },
+});
+console.log("Google stand-in at http://localhost:4000");
+```
+
+```sh title="Terminal"
+bun stand-in.ts
+```
+
+```text title="You should see"
+Google stand-in at http://localhost:4000
+```
+
+Create `stand-in.env`, which points the script at it:
+
+```text title="stand-in.env" from="examples/docs/i18n/how-to/translate-with-google/stand-in.env"
+# The stand-in: any key, and its address in place of Google's.
+GOOGLE_API_KEY=xxxxxxxx
+GOOGLE_TRANSLATE_ENDPOINT=http://localhost:4000
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun --env-file=stand-in.env translate.ts
+```
+
+```text title="You should see"
+Bonjour, Ada!
+Votre colis est parti lundi et il est en route.
+by: google
+```
+
+The stand-in's terminal shows what it was sent: `Hello, <span translate="no">0</span>!`. The name never reached it. Stop the stand-in with Ctrl+C.
+
+## Run it with Google
+
+**You will need** a Google Cloud project with the Cloud Translation API enabled, and an API key restricted to that API.
+
+Put the key in `.env`, which Bun reads by itself. Never commit that file.
+
+```text
+GOOGLE_API_KEY=your-api-key
+```
+
+```sh title="Terminal" needs="a Google Cloud API key"
+bun translate.ts
+```
+
+```text title="You should see" needs="a Google Cloud API key"
+Bonjour, Ada !
+Votre colis est parti le lundi et il est en route.
+by: google
+```
+
+Google's words may differ from these.
+
+## Plurals and tags
+
+This adapter keeps simple placeholders only. A message with a plural, a select or a tag, such as `{count, plural, one {# item} other {# items}}`, would reach Google with its ICU words as text. If Google changes them, the translation fails the checks and the English shows, with a warning: a bad answer is never shown. For such messages, use `deeplTranslator()`, which sends every plural form and tag as markup, or a language model through `llmTranslator()`.
+
+## Next
+
+[Cap machine translation spend per day](/i18n/how-to/limit-translation-costs/) keeps the bill in check. [Translate an app with DeepL in Bun](/i18n/how-to/translate-with-deepl/) uses the adapter that handles plurals and tags.
