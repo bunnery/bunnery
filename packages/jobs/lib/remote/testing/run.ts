@@ -1,6 +1,7 @@
 import type { ConformanceCheck } from "../../provider/testing/report";
 import type { HandshakeEnvelope } from "../types";
 import type { ProtocolClient } from "./client";
+import type { SpawnedExecutor } from "./spawn";
 
 /**
  * How the executor kit runs its checks: each binding contributes an ordered
@@ -43,6 +44,67 @@ export interface ConformanceContext {
   readonly notes: Map<string, unknown>;
   /** The ids of the checks that passed so far, across every binding. */
   readonly passed: Set<string>;
+  /** Job names whose handlers follow the executors' contract: the handlers tier. */
+  readonly handlers?: ConformanceHandlers;
+  /** The executor's process and a way to start another: the process tier. */
+  readonly process?: ConformanceProcess;
+  /** Whether to run a real remote worker against it: the e2e tier. */
+  readonly e2e?: boolean;
+}
+
+/**
+ * Job names the candidate runs whose handlers behave as the executors'
+ * contract says, each turning on the checks that need it.
+ */
+export interface ConformanceHandlers {
+  /** Reports progress 50, logs `half way`, and answers `{ "done": true }`. */
+  readonly progress?: string;
+  /** Fails with its data's `message`, retryably. */
+  readonly fail?: string;
+  /** Fails unrecoverably (`UnrecoverableJobError`). */
+  readonly fatal?: string;
+  /** Waits its data's `ms`, reporting progress every `everyMs` when given, and stops when cancelled. */
+  readonly slow?: string;
+}
+
+/** The candidate's process, for the checks that signal it or start it again with other settings. */
+export interface ConformanceProcess {
+  /** The running candidate, as `spawnExecutor` started it: its `ran` lines say when each job started. */
+  readonly executor: SpawnedExecutor;
+  /**
+   * Starts another instance of the same executor with these settings added,
+   * named as the reference executors read them (`EXECUTOR_SECRET`,
+   * `EXECUTOR_MAX_CONCURRENCY`, `EXECUTOR_HEARTBEAT_MS`,
+   * `EXECUTOR_DRAIN_GRACE_MS`). The kit kills it when the check ends.
+   */
+  readonly spawn: (env?: Record<string, string>) => Promise<SpawnedExecutor>;
+}
+
+/** What a check needs from the caller beyond the wire, named as the option that gives it. */
+export type CheckNeed =
+  | "handlers.progress"
+  | "handlers.fail"
+  | "handlers.fatal"
+  | "handlers.slow"
+  | "process"
+  | "e2e";
+
+/** Whether `context` has what `need` names. */
+function has(context: ConformanceContext, need: CheckNeed): boolean {
+  switch (need) {
+    case "process":
+      return context.process !== undefined;
+    case "e2e":
+      return context.e2e === true;
+    case "handlers.progress":
+      return context.handlers?.progress !== undefined;
+    case "handlers.fail":
+      return context.handlers?.fail !== undefined;
+    case "handlers.fatal":
+      return context.handlers?.fatal !== undefined;
+    case "handlers.slow":
+      return context.handlers?.slow !== undefined;
+  }
 }
 
 /** What a check's run gives: a detail for the report, nothing, or a reason it does not apply. */
@@ -58,6 +120,8 @@ export interface ExecutorCheck {
   readonly after?: readonly string[];
   /** A handshake feature the check needs; without it the check is skipped. */
   readonly feature?: string;
+  /** What the caller must give for it to run; without it the check is skipped, naming the option. */
+  readonly needs?: readonly CheckNeed[];
   /**
    * Runs the check: resolves (optionally with a detail for the report) to
    * pass, throws {@link CheckFailed} (or anything) to fail, or resolves
@@ -93,6 +157,14 @@ export async function runChecks(
     };
     if (skip.has(check.id)) {
       record("skip", "skipped by the caller");
+      continue;
+    }
+    const lacking = (check.needs ?? []).filter((need) => !has(context, need));
+    if (lacking.length > 0) {
+      record(
+        "skip",
+        `needs the ${lacking.map((need) => `\`${need}\``).join(" and ")} option${lacking.length > 1 ? "s" : ""}`,
+      );
       continue;
     }
     const missing = (check.after ?? []).filter((id) => !passed.has(id));

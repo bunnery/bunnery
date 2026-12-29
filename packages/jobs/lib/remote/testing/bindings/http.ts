@@ -12,6 +12,8 @@ import type {
 import { REMOTE_CANARY_JOB } from "../../executor/canary";
 import { REMOTE_HEADERS, WORKER_PROTOCOL_VERSION } from "../../constants";
 import { get, invokeEnvelope, invokeJob, post, read } from "../client";
+import type { JsonObject } from "../json";
+import { readObject } from "../json";
 import { expectThat } from "../run";
 
 /**
@@ -115,6 +117,39 @@ async function answerTo(
   request: Request,
 ): Promise<ReadAnswer> {
   return await read(context.client, await context.client.send(request));
+}
+
+/** Fails unless `answer` is a problem `status` `code`, typed, and signed exactly when `signed`. */
+function expectProblem(
+  answer: ReadAnswer,
+  status: number,
+  code: string,
+  signed: boolean,
+): JsonObject {
+  const body = readObject(answer.body) ?? {};
+  expectThat(
+    answer.status === status && body.code === code,
+    () => `expected ${status} ${code}, got ${describe(answer)}`,
+  );
+  expectThat(
+    (answer.headers.get("content-type") ?? "").includes(
+      "application/problem+json",
+    ),
+    () =>
+      `the ${code} answer's content-type is ${JSON.stringify(answer.headers.get("content-type"))}, not application/problem+json`,
+  );
+  expectThat(
+    body.type === `urn:bun-jobs:error:${code}` && body.status === status,
+    () =>
+      `the ${code} problem's type and status are ${JSON.stringify(body.type)} and ${JSON.stringify(body.status)}`,
+  );
+  expectThat(
+    signed ? answer.signed : !answer.hasSignature,
+    signed
+      ? `the ${code} answer to an authentic request is not signed`
+      : `the ${code} answer carries a signature over bytes a caller chose`,
+  );
+  return body;
 }
 
 const HS = "executor.handshake.full";
@@ -401,6 +436,112 @@ const checks: ExecutorCheck[] = [
     },
   },
   {
+    id: "executor.probe.head",
+    level: "should",
+    async run(context) {
+      const response = await context.client.send(
+        new Request(context.client.url, { method: "HEAD" }),
+      );
+      const text = await response.text();
+      expectThat(
+        response.status === 200 && text.length === 0,
+        () =>
+          `HEAD answered HTTP ${response.status} with ${text.length} bytes of body, not 200 and none`,
+      );
+    },
+  },
+  {
+    id: "executor.versioning.body-version",
+    level: "must",
+    after: [HS],
+    async run(context) {
+      const answer = await answerTo(
+        context,
+        await post(context.client, {
+          v: 2,
+          op: "ping",
+          id: context.client.id("p"),
+        }),
+      );
+      const body = expectProblem(answer, 400, "UNSUPPORTED_PROTOCOL", true);
+      expectThat(
+        Array.isArray(body.supported) &&
+          body.supported.includes(WORKER_PROTOCOL_VERSION),
+        () =>
+          `the refusal's supported is ${JSON.stringify(body.supported)}, not a list holding ${WORKER_PROTOCOL_VERSION}`,
+      );
+    },
+  },
+  {
+    id: "executor.shape.missing-member",
+    level: "must",
+    after: [HS],
+    async run(context) {
+      const { jobs: _jobs, ...noJobs } = invokeEnvelope(context.client, [
+        invokeJob(context.client, context.echoName, null),
+      ]);
+      const cases: [string, ReturnType<typeof invokeEnvelope>][] = [
+        ["an invoke without jobs", noJobs],
+        [
+          "a job with attempt 0",
+          invokeEnvelope(context.client, [
+            invokeJob(context.client, context.echoName, null, { attempt: 0 }),
+          ]),
+        ],
+        [
+          "a fence without a colon",
+          invokeEnvelope(context.client, [
+            invokeJob(context.client, context.echoName, null, {
+              fence: "no colon",
+            }),
+          ]),
+        ],
+      ];
+      for (const [what, envelope] of cases) {
+        const answer = await answerTo(
+          context,
+          await post(context.client, envelope),
+        );
+        expectThat(
+          answer.status === 400 && problemOf(answer) === "VALIDATION",
+          () => `${what} answered ${describe(answer)}, not 400 VALIDATION`,
+        );
+      }
+    },
+  },
+  {
+    id: "executor.shape.duplicate-job",
+    level: "must",
+    after: [HS],
+    async run(context) {
+      const job = invokeJob(context.client, context.echoName, null);
+      const answer = await answerTo(
+        context,
+        await post(
+          context.client,
+          invokeEnvelope(context.client, [job, { ...job }]),
+        ),
+      );
+      expectProblem(answer, 400, "VALIDATION", true);
+    },
+  },
+  {
+    id: "executor.shape.method",
+    level: "should",
+    async run(context) {
+      const answer = await answerTo(
+        context,
+        new Request(context.client.url, { method: "PUT", body: "{}" }),
+      );
+      expectProblem(answer, 405, "UNSUPPORTED_OP", false);
+      expectThat(
+        (answer.headers.get("allow") ?? "").includes("POST"),
+        () =>
+          `the 405's Allow is ${JSON.stringify(answer.headers.get("allow"))}, without POST`,
+      );
+    },
+  },
+  {
     id: "executor.invoke.completed",
     level: "must",
     after: ["executor.signing.accepted"],
@@ -651,6 +792,35 @@ const checks: ExecutorCheck[] = [
     },
   },
   {
+    id: "executor.fencing.unordered",
+    level: "must",
+    after: ["executor.invoke.completed"],
+    feature: "fencing",
+    async run(context) {
+      const id = context.client.id("job");
+      const first = await invoke(context, [
+        invokeJob(context.client, context.echoName, null, {
+          id,
+          attempt: 1,
+          fence: "conf-a:5000",
+        }),
+      ]);
+      const second = await invoke(context, [
+        invokeJob(context.client, context.echoName, null, {
+          id,
+          attempt: 2,
+          fence: "conf-b:5000",
+        }),
+      ]);
+      expectThat(
+        first.outcomes[0]?.op === "result" &&
+          second.outcomes[0]?.op === "result",
+        () =>
+          `two claims at one instant (same fence time, other tokens) answered ${JSON.stringify(first.outcomes[0])} and ${JSON.stringify(second.outcomes[0])}: neither is older, so both run`,
+      );
+    },
+  },
+  {
     id: "executor.status.done-and-unknown",
     level: "should",
     after: ["executor.invoke.completed"],
@@ -798,6 +968,25 @@ const checks: ExecutorCheck[] = [
         outcomes[0]?.op === "result",
         () => `the canary answered ${JSON.stringify(outcomes[0])}`,
       );
+    },
+  },
+  {
+    id: "executor.health.canary-malformed",
+    level: "should",
+    after: ["executor.health.canary"],
+    feature: "canary",
+    async run(context) {
+      for (const data of [{ nonce: 5 }, { nonce: "n", steps: 11 }, null]) {
+        const { outcomes } = await invoke(context, [
+          invokeJob(context.client, REMOTE_CANARY_JOB, data),
+        ]);
+        const [outcome] = outcomes;
+        expectThat(
+          outcome?.op === "fail" && outcome.status === "failed-fatal",
+          () =>
+            `a canary with data ${JSON.stringify(data)} answered ${JSON.stringify(outcome)}, not a failed-fatal fail`,
+        );
+      }
     },
   },
   {

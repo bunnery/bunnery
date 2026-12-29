@@ -11,25 +11,37 @@ import { assertConformance } from "../../../lib/provider/testing/report";
 import { createRemoteExecutor, signEnvelope } from "../../../lib/remote";
 import { serveHttp } from "../../../lib/remote/serve/index";
 import { conformRemoteExecutor } from "../../../lib/remote/testing/conform";
+import { contractHandlers } from "../../helpers/contractHandlers";
 import { SECRET } from "../../helpers/remoteExecutor";
 
 const URL_IN_PROCESS = "http://executor.test/jobs";
 
-/** A reference executor with an echo handler. */
+/** A reference executor with the executors' contract handlers. */
 function reference(options: { maxBatch?: number } = {}): RemoteExecutor {
   return createRemoteExecutor({
     secret: SECRET,
     name: "reference",
     maxBatch: options.maxBatch ?? 4,
-    handlers: { echo: (job) => job.data },
+    handlers: contractHandlers(),
   });
 }
 
-/** The ids of the checks that did not pass, with their status. */
+/** Whether `check` is a tier's check skipped for want of its option. */
+function tierSkipped(check: { status: string; detail?: string }): boolean {
+  return (
+    check.status === "skip" &&
+    /^needs the `(?:handlers\.[a-z]+|process|e2e)`/.test(check.detail ?? "")
+  );
+}
+
+/**
+ * The ids of the checks that did not pass, with their status, leaving out
+ * the tiers' checks skipped for want of their options.
+ */
 function notPassed(report: RemoteConformanceReport): Record<string, string> {
   return Object.fromEntries(
     report.checks
-      .filter((check) => check.status !== "pass")
+      .filter((check) => check.status !== "pass" && !tierSkipped(check))
       .map((check) => [check.id, check.status]),
   );
 }
@@ -105,7 +117,9 @@ describe("conformRemoteExecutor on the reference executor", () => {
     const ids = report.checks.map((check) => check.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const id of ids) {
-      expect(id).toMatch(/^(executor|http-stream)\.[a-z-]+\.[a-z-]+$/);
+      expect(id).toMatch(
+        /^(executor|http-stream)\.[a-z-]+\.[a-z-]+$|^e2e\.[a-z-]+$/,
+      );
     }
     const markdown = report.toMarkdown();
     expect(markdown).toStartWith("# Conformance: reference\n");
@@ -333,6 +347,160 @@ const MUTANTS: {
     fails: ["http-stream.stream.frames"],
   },
 ];
+
+/** A signed 200 answer with `body`, as a mutant that accepts what it should refuse sends. */
+async function signedOk(body: Record<string, unknown>): Promise<Response> {
+  const text = JSON.stringify(body);
+  return new Response(text, {
+    status: 200,
+    headers: {
+      "content-type": "application/json",
+      "bun-jobs-signature": await signEnvelope(text, {
+        direction: "response",
+        secret: SECRET,
+      }),
+    },
+  });
+}
+
+/** The request's JSON body, or `undefined` when it has none or it is not JSON. */
+async function bodyOf(
+  request: Request,
+): Promise<Record<string, any> | undefined> {
+  if (request.method !== "POST") {
+    return undefined;
+  }
+  try {
+    return (await request.clone().json()) as Record<string, any>;
+  } catch {
+    return undefined;
+  }
+}
+
+MUTANTS.push(
+  {
+    name: "accepts a body naming protocol version 2",
+    mutate: (executor) => async (request) => {
+      const body = await bodyOf(request);
+      return body?.v === 2
+        ? await signedOk({ v: 1, op: "pong", id: body.id })
+        : await executor(request);
+    },
+    fails: ["executor.versioning.body-version"],
+  },
+  {
+    name: "accepts an invoke without jobs",
+    mutate: (executor) => async (request) => {
+      const body = await bodyOf(request);
+      return body?.op === "invoke" && body.jobs === undefined
+        ? await signedOk({
+            v: 1,
+            op: "invoke-result",
+            id: body.id,
+            outcomes: [],
+          })
+        : await executor(request);
+    },
+    fails: ["executor.shape.missing-member"],
+  },
+  {
+    name: "accepts an invoke naming one job twice",
+    mutate: (executor) => async (request) => {
+      const body = await bodyOf(request);
+      const ids = (body?.jobs ?? []).map((job: { id: string }) => job.id);
+      return body?.op === "invoke" && new Set(ids).size < ids.length
+        ? await signedOk({
+            v: 1,
+            op: "invoke-result",
+            id: body.id,
+            outcomes: [],
+          })
+        : await executor(request);
+    },
+    fails: ["executor.shape.duplicate-job"],
+  },
+  {
+    name: "fences a claim made at the same instant by another worker",
+    mutate: (executor) => async (request) => {
+      const body = await bodyOf(request);
+      const response = await executor(request);
+      if (!String(body?.jobs?.[0]?.fence ?? "").startsWith("conf-b:")) {
+        return response;
+      }
+      return await rewrite(response, (answer) => {
+        answer.outcomes = answer.outcomes.map((outcome: { job: string }) => ({
+          op: "rejected",
+          job: outcome.job,
+          code: "FENCED",
+        }));
+      });
+    },
+    fails: ["executor.fencing.unordered"],
+  },
+);
+
+/** Mutants that break a `should`: the check warns, and the report still conforms. */
+const SHOULD_MUTANTS: {
+  name: string;
+  mutate: (executor: RemoteExecutor) => (request: Request) => Promise<Response>;
+  warns: string;
+}[] = [
+  {
+    name: "answers HEAD with a 404",
+    mutate: (executor) => async (request) =>
+      request.method === "HEAD"
+        ? new Response(null, { status: 404 })
+        : await executor(request),
+    warns: "executor.probe.head",
+  },
+  {
+    name: "answers PUT with a plain 404",
+    mutate: (executor) => async (request) =>
+      request.method === "PUT"
+        ? new Response("not found", { status: 404 })
+        : await executor(request),
+    warns: "executor.shape.method",
+  },
+  {
+    name: "runs a canary whose data is malformed",
+    mutate: (executor) => async (request) => {
+      const body = await bodyOf(request);
+      const job = body?.jobs?.[0];
+      const response = await executor(request);
+      if (
+        job?.name !== "bun-jobs:canary" ||
+        (typeof job.data?.nonce === "string" && job.data.steps === undefined)
+      ) {
+        return response;
+      }
+      if (typeof job.data?.nonce === "string" && job.data.steps <= 10) {
+        return response;
+      }
+      return await rewrite(response, (answer) => {
+        answer.outcomes = answer.outcomes.map(
+          (outcome: Record<string, unknown>) => ({
+            ...outcome,
+            op: "result",
+            status: "completed",
+            result: { ok: true },
+          }),
+        );
+      });
+    },
+    warns: "executor.health.canary-malformed",
+  },
+];
+
+describe("conformRemoteExecutor's negative controls: a mutant breaking a should warns", () => {
+  for (const mutant of SHOULD_MUTANTS) {
+    it(mutant.name, async () => {
+      const report = await conform(mutant.mutate(reference()));
+      const check = report.checks.find((entry) => entry.id === mutant.warns);
+      expect(check?.status, report.toMarkdown()).toBe("warn");
+      expect(notPassed(report)).toEqual({ [mutant.warns]: "warn" });
+    });
+  }
+});
 
 describe("conformRemoteExecutor's negative controls: each mutant fails its check", () => {
   for (const mutant of MUTANTS) {

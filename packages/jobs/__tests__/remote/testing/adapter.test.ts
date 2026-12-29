@@ -132,11 +132,15 @@ function conform(
   });
 }
 
-/** The checks that did not pass, with their status. */
+/** The checks that did not pass, with their status; a tier's checks, skipped for want of its option, are left out. */
 function notPassed(report: Awaited<ReturnType<typeof conform>>) {
   return Object.fromEntries(
     report.checks
-      .filter((c) => c.status !== "pass")
+      .filter(
+        (c) =>
+          c.status !== "pass" &&
+          !(c.status === "skip" && c.detail?.startsWith("needs the `")),
+      )
       .map((c) => [c.id, c.status]),
   );
 }

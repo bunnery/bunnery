@@ -35,3 +35,4 @@ export type {
   SpawnExecutorOptions,
 } from "./spawn";
 export { spawnExecutor } from "./spawn";
+export type { ConformanceHandlers, ConformanceProcess } from "./run";
