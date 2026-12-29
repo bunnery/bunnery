@@ -25,7 +25,7 @@ protocol, and what to change to put your own handlers in it.
 | PHP | [`php/`](php/README.md) | PHP 8.1 or later, its core alone, and `openssl` for `tcp` (checked with 8.5), or Docker (`php:8.5-cli`) | `http`, `http-stream`, `tcp` (TLS, Unix socket, sealed TCP) |
 | Python | [`python/`](python/README.md) | Python 3.10 or later (checked on 3.14) | `http`, `http-stream`, `tcp` (TLS, Unix socket, loopback) |
 | Ruby | [`ruby/`](ruby/README.md) | Ruby 3.0 or later, no gems (checked with 3.3), or Docker (`ruby:3.3`) | `http`, `http-stream`, `tcp` (TLS, Unix socket, sealed TCP) |
-| Rust | [`rust/`](rust/README.md) | Rust and Cargo, no crates (checked on 1.95) | `http`, `http-stream` |
+| Rust | [`rust/`](rust/README.md) | Rust and Cargo, no crates (checked on 1.95) | `http`, `http-stream`, `tcp` (loopback, Unix socket) |
 | Swift | [`swift/`](swift/README.md) | Swift 5.9 or later on Linux, no packages (checked with 6.1.3), or Docker (`swift:6.1`) | `http`, `http-stream` |
 
 ## The contract every reference keeps

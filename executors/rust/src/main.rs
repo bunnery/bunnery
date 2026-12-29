@@ -1,5 +1,6 @@
 //! A reference remote executor for @bunnery/jobs in Rust, protocol version 1
-//! over HTTP (`http` and `http-stream`), on the standard library alone.
+//! over HTTP (`http` and `http-stream`) and, with EXECUTOR_BINDING=tcp, the
+//! `tcp` binding (`tcp.rs`), on the standard library alone.
 //!
 //! ```text
 //! cargo build --release --offline
@@ -12,6 +13,7 @@
 
 mod crypto;
 mod json;
+mod tcp;
 
 use json::Value;
 use std::collections::{HashMap, VecDeque};
@@ -1865,16 +1867,18 @@ fn self_test() {
         .iter()
         .map(|v| Value::str(frame(v.s("sid"), v.n("seq"), v.s("json"), v.s("secret"), v.s("dir"), v.n("ack"))))
         .collect();
-    println!(
-        "{}",
-        Value::obj([
-            ("sign", Value::Arr(signs)),
-            ("verify", Value::Arr(verifies)),
-            ("secretHash", Value::Arr(hashes)),
-            ("frames", Value::Arr(frames)),
-        ])
-        .write()
-    );
+    let mut answer = Value::obj([
+        ("sign", Value::Arr(signs)),
+        ("verify", Value::Arr(verifies)),
+        ("secretHash", Value::Arr(hashes)),
+        ("frames", Value::Arr(frames)),
+    ]);
+    if input.has("binary") {
+        for (key, value) in tcp::self_test(&input) {
+            answer.set(&key, value);
+        }
+    }
+    println!("{}", answer.write());
 }
 
 static TERM: AtomicBool = AtomicBool::new(false);
@@ -1919,6 +1923,13 @@ fn main() {
     if cfg.secrets.iter().any(|key| key.len() < 32) {
         eprintln!("EXECUTOR_SECRET: each key must be at least 32 bytes");
         std::process::exit(2);
+    }
+    if std::env::var("EXECUTOR_BINDING").as_deref() == Ok("tcp") {
+        // SAFETY: the handler only stores to an atomic, which is async-signal-safe.
+        unsafe {
+            signal(SIGTERM, on_term);
+        }
+        tcp::serve(&TERM);
     }
     let listener = match TcpListener::bind((cfg.host.as_str(), cfg.port)) {
         Ok(listener) => listener,

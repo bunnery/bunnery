@@ -595,7 +595,11 @@ and the same three plants fail the same three checks. PHP in `php:8.5-cli`
 (`src/tcp.php` on the executor's own `stream_select` loop, a fiber per
 attempt, `openssl_encrypt` and `hash_hkdf`, SIGTERM through `run.sh`'s
 `drain` line): 37/37 tcp, and the same three plants fail the same three
-checks.
+checks. Rust on the host (`src/tcp.rs`, std only, a thread per session and
+per attempt, HKDF over its own HMAC for the self-test's keys; no TLS, no
+seal): 37/37 tcp; its plants: accepting a hello that asks to seal fails
+tcp.seal, an ignored gap fails tcp.seq-gap, and the same HKDF info for both
+directions fails vectors.binary.
 
 | Language | Channels | Seals | State |
 |---|---|---|---|
@@ -607,7 +611,8 @@ checks.
 | C# | tcp, unix, tcp+tls | yes | built (`Tcp.cs`, `EXECUTOR_BINDING=tcp`) |
 | Ruby | tcp, unix, tcp+tls | yes | built (`lib/tcp.rb`, `EXECUTOR_BINDING=tcp`) |
 | PHP | tcp, unix, tcp+tls | yes | built (`src/tcp.php`, `EXECUTOR_BINDING=tcp`) |
-| Rust, C++, Swift | tcp (loopback), unix | no | next |
+| Rust | tcp (loopback), unix | no | built (`src/tcp.rs`, `EXECUTOR_BINDING=tcp`) |
+| C++, Swift | tcp (loopback), unix | no | next |
 
 ## 11. Parts
 

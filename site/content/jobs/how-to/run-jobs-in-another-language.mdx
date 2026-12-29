@@ -72,7 +72,7 @@ Run it with the same secret, `EXECUTOR_SECRET=change-me-to-a-long-random-secret 
 
 ## Keep one connection open
 
-The Python, Node.js, Go, Java, Kotlin, C#, Ruby and PHP executors also serve the `tcp` binding: one long-lived session per worker, in binary frames, instead of a request per job. Start Python's `tcp_executor.py` instead of `http_executor.py`, or the others with `EXECUTOR_BINDING=tcp`, and give the worker its URL, `tcp://127.0.0.1:41235`, with no `binding`. Between machines, give the executor a certificate (`EXECUTOR_TLS_CERT` and `EXECUTOR_TLS_KEY`) and connect to its `tcp+tls:` URL; the others also encrypt a plain `tcp:` session from another host themselves, where Python's accepts plain `tcp:` only on the same host. On one machine, `EXECUTOR_UNIX` serves a Unix socket, `unix:///run/media.sock`.
+The Python, Node.js, Go, Java, Kotlin, C#, Ruby, PHP and Rust executors also serve the `tcp` binding: one long-lived session per worker, in binary frames, instead of a request per job. Start Python's `tcp_executor.py` instead of `http_executor.py`, or the others with `EXECUTOR_BINDING=tcp`, and give the worker its URL, `tcp://127.0.0.1:41235`, with no `binding`. Between machines, give the executor a certificate (`EXECUTOR_TLS_CERT` and `EXECUTOR_TLS_KEY`) and connect to its `tcp+tls:` URL; the others also encrypt a plain `tcp:` session from another host themselves, where Python's accepts plain `tcp:` only on the same host, and Rust's serves no TLS, so it stays on one machine. On one machine, `EXECUTOR_UNIX` serves a Unix socket, `unix:///run/media.sock`.
 
 ## Keep it running safely
 
