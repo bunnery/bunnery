@@ -1,0 +1,132 @@
+---
+title: Cache in an S3 bucket from Bun
+navTitle: S3
+description: Keep large cached values in an S3 or S3-compatible bucket with @bunnery/cache, with conditional writes for counters and locks, and a lifecycle rule as backstop.
+related:
+  - /cache/storage/
+  - /cache/tiers/
+  - /cache/compression/
+---
+
+Some cached values are big: a monthly export, a rendered report, a model's output. Keeping them in Redis's memory is costly, and a bucket costs little per gigabyte. @bunnery/cache's S3 driver keeps each entry as an object in a bucket every server can reach, over Bun's own S3 client, with nothing else to install.
+
+> **You will need** a bucket on AWS S3 or an S3-compatible store (Cloudflare R2, MinIO, Ceph, Tigris, SeaweedFS), and an access key and secret that may read, write, list and delete in it.
+
+## When to use it
+
+- **Large values, long lifetimes and few reads per key.** Every read is a request you are billed for.
+- **For hot, small keys, put a memory tier in front**, with a bus of its own, since S3 has none: `l1: true, bus: redisBus(url)` or `pgBus(url)`. See [Add an in-memory cache in front of Redis](/cache/tiers/).
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir s3-cache
+cd s3-cache
+bun init -y
+bun add @bunnery/cache
+```
+
+## 2. Write the program
+
+Create `s3.ts`:
+
+```ts title="s3.ts" from="examples/docs/cache/how-to/use-s3/s3.ts"
+import { createCache, s3Driver } from "@bunnery/cache";
+
+// s3://<access key>:<secret>@<host>/<bucket>?region=…
+const url = Bun.env.CACHE_S3_URL;
+if (!url) throw new Error("Set CACHE_S3_URL to your bucket");
+
+interface Schema {
+  [key: `export:${string}`]: string;
+  [key: `downloads:${string}`]: number;
+}
+
+const cache = createCache<Schema>({
+  driver: s3Driver({ url, prefix: "app-cache" }),
+  ttl: 24 * 3_600_000, // a day
+});
+
+// A large value: one PUT to store it, one GET to read it.
+const rows = Array.from({ length: 2_000 }, (_, n) => `row ${n}`);
+await cache.set("export:2026-12", rows.join("\n"), {
+  tags: ["exports"],
+});
+const exported = await cache.get("export:2026-12");
+console.log(`Export read back: ${exported?.split("\n").length} rows`);
+
+// Counters use conditional writes. Calls from one process on
+// one key share a few writes.
+await cache.delete("downloads:2026-12");
+const counts = Array.from({ length: 20 }, () =>
+  cache.increment("downloads:2026-12"),
+);
+await Promise.all(counts);
+const downloads = await cache.get("downloads:2026-12");
+console.log(`Downloads: ${downloads}`);
+
+// Clearing a tag writes one object, however many entries carry it.
+await cache.invalidateTags(["exports"]);
+const after = await cache.get("export:2026-12");
+console.log(`After clearing exports: ${after ?? "nothing"}`);
+
+await cache.deleteMany(["export:2026-12", "downloads:2026-12"]);
+await cache.close();
+```
+
+- **`s3Driver({ url })`** takes the bucket as a URL: `s3://<access key>:<secret>@<host>/<bucket>`, with `?region=…` where the store needs one, and `&scheme=http` for a store on your own machine. Or pass Bun's `S3Options` as `connection`, and anything it leaves out is read from the `S3_*` and `AWS_*` variables, as Bun's client does.
+- **`prefix: "app-cache"`** is the folder every object goes under. Give each cache a prefix of its own: the sweeper walks everything under it.
+- **`get` is one `GET`, and `set` one `PUT`.** Compress large text: [Compress cached values with zstd in Bun](/cache/compression/).
+- **Counters and locks use conditional writes**, a create-only `PUT` and a compare-and-swap. Calls on one key from one process share a batch, so twenty increments cost a few writes.
+- **`invalidateTags`** writes one stamp object per tag, and each read checks it. Nothing is listed or deleted.
+
+## 3. Run it
+
+```sh title="Terminal" needs="an S3 bucket"
+CACHE_S3_URL="s3://$S3_KEY:$S3_SECRET@s3.amazonaws.com/my-cache?region=eu-west-1" bun s3.ts
+```
+
+```text title="You should see" needs="an S3 bucket"
+Export read back: 2000 rows
+Downloads: 20
+After clearing exports: nothing
+```
+
+## Check your store's conditional writes
+
+AWS S3 and S3 Express, Cloudflare R2, MinIO, Ceph RGW, Tigris and SeaweedFS honour both conditions. Before its first counter or lock, the driver checks that the store refuses a second create-only `PUT`, and throws if it does not.
+
+- **Backblaze B2 refuses them, and Google Cloud Storage needs other headers.** On those, pass `conditionalWrites: false`: `increment` then throws `UnsupportedOperationError`, and `getOrSet({ lock: true })` shares a load per process only.
+- **R2 and Google Cloud Storage accept one write per second per key**, which a busy counter goes past.
+- **MinIO ignores a conditional `DELETE`**, so a lock released after it lapsed can delete the next holder's. Tigris's global buckets are eventually consistent, so two processes can both take a lock.
+- **Lock expiry compares the servers' clocks:** keep them in step with NTP.
+
+## Go live
+
+- **Caps:** `maxEntries` and `maxBytes` evict the oldest writes when the cache sweeps.
+- **Entry size:** the cache's `maxEntryBytes`, 4 MiB by default, applies first. Raise it for larger values; one object holds up to 5 GiB.
+
+### Add a lifecycle rule as a backstop
+
+The cache's sweeper deletes expired objects while a cache runs. For objects no sweeper reaches, such as a prefix you stopped using, add a rule that expires them by age. Make it longer than your longest TTL and than a day, the longest a stamp lives:
+
+```json title="rule.json"
+{
+  "Rules": [
+    {
+      "ID": "cache-backstop",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "app-cache/" },
+      "Expiration": { "Days": 7 }
+    }
+  ]
+}
+```
+
+Apply it with `aws s3api put-bucket-lifecycle-configuration --bucket my-cache --lifecycle-configuration file://rule.json`.
+
+The runnable example in `examples/cache/04-drivers/s3.ts` runs on the bucket `EXAMPLE_S3_URL` names.
+
+## Next
+
+[Pick a Bun cache store: memory, Redis or SQL](/cache/storage/) compares S3 with the other stores.

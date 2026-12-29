@@ -1,0 +1,115 @@
+---
+title: Keep a cache in files on disk in Bun
+navTitle: Files
+description: Store a @bunnery/cache cache as files in one folder, shared by every process on the machine, with atomic writes, lock files and a sweeper for expired entries.
+related:
+  - /cache/how-to/use-sqlite/
+  - /cache/storage/
+  - /cache/stampedes/
+---
+
+The file driver keeps each cache entry in a file of its own, in one folder. The cache survives a restart, every process on the machine shares it, and there is nothing to install or run. This recipe makes a slow report that three processes ask for at the same moment, and shows that only one of them builds it.
+
+## When to use it
+
+- **Large values on one machine,** such as rendered pages or exports, where a file per entry is natural.
+- **Prefer SQLite for small values.** Writing to the [SQLite driver](/cache/how-to/use-sqlite/) is several times faster, and it is one file instead of a folder of them.
+- **Not on a network drive (NFS)**, where lock files do not work, and **not across machines**: use Redis or your database there.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir file-cache
+cd file-cache
+bun init -y
+bun add @bunnery/cache
+```
+
+## 2. Make the cache
+
+Create `cache.ts`. The programs below import the cache from it:
+
+```ts title="cache.ts" from="examples/docs/cache/how-to/use-files/cache.ts"
+import { createCache, fileDriver } from "@bunnery/cache";
+
+interface Schema {
+  [key: `report:${string}`]: string;
+}
+
+// One folder, one file per entry, shared by every process
+// on this machine that opens it.
+export const cache = createCache<Schema>({
+  driver: fileDriver({ root: "cache-files", maxEntries: 10_000 }),
+  ttl: 3_600_000, // an hour
+});
+```
+
+- **`root`** is the folder. It is created on first use. Add it to `.gitignore`.
+- **`maxEntries`** caps the entries, and `maxBytes` caps their size. When there are more, the oldest files go first. The cap is applied when the cache sweeps, once a minute by default, so the folder can briefly hold more.
+
+## 3. Build a report once for three processes
+
+Create `build.ts`, which asks for the report and prints whether it built it or waited for it:
+
+```ts title="build.ts" from="examples/docs/cache/how-to/use-files/build.ts"
+import { cache } from "./cache";
+
+// The report takes half a second to build.
+let built = false;
+async function buildReport() {
+  built = true;
+  await Bun.sleep(500);
+  return "Sales: 42 orders";
+}
+
+// lock: true makes one process build while the others wait.
+const report = await cache.getOrSet("report:today", buildReport, {
+  lock: true,
+});
+console.log(built ? `built: ${report}` : `waited: ${report}`);
+await cache.close();
+```
+
+And `together.ts`, which clears the report, then starts three of them at once:
+
+```ts title="together.ts" from="examples/docs/cache/how-to/use-files/together.ts"
+import { cache } from "./cache";
+
+await cache.delete("report:today");
+
+// Three processes ask for the report at the same moment.
+const runs = [1, 2, 3].map(async () => {
+  const child = Bun.spawn(["bun", "build.ts"], { stdout: "pipe" });
+  return (await new Response(child.stdout).text()).trim();
+});
+const lines = (await Promise.all(runs)).sort();
+for (const line of lines) console.log(line);
+
+await cache.close();
+```
+
+```sh title="Terminal"
+bun together.ts
+```
+
+```text title="You should see"
+built: Sales: 42 orders
+waited: Sales: 42 orders
+waited: Sales: 42 orders
+```
+
+- **`lock: true`** takes a lock file before building. The first process creates it; the other two find it and wait, then read the report the first one stored. Without `lock`, the processes share a build only within themselves, so all three would build.
+- **A lock expires** if its holder dies, so a crashed process does not block the others for good.
+
+## What is in the folder
+
+Each namespace has a folder, with one file per entry, a file per tag that was cleared, a file per counter and a lock file per key being built, each named by a hash of the key. You never need to read them, but they explain the behaviour:
+
+- **Writes are atomic.** An entry is written to a temporary file and renamed into place, so a process never reads half an entry.
+- **Expired entries** are misses as soon as they expire, and the sweeper deletes their files.
+- **Tags** are stamp files: `invalidateTags` writes one per tag, and each read checks them.
+- **Memory copies** in other processes are kept in step through an append-only `bus.log` in the root, which each process reads every 250 ms.
+
+## Next
+
+[Use SQLite as a cache in Bun](/cache/how-to/use-sqlite/) is the other single-machine store, faster for small values.

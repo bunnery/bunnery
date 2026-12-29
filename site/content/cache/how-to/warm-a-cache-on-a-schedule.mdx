@@ -1,0 +1,129 @@
+---
+title: Refresh a cache on a schedule with Bun jobs
+navTitle: Refresh on a schedule
+description: Keep a slow-to-build value always warm by rebuilding it from a @bunnery/jobs schedule before it expires, so no visitor ever waits for the build.
+related:
+  - /jobs/schedules/
+  - /cache/stale-while-revalidate/
+  - /jobs/how-to/run-one-schedule-on-several-servers/
+  - /cache/storage/
+---
+
+Some values are slow to build and read on every page: a price list from many tables, a leaderboard, a dashboard's totals. With `getOrSet`, the first visitor after each expiry waits for the build. With a schedule, nobody does: a background job rebuilds the value every so often and writes it to the cache, and every request reads it ready-made.
+
+This page joins @bunnery/jobs, which runs the schedule, and @bunnery/cache, which holds the value.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir warm-cache
+cd warm-cache
+bun init -y
+bun add @bunnery/cache @bunnery/jobs
+```
+
+## 2. Write the program
+
+Create `warm.ts`. A repeating job builds the price list every second; requests read it in between:
+
+```ts title="warm.ts" from="examples/docs/cache/how-to/warm-a-cache-on-a-schedule/warm.ts"
+import { createCache, sqliteDriver } from "@bunnery/cache";
+import { BunQueue, BunQueueWorker, MemoryDriver } from "@bunnery/jobs";
+
+interface PriceList {
+  version: number;
+  items: number;
+}
+interface Schema {
+  prices: PriceList;
+}
+
+const cache = createCache<Schema>({
+  driver: sqliteDriver({ path: "cache.sqlite" }),
+});
+
+// The slow part: in a real app, a query over many tables.
+let version = 0;
+async function buildPriceList(): Promise<PriceList> {
+  await Bun.sleep(300);
+  version += 1;
+  return { version, items: 1_200 };
+}
+
+// A job refreshes the cache every second, before it expires.
+const jobs = { namespace: "my-app", driver: new MemoryDriver() };
+const refresh = new BunQueue("refresh", jobs);
+await refresh.add("prices", {}, { repeat: { every: "1 second", limit: 3 } });
+
+let warmed = Promise.withResolvers<void>();
+const worker = new BunQueueWorker(
+  "refresh",
+  async () => {
+    const list = await buildPriceList();
+    await cache.set("prices", list, { ttl: 5_000 });
+    console.log(`Warmed: version ${list.version}`);
+    warmed.resolve();
+  },
+  jobs,
+);
+void worker.run();
+
+// A request reads the cache. Only a miss would build the list.
+async function handleRequest() {
+  const list = await cache.getOrSet("prices", buildPriceList, {
+    ttl: 5_000,
+    required: true,
+  });
+  console.log(`A request reads version ${list.version}`);
+}
+
+for (let run = 0; run < 3; run++) {
+  await warmed.promise;
+  warmed = Promise.withResolvers<void>();
+  await handleRequest();
+  await handleRequest();
+}
+console.log(`Lists built: ${version}, all of them by the job`);
+
+await worker.close();
+await refresh.close();
+await cache.delete("prices");
+await cache.close();
+```
+
+- **`refresh.add("prices", {}, { repeat: { every: "1 second" } })`** adds a repeating job. `limit: 3` stops it after three runs, so the program ends; a real schedule has no limit, and takes a cron expression as readily: `{ repeat: { cron: "*/5 * * * *" } }` runs every five minutes.
+- **The worker builds and writes** with `cache.set`. Its `ttl` is five times the schedule's interval, so a run that fails or comes late leaves the old list in place rather than a hole.
+- **Requests still use `getOrSet`**, so the very first request, or one after the job stopped, builds the list itself rather than failing. While the job keeps running, the loader is never called.
+- **`required: true`** makes `getOrSet` answer a `PriceList`, never `undefined`.
+
+## 3. Run it
+
+```sh title="Terminal"
+bun warm.ts
+```
+
+```text title="You should see"
+Warmed: version 1
+A request reads version 1
+A request reads version 1
+Warmed: version 2
+A request reads version 2
+A request reads version 2
+Warmed: version 3
+A request reads version 3
+A request reads version 3
+Lists built: 3, all of them by the job
+```
+
+Every list was built by the job, and every request was answered from the cache.
+
+## Go live
+
+- **Share the stores between servers.** Give the cache a shared driver (Redis, Postgres, MySQL) and the queue one too (`RedisDriver`, `SqlDriver`; see [Store job queues in Redis, Postgres or SQLite](/jobs/storage/)). Then one server's job warms the cache for all of them, and the queue runs each scheduled run once, wherever its workers are. [Run a schedule once across several Bun servers](/jobs/how-to/run-one-schedule-on-several-servers/) shows how.
+- **Pick the interval from how fresh the value must be**, and the `ttl` well above it.
+- **Let readers wait less when the job is late.** With `staleWhileRevalidate`, a request after the `ttl` still gets the last list at once, and one of them rebuilds it in the background. See [Stale-while-revalidate caching in Bun](/cache/stale-while-revalidate/).
+- **Keep build failures out of the cache.** A worker that throws writes nothing, so the last good list stays until its `ttl`, and given `attempts` (and `backoff`) when it is added, @bunnery/jobs tries the job again.
+
+## Next
+
+[Schedule cron jobs in Bun](/jobs/schedules/) covers every way to repeat a job: intervals, cron expressions, time zones and limits.

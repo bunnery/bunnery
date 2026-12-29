@@ -1,0 +1,108 @@
+---
+title: Use MySQL or MariaDB as a cache in Bun
+navTitle: MySQL or MariaDB
+description: Keep a @bunnery/cache cache in MySQL or MariaDB, shared by every server, with atomic counters, locks and tags, and the entry size limits of each engine.
+related:
+  - /cache/how-to/use-postgres/
+  - /cache/storage/
+  - /cache/counters/
+  - /sql/
+---
+
+If your app already runs on MySQL or MariaDB, it can be your cache too: every server reads and writes the same values, and you run nothing new. @bunnery/cache keeps its entries in a few tables of their own, adds counters inside the database, and gives each server a copy in memory that a small table keeps in step.
+
+> **You will need** a MySQL 8 or MariaDB server, a database the cache may create tables in, and its URL. To try it, start one with `docker run -d -p 3306:3306 -e MYSQL_ROOT_PASSWORD=change-me -e MYSQL_DATABASE=app mysql:8`.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir mysql-cache
+cd mysql-cache
+bun init -y
+bun add @bunnery/cache
+```
+
+## 2. Write the program
+
+Create `mysql.ts`. It opens the cache twice, as two of your servers would:
+
+```ts title="mysql.ts" from="examples/docs/cache/how-to/use-mysql/mysql.ts"
+import { createCache, mysqlDriver } from "@bunnery/cache";
+
+const url = Bun.env.MYSQL_URL;
+if (!url) throw new Error("Set MYSQL_URL to your MySQL server");
+
+interface Schema {
+  [key: `price:${string}`]: string;
+  [key: `views:${string}`]: number;
+}
+
+// What each of your servers does: the same database, and a
+// copy of what it read in its own memory.
+function openCache() {
+  return createCache<Schema>({
+    driver: mysqlDriver({ url }), // or mariadbDriver({ url })
+    l1: true, // a memory copy, kept in step through a table
+    ttl: 60_000,
+  });
+}
+
+const serverA = openCache();
+const serverB = openCache();
+
+await serverA.set("price:tea", "2.50");
+console.log(`Server B reads: ${await serverB.get("price:tea")}`);
+
+// Server A changes it. B hears of it within a quarter second.
+await serverA.set("price:tea", "2.75");
+await Bun.sleep(500);
+const after = await serverB.get("price:tea");
+console.log(`After the change, B reads: ${after}`);
+
+// Both servers count into one row, added in the database.
+await serverA.delete("views:home");
+const views = [serverA, serverB].flatMap((server) =>
+  Array.from({ length: 50 }, () => server.increment("views:home")),
+);
+await Promise.all(views);
+console.log(`Views: ${await serverA.get("views:home")}`);
+
+await serverA.deleteMany(["price:tea", "views:home"]);
+await Promise.all([serverA.close(), serverB.close()]);
+```
+
+- **`mysqlDriver({ url })`** connects with Bun's own MySQL client, so there is nothing else to install. On MariaDB, use `mariadbDriver` with a `mariadb://` URL. Each creates its tables when it first connects: `bun_cache_entries`, `bun_cache_tags`, `bun_cache_stamps`, `bun_cache_locks` and `bun_cache_bus`. `prefix` changes the `bun_cache_` part.
+- **`l1: true`** keeps a copy of what each server read in its own memory. A change is written to the bus table too, which every server reads four times a second, and drops its copy. So a change reaches the other servers within about 250 ms.
+- **`increment`** adds inside the database, in one statement, so a hundred counts from two servers make a hundred.
+- **Locks and tags** work as on any driver: `getOrSet(key, load, { lock: true })` takes a lock row, so one server builds while the others wait, and `invalidateTags` clears the tag index in one transaction.
+
+## 3. Run it
+
+```sh title="Terminal" needs="a MySQL or MariaDB server"
+MYSQL_URL=mysql://user:password@localhost:3306/app bun mysql.ts
+```
+
+```text title="You should see" needs="a MySQL or MariaDB server"
+Server B reads: 2.50
+After the change, B reads: 2.75
+Views: 100
+```
+
+- **`2.50`**: server B read what server A wrote, and kept a copy in its memory.
+- **`2.75`**: server A changed the price, and server B read the bus, dropped its copy and read the new one.
+- **`100`**: no count was lost between the two servers.
+
+## Go live
+
+- **MySQL 8's default sign-in over a plain connection** needs `allowPublicKeyRetrieval=true` in the URL: `mysql://user:password@db:3306/app?allowPublicKeyRetrieval=true`. The driver passes it to Bun's client for you. Outside a trusted network, use TLS instead.
+- **The entry size limit** is the server's `max_allowed_packet` less 64 KiB, read when the driver connects. Raise `max_allowed_packet` for larger values, or keep them under it.
+- **Keys are exact.** The key columns are binary, so `"a"`, `"A"` and `"a "` are three keys. A key longer than 255 characters is stored as a hash of it.
+- **A cap:** `maxEntries` on the driver evicts the entries nearest to expiry when the cache sweeps, once a minute. With no cap, the database is as big as its operator lets it be.
+- **Connections:** each cache holds a pool, and `max` sizes it. Size the server's `max_connections` for every process.
+- **Changing the schema later:** `driver.syncSchema({ dryRun: true })` reports what a newer version of the package would add, and `syncSchema()` adds it.
+
+The runnable example in `examples/cache/04-drivers/sql.ts` runs on each of MySQL, MariaDB and Postgres whose URL is set.
+
+## Next
+
+[Use Postgres as a cache in Bun](/cache/how-to/use-postgres/) does the same on Postgres, where the bus is `LISTEN`/`NOTIFY` and changes arrive at once.

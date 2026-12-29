@@ -1,0 +1,151 @@
+---
+title: Test cache expiry without waiting in Bun
+navTitle: Test expiry
+description: Move @bunnery/cache's clock forward in bun:test with fakeClock, so expiry, stale windows and tag invalidation are tested in milliseconds instead of minutes.
+related:
+  - /cache/expiry/
+  - /cache/stale-while-revalidate/
+  - /common/how-to/test-without-a-server/
+---
+
+A session that lasts 30 minutes is hard to test: a test that waits 30 minutes is a test nobody runs, and one that sets a TTL of 50 milliseconds tests a cache your app does not have. `fakeClock()`, from @bunnery/cache's testing helpers, is a clock you move by hand. Give it to the cache and its driver, and "31 minutes later" takes no time at all.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir test-expiry
+cd test-expiry
+bun init -y
+bun add @bunnery/cache
+```
+
+## 2. Let the cache take a clock
+
+Create `sessions.ts`, the app's cache. It takes a driver and a clock, so a test can pass its own, and the app passes neither:
+
+```ts title="sessions.ts" from="examples/docs/cache/how-to/test-expiry-with-a-fake-clock/sessions.ts"
+import type { CacheDriver } from "@bunnery/cache";
+import { createCache } from "@bunnery/cache";
+
+interface Schema {
+  [key: `session:${string}`]: string;
+}
+
+/** The app's session cache: 30 minutes, then 5 stale. */
+export function createSessionCache(
+  driver: CacheDriver,
+  now: () => number = Date.now,
+) {
+  return createCache<Schema>({
+    driver,
+    now,
+    ttl: 30 * 60_000,
+    staleWhileRevalidate: 5 * 60_000,
+    sweepInterval: 0, // tests sweep by hand
+  });
+}
+```
+
+- **`now`** is the clock the cache reads for every expiry and stale window. It defaults to `Date.now`.
+- **`sweepInterval: 0`** turns off the timer that removes expired entries in the background. Expired entries are misses either way; without the timer, a test leaves nothing running.
+
+## 3. Write the tests
+
+Create `expiry.test.ts`:
+
+```ts title="expiry.test.ts" from="examples/docs/cache/how-to/test-expiry-with-a-fake-clock/expiry.test.ts"
+import { expect, test } from "bun:test";
+import { memoryDriver } from "@bunnery/cache";
+import { fakeClock } from "@bunnery/cache/testing";
+import { createSessionCache } from "./sessions";
+
+const minute = 60_000;
+
+// One clock for the driver and the cache, moved by hand.
+function setUp() {
+  const clock = fakeClock();
+  const driver = memoryDriver({ now: clock.now });
+  const cache = createSessionCache(driver, clock.now);
+  return { clock, cache };
+}
+
+test("a session lasts 30 minutes", async () => {
+  const { clock, cache } = setUp();
+  await cache.set("session:ada", "Ada");
+
+  clock.advance(29 * minute);
+  expect(await cache.get("session:ada")).toBe("Ada");
+
+  clock.advance(2 * minute);
+  expect(await cache.get("session:ada")).toBeUndefined();
+  await cache.close();
+});
+
+test("a stale session is served while it refreshes", async () => {
+  const { clock, cache } = setUp();
+  let loads = 0;
+  const load = async () => `Ada, load ${(loads += 1)}`;
+
+  await cache.getOrSet("session:ada", load);
+  clock.advance(31 * minute); // stale, not yet gone
+
+  const stale = await cache.getOrSet("session:ada", load);
+  expect(stale).toBe("Ada, load 1");
+  await Bun.sleep(10); // the refresh runs behind the answer
+  expect(await cache.get("session:ada")).toBe("Ada, load 2");
+  await cache.close();
+});
+
+test("past the stale window, it loads again", async () => {
+  const { clock, cache } = setUp();
+  await cache.set("session:ada", "old");
+  clock.advance(36 * minute);
+
+  const fresh = await cache.getOrSet("session:ada", async () => "new");
+  expect(fresh).toBe("new");
+  await cache.close();
+});
+
+test("signing out clears every session of a user", async () => {
+  const { cache } = setUp();
+  const tags = { tags: ["user:ada"] };
+  await cache.set("session:ada-phone", "Ada", tags);
+  await cache.set("session:ada-laptop", "Ada", tags);
+
+  await cache.invalidateTags(["user:ada"]);
+  expect(await cache.get("session:ada-phone")).toBeUndefined();
+  expect(await cache.get("session:ada-laptop")).toBeUndefined();
+  await cache.close();
+});
+```
+
+- **`fakeClock()`** starts at the real time, or at a time you pass. `clock.advance(ms)` moves it forward, and `clock.set(ms)` puts it anywhere.
+- **The driver takes the same clock:** `memoryDriver({ now: clock.now })`. The cache and the driver each decide what has expired, so both must agree on the time.
+- **The stale test** advances past the 30 minutes but inside the 5 stale ones: `getOrSet` answers the old session at once and refreshes it behind the answer. The short `Bun.sleep(10)` lets that refresh finish; it is the one real wait, and it waits for no timer.
+- **Tags need no clock.** Signing out clears both sessions at once, whatever the time.
+
+## 4. Run them
+
+```sh title="Terminal"
+bun test
+```
+
+Among what it prints, you should see these lines:
+
+```text
+ 4 pass
+ 0 fail
+```
+
+The four tests cover 36 minutes of a session's life in well under a second. `bun test` also prints its version and how long the run took, which change from run to run.
+
+To see a test catch a mistake, change `ttl: 30 * 60_000` to `ttl: 20 * 60_000` in `sessions.ts` and run `bun test` again. Two tests fail: "a session lasts 30 minutes", because the session was gone at 29 minutes, and the stale test, because at 31 minutes the session was past its stale window too.
+
+## Not working
+
+- **An entry never expires in a test.** The driver is on the real clock: pass `now: clock.now` to it too.
+- **Test expiry on the memory driver.** It is the driver that takes the clock, so test another driver against its own store, with short, real TTLs.
+
+## Next
+
+[Test your Bun app when the cache server fails](/cache/how-to/test-a-failing-cache/) makes the cache's store fail, hang or slow down in a test.

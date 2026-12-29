@@ -767,6 +767,11 @@ export const sections: Section[] = [
           "how-to/use-sqlite",
           "how-to/use-postgres",
           "how-to/use-upstash",
+          "how-to/use-mysql",
+          "how-to/use-mongodb",
+          "how-to/use-s3",
+          "how-to/use-cloudflare-kv",
+          "how-to/use-files",
         ],
       },
       {
@@ -780,7 +785,22 @@ export const sections: Section[] = [
           "how-to/share-idempotency-keys",
         ],
       },
-      { title: "With other packages", pages: ["how-to/share-a-rate-limit"] },
+      {
+        title: "With other packages",
+        pages: [
+          "how-to/share-a-rate-limit",
+          "how-to/retry-a-post-with-the-same-key",
+          "how-to/send-live-updates-from-every-server",
+          "how-to/warm-a-cache-on-a-schedule",
+        ],
+      },
+      {
+        title: "Test",
+        pages: [
+          "how-to/test-expiry-with-a-fake-clock",
+          "how-to/test-a-failing-cache",
+        ],
+      },
       {
         title: "Move from another library",
         pages: [
