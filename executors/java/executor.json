@@ -12,9 +12,11 @@
       "-d",
       "build",
       "src/Json.java",
-      "src/Executor.java"
+      "src/Executor.java",
+      "src/Tcp.java"
     ]
   ],
   "run": ["java", "-cp", "build", "Executor"],
-  "bindings": ["http", "http-stream"]
+  "bindings": ["http", "http-stream", "tcp"],
+  "tcp": { "channels": ["unix", "tcp+tls"], "seal": true }
 }

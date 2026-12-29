@@ -1557,7 +1557,11 @@ public final class Executor {
       Map<String, Object> v = (Map<String, Object>) item;
       frames.add(frame(str(v, "sid"), num(v, "seq"), str(v, "json"), str(v, "secret"), str(v, "dir"), num(v, "ack")));
     }
-    System.out.println(Json.write(object(kv("sign", signs), kv("verify", verifies), kv("secretHash", hashes), kv("frames", frames))));
+    Map<String, Object> result = object(kv("sign", signs), kv("verify", verifies), kv("secretHash", hashes), kv("frames", frames));
+    if (input.containsKey("binary")) {
+      result.putAll(Tcp.selfTest(input));
+    }
+    System.out.println(Json.write(result));
   }
 
   public static void main(String[] args) throws Exception {
@@ -1577,6 +1581,10 @@ public final class Executor {
     if (SECRETS.stream().anyMatch(key -> utf8(key).length < 32)) {
       System.err.println("EXECUTOR_SECRET: each key must be at least 32 bytes");
       System.exit(2);
+    }
+    if (env("EXECUTOR_BINDING", "http").equals("tcp")) {
+      Tcp.serve();
+      return;
     }
     HttpServer server = HttpServer.create(new InetSocketAddress(HOST, PORT), 0);
     server.setExecutor(Executors.newCachedThreadPool(Executor::daemon));
