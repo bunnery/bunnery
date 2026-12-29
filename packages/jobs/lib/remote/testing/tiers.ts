@@ -732,7 +732,8 @@ async function endToEnd(
     });
     const echoed = await settled(echo.id, "completed");
     expectThat(
-      JSON.stringify(echoed.returnValue) === JSON.stringify(AWKWARD),
+      // The same JSON value: an object's members may come back in any order.
+      Bun.deepEquals(echoed.returnValue, AWKWARD, true),
       () =>
         `the echo job completed with ${JSON.stringify(echoed.returnValue)}, not its data`,
     );

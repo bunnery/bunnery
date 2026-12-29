@@ -396,6 +396,56 @@ describe("conformRemoteExecutor's tiers: each mutant fails its check", () => {
     }, 60_000);
   }
 
+  /** Runs `e2e.http` alone (with what it needs) against `fetch`, and returns that check. */
+  async function e2eHttp(fetch: (request: Request) => Promise<Response>) {
+    const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch });
+    try {
+      const report = await conformRemoteExecutor({
+        url: `http://127.0.0.1:${server.port}/jobs`,
+        secret: SECRET,
+        echoName: "echo",
+        handlers: CONTRACT_NAMES,
+        e2e: true,
+        skip: [
+          ...HANDLER_MUTANTS.map((other) => other.fails),
+          "e2e.http-stream",
+        ],
+      });
+      return {
+        report,
+        check: report.checks.find((entry) => entry.id === "e2e.http"),
+      };
+    } finally {
+      await server.stop(true);
+    }
+  }
+
+  it("e2e: a result whose members come back in another order passes e2e.http", async () => {
+    const { report, check } = await e2eHttp(
+      outcomes(reference(), (outcome) => {
+        if (outcome.result !== null && typeof outcome.result === "object") {
+          outcome.result = Object.fromEntries(
+            Object.entries(outcome.result).reverse(),
+          );
+        }
+      }),
+    );
+    expect(check?.status, report.toMarkdown()).toBe("pass");
+  }, 60_000);
+
+  it("e2e: an echo with a value changed fails e2e.http", async () => {
+    const { report, check } = await e2eHttp(
+      outcomes(reference(), (outcome) => {
+        // The end-to-end echo's data alone, so the checks before it still pass.
+        if (outcome.result?.text?.startsWith?.("end to end") === true) {
+          outcome.result.text = "changed";
+        }
+      }),
+    );
+    expect(check?.status, report.toMarkdown()).toBe("fail");
+    expect(check?.detail).toContain("not its data");
+  }, 60_000);
+
   it("e2e: an unrecoverable failure reported as retryable fails e2e.http", async () => {
     const mutant = outcomes(reference(), (outcome) => {
       if (outcome.status === "failed-fatal") {

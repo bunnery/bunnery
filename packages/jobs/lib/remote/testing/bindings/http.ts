@@ -567,7 +567,8 @@ const checks: ExecutorCheck[] = [
         "the outcome does not carry the attempt's fence",
       );
       expectThat(
-        JSON.stringify(outcome.result) === JSON.stringify(ECHO_DATA),
+        // The same JSON value: an object's members may come back in any order.
+        Bun.deepEquals(outcome.result, ECHO_DATA, true),
         () =>
           `the result did not round-trip: ${JSON.stringify(outcome.result)}`,
       );
@@ -601,7 +602,7 @@ const checks: ExecutorCheck[] = [
         .outcomes?.[0];
       expectThat(
         outcome?.op === "result" &&
-          JSON.stringify(outcome.result) === JSON.stringify({ text: "é ✓" }),
+          Bun.deepEquals(outcome.result, { text: "é ✓" }, true),
         () => `the escaped data answered ${JSON.stringify(outcome)}`,
       );
     },
@@ -747,16 +748,13 @@ const checks: ExecutorCheck[] = [
       expectInvokeResult(first.answer, first.id);
       const again = await invoke(context, [{ ...job, delivery: 2 }]);
       expectInvokeResult(again.answer, again.id);
+      const [recorded] = first.outcomes;
+      const [repeated] = again.outcomes;
       expectThat(
-        JSON.stringify(again.outcomes[0]) ===
-          JSON.stringify(first.outcomes[0]) ||
-          (again.outcomes[0]?.op === "result" &&
-            JSON.stringify(
-              (again.outcomes[0] as { result?: unknown }).result,
-            ) ===
-              JSON.stringify(
-                (first.outcomes[0] as { result?: unknown }).result,
-              )),
+        Bun.deepEquals(repeated, recorded, true) ||
+          (repeated?.op === "result" &&
+            recorded?.op === "result" &&
+            Bun.deepEquals(repeated.result, recorded.result, true)),
         () =>
           `a redelivery answered ${JSON.stringify(again.outcomes[0])}, not the recorded ${JSON.stringify(first.outcomes[0])}`,
       );

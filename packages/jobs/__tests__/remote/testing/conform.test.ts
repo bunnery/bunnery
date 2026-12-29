@@ -62,6 +62,21 @@ async function rewrite(
   return new Response(text, { status: response.status, headers });
 }
 
+/** A JSON value with every object's members in reverse order: the same value, another key order. */
+function reordered(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(reordered);
+  }
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value)
+        .reverse()
+        .map(([key, member]) => [key, reordered(member)]),
+    );
+  }
+  return value;
+}
+
 /** Runs the kit in process against `handler`. */
 function conform(
   handler: (request: Request) => Promise<Response>,
@@ -75,6 +90,28 @@ function conform(
     ...extra,
   });
 }
+
+describe("conformRemoteExecutor compares results as JSON values", () => {
+  it("results whose members come back in another order pass every check", async () => {
+    const executor = reference();
+    const report = await conform(async (request) => {
+      const response = await executor(request);
+      // Signed JSON answers alone: a refusal and a stream are left as they are.
+      if (
+        request.method !== "POST" ||
+        !response.headers.get("content-type")?.startsWith("application/json")
+      ) {
+        return response;
+      }
+      return await rewrite(response, (answer) => {
+        if (Array.isArray(answer.outcomes)) {
+          answer.outcomes = answer.outcomes.map(reordered);
+        }
+      });
+    });
+    expect(notPassed(report), report.toMarkdown()).toEqual({});
+  });
+});
 
 describe("conformRemoteExecutor on the reference executor", () => {
   it("in process: every check passes", async () => {
@@ -180,6 +217,40 @@ const MUTANTS: {
   mutate: (executor: RemoteExecutor) => (request: Request) => Promise<Response>;
   fails: string[];
 }[] = [
+  {
+    name: "changes a value in the echoed result",
+    mutate: (executor) => async (request) => {
+      const response = await executor(request);
+      if (request.method !== "POST") {
+        return response;
+      }
+      return await rewrite(response, (answer) => {
+        for (const outcome of answer.outcomes ?? []) {
+          if (outcome.result?.emoji !== undefined) {
+            outcome.result.emoji = "x";
+          }
+        }
+      });
+    },
+    fails: ["executor.invoke.completed"],
+  },
+  {
+    name: "drops a member of the echoed result",
+    mutate: (executor) => async (request) => {
+      const response = await executor(request);
+      if (request.method !== "POST") {
+        return response;
+      }
+      return await rewrite(response, (answer) => {
+        for (const outcome of answer.outcomes ?? []) {
+          if (outcome.result?.emoji !== undefined) {
+            delete outcome.result.emoji;
+          }
+        }
+      });
+    },
+    fails: ["executor.invoke.completed"],
+  },
   {
     name: "answers invokes unsigned",
     mutate: (executor) => async (request) => {
