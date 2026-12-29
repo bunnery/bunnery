@@ -22,7 +22,9 @@
  * - a session `POST` sent without its signature, or signed for another
  *   session, is refused `401`; one sent again byte for byte is `REPLAYED`;
  * - a stream cut mid-job is resumed through the `hello`'s `resume`, the
- *   handler run once and the session counted `resumed`;
+ *   handler run once and the session counted `resumed`; that open carries
+ *   an informative `Last-Event-ID` (the hello's `resume.received`), the
+ *   first open none;
  * - behind two instances (the stream on one, the posts on the other) the
  *   post is answered `409 SESSION_ELSEWHERE`, and the worker falls back to
  *   `http-stream`, the job still run once, with a `warn` saying why;
@@ -360,6 +362,18 @@ try {
       "the second open's hello names the session",
       resumed.body.includes('"resume":{'),
       resumed.body.slice(0, 80),
+    );
+    const first = seen.filter((entry) => entry.session === "open")[0];
+    checkEqual(
+      "the first open sends no Last-Event-ID",
+      first.headers["last-event-id"],
+      undefined,
+    );
+    const received = /"received":(\d+)/.exec(resumed.body)?.[1];
+    checkEqual(
+      "the resume sends Last-Event-ID, the hello's resume.received (informative)",
+      resumed.headers["last-event-id"],
+      received,
     );
     checkEqual("the handler ran once", runs.count, 1);
     checkEqual(

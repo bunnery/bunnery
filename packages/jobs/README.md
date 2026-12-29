@@ -4229,8 +4229,10 @@ const worker = jobs.remoteWorker("media", {
   MAC'd and numbered too. One goes at a time per session; frames sent
   meanwhile go together in the next, one per line.
 - **A dropped stream is resumed** with a new open whose `hello` names the
-  session, as any resumable session is (below). `Last-Event-ID` is not
-  used.
+  session, as any resumable session is (below). That open also carries
+  `Last-Event-ID`, the last event the session took in order, as an event
+  stream's client would send it; it is informative only, since the resume
+  follows the signed `hello`, which the header is not part of.
 - **An executor that does not serve it** answers the open as an ordinary
   request: the breaker opens, naming the missing `sse-session` feature.
 - It takes no `provider`, and no url but `https:` or `http:`.

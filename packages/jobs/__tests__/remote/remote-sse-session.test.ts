@@ -356,8 +356,14 @@ describe("a remote worker over the sse binding", () => {
     const done = await settles(jobs, job.id, "completed");
     expect(done.returnValue).toEqual({ width: 800 });
     expect(gate.runs).toBe(1);
-    const resumed = seen.filter((entry) => entry.session === "open")[1];
+    const [opened, resumed] = seen.filter((entry) => entry.session === "open");
     expect(resumed.body).toContain('"resume":{');
+    // Informative, as an event stream's client sends it: the hello's own
+    // resume.received, and nothing on a first open.
+    expect(opened!.headers["last-event-id"]).toBeUndefined();
+    const received = readFrameRoute(resumed.body)?.resumeReceived;
+    expect(received).toBeGreaterThanOrEqual(0);
+    expect(resumed.headers["last-event-id"]).toBe(String(received));
     expect(worker.target.remote?.sessions).toMatchObject({
       resumed: 1,
       lost: 0,
@@ -469,6 +475,23 @@ describe("the sse session's routing", () => {
     expect(sessionOfWelcome(hello, welcome)).toBe(
       "held.CCCCCCCCCCCCCCCCCCCCCC",
     );
+  });
+
+  it("reads a resuming hello's received, and nothing from one that does not resume", () => {
+    expect(
+      readFrameRoute(
+        'BJ1 0 0 mac {"op":"hello","nonce":"AAAAAAAAAAAAAAAAAAAAAA","resume":{"sid":"a.b","received":7}}',
+      )?.resumeReceived,
+    ).toBe(7);
+    expect(hello?.resumeReceived).toBeUndefined();
+    expect(
+      readFrameRoute('BJ1 0 0 mac {"op":"hello","resume":{"received":-1}}')
+        ?.resumeReceived,
+    ).toBeUndefined();
+    expect(
+      readFrameRoute('BJ1 0 0 mac {"op":"hello","resume":{"received":"7"}}')
+        ?.resumeReceived,
+    ).toBeUndefined();
   });
 
   it("routes a new session by the two nonces, and nothing that is not a welcome", () => {

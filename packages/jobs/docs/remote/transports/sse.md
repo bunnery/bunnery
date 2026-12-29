@@ -71,8 +71,12 @@ one session into another does not verify, and one sent twice is dropped.
 
 A stream that drops is opened again with a new `POST ?session=open` whose
 `hello` names the session, for `heartbeat.resumeWindowMs` (30 seconds by
-default). The executor answers that it resumed it, both sides send again
-what the other had not received, and the attempts run on, once. A request
+default). That open also carries `Last-Event-ID`, the `id` of the last
+event the session took in order, as an event stream's client would send
+it; it is informative only: the request's signature does not cover it, and
+the executor resumes from what the signed `hello` says. The executor
+answers that it resumed it, both sides send again what the other had not
+received, and the attempts run on, once. A request
 of the worker's that fails ends the stream the same way, and its frames
 are sent again on the resumed one. When the executor no longer has the
 session (it restarted), it opens a new one, and the worker asks each

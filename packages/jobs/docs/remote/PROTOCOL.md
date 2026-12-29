@@ -2270,7 +2270,8 @@ data: <the text frame>
 ```
 
 The `id` is the frame's `seq` (`0` for `welcome` and a bare `ack`), for
-reading the stream; resumption does not use it (I.3). An executor SHOULD
+reading the stream; a resuming worker echoes it in `Last-Event-ID`, which
+is informative (I.3). An executor SHOULD
 write a comment line (`: open`) at once, before the `welcome`, so the
 answer's headers leave without waiting, and SHOULD send `cache-control:
 no-cache, no-transform` and `x-accel-buffering: no`. Heartbeats are the
@@ -2315,7 +2316,12 @@ are sent again on resumption.
 
 A dropped event stream is resumed through the session layer alone
 ([§10.5](#105-resumption)): a new `POST ?session=open` whose `hello`
-carries `resume`. `Last-Event-ID` is not used. An executor keeps a session
+carries `resume`. A worker SHOULD send `Last-Event-ID` on that open, set
+to the hello's `resume.received` (the `id` of the last event the session
+took in order), as an event stream's client would; it is informative. The
+signature does not cover it, so an executor MUST NOT act on it: what it
+sends again follows `resume.received` in the signed `hello`. An open
+without `resume` carries no `Last-Event-ID`. An executor keeps a session
 whose stream dropped routable, for a resume and for any `POST` still on
 its way, while it keeps the session ([§10.5](#105-resumption)).
 

@@ -199,6 +199,10 @@ class SseDuplex {
   /** Sends the open, the `hello` as its body, and starts reading its stream. */
   async #open(hello: Uint8Array): Promise<void> {
     this.#hello = readFrameRoute(new TextDecoder().decode(hello));
+    // Informative, as an event stream's client would send it: the session
+    // layer resumes from the hello's own resume.received, which is signed;
+    // this header is not, and the executor does not act on it.
+    const lastEventId = this.#hello?.resumeReceived;
     let response: Response;
     try {
       response = await this.#ctx.fetch(sessionUrl(this.#url, SESSION_OPEN), {
@@ -207,6 +211,9 @@ class SseDuplex {
           ...(await this.#options.sign(hello, undefined)),
           accept: SSE_CONTENT_TYPE,
           "content-type": "text/plain; charset=utf-8",
+          ...(lastEventId === undefined
+            ? {}
+            : { "last-event-id": String(lastEventId) }),
         },
         body: hello,
         redirect: "manual",

@@ -61,8 +61,9 @@ export const SESSION_STREAM_OPENING = ": open\n\n";
 
 /**
  * What a session's routing reads of a text frame's message, unverified:
- * its `op`, its `nonce`, and the `sid` of the session a `welcome` resumes.
- * Each is `undefined` when the message has none of that type.
+ * its `op`, its `nonce`, the `sid` of the session a `welcome` resumes and
+ * the `received` of the session a `hello` resumes. Each is `undefined` when
+ * the message has none of that type.
  */
 export interface FrameRoute {
   /** The message's `op`. */
@@ -71,6 +72,8 @@ export interface FrameRoute {
   readonly nonce: string | undefined;
   /** A `welcome`'s `resumed.sid`. */
   readonly resumedSid: string | undefined;
+  /** A `hello`'s `resume.received`: the last of the executor's frames the session took in order. */
+  readonly resumeReceived: number | undefined;
 }
 
 /** The {@link FrameRoute} of a parsed message: an object, not an array. */
@@ -91,6 +94,16 @@ function readRoute(value: unknown): FrameRoute | undefined {
       "sid" in value.resumed &&
       typeof value.resumed.sid === "string"
         ? value.resumed.sid
+        : undefined,
+    resumeReceived:
+      "resume" in value &&
+      typeof value.resume === "object" &&
+      value.resume !== null &&
+      "received" in value.resume &&
+      typeof value.resume.received === "number" &&
+      Number.isSafeInteger(value.resume.received) &&
+      value.resume.received >= 0
+        ? value.resume.received
         : undefined,
   };
 }
