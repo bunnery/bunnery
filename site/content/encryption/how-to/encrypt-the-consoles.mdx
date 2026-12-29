@@ -176,7 +176,7 @@ export const ui = jobsUi({
 });
 ```
 
-The page loads `@bunnery/encryption` at its first call, so install it beside `@bunnery/ui`. A wrong key stops the app at start-up. The security console's step-up page, which `securityUi` serves, encrypts its calls too. For a decryptor that checks an `audience`, give the same name beside the key: `encryption: { publicKeys: PUBLIC_KEY, audience: "shop-admin" }`.
+The page loads `@bunnery/encryption` at its first call, so install it beside `@bunnery/ui`, and sends nothing until it can encrypt. Every call to the console's API is encrypted, the "Try it" requests of the jobs console's API reference included, whatever the API's own document marks. A wrong key stops the app at start-up. The security console's step-up page, which `securityUi` serves, encrypts its calls too. So do the [API docs viewer](/ui/docs-viewer/) that `docsUi` serves, for a document it reads from an address and the "Try it" requests of the operations that document marks as encrypted, and the [sign-in pages](/encryption/how-to/encrypt-sign-in/#with-the-sign-in-pages). For a decryptor that checks an `audience`, give the same name beside the key: `encryption: { publicKeys: PUBLIC_KEY, audience: "shop-admin" }`.
 
 ## What stays in plain text
 

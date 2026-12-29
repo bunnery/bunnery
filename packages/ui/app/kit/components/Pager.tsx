@@ -89,6 +89,10 @@ export interface PagerProps extends PageWindow {
  * Offset/limit paging: the range, a page-size select, an exact-page control
  * and prev/next. Purely controlled.
  *
+ * It renders nothing for an empty list on its first page, where there is
+ * nothing to page through; an empty page further on keeps it, so Previous
+ * still leads back.
+ *
  * A pager with no total is a first-class rendering, not a degraded one: a
  * route may report `hasMore` without ever counting. Since neither a select
  * nor a bounded input can be built from an unknown number of pages, the Page
@@ -160,6 +164,13 @@ export function Pager({
     value: string;
   } | null>(null);
   const { page, pageCount } = state;
+  // An empty list on its first page has nothing to page through: no range to
+  // read, no page to pick, no way to go. The screen's empty state says what
+  // will appear there; a pager under it would only repeat "No rows".
+  const empty = itemCount === 0 || (itemCount === undefined && total === 0);
+  if (empty && offset === 0 && !state.hasNext && !walksBack && !walksOn) {
+    return null;
+  }
   /** The page input's value: the live draft, else the page we are on. */
   const typed = draft !== null && draft.page === page ? draft.value : null;
   /** Moves to the typed/picked page, if it is a page and not the current one. */

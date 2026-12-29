@@ -3,15 +3,23 @@
  * own, with the Bun behaviour a long job and a streamed answer need taken
  * care of.
  *
- * Bun only: it uses `Bun.serve`. An executor on a platform that hands it
+ * `serveHttp` serves HTTP; `serveTcp` serves sessions over TCP, TLS or a
+ * Unix socket.
+ *
+ * Bun only: it uses `Bun.serve` and `Bun.listen`. An executor on a platform that hands it
  * requests (a Cloudflare Worker, a serverless function) keeps mounting
  * `createRemoteExecutor()`'s fetch handler directly.
  */
 
 import type { RemoteExecutor } from "../executor/types";
 import type { BunFile, Server } from "bun";
-import process from "node:process";
 import { ConfigError } from "../../shared/errors";
+import { mountOf, portOf, ROOT_PROBES, tlsOf } from "./options";
+
+export type { RemoteWebSocketServer, ServeWebSocketOptions } from "./websocket";
+export { serveWebSocket } from "./websocket";
+
+export { type RemoteTcpServer, serveTcp, type ServeTcpOptions } from "./tcp";
 
 /** The server's certificate, for HTTPS. */
 export interface ServeHttpTlsOptions {
@@ -68,84 +76,6 @@ export interface RemoteHttpServer {
 /** The port {@link serveHttp} uses when none is given and `PORT` is unset. */
 const DEFAULT_PORT = 8080;
 
-/** The paths answered at the root whatever the mount: the platform's probes. */
-const ROOT_PROBES: ReadonlySet<string> = new Set(["/healthz", "/readyz"]);
-
-/** A mount path, checked and without a trailing slash (`""` for the root). */
-function mountOf(path: unknown): string {
-  if (path === undefined) {
-    return "";
-  }
-  if (
-    typeof path !== "string" ||
-    !path.startsWith("/") ||
-    /[?#\s]/.test(path)
-  ) {
-    throw new ConfigError(
-      `serveHttp(): path must be a path starting with "/", e.g. "/bun-jobs", not ${JSON.stringify(path)}`,
-    );
-  }
-  return path.replace(/\/+$/, "");
-}
-
-/** The port to listen on: the option, else `PORT`, else {@link DEFAULT_PORT}. */
-function portOf(port: unknown): number {
-  const value =
-    port ??
-    (process.env.PORT === undefined || process.env.PORT === ""
-      ? DEFAULT_PORT
-      : Number(process.env.PORT));
-  if (
-    typeof value !== "number" ||
-    !Number.isInteger(value) ||
-    value < 0 ||
-    value > 65_535
-  ) {
-    throw new ConfigError(
-      `serveHttp(): port must be a whole number from 0 to 65535${port === undefined ? " (read from the PORT environment variable)" : ""}, not ${JSON.stringify(port ?? process.env.PORT)}`,
-    );
-  }
-  return value;
-}
-
-/** Checks `tls`, or a `ConfigError` naming what is wrong. */
-function tlsOf(tls: unknown): ServeHttpTlsOptions | undefined {
-  if (tls === undefined) {
-    return undefined;
-  }
-  const value = tls as Partial<ServeHttpTlsOptions> | null;
-  const material = (entry: unknown): boolean =>
-    (typeof entry === "string" && entry.length > 0) || entry instanceof Blob;
-  if (
-    value === null ||
-    typeof value !== "object" ||
-    !material(value.cert) ||
-    !material(value.key)
-  ) {
-    throw new ConfigError(
-      "serveHttp(): tls must be { cert, key, ca?, passphrase? }, with cert and key as PEM strings or files",
-    );
-  }
-  const { ca, passphrase } = value;
-  if (
-    ca !== undefined &&
-    !(typeof ca === "string" && ca.length > 0) &&
-    !(
-      Array.isArray(ca) &&
-      ca.length > 0 &&
-      ca.every((entry) => typeof entry === "string" && entry.length > 0)
-    )
-  ) {
-    throw new ConfigError(
-      "serveHttp(): tls.ca must be a PEM string or a list of them: the CA that signs the workers' client certificates",
-    );
-  }
-  if (passphrase !== undefined && typeof passphrase !== "string") {
-    throw new ConfigError("serveHttp(): tls.passphrase must be a string");
-  }
-  return value as ServeHttpTlsOptions;
-}
-
 /**
  * Serves a remote executor over HTTP with `Bun.serve`: the handshake, unary
  * and streamed invokes, re-attachment, `cancel`, `status`, and `/healthz` and
@@ -183,13 +113,13 @@ export function serveHttp(
   if (options === null || typeof options !== "object") {
     throw new ConfigError("serveHttp(): options must be an object");
   }
-  const mount = mountOf(options.path);
-  const port = portOf(options.port);
+  const mount = mountOf(options.path, "serveHttp()");
+  const port = portOf(options.port, "serveHttp()", DEFAULT_PORT);
   const hostname = options.hostname ?? "0.0.0.0";
   if (typeof hostname !== "string" || hostname.length === 0) {
     throw new ConfigError("serveHttp(): hostname must be a non-empty string");
   }
-  const tls = tlsOf(options.tls);
+  const tls = tlsOf(options.tls, "serveHttp()");
 
   const notFound = (): Response =>
     Response.json(

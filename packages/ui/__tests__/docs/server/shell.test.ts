@@ -104,6 +104,7 @@ describe("the shell", () => {
       assetsPath: "/admin/api/assets",
       documentUrl: "/api/openapi.json",
       csrfHeader: null,
+      encryption: null,
       extensions: ["x-bun-common", "x-bun-jobs"],
       theme: "dark",
       layout: {

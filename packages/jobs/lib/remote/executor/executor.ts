@@ -49,7 +49,11 @@ import type {
 import type { StreamFormat } from "../protocol/http-stream";
 import type { AttemptEvent, SettledOutcome, TimeLimit } from "./attempt";
 import type { Signer } from "./http";
-import type { ExecutorSessionCore, LiveExecutorSession } from "./session";
+import type {
+  ExecutorSessionCore,
+  LiveExecutorSession,
+  ResumableSession,
+} from "./session";
 import type {
   ExecutorSession,
   ExecutorSessionIO,
@@ -89,7 +93,9 @@ import {
   REMOTE_CANARY_JOB,
 } from "./canary";
 import { answer, problem, readBounded } from "./http";
-import { acceptExecutorSession } from "./session";
+import { acceptExecutorSession, OutcomeRetention } from "./session";
+import { VERIFY_UPGRADE } from "./upgrade";
+import type { UpgradeVerdict } from "./upgrade";
 import { StreamLog, StreamRegistry } from "./stream";
 import {
   createRemoteExecutorStore,
@@ -104,6 +110,8 @@ const DEFAULTS = {
   maxConcurrency: 64,
   idempotencyTtl: 600_000,
   heartbeatMs: 5_000,
+  resumeBufferBytes: 4_194_304,
+  resultRetentionMs: 600_000,
 } as const;
 
 /** The longest timer a runtime keeps without firing at once: 2³¹ − 1 ms. */
@@ -367,6 +375,18 @@ function retain(outcome: SettledOutcome): RemoteRetainedOutcome {
   return rest;
 }
 
+/**
+ * What the handshake reports in `runtime` and `sdk` when a runtime adapter
+ * built the executor: the adapter's name and version. Internal: only
+ * `defineRuntimeAdapter` passes it.
+ */
+export interface ExecutorIdentity {
+  /** Reported as `runtime`, in place of `navigator.userAgent`. */
+  readonly runtime?: string;
+  /** Reported as `sdk`, in place of this package's. */
+  readonly sdk?: string;
+}
+
 /** The runtime this runs on, from `navigator.userAgent` where there is one. */
 function detectRuntime(): string | undefined {
   const scope = globalThis as { navigator?: { userAgent?: unknown } };
@@ -459,6 +479,7 @@ function headless(response: Response): Response {
 export function createRemoteExecutorWith(
   mac: HmacSha256,
   options: RemoteExecutorOptions,
+  identity: ExecutorIdentity = {},
 ): RemoteExecutor {
   if (options === null || typeof options !== "object") {
     throw new ConfigError("createRemoteExecutor() takes an options object");
@@ -475,6 +496,18 @@ export function createRemoteExecutorWith(
   const maxConcurrency = integer(options, "maxConcurrency", 1);
   const idempotencyTtl = integer(options, "idempotencyTtl", 0);
   const heartbeatMs = integer(options, "heartbeatMs", 1_000, 60_000);
+  const resumeBufferBytes = integer(
+    options,
+    "resumeBufferBytes",
+    65_536,
+    268_435_456,
+  );
+  const resultRetentionMs = integer(
+    options,
+    "resultRetentionMs",
+    1_000,
+    86_400_000,
+  );
   const streamHeartbeatMs = Math.min(heartbeatMs, STREAM_HEARTBEAT_CAP_MS);
   if (options.name !== undefined && typeof options.name !== "string") {
     throw new ConfigError("createRemoteExecutor(): name must be a string");
@@ -518,7 +551,8 @@ export function createRemoteExecutorWith(
   const instance = crypto.randomUUID();
   const runChecks = createHealthRunner(options.health);
   const canary = createCanaryHandler(runChecks);
-  const runtime = detectRuntime();
+  const runtime = identity.runtime ?? detectRuntime();
+  const sdk = identity.sdk ?? SDK;
   const names = [...handlers.keys()];
   const advertised = handlers.has("*") ? ["*"] : names;
   /** The runner ids advertised, or `undefined` when this executor runs no runs. */
@@ -546,6 +580,10 @@ export function createRemoteExecutorWith(
   let onRelease: (() => void) | undefined;
   /** The sessions being served, for `drain()`. */
   const sessions = new Set<LiveExecutorSession>();
+  /** The sessions a `hello` may resume, by session id. */
+  const resumable = new Map<string, ResumableSession>();
+  /** Outcomes no session delivered, by attempt, for `status`: kept `resultRetentionMs`. */
+  const undelivered = new OutcomeRetention(resultRetentionMs);
   /** Attempts in progress here, by idempotency key: a redelivery joins the first. */
   const inProgress = new Map<string, Promise<RemoteOutcome>>();
   /** The controller of every attempt whose handler is running here, by job and attempt. */
@@ -994,7 +1032,7 @@ export function createRemoteExecutorWith(
         ...document,
         ...(options.name === undefined ? {} : { name: options.name }),
         ...(runtime === undefined ? {} : { runtime }),
-        sdk: SDK,
+        sdk,
         names: advertised,
         ...(runners === undefined ? {} : { runners }),
         maxBodyBytes,
@@ -1042,6 +1080,10 @@ export function createRemoteExecutorWith(
     };
     const id = attemptId(ref.queue, ref.job, ref.attempt);
     const unknown: RemoteAttemptStatus = { ...ref, state: "unknown" };
+    const kept = undelivered.get(id);
+    if (kept !== undefined) {
+      return { ...ref, state: "done", outcome: kept };
+    }
     if (store !== null) {
       const now = Date.now();
       const alias = await store.get(`s:${id}`, now);
@@ -1569,7 +1611,7 @@ export function createRemoteExecutorWith(
     document: () => ({
       ...(options.name === undefined ? {} : { name: options.name }),
       ...(runtime === undefined ? {} : { runtime }),
-      sdk: SDK,
+      sdk,
       names: advertised,
       ...(runners === undefined ? {} : { runners }),
       maxBatch,
@@ -1586,6 +1628,20 @@ export function createRemoteExecutorWith(
     message: (ref, data) => deliverMessage(ref, data),
     maxMessageBytes: maxBodyBytes,
     status: (ref) => statusOf(ref),
+    resumeBufferBytes,
+    resultRetentionMs,
+    resumable,
+    retain: (ref, outcome) => {
+      // A refusal is no outcome to keep: the attempt never ran here.
+      if (outcome.op !== "rejected") {
+        undelivered.set(
+          attemptId(ref.queue, ref.job, ref.attempt),
+          retain(outcome),
+        );
+      }
+    },
+    release: (ref) =>
+      undelivered.delete(attemptId(ref.queue, ref.job, ref.attempt)),
     health: async () => {
       const checks = await runChecks();
       const current = capacity();
@@ -1682,6 +1738,27 @@ export function createRemoteExecutorWith(
     },
     readiness: { value: readiness },
     drain: { value: drain },
+    [VERIFY_UPGRADE]: {
+      // The signed GET's check, for a channel opened by an HTTP request (a
+      // WebSocket upgrade): its own keys and nonce cache, so a replayed
+      // upgrade is refused as a replayed GET is.
+      value: async (request: Request): Promise<UpgradeVerdict> => {
+        const verified = await verifyEnvelopeWith(
+          mac,
+          null,
+          request.headers.get(REMOTE_HEADERS.signature),
+          {
+            direction: "request",
+            secret,
+            nonces,
+            id: request.headers.get(REMOTE_HEADERS.id),
+          },
+        );
+        return verified.ok
+          ? { ok: true }
+          : { ok: false, code: verified.code, detail: verified.detail };
+      },
+    },
   });
   return executor;
 }

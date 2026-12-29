@@ -1,0 +1,16 @@
+[package]
+name = "bunjobs-executor"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "A reference remote executor for @bunnery/jobs, protocol version 1 over HTTP"
+license = "MIT"
+
+[[bin]]
+name = "bunjobs-executor"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+debug = false

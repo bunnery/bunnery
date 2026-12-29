@@ -60,6 +60,49 @@ async function card(id = provider().id): Promise<HTMLElement> {
 }
 
 describe("the Providers screen", () => {
+  it("shows a ready summoner's declared isolation in words; Not declared, or no row, otherwise", async () => {
+    const ids = {
+      declared: "@acme/a@1.0.0~1",
+      silent: "@acme/b@1.0.0~1",
+      pending: "@acme/c@1.0.0~1",
+      execute: "@acme/d@1.0.0~1",
+    };
+    await openScreen({
+      "GET /providers": {
+        body: list([
+          provider({
+            id: ids.declared,
+            isolation: {
+              boundary: "container",
+              perJob: false,
+              egress: "restricted",
+            },
+          }),
+          provider({ id: ids.silent }),
+          provider({ id: ids.pending, readiness: "pending" }),
+          provider({ id: ids.execute, facets: ["execute"] }),
+        ]),
+      },
+    });
+    const declared = within(await card(ids.declared)).getByTestId(
+      "provider-isolation",
+    );
+    expect(declared.textContent).toBe(
+      "Container, shared by a unit's jobs, restricted network access",
+    );
+    expect(
+      within(await card(ids.silent)).getByTestId("provider-isolation")
+        .textContent,
+    ).toBe("Not declared, so none is promised");
+    // Pending, or no summon facet: nothing declared to show, so no row.
+    expect(
+      within(await card(ids.pending)).queryByTestId("provider-isolation"),
+    ).toBeNull();
+    expect(
+      within(await card(ids.execute)).queryByTestId("provider-isolation"),
+    ).toBeNull();
+  });
+
   it("lists each provider with its readiness, id, package and facts", async () => {
     await openScreen({
       "GET /providers": {

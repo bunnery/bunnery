@@ -246,9 +246,9 @@ try {
 
   await view.navigate(`${origin}/host/plain`);
   check(
-    "the console shows the 415, not a screen",
+    "the console shows the refusal's code, not a screen",
     await until(
-      `${root}?.textContent.includes("ENCRYPTION_REQUIRED · HTTP 415")`,
+      `${root}?.textContent.includes("Error code ENCRYPTION_REQUIRED")`,
     ),
     await text(),
   );

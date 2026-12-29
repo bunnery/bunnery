@@ -1,0 +1,19 @@
+{
+  "lang": "csharp",
+  "tools": [{ "name": "dotnet", "version": ["dotnet", "--version"] }],
+  "build": [["dotnet", "build", "-c", "Release", "-o", "bin", "--nologo"]],
+  "run": ["dotnet", "bin/bunjobs-executor.dll"],
+  "bindings": ["http", "http-stream"],
+  "docker": {
+    "image": "mcr.microsoft.com/dotnet/sdk:10.0",
+    "env": {
+      "DOTNET_CLI_HOME": "/cache/home",
+      "NUGET_PACKAGES": "/cache/nuget",
+      "DOTNET_NOLOGO": "1",
+      "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
+      "DOTNET_SKIP_FIRST_TIME_EXPERIENCE": "1"
+    },
+    "build": [["dotnet", "build", "-c", "Release", "-o", "bin", "--nologo"]],
+    "run": ["dotnet", "bin/bunjobs-executor.dll"]
+  }
+}

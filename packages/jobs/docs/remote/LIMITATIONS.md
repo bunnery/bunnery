@@ -1,0 +1,124 @@
+# What the remote-worker protocol does not do
+
+Version 1 of the protocol ([`PROTOCOL.md`](PROTOCOL.md)) makes one promise
+above all: an attempt is settled only from an authentic answer, and an
+attempt whose answer is lost is asked about or sent again, never guessed.
+This page lists what it does not promise, by binding, so you can choose one
+knowing what it leaves to you.
+
+## Everywhere
+
+- **No exactly-once execution.** A job runs at least once. An executor that
+  keeps its records answers a redelivered attempt without running it again,
+  but a record lost (an executor restarted with an in-memory store, a
+  redelivery that reaches another instance, `idempotencyTtl: 0`) means the
+  attempt runs again. Key a handler's durable writes by its
+  `idempotencyKey`.
+- **No pull.** The worker sends attempts to the executor; an executor
+  cannot ask for work. An executor that must sit behind a firewall needs a
+  session dialled out from its side, which version 1 does not carry yet
+  (`ws-reverse` is not specified).
+- **No confidentiality of its own over HTTP.** Every HTTP message is
+  signed, not encrypted: anyone on the path reads the jobs' data and
+  results. Use TLS (HTTPS, or mutual TLS where the caller should be known
+  too). The `tcp` binding seals its frames itself on plain TCP across a
+  network.
+- **One shared secret per executor.** Anyone holding it can send jobs and
+  sign answers. There are no per-worker keys and no scopes; rotate with a
+  rotation list.
+- **Clocks must agree within 5 minutes.** A signature more than 300 seconds
+  from the receiver's clock, either way, is refused, so a machine whose
+  clock drifts that far can neither send nor answer.
+- **Replays are refused per instance.** An executor remembers the
+  signatures it accepted in its own memory unless it is given a shared
+  store, so the same request sent to two instances runs on both (the
+  idempotency record still stops the second run when it is shared).
+- **A job's own time is the gateway's.** The executor aborts an attempt at
+  the smallest of its `maxDurationMs`, the job's `timeoutMs` and the
+  invoke's `deadlineAt`. A platform limit lower than those still kills the
+  process first, and the worker learns of it as a lost answer.
+
+## `http`
+
+- **Nothing arrives during an attempt.** Progress and logs come only with
+  the outcome, at the end.
+- **A hung executor is seen only at the job's time limit.** A process that
+  stops answering (stopped, hung, or behind a path that keeps the
+  connection open) holds the attempt until its `timeout` ends it, or the
+  executor's `maxDurationMs` (5 minutes by default) when the job has none.
+  Give remote jobs a `timeout`, or use `http-stream`.
+- **Every idle timeout on the way must outlast the job.** An `http`
+  attempt is one silent request until its answer. A proxy or load
+  balancer that cuts idle connections sooner cuts the answer; the worker
+  then asks `status`, and the attempt is answered from the executor's
+  record, or sent again.
+
+## `http-stream`
+
+- **A buffering proxy turns the stream into one late answer.** The worker
+  checks the path with a canary and falls back to unary answers when it
+  buffers, so the stream's benefits (live progress, heartbeats, early
+  detection of a hung executor) are lost on that path. Over a buffering
+  path forced to stream (`binding: "http-stream"`), liveness is not
+  enforced, so a job longer than the liveness timeout is not cut for its
+  silence.
+- **Re-attachment is per instance and short-lived.** A cut stream can be
+  asked for again only from the instance that ran it, and only while it
+  holds the frames (a minute after it ends, at most 1 MiB of frames, in the
+  reference executor). After that, the worker asks `status`.
+- **One way.** The worker sends nothing on a stream once it is open; a
+  cancel or a status question is a separate request.
+
+## Sessions
+
+- **A session resumes only within its window.** A dropped one is resumed
+  for `heartbeat.resumeWindowMs` (30 s by default) on the worker's side and
+  `resultRetentionMs` (10 minutes) on the executor's, and only over a
+  provider whose channel is `resumable`. After that, or when the executor
+  restarted, its attempts are asked about with `status` on a new session;
+  an attempt whose executor no longer remembers it is sent again.
+- **The executor's sessions live in its memory.** A resume reaches only the
+  instance that served the session: behind a load balancer, a provider
+  declares its channel resumable only when its route is sticky.
+- **Run messages need a session.** A runner's `send()` and a run's
+  `message`s travel only over a session; over `http` and `http-stream` they
+  are not delivered.
+
+## `tcp`
+
+- **A refusal has no reason on the wire.** An executor that refuses the
+  `hello` (a wrong secret, a clock more than five minutes off, a replayed
+  nonce) closes the connection, so the worker logs a session closed before
+  its `welcome` whatever the cause. The executor's log names it.
+- **A resume needs the same executor.** A dropped connection is resumed on
+  a new one to the same address. Behind several executors without a sticky
+  route, the new connection may reach another, which answers with a new
+  session, and the attempts settle through `status`.
+- **One connection, one stream.** Every attempt between a worker and an
+  executor shares it, so on a lossy network one lost packet holds every
+  attempt's frames behind it until TCP resends it.
+- **A full queue ends the connection.** A side whose peer reads slower than
+  it sends, past `maxBufferedBytes` (4 MiB), ends the connection rather than
+  queue without bound; the session then resumes on a new one.
+- **Sealing is not TLS.** A sealed session hides and protects the frames,
+  under keys from the shared secret; it does not authenticate the
+  executor's address or give each worker its own key. Use `tcp+tls:` with a
+  pinned CA, or mutual TLS, where that matters.
+- **No proxy speaks it.** Put it behind a TCP (layer 4) load balancer or
+  none; an HTTP one cannot carry it.
+
+## Not specified yet
+
+A reversed WebSocket (`ws-reverse`, the executor dialling the worker),
+reverse TCP, UDP, HTTP/2 specifics, a `.proto` of the messages and brokered
+transports are not part of version 1. The forward WebSocket binding (`ws`:
+`wsExecute` and `serveWebSocket`) and the TCP binding (`tcp`: `tcpExecute`
+and `serveTcp`, over TCP, TLS or a Unix socket) are, and a session over a
+channel you open yourself works as well.
+
+- **WebSockets over HTTP/2 or HTTP/3 are not carried**: Bun serves and dials
+  them over HTTP/1.1 only, so a path in front that speaks only HTTP/2 to the
+  executor cannot carry the `ws` binding.
+- **A resume needs the same executor.** Several instances behind one url
+  resume a dropped socket only with a sticky route; otherwise the attempts
+  settle through `status`.

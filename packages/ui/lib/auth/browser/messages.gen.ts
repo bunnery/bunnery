@@ -31,6 +31,11 @@ export type AuthUiMessageKey =
   | "auth.checkEmail.signUp"
   | "auth.checkEmail.title"
   | "auth.checkEmail.verify"
+  | "auth.confirm.noPassword"
+  | "auth.confirm.noPasswordPopup"
+  | "auth.confirm.signInAgain"
+  | "auth.confirm.signInAgainIntro"
+  | "auth.confirm.signInAgainPopup"
   | "auth.emailCode.back"
   | "auth.emailCode.changeEmail"
   | "auth.emailCode.codeLabel"
@@ -96,6 +101,7 @@ export type AuthUiMessageKey =
   | "auth.errors.VERIFICATION_EMAIL_NOT_ENABLED"
   | "auth.errors.blocked"
   | "auth.errors.captcha"
+  | "auth.errors.encryptionRequired"
   | "auth.errors.locked"
   | "auth.errors.network"
   | "auth.errors.originRefused"
@@ -271,6 +277,7 @@ export type AuthUiMessageKey =
   | "auth.sessions.revokeOthers"
   | "auth.sessions.revoked"
   | "auth.sessions.signedIn"
+  | "auth.sessions.stale"
   | "auth.sessions.thisDevice"
   | "auth.sessions.title"
   | "auth.sessions.unknownDevice"
@@ -383,7 +390,38 @@ export type AuthUiMessageKey =
   | "kit.password.show"
   | "kit.password.showLabel"
   | "kit.provider.continueWith"
-  | "kit.provider.lastUsed";
+  | "kit.provider.lastUsed"
+  | "kit.stepUp.back"
+  | "kit.stepUp.cancel"
+  | "kit.stepUp.checking"
+  | "kit.stepUp.close"
+  | "kit.stepUp.code"
+  | "kit.stepUp.codePrompt"
+  | "kit.stepUp.confirm"
+  | "kit.stepUp.confirmed"
+  | "kit.stepUp.confirmedNoOpener"
+  | "kit.stepUp.continue"
+  | "kit.stepUp.differentUser"
+  | "kit.stepUp.intro"
+  | "kit.stepUp.introPasswordOnly"
+  | "kit.stepUp.locked"
+  | "kit.stepUp.noSecondFactor"
+  | "kit.stepUp.noSession"
+  | "kit.stepUp.noSessionInline"
+  | "kit.stepUp.password"
+  | "kit.stepUp.passwordPlaceholder"
+  | "kit.stepUp.refused"
+  | "kit.stepUp.serverError"
+  | "kit.stepUp.signedInAs"
+  | "kit.stepUp.startAgain"
+  | "kit.stepUp.startAgainButton"
+  | "kit.stepUp.title"
+  | "kit.stepUp.tooManyMinutes"
+  | "kit.stepUp.tooManySeconds"
+  | "kit.stepUp.tryAgain"
+  | "kit.stepUp.unreachable"
+  | "kit.stepUp.wrongCode"
+  | "kit.stepUp.wrongPassword";
 
 /** The auth UI's text, one message per key, in ICU MessageFormat. */
 export type AuthUiText = { readonly [K in AuthUiMessageKey]: string };
@@ -411,6 +449,11 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "auth.checkEmail.signUp": { args: ["email"], tags: [] },
   "auth.checkEmail.title": { args: [], tags: [] },
   "auth.checkEmail.verify": { args: ["email"], tags: [] },
+  "auth.confirm.noPassword": { args: [], tags: [] },
+  "auth.confirm.noPasswordPopup": { args: [], tags: [] },
+  "auth.confirm.signInAgain": { args: [], tags: [] },
+  "auth.confirm.signInAgainIntro": { args: [], tags: [] },
+  "auth.confirm.signInAgainPopup": { args: [], tags: [] },
   "auth.emailCode.back": { args: [], tags: [] },
   "auth.emailCode.changeEmail": { args: [], tags: [] },
   "auth.emailCode.codeLabel": { args: [], tags: [] },
@@ -482,6 +525,7 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "auth.errors.VERIFICATION_EMAIL_NOT_ENABLED": { args: [], tags: [] },
   "auth.errors.blocked": { args: [], tags: [] },
   "auth.errors.captcha": { args: [], tags: [] },
+  "auth.errors.encryptionRequired": { args: [], tags: [] },
   "auth.errors.locked": { args: [], tags: [] },
   "auth.errors.network": { args: [], tags: [] },
   "auth.errors.originRefused": { args: [], tags: [] },
@@ -657,6 +701,7 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "auth.sessions.revokeOthers": { args: [], tags: [] },
   "auth.sessions.revoked": { args: ["device"], tags: [] },
   "auth.sessions.signedIn": { args: ["date"], tags: [] },
+  "auth.sessions.stale": { args: [], tags: [] },
   "auth.sessions.thisDevice": { args: [], tags: [] },
   "auth.sessions.title": { args: [], tags: [] },
   "auth.sessions.unknownDevice": { args: [], tags: [] },
@@ -770,6 +815,37 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "kit.password.showLabel": { args: [], tags: [] },
   "kit.provider.continueWith": { args: ["provider"], tags: [] },
   "kit.provider.lastUsed": { args: [], tags: [] },
+  "kit.stepUp.back": { args: [], tags: [] },
+  "kit.stepUp.cancel": { args: [], tags: [] },
+  "kit.stepUp.checking": { args: [], tags: [] },
+  "kit.stepUp.close": { args: [], tags: [] },
+  "kit.stepUp.code": { args: [], tags: [] },
+  "kit.stepUp.codePrompt": { args: [], tags: [] },
+  "kit.stepUp.confirm": { args: [], tags: [] },
+  "kit.stepUp.confirmed": { args: [], tags: [] },
+  "kit.stepUp.confirmedNoOpener": { args: [], tags: [] },
+  "kit.stepUp.continue": { args: [], tags: [] },
+  "kit.stepUp.differentUser": { args: [], tags: [] },
+  "kit.stepUp.intro": { args: [], tags: [] },
+  "kit.stepUp.introPasswordOnly": { args: [], tags: [] },
+  "kit.stepUp.locked": { args: [], tags: [] },
+  "kit.stepUp.noSecondFactor": { args: [], tags: [] },
+  "kit.stepUp.noSession": { args: [], tags: [] },
+  "kit.stepUp.noSessionInline": { args: [], tags: [] },
+  "kit.stepUp.password": { args: [], tags: [] },
+  "kit.stepUp.passwordPlaceholder": { args: [], tags: [] },
+  "kit.stepUp.refused": { args: ["code", "hasCode", "status"], tags: [] },
+  "kit.stepUp.serverError": { args: [], tags: [] },
+  "kit.stepUp.signedInAs": { args: ["email"], tags: ["strong"] },
+  "kit.stepUp.startAgain": { args: [], tags: [] },
+  "kit.stepUp.startAgainButton": { args: [], tags: [] },
+  "kit.stepUp.title": { args: [], tags: [] },
+  "kit.stepUp.tooManyMinutes": { args: ["minutes"], tags: [] },
+  "kit.stepUp.tooManySeconds": { args: ["seconds"], tags: [] },
+  "kit.stepUp.tryAgain": { args: [], tags: [] },
+  "kit.stepUp.unreachable": { args: [], tags: [] },
+  "kit.stepUp.wrongCode": { args: [], tags: [] },
+  "kit.stepUp.wrongPassword": { args: [], tags: [] },
 });
 
 /** The languages the auth UI has built in besides English (the pseudo-locales aside). */

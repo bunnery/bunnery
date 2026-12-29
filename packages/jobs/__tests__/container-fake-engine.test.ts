@@ -1732,6 +1732,34 @@ describe("the container entry", () => {
     expect(last?.error?.name).toBe("RunKilledError");
   }, 15_000);
 
+  it("handles SIGTERM after start, while the processor is still loading, as a close: RunKilledError, 143", async () => {
+    // A `docker stop` once the runner has the attempt is a kill, however far
+    // the processor got: here it has not even finished importing.
+    const dir = markers();
+    const { proc, prefix } = entry(fixture("slow-import"), { MARKER_DIR: dir });
+    // `ready` first: the runner is up and reads its stdin.
+    const reader = proc.stdout.getReader();
+    const decoder = new TextDecoder();
+    let stdout = decoder.decode((await reader.read()).value, { stream: true });
+    startRun(proc, fixture("slow-import"));
+    await Bun.sleep(100);
+    proc.kill("SIGTERM");
+    expect(await proc.exited).toBe(143);
+    // The premise: the stop landed before the processor's module had loaded.
+    expect(existsSync(join(dir, "started"))).toBe(false);
+    for (
+      let read = await reader.read();
+      !read.done;
+      read = await reader.read()
+    ) {
+      stdout += decoder.decode(read.value, { stream: true });
+    }
+    const sent = messages(stdout, prefix);
+    const last = sent.at(-1);
+    expect(last?.t).toBe("error");
+    expect(last?.error?.name).toBe("RunKilledError");
+  }, 15_000);
+
   it("exits 143 on SIGTERM before start, without importing the processor", async () => {
     const dir = markers();
     const { proc } = entry(fixture("import-marker"), { MARKER_DIR: dir });

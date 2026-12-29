@@ -8,6 +8,7 @@ import type {
 import { getText } from "../../../../kit/i18n";
 import { displayText, formatNumber } from "../../../format";
 import { formatMs } from "../duration";
+import { ISOLATION_TEXT, isolationRequiredText } from "../../isolation";
 import { SUMMON_POLICY_TEXT } from "./text";
 
 /**
@@ -288,6 +289,7 @@ export function summonPolicyRows(
   );
   const group = policy.circuit.group;
   const t = getText(SUMMON_POLICY_TEXT);
+  const isolation = getText(ISOLATION_TEXT);
   const rows: (Draft | false)[] = [
     {
       id: "triggers",
@@ -427,6 +429,16 @@ export function summonPolicyRows(
         ),
       ],
       hint: t("servedByHint"),
+    },
+    {
+      id: "require-isolation",
+      label: isolation("requiredLabel"),
+      pieces: [
+        piece(isolationRequiredText(policy.requireIsolation), [
+          "requireIsolation",
+        ]),
+      ],
+      hint: isolation("requiredHint"),
     },
     {
       id: "env",

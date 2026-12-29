@@ -309,4 +309,51 @@ describe("the sessions page", () => {
       expect(page().getByText("Only this device is signed in")).toBeTruthy(),
     );
   });
+
+  it("a session too old to list them: confirm it's you, and come back", async () => {
+    await start(
+      "/auth/account/sessions",
+      {
+        "GET /list-sessions": () => ({
+          status: 403,
+          body: { code: "SESSION_NOT_FRESH", message: "Session is not fresh" },
+        }),
+      },
+      fixtureConfig({ stepUp: { endpoint: "/step-up" } }),
+    );
+    await waitFor(() =>
+      expect(
+        page().getByText(
+          "Seeing the devices signed in needs a recent sign-in.",
+        ),
+      ).toBeTruthy(),
+    );
+    expect(
+      page()
+        .getByRole("link", { name: "Confirm it's you" })
+        .getAttribute("href"),
+    ).toBe("/auth/confirm?returnTo=%2Fauth%2Faccount%2Fsessions");
+    // The page's one way on, drawn as its primary button (a touch-sized
+    // target on a phone), not a bare text link.
+    expect(
+      page().getByRole("link", { name: "Confirm it's you" }).className,
+    ).toBe("btn btn-primary auth-submit");
+    expect(page().queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("without a step-up handler, the same list offers to sign in again", async () => {
+    await start("/auth/account/sessions", {
+      "GET /list-sessions": () => ({
+        status: 403,
+        body: { code: "SESSION_NOT_FRESH", message: "Session is not fresh" },
+      }),
+    });
+    await waitFor(() =>
+      expect(
+        page()
+          .getByRole("link", { name: "Sign in again" })
+          .getAttribute("href"),
+      ).toBe("/auth/sign-in?returnTo=%2Fauth%2Faccount%2Fsessions"),
+    );
+  });
 });

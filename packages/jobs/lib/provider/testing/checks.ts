@@ -1,6 +1,11 @@
 import type { SummonResult } from "../../summon/types";
 import type { ProviderCallContext } from "../context";
-import type { ProviderCheck, SummonCapabilities, UnitStatus } from "../define";
+import type {
+  ProviderCheck,
+  SummonCapabilities,
+  SummonIsolation,
+  UnitStatus,
+} from "../define";
 import type { ProviderErrorKind } from "../errors";
 import type { FactProblem } from "../redact";
 import type { FakePlatform, FakeRequestRecord } from "./fake";
@@ -10,7 +15,13 @@ import { CODE_SHAPED } from "../../summon/controller";
 import { dedupeKeyFor } from "../../summon/marker";
 import { ProviderError, providerErrorFacts } from "../errors";
 import { factProblem } from "../redact";
-import { describeThrown, DIRECT_QUEUE, fakeOf, KIT_TIMERS } from "./run";
+import {
+  describeThrown,
+  DIRECT_QUEUE,
+  fakeOf,
+  KIT_TIMERS,
+  stopHandles,
+} from "./run";
 import { trackTimers } from "./scan";
 import { FIXTURE_ENV } from "./worker";
 
@@ -83,6 +94,25 @@ function malformed(capabilities: SummonCapabilities): string | undefined {
   }
   if (c.poolSize !== undefined && !positiveInt(c.poolSize)) {
     return "poolSize is not a positive whole number";
+  }
+  const isolation = c.isolation as Partial<SummonIsolation> | undefined;
+  if (isolation !== undefined) {
+    if (typeof isolation !== "object" || isolation === null) {
+      return "isolation is not { boundary, perJob, egress }";
+    }
+    if (
+      !["none", "container", "gvisor", "microvm", "vm"].includes(
+        isolation.boundary as string,
+      )
+    ) {
+      return `isolation.boundary is ${JSON.stringify(isolation.boundary)}`;
+    }
+    if (typeof isolation.perJob !== "boolean") {
+      return "isolation.perJob is not a boolean";
+    }
+    if (!["none", "restricted", "open"].includes(isolation.egress as string)) {
+      return `isolation.egress is ${JSON.stringify(isolation.egress)}`;
+    }
   }
   const dedupe = c.dedupe;
   if (typeof dedupe !== "object" || dedupe === null) {
@@ -544,6 +574,13 @@ export async function concurrencyChecks(run: KitRun): Promise<void> {
       "summon.concurrency.distinct-ids",
       problems.length === 0 ? "pass" : "fail",
       problems.length === 0 ? undefined : problems.slice(0, 3).join("; "),
+    );
+    // A wake pool of `n` is now full: give the next check its pool back.
+    await stopHandles(
+      run,
+      outcomes.flatMap((outcome) =>
+        outcome.ok ? handlesOf(outcome.value) : [],
+      ),
     );
   }
 

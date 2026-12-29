@@ -1,0 +1,116 @@
+# The Node.js reference executor
+
+A remote executor for @bunnery/jobs in plain Node.js, protocol version 1
+over HTTP. It serves both bindings, `http` (one signed JSON answer per
+request) and `http-stream` (signed frames as the job runs). It uses
+`node:http` and `node:crypto` and nothing else: one file,
+[`executor.mjs`](executor.mjs), with no `package.json` and no install.
+
+It is checked on Node.js 24; older majors are not tested.
+
+## Run it
+
+```bash
+EXECUTOR_SECRET=change-me-to-a-long-random-secret node executor.mjs
+```
+
+It prints one line when it listens:
+
+```json
+{"listening":"http://127.0.0.1:41234/bun-jobs","pid":1234}
+```
+
+Point a worker at that URL with the same secret:
+
+```ts
+jobs.remoteWorker("media", {
+  url: "http://127.0.0.1:41234/bun-jobs",
+  secret: process.env.EXECUTOR_SECRET!,
+  binding: "http-stream", // or "http"
+});
+```
+
+`EXECUTOR_PORT`, `EXECUTOR_HOST` and the other `EXECUTOR_*` variables in
+[the folder's README](../README.md#the-contract-every-reference-keeps)
+change where it listens and its limits. A comma list in `EXECUTOR_SECRET`
+is a rotation list: the first key signs, and any of them verifies.
+
+## Put your own handlers in
+
+The `HANDLERS` object near the top maps a job name to an async function:
+
+```js
+const HANDLERS = {
+  resize: async (job, signal) => {
+    job.progress(10);
+    job.log(`resizing ${job.data.url}`);
+    const image = await resize(job.data.url, { signal });
+    return { width: image.width, height: image.height };
+  },
+};
+```
+
+- `job` has `id`, `name`, `data`, `attempt`, `log(line)` and
+  `progress(value)`. A log line and a progress value reach the worker at
+  once on `http-stream`, and with the outcome on `http`.
+- `signal` aborts when the gateway cancels the attempt or its time runs
+  out. Pass it on to what you call. The outcome is answered at once
+  either way, and the slot is freed when your function returns.
+- What you return is the job's result, any JSON. Throwing fails the
+  attempt, and the queue retries it; an error named
+  `UnrecoverableJobError` fails it for good.
+
+Its names are what the handshake lists, so a worker sends only those.
+
+## How it maps onto the protocol
+
+Each part is a section of `executor.mjs`, in this order:
+
+- **Signing.** `sign` and `verify` implement the HTTP signature:
+  `t=<seconds>,v1=<hex HMAC-SHA256>` over `t "." q|r "." body`, or over the
+  `bun-jobs-id` for a bodyless `GET`. The checks run in the protocol's
+  order: the header parses, then the MAC matches a key, then the timestamp
+  is within 300 s either way, then the signature was not seen before.
+  `frame` builds an `http-stream` frame line.
+- **The store.** A `Map` with expiry holds three kinds of record for 10
+  minutes: each job's newest fence, each attempt's outcome by its
+  `idempotencyKey`, and the alias `status` reads by attempt.
+- **Attempts.** `runJob` decides each job's fate in this order: no handler,
+  a redelivery joining the attempt still running, draining, no free slot,
+  a stale fence, an outcome already remembered. Only then does `execute` run
+  it, within the least of `EXECUTOR_MAX_DURATION_MS`, the job's `timeoutMs`
+  and the gateway's deadline less the gateway's own `now`.
+- **Streams.** `StreamLog` numbers and MACs each frame, keeps the last
+  megabyte for a minute so a dropped stream can be re-attached from its
+  `Last-Event-ID`, and writes to every reader.
+- **Validation.** `validate` checks each message against its op's schema
+  and answers the issues as a `VALIDATION` problem.
+- **Routes.** `post` takes a request through the protocol header, the size,
+  the signature, JSON, the version, the schema, and only then the op. A
+  refusal before the signature is checked is never signed.
+
+## What it leaves out
+
+- **One process holds the state.** The replay cache, the fences and the
+  remembered outcomes live in memory, so a restart forgets them, and two
+  copies behind a load balancer do not share them. For more than one
+  instance, put them in a shared store with expiry (Redis, a database) and
+  keep `runJob`'s order of checks.
+- **No sessions and no runs.** It serves the `http` and `http-stream`
+  bindings, not WebSocket sessions, and answers an invoke of kind `run`
+  with `handler-not-found`.
+- **No TLS.** Serve it behind a TLS-terminating proxy, or swap `node:http`
+  for `node:https`.
+- **No health checks of its own.** `health` and `/readyz` report capacity
+  and draining; add your own checks (a database ping) to both.
+
+## Check it
+
+From the repository's root:
+
+```bash
+bun scripts/executors.ts --only node
+```
+
+That runs every conformance check against it, including the published
+signature and frame vectors through `node executor.mjs --self-test`.

@@ -89,7 +89,7 @@ reconciled ones of `worker-runtimes/README.md` §11.
 | **2a**: protocol, health, execute facet, `http`, `http-stream` | **PARTIAL**: 3 of 12 PRs | #261 (PR-2a1), #263 (PR-2a2), #270 (PR-2a3) | PR-2a4 `RemoteTarget` and `RemoteWorker`; 2a5 batching and the attempt state machine; 2a6 the execute facet and `httpsExecute`; 2a7 health and the session shape; 2a8 `http-stream` and `serveHttp`; 2a9 fakes and re-measure; 2a10 `RemoteRunner`; 2a11 `PROTOCOL.md`; 2a12 guides | ~28.5 d / ~39 d |
 | **2b**: the reliability layer, `ws` | NOT STARTED | — | PR-2b1, 2b2, 2b3 | ~9.5 d / ~9.5 d |
 | **2r**: the gateway (`worker-gateway-and-isolation.md`) | NOT STARTED | — | Carries this plan's `ws-reverse` and its claim gate: PR-g1a (~2.5 d) and PR-g1b (~2 d), moved out of 2d. Its other PRs (g2–g6) belong to the gateway plan | ~4.5 d of this plan's work, within 2r's ~22 d |
-| **2c**: `tcp`, TLS, Unix, the binary codec, sealing, the Python executor | NOT STARTED | — | All of §7.7, §4.3.2, §4.4.3 | ~10 d / ~10 d |
+| **2c**: `tcp`, TLS, Unix, the binary codec, sealing, the Python executor | BUILT 2026-12-26, not merged (Track C): the binary codec and sealing (`lib/remote/protocol/binary.ts`, `lib/remote/aead.ts`), the seal agreed in `hello`/`welcome`, `./providers/tcp` `tcpExecute`, the `tcp+tls:`/`tcp:`/`unix:` urls, `serveTcp`, Appendix D and vectors V.4/V.5, the Python fixture. The executor's refusal code does not reach the gateway over TCP (no close reason on the wire) | — | All of §7.7, §4.3.2, §4.4.3 | ~10 d / ~10 d |
 | **2d** (what remains): reverse TCP, SSE session mode | NOT STARTED | — | §7.6's reverse TCP; §7.4 (c) | ~4.5 d / ~4.5 d (was ~8.5 d) |
 | **2e**: `udp` | NOT STARTED | — | All of §7.8 and §4.5.3 | ~10 d / ~10 d |
 | **2f**: HTTP/2 flag, informative `.proto` | NOT STARTED | — | §7.9, appendices F and G | ~1.5 d / ~1.5 d |
@@ -132,7 +132,7 @@ The PRs are those sliced in `worker-runtimes/README.md` §11.
 |---|---|---|
 | §4.1–§4.2 | The twenty messages and their bodies | **DONE as schemas** (#261), with changes noted in §4 and §4.2: three exchange-only `op`s; `queue` on job references (#270) |
 | §4.3.1, §4.4.1, §4.4.2 (text) | Text frame, frame MAC, handshake MAC, replay rules | **DONE** (#263) |
-| §4.3.2, §4.4.3, §4.4.2 (binary, UDP) | Binary frame, sealing, `pn` window | NOT STARTED (2c, 2e) |
+| §4.3.2, §4.4.3, §4.4.2 (binary, UDP) | Binary frame, sealing, `pn` window | BUILT for TCP (2c, not merged: `pn` strictly increasing, no window); UDP's window NOT STARTED (2e) |
 | §4.4.5 | X25519 forward-secret mode | NOT STARTED; Phase 4; Q-T3 open |
 | §4.5 | Reliability layer | NOT STARTED (PR-2b1; §4.5.3 in 2e) |
 | §4.6 | Session state machine | NOT STARTED (PR-2a7, PR-2b1) |
@@ -150,7 +150,7 @@ The PRs are those sliced in `worker-runtimes/README.md` §11.
 | §7.4 `sse` | (a) parser, (b) `Last-Event-ID`, (c) session mode | (a) **DONE** (#263); (b) NOT STARTED (PR-2a8); (c) NOT STARTED (2d) |
 | §7.5 `ws` | Forward WebSocket | NOT STARTED (PR-2b2) |
 | §7.6 `ws-reverse`, reverse TCP | Reversed bindings | NOT STARTED. `ws-reverse` **moved to 2r** (PR-g1a, PR-g1b); reverse TCP stays in 2d |
-| §7.7 `tcp` / §7.8 `udp` / §7.9 HTTP/2 | Bindings | NOT STARTED (2c / 2e / 2f) |
+| §7.7 `tcp` / §7.8 `udp` / §7.9 HTTP/2 | Bindings | `tcp` BUILT (2c, not merged); `udp` and HTTP/2 NOT STARTED (2e / 2f) |
 | §7.10 gRPC, §7.12 brokers | Plugins | Nothing first-party to build, as designed. The `.proto` is 2f; the broker guide is Phase 3 |
 | §7.11 HTTP/3, QUIC | Deferred | **DEFERRED** as designed. HTTP/3 also arrives as an experimental `fetch` option of the gateway's `http-poll` (gateway plan Q4) and of `httpVersion` (Q-2.9) |
 | — `http-poll` | A reversed binding over plain HTTP | **Added after this plan** by the gateway plan (Q4, 2026-09-29), in 2r (PR-g4). NOT STARTED |

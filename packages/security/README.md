@@ -407,7 +407,13 @@ limit, a preset's included, a counted rule of `request`, or the login defences
 on a sign-in). A request under its limits leaves no hit on the decision, so
 `counted` is how to tell "limited here" from "only checked". Its `captcha` is
 what the CAPTCHA check made of the request, once it ran (see
-[CAPTCHA rules](#captcha-rules)).
+[CAPTCHA rules](#captcha-rules)). It takes the `BunRequest`, its native
+`Request`, or the `Request` an app passed to a socket-free
+`router.fetch(request)`, which serves a copy of it: after that call answered
+or threw, `requestSecurity(request)` answers what `requestSecurity(req)`
+does, through @bunnery/common's `bunRequestOf()`, held as long as the app
+holds its `Request`. `withSecurity()` forgets a request once its answer is
+final, so there it answers `undefined` afterwards.
 
 `securityProfile(name, options)` marks a route: the name, for the app
 (`requestSecurity(req).profile`) and for the presets and counters a profile
@@ -1837,10 +1843,12 @@ const partners = partnerVerification({
 ```
 
 - **Counters**: `partners.refused { client, code }` (the client `(none)`
-  before it is known), `partners.requests { client, key }` (each verified
-  call and each client the token endpoint authenticated, under the key id
-  of the credential that matched, `(none)` for an unsigned call: the
-  control plane's "last used" of a credential) and
+  before it is known), `partners.requests { client, key, endpoint }` (each
+  verified call and each client the token endpoint authenticated, under the
+  key id of the credential that matched, `(none)` for an unsigned call, and
+  the endpoint, `requests` for a call and `token` for the token endpoint:
+  the control plane's "last used" of a credential, and of a client's last
+  call) and
   `partners.new-address { client, kind: "ip", subject }`.
 - **Events**, with `ring`: each refusal as a `block` under the rule
   `partner:<code>`, each new address as a `log` under
@@ -3116,7 +3124,14 @@ const api = createSecurityApi({ store, /* … */ partners: registry });
   key ids and dates only, never a secret, a hash or a sealed value, and
   when each credential was last used (`lastUsedAt`, from the
   `partners.requests` counter's `key`, to the minute for the last 6 hours,
-  the hour for 14 days and the day for 90); one client also marks a
+  the hour for 14 days and the day for 90). Each client also says when it
+  last made a call that verified (its own `lastUsedAt`, from the same
+  counter's `client`, at the same granularity): a signed call where the
+  client signs its calls, any verified call where it does not, and never
+  a token request, so a client that only fetches tokens has none. Absent,
+  the client was not seen in 90 days, or the store keeps no analytics.
+  The list reads it for the whole page in the same three queries as the
+  credentials' dates. One client also marks a
   signing secret that does not open (`unreadable: true`). Each credential
   also says when it was registered (`registeredAt`, milliseconds since
   the epoch): `partnerRegistry` records it when a credential is first

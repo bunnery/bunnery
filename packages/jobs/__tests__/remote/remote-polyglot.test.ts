@@ -1,0 +1,225 @@
+/**
+ * The conformance run for remote executors in other languages: every check
+ * of `helpers/executorConformance.ts`, against an executor in a process of
+ * its own, over the wire.
+ *
+ * It always runs against the TypeScript reference under the same contract,
+ * so the checks themselves stay proved. The references in `executors/<lang>/`
+ * run when `BUN_JOBS_TEST_EXECUTORS` names them (a comma list, or `all`),
+ * each built from its `executor.json` first; unset, they are skipped
+ * visibly. A language named whose toolchain is missing fails: a set variable
+ * is a claim of coverage. `bun scripts/executors.ts` at the repository's
+ * root runs them one language at a time.
+ *
+ * Each run also has its negative controls: a proxy that breaks every MAC
+ * the executor sends must fail the signed-answer and stream checks, one that
+ * makes every claim newer must fail the stale-fence check, and a changed
+ * self-test input must no longer match.
+ */
+
+import type {
+  CheckContext,
+  ExecutorManifest,
+} from "../helpers/executorConformance";
+import type { ExternalExecutorSpec } from "../helpers/spawnExecutor";
+import { readdirSync } from "node:fs";
+import process from "node:process";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import {
+  bunReferenceSpec,
+  buildExecutor,
+  CONFORMANCE_CHECKS,
+  EXECUTORS_DIR,
+  fenceRewritingProxy,
+  macFlippingProxy,
+  manifestSpec,
+  placeOf,
+  readManifest,
+  runSelfTest,
+  selfTestCase,
+  startForChecks,
+} from "../helpers/executorConformance";
+import { SECRET } from "../helpers/remoteExecutor";
+
+/** The languages `executors/` holds: each folder with an `executor.json`. */
+function available(): string[] {
+  try {
+    return readdirSync(EXECUTORS_DIR, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .filter((name) => {
+        try {
+          readManifest(name);
+          return true;
+        } catch {
+          return false;
+        }
+      })
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
+/** The languages `BUN_JOBS_TEST_EXECUTORS` names. */
+function selected(): string[] {
+  const value = (process.env.BUN_JOBS_TEST_EXECUTORS ?? "").trim();
+  if (value === "") {
+    return [];
+  }
+  if (value === "all") {
+    return available();
+  }
+  return value
+    .split(",")
+    .map((name) => name.trim())
+    .filter((name) => name.length > 0);
+}
+
+/** One executor to run the checks against. */
+interface Target {
+  label: string;
+  spec: (env?: Record<string, string>) => ExternalExecutorSpec;
+  manifest?: ExecutorManifest;
+}
+
+const targets: Target[] = [
+  { label: "bun", spec: (env) => bunReferenceSpec(env) },
+  ...selected().map((lang): Target => {
+    const manifest = readManifest(lang);
+    return {
+      label: lang,
+      spec: (env) => manifestSpec(manifest, env),
+      manifest,
+    };
+  }),
+];
+
+/** The checks whose failure a broken MAC must cause. */
+const MAC_CHECKS = [
+  "handshake.full",
+  "signing.answer",
+  "invoke.echo",
+  "stream.sse",
+];
+
+for (const target of targets) {
+  describe(`remote executor conformance: ${target.label}`, () => {
+    const cleanups: (() => unknown)[] = [];
+    let ctx: CheckContext;
+
+    beforeAll(async () => {
+      if (target.manifest !== undefined) {
+        const place = placeOf(target.manifest);
+        if (place.where === "none") {
+          throw new Error(
+            `BUN_JOBS_TEST_EXECUTORS names ${target.label}, but ${place.missing} is not on PATH${target.manifest.docker === undefined ? "" : " and docker is not either"}`,
+          );
+        }
+        await buildExecutor(target.manifest);
+      }
+      ctx = await startForChecks(target.spec(), cleanups);
+    }, 600_000);
+
+    afterAll(async () => {
+      for (const cleanup of cleanups.splice(0).reverse()) {
+        await cleanup();
+      }
+    });
+
+    it("vectors.self-test: the signer and the frame codec give Appendix V's answers", async () => {
+      const { input, expected } = selfTestCase();
+      expect(await runSelfTest(target.spec(), input)).toEqual(expected);
+    }, 30_000);
+
+    it("vectors.negative-control: a changed input no longer gives the published answer", async () => {
+      const { input, expected } = selfTestCase();
+      const sign = input.sign as { body: string | null }[];
+      const frames = input.frames as { json: string }[];
+      sign[0] = { ...sign[0], body: `${sign[0].body} ` };
+      frames[0] = { ...frames[0], json: frames[0].json.replace("}", " }") };
+      const answer = await runSelfTest(target.spec(), input);
+      expect((answer.sign as string[])[0]).not.toBe(
+        (expected.sign as string[])[0],
+      );
+      expect((answer.frames as string[])[0]).not.toBe(
+        (expected.frames as string[])[0],
+      );
+    }, 30_000);
+
+    for (const check of CONFORMANCE_CHECKS) {
+      it(
+        check.id,
+        async () => {
+          if (check.feature !== undefined && !ctx.features.has(check.feature)) {
+            console.log(
+              `SKIP ${target.label} ${check.id}: the handshake does not list "${check.feature}"`,
+            );
+            return;
+          }
+          await check.run(ctx);
+        },
+        check.timeoutMs ?? 15_000,
+      );
+    }
+
+    describe("negative controls", () => {
+      const planted: (() => unknown)[] = [];
+      afterAll(async () => {
+        for (const cleanup of planted.splice(0).reverse()) {
+          await cleanup();
+        }
+      });
+
+      it("a proxy breaking every MAC fails the signed-answer and stream checks", async () => {
+        const broken = await startForChecks(target.spec(), planted, (origin) =>
+          macFlippingProxy(origin),
+        );
+        for (const id of MAC_CHECKS) {
+          const check = CONFORMANCE_CHECKS.find((entry) => entry.id === id)!;
+          if (
+            check.feature !== undefined &&
+            !broken.features.has(check.feature)
+          ) {
+            continue;
+          }
+          let failed = false;
+          try {
+            await check.run(broken);
+          } catch {
+            failed = true;
+          }
+          expect(failed, `${id} fails behind a MAC-breaking proxy`).toBe(true);
+        }
+      }, 60_000);
+
+      it("a proxy making every claim newer fails the stale-fence check", async () => {
+        const unfenced = await startForChecks(
+          target.spec(),
+          planted,
+          (origin) => fenceRewritingProxy(origin, SECRET),
+        );
+        if (!unfenced.features.has("fencing")) {
+          console.log(`SKIP ${target.label}: no fencing advertised`);
+          return;
+        }
+        const check = CONFORMANCE_CHECKS.find(
+          (entry) => entry.id === "fencing.stale",
+        )!;
+        let failed = false;
+        try {
+          await check.run(unfenced);
+        } catch {
+          failed = true;
+        }
+        expect(failed, "fencing.stale fails when no claim is ever older").toBe(
+          true,
+        );
+      }, 30_000);
+    });
+  });
+}
+
+if (selected().length === 0) {
+  it.skip(`executors/<lang>: set BUN_JOBS_TEST_EXECUTORS to a comma list of ${available().join(", ") || "languages"}, or all, to run them`, () => {});
+}

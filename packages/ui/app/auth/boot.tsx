@@ -18,6 +18,7 @@ import { createCaptchaGate } from "./captcha/gate";
 import { App } from "./App";
 import { readAuthUiConfig } from "./config";
 import { applyTheme, initialTheme, LOCALE_STORAGE_KEY } from "./theme";
+import { servedEncryptor, servedFetch } from "../kit/servedEncryptor";
 
 /** Options of {@link boot}. */
 export interface BootOptions {
@@ -33,6 +34,36 @@ export interface BootResult {
   config: AuthUiConfig;
   /** The React root; `unmount()` tears the pages down. */
   root: Root;
+}
+
+/** A `fetch(request)` of a test's, as the encryptor's `fetch(url, init)`; `undefined` for the global one. */
+function plainSend(
+  fetch: AuthApiOptions["fetch"],
+): ((input: string, init: RequestInit) => Promise<Response>) | undefined {
+  return fetch === undefined
+    ? undefined
+    : (input, init) => fetch(new Request(input, init));
+}
+
+/**
+ * The client's `fetch(request)` over `send(url, init)`, the served
+ * encryptor's: the request's method, headers, body, credentials and abort
+ * signal handed over as they are.
+ */
+function encryptedSend(
+  send: (input: string, init: RequestInit) => Promise<Response>,
+): NonNullable<AuthApiOptions["fetch"]> {
+  return async (request) =>
+    send(request.url, {
+      method: request.method,
+      headers: Object.fromEntries(request.headers.entries()),
+      body:
+        request.method === "GET" || request.method === "HEAD"
+          ? undefined
+          : new Uint8Array(await request.arrayBuffer()),
+      credentials: request.credentials,
+      signal: request.signal,
+    });
 }
 
 /** See the module comment. */
@@ -51,11 +82,14 @@ export function boot(options: BootOptions = {}): BootResult {
   }
   applyTheme(initialTheme(config.theme), doc.documentElement);
   applyLayout(config.layout, doc.documentElement);
-  const captcha = createCaptchaGate(
-    config,
-    BUILT_IN_WIDGETS,
-    options.client?.fetch,
-  );
+  // With `encryption`, every call to better-auth is encrypted, the
+  // CAPTCHA's retry with its token too: the gate sends through it.
+  const encryptor = servedEncryptor(config.encryption);
+  const send =
+    encryptor === undefined
+      ? options.client?.fetch
+      : encryptedSend(servedFetch(encryptor, plainSend(options.client?.fetch)));
+  const captcha = createCaptchaGate(config, BUILT_IN_WIDGETS, send);
   const api = createAuthApi(config, {
     ...options.client,
     fetch: captcha.fetch,
@@ -68,7 +102,16 @@ export function boot(options: BootOptions = {}): BootResult {
         builtIn={LOCALE_LOADERS}
         storageKey={LOCALE_STORAGE_KEY}
       >
-        <App value={{ config, api, captcha }} />
+        <App
+          value={{
+            config,
+            api,
+            captcha,
+            ...(options.client?.fetch === undefined
+              ? {}
+              : { fetch: options.client.fetch }),
+          }}
+        />
       </I18nProvider>
     </StrictMode>,
   );

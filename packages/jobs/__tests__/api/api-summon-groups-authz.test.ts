@@ -183,7 +183,9 @@ for (const local of [false, true]) {
           (group: { name: string }) => group.name === "media",
         );
         // The group-wide aggregates stay: they govern `renders` too.
-        expect(media).toMatchObject({
+        // A copy: Bun 1.4.2's toMatchObject writes its asymmetric matchers into
+        // the value it receives, and `media` is read again below.
+        expect(structuredClone(media)).toMatchObject({
           name: "media",
           budget: { hour: 2, day: 2 },
           queues: { renders: { day: 1 } },

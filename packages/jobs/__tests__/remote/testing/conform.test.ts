@@ -1,0 +1,351 @@
+/**
+ * `conformRemoteExecutor`: the reference executor passes every check, in
+ * process and over a socket; each rule the kit claims to hold is shown by a
+ * mutant, an executor broken in exactly that way, failing exactly the
+ * check that names it (the negative controls).
+ */
+import type { RemoteExecutor } from "../../../lib/remote";
+import type { RemoteConformanceReport } from "../../../lib/remote/testing/report";
+import { describe, expect, it } from "bun:test";
+import { assertConformance } from "../../../lib/provider/testing/report";
+import { createRemoteExecutor, signEnvelope } from "../../../lib/remote";
+import { serveHttp } from "../../../lib/remote/serve/index";
+import { conformRemoteExecutor } from "../../../lib/remote/testing/conform";
+import { SECRET } from "../../helpers/remoteExecutor";
+
+const URL_IN_PROCESS = "http://executor.test/jobs";
+
+/** A reference executor with an echo handler. */
+function reference(options: { maxBatch?: number } = {}): RemoteExecutor {
+  return createRemoteExecutor({
+    secret: SECRET,
+    name: "reference",
+    maxBatch: options.maxBatch ?? 4,
+    handlers: { echo: (job) => job.data },
+  });
+}
+
+/** The ids of the checks that did not pass, with their status. */
+function notPassed(report: RemoteConformanceReport): Record<string, string> {
+  return Object.fromEntries(
+    report.checks
+      .filter((check) => check.status !== "pass")
+      .map((check) => [check.id, check.status]),
+  );
+}
+
+/** Re-signs a JSON answer after `change` rewrote its body. */
+async function rewrite(
+  response: Response,
+  change: (body: Record<string, any>) => void,
+): Promise<Response> {
+  const body = (await response.json()) as Record<string, any>;
+  change(body);
+  const text = JSON.stringify(body);
+  const headers = new Headers(response.headers);
+  headers.set(
+    "bun-jobs-signature",
+    await signEnvelope(text, { direction: "response", secret: SECRET }),
+  );
+  return new Response(text, { status: response.status, headers });
+}
+
+/** Runs the kit in process against `handler`. */
+function conform(
+  handler: (request: Request) => Promise<Response>,
+  extra: Partial<Parameters<typeof conformRemoteExecutor>[0]> = {},
+) {
+  return conformRemoteExecutor({
+    url: URL_IN_PROCESS,
+    secret: SECRET,
+    echoName: "echo",
+    fetch: handler,
+    ...extra,
+  });
+}
+
+describe("conformRemoteExecutor on the reference executor", () => {
+  it("in process: every check passes", async () => {
+    const report = await conform(reference());
+    expect(notPassed(report)).toEqual({});
+    expect(report.ok).toBe(true);
+    expect(report.subject).toBe("reference");
+    expect(report.protocol).toEqual({ declared: [1], host: 1 });
+    expect(report.checks.length).toBeGreaterThanOrEqual(41);
+    assertConformance(report);
+  });
+
+  it("over a real socket, served by serveHttp: every check passes", async () => {
+    const server = serveHttp(reference(), {
+      hostname: "127.0.0.1",
+      port: 0,
+      path: "/jobs",
+    });
+    try {
+      const report = await conformRemoteExecutor({
+        url: server.url.href,
+        secret: SECRET,
+        echoName: "echo",
+      });
+      expect(notPassed(report)).toEqual({});
+    } finally {
+      await server.server.stop(true);
+    }
+  });
+
+  it("with maxBatch 1, the batch-of-two check is skipped, not failed", async () => {
+    const report = await conform(reference({ maxBatch: 1 }));
+    expect(notPassed(report)).toEqual({
+      "executor.batching.keyed-outcomes": "skip",
+    });
+  });
+
+  it("ids are stable and unique, and the report renders as a checklist", async () => {
+    const report = await conform(reference());
+    const ids = report.checks.map((check) => check.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ids) {
+      expect(id).toMatch(/^(executor|http-stream)\.[a-z-]+\.[a-z-]+$/);
+    }
+    const markdown = report.toMarkdown();
+    expect(markdown).toStartWith("# Conformance: reference\n");
+    expect(markdown).toContain("- [x] `executor.handshake.full` (must)");
+    expect(markdown).toContain("Result: conforms");
+  });
+
+  it("skip: a check the caller skips is reported skipped, and so are the ones after it", async () => {
+    const report = await conform(reference(), {
+      skip: ["http-stream.stream.answers"],
+    });
+    const skipped = notPassed(report);
+    expect(skipped["http-stream.stream.answers"]).toBe("skip");
+    expect(skipped["http-stream.stream.frames"]).toBe("skip");
+    expect(report.ok).toBe(true);
+  });
+
+  it("an executor that never answers fails the report within its timeouts, rather than hanging", async () => {
+    const started = Date.now();
+    const report = await conform(() => new Promise<Response>(() => {}), {
+      timeoutMs: 150,
+    });
+    expect(report.ok).toBe(false);
+    expect(Date.now() - started).toBeLessThan(5_000);
+    const full = report.checks.find(
+      (check) => check.id === "executor.handshake.full",
+    );
+    expect(full).toMatchObject({
+      status: "fail",
+      detail: expect.stringContaining("150 ms"),
+    });
+  });
+
+  it("refuses a scheme it has no checks for, and an empty echo name", async () => {
+    await expect(
+      conformRemoteExecutor({
+        url: "udp://127.0.0.1:9",
+        secret: SECRET,
+        echoName: "echo",
+      }),
+    ).rejects.toMatchObject({
+      name: "ConfigError",
+      message: expect.stringContaining("no checks for udp:"),
+    });
+    await expect(
+      conformRemoteExecutor({
+        url: URL_IN_PROCESS,
+        secret: SECRET,
+        echoName: "",
+      }),
+    ).rejects.toMatchObject({ name: "ConfigError" });
+  });
+});
+
+/** Each mutant: how it breaks the reference executor, and the checks that must then fail. */
+const MUTANTS: {
+  name: string;
+  mutate: (executor: RemoteExecutor) => (request: Request) => Promise<Response>;
+  fails: string[];
+}[] = [
+  {
+    name: "answers invokes unsigned",
+    mutate: (executor) => async (request) => {
+      const response = await executor(request);
+      if (request.method !== "POST") {
+        return response;
+      }
+      const headers = new Headers(response.headers);
+      headers.delete("bun-jobs-signature");
+      return new Response(response.body, { status: response.status, headers });
+    },
+    fails: ["executor.signing.accepted"],
+  },
+  {
+    name: "answers the handshake unsigned",
+    mutate: (executor) => async (request) => {
+      const response = await executor(request);
+      if (request.method !== "GET") {
+        return response;
+      }
+      const headers = new Headers(response.headers);
+      headers.delete("bun-jobs-signature");
+      return new Response(response.body, { status: response.status, headers });
+    },
+    fails: ["executor.handshake.full"],
+  },
+  {
+    name: "accepts a request signed with any key",
+    mutate: (executor) => async (request) => {
+      const response = await executor(request.clone() as Request);
+      if (response.status === 401) {
+        const code = ((await response.clone().json()) as { code: string }).code;
+        if (code === "SIGNATURE_INVALID") {
+          return new Response('{"op":"invoke-result"}', { status: 200 });
+        }
+      }
+      return response;
+    },
+    fails: [
+      "executor.signing.wrong-key",
+      "executor.signing.wrong-direction",
+      "executor.signing.body-changed",
+    ],
+  },
+  {
+    name: "answers an unknown op with a 500",
+    mutate: (executor) => async (request) => {
+      const response = await executor(request);
+      if (response.status === 400) {
+        const code = ((await response.clone().json()) as { code: string }).code;
+        if (code === "UNSUPPORTED_OP") {
+          return new Response("boom", { status: 500 });
+        }
+      }
+      return response;
+    },
+    fails: [
+      "executor.versioning.unknown-op",
+      "executor.versioning.response-op",
+    ],
+  },
+  {
+    name: "re-encodes the result",
+    mutate: (executor) => async (request) => {
+      const response = await executor(request);
+      if (request.method !== "POST" || response.status !== 200) {
+        return response;
+      }
+      if (!response.headers.get("content-type")?.includes("json")) {
+        return response;
+      }
+      return await rewrite(response, (body) => {
+        for (const outcome of body.outcomes ?? []) {
+          if (outcome.result?.text !== undefined) {
+            outcome.result.text = outcome.result.text.normalize("NFD");
+          }
+        }
+      });
+    },
+    fails: ["executor.invoke.completed"],
+  },
+  {
+    name: "reports an unknown name as an ordinary failure",
+    mutate: (executor) => async (request) => {
+      const response = await executor(request);
+      if (request.method !== "POST" || response.status !== 200) {
+        return response;
+      }
+      if (!response.headers.get("content-type")?.includes("json")) {
+        return response;
+      }
+      return await rewrite(response, (body) => {
+        for (const outcome of body.outcomes ?? []) {
+          if (outcome.status === "handler-not-found") {
+            outcome.status = "failed";
+          }
+        }
+      });
+    },
+    fails: ["executor.invoke.handler-not-found"],
+  },
+  {
+    name: "drops the jobs past the batch instead of rejecting them",
+    mutate: (executor) => async (request) => {
+      const response = await executor(request);
+      if (request.method !== "POST" || response.status !== 200) {
+        return response;
+      }
+      if (!response.headers.get("content-type")?.includes("json")) {
+        return response;
+      }
+      return await rewrite(response, (body) => {
+        if (Array.isArray(body.outcomes)) {
+          body.outcomes = body.outcomes.filter(
+            (outcome: { op: string }) => outcome.op !== "rejected",
+          );
+        }
+      });
+    },
+    fails: ["executor.batching.max-batch"],
+  },
+  {
+    name: "has no /healthz",
+    mutate: (executor) => async (request) =>
+      new URL(request.url).pathname.endsWith("/healthz")
+        ? new Response("not found", { status: 404 })
+        : await executor(request),
+    fails: ["executor.probe.healthz"],
+  },
+  {
+    name: "streams without the opening comment",
+    mutate: (executor) => async (request) => {
+      const response = await executor(request);
+      if (
+        !response.headers.get("content-type")?.startsWith("text/event-stream")
+      ) {
+        return response;
+      }
+      const text = (await response.text()).replace(/^: open\n\n/, "");
+      return new Response(text, {
+        status: response.status,
+        headers: response.headers,
+      });
+    },
+    fails: ["http-stream.stream.open-comment"],
+  },
+  {
+    name: "streams a frame changed on the way",
+    mutate: (executor) => async (request) => {
+      const response = await executor(request);
+      if (
+        !response.headers.get("content-type")?.startsWith("text/event-stream")
+      ) {
+        return response;
+      }
+      const text = (await response.text()).replace(
+        '"op":"accepted"',
+        '"op":"accepted","x":1',
+      );
+      return new Response(text, {
+        status: response.status,
+        headers: response.headers,
+      });
+    },
+    fails: ["http-stream.stream.frames"],
+  },
+];
+
+describe("conformRemoteExecutor's negative controls: each mutant fails its check", () => {
+  for (const mutant of MUTANTS) {
+    it(mutant.name, async () => {
+      const report = await conform(mutant.mutate(reference()));
+      const failed = report.checks
+        .filter((check) => check.status === "fail" || check.status === "warn")
+        .map((check) => check.id);
+      for (const id of mutant.fails) {
+        expect(failed, `${id} in ${report.toMarkdown()}`).toContain(id);
+      }
+      expect(report.ok).toBe(false);
+      expect(() => assertConformance(report)).toThrow(mutant.fails[0]);
+    });
+  }
+});

@@ -2,10 +2,10 @@
  * The options only a served UI takes, because they shape the page the UI
  * serves rather than a host's: `imageSources` (origins the page's CSP lets
  * images load from), `stylesheet` (a host stylesheet the shell links after
- * the UI's own) and `encryption` (the public keys the page encrypts its API
- * requests with). A mount or an embed lives in the host's page, under the
- * host's CSP and stylesheets, and takes the host's own `encryptor`, so it
- * has none of them.
+ * the UI's own) and `encryption` (the public keys the page encrypts its
+ * requests with: the jobs, security and docs UIs' and the sign-in pages').
+ * A mount or an embed lives in the host's page, under the host's CSP and
+ * stylesheets, and takes the host's own `encryptor`, so it has none of them.
  */
 import { createRequire } from "node:module";
 import type { ConfigFail } from "./browser/mountPath";

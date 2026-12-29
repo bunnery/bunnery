@@ -13,6 +13,12 @@
   font-size: var(--text-sm);
 }
 
+/* A client's last call wraps, so the list fits a tablet with it shown. */
+.table td.partner-last-call {
+  min-inline-size: 7rem;
+  white-space: normal;
+}
+
 /* ---- Sealed secrets that do not open ---- */
 .notice.partner-unreadable {
   margin-block: 0 var(--space-4);
@@ -212,6 +218,48 @@
 
 .partner-skeleton-short {
   inline-size: min(80px, 60%);
+}
+
+/* A phone shows the clients as cards: so does their skeleton. */
+@media (max-width: 719.98px) {
+  .partner-skeleton {
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .partner-skeleton-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+  }
+}
+
+/* A client's page and a form while they load. */
+.partner-skeleton-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.partner-skeleton-pair {
+  display: grid;
+  grid-template-columns: minmax(6rem, 30%) minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.partner-skeleton-timeline {
+  block-size: 2.5rem;
+}
+
+.partner-skeleton-input {
+  inline-size: 100%;
+  block-size: 2.5rem;
 }
 
 @media (prefers-reduced-motion: reduce) {

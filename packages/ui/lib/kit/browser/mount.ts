@@ -250,7 +250,7 @@ export interface MountOptions extends UiLocaleOptions {
    */
   fetch?: (input: string, init: RequestInit) => Promise<Response>;
   /**
-   * Encrypts every API request the UI makes, and opens each reply: what
+   * Encrypts the API requests the UI makes, and opens each reply: what
    * `createEncryptor()` of `@bunnery/encryption` returns, for the API's public
    * key. The API sits behind `encryptedRoute()` of `@bunnery/encryption/http`.
    * The UI loads what it needs from the encryptor when it sends its first
@@ -258,7 +258,10 @@ export interface MountOptions extends UiLocaleOptions {
    * `fetch` too, the encrypted request is sent through `fetch`. The jobs UI
    * encrypts its live-events socket with it too, when the API's socket takes
    * encrypted connections (`websocket.encryption` of `createJobsApi`), and
-   * opens none otherwise. Default: none, and requests go in plain text.
+   * opens none otherwise. The docs viewer encrypts its document and the
+   * try-it request of each operation the document marks with
+   * `x-bunnery-encryption`, and tries the others in plain text. Default:
+   * none, and requests go in plain text.
    */
   encryptor?: MountEncryptor;
   /**

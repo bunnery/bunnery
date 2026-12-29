@@ -149,6 +149,14 @@ export interface ExecuteOpenContext extends ProviderCallContext {
   /** The endpoint to open the channel to, from the target's `url` or `locate()`. */
   readonly endpoint: ExecuteEndpoint;
   /**
+   * Headers to send with the request that opens the channel, when it opens
+   * with one (a WebSocket upgrade): the target's own `headers`, the protocol
+   * version, a fresh `bun-jobs-id` and its `bun-jobs-signature`. Signed for
+   * this open alone: the executor refuses them after 300 s, or a second
+   * time. A facet that opens no HTTP request ignores them.
+   */
+  readonly headers: Readonly<Record<string, string>>;
+  /**
    * The target's TLS options, for a facet that dials TLS itself (a
    * WebSocket client). `ctx.fetch` already carries them for HTTP.
    */

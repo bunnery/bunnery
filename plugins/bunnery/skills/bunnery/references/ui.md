@@ -143,10 +143,23 @@ The silent ones come first, then the loud ones.
    encrypted too, and never opened in plain text: give `createJobsApi`
    `websocket: { encryption: { decryptor } }`, or the screens only poll. Call
    `api.websocket!.attach(app)` before `encryptedRoute()`, which otherwise
-   refuses the socket's upgrade. A served jobs or security page encrypts
-   only with `encryption: { publicKeys }` on `jobsUi()`/`securityUi()`
-   (`@bunnery/encryption` installed); without it, an API behind
-   `encryptedRoute()` answers its every call `415`.
+   refuses the socket's upgrade. A served page encrypts only with
+   `encryption: { publicKeys }` on `jobsUi()`, `securityUi()`, `docsUi()`
+   or `authUi()` (`@bunnery/encryption` installed); without it, a server
+   behind `encryptedRoute()` answers its every call `415`. The docs viewer,
+   served with `encryption` or mounted with `encryptor`, encrypts its
+   document, and a try-it request only when the document marks the operation
+   `x-bunnery-encryption` (`docsRouter()`'s document does, from the
+   `encryptedRoute()` covering it); an API's own `openapi()` mounted behind
+   an outer `encryptedRoute()` has no marks, so its try-its go plain and
+   get `415` until `markEncrypted()` marks it. That rule is the docs
+   viewer's alone: the jobs console's API reference sends its try-its
+   through the console's own client, encrypted like every call to its API,
+   whatever the document marks. A thunk's `document.json` stays plain. For
+   `authUi()`, put the `encryptedRoute()` in `mountAuth`'s `before` but
+   leave out the routes a browser opens from a link (`verify-email`,
+   `reset-password/`, `magic-link/verify`, `callback/`): a link cannot be
+   encrypted, so those answer `415` otherwise.
 5. **Trusting `returnTo`.** Validate that it is a local path inside the UI.
 6. **The same or a nested `basePath`** for the UI and its API, or
    `basePath: "/"`, throws `ConfigError`.
@@ -363,11 +376,29 @@ The silent ones come first, then the loud ones.
 40. **Bundling an embed (`<JobsConsole>`, `<SecurityConsole>`, the
     sign-in pages of `/auth/embed`) without code splitting.** The UI's whole
     English, which `machineTranslation: "ahead"` sends to the translator
-    (about 150 KiB for jobs or security, 21 KiB for the sign-in pages), is
+    (about 150 KiB for jobs or security, 26 KiB for the sign-in pages), is
     an `import()`: with splitting (`splitting: true` in `Bun.build`, Vite's
     and webpack's default) it is a chunk only that mode loads; without it,
     it is inlined in the host's bundle in every mode.
     (`app/kit/embed.tsx`)
+41. **Sending a person to sign in again for better-auth's
+    `SESSION_NOT_FRESH`.** With @bunnery/auth's `stepUpHandler()` mounted
+    and `authUi({ stepUp: { endpoint: handler.basePath } })`, the account
+    pages link to `/confirm?returnTo=…` instead, which makes the session
+    fresh without signing out (password, then a code when two-factor is on)
+    and goes back. Without `returnTo`, `/confirm` is a step-up popup that
+    posts `{ type: "bun-security:step-up", ok }` to its opener, so
+    `sessionStepUp(auth, { challenge: authUiLinks().confirm })` can use it in
+    place of the security UI's own page. `stepUp` with `authBase` on another
+    origin is a `ConfigError`: the handler's cookie would not be the pages'.
+    An account without a password is offered "Sign in again".
+    (`app/auth/pages/Confirm.tsx`, `app/kit/stepUp/StepUpPage.tsx`)
+42. **"Not declared" on a summoner's Isolation row.** The jobs UI shows a
+    provider's isolation as it declares it, never inferred: "Not declared, so
+    none is promised" means the provider sets no `capabilities.isolation`,
+    which a policy's `requireIsolation` reads as no isolation. The Providers
+    screen shows the row only for a ready provider with a summon facet.
+    (`app/jobs/screens/isolation.ts`)
 
 ## Testing
 
@@ -487,7 +518,8 @@ reading the injected config) may import them:
 
 `jobsUi()`, `securityUi()` and `docsUi()` take these options with the same
 types and meaning; their type is `UiServerOptions`, which each UI's options
-extend (each server entry exports it). A mount (`mountJobsUi`, …) and an
+extend (each server entry exports it). `authUi()` takes the language options
+and `encryption` from it, with their types and meaning unchanged. A mount (`mountJobsUi`, …) and an
 embed take the ones that make sense in your page, `MountOptions`. Three
 defaults differ on purpose between a served page, which is the whole
 window, and a mount, which sits in your layout.
@@ -506,7 +538,7 @@ window, and a mount, which sits in your layout.
 | `locale`, `fallbackLocale`, `locales`, `messages`, `i18n` | `UiLocaleOptions` | `"auto"`: the visitor's `Accept-Language` | `"auto"`: your `localeSource` | [Language and direction](https://bunnery.kingsleyweb.net/ui/reference/look.md). |
 | `machineTranslation` | `"on-demand" \| "ahead" \| "off"` | `"on-demand"` | `"on-demand"` | Needs `i18n` with a translator; [Language and direction](https://bunnery.kingsleyweb.net/ui/reference/look.md). |
 | `imageSources`, `stylesheet` | `string[]`, `string` | none | (your page's CSP and styles) | [Images and your stylesheet on a served page](https://bunnery.kingsleyweb.net/ui/reference/serving.md). |
-| `encryption` | `{ publicKeys: string, audience?: string }` | none: plain requests | (your `encryptor`) | jobs and security; [Encrypting a served page's requests](https://bunnery.kingsleyweb.net/ui/reference/serving.md). |
+| `encryption` | `{ publicKeys: string, audience?: string }` | none: plain requests | (your `encryptor`) | Every served UI, the sign-in pages included; [Encrypting a served page's requests](https://bunnery.kingsleyweb.net/ui/reference/serving.md). |
 | `middleware`, `authorize` | each UI's | none | (none) | Served only: they guard the UI's routes; a mount's page is your app's to guard. |
 | `dev`, `logger` | `boolean`, `LoggerLike` | the prebuilt bundle, the console | (none) | Served only. |
 
@@ -572,7 +604,7 @@ Types: `AuthUiCaptcha`, `AuthUiCaptchaHosts`, `AuthUiConfig`, `AuthUiMessageKey`
 
 ### `@bunnery/ui/auth/embed`
 
-Values: `AcceptInvitation`, `AccountProfile`, `AccountSecurity`, `AccountSessions`, `AuthUi`, `AuthUiProvider`, `ForgotPasswordForm`, `MagicLinkForm`, `Organizations`, `ResetPasswordForm`, `SignInForm`, `SignUpForm`, `TwoFactorForm`, `TwoFactorSetup`, `VerifyEmail`, `useAuthUi`
+Values: `AcceptInvitation`, `AccountProfile`, `AccountSecurity`, `AccountSessions`, `AuthUi`, `AuthUiProvider`, `ConfirmIdentity`, `ForgotPasswordForm`, `MagicLinkForm`, `Organizations`, `ResetPasswordForm`, `SignInForm`, `SignUpForm`, `TwoFactorForm`, `TwoFactorSetup`, `VerifyEmail`, `useAuthUi`
 
 Types: `AcceptInvitationProps`, `AuthCaptchaModule`, `AuthCaptchaProps`, `AuthLeaveDetail`, `AuthMountOptions`, `AuthPageName`, `AuthPageProps`, `AuthUiConfig`, `AuthUiHrefs`, `AuthUiProps`, `AuthUiProviderProps`, `AuthUiSession`, `AuthUiState`, `HostColorScheme`, `MountLayoutOptions`, `MountOptions`, `MountTheme`, `UiShell`
 
@@ -608,7 +640,7 @@ Types: `ApiErrorInit`, `ApiErrorKind`, `AppLocation`, `Dereffed`, `DocsClient`, 
 
 Values: `CSRF_HEADER_VALUE`, `createDocsClient`, `segment`, `serializeQuery`
 
-Types: `DocsClient`, `DocsClientOptions`, `FetchLike`, `HttpMethod`, `QueryParams`, `QueryScalar`, `QueryValue`, `RawResponse`, `RequestOptions`
+Types: `DocsCall`, `DocsClient`, `DocsClientOptions`, `FetchLike`, `HttpMethod`, `QueryParams`, `QueryScalar`, `QueryValue`, `RawResponse`, `RequestOptions`
 
 ### `@bunnery/ui/docs/embed/context`
 

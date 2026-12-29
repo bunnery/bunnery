@@ -80,6 +80,39 @@ const CONTRACT_BOUND = 512;
 /** The most the live client app may weigh, minified (measured: 18,004 bytes). */
 const CLIENT_BOUND = 32 * 1024;
 
+/** An app that signs with SigV4 alone, from `./provider/auth`. */
+const SIGNER_APP = `import { signAwsRequest } from "${MANIFEST.name}/provider/auth";\nexport const sign = signAwsRequest;\n`;
+
+/** Text only the AWS credential chain carries (IMDS's address), which a signer alone must not bundle. */
+const CHAIN_TEXT = "169.254.169.254";
+
+/** Text only the signer carries. */
+const SIGNER_TEXT = "AWS4-HMAC-SHA256";
+
+/** An app importing the ECS provider alone. */
+const ECS_APP = `import { ecsRunTask } from "${MANIFEST.name}/providers/aws";\nexport const ecs = ecsRunTask;\n`;
+
+/** The ECS provider's identity, kept as written in any bundle holding it. */
+const ECS_TEXT = "@bunnery/jobs:ecs";
+
+/** An app taking only `lambdaInvoke`. */
+const LAMBDA_APP = `import { lambdaInvoke } from "${MANIFEST.name}/providers/aws";\nexport const lambda = lambdaInvoke;\n`;
+
+/** The Lambda provider's identity. */
+const LAMBDA_TEXT = "@bunnery/jobs:lambda";
+
+/** An app taking only `flyMachines`. */
+const FLY_APP = `import { flyMachines } from "${MANIFEST.name}/providers/fly";\nexport const fly = flyMachines;\n`;
+
+/** The Fly provider's identity. */
+const FLY_TEXT = "@bunnery/jobs:fly";
+
+/** The local provider's identity: no part of an AWS provider. */
+const LOCAL_TEXT = "@bunnery/jobs:local";
+
+/** A message of the summon controller, which no provider needs to load. */
+const CONTROLLER_TEXT = "A shared unit needs a platform that passes identity";
+
 /** Text that only `lib/runner/bootstrap/container-entry.ts` carries. */
 const ENTRY_TEXT = "Worker(";
 
@@ -234,5 +267,126 @@ describe("the live client in ./api/contract", () => {
     );
     const code = await bundle(dir, CONTRACT_APP, "browser");
     expect(code).toContain(CLIENT_TEXT);
+  });
+});
+
+describe("./providers/aws", () => {
+  it("bundles ecsRunTask without another provider or the summon controller", async () => {
+    const code = await bundle(copyPackage(MANIFEST.sideEffects), ECS_APP);
+    expect(code).toContain(ECS_TEXT);
+    expect(code).toContain(SIGNER_TEXT);
+    expect(code).not.toContain(LAMBDA_TEXT);
+    expect(code).not.toContain(FLY_TEXT);
+    expect(code).not.toContain(LOCAL_TEXT);
+    expect(code).not.toContain(CONTROLLER_TEXT);
+  });
+
+  it("bundles lambdaInvoke without ECS, another provider or the summon controller", async () => {
+    const code = await bundle(copyPackage(MANIFEST.sideEffects), LAMBDA_APP);
+    expect(code).toContain(LAMBDA_TEXT);
+    expect(code).toContain(SIGNER_TEXT);
+    expect(code).not.toContain(ECS_TEXT);
+    expect(code).not.toContain(FLY_TEXT);
+    expect(code).not.toContain(LOCAL_TEXT);
+    expect(code).not.toContain(CONTROLLER_TEXT);
+  });
+
+  it("negative control: a Lambda provider that reaches ECS bundles it", async () => {
+    const dir = copyPackage(MANIFEST.sideEffects);
+    const lambda = join(
+      dir,
+      "node_modules",
+      ...MANIFEST.name.split("/"),
+      "lib",
+      "providers",
+      "aws",
+      "lambda.ts",
+    );
+    writeFileSync(
+      lambda,
+      `${readFileSync(lambda, "utf8")}\nimport { ecsRunTask as planted } from "./ecs";\nconsole.log(planted);\n`,
+    );
+    const code = await bundle(dir, LAMBDA_APP);
+    expect(code).toContain(ECS_TEXT);
+  });
+
+  it("negative control: an ECS provider that reaches the local one bundles it", async () => {
+    const dir = copyPackage(MANIFEST.sideEffects);
+    const ecs = join(
+      dir,
+      "node_modules",
+      ...MANIFEST.name.split("/"),
+      "lib",
+      "providers",
+      "aws",
+      "ecs.ts",
+    );
+    writeFileSync(
+      ecs,
+      `${readFileSync(ecs, "utf8")}\nimport { localCompute as planted } from "../local";\nconsole.log(planted);\n`,
+    );
+    const code = await bundle(dir, ECS_APP);
+    expect(code).toContain(LOCAL_TEXT);
+  });
+});
+
+describe("./provider/auth", () => {
+  it("bundles the signer without the credential chain", async () => {
+    const code = await bundle(copyPackage(MANIFEST.sideEffects), SIGNER_APP);
+    expect(code).toContain(SIGNER_TEXT);
+    expect(code).not.toContain(CHAIN_TEXT);
+  });
+
+  // Bun drops the chain's module even without the field, since it does
+  // nothing at load: the control plants what the check is for, the signer
+  // reaching the chain.
+  it("negative control: a signer that reaches the chain bundles it", async () => {
+    const dir = copyPackage(MANIFEST.sideEffects);
+    const signer = join(
+      dir,
+      "node_modules",
+      ...MANIFEST.name.split("/"),
+      "lib",
+      "provider",
+      "auth",
+      "sigv4.ts",
+    );
+    writeFileSync(
+      signer,
+      `${readFileSync(signer, "utf8")}\nimport { resolveAwsCredentials as planted } from "./aws-credentials";\nconsole.log(planted);\n`,
+    );
+    const code = await bundle(dir, SIGNER_APP);
+    expect(code).toContain(CHAIN_TEXT);
+  });
+});
+
+describe("./providers/fly", () => {
+  it("bundles flyMachines without SigV4, an AWS provider or the summon controller", async () => {
+    const code = await bundle(copyPackage(MANIFEST.sideEffects), FLY_APP);
+    expect(code).toContain(FLY_TEXT);
+    expect(code).not.toContain(SIGNER_TEXT);
+    expect(code).not.toContain(ECS_TEXT);
+    expect(code).not.toContain(LAMBDA_TEXT);
+    expect(code).not.toContain(LOCAL_TEXT);
+    expect(code).not.toContain(CONTROLLER_TEXT);
+  });
+
+  it("negative control: a Fly provider that reaches the signer bundles it", async () => {
+    const dir = copyPackage(MANIFEST.sideEffects);
+    const fly = join(
+      dir,
+      "node_modules",
+      ...MANIFEST.name.split("/"),
+      "lib",
+      "providers",
+      "fly",
+      "machines.ts",
+    );
+    writeFileSync(
+      fly,
+      `${readFileSync(fly, "utf8")}\nimport { signAwsRequest as planted } from "../../provider/auth/index";\nconsole.log(planted);\n`,
+    );
+    const code = await bundle(dir, FLY_APP);
+    expect(code).toContain(SIGNER_TEXT);
   });
 });

@@ -9,6 +9,7 @@ import type {
 } from "../../../lib/auth/embed.ts";
 import { useMemo } from "react";
 import {
+  Confirm,
   Invitation,
   Organizations as OrganizationsPage,
   Profile,
@@ -102,6 +103,19 @@ export function AcceptInvitation({
       {...props}
     >
       <Invitation />
+    </SinglePage>
+  );
+}
+
+/** See `lib/auth/embed.ts`. */
+export function ConfirmIdentity(props: AuthPageProps) {
+  return (
+    <SinglePage
+      name="ConfirmIdentity"
+      path="/confirm"
+      {...props}
+    >
+      <Confirm />
     </SinglePage>
   );
 }

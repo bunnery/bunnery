@@ -13,6 +13,7 @@ import { TwoFactor } from "./pages/TwoFactor";
 import { MagicLink } from "./pages/MagicLink";
 import { EmailCode } from "./pages/EmailCode";
 import {
+  Confirm,
   Invitation,
   Organizations,
   Profile,
@@ -65,6 +66,14 @@ export const AUTH_ROUTES: readonly RouteDef[] = [
     element: (
       <Suspense fallback={<PageLoading />}>
         <Organizations />
+      </Suspense>
+    ),
+  },
+  {
+    path: "/confirm",
+    element: (
+      <Suspense fallback={<PageLoading />}>
+        <Confirm />
       </Suspense>
     ),
   },

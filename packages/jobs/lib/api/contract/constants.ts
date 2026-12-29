@@ -479,6 +479,7 @@ export const SUMMON_POLICY_KEYS = [
   "budget.perDay",
   "maxLifetime",
   "servedBy",
+  "requireIsolation",
   "scaleDown.after",
   "summonTimeout",
   "env",

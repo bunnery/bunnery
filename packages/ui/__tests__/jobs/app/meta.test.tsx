@@ -92,7 +92,10 @@ describe("the bootstrap", () => {
     const screen = await page().findByTestId("bootstrap-error", {}, LOADED);
     expect(screen.textContent).toContain("The jobs API could not be loaded");
     expect(screen.textContent).toContain("upstream down");
-    expect(screen.textContent).toContain("HTTP_502");
+    expect(screen.textContent).toContain(
+      "The server answered with status 502.",
+    );
+    expect(screen.textContent).not.toContain("HTTP_502");
   });
 });
 

@@ -1,7 +1,7 @@
 /**
  * `/partners`: the partner clients, a page at a time: each one's id and
- * partner, how it signs in, signs its calls and binds its tokens, when any
- * of its credentials was last used, and whether it is on. Above them, a
+ * partner, how it signs in, signs its calls and binds its tokens, when it
+ * last made a call that verified, and whether it is on. Above them, a
  * banner names every sealed signing secret that does not open (their
  * calls are refused until it is replaced). With `partners:write`, **New
  * client** opens the form. Without partners on the control plane (its
@@ -23,7 +23,7 @@ import { useSecurityClient } from "../../context";
 import { useCan } from "../../meta/hooks";
 import { Link } from "../../router";
 import { notConfigured } from "../agents/agentQueries";
-import { ALG_KEY, lastUsedOf, partnerKeys } from "./partnerModel";
+import { ALG_KEY, partnerKeys } from "./partnerModel";
 import { PARTNERS_LIST_TEXT } from "./text";
 
 /** Renders a message's `<code>` tag. */
@@ -181,18 +181,13 @@ export function PartnersScreen({ scope }: PartnersScreenProps) {
                 >
                   {t("colBinding")}
                 </th>
-                <th
-                  scope="col"
-                  data-priority="2"
-                >
-                  {t("colLastUsed")}
-                </th>
+                <th scope="col">{t("colLastCall")}</th>
                 <th scope="col">{t("colState")}</th>
               </tr>
             </thead>
             <tbody>
               {page.data.items.map((item) => {
-                const used = lastUsedOf(item);
+                const used = item.lastUsedAt;
                 return (
                   <tr
                     key={item.id}
@@ -213,10 +208,17 @@ export function PartnersScreen({ scope }: PartnersScreenProps) {
                     <td>{t(`method_${item.clientAuth.method}`)}</td>
                     <td>{t(ALG_KEY[item.requestSigning.alg])}</td>
                     <td>{t(`binding_${item.tokenBinding.mode}`)}</td>
-                    <td>
-                      {used === undefined
-                        ? t("never")
-                        : new Date(used).toLocaleString()}
+                    <td
+                      className="partner-last-call"
+                      data-testid="partner-last-call"
+                    >
+                      {used === undefined ? (
+                        <span className="muted">{t("notSeen")}</span>
+                      ) : (
+                        <time dateTime={new Date(used).toISOString()}>
+                          {new Date(used).toLocaleString()}
+                        </time>
+                      )}
                     </td>
                     <td>
                       <Badge tone={item.active ? "success" : "neutral"}>

@@ -4,6 +4,7 @@ import { Button } from "./Button";
 import { cx } from "./classNames";
 import { useText } from "../i18n/context";
 import { ERROR_TEXT } from "./errorText";
+import { ProblemCode } from "./ProblemCode";
 
 /** Props of {@link ProblemBanner}. */
 export interface ProblemBannerProps {
@@ -78,10 +79,11 @@ export function ProblemBanner({
         <p className="problem-banner-title">
           <strong {...headingProps}>{heading}</strong>
           {api && (
-            <code className="problem-banner-code">
-              {api.code}
-              {api.status > 0 ? ` · ${api.status}` : ""}
-            </code>
+            <ProblemCode
+              code={api.code}
+              status={api.status}
+              className="problem-banner-code"
+            />
           )}
         </p>
         {detail?.text && detail.text !== heading && (

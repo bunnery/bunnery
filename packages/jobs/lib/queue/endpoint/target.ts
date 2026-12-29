@@ -54,6 +54,7 @@ import {
   STREAM_ACCEPT,
   streamFormatOf,
 } from "../../remote/protocol/http-stream";
+import { wsUrlProblem } from "../../providers/ws/facet";
 import { parseRemoteResponse } from "../../remote/schemas";
 import {
   keysOf,
@@ -70,7 +71,13 @@ import {
 } from "../../shared/errors";
 import { EndpointHealth } from "./health";
 import { EndpointSessions, SessionRefused } from "./sessions";
-import { EndpointTransport, TransportFailed } from "./transport";
+import {
+  endpointOrigin,
+  EndpointTransport,
+  isTcpUrl,
+  TransportFailed,
+} from "./transport";
+import { parseTcpUrl } from "../../providers/tcp/socket";
 import { heldTogether, readInvokeStream, TextFrameWindow } from "./stream";
 
 /**
@@ -91,6 +98,13 @@ export interface RemoteEndpointTarget {
    * a loopback address (`localhost`, `127.0.0.1`, `[::1]`), for tests and a
    * sidecar on the same machine. No credentials in the URL: put a platform's
    * own authentication in `headers`.
+   *
+   * `tcp+tls://host:port`, `tcp://host:port` and `unix:///path` reach an
+   * executor served by `serveTcp()`, one long-lived session per connection
+   * (the port defaults to 7443). Over `tcp:` to anything but a loopback
+   * address every frame after the handshake is sealed with AES-256-GCM.
+   * Such a URL takes no `binding` or `headers`, and `tls` only with
+   * `tcp+tls:`.
    *
    * Required unless `provider` finds the endpoint itself (its facet has
    * `locate()`); then it must not be given.
@@ -207,7 +221,11 @@ export interface RemoteEndpointTarget {
   transportRetry?: {
     /** Tries in all, the first included. Defaults to `3`. */
     attempts?: number;
-    /** The longest wait between two tries, in ms. Defaults to `5_000`. */
+    /**
+     * The longest wait between two tries, in ms, a busy or draining
+     * executor's `retry-after` included: a longer one is cut to this.
+     * Defaults to `5_000`.
+     */
     maxDelay?: number;
   };
 }
@@ -254,7 +272,8 @@ export interface RemoteHeartbeatOptions {
    * 2.5 × `keepaliveMs`; at least 2 × `keepaliveMs`. A cut stream is asked
    * for again, and its attempts about with `status`, together, each waiting
    * at most `keepaliveMs`: a confirmed attempt neither answers for is lost.
-   * A cut session's attempts are asked about with `status`.
+   * A cut session is resumed when it can be (`resumeWindowMs`); otherwise
+   * its attempts are asked about with `status`.
    */
   livenessTimeoutMs?: number;
   /**
@@ -264,6 +283,17 @@ export interface RemoteHeartbeatOptions {
    * with `status` before it is sent again or failed.
    */
   attemptSilenceMs?: number;
+  /**
+   * How long the worker tries to resume a session whose channel dropped,
+   * in ms: it opens a new channel and sends again what the executor has not
+   * received, and the executor does the same, so the session's attempts
+   * carry on as if nothing happened. Defaults to `30_000`, from `1_000` to
+   * `600_000`. Tries back off from 250 ms to 5 s, with jitter. Past it, or
+   * when the executor cannot resume the session, the attempts are asked
+   * about with `status` on another session. Only for a provider whose
+   * channel is resumable, to an executor that advertises `resume`.
+   */
+  resumeWindowMs?: number;
 }
 
 /** How a remote target checks the executor's health. */
@@ -345,6 +375,8 @@ export interface ResolvedEndpointTarget {
   livenessTimeoutMs: number;
   /** How long a confirmed attempt may be missing from the heartbeats, in ms. */
   attemptSilenceMs: number;
+  /** How long a dropped session is tried for resumption, in ms. */
+  resumeWindowMs: number;
   /** The health checks, with their defaults. */
   health: {
     /** Run the canary, when the executor has one. */
@@ -397,6 +429,7 @@ const HEARTBEAT_KEYS: readonly string[] = [
   "keepaliveMs",
   "livenessTimeoutMs",
   "attemptSilenceMs",
+  "resumeWindowMs",
 ];
 
 /** The keys `health` takes. */
@@ -544,9 +577,27 @@ function endpointUrl(value: unknown): URL {
       { target: "endpoint" },
     );
   }
-  if (url.protocol !== "https:" && url.protocol !== "http:") {
+  if (isTcpUrl(url)) {
+    const parsed = parseTcpUrl(url);
+    if (!parsed.ok) {
+      throw new ConfigError(
+        `target { kind: "endpoint" } url ${parsed.reason}`,
+        { target: "endpoint", protocol: url.protocol },
+      );
+    }
+    return url;
+  }
+  if (url.protocol.startsWith("ws")) {
+    const problem = wsUrlProblem(url);
+    if (problem !== undefined) {
+      throw new ConfigError(`target { kind: "endpoint" } ${problem}`, {
+        target: "endpoint",
+        protocol: url.protocol,
+      });
+    }
+  } else if (url.protocol !== "https:" && url.protocol !== "http:") {
     throw new ConfigError(
-      `target { kind: "endpoint" } url must be https: (or http: to a loopback address), not ${url.protocol}`,
+      `target { kind: "endpoint" } url must be https:, wss:, tcp+tls: or tcp: (or http: or ws: to a loopback address), or ws+unix: or unix: for a Unix socket, not ${url.protocol}`,
       { target: "endpoint", protocol: url.protocol },
     );
   }
@@ -622,6 +673,31 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
     );
   }
   const url = target.url === undefined ? undefined : endpointUrl(target.url);
+  if (url !== undefined && isTcpUrl(url) && provider === undefined) {
+    // A tcp session carries frames, not HTTP requests: nothing to stream
+    // or not, and no headers to set.
+    if (target.binding !== undefined) {
+      throw new ConfigError(
+        `target { kind: "endpoint" } binding applies to an https: url, and this one is ${url.protocol} (the tcp binding)`,
+        { target: "endpoint", binding: target.binding },
+      );
+    }
+    if (
+      target.headers !== undefined &&
+      Object.keys(target.headers).length > 0
+    ) {
+      throw new ConfigError(
+        `target { kind: "endpoint" } headers apply to an https: url, and this one is ${url.protocol}: a tcp session has no headers`,
+        { target: "endpoint" },
+      );
+    }
+    if (target.tls !== undefined && url.protocol !== "tcp+tls:") {
+      throw new ConfigError(
+        `target { kind: "endpoint" } tls applies to a tcp+tls: url, and this one is ${url.protocol}`,
+        { target: "endpoint" },
+      );
+    }
+  }
 
   const secrets =
     typeof target.secret === "string"
@@ -716,6 +792,14 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
           "heartbeat.attemptSilenceMs (at least 2 × keepaliveMs)",
           keepaliveMs * 2,
         );
+  const resumeWindowMs =
+    heartbeat?.resumeWindowMs === undefined
+      ? 30_000
+      : bounded(
+          positive(heartbeat.resumeWindowMs, "heartbeat.resumeWindowMs", 1_000),
+          "heartbeat.resumeWindowMs",
+          600_000,
+        );
 
   const health = target.health;
   checkObject(health, "health", HEALTH_KEYS);
@@ -765,7 +849,7 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
 
   return {
     url,
-    origin: url?.origin,
+    origin: url === undefined ? undefined : endpointOrigin(url),
     provider,
     secret: secrets,
     binding: target.binding,
@@ -793,6 +877,7 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
     keepaliveMs,
     livenessTimeoutMs,
     attemptSilenceMs,
+    resumeWindowMs,
     health: {
       canary: health?.canary ?? true,
       canaryIntervalMs:
@@ -1295,6 +1380,21 @@ export class RemoteTarget implements WorkerTargetExecutor {
       target.provider,
       worker.logger,
       target.tls,
+      // A session's opening request (a WebSocket upgrade) is signed as the
+      // handshake's GET is, fresh for each open.
+      async () => {
+        const id = requestId("op");
+        return {
+          ...target.headers,
+          [REMOTE_HEADERS.protocol]: String(WORKER_PROTOCOL_VERSION),
+          [REMOTE_HEADERS.id]: id,
+          [REMOTE_HEADERS.signature]: await signEnvelopeWith(
+            nodeHmacSha256,
+            null,
+            { direction: "request", secret: target.secret, id },
+          ),
+        };
+      },
     );
   }
 
@@ -3814,6 +3914,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
       keepaliveMs: this.#target.keepaliveMs,
       livenessTimeoutMs: this.#target.livenessTimeoutMs,
       attemptSilenceMs: this.#target.attemptSilenceMs,
+      resumeWindowMs: this.#target.resumeWindowMs,
       logger: this.#worker.logger,
     });
     return this.#sessions;

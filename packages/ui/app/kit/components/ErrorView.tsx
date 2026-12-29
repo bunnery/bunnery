@@ -3,6 +3,7 @@ import { problemTextProps, serverDescription } from "./apiProblem";
 import { Button } from "./Button";
 import { useText } from "../i18n/context";
 import { ERROR_TEXT } from "./errorText";
+import { ProblemCode } from "./ProblemCode";
 
 /** Props of {@link ErrorView}. */
 export interface ErrorViewProps {
@@ -33,8 +34,9 @@ export interface KitErrorViewProps extends ErrorViewProps {
 }
 
 /**
- * Renders a failed request: title, detail, code/status, and validation
- * issues. A UI renders it through its binding, which passes its `isApiError`.
+ * Renders a failed request: title, detail, a line with the API's code (or,
+ * when it sent none, the HTTP status), and validation issues. A UI renders
+ * it through its binding, which passes its `isApiError`.
  */
 export function ErrorView({
   error,
@@ -77,10 +79,11 @@ export function ErrorView({
       )}
       {api && (
         <p className="error-view-meta">
-          <code>{api.code}</code>
-          {api.status > 0 && (
-            <span> · {t("status", { status: api.status })}</span>
-          )}
+          <ProblemCode
+            code={api.code}
+            status={api.status}
+            className="error-view-code"
+          />
         </p>
       )}
       {described && described.issues.length > 0 && (

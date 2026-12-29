@@ -20,7 +20,10 @@
  * The page records every request the page's `fetch` sends and its answer on
  * `window.__rec`: the address, the method, the content type, whether the
  * encryption's header is there, the body and the reply as text (a live
- * stream's reply is not read), and the status. It records every WebSocket
+ * stream's reply is not read), and the status; a request whose `fetch`
+ * rejected, the error's name (`failed`) and whether the page aborted it
+ * (`cancelled`), as a console does to a screen's reads when it is left. It
+ * records every WebSocket
  * the page opens on `window.__rec.sockets` too: the address, the
  * subprotocols, each message sent and received as it was on the wire (text,
  * or bytes read as text), and the close code.
@@ -38,11 +41,45 @@
  * checks the audience {@link AUDIENCE}. Its console is served at
  * `/served-aud/jobs/` with `encryption: { publicKeys, audience }`, and at
  * `/served-noaud/jobs/` without the audience, which that decryptor refuses.
+ *
+ * The sign-in pages: a real better-auth (e-mail and password, its
+ * `twoFactor` plugin) on the memory adapter, mounted with `mountAuth` behind
+ * `encryptedRoute()` (its `before`), and `authUi()` served at
+ * `/served/auth/` with `encryption` and at `/ui/auth/` without it. Every
+ * request better-auth was sent is recorded on {@link EncryptedHost.authWire}
+ * as it arrived, its body as text, with its answer as it left (after
+ * `encryptedRoute()` sealed it). A signed-in page lands on `/landed`.
+ *
+ * The docs viewer, over a ledger API at `/ledger` whose `/ledger/sealed/*`
+ * routes sit behind `encryptedRoute()` and whose `/ledger/plain/*` ones do
+ * not, documented by `generateOpenApi()`, which marks the sealed operations
+ * (`getSealedEntries`) with `x-bunnery-encryption` and not the plain ones
+ * (`getPlainEntries`). Its document is served under the sealed part. The
+ * viewer is served at `/served/docs/` with `encryption` (the document from
+ * its URL, encrypted), at `/ui/docs/` without it, at `/served-thunk/docs/`
+ * with `encryption` and the document from a thunk, which its own router
+ * serves plain, and at `/served-unmarked/docs/` from a thunk whose document
+ * has the marks taken out. What the ledger is sent is recorded on
+ * {@link EncryptedHost.seen}.
  */
 import type { RouterHandler } from "@bunnery/common";
 import type { JobsUi } from "../../../lib/jobs/types";
 import type { SecurityUi } from "../../../lib/security/types";
-import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { mountAuth } from "@bunnery/auth";
+import {
+  BunHttpAdapter,
+  BunRouter,
+  getPort,
+  noopLogger,
+} from "@bunnery/common";
+import { generateOpenApi } from "@bunnery/common/lib/docs";
+import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
+import { twoFactor } from "better-auth/plugins";
+import type { AuthUi } from "../../../lib/auth/types";
+import type { DocsUi } from "../../../lib/docs/types";
+import { createAuthUi } from "../../../lib/auth/authUi";
+import { createDocsUi } from "../../../lib/docs/docsUi";
 import {
   createDecryptor,
   generateEncryptionKeys,
@@ -80,6 +117,17 @@ export interface EncryptedHost {
   readonly seen: SeenRequest[];
   /** The jobs console's context: add a job to make a live event. */
   readonly jobs: BunJobs;
+  /** The sign-in pages: `served` with `encryption`, `plain` without. */
+  readonly auth: { served: AuthUi; plain: AuthUi };
+  /** The docs viewers: from a URL with `encryption`, the same without, from a thunk with it, and from a thunk without the marks. */
+  readonly docs: {
+    served: DocsUi;
+    plain: DocsUi;
+    thunk: DocsUi;
+    unmarked: DocsUi;
+  };
+  /** Every request better-auth was sent, in order, as it crossed the wire both ways. */
+  readonly authWire: WireExchange[];
   /** Stops it. */
   readonly close: () => Promise<void>;
 }
@@ -94,6 +142,26 @@ export interface SeenRequest {
   type: string | null;
   /** Whether it carries its message in the encryption's header. */
   sealedHeader: boolean;
+}
+
+/** One request and its answer, as they crossed the wire. */
+export interface WireExchange {
+  /** The path, with its query. */
+  url: string;
+  /** The method. */
+  method: string;
+  /** Its content type. */
+  type: string | null;
+  /** Whether it carries its message in the encryption's header. */
+  sealedHeader: boolean;
+  /** The body as it arrived, as text. */
+  body: string;
+  /** The answer's status; `null` until it left. */
+  status: number | null;
+  /** The answer's content type. */
+  replyType: string | null;
+  /** The answer's body as it left, as text; `null` until it is read. */
+  reply: string | null;
 }
 
 /** The page's script: the recorder and the mount (see the module's description). */
@@ -133,10 +201,19 @@ window.fetch = async (input, init) => {
     status: null,
     replyType: null,
     reply: null,
+    failed: null,
+    cancelled: false,
   };
   rec.requests.push(entry);
   if (request.method !== "GET" && request.method !== "HEAD") entry.body = text(await request.clone().arrayBuffer());
-  const response = await nativeFetch(request);
+  let response;
+  try {
+    response = await nativeFetch(request);
+  } catch (error) {
+    entry.failed = error?.name ?? String(error);
+    entry.cancelled = request.signal.aborted && entry.failed === "AbortError";
+    throw error;
+  }
   entry.status = response.status;
   entry.replyType = response.headers.get("content-type");
   if (!new URL(request.url).pathname.endsWith("/live")) {
@@ -189,6 +266,9 @@ async function encryptionBundle(): Promise<Map<string, string>> {
 /** Starts the APIs behind `encryptedRoute()`, the consoles' servers at `/ui/<ui>`, and the host's pages. */
 export async function startEncryptedHost(): Promise<EncryptedHost> {
   const { privateKey, publicKey } = generateEncryptionKeys();
+  // better-auth reads its base URL once, so the port is chosen first.
+  const port = await getPort();
+  const origin = `http://127.0.0.1:${port}`;
   const decryptor = createDecryptor({ keys: privateKey });
   const jobs = new BunJobs({
     namespace: `ui-encrypted-e2e-${crypto.randomUUID().slice(0, 8)}`,
@@ -301,6 +381,147 @@ export async function startEncryptedHost(): Promise<EncryptedHost> {
   );
   for (const ui of [...Object.values(uis), ...served])
     app.use(ui.basePath, ui.router);
+
+  // The sign-in pages, over a better-auth behind encryptedRoute().
+  const betterAuthInstance = betterAuth({
+    baseURL: origin,
+    secret: "e2e-secret-not-a-real-secret-0123456789",
+    database: memoryAdapter({
+      user: [],
+      session: [],
+      account: [],
+      verification: [],
+      twoFactor: [],
+    }),
+    logger: { disabled: true },
+    rateLimit: { enabled: false },
+    emailAndPassword: { enabled: true },
+    plugins: [twoFactor({ issuer: "Example App" })],
+  });
+  const authWire: WireExchange[] = [];
+  const recordWire: RouterHandler = async (req, res, next) => {
+    await req.ready();
+    const entry: WireExchange = {
+      url: req.originalUrl,
+      method: req.method,
+      type: req.get("content-type") ?? null,
+      sealedHeader: req.get("x-bunnery-encryption") !== null,
+      body: await req.webRequest().text(),
+      status: null,
+      replyType: null,
+      reply: null,
+    };
+    authWire.push(entry);
+    // Registered ahead of encryptedRoute()'s, which goes first: this one
+    // sees the answer as it leaves, sealed.
+    res.addResponseTransform(
+      {
+        transform: (response) => {
+          entry.status = response.status;
+          entry.replyType = response.headers.get("content-type");
+          if (response.body === null) {
+            entry.reply = "";
+            return response;
+          }
+          const [sent, read] = response.body.tee();
+          void new Response(read).text().then(
+            (text) => {
+              entry.reply = text;
+            },
+            () => {
+              entry.reply = "";
+            },
+          );
+          return new Response(sent, response);
+        },
+      },
+      { errors: true },
+    );
+    next();
+  };
+  mountAuth(app, betterAuthInstance, {
+    warn: false,
+    before: [recordWire, encryptedRoute(decryptor)],
+  });
+  const auth = {
+    served: createAuthUi({
+      auth: betterAuthInstance,
+      basePath: "/served/auth",
+      afterSignIn: "/landed",
+      dev: true,
+      logger: noopLogger,
+      encryption,
+    }),
+    plain: createAuthUi({
+      auth: betterAuthInstance,
+      basePath: "/ui/auth",
+      afterSignIn: "/landed",
+      dev: true,
+      logger: noopLogger,
+    }),
+  };
+  app.use(auth.served.basePath, auth.served.router);
+  app.use(auth.plain.basePath, auth.plain.router);
+  app.get("/landed", (_req, res) => {
+    res
+      .type("html")
+      .send(
+        `<!doctype html><meta charset="utf-8"><title>Landed</title><main><h1>Landed</h1></main>`,
+      );
+  });
+
+  // The docs viewer, over the ledger: its sealed part behind
+  // encryptedRoute(), its plain part not, the document under the sealed part.
+  const ledger = new BunRouter();
+  ledger.use(record);
+  ledger.use("/sealed", encryptedRoute(decryptor));
+  ledger.get("/sealed/entries", (_req, res) => res.json([{ name: MARKER }]));
+  ledger.get("/plain/entries", (_req, res) => res.json([{ name: MARKER }]));
+  const ledgerDocument = generateOpenApi(ledger, {
+    title: "Ledger",
+    version: "1.0.0",
+    servers: [{ url: "/ledger" }],
+  }).document;
+  // The same document with every `x-bunnery-encryption` taken out.
+  const unmarkedDocument = JSON.parse(
+    JSON.stringify(ledgerDocument, (key, value: unknown) =>
+      key === "x-bunnery-encryption" ? undefined : value,
+    ),
+  ) as typeof ledgerDocument;
+  ledger.get("/sealed/openapi.json", (_req, res) => res.json(ledgerDocument));
+  app.use("/ledger", ledger);
+  const documentUrl = "/ledger/sealed/openapi.json";
+  const docsOptions = {
+    dev: true,
+    logger: noopLogger,
+    csrfHeader: "x-jobs-csrf",
+  };
+  const docs = {
+    served: createDocsUi({
+      ...docsOptions,
+      document: documentUrl,
+      basePath: "/served/docs",
+      encryption,
+    }),
+    plain: createDocsUi({
+      ...docsOptions,
+      document: documentUrl,
+      basePath: "/ui/docs",
+    }),
+    thunk: createDocsUi({
+      ...docsOptions,
+      document: () => ledgerDocument,
+      basePath: "/served-thunk/docs",
+      encryption,
+    }),
+    unmarked: createDocsUi({
+      ...docsOptions,
+      document: () => unmarkedDocument,
+      basePath: "/served-unmarked/docs",
+      encryption,
+    }),
+  };
+  for (const ui of Object.values(docs)) app.use(ui.basePath, ui.router);
   const tags = {
     jobs: await jobsUiMountTags(uis.jobs),
     security: await securityUiMountTags(uis.security),
@@ -356,12 +577,15 @@ ${tags[ui].html}
       app.get(`${basePath}/*`, handler);
     }
   }
-  const server = await app.listen(0, "127.0.0.1");
+  await app.listen(port, "127.0.0.1");
   return {
-    origin: `http://127.0.0.1:${server.port}`,
+    origin,
     uis,
     seen,
     jobs,
+    auth,
+    docs,
+    authWire,
     close: async () => {
       await app.close();
       await jobsApi.close();
@@ -381,4 +605,13 @@ if (import.meta.main) {
     }
     console.log(`${host.origin}/served/${ui}/`);
   }
+  for (const path of [
+    "/served/auth/sign-in",
+    "/ui/auth/sign-in",
+    "/served/docs/",
+    "/served-thunk/docs/",
+    "/served-unmarked/docs/",
+    "/ui/docs/",
+  ])
+    console.log(`${host.origin}${path}`);
 }

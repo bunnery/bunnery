@@ -4,6 +4,7 @@
  * hand-edited shell fails with a message instead of a blank page.
  */
 import type { AuthUiConfig } from "../../lib/auth/browser/config";
+import { isServedEncryptionOrNull } from "../kit/servedEncryption";
 import {
   AUTH_UI_CONFIG_ELEMENT_ID,
   isAuthUiDescription,
@@ -53,7 +54,10 @@ export function parseAuthUiConfig(value: unknown): AuthUiConfig {
   return value as unknown as AuthUiConfig;
 }
 
-/** Reads and checks the configuration in `doc`. */
+/**
+ * Reads and checks the configuration in `doc`: the served page's, so its
+ * `encryption` too, which a mount (given its own `encryptor`) never reads.
+ */
 export function readAuthUiConfig(doc: Document = document): AuthUiConfig {
   const element = doc.getElementById(AUTH_UI_CONFIG_ELEMENT_ID);
   if (element === null) {
@@ -67,5 +71,13 @@ export function readAuthUiConfig(doc: Document = document): AuthUiConfig {
   } catch {
     throw new AuthUiConfigError("The UI configuration is not valid JSON.");
   }
-  return parseAuthUiConfig(parsed);
+  const config = parseAuthUiConfig(parsed);
+  // Missing in a config from before the option: plain requests.
+  const encryption = config.encryption ?? null;
+  if (!isServedEncryptionOrNull(encryption)) {
+    throw new AuthUiConfigError(
+      `The UI configuration's "encryption" must be null or { publicKeys, audience? }.`,
+    );
+  }
+  return { ...config, encryption };
 }

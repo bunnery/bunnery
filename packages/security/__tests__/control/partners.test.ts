@@ -20,6 +20,10 @@ import {
   signRequest,
 } from "@bunnery/signatures";
 import { memoryReplayStore } from "@bunnery/signatures/server";
+import {
+  analyticsPartnerHook,
+  createAnalyticsRecorder,
+} from "../../lib/analytics/index";
 import { CERTIFICATE_PRESETS } from "../../lib/partners/registry";
 import { partnerRegistry, partnerVerification } from "../../lib/partners/index";
 import { memoryStore } from "../../lib/store/index";
@@ -497,6 +501,207 @@ describe("clients and secrets", () => {
     );
     expect(item.clientAuth.secrets[0].lastUsedAt).toBe(
       one.body.clientAuth.secrets[0].lastUsedAt,
+    );
+  });
+});
+
+describe("a client's last call (lastUsedAt)", () => {
+  /** A `partners.requests` row of `client`, counted at `at`. */
+  function call(
+    client: string,
+    key: string,
+    at: number,
+    endpoint: "requests" | "token" = "requests",
+  ) {
+    return {
+      service: "api",
+      at,
+      metric: "partners.requests",
+      value: 1,
+      dims: { client, key, endpoint },
+    };
+  }
+
+  /** The minute `at` falls in. */
+  const minuteOf = (at: number) => at - (at % 60_000);
+
+  /** Makes the client `id` as ada, with a second signing secret; its signing key ids. */
+  async function clientWithTwoSigningSecrets(
+    t: Awaited<ReturnType<typeof setup>>,
+  ): Promise<{ first: string; second: string; signIn: string }> {
+    const made = await makeClient(t);
+    const issued = made.body.issued as { use: string; keyId: string }[];
+    const second = await t.call(
+      "POST",
+      "/partners/clients/acme-orders/secrets",
+      { use: "signing", reason: "rotation" },
+      "ada",
+    );
+    expect(second.status).toBe(201);
+    return {
+      first: issued.find((entry) => entry.use === "signing")!.keyId,
+      second: second.body.keyId as string,
+      signIn: issued.find((entry) => entry.use === "client")!.keyId,
+    };
+  }
+
+  /** The client `acme-orders` as the list and its own page answer it. */
+  async function read(t: Awaited<ReturnType<typeof setup>>) {
+    const list = await t.call("GET", "/partners/clients", undefined, "mia");
+    expect(list.status).toBe(200);
+    const one = await t.call(
+      "GET",
+      "/partners/clients/acme-orders",
+      undefined,
+      "mia",
+    );
+    expect(one.status).toBe(200);
+    const item = (list.body.items as { id: string }[]).find(
+      (entry) => entry.id === "acme-orders",
+    ) as Record<string, any>;
+    return { item, one: one.body as Record<string, any> };
+  }
+
+  it("signed calls on two credentials: the later one, in the list and on the client's page", async () => {
+    const t = await setup();
+    const keys = await clientWithTwoSigningSecrets(t);
+    const earlier = t.clock.now() - 40 * 60_000;
+    const later = t.clock.now() - 5 * 60_000;
+    await t.store.addCounters!([
+      call("acme-orders", keys.first, earlier),
+      call("acme-orders", keys.second, later),
+    ]);
+    const { item, one } = await read(t);
+    expect(item.lastUsedAt).toBe(minuteOf(later));
+    expect(one.lastUsedAt).toBe(minuteOf(later));
+    // The control: each credential keeps its own, so the client's is not just the first's.
+    const signing = one.requestSigning.secrets as {
+      keyId: string;
+      lastUsedAt?: number;
+    }[];
+    expect(signing.find((e) => e.keyId === keys.first)?.lastUsedAt).toBe(
+      minuteOf(earlier),
+    );
+    expect(item.lastUsedAt).not.toBe(minuteOf(earlier));
+  });
+
+  it("a client with only token requests has none; the same rows as calls give one", async () => {
+    const t = await setup();
+    const keys = await clientWithTwoSigningSecrets(t);
+    const at = t.clock.now() - 5 * 60_000;
+    await t.store.addCounters!([call("acme-orders", keys.signIn, at, "token")]);
+    const { item, one } = await read(t);
+    expect(item.lastUsedAt).toBeUndefined();
+    expect(one.lastUsedAt).toBeUndefined();
+    // The credential that signed in still says when it was used.
+    expect(one.clientAuth.secrets[0].lastUsedAt).toBe(minuteOf(at));
+    // The negative control: the same row counted as a call is the client's last call.
+    await t.store.addCounters!([call("acme-orders", keys.signIn, at)]);
+    expect((await read(t)).one.lastUsedAt).toBe(minuteOf(at));
+  });
+
+  it("a token request after the last call never moves it", async () => {
+    const t = await setup();
+    const keys = await clientWithTwoSigningSecrets(t);
+    const called = t.clock.now() - 30 * 60_000;
+    const token = t.clock.now() - 2 * 60_000;
+    await t.store.addCounters!([
+      call("acme-orders", keys.first, called),
+      call("acme-orders", keys.signIn, token, "token"),
+    ]);
+    const { item, one } = await read(t);
+    expect(item.lastUsedAt).toBe(minuteOf(called));
+    expect(one.lastUsedAt).toBe(minuteOf(called));
+    // The negative control: a later call does move it.
+    await t.store.addCounters!([call("acme-orders", keys.second, token)]);
+    expect((await read(t)).one.lastUsedAt).toBe(minuteOf(token));
+  });
+
+  it("a client never seen has none, while another client's calls are its own", async () => {
+    const t = await setup();
+    const keys = await clientWithTwoSigningSecrets(t);
+    const at = t.clock.now() - 5 * 60_000;
+    await t.store.addCounters!([call("example-billing", keys.first, at)]);
+    const { item, one } = await read(t);
+    expect(item.lastUsedAt).toBeUndefined();
+    expect(one.lastUsedAt).toBeUndefined();
+    // The negative control: once it calls, it has one.
+    await t.store.addCounters!([call("acme-orders", keys.first, at)]);
+    expect((await read(t)).item.lastUsedAt).toBe(minuteOf(at));
+  });
+
+  it("an unsigned call that verified counts, as key (none)", async () => {
+    const t = await setup();
+    await makeClient(t, { ...SECRET_CLIENT, requestSigning: { alg: "off" } });
+    const at = t.clock.now() - 5 * 60_000;
+    await t.store.addCounters!([call("acme-orders", "(none)", at)]);
+    expect((await read(t)).one.lastUsedAt).toBe(minuteOf(at));
+  });
+
+  it("past six hours it is read at the hour", async () => {
+    const t = await setup();
+    const keys = await clientWithTwoSigningSecrets(t);
+    const HOUR = 3_600_000;
+    const at = t.clock.now() - 3 * DAY - 90 * 60_000;
+    await t.store.addCounters!([call("acme-orders", keys.first, at)]);
+    // Only the minute row: past six hours the minute tier is not read.
+    expect((await read(t)).one.lastUsedAt).toBeUndefined();
+    await t.store.rollup!("minute", "hour", t.clock.now());
+    expect((await read(t)).one.lastUsedAt).toBe(at - (at % HOUR));
+    // A finer tier's answer stands over a coarser one's.
+    const recent = t.clock.now() - 10 * 60_000;
+    await t.store.addCounters!([call("acme-orders", keys.second, recent)]);
+    expect((await read(t)).item.lastUsedAt).toBe(minuteOf(recent));
+  });
+
+  it("past fourteen days it is read at the day, and past ninety not at all", async () => {
+    const t = await setup();
+    const keys = await clientWithTwoSigningSecrets(t);
+    const old = t.clock.now() - 100 * DAY;
+    await t.store.addCounters!([call("acme-orders", keys.first, old)]);
+    await t.store.rollup!("minute", "hour", t.clock.now());
+    await t.store.rollup!("hour", "day", t.clock.now());
+    // Past ninety days: not read.
+    expect((await read(t)).one.lastUsedAt).toBeUndefined();
+    // The control: thirty days ago is read, at the start of its day.
+    const at = t.clock.now() - 30 * DAY - 5 * 3_600_000;
+    await t.store.addCounters!([call("acme-orders", keys.second, at)]);
+    await t.store.rollup!("minute", "hour", t.clock.now());
+    await t.store.rollup!("hour", "day", t.clock.now());
+    expect((await read(t)).one.lastUsedAt).toBe(at - (at % DAY));
+  });
+
+  it("from a real token request and call through analyticsPartnerHook", async () => {
+    const t = await setup();
+    const keys = await clientWithTwoSigningSecrets(t);
+    const recorder = createAnalyticsRecorder({
+      service: "api",
+      now: t.clock.now,
+    });
+    const record = analyticsPartnerHook({ recorder });
+    const base = {
+      type: "partner.request",
+      client: "acme-orders",
+      address: "203.0.113.7",
+      addressKey: "203.0.113.7",
+      method: "POST",
+      path: "/partner/orders",
+    } as const;
+    const called = t.clock.now() - 20 * 60_000;
+    record({ ...base, at: called, endpoint: "requests", keyId: keys.first });
+    record({
+      ...base,
+      at: t.clock.now() - 60_000,
+      endpoint: "token",
+      keyId: keys.signIn,
+      path: "/oauth/token",
+    });
+    await t.store.addCounters!(recorder.flush({ all: true }));
+    const { one } = await read(t);
+    expect(one.lastUsedAt).toBe(minuteOf(called));
+    // The control: the token request was counted, on its credential.
+    expect(one.clientAuth.secrets[0].lastUsedAt).toBe(
+      minuteOf(t.clock.now() - 60_000),
     );
   });
 });

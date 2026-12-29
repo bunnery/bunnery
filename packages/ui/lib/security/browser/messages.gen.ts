@@ -173,6 +173,7 @@ export type SecurityUiMessageKey =
   | "kit.dateTime.outOfRange"
   | "kit.dateTime.unreadable"
   | "kit.dialog.close"
+  | "kit.error.code"
   | "kit.error.context"
   | "kit.error.dismiss"
   | "kit.error.retry"
@@ -271,6 +272,37 @@ export type SecurityUiMessageKey =
   | "kit.section.unavailable.action"
   | "kit.section.unavailable.description"
   | "kit.section.unavailable.title"
+  | "kit.stepUp.back"
+  | "kit.stepUp.cancel"
+  | "kit.stepUp.checking"
+  | "kit.stepUp.close"
+  | "kit.stepUp.code"
+  | "kit.stepUp.codePrompt"
+  | "kit.stepUp.confirm"
+  | "kit.stepUp.confirmed"
+  | "kit.stepUp.confirmedNoOpener"
+  | "kit.stepUp.continue"
+  | "kit.stepUp.differentUser"
+  | "kit.stepUp.intro"
+  | "kit.stepUp.introPasswordOnly"
+  | "kit.stepUp.locked"
+  | "kit.stepUp.noSecondFactor"
+  | "kit.stepUp.noSession"
+  | "kit.stepUp.noSessionInline"
+  | "kit.stepUp.password"
+  | "kit.stepUp.passwordPlaceholder"
+  | "kit.stepUp.refused"
+  | "kit.stepUp.serverError"
+  | "kit.stepUp.signedInAs"
+  | "kit.stepUp.startAgain"
+  | "kit.stepUp.startAgainButton"
+  | "kit.stepUp.title"
+  | "kit.stepUp.tooManyMinutes"
+  | "kit.stepUp.tooManySeconds"
+  | "kit.stepUp.tryAgain"
+  | "kit.stepUp.unreachable"
+  | "kit.stepUp.wrongCode"
+  | "kit.stepUp.wrongPassword"
   | "kit.toast.dismiss"
   | "kit.toast.errors"
   | "kit.toast.notifications"
@@ -1796,6 +1828,9 @@ export type SecurityUiMessageKey =
   | "security.partners.client.certificateConfirm"
   | "security.partners.client.certificateField"
   | "security.partners.client.certificateHint"
+  | "security.partners.client.certificateInvalid"
+  | "security.partners.client.certificateKeyIdHint"
+  | "security.partners.client.certificateRequired"
   | "security.partners.client.changedBy"
   | "security.partners.client.colKey"
   | "security.partners.client.colLastUsed"
@@ -1822,17 +1857,21 @@ export type SecurityUiMessageKey =
   | "security.partners.client.keyIdHint"
   | "security.partners.client.keyIdInvalid"
   | "security.partners.client.keyIdPlaceholder"
+  | "security.partners.client.keyInvalid"
+  | "security.partners.client.keyRequired"
   | "security.partners.client.keyTitle"
   | "security.partners.client.live"
   | "security.partners.client.loading"
   | "security.partners.client.none"
+  | "security.partners.client.notUsed"
   | "security.partners.client.now"
   | "security.partners.client.overlap"
   | "security.partners.client.overlapChoose"
   | "security.partners.client.overlapDays"
   | "security.partners.client.overlapHint"
+  | "security.partners.client.overlapRequired"
   | "security.partners.client.partner"
-  | "security.partners.client.pemRequired"
+  | "security.partners.client.pemPrivate"
   | "security.partners.client.pemTooLong"
   | "security.partners.client.preview"
   | "security.partners.client.previewing"
@@ -1888,6 +1927,7 @@ export type SecurityUiMessageKey =
   | "security.partners.form.conflict"
   | "security.partners.form.create"
   | "security.partners.form.editTitle"
+  | "security.partners.form.error"
   | "security.partners.form.formLabel"
   | "security.partners.form.hmacNote"
   | "security.partners.form.id"
@@ -1932,7 +1972,7 @@ export type SecurityUiMessageKey =
   | "security.partners.list.binding_none"
   | "security.partners.list.colBinding"
   | "security.partners.list.colClient"
-  | "security.partners.list.colLastUsed"
+  | "security.partners.list.colLastCall"
   | "security.partners.list.colSignIn"
   | "security.partners.list.colSigning"
   | "security.partners.list.colState"
@@ -1945,8 +1985,8 @@ export type SecurityUiMessageKey =
   | "security.partners.list.method_client_secret"
   | "security.partners.list.method_private_key_jwt"
   | "security.partners.list.method_tls_client_auth"
-  | "security.partners.list.never"
   | "security.partners.list.newClient"
+  | "security.partners.list.notSeen"
   | "security.partners.list.off"
   | "security.partners.list.pagerLabel"
   | "security.partners.list.settings"
@@ -2586,35 +2626,6 @@ export type SecurityUiMessageKey =
   | "security.signIn.failed"
   | "security.signIn.required"
   | "security.signIn.signIn"
-  | "security.stepUp.cancel"
-  | "security.stepUp.checking"
-  | "security.stepUp.close"
-  | "security.stepUp.code"
-  | "security.stepUp.codePrompt"
-  | "security.stepUp.confirm"
-  | "security.stepUp.confirmed"
-  | "security.stepUp.confirmedNoOpener"
-  | "security.stepUp.continue"
-  | "security.stepUp.differentUser"
-  | "security.stepUp.intro"
-  | "security.stepUp.introPasswordOnly"
-  | "security.stepUp.locked"
-  | "security.stepUp.noSecondFactor"
-  | "security.stepUp.noSession"
-  | "security.stepUp.password"
-  | "security.stepUp.passwordPlaceholder"
-  | "security.stepUp.refused"
-  | "security.stepUp.serverError"
-  | "security.stepUp.signedInAs"
-  | "security.stepUp.startAgain"
-  | "security.stepUp.startAgainButton"
-  | "security.stepUp.title"
-  | "security.stepUp.tooManyMinutes"
-  | "security.stepUp.tooManySeconds"
-  | "security.stepUp.tryAgain"
-  | "security.stepUp.unreachable"
-  | "security.stepUp.wrongCode"
-  | "security.stepUp.wrongPassword"
   | "security.stepUpNotice.blocked"
   | "security.stepUpNotice.breakGlass"
   | "security.stepUpNotice.cancel"
@@ -2810,6 +2821,7 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "kit.dateTime.outOfRange": { args: [], tags: [] },
   "kit.dateTime.unreadable": { args: [], tags: [] },
   "kit.dialog.close": { args: [], tags: [] },
+  "kit.error.code": { args: [], tags: [] },
   "kit.error.context": { args: [], tags: [] },
   "kit.error.dismiss": { args: [], tags: [] },
   "kit.error.retry": { args: [], tags: [] },
@@ -2908,6 +2920,37 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "kit.section.unavailable.action": { args: [], tags: [] },
   "kit.section.unavailable.description": { args: ["section"], tags: [] },
   "kit.section.unavailable.title": { args: [], tags: [] },
+  "kit.stepUp.back": { args: [], tags: [] },
+  "kit.stepUp.cancel": { args: [], tags: [] },
+  "kit.stepUp.checking": { args: [], tags: [] },
+  "kit.stepUp.close": { args: [], tags: [] },
+  "kit.stepUp.code": { args: [], tags: [] },
+  "kit.stepUp.codePrompt": { args: [], tags: [] },
+  "kit.stepUp.confirm": { args: [], tags: [] },
+  "kit.stepUp.confirmed": { args: [], tags: [] },
+  "kit.stepUp.confirmedNoOpener": { args: [], tags: [] },
+  "kit.stepUp.continue": { args: [], tags: [] },
+  "kit.stepUp.differentUser": { args: [], tags: [] },
+  "kit.stepUp.intro": { args: [], tags: [] },
+  "kit.stepUp.introPasswordOnly": { args: [], tags: [] },
+  "kit.stepUp.locked": { args: [], tags: [] },
+  "kit.stepUp.noSecondFactor": { args: [], tags: [] },
+  "kit.stepUp.noSession": { args: [], tags: [] },
+  "kit.stepUp.noSessionInline": { args: [], tags: [] },
+  "kit.stepUp.password": { args: [], tags: [] },
+  "kit.stepUp.passwordPlaceholder": { args: [], tags: [] },
+  "kit.stepUp.refused": { args: ["code", "hasCode", "status"], tags: [] },
+  "kit.stepUp.serverError": { args: [], tags: [] },
+  "kit.stepUp.signedInAs": { args: ["email"], tags: ["strong"] },
+  "kit.stepUp.startAgain": { args: [], tags: [] },
+  "kit.stepUp.startAgainButton": { args: [], tags: [] },
+  "kit.stepUp.title": { args: [], tags: [] },
+  "kit.stepUp.tooManyMinutes": { args: ["minutes"], tags: [] },
+  "kit.stepUp.tooManySeconds": { args: ["seconds"], tags: [] },
+  "kit.stepUp.tryAgain": { args: [], tags: [] },
+  "kit.stepUp.unreachable": { args: [], tags: [] },
+  "kit.stepUp.wrongCode": { args: [], tags: [] },
+  "kit.stepUp.wrongPassword": { args: [], tags: [] },
   "kit.toast.dismiss": { args: [], tags: [] },
   "kit.toast.errors": { args: [], tags: [] },
   "kit.toast.notifications": { args: [], tags: [] },
@@ -4574,6 +4617,9 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.partners.client.certificateConfirm": { args: [], tags: [] },
   "security.partners.client.certificateField": { args: [], tags: [] },
   "security.partners.client.certificateHint": { args: [], tags: [] },
+  "security.partners.client.certificateInvalid": { args: [], tags: [] },
+  "security.partners.client.certificateKeyIdHint": { args: [], tags: [] },
+  "security.partners.client.certificateRequired": { args: [], tags: [] },
   "security.partners.client.changedBy": { args: [], tags: [] },
   "security.partners.client.colKey": { args: [], tags: [] },
   "security.partners.client.colLastUsed": { args: [], tags: [] },
@@ -4600,17 +4646,21 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.partners.client.keyIdHint": { args: [], tags: [] },
   "security.partners.client.keyIdInvalid": { args: [], tags: [] },
   "security.partners.client.keyIdPlaceholder": { args: [], tags: [] },
+  "security.partners.client.keyInvalid": { args: [], tags: [] },
+  "security.partners.client.keyRequired": { args: [], tags: [] },
   "security.partners.client.keyTitle": { args: ["use"], tags: [] },
   "security.partners.client.live": { args: [], tags: [] },
   "security.partners.client.loading": { args: [], tags: [] },
   "security.partners.client.none": { args: [], tags: [] },
+  "security.partners.client.notUsed": { args: [], tags: [] },
   "security.partners.client.now": { args: [], tags: [] },
   "security.partners.client.overlap": { args: [], tags: [] },
   "security.partners.client.overlapChoose": { args: [], tags: [] },
   "security.partners.client.overlapDays": { args: ["days"], tags: [] },
   "security.partners.client.overlapHint": { args: [], tags: [] },
+  "security.partners.client.overlapRequired": { args: [], tags: [] },
   "security.partners.client.partner": { args: [], tags: [] },
-  "security.partners.client.pemRequired": { args: [], tags: [] },
+  "security.partners.client.pemPrivate": { args: [], tags: [] },
   "security.partners.client.pemTooLong": { args: ["max"], tags: [] },
   "security.partners.client.preview": { args: [], tags: [] },
   "security.partners.client.previewing": { args: [], tags: [] },
@@ -4666,6 +4716,7 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.partners.form.conflict": { args: [], tags: [] },
   "security.partners.form.create": { args: [], tags: [] },
   "security.partners.form.editTitle": { args: ["id"], tags: [] },
+  "security.partners.form.error": { args: [], tags: [] },
   "security.partners.form.formLabel": { args: [], tags: [] },
   "security.partners.form.hmacNote": { args: [], tags: [] },
   "security.partners.form.id": { args: [], tags: [] },
@@ -4710,7 +4761,7 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.partners.list.binding_none": { args: [], tags: [] },
   "security.partners.list.colBinding": { args: [], tags: [] },
   "security.partners.list.colClient": { args: [], tags: [] },
-  "security.partners.list.colLastUsed": { args: [], tags: [] },
+  "security.partners.list.colLastCall": { args: [], tags: [] },
   "security.partners.list.colSignIn": { args: [], tags: [] },
   "security.partners.list.colSigning": { args: [], tags: [] },
   "security.partners.list.colState": { args: [], tags: [] },
@@ -4723,8 +4774,8 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.partners.list.method_client_secret": { args: [], tags: [] },
   "security.partners.list.method_private_key_jwt": { args: [], tags: [] },
   "security.partners.list.method_tls_client_auth": { args: [], tags: [] },
-  "security.partners.list.never": { args: [], tags: [] },
   "security.partners.list.newClient": { args: [], tags: [] },
+  "security.partners.list.notSeen": { args: [], tags: [] },
   "security.partners.list.off": { args: [], tags: ["code"] },
   "security.partners.list.pagerLabel": { args: [], tags: [] },
   "security.partners.list.settings": { args: [], tags: [] },
@@ -5451,35 +5502,6 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.signIn.failed": { args: [], tags: [] },
   "security.signIn.required": { args: [], tags: [] },
   "security.signIn.signIn": { args: [], tags: [] },
-  "security.stepUp.cancel": { args: [], tags: [] },
-  "security.stepUp.checking": { args: [], tags: [] },
-  "security.stepUp.close": { args: [], tags: [] },
-  "security.stepUp.code": { args: [], tags: [] },
-  "security.stepUp.codePrompt": { args: [], tags: [] },
-  "security.stepUp.confirm": { args: [], tags: [] },
-  "security.stepUp.confirmed": { args: [], tags: [] },
-  "security.stepUp.confirmedNoOpener": { args: [], tags: [] },
-  "security.stepUp.continue": { args: [], tags: [] },
-  "security.stepUp.differentUser": { args: [], tags: [] },
-  "security.stepUp.intro": { args: [], tags: [] },
-  "security.stepUp.introPasswordOnly": { args: [], tags: [] },
-  "security.stepUp.locked": { args: [], tags: [] },
-  "security.stepUp.noSecondFactor": { args: [], tags: [] },
-  "security.stepUp.noSession": { args: [], tags: [] },
-  "security.stepUp.password": { args: [], tags: [] },
-  "security.stepUp.passwordPlaceholder": { args: [], tags: [] },
-  "security.stepUp.refused": { args: ["code", "hasCode", "status"], tags: [] },
-  "security.stepUp.serverError": { args: [], tags: [] },
-  "security.stepUp.signedInAs": { args: ["email"], tags: ["strong"] },
-  "security.stepUp.startAgain": { args: [], tags: [] },
-  "security.stepUp.startAgainButton": { args: [], tags: [] },
-  "security.stepUp.title": { args: [], tags: [] },
-  "security.stepUp.tooManyMinutes": { args: ["minutes"], tags: [] },
-  "security.stepUp.tooManySeconds": { args: ["seconds"], tags: [] },
-  "security.stepUp.tryAgain": { args: [], tags: [] },
-  "security.stepUp.unreachable": { args: [], tags: [] },
-  "security.stepUp.wrongCode": { args: [], tags: [] },
-  "security.stepUp.wrongPassword": { args: [], tags: [] },
   "security.stepUpNotice.blocked": { args: [], tags: [] },
   "security.stepUpNotice.breakGlass": { args: [], tags: [] },
   "security.stepUpNotice.cancel": { args: [], tags: [] },

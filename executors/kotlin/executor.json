@@ -1,0 +1,16 @@
+{
+  "lang": "kotlin",
+  "tools": [
+    { "name": "kotlinc", "version": ["kotlinc", "-version"] },
+    { "name": "java", "version": ["java", "-version"] }
+  ],
+  "build": [["sh", "build.sh"]],
+  "run": ["java", "-jar", "build/executor.jar"],
+  "bindings": ["http", "http-stream"],
+  "docker": {
+    "image": "gradle:jdk17",
+    "env": { "HOME": "/cache/home" },
+    "build": [["sh", "build.sh"]],
+    "run": ["java", "-jar", "build/executor.jar"]
+  }
+}

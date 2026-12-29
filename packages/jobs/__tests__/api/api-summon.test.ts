@@ -164,7 +164,7 @@ describe("GET /queues/{queue}/summon", () => {
           version: "0.0.0",
           kind: "fake",
           // `defineSummoner` builds it at the host's own versions.
-          apiVersion: { core: "0.1", summon: "0.2" },
+          apiVersion: { core: "0.1", summon: "0.3" },
         },
         // The configured instance's id in this process, for "Test
         // connection", and ready: `defineSummoner` validates synchronously.

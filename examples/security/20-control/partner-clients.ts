@@ -22,6 +22,12 @@
  *   thumbprint, a certificate's to its own thumbprint.
  * - **`POST /partners/signature-base`** answers the RFC 9421 base the
  *   server builds for a request, to compare with the partner's.
+ * - **Each client's last call**: `GET /partners/clients` and
+ *   `GET /partners/clients/:id` answer `lastUsedAt` on the client, when it
+ *   last made a call that verified, read from the `partners.requests`
+ *   counter that `analyticsPartnerHook` writes. A token request moves its
+ *   credential's `lastUsedAt` but never the client's; a client never seen
+ *   has none.
  * - Every change is audited with its reason, and no secret is in the log.
  * - The certificate steps need `openssl` (`testCa()`), and say so when it
  *   is missing.
@@ -29,6 +35,10 @@
 import { generateKeyPairSync } from "node:crypto";
 import { BunHttpAdapter } from "@bunnery/common";
 import { testCa } from "@bunnery/common/mtls/testing";
+import {
+  analyticsPartnerHook,
+  createAnalyticsRecorder,
+} from "@bunnery/security/analytics";
 import { createSecurityApi } from "@bunnery/security/control";
 import { partnerRegistry } from "@bunnery/security/partners";
 import { memoryStore } from "@bunnery/security/store";
@@ -69,10 +79,19 @@ app.use(api.basePath, api.router);
 
 /** A client as the API answers it, as far as the example reads it. */
 interface Client {
+  /** Its id. */
+  readonly id?: string;
   /** Its revision, for the next change. */
   readonly revision: number;
-  /** Its client authentication: the secrets as key ids. */
-  readonly clientAuth: { readonly secrets?: { readonly keyId: string }[] };
+  /** When it last made a call that verified; absent when not seen. */
+  readonly lastUsedAt?: number;
+  /** Its client authentication: the secrets as key ids, with each one's last use. */
+  readonly clientAuth: {
+    readonly secrets?: {
+      readonly keyId: string;
+      readonly lastUsedAt?: number;
+    }[];
+  };
   /** Its request signing: the keys as key ids. */
   readonly requestSigning: {
     readonly keys?: {
@@ -367,6 +386,72 @@ if (Bun.which("openssl") === null) {
     ca.cleanup();
   }
 }
+
+/* ------------------------------------------------------------------ */
+step("each client's last call: a token request does not count");
+
+// The gateway's partnerVerification({ record }) feeds these counters; here
+// the hook is called directly with a call and, later, a token request.
+const recorder = createAnalyticsRecorder({ service: "api" });
+const record = analyticsPartnerHook({ recorder });
+const minute = (at: number) => at - (at % 60_000);
+const calledAt = Date.now() - 10 * 60_000;
+const tokenAt = Date.now() - 60_000;
+const request = {
+  type: "partner.request",
+  client: "acme-orders",
+  address: "203.0.113.7",
+  addressKey: "203.0.113.7",
+  method: "POST",
+} as const;
+record({
+  ...request,
+  at: calledAt,
+  endpoint: "requests",
+  keyId: await jwkThumbprint(first.jwk),
+  path: "/partner/orders",
+});
+record({
+  ...request,
+  at: tokenAt,
+  endpoint: "token",
+  keyId: last,
+  path: "/oauth/token",
+});
+await store.addCounters!(recorder.flush({ all: true }));
+await call("PUT", "/partners/clients/example-reports", {
+  client: {
+    active: true,
+    clientAuth: { method: "client_secret" },
+    requestSigning: { alg: "off" },
+    tokenBinding: { mode: "none" },
+    ipAllowlist: [],
+  },
+  revision: null,
+  reason: "a client that has not called yet",
+});
+const used = (await call("GET", "/partners/clients/acme-orders")).body;
+show("last call", used.lastUsedAt && new Date(used.lastUsedAt).toISOString());
+checkEqual(
+  "the client's lastUsedAt is its call, not the later token request",
+  used.lastUsedAt,
+  minute(calledAt),
+);
+checkEqual(
+  "the client secret that fetched the token says so on its own lastUsedAt",
+  used.clientAuth?.secrets?.find((secret) => secret.keyId === last)?.lastUsedAt,
+  minute(tokenAt),
+);
+const page = (await call("GET", "/partners/clients")).body.items ?? [];
+const listed = page.map((client) => [client.id, client.lastUsedAt]);
+checkEqual(
+  "the list answers the same, and a client never seen has none",
+  listed.filter(([id]) => id !== "acme-mtls"),
+  [
+    ["acme-orders", minute(calledAt)],
+    ["example-reports", undefined],
+  ],
+);
 
 /* ------------------------------------------------------------------ */
 step("GET /partners/clients, then DELETE");

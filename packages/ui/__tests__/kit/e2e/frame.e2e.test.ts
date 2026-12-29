@@ -8,8 +8,9 @@
  * - 1024 and 768 px: an icon rail, 56 px, each label hidden from sight but
  *   still the link's name and its tooltip; the toggle widens it to 200 px
  *   and back.
- * - 375 px: a one-row 56 px header with a 44 px menu button; the nav is a
- *   drawer, hidden until the button opens it, with the UI's header tools at
+ * - 375 px: a 56 px header row with a 44 px menu button (and below it a
+ *   row of its own for a live status too long to sit beside the title,
+ *   such as the jobs UI's on a memory backend); the nav is a drawer, hidden until the button opens it, with the UI's header tools at
  *   its top. Opening moves focus into it; Escape, the backdrop and a link
  *   close it, and Escape gives focus back to the button.
  * - `.grid-12`: spans side by side at 1440 px, dense flow filling a gap;
@@ -87,6 +88,8 @@ interface Frame {
   expand: boolean;
   /** The header's height. */
   header: number;
+  /** The live status's top and bottom, from the header's top. */
+  status: { top: number; bottom: number };
   /** Whether the backdrop is there. */
   backdrop: boolean;
   /** Whether focus is inside the nav, or on the menu button. */
@@ -111,6 +114,11 @@ const FRAME = `(() => {
     menu: menuBox && { width: Math.round(menuBox.width), height: Math.round(menuBox.height), expanded: menu.getAttribute("aria-expanded") },
     expand: getComputedStyle(expand).display !== "none",
     header: Math.round(document.querySelector(".app-header").getBoundingClientRect().height),
+    status: (() => {
+      const top = document.querySelector(".app-header").getBoundingClientRect().top;
+      const box = document.querySelector('.app-header [data-testid="live-status"]').getBoundingClientRect();
+      return { top: Math.round(box.top - top), bottom: Math.round(box.bottom - top) };
+    })(),
     backdrop: document.querySelector(".app-nav-backdrop") !== null,
     focus: nav.contains(active) ? "nav" : active === menu ? "menu" : "other",
   };
@@ -416,10 +424,24 @@ describe.skipIf(chromePath === undefined)(
           }, 60_000);
         }
 
-        it("at 375 px: one 56 px header row, a 44 px menu button, the nav a drawer holding the header tools", async () => {
+        it("at 375 px: a 56 px header row (the live status on it, or on its own row below), a 44 px menu button, the nav a drawer holding the header tools", async () => {
           await open(ui, 375);
           const closed = await frame();
-          expect(closed.header).toBe(56);
+          // The first row ends at 48 px: 4 px of padding and the 44 px
+          // controls.
+          if (closed.status.top < 48) {
+            // The status fits beside the title: one 56 px row.
+            expect(closed.header).toBe(56);
+          } else {
+            // Too long to sit beside the title whole: a row of its own
+            // under the first, then the header's 4 px padding and 1 px
+            // border (each box rounded on its own).
+            expect(closed.status.top).toBeGreaterThanOrEqual(48);
+            expect(closed.header - closed.status.bottom).toBeGreaterThanOrEqual(
+              4,
+            );
+            expect(closed.header - closed.status.bottom).toBeLessThanOrEqual(6);
+          }
           expect(closed.menu).toEqual({
             width: 44,
             height: 44,

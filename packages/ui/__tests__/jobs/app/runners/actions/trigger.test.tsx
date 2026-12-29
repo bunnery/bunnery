@@ -186,7 +186,7 @@ describe("trigger", () => {
     fireEvent.click(dialogButton(dialog, "Trigger"));
     await within(dialog).findByRole("alert");
     expect(dialog.textContent).toContain("The runner has stopped");
-    expect(dialog.textContent).toContain("409");
+    expect(dialog.textContent).toContain("Error code RUNNER_STOPPED");
   });
 
   it("notes that a remote runner's trigger is queued for its owner", async () => {

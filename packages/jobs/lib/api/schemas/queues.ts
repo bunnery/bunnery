@@ -412,6 +412,31 @@ const SummonOutcomeEnum = (description: string) =>
   s.enum(SUMMON_OUTCOMES, { description });
 
 /** How a summoner's platform dedupes a retried call. Mirrors `SummonDedupeDto`. */
+/** An isolation boundary, weakest first. */
+const IsolationBoundarySchema = (description: string) =>
+  s.enum(["none", "container", "gvisor", "microvm", "vm"], { description });
+
+/** An egress setting, strictest first. */
+const IsolationEgressSchema = (description: string) =>
+  s.enum(["none", "restricted", "open"], { description });
+
+/** A declared isolation, with `description` for the field. Mirrors `SummonCapabilitiesDto["isolation"]`. */
+export const SummonIsolationSchema = (description: string) =>
+  s.object(
+    {
+      boundary: IsolationBoundarySchema(
+        "The boundary around each unit's code, weakest first; `microvm` and `vm` rank the same.",
+      ),
+      perJob: s.boolean({
+        description: "Whether each job gets a boundary of its own.",
+      }),
+      egress: IsolationEgressSchema(
+        "What a unit may reach on the network, strictest first.",
+      ),
+    },
+    { description },
+  );
+
 const SummonDedupeSchema = s.union(
   s.object({
     kind: s.literal("token", {
@@ -516,6 +541,11 @@ const SummonCapabilitiesSchema = s.named(
         minimum: 1,
         description: "`wake` only: how many units the pool has.",
       }),
+    ),
+    isolation: s.optional(
+      SummonIsolationSchema(
+        "How isolated the units are, as the summoner declares it. Absent: no isolation (an ordinary process, its jobs sharing it, open egress).",
+      ),
     ),
   }),
 );
@@ -816,6 +846,33 @@ export const SummonPolicySchema = s.named(
       servedBy: s.enum(["any-worker", "summoned-only"], {
         description: "Which live workers count as serving the queue.",
       }),
+      requireIsolation: s.optional(
+        s.union(
+          IsolationBoundarySchema(
+            "The isolation the summoner must declare: the weakest boundary accepted. Absent: none is required.",
+          ),
+          s.object(
+            {
+              boundary: IsolationBoundarySchema(
+                "The weakest boundary accepted.",
+              ),
+              perJob: s.optional(
+                s.boolean({
+                  description:
+                    "Whether each job must get a boundary of its own.",
+                }),
+              ),
+              egress: s.optional(
+                IsolationEgressSchema("The most open egress accepted."),
+              ),
+            },
+            {
+              description:
+                "The isolation the summoner must declare, as the policy gave it. Absent: none is required.",
+            },
+          ),
+        ),
+      ),
       scaleDown: s.object(
         { after: PolicyMs("How long the queue must be idle first") },
         { description: "Scale style only: when the count goes back to zero." },

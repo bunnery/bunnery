@@ -1,0 +1,211 @@
+import type { ComputeProvider, StandardSchemaV1 } from "../provider/index";
+import {
+  COMPUTE_PROVIDER_API,
+  defineComputeProvider,
+  toStandardSchema,
+} from "../provider/index";
+import { WS_MAX_BUFFERED_BYTES, wsFacet, wsUrlProblem } from "./ws/facet";
+
+/**
+ * `wsExecute`: an execute provider that reaches a remote executor over one
+ * WebSocket per session, opened with a signed upgrade. Built on the public
+ * plugin API alone, like any third-party provider. A remote worker given a
+ * `wss:`, `ws:` or `ws+unix:` url uses the same transport.
+ */
+
+/** What `wsExecute` takes. */
+export interface WsExecuteConfig {
+  /**
+   * Where the executor is: `wss://worker.example.com/jobs`. `ws:` only to a
+   * loopback address (`localhost`, `127.0.0.1`, `[::1]`); `ws+unix:///path`
+   * for a Unix socket on this machine. No credentials in the URL: put a
+   * platform's own authentication in `headers`.
+   */
+  url: string;
+  /**
+   * Headers set on every upgrade request: a platform's own authentication,
+   * say. The protocol's own (`bun-jobs-protocol`, `bun-jobs-signature`,
+   * `bun-jobs-id`) and the WebSocket handshake's (`sec-websocket-*`,
+   * `upgrade`, `connection`) cannot be set. `authorization`,
+   * `proxy-authorization`, `cookie` and `x-api-key` are redacted from what
+   * the provider logs.
+   */
+  headers?: Record<string, string>;
+  /**
+   * The bytes a socket may hold unsent before the worker waits to send
+   * more, from 16384 to 268435456. Default 1048576 (1 MiB). Bun's client
+   * buffers without a limit, so this is what keeps a slow network from
+   * growing the worker's memory.
+   */
+  maxBufferedBytes?: number;
+}
+
+/** Headers the provider may not set: the protocol's own, and the handshake's. */
+const RESERVED = new Set([
+  "bun-jobs-protocol",
+  "bun-jobs-signature",
+  "bun-jobs-id",
+  "upgrade",
+  "connection",
+  "host",
+]);
+
+/** The bounds of `maxBufferedBytes`. */
+const MIN_BUFFERED = 16_384;
+const MAX_BUFFERED = 268_435_456;
+
+/** One validation issue. */
+function issue(
+  message: string,
+  path: string[] = [],
+): StandardSchemaV1.FailureResult {
+  return { issues: [{ message, path }] };
+}
+
+/** Checks the config, as a Standard Schema. */
+function validate(input: unknown): StandardSchemaV1.Result<WsExecuteConfig> {
+  if (typeof input !== "object" || input === null) {
+    return issue(
+      'wsExecute needs { url }, e.g. { url: "wss://worker.example.com/jobs" }',
+    );
+  }
+  const config = input as Partial<WsExecuteConfig> & Record<string, unknown>;
+  for (const key of Object.keys(config)) {
+    if (
+      key !== "url" &&
+      key !== "headers" &&
+      key !== "maxBufferedBytes" &&
+      config[key] !== undefined
+    ) {
+      return issue(
+        `wsExecute does not take ${key}: it takes url, headers, maxBufferedBytes`,
+        [key],
+      );
+    }
+  }
+  if (typeof config.url !== "string" || config.url.length === 0) {
+    return issue(
+      'url is required: the remote executor\'s address, e.g. "wss://worker.example.com/jobs"',
+      ["url"],
+    );
+  }
+  let url: URL;
+  try {
+    url = new URL(config.url);
+  } catch {
+    return issue(`url is not a URL: ${JSON.stringify(config.url)}`, ["url"]);
+  }
+  const problem = wsUrlProblem(url);
+  if (problem !== undefined) {
+    return issue(problem, ["url"]);
+  }
+  url.hash = "";
+  const buffered = config.maxBufferedBytes;
+  if (
+    buffered !== undefined &&
+    (typeof buffered !== "number" ||
+      !Number.isInteger(buffered) ||
+      buffered < MIN_BUFFERED ||
+      buffered > MAX_BUFFERED)
+  ) {
+    return issue(
+      `maxBufferedBytes must be a whole number from ${MIN_BUFFERED} to ${MAX_BUFFERED}, not ${JSON.stringify(buffered)}`,
+      ["maxBufferedBytes"],
+    );
+  }
+  const headers: Record<string, string> = {};
+  if (config.headers !== undefined) {
+    if (
+      config.headers === null ||
+      typeof config.headers !== "object" ||
+      Array.isArray(config.headers)
+    ) {
+      return issue("headers must be an object of header names and values", [
+        "headers",
+      ]);
+    }
+    for (const [name, value] of Object.entries(config.headers)) {
+      const lower = name.toLowerCase();
+      if (RESERVED.has(lower) || lower.startsWith("sec-websocket-")) {
+        return issue(`headers cannot set ${lower}: the worker writes it`, [
+          "headers",
+          name,
+        ]);
+      }
+      if (typeof value !== "string") {
+        return issue(`header ${lower} must be a string`, ["headers", name]);
+      }
+      headers[lower] = value;
+    }
+  }
+  return {
+    value: {
+      url: url.href,
+      headers,
+      ...(buffered === undefined ? {} : { maxBufferedBytes: buffered }),
+    },
+  };
+}
+
+/**
+ * An execute provider that reaches a remote executor over a WebSocket: one
+ * socket per session, opened with the subprotocol `bun-jobs.v1` and an
+ * upgrade signed like the handshake's `GET`, each session frame one text
+ * message. A dropped socket is dialled again and the session resumed. The
+ * binding is `ws`; the limits are the executor's own.
+ *
+ * Exported by `@bunnery/jobs/providers/ws`:
+ *
+ * ```ts
+ * const worker = jobs.remoteWorker("media", {
+ *   provider: wsExecute({ url: "wss://media.example.com/jobs" }),
+ *   secret: process.env.MEDIA_EXECUTOR_SECRET!,
+ * });
+ * ```
+ *
+ * It does what a plain `{ url: "wss://…", secret }` endpoint does. Serve
+ * the executor's side with `serveWebSocket` from
+ * `@bunnery/jobs/remote/serve`.
+ *
+ * @throws {ConfigError} for a config it refuses: a URL that is not `wss:`
+ *   (or `ws:` to a loopback address, or `ws+unix:`), one with credentials in
+ *   it, a header the worker writes itself, or a `maxBufferedBytes` out of
+ *   range.
+ */
+export const wsExecute: ComputeProvider<
+  WsExecuteConfig,
+  WsExecuteConfig,
+  false,
+  true
+> = defineComputeProvider<WsExecuteConfig, WsExecuteConfig>({
+  name: "@bunnery/jobs:ws",
+  version: "0.1.0",
+  kind: "ws",
+  displayName: "WebSocket",
+  apiVersion: {
+    core: COMPUTE_PROVIDER_API.core,
+    execute: COMPUTE_PROVIDER_API.execute,
+  },
+  config: toStandardSchema<WsExecuteConfig, WsExecuteConfig>(validate, {
+    vendor: "bun-jobs",
+  }),
+  secrets: [
+    "headers.authorization",
+    "headers.proxy-authorization",
+    "headers.cookie",
+    "headers.x-api-key",
+  ],
+  describe: (config) => {
+    const url = new URL(config.url);
+    return {
+      scheme: url.protocol.slice(0, -1),
+      host: url.protocol === "ws+unix:" ? url.pathname : url.host,
+    };
+  },
+  execute: (config) =>
+    wsFacet({
+      url: new URL(config.url),
+      headers: config.headers ?? {},
+      maxBufferedBytes: config.maxBufferedBytes ?? WS_MAX_BUFFERED_BYTES,
+    }),
+});

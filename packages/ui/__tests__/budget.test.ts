@@ -172,8 +172,15 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     // with the remote-worker, container and provider screens' text on
     // messages, and 305.1 KiB (57.1 KiB gzipped) with the remote runner's
     // too, measured 2026-12-25 on Bun 1.5.0+9749a871a: raised to 307 / 58 KiB
-    // for both, the maintainer's decision, 2026-12-25.
-    localeChunkBytes: 307 * 1024,
+    // for both, the maintainer's decision, 2026-12-25; en-XA 307.5 KiB (57.7
+    // KiB gzipped) with a summoner's isolation (the 8 `jobs.isolation.*`
+    // messages), measured the same day on the same Bun: raised to 308 KiB,
+    // gzip kept at 58, the maintainer's decision, 2026-12-25. A provider's
+    // declared isolation (the provider-isolation messages) took en-XA from
+    // 306.9 to 309.3 KiB (57.9 KiB gzipped), measured 2026-12-26 on Bun
+    // 1.5.0+9749a871a: raised to 310 KiB, gzip kept at 58, the maintainer's
+    // decision, 2026-12-26.
+    localeChunkBytes: 310 * 1024,
     localeChunkGzipBytes: 58 * 1024,
   },
   security: {
@@ -181,8 +188,12 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     // names and the shared options: 387.7 KiB (125.0 KiB gzipped), measured
     // 2026-12-25 on Bun 1.5.0+9749a871a, with the step-up notice's dialog and
     // the step-up itself loaded on demand and the view of a host's query
-    // client left to the mount (395.0 / 127.4 KiB before).
-    entryBytes: 390 * 1024,
+    // client left to the mount (395.0 / 127.4 KiB before). Raised to 391 KiB
+    // for the kit's readable error code line, a failed submit's focus on the
+    // first invalid field and the phone header's wrapping title: 390.8 KiB
+    // (126.5 KiB gzipped), measured 2026-12-25 on Bun 1.5.0+9749a871a, up
+    // 848 B (213 B gzipped) from 389.95 KiB.
+    entryBytes: 391 * 1024,
     entryGzipBytes: 127 * 1024,
     chunkBytes: 61 * 1024,
     chunkGzipBytes: 21 * 1024,
@@ -206,9 +217,19 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   docs: {
     // The entry: 381.2 KiB (120.4 KiB gzipped) with `machineTranslation`,
     // measured 2026-12-25 on Bun 1.5.0+9749a871a: raised from 381 to 382 KiB,
-    // the maintainer's decision, 2026-12-25.
-    entryBytes: 382 * 1024,
-    entryGzipBytes: 121 * 1024,
+    // the maintainer's decision, 2026-12-25. With `encryption`, 382.3 KiB
+    // (120.8 KiB gzipped), the same day on the same Bun: the encryption
+    // loader (which refuses to send when its chunk fails to load) and Bun's
+    // chunk-loading runtime, which the entry needed for the first time; the
+    // encryption itself is a lazy chunk of 8.3 KiB (3.8 KiB gzipped). Raised
+    // to 383 KiB, gzip kept at 121, the maintainer's decision, 2026-12-25.
+    // Raised to 384 / 122 KiB for the kit's readable error code line and a
+    // failed submit's focus on the first invalid field, with every UI's
+    // `encryption` option and the step-up page moving into the kit beside
+    // them: 383.4 KiB (121.17 KiB gzipped, 392,621 B), measured 2026-12-26
+    // on Bun 1.5.0+9749a871a, the maintainer's decision, 2026-12-26.
+    entryBytes: 384 * 1024,
+    entryGzipBytes: 122 * 1024,
     chunkBytes: 120 * 1024,
     chunkGzipBytes: 40 * 1024,
     lazy: false,
@@ -230,10 +251,14 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   // needs a token, each provider a chunk of its own. A message for each of
   // better-auth's error codes took it to 318.0 KiB (100.9 KiB gzipped),
   // measured 2026-12-25 on Bun 1.5.0+9749a871a: raised to 320 / 102 KiB,
-  // the maintainer's decision, 2026-12-25.
+  // the maintainer's decision, 2026-12-25. The pages' `encryption` option,
+  // "Confirm it's you" (the step-up page in the kit) and the kit's error code
+  // line and failed-submit focus took it to 319.6 KiB (102.05 KiB gzipped,
+  // 327,227 B), measured 2026-12-26 on Bun 1.5.0+9749a871a: gzip raised to
+  // 103 KiB, the maintainer's decision, 2026-12-26.
   auth: {
     entryBytes: 320 * 1024,
-    entryGzipBytes: 102 * 1024,
+    entryGzipBytes: 103 * 1024,
     chunkBytes: 23 * 1024,
     chunkGzipBytes: 9 * 1024,
     lazy: true,
@@ -241,9 +266,13 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     // 40.3 KiB (7.6 KiB gzipped), measured 2026-12-25 on Bun
     // 1.5.0+9749a871a; 44.8 KiB (8.3 KiB gzipped) with a message for each
     // of better-auth's error codes, the same day on the same Bun: raised to
-    // 46 / 9 KiB, the maintainer's decision, 2026-12-25.
-    localeChunkBytes: 46 * 1024,
-    localeChunkGzipBytes: 9 * 1024,
+    // 46 / 9 KiB, the maintainer's decision, 2026-12-25; 50.2 KiB (9.0 KiB
+    // gzipped, 51,440 / 9,264 bytes) with "Confirm it's you" at /confirm,
+    // the kit's 45 step-up texts and 6 of the pages' own, the same day on
+    // the same Bun: raised to 51 / 9.25 KiB, the maintainer's decision,
+    // 2026-12-25.
+    localeChunkBytes: 51 * 1024,
+    localeChunkGzipBytes: 9.25 * 1024,
   },
 };
 
@@ -367,13 +396,18 @@ for (const [ui, budget] of Object.entries(BUNDLE_BUDGETS)) {
  * the app never pays for it, and stay small. Found by a sentence only the
  * page carries. Set 2026-12-02 (Bun 1.4.5-canary.1), about 10% above what
  * was measured: 8.1 KiB (3.1 KiB gzipped), the page, its wording and its
- * handler client; the kit's form pieces come from the entry.
+ * handler client; the kit's form pieces come from the entry. 9.8 KiB
+ * (3.7 KiB gzipped, 10,076 / 3,773 bytes) measured 2026-12-25 on Bun
+ * 1.5.0+9749a871a once the page moved into the kit, shared with the
+ * sign-in pages' /confirm: its in-page mode, its frame seam and two texts,
+ * about 880 bytes: raised to 10 / 3.75 KiB, the maintainer's decision,
+ * 2026-12-25.
  */
 const STEP_UP_PAGE_BUDGET = {
   /** The chunk, minified. */
-  chunkBytes: 9 * 1024,
+  chunkBytes: 10 * 1024,
   /** The chunk, gzipped. */
-  chunkGzipBytes: 3.5 * 1024,
+  chunkGzipBytes: 3.75 * 1024,
 } as const;
 
 /** A sentence only the step-up page's code carries. */
@@ -603,13 +637,17 @@ const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
  * day on the same Bun: raised to 162 / 42 KiB, the maintainer's decision,
  * 2026-12-25. On batch 3's final tree, jobs 163.5 / 41.6 KiB, security
  * 156.9 / 37.0 measured on Bun 1.5.0+9749a871a: raised to 166 / 42 KiB, the
- * maintainer's decision, 2026-12-25. The other chunk rows do not hold it.
+ * maintainer's decision, 2026-12-25. A provider's declared isolation (the
+ * provider-isolation messages) took jobs to 164.8 KiB (42.02 KiB gzipped,
+ * 43,025 B), measured 2026-12-26 on Bun 1.5.0+9749a871a: gzip raised to 43
+ * KiB, raw kept at 166, the maintainer's decision, 2026-12-26. The other
+ * chunk rows do not hold it.
  */
 const ENGLISH_CHUNK_BUDGET = {
   /** The chunk, minified. */
   chunkBytes: 166 * 1024,
   /** The chunk, gzipped. */
-  chunkGzipBytes: 42 * 1024,
+  chunkGzipBytes: 43 * 1024,
 } as const;
 
 /** Whether `name` is a mount's English chunk (`english.gen-<hash>.js`), held to {@link ENGLISH_CHUNK_BUDGET}. */

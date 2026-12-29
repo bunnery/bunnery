@@ -1,0 +1,10 @@
+{
+  "lang": "cpp",
+  "tools": [
+    { "name": "g++", "version": ["g++", "--version"] },
+    { "name": "make", "version": ["make", "--version"] }
+  ],
+  "build": [["make", "--always-make", "--quiet"]],
+  "run": ["build/bunjobs-executor"],
+  "bindings": ["http", "http-stream"]
+}

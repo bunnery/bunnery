@@ -717,6 +717,38 @@ describe("the attempt state machine", () => {
     expect(remoteExecutor.invokes()).toHaveLength(6);
   });
 
+  it("waits a busy executor's retry-after no longer than transportRetry.maxDelay", async () => {
+    // Turned away BUSY once, asking for a minute: the worker's maxDelay of
+    // 20 ms is the longest it waits, so the job completes long before that.
+    const remoteExecutor = executor({ resize: async () => "ok" });
+    let busy = 0;
+    remoteExecutor.setAnswer(async (request) => {
+      if (request.method !== "POST" || busy >= 1) {
+        return undefined;
+      }
+      const op = ((await request.clone().json()) as { op: string }).op;
+      if (op !== "invoke") {
+        return undefined;
+      }
+      busy += 1;
+      return await forged(request, (sent) =>
+        sent.map((job) => ({
+          op: "rejected",
+          job: job.id,
+          attempt: job.attempt,
+          code: "BUSY",
+          retryAfterMs: 60_000,
+        })),
+      );
+    });
+    const jobs = context();
+    remote(jobs, remoteExecutor.url);
+    const job = await jobs.queue("media").add("resize", {}, { attempts: 1 });
+    const record = await settles(jobs, job.id, "completed");
+    expect(record.attemptsMade).toBe(1);
+    expect(remoteExecutor.invokes()).toHaveLength(2);
+  });
+
   it("ends the attempt at once on a stale fence", async () => {
     const remoteExecutor = executor({ resize: async () => "ok" });
     remoteExecutor.setAnswer((request) =>

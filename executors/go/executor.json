@@ -1,0 +1,19 @@
+{
+  "lang": "go",
+  "tools": [{ "name": "go", "version": ["go", "version"] }],
+  "build": [
+    ["go", "test", "./..."],
+    ["go", "build", "-o", "bin/bunjobs-executor", "."]
+  ],
+  "run": ["bin/bunjobs-executor"],
+  "bindings": ["http", "http-stream"],
+  "docker": {
+    "image": "golang:1.27",
+    "env": { "GOCACHE": "/cache/go-build", "GOTOOLCHAIN": "local" },
+    "build": [
+      ["go", "test", "./..."],
+      ["go", "build", "-o", "bin/bunjobs-executor", "."]
+    ],
+    "run": ["bin/bunjobs-executor"]
+  }
+}

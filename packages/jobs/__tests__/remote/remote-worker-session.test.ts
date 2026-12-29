@@ -153,7 +153,8 @@ describe("the session binding", () => {
     const ops = pairs[0].wire
       .map((frame) => JSON.parse(frame.text.split(" ").slice(4).join(" ")).op)
       .filter(
-        (op: string) => op !== "heartbeat" && op !== "ping" && op !== "pong",
+        (op: string) =>
+          op !== "heartbeat" && op !== "ping" && op !== "pong" && op !== "ack",
       );
     expect(ops).toEqual([
       "hello",

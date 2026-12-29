@@ -2,6 +2,7 @@ import { s } from "../schema/builder";
 import {
   ProviderReadinessSchema,
   SERVABLE_FACTS_NOTE,
+  SummonIsolationSchema,
   SummonProviderSchema,
 } from "./queues";
 
@@ -66,6 +67,11 @@ const ProviderSchema = s.object({
     description:
       "Whether its config schema implements Standard JSON Schema, so `GET /providers/{id}/schema` answers one.",
   }),
+  isolation: s.optional(
+    SummonIsolationSchema(
+      "How isolated its summoned units are, as its summon facet declares it. Absent when it has no summon facet, its config is not ready, or it declares none (which means no isolation).",
+    ),
+  ),
 });
 
 /** `GET /providers`. Mirrors `ProviderListDto`. */

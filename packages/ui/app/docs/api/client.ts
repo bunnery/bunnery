@@ -32,6 +32,19 @@ export interface RequestOptions {
   body?: unknown;
   /** Aborts the request (TanStack Query passes one). An abort rejects with the fetch's own `AbortError`, never an {@link ApiError}. */
   signal?: AbortSignal;
+  /**
+   * Whether the document marks the operation as encrypted
+   * (`x-bunnery-encryption`), for a try-it request; unset for any other
+   * request. Handed to the `fetch` as {@link DocsCall}: only a viewer served
+   * with `encryption` reads it.
+   */
+  encrypted?: boolean;
+}
+
+/** What the client tells its `fetch` about one request, beside the `RequestInit`. */
+export interface DocsCall {
+  /** {@link RequestOptions.encrypted}: `false` for a try-it request whose operation is not marked encrypted. */
+  encrypted?: boolean;
 }
 
 /** One response as {@link DocsClient.requestRaw} resolves it. */
@@ -53,7 +66,11 @@ export interface RawResponse {
 }
 
 /** The `fetch` the client calls; injectable for tests. */
-export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
+export type FetchLike = (
+  input: string,
+  init: RequestInit,
+  call?: DocsCall,
+) => Promise<Response>;
 
 /** A client for the one server the viewer talks to. */
 export interface DocsClient {
@@ -211,10 +228,16 @@ export function createDocsClient(options: DocsClientOptions): DocsClient {
     url: string,
     init: RequestInit,
     path: string,
+    encrypted: boolean | undefined,
   ): Promise<Response> {
-    const fetcher = options.fetch ?? globalThis.fetch;
     try {
-      return await fetcher(url, init);
+      // Only a try-it request says whether it is encrypted; every other
+      // request is the two arguments a plain fetch expects.
+      const fetcher: FetchLike =
+        options.fetch ?? ((input, given) => globalThis.fetch(input, given));
+      return await (encrypted === undefined
+        ? fetcher(url, init)
+        : fetcher(url, init, { encrypted }));
     } catch (error) {
       if (isAbort(error, init.signal ?? undefined)) {
         throw error;
@@ -237,7 +260,7 @@ export function createDocsClient(options: DocsClientOptions): DocsClient {
     requestOptions: RequestOptions = {},
   ): Promise<T> {
     const { url, init } = prepare(method, path, requestOptions);
-    const response = await send(url, init, path);
+    const response = await send(url, init, path, requestOptions.encrypted);
 
     if (response.status === 204 || response.status === 205) {
       return undefined as T;
@@ -272,7 +295,7 @@ export function createDocsClient(options: DocsClientOptions): DocsClient {
   ): Promise<RawResponse> {
     const { url, init } = prepare(method, path, requestOptions);
     const started = performance.now();
-    const response = await send(url, init, path);
+    const response = await send(url, init, path, requestOptions.encrypted);
     const text =
       response.status === 204 || response.status === 205
         ? ""

@@ -946,10 +946,10 @@ describe("registration warnings", () => {
     controller({ summoner: syncProvider()(), logger, queue: "c" });
     const found = warnings(events, /provider API is experimental/);
     expect(found).toHaveLength(2);
-    expect(found[0]).toContain("(core 0.1, summon 0.2)");
+    expect(found[0]).toContain("(core 0.1, summon 0.3)");
   });
 
-  it("runs a provider written for summon 0.1 on this 0.2 host with no newer-minor warning, negotiated at 0.1", async () => {
+  it("runs a provider written for summon 0.1 on this 0.3 host with no newer-minor warning, negotiated at 0.1", async () => {
     const { controller } = await setup();
     const { logger, events } = createTestLogger();
     const configured = syncProvider({ core: "0.1", summon: "0.1" })();
@@ -987,7 +987,7 @@ describe("registration warnings", () => {
     expect(
       warnings(
         events,
-        /written for summon 0\.4; this @bunnery\/jobs speaks summon 0\.2/,
+        /written for summon 0\.4; this @bunnery\/jobs speaks summon 0\.3/,
       ),
     ).toHaveLength(1);
 

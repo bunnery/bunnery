@@ -76,6 +76,12 @@ export type Problem = string;
 
 export { cataloguesIn, reachable, translationProblems };
 
+/**
+ * Reads a UI's messages by key. The checks take one so that a caller running
+ * several of them (the catalogue tests) walks each UI's import graph once.
+ */
+export type MessagesOf = (ui: string) => Map<string, CatalogueMessage>;
+
 /** A UI's messages: every catalogue its page and mount reach, by key. */
 export function uiMessages(ui: string): Map<string, CatalogueMessage> {
   // `problems.ts` holds a UI's words for its API's error codes: translated
@@ -274,15 +280,17 @@ function formatted(files: ReadonlyMap<string, string>): Map<string, string> {
 }
 
 /** Every file `gen` writes, by path relative to the package, with its text as `bun fmt` leaves it. */
-export function generatedFiles(): Map<string, string> {
-  return formatted(unformattedFiles());
+export function generatedFiles(
+  read: MessagesOf = uiMessages,
+): Map<string, string> {
+  return formatted(unformattedFiles(read));
 }
 
 /** Every file `gen` writes, before formatting. */
-function unformattedFiles(): Map<string, string> {
+function unformattedFiles(read: MessagesOf): Map<string, string> {
   const files = new Map<string, string>();
   for (const { ui, type } of UIS) {
-    const messages = uiMessages(ui);
+    const messages = read(ui);
     const real = builtInLocales(ui);
     files.set(
       join("lib", ui, "browser", "messages.gen.ts"),
@@ -326,10 +334,12 @@ function unformattedFiles(): Map<string, string> {
 }
 
 /** The translators' English per catalogue directory: `app/<ui>/locales/en.json` and `app/kit/locales/en.json`, with their notes. */
-export function extractedFiles(): Map<string, string> {
+export function extractedFiles(
+  read: MessagesOf = uiMessages,
+): Map<string, string> {
   const byDir = new Map<string, Map<string, CatalogueMessage>>();
   for (const { ui } of UIS) {
-    for (const message of uiMessages(ui).values()) {
+    for (const message of read(ui).values()) {
       const dir = message.key.startsWith("kit.")
         ? join("app", "kit", "locales")
         : join("app", message.file.split("/")[1]!, "locales");
@@ -364,10 +374,10 @@ export function extractedFiles(): Map<string, string> {
 }
 
 /** The problems of every built-in translation. */
-export function translationsProblems(): Problem[] {
+export function translationsProblems(read: MessagesOf = uiMessages): Problem[] {
   const english = new Map<string, string>();
   for (const { ui } of UIS) {
-    for (const message of uiMessages(ui).values()) {
+    for (const message of read(ui).values()) {
       english.set(message.key, message.english);
     }
   }

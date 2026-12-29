@@ -8,9 +8,13 @@
  * is caught. The pattern is the one the `dts/` guard uses
  * (`scripts/dtsPlanCitations.ts`), shared in `scripts/docsCheck.ts`.
  */
+import { readdirSync } from "node:fs";
 import { describe, expect, test, afterAll } from "bun:test";
 import { Glob } from "bun";
-import { DECLARATION_PLAN_CITATION } from "../../../scripts/docsCheck";
+import {
+  DECLARATION_PLAN_CITATION,
+  PLAN_CITATION,
+} from "../../../scripts/docsCheck";
 import { createJobsApi } from "../lib/api/createJobsApi";
 import { apiConfig, openContexts } from "./api/fixtures";
 
@@ -66,5 +70,39 @@ describe("user-facing strings (#1010, #1047)", () => {
     expect(asyncapi.length).toBeGreaterThan(1000);
     expect(openapi).not.toMatch(DECLARATION_PLAN_CITATION);
     expect(asyncapi).not.toMatch(DECLARATION_PLAN_CITATION);
+  });
+});
+
+describe("the remote workers' published documents", () => {
+  const DOCS = new URL("../docs/remote/", import.meta.url).pathname;
+  /** The pattern without its global flag, so `test()` keeps no state. */
+  const citation = new RegExp(
+    PLAN_CITATION.source,
+    PLAN_CITATION.flags.replace("g", ""),
+  );
+
+  test("every guide, the protocol and its OpenAPI document cite no plan", async () => {
+    const found: string[] = [];
+    const names = (readdirSync(DOCS, { recursive: true }) as string[])
+      .filter((name) => name.endsWith(".md") || name.endsWith(".json"))
+      .sort();
+    expect(names).toContain("PROTOCOL.md");
+    expect(names).toContain("transports/http-stream.md");
+    expect(names.length).toBeGreaterThanOrEqual(9);
+    for (const name of names) {
+      const text = await Bun.file(`${DOCS}${name}`).text();
+      expect(text.length, name).toBeGreaterThan(1000);
+      for (const line of text.split("\n")) {
+        if (citation.test(line)) {
+          found.push(`${name}: ${line.trim()}`);
+        }
+      }
+    }
+    expect(found).toEqual([]);
+  });
+
+  test("the control: the same scan finds a planted citation", () => {
+    expect(citation.test("as plan §7.2 says")).toBe(true);
+    expect(citation.test("see remote-transports.md §4.3.1")).toBe(true);
   });
 });

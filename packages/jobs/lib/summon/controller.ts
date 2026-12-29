@@ -34,6 +34,7 @@ import type {
   SummonGroupStatus,
   SummonMarker,
   SummonOutcomeKind,
+  SummonPolicy,
   SummonPolicyStatus,
   SummonReason,
   SummonRequest,
@@ -71,6 +72,11 @@ import { setReservedState } from "../queue/windows";
 import { CHILD_ENV } from "../runner/protocol";
 import { TypedEmitterBase } from "../shared/emitter";
 import { ConfigError, JobsError } from "../shared/errors";
+import {
+  isolationShortfall,
+  NO_ISOLATION,
+  readIsolationRequirement,
+} from "./isolation";
 import { queueEvent } from "../shared/events";
 import { newId, newToken } from "../shared/ids";
 import { assertNamespace, assertSegment } from "../shared/keys";
@@ -520,6 +526,8 @@ interface ResolvedPolicy {
   maxLifetime: number;
   /** `servedBy`. */
   servedBy: "any-worker" | "summoned-only";
+  /** `requireIsolation`, as the policy gave it; checked against the facet's capabilities. */
+  requireIsolation: SummonPolicy["requireIsolation"];
   /** `scaleDown.after`. */
   scaleDownAfter: number;
   /** `summonTimeout`. */
@@ -752,6 +760,12 @@ export function wireRequest(
     kind: string;
     /** The summoner's style. */
     style: "launch" | "scale" | "wake";
+    /**
+     * The summoner's stop signal (`capabilities.shutdown.signal`): `"none"`
+     * marks a platform whose unit runs inside an invocation. Defaults to a
+     * signal.
+     */
+    stopSignal?: "SIGTERM" | "SIGINT" | "none";
     /** The dedupe-key builder. */
     dedupeKey: (id: string) => string;
     /** The platform's grace, in ms. */
@@ -781,8 +795,14 @@ export function wireRequest(
   const group = context.group;
   // A launch or wake unit ends when its process exits, so it exits on idle; a
   // scale unit would only be restarted by its platform, so it runs until
-  // stopped (and the controller scales it to zero).
-  const mode = context.style === "scale" ? "until-stopped" : "exit-on-idle";
+  // stopped (and the controller scales it to zero); a unit with no stop
+  // signal runs inside an invocation, and must return rather than exit.
+  const mode =
+    context.style === "scale"
+      ? "until-stopped"
+      : context.stopSignal === "none"
+        ? "in-invocation"
+        : "exit-on-idle";
   const argv = [
     `${SUMMON_ARGS.id}=${claim.id}`,
     `${SUMMON_ARGS.kind}=${context.kind}`,
@@ -1266,8 +1286,8 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
    *
    * @throws {ConfigError} for a scale style without `release`, a dedupe
    *   charset that is not a character class, a policy the capabilities
-   *   rule out (see `#resolve`), or summon arguments over 8 KiB (see
-   *   `wireRequest`).
+   *   rule out (see `#resolve`), summon arguments over 8 KiB (see
+   *   `wireRequest`), or a sample request the facet's `preflight` refuses.
    */
   #bind(facet: SummonFacet, capabilities: SummonCapabilities): void {
     if (capabilities.style === "scale" && typeof facet.release !== "function") {
@@ -1296,8 +1316,9 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
     const policy = this.#resolve(this.#options, capabilities);
     // The arguments every attempt passes, built once now (an attempt id has
     // a fixed length): arguments over the limit are refused at
-    // construction, or at adoption, never at a first attempt.
-    wireRequest(
+    // construction, or at adoption, never at a first attempt. The provider's
+    // own limits are checked on the same sample.
+    const sample = wireRequest(
       {
         id: attemptId(this.namespace, this.#attemptKey, "", 0),
         count: 1,
@@ -1309,12 +1330,23 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         ...this.#wireQueues(),
         kind: this.#summoner.provider.kind,
         style: capabilities.style,
+        stopSignal: capabilities.shutdown.signal,
         dedupeKey,
         graceMs: capabilities.shutdown.graceMs,
         maxLifetime: policy.maxLifetime,
         env: policy.env,
       },
     );
+    if (typeof facet.preflight === "function") {
+      try {
+        facet.preflight(sample);
+      } catch (error) {
+        throw new ConfigError(
+          `The summoner refused this policy: ${error instanceof Error ? error.message : String(error)}`,
+          { kind: this.#summoner.provider.kind, error: String(error) },
+        );
+      }
+    }
     const caps = new Map<string, number>();
     for (const [queue, capacity] of policy.perQueue) {
       const product = capacity.maxWorkers * capacity.jobsPerWorker;
@@ -1408,9 +1440,14 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         jobsPerWorker,
       });
     }
+    // Unset, it is the default or the platform's own cap, whichever is
+    // lower: only a lifetime the policy asked for can be refused for it.
     const maxLifetime = positiveInt(
       "maxLifetime",
-      options.maxLifetime ?? DEFAULT_MAX_LIFETIME,
+      options.maxLifetime ??
+        (capabilities.maxLifetimeMs === null
+          ? DEFAULT_MAX_LIFETIME
+          : Math.min(DEFAULT_MAX_LIFETIME, capabilities.maxLifetimeMs)),
     );
     if (
       capabilities.maxLifetimeMs !== null &&
@@ -1427,6 +1464,26 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         'servedBy must be "any-worker" or "summoned-only"',
         { servedBy },
       );
+    }
+    // Its shape is checked at once; what the summoner declares only once a
+    // real facet is bound: the provisional stand-in declares nothing, and a
+    // late provider's own declaration is checked when it is adopted.
+    const isolation = readIsolationRequirement(options.requireIsolation);
+    if (isolation !== undefined && capabilities !== PROVISIONAL_CAPABILITIES) {
+      const missing = isolationShortfall(
+        capabilities.isolation ?? NO_ISOLATION,
+        isolation,
+      );
+      if (missing.length > 0) {
+        throw new ConfigError(
+          `requireIsolation is not met: the summoner ${capabilities.isolation === undefined ? "declares no isolation, so it has none of" : "lacks"} ${missing.join(", ")}`,
+          {
+            kind: this.#summoner.provider.kind,
+            required: isolation,
+            declared: capabilities.isolation ?? null,
+          },
+        );
+      }
     }
     const env = options.env ?? {};
     for (const [key, value] of Object.entries(env)) {
@@ -1522,6 +1579,19 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
       ),
       maxLifetime,
       servedBy,
+      // A copy, so a later edit to the caller's object changes nothing.
+      requireIsolation:
+        typeof options.requireIsolation === "object"
+          ? {
+              boundary: options.requireIsolation.boundary,
+              ...(options.requireIsolation.perJob === undefined
+                ? {}
+                : { perJob: options.requireIsolation.perJob }),
+              ...(options.requireIsolation.egress === undefined
+                ? {}
+                : { egress: options.requireIsolation.egress }),
+            }
+          : options.requireIsolation,
       scaleDownAfter: nonNegativeInt(
         "scaleDown.after",
         options.scaleDown?.after ?? DEFAULT_SCALE_DOWN_AFTER,
@@ -2731,6 +2801,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
             ...this.#wireQueues(),
             kind,
             style: capabilities.style,
+            stopSignal: capabilities.shutdown.signal,
             dedupeKey: this.#dedupeKey,
             graceMs: capabilities.shutdown.graceMs,
             maxLifetime: this.#policy.maxLifetime,
@@ -4526,6 +4597,9 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
       },
       maxLifetime: policy.maxLifetime,
       servedBy: policy.servedBy,
+      ...(policy.requireIsolation === undefined
+        ? {}
+        : { requireIsolation: policy.requireIsolation }),
       scaleDown: { after: policy.scaleDownAfter },
       summonTimeout: policy.summonTimeout,
       env: Object.keys(policy.env).sort(),

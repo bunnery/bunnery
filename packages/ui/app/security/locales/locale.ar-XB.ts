@@ -194,10 +194,11 @@ export default {
   "kit.dateTime.unreadable":
     "‮Not a date and time this browser can read. Pick one again, or clear the field.‬",
   "kit.dialog.close": "‮Close‬",
+  "kit.error.code": "‮Error code‬",
   "kit.error.context": "‮Context‬",
   "kit.error.dismiss": "‮Dismiss‬",
   "kit.error.retry": "‮Retry‬",
-  "kit.error.status": "‮HTTP ‬{status}",
+  "kit.error.status": "‮The server answered with status ‬{status}‮.‬",
   "kit.error.title": "‮Something went wrong‬",
   "kit.frame.sections": "‮Sections‬",
   "kit.idle.aWhile": "‮a while‬",
@@ -311,6 +312,53 @@ export default {
   "kit.section.unavailable.description":
     "{section}‮ is turned off on this page. The menu lists the sections you can open here.‬",
   "kit.section.unavailable.title": "‮Not available here‬",
+  "kit.stepUp.back": "‮Go back‬",
+  "kit.stepUp.cancel": "‮Cancel‬",
+  "kit.stepUp.checking": "‮Checking who is signed in…‬",
+  "kit.stepUp.close": "‮Close window‬",
+  "kit.stepUp.code": "‮Authenticator code‬",
+  "kit.stepUp.codePrompt":
+    "‮Enter the 6-digit code from your authenticator app.‬",
+  "kit.stepUp.confirm": "‮Confirm‬",
+  "kit.stepUp.confirmed": "‮Confirmed. This window closes now.‬",
+  "kit.stepUp.confirmedNoOpener":
+    "‮Confirmed. You can close this window and go back to the change.‬",
+  "kit.stepUp.continue": "‮Continue‬",
+  "kit.stepUp.differentUser":
+    "‮This confirmation belongs to another account. Start again.‬",
+  "kit.stepUp.intro":
+    "‮This change needs you to confirm it''s you. Enter your password, then a code from your authenticator app.‬",
+  "kit.stepUp.introPasswordOnly":
+    "‮This change needs you to confirm it''s you. Enter your password.‬",
+  "kit.stepUp.locked":
+    "‮Too many wrong codes, so your account is locked for a while. Try again later.‬",
+  "kit.stepUp.noSecondFactor":
+    "‮Your account has no authenticator app set up, so it can''t confirm this change.‬",
+  "kit.stepUp.noSession":
+    "‮You''re no longer signed in in this browser. Sign in again in the main window, then retry the change.‬",
+  "kit.stepUp.noSessionInline":
+    "‮You''re no longer signed in. Sign in again to go on.‬",
+  "kit.stepUp.password": "‮Password‬",
+  "kit.stepUp.passwordPlaceholder": "‮Your password‬",
+  "kit.stepUp.refused":
+    "‮The server refused this confirmation (‬{hasCode, select, yes {{code}} other {‮status ‬{status}}}‮). Close this window and try the change again.‬",
+  "kit.stepUp.serverError":
+    "‮Something went wrong on the server. Wait a moment, then try again.‬",
+  "kit.stepUp.signedInAs": "‮Signed in as ‬<strong>{email}</strong>‮.‬",
+  "kit.stepUp.startAgain":
+    "‮That took too long, or there were too many tries. Enter your password again.‬",
+  "kit.stepUp.startAgainButton": "‮Start again‬",
+  "kit.stepUp.title": "‮Confirm it''s you‬",
+  "kit.stepUp.tooManyMinutes":
+    "‮Too many tries. ‬{minutes, plural, =1 {‮Wait a minute, then try again.‬} zero {‮Wait ‬#‮ minutes, then try again.‬} one {‮Wait ‬#‮ minutes, then try again.‬} two {‮Wait ‬#‮ minutes, then try again.‬} few {‮Wait ‬#‮ minutes, then try again.‬} many {‮Wait ‬#‮ minutes, then try again.‬} other {‮Wait ‬#‮ minutes, then try again.‬}}",
+  "kit.stepUp.tooManySeconds":
+    "‮Too many tries. ‬{seconds, plural, zero {‮Wait ‬#‮ seconds, then try again.‬} one {‮Wait ‬#‮ second, then try again.‬} two {‮Wait ‬#‮ seconds, then try again.‬} few {‮Wait ‬#‮ seconds, then try again.‬} many {‮Wait ‬#‮ seconds, then try again.‬} other {‮Wait ‬#‮ seconds, then try again.‬}}",
+  "kit.stepUp.tryAgain": "‮Try again‬",
+  "kit.stepUp.unreachable":
+    "‮Couldn''t reach the server. Check your connection and try again.‬",
+  "kit.stepUp.wrongCode":
+    "‮That code isn''t right, or it has expired. Enter the current one.‬",
+  "kit.stepUp.wrongPassword": "‮That password isn''t right. Try again.‬",
   "kit.toast.dismiss": "‮Dismiss notification‬",
   "kit.toast.errors": "‮Errors‬",
   "kit.toast.notifications": "‮Notifications‬",
@@ -2100,6 +2148,12 @@ export default {
   "security.partners.client.certificateField": "‮Certificate‬",
   "security.partners.client.certificateHint":
     "‮The partner''s client certificate, as PEM.‬",
+  "security.partners.client.certificateInvalid":
+    "‮A certificate, as a CERTIFICATE PEM.‬",
+  "security.partners.client.certificateKeyIdHint":
+    "‮Left empty, the certificate''s thumbprint.‬",
+  "security.partners.client.certificateRequired":
+    "‮Paste the partner''s certificate.‬",
   "security.partners.client.changedBy": "‮Changed by‬",
   "security.partners.client.colKey": "‮Key id‬",
   "security.partners.client.colLastUsed": "‮Last used‬",
@@ -2120,7 +2174,7 @@ export default {
   "security.partners.client.issuedLabel":
     "‮The new ‬{use, select, client {‮client secret‬} other {‮signing secret‬}}",
   "security.partners.client.issuedUse":
-    "‮Give it to the partner over a channel you trust; it is shown this once‬",
+    "‮Give it to the partner over a channel you trust‬",
   "security.partners.client.issuer": "‮Issuer‬",
   "security.partners.client.issuing": "‮Issuing…‬",
   "security.partners.client.keyConfirm": "‮Register the key‬",
@@ -2132,12 +2186,16 @@ export default {
     "‮Left empty, the key''s RFC 7638 thumbprint.‬",
   "security.partners.client.keyIdInvalid":
     "‮1 to 64 letters, digits, _, . and -.‬",
-  "security.partners.client.keyIdPlaceholder": "‮e.g. acme-2026-q1‬",
+  "security.partners.client.keyIdPlaceholder": "‮e.g. example-2026-q1‬",
+  "security.partners.client.keyInvalid":
+    "‮An Ed25519 public key, as a JWK or a PUBLIC KEY PEM.‬",
+  "security.partners.client.keyRequired": "‮Paste the partner''s public key.‬",
   "security.partners.client.keyTitle":
     "‮Register a ‬{use, select, assertion {‮sign-in key‬} other {‮signing key‬}}",
   "security.partners.client.live": "‮Live‬",
   "security.partners.client.loading": "‮Loading the partner client‬",
   "security.partners.client.none": "‮None‬",
+  "security.partners.client.notUsed": "‮Not used in the last 90 days‬",
   "security.partners.client.now": "‮Now‬",
   "security.partners.client.overlap": "‮Keep the current ones live for‬",
   "security.partners.client.overlapChoose": "‮Choose how long‬",
@@ -2145,16 +2203,18 @@ export default {
     "{days, plural, zero {#‮ days‬} one {#‮ day‬} two {#‮ days‬} few {#‮ days‬} many {#‮ days‬} other {#‮ days‬}}",
   "security.partners.client.overlapHint":
     "‮The partner has this long to move to the new credential before the old ones stop working.‬",
+  "security.partners.client.overlapRequired":
+    "‮Choose how long the current ones stay live.‬",
   "security.partners.client.partner": "‮Partner‬",
-  "security.partners.client.pemRequired": "‮Paste the key or certificate.‬",
+  "security.partners.client.pemPrivate":
+    "‮That is a private key, and it was not sent.‬",
   "security.partners.client.pemTooLong": "‮At most ‬{max}‮ characters.‬",
   "security.partners.client.preview": "‮Read the certificate‬",
   "security.partners.client.previewing": "‮Reading…‬",
   "security.partners.client.range": "{from}‮ to ‬{to}",
   "security.partners.client.reason": "‮Reason‬",
   "security.partners.client.reasonHint": "‮Kept in the audit log.‬",
-  "security.partners.client.reasonPlaceholder":
-    "‮e.g. Quarterly rotation agreed with the partner‬",
+  "security.partners.client.reasonPlaceholder": "‮e.g. Quarterly key rotation‬",
   "security.partners.client.reasonRequired":
     "‮Say why, for the audit log (up to 500 characters).‬",
   "security.partners.client.registerCertificate": "‮Register a certificate‬",
@@ -2171,8 +2231,8 @@ export default {
   "security.partners.client.revoke": "‮Revoke‬",
   "security.partners.client.revokeBody":
     "‮It stops working at once. A client needs at least one live credential, so the last one cannot be revoked.‬",
-  "security.partners.client.revokeTitle": "‮Revoke key ‬{keyId}",
-  "security.partners.client.revoked": "‮Key ‬{keyId}‮ revoked‬",
+  "security.partners.client.revokeTitle": "‮Revoke secret ‬{keyId}",
+  "security.partners.client.revoked": "‮Secret ‬{keyId}‮ revoked‬",
   "security.partners.client.revoking": "‮Revoking…‬",
   "security.partners.client.rules": "‮Its rules‬",
   "security.partners.client.scaleToday": "‮Dotted line: today‬",
@@ -2210,11 +2270,12 @@ export default {
   "security.partners.form.componentsInvalid":
     "‮Up to 16, each a lower-case header name or a derived component such as @authority; never @signature-params.‬",
   "security.partners.form.componentsPlaceholder":
-    "‮e.g. @authority, content-digest, x-request-id‬",
+    "‮e.g. @authority, content-digest‬",
   "security.partners.form.conflict":
     "‮Someone changed this client since you opened it.‬",
   "security.partners.form.create": "‮Create the client‬",
   "security.partners.form.editTitle": "‮Edit ‬{id}",
+  "security.partners.form.error": "‮The partner client could not be read‬",
   "security.partners.form.formLabel": "‮Partner client‬",
   "security.partners.form.hmacNote":
     "‮A signing secret is made when you save, and shown once.‬",
@@ -2223,12 +2284,12 @@ export default {
     "‮The OAuth client_id the partner sends: printable ASCII, no spaces.‬",
   "security.partners.form.idInvalid":
     "‮1 to 256 printable characters, with no spaces.‬",
-  "security.partners.form.idPlaceholder": "‮e.g. acme-orders‬",
+  "security.partners.form.idPlaceholder": "‮e.g. example-orders‬",
   "security.partners.form.identity": "‮Who it is‬",
   "security.partners.form.issuedLabel":
     "‮The ‬{use, select, client {‮client secret‬} other {‮signing secret‬}}",
   "security.partners.form.issuedUse":
-    "‮Give it to the partner over a channel you trust; it is shown this once‬",
+    "‮Give it to the partner over a channel you trust‬",
   "security.partners.form.jwkHint":
     "‮An Ed25519 public key as a JWK. A PEM can be registered on the client''s page.‬",
   "security.partners.form.jwkInvalid":
@@ -2244,7 +2305,7 @@ export default {
   "security.partners.form.newTitle": "‮New partner client‬",
   "security.partners.form.open": "‮Open client ‬{id}",
   "security.partners.form.partner": "‮Partner (optional)‬",
-  "security.partners.form.partnerPlaceholder": "‮e.g. Acme Ltd‬",
+  "security.partners.form.partnerPlaceholder": "‮e.g. Example Ltd‬",
   "security.partners.form.partnerTooLong": "‮At most 256 characters.‬",
   "security.partners.form.reasonRequired":
     "‮Say why, for the audit log (up to 500 characters).‬",
@@ -2259,7 +2320,7 @@ export default {
   "security.partners.form.signingKey": "‮Its signing key (JWK)‬",
   "security.partners.form.tag": "‮Tag (optional)‬",
   "security.partners.form.tagInvalid": "‮At most 64 characters.‬",
-  "security.partners.form.tagPlaceholder": "‮e.g. acme-v1‬",
+  "security.partners.form.tagPlaceholder": "‮e.g. example-v1‬",
   "security.partners.form.thumbprint": "‮Its certificate''s thumbprint‬",
   "security.partners.form.thumbprintHint":
     "‮The SHA-256 thumbprint, 43 base64url characters. Or save first and register the certificate on the client''s page.‬",
@@ -2272,7 +2333,7 @@ export default {
   "security.partners.list.binding_none": "‮Nothing (bearer)‬",
   "security.partners.list.colBinding": "‮Tokens bound to‬",
   "security.partners.list.colClient": "‮Client‬",
-  "security.partners.list.colLastUsed": "‮Last used‬",
+  "security.partners.list.colLastCall": "‮Last call‬",
   "security.partners.list.colSignIn": "‮Signs in with‬",
   "security.partners.list.colSigning": "‮Signs calls with‬",
   "security.partners.list.colState": "‮State‬",
@@ -2287,8 +2348,8 @@ export default {
   "security.partners.list.method_client_secret": "‮Client secret‬",
   "security.partners.list.method_private_key_jwt": "‮Signed assertion (key)‬",
   "security.partners.list.method_tls_client_auth": "‮TLS certificate‬",
-  "security.partners.list.never": "‮Never‬",
   "security.partners.list.newClient": "‮New client‬",
+  "security.partners.list.notSeen": "‮Not seen in the last 90 days‬",
   "security.partners.list.off":
     "‮This control plane serves no partners: its ‬<code>‮partners‬</code>‮ option is not set.‬",
   "security.partners.list.pagerLabel": "‮Partner client pages‬",
@@ -2350,7 +2411,7 @@ export default {
     "‮An origin such as https://api.example.com, with no path.‬",
   "security.partners.settings.reason": "‮Reason‬",
   "security.partners.settings.reasonPlaceholder":
-    "‮e.g. The API moved behind the new load balancer‬",
+    "‮e.g. Moved behind a new proxy‬",
   "security.partners.settings.reasonRequired":
     "‮Say why, for the audit log (up to 500 characters).‬",
   "security.partners.settings.reload": "‮Reload‬",
@@ -3061,50 +3122,6 @@ export default {
   "security.signIn.failed": "‮The security API could not be loaded‬",
   "security.signIn.required": "‮Sign in required‬",
   "security.signIn.signIn": "‮Sign in‬",
-  "security.stepUp.cancel": "‮Cancel‬",
-  "security.stepUp.checking": "‮Checking who is signed in…‬",
-  "security.stepUp.close": "‮Close window‬",
-  "security.stepUp.code": "‮Authenticator code‬",
-  "security.stepUp.codePrompt":
-    "‮Enter the 6-digit code from your authenticator app.‬",
-  "security.stepUp.confirm": "‮Confirm‬",
-  "security.stepUp.confirmed": "‮Confirmed. This window closes now.‬",
-  "security.stepUp.confirmedNoOpener":
-    "‮Confirmed. You can close this window and go back to the change.‬",
-  "security.stepUp.continue": "‮Continue‬",
-  "security.stepUp.differentUser":
-    "‮This confirmation belongs to another account. Start again.‬",
-  "security.stepUp.intro":
-    "‮This change needs you to confirm it''s you. Enter your password, then a code from your authenticator app.‬",
-  "security.stepUp.introPasswordOnly":
-    "‮This change needs you to confirm it''s you. Enter your password.‬",
-  "security.stepUp.locked":
-    "‮Too many wrong codes, so your account is locked for a while. Try again later.‬",
-  "security.stepUp.noSecondFactor":
-    "‮Your account has no authenticator app set up, so it can''t confirm this change.‬",
-  "security.stepUp.noSession":
-    "‮You''re no longer signed in in this browser. Sign in again in the main window, then retry the change.‬",
-  "security.stepUp.password": "‮Password‬",
-  "security.stepUp.passwordPlaceholder": "‮Your password‬",
-  "security.stepUp.refused":
-    "‮The server refused this confirmation (‬{hasCode, select, yes {{code}} other {‮status ‬{status}}}‮). Close this window and try the change again.‬",
-  "security.stepUp.serverError":
-    "‮Something went wrong on the server. Wait a moment, then try again.‬",
-  "security.stepUp.signedInAs": "‮Signed in as ‬<strong>{email}</strong>‮.‬",
-  "security.stepUp.startAgain":
-    "‮That took too long, or there were too many tries. Enter your password again.‬",
-  "security.stepUp.startAgainButton": "‮Start again‬",
-  "security.stepUp.title": "‮Confirm it''s you‬",
-  "security.stepUp.tooManyMinutes":
-    "‮Too many tries. ‬{minutes, plural, =1 {‮Wait a minute, then try again.‬} zero {‮Wait ‬#‮ minutes, then try again.‬} one {‮Wait ‬#‮ minutes, then try again.‬} two {‮Wait ‬#‮ minutes, then try again.‬} few {‮Wait ‬#‮ minutes, then try again.‬} many {‮Wait ‬#‮ minutes, then try again.‬} other {‮Wait ‬#‮ minutes, then try again.‬}}",
-  "security.stepUp.tooManySeconds":
-    "‮Too many tries. ‬{seconds, plural, zero {‮Wait ‬#‮ seconds, then try again.‬} one {‮Wait ‬#‮ second, then try again.‬} two {‮Wait ‬#‮ seconds, then try again.‬} few {‮Wait ‬#‮ seconds, then try again.‬} many {‮Wait ‬#‮ seconds, then try again.‬} other {‮Wait ‬#‮ seconds, then try again.‬}}",
-  "security.stepUp.tryAgain": "‮Try again‬",
-  "security.stepUp.unreachable":
-    "‮Couldn''t reach the server. Check your connection and try again.‬",
-  "security.stepUp.wrongCode":
-    "‮That code isn''t right, or it has expired. Enter the current one.‬",
-  "security.stepUp.wrongPassword": "‮That password isn''t right. Try again.‬",
   "security.stepUpNotice.blocked":
     "‮Your browser blocked the confirmation window. Allow pop-ups for this site, or open it yourself.‬",
   "security.stepUpNotice.breakGlass":

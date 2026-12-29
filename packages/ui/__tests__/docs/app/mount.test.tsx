@@ -11,7 +11,15 @@ import { docsSectionLabels } from "../../../lib/docs/browser/sections";
 import { afterEach, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import { HandleLedger, nativeSleep } from "../../harness/handleLedger";
 import { LOADED } from "../../harness/dom";
-import { act, cleanup, render, setupDom, waitFor, within } from "./dom";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  setupDom,
+  waitFor,
+  within,
+} from "./dom";
 
 setupDom();
 
@@ -176,6 +184,114 @@ describe("mountDocsUi", () => {
     }
     expect(loads).toHaveLength(1);
     expect(pageFetch).not.toHaveBeenCalled();
+  });
+
+  describe("with an encryptor, the try-it requests", () => {
+    /** A document whose `GET /sealed` is marked encrypted (when `marked`) and whose `GET /plain` is not. */
+    const ledger = (marked: boolean) => ({
+      openapi: "3.1.0",
+      info: { title: "Ledger", version: "1" },
+      paths: {
+        "/sealed": {
+          get: {
+            operationId: "getSealed",
+            summary: "The sealed entries",
+            responses: { 200: { description: "OK" } },
+            ...(marked
+              ? {
+                  "x-bunnery-encryption": {
+                    mediaType: "application/vnd.bunnery.encrypted",
+                  },
+                }
+              : {}),
+          },
+        },
+        "/plain": {
+          get: {
+            operationId: "getPlain",
+            summary: "The plain entries",
+            responses: { 200: { description: "OK" } },
+          },
+        },
+      },
+    });
+
+    /** Mounts over `document`, opens `operation`, sends its try-it, and answers how each request went: `[path, "sealed" | "plain"]`. */
+    async function tryIt(
+      document: ReturnType<typeof ledger>,
+      operation: string,
+    ): Promise<[string, string][]> {
+      const calls: [string, string][] = [];
+      const hostFetch = (input: string, init: RequestInit) => {
+        const headers = (init.headers ?? {}) as Record<string, string>;
+        const path = new URL(input, "http://localhost").pathname;
+        calls.push([path, headers["x-sealed"] === "1" ? "sealed" : "plain"]);
+        return Promise.resolve(
+          Response.json(path === "/docs/document.json" ? document : []),
+        );
+      };
+      // A stand-in encryptor: marks what it sends, so the host sees it.
+      const encryptor = {
+        "~fetch": (options?: {
+          fetch?: (request: Request) => Promise<Response>;
+        }) =>
+          Promise.resolve((input: string, init: RequestInit = {}) => {
+            const headers = new Headers(init.headers);
+            headers.set("x-sealed", "1");
+            return options!.fetch!(
+              new Request(new URL(input, "http://localhost").href, {
+                ...init,
+                headers,
+              }),
+            );
+          }),
+        "~channel": () => Promise.reject(new Error("no channel here")),
+      };
+      const before = window.location.href;
+      window.history.replaceState(null, "", `/docs/http/${operation}`);
+      undo.push(() => window.history.replaceState(null, "", before));
+      const element = hostElement();
+      const ui = mount(element, { fetch: hostFetch, encryptor });
+      undo.push(() => act(() => ui.unmount()));
+      const root = element.querySelector<HTMLElement>('[data-bun-ui="docs"]')!;
+      const panel = await within(root).findByTestId("tryit", {}, LOADED);
+      fireEvent.click(within(panel).getByRole("button", { name: "Send GET" }));
+      await within(root).findByTestId("tryit-result", {}, LOADED);
+      return calls;
+    }
+
+    /** How the document's reads went (each way once, however often it is read), and the try-it requests. */
+    const summary = (calls: [string, string][]) => ({
+      document: [
+        ...new Set(
+          calls
+            .filter(([path]) => path === "/docs/document.json")
+            .map(([, how]) => how),
+        ),
+      ],
+      tried: calls.filter(([path]) => path !== "/docs/document.json"),
+    });
+
+    it("seals the document's read and a marked operation's try-it", async () => {
+      expect(summary(await tryIt(ledger(true), "getSealed"))).toEqual({
+        document: ["sealed"],
+        tried: [["/sealed", "sealed"]],
+      });
+    });
+
+    it("sends an unmarked operation's try-it plain, as its route expects", async () => {
+      expect(summary(await tryIt(ledger(true), "getPlain"))).toEqual({
+        document: ["sealed"],
+        tried: [["/plain", "plain"]],
+      });
+    });
+
+    it("negative control: with the mark taken out of the document, the same operation goes plain", async () => {
+      expect(summary(await tryIt(ledger(false), "getSealed"))).toEqual({
+        document: ["sealed"],
+        tried: [["/sealed", "plain"]],
+      });
+    });
   });
 
   it("hands its redirect to the document's section to onNavigate, as a replace", async () => {

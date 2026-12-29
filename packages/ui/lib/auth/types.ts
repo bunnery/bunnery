@@ -6,15 +6,20 @@ import type { AuthUiDescription, describeAuth } from "@bunnery/auth/ui";
 import type { UiLocaleOptions } from "../kit/browser/i18n/types";
 import type { UiShell } from "../kit/browser/mount";
 import type { UiLayoutOptions, UiThemeInput } from "../kit/browser/shared";
+import type { UiServerOptions } from "../kit/serverOptions";
 import type { AuthUiLinks } from "./browser/links";
 import type { AuthUiMessageKey } from "./browser/messages.gen";
 
 /**
  * Options for {@link authUi}. The language options (`locale`,
  * `fallbackLocale`, `locales`, `messages`) are every UI's: the pages' own
- * words, replaced key by key, and the languages offered.
+ * words, replaced key by key, and the languages offered. So is
+ * `encryption`, which encrypts every call the pages make to better-auth.
  */
-export interface AuthUiOptions extends UiLocaleOptions<AuthUiMessageKey> {
+export interface AuthUiOptions
+  extends
+    UiLocaleOptions<AuthUiMessageKey>,
+    Pick<UiServerOptions<AuthUiMessageKey>, "encryption"> {
   /**
    * The app's own `betterAuth({...})` instance, the one `mountAuth` serves.
    * The pages show only what it serves: `describeAuth()` from
@@ -78,6 +83,24 @@ export interface AuthUiOptions extends UiLocaleOptions<AuthUiMessageKey> {
   twoFactor?: {
     /** `true` shows "Trust this device" on the prompt. Default: `false`. */
     trustDevice?: boolean;
+  };
+  /**
+   * "Confirm it's you" (`<basePath>/confirm`, `links.confirm`) over
+   * @bunnery/auth's `stepUpHandler` at `endpoint`: the signed-in person enters
+   * their password, then an authenticator's code when two-factor is on, and
+   * gets a fresh session. The account pages send people there when a change
+   * needs a recent sign-in, and come back; a step-up's `challenge` may name
+   * it too, as a popup that tells the window that opened it, as the security
+   * UI's step-up page does. Omitted, `/confirm` offers to sign in again
+   * instead, as it does for an account that signs in without a password.
+   */
+  stepUp?: {
+    /**
+     * The step-up handler's base path, on the pages' own origin (an absolute
+     * path such as `"/api/auth-step-up"`; a URL is refused). Not under
+     * `basePath`, nor under better-auth's base path.
+     */
+    endpoint: string;
   };
   /**
    * How the pages present the app's own fields, by name: `label`,

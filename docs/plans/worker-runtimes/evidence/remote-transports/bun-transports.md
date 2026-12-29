@@ -145,6 +145,25 @@ API: `Bun.listen({ hostname, port | unix, tls, allowHalfOpen, socket: { open, da
 | 4.13 | Unix domain sockets work, both with a path and with a Linux abstract name (`"\0name"`). `remoteAddress` is `undefined` on them. | [M] | `$T/tcp.ts` 5 |
 | 4.14 | `node:tls` has no PSK and no cross-process session resumption. Bun uses BoringSSL, so it has no `chacha20-poly1305` in `node:crypto`. | [V] `bun-types/docs/runtime/nodejs-compat.mdx` | — |
 
+**Re-measured 2026-12-26 for 2c** (Track C), on Bun 1.5.0+9749a871a and
+1.4.2+744846f84, with copies of the same spikes (the runner and the log
+are in `_scratch/bunnery/wr-C/spikes/`, outside the repository):
+
+- 4.1, 4.3, 4.5, 4.6, 4.9–4.13 hold on both. The paused-receiver burst now
+  accepts 2.74 MiB of 64 before `write()` returns 0 (3.24 MiB in 4.3): the
+  kernel's share, which moves with the host, not a change in Bun.
+- **4.4 is fixed in 1.5.0**: `write(buf, 10)` on a 100-byte buffer returns
+  90. 1.4.2 still throws, and the users' floor is 1.4.2, so the shipped
+  code keeps `write(buf.subarray(off))`.
+- Server side, after the peer's FIN, Bun fires `end` and then `close` at
+  once; `serveTcp()` answers the half-close in `end` (it ends the inbox and
+  calls `socket.end()`).
+- The 2c implementation is held to 4.1 (`remote-tcp-framing.test.ts`: every
+  split of a stream, and a 64 MiB burst into a paused reader), 4.5 (a
+  half-close delivering 50 frames), 4.9–4.12 (`remote-tcp.test.ts`: CA and
+  `serverName`, mTLS, ALPN `bun-jobs/1` and the preface after the handshake)
+  and 4.13 (a Unix socket and an abstract name).
+
 ## 5. UDP: `Bun.udpSocket`
 
 API: `await Bun.udpSocket({ hostname, port, binaryType, connect?: { hostname, port }, socket: { data(sock, buf, port, addr, flags), drain, error } })`. An unconnected socket has `send(data, port, ip)` → boolean and `sendMany([data, port, ip, …])` → count. A connected socket has `send(data)` and `sendMany([data…])`. There are also `setBroadcast`, `setTTL` and the multicast methods. `flags` is `{ truncated, ipv6 }`.

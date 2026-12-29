@@ -49,6 +49,12 @@ const fence = () => s.string({ maxLength: 256, pattern: /^\S+:\d{1,16}$/ });
 const code = () => s.string({ pattern: /^[A-Z][A-Z0-9_]*$/ });
 /** 128 random bits as unpadded base64url. */
 const nonce = () => s.string({ pattern: /^[\w-]{22}$/ });
+/** A session id and the last `seq` delivered under it: what a resume names. */
+const resumePoint = () =>
+  open({
+    sid: s.string({ pattern: /^[\w-]{22}\.[\w-]{22}$/ }),
+    received: count(),
+  });
 /** A protocol version list. */
 const versions = () => s.array(ordinal(), { minItems: 1 });
 /** A feature map: name to version string. */
@@ -380,8 +386,9 @@ export const HelloMessageSchema = open({
       ackDelayMs: s.optional(count()),
     }),
   ),
-  resume: s.optional(s.nullable(s.record(s.unknown()))),
+  resume: s.optional(s.nullable(resumePoint())),
   features: s.optional(features()),
+  seal: s.optional(s.boolean()),
   at: at(),
 });
 
@@ -407,7 +414,8 @@ export const WelcomeMessageSchema = open({
   ),
   capacity: RemoteCapacitySchema,
   features: s.optional(features()),
-  resumed: s.optional(s.nullable(s.record(s.unknown()))),
+  resumed: s.optional(s.nullable(resumePoint())),
+  seal: s.optional(s.boolean()),
   now: instant(),
   at: at(),
 });

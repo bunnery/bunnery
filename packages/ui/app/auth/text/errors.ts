@@ -27,6 +27,14 @@ export const errorText = defineMessages("auth.errors", {
   /** Shown when better-auth refused the page's origin (its trusted origins leave it out). */
   originRefused:
     "This page isn't allowed to talk to the sign-in service. Open sign-in from the app's own address.",
+  /**
+   * Shown when the sign-in service takes encrypted requests only (better-auth
+   * behind `encryptedRoute()`) and refused the page's plain one: the pages
+   * were served without `encryption`, so they cannot send what it needs. The
+   * person cannot fix it; the app's operator can.
+   */
+  encryptionRequired:
+    "The sign-in service accepts encrypted requests only, and this page isn't set up to send them. Contact the app's support.",
   /** Shown for a 5xx answer from the sign-in service. */
   unavailable: "Sign-in is unavailable right now. Try again in a few minutes.",
   /** better-auth's code for a wrong e-mail and password pair; it never says which was wrong. */
@@ -90,7 +98,7 @@ export const errorText = defineMessages("auth.errors", {
   EMAIL_VERIFICATION_REQUIRED_FOR_INVITATION:
     "Confirm your e-mail address first, then answer the invitation.",
   /** better-auth's code for a change that needs a recent sign-in. */
-  SESSION_NOT_FRESH: "For this change, sign in again first.",
+  SESSION_NOT_FRESH: "This change needs a recent sign-in.",
   /** Its code for a password change on an account that signs in without one. */
   CREDENTIAL_ACCOUNT_NOT_FOUND: "This account signs in without a password.",
   /** Its code when the app does not let the e-mail address change. */

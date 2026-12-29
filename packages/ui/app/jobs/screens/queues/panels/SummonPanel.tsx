@@ -65,6 +65,7 @@ import {
   summonStyle,
 } from "./summonText";
 import { SUMMON_PANEL_TEXT, SUMMON_POLICY_TEXT } from "./text";
+import { ISOLATION_TEXT, isolationDeclaredText } from "../../isolation";
 
 /** Props of {@link SummonPanel}. */
 export interface SummonPanelProps {
@@ -567,6 +568,7 @@ function Summoner({
   const canMutate = useCanMutate();
   const name = displayText(provider.displayName ?? provider.kind);
   const t = useText(SUMMON_PANEL_TEXT);
+  const isolation = useText(ISOLATION_TEXT);
   return (
     <div
       className="summon-summoner"
@@ -624,6 +626,23 @@ function Summoner({
                     capabilities.maxLifetimeMs === null
                       ? t("noPlatformLimit")
                       : formatMs(capabilities.maxLifetimeMs),
+                },
+                {
+                  key: "isolation",
+                  label: isolation("label"),
+                  value: (
+                    <span
+                      data-testid="summon-isolation"
+                      className={
+                        capabilities.isolation === undefined
+                          ? "muted"
+                          : undefined
+                      }
+                    >
+                      {isolationDeclaredText(capabilities.isolation)}
+                    </span>
+                  ),
+                  hint: isolation("hint"),
                 },
               ]),
           ...factEntries.map(([key, value]) => ({

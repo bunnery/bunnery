@@ -1,13 +1,14 @@
 /**
  * The step-up page's wording and what each of the handler's answers leads
  * to (#937): plain words for every state, the handler's problem `code`s
- * mapped to the same form again, back to the password, or the end.
+ * mapped to the same form again, back to the password, or the end. The
+ * security UI's `/step-up` and the sign-in pages' `/confirm` share it.
  */
-import { defineMessages, getText } from "../../../kit/i18n";
+import { defineMessages, getText } from "../i18n";
 import { StepUpFailure } from "./handler";
 
 /** The step-up page's messages. */
-export const STEP_UP_TEXT = defineMessages("security.stepUp", {
+export const STEP_UP_TEXT = defineMessages("kit.stepUp", {
   /** The page's heading, in every state, and its window's title (before the UI's). */
   title: "Confirm it's you",
   /** The spinner's label while the page reads who is signed in. */
@@ -36,6 +37,8 @@ export const STEP_UP_TEXT = defineMessages("security.stepUp", {
   startAgainButton: "Start again",
   /** The button that closes the window without confirming. */
   cancel: "Cancel",
+  /** On a page opened in place of another (not a popup): the button that goes back to it without confirming. */
+  back: "Go back",
   /** The button that reads who is signed in again. */
   tryAgain: "Try again",
   /** The button that closes the window once nothing more can be done. */
@@ -53,6 +56,8 @@ export const STEP_UP_TEXT = defineMessages("security.stepUp", {
   /** When this browser has no session. */
   noSession:
     "You're no longer signed in in this browser. Sign in again in the main window, then retry the change.",
+  /** On a page opened in place of another (not a popup), when this browser has no session. */
+  noSessionInline: "You're no longer signed in. Sign in again to go on.",
   /** When the account has no second factor. */
   noSecondFactor:
     "Your account has no authenticator app set up, so it can't confirm this change.",

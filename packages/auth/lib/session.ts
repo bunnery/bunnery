@@ -10,6 +10,7 @@ import type {
   NextFunction,
   RouterHandler,
 } from "@bunnery/common";
+import { bunRequestOf } from "@bunnery/common/lib/callerRequest";
 import { ConfigError } from "@bunnery/common/lib/errors";
 import { assertAuthInstance } from "./options";
 import type {
@@ -278,13 +279,19 @@ export function requireSession(
  * const found = getAuthSession<typeof auth>(req);
  * ```
  *
+ * `req` is the `BunRequest`, its native `Request`, or the `Request` an app
+ * passed to a socket-free `router.fetch(request)`, which serves a copy of it:
+ * after that call answered or threw, the session the request resolved (found
+ * with @bunnery/common's `bunRequestOf()`, as long as the app holds that
+ * `Request`).
+ *
  * @throws TypeError when neither ran on this request: a request with no
  * lookup is not the same as one without a session.
  */
 export function getAuthSession<A extends AuthInstance = AuthInstance>(
   req: BunRequest | Request,
 ): AuthSession<A> | null {
-  const request = req instanceof Request ? req : req.request;
+  const request = nativeOf(req);
   if (!SESSIONS.has(request)) {
     throw new TypeError(
       "getAuthSession(): no session was looked up for this request; " +
@@ -292,4 +299,19 @@ export function getAuthSession<A extends AuthInstance = AuthInstance>(
     );
   }
   return SESSIONS.get(request) ?? null;
+}
+
+/**
+ * The native request `req` names: a `BunRequest`'s own (`req.request`), the
+ * copy a socket-free `fetch(request)` served for the caller's `Request`
+ * ({@link bunRequestOf}), or the `Request` itself (a served one, `req.request`
+ * passed back, or a request-like that `fetch()` serves as passed).
+ */
+function nativeOf(req: BunRequest | Request): Request {
+  if (req instanceof Request) {
+    return bunRequestOf(req)?.request ?? req;
+  }
+  // A request-like of another realm is not a `Request` here and has no
+  // `request` of its own: `fetch()` served it as passed, so it is the key.
+  return (req as Partial<BunRequest>).request ?? (req as unknown as Request);
 }

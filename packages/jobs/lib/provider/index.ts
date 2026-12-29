@@ -34,12 +34,15 @@ export {
   CONFIGURED_PROVIDER,
   type ConfiguredProvider,
   defineComputeProvider,
+  type IsolationBoundary,
+  type IsolationEgress,
   type ProviderApiVersions,
   type ProviderCheck,
   type ProviderIdentity,
   type SummonCapabilities,
   type SummonDedupe,
   type SummonFacet,
+  type SummonIsolation,
   type UnitStatus,
 } from "./define";
 export { ProviderError, type ProviderErrorKind } from "./errors";

@@ -1,12 +1,14 @@
 # API reference
 
-Every export of the three entries a provider touches, and every member of
+Every export of the four entries a provider touches, and every member of
 each type:
 
 - [`@bunnery/jobs/provider`](#bunneryjobsprovider): writing a
   provider;
 - [`@bunnery/jobs/provider/testing`](#bunneryjobsprovidertesting):
   the conformance kit;
+- [`@bunnery/jobs/provider/auth`](#bunneryjobsproviderauth): signing a
+  platform's API calls (AWS today);
 - [`@bunnery/jobs/summon`](#bunneryjobssummon): the summon
   controller, `defineSummoner` and the worker's side.
 
@@ -104,10 +106,11 @@ is the host's, and copying it would make the check meaningless.
 ### `COMPUTE_PROVIDER_API`
 
 The plugin API versions this build of @bunnery/jobs speaks: `{ core: "0.1",
-summon: "0.2", execute: "0.2" }`. Execute `0.1` is the exchange shape: one
+summon: "0.3", execute: "0.2" }`. Execute `0.1` is the exchange shape: one
 signed request, one response; `0.2` added the session shape (`open()`) and
 `probe()`, additively, so a facet written for `0.1` runs unchanged. Summon `0.2` added `SummonRequest.queues`, `.group` and
-`.demands` and `SummonReleaseRequest.queues` and `.group`, all additive: a provider
+`.demands` and `SummonReleaseRequest.queues` and `.group`, and summon `0.3`
+added `SummonFacet.preflight`, all additive: a provider
 written for `0.1` runs unchanged, negotiated at `0.1`. At definition, a different major is a `ConfigError`. At
 registration (when a controller is handed a provider), a newer minor, the
 API being `0.x`, and a second version of the same provider name in one
@@ -207,6 +210,15 @@ What the controller calls.
   attempt. Answers a result when the platform answered normally, and throws a
   [`ProviderError`](#providererror) when it did not. Anything else thrown is
   treated as `transient`.
+- `preflight`: optional (summon `0.3`). `(request) => void`: checks the
+  platform's own limits on what a summon sends, before anything is
+  summoned. Called once when the controller binds the facet (built, or
+  adopting a provider whose config validates later), with a sample request
+  whose arguments are as long as every attempt's, without `demand`,
+  `demands` or `reason`. A throw refuses the policy
+  with a `ConfigError`, `The summoner refused this policy: <message>`.
+  Synchronous, and it calls no platform; `summon` checks again, throwing a
+  `misconfigured` `ProviderError`.
 - `release`: optional. `(request, ctx) => Promise<void>`: sets a scale-style
   platform's count, usually to `0`. Required for style `"scale"`.
 - `status`: optional. `(handles, ctx) => Promise<UnitStatus[]>`: what the
@@ -234,23 +246,63 @@ the provider is configured.
 - `bootBudgetMs`: how long an attempt counts as a worker on its way, by
   default. `SummonPolicy.bootBudget` overrides it.
 - `shutdown`: `{ signal, graceMs, graceMaxMs? }`: the stop signal
-  (`"SIGTERM"`, `"SIGINT"`, or `"none"` for in-invocation), the grace after
+  (`"SIGTERM"`, `"SIGINT"`, or `"none"` for in-invocation, whose summon
+  arguments then ask for `--bun-jobs-summon-mode=in-invocation`), the grace after
   it (passed to the worker as `--bun-jobs-summon-grace-ms`), and the most the
   platform allows the grace to be raised to. A grace below `runSummoned`'s
   7,000 ms `shutdownBuffer` logs one `warn` per controller.
 - `maxLifetimeMs`: the platform's cap on one unit's life, or `null` for none
-  known. A policy `maxLifetime` above it is a `ConfigError`.
+  known. A policy `maxLifetime` above it is a `ConfigError`; a policy that
+  sets none takes it when it is under the default hour.
 - `enforcesLifetime`: whether the facet maps `request.maxLifetimeMs` onto the
   platform's cap.
 - `maxCountPerCall`: optional. The most units one call may start; `count` is
   clamped to it.
 - `poolSize`: optional. For `"wake"`: how many units the pool has.
   `maxWorkers` above it is clamped, with a `warn`.
+- `isolation`: optional. How isolated the units are, a
+  [`SummonIsolation`](#summonisolation). Absent means none: an ordinary
+  process, its jobs sharing it, open egress. Declare only what the platform
+  enforces; a policy's `requireIsolation` is checked against it.
 
 A queue's summon status shows `shutdown` and `bootBudgetMs` as the
 platform's (`summoner.capabilities`), beside the policy it resolved
 (`status().policy`): the policy has no shutdown of its own, and its
 `bootBudget` is `bootBudgetMs` unless the policy set one.
+
+### `SummonIsolation`
+
+How isolated a summon facet's units are, as it declares it. The controller
+checks a policy's `requireIsolation` against it when it binds the facet.
+
+- `boundary`: the boundary around each unit's code, an
+  [`IsolationBoundary`](#isolationboundary).
+- `perJob`: whether each job gets a boundary of its own (`true`), or the
+  jobs a unit runs share one (`false`).
+- `egress`: what a unit may reach on the network, an
+  [`IsolationEgress`](#isolationegress).
+
+### `IsolationBoundary`
+
+The boundary around a unit's code, weakest first. `microvm` and `vm` rank
+the same.
+
+- `none`: an ordinary process on a shared kernel.
+- `container`: a container: its own namespaces and cgroups, the host's
+  kernel.
+- `gvisor`: a gVisor sandbox: a user-space kernel between the code and the
+  host's.
+- `microvm`: a microVM (Firecracker, Cloud Hypervisor): a kernel of its own
+  on a small virtual machine.
+- `vm`: a full virtual machine.
+
+### `IsolationEgress`
+
+What a unit may reach on the network, strictest first.
+
+- `none`: nothing.
+- `restricted`: only destinations the platform allows.
+- `open`: anything.
 
 ### `SummonDedupe`
 
@@ -474,6 +526,11 @@ plus these.
 
 - `kind`: `"job"`: the channel carries a remote worker's attempts.
 - `endpoint`: the [`ExecuteEndpoint`](#executeendpoint) to connect to.
+- `headers`: the headers to send with the request that opens the channel,
+  when it opens with one (a WebSocket upgrade): the target's own `headers`,
+  `bun-jobs-protocol`, a fresh `bun-jobs-id` and its `bun-jobs-signature`.
+  Signed for this open alone: the executor refuses them after 300 seconds,
+  or a second time. A facet that opens no HTTP request ignores them.
 - `tls`: optional. The target's `tls` options (`ca`, `serverName`,
   `cert`, `key`), for a transport that opens its own connection rather
   than going through `ctx.fetch`.
@@ -1184,6 +1241,88 @@ await (workers.length === 1
   : runSummoned(workers, { idleFor: 1_000 }));
 ```
 
+## `@bunnery/jobs/provider/auth`
+
+What a provider signs its platform calls with, with no SDK and no
+dependency: AWS Signature Version 4, and AWS's credential chain. The
+first-party AWS providers use exactly these. Bun only. Public at `0.x`, like
+the rest of this API: frozen when the provider core reaches `1.0`.
+
+### `signAwsRequest`
+
+`signAwsRequest(request, options)`: signs a `Request` with AWS Signature
+Version 4, for any service but S3, and answers a signed copy: its headers
+plus `x-amz-date`, `x-amz-security-token` (for temporary credentials) and
+`authorization`. The body is read from a clone, so the request given stays
+unread. Every header it carries is signed except `user-agent`, `expect`,
+`connection` and `x-amzn-trace-id`, which the HTTP client or a proxy may
+change. The path is signed as it goes on the wire, normalised and encoded
+once more, as AWS asks of every service but S3. It runs on WebCrypto, and
+is held to AWS's published signing test vectors.
+
+### `SignAwsRequestOptions`
+
+What `signAwsRequest` signs with.
+
+- `credentials`: the [`AwsCredentials`](#awscredentials) to sign with.
+- `region`: the region the request goes to, e.g. `"eu-west-1"`.
+- `service`: the service's signing name, e.g. `"ecs"`, `"lambda"`, `"sts"`.
+- `now`: optional. The signing time. Defaults to now; AWS refuses a
+  signature more than 5 minutes off its clock.
+
+### `AwsCredentials`
+
+An access key, its secret, and for temporary credentials their token.
+
+- `accessKeyId`: the access key id.
+- `secretAccessKey`: the secret. Never logged and never sent: only
+  signatures made with it are.
+- `sessionToken`: optional. A role's session token, sent as
+  `x-amz-security-token`.
+- `expiresAt`: optional. When temporary credentials expire. Absent for
+  long-lived keys.
+
+### `resolveAwsCredentials`
+
+`resolveAwsCredentials(source?)`: answers
+[`AwsCredentials`](#awscredentials) from a source, or, given none, from
+the chain the AWS SDKs use, in their order:
+
+1. `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, with
+   `AWS_SESSION_TOKEN` when set;
+2. a web identity (EKS IRSA): `AWS_WEB_IDENTITY_TOKEN_FILE` and
+   `AWS_ROLE_ARN`, exchanged with STS `AssumeRoleWithWebIdentity`
+   (`AWS_ROLE_SESSION_NAME` names the session);
+3. the container endpoint: an ECS task role
+   (`AWS_CONTAINER_CREDENTIALS_RELATIVE_URI`) or EKS Pod Identity
+   (`AWS_CONTAINER_CREDENTIALS_FULL_URI`, with
+   `AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE` or
+   `AWS_CONTAINER_AUTHORIZATION_TOKEN`);
+4. EC2's instance profile through IMDSv2, unless
+   `AWS_EC2_METADATA_DISABLED` is `true` (`AWS_EC2_METADATA_SERVICE_ENDPOINT`
+   moves it). Each metadata call gives up after 1 s.
+
+STS is called at `AWS_REGION`'s (or `AWS_DEFAULT_REGION`'s) endpoint, and
+at the global one when neither is set. Temporary credentials are cached and
+refreshed five minutes before they expire, and concurrent calls share one
+resolution; a failed one is not cached. It rejects with a `ProviderError`:
+`auth` when nothing yields credentials (its message names what to set) or
+STS refuses (its `platformCode` is STS's code), `throttled` when STS
+throttles. No message carries a secret.
+
+### `AwsCredentialSource`
+
+Where credentials come from: one of
+
+- an [`AwsCredentials`](#awscredentials), used as given;
+- a function returning them (or a promise of them), called each time
+  they are needed, so it caches its own;
+- `assumeRole`: an object `{ assumeRole: { roleArn, externalId?,
+  sessionName?, credentials? } }`, for STS `AssumeRole` signed with
+  `credentials` (another source; the chain by default), for a summoner in
+  one account starting work in another. `sessionName` defaults to
+  `"bunnery-jobs"`. Cached per source object.
+
 ## `@bunnery/jobs/summon`
 
 The summon controller and the worker's side of a summon. Everything here is
@@ -1268,6 +1407,15 @@ the base of `SummonControllerOptions`. The package README's
 - `maxLifetime`: optional. The longest a summoned worker may live. Defaults
   to `3_600_000`.
 - `servedBy`: optional. `"any-worker"` (default) or `"summoned-only"`.
+- `requireIsolation`: optional. The least isolation the summoner must
+  declare (`SummonCapabilities.isolation`): an
+  [`IsolationBoundary`](#isolationboundary), the weakest accepted, or
+  `{ boundary, perJob?, egress? }`, where `perJob: true` asks for a boundary
+  per job and `egress` the most open network access accepted. One that
+  declares less is a `ConfigError` when the controller binds it: at
+  construction, or, for a provider whose config validates asynchronously,
+  when its facet is adopted, after which every check throws it and
+  `summoner.readiness` is `"failed"`. Absent: none is required.
 - `scaleDown`: optional. `{ after? }`: for `"scale"`, how long the queue must
   be idle before the count goes to `0`. Defaults to `300_000`.
 - `summonTimeout`: optional. How long one call may take (its `signal` aborts
@@ -1578,6 +1726,8 @@ or the provider's config; the platform's shutdown is
   `group.circuit` on.
 - `maxLifetime`: the longest a summoned worker may live.
 - `servedBy`: `"any-worker"` or `"summoned-only"`.
+- `requireIsolation`: optional. The policy's `requireIsolation`, as it was
+  given; absent when it set none.
 - `scaleDown`: `{ after }`.
 - `summonTimeout`: how long one summoner call may take.
 - `env`: the names of the policy's `env`, sorted; never their values.
@@ -1763,6 +1913,10 @@ the main thread. See
 
 How a summoned worker drains and stops.
 
+- `summon`: optional. The unit's summon arguments, the same the workers were
+  built with. Defaults to `summonedFromArgs()`, read from the process's
+  command line; pass it where they arrive another way, such as a Lambda
+  invoke's payload. Workers given another attempt are a `ConfigError`.
 - `mode`: optional. `"exit-on-idle"`, `"until-stopped"` or `"in-invocation"`.
   Defaults to the summoner's requested mode, else `"exit-on-idle"`.
 - `idleFor`: optional. How long the queue must be idle before the worker

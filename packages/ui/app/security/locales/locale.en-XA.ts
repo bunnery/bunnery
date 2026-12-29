@@ -204,10 +204,12 @@ export default {
   "kit.dateTime.unreadable":
     "⟦Ñöţ á ďáţé áñď ţîɱé ţĥîš ƀŕöŵšéŕ ċáñ ŕéáď. Ƥîċķ öñé áĝáîñ, öŕ ċļéáŕ ţĥé ƒîéļď. ································⟧",
   "kit.dialog.close": "⟦Ċļöšé ··⟧",
+  "kit.error.code": "⟦Éŕŕöŕ ċöďé ····⟧",
   "kit.error.context": "⟦Ċöñţéẋţ ···⟧",
   "kit.error.dismiss": "⟦Ďîšɱîšš ···⟧",
   "kit.error.retry": "⟦Ŕéţŕý ··⟧",
-  "kit.error.status": "⟦ĤŢŢƤ {status} ··⟧",
+  "kit.error.status":
+    "⟦Ţĥé šéŕṽéŕ áñšŵéŕéď ŵîţĥ šţáţûš {status}. ··············⟧",
   "kit.error.title": "⟦Šöɱéţĥîñĝ ŵéñţ ŵŕöñĝ ········⟧",
   "kit.frame.sections": "⟦Šéċţîöñš ····⟧",
   "kit.idle.aWhile": "⟦á ŵĥîļé ···⟧",
@@ -327,6 +329,54 @@ export default {
   "kit.section.unavailable.description":
     "⟦{section} îš ţûŕñéď öƒƒ öñ ţĥîš ƥáĝé. Ţĥé ɱéñû ļîšţš ţĥé šéċţîöñš ýöû ċáñ öƥéñ ĥéŕé. ······························⟧",
   "kit.section.unavailable.title": "⟦Ñöţ áṽáîļáƀļé ĥéŕé ········⟧",
+  "kit.stepUp.back": "⟦Ĝö ƀáċķ ···⟧",
+  "kit.stepUp.cancel": "⟦Ċáñċéļ ···⟧",
+  "kit.stepUp.checking": "⟦Ċĥéċķîñĝ ŵĥö îš šîĝñéď îñ… ···········⟧",
+  "kit.stepUp.close": "⟦Ċļöšé ŵîñďöŵ ·····⟧",
+  "kit.stepUp.code": "⟦Áûţĥéñţîċáţöŕ ċöďé ········⟧",
+  "kit.stepUp.codePrompt":
+    "⟦Éñţéŕ ţĥé 6-ďîĝîţ ċöďé ƒŕöɱ ýöûŕ áûţĥéñţîċáţöŕ áƥƥ. ·····················⟧",
+  "kit.stepUp.confirm": "⟦Ċöñƒîŕɱ ···⟧",
+  "kit.stepUp.confirmed": "⟦Ċöñƒîŕɱéď. Ţĥîš ŵîñďöŵ ċļöšéš ñöŵ. ··············⟧",
+  "kit.stepUp.confirmedNoOpener":
+    "⟦Ċöñƒîŕɱéď. Ýöû ċáñ ċļöšé ţĥîš ŵîñďöŵ áñď ĝö ƀáċķ ţö ţĥé ċĥáñĝé. ··························⟧",
+  "kit.stepUp.continue": "⟦Ċöñţîñûé ····⟧",
+  "kit.stepUp.differentUser":
+    "⟦Ţĥîš ċöñƒîŕɱáţîöñ ƀéļöñĝš ţö áñöţĥéŕ áċċöûñţ. Šţáŕţ áĝáîñ. ························⟧",
+  "kit.stepUp.intro":
+    "⟦Ţĥîš ċĥáñĝé ñééďš ýöû ţö ċöñƒîŕɱ îţ''š ýöû. Éñţéŕ ýöûŕ ƥáššŵöŕď, ţĥéñ á ċöďé ƒŕöɱ ýöûŕ áûţĥéñţîċáţöŕ áƥƥ. ··········································⟧",
+  "kit.stepUp.introPasswordOnly":
+    "⟦Ţĥîš ċĥáñĝé ñééďš ýöû ţö ċöñƒîŕɱ îţ''š ýöû. Éñţéŕ ýöûŕ ƥáššŵöŕď. ··························⟧",
+  "kit.stepUp.locked":
+    "⟦Ţöö ɱáñý ŵŕöñĝ ċöďéš, šö ýöûŕ áċċöûñţ îš ļöċķéď ƒöŕ á ŵĥîļé. Ţŕý áĝáîñ ļáţéŕ. ·······························⟧",
+  "kit.stepUp.noSecondFactor":
+    "⟦Ýöûŕ áċċöûñţ ĥáš ñö áûţĥéñţîċáţöŕ áƥƥ šéţ ûƥ, šö îţ ċáñ''ţ ċöñƒîŕɱ ţĥîš ċĥáñĝé. ································⟧",
+  "kit.stepUp.noSession":
+    "⟦Ýöû''ŕé ñö ļöñĝéŕ šîĝñéď îñ îñ ţĥîš ƀŕöŵšéŕ. Šîĝñ îñ áĝáîñ îñ ţĥé ɱáîñ ŵîñďöŵ, ţĥéñ ŕéţŕý ţĥé ċĥáñĝé. ········································⟧",
+  "kit.stepUp.noSessionInline":
+    "⟦Ýöû''ŕé ñö ļöñĝéŕ šîĝñéď îñ. Šîĝñ îñ áĝáîñ ţö ĝö öñ. ·····················⟧",
+  "kit.stepUp.password": "⟦Ƥáššŵöŕď ····⟧",
+  "kit.stepUp.passwordPlaceholder": "⟦Ýöûŕ ƥáššŵöŕď ······⟧",
+  "kit.stepUp.refused":
+    "⟦Ţĥé šéŕṽéŕ ŕéƒûšéď ţĥîš ċöñƒîŕɱáţîöñ ({hasCode, select, yes {{code}} other {šţáţûš {status}}}). Ċļöšé ţĥîš ŵîñďöŵ áñď ţŕý ţĥé ċĥáñĝé áĝáîñ. ·····································⟧",
+  "kit.stepUp.serverError":
+    "⟦Šöɱéţĥîñĝ ŵéñţ ŵŕöñĝ öñ ţĥé šéŕṽéŕ. Ŵáîţ á ɱöɱéñţ, ţĥéñ ţŕý áĝáîñ. ···························⟧",
+  "kit.stepUp.signedInAs": "⟦Šîĝñéď îñ áš <strong>{email}</strong>. ······⟧",
+  "kit.stepUp.startAgain":
+    "⟦Ţĥáţ ţööķ ţöö ļöñĝ, öŕ ţĥéŕé ŵéŕé ţöö ɱáñý ţŕîéš. Éñţéŕ ýöûŕ ƥáššŵöŕď áĝáîñ. ·······························⟧",
+  "kit.stepUp.startAgainButton": "⟦Šţáŕţ áĝáîñ ·····⟧",
+  "kit.stepUp.title": "⟦Ċöñƒîŕɱ îţ''š ýöû ·······⟧",
+  "kit.stepUp.tooManyMinutes":
+    "⟦Ţöö ɱáñý ţŕîéš. {minutes, plural, =1 {Ŵáîţ á ɱîñûţé, ţĥéñ ţŕý áĝáîñ.} one {Ŵáîţ # ɱîñûţéš, ţĥéñ ţŕý áĝáîñ.} other {Ŵáîţ # ɱîñûţéš, ţĥéñ ţŕý áĝáîñ.}} ·······························⟧",
+  "kit.stepUp.tooManySeconds":
+    "⟦Ţöö ɱáñý ţŕîéš. {seconds, plural, one {Ŵáîţ # šéċöñď, ţĥéñ ţŕý áĝáîñ.} other {Ŵáîţ # šéċöñďš, ţĥéñ ţŕý áĝáîñ.}} ······························⟧",
+  "kit.stepUp.tryAgain": "⟦Ţŕý áĝáîñ ····⟧",
+  "kit.stepUp.unreachable":
+    "⟦Ċöûļďñ''ţ ŕéáċĥ ţĥé šéŕṽéŕ. Ċĥéċķ ýöûŕ ċöññéċţîöñ áñď ţŕý áĝáîñ. ··························⟧",
+  "kit.stepUp.wrongCode":
+    "⟦Ţĥáţ ċöďé îšñ''ţ ŕîĝĥţ, öŕ îţ ĥáš éẋƥîŕéď. Éñţéŕ ţĥé ċûŕŕéñţ öñé. ··························⟧",
+  "kit.stepUp.wrongPassword":
+    "⟦Ţĥáţ ƥáššŵöŕď îšñ''ţ ŕîĝĥţ. Ţŕý áĝáîñ. ···············⟧",
   "kit.toast.dismiss": "⟦Ďîšɱîšš ñöţîƒîċáţîöñ ········⟧",
   "kit.toast.errors": "⟦Éŕŕöŕš ···⟧",
   "kit.toast.notifications": "⟦Ñöţîƒîċáţîöñš ······⟧",
@@ -2258,6 +2308,12 @@ export default {
   "security.partners.client.certificateField": "⟦Ċéŕţîƒîċáţé ·····⟧",
   "security.partners.client.certificateHint":
     "⟦Ţĥé ƥáŕţñéŕ''š ċļîéñţ ċéŕţîƒîċáţé, áš ƤÉṀ. ·················⟧",
+  "security.partners.client.certificateInvalid":
+    "⟦Á ċéŕţîƒîċáţé, áš á ĊÉŔŢÎƑÎĊÁŢÉ ƤÉṀ. ···············⟧",
+  "security.partners.client.certificateKeyIdHint":
+    "⟦Ļéƒţ éɱƥţý, ţĥé ċéŕţîƒîċáţé''š ţĥûɱƀƥŕîñţ. ·················⟧",
+  "security.partners.client.certificateRequired":
+    "⟦Ƥášţé ţĥé ƥáŕţñéŕ''š ċéŕţîƒîċáţé. ·············⟧",
   "security.partners.client.changedBy": "⟦Ċĥáñĝéď ƀý ····⟧",
   "security.partners.client.colKey": "⟦Ķéý îď ···⟧",
   "security.partners.client.colLastUsed": "⟦Ļášţ ûšéď ····⟧",
@@ -2279,7 +2335,7 @@ export default {
   "security.partners.client.issuedLabel":
     "⟦Ţĥé ñéŵ {use, select, client {ċļîéñţ šéċŕéţ} other {šîĝñîñĝ šéċŕéţ}} ··············⟧",
   "security.partners.client.issuedUse":
-    "⟦Ĝîṽé îţ ţö ţĥé ƥáŕţñéŕ öṽéŕ á ċĥáññéļ ýöû ţŕûšţ; îţ îš šĥöŵñ ţĥîš öñċé ····························⟧",
+    "⟦Ĝîṽé îţ ţö ţĥé ƥáŕţñéŕ öṽéŕ á ċĥáññéļ ýöû ţŕûšţ ···················⟧",
   "security.partners.client.issuer": "⟦Îššûéŕ ···⟧",
   "security.partners.client.issuing": "⟦Îššûîñĝ… ····⟧",
   "security.partners.client.keyConfirm": "⟦Ŕéĝîšţéŕ ţĥé ķéý ·······⟧",
@@ -2291,13 +2347,20 @@ export default {
     "⟦Ļéƒţ éɱƥţý, ţĥé ķéý''š ŔƑĊ 7638 ţĥûɱƀƥŕîñţ. ·················⟧",
   "security.partners.client.keyIdInvalid":
     "⟦1 ţö 64 ļéţţéŕš, ďîĝîţš, _, . áñď -. ···············⟧",
-  "security.partners.client.keyIdPlaceholder": "⟦é.ĝ. áċɱé-2026-ʠ1 ·······⟧",
+  "security.partners.client.keyIdPlaceholder":
+    "⟦é.ĝ. éẋáɱƥļé-2026-ʠ1 ········⟧",
+  "security.partners.client.keyInvalid":
+    "⟦Áñ Éď25519 ƥûƀļîċ ķéý, áš á ĴŴĶ öŕ á ƤÛƁĻÎĊ ĶÉÝ ƤÉṀ. ·····················⟧",
+  "security.partners.client.keyRequired":
+    "⟦Ƥášţé ţĥé ƥáŕţñéŕ''š ƥûƀļîċ ķéý. ·············⟧",
   "security.partners.client.keyTitle":
     "⟦Ŕéĝîšţéŕ á {use, select, assertion {šîĝñ-îñ ķéý} other {šîĝñîñĝ ķéý}} ··············⟧",
   "security.partners.client.live": "⟦Ļîṽé ··⟧",
   "security.partners.client.loading":
     "⟦Ļöáďîñĝ ţĥé ƥáŕţñéŕ ċļîéñţ ···········⟧",
   "security.partners.client.none": "⟦Ñöñé ··⟧",
+  "security.partners.client.notUsed":
+    "⟦Ñöţ ûšéď îñ ţĥé ļášţ 90 ďáýš ············⟧",
   "security.partners.client.now": "⟦Ñöŵ ··⟧",
   "security.partners.client.overlap":
     "⟦Ķééƥ ţĥé ċûŕŕéñţ öñéš ļîṽé ƒöŕ ············⟧",
@@ -2306,9 +2369,11 @@ export default {
     "⟦{days, plural, one {# ďáý} other {# ďáýš}} ····⟧",
   "security.partners.client.overlapHint":
     "⟦Ţĥé ƥáŕţñéŕ ĥáš ţĥîš ļöñĝ ţö ɱöṽé ţö ţĥé ñéŵ ċŕéďéñţîáļ ƀéƒöŕé ţĥé öļď öñéš šţöƥ ŵöŕķîñĝ. ····································⟧",
+  "security.partners.client.overlapRequired":
+    "⟦Ċĥööšé ĥöŵ ļöñĝ ţĥé ċûŕŕéñţ öñéš šţáý ļîṽé. ··················⟧",
   "security.partners.client.partner": "⟦Ƥáŕţñéŕ ···⟧",
-  "security.partners.client.pemRequired":
-    "⟦Ƥášţé ţĥé ķéý öŕ ċéŕţîƒîċáţé. ············⟧",
+  "security.partners.client.pemPrivate":
+    "⟦Ţĥáţ îš á ƥŕîṽáţé ķéý, áñď îţ ŵáš ñöţ šéñţ. ··················⟧",
   "security.partners.client.pemTooLong": "⟦Áţ ɱöšţ {max} ċĥáŕáċţéŕš. ········⟧",
   "security.partners.client.preview": "⟦Ŕéáď ţĥé ċéŕţîƒîċáţé ········⟧",
   "security.partners.client.previewing": "⟦Ŕéáďîñĝ… ····⟧",
@@ -2316,7 +2381,7 @@ export default {
   "security.partners.client.reason": "⟦Ŕéášöñ ···⟧",
   "security.partners.client.reasonHint": "⟦Ķéƥţ îñ ţĥé áûďîţ ļöĝ. ·········⟧",
   "security.partners.client.reasonPlaceholder":
-    "⟦é.ĝ. Ǫûáŕţéŕļý ŕöţáţîöñ áĝŕééď ŵîţĥ ţĥé ƥáŕţñéŕ ···················⟧",
+    "⟦é.ĝ. Ǫûáŕţéŕļý ķéý ŕöţáţîöñ ···········⟧",
   "security.partners.client.reasonRequired":
     "⟦Šáý ŵĥý, ƒöŕ ţĥé áûďîţ ļöĝ (ûƥ ţö 500 ċĥáŕáċţéŕš). ····················⟧",
   "security.partners.client.registerCertificate":
@@ -2334,8 +2399,8 @@ export default {
   "security.partners.client.revoke": "⟦Ŕéṽöķé ···⟧",
   "security.partners.client.revokeBody":
     "⟦Îţ šţöƥš ŵöŕķîñĝ áţ öñċé. Á ċļîéñţ ñééďš áţ ļéášţ öñé ļîṽé ċŕéďéñţîáļ, šö ţĥé ļášţ öñé ċáññöţ ƀé ŕéṽöķéď. ··········································⟧",
-  "security.partners.client.revokeTitle": "⟦Ŕéṽöķé ķéý {keyId} ·····⟧",
-  "security.partners.client.revoked": "⟦Ķéý {keyId} ŕéṽöķéď ·····⟧",
+  "security.partners.client.revokeTitle": "⟦Ŕéṽöķé šéċŕéţ {keyId} ······⟧",
+  "security.partners.client.revoked": "⟦Šéċŕéţ {keyId} ŕéṽöķéď ······⟧",
   "security.partners.client.revoking": "⟦Ŕéṽöķîñĝ… ····⟧",
   "security.partners.client.rules": "⟦Îţš ŕûļéš ····⟧",
   "security.partners.client.scaleToday": "⟦Ďöţţéď ļîñé: ţöďáý ········⟧",
@@ -2378,11 +2443,13 @@ export default {
   "security.partners.form.componentsInvalid":
     "⟦Ûƥ ţö 16, éáċĥ á ļöŵéŕ-ċášé ĥéáďéŕ ñáɱé öŕ á ďéŕîṽéď ċöɱƥöñéñţ šûċĥ áš @áûţĥöŕîţý; ñéṽéŕ @šîĝñáţûŕé-ƥáŕáɱš. ···········································⟧",
   "security.partners.form.componentsPlaceholder":
-    "⟦é.ĝ. @áûţĥöŕîţý, ċöñţéñţ-ďîĝéšţ, ẋ-ŕéʠûéšţ-îď ··················⟧",
+    "⟦é.ĝ. @áûţĥöŕîţý, ċöñţéñţ-ďîĝéšţ ·············⟧",
   "security.partners.form.conflict":
     "⟦Šöɱéöñé ċĥáñĝéď ţĥîš ċļîéñţ šîñċé ýöû öƥéñéď îţ. ····················⟧",
   "security.partners.form.create": "⟦Ċŕéáţé ţĥé ċļîéñţ ·······⟧",
   "security.partners.form.editTitle": "⟦Éďîţ {id} ··⟧",
+  "security.partners.form.error":
+    "⟦Ţĥé ƥáŕţñéŕ ċļîéñţ ċöûļď ñöţ ƀé ŕéáď ···············⟧",
   "security.partners.form.formLabel": "⟦Ƥáŕţñéŕ ċļîéñţ ······⟧",
   "security.partners.form.hmacNote":
     "⟦Á šîĝñîñĝ šéċŕéţ îš ɱáďé ŵĥéñ ýöû šáṽé, áñď šĥöŵñ öñċé. ······················⟧",
@@ -2391,12 +2458,12 @@ export default {
     "⟦Ţĥé ÖÁûţĥ ċļîéñţ_îď ţĥé ƥáŕţñéŕ šéñďš: ƥŕîñţáƀļé ÁŠĊÎÎ, ñö šƥáċéš. ···························⟧",
   "security.partners.form.idInvalid":
     "⟦1 ţö 256 ƥŕîñţáƀļé ċĥáŕáċţéŕš, ŵîţĥ ñö šƥáċéš. ···················⟧",
-  "security.partners.form.idPlaceholder": "⟦é.ĝ. áċɱé-öŕďéŕš ·······⟧",
+  "security.partners.form.idPlaceholder": "⟦é.ĝ. éẋáɱƥļé-öŕďéŕš ········⟧",
   "security.partners.form.identity": "⟦Ŵĥö îţ îš ····⟧",
   "security.partners.form.issuedLabel":
     "⟦Ţĥé {use, select, client {ċļîéñţ šéċŕéţ} other {šîĝñîñĝ šéċŕéţ}} ·············⟧",
   "security.partners.form.issuedUse":
-    "⟦Ĝîṽé îţ ţö ţĥé ƥáŕţñéŕ öṽéŕ á ċĥáññéļ ýöû ţŕûšţ; îţ îš šĥöŵñ ţĥîš öñċé ····························⟧",
+    "⟦Ĝîṽé îţ ţö ţĥé ƥáŕţñéŕ öṽéŕ á ċĥáññéļ ýöû ţŕûšţ ···················⟧",
   "security.partners.form.jwkHint":
     "⟦Áñ Éď25519 ƥûƀļîċ ķéý áš á ĴŴĶ. Á ƤÉṀ ċáñ ƀé ŕéĝîšţéŕéď öñ ţĥé ċļîéñţ''š ƥáĝé. ·······························⟧",
   "security.partners.form.jwkInvalid":
@@ -2413,7 +2480,7 @@ export default {
   "security.partners.form.newTitle": "⟦Ñéŵ ƥáŕţñéŕ ċļîéñţ ········⟧",
   "security.partners.form.open": "⟦Öƥéñ ċļîéñţ {id} ·····⟧",
   "security.partners.form.partner": "⟦Ƥáŕţñéŕ (öƥţîöñáļ) ········⟧",
-  "security.partners.form.partnerPlaceholder": "⟦é.ĝ. Áċɱé Ļţď ······⟧",
+  "security.partners.form.partnerPlaceholder": "⟦é.ĝ. Éẋáɱƥļé Ļţď ·······⟧",
   "security.partners.form.partnerTooLong":
     "⟦Áţ ɱöšţ 256 ċĥáŕáċţéŕš. ··········⟧",
   "security.partners.form.reasonRequired":
@@ -2429,7 +2496,7 @@ export default {
   "security.partners.form.signingKey": "⟦Îţš šîĝñîñĝ ķéý (ĴŴĶ) ·········⟧",
   "security.partners.form.tag": "⟦Ţáĝ (öƥţîöñáļ) ······⟧",
   "security.partners.form.tagInvalid": "⟦Áţ ɱöšţ 64 ċĥáŕáċţéŕš. ·········⟧",
-  "security.partners.form.tagPlaceholder": "⟦é.ĝ. áċɱé-ṽ1 ·····⟧",
+  "security.partners.form.tagPlaceholder": "⟦é.ĝ. éẋáɱƥļé-ṽ1 ······⟧",
   "security.partners.form.thumbprint":
     "⟦Îţš ċéŕţîƒîċáţé''š ţĥûɱƀƥŕîñţ ············⟧",
   "security.partners.form.thumbprintHint":
@@ -2443,7 +2510,7 @@ export default {
   "security.partners.list.binding_none": "⟦Ñöţĥîñĝ (ƀéáŕéŕ) ·······⟧",
   "security.partners.list.colBinding": "⟦Ţöķéñš ƀöûñď ţö ······⟧",
   "security.partners.list.colClient": "⟦Ċļîéñţ ···⟧",
-  "security.partners.list.colLastUsed": "⟦Ļášţ ûšéď ····⟧",
+  "security.partners.list.colLastCall": "⟦Ļášţ ċáļļ ····⟧",
   "security.partners.list.colSignIn": "⟦Šîĝñš îñ ŵîţĥ ······⟧",
   "security.partners.list.colSigning": "⟦Šîĝñš ċáļļš ŵîţĥ ·······⟧",
   "security.partners.list.colState": "⟦Šţáţé ··⟧",
@@ -2460,8 +2527,9 @@ export default {
   "security.partners.list.method_private_key_jwt":
     "⟦Šîĝñéď áššéŕţîöñ (ķéý) ·········⟧",
   "security.partners.list.method_tls_client_auth": "⟦ŢĻŠ ċéŕţîƒîċáţé ······⟧",
-  "security.partners.list.never": "⟦Ñéṽéŕ ··⟧",
   "security.partners.list.newClient": "⟦Ñéŵ ċļîéñţ ····⟧",
+  "security.partners.list.notSeen":
+    "⟦Ñöţ šééñ îñ ţĥé ļášţ 90 ďáýš ············⟧",
   "security.partners.list.off":
     "⟦Ţĥîš ċöñţŕöļ ƥļáñé šéŕṽéš ñö ƥáŕţñéŕš: îţš <code>ƥáŕţñéŕš</code> öƥţîöñ îš ñöţ šéţ. ····························⟧",
   "security.partners.list.pagerLabel": "⟦Ƥáŕţñéŕ ċļîéñţ ƥáĝéš ········⟧",
@@ -2525,7 +2593,7 @@ export default {
     "⟦Áñ öŕîĝîñ šûċĥ áš ĥţţƥš://áƥî.éẋáɱƥļé.ċöɱ, ŵîţĥ ñö ƥáţĥ. ·······················⟧",
   "security.partners.settings.reason": "⟦Ŕéášöñ ···⟧",
   "security.partners.settings.reasonPlaceholder":
-    "⟦é.ĝ. Ţĥé ÁƤÎ ɱöṽéď ƀéĥîñď ţĥé ñéŵ ļöáď ƀáļáñċéŕ ···················⟧",
+    "⟦é.ĝ. Ṁöṽéď ƀéĥîñď á ñéŵ ƥŕöẋý ············⟧",
   "security.partners.settings.reasonRequired":
     "⟦Šáý ŵĥý, ƒöŕ ţĥé áûďîţ ļöĝ (ûƥ ţö 500 ċĥáŕáċţéŕš). ····················⟧",
   "security.partners.settings.reload": "⟦Ŕéļöáď ···⟧",
@@ -3297,53 +3365,6 @@ export default {
     "⟦Ţĥé šéċûŕîţý ÁƤÎ ċöûļď ñöţ ƀé ļöáďéď ···············⟧",
   "security.signIn.required": "⟦Šîĝñ îñ ŕéʠûîŕéď ·······⟧",
   "security.signIn.signIn": "⟦Šîĝñ îñ ···⟧",
-  "security.stepUp.cancel": "⟦Ċáñċéļ ···⟧",
-  "security.stepUp.checking": "⟦Ċĥéċķîñĝ ŵĥö îš šîĝñéď îñ… ···········⟧",
-  "security.stepUp.close": "⟦Ċļöšé ŵîñďöŵ ·····⟧",
-  "security.stepUp.code": "⟦Áûţĥéñţîċáţöŕ ċöďé ········⟧",
-  "security.stepUp.codePrompt":
-    "⟦Éñţéŕ ţĥé 6-ďîĝîţ ċöďé ƒŕöɱ ýöûŕ áûţĥéñţîċáţöŕ áƥƥ. ·····················⟧",
-  "security.stepUp.confirm": "⟦Ċöñƒîŕɱ ···⟧",
-  "security.stepUp.confirmed":
-    "⟦Ċöñƒîŕɱéď. Ţĥîš ŵîñďöŵ ċļöšéš ñöŵ. ··············⟧",
-  "security.stepUp.confirmedNoOpener":
-    "⟦Ċöñƒîŕɱéď. Ýöû ċáñ ċļöšé ţĥîš ŵîñďöŵ áñď ĝö ƀáċķ ţö ţĥé ċĥáñĝé. ··························⟧",
-  "security.stepUp.continue": "⟦Ċöñţîñûé ····⟧",
-  "security.stepUp.differentUser":
-    "⟦Ţĥîš ċöñƒîŕɱáţîöñ ƀéļöñĝš ţö áñöţĥéŕ áċċöûñţ. Šţáŕţ áĝáîñ. ························⟧",
-  "security.stepUp.intro":
-    "⟦Ţĥîš ċĥáñĝé ñééďš ýöû ţö ċöñƒîŕɱ îţ''š ýöû. Éñţéŕ ýöûŕ ƥáššŵöŕď, ţĥéñ á ċöďé ƒŕöɱ ýöûŕ áûţĥéñţîċáţöŕ áƥƥ. ··········································⟧",
-  "security.stepUp.introPasswordOnly":
-    "⟦Ţĥîš ċĥáñĝé ñééďš ýöû ţö ċöñƒîŕɱ îţ''š ýöû. Éñţéŕ ýöûŕ ƥáššŵöŕď. ··························⟧",
-  "security.stepUp.locked":
-    "⟦Ţöö ɱáñý ŵŕöñĝ ċöďéš, šö ýöûŕ áċċöûñţ îš ļöċķéď ƒöŕ á ŵĥîļé. Ţŕý áĝáîñ ļáţéŕ. ·······························⟧",
-  "security.stepUp.noSecondFactor":
-    "⟦Ýöûŕ áċċöûñţ ĥáš ñö áûţĥéñţîċáţöŕ áƥƥ šéţ ûƥ, šö îţ ċáñ''ţ ċöñƒîŕɱ ţĥîš ċĥáñĝé. ································⟧",
-  "security.stepUp.noSession":
-    "⟦Ýöû''ŕé ñö ļöñĝéŕ šîĝñéď îñ îñ ţĥîš ƀŕöŵšéŕ. Šîĝñ îñ áĝáîñ îñ ţĥé ɱáîñ ŵîñďöŵ, ţĥéñ ŕéţŕý ţĥé ċĥáñĝé. ········································⟧",
-  "security.stepUp.password": "⟦Ƥáššŵöŕď ····⟧",
-  "security.stepUp.passwordPlaceholder": "⟦Ýöûŕ ƥáššŵöŕď ······⟧",
-  "security.stepUp.refused":
-    "⟦Ţĥé šéŕṽéŕ ŕéƒûšéď ţĥîš ċöñƒîŕɱáţîöñ ({hasCode, select, yes {{code}} other {šţáţûš {status}}}). Ċļöšé ţĥîš ŵîñďöŵ áñď ţŕý ţĥé ċĥáñĝé áĝáîñ. ·····································⟧",
-  "security.stepUp.serverError":
-    "⟦Šöɱéţĥîñĝ ŵéñţ ŵŕöñĝ öñ ţĥé šéŕṽéŕ. Ŵáîţ á ɱöɱéñţ, ţĥéñ ţŕý áĝáîñ. ···························⟧",
-  "security.stepUp.signedInAs":
-    "⟦Šîĝñéď îñ áš <strong>{email}</strong>. ······⟧",
-  "security.stepUp.startAgain":
-    "⟦Ţĥáţ ţööķ ţöö ļöñĝ, öŕ ţĥéŕé ŵéŕé ţöö ɱáñý ţŕîéš. Éñţéŕ ýöûŕ ƥáššŵöŕď áĝáîñ. ·······························⟧",
-  "security.stepUp.startAgainButton": "⟦Šţáŕţ áĝáîñ ·····⟧",
-  "security.stepUp.title": "⟦Ċöñƒîŕɱ îţ''š ýöû ·······⟧",
-  "security.stepUp.tooManyMinutes":
-    "⟦Ţöö ɱáñý ţŕîéš. {minutes, plural, =1 {Ŵáîţ á ɱîñûţé, ţĥéñ ţŕý áĝáîñ.} one {Ŵáîţ # ɱîñûţéš, ţĥéñ ţŕý áĝáîñ.} other {Ŵáîţ # ɱîñûţéš, ţĥéñ ţŕý áĝáîñ.}} ·······························⟧",
-  "security.stepUp.tooManySeconds":
-    "⟦Ţöö ɱáñý ţŕîéš. {seconds, plural, one {Ŵáîţ # šéċöñď, ţĥéñ ţŕý áĝáîñ.} other {Ŵáîţ # šéċöñďš, ţĥéñ ţŕý áĝáîñ.}} ······························⟧",
-  "security.stepUp.tryAgain": "⟦Ţŕý áĝáîñ ····⟧",
-  "security.stepUp.unreachable":
-    "⟦Ċöûļďñ''ţ ŕéáċĥ ţĥé šéŕṽéŕ. Ċĥéċķ ýöûŕ ċöññéċţîöñ áñď ţŕý áĝáîñ. ··························⟧",
-  "security.stepUp.wrongCode":
-    "⟦Ţĥáţ ċöďé îšñ''ţ ŕîĝĥţ, öŕ îţ ĥáš éẋƥîŕéď. Éñţéŕ ţĥé ċûŕŕéñţ öñé. ··························⟧",
-  "security.stepUp.wrongPassword":
-    "⟦Ţĥáţ ƥáššŵöŕď îšñ''ţ ŕîĝĥţ. Ţŕý áĝáîñ. ···············⟧",
   "security.stepUpNotice.blocked":
     "⟦Ýöûŕ ƀŕöŵšéŕ ƀļöċķéď ţĥé ċöñƒîŕɱáţîöñ ŵîñďöŵ. Áļļöŵ ƥöƥ-ûƥš ƒöŕ ţĥîš šîţé, öŕ öƥéñ îţ ýöûŕšéļƒ. ······································⟧",
   "security.stepUpNotice.breakGlass":

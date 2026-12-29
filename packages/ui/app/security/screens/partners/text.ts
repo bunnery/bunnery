@@ -30,16 +30,16 @@ export const PARTNERS_LIST_TEXT = defineMessages("security.partners.list", {
   colSigning: "Signs calls with",
   /** Column: how its tokens are bound. */
   colBinding: "Tokens bound to",
-  /** Column: the latest use of any of its credentials. */
-  colLastUsed: "Last used",
+  /** Column, and a client's own page: when the client last made a call that verified (fetching a token does not count). */
+  colLastCall: "Last call",
   /** Column: on or off. */
   colState: "State",
   /** An active client. */
   active: "Active",
   /** A client turned off. */
   inactive: "Off",
-  /** A time never seen. */
-  never: "Never",
+  /** The last call of a client that made none the analytics kept, over their 90 days. */
+  notSeen: "Not seen in the last 90 days",
   /** The list while it loads. */
   loading: "Loading the partner clients",
   /** The list has no client. */
@@ -125,8 +125,10 @@ export const PARTNERS_CLIENT_TEXT = defineMessages("security.partners.client", {
   colKey: "Key id",
   /** A credential's validity column. */
   colLive: "Live",
-  /** A credential's last use column. */
+  /** A credential's last use column: a call it signed, or a token request it authenticated. */
   colLastUsed: "Last used",
+  /** The last use of a credential the analytics did not see, over their 90 days. */
+  notUsed: "Not used in the last 90 days",
   /** A credential's state column. */
   colState: "State",
   /** The validity of a credential with no bounds. */
@@ -162,12 +164,14 @@ export const PARTNERS_CLIENT_TEXT = defineMessages("security.partners.client", {
     "The partner has this long to move to the new credential before the old ones stop working.",
   /** The overlap select's first option. */
   overlapChoose: "Choose how long",
+  /** No overlap chosen. */
+  overlapRequired: "Choose how long the current ones stay live.",
   /** An overlap choice. */
   overlapDays: "{days, plural, one {# day} other {# days}}",
   /** The reason field. */
   reason: "Reason",
   /** Its placeholder. */
-  reasonPlaceholder: "e.g. Quarterly rotation agreed with the partner",
+  reasonPlaceholder: "e.g. Quarterly key rotation",
   /** Its hint. */
   reasonHint: "Kept in the audit log.",
   /** The reason is missing. */
@@ -186,8 +190,7 @@ export const PARTNERS_CLIENT_TEXT = defineMessages("security.partners.client", {
   issuedLabel:
     "The new {use, select, client {client secret} other {signing secret}}",
   /** What to do with it. */
-  issuedUse:
-    "Give it to the partner over a channel you trust; it is shown this once",
+  issuedUse: "Give it to the partner over a channel you trust",
   /** The key dialog's title. */
   keyTitle:
     "Register a {use, select, assertion {sign-in key} other {signing key}}",
@@ -198,9 +201,11 @@ export const PARTNERS_CLIENT_TEXT = defineMessages("security.partners.client", {
   /** The optional key id field. */
   keyId: "Key id (optional)",
   /** Its placeholder. */
-  keyIdPlaceholder: "e.g. acme-2026-q1",
+  keyIdPlaceholder: "e.g. example-2026-q1",
   /** Its hint. */
   keyIdHint: "Left empty, the key's RFC 7638 thumbprint.",
+  /** The key id's hint in the certificate dialog. */
+  certificateKeyIdHint: "Left empty, the certificate's thumbprint.",
   /** The key dialog's confirm button. */
   keyConfirm: "Register the key",
   /** The certificate field. */
@@ -223,14 +228,22 @@ export const PARTNERS_CLIENT_TEXT = defineMessages("security.partners.client", {
   certificateConfirm: "Register the certificate",
   /** While registering. */
   registering: "Registering…",
-  /** A key or certificate field left empty. */
-  pemRequired: "Paste the key or certificate.",
+  /** The key field left empty. */
+  keyRequired: "Paste the partner's public key.",
+  /** A key that is neither an Ed25519 public JWK nor a public key PEM. */
+  keyInvalid: "An Ed25519 public key, as a JWK or a PUBLIC KEY PEM.",
+  /** A private key pasted in a key or certificate field; it is never sent. */
+  pemPrivate: "That is a private key, and it was not sent.",
+  /** The certificate field left empty. */
+  certificateRequired: "Paste the partner's certificate.",
+  /** Text that is not a PEM certificate. */
+  certificateInvalid: "A certificate, as a CERTIFICATE PEM.",
   /** A key or certificate too long. */
   pemTooLong: "At most {max} characters.",
   /** A key id that breaks the rule. */
   keyIdInvalid: "1 to 64 letters, digits, _, . and -.",
   /** The revoke dialog's title. */
-  revokeTitle: "Revoke key {keyId}",
+  revokeTitle: "Revoke secret {keyId}",
   /** What revoking does. */
   revokeBody:
     "It stops working at once. A client needs at least one live credential, so the last one cannot be revoked.",
@@ -245,7 +258,7 @@ export const PARTNERS_CLIENT_TEXT = defineMessages("security.partners.client", {
   /** While deleting. */
   removing: "Deleting…",
   /** The toast after a revoke. */
-  revoked: "Key {keyId} revoked",
+  revoked: "Secret {keyId} revoked",
   /** The toast after registering. */
   registered: "Key {keyId} registered",
   /** The toast after deleting. */
@@ -264,6 +277,8 @@ export const PARTNERS_FORM_TEXT = defineMessages("security.partners.form", {
   editTitle: "Edit {id}",
   /** The form while the client loads. */
   loading: "Loading the client form",
+  /** The client to edit could not be read. */
+  error: "The partner client could not be read",
   /** The form's accessible name. */
   formLabel: "Partner client",
   /** The identity card. */
@@ -271,7 +286,7 @@ export const PARTNERS_FORM_TEXT = defineMessages("security.partners.form", {
   /** The client id field. */
   id: "Client id",
   /** Its placeholder. */
-  idPlaceholder: "e.g. acme-orders",
+  idPlaceholder: "e.g. example-orders",
   /** Its hint. */
   idHint: "The OAuth client_id the partner sends: printable ASCII, no spaces.",
   /** The id is missing or wrong. */
@@ -279,7 +294,7 @@ export const PARTNERS_FORM_TEXT = defineMessages("security.partners.form", {
   /** The partner field. */
   partner: "Partner (optional)",
   /** Its placeholder. */
-  partnerPlaceholder: "e.g. Acme Ltd",
+  partnerPlaceholder: "e.g. Example Ltd",
   /** The partner is too long. */
   partnerTooLong: "At most 256 characters.",
   /** The active checkbox. */
@@ -324,13 +339,13 @@ export const PARTNERS_FORM_TEXT = defineMessages("security.partners.form", {
   /** The tag field. */
   tag: "Tag (optional)",
   /** Its placeholder. */
-  tagPlaceholder: "e.g. acme-v1",
+  tagPlaceholder: "e.g. example-v1",
   /** A wrong tag. */
   tagInvalid: "At most 64 characters.",
   /** The components field. */
   components: "Also signs (optional)",
   /** Its placeholder. */
-  componentsPlaceholder: "e.g. @authority, content-digest, x-request-id",
+  componentsPlaceholder: "e.g. @authority, content-digest",
   /** Its hint. */
   componentsHint:
     "Header names and derived components, comma-separated, beyond the method, path and body every call signs.",
@@ -369,8 +384,7 @@ export const PARTNERS_FORM_TEXT = defineMessages("security.partners.form", {
   issuedLabel:
     "The {use, select, client {client secret} other {signing secret}}",
   /** What to do with them. */
-  issuedUse:
-    "Give it to the partner over a channel you trust; it is shown this once",
+  issuedUse: "Give it to the partner over a channel you trust",
   /** The link after saving. */
   open: "Open client {id}",
   /** Someone saved it since. */
@@ -461,7 +475,7 @@ export const PARTNERS_SETTINGS_TEXT = defineMessages(
     /** The reason field. */
     reason: "Reason",
     /** Its placeholder. */
-    reasonPlaceholder: "e.g. The API moved behind the new load balancer",
+    reasonPlaceholder: "e.g. Moved behind a new proxy",
     /** The reason is missing. */
     reasonRequired: "Say why, for the audit log (up to 500 characters).",
     /** The save button. */

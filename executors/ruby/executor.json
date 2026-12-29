@@ -1,0 +1,20 @@
+{
+  "lang": "ruby",
+  "tools": [{ "name": "ruby", "version": ["ruby", "--version"] }],
+  "build": [
+    ["ruby", "-wc", "lib/protocol.rb"],
+    ["ruby", "-wc", "lib/http.rb"],
+    ["ruby", "-wc", "executor.rb"]
+  ],
+  "run": ["ruby", "executor.rb"],
+  "bindings": ["http", "http-stream"],
+  "docker": {
+    "image": "ruby:3.3",
+    "build": [
+      ["ruby", "-wc", "lib/protocol.rb"],
+      ["ruby", "-wc", "lib/http.rb"],
+      ["ruby", "-wc", "executor.rb"]
+    ],
+    "run": ["ruby", "executor.rb"]
+  }
+}

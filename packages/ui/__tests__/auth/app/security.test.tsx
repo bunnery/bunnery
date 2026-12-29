@@ -11,6 +11,7 @@
  */
 import type { BootResult } from "../../../app/auth/boot";
 import type { FakeApi, FakeHandler } from "./fakeApi";
+import type { AuthUiConfig } from "../../../lib/auth/browser/config";
 import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
 import { act, fireEvent, page, setupDom, visit, waitFor } from "./dom";
 import { fakeApi, sessionOf } from "./fakeApi";
@@ -56,9 +57,11 @@ function accounts(github = false) {
 /** Boots the security page with every section on, signed in as Jane. */
 async function start(
   routes: Record<string, FakeHandler> = {},
+  overrides: Partial<AuthUiConfig> = {},
 ): Promise<FakeApi> {
   const base = fixtureDescription();
   const config = fixtureConfig({
+    ...overrides,
     description: fixtureDescription({
       signIn: {
         ...base.signIn,
@@ -158,12 +161,61 @@ describe("the password", () => {
     await press("Change password");
     await waitFor(() =>
       expect(
-        page().getByText("For this change, sign in again first."),
+        page().getByText("This change needs a recent sign-in."),
       ).toBeTruthy(),
     );
     expect(
       page().getByRole("link", { name: "Sign in again" }).getAttribute("href"),
     ).toBe("/auth/sign-in?returnTo=%2Fauth%2Faccount%2Fsecurity");
+  });
+
+  it("with a step-up handler, offers to confirm it's you instead, and comes back", async () => {
+    await start(
+      {
+        "POST /change-password": () => ({
+          status: 403,
+          body: { code: "SESSION_NOT_FRESH", message: "Session is not fresh" },
+        }),
+      },
+      { stepUp: { endpoint: "/step-up" } },
+    );
+    await type("Current password", "an-old-password");
+    await type("New password", "a-much-longer-password");
+    await press("Change password");
+    await waitFor(() =>
+      expect(
+        page().getByText("This change needs a recent sign-in."),
+      ).toBeTruthy(),
+    );
+    expect(
+      page()
+        .getByRole("link", { name: "Confirm it's you" })
+        .getAttribute("href"),
+    ).toBe("/auth/confirm?returnTo=%2Fauth%2Faccount%2Fsecurity");
+    expect(page().queryByRole("link", { name: "Sign in again" })).toBeNull();
+  });
+
+  it("a session that ended still signs in again, step-up handler or not", async () => {
+    await start(
+      {
+        "POST /change-password": () => ({
+          status: 401,
+          body: { code: "SESSION_EXPIRED", message: "Session expired" },
+        }),
+      },
+      { stepUp: { endpoint: "/step-up" } },
+    );
+    await type("Current password", "an-old-password");
+    await type("New password", "a-much-longer-password");
+    await press("Change password");
+    await waitFor(() =>
+      expect(
+        page()
+          .getByRole("link", { name: "Sign in again" })
+          .getAttribute("href"),
+      ).toBe("/auth/sign-in?returnTo=%2Fauth%2Faccount%2Fsecurity"),
+    );
+    expect(page().queryByRole("link", { name: "Confirm it's you" })).toBeNull();
   });
 
   it("tells an account without a password so, with no form", async () => {

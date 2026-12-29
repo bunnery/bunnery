@@ -42,6 +42,14 @@ Providers are npm packages named `bun-jobs-provider-<platform>` (or
 `bun-jobs-provider` and `bun-jobs-provider-summon`. A provider is a plain
 import: there is no registry and nothing to register.
 
+Some ship in @bunnery/jobs itself, built on the same public API:
+`localCompute` (`./provider`, on this host; [below](#summoning-on-this-host-localcompute)),
+`./providers/aws`'s `ecsRunTask` (an ECS task per unit) and
+`lambdaInvoke` (a Lambda invocation per unit; see
+[On AWS](../../README.md#on-aws-providersaws)), and `./providers/fly`'s
+`flyMachines` (a Fly Machine per unit, woken from a pool or created; see
+[On Fly](../../README.md#on-fly-providersfly)).
+
 ## 3. Checking compatibility
 
 A provider's `package.json` says what it was written against, in its
@@ -62,8 +70,8 @@ which versions it supports:
 
 The plugin API is **experimental** while its versions are `0.x`: any `0.x`
 minor may change it, so a provider's peer range is one @bunnery/jobs minor wide.
-This @bunnery/jobs speaks `core` `0.1`, `summon` `0.2` and `execute` `0.1`
-(the exchange shape: one signed request, one response). A provider declaring summon `0.1` still works for a queue of its own;
+This @bunnery/jobs speaks `core` `0.1`, `summon` `0.3` and `execute` `0.2`
+(the exchange shape and the session shape). A provider declaring summon `0.1` still works for a queue of its own;
 a [shared unit](../../README.md#one-unit-for-several-queues-groupunit-shared)
 needs `0.2`, since it passes the unit's queues in the arguments.
 
@@ -71,11 +79,11 @@ What you see when they do not match:
 
 - **A different major** is a `ConfigError` when the provider is defined
   (usually as its module is imported), saying which side to upgrade: `Provider … was written for summon
-  1.0, and this @bunnery/jobs speaks summon 0.2: upgrade @bunnery/jobs`.
+  1.0, and this @bunnery/jobs speaks summon 0.3: upgrade @bunnery/jobs`.
 - **A newer minor** is one `warn` per process, when a controller is first
   handed the provider: members added since are ignored.
 - **The experimental API** is one `warn` per process, per provider version:
-  `the provider API is experimental (core 0.1, summon 0.2); any 0.x minor may
+  `the provider API is experimental (core 0.1, summon 0.3); any 0.x minor may
   change it`.
 - **Two versions of one provider** in one process (two packages depending on
   different copies) is one `warn`. Both work, each shown as `name@version`.
@@ -205,6 +213,37 @@ export const checks = await summoner.validate();
 
 A provider without a preflight answers `[]`.
 
+### Requiring isolation
+
+A provider may declare how isolated its units are, as
+`capabilities.isolation`: the `boundary` around each unit's code (`"none"`,
+`"container"`, `"gvisor"`, `"microvm"` or `"vm"`, weakest first, with
+`microvm` and `vm` ranked the same), whether each job gets one of its own
+(`perJob`), and what a unit may reach on the network (`egress`: `"none"`,
+`"restricted"` or `"open"`). A provider that declares nothing promises
+none.
+
+For jobs that run code you do not trust, name the least you accept in the
+queue's summon policy:
+
+```ts
+import type { SummonPolicy } from "@bunnery/jobs";
+
+// A microVM per job, with no network access.
+export const untrusted: Pick<SummonPolicy, "requireIsolation"> = {
+  requireIsolation: { boundary: "microvm", perJob: true, egress: "none" },
+};
+```
+
+A bare boundary (`requireIsolation: "container"`) asks for that boundary
+alone. A provider that declares less is a `ConfigError` when the queue's
+controller is built, naming what it lacks; one whose config validates
+asynchronously is checked once it is ready: every check then throws the
+`ConfigError`, and the queue's summon status reads `summoner.readiness:
+"failed"`. `localCompute` declares no isolation,
+so it meets nothing above `"none"`. The check reads only what the provider
+declares: it trusts the provider to describe its platform truthfully.
+
 ## 6. What the management API and the UI show
 
 The queue's summon status (`GET /queues/:queue/summon`, action
@@ -212,8 +251,9 @@ The queue's summon status (`GET /queues/:queue/summon`, action
 
 - **who it is**: its display name or kind, its package name and version (the
   status also carries the API versions it declared);
-- **what it declares**: the UI shows its style, boot budget and the longest
-  life the platform allows; the status carries every capability;
+- **what it declares**: the UI shows its style, boot budget, the longest
+  life the platform allows and its isolation, in words; the status carries
+  every capability;
 - **its facts**: what its `describe()` returns (a region, a pool), with
   anything that looks like a credential, a URL with a password in it,
   another credential shape (`Bearer …`, `max_tokens=4096`) and a host name
@@ -235,7 +275,8 @@ by default, since they disclose infrastructure (see
 
 - `GET /providers` (`providers.read`): every provider configured in the
   API's process, with its id, identity, facets (`summon`, `execute`),
-  readiness and facts;
+  readiness, facts and, once a summon facet is ready, its declared
+  `isolation`;
 - `POST /providers/:id/validate` (`providers.validate`): "Test connection",
   the provider's preflight, bounded by a timeout, its check details
   redacted and capped. A failure's `kind` tells a bad config

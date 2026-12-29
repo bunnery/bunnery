@@ -973,7 +973,37 @@ export function toProviderDto(
     facts: servableFacts(facts, options.exposeHosts),
     preflight: typeof definition.validate === "function",
     configSchema: hasJsonSchema(definition.config),
+    ...providerIsolation(entry),
   };
+}
+
+/**
+ * A ready provider's declared isolation, as `ProviderDto.isolation`: `{}`
+ * without a summon facet, before its config is ready (a stand-in's
+ * capabilities throw), or when it declares none.
+ */
+function providerIsolation(
+  entry: RegisteredProvider,
+): Pick<ProviderDto, "isolation"> {
+  const facet = entry.configured.summon;
+  if (facet === undefined || entry.readiness() !== "ready") {
+    return {};
+  }
+  let isolation: SummonCapabilities["isolation"];
+  try {
+    isolation = facet.capabilities.isolation;
+  } catch {
+    return {};
+  }
+  return isolation === undefined
+    ? {}
+    : {
+        isolation: {
+          boundary: isolation.boundary,
+          perJob: isolation.perJob,
+          egress: isolation.egress,
+        },
+      };
 }
 
 /** Whether a config schema implements Standard JSON Schema (its `~standard.jsonSchema.input`). */
@@ -1041,6 +1071,15 @@ function toSummonCapabilitiesDto(
     ...(capabilities.poolSize === undefined
       ? {}
       : { poolSize: capabilities.poolSize }),
+    ...(capabilities.isolation === undefined
+      ? {}
+      : {
+          isolation: {
+            boundary: capabilities.isolation.boundary,
+            perJob: capabilities.isolation.perJob,
+            egress: capabilities.isolation.egress,
+          },
+        }),
   };
 }
 
@@ -1223,6 +1262,14 @@ export function toSummonPolicyDto(policy: SummonPolicyStatus): SummonPolicyDto {
     },
     maxLifetime: policy.maxLifetime,
     servedBy: policy.servedBy,
+    ...(policy.requireIsolation === undefined
+      ? {}
+      : {
+          requireIsolation:
+            typeof policy.requireIsolation === "string"
+              ? policy.requireIsolation
+              : { ...policy.requireIsolation },
+        }),
     scaleDown: { after: policy.scaleDown.after },
     summonTimeout: policy.summonTimeout,
     env: [...policy.env],

@@ -35,6 +35,17 @@ afterAll(async () => {
 
 const backends = await crossProcessBackends({ cleanups });
 
+/** Every unit a test provider started: the leaky-cancel control leaves some, ended here. */
+const spawnedUnits = new Set<Subprocess>();
+cleanups.push(async () => {
+  for (const proc of spawnedUnits) {
+    proc.kill("SIGKILL");
+  }
+  await Promise.allSettled(
+    [...spawnedUnits].map(async (proc) => await proc.exited),
+  );
+});
+
 /** The checks a self-hosted run must pass, not skip. */
 const MUST_PASS = [
   "summon.config.accepts",
@@ -110,14 +121,19 @@ type Defect =
   | "leaves-timer"
   | "no-status"
   | "fetches"
-  | "claims-lifetime";
+  | "claims-lifetime"
+  | "cancel-leaks";
 
 /**
  * A minimal self-hosted provider, written the way a third party would:
  * `Bun.spawn` of the configured entry with the request's argv and env.
  * With a `defect`, broken in exactly that way.
  */
-function selfHosted(defect?: Defect) {
+function selfHosted(
+  defect?: Defect,
+  /** At most this many units alive at once, like a fixed pool; none by default. */
+  pool?: number,
+) {
   return defineComputeProvider<{ entry: string }>({
     name: "self-hosted-test",
     version: "1.0.0",
@@ -161,28 +177,36 @@ function selfHosted(defect?: Defect) {
           if (known !== undefined) {
             return { status: "deduped", handles: [known] };
           }
+          if (
+            pool !== undefined &&
+            [...units.values()].filter(live).length >= pool
+          ) {
+            throw new Error(`all ${pool} units of the pool are in use`);
+          }
           const handle = `self-${++next}`;
           tokens.set(request.dedupeKey, handle);
-          units.set(
-            handle,
-            Bun.spawn({
-              cmd: [
-                process.execPath,
-                config.entry,
-                ...(defect === "drops-argv" ? [] : request.argv),
-              ],
-              env: { PATH: process.env.PATH ?? "", ...request.env },
-              stdin: "ignore",
-              stdout: "ignore",
-              stderr: "ignore",
-            }),
-          );
+          const proc = Bun.spawn({
+            cmd: [
+              process.execPath,
+              config.entry,
+              ...(defect === "drops-argv" ? [] : request.argv),
+            ],
+            env: { PATH: process.env.PATH ?? "", ...request.env },
+            stdin: "ignore",
+            stdout: "ignore",
+            stderr: "ignore",
+          });
+          spawnedUnits.add(proc);
+          units.set(handle, proc);
           if (defect === "leaves-timer") {
             setTimeout(() => {}, 60_000);
           }
           return { status: "started", handles: [handle] };
         },
         cancel: async (handles) => {
+          if (defect === "cancel-leaks") {
+            return;
+          }
           await Promise.all(
             handles.map(async (handle) => {
               const proc = units.get(handle);
@@ -216,8 +240,9 @@ function selfHosted(defect?: Defect) {
 async function run(
   defect?: Defect,
   skip: string[] = [],
+  pool?: number,
 ): Promise<ConformanceReport> {
-  return await runProviderConformance(selfHosted(defect), {
+  return await runProviderConformance(selfHosted(defect, pool), {
     config: { entry: CONFORMANCE_WORKER },
     platform: "none",
     skip: skip.map((id) => ({ id, reason: "not this test's point" })),
@@ -251,6 +276,33 @@ describe("the kit's self-hosted mode (negative controls)", () => {
     expect(
       report.checks.find((check) => check.id === "summon.errors.auth")?.detail,
     ).toContain("no platform");
+  });
+
+  it("gives each group the whole of a fixed pool: the units a group started are stopped after it", async () => {
+    // 16 at once is what the concurrency check starts; a pool of exactly 16
+    // passes only if no unit of an earlier group is still holding a place.
+    const report = await run(undefined, ["summon.cas.one-call"], 16);
+    expect(failed(report), report.toMarkdown()).toEqual([]);
+    expect(statusOf(report, "summon.concurrency.distinct-ids")).toBe("pass");
+    expect(statusOf(report, "summon.concurrency.same-id-one-unit")).toBe(
+      "pass",
+    );
+    expect(statusOf(report, "summon.handoff.drained")).toBe("pass");
+  });
+
+  it("the control: with a cancel() that stops nothing, a pool of 16 fills and the concurrency check fails", async () => {
+    const report = await run(
+      "cancel-leaks",
+      [
+        "summon.handoff.started",
+        "summon.handoff.released",
+        "summon.handoff.drained",
+        "summon.handoff.shared-unit",
+        "summon.cas.one-call",
+      ],
+      16,
+    );
+    expect(failed(report)).toContain("summon.concurrency.distinct-ids");
   });
 
   it("fails the round trip and the handoff of one that drops the summon arguments", async () => {

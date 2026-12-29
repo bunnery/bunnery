@@ -107,7 +107,7 @@ describe("defineComputeProvider: the definition", () => {
     );
     expect(COMPUTE_PROVIDER_API).toEqual({
       core: "0.1",
-      summon: "0.2",
+      summon: "0.3",
       execute: "0.2",
     });
     expect(Object.isFrozen(COMPUTE_PROVIDER_API)).toBe(true);
@@ -529,7 +529,7 @@ describe("defineSummoner, rebuilt on defineComputeProvider", () => {
       version: "0.0.0",
       kind: "my-cloud",
       // Built by the host, at the host's own versions.
-      apiVersion: { core: "0.1", summon: "0.2" },
+      apiVersion: { core: "0.1", summon: "0.3" },
     });
     expect(summoner.summon.capabilities).toStrictEqual({
       style: "launch",

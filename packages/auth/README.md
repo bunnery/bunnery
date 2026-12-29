@@ -222,7 +222,11 @@ the opened body (see [Sign-in protection](#bunnerysecurity-and-bunnerycache)).
 - **`getAuthSession<typeof auth>(req)`** reads the session again, without a
   lookup: `{ session, user }` or `null`. It throws a `TypeError` when neither
   middleware ran on the request, because "not looked up" is not "signed
-  out". It takes the `BunRequest` or its native `Request`.
+  out". It takes the `BunRequest`, its native `Request`, or the `Request`
+  an app passed to a socket-free `router.fetch(request)`, which serves a copy
+  of it: after that call answered or threw, `getAuthSession(request)` is the
+  session the request resolved. The link is @bunnery/common's
+  `bunRequestOf()`, held as long as the app holds its `Request`.
 
 The lookup happens once per request however many of these run. A failed
 lookup (the database is down) goes to the error handlers.
@@ -777,6 +781,16 @@ const api = createSecurityApi({
 });
 const ui = securityUi({ api, basePath: "/security", stepUp: { endpoint: stepUp.basePath } }); // ui.stepUpUrl: the same
 ```
+
+The same page also serves on @bunnery/ui's sign-in pages, as
+"Confirm it's you" at `/confirm`
+(`authUi({ auth, stepUp: { endpoint: stepUp.basePath } })`). Opened with a
+`returnTo`, it makes the session fresh in place and goes back; opened
+without one, it is a step-up popup like the security UI's, so a challenge
+may name it instead, in the sign-in pages' look:
+`sessionStepUp(auth, { challenge: ui.links.confirm })`, with `ui` what
+`authUi()` returned (or `authUiLinks().confirm` before it is made)
+([Confirm it's you](../ui/README.md#confirm-its-you)).
 
 | Route (under `basePath`) | Body | Answer |
 |---|---|---|

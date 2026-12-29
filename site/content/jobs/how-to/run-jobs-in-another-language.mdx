@@ -1,0 +1,79 @@
+---
+title: Run @bunnery/jobs jobs in another language
+navTitle: Run jobs in another language
+description: Run a @bunnery/jobs queue's jobs in another language, such as Python, Go, Rust, Java or PHP, with a reference executor and a remote worker in Bun.
+---
+
+Your queue lives in a Bun app, but the code a job runs is in another language: a Python model, a Rust parser, a Java library. Run that code in a small server of its own, a **remote executor**, and have a remote worker in Bun send it each job. The queue, its retries and its schedules stay in Bun; the executor only runs the job and answers.
+
+## Pick a reference executor
+
+Each one is a folder you copy into your project, one file or a few, on the language's standard library alone. Each speaks the same signed protocol as @bunnery/jobs' own TypeScript executor, and is checked against it.
+
+| Language | Folder                                                                                        | Needs                                  |
+| -------- | --------------------------------------------------------------------------------------------- | -------------------------------------- |
+| C#       | [`executors/csharp`](https://github.com/bunnery/bunnery/tree/develop/executors/csharp#readme) | The .NET 10 SDK, or Docker             |
+| C++      | [`executors/cpp`](https://github.com/bunnery/bunnery/tree/develop/executors/cpp#readme)       | A C++20 compiler and make              |
+| Go       | [`executors/go`](https://github.com/bunnery/bunnery/tree/develop/executors/go#readme)         | Go 1.22 or later, or Docker            |
+| Java     | [`executors/java`](https://github.com/bunnery/bunnery/tree/develop/executors/java#readme)     | Java 17 or later                       |
+| Kotlin   | [`executors/kotlin`](https://github.com/bunnery/bunnery/tree/develop/executors/kotlin#readme) | Java 17 or later and Kotlin, or Docker |
+| Node.js  | [`executors/node`](https://github.com/bunnery/bunnery/tree/develop/executors/node#readme)     | Node.js                                |
+| PHP      | [`executors/php`](https://github.com/bunnery/bunnery/tree/develop/executors/php#readme)       | PHP 8.1 or later, or Docker            |
+| Python   | [`executors/python`](https://github.com/bunnery/bunnery/tree/develop/executors/python#readme) | Python 3.10 or later                   |
+| Ruby     | [`executors/ruby`](https://github.com/bunnery/bunnery/tree/develop/executors/ruby#readme)     | Ruby 3.0 or later, or Docker           |
+| Rust     | [`executors/rust`](https://github.com/bunnery/bunnery/tree/develop/executors/rust#readme)     | Rust and Cargo, no crates              |
+| Swift    | [`executors/swift`](https://github.com/bunnery/bunnery/tree/develop/executors/swift#readme)   | Swift 5.9 or later on Linux, or Docker |
+
+The folder's README says how to build it and where your own handlers go: a map from a job's name to a function that takes the job and returns its result.
+
+## Start the executor
+
+Give it a secret of at least 32 bytes, the one your worker will use. For the Python one:
+
+```sh title="On the executor's host"
+EXECUTOR_SECRET=change-me-to-a-long-random-secret EXECUTOR_PORT=8080 python3 http_executor.py
+```
+
+It prints where it listens, as one line of JSON:
+
+```json
+{ "listening": "http://127.0.0.1:8080/bun-jobs", "pid": 1234 }
+```
+
+`EXECUTOR_HOST`, `EXECUTOR_PORT` and the other `EXECUTOR_*` variables set where it listens and its limits. A comma list of secrets rotates a key: the first signs, and any of them verifies.
+
+## Send it the queue's jobs
+
+In your Bun app, with @bunnery/jobs installed, a remote worker takes the queue's jobs and sends each one to the executor. Create `worker.ts`:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/run-jobs-in-another-language/worker.ts"
+import { BunJobs } from "@bunnery/jobs";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "redis", url: "redis://127.0.0.1:6379" },
+});
+
+// Added here, run there: the executor's handler for "echo" runs it.
+await jobs.queue("reports").add("echo", { month: "2026-12" });
+
+// The executor's address and the secret it was started with.
+const worker = jobs.remoteWorker("reports", {
+  url: "http://127.0.0.1:8080/bun-jobs",
+  secret: Bun.env.EXECUTOR_SECRET!,
+  binding: "http-stream",
+});
+
+// Takes the queue's jobs until it is closed.
+await worker.run();
+```
+
+Run it with the same secret, `EXECUTOR_SECRET=change-me-to-a-long-random-secret bun worker.ts`. Every request and answer is signed with it, so nothing on the way can change an outcome. With `binding: "http-stream"` the job's progress and log lines reach the worker as they happen; `"http"` gets them with the outcome. `http:` is only accepted to a loopback address: an executor on another machine is reached over `https:`, behind a proxy that terminates TLS.
+
+## Keep it running safely
+
+- **A job runs again after a lost answer, not twice at once.** The executor remembers each attempt's outcome for ten minutes, so a retried request gets the same answer instead of a second run.
+- **Stopping it drains.** On `SIGTERM` it refuses new jobs, finishes the ones it runs, and exits.
+- **Give remote jobs a timeout.** A stopped executor is noticed by the job's own `timeout` over `"http"`, and sooner over `"http-stream"`.
+
+To write an executor in a language with no reference, start from [the protocol](https://github.com/bunnery/bunnery/blob/develop/packages/jobs/docs/remote/PROTOCOL.md): every message, signature and test vector is there.

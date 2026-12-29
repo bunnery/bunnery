@@ -59,6 +59,7 @@ export function MountedPages({
       api: createAuthApi(config, { ...client, fetch: captcha.fetch }),
       captcha,
       leave: mountLeave(options),
+      ...(client.fetch === undefined ? {} : { fetch: client.fetch }),
     };
   }, [ready, options, basePath, shell, client, widgets]);
 

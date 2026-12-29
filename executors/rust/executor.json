@@ -1,0 +1,24 @@
+{
+  "lang": "rust",
+  "tools": [
+    { "name": "cargo", "version": ["cargo", "--version"] },
+    { "name": "rustc", "version": ["rustc", "--version"] }
+  ],
+  "build": [
+    ["cargo", "test", "--release", "--offline", "--quiet"],
+    [
+      "cargo",
+      "rustc",
+      "--release",
+      "--offline",
+      "--quiet",
+      "--bin",
+      "bunjobs-executor",
+      "--",
+      "-D",
+      "warnings"
+    ]
+  ],
+  "run": ["target/release/bunjobs-executor"],
+  "bindings": ["http", "http-stream"]
+}

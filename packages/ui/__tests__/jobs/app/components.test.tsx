@@ -142,7 +142,8 @@ describe("ErrorView", () => {
     const alert = page().getByRole("alert");
     expect(alert.textContent).toContain("Validation failed");
     expect(alert.textContent).toContain("The request is invalid");
-    expect(alert.textContent).toContain("VALIDATION · HTTP 400");
+    expect(alert.textContent).toContain("Error code VALIDATION");
+    expect(alert.textContent).not.toContain("HTTP 400");
     expect(alert.textContent).toContain("query.minutes must be <= 1440");
     expect(alert.textContent).toContain("body must be an object");
     fireEvent.click(page().getByRole("button", { name: "Retry" }));

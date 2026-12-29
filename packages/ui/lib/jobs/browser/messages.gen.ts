@@ -563,6 +563,14 @@ export type JobsUiMessageKey =
   | "jobs.failJob.reasonTooLong"
   | "jobs.failJob.title"
   | "jobs.failJob.typeTail"
+  | "jobs.isolation.declared"
+  | "jobs.isolation.hint"
+  | "jobs.isolation.label"
+  | "jobs.isolation.notDeclared"
+  | "jobs.isolation.notRequired"
+  | "jobs.isolation.required"
+  | "jobs.isolation.requiredHint"
+  | "jobs.isolation.requiredLabel"
   | "jobs.job.attempts"
   | "jobs.job.attemptsValue"
   | "jobs.job.backTo"
@@ -2363,6 +2371,7 @@ export type JobsUiMessageKey =
   | "kit.dateTime.outOfRange"
   | "kit.dateTime.unreadable"
   | "kit.dialog.close"
+  | "kit.error.code"
   | "kit.error.context"
   | "kit.error.dismiss"
   | "kit.error.retry"
@@ -3003,6 +3012,20 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.failJob.reasonTooLong": { args: ["max"], tags: [] },
   "jobs.failJob.title": { args: [], tags: [] },
   "jobs.failJob.typeTail": { args: ["count", "text"], tags: ["code"] },
+  "jobs.isolation.declared": {
+    args: ["boundary", "egress", "perJob"],
+    tags: [],
+  },
+  "jobs.isolation.hint": { args: [], tags: [] },
+  "jobs.isolation.label": { args: [], tags: [] },
+  "jobs.isolation.notDeclared": { args: [], tags: [] },
+  "jobs.isolation.notRequired": { args: [], tags: [] },
+  "jobs.isolation.required": {
+    args: ["boundary", "egress", "perJob"],
+    tags: [],
+  },
+  "jobs.isolation.requiredHint": { args: [], tags: [] },
+  "jobs.isolation.requiredLabel": { args: [], tags: [] },
   "jobs.job.attempts": { args: [], tags: [] },
   "jobs.job.attemptsValue": { args: ["made", "max"], tags: [] },
   "jobs.job.backTo": { args: ["queue"], tags: [] },
@@ -4928,6 +4951,7 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "kit.dateTime.outOfRange": { args: [], tags: [] },
   "kit.dateTime.unreadable": { args: [], tags: [] },
   "kit.dialog.close": { args: [], tags: [] },
+  "kit.error.code": { args: [], tags: [] },
   "kit.error.context": { args: [], tags: [] },
   "kit.error.dismiss": { args: [], tags: [] },
   "kit.error.retry": { args: [], tags: [] },

@@ -428,6 +428,24 @@ export interface RemoteExecutorOptions {
    * and of common proxies.
    */
   heartbeatMs?: number;
+  /**
+   * The most one session holds of what it sent and the gateway has not yet
+   * acknowledged, in bytes: what a resumed session sends again. Default
+   * `4_194_304` (4 MiB), from `65_536` to `268_435_456`. When it is full, new
+   * frames wait for the gateway's acknowledgement and are never dropped; a
+   * dropped session that fills it can no longer be resumed, and the gateway
+   * asks about its attempts with `status` instead.
+   */
+  resumeBufferBytes?: number;
+  /**
+   * How long a session whose channel dropped is kept for the gateway to
+   * resume it, with its unacknowledged frames, in ms. Default `600_000`
+   * (10 minutes), from `1_000` to `86_400_000`. Its attempts run on
+   * meanwhile. Past it, or when it cannot be resumed, the outcomes it had
+   * not delivered are kept for as long again, and `status` answers from
+   * them, with or without an idempotency store.
+   */
+  resultRetentionMs?: number;
 }
 
 /** How a session's channel ended, executor side. */
@@ -449,10 +467,17 @@ export interface ExecutorSessionClose {
 export interface ExecutorSessionIO {
   /** What the transport carries: its frame encoding and largest frame. */
   readonly capabilities: {
-    /** `"text"`: UTF-8 frames. The only encoding this version carries. */
+    /** `"text"`: UTF-8 lines (a WebSocket's text messages). `"binary"`: binary frames (a TCP stream's length-prefixed frames). */
     readonly encoding: "text" | "binary";
     /** The largest frame it carries, in bytes. Default 16 MiB. */
     readonly maxFrameBytes?: number;
+    /**
+     * Whether the channel itself gives confidentiality and integrity: TLS to
+     * the gateway, a Unix socket, or a loopback connection. Binary frames
+     * only: `false` (the default) seals every frame after the handshake with
+     * AES-256-GCM. A gateway may ask for sealing anyway, and gets it.
+     */
+    readonly confidential?: boolean;
   };
   /** A secret-free label for the executor's logs, e.g. the peer's address. */
   readonly label: string;
@@ -471,12 +496,17 @@ export interface ExecutorSessionIO {
 export interface ExecutorSession {
   /** The label the host gave the channel. */
   readonly label: string;
-  /** Settles once, when the session ends for any reason. */
+  /**
+   * Settles once, when this channel ends for any reason. A session whose
+   * channel dropped is kept for a resume on another channel, which
+   * `acceptSession` is handed in turn.
+   */
   readonly closed: Promise<ExecutorSessionClose>;
   /**
    * Ends the session: sends `close` with `code` (default `DRAINING`) and
-   * closes the channel. Attempts already running carry on; the gateway asks
-   * about them on its next session.
+   * closes the channel; the session cannot be resumed after. Attempts
+   * already running carry on; the gateway asks about them on its next
+   * session.
    */
   readonly close: (options?: {
     /** The close code sent. Default `DRAINING`. */

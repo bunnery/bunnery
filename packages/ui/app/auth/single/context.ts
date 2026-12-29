@@ -23,6 +23,8 @@ export interface ProviderReady {
   readonly api: AuthApi;
   /** The CAPTCHA gate the client sends through. */
   readonly captcha: CaptchaGate;
+  /** The host's transport, for the calls beside better-auth's (the step-up handler's). */
+  readonly fetch?: (request: Request) => Promise<Response>;
 }
 
 /** What a provider gives its pages and `useAuthUi()`. */

@@ -27,6 +27,9 @@
  *   Behind a decryptor that checks an audience, the page served with that
  *   `audience` loads its data; the same page served without it is refused.
  * - No CSP violation, no console error but the refusals'.
+ * - **The recording's check**: a request the page aborted when it left a
+ *   screen has no answer, so only its request is checked; a planted plain
+ *   request fails the check, aborted or answered, in Chrome and without it.
  *
  * Skips visibly without Chrome (`BUN_CHROME_PATH` overrides the search).
  */
@@ -60,6 +63,10 @@ interface Recorded {
   replyType: string | null;
   /** The answer's body as text; `null` while unread, and for a live stream. */
   reply: string | null;
+  /** The name of the error the page's `fetch` rejected with; `null` while it has not. */
+  failed: string | null;
+  /** Whether the page aborted it before its answer came: it has none. */
+  cancelled: boolean;
 }
 
 /** One WebSocket message, as the page recorded it on the wire. */
@@ -98,6 +105,57 @@ interface Recording {
 /** Whether a request carries an encrypted message. */
 function encrypted(request: Recorded): boolean {
   return request.type === MEDIA_TYPE || request.sealedHeader;
+}
+
+/** The recorded requests to an API (`/jobs-api`, `/sec-api`). */
+function apiRequests(recording: Recording): Recorded[] {
+  return recording.requests.filter((request) =>
+    /\/(?:jobs|sec)-api\//.test(new URL(request.url).pathname),
+  );
+}
+
+/**
+ * What is wrong with `recording`'s API requests: each one sent unencrypted
+ * or with the marker in it, and each answer that came other than encrypted,
+ * or with the marker in it. A request the page cancelled (a console aborts
+ * a screen's reads when it is left) is checked as sent, and has no answer to
+ * check. Fewer than three answered requests is a problem too.
+ */
+function encryptionProblems(recording: Recording): string[] {
+  const problems: string[] = [];
+  const requests = apiRequests(recording);
+  const answered = requests.filter((request) => !request.cancelled);
+  if (answered.length < 3) {
+    problems.push(
+      `${answered.length} of ${requests.length} API requests answered, not 3 or more`,
+    );
+  }
+  for (const request of requests) {
+    const where = `${request.method} ${request.url}`;
+    if (!encrypted(request)) problems.push(`${where}: sent unencrypted`);
+    if (request.body.includes(MARKER)) {
+      problems.push(`${where}: the marker in its body`);
+    }
+    if (request.cancelled) continue;
+    if (request.status !== 200) {
+      problems.push(
+        `${where}: answered ${request.status}${request.failed === null ? "" : `, failed with ${request.failed}`}`,
+      );
+    }
+    if (request.replyType !== MEDIA_TYPE) {
+      problems.push(`${where}: answered as ${request.replyType}`);
+    }
+    if ((request.reply ?? "").includes(MARKER)) {
+      problems.push(`${where}: the marker in its answer`);
+    }
+  }
+  return problems;
+}
+
+/** Asserts every API request and answer of `recording` was encrypted, and the marker crossed in neither. */
+function expectAllEncrypted(recording: Recording): Recorded[] {
+  expect(encryptionProblems(recording)).toEqual([]);
+  return apiRequests(recording);
 }
 
 /** Page-side: resolves `true` once `selector` matches, `false` after `ms`. */
@@ -196,14 +254,18 @@ describe.skipIf(chromePath === undefined)(
       }
     }
 
-    /** What the page recorded, once every answer it read is in. */
+    /**
+     * What the page recorded, once every request it sent is answered, its
+     * answer read (a live stream's is not), or its `fetch` rejected, as a
+     * cancelled one's does; after 15 s, as it stands.
+     */
     async function rec(): Promise<Recording> {
       return JSON.parse(
         await view.evaluate<string>(`new Promise((resolve) => {
-          const deadline = Date.now() + 5000;
+          const deadline = Date.now() + 15000;
           const check = () => {
             const rec = window.__rec;
-            const pending = rec.requests.some((r) => r.status === null || (r.reply === null && !new URL(r.url).pathname.endsWith("/live")));
+            const pending = rec.requests.some((r) => r.failed === null && (r.status === null || (r.reply === null && !new URL(r.url).pathname.endsWith("/live"))));
             if (!pending || Date.now() > deadline) return resolve(JSON.stringify(rec));
             setTimeout(check, 50);
           };
@@ -212,40 +274,9 @@ describe.skipIf(chromePath === undefined)(
       ) as Recording;
     }
 
-    /** The recorded requests to an API (`/jobs-api`, `/sec-api`). */
-    function apiRequests(recording: Recording): Recorded[] {
-      return recording.requests.filter((request) =>
-        /\/(?:jobs|sec)-api\//.test(new URL(request.url).pathname),
-      );
-    }
-
     /** The CSP violations the page saw. */
     async function cspViolations(): Promise<string[]> {
       return view.evaluate<string[]>("window.__violations ?? []");
-    }
-
-    /** Asserts every API request and answer of `recording` was encrypted, and the marker crossed in neither. */
-    function expectAllEncrypted(recording: Recording): Recorded[] {
-      const requests = apiRequests(recording);
-      expect(requests.length).toBeGreaterThan(2);
-      for (const request of requests) {
-        const where = `${request.method} ${request.url}`;
-        expect({ where, encrypted: encrypted(request) }).toEqual({
-          where,
-          encrypted: true,
-        });
-        expect({ where, status: request.status }).toEqual({
-          where,
-          status: 200,
-        });
-        expect({ where, replyType: request.replyType }).toEqual({
-          where,
-          replyType: MEDIA_TYPE,
-        });
-        expect(request.body).not.toContain(MARKER);
-        expect(request.reply ?? "").not.toContain(MARKER);
-      }
-      return requests;
     }
 
     it(
@@ -289,6 +320,54 @@ describe.skipIf(chromePath === undefined)(
         ).toBe(true);
         expect(await cspViolations()).toEqual([]);
         expect(errors).toEqual([]);
+      },
+      CHROME_TEST_TIMEOUT,
+    );
+
+    it(
+      "jobs, with encryptor, negative control: a plain request planted on the page fails the check, cancelled or answered",
+      async () => {
+        await open("jobs", "encrypted");
+        await waitFor('[data-testid="overview"]');
+        await rec();
+        // Sent by the page's own fetch, past the console's encryptor: one
+        // aborted at once, as a console aborts a screen's reads, one answered.
+        await view.evaluate(`(async () => {
+          const controller = new AbortController();
+          const cancelled = window.fetch("/jobs-api/queues?planted=cancelled", { signal: controller.signal });
+          controller.abort();
+          await cancelled.catch(() => {});
+          await window.fetch("/jobs-api/queues?planted=answered").then((r) => r.arrayBuffer(), () => {});
+          return true;
+        })()`);
+        const recording = await rec();
+        const planted = (request: Recorded): boolean =>
+          new URL(request.url).searchParams.has("planted");
+        const cancelled = recording.requests.find((request) =>
+          request.url.endsWith("planted=cancelled"),
+        );
+        expect(cancelled).toMatchObject({
+          cancelled: true,
+          failed: "AbortError",
+          status: null,
+        });
+        const problems = encryptionProblems(recording);
+        expect(problems).toContain(
+          `GET ${host.origin}/jobs-api/queues?planted=cancelled: sent unencrypted`,
+        );
+        expect(problems).toContain(
+          `GET ${host.origin}/jobs-api/queues?planted=answered: sent unencrypted`,
+        );
+        expect(problems).toContain(
+          `GET ${host.origin}/jobs-api/queues?planted=answered: answered 415`,
+        );
+        // Without the planted two, the same recording passes.
+        expect(
+          encryptionProblems({
+            ...recording,
+            requests: recording.requests.filter((request) => !planted(request)),
+          }),
+        ).toEqual([]);
       },
       CHROME_TEST_TIMEOUT,
     );
@@ -394,6 +473,110 @@ describe.skipIf(chromePath === undefined)(
       CHROME_TEST_TIMEOUT,
     );
 
+    /** Page-side: clicks the try-it's "Send GET" once it shows, then resolves the status it shows, or `null` after 20 s. */
+    const SEND_TRY_IT = `new Promise((resolve) => {
+      const deadline = Date.now() + 20000;
+      let clicked = false;
+      const check = () => {
+        const panel = document.querySelector('[data-testid="tryit"]');
+        const button = panel && [...panel.querySelectorAll("button")].find((b) => b.textContent.trim() === "Send GET");
+        if (!clicked && button) { button.click(); clicked = true; }
+        const status = document.querySelector('[data-testid="tryit-status"]');
+        if (clicked && status) return resolve(status.textContent.trim());
+        if (Date.now() > deadline) return resolve(null);
+        setTimeout(check, 50);
+      };
+      check();
+    })`;
+
+    /** Page-side: whether the HTTP reference is on the page with no try-it "Send" button in it. */
+    const READ_ONLY_REFERENCE = `new Promise((resolve) => {
+      const deadline = Date.now() + 20000;
+      const check = () => {
+        const docs = document.querySelector('[data-testid="http-docs"]');
+        if (docs) return resolve(![...document.querySelectorAll("button")].some((b) => /^Send /.test(b.textContent.trim())));
+        if (Date.now() > deadline) return resolve(false);
+        setTimeout(check, 50);
+      };
+      check();
+    })`;
+
+    it(
+      "jobs, with encryptor: a try-it from its API reference goes encrypted, though the API's own document marks no operation",
+      async () => {
+        await open("jobs", "encrypted");
+        await waitFor('[data-testid="overview"]');
+        // Let the overview's reads answer, so leaving it cuts none off.
+        await rec();
+        await view.evaluate(`window.__ui.navigate("/docs/http/listQueues")`);
+        await waitFor('[data-testid="tryit"]');
+        const before = apiRequests(await rec()).length;
+        expect(await view.evaluate<string | null>(SEND_TRY_IT)).toBe("200");
+        const requests = expectAllEncrypted(await rec());
+        // The document the reference read, and the try-it after it.
+        expect(
+          requests.some((request) =>
+            new URL(request.url).pathname.endsWith("/openapi.json"),
+          ),
+        ).toBe(true);
+        expect(
+          requests
+            .slice(before)
+            .filter(
+              (request) =>
+                request.method === "GET" &&
+                new URL(request.url).pathname === "/jobs-api/queues",
+            ),
+        ).toHaveLength(1);
+        expect(await cspViolations()).toEqual([]);
+        expect(errors).toEqual([]);
+      },
+      CHROME_TEST_TIMEOUT,
+    );
+
+    it(
+      "security, with encryptor: its API reference reads the document encrypted, and offers no try-it",
+      async () => {
+        await open("security", "encrypted");
+        await waitFor('[data-testid="analytics"]');
+        // Let the analytics screen's reads answer, so leaving it cuts none off.
+        await rec();
+        await view.evaluate(`window.__ui.navigate("/api")`);
+        expect(await view.evaluate<boolean>(READ_ONLY_REFERENCE)).toBe(true);
+        // Every request encrypted, and every answer, but for the empty 404
+        // `encryptedRoute()` leaves plain for a path the API has no route
+        // for (this API has no agents, which the console asks about).
+        const requests = apiRequests(await rec());
+        expect(requests.length).toBeGreaterThan(2);
+        for (const request of requests) {
+          const where = `${request.method} ${request.url}`;
+          // A read the page cancelled on leaving the screen has no answer.
+          const answer = request.cancelled
+            ? "none: cancelled"
+            : request.replyType === MEDIA_TYPE
+              ? "encrypted"
+              : request.status === 404 && request.reply === ""
+                ? "an empty 404"
+                : `${request.status} ${request.replyType}`;
+          expect({ where, encrypted: encrypted(request), answer }).toEqual({
+            where,
+            encrypted: true,
+            answer: expect.stringMatching(
+              /^(?:encrypted|an empty 404|none: cancelled)$/,
+            ),
+          });
+          expect(request.reply ?? "").not.toContain(MARKER);
+        }
+        const document = requests.find((request) =>
+          new URL(request.url).pathname.endsWith("/openapi.json"),
+        );
+        expect(document?.status).toBe(200);
+        expect(await cspViolations()).toEqual([]);
+        expect(errors).toEqual([]);
+      },
+      CHROME_TEST_TIMEOUT,
+    );
+
     /** Opens a served page at `path`, watching for CSP violations from its start. */
     async function openServed(path: string): Promise<void> {
       // Leave the page before for a blank one, and wait until what it had
@@ -453,6 +636,61 @@ describe.skipIf(chromePath === undefined)(
         await waitFor('[data-testid="bans"]');
         const requests = seenBy("/sec-api/");
         expect(requests.length).toBeGreaterThan(1);
+        for (const request of requests) {
+          const where = `${request.method} ${request.url}`;
+          expect({ where, encrypted: seenEncrypted(request) }).toEqual({
+            where,
+            encrypted: true,
+          });
+        }
+        expect(await cspViolations()).toEqual([]);
+        expect(errors).toEqual([]);
+      },
+      CHROME_TEST_TIMEOUT,
+    );
+
+    it(
+      "jobs, served with encryption: a try-it from its API reference goes encrypted, though the API's own document marks no operation",
+      async () => {
+        await openServed("/served/jobs/docs/http/listQueues");
+        await waitFor('[data-testid="tryit"]');
+        const before = seenBy("/jobs-api/").length;
+        expect(await view.evaluate<string | null>(SEND_TRY_IT)).toBe("200");
+        const requests = seenBy("/jobs-api/");
+        expect(
+          requests.some((request) => request.url.endsWith("/openapi.json")),
+        ).toBe(true);
+        expect(
+          requests
+            .slice(before)
+            .filter(
+              (request) =>
+                request.method === "GET" &&
+                request.url.split("?")[0] === "/jobs-api/queues",
+            ),
+        ).toHaveLength(1);
+        for (const request of requests) {
+          const where = `${request.method} ${request.url}`;
+          expect({ where, encrypted: seenEncrypted(request) }).toEqual({
+            where,
+            encrypted: true,
+          });
+        }
+        expect(await cspViolations()).toEqual([]);
+        expect(errors).toEqual([]);
+      },
+      CHROME_TEST_TIMEOUT,
+    );
+
+    it(
+      "security, served with encryption: its API reference reads the document encrypted, and offers no try-it",
+      async () => {
+        await openServed("/served/security/api");
+        expect(await view.evaluate<boolean>(READ_ONLY_REFERENCE)).toBe(true);
+        const requests = seenBy("/sec-api/");
+        expect(
+          requests.some((request) => request.url.endsWith("/openapi.json")),
+        ).toBe(true);
         for (const request of requests) {
           const where = `${request.method} ${request.url}`;
           expect({ where, encrypted: seenEncrypted(request) }).toEqual({
@@ -566,3 +804,129 @@ describe.skipIf(chromePath === undefined)(
     }
   },
 );
+
+describe("the recording's check (negative controls)", () => {
+  /** An API request that went encrypted and came back encrypted. */
+  function exchange(path: string, overrides: Partial<Recorded> = {}): Recorded {
+    return {
+      url: `http://127.0.0.1:1/jobs-api${path}`,
+      method: "GET",
+      type: null,
+      sealedHeader: true,
+      body: "",
+      status: 200,
+      replyType: MEDIA_TYPE,
+      reply: "sealed",
+      failed: null,
+      cancelled: false,
+      ...overrides,
+    };
+  }
+
+  /** A recording of `requests`, with three answered ones before them. */
+  function recording(...requests: Recorded[]): Recording {
+    return {
+      sockets: [],
+      requests: [
+        exchange("/overview"),
+        exchange("/queues"),
+        exchange("/meta"),
+        ...requests,
+      ],
+      hostFetch: [],
+      ready: true,
+      error: null,
+    };
+  }
+
+  /** A request the page aborted before its answer came. */
+  const cancelled: Partial<Recorded> = {
+    status: null,
+    replyType: null,
+    reply: null,
+    failed: "AbortError",
+    cancelled: true,
+  };
+
+  it("passes encrypted requests and answers, and an encrypted request cancelled with no answer", () => {
+    expect(
+      encryptionProblems(recording(exchange("/analytics/workers", cancelled))),
+    ).toEqual([]);
+  });
+
+  it("names a plain request the page cancelled", () => {
+    expect(
+      encryptionProblems(
+        recording(
+          exchange("/analytics/workers", { ...cancelled, sealedHeader: false }),
+        ),
+      ),
+    ).toEqual([
+      "GET http://127.0.0.1:1/jobs-api/analytics/workers: sent unencrypted",
+    ]);
+  });
+
+  it("names a cancelled request with the marker in its body", () => {
+    expect(
+      encryptionProblems(
+        recording(
+          exchange("/queues/x/pause", {
+            ...cancelled,
+            method: "POST",
+            body: MARKER,
+          }),
+        ),
+      ),
+    ).toEqual([
+      "POST http://127.0.0.1:1/jobs-api/queues/x/pause: the marker in its body",
+    ]);
+  });
+
+  it("names a request still unanswered, or one that failed other than by the page's abort", () => {
+    const unanswered = { status: null, replyType: null, reply: null };
+    expect(
+      encryptionProblems(
+        recording(
+          exchange("/a", unanswered),
+          exchange("/b", { ...unanswered, failed: "TypeError" }),
+          exchange("/c", { ...unanswered, failed: "AbortError" }),
+        ),
+      ),
+    ).toEqual([
+      "GET http://127.0.0.1:1/jobs-api/a: answered null",
+      "GET http://127.0.0.1:1/jobs-api/a: answered as null",
+      "GET http://127.0.0.1:1/jobs-api/b: answered null, failed with TypeError",
+      "GET http://127.0.0.1:1/jobs-api/b: answered as null",
+      "GET http://127.0.0.1:1/jobs-api/c: answered null, failed with AbortError",
+      "GET http://127.0.0.1:1/jobs-api/c: answered as null",
+    ]);
+  });
+
+  it("names a plain answer, and an answer with the marker in it", () => {
+    expect(
+      encryptionProblems(
+        recording(
+          exchange("/a", { replyType: "application/json", reply: "{}" }),
+          exchange("/b", { reply: MARKER }),
+        ),
+      ),
+    ).toEqual([
+      "GET http://127.0.0.1:1/jobs-api/a: answered as application/json",
+      "GET http://127.0.0.1:1/jobs-api/b: the marker in its answer",
+    ]);
+  });
+
+  it("names a recording whose requests were all but two cancelled", () => {
+    expect(
+      encryptionProblems({
+        ...recording(),
+        requests: [
+          exchange("/a"),
+          exchange("/b"),
+          exchange("/c", cancelled),
+          exchange("/d", cancelled),
+        ],
+      }),
+    ).toEqual(["2 of 4 API requests answered, not 3 or more"]);
+  });
+});

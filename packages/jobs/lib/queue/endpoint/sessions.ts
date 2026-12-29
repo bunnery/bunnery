@@ -8,8 +8,17 @@
  * by job id to the same callbacks a streamed HTTP answer uses, and the
  * invoke ends the way a stream does: complete, closed, cut or refused. A
  * session that hears nothing for `livenessTimeoutMs` is dropped; one the
- * executor drains takes no new invoke. Resumption is not carried yet: a
- * dropped session is lost, and what it ran is asked about on another.
+ * executor drains takes no new invoke.
+ *
+ * A dropped session is resumed when the facet's channel is resumable and
+ * the executor advertises `resume`: it stops taking invokes, and new
+ * channels are tried with backoff for `resumeWindowMs`, each opening with a
+ * `hello` that names the session and the last frame delivered. A `welcome`
+ * that resumes it attaches the session's channel, which sends again what
+ * the executor had not received, and its invokes carry on. One that does
+ * not (`resumed: null`) is a new session: the old one's invokes end cut,
+ * and the worker asks about their attempts with `status`, as it does when
+ * the window passes.
  */
 
 import type { DuplexSession, TransportClose } from "../../provider/execute";
@@ -28,10 +37,12 @@ import type { StreamEnd, StreamJob } from "./stream";
 import type { EndpointTransport } from "./transport";
 import { WORKER_PROTOCOL_VERSION } from "../../remote/constants";
 import { RemoteMessageTooLargeError } from "../../shared/errors";
+import { nodeAesGcm } from "../../remote/host/aead";
 import { nodeHmacSha256 } from "../../remote/host/mac";
 import { createFrameNonce, sessionId } from "../../remote/protocol/frame";
 import {
   messageFrameBytes,
+  SESSION_ACK_DELAY_MS,
   SessionChannel,
 } from "../../remote/protocol/session";
 import { parseRemoteMessage } from "../../remote/schemas";
@@ -42,6 +53,10 @@ const WELCOME_TIMEOUT_MS = 10_000;
 const REQUEST_TIMEOUT_MS = 5_000;
 /** The largest message an executor takes when its `welcome` does not say: 1 MiB. */
 const DEFAULT_MESSAGE_BYTES = 1024 * 1024;
+/** The first wait before a resume is tried again, in ms; it doubles each time. */
+const RESUME_BACKOFF_MS = 250;
+/** The longest wait between two resume tries, in ms. */
+const RESUME_BACKOFF_CAP_MS = 5_000;
 
 /** How the pool is set up. */
 export interface EndpointSessionsOptions {
@@ -64,6 +79,8 @@ export interface EndpointSessionsOptions {
   livenessTimeoutMs: number;
   /** How long a confirmed job may be missing from the heartbeats, in ms. */
   attemptSilenceMs: number;
+  /** How long a dropped session is tried for resumption, in ms. */
+  resumeWindowMs: number;
   /** The worker's logger. */
   logger: Logger;
   /** Told when a session opens or is lost. */
@@ -94,12 +111,23 @@ const REFUSALS: Record<string, string> = {
 /** One open session. */
 class GatewaySession {
   readonly channel: SessionChannel;
-  readonly duplex: DuplexSession;
-  readonly welcome: WelcomeMessage;
+  /** The channel it runs over now: a resume replaces it. */
+  duplex: DuplexSession;
+  welcome: WelcomeMessage;
   /** Set once the executor said `close` with `drain`: no new invoke. */
   draining = false;
-  /** Set once it has closed or dropped. */
+  /** Set once it has closed, or dropped beyond resuming. */
   ended = false;
+  /** Set while its channel is down and a resume is being tried: no new invoke. */
+  resuming = false;
+  /**
+   * The resumes since the session last made progress: when the run began,
+   * how many tries it has had, and the frames both ways at its last resume.
+   * A channel that drops again before anything new crosses it continues the
+   * run, so a frame that kills every channel it is sent on is retried
+   * within one window, with backoff, and not forever.
+   */
+  streak: { since: number; tries: number; crossed: number } | undefined;
   /** Invokes in flight. */
   readonly invokes = new Set<Pending>();
   /** `health`/`ping` answers awaited, by id. */
@@ -134,6 +162,12 @@ export class EndpointSessions {
   #timer: ReturnType<typeof setInterval> | undefined;
   /** Sessions lost since the worker started. */
   #lost = 0;
+  /** Sessions resumed since the worker started. */
+  #resumed = 0;
+  /** The session each channel carries, for the channel's outbox hook. */
+  readonly #owners = new WeakMap<SessionChannel, GatewaySession>();
+  /** Aborted by {@link close}: stops resume tries and their waits. */
+  readonly #closing = new AbortController();
   /** The last welcome, for the handshake's view. */
   #welcome: WelcomeMessage | undefined;
 
@@ -146,7 +180,13 @@ export class EndpointSessions {
 
   /** How many are open, resumed and lost, for the record. */
   counts(): { open: number; resumed: number; lost: number } {
-    return { open: this.#live.size, resumed: 0, lost: this.#lost };
+    let open = 0;
+    for (const session of this.#live) {
+      if (!session.resuming) {
+        open += 1;
+      }
+    }
+    return { open, resumed: this.#resumed, lost: this.#lost };
   }
 
   /**
@@ -266,12 +306,19 @@ export class EndpointSessions {
     return true;
   }
 
-  /** Asks a session what became of `jobs`; `undefined` without an answer. */
+  /**
+   * Asks a session what became of `jobs`, opening one when none is live;
+   * `undefined` without an answer.
+   */
   async status(
     jobs: readonly RemoteJobRef[],
     signal: AbortSignal,
   ): Promise<RemoteAttemptStatus[] | undefined> {
-    const session = this.#pick(false);
+    const session =
+      this.#pick(false) ??
+      (this.#closed
+        ? undefined
+        : await this.#open(signal).catch(() => undefined));
     if (session === undefined) {
       return undefined;
     }
@@ -343,10 +390,18 @@ export class EndpointSessions {
   /** Closes every session. */
   async close(): Promise<void> {
     this.#closed = true;
+    this.#closing.abort();
     clearInterval(this.#timer);
     this.#timer = undefined;
     await Promise.all(
       [...this.#live].map(async (session) => {
+        if (session.resuming) {
+          this.#ended(session, {
+            kind: "cut",
+            reason: "the worker is closing",
+          });
+          return;
+        }
         await session.channel
           .send({ op: "close", code: "COMPLETE", at: Date.now() })
           .catch(() => {});
@@ -365,7 +420,7 @@ export class EndpointSessions {
     for (let step = 0; step < size; step += 1) {
       this.#next = (this.#next + 1) % size;
       const session = ring[this.#next]!;
-      if (!session.ended && !(fresh && session.draining)) {
+      if (!session.ended && !session.resuming && !(fresh && session.draining)) {
         return session;
       }
     }
@@ -419,107 +474,15 @@ export class EndpointSessions {
   }
 
   async #dial(signal: AbortSignal): Promise<GatewaySession> {
-    const { transport, keys } = this.#options;
-    const duplex = await transport.open(signal);
-    const channel = new SessionChannel({
-      role: "g",
-      keys,
-      mac: nodeHmacSha256,
-      send: duplex.send,
-    });
-    const iterator = duplex.frames[Symbol.asyncIterator]();
-    const nonce = createFrameNonce();
-    const now = Date.now();
+    const duplex = await this.#options.transport.open(signal);
     try {
-      await channel.handshake({
-        op: "hello",
-        v: WORKER_PROTOCOL_VERSION,
-        protocols: [WORKER_PROTOCOL_VERSION],
-        role: "gateway",
-        nonce,
-        t: Math.floor(now / 1_000),
-        worker: this.#options.worker,
-        want: { keepaliveMs: this.#options.keepaliveMs },
-        at: now,
-      } as FrameMessage);
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      let onAbort: (() => void) | undefined;
-      const first = await Promise.race([
-        iterator.next(),
-        new Promise<"timeout">((resolve) => {
-          timer = setTimeout(() => resolve("timeout"), WELCOME_TIMEOUT_MS);
-        }),
-        new Promise<never>((_resolve, reject) => {
-          // The worker's own reason (a timeout, a closing worker), which the
-          // attempt rethrows as given.
-          onAbort = () => reject(signal.reason as Error);
-          if (signal.aborted) {
-            onAbort();
-          } else {
-            signal.addEventListener("abort", onAbort, { once: true });
-          }
-        }),
-      ]).finally(() => {
-        clearTimeout(timer);
-        signal.removeEventListener("abort", onAbort!);
-      });
-      if (first === "timeout") {
-        throw new SessionRefused(
-          `no welcome within ${WELCOME_TIMEOUT_MS}ms`,
-          false,
-        );
-      }
-      if (first.done === true) {
-        // Why it closed, when the channel says: the hello's refusal.
-        const close = await Promise.race([
-          duplex.closed,
-          Bun.sleep(100).then(() => undefined),
-        ]);
-        // A WebSocket carries it as the close's reason beside a number.
-        const code =
-          [close?.reason, close?.code]
-            .map((value) => String(value ?? ""))
-            .find((value) => REFUSALS[value] !== undefined) ?? "";
-        throw REFUSALS[code] === undefined
-          ? new SessionRefused(
-              "it closed the session before its welcome",
-              false,
-            )
-          : new SessionRefused(
-              `it refused the session's hello (${code}): ${REFUSALS[code]}`,
-              true,
-              code,
-            );
-      }
-      const opened = await channel.receiveHandshake(first.value, nonce);
-      if (!opened.ok) {
-        throw new SessionRefused(
-          `its welcome does not verify (${opened.detail}): the two sides do not share the key, or something on the way changed it`,
-          true,
-          "SIGNATURE_INVALID",
-        );
-      }
-      const parsed = parseRemoteMessage(opened.message);
-      if (
-        !parsed.ok ||
-        parsed.value.op !== "welcome" ||
-        parsed.value.role !== "executor"
-      ) {
-        throw new SessionRefused("its welcome is not an executor's", true);
-      }
-      const welcome = parsed.value as WelcomeMessage;
-      channel.begin(sessionId(nonce, welcome.nonce));
-      const session = new GatewaySession(channel, duplex, welcome);
-      this.#welcome = welcome;
+      const shaken = await this.#handshake(duplex, signal, undefined);
+      const session = this.#begin(duplex, shaken);
       if (this.#closed) {
         await duplex.close({ code: "COMPLETE" }).catch(() => {});
         throw new SessionRefused("the worker is closing", false);
       }
-      this.#live.add(session);
-      this.#ring = [...this.#live];
-      this.#watch(session, iterator);
-      this.#arm();
-      this.#options.onChange?.();
+      this.#adopt(session, shaken.frames);
       return session;
     } catch (error) {
       await duplex.close().catch(() => {});
@@ -527,13 +490,348 @@ export class EndpointSessions {
     }
   }
 
-  /** Reads one session's frames until it ends. */
-  #watch(session: GatewaySession, iterator: AsyncIterator<Uint8Array>): void {
+  /** A new session over `duplex`, from a handshake that did not resume one. */
+  #begin(
+    duplex: DuplexSession,
+    shaken: {
+      channel: SessionChannel;
+      nonce: string;
+      welcome: WelcomeMessage;
+    },
+  ): GatewaySession {
+    this.#welcome = shaken.welcome;
+    const session = new GatewaySession(shaken.channel, duplex, shaken.welcome);
+    this.#owners.set(shaken.channel, session);
+    return session;
+  }
+
+  /** Puts a new session in the pool and starts reading it. */
+  #adopt(session: GatewaySession, frames: AsyncIterator<Uint8Array>): void {
+    this.#live.add(session);
+    this.#ring = [...this.#live];
+    this.#watch(session, session.duplex, frames);
+    this.#arm();
+    this.#options.onChange?.();
+  }
+
+  /**
+   * Sends `hello` on `duplex` (naming `resume`'s session, when given) and
+   * reads the verified `welcome`. The channel returned carries a new
+   * session; a resumed one goes on with its own.
+   */
+  async #handshake(
+    duplex: DuplexSession,
+    signal: AbortSignal,
+    resume: GatewaySession | undefined,
+  ): Promise<{
+    channel: SessionChannel;
+    nonce: string;
+    welcome: WelcomeMessage;
+    frames: AsyncIterator<Uint8Array>;
+  }> {
+    const { keys, transport } = this.#options;
+    const capabilities = transport.capabilities();
+    const binary = capabilities?.encoding === "binary";
+    // A binary channel the transport cannot vouch for is sealed; text frames
+    // have no sealed form, and travel only over TLS or loopback. A resumed
+    // session keeps the seal it began with.
+    const seal =
+      resume === undefined
+        ? binary && capabilities?.confidential !== true
+        : resume.channel.sealed;
+    const channel: SessionChannel = new SessionChannel({
+      role: "g",
+      keys,
+      mac: nodeHmacSha256,
+      encoding: binary ? "binary" : "text",
+      aesGcm: nodeAesGcm,
+      ...(capabilities === undefined
+        ? {}
+        : { maxFrameBytes: capabilities.maxFrameBytes }),
+      send: duplex.send,
+      onFull: () => {
+        // A session that fills its outbox while its channel is down cannot
+        // be resumed without losing frames.
+        const session = this.#owners.get(channel);
+        if (session?.resuming === true) {
+          this.#ended(session, {
+            kind: "cut",
+            reason: "its outbox filled while the session was being resumed",
+          });
+        }
+      },
+    });
+    const iterator = duplex.frames[Symbol.asyncIterator]();
+    const nonce = createFrameNonce();
+    const now = Date.now();
+    await channel.handshake({
+      op: "hello",
+      v: WORKER_PROTOCOL_VERSION,
+      protocols: [WORKER_PROTOCOL_VERSION],
+      role: "gateway",
+      nonce,
+      t: Math.floor(now / 1_000),
+      worker: this.#options.worker,
+      want: {
+        keepaliveMs: this.#options.keepaliveMs,
+        ackDelayMs: SESSION_ACK_DELAY_MS,
+      },
+      ...(seal ? { seal: true } : {}),
+      ...(resume === undefined
+        ? {}
+        : {
+            resume: {
+              sid: resume.channel.sid!,
+              received: resume.channel.delivered,
+            },
+          }),
+      at: now,
+    } as FrameMessage);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let onAbort: (() => void) | undefined;
+    const first = await Promise.race([
+      iterator.next(),
+      new Promise<"timeout">((resolve) => {
+        timer = setTimeout(() => resolve("timeout"), WELCOME_TIMEOUT_MS);
+      }),
+      new Promise<never>((_resolve, reject) => {
+        // The worker's own reason (a timeout, a closing worker), which the
+        // attempt rethrows as given.
+        onAbort = () => reject(signal.reason as Error);
+        if (signal.aborted) {
+          onAbort();
+        } else {
+          signal.addEventListener("abort", onAbort, { once: true });
+        }
+      }),
+    ]).finally(() => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", onAbort!);
+    });
+    if (first === "timeout") {
+      throw new SessionRefused(
+        `no welcome within ${WELCOME_TIMEOUT_MS}ms`,
+        false,
+      );
+    }
+    if (first.done === true) {
+      // Why it closed, when the channel says: the hello's refusal.
+      const close = await Promise.race([
+        duplex.closed,
+        Bun.sleep(100).then(() => undefined),
+      ]);
+      // A WebSocket carries it as the close's reason beside a number.
+      const code =
+        [close?.reason, close?.code]
+          .map((value) => String(value ?? ""))
+          .find((value) => REFUSALS[value] !== undefined) ?? "";
+      throw REFUSALS[code] === undefined
+        ? new SessionRefused("it closed the session before its welcome", false)
+        : new SessionRefused(
+            `it refused the session's hello (${code}): ${REFUSALS[code]}`,
+            true,
+            code,
+          );
+    }
+    const opened = await channel.receiveHandshake(first.value, nonce);
+    if (!opened.ok) {
+      throw new SessionRefused(
+        `its welcome does not verify (${opened.detail}): the two sides do not share the key, or something on the way changed it`,
+        true,
+        "SIGNATURE_INVALID",
+      );
+    }
+    const parsed = parseRemoteMessage(opened.message);
+    if (
+      !parsed.ok ||
+      parsed.value.op !== "welcome" ||
+      parsed.value.role !== "executor"
+    ) {
+      throw new SessionRefused("its welcome is not an executor's", true);
+    }
+    const welcome = parsed.value as WelcomeMessage;
+    const sealed = welcome.seal === true;
+    if (sealed !== seal && (seal || !binary)) {
+      // Asked to seal and refused, or a seal on text frames: the welcome
+      // is authentic, so this is the executor's choice, not tampering.
+      throw new SessionRefused(
+        seal
+          ? "it would not seal the session, and the path to it is not confidential"
+          : "it asked to seal text frames, which have no sealed form",
+        true,
+        "VALIDATION",
+      );
+    }
+    if (
+      resume !== undefined &&
+      welcome.resumed !== undefined &&
+      welcome.resumed !== null &&
+      sealed !== seal
+    ) {
+      // A resume must not change whether frames are sealed.
+      throw new SessionRefused(
+        "it resumed the session sealed differently from how it began",
+        true,
+        "VALIDATION",
+      );
+    }
+    // The new session's id and keys. A resumed session goes on with its own
+    // channel, and this one is dropped.
+    await channel.begin(sessionId(nonce, welcome.nonce), sealed);
+    return { channel, nonce, welcome, frames: iterator };
+  }
+
+  /** Whether a dropped session can be resumed: both sides and the channel can. */
+  #canResume(session: GatewaySession): boolean {
+    return (
+      !this.#closed &&
+      session.channel.sid !== undefined &&
+      session.welcome.features?.resume !== undefined &&
+      this.#options.transport.capabilities()?.resumable === true
+    );
+  }
+
+  /**
+   * The channel `duplex` of `session` is gone. Resumed when it can be;
+   * otherwise the session ends with `end`.
+   */
+  #dropped(
+    session: GatewaySession,
+    duplex: DuplexSession,
+    end: StreamEnd,
+  ): void {
+    if (session.ended || session.resuming || session.duplex !== duplex) {
+      return;
+    }
+    if (end.kind !== "cut" || !this.#canResume(session)) {
+      this.#ended(session, end);
+      return;
+    }
+    session.resuming = true;
+    session.channel.detach();
+    this.#ring = [...this.#live];
+    this.#options.onChange?.();
+    void this.#resume(session, end.reason);
+  }
+
+  /** Tries new channels for `session` until one resumes it, or the window passes. */
+  async #resume(session: GatewaySession, why: string): Promise<void> {
+    const { transport, resumeWindowMs, logger } = this.#options;
+    // Frames crossed both ways: unchanged since the last resume means the
+    // new channel carried nothing before it dropped too.
+    const crossed = session.channel.acknowledged + session.channel.delivered;
+    const streak =
+      session.streak !== undefined && session.streak.crossed === crossed
+        ? session.streak
+        : { since: Date.now(), tries: 0, crossed };
+    const deadline = streak.since + resumeWindowMs;
+    let last = why;
+    for (let tries = streak.tries; ; tries += 1) {
+      if (session.ended || this.#closed) {
+        return;
+      }
+      const left = deadline - Date.now();
+      if (left <= 0) {
+        break;
+      }
+      if (tries > 0) {
+        const cap = Math.min(
+          RESUME_BACKOFF_CAP_MS,
+          RESUME_BACKOFF_MS * 2 ** Math.min(tries - 1, 16),
+        );
+        await sleepUnless(
+          Math.min(left, Math.random() * cap),
+          this.#closing.signal,
+        );
+        if (session.ended || this.#closed) {
+          return;
+        }
+      }
+      const signal = AbortSignal.any([
+        this.#closing.signal,
+        AbortSignal.timeout(
+          Math.max(1, Math.min(WELCOME_TIMEOUT_MS, deadline - Date.now())),
+        ),
+      ]);
+      let duplex: DuplexSession;
+      try {
+        duplex = await (session.duplex.reconnect?.() ?? transport.open(signal));
+      } catch (error) {
+        last = error instanceof Error ? error.message : String(error);
+        continue;
+      }
+      try {
+        const shaken = await this.#handshake(duplex, signal, session);
+        if (session.ended || this.#closed) {
+          await duplex.close({ code: "COMPLETE" }).catch(() => {});
+          return;
+        }
+        const resumed = shaken.welcome.resumed;
+        if (
+          resumed !== undefined &&
+          resumed !== null &&
+          resumed.sid === session.channel.sid &&
+          session.channel.canAttach(resumed.received)
+        ) {
+          session.channel.attach(duplex.send, resumed.received);
+          session.streak = {
+            since: streak.since,
+            tries: tries + 1,
+            crossed: session.channel.acknowledged + session.channel.delivered,
+          };
+          session.duplex = duplex;
+          session.welcome = shaken.welcome;
+          session.heardAt = Date.now();
+          session.resuming = false;
+          this.#welcome = shaken.welcome;
+          this.#resumed += 1;
+          this.#ring = [...this.#live];
+          this.#watch(session, duplex, shaken.frames);
+          this.#options.onChange?.();
+          logger.debug(
+            `A session to the remote executor at ${transport.name()} was resumed`,
+            { endpoint: transport.name(), tries: tries + 1 },
+          );
+          return;
+        }
+        // The executor no longer has it: this channel is a new session, and
+        // the old one's attempts are asked about on it.
+        const fresh = this.#begin(duplex, shaken);
+        this.#adopt(fresh, shaken.frames);
+        this.#ended(session, {
+          kind: "cut",
+          reason: `${why}, and the executor could not resume the session`,
+        });
+        return;
+      } catch (error) {
+        await duplex.close().catch(() => {});
+        if (error instanceof SessionRefused && error.refused) {
+          this.#ended(session, { kind: "refused", reason: error.message });
+          return;
+        }
+        last = error instanceof Error ? error.message : String(error);
+      }
+    }
+    this.#ended(session, {
+      kind: "cut",
+      reason: `${why}, and it could not be resumed within ${resumeWindowMs}ms (${last})`,
+    });
+  }
+
+  /** Reads one channel's frames for `session` until it ends, or a resume replaces it. */
+  #watch(
+    session: GatewaySession,
+    duplex: DuplexSession,
+    iterator: AsyncIterator<Uint8Array>,
+  ): void {
     void (async () => {
       let end: StreamEnd = { kind: "cut", reason: "the session dropped" };
       try {
         for (;;) {
           const next = await iterator.next();
+          if (session.duplex !== duplex || session.ended) {
+            return;
+          }
           if (next.done === true) {
             break;
           }
@@ -547,7 +845,7 @@ export class EndpointSessions {
               kind: "refused",
               reason: `a frame on its session does not verify (${receipt.code}): ${receipt.detail}`,
             };
-            await session.duplex.close({ code: receipt.code }).catch(() => {});
+            await duplex.close({ code: receipt.code }).catch(() => {});
             break;
           }
           const parsed = parseRemoteMessage(receipt.message);
@@ -557,7 +855,7 @@ export class EndpointSessions {
           const stop = await this.#apply(session, parsed.value as FrameMessage);
           if (stop !== undefined) {
             end = stop;
-            await session.duplex.close().catch(() => {});
+            await duplex.close().catch(() => {});
             break;
           }
         }
@@ -567,15 +865,13 @@ export class EndpointSessions {
           reason: `reading it failed: ${error instanceof Error ? error.message : String(error)}`,
         };
       }
-      this.#ended(session, end);
+      this.#dropped(session, duplex, end);
     })();
-    void session.duplex.closed.then((close: TransportClose) => {
-      if (!session.ended) {
-        this.#ended(session, {
-          kind: "cut",
-          reason: `the session closed (${close.reason ?? (close.clean ? "clean" : "dropped")})`,
-        });
-      }
+    void duplex.closed.then((close: TransportClose) => {
+      this.#dropped(session, duplex, {
+        kind: "cut",
+        reason: `the session closed (${close.reason ?? (close.clean ? "clean" : "dropped")})`,
+      });
     });
   }
 
@@ -695,6 +991,8 @@ export class EndpointSessions {
       return;
     }
     session.ended = true;
+    session.resuming = false;
+    session.channel.dispose();
     this.#live.delete(session);
     this.#ring = [...this.#live];
     if (!this.#closed && end.kind !== "closed") {
@@ -729,18 +1027,22 @@ export class EndpointSessions {
       () => {
         const now = Date.now();
         for (const session of this.#live) {
+          if (session.resuming) {
+            continue;
+          }
           const quiet = now - session.heardAt;
           if (quiet >= livenessTimeoutMs) {
-            void session.duplex
+            const duplex = session.duplex;
+            this.#dropped(session, duplex, {
+              kind: "cut",
+              reason: `nothing arrived on it for ${livenessTimeoutMs}ms, though the executor sends a heartbeat more often`,
+            });
+            void duplex
               .close({
                 code: "LIVENESS",
                 reason: "no frame within the liveness timeout",
               })
               .catch(() => {});
-            this.#ended(session, {
-              kind: "cut",
-              reason: `nothing arrived on it for ${livenessTimeoutMs}ms, though the executor sends a heartbeat more often`,
-            });
           } else if (quiet >= keepaliveMs) {
             void session.channel
               .send({ op: "ping", id: `p_${crypto.randomUUID()}`, at: now })
@@ -752,6 +1054,23 @@ export class EndpointSessions {
     );
     this.#timer.unref?.();
   }
+}
+
+/** Waits `ms`, or less when `signal` aborts first. */
+function sleepUnless(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
+    const timer = setTimeout(done, ms);
+    function done(): void {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    }
+    signal.addEventListener("abort", done, { once: true });
+  });
 }
 
 /** A session that could not be opened. `refused`: the key, or the path, is wrong. */

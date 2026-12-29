@@ -85,7 +85,7 @@ async function gateway(
   if (!welcome.ok) {
     throw new Error(`no welcome: ${welcome.detail}`);
   }
-  channel.begin(sessionId(nonce, String(welcome.message.nonce)));
+  await channel.begin(sessionId(nonce, String(welcome.message.nonce)));
   const received: FrameMessage[] = [];
   void (async () => {
     for (;;) {

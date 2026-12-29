@@ -385,6 +385,7 @@ export {
   toFetchResponse,
   type UpgradeToWebsocketOptions,
 } from "./BunResponse";
+export { bunRequestOf } from "./callerRequest";
 export {
   BunValidate,
   type BunValidateOptions,

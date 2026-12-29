@@ -176,10 +176,16 @@ export function Credentials({
                               to: day(credential.notAfter),
                             })}
                   </td>
-                  <td>
-                    {credential.lastUsedAt === undefined
-                      ? "—"
-                      : new Date(credential.lastUsedAt).toLocaleString()}
+                  <td data-testid="partner-credential-last-used">
+                    {credential.lastUsedAt === undefined ? (
+                      <span className="muted">{t("notUsed")}</span>
+                    ) : (
+                      <time
+                        dateTime={new Date(credential.lastUsedAt).toISOString()}
+                      >
+                        {new Date(credential.lastUsedAt).toLocaleString()}
+                      </time>
+                    )}
                   </td>
                   <td>
                     <Badge tone={TONE[state]}>{t(state)}</Badge>

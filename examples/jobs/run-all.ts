@@ -66,6 +66,9 @@ const RUN_ALONE = [
   "09-integrations/remote-health.ts",
   // A session silent for 2 s is dropped while its heartbeats come each second.
   "09-integrations/remote-worker-session.ts",
+  // A frozen executor's attempt must be known lost within 3 s of the freeze,
+  // and a 500 ms pause must stay under the 2 s liveness timeout.
+  "06-failures/http-stream-frozen.ts",
 ];
 
 process.exit(

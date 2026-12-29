@@ -21,27 +21,6 @@
   color: var(--danger-text);
 }
 
-/* The step-up page (#937): a form in the kit's narrow screen. */
-.step-up-form {
-  display: grid;
-  gap: var(--space-3);
-}
-
-.step-up-form p {
-  margin: 0;
-}
-
-.step-up-error {
-  margin: 0;
-  color: var(--danger-text);
-}
-
-.step-up-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
 .subject-kind {
   color: var(--text-muted);
   font-size: var(--text-sm);
@@ -248,4 +227,37 @@
   flex-direction: column;
   gap: var(--space-4);
   margin-top: var(--space-4);
+}
+
+/* A secret shown once: it arrives with a short fade, and a long secret with
+   no break opportunity wraps inside the card instead of widening the page. */
+.secret-once-card {
+  animation: bun-ui-security-secret-in 180ms ease-out both;
+}
+
+.secret-once {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.secret-once code {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+@keyframes bun-ui-security-secret-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .secret-once-card {
+    animation: none;
+  }
 }

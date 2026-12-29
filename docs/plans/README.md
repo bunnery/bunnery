@@ -118,6 +118,9 @@ blindly.
     job.
   - [`compute-provider-plugins.md`](worker-runtimes/compute-provider-plugins.md) —
     how a third party adds a compute platform.
+  - [`polyglot-executors.md`](worker-runtimes/polyglot-executors.md) —
+    reference remote executors in other languages (Python, Rust, C#, Go,
+    C++, Swift, Node.js, Java, Kotlin, PHP, Ruby), over HTTP first.
   - **[`summon-compute/`](worker-runtimes/summon-compute/README.md)** —
     starting a worker when a queue needs one.
     - [`summon-multi-queue.md`](worker-runtimes/summon-compute/summon-multi-queue.md) —

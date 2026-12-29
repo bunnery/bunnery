@@ -162,6 +162,8 @@ describe("the hard-coded-text guard", () => {
     id: "Not shown to anyone",
   };
 }
+const PATHS = { confirm: "/confirm", help: "/account/two-factor" };
+const WORDS = { confirm: "Confirm / cancel" };
 const TEXT = defineMessages("x", { title: "A message's English" });
 const body = JSON.stringify({ code: "failed", message: "no token" });`;
       expect(
@@ -173,6 +175,7 @@ const body = JSON.stringify({ code: "failed", message: "no token" });`;
         ["text", "Live"],
         ["title", "Events stay in this process"],
         ["title", "Polling every {x}s"],
+        ["confirm", "Confirm / cancel"],
       ]);
     });
   });

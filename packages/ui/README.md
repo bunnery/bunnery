@@ -378,6 +378,7 @@ option:
 | `returnOrigins` | `[]` | Other origins a return address may point at, like `https://admin.example.com`. Any other is refused and lands on `afterSignIn`. |
 | `pages` | all shown | `{ signUp?: false, forgotPassword?: false }` hides a page even when the instance serves it. |
 | `twoFactor` | `{ trustDevice: false }` | `trustDevice: true` shows "Trust this device" on the two-factor prompt, which skips the second step on that browser for better-auth's `trustDeviceMaxAge` (30 days by default). Off by default, since a trusted browser then signs in with the password alone. |
+| `stepUp` | none | `{ endpoint }`: "Confirm it's you" at `/confirm` over @bunnery/auth's `stepUpHandler()` at `endpoint`, a path on this origin, not under `basePath` or better-auth's base path ([Confirm it's you](#confirm-its-you)). Refused with `authBase` on another origin. |
 | `fields` | none | How your own sign-up and profile fields read, by name: `{ label?, placeholder?, help?, order?, hidden? }`. Their rules are the server's own ([Custom sign-up fields](../auth/README.md#custom-sign-up-fields)). A name the instance does not have is warned about. |
 | `frame` | `"card"` | The pages' frame: a centred card. |
 | `brand` | none | `{ name, logo?, logoDark?, homeUrl? }`. A logo is a path on this origin or a `data:image/svg+xml` URL, since the pages' CSP allows images from nowhere else. `name` joins the page title. |
@@ -386,6 +387,7 @@ option:
 | `layout` | centred, 1400px | As for every UI ([Layout](#layout)). |
 | `shell` | `"full"` | As for every UI ([Frame and sections](#frame-and-sections)). |
 | `captcha` | none | `{ siteKey?, version?, widgets? }`: the CAPTCHA the pages draw ([CAPTCHA](#captcha-on-the-sign-in-pages)). |
+| `encryption` | none | `{ publicKeys, audience? }`: every call the pages make to better-auth is encrypted, for a better-auth behind `encryptedRoute()` ([Encrypting a served page's requests](#encrypting-a-served-pages-requests)). |
 | `middleware` | none | Runs before every route. |
 | `dev` | unset | As for `docsUi()`: unset or `false` serves the prebuilt `dist/auth/`. |
 | `logger` | console | Any `LoggerLike`. |
@@ -408,12 +410,51 @@ The pages, under `basePath`:
 | `/sign-out` | Signs out of this device once asked, then `afterSignOut`; a visitor who is not signed in is told so, and offered sign-in. |
 | `/two-factor` | With better-auth's `twoFactor()` plugin, the step after the password: the code from an authenticator app (sent as soon as its six digits are in), a code sent by e-mail or text when the plugin has `otpOptions.sendOTP`, or a backup code. It offers the ways better-auth named for that sign-in (the `methods` query parameter the sign-in page sets), then goes on as a sign-in does. |
 | `/account` | For a signed-in person, under a menu of the account pages the instance has: their name and the app's profile fields (`profile: "edit"` ones changed, `"show"` ones shown), saved with `/update-user`. The e-mail address is shown, not changed here. A visitor not signed in is sent to sign in and back. |
-| `/account/security` | The password (`/change-password`, with "Sign out of all other devices"; an account without one is told so), the e-mail address (when `user.changeEmail.enabled`: a link to the new address confirms it), passkeys (with the `passkey()` plugin, where the browser has them: listed, added, renamed, removed) and linked accounts (each social provider linked or unlinked). A change better-auth keeps for a recent sign-in offers "Sign in again" and comes back. |
-| `/account/sessions` | Every device signed in, ten to a page: its browser and system, the address it signed in from, when it signed in and was last active, "This device" first. Any other can be signed out, or all of them at once. |
+| `/account/security` | The password (`/change-password`, with "Sign out of all other devices"; an account without one is told so), the e-mail address (when `user.changeEmail.enabled`: a link to the new address confirms it), passkeys (with the `passkey()` plugin, where the browser has them: listed, added, renamed, removed) and linked accounts (each social provider linked or unlinked). A change better-auth keeps for a recent sign-in offers "Confirm it's you" (with `stepUp`) or "Sign in again", and comes back. |
+| `/account/sessions` | Every device signed in, ten to a page: its browser and system, the address it signed in from, when it signed in and was last active, "This device" first. Any other can be signed out, or all of them at once. better-auth lists them only for a recent sign-in, so an older session is offered "Confirm it's you" or "Sign in again" first. |
 | `/account/organizations` | With the `organization` plugin: invitations waiting for an answer (accept or decline), then the person's organisations, the active one marked and any other made active. Creating and leaving organisations, and managing members, are not here. |
 | `/accept-invitation/:id` | With the `organization` plugin: the address an invitation e-mail links to (point the plugin's `sendInvitationEmail` there). Signed out, it offers to sign in or create an account and come back; signed in, it shows who invited and as what, and accepts or declines. |
 | `/account/two-factor` | For a signed-in person: set up an authenticator app (the password, then a QR code with the same key as text, then a first code, which turns it on), make new backup codes, or turn two-factor sign-in off, each after the password. The backup codes show once, with Copy and Download, and the page asks before it is left until the person says they saved them. Loaded on demand, with its QR encoder. |
+| `/confirm` | "Confirm it's you": the password, then an authenticator's code when two-factor is on, for a fresh session ([Confirm it's you](#confirm-its-you)). |
 | `/error` | better-auth's `onAPIError.errorURL`: what went wrong, in words, and the way back. |
+
+### Confirm it's you
+
+Some of better-auth's routes answer only a recent sign-in (`session.freshAge`,
+a day by default): listing the devices signed in, unlinking an account,
+adding a passkey. With `stepUp`, `/confirm` makes the session fresh without
+signing out: the person enters their password, then a code from their
+authenticator app when two-factor is on, over @bunnery/auth's
+`stepUpHandler()`, mounted beside better-auth:
+
+```ts
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { stepUpHandler } from "@bunnery/auth/security";
+
+const stepUp = stepUpHandler(auth, { clientIpHeader: DEFAULT_CLIENT_IP_HEADER }); // at /api/auth-step-up
+app.use(stepUp.basePath, stepUp.router);
+const ui = authUi({ auth, basePath: "/auth", stepUp: { endpoint: stepUp.basePath } });
+```
+
+It is the security UI's step-up page, the same component, in the sign-in
+pages' card. It opens two ways:
+
+- **In place of a page**, with `returnTo`: the account pages link to it
+  (`/auth/confirm?returnTo=/auth/account/sessions`) when a change or a list
+  needs a recent sign-in, and it goes back there once confirmed, or on "Go
+  back".
+- **As a popup**, without `returnTo`: name `ui.links.confirm` as a step-up's
+  `challenge` (`sessionStepUp(auth, { challenge: ui.links.confirm })` of
+  `@bunnery/auth/security`), and it tells the window that opened it as the
+  security UI's own step-up page does (`{ type: "bun-security:step-up", ok }`,
+  at its own origin), then closes. So one sign-in look can confirm operators
+  for the security UI too.
+
+Without `stepUp`, or for an account that signs in without a password (a
+social sign-in, which the handler cannot check), it offers "Sign in again":
+it signs out and goes to `/sign-in` with the same `returnTo`, which makes a
+fresh session too. In a popup it says to sign in again in the main window,
+and tells the opener `ok: false`.
 
 ### CAPTCHA on the sign-in pages
 
@@ -524,7 +565,8 @@ reading the injected config) may import them:
 
 `jobsUi()`, `securityUi()` and `docsUi()` take these options with the same
 types and meaning; their type is `UiServerOptions`, which each UI's options
-extend (each server entry exports it). A mount (`mountJobsUi`, …) and an
+extend (each server entry exports it). `authUi()` takes the language options
+and `encryption` from it, with their types and meaning unchanged. A mount (`mountJobsUi`, …) and an
 embed take the ones that make sense in your page, `MountOptions`. Three
 defaults differ on purpose between a served page, which is the whole
 window, and a mount, which sits in your layout.
@@ -543,7 +585,7 @@ window, and a mount, which sits in your layout.
 | `locale`, `fallbackLocale`, `locales`, `messages`, `i18n` | `UiLocaleOptions` | `"auto"`: the visitor's `Accept-Language` | `"auto"`: your `localeSource` | [Language and direction](#language-and-direction). |
 | `machineTranslation` | `"on-demand" \| "ahead" \| "off"` | `"on-demand"` | `"on-demand"` | Needs `i18n` with a translator; [Language and direction](#language-and-direction). |
 | `imageSources`, `stylesheet` | `string[]`, `string` | none | (your page's CSP and styles) | [Images and your stylesheet on a served page](#images-and-your-stylesheet-on-a-served-page). |
-| `encryption` | `{ publicKeys: string, audience?: string }` | none: plain requests | (your `encryptor`) | jobs and security; [Encrypting a served page's requests](#encrypting-a-served-pages-requests). |
+| `encryption` | `{ publicKeys: string, audience?: string }` | none: plain requests | (your `encryptor`) | Every served UI, the sign-in pages included; [Encrypting a served page's requests](#encrypting-a-served-pages-requests). |
 | `middleware`, `authorize` | each UI's | none | (none) | Served only: they guard the UI's routes; a mount's page is your app's to guard. |
 | `dev`, `logger` | `boolean`, `LoggerLike` | the prebuilt bundle, the console | (none) | Served only. |
 
@@ -924,6 +966,12 @@ jobsUi({ api, i18n });                               // your app's createI18n() 
   language the layout mirrors (the side menu opens from the right, a
   chevron points the other way), while a play or refresh icon does not.
 
+- **The shared parts behave alike in every UI.** A list's pager is not
+  drawn under an empty list, where the screen's empty state says what will
+  appear; an empty page further on keeps it, so Previous leads back. A form
+  whose submit leaves a field invalid moves focus to the first such field,
+  which a screen reader reads with its error.
+
 - **The docs viewer's words are keys under `docs.`**: the HTTP reference
   (`docs.http.sidebar.count`, `docs.http.operation.parameters`), its try-it
   panel (`docs.http.tryIt.send`), the schema tree (`docs.schema.required`),
@@ -940,7 +988,9 @@ jobsUi({ api, i18n });                               // your app's createI18n() 
   `docs.problems.NETWORK_ERROR`, with `jobs.problems.HTTP` (and the
   others' `HTTP`) for an HTTP error nobody explained. In a language the UI
   is translated into, an error view's heading is the UI's message for the
-  code, and the jobs UI words a detail itself when the problem carries its
+  code. Under it, the view names the code ("Error code QUEUE_NOT_FOUND",
+  `kit.error.code`), or, for an HTTP error nobody explained, the status
+  ("The server answered with status 503.", `kit.error.status`). The jobs UI words a detail itself when the problem carries its
   value (`jobs.problemDetails.RUNNER_NOT_FOUND`, from `context.runner`).
   The API's own title and detail are kept wherever the UI has no words of
   its own: in English, for a code newer than the UI, and for a detail or a
@@ -979,7 +1029,13 @@ jobsUi({ api, shell: "none" });      // the screen alone: the page's own menu is
     name for screen readers and shows as its tooltip; the toggle at the
     rail's top widens it to the full nav, and back. The jobs UI's API docs
     pages (HTTP, WebSocket) show when it is widened.
-  - **Below 768px**: a one-row 56px header with a menu button. The nav is a
+  - **Below 768px**: a 56px header with a menu button. The title and the
+    live status share its row while both fit whole: a long title wraps onto
+    a second line (past it, an ellipsis), but never narrower than its
+    longest word. When they do not fit, as with a long status such as
+    "Polling 5s · events: local · publishing: no", the status moves to a
+    second row of the header, and wraps there if it is still wider than the
+    screen, so neither is cut and nothing runs past the screen's edge. The nav is a
     drawer over the page, closed until the button opens it; the header's
     tools that do not fit a phone's row (the security UI's scope picker, the
     jobs UI's chips, the theme toggle) sit at the drawer's top. Escape, the
@@ -1232,7 +1288,7 @@ const ui: MountedUi = mountJobsUi(document.getElementById("content")!, {
   onLocaleChange: (locale) => menu.setLang(locale), // the language shown, at first and on each change
   onSectionLabels: (names) => menu.setNames(names), // each section's name, at first and on each change
   fetch: tracedFetch,           // every API request goes through it; default: the page's fetch
-  encryptor,                    // createEncryptor() of @bunnery/encryption: every API request encrypted
+  encryptor,                    // createEncryptor() of @bunnery/encryption: the API requests encrypted
 });
 ui.navigate("/queues/emails");  // when your router moves
 ui.setTheme("dark");            // or { mode: "dark", dark: { accent: "#2dd4bf" } }
@@ -1313,6 +1369,14 @@ first request, so an app that passes no `encryptor` bundles none of it.
 With `fetch` as well, the UI encrypts first and hands `fetch` the encrypted
 request, with the encrypted bytes as a `Uint8Array` body. A server behind
 `encryptedRoute()` answers a UI mounted without `encryptor` with `415`.
+The docs viewer encrypts its document, and the try-it request of each
+operation the document marks with `x-bunnery-encryption`, the same rule as
+the served viewer's ([Encrypting a served page's
+requests](#encrypting-a-served-pages-requests)); an unmarked operation is
+tried in plain text, as its route expects. That rule is the docs
+viewer's alone: the jobs UI's API reference sends its try-it requests through
+the UI's own client, so they are encrypted like every other call to its API,
+whatever the API's document marks.
 
 **The jobs UI's live updates are encrypted too**, when its API's socket is:
 `createJobsApi`'s `websocket.encryption` (@bunnery/jobs of the same
@@ -1334,8 +1398,11 @@ What it does not cover:
 
 - the security UI's step-up page, which `securityUi()` serves as a page of
   its own in a popup, and the page a sign-in redirect leads to;
-- the pages `jobsUi()`, `securityUi()` and `docsUi()` serve: only a mounted
-  UI takes `fetch` and `encryptor`.
+- the docs viewer's try-it requests of the operations its document does not
+  mark as encrypted;
+- the pages the UIs serve at their own address, which take `encryption`
+  instead ([Encrypting a served page's
+  requests](#encrypting-a-served-pages-requests)).
 
 **Without a bundler**, load the module from the UI's router: `jobsUi()`
 serves `<basePath>/mount.js` and `<basePath>/mount.css` (revalidated on
@@ -1528,21 +1595,23 @@ import "@bunnery/ui/auth/mount.css";
 - **The pages:** `SignInForm`, `SignUpForm`, `ForgotPasswordForm`,
   `ResetPasswordForm`, `VerifyEmail`, `TwoFactorForm`, `TwoFactorSetup`,
   `MagicLinkForm`, `AccountProfile`, `AccountSecurity`, `AccountSessions`,
-  `Organizations` and `AcceptInvitation` (which takes `invitationId`). Each
+  `Organizations`, `AcceptInvitation` (which takes `invitationId`) and
+  `ConfirmIdentity` (`/confirm`, always in place: once confirmed it goes
+  back to `returnTo` or calls `onSignedIn`). Each
   is the full UI's page, in its own `<div data-bun-ui="auth">`, titled with
   an `h2` under your heading, and it leaves the tab's title alone. Each
   imports its own page only, so a bundle with `SignInForm` alone has none
   of the others.
 - **Bundle them with code splitting** (`splitting: true` in `Bun.build`,
   Vite's and webpack's default). The pages' whole English, which
-  `machineTranslation: "ahead"` sends to the translator (about 21 KiB), is
+  `machineTranslation: "ahead"` sends to the translator (about 26 KiB), is
   an `import()`: split, it is a chunk of its own that only that mode loads;
   without splitting it is inlined in your bundle in every mode.
 - **Its links** (its "Create one", the next step of a sign-in) go to your
   `hrefs` entry for that page, by name (`signIn`, `signUp`, `checkEmail`,
   `forgotPassword`, `resetPassword`, `verifyEmail`, `signOut`,
   `twoFactor`, `twoFactorSetup`, `magicLink`, `emailCode`, `account`,
-  `accountSecurity`, `accountSessions`, `organizations`), with the query
+  `accountSecurity`, `accountSessions`, `organizations`, `confirm`), with the query
   they carry (`returnTo`, a token). A page with no entry is `authUi()`'s
   own under `basePath`. They go through `onNavigate`, or with a page load
   without it. A page reads its query (a reset link's `token`) from your
@@ -1764,10 +1833,10 @@ jobsUi({
 
 ### Encrypting a served page's requests
 
-For an API behind `encryptedRoute()` of `@bunnery/encryption/http`, a
-served jobs or security UI takes the public key of the API's decryptor, and
-its page then encrypts every request it sends to the API and opens every
-answer, as a mounted UI does with `encryptor`:
+For a server behind `encryptedRoute()` of `@bunnery/encryption/http`, every
+served UI takes the public key of that server's decryptor, and its page then
+encrypts the requests it sends there and opens every answer, as a mounted UI
+does with `encryptor`:
 
 ```ts
 import { encryptedRoute } from "@bunnery/encryption/http";
@@ -1777,14 +1846,33 @@ app.use(api.basePath, api.router);
 const ui = jobsUi({ api, basePath: "/admin/jobs", encryption: { publicKeys: PUBLIC_KEY } }); // "bxp1.…"
 ```
 
-- **What is encrypted**: every call the page makes to the API, with its
-  method, path and query sealed, and every answer. The jobs UI's live
-  updates too, when its API's socket is encrypted (`websocket.encryption`),
-  as for a mounted UI. The security UI's step-up page, which it serves, encrypts
-  its calls as well.
+- **What is encrypted**, with each request's method, path and query sealed:
+  - **the jobs and security UIs**: every call to the API, the try-it
+    requests of the jobs UI's API reference included, whatever its document
+    marks: every route of the UI's own API is behind the one
+    `encryptedRoute()`. The jobs UI's live
+    updates too, when its API's socket is encrypted (`websocket.encryption`),
+    as for a mounted UI, and the security UI's step-up page, which it
+    serves;
+  - **the docs viewer**: the document when `document` is a URL (behind the
+    same `encryptedRoute()`), and the try-it request of each operation the
+    document marks with `x-bunnery-encryption`. `encryptedRoute()` records
+    that mark on the routes it covers, and `docsRouter()`'s OpenAPI document
+    carries it per operation; the try-it request of an unmarked operation is
+    sent plain, as its route expects. A document made elsewhere, such as an
+    API's own `openapi()` mounted behind an `encryptedRoute()` it cannot
+    see, has no marks until `markEncrypted()` of `@bunnery/encryption/http`
+    adds them. A thunk's document comes from the viewer's own
+    `document.json`, plain;
+  - **the sign-in pages**: every call to better-auth, the CAPTCHA's retry
+    with its token included (below).
+- **What stays plain**: the page itself, its bundle and its languages, which
+  the UI's own router serves.
 - **The page loads `@bunnery/encryption` at its first request**, as a chunk
   of its own: a page served without `encryption` fetches none of it. So
-  `@bunnery/encryption` must be installed beside `@bunnery/ui`.
+  `@bunnery/encryption` must be installed beside `@bunnery/ui`. Nothing is
+  sent before the chunk has loaded: a chunk that fails to load fails the
+  request, which is never sent in plain text.
 - **Checked when the UI is created**: `publicKeys` is read with
   `@bunnery/encryption`'s own reader, so a wrong key, or the package
   missing, throws the UI's `ConfigError` at start-up rather than in the
@@ -1797,7 +1885,41 @@ const ui = jobsUi({ api, basePath: "/admin/jobs", encryption: { publicKeys: PUBL
 - **The key is in the page**, as any public key is: it is the server that
   serves the page that hands it over.
 - A mount and an embed take `encryptor` instead
-  ([Mounting a UI in your page](#mounting-a-ui-in-your-page)).
+  ([Mounting a UI in your page](#mounting-a-ui-in-your-page)). A sign-in
+  mount reading `config.json` ignores its `encryption`.
+
+**The sign-in pages** put the passwords and one-time codes they send out of
+reach of anything between the TLS endpoint and better-auth. Put the
+`encryptedRoute()` in `mountAuth`'s `before`, and give the pages its public
+key:
+
+```ts
+import { mountAuth } from "@bunnery/auth";
+import { encryptedRoute, memoryReplayStore } from "@bunnery/encryption/http";
+import { createDecryptor } from "@bunnery/encryption/server";
+import { authUi } from "@bunnery/ui/auth";
+
+const decryptor = createDecryptor({ keys: process.env.ENCRYPTION_PRIVATE_KEYS! });
+const sealed = encryptedRoute(decryptor, { replay: { store: memoryReplayStore() } });
+// The routes a browser opens from an e-mail or a provider's redirect: a link, not a call.
+const OPENED_BY_LINK = /^\/api\/auth\/(?:verify-email|reset-password\/|magic-link\/verify|callback\/|oauth2\/callback\/)/;
+mountAuth(app, auth, {
+  before: [(req, res, next) => (OPENED_BY_LINK.test(req.path) ? next() : sealed(req, res, next))],
+});
+const ui = authUi({ auth, basePath: "/auth", encryption: { publicKeys: PUBLIC_KEY } });
+app.use(ui.basePath, ui.router);
+```
+
+A browser opening better-auth's own routes from a link (the confirmation
+and reset e-mails, a sign-in link, a provider's redirect back after a social
+sign-in) cannot encrypt that request, so an `encryptedRoute()` over the whole
+base path refuses it with `415`. Leave those routes out of it, as above: they
+carry a one-time token in the address, not a password. With
+`@bunnery/security` installed, register the `encryptedRoute()` on the base
+path before `installSecurity()` instead, so its sign-in defences read the
+opened body ([@bunnery/auth's sign-in protection](../auth/README.md#bunnerysecurity-and-bunnerycache)). A CAPTCHA token
+goes in a header, which stays plain, so a request defence ahead of the
+`encryptedRoute()` reads it.
 
 ## Tree-shaking
 

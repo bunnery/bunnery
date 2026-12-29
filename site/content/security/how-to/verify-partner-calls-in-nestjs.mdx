@@ -1,0 +1,198 @@
+---
+title: Verify partner API calls in NestJS on Bun
+navTitle: Partner calls in NestJS
+description: Let only a partner's program call a NestJS route on Bun by checking its token and its request signature, with PartnerGuard from @bunnery/nest/security.
+---
+
+A **partner** is another company's program that calls your API, with an access token your token endpoint gave it. A token alone can be copied: anyone holding it could call as the partner. So here the partner also **signs** each request with a private key only it has, and a NestJS route accepts a call only when the token and the signature both check out.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir partner-calls
+cd partner-calls
+bun init -y
+bun add @bunnery/nest @bunnery/common @bunnery/security @bunnery/signatures
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the NestJS quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+## 2. Describe the partner
+
+Create `partners.service.ts`. `partnerVerification()` is told how to find each client and its public key, how to read your access tokens, and the address partners call. `floor: "always"` refuses a client that does not sign, so a copied token is never enough:
+
+```ts title="partners.service.ts" from="examples/docs/security/how-to/verify-partner-calls-in-nestjs/partners.service.ts"
+import type { BunRequest } from "@bunnery/common";
+import {
+  issueClientSecret,
+  partnerVerification,
+} from "@bunnery/security/partners";
+import { memoryReplayStore } from "@bunnery/signatures/server";
+
+// The address partners call and sign, whatever your proxy forwards.
+export const ORIGIN = "https://api.example.test";
+// The access token your token endpoint gave the client.
+export const TOKEN = "demo-token-not-a-real-secret";
+
+// The partner makes this key pair and keeps the private half. You store
+// only the public half, as a JWK. Both are made here so the demo runs alone.
+export const SIGNING = (await crypto.subtle.generateKey(
+  { name: "Ed25519" },
+  true,
+  ["sign", "verify"],
+)) as CryptoKeyPair;
+const { x } = await crypto.subtle.exportKey("jwk", SIGNING.publicKey);
+
+export const PARTNERS = partnerVerification({
+  // Look the client up in your own database; one client here.
+  clients: (id) =>
+    id === "orders-client"
+      ? {
+          id,
+          active: true,
+          revision: 1,
+          clientAuth: {
+            method: "client_secret",
+            secrets: [issueClientSecret().credential],
+          },
+          requestSigning: {
+            alg: "ed25519",
+            keys: [
+              {
+                keyId: "k1",
+                jwk: { kty: "OKP", crv: "Ed25519", x: x as string },
+              },
+            ],
+          },
+          tokenBinding: { mode: "none" },
+          ipAllowlist: [],
+        }
+      : undefined,
+  // Your own token check: which client the bearer token belongs to.
+  token: (req: BunRequest) =>
+    req.getHeader("authorization") === `Bearer ${TOKEN}`
+      ? { clientId: "orders-client" }
+      : undefined,
+  publicOrigin: ORIGIN,
+  replay: memoryReplayStore(),
+  floor: "always",
+});
+```
+
+## 3. Guard the routes
+
+Create `orders.controller.ts`. `PartnerGuard` checks every call to the controller, and `@Partner()` hands the method the partner it verified:
+
+```ts title="orders.controller.ts" from="examples/docs/security/how-to/verify-partner-calls-in-nestjs/orders.controller.ts"
+import type { VerifiedPartner } from "@bunnery/security/partners";
+import { Partner, PartnerGuard } from "@bunnery/nest/security";
+import { Controller, Get, UseGuards } from "@nestjs/common";
+
+@Controller("partner")
+@UseGuards(PartnerGuard)
+export class OrdersController {
+  @Get("orders")
+  list(@Partner() partner: VerifiedPartner) {
+    return { client: partner.client.id, keyId: partner.keyId };
+  }
+}
+```
+
+Create `app.module.ts`, which gives `SecurityModule` the verification as `partners`:
+
+```ts title="app.module.ts" from="examples/docs/security/how-to/verify-partner-calls-in-nestjs/app.module.ts"
+import { SecurityModule } from "@bunnery/nest/security";
+import { Module } from "@nestjs/common";
+import { OrdersController } from "./orders.controller";
+import { PARTNERS } from "./partners.service";
+
+@Module({
+  imports: [SecurityModule.forRoot({ policy: {}, partners: PARTNERS })],
+  controllers: [OrdersController],
+})
+export class AppModule {}
+```
+
+## 4. Call it
+
+Create `main.ts`. It starts the app with `rawBody: true`, which the module requires, since a signed body is checked over its exact bytes. Then it sends one call as the partner, signed with `signRequest()` from @bunnery/signatures, and one with the same token but no signature, through `adapter.fetch()`, which runs a request through the app without opening a port:
+
+```ts title="main.ts" from="examples/docs/security/how-to/verify-partner-calls-in-nestjs/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { signRequest } from "@bunnery/signatures";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+import { ORIGIN, SIGNING, TOKEN } from "./partners.service";
+
+const adapter = new BunHttpAdapter();
+// rawBody: a signed body is checked over its exact bytes.
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+  rawBody: true,
+});
+await app.init();
+
+// What the partner's program sends: its token, and the request signed.
+const request = new Request(`${ORIGIN}/partner/orders`, {
+  headers: { authorization: `Bearer ${TOKEN}` },
+});
+const signed = await signRequest(request, {
+  alg: "ed25519",
+  key: SIGNING.privateKey,
+  keyId: "k1",
+});
+
+const good = await adapter.fetch("/partner/orders", {
+  headers: signed.headers,
+});
+console.log(good.status, await good.text());
+
+// The same token copied by someone who cannot sign.
+const copied = await adapter.fetch("/partner/orders", {
+  headers: request.headers,
+});
+const { code } = (await copied.json()) as { code: string };
+console.log(copied.status, code);
+
+await app.close();
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+200 {"client":"orders-client","keyId":"k1"}
+401 signature-missing
+```
+
+The second call had a valid token, but no signature, so the guard refused it before the method ran.
+
+## What a refusal looks like
+
+A refused call gets a JSON problem with a `code` the partner's program can act on, such as `signature-missing`, `signature-invalid` or `token-invalid`. The guard writes that answer itself, so your exception filters never reshape it, and the method never runs. To require more of the signature on one route, such as an `idempotency-key` header, put `@PartnerRoute({ components: ["idempotency-key"] })` on it.
+
+## Next
+
+- [Partner verification](/security/reference/partners/) lists every client setting and every refusal code.
+- [Verify a signed request in Bun](/signatures/quick-start/) shows how signatures are made and checked.

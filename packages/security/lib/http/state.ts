@@ -6,6 +6,7 @@
  * `withSecurity` records it too, for the time its handler runs.
  */
 import type { BunRequest } from "@bunnery/common";
+import { bunRequestOf } from "@bunnery/common/lib/callerRequest";
 import { wasCounted } from "../engine/countedDecisions";
 import type { CaptchaCheck } from "../captcha/gate";
 import type { CaptchaRequirement } from "../captcha/requirement";
@@ -137,6 +138,12 @@ export interface RequestSecurity {
  * decision (its `tags`, `risk`, `hits`), the facts, the route's profile.
  * `undefined` for a request it has not seen.
  *
+ * `req` is the `BunRequest`, its native `Request`, or the `Request` an app
+ * passed to a socket-free `router.fetch(request)`, which serves a copy of it
+ * (found with @bunnery/common's `bunRequestOf()`, as long as the app holds
+ * that `Request`). Under `withSecurity()` the request is forgotten once its
+ * answer is final.
+ *
  * @example
  * ```ts
  * app.get("/x", (req, res) => {
@@ -147,7 +154,7 @@ export interface RequestSecurity {
 export function requestSecurity(
   req: BunRequest | Request,
 ): RequestSecurity | undefined {
-  const state = STATES.get(req instanceof Request ? req : req.request);
+  const state = STATES.get(nativeOf(req));
   if (state === undefined) return undefined;
   return Object.freeze({
     decision: state.route ?? state.early,
@@ -157,4 +164,19 @@ export function requestSecurity(
     counted: wasCounted(state.early) || wasCounted(state.route),
     captcha: state.captcha,
   });
+}
+
+/**
+ * The native request `req` names: a `BunRequest`'s own (`req.request`), the
+ * copy a socket-free `fetch(request)` served for the caller's `Request`
+ * ({@link bunRequestOf}), or the `Request` itself (a served one, `req.request`
+ * passed back, or a request-like that `fetch()` serves as passed).
+ */
+function nativeOf(req: BunRequest | Request): Request {
+  if (req instanceof Request) {
+    return bunRequestOf(req)?.request ?? req;
+  }
+  // A request-like of another realm is not a `Request` here and has no
+  // `request` of its own: `fetch()` served it as passed, so it is the key.
+  return (req as Partial<BunRequest>).request ?? (req as unknown as Request);
 }

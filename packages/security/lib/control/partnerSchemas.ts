@@ -131,6 +131,7 @@ export const PartnerClient: Schema<PartnerClientDto> = s.object({
   ipAllowlist: s.array(s.string({ min: 1, max: 64 }), 1_000),
   changedBy: s.optional(s.string()),
   changeReason: s.optional(s.string()),
+  lastUsedAt: s.optional(Time),
   revision: s.int({ min: 0 }),
 });
 

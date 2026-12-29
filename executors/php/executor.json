@@ -1,0 +1,20 @@
+{
+  "lang": "php",
+  "tools": [{ "name": "php", "version": ["php", "--version"] }],
+  "build": [
+    ["php", "-l", "src/protocol.php"],
+    ["php", "-l", "src/loop.php"],
+    ["php", "-l", "src/executor.php"]
+  ],
+  "run": ["sh", "run.sh"],
+  "bindings": ["http", "http-stream"],
+  "docker": {
+    "image": "php:8.5-cli",
+    "build": [
+      ["php", "-l", "src/protocol.php"],
+      ["php", "-l", "src/loop.php"],
+      ["php", "-l", "src/executor.php"]
+    ],
+    "run": ["sh", "run.sh"]
+  }
+}

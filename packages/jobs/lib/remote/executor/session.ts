@@ -8,9 +8,16 @@
  * id and sequenced. It runs each `invoke`'s jobs as the fetch handler does,
  * sending `accepted`, `progress`, `log` and the outcome as they happen, a
  * `heartbeat` every `heartbeatMs` listing what runs, and answers `cancel`,
- * `ping`, `health` and `status`. There is no resumption: a session that
- * drops ends, and the gateway asks about its attempts with `status` on the
- * next one. Internal; browser-safe.
+ * `ping`, `health` and `status`.
+ *
+ * A session outlives its channel. When the channel drops, the session is
+ * kept, detached, for `resultRetentionMs`: its attempts run on, and what
+ * they send waits in the outbox. A `hello` that names it (`resume`) and
+ * whose `received` it can honour attaches it to the new channel, and both
+ * sides send again what the other has not received. A session that cannot
+ * be resumed (its outbox overflowed while detached, its time ran out, or
+ * it ended) leaves its unacknowledged outcomes with the executor, which
+ * answers `status` from them. Internal; browser-safe.
  */
 
 import type { HmacSha256 } from "../mac";
@@ -27,11 +34,16 @@ import type {
   RemoteInvokeJob,
   RemoteJobRef,
   RemoteOutcome,
+  RemoteRetainedOutcome,
   RemoteRunningAttempt,
   WelcomeMessage,
 } from "../types";
 import type { AttemptEvent } from "./attempt";
-import type { ExecutorSession, ExecutorSessionIO } from "./types";
+import type {
+  ExecutorSession,
+  ExecutorSessionClose,
+  ExecutorSessionIO,
+} from "./types";
 import { ConfigError, RemoteMessageTooLargeError } from "../../shared/errors";
 import { WORKER_PROTOCOL_VERSION } from "../constants";
 import {
@@ -40,7 +52,11 @@ import {
   HELLO_SID,
   sessionId,
 } from "../protocol/frame";
-import { messageFrameBytes, SessionChannel } from "../protocol/session";
+import {
+  messageFrameBytes,
+  SESSION_ACK_DELAY_MS,
+  SessionChannel,
+} from "../protocol/session";
 import { parseRemoteMessage } from "../schemas";
 
 /** The protocol versions a session speaks. */
@@ -48,6 +64,9 @@ const PROTOCOLS: readonly number[] = [WORKER_PROTOCOL_VERSION];
 
 /** How long a dialler has to send `hello` once the channel opens, in ms. */
 const HELLO_TIMEOUT_MS = 10_000;
+
+/** The longest bare-ack delay a `hello` may ask for, in ms. */
+const MAX_ACK_DELAY_MS = 1_000;
 
 /** Hears one job's start, progress and logs, for the frames that carry them. */
 export interface SessionJobWatch {
@@ -121,12 +140,64 @@ export interface ExecutorSessionCore {
     /** The author's checks. */
     checks: RemoteHealthCheck[];
   }>;
+  /** The outbox bound of each session, in bytes: `resumeBufferBytes`. */
+  resumeBufferBytes: number;
+  /** How long a dropped session is kept for a resume, in ms: `resultRetentionMs`. */
+  resultRetentionMs: number;
+  /** The detached and attached sessions a `hello` may resume, by session id. */
+  resumable: Map<string, ResumableSession>;
+  /**
+   * Keeps an outcome for `status` to answer from, from the moment it is
+   * sent until the gateway acknowledges it (or for `resultRetentionMs`, once
+   * no session will deliver it).
+   */
+  retain: (ref: RemoteJobRef, outcome: RemoteOutcome) => void;
+  /** Lets go of an outcome the gateway has acknowledged. */
+  release: (ref: RemoteJobRef) => void;
   /** The author's logger, never throwing. */
   log: (
     level: "debug" | "info" | "warn" | "error",
     message: string,
     fields?: Record<string, unknown>,
   ) => void;
+}
+
+/** A session a `hello` may resume, as {@link ExecutorSessionCore.resumable} holds it. */
+export interface ResumableSession {
+  /** Whether a resume from `received` by `worker`, sealed as `seal` says, can be honoured now. */
+  canResume: (
+    received: number,
+    worker: string | undefined,
+    seal: boolean,
+  ) => boolean;
+  /** Carries the session on `conn` from now on, after sending `welcome`. */
+  resume: (conn: SessionConnection, hello: HelloMessage) => Promise<void>;
+}
+
+/** One channel a session runs over: what a resume moves it to. */
+export interface SessionConnection {
+  /** The host's channel. */
+  readonly io: ExecutorSessionIO;
+  /** The label for logs. */
+  readonly label: string;
+  /** The channel's frames, after the `hello`. */
+  readonly frames: AsyncIterator<Uint8Array>;
+  /** Settles the channel's `closed`. */
+  readonly finish: (close: {
+    clean: boolean;
+    code?: string;
+    reason?: string;
+  }) => void;
+  /** Ends the whole session: what the channel's `close()` calls. */
+  end?: (code: string, reason?: string) => Promise<void>;
+  /** Which key verified the `hello`: a new session signs with it. */
+  readonly keyIndex: number;
+  /**
+   * Whether the session the `hello` opens is sealed (binary frames only):
+   * asked by the gateway, or the channel is not declared confidential. A
+   * resume is honoured only into a session sealed the same way.
+   */
+  readonly seal: boolean;
 }
 
 /** One live session, as the executor's registry holds it. */
@@ -154,16 +225,103 @@ function checkIo(io: ExecutorSessionIO): void {
     );
   }
   const encoding = io.capabilities?.encoding;
-  if (encoding !== "text") {
+  if (encoding !== "text" && encoding !== "binary") {
     throw new ConfigError(
-      `acceptSession(): this version carries text frames only, and the transport declares encoding ${JSON.stringify(encoding)}`,
+      `acceptSession(): a transport carries "text" or "binary" frames, and this one declares encoding ${JSON.stringify(encoding)}`,
+    );
+  }
+  const confidential = io.capabilities.confidential;
+  if (confidential !== undefined && typeof confidential !== "boolean") {
+    throw new ConfigError(
+      "acceptSession(): capabilities.confidential is a boolean",
     );
   }
 }
 
 /**
+ * Outcomes no session delivered, by attempt id, each kept for `ttlMs`:
+ * what `status` answers from when the session that carried them is gone.
+ * Swept as entries are added, so it holds nothing past its time for long.
+ */
+export class OutcomeRetention {
+  readonly #ttlMs: number;
+  /** Each outcome and when it expires, oldest first (a `Map` keeps insertion order). */
+  readonly #kept = new Map<
+    string,
+    { readonly outcome: RemoteRetainedOutcome; readonly until: number }
+  >();
+
+  constructor(
+    /** How long each outcome is kept, in ms. */
+    ttlMs: number,
+  ) {
+    this.#ttlMs = ttlMs;
+  }
+
+  /** Lets go of attempt `id`'s outcome. */
+  delete(id: string): void {
+    this.#kept.delete(id);
+  }
+
+  /** Keeps `outcome` for attempt `id`. */
+  set(id: string, outcome: RemoteRetainedOutcome): void {
+    const now = Date.now();
+    this.#sweep(now);
+    this.#kept.delete(id);
+    this.#kept.set(id, { outcome, until: now + this.#ttlMs });
+  }
+
+  /** The outcome kept for attempt `id`, while it is. */
+  get(id: string): RemoteRetainedOutcome | undefined {
+    const entry = this.#kept.get(id);
+    if (entry === undefined) {
+      return undefined;
+    }
+    if (entry.until <= Date.now()) {
+      this.#kept.delete(id);
+      return undefined;
+    }
+    return entry.outcome;
+  }
+
+  /** Drops what has expired, from the oldest. */
+  #sweep(now: number): void {
+    for (const [id, entry] of this.#kept) {
+      if (entry.until > now) {
+        return;
+      }
+      this.#kept.delete(id);
+    }
+  }
+}
+
+/** An attempt's outcome on its way to the gateway, kept until it is acknowledged. */
+interface SentOutcome {
+  /** The attempt. */
+  readonly ref: RemoteJobRef;
+  /** Its outcome. */
+  readonly outcome: RemoteOutcome;
+  /** The `seq` of the frame carrying it. */
+  readonly seq: number;
+}
+
+/** The welcome's `features`: the executor's, plus the session's own. */
+function sessionFeatures(core: ExecutorSessionCore): Record<string, string> {
+  return { ...core.document().features, session: "v1", resume: "v1" };
+}
+
+/** The bare-ack delay a `hello` asks for, within bounds. */
+function ackDelayOf(hello: HelloMessage): number {
+  const asked = hello.want?.ackDelayMs;
+  return asked === undefined
+    ? SESSION_ACK_DELAY_MS
+    : Math.min(Math.max(0, asked), MAX_ACK_DELAY_MS);
+}
+
+/**
  * Runs the protocol over `io` until the channel ends. `register` is told
- * once the session is live, and `unregister` when it ends.
+ * once a new session is live, and `unregister` when it ends for good: a
+ * resumed session stays registered across its channels.
  */
 export function acceptExecutorSession(
   core: ExecutorSessionCore,
@@ -173,112 +331,527 @@ export function acceptExecutorSession(
 ): ExecutorSession {
   checkIo(io);
   const label = typeof io.label === "string" ? io.label : "session";
-  const channel = new SessionChannel({
-    role: "e",
-    keys: core.keys,
-    mac: core.mac,
-    send: (frame) => io.send(frame),
-    ...(io.capabilities.maxFrameBytes === undefined
-      ? {}
-      : { maxFrameBytes: io.capabilities.maxFrameBytes }),
-  });
-  let settle!: (close: {
-    clean: boolean;
-    code?: string;
-    reason?: string;
-  }) => void;
-  const closed = new Promise<{
-    clean: boolean;
-    code?: string;
-    reason?: string;
-  }>((resolve) => {
+  const binary = io.capabilities.encoding === "binary";
+  let settle!: (close: ExecutorSessionClose) => void;
+  const closed = new Promise<ExecutorSessionClose>((resolve) => {
     settle = resolve;
   });
-  let ended = false;
-  let beat: ReturnType<typeof setInterval> | undefined;
-  /** Attempts running for this session, by job and attempt. */
-  const running = new Map<string, RemoteRunningAttempt>();
-  /** The queue of each run this session carries, by job and attempt: what a `message` frame names it by. */
-  const runQueues = new Map<string, RemoteJobRef["queue"]>();
-  /** The largest frame a run's message may make here. */
-  const messageLimit = Math.min(
-    core.maxMessageBytes,
-    io.capabilities.maxFrameBytes ?? core.maxMessageBytes,
-  );
-  /** Whether this session has been told to send nothing new. */
-  let draining = false;
-  /** Each job's run until its outcome is queued: what `idle()` waits for. */
-  const pending = new Set<Promise<void>>();
+  let finished = false;
+  const finish = (close: ExecutorSessionClose): void => {
+    if (!finished) {
+      finished = true;
+      settle(close);
+    }
+  };
+  /** The connection, once the hello made one: its session's `end`. */
+  let conn: SessionConnection | undefined;
+  /** Ends the channel before any session runs on it. */
+  const refuse = async (code: string | undefined, reason: string) => {
+    await io
+      .close({ ...(code === undefined ? {} : { reason: code }) })
+      .catch(() => {});
+    finish({
+      clean: false,
+      ...(code === undefined ? {} : { code }),
+      reason,
+    });
+  };
 
-  /** The live session, once built: what `end` unregisters. */
-  let registered: LiveExecutorSession | undefined;
-  const end = async (
+  void (async () => {
+    const iterator = io.frames[Symbol.asyncIterator]();
+    let helloTimer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      // The first frame is the dialler's hello, within the timeout.
+      const first = await Promise.race([
+        iterator.next(),
+        new Promise<"timeout">((resolve) => {
+          helloTimer = setTimeout(() => resolve("timeout"), HELLO_TIMEOUT_MS);
+        }),
+      ]);
+      clearTimeout(helloTimer);
+      if (first === "timeout" || first.done === true) {
+        await refuse(undefined, "no hello");
+        return;
+      }
+      // A throwaway channel verifies the hello: no session exists yet.
+      const opening = new SessionChannel({
+        role: "e",
+        keys: core.keys,
+        mac: core.mac,
+        encoding: binary ? "binary" : "text",
+        send: (frame) => io.send(frame),
+        ...(io.capabilities.maxFrameBytes === undefined
+          ? {}
+          : { maxFrameBytes: io.capabilities.maxFrameBytes }),
+      });
+      const opened = await opening.receiveHandshake(first.value, HELLO_SID);
+      const hello = opened.ok
+        ? parseRemoteMessage(opened.message)
+        : { ok: false as const };
+      if (
+        !opened.ok ||
+        !hello.ok ||
+        hello.value.op !== "hello" ||
+        hello.value.role !== "gateway"
+      ) {
+        core.log("warn", "A session's hello was refused", {
+          session: label,
+          detail: opened.ok ? "not a gateway's hello" : opened.detail,
+        });
+        // Closed with the reason, as a WebSocket close carries it: the
+        // gateway cannot read a frame it has no key for.
+        await refuse("SIGNATURE_INVALID", "hello refused");
+        return;
+      }
+      const greeting = hello.value as HelloMessage;
+      const admitted = await admitHello(greeting as unknown as FrameMessage, {
+        nonces: core.nonces,
+      });
+      if (!admitted.ok) {
+        core.log("warn", "A session's hello was refused", {
+          session: label,
+          code: admitted.code,
+          detail: admitted.detail,
+        });
+        await refuse(admitted.code, admitted.detail);
+        return;
+      }
+      if (!greeting.protocols.some((version) => PROTOCOLS.includes(version))) {
+        await refuse("UNSUPPORTED_PROTOCOL", "no protocol in common");
+        return;
+      }
+      if (greeting.seal === true && !binary) {
+        // Text frames have no sealed form: the gateway would expect what
+        // this side cannot give.
+        await refuse("VALIDATION", "seal asked on text frames");
+        return;
+      }
+      // Sealed when the gateway asks, or when this side cannot vouch for
+      // the channel: a binary transport not declared confidential.
+      const seal =
+        binary &&
+        (greeting.seal === true || io.capabilities.confidential !== true);
+      conn = {
+        io,
+        label,
+        frames: iterator,
+        finish,
+        keyIndex: opened.keyIndex,
+        seal,
+      };
+      const asked = greeting.resume ?? undefined;
+      const held =
+        asked === undefined ? undefined : core.resumable.get(asked.sid);
+      if (
+        asked !== undefined &&
+        held !== undefined &&
+        held.canResume(asked.received, greeting.worker?.id, seal)
+      ) {
+        await held.resume(conn, greeting);
+        return;
+      }
+      const state = new SessionState(
+        core,
+        greeting,
+        label,
+        register,
+        unregister,
+      );
+      await state.start(conn);
+    } catch (error) {
+      clearTimeout(helloTimer);
+      await refuse(
+        undefined,
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  })();
+
+  return {
+    label,
+    closed,
+    close: async (options) => {
+      if (conn?.end !== undefined) {
+        await conn.end(options?.code ?? "DRAINING", options?.reason);
+        return;
+      }
+      await refuse(options?.code ?? "DRAINING", options?.reason ?? "closed");
+    },
+  };
+}
+
+/**
+ * One session: its sequence, its outbox and the attempts it carries, over
+ * whichever channel it is attached to.
+ */
+class SessionState implements ResumableSession {
+  readonly #core: ExecutorSessionCore;
+  /** The hello that opened it: its worker, its timings. */
+  readonly #greeting: HelloMessage;
+  readonly #unregister: (session: LiveExecutorSession) => void;
+  readonly #register: (session: LiveExecutorSession) => void;
+  /** The frame channel, which outlives each connection. */
+  #channel!: SessionChannel;
+  /** The connection it runs over now; `undefined` while detached. */
+  #conn: SessionConnection | undefined;
+  /** Whether it has ended for good: nothing is sent, nothing resumes. */
+  #ended = false;
+  /** The heartbeat period settled in the welcome, in ms. */
+  #heartbeatMs = 0;
+  /** The heartbeat timer, while attached. */
+  #beat: ReturnType<typeof setInterval> | undefined;
+  /** The timer that gives up on a detached session. */
+  #expiry: ReturnType<typeof setTimeout> | undefined;
+  /** Attempts running for this session, by job and attempt. */
+  readonly #running = new Map<string, RemoteRunningAttempt>();
+  /** The queue of each run this session carries, by job and attempt: what a `message` frame names it by. */
+  readonly #runQueues = new Map<string, RemoteJobRef["queue"]>();
+  /** Outcomes sent and not yet acknowledged, by job and attempt. */
+  readonly #outcomes = new Map<string, SentOutcome>();
+  /** The largest frame a run's message may make here. */
+  #messageLimit = 0;
+  /** Whether this session has been told to send nothing new. */
+  #draining = false;
+  /** Whether the session's frames are sealed: fixed by its first `hello`. */
+  #seal = false;
+  /** Each job's run until its outcome is queued: what `idle()` waits for. */
+  readonly #pending = new Set<Promise<void>>();
+  /** The session as the executor's registry holds it. */
+  readonly live: LiveExecutorSession;
+
+  constructor(
+    core: ExecutorSessionCore,
+    greeting: HelloMessage,
+    label: string,
+    register: (session: LiveExecutorSession) => void,
+    unregister: (session: LiveExecutorSession) => void,
+  ) {
+    this.#core = core;
+    this.#greeting = greeting;
+    this.#register = register;
+    this.#unregister = unregister;
+    // Settles when the session ends for good: no channel's close does that.
+    let settle!: (close: ExecutorSessionClose) => void;
+    const closed = new Promise<ExecutorSessionClose>((resolve) => {
+      settle = resolve;
+    });
+    this.#settle = settle;
+    this.live = {
+      label,
+      closed,
+      close: async (options) => {
+        await this.end(true, options?.code ?? "DRAINING", options?.reason);
+      },
+      idle: async () => {
+        while (this.#pending.size > 0) {
+          await Promise.allSettled([...this.#pending]);
+        }
+      },
+      drain: async () => {
+        if (this.#ended || this.#draining) {
+          return;
+        }
+        this.#draining = true;
+        await this.#channel
+          .send({ op: "close", code: "DRAINING", drain: true, at: Date.now() })
+          .catch(() => {});
+      },
+    };
+  }
+
+  /** Settles {@link live}'s `closed`. */
+  readonly #settle: (close: ExecutorSessionClose) => void;
+
+  /** Answers the hello with a new session, then serves `conn`. */
+  async start(conn: SessionConnection): Promise<void> {
+    const core = this.#core;
+    const greeting = this.#greeting;
+    const io = conn.io;
+    this.#channel = new SessionChannel({
+      role: "e",
+      keys: core.keys,
+      mac: core.mac,
+      encoding: io.capabilities.encoding === "binary" ? "binary" : "text",
+      send: (frame) => io.send(frame),
+      outboxBytes: core.resumeBufferBytes,
+      ackDelayMs: ackDelayOf(greeting),
+      onFull: () => {
+        // A detached session that fills its outbox cannot be resumed
+        // without losing frames: give it up, keeping its outcomes.
+        if (this.#conn === undefined) {
+          void this.end(
+            false,
+            undefined,
+            "its outbox overflowed while detached",
+          );
+        }
+      },
+      ...(io.capabilities.maxFrameBytes === undefined
+        ? {}
+        : { maxFrameBytes: io.capabilities.maxFrameBytes }),
+    });
+    this.#messageLimit = Math.min(
+      core.maxMessageBytes,
+      io.capabilities.maxFrameBytes ?? core.maxMessageBytes,
+    );
+    const asked = greeting.want?.heartbeatMs ?? greeting.want?.keepaliveMs;
+    this.#heartbeatMs = Math.max(core.heartbeatMs, asked ?? core.heartbeatMs);
+    const nonce = createFrameNonce();
+    // Everything from the welcome on is signed with the key that verified
+    // the hello, which a gateway still on an older key can read.
+    this.#channel.useKey(conn.keyIndex);
+    this.#seal = conn.seal;
+    await this.#channel.handshake(this.#welcome(nonce, null), greeting.nonce);
+    const sid = sessionId(greeting.nonce, nonce);
+    await this.#channel.begin(sid, conn.seal);
+    core.resumable.set(sid, this);
+    this.#register(this.live);
+    this.#attach(conn);
+    if (core.draining()) {
+      await this.live.drain();
+    }
+    await this.#serve(conn);
+  }
+
+  /** The welcome: the handshake document and the session's terms. */
+  #welcome(nonce: string, resumed: WelcomeMessage["resumed"]): FrameMessage {
+    const core = this.#core;
+    const greeting = this.#greeting;
+    const now = Date.now();
+    return {
+      op: "welcome",
+      v: WORKER_PROTOCOL_VERSION,
+      protocol: WORKER_PROTOCOL_VERSION,
+      role: "executor",
+      nonce,
+      ...core.document(),
+      // The smaller of the executor's own and the channel's: what this
+      // session carries, so the worker refuses a larger frame itself.
+      maxMessageBytes: this.#messageLimit,
+      timing: {
+        ...(greeting.want?.keepaliveMs === undefined
+          ? {}
+          : { keepaliveMs: greeting.want.keepaliveMs }),
+        heartbeatMs: this.#heartbeatMs,
+      },
+      capacity: core.capacity(),
+      features: sessionFeatures(core),
+      resumed,
+      ...(this.#seal ? { seal: true } : {}),
+      now,
+      at: now,
+    } satisfies WelcomeMessage as unknown as FrameMessage;
+  }
+
+  /**
+   * Whether a `hello` asking to resume from `received` can: the same worker,
+   * a point the channel can replay from, and a session sealed as the new
+   * channel needs (`seal`), so a resume never changes whether frames are
+   * sealed.
+   */
+  canResume(
+    received: number,
+    worker: string | undefined,
+    seal: boolean,
+  ): boolean {
+    return (
+      !this.#ended &&
+      worker === this.#greeting.worker?.id &&
+      seal === this.#seal &&
+      this.#channel.canAttach(received)
+    );
+  }
+
+  async resume(conn: SessionConnection, hello: HelloMessage): Promise<void> {
+    const resume = hello.resume!;
+    const previous = this.#conn;
+    if (previous !== undefined) {
+      // A channel the gateway gave up on, still open here: superseded.
+      this.#detach(previous, "SUPERSEDED", "superseded by a resumed channel");
+      void previous.io.close({ reason: "SUPERSEDED" }).catch(() => {});
+    }
+    clearTimeout(this.#expiry);
+    this.#expiry = undefined;
+    const welcome = this.#welcome(createFrameNonce(), {
+      sid: resume.sid,
+      received: this.#channel.delivered,
+    });
+    this.#conn = conn;
+    this.#channel.attach((frame) => conn.io.send(frame), resume.received, {
+      message: welcome,
+      sid: hello.nonce,
+    });
+    this.#arm(conn);
+    this.#core.log("debug", "A session was resumed", {
+      session: conn.label,
+      received: resume.received,
+    });
+    await this.#serve(conn);
+  }
+
+  /** Makes `conn` the session's channel: heartbeats on it, `close()` ends the session. */
+  #attach(conn: SessionConnection): void {
+    this.#conn = conn;
+    this.#arm(conn);
+  }
+
+  /** Starts the heartbeat on the attached channel. */
+  #arm(conn: SessionConnection): void {
+    conn.end = (code, reason) => this.end(true, code, reason);
+    clearInterval(this.#beat);
+    this.#beat = setInterval(() => {
+      this.#prune();
+      this.#send({
+        op: "heartbeat",
+        running: [...this.#running.values()],
+        capacity: this.#core.capacity(),
+        at: Date.now(),
+      });
+    }, this.#heartbeatMs);
+  }
+
+  /**
+   * The channel `conn` dropped: the session goes on without one, for a
+   * resume, until {@link ExecutorSessionCore.resultRetentionMs} passes.
+   */
+  #detach(
+    conn: SessionConnection,
+    code: string | undefined,
+    reason: string,
+  ): void {
+    if (this.#conn !== conn) {
+      return;
+    }
+    this.#conn = undefined;
+    this.#channel.detach();
+    clearInterval(this.#beat);
+    this.#beat = undefined;
+    conn.finish({
+      clean: false,
+      ...(code === undefined ? {} : { code }),
+      reason,
+    });
+    if (this.#ended) {
+      return;
+    }
+    clearTimeout(this.#expiry);
+    this.#expiry = setTimeout(() => {
+      void this.end(false, undefined, "no resume within resultRetentionMs");
+    }, this.#core.resultRetentionMs);
+    // A dropped session with nothing in flight need not hold the process.
+    (this.#expiry as { unref?: () => void }).unref?.();
+  }
+
+  /**
+   * Ends the session for good: sends `close` when attached and `code` is
+   * given, closes the channel, and leaves every unacknowledged outcome with
+   * the executor for `status`.
+   */
+  async end(
     clean: boolean,
     code?: string,
     reason?: string,
     sendClose = true,
-  ): Promise<void> => {
-    if (ended) {
+  ): Promise<void> {
+    if (this.#ended) {
       return;
     }
-    ended = true;
-    clearInterval(beat);
-    if (sendClose && channel.sid !== undefined && code !== undefined) {
-      await channel.send({ op: "close", code, at: Date.now() }).catch(() => {});
+    this.#ended = true;
+    clearInterval(this.#beat);
+    clearTimeout(this.#expiry);
+    const conn = this.#conn;
+    const sid = this.#channel.sid;
+    if (sid !== undefined) {
+      this.#core.resumable.delete(sid);
     }
-    await io
-      .close({ ...(code === undefined ? {} : { reason: code }) })
-      .catch(() => {});
-    if (registered !== undefined) {
-      unregister(registered);
+    if (
+      conn !== undefined &&
+      sendClose &&
+      sid !== undefined &&
+      code !== undefined
+    ) {
+      await this.#channel
+        .send({ op: "close", code, at: Date.now() })
+        .catch(() => {});
     }
-    settle({
+    // What was not acknowledged stays with the executor, for `status`, for
+    // resultRetentionMs from now.
+    this.#prune();
+    for (const sent of this.#outcomes.values()) {
+      this.#core.retain(sent.ref, sent.outcome);
+    }
+    this.#outcomes.clear();
+    this.#channel.dispose();
+    this.#conn = undefined;
+    if (conn !== undefined) {
+      await conn.io
+        .close({ ...(code === undefined ? {} : { reason: code }) })
+        .catch(() => {});
+      conn.finish({
+        clean,
+        ...(code === undefined ? {} : { code }),
+        ...(reason === undefined ? {} : { reason }),
+      });
+    }
+    this.#unregister(this.live);
+    this.#settle({
       clean,
       ...(code === undefined ? {} : { code }),
       ...(reason === undefined ? {} : { reason }),
     });
-  };
+  }
 
-  const send = (message: FrameMessage): void => {
-    if (ended) {
+  /** Drops the outcomes the gateway has acknowledged. */
+  #prune(): void {
+    const acknowledged = this.#channel.acknowledged;
+    for (const [key, sent] of this.#outcomes) {
+      if (sent.seq <= acknowledged) {
+        this.#outcomes.delete(key);
+        this.#core.release(sent.ref);
+      }
+    }
+  }
+
+  /** Sends one message: into the outbox, and to the channel when attached. */
+  #send(message: FrameMessage): void {
+    if (this.#ended) {
       return;
     }
-    void channel.send(message).catch(() => {
-      void end(false, undefined, "the channel refused a frame", false);
+    const conn = this.#conn;
+    void this.#channel.send(message).catch(() => {
+      // The frame stays in the outbox; the channel is gone.
+      if (conn !== undefined) {
+        this.#detach(conn, undefined, "the channel refused a frame");
+      }
     });
-  };
+  }
 
-  const session: LiveExecutorSession = {
-    label,
-    closed,
-    close: async (options) => {
-      await end(true, options?.code ?? "DRAINING", options?.reason);
-    },
-    idle: async () => {
-      while (pending.size > 0) {
-        await Promise.allSettled([...pending]);
-      }
-    },
-    drain: async () => {
-      if (ended || draining) {
-        return;
-      }
-      draining = true;
-      await channel
-        .send({ op: "close", code: "DRAINING", drain: true, at: Date.now() })
-        .catch(() => {});
-    },
-  };
-  registered = session;
+  /** Sends an attempt's outcome, kept until the gateway acknowledges it. */
+  #deliver(
+    ref: RemoteJobRef,
+    outcome: RemoteOutcome,
+    frame: FrameMessage,
+  ): void {
+    if (this.#ended) {
+      this.#core.retain(ref, outcome);
+      return;
+    }
+    this.#core.retain(ref, outcome);
+    this.#send(frame);
+    this.#outcomes.set(`${ref.job}#${ref.attempt}`, {
+      ref,
+      outcome,
+      seq: this.#channel.sent,
+    });
+  }
 
   /** One invoke: each job run, its frames sent as they happen. */
-  const invoke = (
-    message: InvokeMessage,
-    worker: HelloMessage["worker"],
-  ): void => {
+  #invoke(message: InvokeMessage): void {
+    const core = this.#core;
     const envelope = {
       ...message,
-      worker: message.worker ?? worker ?? { id: "unknown", key: "unknown" },
+      worker: message.worker ??
+        this.#greeting.worker ?? { id: "unknown", key: "unknown" },
     } as InvokeEnvelope;
     const seen = new Set<string>();
     const { maxBatch } = core.document();
@@ -288,14 +861,15 @@ export function acceptExecutorSession(
       }
       seen.add(job.id);
       const key = `${job.id}#${job.attempt}`;
+      const queue = { ns: envelope.namespace, queue: envelope.queue };
       if (envelope.kind === "run") {
-        runQueues.set(key, { ns: envelope.namespace, queue: envelope.queue });
+        this.#runQueues.set(key, queue);
       }
-      if (draining || core.draining() || index >= maxBatch) {
-        send({
+      if (this.#draining || core.draining() || index >= maxBatch) {
+        this.#send({
           ...core.reject(
             job,
-            draining || core.draining() ? "DRAINING" : "BUSY",
+            this.#draining || core.draining() ? "DRAINING" : "BUSY",
             0,
           ),
           at: Date.now(),
@@ -307,12 +881,12 @@ export function acceptExecutorSession(
       const watch: SessionJobWatch = {
         started: (duplicate) => {
           streamed = true;
-          running.set(key, {
+          this.#running.set(key, {
             job: job.id,
             attempt: job.attempt,
             since: Date.now(),
           });
-          send({
+          this.#send({
             op: "accepted",
             job: job.id,
             attempt: job.attempt,
@@ -322,7 +896,7 @@ export function acceptExecutorSession(
           });
         },
         event: (event) => {
-          send(
+          this.#send(
             event.kind === "progress"
               ? {
                   op: "progress",
@@ -343,7 +917,7 @@ export function acceptExecutorSession(
           );
         },
         message: (data) => {
-          if (ended) {
+          if (this.#ended) {
             return false;
           }
           const frame = {
@@ -354,32 +928,32 @@ export function acceptExecutorSession(
             at: Date.now(),
           };
           const size = messageFrameBytes(frame);
-          if (size > messageLimit) {
-            throw new RemoteMessageTooLargeError(size, messageLimit, {
+          if (size > this.#messageLimit) {
+            throw new RemoteMessageTooLargeError(size, this.#messageLimit, {
               run: job.id,
             });
           }
-          send(frame);
+          this.#send(frame);
           return true;
         },
       };
       const run: Promise<void> = core
         .runJob(envelope, job, watch)
         .then((outcome) => {
-          running.delete(key);
-          runQueues.delete(key);
+          this.#running.delete(key);
+          this.#runQueues.delete(key);
           // Lines already sent as frames are not sent twice.
           const { logs, ...rest } = outcome as RemoteOutcome & {
             logs?: unknown;
           };
-          send({
+          this.#deliver({ queue, job: job.id, attempt: job.attempt }, outcome, {
             ...(streamed || logs === undefined ? rest : outcome),
             at: Date.now(),
           } as FrameMessage);
         })
         .catch((error: unknown) => {
-          running.delete(key);
-          runQueues.delete(key);
+          this.#running.delete(key);
+          this.#runQueues.delete(key);
           core.log(
             "error",
             "The remote executor failed to run a session's job",
@@ -390,130 +964,44 @@ export function acceptExecutorSession(
           );
         })
         .finally(() => {
-          pending.delete(run);
+          this.#pending.delete(run);
         });
-      pending.add(run);
+      this.#pending.add(run);
     });
-  };
+  }
 
-  void (async () => {
-    const iterator = io.frames[Symbol.asyncIterator]();
-    let helloTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Reads `conn`'s frames until it ends, or another channel supersedes it. */
+  async #serve(conn: SessionConnection): Promise<void> {
+    const core = this.#core;
+    const channel = this.#channel;
     try {
-      // The first frame is the dialler's hello, within the timeout.
-      const first = await Promise.race([
-        iterator.next(),
-        new Promise<"timeout">((resolve) => {
-          helloTimer = setTimeout(() => resolve("timeout"), HELLO_TIMEOUT_MS);
-        }),
-      ]);
-      clearTimeout(helloTimer);
-      if (first === "timeout" || first.done === true) {
-        await end(false, undefined, "no hello", false);
-        return;
-      }
-      const opened = await channel.receiveHandshake(first.value, HELLO_SID);
-      const hello = opened.ok
-        ? parseRemoteMessage(opened.message)
-        : { ok: false as const };
-      if (
-        !opened.ok ||
-        !hello.ok ||
-        hello.value.op !== "hello" ||
-        hello.value.role !== "gateway"
-      ) {
-        core.log("warn", "A session's hello was refused", {
-          session: label,
-          detail: opened.ok ? "not a gateway's hello" : opened.detail,
-        });
-        // Closed with the reason, as a WebSocket close carries it: the
-        // gateway cannot read a frame it has no key for.
-        await end(false, "SIGNATURE_INVALID", "hello refused", false);
-        return;
-      }
-      const greeting = hello.value as HelloMessage;
-      const admitted = await admitHello(greeting as unknown as FrameMessage, {
-        nonces: core.nonces,
-      });
-      if (!admitted.ok) {
-        core.log("warn", "A session's hello was refused", {
-          session: label,
-          code: admitted.code,
-          detail: admitted.detail,
-        });
-        await end(false, admitted.code, admitted.detail, false);
-        return;
-      }
-      if (!greeting.protocols.some((version) => PROTOCOLS.includes(version))) {
-        await end(
-          false,
-          "UNSUPPORTED_PROTOCOL",
-          "no protocol in common",
-          false,
-        );
-        return;
-      }
-      const asked = greeting.want?.heartbeatMs ?? greeting.want?.keepaliveMs;
-      const heartbeatMs = Math.max(core.heartbeatMs, asked ?? core.heartbeatMs);
-      const nonce = createFrameNonce();
-      const now = Date.now();
-      await channel.handshake(
-        {
-          op: "welcome",
-          v: WORKER_PROTOCOL_VERSION,
-          protocol: WORKER_PROTOCOL_VERSION,
-          role: "executor",
-          nonce,
-          ...core.document(),
-          timing: {
-            ...(greeting.want?.keepaliveMs === undefined
-              ? {}
-              : { keepaliveMs: greeting.want.keepaliveMs }),
-            heartbeatMs,
-          },
-          capacity: core.capacity(),
-          features: { ...core.document().features, session: "v1" },
-          resumed: null,
-          now,
-          at: now,
-        } satisfies WelcomeMessage as unknown as FrameMessage,
-        greeting.nonce,
-      );
-      channel.begin(sessionId(greeting.nonce, nonce));
-      register(session);
-      if (core.draining()) {
-        await session.drain();
-      }
-      beat = setInterval(() => {
-        send({
-          op: "heartbeat",
-          running: [...running.values()],
-          capacity: core.capacity(),
-          at: Date.now(),
-        });
-      }, heartbeatMs);
-
       for (;;) {
-        const next = await iterator.next();
+        const next = await conn.frames.next();
+        if (this.#conn !== conn) {
+          return;
+        }
         if (next.done === true) {
           break;
         }
         const receipt = await channel.receive(next.value);
+        if (this.#conn !== conn) {
+          return;
+        }
         if (receipt.kind === "drop") {
           continue;
         }
         if (receipt.kind === "fatal") {
           core.log("warn", "A session ended on a bad frame", {
-            session: label,
+            session: conn.label,
             code: receipt.code,
             detail: receipt.detail,
           });
-          await end(false, receipt.code, receipt.detail);
+          await this.end(false, receipt.code, receipt.detail);
           return;
         }
         const parsed = parseRemoteMessage(receipt.message);
         if (!parsed.ok) {
-          send({
+          this.#send({
             op: "problem",
             problem: {
               type: "urn:bun-jobs:error:VALIDATION",
@@ -529,13 +1017,15 @@ export function acceptExecutorSession(
         const message = parsed.value;
         switch (message.op) {
           case "invoke":
-            invoke(message as InvokeMessage, greeting.worker);
+            this.#invoke(message as InvokeMessage);
             break;
           case "cancel":
             core.cancel(message.jobs, message.reason);
             break;
           case "message": {
-            const queue = runQueues.get(`${message.run}#${message.attempt}`);
+            const queue = this.#runQueues.get(
+              `${message.run}#${message.attempt}`,
+            );
             // A message for a run this session does not carry, or one that
             // has ended, has no one to hear it.
             if (
@@ -549,7 +1039,7 @@ export function acceptExecutorSession(
                 "debug",
                 "A message for a run not running here was dropped",
                 {
-                  session: label,
+                  session: conn.label,
                   run: message.run,
                 },
               );
@@ -557,7 +1047,7 @@ export function acceptExecutorSession(
             break;
           }
           case "ping":
-            send({
+            this.#send({
               op: "pong",
               id: message.id,
               capacity: core.capacity(),
@@ -566,10 +1056,10 @@ export function acceptExecutorSession(
             break;
           case "health": {
             const health = await core.health();
-            send({
+            this.#send({
               op: "health-result",
               id: message.id,
-              ok: health.ok && !draining && !core.draining(),
+              ok: health.ok && !this.#draining && !core.draining(),
               capacity: health.capacity,
               checks: health.checks,
               at: Date.now(),
@@ -577,23 +1067,23 @@ export function acceptExecutorSession(
             break;
           }
           case "status":
-            send({
+            this.#send({
               op: "status-result",
               jobs: await Promise.all(message.jobs.map(core.status)),
               at: Date.now(),
             } as FrameMessage);
             break;
           case "close":
-            await end(true, undefined, message.code, false);
+            await this.end(true, undefined, message.code, false);
             return;
           case "problem":
             core.log("warn", "The gateway reported a problem on a session", {
-              session: label,
+              session: conn.label,
               code: message.problem.code,
             });
             break;
           default:
-            send({
+            this.#send({
               op: "problem",
               problem: {
                 type: "urn:bun-jobs:error:UNSUPPORTED_OP",
@@ -606,17 +1096,13 @@ export function acceptExecutorSession(
             } as FrameMessage);
         }
       }
-      await end(false, undefined, "the channel ended", false);
+      this.#detach(conn, undefined, "the channel ended");
     } catch (error) {
-      clearTimeout(helloTimer);
-      await end(
-        false,
+      this.#detach(
+        conn,
         undefined,
         error instanceof Error ? error.message : String(error),
-        false,
       );
     }
-  })();
-
-  return { label, closed, close: session.close };
+  }
 }

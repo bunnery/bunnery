@@ -457,6 +457,7 @@ describe("localCompute: declarations", () => {
       maxLifetimeMs: null,
       enforcesLifetime: true,
       maxCountPerCall: 3,
+      isolation: { boundary: "none", perJob: false, egress: "open" },
     });
   });
 

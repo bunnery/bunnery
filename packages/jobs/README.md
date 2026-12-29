@@ -97,10 +97,15 @@ Besides this README, every export carries JSDoc, and the
   - [One budget for several queues: `group`](#one-budget-for-several-queues-group)
   - [One unit for several queues: `group.unit: "shared"`](#one-unit-for-several-queues-groupunit-shared)
   - [Summon policy](#summon-policy)
+  - [On AWS: `./providers/aws`](#on-aws-providersaws)
+  - [On Fly: `./providers/fly`](#on-fly-providersfly)
   - [When the summoner fails: provider errors](#when-the-summoner-fails-provider-errors)
   - [Testing a provider: `./provider/testing`](#testing-a-provider-providertesting)
+  - [Signing AWS calls: `./provider/auth`](#signing-aws-calls-providerauth)
   - [Compute providers](#compute-providers)
 - [Remote executors: `createRemoteExecutor`](#remote-executors-createremoteexecutor)
+  - [Serving it: `serveHttp`](#serving-it-servehttp)
+  - [Over TCP, TLS or a Unix socket: `serveTcp`](#over-tcp-tls-or-a-unix-socket-servetcp)
   - [Each job in a container: `target`](#each-job-in-a-container-target)
 - [BunRunner](#bunrunner)
   - [Runner options](#runner-options)
@@ -191,6 +196,9 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/summon` | summoning on its own: `SummonController`, `defineSummoner`, `summonedFromArgs`, `runSummoned` and their types (all also in the root): see [Summoning a worker](#summoning-a-worker) |
 | `@bunnery/jobs/provider` | the compute provider plugin API (`defineComputeProvider`, `ProviderError`): see [Compute providers](#compute-providers) |
 | `@bunnery/jobs/provider/testing` | the provider conformance kit, for a provider's own tests: see [Testing a provider](#testing-a-provider-providertesting) |
+| `@bunnery/jobs/providers/aws` | summoning workers on AWS: `ecsRunTask`, an ECS task per unit, and `lambdaInvoke`, a Lambda invocation per unit: see [On AWS](#on-aws-providersaws) |
+| `@bunnery/jobs/providers/fly` | summoning workers on Fly: `flyMachines`, a Machine of a pool woken, or one created, per unit: see [On Fly](#on-fly-providersfly) |
+| `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4) and `resolveAwsCredentials` (AWS's credential chain): see [Signing AWS calls](#signing-aws-calls-providerauth) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](#remote-executors-createremoteexecutor) |
 | `@bunnery/jobs/container-entry` | the runner a `container` target's image runs; you never import it yourself: see [A container per attempt](#a-container-per-attempt--kind-container-) |
 
@@ -2735,6 +2743,7 @@ it fires on the first empty pass, before a dead worker's locks have lapsed.
 | Option | Type | Default | Meaning |
 |---|---|---|---|
 | `mode` | `"exit-on-idle" \| "until-stopped" \| "in-invocation"` | the summoner's `--bun-jobs-summon-mode=`, else `"exit-on-idle"` | `"exit-on-idle"` exits once idle for `idleFor`. `"until-stopped"` never exits on idle or when parked, only on a signal or the deadline, for a platform that restarts an exited service. `"in-invocation"` is `"exit-on-idle"` that resolves instead of exiting and installs no signal handlers, for a Lambda handler. |
+| `summon` | `SummonedArgs` | `summonedFromArgs()`, the process's own command line | The unit's provenance, the same `summon` its workers were built with: it sets the default `mode`, `deadline` and `grace`, and the queues the unit must run a worker for. Pass it where the summon arguments arrive another way, such as a [Lambda invoke's payload](#aws-lambda-lambdainvoke). Workers given another attempt than this one are refused with a `ConfigError`; workers given one when none is found run on the options alone, with a warning. |
 | `idleFor` | `number` | `30000` | How long idleness must hold before it stops, in ms; also how long a parked worker waits before it exits. |
 | `idleCheckInterval` | `number` | `5000` | How often idleness, parking and a function `deadline` are checked, in ms. |
 | `deadline` | `number \| () => number` | now + the summoner's `--bun-jobs-summon-max-lifetime-ms=`, else none | The latest it may run to, epoch ms. A function is re-read at every check. |
@@ -2856,7 +2865,9 @@ Every platform's grace, and what it leaves the jobs, is in
 [Shutdown budgets per platform](#shutdown-budgets-per-platform).
 
 For Lambda, where the worker must live inside one invocation, build the worker
-in the handler, never at module scope:
+in the handler, never at module scope. A worker that `lambdaInvoke` summoned
+reads its summon from the payload, and passes it to `runSummoned` too
+([AWS Lambda](#aws-lambda-lambdainvoke)):
 
 ```ts
 export async function handler(_event: unknown, context: { getRemainingTimeInMillis: () => number }) {
@@ -3513,8 +3524,44 @@ gVisor, Kata, or a microVM platform for hostile multi-tenant code); and the
 `docker` group is **root-equivalent**, so a worker that drives rootful Docker
 is as privileged as root on its host (rootless Docker or Podman avoids that).
 A job can still return a wrong result for its own attempt, and read its own
-input. Not every platform can run a container inside a worker: EC2 and other
-VMs can; Lambda, Fargate, Cloud Run and most PaaS cannot.
+input. Not every platform can run a container inside a worker: see **Where
+it runs**, below.
+
+**Where it runs.** The worker needs a container engine it may drive, on a
+host that lets it nest containers. As platforms stood in late 2026:
+
+| Where the worker runs | A `container` target inside it? | What to use for hostile jobs |
+|---|---|---|
+| EC2, a VM you reach over SSH, ECS on EC2 | yes | `container`, with `runtime: "runsc"` where gVisor is installed; on EC2, IMDSv2 with a hop limit of 1, so a container cannot reach the instance's credentials |
+| GKE Standard, Kubernetes with privileged pods | yes, if the cluster's admin allows it | better: a pod per job under a gVisor or Kata `RuntimeClass` |
+| Fly Machines | yes: Docker runs in the Machine, without KVM | a Machine per job, or `container` with gVisor in its `systrap` mode |
+| Railway Sandboxes | yes: Docker is included, and egress is open | `container`, with the default `network: "none"` |
+| Cloudflare Containers | no: its rootless Docker has host networking only, so the start-up probe fails on `--network=none` | an instance per job |
+| Lambda, Fargate, Cloud Run, Azure Container Apps and Container Instances, Render, Railway services | no: no privileged mode and no nested containers | the platform's own unit per job, [summoned](#summoning-a-worker) with a `requireIsolation` the provider declares |
+
+**Tuning the pool.** A spare takes the engine's start off an attempt's
+path, so keep about as many as attempts arrive during one container start,
+up to the worker's concurrency. More spares than that only hold memory (an
+idle Bun process each), and none raise the rate past what the engine starts
+in a second (see **Cost**, below). `spares: 0` suits a worker whose attempts
+are rare, where an idle container would wait for most of its life.
+
+What spares buy, measured on a prototype of the same design rather than on
+this pool itself (2026-10, Docker with runc on a Linux host, 40 jobs): with
+a spare ready, an attempt was handed its container in about 1 ms, against
+about 277 ms to start one cold. Throughput rose with the spares, to about 7,
+13, 20 and 27 jobs a second with 1, 2, 4 and 8, while each container's start
+slowed from about 236 ms to about 447 ms as the engine started more of them
+at once. Your engine, host and image set your own figures.
+
+**Hostile jobs on the other targets.** The table above compares the local
+targets with `container`. Beyond this host:
+
+| Target | Where the job's code runs | What a hostile job reaches |
+|---|---|---|
+| a [remote executor](#a-remote-executor-per-attempt-remoteworker) with `handlers` | in the executor's process | nothing of the worker's (its secrets, its database, its host), but everything the executor's process holds: its environment and the shared secret that signs its answers, so it could sign a forged answer to any attempt sent to that executor |
+| a remote executor with a `target` from `remoteExecutorTarget()` | in a fresh container per attempt, on the executor's host | what a `container` target allows, on that host; the shared secret stays in the executor |
+| a [summoned](#summoning-a-worker) unit | in the worker the unit runs, under that worker's own target | that worker's environment, the backend's credentials among them, unless its target is `container`; `requireIsolation` checks only what the provider declares of the unit |
 
 **Fixed, not options**: `--read-only`, `--cap-drop=ALL`, `--ipc=none`,
 `--security-opt=no-new-privileges`, `--init` (a small init as PID 1 —
@@ -3633,10 +3680,16 @@ afterwards. The reverse race is also told as it happened: a stop that lands
 before the result decides the attempt (`killed`), and if the processor still
 finished and its container exited cleanly before the kill took, the exit
 code reported is that clean 0 — killed, though the processor ran to the end. A forced close kills at once, with no `close` first. A
-`docker stop` from outside is handled as a close: the runner inside asks the
-processor to stop, the attempt fails with `RunKilledError`, and the container
-exits 143 by `closeTimeout` at the latest; a processor that sends itself
-`SIGTERM` ends the same way. A killed container counts as gone once its
+`docker stop` from outside, once the runner inside has been given the
+attempt, is handled as a close: the runner asks the processor to stop, the
+attempt fails with `RunKilledError` (even while the processor is still
+loading), and the container exits 143 by `closeTimeout` at the latest; a
+processor that sends itself `SIGTERM` ends the same way. A `docker stop` that
+lands earlier, while the container is still starting and before its runner
+has said it is ready and taken the attempt, ends the container at once with
+143 and no run begun, so the attempt fails with `ChildExitError` ("Child
+exited (code 143, …) before reporting a result"), as a `child-process`
+attempt whose process is sent `SIGTERM` from outside does at any point. A killed container counts as gone once its
 attached `docker run --rm` has exited, which the engine allows only after the
 container is destroyed; the `docker kill` and `docker rm` commands that
 killed it may return a little later, after `close()` has resolved.
@@ -3744,14 +3797,16 @@ names another).
 
 ### A remote executor per attempt: `RemoteWorker`
 
-A `RemoteWorker` (`jobs.remoteWorker()`, or a `BunQueueWorker` with
-`target: { kind: "endpoint", … }`) sends each attempt to a
+A `RemoteWorker` (`jobs.remoteWorker(queue, endpoint, options?)`, or
+`new RemoteWorker(queue, endpoint, { namespace, driver, … })` from the
+package root) sends each attempt to a
 [remote executor](#remote-executors-createremoteexecutor): a serverless
 function, a container service or any process that answers HTTP, with no
 access to the queue's store. The worker keeps the claim, renews the lease for
 the whole call and records how the attempt ended; the executor's handler for
 the job's name runs it. It takes no processor, since the executor's handlers
-run the jobs.
+run the jobs: a `BunQueueWorker` given `target: { kind: "endpoint", … }` is a
+`ConfigError` whatever its processor.
 
 ```ts
 // The worker, beside the store:
@@ -3781,8 +3836,8 @@ from `@bunnery/nest/jobs` registers the same worker in the application, and
 
 | Option | Default | Meaning |
 |---|---|---|
-| `url` | required, unless `provider` locates the executor | The executor's address. `https:`, or `http:` to a loopback address only. No credentials in it. |
-| `provider` | none: `url` is reached over HTTPS | A configured provider with an execute facet, which carries every request: `httpsExecute({ url, headers })` from `@bunnery/jobs/providers/https`, or a plugin's for a platform's own path. See [Through a provider](#through-a-provider). |
+| `url` | required, unless `provider` locates the executor | The executor's address. `https:`, or `http:` to a loopback address only; or a WebSocket: `wss:`, `ws:` to a loopback address, or `ws+unix:///path` for a Unix socket ([Over a WebSocket](#over-a-websocket-wsexecute)); or TCP: `tcp+tls://host:port`, `tcp://host:port` or `unix:///path` ([Over TCP, TLS or a Unix socket](#over-tcp-tls-or-a-unix-socket)). Each but `https:` and `http:` is a session channel. No credentials in it. |
+| `provider` | none: `url` is reached over HTTPS, a WebSocket or TCP, as its scheme says | A configured provider with an execute facet, which carries every request: `httpsExecute({ url, headers })` from `@bunnery/jobs/providers/https`, `wsExecute({ url, headers, maxBufferedBytes })` from `@bunnery/jobs/providers/ws`, `tcpExecute({ url, tls })` from `@bunnery/jobs/providers/tcp`, or a plugin's for a platform's own path. See [Through a provider](#through-a-provider). |
 | `secret` | required | The key both sides sign with, at least 32 bytes, each key of a list too (a shorter one is a `ConfigError` here, as on the executor); a list signs with the first and accepts any, for a rotation. |
 | `timeout` | the executor's `maxDurationMs` | How long one attempt may take on the executor, its transport tries included. The worker renews the lease meanwhile, so `lockDuration` does not bound it; the job's own `timeout` still does. |
 | `maxInFlight` | the worker's `concurrency` | Most attempts in flight to the executor at once: lower it when the executor's concurrency is the scarce resource. |
@@ -3794,7 +3849,7 @@ from `@bunnery/nest/jobs` registers the same worker in the application, and
 | `batchWindow` | `0` | How long, in ms, the worker waits to fill a batch once one attempt is ready. `0` sends what is ready at once. |
 | `heartbeat` | `{ acceptTimeoutMs: 5000 }` | `acceptTimeoutMs`: how long the executor has to confirm that it started a job. Asked through its attempt status once that much has passed with no answer; a job it has not started is sent again. Applies only to an executor that keeps outcomes (it advertises attempt status), or to a streamed answer. |
 | `binding` | chosen | How the executor answers: `"http-stream"`, a stream of signed frames as the job runs, or `"http"`, one answer at its end. Unset, the worker streams when the executor's handshake says it can and nothing on the way holds the stream back; see [Streamed answers](#streamed-answers-binding). |
-| `tls` | the system's trust store | `{ ca?, serverName?, cert?, key? }`: `ca` trusts a private CA (PEM, or a list), `serverName` is the name the executor's certificate is checked against, and `cert` with `key` is a client certificate for an executor that requires mutual TLS. |
+| `tls` | the system's trust store | `{ ca?, serverName?, cert?, key? }`: `ca` trusts a private CA (PEM, or a list), `serverName` is the name the executor's certificate is checked against, and `cert` with `key` is a client certificate for an executor that requires mutual TLS. For an `https:` or `tcp+tls:` url only. |
 
 How each answer is handled:
 
@@ -3838,7 +3893,9 @@ How each answer is handled:
 - **A busy executor is waited for inside the claim.** A 429, a 503 with
   `BUSY` or `DRAINING`, or a job it turned away as `BUSY`, `DRAINING` or
   `DUPLICATE_RUNNING` is tried again after its `retry-after` (else a
-  backoff), without using a transport try or counting toward the breaker.
+  backoff), never waiting longer than `transportRetry.maxDelay` (5 s by
+  default) whatever the executor asked, and without using a transport try or
+  counting toward the breaker.
 - **A stale claim ends the attempt at once.** A job the executor turns away
   as `STALE_FENCE` (a newer claim of it has reached the executor) fails with
   `RemoteEndpointError` (`problem: "STALE_FENCE"`) without another try.
@@ -3893,6 +3950,10 @@ the executor keeps outcomes.
   first one, or three in a row) opens the breaker, and no job is failed for
   it.
 
+[Choosing a binding](docs/remote/transports.md) compares the two, and the
+[`http`](docs/remote/transports/http.md) and
+[`http-stream`](docs/remote/transports/http-stream.md) guides cover each.
+
 The worker's record says where its attempts run: `kind: "endpoint"`,
 `processor: "remote"`, the executor's origin (or a provider's label for it)
 as `endpoint`, and, once it has answered, `remote` with the transport's
@@ -3936,7 +3997,8 @@ const worker = jobs.remoteWorker("media", {
 - **A provider's errors feed the breaker by kind.** `auth` and
   `misconfigured` open it at once, and `misconfigured` makes the provider
   find the endpoint again; `transient` and `quota` count toward it; a
-  `throttled` platform is waited out (`retryAfterMs`) without counting.
+  `throttled` platform is waited out (`retryAfterMs`, up to
+  `transportRetry.maxDelay`) without counting.
   The outage's log line names the provider and its `PROVIDER_<KIND>` code.
 - **Its declared secrets are redacted** from what it logs, as a summon
   provider's are, and it is listed by `GET /providers` with
@@ -3959,19 +4021,84 @@ so the channel itself need not be trusted. On the executor's side,
 waits for the executor to dial in (`"reverse"`) is refused with a
 `ConfigError`, as this version does not carry that yet.
 
+#### Over TCP, TLS or a Unix socket
+
+A `url` of `tcp+tls://host:port`, `tcp://host:port` or `unix:///path` (or
+`provider: tcpExecute({ url, tls })` from `@bunnery/jobs/providers/tcp`,
+the same connection as a provider) carries the attempts over one session
+on a raw connection, in signed, numbered binary frames, to an executor
+that [`serveTcp()`](#over-tcp-tls-or-a-unix-socket-servetcp) serves. No
+HTTP is involved, so an attempt costs a frame rather than a request.
+
+```ts
+const worker = jobs.remoteWorker("media", {
+  url: "tcp+tls://media.internal:7443",
+  secret: process.env.MEDIA_EXECUTOR_SECRET!,
+  tls: { ca: process.env.INTERNAL_CA_PEM! }, // a private CA; serverName, cert and key as for https:
+});
+```
+
+- **The port** defaults to 7443. The url takes no credentials, path, query
+  or fragment, and `binding` and `headers` do not apply.
+- **Plain `tcp://` across a network is sealed.** To anything but a
+  loopback address, every frame after the handshake is encrypted with
+  AES-256-GCM, under keys both sides derive from the secret and the
+  session's nonces. Both sides agree it in the signed handshake, so nothing
+  on the way can turn it off. Over `tcp+tls:`, `unix:` and loopback the
+  frames are MAC'd only.
+- **TLS** offers the ALPN protocol `bun-jobs/1`. A certificate that does
+  not verify, or names another host, opens the breaker as a
+  misconfiguration (`PROVIDER_MISCONFIGURED`).
+- **A dropped connection is resumed** on a new one, as any resumable
+  session is (below): each frame sent again takes a new packet number, and
+  a sealed session stays sealed. When the new connection reaches an
+  executor that no longer holds the session, the worker asks about each
+  attempt it had sent.
+- **A refusal carries no reason.** TCP has no close code, so a `hello` the
+  executor refuses (a wrong secret, a clock too far off) reaches the worker
+  as a session closed before its `welcome`; the executor's log says why.
+
+[The `tcp` guide](docs/remote/transports/tcp.md) has the rest, and the
+protocol's [Appendix D](docs/remote/PROTOCOL.md#appendix-d-the-tcp-binding)
+the bytes.
+
 - **A silent channel is dropped.** The executor sends a `heartbeat` listing
   what runs at least every `heartbeat.keepaliveMs` (10 s by default, 1 to
   50 s; it uses its own `heartbeatMs` when that is longer), and the worker
   pings a quiet one. Nothing at all for `heartbeat.livenessTimeoutMs`
-  (default 2.5 × the keepalive, at least twice it) drops the channel with a
-  `warn`, counts it `lost`, and asks the executor about its attempts as for a
-  lost answer. A streamed HTTP answer follows the same rule: once it is cut,
+  (default 2.5 × the keepalive, at least twice it) drops the channel, which
+  is then resumed (next point) or, when it cannot be, counted `lost` with a
+  `warn`, and the executor is asked about its attempts as for a lost answer.
+  A streamed HTTP answer follows the same rule: once it is cut,
   the worker re-attaches and asks the attempt's status together, and waits
   for each at most one keepalive interval.
+- **A dropped session is resumed.** When the provider declares its channel
+  `resumable` and the executor advertises `resume` (the reference executor
+  does), the worker opens a new channel and resumes the session on it: each
+  side sends again what the other had not received, so the attempts carry
+  on, run once, and the record counts it `resumed`. It tries for
+  `heartbeat.resumeWindowMs` (30 s by default, 1 s to 10 minutes), backing
+  off from 250 ms to 5 s with jitter; a resumed channel that drops again
+  before any frame crosses it continues the same window and backoff, so a
+  frame that kills every channel cannot be resumed forever. An executor that no longer holds the
+  session (it restarted, or its `resultRetentionMs` passed) answers with a
+  new one, on which the worker asks `status` about the old one's attempts:
+  done ones settle from the outcome the executor kept, running ones are
+  joined, and the rest take the lost path. Until the window passes, the
+  session takes no new attempt; the worker opens another for them.
+  [The resume example](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/09-integrations/remote-session-resume.ts)
+  cuts a WebSocket mid-job.
 - **An attempt left out of the heartbeats is asked about.** A job the
   executor confirmed and then stops listing for `heartbeat.attemptSilenceMs`
   (default 3 × the keepalive, at least twice it) is asked about, as for a
   lost answer.
+- **Over `"http"`, a hung executor is seen only at the job's `timeout`.**
+  Its answer comes once, when the job ends, and nothing arrives meanwhile,
+  so a process that stops answering (stopped, hung, or behind a path that
+  still accepts the connection) holds the attempt until the job's `timeout`
+  ends it, or the executor's `maxDurationMs` (5 minutes by default) when the
+  job has none. Give a remote job a `timeout`, or use `"http-stream"`, whose
+  heartbeats find it within `heartbeat.attemptSilenceMs` plus one interval.
 - **A refused `hello` opens the breaker at once.** The executor closes the
   channel with the reason: `SIGNATURE_INVALID` (the two sides do not share
   the key), `SIGNATURE_TIMESTAMP` (the clocks disagree), `REPLAYED` or
@@ -3979,6 +4106,52 @@ waits for the executor to dial in (`"reverse"`) is refused with a
 - **A draining executor takes nothing new.** When it drains it tells each
   session, and the worker sends that session's next attempts elsewhere, or
   opens a fresh one.
+
+#### Over a WebSocket: `wsExecute`
+
+A `wss:` url, or `wsExecute()` from `@bunnery/jobs/providers/ws`, carries
+the worker's sessions over WebSockets, one socket per session, each session
+frame one text message. Serve the executor's side with
+[`serveWebSocket`](#serving-it-over-websockets-servewebsocket);
+[the `ws` guide](docs/remote/transports/websocket.md) covers both sides,
+what each failure looks like and what to put in front of it.
+
+```ts
+import { wsExecute } from "@bunnery/jobs/providers/ws";
+
+const worker = jobs.remoteWorker("media", {
+  provider: wsExecute({
+    url: "wss://media.example.com/jobs",
+    headers: { authorization: `Bearer ${process.env.PLATFORM_TOKEN}` },
+  }),
+  secret: process.env.MEDIA_EXECUTOR_SECRET!,
+});
+// or, with no headers of a platform's own:
+// jobs.remoteWorker("media", { url: "wss://media.example.com/jobs", secret });
+```
+
+- **The upgrade is signed.** It names the subprotocol `bun-jobs.v1` and
+  carries a fresh `bun-jobs-id` and its `bun-jobs-signature`, as the
+  handshake's `GET` does, so the executor refuses an unsigned, wrongly
+  signed or replayed upgrade with `401` before any socket opens, and a
+  worker whose key or clock is refused opens its breaker at the first
+  refusal, naming the code. A provider's facet gets those headers as
+  `ctx.headers` in `open()`.
+- **`wss:` everywhere but this machine.** `ws:` is accepted only to a
+  loopback address, and `ws+unix:///path/to.sock` reaches an executor on a
+  Unix socket. The target's `tls` (`ca`, `serverName`, `cert`, `key`) applies
+  to `wss:`.
+- **A dropped socket is resumed** on a new one (see the session points
+  above), which needs the new socket to reach the same executor: one
+  instance, or a sticky route in front of several. Without one, the
+  attempts settle through `status`.
+- **Bun's client buffers without a limit**, so a send waits while the
+  socket holds more than `maxBufferedBytes` unsent (1 MiB by default, 16 KiB
+  to 256 MiB).
+- **The close code says why a socket ended:** `1000` complete, `4400` a
+  frame the protocol does not allow (a binary message), `4401` a signature,
+  `4408` liveness, `4409` taken over by a resume, `4413` too large, `4429`
+  busy, `4503` draining.
 
 #### Health: the canary and readiness
 
@@ -4020,6 +4193,8 @@ judged it yet: before the first answer, or with neither a canary nor
 readiness. A worker that publishes events sends a `state` event with each
 change (`remote degraded (canary-failed)`, `remote healthy`), which the jobs
 UI's Workers page shows.
+[`docs/remote/health.md`](docs/remote/health.md) follows it end to end,
+from the executor's checks to the Workers page.
 
 ```ts
 jobs.remoteWorker("media", {
@@ -4199,7 +4374,9 @@ script of yours: capped by `maxUnits`, with the same environment allowlist
 as a `child-process` target (`CHILD_BASE_ENV`, `env`, `passEnv`,
 `--no-env-file`; see [Hardening a child process](#hardening-a-child-process))
 and no orphans left when the host exits or is signalled (a host killed
-outright leaves its units running until they idle out). See
+outright leaves its units running until they idle out). It declares no
+isolation (`{ boundary: "none", perJob: false, egress: "open" }`), so a
+policy whose `requireIsolation` asks for more than `"none"` refuses it. See
 [Summoning on this host](docs/providers/user-guide.md#summoning-on-this-host-localcompute).
 
 The summoned process runs the worker with `summon: summonedFromArgs()` (see
@@ -4968,8 +5145,9 @@ Example: [`02-queues/summon-shared-unit.ts`](https://github.com/bunnery/bunnery/
 | `backoff` | `30_000` to `900_000` | The wait after a failed or lost attempt, doubling. |
 | `circuit` | `5` failures, `900_000` | When to stop, and for how long; half-open once it closes (see above). |
 | `budget` | `30`/hour, `300`/day; off in a group with a budget | Attempts per queue, or `false` for no limit (attempts are still counted and shown). A hit never fails a job. |
-| `maxLifetime` | `3_600_000` | Passed to the worker as `--bun-jobs-summon-max-lifetime-ms`. |
+| `maxLifetime` | `3_600_000`, or the summoner's own cap when lower (Lambda's 15 minutes) | Passed to the worker as `--bun-jobs-summon-max-lifetime-ms`. Above the summoner's cap it is a `ConfigError`. |
 | `servedBy` | `"any-worker"` | Or `"summoned-only"`. Paused and parked workers never serve. |
+| `requireIsolation` | none | The least isolation the summoner must declare (its `capabilities.isolation`): a boundary, `"none"` < `"container"` < `"gvisor"` < `"microvm"` = `"vm"`, or `{ boundary, perJob?, egress? }` with `perJob: true` for a boundary per job and `egress` (`"none"` < `"restricted"` < `"open"`) the most open network access accepted. A summoner that declares less, or nothing (none), is a `ConfigError` when the controller binds it; a provider whose config validates asynchronously is checked once it is ready, and then every check throws it and the summon status's `summoner.readiness` is `"failed"`. |
 | `scaleDown` | `300_000` | Scale style: how long nothing is outstanding before the count goes to 0. |
 | `summonTimeout` | `30_000` | How long one summoner call may take; its `signal` aborts then. Also how long an attempt waits for a provider whose config validates asynchronously (`ready`), and how long `close()` waits for `summon` events still publishing. |
 | `env` | `{}` | Static environment for every request. Never identity. |
@@ -5059,6 +5237,253 @@ long and in which characters `request.dedupeKey` may be) and `shutdown`. A
 request's `id` never repeats, even after the queue's state is purged, and
 everything in it but `demand` and `reason` is a pure function of that id, so a
 platform that remembers idempotency tokens can be handed it as one.
+
+### On AWS: `./providers/aws`
+
+First-party summoners for AWS, built on the public provider API like any
+other provider and signed with [`./provider/auth`](#signing-aws-calls-providerauth),
+so no AWS SDK is installed. Bun only.
+
+#### AWS ECS tasks: `ecsRunTask`
+
+An ECS task per summoned unit, started with `RunTask`, on Fargate (the
+default), Fargate Spot, or a capacity provider of the cluster (EC2, ECS
+Managed Instances).
+
+```ts
+import { BunJobs } from "@bunnery/jobs";
+import { ecsRunTask } from "@bunnery/jobs/providers/aws";
+
+const jobs = new BunJobs({
+  driver: { type: "sql", url: process.env.DATABASE_URL! },
+  summon: {
+    emails: {
+      summoner: ecsRunTask({
+        region: "eu-west-1",
+        cluster: "jobs",
+        taskDefinition: "jobs-worker:3",
+        container: "worker",
+        subnets: ["subnet-0abc"],
+        securityGroups: ["sg-0abc"],
+      }),
+    },
+  },
+});
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `region` | required | The AWS region. |
+| `cluster` | required | The cluster's name or ARN. RunTask remembers its tokens per cluster. |
+| `taskDefinition` | required | `family`, `family:revision` or an ARN. |
+| `container` | required | The container that runs the worker. Its `entryPoint` starts your worker script: the summon arguments become its `command`, and the policy's `env` its environment. |
+| `subnets`, `securityGroups` | required | The task's network interface (`awsvpc`): put it where the jobs backend is reachable. |
+| `capacity` | `"FARGATE"` | `"FARGATE_SPOT"`, or a capacity provider's name. |
+| `assignPublicIp` | `false` | For a subnet without a NAT gateway. |
+| `stopTimeout` | `30_000` | The task definition's `stopTimeout` in ms, at most `120_000`: the worker's grace after `SIGTERM`. Set the same value in the task definition. |
+| `credentials` | the AWS chain | Fixed credentials, a function, or `{ assumeRole: { roleArn, externalId? } }`. |
+| `endpoint` | `https://ecs.<region>.amazonaws.com` | Another origin, for tests. |
+| `bootBudget` | `180_000` | How long a task may take to register its worker, in ms. |
+
+- **The role needs** `ecs:RunTask`, `ecs:DescribeTasks` and `ecs:StopTask`,
+  `iam:PassRole` on the task's roles, and for `validate()`
+  `ecs:DescribeClusters` and `ecs:DescribeTaskDefinition`.
+- **RunTask's `clientToken` is the attempt's dedupe key**, which ECS
+  remembers per cluster for up to a day. ECS answers a repeat with the same
+  parameters by the tasks the first call started, with nothing to say it is
+  a repeat, so the provider remembers the tokens it sent: a retry from the
+  same process is `deduped`. A repeat from another process reads as
+  `started` with the same tasks, and starts nothing. A token reused with
+  other parameters is ECS's `ConflictException`, `deduped` with the tasks it
+  names.
+- **A 200 that started no task is `unavailable`**, with ECS's reason
+  (`RESOURCE:MEMORY`): Fargate had no capacity just then.
+- **The overrides must fit RunTask's 8,192 characters**, the summon
+  arguments and the env together. A policy over it is refused with a
+  `ConfigError` when the controller is built, and a call over it with a
+  `misconfigured` `ProviderError`; nothing is cut.
+- **Isolation**: on Fargate and Fargate Spot it declares `"microvm"`. AWS:
+  "Each Fargate task has its own isolation boundary and does not share the
+  underlying kernel, CPU resources, memory resources, or elastic network
+  interface with another task"
+  ([AWS Fargate](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/AWS_Fargate.html)).
+  On any other capacity it declares `"container"`: tasks share an
+  instance's kernel. Neither is per job (a task's worker runs many jobs),
+  and egress is `"open"`, since the provider cannot see what the security
+  groups allow.
+- **Its errors** map ECS's codes: throttling is `throttled` (waiting two
+  seconds, since ECS sends no `Retry-After`), a missing cluster or a bad
+  parameter `misconfigured`, a refused signature `auth`.
+
+#### AWS Lambda: `lambdaInvoke`
+
+An asynchronous invocation (`X-Amz-Invocation-Type: Event`) per summoned
+unit. The summon arguments travel in the invoke's payload, and the function's
+handler runs the worker inside the invocation, in `"in-invocation"` mode, so
+it returns with nothing left behind.
+
+```ts
+import { BunJobs } from "@bunnery/jobs";
+import { lambdaInvoke } from "@bunnery/jobs/providers/aws";
+
+// The producer's side: summon a Lambda while emails wait.
+const jobs = new BunJobs({
+  driver: { type: "sql", url: process.env.DATABASE_URL! },
+  summon: {
+    emails: { summoner: lambdaInvoke({ region: "eu-west-1", functionName: "jobs-worker" }) },
+  },
+});
+```
+
+```ts
+import { BunJobs, runSummoned, summonedFromArgs } from "@bunnery/jobs";
+import { SUMMON_PAYLOAD_KEY } from "@bunnery/jobs/providers/aws";
+
+// The function's side: a context with no summon policies of its own.
+const workers = new BunJobs({ driver: { type: "sql", url: process.env.DATABASE_URL! } });
+
+export async function handler(
+  event: { [SUMMON_PAYLOAD_KEY]?: { argv: string[] } },
+  context: { getRemainingTimeInMillis(): number },
+) {
+  const summon = summonedFromArgs(event[SUMMON_PAYLOAD_KEY]?.argv ?? []);
+  const worker = workers.worker("emails", sendEmail, { summon });
+  return await runSummoned(worker, {
+    summon,
+    mode: "in-invocation",
+    deadline: Date.now() + context.getRemainingTimeInMillis(),
+  });
+}
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `region` | required | The AWS region. |
+| `functionName` | required | The function's name, never its ARN. |
+| `qualifier` | none (`$LATEST`) | A version or alias to invoke. |
+| `credentials` | the AWS chain | As for `ecsRunTask`. |
+| `endpoint` | `https://lambda.<region>.amazonaws.com` | Another origin, for tests. |
+| `bootBudget` | `60_000` | How long an invocation may take to register its worker, in ms. |
+
+- **The payload is `{ bunJobsSummon: { argv: [...] } }`**, the same
+  arguments every other summoner passes on a command line, read with
+  `summonedFromArgs(argv)`. They ask for `"in-invocation"`, since Lambda
+  sends no stop signal, and a lifetime of 15 minutes unless the policy's
+  `maxLifetime` is shorter. `SUMMON_PAYLOAD_KEY` is the key. Pass the result
+  to `runSummoned` as `summon` too: Lambda's own `process.argv` names no
+  summon, so without it the mode, the deadline and the queue check would be
+  missing.
+- **Build the function's `BunJobs` with no `summon` policies.** It is built
+  when the module loads, before any event, so it cannot know it was
+  summoned, and a policy there would run a summon controller inside Lambda.
+- **No dedupe.** An asynchronous invoke takes no idempotency key, and Lambda
+  may deliver an event twice. Set the function's asynchronous retries to 0
+  (`MaximumRetryAttempts`), which `validate()` checks; a duplicate runs as an
+  ordinary worker and finds little to claim.
+- **The policy's `env` is refused** when the controller is built: a
+  function's environment is its own configuration, not the invocation's.
+- **An inactive function** (a VPC function left idle) fails its invoke while
+  Lambda wakes it: that is `unavailable`, retried in 30 seconds. A function
+  being updated is `unavailable` for 5 seconds.
+- **The role needs** `lambda:InvokeFunction`, and for `validate()`
+  `lambda:GetFunctionConfiguration` and `lambda:GetFunctionEventInvokeConfig`.
+- **Jobs must fit the invocation**: 15 minutes at most, and the function's
+  own timeout. `runSummoned`'s `deadline` stops claiming `shutdownBuffer`
+  before it.
+- **Isolation**: it declares `"microvm"`. AWS: Lambda's workers are "bare
+  metal Amazon EC2 AWS Nitro instances" running "hardware-virtualized Micro
+  Virtual Machines (MVM) created by Firecracker"
+  ([Security Overview of AWS Lambda](https://docs.aws.amazon.com/pdfs/whitepapers/latest/security-overview-aws-lambda/security-overview-aws-lambda.pdf)).
+  Not per job (an invocation's worker runs many jobs), and egress `"open"`.
+
+### On Fly: `./providers/fly`
+
+A first-party summoner for [Fly Machines](https://docs.fly.io/machines/overview),
+through the Machines REST API with a token (`fly tokens deploy`), so no SDK
+is installed. Bun only.
+
+#### Fly Machines: `flyMachines`
+
+A Fly Machine per summoned unit, in one of two modes.
+
+- **`"wake"`, the default**: a pool of Machines you created beforehand and
+  left stopped. Each summon starts the first stopped one, under a lease
+  (`POST …/lease`, its nonce on the start), so two controllers never start
+  the same Machine. A start usually takes under a second. The pool's size
+  is the most units there can be.
+- **`"create"`**: a Machine per unit, created from `config` with the summon
+  arguments after `config.init.cmd` and `auto_destroy` set, so Fly destroys
+  it when the worker exits. Slower to start, but every unit gets the
+  arguments, so it can serve [a shared unit](#one-unit-for-several-queues-groupunit-shared).
+
+```ts
+import { BunJobs } from "@bunnery/jobs";
+import { flyMachines } from "@bunnery/jobs/providers/fly";
+
+const jobs = new BunJobs({
+  driver: { type: "sql", url: process.env.DATABASE_URL! },
+  summon: {
+    // Wake one of three stopped Machines.
+    emails: {
+      summoner: flyMachines({
+        app: "jobs-workers",
+        machines: ["148ed193b95389", "e784a1b2c3d4e5", "9080e6f5a1d287"],
+      }),
+    },
+    // Or create one per unit.
+    reports: {
+      summoner: flyMachines({
+        app: "jobs-workers",
+        mode: "create",
+        region: "ams",
+        config: {
+          image: "registry.fly.io/jobs-workers:latest",
+          init: { cmd: ["bun", "worker.ts"] },
+          stop_config: { signal: "SIGTERM", timeout: 30_000_000_000 },
+        },
+      }),
+    },
+  },
+});
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `app` | required | The Fly app the Machines belong to. |
+| `token` | `FLY_API_TOKEN` | The Machines API token, sent as `Authorization: Bearer …`. Read from the environment once, when the provider is configured. |
+| `mode` | `"wake"` | `"wake"` or `"create"`. |
+| `machines` | required in `"wake"` | The pool's Machine ids, tried in order. |
+| `config` | required in `"create"` | The Machine config each unit is created with, as the Machines API takes it: `image` and `init.cmd` (the worker's command) are required, and `env` gets the policy's `env` added. |
+| `region` | the app's | `"create"` only: where Machines are created. |
+| `endpoint` | `https://api.machines.dev` | Another origin, for tests. |
+| `bootBudget` | `60_000` | How long a unit may take to register its worker, in ms. |
+
+- **A pool Machine gets no summon arguments.** Its command and environment
+  were fixed when it was created, so its worker runs `runSummoned(worker)`
+  without them, in `"exit-on-idle"` mode, and a policy's `env` is refused
+  when the controller is built. Set `runSummoned`'s `grace` in the worker
+  file, since no summoner passes it.
+- **Fly stops a Machine with SIGINT and kills it 5 s later**, by default.
+  Raise `kill_timeout` (up to 300 s) or, in `"create"` mode,
+  `config.stop_config.timeout` (in nanoseconds), and set `grace` to match. In
+  `"create"` mode the summoner reads `stop_config` and passes its grace on.
+- **Exit 0 on a drain**, which `runSummoned` does: Fly's default restart
+  policy restarts only a non-zero exit, so an exit 0 leaves a pool Machine
+  stopped for the next wake.
+- **No `services`** on a worker Machine: Fly Proxy may stop a Machine with
+  services while its worker runs. `validate()` warns about one, and fails on
+  a pool Machine the app does not have.
+- **No dedupe.** Neither a start nor a create takes an idempotency key; in
+  `"wake"` mode the lease keeps two callers off one Machine.
+- **A full region or a spent quota**: Fly does not document these answers.
+  An answer whose error names insufficient resources or capacity is
+  `unavailable`, a `402` is `quota`, and a `429` is `throttled` (a second
+  when it sends no `Retry-After`: the Machines API allows one call per
+  second per action on a Machine).
+- **Isolation**: it declares `"microvm"`. Fly: "Application code runs in
+  Firecracker microVMs", "based on strong hardware virtualization"
+  ([Fly.io architecture](https://docs.fly.io/reference/architecture)). Not
+  per job (a Machine's worker runs many jobs), and egress `"open"`.
 
 ### When the summoner fails: provider errors
 
@@ -5185,6 +5610,51 @@ Example: [`02-queues/custom-provider.ts`](https://github.com/bunnery/bunnery/blo
 ([`02-queues/helpers/nimbus-platform.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/helpers/nimbus-platform.ts))
 conforming, and a copy calling the global `fetch` failing `summon.routing.through-ctx-fetch`.
 
+### Signing AWS calls: `./provider/auth`
+
+A provider for an AWS service signs its calls with `signAwsRequest`
+(Signature Version 4 over a `Request`, on WebCrypto, held to AWS's
+published test vectors) and gets its credentials from
+`resolveAwsCredentials`, with no SDK and no dependency. The first-party
+AWS providers use exactly these.
+
+```ts
+import { resolveAwsCredentials, signAwsRequest } from "@bunnery/jobs/provider/auth";
+
+const request = await signAwsRequest(
+  new Request("https://batch.eu-west-1.amazonaws.com/v1/submitjob", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jobName: "nightly", jobQueue: "jobs", jobDefinition: "worker" }),
+  }),
+  { credentials: await resolveAwsCredentials(), region: "eu-west-1", service: "batch" },
+);
+const response = await fetch(request);
+```
+
+Inside a provider, send it with the call's `ctx.fetch` instead, as every
+platform call must go (the conformance kit checks it).
+
+- **The chain**, with no source given, in the AWS SDKs' order: the
+  environment's keys (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
+  `AWS_SESSION_TOKEN`), a web identity (EKS IRSA), the container endpoint
+  (an ECS task role, EKS Pod Identity), then EC2's instance profile through
+  IMDSv2. Temporary credentials are cached and refreshed five minutes before
+  they expire. Shared config files and SSO profiles are not read: a server
+  runs with a role.
+- **Other sources**: fixed `AwsCredentials`, a function returning them, or
+  `{ assumeRole: { roleArn, externalId? } }` for a summoner in one account
+  starting work in another.
+- **Failures** reject with a `ProviderError`: `auth` when nothing yields
+  credentials or STS refuses, `throttled` when STS throttles. No message
+  carries a secret.
+- **Every service but S3.** The path is signed as it goes on the wire,
+  encoded once more, as AWS asks of those services.
+
+It is public at `0.x`, like the rest of the provider API, and frozen when
+the provider core reaches `1.0`. Every member is in the
+[API reference](docs/providers/reference.md#bunneryjobsproviderauth).
+
 ### Compute providers
 
 A summoner for a platform can be published as a **compute provider**: a
@@ -5203,7 +5673,8 @@ executor. Its guides ship in this package, in `docs/providers/`:
 - [Writing a compute provider](docs/providers/author-guide.md): step by
   step, from the starter template.
 - [API reference](docs/providers/reference.md): every export of
-  `./provider`, `./provider/testing` and `./summon`, and every member.
+  `./provider`, `./provider/testing`, `./provider/auth` and `./summon`, and
+  every member.
 - [Security](docs/providers/security.md): what a provider can reach, what
   is redacted, and what never reaches API clients.
 
@@ -5220,6 +5691,24 @@ name, and answers a redelivered attempt from its store instead of running it
 again. It imports no Bun, Node or driver module, so it runs on Bun, Node,
 Deno and in a V8 isolate. A [`RemoteWorker`](#a-remote-executor-per-attempt-remoteworker)
 is the end that calls it.
+
+**The guides.** [`docs/remote/`](docs/remote/README.md) ships in the
+package: [the executor guide](docs/remote/executor-guide.md) (handlers,
+serving, what it keeps), [choosing a binding](docs/remote/transports.md)
+with a guide each for [`http`](docs/remote/transports/http.md),
+[`http-stream`](docs/remote/transports/http-stream.md),
+[`ws`](docs/remote/transports/websocket.md) and
+[`tcp`](docs/remote/transports/tcp.md), and
+[health](docs/remote/health.md).
+
+**In another language.** The protocol is specified in
+[`docs/remote/PROTOCOL.md`](docs/remote/PROTOCOL.md), with real
+exchanges and known-answer vectors for the signatures and frames, so an
+executor (or a worker) can be written without this package;
+[`docs/remote/openapi.json`](docs/remote/openapi.json) is the executor's
+HTTP surface as OpenAPI 3.1, every message a JSON Schema, and
+[`docs/remote/LIMITATIONS.md`](docs/remote/LIMITATIONS.md) says what each
+binding does not do.
 
 ```ts
 import { createRemoteExecutor } from "@bunnery/jobs/remote";
@@ -5250,6 +5739,8 @@ timer handled for long jobs and streams.
 | `store` | in memory | Where outcomes and fences are kept. |
 | `nonces` | in memory | Where seen signatures are kept, to refuse a replay. |
 | `heartbeatMs` | `5_000` | How often a streamed answer or a session says what runs, from 1 s to 60 s; a session uses the worker's `keepaliveMs` when that is longer. |
+| `resumeBufferBytes` | `4_194_304` | The most a session holds of what it sent and the worker has not acknowledged, from 64 KiB to 256 MiB: what a resume sends again. When full, new frames wait; a dropped session that fills it is given up. |
+| `resultRetentionMs` | `600_000` | How long a dropped session is kept for a resume, from 1 s to 24 hours; its outcomes not yet acknowledged are kept as long again for `status`, with or without a `store`. |
 | `target` | none | Runs every job somewhere else instead of in `handlers`: see [Each job in a container](#each-job-in-a-container-target). |
 | `runs` | none | The handlers of [remote runners'](#runs-on-a-remote-executor-remoterunner) runs, by runner id (`"*"` for any other). Takes `handlers` beside it, not `target`. |
 
@@ -5327,10 +5818,15 @@ process.on("SIGTERM", async () => {
 **Sessions.** `executor.acceptSession(io)` serves one two-way channel to a
 worker whose provider opens sessions: `io` is
 `{ capabilities: { encoding: "text" }, label, send, frames, close }` (send a
-frame, the frames received, and close), and it returns
+frame, the frames received, and close; `encoding: "binary"` for a byte
+transport, whose frames are sealed unless `capabilities.confidential` is
+`true`), and it returns
 `{ label, closed, close }`. A `hello` that does not verify, or comes from a
 clock too far off, is refused by closing the channel with the code as its
-reason. A WebSocket server is about twenty lines:
+reason. A channel that drops leaves the session waiting for a resume
+(`resultRetentionMs`): the worker's next channel names it in its `hello`,
+and `acceptSession` carries the session on there, sending again what the
+worker had not received. A WebSocket server is about twenty lines:
 [the session example](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/09-integrations/remote-worker-session.ts).
 
 ### Serving it: `serveHttp`
@@ -5372,6 +5868,82 @@ ends (up to 1 MiB each, 1,024 streams), in memory, for a worker whose
 connection dropped to ask for the rest. On any host, the executor answers
 the same way; through a host whose idle timeout is shorter than 5 seconds,
 or one that buffers responses, the worker's probe notices and steps down.
+
+### Serving it over WebSockets: `serveWebSocket`
+
+`serveWebSocket(executor, options?)`, also from `@bunnery/jobs/remote/serve`,
+serves the executor's sessions on `Bun.serve`, one per socket, for workers
+with a `wss:` url or `wsExecute`. It checks each upgrade's signature with
+the executor's own keys (`401` when it fails, `400` without the
+`bun-jobs.v1` subprotocol), answers `/healthz` and `/readyz` on the same
+server, and a plain request to the mount with `426`.
+
+```ts
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { serveWebSocket } from "@bunnery/jobs/remote/serve";
+
+const executor = createRemoteExecutor({ secret, handlers });
+const server = serveWebSocket(executor, { path: "/bun-jobs" });
+console.log(`executor at ${server.url}`); // workers use wss://<host>/bun-jobs
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `port` | `PORT`, else `8080` | The port to listen on; `0` lets the system choose. Ignored with `unix`. |
+| `hostname` | `"0.0.0.0"` | The address to listen on. Ignored with `unix`. |
+| `unix` | none | Listen on this Unix socket path instead, for workers on the same machine (`ws+unix:///path`). The upgrade's path is then always `/`, so `path` does not apply. |
+| `path` | `"/"` | Where the executor is mounted. An upgrade to any other path is a `404`. |
+| `tls` | none | As for `serveHttp`: serves `wss:`, and with `ca` requires mutual TLS. |
+| `maxMessageBytes` | `1048576` | The largest message a worker may send, 64 KiB to 64 MiB. The session's welcome tells the worker, which refuses a larger frame itself, since Bun closes a socket that receives one. |
+| `maxBufferedBytes` | `1048576` | The bytes a socket may hold unsent before the executor waits for it to drain, 16 KiB to 256 MiB. A send Bun drops anyway ends the socket with `4429`, and the worker resumes the session. |
+
+It returns `{ url, port, server, stop(force?) }`. `stop()` drains first, as
+`executor.drain()` does: no new attempt, and each socket closes with `4503`
+once its attempts have sent their outcomes. `stop(true)` cuts every socket at
+once; the workers resume their sessions on a server that holds the same
+executor, or ask `status` about their attempts. `port` is `undefined` on a
+Unix socket. An option it cannot use is a `ConfigError` before anything
+listens.
+
+[The WebSocket example](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/09-integrations/remote-worker-websocket.ts)
+serves one, reaches it with a `ws:` url, `wsExecute` and a `ws+unix:` url,
+and resumes its sessions after a cut.
+
+### Over TCP, TLS or a Unix socket: `serveTcp`
+
+`serveTcp(executor, options?)`, from `@bunnery/jobs/remote/serve` (Bun
+only), serves an executor's sessions on `Bun.listen`, for a worker whose
+`url` is `tcp+tls:`, `tcp:` or `unix:`
+([Over TCP, TLS or a Unix socket](#over-tcp-tls-or-a-unix-socket)).
+
+```ts
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { serveTcp } from "@bunnery/jobs/remote/serve";
+
+const server = serveTcp(createRemoteExecutor({ secret, handlers }), {
+  tls: { cert: Bun.file("executor.pem"), key: Bun.file("executor.key") },
+  healthPort: 8080,
+});
+console.log(`executor at ${server.url}`); // tcp+tls://localhost:7443
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `port` | `PORT`, else `7443` | The port to listen on; `0` lets the system choose (read it back from `port`). |
+| `hostname` | `"0.0.0.0"` | The address to listen on. |
+| `unix` | none | A Unix socket's path to listen on instead of a port (not with `port` or `hostname`). On Linux, a name starting with `"\0"` is an abstract socket, with no file. |
+| `tls` | none | `{ cert, key, ca?, passphrase? }` serves `tcp+tls://`, offering the ALPN protocol `bun-jobs/1`. With `ca`, it requires mutual TLS. |
+| `healthPort` | none | Also serve `/healthz` and `/readyz` over HTTP on this port (`0`: the system picks), for a load balancer that cannot speak the protocol. Anything else there is a `404`. |
+| `maxBufferedBytes` | `4194304` (4 MiB) | The most bytes queued on one connection for a slow reader; past it the connection is ended rather than queue without bound. At least 65,536. |
+| `maxFrameBytes` | `16777216` (16 MiB) | The largest frame read; a longer length closes the connection. At least 65,536. |
+
+It returns `{ url, port, health, stop(force?) }`: `health` is `{ url, port }`
+when `healthPort` is set; `stop()` stops listening and tells each session it
+is draining (`close` with `DRAINING`) before closing it, `stop(true)`
+closes them at once. A session's frames are sealed when the connection is
+plain TCP from an address that is not loopback, and only MAC'd over TLS, a
+Unix socket or loopback. An option it cannot use is a `ConfigError` before
+anything listens.
 
 ### Each job in a container: `target`
 
@@ -7250,7 +7822,7 @@ infrastructure (clusters, regions, which accounts are reachable):
 
 | Method | Path | Action | Answers |
 |---|---|---|---|
-| GET | `/providers` | `providers.read` | `ProviderListDto`: each provider's `id`, identity, `readiness`, secret-free `facts`, and whether it has a `preflight` and a `configSchema`; and `api`, the plugin API versions this @bunnery/jobs speaks. `{ providers: [] }` when none is configured |
+| GET | `/providers` | `providers.read` | `ProviderListDto`: each provider's `id`, identity, `readiness`, secret-free `facts`, whether it has a `preflight` and a `configSchema`, and, for a ready summon facet that declares one, its `isolation`; and `api`, the plugin API versions this @bunnery/jobs speaks. `{ providers: [] }` when none is configured |
 | POST | `/providers/:id/validate` | `providers.validate` | `ProviderValidationDto`: "Test connection", the provider's preflight (`ConfiguredProvider.validate()`), bounded by the body's `timeoutMs` (1,000–60,000, default 15,000) |
 | GET | `/providers/:id/schema` | `providers.read` | `ProviderSchemaDto`: the config as a draft-2020-12 JSON Schema, for a config form, when the provider's config schema implements [Standard JSON Schema](https://standardschema.dev); else 404 `PROVIDER_SCHEMA_NOT_FOUND` |
 
@@ -8588,7 +9160,7 @@ await runSummoned(worker, {
   `"until-stopped"` for a replica a platform keeps running: a KEDA
   `ScaledObject`, a Cloud Run worker pool, an HPA's Deployment, which would
   restart an exited worker. `"in-invocation"` for
-  [Lambda](#summoned-workers-runsummoned).
+  [Lambda](#aws-lambda-lambdainvoke).
 - **Build it with `jobs.worker(...)`**, never `autorun` or `jobs.start()`:
   `runSummoned` starts the worker itself.
 - **Exit 0 for everything but a failed `run()`**, so a Job's `backoffLimit`
@@ -9851,6 +10423,8 @@ says how to run them.
 | | [`dead-letter-queue.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/06-failures/dead-letter-queue.ts) | `deadLetterQueue` / `deadLetter`, a `DeadLetter` consumer, re-driving with `retryAll` |
 | | [`timeouts-and-cancellation.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/06-failures/timeouts-and-cancellation.ts) | `ctx.signal`, graceful `close`, a consumer killed with `SIGKILL` and its job recovered as stalled |
 | | [`helpers/crashing-consumer.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/06-failures/helpers/crashing-consumer.ts) | the consumer process that example kills |
+| | [`http-frozen.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/06-failures/http-frozen.ts) | a remote executor frozen with `SIGSTOP` over `binding: "http"`: the attempt held until the job's `timeout` |
+| | [`http-stream-frozen.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/06-failures/http-stream-frozen.ts) | the same over `binding: "http-stream"`: `RemoteAttemptLostError` within the liveness timeout plus one keepalive, then done on another executor |
 | [`07-runner`](https://github.com/bunnery/bunnery/tree/develop/examples/jobs/07-runner) | [`scheduled-runner.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/07-runner/scheduled-runner.ts) | `BunRunner` on an interval, then cron; events, `history`, `stats`, `info` |
 | | [`manual-trigger.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/07-runner/manual-trigger.ts) | `trigger()` outcomes; `single` vs `parallel`; pause and `force` |
 | | [`execution-modes.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/07-runner/execution-modes.ts) | one handler in `in-process`, `worker-thread` and `child-process` |

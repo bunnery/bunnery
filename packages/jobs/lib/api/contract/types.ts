@@ -1281,6 +1281,23 @@ export interface SummonCapabilitiesDto {
   maxCountPerCall?: number;
   /** `"wake"` only: how many units the pool has. */
   poolSize?: number;
+  /**
+   * How isolated the units are, as the summoner declares it. Absent when it
+   * declares nothing, which means no isolation: an ordinary process, its
+   * jobs sharing it, with open egress.
+   */
+  isolation?: {
+    /**
+     * The boundary around each unit's code, weakest first: `"none"`,
+     * `"container"`, `"gvisor"`, then `"microvm"` and `"vm"` (one rank).
+     * Show a value this build does not know as its raw string.
+     */
+    boundary: "none" | "container" | "gvisor" | "microvm" | "vm";
+    /** Whether each job gets a boundary of its own. */
+    perJob: boolean;
+    /** What a unit may reach on the network, strictest first: `"none"`, `"restricted"`, `"open"`. */
+    egress: "none" | "restricted" | "open";
+  };
 }
 
 /** One summon attempt in flight. Mirrors `PendingSummon`. */
@@ -1630,6 +1647,26 @@ export interface SummonPolicyDto {
   maxLifetime: number;
   /** Which live workers count as serving the queue. */
   servedBy: "any-worker" | "summoned-only";
+  /**
+   * The isolation the summoner must declare, as the policy gave it: a
+   * boundary, or `{ boundary, perJob?, egress? }`. Absent when the policy
+   * asks for none. A summoner that declares less is refused, so a ready
+   * controller's summoner meets it.
+   */
+  requireIsolation?:
+    | "none"
+    | "container"
+    | "gvisor"
+    | "microvm"
+    | "vm"
+    | {
+        /** The weakest boundary accepted. */
+        boundary: "none" | "container" | "gvisor" | "microvm" | "vm";
+        /** Whether each job must get a boundary of its own. */
+        perJob?: boolean;
+        /** The most open egress accepted. */
+        egress?: "none" | "restricted" | "open";
+      };
   /** Scale style only: when the count goes back to zero. */
   scaleDown: {
     /** How long the queue must be idle first, in ms. */
@@ -2015,6 +2052,13 @@ export interface ProviderDto {
    * `GET /providers/{id}/schema` answers one (for a config form).
    */
   configSchema: boolean;
+  /**
+   * How isolated its summoned units are, as its summon facet declares it
+   * (`SummonCapabilitiesDto.isolation`). Absent when it has no summon
+   * facet, its config is not ready, or it declares none, which means no
+   * isolation.
+   */
+  isolation?: SummonCapabilitiesDto["isolation"];
 }
 
 /**

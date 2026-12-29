@@ -162,7 +162,12 @@ not in `docker run`'s environment. `reuse: "worker"` runs attempt after
 attempt in one container, on a fresh thread each, and is for trusted code
 only: `/tmp`, processes and the channel carry from one job to the next.
 `spares` and `recycleAfter` each belong to one `reuse` mode, and the other
-mode refuses them with a `ConfigError`. (`lib/queue/container/executor.ts`)
+mode refuses them with a `ConfigError`. A `docker stop` from outside fails an
+attempt with `RunKilledError` once the runner inside has taken it, even
+while the processor is still loading; one that lands while the container is
+still starting fails it with `ChildExitError` (exit code 143), as an outside
+`SIGTERM` does to a `child-process` attempt at any point. Match both when an
+app tells a stop from a crash. (`lib/queue/container/executor.ts`)
 
 A container has no network unless `network: { name }` names one that
 already exists (`worker.run()` fails with `IsolationUnavailableError`, step
@@ -171,6 +176,14 @@ the network reaches what it reaches and each other, so name an internal
 network or one behind an egress proxy, never Docker's `"bridge"` (it reaches
 the host's published ports). `"host"`, `container:<id>` and any non-plain
 name are refused. (`lib/queue/container/target.ts`)
+
+A `container` target needs a host that nests containers: EC2, a VM, ECS on
+EC2, a privileged Kubernetes pod, Fly Machines, Railway Sandboxes. On
+Lambda, Fargate, Cloud Run, Azure Container Apps, Render or a Railway
+service it cannot start (the probe fails at `worker.run()`); there, summon a
+platform unit per job instead. A remote executor running `handlers` gives a
+hostile job its own process, the shared secret included; give it a `target`
+from `remoteExecutorTarget()` for untrusted code. (README, "Where it runs")
 
 An isolated target needs a processor **file** (a `defineProcessor` default
 export passed as a `URL`); a function throws `ConfigError` at construction.
@@ -328,8 +341,11 @@ The silent ones come first, then the loud ones.
     line names the provider and its `PROVIDER_AUTH` or
     `PROVIDER_MISCONFIGURED` code: the platform's credentials or endpoint,
     not the executor's. Give `url` only to a provider without `locate()`:
-    `httpsExecute` takes its own. (`lib/queue/endpoint/target.ts`,
-    `lib/queue/endpoint/transport.ts`)
+    `httpsExecute` takes its own. A busy or draining executor's (or a
+    throttled platform's) `retry-after` is waited inside the claim too, but
+    never longer than `transportRetry.maxDelay` (5 s by default): an
+    executor asking for a minute is asked again within five seconds.
+    (`lib/queue/endpoint/target.ts`, `lib/queue/endpoint/transport.ts`)
 19. **A remote job runs twice behind a load balancer.** After a lost answer
     the worker asks the executor what became of the attempt (`status`) before
     sending it again, and a later instance that never saw the attempt answers
@@ -339,7 +355,16 @@ The silent ones come first, then the loud ones.
     which retries and counts as an attempt, and so does a confirmed one whose
     streamed answer is cut when the executor (stopped or hung, its
     connections still accepted) then answers neither the re-attach nor the
-    status question within one `heartbeat.keepaliveMs`. `batch` and the
+    status question within one `heartbeat.keepaliveMs`. Over `"http"` a hung
+    executor is seen only at the job's `timeout`: give remote jobs one. The
+    package's `docs/remote/` has the guides (the executor, choosing a
+    binding, `http`, `http-stream`, health); an executor in another
+    language follows `docs/remote/PROTOCOL.md` (transcripts, vectors), with
+    `docs/remote/openapi.json`; the repository's `executors/<lang>/` folders
+    (C#, C++, Go, Java, Kotlin, Node.js, PHP, Python, Ruby, Rust, Swift) are reference executors to copy, each
+    on its language's standard library alone, checked by
+    `bun scripts/executors.ts`.
+    `batch` and the
     `endpoint…` config keys apply only to a remote worker; a local worker drops those keys from
     an override and says so in `control.lastError`.
 20. **A remote executor that must refuse callers without a certificate**
@@ -370,11 +395,17 @@ The silent ones come first, then the loud ones.
     before work, `canary: false` turns it off. An executor's shutdown is
     `executor.drain({ graceMs })`, not just stopping the server, or a running
     attempt is lost. Over a session provider (`shape: "session"`), a channel
-    silent for `heartbeat.livenessTimeoutMs` is dropped and counted in
-    `remote.sessions.lost`.
+    silent for `heartbeat.livenessTimeoutMs` is dropped. When the provider
+    declares it `resumable`, the worker resumes the session within
+    `heartbeat.resumeWindowMs` (30 s) and counts it in
+    `remote.sessions.resumed`; otherwise it counts it in
+    `remote.sessions.lost` and asks about its attempts with `status`. The
+    executor keeps a dropped session for `resultRetentionMs` (10 min).
     A worker's secret key under 32 bytes is refused when the worker is built,
     as the executor refuses one. On Nest, `BunJobsModule.registerRemoteWorker`
-    registers the worker.
+    registers the worker. Outside a context, the class form is
+    `new RemoteWorker(queue, endpoint, { namespace, driver })`; a
+    `BunQueueWorker` given `target: { kind: "endpoint" }` is a `ConfigError`.
 23. **A runner meant to run elsewhere written as a `file` runner.** A
     `BunRunner` runs its file here, in a child, a thread or this process.
     For a run on another service, use
@@ -414,6 +445,82 @@ The silent ones come first, then the loud ones.
     `resume-expired` (past `websocket.replay`) and `epoch-changed` (another
     server) rather than a silent loss. (`lib/api/contract/live/connect.ts`,
     `lib/api/contract/live/events.ts`)
+25. **A summon policy that must not run untrusted code on a shared host.**
+    Nothing checks it unless the policy says so: set `requireIsolation`
+    (`"container"`, `"gvisor"`, `"microvm"`/`"vm"`, or `{ boundary, perJob?,
+    egress? }`). It is checked against the provider's declared
+    `capabilities.isolation`, and a provider that declares nothing counts as
+    no isolation, `localCompute` included, so it is refused with a
+    `ConfigError` when the controller is built (for an asynchronous config,
+    at its first check, then every check). It trusts the declaration: a
+    provider author declares only what the platform enforces.
+    (`lib/summon/isolation.ts`)
+26. **A provider for an AWS service that pulls in an AWS SDK.** Sign with
+    `signAwsRequest` and get credentials from `resolveAwsCredentials`, both
+    from `@bunnery/jobs/provider/auth`: SigV4 on WebCrypto, held to AWS's
+    published vectors, and the SDKs' chain (env keys, IRSA, the ECS or Pod
+    Identity endpoint, IMDSv2; or `{ assumeRole }`), cached and refreshed 5
+    minutes early. It answers a signed copy, leaving the request unread;
+    send the copy through `ctx.fetch`. Failures are `ProviderError` `auth`
+    (or `throttled`). Not for S3. Public at 0.x. (`lib/provider/auth/`)
+27. **Summoning on ECS, and expecting a repeat to read `deduped`.**
+    `ecsRunTask` (`@bunnery/jobs/providers/aws`) sends the attempt id as
+    RunTask's `clientToken`; ECS answers a repeat with the same 200, so only
+    a retry from the same process reads `deduped` (one from another process
+    reads `started` with the same tasks, starting nothing). The container's
+    `entryPoint` must start the worker: the summon arguments become its
+    `command`. Overrides over 8,192 characters are a `ConfigError` at
+    construction (the facet's `preflight`). Fargate declares `"microvm"`,
+    other capacity `"container"`. (`lib/providers/aws/ecs.ts`)
+28. **Running a `lambdaInvoke` worker without passing `summon` to
+    `runSummoned`.** The summon arrives in the invoke's payload
+    (`event[SUMMON_PAYLOAD_KEY].argv`, read with `summonedFromArgs(argv)`),
+    not on Lambda's `process.argv`, so pass the result both to
+    `jobs.worker(queue, fn, { summon })` and to
+    `runSummoned(worker, { summon, mode: "in-invocation", deadline })`.
+    Without it the mode, the deadline and the queue check are missing, and
+    a warning says so; another attempt's `summon` is a `ConfigError`. Build
+    the function's `BunJobs` with no `summon` policies, set the function's
+    async retries to 0 (no dedupe), and leave the policy's `env` empty
+    (refused). (`lib/providers/aws/lambda.ts`, `lib/summon/worker.ts`)
+29. **A `flyMachines` wake pool given what it cannot pass.** In `"wake"`
+    mode (the default) a pool Machine's command and environment were fixed
+    when it was created: it gets no summon arguments, so a policy's `env`
+    is refused, a shared unit (`group.unit: "shared"`) is refused, and its
+    worker runs `runSummoned(worker)` on its own options; set `grace` there
+    to match the Machine's `kill_timeout` (Fly's default is SIGINT, then
+    5 s). For a shared unit or per-unit arguments use `mode: "create"`, with
+    `config.image` and `config.init.cmd` (the worker's command). Give a
+    worker Machine no `services`, and let it exit 0 on a drain so it stays
+    stopped for the next wake. (`lib/providers/fly/machines.ts`)
+30. **A WebSocket executor served with a hand-made `Bun.serve`.** Use
+    `serveWebSocket(executor)` from `@bunnery/jobs/remote/serve` and a
+    `wss:` url (or `wsExecute`) on the worker: it checks the signed upgrade
+    (`401` unsigned or replayed), names the subprotocol `bun-jobs.v1`,
+    handles Bun's dropped sends and backpressure, and closes with the
+    binding's codes (`4409` superseded by a resume, `4503` draining). Behind
+    several instances, a dropped socket resumes only with a sticky route;
+    otherwise the attempts settle through `status`. A third-party facet
+    sends `ctx.headers` on its upgrade. A wrong key opens the worker's
+    breaker at the first refused upgrade, naming `SIGNATURE_INVALID`; jobs
+    wait in their claims rather than fail. A job above the server's
+    `maxMessageBytes` fails `TOO_LARGE` before it is sent.
+    (`lib/remote/serve/websocket.ts`, `docs/remote/transports/websocket.md`)
+31. **A TCP executor that never answers, or answers in the clear.** A
+    `tcp+tls:`, `tcp:` or `unix:` url (or `tcpExecute({ url, tls })` from
+    `@bunnery/jobs/providers/tcp`) needs the executor on `serveTcp()`
+    (`@bunnery/jobs/remote/serve`), not `serveHttp()`: one speaks HTTP, the
+    other binary frames. A refused `hello` (a wrong secret, a clock off by
+    more than 5 minutes) reaches the worker only as "closed the session
+    before its welcome", since TCP carries no close reason: read the
+    executor's log. Plain `tcp://` to a non-loopback address is sealed with
+    AES-GCM automatically; over TLS, a Unix socket or loopback it is only
+    MAC'd. Sealing is not TLS: pin a CA (`tls.ca`, `tls.serverName`) when the
+    executor's identity matters. `binding` and `headers` do not apply to a
+    tcp url; `tls` applies only to `tcp+tls:`. A dropped connection resumes
+    on a new one to the same executor; behind several executors without a
+    sticky route, the attempts settle through `status` instead.
+    (`lib/providers/tcp/`, `lib/remote/serve/tcp.ts`)
 
 ## Testing
 
@@ -504,6 +611,9 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/summon` | summoning on its own: `SummonController`, `defineSummoner`, `summonedFromArgs`, `runSummoned` and their types (all also in the root): see [Summoning a worker](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/provider` | the compute provider plugin API (`defineComputeProvider`, `ProviderError`): see [Compute providers](https://bunnery.kingsleyweb.net/jobs/reference/summon-policy.md) |
 | `@bunnery/jobs/provider/testing` | the provider conformance kit, for a provider's own tests: see [Testing a provider](https://bunnery.kingsleyweb.net/jobs/reference/summon-policy.md) |
+| `@bunnery/jobs/providers/aws` | summoning workers on AWS: `ecsRunTask`, an ECS task per unit, and `lambdaInvoke`, a Lambda invocation per unit: see [On AWS](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
+| `@bunnery/jobs/providers/fly` | summoning workers on Fly: `flyMachines`, a Machine of a pool woken, or one created, per unit: see [On Fly](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
+| `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4) and `resolveAwsCredentials` (AWS's credential chain): see [Signing AWS calls](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](https://bunnery.kingsleyweb.net/jobs/reference/targets.md) |
 | `@bunnery/jobs/container-entry` | the runner a `container` target's image runs; you never import it yourself: see [A container per attempt](https://bunnery.kingsleyweb.net/jobs/reference/targets.md) |
 
@@ -740,7 +850,13 @@ Types: `BunRunnerEvents`, `BunRunnerManagerOptions`, `BunRunnerOptions`, `ChildT
 
 Values: `CHILD_BASE_ENV`, `COMPUTE_PROVIDER`, `COMPUTE_PROVIDER_API`, `CONFIGURED_PROVIDER`, `ConfigError`, `JobsError`, `ProviderError`, `defineComputeProvider`, `exchangeTransport`, `localCompute`, `removeCgroupTree`, `toStandardSchema`
 
-Types: `ComputeProvider`, `ComputeProviderDefinition`, `ConfiguredProvider`, `DuplexSession`, `ExchangeTransportOptions`, `ExecuteCallContext`, `ExecuteEndpoint`, `ExecuteFacet`, `ExecuteOpenContext`, `LocalComputeConfig`, `LocalComputeOptions`, `LocalComputeOutput`, `LogLevel`, `Logger`, `LoggerLike`, `PlatformProbe`, `ProviderApiVersions`, `ProviderCallContext`, `ProviderCheck`, `ProviderErrorKind`, `ProviderIdentity`, `ProviderSetupContext`, `QueueDemand`, `StandardSchemaV1`, `SummonCapabilities`, `SummonDedupe`, `SummonFacet`, `SummonReason`, `SummonReleaseRequest`, `SummonRequest`, `SummonResult`, `TransportCapabilities`, `TransportClose`, `UnitStatus`
+Types: `ComputeProvider`, `ComputeProviderDefinition`, `ConfiguredProvider`, `DuplexSession`, `ExchangeTransportOptions`, `ExecuteCallContext`, `ExecuteEndpoint`, `ExecuteFacet`, `ExecuteOpenContext`, `IsolationBoundary`, `IsolationEgress`, `LocalComputeConfig`, `LocalComputeOptions`, `LocalComputeOutput`, `LogLevel`, `Logger`, `LoggerLike`, `PlatformProbe`, `ProviderApiVersions`, `ProviderCallContext`, `ProviderCheck`, `ProviderErrorKind`, `ProviderIdentity`, `ProviderSetupContext`, `QueueDemand`, `StandardSchemaV1`, `SummonCapabilities`, `SummonDedupe`, `SummonFacet`, `SummonIsolation`, `SummonReason`, `SummonReleaseRequest`, `SummonRequest`, `SummonResult`, `TransportCapabilities`, `TransportClose`, `UnitStatus`
+
+### `@bunnery/jobs/provider/auth`
+
+Values: `resolveAwsCredentials`, `signAwsRequest`
+
+Types: `AwsCredentialSource`, `AwsCredentials`, `SignAwsRequestOptions`
 
 ### `@bunnery/jobs/provider/testing`
 
@@ -748,11 +864,35 @@ Values: `CONFORMANCE_WORKER`, `assertConformance`, `fakePlatform`, `runProviderC
 
 Types: `ConformanceCheck`, `ConformanceOptions`, `ConformanceReport`, `FakeFault`, `FakePlatform`, `FakePlatformOptions`, `FakePlatformState`, `FakeRoute`, `FakeUnit`, `FakeUnitStart`
 
+### `@bunnery/jobs/providers/aws`
+
+Values: `SUMMON_PAYLOAD_KEY`, `ecsRunTask`, `lambdaInvoke`
+
+Types: `EcsRunTaskOptions`, `LambdaInvokeOptions`
+
+### `@bunnery/jobs/providers/fly`
+
+Values: `flyMachines`
+
+Types: `FlyMachinesOptions`
+
 ### `@bunnery/jobs/providers/https`
 
 Values: `httpsExecute`
 
 Types: `HttpsExecuteConfig`
+
+### `@bunnery/jobs/providers/tcp`
+
+Values: `tcpExecute`
+
+Types: `TcpExecuteConfig`, `TcpTlsOptions`
+
+### `@bunnery/jobs/providers/ws`
+
+Values: `wsExecute`
+
+Types: `WsExecuteConfig`
 
 ### `@bunnery/jobs/remote`
 
@@ -762,9 +902,9 @@ Types: `CancelEnvelope`, `CancelResultEnvelope`, `ExecutorSession`, `ExecutorSes
 
 ### `@bunnery/jobs/remote/serve`
 
-Values: `serveHttp`
+Values: `serveHttp`, `serveTcp`, `serveWebSocket`
 
-Types: `RemoteHttpServer`, `ServeHttpOptions`, `ServeHttpTlsOptions`
+Types: `RemoteHttpServer`, `RemoteTcpServer`, `RemoteWebSocketServer`, `ServeHttpOptions`, `ServeHttpTlsOptions`, `ServeTcpOptions`, `ServeWebSocketOptions`
 
 ### `@bunnery/jobs/summon`
 

@@ -421,6 +421,9 @@ ignorePatterns = [
   "**/bun-timings*.json",
   "**/baselines/*.json",
   "lerna.json",
+  # @bunnery/jobs' remote protocol document, which its generate-remote-spec.ts
+  # writes and checks byte for byte.
+  "packages/jobs/docs/remote/openapi.json",
   # Search engines' ownership files: each engine checks their exact text.
   "site/public/naver*.html",
   "site/public/yandex_*.html",

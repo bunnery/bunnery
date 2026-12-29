@@ -1312,34 +1312,52 @@ a.app-brand-mark:hover {
 
 @media (max-width: 767.98px) {
   .app-header {
-    flex-wrap: nowrap;
-    gap: var(--space-2);
-    height: var(--header-height);
-    padding-block: 0;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+    padding-block: var(--space-1);
   }
 
   .app-menu-button {
     display: inline-flex;
   }
 
-  /* A short name is whole beside a long live status; each ends in an ellipsis. */
+  /* The title and the live status share the row while both fit whole: the
+     title takes the room the status leaves, down to its longest word, and
+     wraps onto a second line (an ellipsis past it). When they do not fit,
+     the status moves to a row of its own, so neither is squeezed. */
   .app-header .app-brand {
-    display: block;
-    flex-shrink: 0;
-    max-width: 45%;
+    flex: 1 1 0;
+    /* Its least width is its longest word, but never more than the row. */
+    max-width: 100%;
     /* Room for a letter that overhangs its box (a J), which the clip would cut. */
     margin-inline: -2px;
     padding-inline: 2px;
-    overflow: hidden;
-    line-height: 44px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
-  .app-header .live-status > .badge {
-    display: block;
+  .app-header .app-brand-title {
+    display: -webkit-box;
     overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: break-word;
+    line-height: 1.25;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
+  .app-header .app-header-end {
+    flex: 0 1 auto;
+    max-width: 100%;
+  }
+
+  .app-header .live-status {
+    min-width: 0;
+    overflow: visible;
+  }
+
+  /* On its own row a status longer than the screen wraps rather than end
+     in an ellipsis. */
+  .app-header .live-status > .badge {
+    white-space: normal;
   }
 
   .app-nav {
