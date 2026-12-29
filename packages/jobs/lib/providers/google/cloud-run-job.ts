@@ -10,6 +10,7 @@ import type {
   UnitStatus,
 } from "../../provider/index";
 import type { GoogleTokenSource } from "../../provider/auth/index";
+import type { JsonBody } from "./read";
 import type { Issue } from "./shared";
 import { toStandardSchema } from "@bunnery/common";
 import {
@@ -17,6 +18,15 @@ import {
   defineComputeProvider,
   ProviderError,
 } from "../../provider/index";
+import {
+  readAny,
+  readField,
+  readList,
+  readNumber,
+  readObject,
+  readPath,
+  readText,
+} from "./read";
 import {
   accessFact,
   credentialsOption,
@@ -101,7 +111,7 @@ function validate(
       issues: [{ message: "options are required", path: ["project"] }],
     };
   }
-  const given = input as Record<string, unknown>;
+  const given: object = input;
   const issues: Issue[] = [];
   const project = requiredString(
     given,
@@ -179,8 +189,8 @@ async function callOk(
   ctx: ProviderCallContext,
   url: string,
   method = "GET",
-  body?: unknown,
-): Promise<unknown> {
+  body?: JsonBody,
+): Promise<object | undefined> {
   const answer = await googleCall(
     { label: LABEL, credentials: config.credentials, url, method, body },
     ctx,
@@ -198,7 +208,7 @@ async function callOk(
 function runBody(
   config: CloudRunJobConfig,
   request: Pick<SummonRequest, "argv" | "env" | "count" | "maxLifetimeMs">,
-): unknown {
+): JsonBody {
   return {
     overrides: {
       containerOverrides: [
@@ -219,53 +229,6 @@ function runBody(
   };
 }
 
-/** What `jobs.run` answers: a long-running operation whose metadata is the execution. */
-interface RunAnswer {
-  /** The operation's name. */
-  name?: unknown;
-  /** Whether it already finished. */
-  done?: unknown;
-  /** Its error, when it already failed. */
-  error?: unknown;
-  /** The execution it created. */
-  metadata?: {
-    /** The execution's name: the handle. */
-    name?: unknown;
-  };
-}
-
-/** A Cloud Run execution, as `executions.get` answers it. */
-interface ExecutionAnswer {
-  /** When the execution finished, once it has. */
-  completionTime?: unknown;
-  /** Its tasks running now. */
-  runningCount?: unknown;
-  /** Its tasks that failed, after retries. */
-  failedCount?: unknown;
-  /** Its tasks that were cancelled. */
-  cancelledCount?: unknown;
-  /** Its conditions; the `"Completed"` one says why it ended. */
-  conditions?: {
-    /** The condition's type. */
-    type?: unknown;
-    /** Why the execution ended: `"NON_ZERO_EXIT_CODE"`, `"CANCELLED"`, … */
-    executionReason?: unknown;
-  }[];
-}
-
-/** What a long-running operation answers. */
-interface OperationAnswer {
-  /** Whether it finished. */
-  done?: unknown;
-  /** Its error, when it failed. */
-  error?: unknown;
-  /** Its result, when it succeeded: the execution. */
-  response?: {
-    /** The execution's name. */
-    name?: unknown;
-  };
-}
-
 /** What comes before an execution's id in its name. */
 const EXECUTIONS = "/executions/";
 
@@ -280,23 +243,33 @@ function executionName(config: CloudRunJobConfig, id: string): string {
 /** Cloud Run's reasons, shown as a unit's detail: secret-free and code-shaped. */
 const REASON = /^[A-Z][A-Z_]{0,63}$/;
 
-/** Whether a count field is a positive number. */
-function positive(value: unknown): boolean {
-  return typeof value === "number" && value > 0;
+/** Whether a count field of an execution is a positive number. */
+function positive(body: object | undefined, field: string): boolean {
+  const count = readField(body, field, readNumber);
+  return count !== undefined && count > 0;
 }
 
-/** One execution's state, from what `executions.get` answered. */
-function executionStatus(handle: string, body: ExecutionAnswer): UnitStatus {
-  const reason = body.conditions?.find(
-    (one) => one.type === "Completed",
-  )?.executionReason;
+/**
+ * One execution's state, from what `executions.get` answered: its
+ * `completionTime` once it finished, its `runningCount`, `failedCount` and
+ * `cancelledCount`, and the `"Completed"` condition's `executionReason`
+ * (`"NON_ZERO_EXIT_CODE"`, `"CANCELLED"`, …), which says why it ended.
+ */
+function executionStatus(handle: string, body: object | undefined): UnitStatus {
+  const reason = readField(
+    readField(body, "conditions", (value) => readList(value, readObject))?.find(
+      (one) => readField(one, "type", readText) === "Completed",
+    ),
+    "executionReason",
+    readText,
+  );
   const detail =
-    typeof reason === "string" && REASON.test(reason) ? { detail: reason } : {};
-  if (typeof body.completionTime === "string" && body.completionTime !== "") {
+    reason !== undefined && REASON.test(reason) ? { detail: reason } : {};
+  if ((readField(body, "completionTime", readText) ?? "") !== "") {
     return {
       handle,
       state:
-        positive(body.failedCount) || positive(body.cancelledCount)
+        positive(body, "failedCount") || positive(body, "cancelledCount")
           ? "failed"
           : "exited",
       ...detail,
@@ -304,7 +277,7 @@ function executionStatus(handle: string, body: ExecutionAnswer): UnitStatus {
   }
   return {
     handle,
-    state: positive(body.runningCount) ? "running" : "pending",
+    state: positive(body, "runningCount") ? "running" : "pending",
     ...detail,
   };
 }
@@ -332,17 +305,20 @@ function cloudRunJobFacet(config: CloudRunJobConfig): SummonFacet {
     capabilities,
 
     summon: async (request, ctx) => {
-      const body = (await callOk(
+      // A long-running operation: its `name`, `done`, its `error` when it
+      // already failed, and the execution it created as `metadata.name`.
+      const body = await callOk(
         config,
         ctx,
         `${urlOf(config, jobName(config))}:run`,
         "POST",
         runBody(config, request),
-      )) as RunAnswer | undefined;
+      );
       // An operation that has already failed started nothing: out of
       // capacity is an answer, anything else its error.
-      if (body?.done === true && body.error !== undefined) {
-        const code = operationCode(body.error);
+      const failed = readField(body, "error", readAny);
+      if (readField(body, "done", readAny) === true && failed !== undefined) {
+        const code = operationCode(readObject(failed));
         if (code === "RESOURCE_EXHAUSTED" || code === "UNAVAILABLE") {
           return { status: "unavailable", reason: code };
         }
@@ -350,14 +326,14 @@ function cloudRunJobFacet(config: CloudRunJobConfig): SummonFacet {
       }
       // The execution's id is the handle; an answer that names only the
       // operation is followed through it.
-      const execution = body?.metadata?.name;
-      const operation = body?.name;
+      const execution = readPath(body, ["metadata", "name"], readText);
+      const operation = readField(body, "name", readText);
       const handle =
-        typeof execution === "string" && execution.includes(EXECUTIONS)
+        execution?.includes(EXECUTIONS) === true
           ? execution.slice(
               execution.lastIndexOf(EXECUTIONS) + EXECUTIONS.length,
             )
-          : typeof operation === "string" && operation.includes(OPERATIONS)
+          : operation?.includes(OPERATIONS) === true
             ? operation
             : undefined;
       if (handle === undefined || handle === "") {
@@ -374,17 +350,18 @@ function cloudRunJobFacet(config: CloudRunJobConfig): SummonFacet {
       for (const handle of handles) {
         let name = executionName(config, handle);
         if (handle.includes(OPERATIONS)) {
-          const operation = (await callOk(
-            config,
-            ctx,
-            urlOf(config, handle),
-          )) as OperationAnswer | undefined;
-          if (operation?.done !== true) {
+          // `done`, its `error` when it failed, and the execution as
+          // `response.name` when it succeeded.
+          const operation = await callOk(config, ctx, urlOf(config, handle));
+          if (readField(operation, "done", readAny) !== true) {
             states.push({ handle, state: "pending" });
             continue;
           }
-          const created = operation.response?.name;
-          if (operation.error !== undefined || typeof created !== "string") {
+          const created = readPath(operation, ["response", "name"], readText);
+          if (
+            readField(operation, "error", readAny) !== undefined ||
+            created === undefined
+          ) {
             states.push({ handle, state: "failed" });
             continue;
           }
@@ -404,9 +381,7 @@ function cloudRunJobFacet(config: CloudRunJobConfig): SummonFacet {
         }
         if (!answer.response.ok)
           throw googleError(LABEL, answer.response, answer.body);
-        states.push(
-          executionStatus(handle, (answer.body ?? {}) as ExecutionAnswer),
-        );
+        states.push(executionStatus(handle, answer.body));
       }
       return states;
     },
@@ -428,29 +403,14 @@ function cloudRunJobFacet(config: CloudRunJobConfig): SummonFacet {
         if (
           answer.response.ok ||
           answer.response.status === 404 ||
-          (answer.body as { error?: { status?: unknown } } | undefined)?.error
-            ?.status === "FAILED_PRECONDITION"
+          readPath(answer.body, ["error", "status"], readAny) ===
+            "FAILED_PRECONDITION"
         ) {
           continue;
         }
         throw googleError(LABEL, answer.response, answer.body);
       }
     },
-  };
-}
-
-/** What `jobs.get` answers, as far as the checks read it. */
-interface JobAnswer {
-  /** The execution template. */
-  template?: {
-    /** The task template. */
-    template?: {
-      /** The task's containers. */
-      containers?: {
-        /** The container's name. */
-        name?: unknown;
-      }[];
-    };
   };
 }
 
@@ -496,11 +456,12 @@ async function cloudRunJobValidate(
     { id: "credentials", status: "pass" },
     { id: "job", status: "pass", detail: jobName(config) },
   ];
-  const names = (
-    (job.body as JobAnswer | undefined)?.template?.template?.containers ?? []
-  )
-    .map((one) => one.name)
-    .filter((name): name is string => typeof name === "string");
+  // `jobs.get` answers the execution template, whose task template lists
+  // the containers by name.
+  const names = readList(
+    readPath(job.body, ["template", "template", "containers"], readAny),
+    (one) => readField(one, "name", readText),
+  );
   if (config.container !== undefined && !names.includes(config.container)) {
     checks.push({
       id: "container",
@@ -534,11 +495,11 @@ async function cloudRunJobValidate(
     });
     return checks;
   }
-  const held = (granted.body as { permissions?: unknown } | undefined)
-    ?.permissions;
-  const missing = PERMISSIONS.filter(
-    (one) => !(Array.isArray(held) && held.includes(one)),
+  const held = readList(
+    readField(granted.body, "permissions", readAny),
+    readText,
   );
+  const missing = PERMISSIONS.filter((one) => !held.includes(one));
   checks.push(
     missing.length === 0
       ? { id: "permissions", status: "pass" }

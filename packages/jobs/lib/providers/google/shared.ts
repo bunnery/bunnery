@@ -8,7 +8,16 @@ import type {
 } from "../../provider/index";
 import type { GoogleTokenSource } from "../../provider/auth/index";
 import { ProviderError } from "../../provider/index";
+import type { JsonBody } from "./read";
 import { resolveGoogleToken } from "../../provider/auth/index";
+import {
+  readAny,
+  readField,
+  readList,
+  readObject,
+  readPath,
+  readText,
+} from "./read";
 
 /** A Cloud Run region's name: `europe-west1`, `us-central1`, `northamerica-northeast2`. */
 export const REGION = /^[a-z]+(?:-[a-z]+)*\d{1,2}$/;
@@ -65,32 +74,15 @@ function byHttpStatus(status: number): ProviderErrorKind {
   return status === 409 ? "conflict" : "transient";
 }
 
-/** A Google error body: `{ error: { code, message, status, details } }`. */
-interface GoogleErrorBody {
-  /** The error. */
-  error?: {
-    /** The canonical code's name, e.g. `"PERMISSION_DENIED"`. */
-    status?: unknown;
-    /** Typed details: `ErrorInfo`, `RetryInfo`, `QuotaFailure`, … */
-    details?: unknown;
-  };
-}
-
-/** The detail of a type, by its `@type` suffix, e.g. `"google.rpc.ErrorInfo"`. */
-function detailOf(
-  details: unknown,
-  type: string,
-): Record<string, unknown> | undefined {
-  if (!Array.isArray(details)) return undefined;
-  return details.find(
-    (one): one is Record<string, unknown> =>
-      typeof one === "object" &&
-      one !== null &&
-      typeof (one as Record<string, unknown>)["@type"] === "string" &&
-      ((one as Record<string, unknown>)["@type"] as string).endsWith(
-        `/${type}`,
-      ),
-  );
+/**
+ * The detail of a type in a Google error body
+ * (`{ error: { code, message, status, details } }`), by its `@type` suffix,
+ * e.g. `"google.rpc.ErrorInfo"`.
+ */
+function detailOf(body: object | undefined, type: string): object | undefined {
+  return readPath(body, ["error", "details"], (details) =>
+    readList(details, readObject),
+  )?.find((one) => readField(one, "@type", readText)?.endsWith(`/${type}`));
 }
 
 /** A protobuf duration, `"10s"` or `"1.5s"`, in ms. */
@@ -110,26 +102,31 @@ const CODE = /^[A-Z][A-Z_]{0,63}$/;
 export function googleError(
   label: string,
   response: Response,
-  body: unknown,
+  body: object | undefined,
 ): ProviderError {
-  const error = (body as GoogleErrorBody | undefined)?.error;
-  const status =
-    typeof error?.status === "string" && CODE.test(error.status)
-      ? error.status
-      : undefined;
-  const reason = detailOf(error?.details, "google.rpc.ErrorInfo")?.reason;
+  const code = readPath(body, ["error", "status"], readText);
+  const status = code !== undefined && CODE.test(code) ? code : undefined;
+  const reason = readField(
+    detailOf(body, "google.rpc.ErrorInfo"),
+    "reason",
+    readText,
+  );
   const known =
-    typeof reason === "string" && Object.hasOwn(BY_REASON, reason)
+    reason !== undefined && Object.hasOwn(BY_REASON, reason)
       ? reason
       : undefined;
   const kind =
     (known === undefined ? undefined : BY_REASON[known]) ??
     (status === undefined ? undefined : BY_STATUS[status]) ??
     byHttpStatus(response.status);
-  const delay = detailOf(error?.details, "google.rpc.RetryInfo")?.retryDelay;
+  const delay = readField(
+    detailOf(body, "google.rpc.RetryInfo"),
+    "retryDelay",
+    readText,
+  );
   const header = response.headers.get("retry-after")?.trim() ?? "";
   const fromDetail =
-    typeof delay === "string" ? DURATION.exec(delay)?.[1] : undefined;
+    delay === undefined ? undefined : DURATION.exec(delay)?.[1];
   const retryAfterMs =
     fromDetail !== undefined
       ? Math.ceil(Number(fromDetail) * 1_000)
@@ -175,8 +172,8 @@ const CODE_NAMES: readonly string[] = [
  * A finished operation's `error` (`{ code, message }`, the code a number):
  * its code's name, `"UNKNOWN"` for one out of range.
  */
-export function operationCode(error: unknown): string {
-  const code = (error as { code?: unknown } | null)?.code;
+export function operationCode(error: object | undefined): string {
+  const code = readField(error, "code", readAny);
   return typeof code === "number" && Number.isInteger(code) && code > 0
     ? (CODE_NAMES[code] ?? "UNKNOWN")
     : "UNKNOWN";
@@ -202,15 +199,15 @@ export interface GoogleCall {
   /** The method. Defaults to `GET`. */
   readonly method?: string;
   /** The JSON body, when there is one. */
-  readonly body?: unknown;
+  readonly body?: JsonBody;
 }
 
 /** What a call answered: the response and its body read as JSON (or `undefined`). */
 export interface GoogleAnswer {
   /** The response, its body read. */
   readonly response: Response;
-  /** Its body as JSON, or `undefined` when empty or not JSON. */
-  readonly body: unknown;
+  /** Its body as a JSON object, or `undefined` when empty, not JSON or not an object. */
+  readonly body: object | undefined;
 }
 
 /**
@@ -244,9 +241,9 @@ export async function googleCall(
     });
   }
   const text = await response.text();
-  let body: unknown;
+  let body: object | undefined;
   try {
-    body = text === "" ? undefined : JSON.parse(text);
+    body = text === "" ? undefined : readObject(JSON.parse(text));
   } catch {
     body = undefined;
   }
@@ -263,13 +260,13 @@ export interface Issue {
 
 /** Checks a required non-empty string option, recording an issue when it is not one. */
 export function requiredString(
-  given: Record<string, unknown>,
+  given: object,
   name: string,
   issues: Issue[],
   pattern?: RegExp,
   shape?: string,
 ): string {
-  const value = given[name];
+  const value = readField(given, name, readAny);
   if (typeof value !== "string" || value.length === 0) {
     issues.push({ message: `${name} is required`, path: [name] });
     return "";
@@ -285,13 +282,13 @@ export function requiredString(
 
 /** Checks an optional string option against a pattern; `undefined` when absent. */
 export function optionalString(
-  given: Record<string, unknown>,
+  given: object,
   name: string,
   issues: Issue[],
   pattern: RegExp,
   shape: string,
 ): string | undefined {
-  const value = given[name];
+  const value = readField(given, name, readAny);
   if (value === undefined) return undefined;
   if (typeof value !== "string" || !pattern.test(value)) {
     issues.push({ message: `${name} must be ${shape}`, path: [name] });
@@ -302,14 +299,14 @@ export function optionalString(
 
 /** Checks an optional duration in ms within `[min, max]`. */
 export function optionalMs(
-  given: Record<string, unknown>,
+  given: object,
   name: string,
   fallback: number,
   min: number,
   max: number,
   issues: Issue[],
 ): number {
-  const value = given[name];
+  const value = readField(given, name, readAny);
   if (value === undefined) return fallback;
   if (
     typeof value !== "number" ||
@@ -328,11 +325,11 @@ export function optionalMs(
 
 /** Checks the optional `endpoint`: an absolute http(s) URL, without its trailing slash. */
 export function endpointOption(
-  given: Record<string, unknown>,
+  given: object,
   fallback: string,
   issues: Issue[],
 ): string {
-  const value = given.endpoint;
+  const value = readField(given, "endpoint", readAny);
   if (value === undefined) return fallback;
   const url = typeof value === "string" ? URL.parse(value) : null;
   if (url === null || (url.protocol !== "https:" && url.protocol !== "http:")) {
@@ -345,27 +342,24 @@ export function endpointOption(
   return url.href.replace(/\/+$/, "");
 }
 
+/** Whether a value is a token source: a function, `{ metadata: true }`, or a key with a non-empty `client_email` and `private_key`. */
+function isTokenSource(value: unknown): value is GoogleTokenSource {
+  if (typeof value === "function") return true;
+  if (readField(value, "metadata", readAny) === true) return true;
+  return (
+    (readField(value, "client_email", readText) ?? "") !== "" &&
+    (readField(value, "private_key", readText) ?? "") !== ""
+  );
+}
+
 /** Checks the `credentials` option's shape: a service-account key, `{ metadata: true }`, or a function. */
 export function credentialsOption(
-  given: Record<string, unknown>,
+  given: object,
   issues: Issue[],
 ): GoogleTokenSource | undefined {
-  const value = given.credentials;
-  if (value === undefined || typeof value === "function") {
-    return value as GoogleTokenSource | undefined;
-  }
-  if (typeof value === "object" && value !== null) {
-    const fields = value as Record<string, unknown>;
-    if (fields.metadata === true) return value as GoogleTokenSource;
-    if (
-      typeof fields.client_email === "string" &&
-      fields.client_email !== "" &&
-      typeof fields.private_key === "string" &&
-      fields.private_key !== ""
-    ) {
-      return value as GoogleTokenSource;
-    }
-  }
+  const value = readField(given, "credentials", readAny);
+  if (value === undefined) return undefined;
+  if (isTokenSource(value)) return value;
   issues.push({
     message:
       "credentials must be a service-account key ({ client_email, private_key }), { metadata: true }, or a function returning a token",
