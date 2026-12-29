@@ -291,4 +291,51 @@ describe("detach and attach", () => {
     ).toEqual(["welcome", "ping", "ping"]);
     expect(lines[0].split(" ")[1], "the handshake is unsequenced").toBe("0");
   });
+
+  it("sends the resuming handshake frame ahead of a send queued before attach()", async () => {
+    const { g, inbox } = pair({ ackDelayMs: -1 });
+    await g.send({ op: "ping", id: "a" });
+    inbox.e.length = 0;
+    g.detach();
+    // Queued, and still waiting for its turn, when the resume is agreed.
+    const queued = g.send({ op: "ping", id: "b" });
+    const lines: string[] = [];
+    g.attach(
+      async (frame) => {
+        lines.push(decoder.decode(frame));
+      },
+      0,
+      {
+        message: { op: "welcome", nonce: "n" },
+        sid: "CCCCCCCCCCCCCCCCCCCCCC",
+      },
+    );
+    await queued;
+    await g.send({ op: "ping", id: "c" });
+    expect(
+      lines.map(
+        (line) =>
+          JSON.parse(line.split(" ").slice(4).join(" ")).id ?? "welcome",
+      ),
+      "the welcome first, then each frame once, in order",
+    ).toEqual(["welcome", "a", "b", "c"]);
+  });
+
+  it("sends nothing on a channel detached before its attach() had its turn", async () => {
+    const { g, inbox } = pair({ ackDelayMs: -1 });
+    await g.send({ op: "ping", id: "a" });
+    inbox.e.length = 0;
+    g.detach();
+    const queued = g.send({ op: "ping", id: "b" });
+    const lines: string[] = [];
+    g.attach(async (frame) => {
+      lines.push(decoder.decode(frame));
+    }, 0);
+    expect(g.attached, "attached once its turn comes").toBe(true);
+    g.detach();
+    expect(g.attached).toBe(false);
+    await queued;
+    await g.send({ op: "ping", id: "c" });
+    expect(lines, "the cancelled channel carries nothing").toEqual([]);
+  });
 });

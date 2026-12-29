@@ -208,6 +208,8 @@ export class SessionChannel {
   readonly #options: SessionChannelOptions;
   /** Where frames go now; `undefined` while detached. */
   #transport: ((frame: Uint8Array) => Promise<void>) | undefined;
+  /** The channel an {@link attach} will take when the send chain reaches it; a detach cancels it. */
+  #attaching: ((frame: Uint8Array) => Promise<void>) | undefined;
   /** Sequenced frames not yet acknowledged, oldest first, from {@link #head}. */
   #outbox: OutboxEntry[] = [];
   /** The index of the oldest frame still in {@link #outbox}. */
@@ -292,9 +294,12 @@ export class SessionChannel {
     return this.#held;
   }
 
-  /** Whether frames go to a transport now, rather than only to the outbox. */
+  /**
+   * Whether frames go to a transport, rather than only to the outbox: now,
+   * or once an {@link attach} still in the send chain takes its channel.
+   */
   get attached(): boolean {
-    return this.#transport !== undefined;
+    return this.#transport !== undefined || this.#attaching !== undefined;
   }
 
   /**
@@ -322,6 +327,7 @@ export class SessionChannel {
    */
   detach(): void {
     this.#transport = undefined;
+    this.#attaching = undefined;
     clearTimeout(this.#ackTimer);
     this.#ackTimer = undefined;
   }
@@ -351,33 +357,74 @@ export class SessionChannel {
       );
     }
     this.#acknowledge(received);
-    this.#transport = send;
+    // The channel is taken in the send chain, not now: a send queued before
+    // this call reads the transport when its turn comes, and would otherwise
+    // put its frame on the new channel ahead of the handshake frame and the
+    // replay. Detached until then, it only joins the outbox, and the replay
+    // below sends it once, in order.
+    this.#transport = undefined;
+    this.#attaching = send;
     const sent = this.#chain.then(async () => {
-      if (first !== undefined) {
-        await (this.#binary
-          ? this.#transmit(
-              send,
-              binaryFramePayload(first.message, 0, first.sid),
-              0,
-              first.sid,
-            )
-          : send(await this.#text(first.message, first.sid, 0, 0)));
+      if (this.#attaching !== send) {
+        // Detached, or attached elsewhere, before its turn came.
+        return;
       }
-      // Read when the chain reaches it, so a frame a send was still
-      // encoding when attach() ran is replayed once, not twice or never.
-      const sid = this.#sid!;
-      for (const entry of this.#outbox.slice(this.#head)) {
-        if (this.#transport !== send) {
-          return;
+      this.#attaching = undefined;
+      this.#transport = send;
+      try {
+        await this.#replay(send, first);
+      } catch (error) {
+        // As in send(): a frame that did not go out must not be followed by
+        // later ones on the same channel, so it waits for the next resume.
+        if (this.#transport === send) {
+          this.detach();
         }
-        await (entry.frame === undefined
-          ? send(entry.bytes!)
-          : this.#transmit(send, entry.frame, entry.seq, sid));
+        throw error;
       }
     });
-    this.#chain = sent.catch(() => {});
-    if (this.#window.delivered > this.#ackSent) {
-      this.#scheduleAck();
+    this.#chain = sent.then(
+      () => {
+        if (
+          this.#transport === send &&
+          this.#window.delivered > this.#ackSent
+        ) {
+          this.#scheduleAck();
+        }
+      },
+      () => {},
+    );
+  }
+
+  /** Sends `first`, then every frame the peer lacks, on `send`; stops if the channel changes. */
+  async #replay(
+    send: (frame: Uint8Array) => Promise<void>,
+    first:
+      | {
+          readonly message: FrameMessage;
+          readonly sid: string;
+        }
+      | undefined,
+  ): Promise<void> {
+    if (first !== undefined) {
+      await (this.#binary
+        ? this.#transmit(
+            send,
+            binaryFramePayload(first.message, 0, first.sid),
+            0,
+            first.sid,
+          )
+        : send(await this.#text(first.message, first.sid, 0, 0)));
+    }
+    // Read when the chain reaches it, so a frame a send was still
+    // encoding when attach() ran is replayed once, not twice or never.
+    const sid = this.#sid!;
+    for (const entry of this.#outbox.slice(this.#head)) {
+      if (this.#transport !== send) {
+        return;
+      }
+      await (entry.frame === undefined
+        ? send(entry.bytes!)
+        : this.#transmit(send, entry.frame, entry.seq, sid));
     }
   }
 

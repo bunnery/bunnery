@@ -13,6 +13,7 @@ import { describe, expect, it } from "bun:test";
 import { nodeAesGcm } from "../../lib/remote/host/aead";
 import { nodeHmacSha256 } from "../../lib/remote/host/mac";
 import {
+  FLAG_HANDSHAKE,
   FLAG_SEALED,
   parseBinaryFrame,
 } from "../../lib/remote/protocol/binary";
@@ -259,6 +260,41 @@ for (const seal of [true, false]) {
         }
       }
       expect(got).toEqual([bulk(10, 2), bulk(10, 3), bulk(10, 4)]);
+    });
+
+    it("sends the resuming welcome ahead of a send queued before attach()", async () => {
+      const { e, inbox, wire, record, deliver } = await pair({
+        seal,
+        ackDelayMs: -1,
+      });
+      await e.send(bulk(10, 1));
+      inbox.g.length = 0;
+      e.detach();
+      // Queued while detached, its turn not yet come, when the resume is agreed.
+      const queued = e.send(bulk(10, 2));
+      const before = wire.length;
+      e.attach(record("e"), 0, {
+        message: {
+          op: "welcome",
+          v: 1,
+          protocol: 1,
+          role: "executor",
+          nonce: createFrameNonce(),
+          resumed: { sid: SID, received: e.delivered },
+          at: 2,
+        } as FrameMessage,
+        sid: createFrameNonce(),
+      });
+      await queued;
+      await settle();
+      const after = wire.slice(before).filter((frame) => frame.from === "e");
+      expect(after.length).toBe(3);
+      expect(
+        after[0]!.flags & FLAG_HANDSHAKE,
+        "the welcome goes first",
+      ).not.toBe(0);
+      inbox.g.shift();
+      expect(await deliver("g")).toEqual([bulk(10, 1), bulk(10, 2)]);
     });
 
     it("refuses a frame copied off the wire before a cut and sent after it", async () => {
