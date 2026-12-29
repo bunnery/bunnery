@@ -158,6 +158,12 @@ const RENDER_APP = `import { renderJob } from "${MANIFEST.name}/providers/render
 /** The Render provider's identity. */
 const RENDER_TEXT = "@bunnery/jobs:render";
 
+/** An app taking only `sshSystemdRun`. */
+const SSH_APP = `import { sshSystemdRun } from "${MANIFEST.name}/providers/ssh";\nexport const ssh = sshSystemdRun;\n`;
+
+/** The SSH provider's identity. */
+const SSH_TEXT = "@bunnery/jobs:ssh";
+
 /** The local provider's identity: no part of an AWS provider. */
 const LOCAL_TEXT = "@bunnery/jobs:local";
 
@@ -660,5 +666,48 @@ describe("./providers/render", () => {
     );
     const code = await bundle(dir, RENDER_APP);
     expect(code).toContain(AZURE_TOKEN_TEXT);
+  });
+});
+
+describe("./providers/ssh", () => {
+  it("bundles sshSystemdRun without a token helper, another provider or the summon controller", async () => {
+    const code = await bundle(copyPackage(MANIFEST.sideEffects), SSH_APP);
+    expect(code).toContain(SSH_TEXT);
+    expect(code).not.toContain(SIGNER_TEXT);
+    expect(code).not.toContain(CHAIN_TEXT);
+    expect(code).not.toContain(GOOGLE_TOKEN_TEXT);
+    expect(code).not.toContain(AZURE_TOKEN_TEXT);
+    expect(code).not.toContain(ECS_TEXT);
+    expect(code).not.toContain(LAMBDA_TEXT);
+    expect(code).not.toContain(FLY_TEXT);
+    expect(code).not.toContain(CLOUD_RUN_TEXT);
+    expect(code).not.toContain(ACA_TEXT);
+    expect(code).not.toContain(RENDER_TEXT);
+    expect(code).not.toContain(LOCAL_TEXT);
+    expect(code).not.toContain(CONTROLLER_TEXT);
+  });
+
+  it("no other provider bundles it", async () => {
+    const code = await bundle(copyPackage(MANIFEST.sideEffects), FLY_APP);
+    expect(code).not.toContain(SSH_TEXT);
+  });
+
+  it("negative control: an SSH provider that reaches the signer bundles it", async () => {
+    const dir = copyPackage(MANIFEST.sideEffects);
+    const ssh = join(
+      dir,
+      "node_modules",
+      ...MANIFEST.name.split("/"),
+      "lib",
+      "providers",
+      "ssh",
+      "systemd-run.ts",
+    );
+    writeFileSync(
+      ssh,
+      `${readFileSync(ssh, "utf8")}\nimport { signAwsRequest as planted } from "../../provider/auth/index";\nconsole.log(planted);\n`,
+    );
+    const code = await bundle(dir, SSH_APP);
+    expect(code).toContain(SIGNER_TEXT);
   });
 });

@@ -801,6 +801,18 @@ The silent ones come first, then the loud ones.
     `command` must start a file that calls `runSummoned`. No dedupe, and a
     `402` or a capacity code are unverified readings (`quota`,
     `unavailable`). (`lib/providers/render/job.ts`)
+40. **An `sshSystemdRun` host that drops units, or a key that runs anything.**
+    Turn lingering on for the login user on every host
+    (`loginctl enable-linger <user>`), or the user manager and its units
+    stop with the last session; `validate()` warns. Give each host's key as
+    `hostKey` (nothing is learned on first use). Restrict the key to the
+    shipped `scripts/bun-jobs-summon.sh` (its four values set, `restrict`
+    and `command=` in authorized_keys) and set `forcedCommand: true`, so a
+    policy whose env holds a quote, `$`, `%` or braces (JSON) is refused when
+    the controller is built rather than on the host. The env crosses as
+    `-E` arguments, which `ps` shows: no secrets in it. A failed unit stays
+    `failed` until `systemctl --user reset-failed`, and a retry of that same
+    attempt answers `already-running`. (`lib/providers/ssh/systemd-run.ts`)
 
 ## Testing
 
@@ -836,6 +848,10 @@ The silent ones come first, then the loud ones.
   `@bunnery/jobs/provider/testing`; `unwrap`/`wrap` are the platform's packing
   of the request and answer, `passThrough: true` when the platform is the
   executor's own URL.
+- **An SSH provider's kit run:** `sshSystemdRun` runs the kit self-hosted
+  (`platform: "none"`) through a stand-in `ssh` client and stand-in
+  `systemd-run`/`systemctl`, its units real processes; `forcedCommand` stays
+  off there, since the kit's worker takes its driver as JSON in `env`.
 - **A lookup provider's kit run:** its `fakePlatform` needs `deploy(argv)`,
   which the kit calls with each policy's static arguments before summoning;
   without it `runProviderConformance` throws a `ConfigError`. Under
@@ -922,6 +938,7 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/providers/google` | summoning workers on Google Cloud: `cloudRunJob`, a Cloud Run job execution per unit, and `cloudRunWorkerPool`, a worker pool's instance count: see [On Google Cloud](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/providers/azure` | summoning workers on Azure: `acaJob`, a Container Apps job execution per unit: see [On Azure](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/providers/render` | summoning workers on Render: `renderJob`, a one-off job per unit: see [On Render](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
+| `@bunnery/jobs/providers/ssh` | summoning workers on your own hosts: `sshSystemdRun`, a systemd user service per unit, started over SSH: see [On your own hosts](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4), `resolveAwsCredentials` (AWS's credential chain), `resolveGoogleToken` and `resolveAzureToken` (Google Cloud and Azure access tokens): see [Signing AWS calls](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](https://bunnery.kingsleyweb.net/jobs/reference/targets.md) |
 | `@bunnery/jobs/remote/testing` | the executor test kit, Bun only: `conformRemoteExecutor`, the fault proxies and `spawnExecutor`: see [Testing an executor](https://bunnery.kingsleyweb.net/jobs/reference/targets.md) |
@@ -1240,6 +1257,12 @@ Types: `HttpsExecuteConfig`
 Values: `renderJob`
 
 Types: `RenderJobOptions`
+
+### `@bunnery/jobs/providers/ssh`
+
+Values: `sshSystemdRun`
+
+Types: `SshSystemdRunOptions`
 
 ### `@bunnery/jobs/providers/tcp`
 

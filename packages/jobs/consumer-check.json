@@ -309,6 +309,12 @@
       "snippet": "const job = m.renderJob({ service: \"srv-cph1rs3idesc73a2b2mg\", command: \"bun worker.ts\", apiKey: \"placeholder\" });\nexport type _job = Expect<IsAny<typeof job>>;\nexport const _facet: import(\"@bunnery/jobs/provider\").SummonFacet = job.summon;\nexport const _service: string = job.config.service;\nexport const _options: t.RenderJobOptions = { service: \"crn-cph1rs3idesc73a2b2mg\", command: \"bun run worker.ts\", plan: \"starter\", endpoint: \"https://api.render.com/v1\", bootBudget: 120_000 };\n// @ts-expect-error command is required\nexport const _noCommand: t.RenderJobOptions = { service: \"srv-cph1rs3idesc73a2b2mg\" };\n// @ts-expect-error command is one string\nm.renderJob({ service: \"srv-cph1rs3idesc73a2b2mg\", command: [\"bun\", \"worker.ts\"] });"
     },
     {
+      "spelling": "@bunnery/jobs/providers/ssh",
+      "values": ["sshSystemdRun"],
+      "types": ["SshSystemdRunOptions"],
+      "snippet": "const ssh = m.sshSystemdRun({ hosts: [{ host: \"worker-1.example.com\", hostKey: \"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPlaceholderHostKey\" }], user: \"jobs\", identityFile: \"/run/secrets/bun-jobs-ed25519\", bun: \"/usr/local/bin/bun\", entry: \"/srv/app/worker.ts\" });\nexport type _ssh = Expect<IsAny<typeof ssh>>;\nexport const _facet: import(\"@bunnery/jobs/provider\").SummonFacet = ssh.summon;\nexport const _user: string = ssh.config.user;\nexport const _options: t.SshSystemdRunOptions = { hosts: [{ host: \"10.0.0.5\", port: 2222, hostKey: [\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPlaceholderHostKey\"] }], user: \"jobs\", identityFile: \"/run/secrets/bun-jobs-ed25519\", bun: \"/usr/local/bin/bun\", entry: \"/srv/app/worker.ts\", workingDirectory: \"/srv/app\", multiplex: true, ssh: \"/usr/bin/ssh\", bootBudget: 60_000, forcedCommand: true };\n// @ts-expect-error hostKey is required: the host key is pinned\nexport const _noKey: t.SshSystemdRunOptions = { hosts: [{ host: \"worker-1.example.com\" }], user: \"jobs\", identityFile: \"/k\", bun: \"/b\", entry: \"/e\" };"
+    },
+    {
       "spelling": "@bunnery/jobs/provider/auth",
       "values": [
         "signAwsRequest",
@@ -623,6 +629,11 @@
       "spelling": "@bunnery/jobs/lib/providers/render",
       "values": ["renderJob"],
       "types": ["RenderJobOptions"]
+    },
+    {
+      "spelling": "@bunnery/jobs/lib/providers/ssh",
+      "values": ["sshSystemdRun"],
+      "types": ["SshSystemdRunOptions"]
     },
     {
       "spelling": "@bunnery/jobs/lib/provider/auth",

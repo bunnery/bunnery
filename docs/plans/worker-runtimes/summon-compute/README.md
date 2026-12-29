@@ -2997,6 +2997,31 @@ and throws a `ConfigError` if it is missing [I, paas-ssh §7.1].
   detached exec, because "a background process outside an active session
   doesn't keep the sandbox alive on its own" [V, railway-vms §3.2, §5.3].
 
+**As built (1.5e, 2026-12-26), where it departs from the above.** Approved
+through main by the user on 2026-12-26:
+
+- **One unit per attempt, not per queue or group.** The kit's concurrency
+  check needs 16 summons at once to start 16 units, which a unit per queue
+  cannot. A unit is `bun-jobs-<base32 SHA-256 of namespace, queue or group,
+  dedupe key>`, the readable names in `--description`; the host is picked by
+  a hash of the dedupe key, so a retry lands on the same host and its
+  "already loaded" refusal reads as `already-running`. Dedupe kind `name`.
+- **No "fewest workers per host" placement**: the hash spreads attempts,
+  and nothing reads each host's load.
+- **No `--collect`** (measured on systemd 259): a transient unit that ends
+  with status 0 or is stopped is unloaded anyway, so `status()` reads
+  not-found as exited 0; a failed one stays `failed` with its `Result` and
+  `ExecMainStatus` (exit 3 → `exit-code`/3, `RuntimeMaxSec` → `timeout`/15)
+  until `reset-failed`. With `--collect` a clean exit and a failure read the
+  same, and the kit's `handoff.drained` check could never pass.
+- **The forced command ships** as `scripts/bun-jobs-summon.sh` (A2), and
+  `forcedCommand: true` (approved 2026-12-26) applies its character sets at
+  preflight and on each summon; off by default, since the kit's worker takes
+  its driver as JSON in `env`, which the script refuses.
+- **A MaxStartups drop** (exit 255 with `kex_exchange_identification` or
+  `Connection reset`) is `throttled` with 10 s: those connections last one
+  handshake, bounded by `ConnectTimeout=10`.
+
 ### 7.8 Shared units on every provider
 
 *Added 2026-10-11, at the user's request: every first-party cloud provider

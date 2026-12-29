@@ -9,6 +9,17 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { SummonRequest } from "../../lib/summon/index";
+import type { SshSystemdRunConfig } from "../../lib/providers/ssh/systemd-run";
+import { shellQuote, unitName } from "../../lib/providers/ssh/remote";
+import {
+  forcedCommandIssue,
+  LINGER_COMMAND,
+  showCommand,
+  startCommand,
+  stopCommand,
+  VERSION_COMMAND,
+} from "../../lib/providers/ssh/systemd-run";
 
 /**
  * `scripts/bun-jobs-summon.sh`, the forced command for sshSystemdRun's key,
@@ -52,16 +63,6 @@ const SHELLS: { label: string; argv: string[] }[] = [
   { label: "bash --posix", argv: ["bash", "--posix"] },
 ].filter((shell) => Bun.which(shell.argv[0]) !== null);
 
-/**
- * Quotes one word for a POSIX shell exactly as sshSystemdRun does: a word
- * of these characters as it is, any other in single quotes with each `'`
- * written `'\''`.
- */
-function shellQuote(word: string): string {
-  if (word !== "" && /^[\w./=:,@%+-]+$/.test(word)) return word;
-  return `'${word.replaceAll("'", String.raw`'\''`)}'`;
-}
-
 /** The command line the summoner sends for these words. */
 function line(words: readonly string[]): string {
   return words.map(shellQuote).join(" ");
@@ -84,7 +85,6 @@ function start(
     "systemd-run",
     "--user",
     `--unit=${parts.unit ?? "bun-jobs-k5ba4qnhwrgi2ygvd7c3rspn2y"}`,
-    "--collect",
     `--description=${parts.description ?? "bun-jobs app queue emails (sm_k5ba4qnhwrgi2ygvd7c3rspn2y)"}`,
     "-p",
     `RuntimeMaxSec=${parts.runtime ?? "1200000ms"}`,
@@ -233,6 +233,137 @@ describe.each(SHELLS)("under $label", (shell) => {
     );
   }
 
+  it("runs every command sshSystemdRun itself builds, word for word", async () => {
+    const config: SshSystemdRunConfig = {
+      hosts: [],
+      user: "jobs",
+      identityFile: "/run/secrets/key",
+      bun: BUN,
+      entry: ENTRY,
+      workingDirectory: WORKDIR,
+      multiplex: false,
+      ssh: undefined,
+      bootBudgetMs: 60_000,
+      forcedCommand: true,
+    };
+    const request = {
+      namespace: "app",
+      queue: "emails",
+      group: undefined,
+      id: "sm_k5ba4qnhwrgi2ygvd7c3rspn2y",
+      dedupeKey: "smk5ba4qnhwrgi2ygvd7c3rspn2y",
+      count: 1,
+      target: 1,
+      env: { APP_ENV: "production", REGION: "eu-west-1" },
+      argv: [
+        "--bun-jobs-summon-id=sm_k5ba4qnhwrgi2ygvd7c3rspn2y",
+        "--bun-jobs-summon-namespace=app",
+        "--bun-jobs-summon-queue=emails",
+      ],
+      maxLifetimeMs: 1_200_000,
+    } as unknown as SummonRequest;
+    const unit = unitName("app", "emails", request.dedupeKey);
+    for (const command of [
+      startCommand(config, request, unit),
+      startCommand({ ...config, workingDirectory: undefined }, request, unit),
+      showCommand([unit]),
+      showCommand([unit, unitName("app", "emails", "other")]),
+      stopCommand(unit),
+      VERSION_COMMAND,
+      LINGER_COMMAND,
+    ]) {
+      // What a plain shell would run for the line: the script must agree.
+      const plain = Bun.spawnSync(["sh", "-c", `printf '%s\\0' ${command}`]);
+      const words = plain.stdout.toString().split("\0").slice(0, -1);
+      const result = await run(shell, configured, command);
+      expect(result.stderr, command).toBe("");
+      expect(result.ran, command).toEqual(words);
+    }
+  });
+
+  it("refuses with forcedCommand exactly what the script refuses", async () => {
+    const config: SshSystemdRunConfig = {
+      hosts: [],
+      user: "jobs",
+      identityFile: "/run/secrets/key",
+      bun: BUN,
+      entry: ENTRY,
+      workingDirectory: WORKDIR,
+      multiplex: false,
+      ssh: undefined,
+      bootBudgetMs: 60_000,
+      forcedCommand: true,
+    };
+    const base = {
+      namespace: "app",
+      queue: "emails",
+      group: undefined as string | undefined,
+      id: "sm_k5ba4qnhwrgi2ygvd7c3rspn2y",
+      dedupeKey: "smk5ba4qnhwrgi2ygvd7c3rspn2y",
+      count: 1,
+      target: 1,
+      env: { APP_ENV: "production" } as Record<string, string>,
+      argv: ["--bun-jobs-summon-queue=emails"],
+      maxLifetimeMs: 1_200_000,
+    };
+    const odd = [
+      "plain",
+      "a b",
+      "eu-west-1:x/y@z+w=v,u.t_s",
+      "a(b)",
+      "it's",
+      'a"b',
+      ["a", "$", "b"].join(""),
+      "a%b",
+      "a{b}",
+      "a\\b",
+      "a;b",
+      "a|b",
+      "a`b",
+      "a\nb",
+      "a~b",
+      "a#b",
+      "a*b",
+      "é",
+      "",
+      "x".repeat(4097),
+    ];
+    const cases = [
+      ...odd.map((value) => ({ ...base, env: { APP_ENV: value } })),
+      ...odd
+        .filter((name) => name !== "")
+        .map((name) => ({ ...base, namespace: name.slice(0, 300) })),
+      ...odd
+        .filter((name) => name !== "")
+        .map((name) => ({ ...base, group: name.slice(0, 300) })),
+      ...odd.map((value) => ({
+        ...base,
+        argv: [`--bun-jobs-summon-queue=${value}`],
+      })),
+      { ...base, argv: ["--other"] },
+      { ...base, maxLifetimeMs: 10 ** 13 },
+    ];
+    let accepted = 0;
+    for (const request of cases) {
+      const command = startCommand(
+        config,
+        request as unknown as SummonRequest,
+        unitName(request.namespace, request.queue, request.dedupeKey),
+      );
+      const issue = forcedCommandIssue(config, request);
+      const result = await run(shell, configured, command);
+      // The summoner refuses first exactly what the host would refuse.
+      expect(
+        { refused: result.code === 2, ran: result.ran !== undefined },
+        `${issue ?? "accepted"}: ${command.slice(0, 200)}`,
+      ).toEqual({ refused: issue !== undefined, ran: issue === undefined });
+      if (issue === undefined) accepted += 1;
+    }
+    // Both kinds are present, so neither side passes by refusing all.
+    expect(accepted).toBeGreaterThan(8);
+    expect(cases.length - accepted).toBeGreaterThan(30);
+  });
+
   it("runs a start word for word: description, working directory and env quoted", async () => {
     await runs(
       start({
@@ -374,7 +505,7 @@ describe.each(SHELLS)("under $label", (shell) => {
     }
     await refuses(line(start({ env: [["1X", "x"]] })), "-E must be NAME=value");
     await refuses(
-      line([...start().slice(0, 12), "-E", "APP_ENV", "--", BUN, ENTRY]),
+      line([...start().slice(0, 11), "-E", "APP_ENV", "--", BUN, ENTRY]),
       "-E must be NAME=value",
     );
   });
@@ -394,9 +525,9 @@ describe.each(SHELLS)("under $label", (shell) => {
     );
     await refuses(
       line([
-        ...start().slice(0, 12),
+        ...start().slice(0, 11),
         `--working-directory=${WORKDIR}`,
-        ...start().slice(11),
+        ...start().slice(10),
       ]),
       "the working directory is given twice",
     );
@@ -433,9 +564,11 @@ describe.each(SHELLS)("under $label", (shell) => {
       await refuses(line(start({ unit: name })), unit);
     }
     const words = start();
+    // The summoner never sends --collect: a failed unit stays loaded, with
+    // its result, for status().
     await refuses(
-      line(words.filter((word) => word !== "--collect")),
-      "systemd-run must pass --collect",
+      line([...words.slice(0, 3), "--collect", ...words.slice(3)]),
+      "systemd-run must pass --description",
     );
     await refuses(
       line(["systemd-run", "--unit=bun-jobs-abc", ...words.slice(3)]),
@@ -459,19 +592,19 @@ describe.each(SHELLS)("under $label", (shell) => {
     );
     await refuses(
       line([
-        ...words.slice(0, 5),
-        ...words.slice(7, 9),
-        ...words.slice(5, 7),
-        ...words.slice(9),
+        ...words.slice(0, 4),
+        ...words.slice(6, 8),
+        ...words.slice(4, 6),
+        ...words.slice(8),
       ]),
       "the first property must be RuntimeMaxSec",
     );
     await refuses(
       line([
-        ...words.slice(0, 11),
+        ...words.slice(0, 10),
         "-p",
         "ExecStartPre=/bin/id",
-        ...words.slice(11),
+        ...words.slice(10),
       ]),
       "systemd-run takes --working-directory and -E here, then --",
     );

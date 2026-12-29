@@ -102,6 +102,7 @@ Besides this README, every export carries JSDoc, and the
   - [On Google Cloud: `./providers/google`](#on-google-cloud-providersgoogle)
   - [On Azure: `./providers/azure`](#on-azure-providersazure)
   - [On Render: `./providers/render`](#on-render-providersrender)
+  - [On your own hosts: `./providers/ssh`](#on-your-own-hosts-providersssh)
   - [When the summoner fails: provider errors](#when-the-summoner-fails-provider-errors)
   - [Testing a provider: `./provider/testing`](#testing-a-provider-providertesting)
   - [Signing AWS calls: `./provider/auth`](#signing-aws-calls-providerauth)
@@ -209,6 +210,7 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/providers/google` | summoning workers on Google Cloud: `cloudRunJob`, a Cloud Run job execution per unit, and `cloudRunWorkerPool`, a worker pool's instance count: see [On Google Cloud](#on-google-cloud-providersgoogle) |
 | `@bunnery/jobs/providers/azure` | summoning workers on Azure: `acaJob`, a Container Apps job execution per unit: see [On Azure](#on-azure-providersazure) |
 | `@bunnery/jobs/providers/render` | summoning workers on Render: `renderJob`, a one-off job per unit: see [On Render](#on-render-providersrender) |
+| `@bunnery/jobs/providers/ssh` | summoning workers on your own hosts: `sshSystemdRun`, a systemd user service per unit, started over SSH: see [On your own hosts](#on-your-own-hosts-providersssh) |
 | `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4), `resolveAwsCredentials` (AWS's credential chain), `resolveGoogleToken` and `resolveAzureToken` (Google Cloud and Azure access tokens): see [Signing AWS calls](#signing-aws-calls-providerauth) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](#remote-executors-createremoteexecutor) |
 | `@bunnery/jobs/remote/testing` | the executor test kit, Bun only: `conformRemoteExecutor`, the fault proxies and `spawnExecutor`: see [Testing an executor](#testing-an-executor-remotetesting) |
@@ -6391,6 +6393,159 @@ const jobs = new BunJobs({
   Not per job (a job's worker runs many jobs), and egress `"open"`.
 - **Not yet checked against a live account.** It follows Render's API
   reference, and its tests run against a stand-in of the API.
+
+### On your own hosts: `./providers/ssh`
+
+A first-party summoner for machines you already run, over SSH. It runs the
+`ssh` client on this machine and starts each unit on a host with
+`systemd-run --user`, so nothing is installed on this side and only systemd
+on the host. Bun only; Linux hosts with systemd.
+
+#### SSH with systemd-run: `sshSystemdRun`
+
+A transient systemd user service per summoned unit: `systemd-run --user
+--unit=bun-jobs-… -p RuntimeMaxSec=… -- <bun> <entry> <summon arguments>`,
+on the host a hash of the attempt picks.
+
+```ts
+import { BunJobs } from "@bunnery/jobs";
+import { sshSystemdRun } from "@bunnery/jobs/providers/ssh";
+
+const jobs = new BunJobs({
+  driver: { type: "sql", url: process.env.DATABASE_URL! },
+  summon: {
+    emails: {
+      summoner: sshSystemdRun({
+        hosts: [
+          { host: "worker-1.example.com", hostKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA…" },
+          { host: "10.0.0.12", port: 2222, hostKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA…" },
+        ],
+        user: "jobs",
+        identityFile: "/run/secrets/bun-jobs-ed25519",
+        bun: "/usr/local/bin/bun",
+        entry: "/srv/app/worker.ts",
+      }),
+    },
+  },
+});
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `hosts` | required | The hosts to start units on, at least one: `{ host, port?, hostKey }`. `port` defaults to `22`. `hostKey` is the host's public key as `ssh-keyscan` prints it after the name (`"ssh-ed25519 AAAA…"`), or several, one per key type. |
+| `user` | required | The login user, whose systemd user manager runs the units. |
+| `identityFile` | required | The private key's path on this machine, passed to `ssh -i`. The provider never reads the key. |
+| `bun` | required | Bun's absolute path on the hosts. A user manager does not read the login shell's profile, so `PATH` is not relied on. |
+| `entry` | required | The worker file's absolute path on the hosts: a file that calls `runSummoned(worker)`. |
+| `workingDirectory` | the user's home | The units' working directory on the hosts, absolute. |
+| `multiplex` | `false` | Reuse one connection per host for a minute (`ControlMaster`), so a second call skips the handshake. POSIX only. |
+| `ssh` | the `ssh` on `PATH` | The `ssh` client to run, absolute. With none on `PATH` and none given, the provider refuses to build. |
+| `bootBudget` | `60_000` | How long a unit may take from the call to its worker registering, in ms. |
+| `forcedCommand` | `false` | Set it when the key is restricted to `bun-jobs-summon.sh` ([below](#restricting-the-key-bun-jobs-summonsh)): what the script would refuse is refused here first, when the controller is built and on each summon. |
+
+- **The host key is pinned.** Every call passes `BatchMode=yes`,
+  `StrictHostKeyChecking=yes`, `UserKnownHostsFile=` a file the provider
+  writes from `hostKey` (mode 0600, in a fresh 0700 directory) and
+  `GlobalKnownHostsFile=/dev/null`, so a host is checked against your
+  configuration alone and never trusted on first use. `IdentitiesOnly=yes`
+  with `-i identityFile`, `ConnectTimeout=10` and `ServerAliveInterval=15`.
+  They are on the command line, where they override any `ssh_config`.
+- **One unit per attempt.** The unit is named `bun-jobs-` and a base32 hash
+  of the namespace, the queue (or the group, for a shared unit) and the
+  attempt's dedupe key, so it is short and holds nothing but `a-z2-7`; the
+  readable names are in its description (`systemctl --user status`). The
+  host is picked by a hash of the dedupe key, so a retried attempt goes to
+  the same host, and systemd refuses a second unit of that name ("already
+  loaded"), which the provider answers as `already-running`. Hosts are not
+  balanced by load.
+- **One unit per call** (`maxCountPerCall: 1`): when more are wanted, the
+  controller starts the others on its next passes.
+- **The lifetime is systemd's.** The policy's `maxLifetime` is sent as
+  `RuntimeMaxSec`; past it systemd sends SIGTERM, and SIGKILL 10 s later
+  (`TimeoutStopSec`). Let the worker drain within 10 s.
+- **A unit that ended cleanly is gone; one that failed stays.** systemd
+  unloads a transient unit once it ends with status 0 (or is stopped), so
+  `status()` reads a unit it started and systemd no longer knows as exited
+  with 0. A unit that failed, or that ran past its lifetime, stays loaded as
+  `failed` with its result (`exit-code` and the status, or `timeout`), which
+  `status()` reports and `systemctl --user --failed` lists, until
+  `systemctl --user reset-failed`. Retrying that same attempt meanwhile
+  answers `already-running`; a new attempt has a new name.
+- **The policy's `env` crosses as `-E NAME=value` arguments**, which `ps`
+  shows on both machines, and the host's journal records. Never put a secret
+  there: keep secrets in a file on the host that the worker reads, or in the
+  user manager's environment. Names are letters, digits and `_`, not
+  starting with a digit.
+- **Every word is quoted** for the remote shell, so a value reaches the
+  worker exactly as given.
+- **Lingering.** A user manager stops with the user's last session unless
+  lingering is on: `loginctl enable-linger <user>` on each host, once.
+  `validate()` warns while it is off.
+- **Errors.** `ssh`'s own failures (exit 255) are read from its messages:
+  `Permission denied` is `auth`; a host key that is not `hostKey` is
+  `misconfigured`; a refused or timed-out connection or a name that does not
+  resolve is `transient`. A connection `sshd` drops before its handshake
+  (`kex_exchange_identification`, `Connection reset`), which it does past
+  its `MaxStartups`, is `throttled` with a wait of 10 s: those connections
+  last a handshake, which `ConnectTimeout=10` bounds. A remote exit of 126
+  or 127 (no `systemd-run` there) is `misconfigured`, as is any other
+  failed start or status read.
+- **`validate()`** connects to each host, reads `systemd-run --version` and
+  checks lingering, starting nothing. Each host's result is a check of its
+  own.
+- **Isolation**: it declares `"none"`: a unit is a process of the login
+  user, sharing the host with everything else that user runs.
+- **Not yet checked against a live host over the network.** Its tests run
+  the provider through a stand-in `ssh` client against stand-in systemd
+  commands, and against this machine's own systemd user manager.
+
+##### Restricting the key: `bun-jobs-summon.sh`
+
+The key can start these units and nothing else. @bunnery/jobs ships
+`scripts/bun-jobs-summon.sh`, a POSIX sh script to make the key's forced
+command: `sshd` runs it for every connection made with the key, and it runs
+the asked command only when it is one of the five the summoner sends
+(start, status, stop, `systemd-run --version`, the lingering check), exiting
+2 with `bun-jobs-summon: refused: <reason>` for anything else. It splits
+the line itself, never through a shell, and runs nothing it did not check.
+
+1. Copy it to each host, owned by root and not writable by the user:
+   `install -m 755 node_modules/@bunnery/jobs/scripts/bun-jobs-summon.sh /usr/local/bin/bun-jobs-summon`.
+2. Set its four values at the top, to match the summoner's options:
+   - `BUN`: the `bun` option.
+   - `ENTRY`: the `entry` option.
+   - `WORKDIR`: the `workingDirectory` option, or empty.
+   - `ENV_NAMES`: the names a policy's `env` may set, separated by spaces;
+     empty refuses every `-E`. Never list `LD_*`, `BUN_OPTIONS`,
+     `NODE_OPTIONS` or `PATH`: they would let a stolen key run other code.
+3. Name it in the key's line in `~/.ssh/authorized_keys` on the host,
+   with `restrict` (and `from=`, to accept the key only from your hosts):
+
+   ```text
+   restrict,from="10.0.0.0/8",command="/usr/local/bin/bun-jobs-summon" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA… bun-jobs-summoner
+   ```
+
+4. Set `forcedCommand: true` on the summoner.
+
+Behind the script, what a summon sends has to fit its character sets. With
+`forcedCommand: true` the summoner checks them itself: a policy that does
+not fit is refused with a `ConfigError` when the controller is built, and a
+summon with a `misconfigured` error, each naming the word and the set,
+before anything is sent. Without it, the host refuses it (`misconfigured`,
+with the script's reason).
+
+| Part | May hold |
+|---|---|
+| a unit name | `a-z2-7` after `bun-jobs-`, up to 64 (the provider's names always do) |
+| the description | letters, digits, space and `_ . : , ( ) @ + = / -`, up to 256: so the namespace, queue and group names must too |
+| an `-E` value | letters, digits, space and `_ . : , @ + = / -`, up to 4096 |
+| a summon argument | after `--bun-jobs-summon-`, letters, digits and `_ . = -` |
+
+No word holds a quote, a backslash, a `$` or a `%`: nothing a shell,
+systemd's specifiers (`%n`) or its variable expansion would read. So a JSON
+setting cannot go through `env` behind the script: put it in a file on the
+host. Which names `ENV_NAMES` lists only the host knows, so a name it does
+not list is still refused there.
 
 ### When the summoner fails: provider errors
 

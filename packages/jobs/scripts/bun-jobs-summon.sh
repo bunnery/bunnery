@@ -10,7 +10,7 @@
 # script runs it only when it is one of the commands the summoner sends,
 # and exits 2 with a message on stderr for anything else:
 #
-#   systemd-run --user --unit=bun-jobs-<key> --collect --description=<text>
+#   systemd-run --user --unit=bun-jobs-<key> --description=<text>
 #     -p RuntimeMaxSec=<n>ms -p TimeoutStopSec=<n>ms -p KillSignal=SIGTERM
 #     [--working-directory=<WORKDIR>] [-E <NAME>=<value> ...]
 #     -- <BUN> <ENTRY> --bun-jobs-summon-<...> ...
@@ -173,10 +173,6 @@ for word in "$@"; do
         --unit=*) is_unit "${word#--unit=}" "" || refuse "the unit must be named bun-jobs-<key>" ;;
         *) refuse "systemd-run must name its --unit" ;;
       esac
-      state=run-collect
-      ;;
-    run-collect)
-      [ "$word" = --collect ] || refuse "systemd-run must pass --collect"
       state=run-description
       ;;
     run-description)
