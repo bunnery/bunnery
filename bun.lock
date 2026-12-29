@@ -340,6 +340,9 @@
     "packages/jobs": {
       "name": "@bunnery/jobs",
       "version": "4.3.0",
+      "bin": {
+        "bunnery-jobs": "./lib/cli/main.ts",
+      },
       "dependencies": {
         "@bunnery/common": "workspace:^",
         "@bunnery/sql": "workspace:^",
