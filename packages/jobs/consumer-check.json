@@ -291,6 +291,12 @@
       "snippet": "const listener = m.udpListen({ url: \"udp://0.0.0.0:7443\", executors: [\"media-executor\"], maxDatagramBytes: 1200, maxMessageBytes: 65_536, window: 32 });\nexport type _listener = Expect<IsAny<typeof listener>>;\nexport const _listenConfig: t.UdpListenConfig = listener.config;\nexport const _listening = (jobs: import(\"@bunnery/jobs\").BunJobs) => jobs.remoteWorker(\"media\", { provider: listener, secret: \"placeholder-secret-of-32-characters\" });\nexport const _plainListen = (jobs: import(\"@bunnery/jobs\").BunJobs) => jobs.remoteWorker(\"media\", { listen: \"udp://0.0.0.0:7443\", secret: \"placeholder-secret-of-32-characters\" });\n// @ts-expect-error udpListen takes no sessions\nm.udpListen({ url: \"udp://0.0.0.0:7443\", sessions: 2 });\nconst provider = m.udpExecute({ url: \"udp://media.internal:7443\", maxDatagramBytes: 1200, maxMessageBytes: 65_536, window: 32 });\nexport type _provider = Expect<IsAny<typeof provider>>;\nexport const _config: t.UdpExecuteConfig = provider.config;\nexport const _url: string = provider.config.url;\nexport const _facet: import(\"@bunnery/jobs/provider\").ExecuteFacet = provider.execute;\nexport const _typed: import(\"@bunnery/jobs/provider\").ComputeProvider<t.UdpExecuteConfig, t.UdpExecuteConfig, false, true> = m.udpExecute;\ndeclare const jobs: import(\"@bunnery/jobs\").BunJobs;\nexport const _worker = jobs.remoteWorker(\"media\", { provider, secret: \"placeholder-secret-of-32-characters\" });\nexport const _plain = jobs.remoteWorker(\"media\", { url: \"udp://127.0.0.1:7443\", secret: \"placeholder-secret-of-32-characters\" });\n// @ts-expect-error window is a number\nm.udpExecute({ url: \"udp://media.internal:7443\", window: \"32\" });"
     },
     {
+      "spelling": "@bunnery/jobs/providers/google",
+      "values": ["cloudRunJob"],
+      "types": ["CloudRunJobOptions"],
+      "snippet": "const job = m.cloudRunJob({ project: \"my-project\", region: \"europe-west1\", job: \"jobs-worker\" });\nexport type _job = Expect<IsAny<typeof job>>;\nexport const _facet: import(\"@bunnery/jobs/provider\").SummonFacet = job.summon;\nexport const _region: string = job.config.region;\nexport const _options: t.CloudRunJobOptions = { project: \"my-project\", region: \"europe-west1\", job: \"jobs-worker\", container: \"worker\", credentials: { metadata: true }, bootBudget: 120_000 };\n// @ts-expect-error job is required\nexport const _noJob: t.CloudRunJobOptions = { project: \"my-project\", region: \"europe-west1\" };\n// @ts-expect-error credentials is a Google token source\nm.cloudRunJob({ project: \"my-project\", region: \"europe-west1\", job: \"jobs-worker\", credentials: { accessKeyId: \"AKIDEXAMPLE\" } });"
+    },
+    {
       "spelling": "@bunnery/jobs/provider/auth",
       "values": [
         "signAwsRequest",
@@ -590,6 +596,11 @@
       "spelling": "@bunnery/jobs/lib/providers/udp",
       "values": ["udpExecute", "udpListen"],
       "types": ["UdpExecuteConfig", "UdpListenConfig"]
+    },
+    {
+      "spelling": "@bunnery/jobs/lib/providers/google",
+      "values": ["cloudRunJob"],
+      "types": ["CloudRunJobOptions"]
     },
     {
       "spelling": "@bunnery/jobs/lib/provider/auth",

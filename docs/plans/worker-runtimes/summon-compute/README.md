@@ -2871,6 +2871,14 @@ is `count`, every task with the same arguments.
   and answers `already-running` for `EXECUTION_RUNNING` or
   `EXECUTION_PENDING` [V~]. That check is racy across controllers, but the CAS
   already serialised us [I].
+  *Corrected 2026-12-26 (1.5d build; accepted by the coordinator, no API
+  change):* `cloudRunJob` makes **no** `latestCreatedExecution` pre-check, and
+  declares `dedupe: { kind: "none" }` as `lambdaInvoke` does, so the marker is
+  the only guard and a retried summon can start a second execution. Two
+  reasons: (1) the conformance kit fails a launch provider that answers
+  `already-running` to a fresh attempt and starts no unit; (2) the pre-check
+  would cap a busy job at one execution, since while any execution runs every
+  new attempt would count as served and start nothing.
 - `request.maxLifetimeMs` maps to the per-execution `timeout` override. It must
   stay ≤ 168 h [V].
 - Quota: 180 job runs per 60 s per project and region [V].

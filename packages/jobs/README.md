@@ -99,6 +99,7 @@ Besides this README, every export carries JSDoc, and the
   - [Summon policy](#summon-policy)
   - [On AWS: `./providers/aws`](#on-aws-providersaws)
   - [On Fly: `./providers/fly`](#on-fly-providersfly)
+  - [On Google Cloud: `./providers/google`](#on-google-cloud-providersgoogle)
   - [When the summoner fails: provider errors](#when-the-summoner-fails-provider-errors)
   - [Testing a provider: `./provider/testing`](#testing-a-provider-providertesting)
   - [Signing AWS calls: `./provider/auth`](#signing-aws-calls-providerauth)
@@ -203,6 +204,7 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/provider/testing` | the provider conformance kit, for a provider's own tests: see [Testing a provider](#testing-a-provider-providertesting) |
 | `@bunnery/jobs/providers/aws` | summoning workers on AWS: `ecsRunTask`, an ECS task per unit, and `lambdaInvoke`, a Lambda invocation per unit; and `lambdaExecute`, a remote worker's attempts as synchronous Lambda invocations: see [On AWS](#on-aws-providersaws) |
 | `@bunnery/jobs/providers/fly` | summoning workers on Fly: `flyMachines`, a Machine of a pool woken, or one created, per unit: see [On Fly](#on-fly-providersfly) |
+| `@bunnery/jobs/providers/google` | summoning workers on Google Cloud: `cloudRunJob`, a Cloud Run job execution per unit: see [On Google Cloud](#on-google-cloud-providersgoogle) |
 | `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4), `resolveAwsCredentials` (AWS's credential chain), `resolveGoogleToken` and `resolveAzureToken` (Google Cloud and Azure access tokens): see [Signing AWS calls](#signing-aws-calls-providerauth) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](#remote-executors-createremoteexecutor) |
 | `@bunnery/jobs/remote/testing` | the executor test kit, Bun only: `conformRemoteExecutor`, the fault proxies and `spawnExecutor`: see [Testing an executor](#testing-an-executor-remotetesting) |
@@ -5965,6 +5967,84 @@ const jobs = new BunJobs({
   Firecracker microVMs", "based on strong hardware virtualization"
   ([Fly.io architecture](https://docs.fly.io/reference/architecture)). Not
   per job (a Machine's worker runs many jobs), and egress `"open"`.
+
+### On Google Cloud: `./providers/google`
+
+A first-party summoner for [Cloud Run jobs](https://cloud.google.com/run/docs/create-jobs),
+through the Cloud Run Admin API with a token from
+[`resolveGoogleToken`](#google-cloud-and-azure-tokens), so no SDK is
+installed. Bun only.
+
+#### Google Cloud Run jobs: `cloudRunJob`
+
+A Cloud Run job execution per summoned unit, through `jobs.run` with
+overrides: the summon arguments become the worker container's `args`, the
+policy's `env` its environment, the unit's count the execution's task
+count, and `maxLifetime` each task's timeout.
+
+```ts
+import { BunJobs } from "@bunnery/jobs";
+import { cloudRunJob } from "@bunnery/jobs/providers/google";
+
+const jobs = new BunJobs({
+  driver: { type: "sql", url: process.env.DATABASE_URL! },
+  summon: {
+    emails: {
+      summoner: cloudRunJob({
+        project: "my-project",
+        region: "europe-west1",
+        job: "jobs-worker",
+      }),
+    },
+  },
+});
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `project` | required | The Google Cloud project's id (or number) the job is in. |
+| `region` | required | The job's region, e.g. `"europe-west1"`. |
+| `job` | required | The Cloud Run job's name. |
+| `container` | the job's only one | The container that runs the worker. Required when the job has more than one. |
+| `credentials` | Google's chain | Where the token comes from: a service-account key, `{ metadata: true }`, or a function. By default, `GOOGLE_APPLICATION_CREDENTIALS`, then the metadata server (on Cloud Run, GKE or a VM). |
+| `endpoint` | `https://run.googleapis.com` | Another origin, for tests. |
+| `bootBudget` | `180_000` | How long an execution may take to register its worker, in ms. |
+
+- **The image's entry point starts the worker.** The summon arguments
+  replace the container's `args` (its `CMD`), and its entry point (its
+  `ENTRYPOINT`, or the job's `command`) stays, so make that `bun worker.ts`
+  with `runSummoned(worker)` in it.
+- **The identity needs `run.jobs.runWithOverrides`**, beside
+  `run.executions.get` and `run.executions.cancel` to follow and stop an
+  execution. Grant them on the one job, not the project. `validate()` asks
+  Cloud Run which it holds, and fails without the first.
+- **`count` is the execution's task count**, up to 10,000. Every task gets
+  the same arguments, so an execution can serve
+  [a shared unit](#one-unit-for-several-queues-groupunit-shared).
+- **`maxLifetime` is each task's timeout**, at most 168 hours. Cloud Run
+  stops a task with SIGTERM and kills it 10 s later, and the worker is
+  given that grace.
+- **No dedupe.** `jobs.run` takes no idempotency key, so the controller's
+  in-flight marker is the only guard: a retried summon can start a second
+  execution, as with `lambdaInvoke`. A task that fails is retried by Cloud
+  Run with the same arguments, up to the job's `maxRetries`: set it to `0`
+  unless a crashed worker should start again.
+- **Throttling and quotas.** Cloud Run allows 180 runs a minute per project
+  and region. A rate limit (`RATE_LIMIT_EXCEEDED`) is `throttled`, waiting
+  what Google's `RetryInfo` says, or 10 s; a spent quota
+  (`RESOURCE_QUOTA_EXCEEDED`) is `quota`. A run whose operation has already
+  failed with `RESOURCE_EXHAUSTED` or `UNAVAILABLE` is `unavailable`.
+- **Long tasks may be paused.** For a task over an hour, Cloud Run may move
+  it during maintenance: it sends SIGTSTP, pauses the container, then sends
+  SIGCONT, and a lease shorter than the pause is given to another worker.
+  Keep a summoned drain under an hour, or its leases longer.
+- **Isolation**: it declares `"microvm"`. Google: "Cloud Run jobs, worker
+  pools, and instances run on the second generation execution environment",
+  which "is based on Linux microVMs"
+  ([Cloud Run security design](https://cloud.google.com/run/docs/securing/security)).
+  Not per job (a task's worker runs many jobs), and egress `"open"`.
+- **Not yet checked against a live account.** It follows Google's
+  documentation, and its tests run against a stand-in of the API.
 
 ### When the summoner fails: provider errors
 

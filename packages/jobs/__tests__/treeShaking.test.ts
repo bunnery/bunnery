@@ -127,6 +127,12 @@ const GATEWAY_TEXT = "@bunnery/jobs:gateway";
 /** An app taking only `wsListen`, the listener on a port of its own. */
 const WS_LISTEN_APP = `import { wsListen } from "${MANIFEST.name}/providers/ws";\nexport const listen = wsListen;\n`;
 
+/** An app taking only `cloudRunJob`. */
+const CLOUD_RUN_APP = `import { cloudRunJob } from "${MANIFEST.name}/providers/google";\nexport const cloudRun = cloudRunJob;\n`;
+
+/** The Cloud Run jobs provider's identity. */
+const CLOUD_RUN_TEXT = "@bunnery/jobs:cloud-run";
+
 /** The local provider's identity: no part of an AWS provider. */
 const LOCAL_TEXT = "@bunnery/jobs:local";
 
@@ -297,6 +303,7 @@ describe("./providers/aws", () => {
     expect(code).toContain(SIGNER_TEXT);
     expect(code).not.toContain(LAMBDA_TEXT);
     expect(code).not.toContain(FLY_TEXT);
+    expect(code).not.toContain(CLOUD_RUN_TEXT);
     expect(code).not.toContain(LOCAL_TEXT);
     expect(code).not.toContain(CONTROLLER_TEXT);
   });
@@ -307,6 +314,7 @@ describe("./providers/aws", () => {
     expect(code).toContain(SIGNER_TEXT);
     expect(code).not.toContain(ECS_TEXT);
     expect(code).not.toContain(FLY_TEXT);
+    expect(code).not.toContain(CLOUD_RUN_TEXT);
     expect(code).not.toContain(LOCAL_TEXT);
     expect(code).not.toContain(CONTROLLER_TEXT);
   });
@@ -417,6 +425,7 @@ describe("./providers/fly", () => {
     expect(code).not.toContain(SIGNER_TEXT);
     expect(code).not.toContain(ECS_TEXT);
     expect(code).not.toContain(LAMBDA_TEXT);
+    expect(code).not.toContain(CLOUD_RUN_TEXT);
     expect(code).not.toContain(LOCAL_TEXT);
     expect(code).not.toContain(CONTROLLER_TEXT);
   });
@@ -476,5 +485,40 @@ describe("./gateway", () => {
     );
     const code = await bundle(dir, WS_LISTEN_APP);
     expect(code).toContain(GATEWAY_TEXT);
+  });
+});
+
+describe("./providers/google", () => {
+  it("bundles cloudRunJob with the Google token helper, without SigV4, the Azure helper, another provider or the summon controller", async () => {
+    const code = await bundle(copyPackage(MANIFEST.sideEffects), CLOUD_RUN_APP);
+    expect(code).toContain(CLOUD_RUN_TEXT);
+    expect(code).toContain(GOOGLE_TOKEN_TEXT);
+    expect(code).not.toContain(SIGNER_TEXT);
+    expect(code).not.toContain(CHAIN_TEXT);
+    expect(code).not.toContain(AZURE_TOKEN_TEXT);
+    expect(code).not.toContain(ECS_TEXT);
+    expect(code).not.toContain(LAMBDA_TEXT);
+    expect(code).not.toContain(FLY_TEXT);
+    expect(code).not.toContain(LOCAL_TEXT);
+    expect(code).not.toContain(CONTROLLER_TEXT);
+  });
+
+  it("negative control: a Cloud Run provider that reaches the signer bundles it", async () => {
+    const dir = copyPackage(MANIFEST.sideEffects);
+    const cloudRun = join(
+      dir,
+      "node_modules",
+      ...MANIFEST.name.split("/"),
+      "lib",
+      "providers",
+      "google",
+      "cloud-run-job.ts",
+    );
+    writeFileSync(
+      cloudRun,
+      `${readFileSync(cloudRun, "utf8")}\nimport { signAwsRequest as planted } from "../../provider/auth/index";\nconsole.log(planted);\n`,
+    );
+    const code = await bundle(dir, CLOUD_RUN_APP);
+    expect(code).toContain(SIGNER_TEXT);
   });
 });
