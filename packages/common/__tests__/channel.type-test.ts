@@ -134,6 +134,15 @@ export const wrongAsyncReply = inline.handler({
   say: async () => ({ by: "x" }),
 });
 
+/** `handler()`'s `logger`: any `LoggerLike` on a plain channel, with no decryptor. */
+export const withLogger = inline.handler({}, { logger: console });
+export const withSink = inline.handler({}, { logger: () => {} });
+export const wrongLogger = inline.handler(
+  {},
+  // @ts-expect-error — a logger is a logger, a sink function or a library's logger, not a number
+  { logger: 42 },
+);
+
 /** Without a `request`, `ws.data.valid` is whatever another validator parsed, if any; the params still come from the path. */
 const bare = defineChannel({
   path: "/feed/*rest",

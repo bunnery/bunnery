@@ -89,6 +89,7 @@ import {
   orderBy,
 } from "./utils/native";
 import { isDeferredBodyReader } from "./utils/deferredBody";
+import { mountHookOf } from "./utils/wsUpgrade";
 import { copyParams, markWildcards, NO_PARAMS } from "./utils/params";
 import { loadNet } from "./utils/lazyDeps";
 import { FifoCache } from "./utils/routeIndex";
@@ -2994,6 +2995,8 @@ export class BunRouter<
     if (handler === undefined) {
       throw new TypeError(`ws("${path}"): the handler must be an object.`);
     }
+    // A handler that logs (a channel's) logs through this router's logger.
+    mountHookOf(handler)?.mounted(() => this.logger);
 
     // The chain route goes in first, so its layers run ahead of the upgrade
     // route's. A call without middleware registers nothing — unless the path

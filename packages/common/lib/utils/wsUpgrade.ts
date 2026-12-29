@@ -12,6 +12,7 @@ import type {
   WebSocketRouteOptions,
   WebSocketUpgradeHook,
 } from "../BunWebSocket";
+import type { Logger } from "../logging";
 import { isFunction, isObject } from "./native";
 
 /**
@@ -168,4 +169,29 @@ export interface WithLifecycle {
  */
 export function readUpgradeUser(user: unknown): object | undefined {
   return isObject(user) ? user : undefined;
+}
+
+/**
+ * Where a route handler keeps what the router it is registered on tells it:
+ * a {@link WsMountHook}. A symbol, so it survives `{ ...handler, open() {} }`
+ * as {@link WS_LIFECYCLE} does.
+ */
+export const WS_MOUNT = Symbol("bunnery.ws.mount");
+
+/** What a route handler learns from the router whose `ws()` registers it. */
+export class WsMountHook {
+  constructor(
+    /**
+     * Called once per `ws()` registration with the registering router's
+     * logger, read when it is used, so a later `setLogger()` is followed.
+     */
+    readonly mounted: (logger: () => Logger) => void,
+  ) {}
+}
+
+/** The {@link WsMountHook} `handler` carries, if any. */
+export function mountHookOf(handler: object): WsMountHook | undefined {
+  if (!(WS_MOUNT in handler)) return undefined;
+  const hook = handler[WS_MOUNT];
+  return hook instanceof WsMountHook ? hook : undefined;
 }

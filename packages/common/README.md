@@ -5392,6 +5392,16 @@ the channel, its types and its documents are the inline form's).
   A handler may `await` its own sends: those made while a frame is handled
   start at once, in call order, and the socket's next frame waits until they
   (and the reply) are written.
+- **Where it logs**: a message let through under `messageValidation: "warn"`,
+  a reply or send that failed its contract, a handler that threw and an
+  encrypted hello that could not be opened go to the logger of the router
+  whose `ws()` registers the handler (an adapter's `logger` option,
+  `setLogger()`), read when each record is written, so a logger set after the
+  mount is followed. `handler(handlers, { logger })` names one for the channel
+  instead: any logger `resolveLogger` takes (a `Logger`, a `LogSink`
+  function, pino, winston, a Nest logger, …), beside `decryptor` on an
+  encrypted channel. A handler never registered with `ws()` logs to the
+  console.
 - **The socket is typed**: a handler's `ws.data.params` comes from the path
   literal (the raw match, as a verb's `req.params` without a validator),
   `ws.data.valid` holds what the declared `request` schemas parsed (each

@@ -1,5 +1,5 @@
 {
-  "packages/common/lib/channel.ts": { "assertion": 13, "unknown": 21 },
+  "packages/common/lib/channel.ts": { "assertion": 12, "unknown": 21 },
   "packages/common/lib/classDto.ts": { "unknown": 1 },
   "packages/common/lib/contract/logger.ts": { "assertion": 1 },
   "packages/common/lib/cors.ts": { "assertion": 2, "unknown": 4 },

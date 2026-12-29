@@ -587,6 +587,7 @@ export const sections: Section[] = [
         pages: [
           "how-to/resume-a-dropped-stream",
           "how-to/check-websocket-origin",
+          "how-to/log-websocket-channels",
           "how-to/broadcast-across-servers",
         ],
       },

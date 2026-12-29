@@ -1386,3 +1386,138 @@ describe("defineChannel: what is logged", () => {
     }
   });
 });
+
+describe("defineChannel: where it logs", () => {
+  /** A channel that warns about an invalid inbound message. */
+  const warning = () =>
+    defineChannel({
+      path: "/warned",
+      receives: { odd: z.object({ n: z.number() }) },
+      sends: {},
+      messageValidation: { in: "warn" },
+    });
+
+  /** Serves `handler` on `adapter`, sends one invalid `odd`, and waits for `seen`. */
+  async function sendOdd(
+    adapter: BunHttpAdapter,
+    path: string,
+    seen: () => boolean,
+  ): Promise<void> {
+    const server = await adapter.listen(0);
+    const { client } = await openClient(`ws://127.0.0.1:${server.port}${path}`);
+    client.send(JSON.stringify({ type: "odd", data: { n: "not a number" } }));
+    await until(seen);
+    client.close();
+  }
+
+  it("logs through the logger of the router that mounts it, not the console", async () => {
+    const console_ = [
+      spyOn(console, "warn").mockImplementation(() => {}),
+      spyOn(console, "error").mockImplementation(() => {}),
+    ];
+    const { logger, events } = createTestLogger();
+    const chat = warning();
+    const adapter = new BunHttpAdapter(0, { logger });
+    adapter.ws(chat.path, chat.handler({ odd: () => {} }));
+    try {
+      await sendOdd(adapter, chat.path, () =>
+        events.some((event) => event.message.includes("contract mismatch")),
+      );
+      expect(
+        events
+          .filter((event) => event.message.includes("contract mismatch"))
+          .map((event) => event.level),
+      ).toEqual(["warn"]);
+      expect(console_.map((spy) => spy.mock.calls.length)).toEqual([0, 0]);
+    } finally {
+      for (const spy of console_) spy.mockRestore();
+      await adapter.close();
+    }
+  });
+
+  it("follows a logger the router is given after the mount", async () => {
+    const before = createTestLogger();
+    const after = createTestLogger();
+    const chat = warning();
+    const adapter = new BunHttpAdapter(0, { logger: before.logger });
+    adapter.ws(chat.path, chat.handler({ odd: () => {} }));
+    adapter.setLogger(after.logger);
+    try {
+      await sendOdd(adapter, chat.path, () =>
+        after.events.some((event) =>
+          event.message.includes("contract mismatch"),
+        ),
+      );
+      expect(
+        before.events.some((event) =>
+          event.message.includes("contract mismatch"),
+        ),
+      ).toBe(false);
+    } finally {
+      await adapter.close();
+    }
+  });
+
+  it("logs through handler()'s logger when it is given one, a bare LogSink included", async () => {
+    const routerLogger = createTestLogger();
+    const lines: { level: string; text: string }[] = [];
+    const chat = warning();
+    const adapter = new BunHttpAdapter(0, { logger: routerLogger.logger });
+    adapter.ws(
+      chat.path,
+      chat.handler(
+        { odd: () => {} },
+        {
+          // A LogSink: resolveLogger turns it into a logger.
+          logger: (event) =>
+            void lines.push({ level: event.level, text: event.message }),
+        },
+      ),
+    );
+    try {
+      await sendOdd(adapter, chat.path, () =>
+        lines.some((line) => line.text.includes("contract mismatch")),
+      );
+      expect(lines.map((line) => line.level)).toEqual(["warn"]);
+      expect(routerLogger.events).toEqual([]);
+    } finally {
+      await adapter.close();
+    }
+  });
+
+  it("logs a handler that throws through the mounting router's logger, with its error", async () => {
+    const { logger, events } = createTestLogger();
+    const chat = defineChannel({
+      path: "/throws",
+      receives: { boom: z.object({}) },
+      sends: {},
+    });
+    const adapter = new BunHttpAdapter(0, { logger });
+    adapter.ws(
+      chat.path,
+      chat.handler({
+        boom: () => {
+          throw new Error("the handler broke");
+        },
+      }),
+    );
+    try {
+      const server = await adapter.listen(0);
+      const { client } = await openClient(
+        `ws://127.0.0.1:${server.port}${chat.path}`,
+      );
+      client.send(JSON.stringify({ type: "boom", data: {} }));
+      await until(() => events.length > 0);
+      client.close();
+      expect(
+        events.map((event) => [
+          event.level,
+          event.message,
+          event.error?.message,
+        ]),
+      ).toEqual([["error", "a channel handler threw", "the handler broke"]]);
+    } finally {
+      await adapter.close();
+    }
+  });
+});

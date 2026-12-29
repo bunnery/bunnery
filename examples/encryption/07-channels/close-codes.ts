@@ -27,7 +27,7 @@
 import { createClient } from "@bunnery/client";
 import { channel } from "@bunnery/client/channel";
 import type { ChannelHandlerOptions } from "@bunnery/common";
-import { defineChannel } from "@bunnery/common";
+import { createTestLogger, defineChannel } from "@bunnery/common";
 import { channelContract } from "@bunnery/contract";
 import { createEncryptor } from "@bunnery/encryption";
 import {
@@ -134,14 +134,11 @@ step("1008 UNKNOWN_KEY: the server moved to a new key; the page reloads");
 /* ------------------------------------------------------------------ */
 step("1011 ENCRYPTION_UNAVAILABLE: the server cannot load its own keys");
 {
-  // The channel's handler logs through the default logger: kept here by
-  // standing in for the console for this step.
-  const printed: string[] = [];
-  const saved = { error: console.error, warn: console.warn };
-  console.error = (...parts: unknown[]) =>
-    void printed.push(parts.map(String).join(" "));
-  console.warn = console.error;
-  const app = createApp();
+  // The channel's handler logs through the logger of the app that serves it:
+  // a test logger here, whose records the step reads.
+  const { logger, events } = createTestLogger();
+  const printed = (): string[] => events.map((event) => event.message);
+  const app = createApp({ logger });
   app.ws(
     secure.path,
     secure.checks(),
@@ -179,15 +176,14 @@ step("1011 ENCRYPTION_UNAVAILABLE: the server cannot load its own keys");
       room.state !== "closed",
       room.state,
     );
-    show("the server's log", printed);
+    await waitFor("the server's record", () => printed().length > 0);
+    show("the server's log", printed());
     check(
       "the server logged that a hello could not be opened",
-      printed.some((line) => line.includes("could not be opened")),
-      printed,
+      printed().some((line) => line.includes("could not be opened")),
+      printed(),
     );
   } finally {
-    console.error = saved.error;
-    console.warn = saved.warn;
     room.close();
     await served.close();
   }

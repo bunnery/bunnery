@@ -129,7 +129,7 @@ with no socket at all.
 | [`echo-and-events.ts`](./09-websocket/echo-and-events.ts) | upgrading through the adapter, every event handler, client data, text and binary, ping/pong, backpressure, close codes |
 | [`rooms-and-broadcast.ts`](./09-websocket/rooms-and-broadcast.ts) | auth on upgrade, rooms as pub/sub topics, `ws.publish` vs `server.publish`, broadcasting, server stats |
 | [`options.ts`](./09-websocket/options.ts) | every WebSocket option, `onUpgrade`, a standalone server, an extra port |
-| [`channel-logging.ts`](./09-websocket/channel-logging.ts) | what a validated channel logs: a handler that throws and a reply off its contract each logged as an error with nothing sent and the socket still answering, a frame off the contract answered with an error frame instead; the channel logs to the console, which the example captures |
+| [`channel-logging.ts`](./09-websocket/channel-logging.ts) | what a validated channel logs, and where: a handler that throws and a reply off its contract each logged as an error with nothing sent and the socket still answering, a frame off the contract answered with an error frame instead; the records go to the serving adapter's logger (a `setLogger()` after the mount followed) or to `handler(…, { logger })`'s own, never the console |
 
 ### 10 — Logging
 
