@@ -699,7 +699,7 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/summon` | summoning on its own: `SummonController`, `defineSummoner`, `summonedFromArgs`, `runSummoned` and their types (all also in the root): see [Summoning a worker](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/provider` | the compute provider plugin API (`defineComputeProvider`, `ProviderError`): see [Compute providers](https://bunnery.kingsleyweb.net/jobs/reference/summon-policy.md) |
 | `@bunnery/jobs/provider/testing` | the provider conformance kit, for a provider's own tests: see [Testing a provider](https://bunnery.kingsleyweb.net/jobs/reference/summon-policy.md) |
-| `@bunnery/jobs/providers/aws` | summoning workers on AWS: `ecsRunTask`, an ECS task per unit, and `lambdaInvoke`, a Lambda invocation per unit: see [On AWS](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
+| `@bunnery/jobs/providers/aws` | summoning workers on AWS: `ecsRunTask`, an ECS task per unit, and `lambdaInvoke`, a Lambda invocation per unit; and `lambdaExecute`, a remote worker's attempts as synchronous Lambda invocations: see [On AWS](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/providers/fly` | summoning workers on Fly: `flyMachines`, a Machine of a pool woken, or one created, per unit: see [On Fly](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4) and `resolveAwsCredentials` (AWS's credential chain): see [Signing AWS calls](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](https://bunnery.kingsleyweb.net/jobs/reference/targets.md) |
@@ -978,9 +978,9 @@ Types: `ConformanceCheck`, `ConformanceOptions`, `ConformanceReport`, `ExecuteCo
 
 ### `@bunnery/jobs/providers/aws`
 
-Values: `SUMMON_PAYLOAD_KEY`, `ecsRunTask`, `lambdaInvoke`
+Values: `SUMMON_PAYLOAD_KEY`, `ecsRunTask`, `lambdaExecute`, `lambdaInvoke`
 
-Types: `EcsRunTaskOptions`, `LambdaInvokeOptions`
+Types: `EcsRunTaskOptions`, `LambdaExecuteOptions`, `LambdaInvokeOptions`
 
 ### `@bunnery/jobs/providers/fly`
 
