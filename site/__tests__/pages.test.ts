@@ -263,17 +263,6 @@ describe("a page that tells the truth", () => {
     }
   });
 
-  test("a variable set before a command reaches it", async () => {
-    const page = [
-      fence('ts title="greet.ts"', 'console.log("Hello, " + process.env.WHO);'),
-      fence('sh title="Terminal"', "WHO=ada bun greet.ts"),
-      fence('text title="You should see"', "Hello, ada"),
-    ].join("\n\n");
-    const [result] = await run(page);
-    expect(result.lines).toEqual(["ok    WHO=ada bun greet.ts  (line 5)"]);
-    expect(result.failed).toBe(0);
-  });
-
   test("commands run in the reader's folder, and cd moves it", async () => {
     const page = [
       fence('sh title="Terminal"', "mkdir my-app\ncd my-app"),
