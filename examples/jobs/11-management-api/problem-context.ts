@@ -13,7 +13,6 @@
  * `context`, and keeps the English `detail` only for a code its catalogue
  * does not have.
  */
-import type { ProblemDto } from "@bunnery/jobs/api/contract";
 import { BunHttpAdapter } from "@bunnery/common";
 import { createI18n, defineMessages } from "@bunnery/i18n";
 import { BunJobs, createJobsApi } from "@bunnery/jobs";
@@ -40,14 +39,58 @@ const api = createJobsApi({
 const app = new BunHttpAdapter();
 app.use(api.basePath, api.router);
 
-/** The answer to one call, as the problem it is. */
-async function problemOf(
-  path: string,
-  init?: RequestInit,
-): Promise<ProblemDto> {
+/** The members of a problem this file reads. */
+interface Problem {
+  /** What went wrong, for code to act on. */
+  readonly code: string;
+  /** The short English summary. */
+  readonly title: string;
+  /** The English sentence, with the values in it. */
+  readonly detail?: string;
+  /** The values the detail names: its flat ones. */
+  readonly context?: Readonly<Record<string, string | number | boolean>>;
+}
+
+/** A flat context value, or `undefined` for anything else. */
+function readValue(value: unknown): string | number | boolean | undefined {
+  return typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+    ? value
+    : undefined;
+}
+
+/** A parsed body read as a problem, member by member; `undefined` for anything else. */
+function readProblem(body: unknown): Problem | undefined {
+  if (typeof body !== "object" || body === null) return undefined;
+  if (!("code" in body && "title" in body)) return undefined;
+  const { code, title } = body;
+  if (typeof code !== "string" || typeof title !== "string") return undefined;
+  const detail =
+    "detail" in body && typeof body.detail === "string"
+      ? body.detail
+      : undefined;
+  const given = "context" in body ? body.context : undefined;
+  if (typeof given !== "object" || given === null) {
+    return { code, title, detail };
+  }
+  const context: Record<string, string | number | boolean> = {};
+  for (const name of Object.keys(given)) {
+    const value = readValue(Reflect.get(given, name));
+    if (value !== undefined) context[name] = value;
+  }
+  return { code, title, detail, context };
+}
+
+/** The answer to one call, as the problem it is; throws when it is not one. */
+async function problemOf(path: string, init?: RequestInit): Promise<Problem> {
   const response = await app.fetch(`/admin/jobs${path}`, init);
   // Every error is application/problem+json in this one shape.
-  return (await response.json()) as ProblemDto;
+  const problem = readProblem(await response.json());
+  if (problem === undefined) {
+    throw new Error(`${path}: a ${response.status} answer is not a problem`);
+  }
+  return problem;
 }
 
 /* ------------------------------------------------------------------ */
@@ -101,7 +144,7 @@ const i18n = createI18n({
 });
 
 /** A context's flat values, as message arguments. */
-function argumentsOf(problem: ProblemDto): Record<string, string | number> {
+function argumentsOf(problem: Problem): Record<string, string | number> {
   const args: Record<string, string | number> = {};
   for (const [key, value] of Object.entries(problem.context ?? {})) {
     if (typeof value === "string" || typeof value === "number")
@@ -111,7 +154,7 @@ function argumentsOf(problem: ProblemDto): Record<string, string | number> {
 }
 
 /** The problem in `locale`: the catalogue's words for its code, else the API's English. */
-function word(problem: ProblemDto, locale: string): string {
+function word(problem: Problem, locale: string): string {
   return Object.hasOwn(PROBLEMS.messages, problem.code)
     ? i18n.forLocale(locale).t(`problems.${problem.code}`, argumentsOf(problem))
     : (problem.detail ?? problem.title);

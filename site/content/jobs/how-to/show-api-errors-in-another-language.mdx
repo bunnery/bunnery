@@ -124,8 +124,7 @@ function word(problem: Problem, locale: string) {
 
 async function show(path: string, init?: RequestInit) {
   const response = await fetch(`${base}${path}`, init);
-  const body = await response.json();
-  const problem = ProblemSchema.parse(body);
+  const problem = ProblemSchema.parse(await response.json());
   const context = JSON.stringify(problem.context);
   console.log(`${problem.code} ${context}`);
   console.log(`  en: ${problem.detail}`);
