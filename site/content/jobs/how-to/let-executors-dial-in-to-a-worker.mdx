@@ -1,0 +1,158 @@
+---
+title: Let remote executors connect to your worker
+navTitle: Executors that dial in
+description: Have @bunnery/jobs executors behind a firewall open the connection to your worker over WebSocket or TCP, so nothing needs to reach them from outside.
+related:
+  - /jobs/remote-workers/
+  - /jobs/how-to/send-remote-jobs-over-a-websocket/
+  - /jobs/how-to/send-remote-jobs-over-tcp/
+---
+
+A remote worker usually dials its executor. That needs a way in to the executor's machine: an open port, a public address, a load balancer. Some executors have none. They sit behind NAT (a router that lets connections out but not in), in an office network, or on a platform with incoming traffic turned off. Turn it around: the worker **listens**, each executor dials out to it, and the worker sends the attempts down the connection the executor opened.
+
+Everything after the first message is the same as when the worker dials: one long-lived session, every frame signed and numbered, the queue and its retries kept by the worker.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `executor.ts`. It runs the handlers, and `dialWebSocket()` opens the connection to the worker and keeps it open:
+
+```ts title="executor.ts" from="examples/docs/jobs/how-to/let-executors-dial-in-to-a-worker/executor.ts"
+import process from "node:process";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import type { RemoteJob } from "@bunnery/jobs/remote";
+import { dialWebSocket } from "@bunnery/jobs/remote/serve";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+const name = process.env.EXECUTOR_NAME ?? "media-executor";
+const local = "ws://127.0.0.1:3000/bun-jobs";
+const url = process.env.WORKER_URL ?? local;
+
+// The data each resize job carries.
+type Photo = RemoteJob<{ file: string }>;
+
+const executor = createRemoteExecutor({
+  secret,
+  name,
+  handlers: {
+    resize: (job: Photo) => `${job.data.file} resized`,
+  },
+});
+
+// Dials the worker, and again whenever the line drops.
+const dialer = dialWebSocket(executor, { url });
+console.log(`Dialling ${url} as ${name}`);
+
+process.on("SIGTERM", () => void dialer.stop());
+```
+
+Start it, and leave it running. The worker is not up yet, so it dials again and again, waiting a little longer each time:
+
+```sh title="Terminal"
+bun executor.ts
+```
+
+```text title="You should see"
+Dialling ws://127.0.0.1:3000/bun-jobs as media-executor
+```
+
+In a second terminal, in the same folder, create `worker.ts`. Its target has `listen` where a dialling worker has `url`, and names the executors it accepts:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/let-executors-dial-in-to-a-worker/worker.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+const media = jobs.queue("media");
+
+// The worker listens; the executors named here dial in.
+const worker = jobs.remoteWorker("media", {
+  listen: {
+    url: "ws://127.0.0.1:3000/bun-jobs",
+    executors: ["media-executor"],
+  },
+  secret,
+});
+
+const results: string[] = [];
+const done = Promise.withResolvers<void>();
+worker.on("completed", (_job, result) => {
+  results.push(String(result));
+  if (results.length === 3) done.resolve();
+});
+
+for (const file of ["a.jpg", "b.jpg", "c.jpg"]) {
+  await media.add("resize", { file });
+}
+void worker.run();
+await done.promise;
+console.log(results.sort().join("\n"));
+
+console.log(`binding: ${worker.target.remote?.binding}`);
+await worker.close();
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+a.jpg resized
+b.jpg resized
+c.jpg resized
+binding: ws-reverse
+```
+
+The executor connected on its next try, and the three jobs ran on it. Nothing ever connected to the executor: its machine needs no open port.
+
+## What the code does
+
+- **`listen.url`** is where the worker listens. `ws:` is accepted only on a loopback address, as here. Between machines use `wss:`, with the certificate in `listen.tls` (`{ cert, key }`), or `ws+unix:///path` for a Unix socket.
+- **`listen.executors`** names the executors the worker takes. Each executor's first message, its `hello`, carries its `name` and is signed with the secret. One with another name is refused, even with the right secret. Unset, any executor holding the secret is taken.
+- **The worker claims only what the executors have free.** With no executor connected it claims nothing, and leaves its jobs to other workers of the queue. Connected, it claims up to each executor's capacity, less what other workers already run there.
+- **`dialWebSocket(executor, { url })`** keeps the connection. A dropped one is dialled again from half a second, doubling to 30 seconds, and the session resumes where it stopped.
+- **`dialer.stop()`** drains: the executor takes no new attempt, finishes the ones it runs, sends their outcomes, then closes.
+
+## Several workers behind one address
+
+When several workers listen behind one load balancer, an executor that loses its connection may dial back to another worker. A session resumes only with the worker that held it, so give each worker its own address too, in `listen.advertise`, such as `"wss://worker-1.internal:8443/bun-jobs"`.
+
+The worker sends that address in its answer to the executor's `hello`, as `welcome.resumeAt`. After a drop, the executor dials it first, and the load balancer's address only when it cannot.
+
+A dropped session waits 30 seconds for its executor to come back (`heartbeat.resumeWindowMs`). Past that the worker counts it lost, and asks about its attempts on the executor's next session.
+
+## Over TCP instead
+
+The same `listen` takes `tcp+tls://host:port`, `tcp://host:port` or `unix:///path`, and the executor dials with `dialTcp()` from `@bunnery/jobs/remote/serve`. [Send remote jobs over TCP or a Unix socket](/jobs/how-to/send-remote-jobs-over-tcp/) shows both directions.
+
+## Not working
+
+- **The jobs wait and nothing runs.** No executor is connected. The worker claims nothing until one is, so check that the executor runs and dials the worker's address.
+- **The worker logs `was refused (EXECUTOR_UNKNOWN): this worker does not accept an executor named "thumbnails"`.** The executor's name is not in `listen.executors`. Add it there, or give `createRemoteExecutor()` a `name` that is. The executor waits 30 seconds before it dials again.
+- **The worker logs `was refused (SIGNATURE_INVALID): its hello does not verify`.** The two sides hold different secrets. Give both the same `EXECUTOR_SECRET`.
+- **The worker logs a refusal naming the clock.** The two machines' clocks are more than five minutes apart. Keep both in time with NTP, the service that sets a clock from the network.
+
+## Go live
+
+- **Listen on `wss:`** between machines, with a certificate the executors trust. Give `dialWebSocket()` a `tls: { ca }` for a certificate from your own authority.
+- **Keep the secret in the environment** on both sides, as `EXECUTOR_SECRET` here: `openssl rand -base64 32` makes one.
+- **Give the executor a health check.** `dialWebSocket(executor, { url, healthPort: 8080 })` serves `/healthz`, and `/readyz`, which answers `503` until a session is connected.
+- **Stop it on `SIGTERM`**, as `executor.ts` does, so a deploy drains it.
+
+## Next
+
+- [Drain a remote executor before a deploy](/jobs/how-to/drain-a-remote-executor/) covers the health checks and the stop in full.
+- [Let remote executors dial in to your Bun app](/jobs/how-to/let-executors-dial-in/) serves many queues' executors from one path of your app, through a worker gateway.

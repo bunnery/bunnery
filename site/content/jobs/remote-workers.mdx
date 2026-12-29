@@ -128,6 +128,9 @@ The resize ran on the executor, and its result came back to the queue. The trans
 
 - **Progress as the job runs**, over server-sent events: [Stream progress from a remote job in Bun](/jobs/how-to/stream-progress-from-a-remote-job/).
 - **Many attempts over one connection**: [Send remote jobs over one WebSocket](/jobs/how-to/send-remote-jobs-over-a-websocket/).
+- **Where only plain HTTP gets through**, sessions over an event stream: [Send remote jobs over server-sent events](/jobs/how-to/send-remote-jobs-over-sse/).
+- **Frames on a raw connection**, with no HTTP: [Send remote jobs over TCP or a Unix socket](/jobs/how-to/send-remote-jobs-over-tcp/).
+- **An executor with no way in**, behind NAT, dials the worker instead: [Let remote executors connect to your worker](/jobs/how-to/let-executors-dial-in-to-a-worker/).
 - **Behind an API gateway or a platform's invoke API**, with a token of its own: [Send remote jobs through an API gateway](/jobs/how-to/send-remote-jobs-through-a-gateway/).
 
 ## Run the executor safely

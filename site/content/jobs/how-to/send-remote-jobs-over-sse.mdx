@@ -1,0 +1,146 @@
+---
+title: Send remote jobs over server-sent events
+navTitle: Over server-sent events
+description: Carry @bunnery/jobs attempts over an event stream and signed POSTs where WebSockets are blocked, and know when it falls back to plain HTTP streaming.
+related:
+  - /jobs/remote-workers/
+  - /jobs/how-to/send-remote-jobs-over-a-websocket/
+  - /jobs/how-to/stream-progress-from-a-remote-job/
+---
+
+Some networks pass plain HTTP and stop everything else: a corporate proxy, a platform's front end, a firewall that strips WebSockets. A remote worker can still hold a **session** there, many attempts over one long-lived connection, with `binding: "sse"`. The executor answers with one **event stream** (server-sent events: an HTTP answer that stays open and carries a message whenever there is one), and the worker sends its own messages as short signed `POST` requests.
+
+The executor needs nothing new: the same `fetch` handler that answers plain requests serves the sessions.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `executor.ts`:
+
+```ts title="executor.ts" from="examples/docs/jobs/how-to/send-remote-jobs-over-sse/executor.ts"
+import process from "node:process";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import type { RemoteJob } from "@bunnery/jobs/remote";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+
+// One fetch handler serves requests and SSE sessions.
+// The data each resize job carries.
+type Photo = RemoteJob<{ file: string }>;
+
+const executor = createRemoteExecutor({
+  secret,
+  handlers: {
+    resize: async (job: Photo) => {
+      await job.updateProgress(50);
+      return `${job.data.file} resized`;
+    },
+  },
+});
+
+const server = Bun.serve({ port: 4000, fetch: executor });
+console.log(`Executor on ${server.url}`);
+```
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun executor.ts
+```
+
+```text title="You should see"
+Executor on http://localhost:4000/
+```
+
+In a second terminal, in the same folder, create `worker.ts`. `binding: "sse"` asks for sessions over the event stream:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/send-remote-jobs-over-sse/worker.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+const media = jobs.queue("media");
+
+// Sessions over an event stream and signed POSTs.
+const worker = jobs.remoteWorker("media", {
+  url: "http://127.0.0.1:4000/",
+  binding: "sse",
+  secret,
+});
+
+const results: string[] = [];
+const done = Promise.withResolvers<void>();
+worker.on("completed", (_job, result) => {
+  results.push(String(result));
+  if (results.length === 3) done.resolve();
+});
+
+for (const file of ["a.jpg", "b.jpg", "c.jpg"]) {
+  await media.add("resize", { file });
+}
+void worker.run();
+await done.promise;
+console.log(results.sort().join("\n"));
+
+const { binding, sessions } = worker.target.remote ?? {};
+console.log(`binding: ${binding}, open: ${sessions?.open}`);
+await worker.close();
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+a.jpg resized
+b.jpg resized
+c.jpg resized
+binding: sse, open: 1
+```
+
+The three jobs ran over one session: one event stream from the executor, and the worker's messages posted beside it.
+
+## What the code does
+
+- **`binding: "sse"`** opens the session with `POST <url>?session=open`, which the executor answers with the event stream. Each of the worker's messages after that is a `POST <url>?session=<id>`.
+- **Every request is signed**, over the session's id and its messages, so knowing a session's id is not enough to post into it. A request sent again is refused with `401`. Each message inside is signed and numbered too.
+- **A dropped stream is resumed.** The worker opens the session again, and its first message names the session. The open also carries `Last-Event-ID`, the last event the worker took, as any event-stream client sends it. That header is for logs and proxies only: the resume follows the signed message.
+- **It is never chosen for you.** Leave `binding` unset and the worker uses `http-stream` or `http`.
+
+## One executor instance
+
+The executor holds its sessions in its own memory, so the stream and the posts must reach the same process. Behind a load balancer that spreads requests over several instances, a post can reach one that does not hold the session. That instance answers `409 SESSION_ELSEWHERE`, and the worker, once:
+
+1. logs a warning, `cannot hold sse sessions`, naming the executor;
+2. ends its sessions, and asks the executor about the attempts they carried, over plain HTTP, which settles each one or sends it again;
+3. sends every attempt after that with `http-stream`, and `remote.binding` says so.
+
+No job is lost or run twice in the fallback. It tries `sse` again only after the worker restarts. Behind several instances, use `http-stream` from the start, or a WebSocket with sticky routing (every request of one visitor sent to the same instance).
+
+## Not working
+
+- **The worker's breaker opens, naming `sse-session`.** The executor does not serve sessions: an older version, or a server of your own that is not `createRemoteExecutor()`. Use `binding: "http-stream"` there.
+- **The url is refused.** `binding: "sse"` takes `https:`, or `http:` to a loopback address only, and no `provider`.
+
+## Go live
+
+- **Use `https:`** between machines.
+- **Keep the secret in the environment** on both sides, as `EXECUTOR_SECRET` here: `openssl rand -base64 32` makes one.
+- **Turn off buffering** for the executor's path on any proxy in front of it, so each event reaches the worker when it is sent. In nginx, that is `proxy_buffering off`.
+
+## Next
+
+[Send remote jobs over one WebSocket](/jobs/how-to/send-remote-jobs-over-a-websocket/) holds the same sessions where WebSockets get through.
