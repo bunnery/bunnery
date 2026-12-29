@@ -5,7 +5,7 @@ import { createDriver } from "../../drivers/index";
 import { BunQueue } from "../../queue/BunQueue";
 import { SummonController } from "../../summon/controller";
 import { summonFacetAt } from "../configure";
-import { PROVIDER_FETCH_PROBE } from "../context";
+import { withFetchProbe } from "../context";
 import { negotiate } from "../version";
 import { backend, deployed } from "./handoff";
 import { fakeOf, kitLifetime, randomHex } from "./run";
@@ -176,7 +176,7 @@ async function versionGate(
       outcome.ok &&
       typeof outcome.value === "object" &&
       outcome.value !== null &&
-      (outcome.value as { status?: unknown }).status === "at-capacity";
+      outcome.value.status === "at-capacity";
     run.set(
       id,
       answered ? "fail" : "pass",
@@ -210,22 +210,26 @@ async function noCost(run: KitRun, maxUnits: number): Promise<void> {
     fill(run, maxUnits);
     controller = deployed(
       run,
-      new SummonController({
-        driver,
-        namespace,
-        queue: "work",
-        summoner: run.summoner,
-        triggers: { onAdd: false, events: false, poll: false },
-        cooldown: COOLDOWN_MS,
-        backoff: { initial: 100, max: 100 },
-        // One failure opens the circuit: an answer counted as a failure shows.
-        circuit: { failures: 1, resetAfter: 600_000 },
-        budget: { perHour: 10, perDay: 10 },
-        ...(scale ? { maxWorkers: maxUnits + 1, jobsPerWorker: 1 } : {}),
-        maxLifetime: kitLifetime(run.capabilities),
-        logger: run.logger,
-        [PROVIDER_FETCH_PROBE]: run.fetch,
-      } as SummonControllerOptions),
+      new SummonController(
+        withFetchProbe<SummonControllerOptions>(
+          {
+            driver,
+            namespace,
+            queue: "work",
+            summoner: run.summoner,
+            triggers: { onAdd: false, events: false, poll: false },
+            cooldown: COOLDOWN_MS,
+            backoff: { initial: 100, max: 100 },
+            // One failure opens the circuit: an answer counted as a failure shows.
+            circuit: { failures: 1, resetAfter: 600_000 },
+            budget: { perHour: 10, perDay: 10 },
+            ...(scale ? { maxWorkers: maxUnits + 1, jobsPerWorker: 1 } : {}),
+            maxLifetime: kitLifetime(run.capabilities),
+            logger: run.logger,
+          },
+          run.fetch,
+        ),
+      ),
     );
     const first = await controller.check();
     const after = await controller.status();
