@@ -204,6 +204,12 @@
     "reason": "a reader's input: any value, which it checks for a contract"
   },
   {
+    "file": "packages/encryption/lib/encryptor.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "the brand of an encrypted string: only an assertion makes one, and encrypt() is the one place that does"
+  },
+  {
     "file": "packages/encryption/lib/standardSchema.ts",
     "rule": "no-restricted-syntax",
     "count": 13,

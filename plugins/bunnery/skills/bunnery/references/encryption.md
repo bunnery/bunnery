@@ -33,7 +33,8 @@ requests, and needs @bunnery/common. (`lib/encryptor.ts`,
   `await encryptor.encrypt(value, { purpose })`, which gives an `Encrypted<T>`
   string for a JSON body.
 - **Server:** `createDecryptor({ keys, audience? })`, then
-  `await decryptor.decrypt(text, { purpose })`, which gives `unknown`.
+  `await decryptor.decrypt(text, { purpose })`, which gives a JSON value or a
+  `Uint8Array`, unchecked.
 - **In a route:** `encrypted(decryptor, schema, { fields: { card: "card" } })`
   is a Standard Schema, so it goes in @bunnery/common's
   `validate({ body })`. The handler's `req.body` is `schema`'s output, plain

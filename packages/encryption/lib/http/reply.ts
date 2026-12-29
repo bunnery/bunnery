@@ -1,5 +1,8 @@
 /** Encrypts what a route answers, as it is produced. */
-import type { BunResponseTransform } from "@bunnery/common";
+import type {
+  BunResponseTransform,
+  BunResponseTransformBody,
+} from "@bunnery/common";
 import type { OpenedMessage } from "../server/decryptor";
 import type { ReplySealer } from "../server/reply";
 import { concat, toBase64Url, utf8 } from "../bytes";
@@ -27,8 +30,11 @@ const BODY_HEADERS = [
   "Content-MD5",
 ] as const;
 
-/** A body whose bytes are at hand, or `undefined` for one that has to be read. */
-function bytesOf(body: unknown): Uint8Array | undefined {
+/**
+ * A body whose bytes are at hand, or `undefined` for one that has to be read.
+ * A stream's chunk is whatever its writer gave, so anything.
+ */
+function readBytes(body: unknown): Uint8Array | undefined {
   if (typeof body === "string") return utf8(body);
   if (ArrayBuffer.isView(body))
     return new Uint8Array(body.buffer, body.byteOffset, body.byteLength);
@@ -57,10 +63,10 @@ function sealWhole(
  * that fails on the way has no last record, so it cannot pass for a whole one.
  * Neither can one with a chunk that is not text or bytes: it fails there.
  */
-function sealStream(
+function sealStream<T>(
   { prefix, seal }: ReplySealer,
   head: Uint8Array<ArrayBuffer>,
-  body: ReadableStream<unknown>,
+  body: ReadableStream<T>,
 ): ReadableStream<Uint8Array> {
   const reader = body.getReader();
   return new ReadableStream<Uint8Array>({
@@ -78,7 +84,7 @@ function sealStream(
             controller.close();
             return;
           }
-          bytes = bytesOf(value);
+          bytes = readBytes(value);
           if (bytes === undefined)
             throw new TypeError(
               "A chunk of an encrypted reply must be text or bytes",
@@ -103,7 +109,10 @@ function sealStream(
  * lets go of what it holds. A moment later, when the reply in its place has
  * been handed on: a `res.write()` stream ends the response as it is cancelled.
  */
-function unread(response: Response, body: unknown): void {
+function unread(
+  response: Response,
+  body: BunResponseTransformBody | undefined,
+): void {
   // A body that is at hand holds nothing.
   if (body === undefined)
     queueMicrotask(() => void response.body?.cancel().catch(() => {}));
@@ -158,7 +167,7 @@ export function sealingTransform(
         unread(response, body);
         return new Response(null, { status, statusText, headers });
       }
-      const bytes = bytesOf(body);
+      const bytes = readBytes(body);
       const stream = bytes === undefined ? response.body : null;
       return new Response(
         stream === null

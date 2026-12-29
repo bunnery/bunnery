@@ -67,6 +67,7 @@ const MAIN = [
   "lib/format.ts",
   "lib/hpke.ts",
   "lib/index.ts",
+  "lib/json.ts",
   "lib/keys.ts",
   "lib/reply.ts",
   "lib/sha3.ts",

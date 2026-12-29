@@ -51,24 +51,39 @@ export interface Encapsulated {
 /** The part of WebCrypto that older type declarations do not know. */
 interface Encapsulation {
   /** Absent where the platform has no ML-KEM. */
-  encapsulateBits?: (
-    algorithm: { name: string },
-    key: CryptoKey,
-  ) => Promise<{
-    /** The secret both sides share. */
-    sharedKey: ArrayBuffer;
-    /** What the receiver needs to find it. */
-    ciphertext: ArrayBuffer;
-  }>;
+  readonly encapsulateBits?: Bivariant<
+    (
+      algorithm: { name: string },
+      key: CryptoKey,
+    ) => Promise<{
+      /** The secret both sides share. */
+      sharedKey: ArrayBuffer;
+      /** What the receiver needs to find it. */
+      ciphertext: ArrayBuffer;
+    }>
+  >;
   /** `importKey`, with the format ML-KEM's public keys use. */
-  importKey: (
-    format: "raw-public",
-    key: Uint8Array<ArrayBuffer>,
-    algorithm: { name: string },
-    extractable: boolean,
-    usages: readonly string[],
-  ) => Promise<CryptoKey>;
+  readonly importKey: Bivariant<
+    (
+      format: string,
+      key: Uint8Array<ArrayBuffer>,
+      algorithm: { name: string },
+      extractable: boolean,
+      usages: readonly string[],
+    ) => Promise<CryptoKey>
+  >;
 }
+
+/**
+ * `F` as a method's type, whose parameters are compared both ways: so that
+ * `SubtleCrypto`, whose declarations name neither ML-KEM's members nor its
+ * key formats, is an {@link Encapsulation} without being told so.
+ */
+export type Bivariant<F extends (...args: never[]) => void> = {
+  /** The function. */
+  // eslint-disable-next-line @typescript-eslint/method-signature-style -- a method's parameters are bivariant, which lets SubtleCrypto's overloads fit
+  method(...args: Parameters<F>): ReturnType<F>;
+}["method"];
 
 const EMPTY = new Uint8Array(0);
 
@@ -96,7 +111,9 @@ export function hybridInput(
 
 /** WebCrypto, or an error that says how to get it. */
 export function subtle(): SubtleCrypto {
-  const found = (globalThis.crypto as Crypto | undefined)?.subtle;
+  // Absent on a platform without WebCrypto, whatever its declarations say.
+  const platform: Crypto | undefined = globalThis.crypto;
+  const found = platform?.subtle;
   if (found === undefined)
     throw new EncryptionUnsupportedError("insecure-context");
   return found;
@@ -179,17 +196,26 @@ export async function schedule(
   };
 }
 
+/**
+ * WebCrypto's `generateKey` as it makes an X25519 key: always a pair.
+ * Bun's declarations give a key or a pair for an algorithm they do not name.
+ */
+interface PairGenerator {
+  /** `generateKey`, for a key pair's algorithm. */
+  readonly generateKey: Bivariant<
+    (
+      algorithm: { name: string; namedCurve?: string },
+      extractable: boolean,
+      usages: readonly string[],
+    ) => Promise<CryptoKeyPair>
+  >;
+}
+
 /** A fresh X25519 pair, used for one message. */
 async function ephemeralKeys(): Promise<EphemeralKeys> {
-  const crypto = subtle();
+  const crypto: PairGenerator = subtle();
   try {
-    // Bun's types give a key or a pair (1.4.2's only a key, hence the
-    // widening); an X25519 algorithm gives a pair.
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
-    const keys = (await crypto.generateKey({ name: "X25519" }, false, [
-      "deriveBits",
-    ])) as CryptoKey | CryptoKeyPair;
-    return keys as EphemeralKeys;
+    return await crypto.generateKey({ name: "X25519" }, false, ["deriveBits"]);
   } catch (cause) {
     throw new EncryptionUnsupportedError("algorithm", { cause });
   }
@@ -266,7 +292,7 @@ export async function encapsulateClassic(
 export async function encapsulateHybrid(
   recipient: Uint8Array<ArrayBuffer>,
 ): Promise<Encapsulated | undefined> {
-  const crypto = subtle() as unknown as Encapsulation;
+  const crypto: Encapsulation = subtle();
   if (crypto.encapsulateBits === undefined) return undefined;
   const algorithm = { name: "ML-KEM-768" };
   let key: CryptoKey;
@@ -279,7 +305,7 @@ export async function encapsulateHybrid(
       ["encapsulateBits"],
     );
   } catch (error) {
-    if ((error as Error | undefined)?.name === "NotSupportedError")
+    if (error instanceof Error && error.name === "NotSupportedError")
       return undefined;
     throw new TypeError("The public key is not a usable ML-KEM-768 key", {
       cause: error,

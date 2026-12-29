@@ -292,6 +292,7 @@ export function openChannelSocket(
     // Read where the socket opens, which may never happen.
     sealed.catch(() => {});
 
+    // eslint-disable-next-line @typescript-eslint/no-misused-promises -- it catches what it awaits, and the socket uses nothing a handler answers
     ws.onopen = async () => {
       timer = setTimeout(
         () => (hello === undefined ? tooLate() : fail("ANSWER_TIMEOUT")),

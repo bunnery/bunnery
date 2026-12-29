@@ -5,6 +5,7 @@ import type { ParsedKey } from "./keys";
 import type {
   ChannelSocket,
   Encrypted,
+  KeyLoader,
   KeySource,
   PurposeOptions,
 } from "./types";
@@ -43,11 +44,14 @@ export interface EncryptorOptions {
   requirePostQuantum?: boolean;
 }
 
-/** A handler of a socket's event: a method's type, so a `WebSocket`'s own handlers fit it. */
+/**
+ * A handler of a socket's event: a method's type, so a `WebSocket`'s own
+ * handlers fit it. What it answers is not used.
+ */
 type SocketHandler<E> = {
   /** The handler. */
   // eslint-disable-next-line @typescript-eslint/method-signature-style -- a method's parameter is bivariant, which lets a WebSocket's MessageEvent handler fit
-  handle(event: E): unknown;
+  handle(event: E): void;
 }["handle"];
 
 /** The part of a `WebSocket` an encrypted connection runs over. */
@@ -63,7 +67,7 @@ interface ChannelRawSocket {
   /** Closes the connection. */
   readonly close: (code?: number, reason?: string) => void;
   /** Called once open. */
-  onopen: SocketHandler<unknown> | null;
+  onopen: SocketHandler<object> | null;
   /** Called with each frame. */
   onmessage: SocketHandler<{ data: string | ArrayBuffer }> | null;
   /** Called once closed. */
@@ -184,10 +188,13 @@ export function createEncryptor(options: EncryptorOptions): Encryptor {
   const read = (keys: string | readonly string[]): ParsedKey =>
     parseKeys(keys, PUBLIC_PREFIX)[0];
   let key: ParsedKey | Promise<ParsedKey> | undefined;
+  /** What loads the keys, when they are not given as text. */
+  let loader: KeyLoader | undefined;
   // Keys given as text are read now, so a wrong one fails at start-up.
-  if (typeof source !== "function") key = read(source);
+  if (typeof source === "function") loader = source;
+  else key = read(source);
   /** Loads the key; a failed load is forgotten, so the next call tries again. */
-  const load = (from: Extract<KeySource, () => unknown>): Promise<ParsedKey> =>
+  const load = (from: KeyLoader): Promise<ParsedKey> =>
     // `catch` on the promise: inside the function, one that throws at once
     // would clear `key` before it is set.
     (async () => read(await from()))().catch((error: unknown) => {
@@ -195,14 +202,13 @@ export function createEncryptor(options: EncryptorOptions): Encryptor {
       throw error;
     });
   const seal: Seal = async (content, refused) => {
-    if (refused !== undefined && typeof source === "function") {
+    if (refused !== undefined && loader !== undefined) {
       const held = key;
       // Only the first of several refused at once loads them again.
       if ((await held) === refused && key === held) key = undefined;
     }
-    const used = await (key ??= load(
-      source as Extract<KeySource, () => unknown>,
-    ));
+    // No key in hand only when a function loads them.
+    const used = await (key ??= load(loader!));
     const { suite, shared, enc } = await encapsulate(
       used.bytes,
       requirePostQuantum,
@@ -238,6 +244,7 @@ export function createEncryptor(options: EncryptorOptions): Encryptor {
       purposeOptions: PurposeOptions,
     ): Promise<Encrypted<T>> {
       const content = encodeValue(value, checkPurpose(purposeOptions));
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the brand of an encrypted string: only an assertion makes one, and encrypt() is the one place that does
       return toBase64Url((await seal(content)).message) as Encrypted<T>;
     },
   };

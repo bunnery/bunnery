@@ -22,9 +22,11 @@
  * in `channelFormat.ts`.
  */
 import type { HelloHead } from "./channelFormat";
+import type { JsonObject, JsonValue } from "./json";
 import type { PurposeOptions } from "./types";
 import { concat, u16, u32, utf8 } from "./bytes";
 import { DecryptionError } from "./errors";
+import { parseJson } from "./json";
 import { isKeyId } from "./keys";
 
 /** "BX". */
@@ -138,11 +140,12 @@ const MAX_BYTES = 10 * 1024 * 1024;
  *
  * @throws {TypeError} for anything but a whole number above 0.
  */
-export function checkMaxBytes(maxBytes: unknown = MAX_BYTES): number {
-  // An environment variable's "10mb" would compare as no limit at all.
-  if (!Number.isSafeInteger(maxBytes) || (maxBytes as number) <= 0)
+export function checkMaxBytes(maxBytes: number = MAX_BYTES): number {
+  // Typed, but a JavaScript caller may pass anything: an environment
+  // variable's "10mb" would compare as no limit at all.
+  if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0)
     throw new TypeError("maxBytes must be a whole number of bytes above 0");
-  return maxBytes as number;
+  return maxBytes;
 }
 
 /**
@@ -302,19 +305,17 @@ export function strictText(bytes: Uint8Array<ArrayBuffer>): string {
  */
 export function readContent(content: Uint8Array<ArrayBuffer>): {
   /** The head's fields, not checked. */
-  readonly head: Readonly<Record<string, unknown>>;
+  readonly head: Readonly<JsonObject>;
   /** The bytes after it. */
   readonly body: Uint8Array<ArrayBuffer>;
 } {
   try {
     const bodyAt = 2 + ((content[0] << 8) | content[1]);
     if (content.length >= bodyAt) {
-      const head: unknown = JSON.parse(strictText(content.subarray(2, bodyAt)));
-      if (typeof head === "object" && head !== null)
-        return {
-          head: head as Record<string, unknown>,
-          body: content.subarray(bodyAt),
-        };
+      const head = parseJson(strictText(content.subarray(2, bodyAt)));
+      // Every kind's head is an object: a list is refused as one without fields.
+      if (typeof head === "object" && head !== null && !Array.isArray(head))
+        return { head, body: content.subarray(bodyAt) };
     }
   } catch {
     // Not JSON, or not text.
@@ -323,11 +324,11 @@ export function readContent(content: Uint8Array<ArrayBuffer>): {
 }
 
 /** Refuses, inside a value, what JSON would turn into `{}` or an object of indexes. */
-function refuseLossy(
-  this: Record<string, unknown>,
+function refuseLossy<T>(
+  this: Readonly<Record<string, T>>,
   key: string,
-  value: unknown,
-): unknown {
+  value: T,
+): T {
   // A Buffer's toJSON() has already answered for it in `value`.
   if (ArrayBuffer.isView(this[key])) throw lossy();
   if (
@@ -355,8 +356,8 @@ function lossy(): TypeError {
  *   saying so: a `Blob`, a `Map`, a `Promise` nobody awaited, bytes inside
  *   an object.
  */
-export function encodeValue(
-  value: unknown,
+export function encodeValue<T>(
+  value: T,
   purpose: string,
 ): Uint8Array<ArrayBuffer> {
   const bytes =
@@ -383,13 +384,13 @@ export function encodeValue(
 export function decodeValue(
   content: Uint8Array<ArrayBuffer>,
   purpose: string,
-): unknown {
+): JsonValue | Uint8Array<ArrayBuffer> {
   const { head, body } = readContent(content);
   if (typeof head.purpose !== "string") throw new DecryptionError("MALFORMED");
   if (head.purpose !== purpose) throw new DecryptionError("WRONG_PURPOSE");
   if (head.type === "bytes") return new Uint8Array(body);
   try {
-    if (head.type === "json") return JSON.parse(strictText(body)) as unknown;
+    if (head.type === "json") return parseJson(strictText(body));
   } catch {
     // Not JSON: malformed, as any other type is.
   }
@@ -397,8 +398,11 @@ export function decodeValue(
 }
 
 /** Checks a call's `purpose`, on either side. */
-export function checkPurpose(options: PurposeOptions | undefined): string {
-  const purpose: unknown = options?.purpose;
+export function checkPurpose(
+  options: Partial<PurposeOptions> | undefined,
+): string {
+  // Typed, but a JavaScript caller may pass anything.
+  const purpose = options?.purpose;
   if (
     typeof purpose !== "string" ||
     purpose === "" ||

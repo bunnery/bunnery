@@ -10,16 +10,20 @@
  * `Encrypted<string>` does not compile when the plain value is passed by
  * mistake.
  */
-export type Encrypted<T = unknown> = string & {
-  /** Never present at run time: it only tells an encrypted string from a plain one. */
-  readonly "~encrypted": T;
-};
+export type Encrypted<T = object | string | number | boolean | null> =
+  string & {
+    /** Never present at run time: it only tells an encrypted string from a plain one. */
+    readonly "~encrypted": T;
+  };
 
 /** Where keys come from: one or several in their text form, or a function that loads them. */
 export type KeySource =
   | string
   | readonly string[]
   | (() => string | readonly string[] | Promise<string | readonly string[]>);
+
+/** A {@link KeySource} that loads the keys. */
+export type KeyLoader = Exclude<KeySource, string | readonly string[]>;
 
 /** What names the use of a value, on both sides. */
 export interface PurposeOptions {
@@ -30,6 +34,9 @@ export interface PurposeOptions {
    */
   purpose: string;
 }
+
+/** What a `WebSocket` sends, and so what a channel's `send()` is given. */
+export type ChannelPayload = string | ArrayBufferLike | Blob | ArrayBufferView;
 
 /**
  * The part of a `WebSocket` a channel uses, its messages encrypted on the way:
@@ -45,7 +52,7 @@ export interface ChannelSocket {
    * view of one. Ignored unless it is open. Throws a `TypeError` for anything
    * else, a `Blob` included.
    */
-  readonly send: (data: unknown) => void;
+  readonly send: (data: ChannelPayload) => void;
   /** Closes it, after what was sent before. */
   readonly close: (code?: number, reason?: string) => void;
   /** Called once it is open. */

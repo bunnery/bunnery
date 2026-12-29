@@ -1,5 +1,5 @@
 /** What `encryptedRoute()` answers the requests it does not let through. */
-import type { BunResponse } from "@bunnery/common";
+import type { BunResponse, BunResponseTransformBody } from "@bunnery/common";
 import type { DecryptionErrorCode } from "../errors";
 
 /** Why a request was refused: the `code` of the answer. */
@@ -51,7 +51,7 @@ const REFUSALS: Readonly<
 };
 
 /** The body of the answer to each refusal, which holds nothing of the request. */
-const BODIES = Object.fromEntries(
+const BODIES: ReadonlyMap<string, string> = new Map(
   Object.entries(REFUSALS).map(([code, [status, title, detail]]) => [
     code,
     JSON.stringify({
@@ -62,9 +62,9 @@ const BODIES = Object.fromEntries(
       detail,
     }),
   ]),
-) as Readonly<Record<RefusalCode, string>>;
+);
 
-const ALL_BODIES: ReadonlySet<unknown> = new Set(Object.values(BODIES));
+const ALL_BODIES: ReadonlySet<string> = new Set(BODIES.values());
 
 /**
  * Whether `body` is that of a refusal. Those are never encrypted, even on a
@@ -72,12 +72,15 @@ const ALL_BODIES: ReadonlySet<unknown> = new Set(Object.values(BODIES));
  * reply key, so one answered to a copy would pass for the answer to a request
  * that has run. It is told by its text, which holds nothing to protect.
  */
-export const isRefusal = (body: unknown): boolean => ALL_BODIES.has(body);
+export const isRefusal = (
+  body: BunResponseTransformBody | undefined,
+): boolean => typeof body === "string" && ALL_BODIES.has(body);
 
 /** Answers with a refusal, in the form of @bunnery/common's own. */
 export function refuse(res: BunResponse, code: RefusalCode): void {
   res.status(REFUSALS[code][0]);
   res.setHeader("Content-Type", "application/problem+json");
   res.setHeader("Cache-Control", "no-store");
-  res.send(BODIES[code]);
+  // Every code has its body.
+  res.send(BODIES.get(code)!);
 }

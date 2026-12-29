@@ -6,7 +6,7 @@
 import type { ClientMiddleware, RequestContext } from "@bunnery/client";
 import type { Encryptor } from "./encryptor";
 import type { EncryptedExchange } from "./fetch";
-import { encryptedFetch } from "./fetch";
+import { encryptedFetch, isSealing } from "./fetch";
 import { checkMaxBytes } from "./format";
 
 /** Which routes {@link encryptRoutes} encrypts: those of the manifest, and those listed. */
@@ -105,13 +105,16 @@ export function encryptRoutes<K extends string>(
   encryptor: Encryptor,
   options: EncryptRoutesOptions<K>,
 ): ClientMiddleware {
-  if (!("~seal" in new Object(encryptor)))
+  if (!isSealing(encryptor))
     throw new TypeError("encryptRoutes() takes what createEncryptor() returns");
   const { routes = [], onExchange } = options;
   const maxBytes = checkMaxBytes(options.maxBytes);
-  const manifest = new Map<string, { encrypted?: unknown } | undefined>(
-    Object.entries(options.manifest ?? {}),
-  );
+  // A manifest is JSON a generator wrote: `encrypted` is read for its truth.
+  const manifest = new Map<
+    string,
+    | { readonly encrypted?: object | string | number | boolean | null }
+    | undefined
+  >(Object.entries(options.manifest ?? {}));
   for (const route of routes) {
     if (!ROUTE_KEY.test(route))
       throw new TypeError(

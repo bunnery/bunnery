@@ -1,8 +1,10 @@
 /** The decrypting half: the server's key ring and what opens with it. */
+import type { JsonValue } from "../json";
 import type { ParsedKey } from "../keys";
 import type {
   ChannelAddress,
   ChannelSession,
+  KeyLoader,
   KeySource,
   PurposeOptions,
 } from "../types";
@@ -72,12 +74,17 @@ export interface KeyUsage {
 export interface Decryptor {
   /**
    * Decrypts one value made by an encryptor's `encrypt()`, for the same
-   * `purpose`. The answer is `unknown` because whoever holds the public key
-   * can encrypt anything: validate it, or use `encrypted()`, which does both.
+   * `purpose`: a JSON value, or the bytes that were encrypted as a
+   * `Uint8Array`. Whoever holds the public key can encrypt any of them, so
+   * its shape is the sender's: validate it, or use `encrypted()`, which does
+   * both.
    *
    * @throws {DecryptionError} when it cannot be decrypted, with a `code`.
    */
-  decrypt: (value: string, options: PurposeOptions) => Promise<unknown>;
+  decrypt: (
+    value: string,
+    options: PurposeOptions,
+  ) => Promise<JsonValue | Uint8Array<ArrayBuffer>>;
   /**
    * How much each key has been used by this process: an old key whose
    * `lastOpenedAt` has stopped moving can be dropped. Empty until a `keys`
@@ -195,19 +202,19 @@ export function createDecryptor(options: DecryptorOptions): Decryptor {
   let ring = typeof keys === "function" ? undefined : read(keys);
   let loading: Promise<ReadonlyMap<string, RingKey>> | undefined;
   let loadedAt = Number.NEGATIVE_INFINITY;
-  /** Why the last load failed; `undefined` when it did not. */
-  let failure: { readonly cause: unknown } | undefined;
+  /** Throws why the last load failed; `undefined` when it did not. */
+  let failure: (() => never) | undefined;
 
   /**
    * Loads the ring with `from`, one load at a time. Within `pause` ms of the
    * last load its outcome stands, so messages cannot flood the key source.
    */
   const load = async (
-    from: Extract<KeySource, () => unknown>,
+    from: KeyLoader,
     pause: number,
   ): Promise<ReadonlyMap<string, RingKey> | undefined> => {
     if (loading === undefined && performance.now() - loadedAt < pause) {
-      if (failure !== undefined) throw failure.cause;
+      if (failure !== undefined) failure();
       return ring;
     }
     // `finally` on the promise: inside the function, one that throws at once
@@ -218,7 +225,9 @@ export function createDecryptor(options: DecryptorOptions): Decryptor {
         failure = undefined;
         return ring;
       } catch (cause) {
-        failure = { cause };
+        failure = () => {
+          throw cause;
+        };
         throw cause;
       }
     })().finally(() => {
@@ -287,9 +296,7 @@ export function createDecryptor(options: DecryptorOptions): Decryptor {
         if (ring === undefined) throw cause;
       }
     // A ring is never empty: no key at all is refused as it is read.
-    const [{ id, hybrid, classic }] = ring!.values() as Iterable<RingKey> as [
-      RingKey,
-    ];
+    const [{ id, hybrid, classic }] = ring!.values();
     return formatKey(
       PUBLIC_PREFIX,
       id,
