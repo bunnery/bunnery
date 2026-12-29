@@ -18,7 +18,9 @@
  * Each attempt goes with an idempotency key, the same on every delivery of
  * that attempt, so an executor with a store answers a redelivery from it
  * without running the job twice. The key holds the job's `createdAt`, so a
- * job added again under a finished job's id is a job of its own.
+ * job added again under a finished job's id is a job of its own, and how
+ * many times `retry()` numbered its attempts from 0 again, so a retried job
+ * runs rather than getting its earlier failure back.
  *
  * Here both ends run in this process, the executor on `Bun.serve` behind a
  * small switch that can make it answer 404, the way a misrouted deployment
@@ -39,6 +41,9 @@ const secret = "example-secret-not-a-real-one-0123456789";
 
 // --- the executor: anywhere that serves HTTP -------------------------------
 
+/** How many times `upload` has run: its first run fails. */
+let uploads = 0;
+
 const executor = createRemoteExecutor({
   secret,
   name: "media-executor",
@@ -55,6 +60,13 @@ const executor = createRemoteExecutor({
         throw new Error("the image store timed out");
       }
       return "stored";
+    },
+    upload: async () => {
+      uploads += 1;
+      if (uploads === 1) {
+        throw new Error("the bucket was full");
+      }
+      return "uploaded";
     },
   },
 });
@@ -171,6 +183,21 @@ try {
     again.returnValue,
     { width: 800, bytes: 9600 },
   );
+
+  step("7. A retried job runs again, rather than replaying its failure");
+  // `retry()` (the jobs UI's Retry) numbers the attempts from 0 again; the key
+  // counts those restarts, so the executor runs the handler again.
+  const upload = await queue.add("upload", {}, { attempts: 1 });
+  const buried = await settled(upload.id, "dead");
+  show("failed with", buried.failedReason?.message);
+  check("retry() moved it back to waiting", await queue.retry(upload.id));
+  const retried = await settled(upload.id, "completed");
+  checkEqual(
+    "the retry ran the handler again",
+    retried.returnValue,
+    "uploaded",
+  );
+  checkEqual("the handler ran twice", uploads, 2);
 } finally {
   await worker.close();
   await jobs.purge();

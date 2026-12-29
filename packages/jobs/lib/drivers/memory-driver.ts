@@ -2464,6 +2464,7 @@ export class MemoryDriver implements JobsDriver {
     if (resetAttempts) {
       job.attemptsMade = 0;
       job.stalledCount = 0;
+      job.attemptResets = (job.attemptResets ?? 0) + 1;
     }
 
     this.#wake(this.#queue(q));

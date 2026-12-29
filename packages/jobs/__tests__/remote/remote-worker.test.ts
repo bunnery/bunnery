@@ -536,8 +536,33 @@ describe("the idempotency key", () => {
     remote(jobs, remoteExecutor.url);
     const job = await jobs.queue("media").add("flaky", {}, { attempts: 2 });
     const record = await settles(jobs, job.id, "completed");
-    const stem = `${jobs.namespace}:media:${job.id}:${record.createdAt}`;
+    const stem = `${jobs.namespace}:media:${job.id}:${record.createdAt}:0`;
     expect(keys).toEqual([`${stem}:1`, `${stem}:2`]);
+  });
+
+  it("runs a retried job again, rather than answering the failure it replaces", async () => {
+    let runs = 0;
+    const remoteExecutor = executor({
+      flaky: async () => {
+        runs += 1;
+        if (runs === 1) {
+          throw new Error("the first run fails");
+        }
+        return "ok";
+      },
+    });
+    const keys = keysOf(remoteExecutor);
+    const jobs = context();
+    remote(jobs, remoteExecutor.url);
+    const queue = jobs.queue("media");
+    const job = await queue.add("flaky", {});
+    const failed = await settles(jobs, job.id, "dead");
+    // `retry()` numbers the attempts from 0 again, as the jobs UI's Retry does.
+    expect(await queue.retry(job.id)).toBe(true);
+    expect((await settles(jobs, job.id, "completed")).returnValue).toBe("ok");
+    expect(runs).toBe(2);
+    const stem = `${jobs.namespace}:media:${job.id}:${failed.createdAt}`;
+    expect(keys).toEqual([`${stem}:0:1`, `${stem}:1:1`]);
   });
 });
 

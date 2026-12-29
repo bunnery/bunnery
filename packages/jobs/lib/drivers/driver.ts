@@ -1183,6 +1183,17 @@ export interface JobRecord {
   maxAttempts: number;
   /** How many times the job stalled and was recovered. */
   stalledCount: number;
+  /**
+   * How many times a retry with `resetAttempts` (the default of `retry()`,
+   * `retryJobs()` and `retryAll()`) started the job's attempts again from 0.
+   * A driver raises it in {@link QueueDriver.retryJob} whenever it resets the
+   * attempts, so two attempts of one job never share an attempt number and a
+   * count of resets; a remote worker builds each attempt's idempotency key
+   * from both. Optional, and read as `0` when absent: a driver that does not
+   * store it still works, but a retried job's first attempt then shares its
+   * key with the attempt it replaces.
+   */
+  attemptResets?: number;
   /** Latest progress value reported by the processor. */
   progress: unknown;
   /** The processor's return value, once complete. */

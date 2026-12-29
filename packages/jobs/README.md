@@ -3983,10 +3983,15 @@ How each answer is handled:
   `attempts`. A handler must still be idempotent: an executor that lost its
   record runs the job again.
 - **The key is the attempt's own**:
-  `<namespace>:<queue>:<job id>:<createdAt>:<attempt>`. A job added again
-  under the id of a finished one (after `remove()` or `removeOnComplete`) has
-  another `createdAt`, so it runs rather than getting the earlier job's
-  result. Key a handler's durable writes by `job.idempotencyKey`.
+  `<namespace>:<queue>:<job id>:<createdAt>:<resets>:<attempt>`, where
+  `<resets>` counts the retries that numbered the job's attempts from 0 again
+  (`retry()`, `retryJobs()` and `retryAll()` do by default, and so does the
+  jobs UI's Retry). A job added again under the id of a finished one (after
+  `remove()` or `removeOnComplete`) has another `createdAt`, and a retried
+  job another `<resets>`, so each runs rather than getting the earlier
+  result. Key a handler's durable writes by `job.idempotencyKey`. On SQL the
+  count needs the `attempt_resets` column, which `syncSchema()` adds; until
+  then a retry resets the attempts without counting, as before.
 - **An attempt the executor started and then lost fails, and counts.** When
   the executor had confirmed it was running a job and later has no record of
   it (it restarted mid-run, say), the attempt fails with

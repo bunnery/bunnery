@@ -168,7 +168,7 @@ const INPUTS: {
           attempt: 1,
           maxAttempts: 3,
           timeoutMs: 20000,
-          idempotencyKey: "shop:media:01JB7Q2M8ZRT9V:1790000000000:1",
+          idempotencyKey: "shop:media:01JB7Q2M8ZRT9V:1790000000000:0:1",
           fence: "h7f3-4211-1789:1790000000400",
           delivery: 1,
         },

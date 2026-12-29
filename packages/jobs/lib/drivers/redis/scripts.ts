@@ -120,6 +120,14 @@ export const JOB_FIELDS = [
   "flowRecorded",
 ] as const;
 
+/**
+ * The field counting a job's attempt resets (`JobRecord.attemptResets`).
+ * Outside {@link JOB_FIELDS}: only {@link RETRY_JOB} raises it, and a
+ * restored record that has one carries it as a name/value pair after the
+ * named fields, as it does its stamp. Absent reads as 0.
+ */
+export const ATTEMPT_RESETS_FIELD = "attemptResets";
+
 /** How many leading {@link JOB_FIELDS} a brand-new job carries. */
 export const FRESH_JOB_FIELD_COUNT = 6;
 
@@ -1235,6 +1243,7 @@ end
 
 if reset == '1' then
   redis.call('HSET', job(id), 'attemptsMade', '0', 'stalledCount', '0')
+  redis.call('HINCRBY', job(id), '${ATTEMPT_RESETS_FIELD}', 1)
 end
 
 wake()
