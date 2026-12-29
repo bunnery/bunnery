@@ -1,0 +1,177 @@
+---
+title: Run a NestJS gateway on its own port on Bun
+navTitle: A gateway on its own port
+description: Serve a NestJS WebSocket gateway on a port of its own, apart from the HTTP server, on Bun, and see that each port only hears the clients it accepted.
+related:
+  - /nest/websockets/
+  - /nest/how-to/websocket-namespaces/
+  - /nest/how-to/authenticate-websockets/
+---
+
+A NestJS gateway rides the HTTP server by default, on its port. `@WebSocketGateway(4000)` gives it a server of its own on another port instead, such as an admin feed that should stay on the private network, behind a firewall rule the public port does not have. With @bunnery/nest's adapter, a port is a boundary, as with socket.io: a gateway hears only the clients that its own server accepted.
+
+## Try it
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/common
+bun add @nestjs/common @nestjs/core @nestjs/websockets
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+A gateway on the HTTP server:
+
+```ts title="chat.gateway.ts" from="examples/docs/nest/how-to/gateway-on-its-own-port/chat.gateway.ts"
+import type { WsResponse } from "@nestjs/websockets";
+import {
+  MessageBody,
+  SubscribeMessage,
+  WebSocketGateway,
+} from "@nestjs/websockets";
+
+// No port: it rides the HTTP server, on port 3000.
+@WebSocketGateway()
+export class ChatGateway {
+  @SubscribeMessage("say")
+  say(@MessageBody() text: string): WsResponse<string> {
+    return { event: "said", data: text };
+  }
+}
+```
+
+And one on a port of its own, on the same path:
+
+```ts title="admin.gateway.ts" from="examples/docs/nest/how-to/gateway-on-its-own-port/admin.gateway.ts"
+import type { BunWebSocketServerType } from "@bunnery/nest";
+import type { WsResponse } from "@nestjs/websockets";
+import {
+  SubscribeMessage,
+  WebSocketGateway,
+  WebSocketServer,
+} from "@nestjs/websockets";
+
+// A server of its own, on port 4000: keep it off the public network.
+@WebSocketGateway(4000)
+export class AdminGateway {
+  /** The gateway's own server. */
+  @WebSocketServer()
+  server: BunWebSocketServerType | undefined;
+
+  @SubscribeMessage("stats")
+  stats(): WsResponse<{ port: number | undefined }> {
+    return { event: "stats", data: { port: this.server?.port } };
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/gateway-on-its-own-port/app.module.ts"
+import { Module } from "@nestjs/common";
+import { AdminGateway } from "./admin.gateway";
+import { ChatGateway } from "./chat.gateway";
+
+@Module({ providers: [ChatGateway, AdminGateway] })
+export class AppModule {}
+```
+
+Create `main.ts`. It installs the adapter's WebSocket adapter, which serves both:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/gateway-on-its-own-port/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+app.useWebSocketAdapter(adapter.webSocketAdapter);
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+In a second terminal, create `try.ts`. A client on each port sends the other gateway's event first, then its own:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/gateway-on-its-own-port/try.ts"
+/** Opens a connection and waits until it is open. */
+async function open(url: string): Promise<WebSocket> {
+  const socket = new WebSocket(url);
+  await new Promise((resolve) =>
+    socket.addEventListener("open", resolve, { once: true }),
+  );
+  return socket;
+}
+
+/** Sends two events, and prints the first reply: the one the port answers. */
+async function ask(socket: WebSocket, who: string, events: string[]) {
+  const reply = new Promise<string>((resolve) => {
+    socket.addEventListener(
+      "message",
+      (message) => resolve(String(message.data)),
+      { once: true },
+    );
+  });
+  for (const event of events) {
+    socket.send(
+      JSON.stringify({ type: 2, namespace: "/", data: [event, "hello"] }),
+    );
+  }
+  console.log(`${who}:`, await reply);
+}
+
+const chat = await open("ws://localhost:3000/");
+const admin = await open("ws://localhost:4000/");
+
+// Each asks for the other port's event first: it goes unanswered.
+await ask(chat, "on 3000", ["stats", "say"]);
+await ask(admin, "on 4000", ["say", "stats"]);
+chat.close();
+admin.close();
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+on 3000: {"type":2,"namespace":"/","data":["said","hello"]}
+on 4000: {"type":2,"namespace":"/","data":["stats",{"port":4000}]}
+```
+
+- **The first answer on each port** came from that port's own gateway: the client on 3000 asked for `stats` first and got no answer to it, and the client on 4000 likewise for `say`.
+- **A mismatched client** runs none of a gateway's connection, message or disconnect hooks, though both gateways serve the path `/`.
+- **`@WebSocketServer()`** on a gateway with its own port is that server; on a gateway riding the HTTP server it is `undefined`.
+- **`app.close()`** stops the gateway's server too, closing its connections.
+
+## Next
+
+[Split NestJS WebSocket gateways by namespace](/nest/how-to/websocket-namespaces/) separates gateways on one port by path.

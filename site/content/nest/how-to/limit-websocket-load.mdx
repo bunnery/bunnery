@@ -1,0 +1,211 @@
+---
+title: Limit WebSocket load per client in NestJS
+navTitle: Limit WebSocket load
+description: Cap how many messages of one NestJS WebSocket client run at once on Bun, and disconnect a client that stops reading before it fills your server's memory.
+related:
+  - /nest/websockets/
+  - /nest/how-to/authenticate-websockets/
+  - /nest/how-to/rate-limit-before-routing/
+---
+
+One WebSocket client can send a thousand messages in a breath, and each starts a handler. Another can stop reading its replies, and they pile up in your server's memory. @bunnery/nest's WebSocket adapter has two limits for that, as `@nestjs/platform-ws` 12.2 does on every NestJS version: `maxConcurrentMessages`, how many of one client's messages run at once, and `maxSendBufferSize`, how much may wait unread for a client before it is cut off.
+
+## Try it
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/common
+bun add @nestjs/common @nestjs/core @nestjs/websockets
+bun add reflect-metadata rxjs zod
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+A gateway whose work takes 200 ms a message, and which counts how many of one client's messages run at once:
+
+```ts title="work.gateway.ts" from="examples/docs/nest/how-to/limit-websocket-load/work.gateway.ts"
+import type { BunNestWebSocketClient } from "@bunnery/nest";
+import type { WsResponse } from "@nestjs/websockets";
+import {
+  ConnectedSocket,
+  MessageBody,
+  SubscribeMessage,
+  WebSocketGateway,
+} from "@nestjs/websockets";
+
+/** How many of each client's messages run now, and the most there ever were. */
+const running = new WeakMap<
+  BunNestWebSocketClient,
+  { now: number; most: number }
+>();
+
+@WebSocketGateway({ path: "/work" })
+export class WorkGateway {
+  // Slow work: 200 ms for each message.
+  @SubscribeMessage("work")
+  async work(
+    @ConnectedSocket() client: BunNestWebSocketClient,
+    @MessageBody() id: string,
+  ): Promise<WsResponse<{ id: string; mostAtOnce: number }>> {
+    const count = running.get(client) ?? { now: 0, most: 0 };
+    running.set(client, count);
+    count.now++;
+    count.most = Math.max(count.most, count.now);
+    await Bun.sleep(200);
+    count.now--;
+    return { event: "done", data: { id, mostAtOnce: count.most } };
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/limit-websocket-load/app.module.ts"
+import { Module } from "@nestjs/common";
+import { WorkGateway } from "./work.gateway";
+
+@Module({ providers: [WorkGateway] })
+export class AppModule {}
+```
+
+Create `main.ts`, with both limits on the adapter:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/limit-websocket-load/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter(0, {
+  websocket: {
+    // At most 2 messages of one client are handled at once; the rest wait,
+    // in order, and the client is not read meanwhile.
+    maxConcurrentMessages: 2,
+    // A client with more than 16 MB of replies it has not read is cut off.
+    maxSendBufferSize: 16 * 1024 * 1024,
+  },
+});
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+app.useWebSocketAdapter(adapter.webSocketAdapter);
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+In a second terminal, create `try.ts`. Ada sends five messages at once, then Grace sends one:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/limit-websocket-load/try.ts"
+import { z } from "zod";
+
+const Done = z.object({
+  data: z.tuple([
+    z.literal("done"),
+    z.object({ id: z.string(), mostAtOnce: z.number() }),
+  ]),
+});
+
+/** Opens a connection to the gateway and waits until it is open. */
+async function open(): Promise<WebSocket> {
+  const socket = new WebSocket("ws://localhost:3000/work");
+  await new Promise((resolve) =>
+    socket.addEventListener("open", resolve, { once: true }),
+  );
+  return socket;
+}
+
+const arrived: string[] = [];
+let most = 0;
+const allDone = Promise.withResolvers<void>();
+
+function listen(socket: WebSocket) {
+  socket.addEventListener("message", (message) => {
+    const done = Done.parse(JSON.parse(String(message.data))).data[1];
+    arrived.push(done.id);
+    most = Math.max(most, done.mostAtOnce);
+    if (arrived.length === 6) allDone.resolve();
+  });
+}
+
+const ada = await open();
+const grace = await open();
+listen(ada);
+listen(grace);
+
+// Ada sends five at once, then Grace one.
+for (const n of [1, 2, 3, 4, 5]) {
+  ada.send(
+    JSON.stringify({ type: 2, namespace: "/", data: ["work", `ada-${n}`] }),
+  );
+}
+grace.send(
+  JSON.stringify({ type: 2, namespace: "/", data: ["work", "grace-1"] }),
+);
+
+await allDone.promise;
+console.log("most of one client's handlers at once:", most);
+console.log(
+  "ada's in order:",
+  arrived.filter((id) => id.startsWith("ada")).join(" "),
+);
+console.log(
+  "grace before ada-5:",
+  arrived.indexOf("grace-1") < arrived.indexOf("ada-5"),
+);
+ada.close();
+grace.close();
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+most of one client's handlers at once: 2
+ada's in order: ada-1 ada-2 ada-3 ada-4 ada-5
+grace before ada-5: true
+```
+
+- **Two at a time**: Ada's other three messages waited for a slot, and ran in the order she sent them. With the default, 1000, all five run at once.
+- **Grace was not held up**: the limit is per client, so her message ran beside Ada's, and was answered before Ada's fifth.
+- **While a client's messages wait, it is not read**: what it sends next stays in the network's buffers, not your server's memory. A slot is held until the handler's result completes, so an Observable that never completes holds one for as long as the client stays.
+
+## A client that stops reading
+
+`maxSendBufferSize` caps the bytes queued for one client. A client past it is disconnected at once, with a warning in the log, and what it had queued is dropped. The default is 128 MB; `0` lifts it. While replies wait, the adapter also stops reading from that client once more than 1 MB is queued for it, so a client that sends faster than it reads is read more slowly too. (Pausing needs Bun 1.4.4 or later. On 1.4.2 and 1.4.3, the messages waiting for a slot are capped at `maxSendBufferSize` bytes instead, and a client past that is disconnected the same way.)
+
+| Option                  | Default | Lifted by  |
+| ----------------------- | ------- | ---------- |
+| `maxConcurrentMessages` | `1000`  | `Infinity` |
+| `maxSendBufferSize`     | 128 MB  | `0`        |
+
+A value below 1 for `maxConcurrentMessages`, or a negative `maxSendBufferSize`, is refused when the adapter is made.
+
+## Next
+
+[Authenticate NestJS WebSocket connections on Bun](/nest/how-to/authenticate-websockets/) refuses a client before it sends anything.

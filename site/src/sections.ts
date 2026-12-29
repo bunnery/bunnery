@@ -923,6 +923,10 @@ export const sections: Section[] = [
           "how-to/require-a-role",
           "how-to/verify-a-webhook",
           "how-to/verify-partner-calls",
+          "how-to/verify-signed-requests",
+          "how-to/encrypt-file-uploads",
+          "how-to/change-the-client-ca-without-a-restart",
+          "how-to/trust-certificates-by-spiffe-id",
         ],
       },
       {
@@ -935,6 +939,9 @@ export const sections: Section[] = [
           "how-to/send-websocket-errors",
           "how-to/validate-websocket-messages",
           "how-to/encrypt-a-gateway",
+          "how-to/gateway-on-its-own-port",
+          "how-to/limit-websocket-load",
+          "how-to/custom-websocket-adapter",
         ],
       },
       {
@@ -947,11 +954,17 @@ export const sections: Section[] = [
           "how-to/validate-params-query-and-headers",
           "how-to/validate-responses",
           "how-to/validate-with-valibot-or-arktype",
+          "how-to/sync-client-types-while-coding",
+          "how-to/refetch-when-data-changes",
         ],
       },
       {
         title: "With other packages",
-        pages: ["how-to/add-a-jobs-dashboard", "how-to/translate-responses"],
+        pages: [
+          "how-to/add-a-jobs-dashboard",
+          "how-to/translate-responses",
+          "how-to/watch-another-apps-jobs",
+        ],
       },
       {
         title: "Background jobs",

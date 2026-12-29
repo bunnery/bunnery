@@ -144,6 +144,8 @@ To swap a partner's certificate without refusing anyone, list the old and the ne
 
 `mtls()` from `@bunnery/common/mtls`, given as the adapter's `server.tls`, makes Bun check the certificate itself during the connection's setup. A client without a certificate from your authority never reaches NestJS. But Bun does not tell your code **which** certificate it was, so `@ClientCertificate()` has `source: "listener"` and no thumbprint: a guard with `thumbprints` refuses those requests, and one with no options accepts them.
 
+[Change a NestJS app's client CA without restart](/nest/how-to/change-the-client-ca-without-a-restart/) serves it that way and moves it to a new authority while it runs. [Trust client certificates by SPIFFE ID in NestJS](/nest/how-to/trust-certificates-by-spiffe-id/) checks which certificate it was, behind a proxy that forwards it.
+
 ## Next
 
 For every option, the proxy presets and rotating the server's own certificate, read [NestJS client certificates](/nest/reference/mtls/). [Bind partner access tokens to a key or certificate](/security/how-to/bind-partner-tokens/) binds a partner's tokens to its certificate, and [Recognise an internal service by its certificate](/security/how-to/recognise-a-service-by-certificate/) exempts your own services from rate limits by theirs.

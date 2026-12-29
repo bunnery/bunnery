@@ -1,0 +1,319 @@
+---
+title: Verify RFC 9421 signed requests in NestJS
+navTitle: Verify signed requests
+description: Check the HTTP message signature on each request to a NestJS route on Bun with a guard built on @bunnery/signatures, and refuse a request that is replayed.
+related:
+  - /nest/how-to/verify-a-webhook/
+  - /nest/how-to/verify-partner-calls/
+  - /signatures/quick-start/
+---
+
+RFC 9421 is the standard way to sign an HTTP request: the sender signs the method, the address and a digest of the body with its private key, and puts the signature in two headers, `Signature-Input` and `Signature`. Your app checks it with the sender's public key, so no secret is shared, and a key can be revoked by deleting it. This recipe checks them in a NestJS guard with @bunnery/signatures, and refuses a request it has seen before.
+
+## Try it
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/common @bunnery/signatures
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs zod
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+Create `register-sender.ts`. It makes the sender's key pair once: the sender keeps the private half, your app the public one.
+
+```ts title="register-sender.ts" from="examples/docs/nest/how-to/verify-signed-requests/register-sender.ts"
+// Run once: the sender keeps sender-key.json, the app keeps the public key.
+const pair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, [
+  "sign",
+  "verify",
+]);
+if (!("privateKey" in pair)) throw new TypeError("expected a key pair");
+const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
+await Bun.write(
+  "sender-public.json",
+  JSON.stringify({ keyId: "sender-1", x: publicJwk.x }),
+);
+await Bun.write(
+  "sender-key.json",
+  JSON.stringify(await crypto.subtle.exportKey("jwk", pair.privateKey)),
+);
+console.log("sender-1 registered");
+```
+
+```sh title="Terminal"
+bun register-sender.ts
+```
+
+```text title="You should see"
+sender-1 registered
+```
+
+The app's side. What a payment event holds, and what the stored key looks like:
+
+```ts title="webhooks.dto.ts" from="examples/docs/nest/how-to/verify-signed-requests/webhooks.dto.ts"
+import { z } from "zod";
+
+/** A payment event, as the sender sends it. */
+export const paymentEvent = z.object({
+  event: z.literal("payment.settled"),
+  amount: z.number().int().positive(),
+});
+
+export type PaymentEventDto = z.infer<typeof paymentEvent>;
+```
+
+```ts title="webhooks.interface.ts" from="examples/docs/nest/how-to/verify-signed-requests/webhooks.interface.ts"
+import { z } from "zod";
+
+/** The sender's public key, as register-sender.ts stored it. */
+export const StoredKey = z.object({ keyId: z.string(), x: z.string() });
+```
+
+A service that holds the senders' public keys and the store each signature is claimed in:
+
+```ts title="keys.service.ts" from="examples/docs/nest/how-to/verify-signed-requests/keys.service.ts"
+import type { KeyObject } from "node:crypto";
+import type { ReplayStore } from "@bunnery/signatures";
+import { createPublicKey } from "node:crypto";
+import { memoryReplayStore } from "@bunnery/signatures/server";
+import { Injectable } from "@nestjs/common";
+import { StoredKey } from "./webhooks.interface";
+
+const stored = StoredKey.parse(await Bun.file("sender-public.json").json());
+
+/** The senders' public keys, and the store each signature is claimed in. */
+@Injectable()
+export class KeysService {
+  readonly #keys = new Map<string, KeyObject>([
+    [
+      stored.keyId,
+      createPublicKey({
+        key: { kty: "OKP", crv: "Ed25519", x: stored.x },
+        format: "jwk",
+      }),
+    ],
+  ]);
+
+  /** One process here; replayStore(cache) over @bunnery/cache for several. */
+  readonly replay: ReplayStore = memoryReplayStore();
+
+  /** The key registered as keyId, or undefined: unknown or revoked. */
+  lookup(keyId: string): KeyObject | undefined {
+    return this.#keys.get(keyId);
+  }
+}
+```
+
+The guard. `verifyRequestSignature` checks the signature against the address the sender signed, the public one, and the body exactly as it arrived (`req.buffer`); then the signature's nonce is claimed, so the same request is taken once:
+
+```ts title="signature.guard.ts" from="examples/docs/nest/how-to/verify-signed-requests/signature.guard.ts"
+import type { BunRequest } from "@bunnery/common";
+import type { CanActivate, ExecutionContext } from "@nestjs/common";
+import { verifyRequestSignature } from "@bunnery/signatures/server";
+import {
+  Injectable,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from "@nestjs/common";
+import { KeysService } from "./keys.service";
+
+/** The address senders sign, in front of the app. */
+const PUBLIC_ORIGIN = "https://hooks.example.com";
+
+/** Refuses a request whose signature does not verify, or was seen before. */
+@Injectable()
+export class SignatureGuard implements CanActivate {
+  constructor(private readonly keys: KeysService) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const req = context.switchToHttp().getRequest<BunRequest>();
+    const result = verifyRequestSignature(
+      {
+        method: req.method,
+        // The URL the sender addressed: the public origin, then the path.
+        url: `${PUBLIC_ORIGIN}${req.originalUrl}`,
+        headers: req.headersObj,
+        body: req.buffer ?? null,
+      },
+      { alg: "ed25519", keys: (keyId) => this.keys.lookup(keyId) },
+    );
+    if (!result.ok) throw new UnauthorizedException({ code: result.code });
+    let first: boolean;
+    try {
+      first = await this.keys.replay.claim(
+        `sig:${result.keyId}:${result.nonce}`,
+        result.nonceTtlMs,
+      );
+    } catch {
+      // A full store refuses rather than forgets: never let the call through.
+      throw new ServiceUnavailableException({ code: "replay-store-full" });
+    }
+    if (!first) throw new UnauthorizedException({ code: "signature-replay" });
+    return true;
+  }
+}
+```
+
+```ts title="webhooks.controller.ts" from="examples/docs/nest/how-to/verify-signed-requests/webhooks.controller.ts"
+import type { PaymentEventDto } from "./webhooks.dto";
+import { Validate, ValidBody } from "@bunnery/nest";
+import { Controller, HttpCode, Post, UseGuards } from "@nestjs/common";
+import { SignatureGuard } from "./signature.guard";
+import { paymentEvent } from "./webhooks.dto";
+
+@Controller("webhooks")
+@UseGuards(SignatureGuard)
+export class WebhooksController {
+  @Post("payments")
+  @HttpCode(200)
+  @Validate({ body: paymentEvent })
+  payment(@ValidBody() event: PaymentEventDto) {
+    return { accepted: true, amount: event.amount };
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/verify-signed-requests/app.module.ts"
+import { Module } from "@nestjs/common";
+import { KeysService } from "./keys.service";
+import { SignatureGuard } from "./signature.guard";
+import { WebhooksController } from "./webhooks.controller";
+
+@Module({
+  controllers: [WebhooksController],
+  providers: [KeysService, SignatureGuard],
+})
+export class AppModule {}
+```
+
+```ts title="main.ts" from="examples/docs/nest/how-to/verify-signed-requests/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+In a second terminal, create `send.ts`, the sender. `signRequest` adds the `Content-Digest`, `Signature-Input` and `Signature` headers:
+
+```ts title="send.ts" from="examples/docs/nest/how-to/verify-signed-requests/send.ts"
+// The sender's side: sign each call with its private key.
+import { signRequest } from "@bunnery/signatures";
+import { z } from "zod";
+
+const PUBLIC = "https://hooks.example.com"; // the address the sender signs
+const APP = "http://localhost:3000"; // where this demo actually sends it
+
+const PrivateJwk = z.object({
+  kty: z.string(),
+  crv: z.string(),
+  x: z.string(),
+  d: z.string(),
+});
+const jwk = PrivateJwk.parse(await Bun.file("sender-key.json").json());
+const key = await crypto.subtle.importKey(
+  "jwk",
+  jwk,
+  { name: "Ed25519" },
+  false,
+  ["sign"],
+);
+
+/** A payment event, signed for the public address. */
+function event(amount: number): Promise<Request> {
+  const request = new Request(`${PUBLIC}/webhooks/payments`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ event: "payment.settled", amount }),
+  });
+  return signRequest(request, { alg: "ed25519", key, keyId: "sender-1" });
+}
+
+/** Sends a request to the app, as a proxy in front of it would, with this body. */
+async function deliver(label: string, request: Request, body: string) {
+  const answer = await fetch(APP + new URL(request.url).pathname, {
+    method: request.method,
+    headers: request.headers,
+    body,
+  });
+  console.log(`${label}: ${answer.status} ${await answer.text()}`);
+}
+
+const signed = await event(1200);
+const body = await signed.clone().text();
+await deliver("signed", signed, body);
+await deliver("the same again", signed, body);
+await deliver(
+  "body changed on the way",
+  await event(1200),
+  body.replace("1200", "9900"),
+);
+await deliver(
+  "unsigned",
+  new Request(`${PUBLIC}/webhooks/payments`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+  }),
+  body,
+);
+```
+
+```sh title="Terminal"
+bun send.ts
+```
+
+```text title="You should see"
+signed: 200 {"accepted":true,"amount":1200}
+the same again: 401 {"code":"signature-replay"}
+body changed on the way: 401 {"code":"signature-digest"}
+unsigned: 401 {"code":"signature-missing"}
+```
+
+- **The same request again** carries the same nonce, which the store already holds: `signature-replay`.
+- **A changed body** no longer matches the signed digest: `signature-digest`. The signature is checked before the body is hashed, so a forged signature costs your app no hashing.
+- **No signature at all**: `signature-missing`. A key id your service does not know, or one you deleted, is `signature-unknown-key`.
+
+## Before you go live
+
+- **The public address**: the guard checks the URL the sender signed, which is your public one, not the address the app sees behind its proxy. Set `PUBLIC_ORIGIN` to it.
+- **More than one process**: a nonce claimed in one process is unknown to the next. Use `replayStore(cache)` from `@bunnery/signatures/server` over a shared @bunnery/cache instead of `memoryReplayStore()`.
+- **A full store** throws rather than forget a nonce, and the guard answers `503`: the request is never let through unchecked.
+
+## Next
+
+[Verify HTTP message signatures in Bun](/signatures/quick-start/) covers the signature checks themselves, outside NestJS.

@@ -194,6 +194,8 @@ The first body is exactly what was signed, so the app takes it. In the second, t
 
 The secret here is a placeholder. The service that sends the webhooks gives you the real one. Set it as the environment variable `WEBHOOK_SECRET` before you start the app, and keep it out of your code. Each service also says which header carries its signature, and how it is written: read its documentation, and change `x-signature` and `"hex"` to match.
 
+A sender that signs with a key pair rather than a shared secret, in the standard HTTP message signature format, is covered by [Verify RFC 9421 signed requests in NestJS](/nest/how-to/verify-signed-requests/); a partner that signs each call to your API, by [Verify a partner's signed calls in NestJS](/nest/how-to/verify-partner-calls/).
+
 ## Next
 
 [Configure the NestJS HTTP adapter for Bun](/nest/adapter/) covers the adapter's other options, such as the largest body it accepts.

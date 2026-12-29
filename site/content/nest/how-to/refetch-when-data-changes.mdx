@@ -1,0 +1,272 @@
+---
+title: Refresh the browser when NestJS data changes
+navTitle: Refetch when data changes
+description: Mark a NestJS route on Bun with @Invalidates, and every page showing the data it changes fetches it again, in other tabs and on other people's screens too.
+related:
+  - /nest/how-to/sync-client-types-while-coding/
+  - /nest/how-to/typed-client-from-controllers/
+  - /client/quick-start/
+---
+
+When one person renames a user, everyone else looking at that user still sees the old name until they reload. `@Invalidates` on a NestJS route fixes that: once the handler succeeds, the app names the data that changed, as cache tags, on a live channel, and every client holding a query filed under one of those tags fetches it again. The client that made the change does the same by itself, from the route map.
+
+## Try it
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/common @bunnery/client @tanstack/query-core
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs zod
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The schemas and the users:
+
+```ts title="users.dto.ts" from="examples/docs/nest/how-to/refetch-when-data-changes/users.dto.ts"
+import { z } from "zod";
+
+/** A user, as the API answers it. */
+export const user = z.object({ id: z.string(), name: z.string() });
+
+export type UserDto = z.infer<typeof user>;
+
+/** A new name for a user. */
+export const rename = z.object({ name: z.string().min(1) });
+
+export type RenameDto = z.infer<typeof rename>;
+
+/** The id in the path. */
+export const idParams = z.object({ id: z.string() });
+
+export type IdParamsDto = z.infer<typeof idParams>;
+```
+
+```ts title="users.service.ts" from="examples/docs/nest/how-to/refetch-when-data-changes/users.service.ts"
+import type { UserDto } from "./users.dto";
+import { Injectable, NotFoundException } from "@nestjs/common";
+
+/** The users. In memory here; your database in an app. */
+@Injectable()
+export class UsersService {
+  readonly #users = new Map<string, UserDto>([["1", { id: "1", name: "Ada" }]]);
+
+  find(id: string): UserDto {
+    const found = this.#users.get(id);
+    if (found === undefined) throw new NotFoundException();
+    return found;
+  }
+
+  rename(id: string, name: string): UserDto {
+    const renamed = { ...this.find(id), name };
+    this.#users.set(id, renamed);
+    return renamed;
+  }
+}
+```
+
+The controller. `@Describe` says which tag a user's answer is filed under; `@Invalidates` says which tags a rename changes:
+
+```ts title="users.controller.ts" from="examples/docs/nest/how-to/refetch-when-data-changes/users.controller.ts"
+import type { IdParamsDto, RenameDto, UserDto } from "./users.dto";
+import {
+  Describe,
+  Invalidates,
+  ValidBody,
+  ValidParams,
+  Validate,
+} from "@bunnery/nest";
+import { Controller, Get, Patch } from "@nestjs/common";
+import { idParams, rename, user } from "./users.dto";
+import { UsersService } from "./users.service";
+
+@Controller("users")
+export class UsersController {
+  constructor(private readonly users: UsersService) {}
+
+  @Get(":id")
+  // The client files this answer under the tag user:<id>.
+  @Describe({ cache: { tags: ["user:{id}"] } })
+  @Validate({ params: idParams, responses: { 200: user } })
+  find(@ValidParams() params: IdParamsDto): UserDto {
+    return this.users.find(params.id);
+  }
+
+  @Patch(":id")
+  @Validate({ params: idParams, body: rename, responses: { 200: user } })
+  // Once the handler succeeds, every client holding user:<id> refetches it.
+  @Invalidates("user:{id}")
+  update(
+    @ValidParams() params: IdParamsDto,
+    @ValidBody() body: RenameDto,
+  ): UserDto {
+    return this.users.rename(params.id, body.name);
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/refetch-when-data-changes/app.module.ts"
+import { Module } from "@nestjs/common";
+import { UsersController } from "./users.controller";
+import { UsersService } from "./users.service";
+
+@Module({ controllers: [UsersController], providers: [UsersService] })
+export class AppModule {}
+```
+
+`main.ts` mounts the live channel, `liveInvalidation()`, before the app listens:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/refetch-when-data-changes/main.ts"
+import "reflect-metadata";
+import { liveInvalidation } from "@bunnery/common/live";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+// The live channel clients listen on, before listen(). Check who may listen
+// in authorize; here anyone may.
+app.use(
+  liveInvalidation(adapter.getInstance(), {
+    authorize: (_req, _res, next) => next(),
+  }),
+);
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+The client needs the route map, with the tags in it. Create `documents.ts`, which documents the app without a server left running:
+
+```ts title="documents.ts" from="examples/docs/nest/how-to/refetch-when-data-changes/documents.ts"
+import "reflect-metadata";
+import { generateOpenApi } from "@bunnery/common/lib/docs";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+/** The app's OpenAPI document, read with no server left running. */
+export default async function documents() {
+  const adapter = new BunHttpAdapter();
+  const app = await NestFactory.create(AppModule, adapter, {
+    logger: false,
+  });
+  await app.init();
+  try {
+    const info = { title: "Users", version: "1.0.0" };
+    return generateOpenApi(adapter.instance, info);
+  } finally {
+    await app.close();
+  }
+}
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bunx bun-client generate --module ./documents.ts --out api.gen.ts
+```
+
+```text title="You should see"
+bun-client generate: wrote api.gen.ts (typesHash c81db11bfff42ea9)
+```
+
+Create `tabs.ts`. It plays two browser tabs: A shows user 1 with a live query, and B, another client sharing nothing with A but the server, renames it:
+
+```ts title="tabs.ts" from="examples/docs/nest/how-to/refetch-when-data-changes/tabs.ts"
+// Two browser tabs, as scripts: A shows user 1, B renames it.
+import { createClient } from "@bunnery/client";
+import { live, observe, queries } from "@bunnery/client/query";
+import { QueryClient } from "@tanstack/query-core";
+import type { Routes } from "./api.gen";
+import { manifest } from "./api.gen";
+
+const baseUrl = "http://localhost:3000";
+
+// Tab A: a query for user 1, kept live.
+const apiA = createClient<Routes>({ baseUrl, manifest });
+const cache = new QueryClient({
+  defaultOptions: { queries: { staleTime: Infinity } },
+});
+const ada = queries(apiA, { manifest }).query("/users/:id", {
+  params: { id: "1" },
+});
+const shown: string[] = [];
+const changed = Promise.withResolvers<void>();
+const observed = observe(cache, ada);
+observed.subscribe(() => {
+  const name = observed.getSnapshot().data?.name;
+  if (name === undefined || shown.at(-1) === name) return;
+  shown.push(name);
+  console.log(`tab A shows: ${name}`);
+  if (shown.length === 2) changed.resolve();
+});
+const stop = live(apiA, cache);
+// Give tab A a moment to open its live channel.
+await Bun.sleep(300);
+
+// Tab B: another client, sharing nothing with A but the server.
+const apiB = createClient<Routes>({ baseUrl, manifest });
+const name = shown[0] === "Ada" ? "Ada Lovelace" : "Ada";
+const renamed = await apiB.patch("/users/:id", {
+  params: { id: "1" },
+  body: { name },
+});
+console.log(`tab B renamed it: ${renamed.status}`);
+
+await changed.promise;
+stop();
+cache.clear();
+```
+
+```sh title="Terminal"
+bun tabs.ts
+```
+
+```text title="You should see"
+tab A shows: Ada
+tab B renamed it: 200
+tab A shows: Ada Lovelace
+```
+
+Tab A asked for nothing: the app published `user:1` when the rename succeeded, and A's live channel refetched the query filed under it. In a React app, `useQuery` over the same query does this on screen.
+
+## Things to know
+
+- **It follows the handler, not the status.** Tags are published once, when the handler completes without an error, before the answer is written. A handler that throws publishes nothing, even when an exception filter answers `200`.
+- **`{id}` is filled from the request's params**: `"user:{id}"` becomes `"user:1"`. A function, `@Invalidates((ctx) => [...])`, computes the tags after the handler instead, but is not in the route map, so the client's own call no longer invalidates by itself.
+- **Who may listen**: `authorize` runs before a client joins the channel, as here it lets anyone in. Answer `401` there to refuse one; `authorizeTag` decides tag by tag, for data one tenant may see and another not.
+- **More than one instance**: give `liveInvalidation()` a `bus`, `cacheLiveBus()` from `@bunnery/nest/cache` over a @bunnery/cache Redis or Postgres bus, so a change in one instance reaches the clients of all.
+
+## Next
+
+[Keep a NestJS app's client types in step](/nest/how-to/sync-client-types-while-coding/) keeps the route map current while you work.

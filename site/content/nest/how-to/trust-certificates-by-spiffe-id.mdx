@@ -1,0 +1,306 @@
+---
+title: Trust client certificates by SPIFFE ID in NestJS
+navTitle: Trust by SPIFFE ID
+description: Accept client certificates in NestJS on Bun by SPIFFE ID, by a test of your own or from a registry read per request, so a new certificate needs no restart.
+related:
+  - /nest/client-certificates/
+  - /nest/how-to/change-the-client-ca-without-a-restart/
+  - /nest/how-to/verify-partner-calls/
+---
+
+One CA often signs the certificates of many services, so "signed by our CA" says only that a caller is one of yours, not which one. A SPIFFE ID says which: a URI in the certificate, such as `spiffe://example.test/ns/prod/sa/billing-api`, naming the service. `ClientCertificateGuard` can let a route through by that ID (`uris`), by a test of your own (`match`), or by a list of thumbprints it reads when each request comes (`thumbprints` as a function), so a new certificate is trusted without a restart.
+
+## Try it
+
+Here a proxy in front of the app checks each client's certificate, and forwards it to the app in the standard `Client-Cert` header (RFC 9440). You need `openssl` on your path to make the test certificates.
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/common
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs zod
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+Create `make-certs.ts`. It makes three client certificates from one CA: the billing and the reports services in production, and the reports service in staging.
+
+```ts title="make-certs.ts" from="examples/docs/nest/how-to/trust-certificates-by-spiffe-id/make-certs.ts"
+// Throwaway certificates to try it with, made by openssl. Never use them live.
+import { mkdirSync } from "node:fs";
+import { testCa } from "@bunnery/common/mtls/testing";
+
+const ca = testCa({ name: "Partners CA" });
+const clients = {
+  billing: ca.client("billing-api", {
+    uris: ["spiffe://example.test/ns/prod/sa/billing-api"],
+  }),
+  reports: ca.client("reports-api", {
+    uris: ["spiffe://example.test/ns/prod/sa/reports-api"],
+  }),
+  staging: ca.client("reports-api", {
+    uris: ["spiffe://example.test/ns/staging/sa/reports-api"],
+  }),
+};
+
+mkdirSync("certs", { recursive: true });
+await Bun.write("certs/partners-ca.pem", ca.cert);
+for (const [name, client] of Object.entries(clients)) {
+  await Bun.write(`certs/${name}.pem`, client.cert);
+}
+// The registry of certificates allowed to read invoices: none yet.
+await Bun.write("partners.json", JSON.stringify({ invoices: [] }));
+ca.cleanup();
+console.log("certificates written to certs/");
+```
+
+```sh title="Terminal"
+bun make-certs.ts
+```
+
+```text title="You should see"
+certificates written to certs/
+```
+
+The registry: which certificates may read invoices, kept in `partners.json` here, in your database in an app.
+
+```ts title="partners.interface.ts" from="examples/docs/nest/how-to/trust-certificates-by-spiffe-id/partners.interface.ts"
+import { z } from "zod";
+
+/** The registry, as partners.json holds it: thumbprints by what they may do. */
+export const Registry = z.object({ invoices: z.array(z.string()) });
+```
+
+```ts title="partners.service.ts" from="examples/docs/nest/how-to/trust-certificates-by-spiffe-id/partners.service.ts"
+import { Injectable } from "@nestjs/common";
+import { Registry } from "./partners.interface";
+
+/** The registry of partner certificates. A file here; your database in an app. */
+@Injectable()
+export class PartnersService {
+  /** The thumbprints allowed to read invoices now, read on each call. */
+  async invoiceReaders(): Promise<string[]> {
+    return Registry.parse(await Bun.file("partners.json").json()).invoices;
+  }
+}
+```
+
+A guard over it. Its `thumbprints` function is called for each request, so it sees the registry as it is then:
+
+```ts title="registry.guard.ts" from="examples/docs/nest/how-to/trust-certificates-by-spiffe-id/registry.guard.ts"
+import { ClientCertificateGuard } from "@bunnery/nest/mtls";
+import { Injectable } from "@nestjs/common";
+import { PartnersService } from "./partners.service";
+
+/** Lets through the certificates the registry lists when the request comes. */
+@Injectable()
+export class RegistryGuard extends ClientCertificateGuard {
+  constructor(partners: PartnersService) {
+    super({ thumbprints: () => partners.invoiceReaders() });
+  }
+}
+```
+
+Three routes, each guarded another way:
+
+```ts title="partners.controller.ts" from="examples/docs/nest/how-to/trust-certificates-by-spiffe-id/partners.controller.ts"
+import { ClientCertificate, ClientCertificateGuard } from "@bunnery/nest/mtls";
+import { Controller, Get, Post, UseGuards } from "@nestjs/common";
+import { RegistryGuard } from "./registry.guard";
+
+const BILLING = "spiffe://example.test/ns/prod/sa/billing-api";
+
+@Controller()
+export class PartnersController {
+  /** Only the billing service, by its SPIFFE ID. */
+  @Post("orders")
+  @UseGuards(new ClientCertificateGuard({ uris: [BILLING] }))
+  order(@ClientCertificate() certificate: ClientCertificate) {
+    return { from: certificate.uris[0] };
+  }
+
+  /** A test of your own: any service of the production namespace. */
+  @Get("reports")
+  @UseGuards(
+    new ClientCertificateGuard({
+      match: (certificate) =>
+        certificate.uris.some((uri) =>
+          uri.startsWith("spiffe://example.test/ns/prod/"),
+        ),
+    }),
+  )
+  reports(@ClientCertificate() certificate: ClientCertificate) {
+    return { for: certificate.uris[0] };
+  }
+
+  /** Whoever the registry lists now. */
+  @Get("invoices")
+  @UseGuards(RegistryGuard)
+  invoices(@ClientCertificate() certificate: ClientCertificate) {
+    return { for: certificate.uris[0] };
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/trust-certificates-by-spiffe-id/app.module.ts"
+import { Module } from "@nestjs/common";
+import { PartnersController } from "./partners.controller";
+import { PartnersService } from "./partners.service";
+import { RegistryGuard } from "./registry.guard";
+
+@Module({
+  controllers: [PartnersController],
+  providers: [PartnersService, RegistryGuard],
+})
+export class AppModule {}
+```
+
+Create `main.ts`. `forwardedClientCertificate()` reads the header, only from the proxy, and checks that the partners' CA issued the certificate in it:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/trust-certificates-by-spiffe-id/main.ts"
+import "reflect-metadata";
+import { forwardedClientCertificate } from "@bunnery/common/mtls";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+// The proxy in front checks each client's certificate, and forwards it in the
+// standard Client-Cert header. Believe it only from the proxy, and check that
+// the partners' CA issued it.
+app.use(
+  forwardedClientCertificate({
+    from: "rfc9440",
+    proxies: "loopback",
+    verify: { ca: await Bun.file("certs/partners-ca.pem").text() },
+  }),
+);
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+In a second terminal, create `try.ts`. It plays the proxy, forwarding each client's certificate:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/trust-certificates-by-spiffe-id/try.ts"
+// Plays the proxy: forwards each client's certificate in Client-Cert.
+import { X509Certificate } from "node:crypto";
+import { z } from "zod";
+
+const Answer = z.object({
+  for: z.string().optional(),
+  from: z.string().optional(),
+  code: z.string().optional(),
+});
+
+/** Calls path as the holder of a certificate. */
+async function call(method: string, path: string, name: string) {
+  const pem = await Bun.file(`certs/${name}.pem`).text();
+  const der = new X509Certificate(pem).raw.toString("base64");
+  const answer = await fetch(`http://localhost:3000${path}`, {
+    method,
+    headers: { "client-cert": `:${der}:` },
+  });
+  const body = Answer.parse(await answer.json());
+  console.log(
+    `${name} ${method} ${path}: ${answer.status} ${body.code ?? body.for ?? body.from}`,
+  );
+}
+
+await call("POST", "/orders", "billing");
+await call("POST", "/orders", "reports");
+await call("GET", "/reports", "reports");
+await call("GET", "/reports", "staging");
+await call("GET", "/invoices", "reports");
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+billing POST /orders: 201 spiffe://example.test/ns/prod/sa/billing-api
+reports POST /orders: 401 client-certificate-unknown
+reports GET /reports: 200 spiffe://example.test/ns/prod/sa/reports-api
+staging GET /reports: 401 client-certificate-unknown
+reports GET /invoices: 401 client-certificate-unknown
+```
+
+- **`uris`** let only the billing service place orders. The reports service has a good certificate from the same CA, and is refused as `client-certificate-unknown`.
+- **`match`** let any production service read reports, and refused the same service in staging.
+- **The registry** lists nobody yet, so the reports service may not read invoices.
+
+Now add it to the registry, with the app still running. Create `allow.ts`:
+
+```ts title="allow.ts" from="examples/docs/nest/how-to/trust-certificates-by-spiffe-id/allow.ts"
+// Adds a certificate to the registry: bun allow.ts reports
+import { thumbprintOf } from "@bunnery/common/mtls";
+import { Registry } from "./partners.interface";
+
+const name = Bun.argv[2];
+if (name === undefined)
+  throw new TypeError("name a certificate: bun allow.ts reports");
+const thumbprint = thumbprintOf(await Bun.file(`certs/${name}.pem`).text());
+const registry = Registry.parse(await Bun.file("partners.json").json());
+await Bun.write(
+  "partners.json",
+  JSON.stringify({ invoices: [...registry.invoices, thumbprint] }),
+);
+console.log(`${name} may read invoices`);
+```
+
+```sh title="Terminal"
+bun allow.ts reports
+bun try.ts
+```
+
+```text title="You should see"
+reports may read invoices
+billing POST /orders: 201 spiffe://example.test/ns/prod/sa/billing-api
+reports POST /orders: 401 client-certificate-unknown
+reports GET /reports: 200 spiffe://example.test/ns/prod/sa/reports-api
+staging GET /reports: 401 client-certificate-unknown
+reports GET /invoices: 200 spiffe://example.test/ns/prod/sa/reports-api
+```
+
+The next request read the registry as it was then: no restart. A thumbprint names one certificate, so when a service gets a new one, list both until the old one is gone.
+
+## Things to know
+
+- **A header is believed only from `proxies`.** From any other address, `forwardedClientCertificate()` removes it before NestJS sees the request, so a caller who skips the proxy and writes `Client-Cert` itself has no certificate, and is refused as `client-certificate-required`.
+- **`verify`** checks that the CA you name issued the forwarded certificate, so a proxy set up wrong cannot pass one from another CA: that request is answered `400` with the code `client-certificate-malformed`, though it names the billing service's SPIFFE ID.
+- **Keep the registry fast.** The function runs on every request to the route: read your database through a cache.
+- **Without a proxy**, the listener checks the certificate itself, but does not tell the app which one it was, so a guard with `uris` or `thumbprints` refuses those requests. [Change a NestJS app's client CA without restart](/nest/how-to/change-the-client-ca-without-a-restart/) covers that mode.
+
+## Next
+
+[Use mTLS client certificates in NestJS on Bun](/nest/client-certificates/) explains the guard's answers and the proxy setup.

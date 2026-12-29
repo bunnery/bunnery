@@ -1,0 +1,167 @@
+---
+title: Keep a NestJS app's client types in step
+navTitle: Sync client types while coding
+description: Serve a NestJS app's own API documents while you develop on Bun with DevTypesModule, so bun-client watch rewrites the typed client each time you save.
+related:
+  - /nest/how-to/typed-client-from-controllers/
+  - /client/generate/
+  - /client/quick-start/
+---
+
+A typed client is only as right as its route map, `api.gen.ts`. Add a field to a DTO and forget to regenerate, and the frontend's types describe yesterday's API. `DevTypesModule` serves the running app's own API documents, only in development, and `bun-client watch` follows them, rewriting the map each time a controller or DTO changes.
+
+## Try it
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/common @bunnery/client
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs zod
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+A controller whose answer has a schema, so the documents can describe it:
+
+```ts title="users.dto.ts" from="examples/docs/nest/how-to/sync-client-types-while-coding/users.dto.ts"
+import { z } from "zod";
+
+/** A user, as the API answers it. */
+export const user = z.object({ id: z.string(), name: z.string() });
+
+export type UserDto = z.infer<typeof user>;
+```
+
+```ts title="users.controller.ts" from="examples/docs/nest/how-to/sync-client-types-while-coding/users.controller.ts"
+import type { UserDto } from "./users.dto";
+import { Validate } from "@bunnery/nest";
+import { Controller, Get, Param } from "@nestjs/common";
+import { user } from "./users.dto";
+
+@Controller("users")
+export class UsersController {
+  @Get(":id")
+  @Validate({ responses: { 200: user } })
+  find(@Param("id") id: string): UserDto {
+    return { id, name: "Ada" };
+  }
+}
+```
+
+The module imports `DevTypesModule`:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/sync-client-types-while-coding/app.module.ts"
+import { DevTypesModule } from "@bunnery/nest";
+import { Module } from "@nestjs/common";
+import { UsersController } from "./users.controller";
+
+@Module({
+  imports: [
+    // Serves the app's API documents to bun-client, in development only.
+    DevTypesModule.forRoot({ enabled: Bun.env.NODE_ENV !== "production" }),
+  ],
+  controllers: [UsersController],
+})
+export class AppModule {}
+```
+
+`main.ts` is the one from the quick start:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/sync-client-types-while-coding/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+When it starts listening, the module writes a token file to `node_modules/.cache/bun-types/`, which `bun-client` reads to find the app and prove it is you. In a second terminal, generate the map from the running app once:
+
+```sh title="Terminal"
+bunx bun-client generate --url http://localhost:3000/__bun/types --out api.gen.ts
+```
+
+```text title="You should see"
+bun-client generate: wrote api.gen.ts (typesHash ea756fa8c8127eb1)
+```
+
+Create `try.ts`, a client typed by it:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/sync-client-types-while-coding/try.ts"
+import { createClient } from "@bunnery/client";
+import type { Routes } from "./api.gen";
+import { manifest } from "./api.gen";
+
+const api = createClient<Routes>({
+  baseUrl: "http://localhost:3000",
+  manifest,
+});
+
+// The path, its params and the answer are typed from the controller.
+const found = await api.get("/users/:id", { params: { id: "1" } });
+if (found.ok) console.log(`user ${found.data.id}: ${found.data.name}`);
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+user 1: Ada
+```
+
+## Leave the watcher running
+
+While you work, run the app with `bun --watch`, which restarts it when you save, and leave the watcher beside it:
+
+```text
+bun --watch main.ts
+bunx bun-client watch --out api.gen.ts
+```
+
+The watcher finds the running app through its token file, writes the map, and writes it again each time the documents change, with one line each time, such as `bun-client watch: wrote api.gen.ts (typesHash …, 16 ms)`. Rename `name` to `fullName` in `users.dto.ts` and save: the app restarts, the map is rewritten, and your editor marks `found.data.name` in `try.ts` as an error at once. Stop the watcher with Ctrl-C.
+
+## Things to know
+
+- **Development only, and it fails closed.** `enabled` must be exactly `true`, or the module registers nothing. With `NODE_ENV=production` it refuses to start. Every request needs the token from the file and must come from this computer, or it gets the app's own `404`.
+- **No guard of yours decides who reaches it.** It is mounted on the adapter, below NestJS's pipeline, so a global guard neither blocks it nor opens it.
+- **What it serves** is the app's own documents: every controller route with its `@Validate` schemas, and its gateways' messages. The documents' hash is their `ETag`, so the watcher asks again cheaply.
+- **One frontend's routes only**: `documents` serves named documents beside the whole one, each filtered from the same app, and `bun-client watch --document <name> --out <file>` keeps one client each.
+- **In CI**, where no app is running, generate from a module with `--check`: it writes nothing, and exits `1` when `api.gen.ts` no longer matches. [Generate a typed client from NestJS controllers](/nest/how-to/typed-client-from-controllers/) shows the module.
+
+## Next
+
+[Call your Bun API with a typed client](/client/quick-start/) covers what the client does with the map.

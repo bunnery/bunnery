@@ -1,0 +1,169 @@
+---
+title: Watch another app's background jobs in NestJS
+navTitle: Watch another app's jobs
+description: Run NestJS code each time a job fails in another service on Bun, over that service's jobs API live events, with BunJobsLiveModule and @OnJobsLiveEvent.
+related:
+  - /jobs/how-to/watch-live-events/
+  - /nest/jobs/
+  - /nest/how-to/request-scoped-job-providers/
+---
+
+A job that fails in one service often matters to another: an ops service pages someone, a billing service retries an invoice. When the first service serves @bunnery/jobs' management API, its live events say so the moment it happens. `BunJobsLiveModule` connects a NestJS app to them, and `@OnJobsLiveEvent()` makes a provider method run for each event it names.
+
+## Try it
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/common @bunnery/jobs
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+First, the other app. Create `mail-service.ts`, a mail service whose every job fails, with its jobs API on port 4000. It is a plain [@bunnery/common app](/common/quick-start/), not NestJS, as the other app may be anything that serves the API:
+
+```ts title="mail-service.ts" from="examples/docs/nest/how-to/watch-another-apps-jobs/mail-service.ts"
+// The other app: a mail service whose jobs API serves live events.
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+
+const jobs = new BunJobs({ namespace: "mail-service", publishEvents: true });
+
+// Every mail fails, so there is something to watch.
+const worker = jobs.worker<{ to: string }>("mail", async (job) => {
+  throw new Error(`The mail server refused ${job.data.to}`);
+});
+void worker.run();
+setInterval(
+  () =>
+    void jobs
+      .queue("mail")
+      .add("send", { to: "ada@example.com" }, { attempts: 1 }),
+  1000,
+);
+
+const authorize = (req: BunRequest) =>
+  req.getHeader("authorization") === "Bearer demo-token-not-a-real-one";
+const api = createJobsApi({ jobs, basePath: "/admin/jobs", authorize });
+
+const app = new BunHttpAdapter();
+api.websocket!.attach(app);
+app.use(api.basePath, api.router);
+await app.listen(4000);
+console.log("Mail service on http://localhost:4000/admin/jobs");
+```
+
+```sh title="Terminal"
+bun mail-service.ts
+```
+
+```text title="You should see"
+Mail service on http://localhost:4000/admin/jobs
+```
+
+Now the NestJS app that watches it. A provider whose method runs for each failed job of the `mail` queue:
+
+```ts title="failure-alerts.service.ts" from="examples/docs/nest/how-to/watch-another-apps-jobs/failure-alerts.service.ts"
+import type { EventWire } from "@bunnery/jobs/api/contract";
+import { jobsLiveChannels } from "@bunnery/jobs/api/contract";
+import { OnJobsLiveEvent } from "@bunnery/nest/jobs";
+import { Injectable } from "@nestjs/common";
+
+/** Pages someone for each mail job that fails in the mail service. */
+@Injectable()
+export class FailureAlertsService {
+  @OnJobsLiveEvent([jobsLiveChannels.queue("mail")], { events: ["failed"] })
+  failed(event: Extract<EventWire, { type: "failed" }>): void {
+    // Your pager, chat or incident tool goes here.
+    console.log(`page: a mail job failed: ${event.payload.error.message}`);
+  }
+}
+```
+
+The module connects to the mail service's live events:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/watch-another-apps-jobs/app.module.ts"
+import { BunJobsLiveModule } from "@bunnery/nest/jobs";
+import { Module } from "@nestjs/common";
+import { FailureAlertsService } from "./failure-alerts.service";
+
+// The mail service's token. Read it from your secrets in an app.
+const token = "demo-token-not-a-real-one";
+
+@Module({
+  imports: [
+    BunJobsLiveModule.forRoot({
+      url: "ws://localhost:4000/admin/jobs/ws",
+      // Bun's WebSocket sends headers, which the mail service's authorize reads.
+      createSocket: (url, protocols) =>
+        new WebSocket(url, {
+          protocols: [...protocols],
+          headers: { authorization: `Bearer ${token}` },
+        }),
+    }),
+  ],
+  providers: [FailureAlertsService],
+})
+export class AppModule {}
+```
+
+```ts title="main.ts" from="examples/docs/nest/how-to/watch-another-apps-jobs/main.ts"
+import "reflect-metadata";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+// No HTTP server: an application context is enough to watch.
+const app = await NestFactory.createApplicationContext(AppModule, {
+  logger: ["error", "warn"],
+});
+app.enableShutdownHooks();
+console.log("watching the mail service's failures");
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+watching the mail service's failures
+page: a mail job failed: The mail server refused ada@example.com
+```
+
+A new line comes each second, as each mail fails. Stop both with Ctrl-C.
+
+## Things to know
+
+- **It connects when the app has started**, after every `@OnJobsLiveEvent()` method has subscribed, so all of them go out with the first connection. It closes when the app shuts down.
+- **`events`** narrows what a method gets: `["failed"]` here, so `event.payload.error` is typed. Leave it out for every event of the channels.
+- **A method that throws is logged**, and the other methods and the connection go on.
+- **Singleton providers only.** On a controller, or a request-scoped provider, the app fails to start, naming it.
+- **Missed events.** `@InjectJobsLive()` gives you the client: save `live.position()` when the app stops, and pass it as `resumeFrom` next time, to get the events that came meanwhile. A provider that must refetch after a gap subscribes itself, through that client, with `onGap`.
+- **Settings from a config service**: `BunJobsLiveModule.forRootAsync({ imports, inject, useFactory })` builds the same options from injected providers.
+- **Encrypted live events**: when the other app encrypts its socket, pass `encryptor: createEncryptor({ publicKeys })` from @bunnery/encryption among the options.
+
+## Next
+
+[Watch a Bun job queue's live events from a script](/jobs/how-to/watch-live-events/) covers the client underneath, without NestJS.
