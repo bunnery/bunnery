@@ -312,9 +312,15 @@ async function spawnInContainer(
       return output;
     },
     exited,
-    freeze: () => docker("pause", container),
-    thaw: () => docker("unpause", container),
-    stop: () => docker("kill", "--signal", "TERM", container),
+    freeze: async () => {
+      docker("pause", container);
+    },
+    thaw: async () => {
+      docker("unpause", container);
+    },
+    stop: async () => {
+      docker("kill", "--signal", "TERM", container);
+    },
     kill: async () => {
       if (proc.exitCode === null && proc.signalCode === null) {
         docker("unpause", container);

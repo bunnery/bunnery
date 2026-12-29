@@ -93,7 +93,7 @@ describe("an executor frozen mid-attempt, over http-stream", () => {
     // Its accepted frame and a heartbeat or two arrive first.
     await Bun.sleep(300);
     const frozenAt = Date.now();
-    only.freeze();
+    await only.freeze();
     await waitFor(async () => (await queue.getJob(job.id))?.state === "dead", {
       timeout: BOUND + 5_000,
       message: async () =>
@@ -131,7 +131,7 @@ describe("an executor frozen mid-attempt, over http-stream", () => {
     // confirmed is sent again within the same attempt, and does not count.
     await Bun.sleep(300);
     const frozenAt = Date.now();
-    first.freeze();
+    await first.freeze();
     // The balancer stops sending to it, as a health check would.
     current = new URL(second.url).origin;
     await waitFor(
@@ -162,7 +162,7 @@ describe("an executor frozen mid-attempt, over http-stream", () => {
     });
     await Bun.sleep(300);
     const frozenAt = Date.now();
-    only.freeze();
+    await only.freeze();
     await close();
     expect(Date.now() - frozenAt).toBeLessThan(BOUND + SLACK);
   }, 30_000);

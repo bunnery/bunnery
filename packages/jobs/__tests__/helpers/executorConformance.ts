@@ -1565,7 +1565,7 @@ const CHECKS: ConformanceCheck[] = [
         }),
       ).then((response) => read(response, ctx.secret));
       await started(spawned, holding.id);
-      spawned.stop();
+      await spawned.stop();
       await waitFor(
         async () => (await fetch(under(spawned.url, "readyz"))).status === 503,
         { timeout: 2_000, message: "/readyz never answered 503 after SIGTERM" },
@@ -1655,7 +1655,7 @@ const CHECKS: ConformanceCheck[] = [
         await started(spawned, added.id);
         await Bun.sleep(300);
         const frozenAt = Date.now();
-        spawned.freeze();
+        await spawned.freeze();
         await waitFor(
           async () => (await queue.getJob(added.id))?.state === "dead",
           {

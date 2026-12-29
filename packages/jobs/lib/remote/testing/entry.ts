@@ -30,6 +30,7 @@ export {
 export type { RemoteConformanceReport } from "./report";
 export type {
   ExecutorLine,
+  ExecutorStart,
   SpawnedExecutor,
   SpawnExecutorOptions,
 } from "./spawn";

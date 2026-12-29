@@ -56,6 +56,26 @@ export interface SpawnExecutorOptions {
   readonly ready?: (line: ExecutorLine) => string | undefined;
   /** Called with every line of its stdout, the ready line included. */
   readonly onLine?: (line: ExecutorLine) => void;
+  /** Called with every chunk of its stderr, as it arrives (it is also passed on to this process's stderr). */
+  readonly onStderr?: (chunk: Uint8Array) => void;
+  /**
+   * Delivers each control signal instead of `process.kill`, for an executor
+   * this process cannot signal itself: one in a container, where `SIGSTOP`
+   * is `docker pause`, `SIGCONT` `docker unpause`, `SIGTERM`
+   * `docker kill -s TERM` and `SIGKILL` `docker kill`. With it set, the ready
+   * line's `pid` is ignored and `pid` is the spawned command's.
+   *
+   * Bound a container's life inside it with a small POSIX `sh` watchdog
+   * that passes `SIGTERM` to the executor alone and keeps its stdin: run the
+   * executor in the background, trap `TERM` to `kill -TERM` it, kill it
+   * after its lifetime from a background `sleep`, and wait for it again
+   * after each trap. Not coreutils' `timeout`: some images ship a `timeout`
+   * that exits 143 on `SIGTERM` whatever the executor returned, and without
+   * `--foreground` it ends the executor's process group before it drains.
+   */
+  readonly signal?: (
+    signal: "SIGSTOP" | "SIGCONT" | "SIGTERM" | "SIGKILL",
+  ) => void | Promise<void>;
 }
 
 /** A running executor process. */
@@ -74,12 +94,12 @@ export interface SpawnedExecutor {
    * signal, reads `null` too).
    */
   readonly exited: Promise<number | null>;
-  /** Stops it where it is (SIGSTOP). */
-  freeze: () => void;
-  /** Lets a frozen process run on (SIGCONT). */
-  thaw: () => void;
-  /** Asks it to stop (SIGTERM), as a platform's stop does, and returns at once: await `exited` for the end. */
-  stop: () => void;
+  /** Stops it where it is (SIGSTOP). Settles once the signal is sent. */
+  freeze: () => Promise<void>;
+  /** Lets a frozen process run on (SIGCONT). Settles once the signal is sent. */
+  thaw: () => Promise<void>;
+  /** Asks it to stop (SIGTERM), as a platform's stop does. Settles once the signal is sent: await `exited` for the end. */
+  stop: () => Promise<void>;
   /** Kills it (SIGKILL), thawed first, and waits for it to exit. */
   kill: () => Promise<void>;
 }
@@ -184,6 +204,7 @@ export async function spawnExecutor(
     const decoder = new TextDecoder();
     for await (const chunk of proc.stderr) {
       process.stderr.write(chunk);
+      options.onStderr?.(chunk);
       output = (output + decoder.decode(chunk, { stream: true })).slice(
         -MAX_OUTPUT,
       );
@@ -252,8 +273,26 @@ export async function spawnExecutor(
   } finally {
     clearTimeout(timer);
   }
+  const custom = options.signal;
   const pid =
-    reported ?? (TIMEOUT_BIN === null ? proc.pid : await childOf(proc.pid));
+    custom === undefined
+      ? (reported ??
+        (TIMEOUT_BIN === null ? proc.pid : await childOf(proc.pid)))
+      : proc.pid;
+  /** Sends one control signal, through `options.signal` when given. */
+  const send = async (
+    signal: "SIGSTOP" | "SIGCONT" | "SIGTERM" | "SIGKILL",
+  ): Promise<void> => {
+    if (custom !== undefined) {
+      await custom(signal);
+      return;
+    }
+    try {
+      process.kill(pid, signal);
+    } catch {
+      // Already gone.
+    }
+  };
   alive.add(pid);
   const exited = proc.exited.then((code) => {
     alive.delete(pid);
@@ -267,23 +306,13 @@ export async function spawnExecutor(
       return output;
     },
     exited,
-    freeze: () => process.kill(pid, "SIGSTOP"),
-    thaw: () => process.kill(pid, "SIGCONT"),
-    stop: () => {
-      try {
-        process.kill(pid, "SIGTERM");
-      } catch {
-        // Already gone.
-      }
-    },
+    freeze: async () => await send("SIGSTOP"),
+    thaw: async () => await send("SIGCONT"),
+    stop: async () => await send("SIGTERM"),
     kill: async () => {
       if (proc.exitCode === null && proc.signalCode === null) {
-        try {
-          process.kill(pid, "SIGCONT");
-          process.kill(pid, "SIGKILL");
-        } catch {
-          // It ended on its own.
-        }
+        await send("SIGCONT");
+        await send("SIGKILL");
         proc.kill("SIGKILL");
       }
       await proc.exited;
