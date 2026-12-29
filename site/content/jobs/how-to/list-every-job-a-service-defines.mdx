@@ -1,0 +1,87 @@
+---
+title: List every background job a service defines
+navTitle: List defined jobs
+description: Read back every job a typed @bunnery/jobs context defines, from its job map and by name at run time, and tell the two kinds apart in TypeScript without a cast.
+related:
+  - /jobs/registry/
+  - /jobs/typed-jobs/
+  - /jobs/how-to/define-jobs-by-name-at-run-time/
+  - /jobs/management/
+---
+
+A start-up check, an admin page or a test often wants every job the service knows: its name, how many tries it gets, whether a schema checks it. `jobs.definitions()` lists them all. On a context typed by a job map, it lists the map's jobs and the ones defined by name at run time, and TypeScript can tell which is which.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs zod
+```
+
+Create `list.ts`. It defines two jobs from its map and one by name, then lists them:
+
+```ts title="list.ts" from="examples/docs/jobs/how-to/list-every-job-a-service-defines/list.ts"
+import { BunJobs } from "@bunnery/jobs";
+import { z } from "zod";
+
+// The jobs this service names when it is written.
+interface Jobs {
+  welcome: { data: { to: string }; result: string };
+  invoice: { data: { id: number }; result: number };
+}
+
+const jobs = new BunJobs<Jobs>({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+jobs.define("welcome", (job) => `hi ${job.data.to}`, {
+  attempts: 3,
+});
+jobs.define("invoice", (job) => job.data.id);
+
+// A name learned at run time, from a plugin or a file.
+const Audit = z.object({ action: z.string() });
+jobs.defineByName("audit", (job) => job.data.action, {
+  attempts: 5,
+  schema: { data: Audit },
+});
+
+for (const definition of jobs.definitions()) {
+  const attempts = definition.options.attempts ?? 1;
+  if ("visit" in definition) {
+    // Defined by name: visit() hands it over with the
+    // data and result types it was defined with.
+    const kind = definition.visit((entry) =>
+      entry.schema ? "by name, with a schema" : "by name",
+    );
+    console.log(`${definition.name}: ${kind}, attempts: ${attempts}`);
+  } else {
+    // From the job map: its name is one of the map's.
+    console.log(`${definition.name}: declared, attempts: ${attempts}`);
+  }
+}
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun list.ts
+```
+
+```text title="You should see"
+welcome: declared, attempts: 3
+invoice: declared, attempts: 1
+audit: by name, with a schema, attempts: 5
+```
+
+## What the code does
+
+- **`definitions()`** answers with every definition: its `name`, its `options` and its `schema` when it has one.
+- **`"visit" in definition`** tells the two kinds apart. A job from the map is typed by it, so its name is one of the map's names. A job defined by name is a `RuntimeJobDefinition`.
+- **`visit(f)`** hands a definition made by name to `f` with the data and result types it was defined with. `f` must work for any of them, so TypeScript never assumes types the map does not state.
+- **A map name redefined with `defineByName()`** is listed as defined by name, until `define()` replaces it again.
+- **`visit` is not enumerable**, so `JSON.stringify` and `Object.keys` never show it.
+
+## Next
+
+[Use the jobs admin API with typed jobs](/jobs/how-to/manage-typed-jobs-over-http/) serves the same list over HTTP, with each schema as JSON Schema.

@@ -94,7 +94,7 @@ Status `403` means "you may not". The second request had the header, and got the
 
 ## What the code does
 
-- **`jobs`** is the `BunJobs` the API looks into. It sees every queue and runner in its namespace, including those other programs use.
+- **`jobs`** is the `BunJobs` the API looks into. It sees every queue and runner in its namespace, including those other programs use. A context typed by a job map goes in as it is: [Use the jobs admin API with typed jobs](/jobs/how-to/manage-typed-jobs-over-http/).
 - **`basePath`** is where the API lives. `api.router` is mounted there with `app.use`.
 - **`authorize`** is asked about every request, and the request goes ahead only if it returns `true`. Anything else, including a forgotten `return`, refuses it. You cannot leave it out.
 - **`publishEvents: true`** lets the API's live events hear what jobs do. Without it the API warns when it starts.

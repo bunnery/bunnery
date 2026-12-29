@@ -1,0 +1,165 @@
+---
+title: Define jobs whose names you learn at run time
+navTitle: Define jobs by name
+description: Define @bunnery/jobs handlers for names read from plugins or config, beside a typed job map, with each handler's data typed and checked by its own Zod schema.
+related:
+  - /jobs/typed-jobs/
+  - /jobs/registry/
+  - /jobs/how-to/validate-job-data/
+  - /nest/jobs/
+---
+
+Your app types its jobs with a map, so a wrong name or a missing field fails when it compiles. Then a plugin arrives, or a folder of handlers, or a config file, and brings jobs the map has never heard of. `define()` takes only the map's names, so it refuses them. `defineByName()` takes any name, and types the handler's data by the schema that comes with it.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs zod
+```
+
+Create `jobs.ts`, the context with its job map:
+
+```ts title="jobs.ts" from="examples/docs/jobs/how-to/define-jobs-by-name-at-run-time/jobs.ts"
+import { BunJobs } from "@bunnery/jobs";
+
+// The jobs this service names when it is written.
+export interface Jobs {
+  welcome: { data: { to: string }; result: string };
+}
+
+export const jobs = new BunJobs<Jobs>({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+jobs.define("welcome", (job) => `welcomed ${job.data.to}`);
+```
+
+Create `plugins.ts`. Each plugin brings a name, a schema and a handler, and `usePlugin` defines its job and answers with a function that adds one:
+
+```ts title="plugins.ts" from="examples/docs/jobs/how-to/define-jobs-by-name-at-run-time/plugins.ts"
+import type { z } from "zod";
+import { jobs } from "./jobs";
+
+// What a plugin brings: the job it handles, the schema
+// its data must match, and what to do with that data.
+export interface Plugin<TData> {
+  name: string;
+  schema: z.ZodType<TData>;
+  run: (data: TData) => string;
+}
+
+// Defines the plugin's job by its name, and answers with
+// a function that adds one. Both are typed by the schema.
+export function usePlugin<TData>(plugin: Plugin<TData>) {
+  const { name, schema, run } = plugin;
+  jobs.defineByName(name, (job) => run(job.data), {
+    attempts: 3,
+    schema: { data: schema },
+  });
+  // The registry's queue, seen with this plugin's types.
+  const registry = jobs.queue<TData, string>("jobs");
+  return (data: TData) => registry.add(name, data);
+}
+```
+
+Create `main.ts`. It uses two plugins, runs a job of each kind, and then adds one the schema refuses:
+
+```ts title="main.ts" from="examples/docs/jobs/how-to/define-jobs-by-name-at-run-time/main.ts"
+import { JobDataValidationError } from "@bunnery/jobs";
+import { z } from "zod";
+import { jobs } from "./jobs";
+import { usePlugin } from "./plugins";
+
+// Found at run time: in a config file, a folder.
+const audit = usePlugin({
+  name: "audit",
+  schema: z.object({ action: z.string().min(1) }),
+  run: (data) => `audited ${data.action}`,
+});
+const reindex = usePlugin({
+  name: "reindex",
+  schema: z.object({ index: z.string() }),
+  run: (data) => `reindexed ${data.index}`,
+});
+
+const worker = await jobs.start();
+const done = Promise.withResolvers<void>();
+let completed = 0;
+worker.on("completed", (job, result) => {
+  console.log(`${job.name}: ${String(result)}`);
+  if (++completed === 3) done.resolve();
+});
+
+// A name from the job map, typed by it.
+await jobs.now("welcome", { to: "ada@example.com" });
+// The names found at run time, typed by their schemas.
+await audit({ action: "sign-in" });
+await reindex({ index: "orders" });
+await done.promise;
+
+// The schema checks the data where the job is added.
+try {
+  await audit({ action: "" });
+} catch (error) {
+  if (error instanceof JobDataValidationError) {
+    console.log(`refused: ${error.issues[0]?.path}`);
+  }
+}
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+welcome: welcomed ada@example.com
+audit: audited sign-in
+reindex: reindexed orders
+refused: action
+```
+
+## What the code does
+
+- **`defineByName(name, handler, options)`** does what `define()` does, for any string. The job runs on the same worker as the map's jobs, takes the same options, and replaces an earlier definition of the same name.
+- **`schema: { data }`** types the handler: `job.data` is the schema's output. The schema also checks the data where a job is added and again before the handler runs, so a bad payload never reaches it. Any Standard Schema works, such as Zod, Valibot or ArkType.
+- **`jobs.queue<TData, string>("jobs")`** is the queue the context's jobs go to, seen with the plugin's own types. `"jobs"` is the registry queue's name unless you gave the context another.
+- **The refusal** is a `JobDataValidationError`, thrown by `add()`, and its `issues` name the fields that failed.
+- **Without a schema**, the handler's data is what its own annotation says, or `defineByName<TData, TResult>`. Nothing checks it then, so give a schema to any job whose data comes from outside your code.
+
+## What the compiler refuses
+
+Create `mistakes.ts`. Each comment says an error is expected on the next line, so a type check passes only while that line is refused:
+
+```ts title="mistakes.ts" from="examples/docs/jobs/how-to/define-jobs-by-name-at-run-time/mistakes.ts"
+import { z } from "zod";
+import { jobs } from "./jobs";
+import { usePlugin } from "./plugins";
+
+// Each line below is refused when the code is checked.
+// The comment above each one says an error is expected
+// there, so the check passes only while it is refused.
+export async function mistakes() {
+  // @ts-expect-error: define() takes only the map's names
+  jobs.define("audit", () => "audited");
+  const audit = usePlugin({
+    name: "audit",
+    schema: z.object({ action: z.string() }),
+    run: (data) => data.action,
+  });
+  // @ts-expect-error: the schema says action is text
+  await audit({ action: 42 });
+}
+```
+
+Take a comment out, and `bun check` or your editor shows that line's error.
+
+## Next
+
+[List every background job a service defines](/jobs/how-to/list-every-job-a-service-defines/) reads these names back, beside the map's.
+
+[Use the jobs admin API with typed jobs](/jobs/how-to/manage-typed-jobs-over-http/) shows them in the management API.
+
+On NestJS, `@DefineJob` registers its handlers this way for you: [Type a NestJS app's background jobs](/nest/how-to/type-your-jobs/).
