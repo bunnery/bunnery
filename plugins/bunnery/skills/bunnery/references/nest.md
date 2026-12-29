@@ -335,7 +335,14 @@ The silent ones come first, then the loud ones.
     `SIGTERM`): new attempts are answered `DRAINING` and wait for another
     executor, what runs finishes, then the server stops. For an app's own
     shutdown or readiness route inject `BunRemoteExecutorHost` (`readiness()`,
-    `drain()`), which throws before bootstrap.
+    `drain()`), which throws before bootstrap. To keep the executor off the
+    public port, don't hand-build a second `createRemoteExecutor()` (it loses
+    the `@RemoteHandler` discovery, guards and DI): leave `path` out, which
+    mounts nothing and needs no HTTP adapter (`createApplicationContext()`
+    works), and serve `app.get(BunRemoteExecutorHost).executor()` with
+    `serveHttp()` from `@bunnery/jobs/remote/serve` on its own port and TLS.
+    `executor()` also throws before bootstrap; a `path` without an adapter is
+    a `ConfigError` at boot.
 
 27. **A remote worker written as a `@Processor` or a `registerWorker` file.**
     Neither sends jobs to another service. Use

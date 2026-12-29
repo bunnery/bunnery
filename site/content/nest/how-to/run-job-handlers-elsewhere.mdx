@@ -6,6 +6,7 @@ related:
   - /nest/jobs/
   - /nest/how-to/run-jobs-in-another-thread/
   - /nest/how-to/start-workers-on-demand/
+  - /nest/how-to/serve-a-job-executor-on-its-own-port/
 ---
 
 Some jobs need what your API server does not have: a GPU, a large memory limit, a library you would rather not deploy beside the API. With a remote worker, the queue stays in your NestJS app, which claims each job and records how it ended, and the handler runs in another app, reached over HTTP. Each request is signed with a key both sides share, so nobody else can make the executor run a job. In this page the API adds an image resize job, and a second NestJS app runs it and sends back the result and a log line.
@@ -244,7 +245,8 @@ The job was added to the API's queue, run by the executor, and its result and lo
 1. **Use `https:`.** A plain `http:` target is accepted only on the same machine, as here.
 2. **Read the secret from configuration**, with `registerRemoteWorkerAsync()` and a `useFactory`, and never commit it.
 3. **Let the executor finish what it runs before it stops.** `drainOnShutdown: true` in `BunRemoteExecutorModule.forRoot()`, with `app.enableShutdownHooks()`, finishes the jobs it is running when the platform stops it, and sends new ones back to wait for another executor.
-4. **Run the handlers as a serverless function** by giving `target` a compute provider instead of a `url`. [Where job attempts run: threads and processes](/jobs/reference/targets/) covers remote executors and their targets.
+4. **Keep the executor off the public port** by leaving `path` out and serving it on an internal port: [Serve a NestJS job executor on its own port](/nest/how-to/serve-a-job-executor-on-its-own-port/).
+5. **Run the handlers as a serverless function** by giving `target` a compute provider instead of a `url`. [Where job attempts run: threads and processes](/jobs/reference/targets/) covers remote executors and their targets.
 
 ## Not working?
 

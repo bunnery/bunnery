@@ -1,0 +1,192 @@
+---
+title: Serve a NestJS job executor on its own port
+navTitle: Executor on its own port
+description: Run NestJS remote job handlers on an internal port with serveHttp(), apart from the public API, so the public listener never answers the job protocol.
+related:
+  - /nest/how-to/run-job-handlers-elsewhere/
+  - /nest/jobs/
+  - /jobs/remote-workers/
+---
+
+A NestJS app that runs jobs for remote workers usually serves them on its public port, at a path. You may want them somewhere else: on an internal port that only the workers reach over a private network, with TLS or mutual TLS of its own, so the public listener never answers the job protocol at all. `BunRemoteExecutorModule` builds the executor from your `@RemoteHandler` methods either way. Leave its `path` out, and it mounts nothing and hands you the executor to serve yourself.
+
+## Try it
+
+Make a project with @bunnery/jobs:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/jobs
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+### The handlers and the public API
+
+```ts title="media.handlers.ts" from="examples/docs/nest/how-to/serve-a-job-executor-on-its-own-port/media.handlers.ts"
+import type { RemoteJob } from "@bunnery/jobs/remote";
+import { RemoteHandler } from "@bunnery/nest/jobs";
+import { Injectable } from "@nestjs/common";
+
+@Injectable()
+export class MediaHandlers {
+  @RemoteHandler("resize")
+  async resize(job: RemoteJob<{ width: number }>) {
+    return { width: job.data.width, bytes: job.data.width * 480 };
+  }
+}
+```
+
+A job named `resize` runs this method, with Nest's dependency injection, guards and pipes as on any provider. What it returns is the job's result.
+
+```ts title="orders.controller.ts" from="examples/docs/nest/how-to/serve-a-job-executor-on-its-own-port/orders.controller.ts"
+import { Controller, Get } from "@nestjs/common";
+
+@Controller("orders")
+export class OrdersController {
+  @Get()
+  list() {
+    return [{ id: 1, total: 42 }];
+  }
+}
+```
+
+The public API: one route, on the Nest adapter as usual.
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/serve-a-job-executor-on-its-own-port/app.module.ts"
+import { BunRemoteExecutorModule } from "@bunnery/nest/jobs";
+import { Module } from "@nestjs/common";
+import { MediaHandlers } from "./media.handlers";
+import { OrdersController } from "./orders.controller";
+
+@Module({
+  imports: [
+    // No path: nothing is mounted on the public adapter.
+    BunRemoteExecutorModule.forRoot({
+      secret: Bun.env.EXECUTOR_SECRET!,
+      drainOnShutdown: true,
+    }),
+  ],
+  controllers: [OrdersController],
+  providers: [MediaHandlers],
+})
+export class AppModule {}
+```
+
+`BunRemoteExecutorModule.forRoot()` has no `path`, so it mounts nothing on the adapter. It still collects the `@RemoteHandler` methods and builds the executor when the app starts, and refuses every request not signed with `secret`.
+
+### Serve the executor
+
+```ts title="main.ts" from="examples/docs/nest/how-to/serve-a-job-executor-on-its-own-port/main.ts"
+import "reflect-metadata";
+import { serveHttp } from "@bunnery/jobs/remote/serve";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { BunRemoteExecutorHost } from "@bunnery/nest/jobs";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const app = await NestFactory.create(AppModule, new BunHttpAdapter(), {
+  logger: ["error", "warn"],
+});
+app.enableShutdownHooks();
+await app.listen(3000);
+
+// The executor on an internal port of its own.
+const executor = serveHttp(app.get(BunRemoteExecutorHost).executor(), {
+  port: 7000,
+  hostname: "127.0.0.1",
+  path: "/jobs",
+});
+
+console.log(`API on ${await app.getUrl()}`);
+console.log(`Executor on ${executor.url}`);
+```
+
+`app.get(BunRemoteExecutorHost).executor()` is the executor the module built: a fetch handler. `serveHttp()` from `@bunnery/jobs/remote/serve` serves it on port 7000, at `/jobs`, with `/jobs/healthz` and `/jobs/readyz` for a platform's health checks. `hostname: "127.0.0.1"` keeps it on this machine; on a private network, give the address the workers reach.
+
+Start it with a secret of at least 32 bytes. This one is for trying the page only; make a real one with `openssl rand -base64 48`.
+
+```sh title="Terminal"
+EXECUTOR_SECRET=demo-secret-not-for-production-0123456789 bun main.ts
+```
+
+```text title="You should see"
+API on http://127.0.0.1:3000
+Executor on http://127.0.0.1:7000/jobs
+```
+
+### Send it a job
+
+`try.ts` is a worker with a queue of its own, in memory, standing in for the app that keeps your queue. It calls the executor's port, adds a job, and then asks the public port for the executor's route:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/serve-a-job-executor-on-its-own-port/try.ts"
+import { BunJobs, MemoryDriver } from "@bunnery/jobs";
+
+const jobs = new BunJobs({ namespace: "try", driver: new MemoryDriver() });
+const worker = jobs.remoteWorker("media", {
+  url: "http://127.0.0.1:7000/jobs",
+  secret: Bun.env.EXECUTOR_SECRET!,
+});
+void worker.run();
+
+const queue = jobs.queue("media");
+const job = await queue.add("resize", { width: 640 });
+await Bun.sleep(1000); // the executor runs it
+console.log("job:", JSON.stringify((await queue.getJob(job.id))?.returnValue));
+
+// The public port does not answer the executor's protocol.
+const outside = await fetch("http://127.0.0.1:3000/jobs/readyz");
+console.log("public /jobs/readyz:", outside.status);
+
+await jobs.close();
+```
+
+Run it in a second terminal, with the same secret:
+
+```sh title="Terminal"
+EXECUTOR_SECRET=demo-secret-not-for-production-0123456789 bun try.ts
+```
+
+```text title="You should see"
+job: {"width":640,"bytes":307200}
+public /jobs/readyz: 404
+```
+
+The job ran on the internal port, and the public port answers 404 for it.
+
+## Variations
+
+- **TLS or mutual TLS on the internal port.** `serveHttp()` takes `tls: { cert, key, ca }`. With `ca`, a worker must show a client certificate that CA signed, or the connection is refused during the handshake. Give the workers `https:` URLs.
+- **A process with no public API.** Without `path` the module needs no HTTP adapter, so a worker-only process can start with `NestFactory.createApplicationContext(AppModule)` and serve `executor()` the same way.
+- **`Bun.serve` instead.** `executor()` is a fetch handler, so `Bun.serve({ port: 7000, fetch: executor })` serves it too. `serveHttp()` also turns off Bun's idle timer for each request it answers, which a long job needs.
+- **Draining.** `drainOnShutdown: true` drains this executor when the app shuts down: from then on a new job is sent back to wait for another executor, and `/jobs/readyz` answers `503`.
+
+## Not working?
+
+- **`BunRemoteExecutorHost.executor() needs the application to have bootstrapped`.** The executor is built when the app starts: call `executor()` after `app.listen()` or `app.init()`.
+- **`BunRemoteExecutorModule needs an HTTP adapter to mount on at path`.** The module was given a `path` in an app with no HTTP adapter. Leave `path` out to serve the executor yourself.
+
+## Next
+
+[Run NestJS job handlers on another server](/nest/how-to/run-job-handlers-elsewhere/) sets up the app that keeps the queue, with `registerRemoteWorker()`.

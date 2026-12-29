@@ -3876,7 +3876,8 @@ export class ImageHandlers {
 ```
 
 It takes `createRemoteExecutor()`'s options and `path`, and mounts on the adapter at `path`, with
-`path/healthz` and `path/readyz` under it. **The signature covers the exact bytes sent**, and the
+`path/healthz` and `path/readyz` under it (without `path` it mounts nothing: see "On a port of its
+own" below). **The signature covers the exact bytes sent**, and the
 adapter reads the body before any route, so the module hands the executor those bytes: this works
 on the adapter's defaults and needs no option. With the adapter's `retainBuffer: false` no bytes are
 kept, so a request is answered 500 and the cause is logged.
@@ -3918,6 +3919,26 @@ export class OpsController {
   ready() { return this.executor.readiness(); }
 }
 ```
+
+**On a port of its own.** Leave `path` out and the module mounts nothing: it still builds the
+executor from the `@RemoteHandler` methods at bootstrap, and `BunRemoteExecutorHost.executor()`
+hands it to the application, a fetch handler for `serveHttp()` from `@bunnery/jobs/remote/serve`
+(its own port, TLS or mutual TLS, HTTP/2) or `Bun.serve({ fetch })`. The public adapter then never
+answers the protocol. Without `path` no HTTP adapter is needed, so a worker-only process can host it
+on `NestFactory.createApplicationContext()`. `drainOnShutdown` drains that same executor.
+
+```ts
+const app = await NestFactory.createApplicationContext(ExecutorModule); // forRoot({ secret })
+const server = serveHttp(app.get(BunRemoteExecutorHost).executor(), {
+  port: 7443,
+  path: "/bun-jobs",
+  tls: { cert, key, ca }, // a ca: workers must show a client certificate it signed
+});
+```
+
+`executor()` throws a `ConfigError` before the application has bootstrapped, as `readiness()` does.
+With a `path` it is the executor the mount serves. A `path` with no HTTP adapter is a `ConfigError`
+at boot.
 
 ### The registry: `@DefineJob`
 

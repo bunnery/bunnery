@@ -979,6 +979,7 @@ export const sections: Section[] = [
           "how-to/validate-job-data",
           "how-to/guard-background-jobs",
           "how-to/run-job-handlers-elsewhere",
+          "how-to/serve-a-job-executor-on-its-own-port",
           "how-to/start-workers-on-demand",
           "how-to/type-your-jobs",
           "how-to/run-a-script-on-a-schedule",
