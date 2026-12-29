@@ -50,7 +50,7 @@ const GENERATOR_PREFIX =
 
 /**
  * The `gen:client` (or with `check`, `check:client`) of the app in `app`, as
- * this checkout runs it: bun-client from the repository, with the tests'
+ * this checkout runs it: `bun-client` from the repository, with the tests'
  * settings preloaded as the app's script does, and the script's own
  * arguments.
  */

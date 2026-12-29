@@ -23,7 +23,7 @@ Express, Hono and Elysia are all good ways to write an HTTP server, and many tea
 
 ## Requests per second, served
 
-These figures come from `benchmarks/wrk.ts` in the bunnery repository, run on **2026-10-04** and committed as `benchmarks/results/scenarios-wrk.md` in commit `85c45fb55`: wrk with 2 threads and 64 connections against a fresh server process per cell, pinned to one CPU of a 4-CPU machine, on **Bun 1.4.2**; three rounds of 5 seconds after a 2-second warm-up, the median shown. Versions: @bunnery/common 2.2.0 (then named `@kingsleyweb/bun-common`), Express 5.2.1, Hono 4.12.21, Elysia 1.4.28.
+These figures come from `benchmarks/wrk.ts` in the bunnery repository, run on **2026-10-04** and committed as `benchmarks/results/scenarios-wrk.md` in commit `85c45fb55`: wrk with 2 threads and 64 connections against a fresh server process per cell, pinned to one CPU of a 4-CPU machine, on **Bun 1.4.2**; three rounds of 5 seconds after a 2-second warm-up, the median shown. Versions: @bunnery/common 2.2.0 (published before the packages moved to the `@bunnery` scope), Express 5.2.1, Hono 4.12.21, Elysia 1.4.28.
 
 | Requests per second           | @bunnery/common | Express 5 on Bun |   Hono | Elysia 1.4 |
 | ----------------------------- | --------------: | ---------------: | -----: | ---------: |
