@@ -13,6 +13,8 @@
  * @see https://standardschema.dev
  */
 
+/* eslint-disable no-restricted-syntax -- the Standard Schema spec's own types, kept as the spec writes them so that every library's schemas fit */
+
 /** The Standard Typed interface: the base type the other specs extend. */
 export interface StandardTypedV1<Input = unknown, Output = Input> {
   /** The Standard properties. */

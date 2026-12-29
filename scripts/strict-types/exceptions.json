@@ -1,0 +1,44 @@
+[
+  {
+    "file": "packages/common/lib/BunRouter.ts",
+    "rule": "@typescript-eslint/no-explicit-any",
+    "count": 1,
+    "reason": "a route's callbacks are any functions, as `Route.callbacks` types them"
+  },
+  {
+    "file": "packages/common/lib/utils/route.ts",
+    "rule": "@typescript-eslint/no-explicit-any",
+    "count": 1,
+    "reason": "the type this record has always had (it was `@routejs/router`'s), kept so code written against it still compiles"
+  },
+  {
+    "file": "packages/common/lib/utils/route.ts",
+    "rule": "@typescript-eslint/no-explicit-any",
+    "count": 1,
+    "reason": "the type this field has always had (it was `@routejs/router`'s), kept so code written against it still compiles"
+  },
+  {
+    "file": "packages/contract/lib/standardSchema.ts",
+    "rule": "no-restricted-syntax",
+    "count": 13,
+    "reason": "the Standard Schema spec's own types, kept as the spec writes them so that every library's schemas fit"
+  },
+  {
+    "file": "packages/encryption/lib/standardSchema.ts",
+    "rule": "no-restricted-syntax",
+    "count": 13,
+    "reason": "the Standard Schema spec's own types, kept as the spec writes them so that every library's schemas fit"
+  },
+  {
+    "file": "packages/jobs/lib/BunJobs.ts",
+    "rule": "@typescript-eslint/no-explicit-any",
+    "count": 2,
+    "reason": "any worker, whatever its job types: the set below holds them all"
+  },
+  {
+    "file": "packages/nest/lib/MulterModule.ts",
+    "rule": "@typescript-eslint/no-explicit-any",
+    "count": 1,
+    "reason": "Nest's factory contract"
+  }
+]

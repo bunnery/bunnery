@@ -22,14 +22,20 @@ import {
   bareSpecifiers,
   columnCompilerOptions,
   consumerManifest,
+  declarationOf,
   failures,
   installedDigest,
+  markLoose,
   planConsumers,
+  ratchetAccepts,
+  readTypesExports,
   resolveWorkDir,
   reuseKey,
   reusePath,
   runCheck,
   scanLeaks,
+  scanLoose,
+  sourceOf,
   tarballDigest,
   withoutOtherPeers,
 } from "../consumer-check";
@@ -1015,4 +1021,204 @@ describe("runCheck: --reuse", () => {
     });
     expect(planned.reuseKey).toBeUndefined();
   }, 180_000);
+});
+
+describe("the loose-type scan (LOOSE)", () => {
+  const root = mkdtempSync(join(tmpdir(), "cc-loose-"));
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+  /** An installed package under `root`: its manifest and declarations. */
+  const install = (name: string, files: Record<string, string>): string => {
+    const dir = join(root, name.replace("/", "__"));
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      writeFileSync(join(dir, path), text);
+    }
+    return dir;
+  };
+  const exportsOf = {
+    ".": { types: "./dts/index.d.ts", default: "./lib/index.ts" },
+    "./typed": { types: "./dts/typed.d.ts", default: "./lib/typed.ts" },
+    "./lib/*": { types: "./dts/*.d.ts", default: "./lib/*.ts" },
+  };
+  const files = (name: string) => ({
+    "package.json": JSON.stringify({ name, exports: exportsOf }),
+    "dts/index.d.ts": `export * from "./inner.js";\nexport type { Queue } from "./queue.js";\n`,
+    "dts/inner.d.ts": [
+      "export declare const factors: () => Record<string, any>;",
+      "export declare function readFoo(value: unknown): string;",
+      "export declare function isFoo(value: unknown): value is string;",
+    ].join("\n"),
+    "dts/queue.d.ts":
+      "export interface Queue<TData = unknown> { data?: TData }\n",
+    "dts/typed.d.ts": "export declare const typed: string;\n",
+  });
+  const none = () => false;
+
+  it("resolves a spelling to its declaration: exact keys, then patterns", () => {
+    const exports = readTypesExports({ exports: exportsOf });
+    expect(declarationOf(exports, "@x/pkg", "@x/pkg")).toBe("./dts/index.d.ts");
+    expect(declarationOf(exports, "@x/pkg", "@x/pkg/typed")).toBe(
+      "./dts/typed.d.ts",
+    );
+    expect(declarationOf(exports, "@x/pkg", "@x/pkg/lib/deep/x")).toBe(
+      "./dts/deep/x.d.ts",
+    );
+    expect(declarationOf(exports, "@x/pkg", "@x/pkg/missing")).toBeUndefined();
+    expect(declarationOf(exports, "@x/pkg", "@y/other")).toBeUndefined();
+  });
+
+  it("finds the loose types each spelling reaches, through relative imports", () => {
+    const installed = install("@x/pkg", files("@x/pkg"));
+    const loose = scanLoose({
+      installed,
+      packageName: "@x/pkg",
+      packageRel: "packages/x",
+      spellings: ["@x/pkg", "@x/pkg/typed"],
+      accepted: none,
+    });
+    expect(loose).toEqual({
+      spellings: {
+        "@x/pkg": ["dts/inner.d.ts:1 any", "dts/queue.d.ts:1 unknown"],
+        "@x/pkg/typed": [],
+      },
+      stale: [],
+    });
+  });
+
+  it("allows an untyped job's defaults in @bunnery/jobs and @bunnery/nest alone", () => {
+    const installed = install("@bunnery/jobs", files("@bunnery/jobs"));
+    const loose = scanLoose({
+      installed,
+      packageName: "@bunnery/jobs",
+      packageRel: "packages/jobs",
+      spellings: ["@bunnery/jobs"],
+      accepted: none,
+    });
+    expect(loose.spellings["@bunnery/jobs"]).toEqual(["dts/inner.d.ts:1 any"]);
+  });
+
+  it("leaves out what the ratchet accounts for, by the declaration's source", () => {
+    const installed = install("@x/accepted", files("@x/accepted"));
+    const seen: string[] = [];
+    const loose = scanLoose({
+      installed,
+      packageName: "@x/accepted",
+      packageRel: "packages/x",
+      spellings: ["@x/accepted"],
+      root,
+      accepted: (source, kind) => {
+        seen.push(`${source ?? "none"} ${kind}`);
+        return kind === "any";
+      },
+    });
+    expect(loose.spellings["@x/accepted"]).toEqual([
+      "dts/queue.d.ts:1 unknown",
+    ]);
+    // No source exists under this root, so the ratchet is asked with none.
+    expect(seen).toEqual(["none any", "none unknown"]);
+  });
+
+  it("holds a budgeted source to its exact count: more is LOOSE, fewer is stale", () => {
+    const installed = install("@x/budget", files("@x/budget"));
+    // The sources the declarations map to, under this root.
+    for (const path of ["packages/x/lib/inner.ts", "packages/x/lib/queue.ts"]) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), "");
+    }
+    const scan = (budget: Map<string, { any?: number; unknown?: number }>) =>
+      scanLoose({
+        installed,
+        packageName: "@x/budget",
+        packageRel: "packages/x",
+        spellings: ["@x/budget"],
+        root,
+        accepted: none,
+        budget,
+      });
+    const exact = scan(
+      new Map([
+        ["packages/x/lib/inner.ts", { any: 1 }],
+        ["packages/x/lib/queue.ts", { unknown: 1 }],
+      ]),
+    );
+    expect(exact).toEqual({ spellings: { "@x/budget": [] }, stale: [] });
+    const fewer = scan(new Map([["packages/x/lib/inner.ts", { any: 2 }]]));
+    expect(fewer.spellings["@x/budget"]).toEqual(["dts/queue.d.ts:1 unknown"]);
+    expect(fewer.stale).toEqual([
+      "packages/x/lib/inner.ts: its declarations carry 1 any, scripts/strict-types/declarations.json allows 2: lower it, or delete its line when none is left",
+    ]);
+    const tooFew = scan(new Map([["packages/x/lib/queue.ts", { any: 1 }]]));
+    expect(tooFew.spellings["@x/budget"]).toEqual([
+      "dts/inner.d.ts:1 any",
+      "dts/queue.d.ts:1 unknown",
+    ]);
+    const run: RunResult = {
+      package: "@x/budget",
+      typescript: "6.0.3",
+      cells: [],
+      runtime: {},
+      leaks: [],
+      looseStale: fewer.stale,
+    };
+    expect(failures(run).failed[0]).toStartWith("LOOSE-STALE");
+    expect(failures(run, run).failed).toHaveLength(1);
+  });
+
+  it("maps a declaration to the source it was emitted from", () => {
+    expect(sourceOf("packages/contract", "dts/standardSchema.d.ts")).toBe(
+      "packages/contract/lib/standardSchema.ts",
+    );
+    expect(sourceOf("packages/ui", "dts/app/docs/embed.d.ts")).toBe(
+      "packages/ui/app/docs/embed.ts",
+    );
+    expect(sourceOf("packages/contract", "dts/__none__.d.ts")).toBeUndefined();
+    expect(sourceOf("packages/contract", "lib/index.ts")).toBeUndefined();
+  });
+
+  it("accepts what known.json lists and what an exception names, nothing else", () => {
+    const accepts = ratchetAccepts();
+    // The vendored Standard Schema spec: excepted for `unknown`, not for `any`.
+    expect(accepts("packages/contract/lib/standardSchema.ts", "unknown")).toBe(
+      true,
+    );
+    expect(accepts("packages/contract/lib/standardSchema.ts", "any")).toBe(
+      false,
+    );
+    expect(accepts("packages/contract/lib/index.ts", "any")).toBe(false);
+    expect(accepts(undefined, "any")).toBe(false);
+  });
+
+  it("turns a spelling's OK cells LOOSE, which fails without a baseline", () => {
+    const cell = (spelling: string, status: CellStatus): CellResult => ({
+      key: `${spelling}|bundler/strict`,
+      spelling,
+      column: "bundler/strict",
+      status,
+      probeErrors: 0,
+      libErrors: 0,
+      sample: [],
+    });
+    const cells = [
+      cell("@x/pkg", "OK"),
+      cell("@x/pkg/typed", "OK"),
+      cell("@x/pkg/bad", "UNRESOLVED"),
+    ];
+    markLoose(cells, {
+      "@x/pkg": ["dts/inner.d.ts:1 any"],
+      "@x/pkg/typed": [],
+      "@x/pkg/bad": ["dts/bad.d.ts:1 any"],
+    });
+    expect(cells.map((c) => c.status)).toEqual(["LOOSE", "OK", "UNRESOLVED"]);
+    expect(cells[0]?.sample[0]).toContain("dts/inner.d.ts:1 any");
+    const run: RunResult = {
+      package: "@x/pkg",
+      typescript: "6.0.3",
+      cells: [cells[0], cells[1]].filter((c) => c !== undefined),
+      runtime: {},
+      leaks: [],
+    };
+    expect(failures(run).failed).toHaveLength(1);
+    expect(failures(run, run).failed).toEqual([]);
+  });
 });
