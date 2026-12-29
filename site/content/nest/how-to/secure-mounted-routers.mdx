@@ -1,0 +1,164 @@
+---
+title: Apply SecurityModule to mounted NestJS routers
+navTitle: Mounted routers
+description: Make SecurityModule's lists, limits and CSRF check cover a router you mount on the NestJS adapter on Bun, such as the jobs API, the jobs UI or your own.
+related:
+  - /nest/security/
+  - /nest/how-to/add-a-jobs-admin-api/
+  - /nest/how-to/add-a-jobs-dashboard/
+  - /nest/how-to/mount-routers-after-create/
+---
+
+Not every route in a NestJS app on Bun is a controller's. The jobs management API (`BunJobsApiModule`), the jobs UI (`jobsUi()`) and any @bunnery/common router you mount with `adapter.use(path, router)` answer outside NestJS's guards. `SecurityModule` checks those routes too, from its own middleware, with the same rules it applies to your controllers: who is calling, the limits keyed on them, the allow and block lists and the CSRF check. In this page a reports router mounted on the adapter refuses a blocked user, counts a user's requests against a per-user limit, and refuses a cross-site form post.
+
+## Try it
+
+Make a project with @bunnery/security:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/common @bunnery/security
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+Create `reports.router.ts`, a router with no controller around it:
+
+```ts title="reports.router.ts" from="examples/docs/nest/how-to/secure-mounted-routers/reports.router.ts"
+import { BunRouter } from "@bunnery/common";
+
+/** A router of the app's own, outside any controller: a read and a write. */
+export function reportsRouter(): BunRouter {
+  const router = new BunRouter();
+  router.get("/daily", (_req, res) => res.json({ report: "daily" }));
+  router.post("/export", (_req, res) => res.json({ exported: true }));
+  return router;
+}
+```
+
+Create `app.module.ts`. The policy blocks one user and lets each user make three requests a minute; `identify` says who is calling:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/secure-mounted-routers/app.module.ts"
+import type { BunRequest } from "@bunnery/common";
+import { SecurityModule } from "@bunnery/nest/security";
+import { Module } from "@nestjs/common";
+
+@Module({
+  imports: [
+    SecurityModule.forRoot({
+      policy: {
+        internal: false,
+        lists: [{ user: "u_mallory", action: "block" }],
+        limits: [{ id: "per-user", limit: 3, window: "1m", key: "user" }],
+      },
+      // Who is calling: in your app, read from the session.
+      identify: (req: BunRequest) => {
+        const user = req.request.headers.get("x-user-id");
+        return user === null ? undefined : { user };
+      },
+    }),
+  ],
+})
+export class AppModule {}
+```
+
+Create `main.ts`. It mounts the router after `NestFactory.create()`:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/secure-mounted-routers/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+import { reportsRouter } from "./reports.router";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+// After create(), so the router sits behind SecurityModule's middleware.
+adapter.use("/reports", reportsRouter());
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It calls the router as a blocked user, as a user four times, and posts a form from another site and from the app's own:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/secure-mounted-routers/try.ts"
+const base = "http://localhost:3000/reports";
+
+/** Calls the mounted router as someone, and returns the status. */
+async function call(path: string, headers: Record<string, string>) {
+  const method = path === "/export" ? "POST" : "GET";
+  const answer = await fetch(`${base}${path}`, { method, headers });
+  await answer.text();
+  return answer.status;
+}
+
+console.log("mallory:", await call("/daily", { "x-user-id": "u_mallory" }));
+
+const grace: number[] = [];
+for (let i = 0; i < 4; i++) {
+  grace.push(await call("/daily", { "x-user-id": "u_grace" }));
+}
+console.log("grace, four times:", grace.join(", "));
+
+const cookie = "sid=demo-session";
+const forged = { cookie, "sec-fetch-site": "cross-site" };
+console.log("a cross-site POST:", await call("/export", forged));
+const own = { cookie, "sec-fetch-site": "same-origin" };
+console.log("a same-origin POST:", await call("/export", own));
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+mallory: 403
+grace, four times: 200, 200, 200, 429
+a cross-site POST: 403
+a same-origin POST: 200
+```
+
+## The lines that matter
+
+- **`adapter.use("/reports", reportsRouter())` after `NestFactory.create()`.** `SecurityModule` installs its middleware when the app is built, and a router mounted earlier would answer ahead of it, so the module's boot self-test stops the app and names the router's routes. [Mount routers after NestFactory.create()](/nest/how-to/mount-routers-after-create/) shows the message.
+- **Each request is counted once.** A controller's route is decided by `SecurityGuard`, a mounted router's by the module's middleware, so grace's fourth request is the first one over the limit.
+- **The same rules, from one policy.** A route's `securityProfile()` marker picks its profile, and a refusal is answered by NestJS's exception filter, as it is for a controller.
+- **`BunJobsApiModule` and `jobsUi()` are covered the same way**: both are routers on the adapter. The jobs API keeps its own `authorize` and CSRF check as well.
+- **A route registered on the adapter itself**, with `adapter.get(…)` outside a controller and outside a router, is seen by neither. Put it on a router and mount that.
+
+## Next
+
+[Add an admin API for NestJS background jobs](/nest/how-to/add-a-jobs-admin-api/) mounts the jobs management API with your guards. [Rate limit a NestJS app on Bun](/nest/security/) covers the rest of `SecurityModule`.

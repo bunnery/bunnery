@@ -929,6 +929,8 @@ export const sections: Section[] = [
         pages: [
           "how-to/add-a-captcha",
           "how-to/add-security-headers",
+          "how-to/secure-mounted-routers",
+          "how-to/mount-routers-after-create",
           "how-to/add-sign-in-pages",
           "how-to/protect-forms-from-csrf",
           "how-to/require-a-role",

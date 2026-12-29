@@ -1,0 +1,146 @@
+---
+title: Mount routers after NestFactory.create()
+navTitle: Mount routers after create
+description: A NestJS app on Bun with SecurityModule stops at start-up when a router is mounted on the adapter before NestFactory.create(). Here is the message and the move.
+related:
+  - /nest/how-to/secure-mounted-routers/
+  - /nest/security/
+  - /nest/mistakes/
+---
+
+`SecurityModule` checks every request with its own middleware, which it installs on the adapter when the NestJS app is built. A router mounted with `adapter.use(path, router)` before `NestFactory.create()` sits ahead of that middleware and would answer without it, so the module's boot self-test stops the app instead. This page shows the message, and the one line to move.
+
+## The message
+
+Make a project with @bunnery/security:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/common @bunnery/security
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+Create `reports.router.ts`, a router with no controller around it, and `app.module.ts`, with `SecurityModule`:
+
+```ts title="reports.router.ts" from="examples/docs/nest/how-to/secure-mounted-routers/reports.router.ts"
+import { BunRouter } from "@bunnery/common";
+
+/** A router of the app's own, outside any controller: a read and a write. */
+export function reportsRouter(): BunRouter {
+  const router = new BunRouter();
+  router.get("/daily", (_req, res) => res.json({ report: "daily" }));
+  router.post("/export", (_req, res) => res.json({ exported: true }));
+  return router;
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/secure-mounted-routers/app.module.ts"
+import type { BunRequest } from "@bunnery/common";
+import { SecurityModule } from "@bunnery/nest/security";
+import { Module } from "@nestjs/common";
+
+@Module({
+  imports: [
+    SecurityModule.forRoot({
+      policy: {
+        internal: false,
+        lists: [{ user: "u_mallory", action: "block" }],
+        limits: [{ id: "per-user", limit: 3, window: "1m", key: "user" }],
+      },
+      // Who is calling: in your app, read from the session.
+      identify: (req: BunRequest) => {
+        const user = req.request.headers.get("x-user-id");
+        return user === null ? undefined : { user };
+      },
+    }),
+  ],
+})
+export class AppModule {}
+```
+
+Here `main.ts` mounts the router on the adapter before it builds the app:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/secure-mounted-routers/main-too-early.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+import { reportsRouter } from "./reports.router";
+
+const adapter = new BunHttpAdapter();
+// Too early: SecurityModule's middleware is not installed yet.
+adapter.use("/reports", reportsRouter());
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+`bun main.ts` then exits at start-up with:
+
+```text
+ConfigError: SecurityModule: the boot self-test failed: the routes of a router mounted before SecurityModule was built skip its route stage (GET /reports/daily, POST /reports/export): mount the router after NestFactory.create()
+```
+
+The message names each route of the router, so you can tell which mount it is.
+
+## The move
+
+Mount the router once the app exists: after `NestFactory.create()` and before `app.listen()`, or in a module's `onModuleInit()`. Replace `main.ts` with:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/secure-mounted-routers/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+import { reportsRouter } from "./reports.router";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+// After create(), so the router sits behind SecurityModule's middleware.
+adapter.use("/reports", reportsRouter());
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## Not working?
+
+- **Still the same message.** Look for a mount in a file `main.ts` imports, or a helper that receives the adapter before `create()`. Every route in the message belongs to a router mounted too early.
+- **`selfTest: false`** in `SecurityModule.forRoot()` turns the boot self-test off, this check with its others. The router's routes still answer ahead of the module's middleware, so its lists and limits do not see them.
+
+## Next
+
+[Apply SecurityModule to mounted NestJS routers](/nest/how-to/secure-mounted-routers/) shows what the module checks on a mounted router once it is mounted in the right place.
