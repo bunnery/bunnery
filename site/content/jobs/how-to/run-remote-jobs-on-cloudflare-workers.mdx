@@ -1,0 +1,169 @@
+---
+title: Run Bun queue jobs on Cloudflare Workers
+navTitle: On Cloudflare Workers
+description: Run @bunnery/jobs handlers in a Cloudflare Worker with createCloudflareHandler, its secret read from the Worker's env, while the queue stays in your Bun app.
+related:
+  - /jobs/remote-workers/
+  - /jobs/how-to/run-jobs-on-a-serverless-function/
+  - /jobs/how-to/test-a-remote-executor/
+---
+
+A Cloudflare Worker runs close to your visitors and costs nothing while idle, but it is not a Bun process: it cannot hold a queue's database connection or run a worker loop. It can run the job's handler. Make the Worker a **remote executor**, and keep a remote worker in your Bun app that takes each job from the queue and sends it there, signed. The queue, its retries and its schedules stay in Bun.
+
+Cloudflare calls a module Worker as `fetch(request, env, ctx)`, with the secrets in `env`. `createCloudflareHandler()` from `@bunnery/jobs/adapters/cloudflare` turns the executor into that shape.
+
+**You will need** a Cloudflare account to deploy the Worker, and its `wrangler` command. Everything up to the deploy runs on your own machine.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `executor.ts`, the Worker. Its secret comes from the Worker's `env`:
+
+```ts title="executor.ts" from="examples/docs/jobs/how-to/run-remote-jobs-on-cloudflare-workers/executor.ts"
+import { createCloudflareHandler } from "@bunnery/jobs/adapters/cloudflare";
+import type { RemoteJob } from "@bunnery/jobs/remote";
+
+/** What the Worker's environment holds: its secret. */
+interface Env {
+  BUN_JOBS_SECRET: string;
+}
+
+type Greeting = RemoteJob<{ name: string }>;
+
+// Cloudflare calls this Worker's fetch(request, env, ctx).
+export default createCloudflareHandler<Env>({
+  secret: (env) => env.BUN_JOBS_SECRET,
+  handlers: {
+    greet: (job: Greeting) => `Hello, ${job.data.name}`,
+  },
+});
+```
+
+Before you deploy it, try it on your machine. Create `local.ts`, which calls the Worker's `fetch` the way Cloudflare does:
+
+```ts title="local.ts" from="examples/docs/jobs/how-to/run-remote-jobs-on-cloudflare-workers/local.ts"
+import process from "node:process";
+import worker from "./executor";
+
+const secret =
+  process.env.BUN_JOBS_SECRET ?? "replace-me-with-32-random-characters";
+const env = { BUN_JOBS_SECRET: secret };
+// Cloudflare keeps the Worker alive for what it hands here.
+const ctx = { waitUntil: () => {} };
+
+// Calls the Worker as Cloudflare does, on this machine.
+const server = Bun.serve({
+  port: 4000,
+  fetch: (request) => worker.fetch(request, env, ctx),
+});
+console.log(`Worker on ${server.url}`);
+```
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun local.ts
+```
+
+```text title="You should see"
+Worker on http://localhost:4000/
+```
+
+In a second terminal, in the same folder, create `worker.ts`, the remote worker in your app. It reads the Worker's address from `EXECUTOR_URL`:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/run-remote-jobs-on-cloudflare-workers/worker.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+const secret =
+  process.env.BUN_JOBS_SECRET ?? "replace-me-with-32-random-characters";
+// Deployed: https://<name>.<account>.workers.dev/
+const local = "http://127.0.0.1:4000/";
+const url = process.env.EXECUTOR_URL ?? local;
+const queue = "greetings";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+const greetings = jobs.queue(queue);
+const worker = jobs.remoteWorker(queue, { url, secret });
+
+const results: string[] = [];
+const done = Promise.withResolvers<void>();
+worker.on("completed", (_job, result) => {
+  results.push(String(result));
+  if (results.length === 2) done.resolve();
+});
+
+for (const name of ["Ada", "Grace"]) {
+  await greetings.add("greet", { name });
+}
+void worker.run();
+await done.promise;
+console.log(results.sort().join("\n"));
+
+const { binding, runtime } = worker.target.remote ?? {};
+console.log(`binding: ${binding}, runtime: ${runtime}`);
+await worker.close();
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+Hello, Ada
+Hello, Grace
+binding: http-stream, runtime: @bunnery/jobs/adapters/cloudflare
+```
+
+The executor's handshake names the adapter as its `runtime`, and the worker streams each job's progress as it runs.
+
+## Deploy it
+
+Create `wrangler.toml` beside `executor.ts`:
+
+```toml title="wrangler.toml" from="examples/docs/jobs/how-to/run-remote-jobs-on-cloudflare-workers/wrangler.toml"
+name = "greetings-executor"
+main = "executor.ts"
+compatibility_date = "2026-12-01"
+```
+
+Give the Worker its secret, the same one the remote worker signs with, then deploy it:
+
+```sh title="Terminal" needs="a Cloudflare account"
+bunx wrangler secret put BUN_JOBS_SECRET
+bunx wrangler deploy
+```
+
+`wrangler deploy` prints the Worker's address. Start the remote worker against it, with the same secret:
+
+```sh title="Terminal" needs="a Cloudflare account"
+EXECUTOR_URL=https://greetings-executor.example.workers.dev/ BUN_JOBS_SECRET=replace-me-with-32-random-characters bun worker.ts
+```
+
+Replace the address with the one `wrangler deploy` printed.
+
+## What the code does
+
+- **`createCloudflareHandler<Env>(options)`** takes `createRemoteExecutor()`'s options and returns `{ fetch }`, the module Worker's default export.
+- **`secret: (env) => env.BUN_JOBS_SECRET`** reads the option from the environment Cloudflare passes in. Any option that is not itself a function can be read that way, and the options are worked out once for each `env`.
+- **`ctx.waitUntil`** gets each invocation's work, so Cloudflare keeps the Worker alive until the whole answer is written.
+- **Every request and answer is signed** with the secret, so the Worker can be public: nothing without the secret gets a job run.
+
+## Go live
+
+- **Make a long secret**: `openssl rand -base64 32`. Keep it in `wrangler secret`, never in `wrangler.toml`.
+- **Keep jobs short.** A Worker's request runs for a limited time, set by your Cloudflare plan. Give the queue's jobs a `timeout` below it.
+- **Give the executor a store** (`store` in the options, a KV namespace or a Durable Object) when it matters that a repeated attempt is answered from its record: each Worker instance otherwise remembers only its own.
+
+## Next
+
+[Test a remote job executor with the kit](/jobs/how-to/test-a-remote-executor/) checks the deployed Worker from the command line.

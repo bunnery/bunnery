@@ -261,6 +261,7 @@ export const sections: Section[] = [
         title: "Run jobs elsewhere",
         pages: [
           "how-to/run-jobs-on-a-serverless-function",
+          "how-to/run-remote-jobs-on-cloudflare-workers",
           "how-to/run-each-job-in-a-container",
           "how-to/harden-a-child-process",
           "how-to/stream-progress-from-a-remote-job",
@@ -320,6 +321,7 @@ export const sections: Section[] = [
         pages: [
           "how-to/test-background-jobs",
           "how-to/test-jobs-across-processes",
+          "how-to/test-a-remote-executor",
         ],
       },
       { title: "When it goes wrong", pages: ["mistakes"] },
