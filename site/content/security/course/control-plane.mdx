@@ -19,7 +19,7 @@ flowchart LR
 
 - **The control plane** keeps every policy and publishes it. Here it runs on port 4000, beside `my-app` on 3000.
 - **The agent** runs inside `my-app`. It fetches the policy as a **bundle**: the policy, signed with a key only the control plane holds. `my-app` refuses a bundle whose signature does not match.
-- **The dashboard** is a ready-made page from @bunnery/ui, served by the control plane.
+- **The dashboard** is a ready-made page from [@bunnery/ui](/ui/security-dashboard/), served by the control plane.
 
 ## Starting at this step?
 
