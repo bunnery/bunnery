@@ -1,0 +1,163 @@
+---
+title: Solve a CAPTCHA and retry a request in your app
+navTitle: Retry after a CAPTCHA
+description: Let a single-page app answer a captcha_required refusal and send the same call again with the token, using @bunnery/client middleware. No page reload.
+related:
+  - /client/quick-start/
+  - /security/challenges/
+  - /security/how-to/add-a-captcha-to-a-form/
+---
+
+A form posted the old way can show a CAPTCHA and post again. A single-page app calls your API with `fetch`, and a `403 captcha_required` lands in the middle of its code. `captchaRetry()` from `@bunnery/security/client` is a middleware for @bunnery/client's typed client that handles it: it has the CAPTCHA solved, then sends the same call again with the token. Your code sees only the answer to the second try. In this guide the CAPTCHA is a proof of work, which a computer solves on its own, so the whole thing runs in Bun.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir captcha-retry
+cd captcha-retry
+bun init -y
+bun add @bunnery/security @bunnery/common @bunnery/client zod
+```
+
+## 2. Write the API
+
+Create `app.ts`. Posting a comment needs a solved proof of work:
+
+```ts title="app.ts" from="examples/docs/security/how-to/retry-after-a-captcha/app.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
+import { captchaProviders, powChallenge } from "@bunnery/security/challenge";
+import { installSecurity } from "@bunnery/security/http";
+import { z } from "zod";
+
+const security = createSecurity({
+  policy: {
+    captcha: {
+      rules: [
+        {
+          id: "comments",
+          when: { path: { equals: "/comments" } },
+          provider: "pow",
+        },
+      ],
+    },
+  },
+  captcha: captchaProviders({
+    // A proof of work: the browser spends a moment of CPU.
+    pow: powChallenge({
+      secret: "replace-me-with-32-random-characters",
+    }),
+  }),
+});
+
+export const app = new BunHttpAdapter();
+await installSecurity(app, security);
+
+const Comment = z.object({ text: z.string().min(1) });
+// The refusal @bunnery/security answers, declared so the
+// client knows it.
+const Refused = z.object({ code: z.string() });
+const responses = { 201: Comment, 403: Refused };
+app.post(
+  "/comments",
+  validate({ body: Comment }, { responses }),
+  (req, res) => {
+    res.status(201).json({ text: req.body.text });
+  },
+);
+```
+
+The route declares its `403` answer with `validate()`, so the typed client knows it can come back. [Validate a request body in Bun with zod](/common/validation/) covers `validate()`. Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/security/how-to/retry-after-a-captcha/server.ts"
+import { app } from "./app";
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+Make the client's route map from the app, then start the server:
+
+```sh title="Terminal"
+bunx bun-client generate --module ./app.ts --export app --out api.gen.ts
+```
+
+```text title="You should see"
+bun-client generate: wrote api.gen.ts (typesHash 033ca256a6adb379)
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## 3. Call it from the client
+
+Create `client.ts`. It posts a comment twice: once with a plain client, once with `captchaRetry()`:
+
+```ts title="client.ts" from="examples/docs/security/how-to/retry-after-a-captcha/client.ts"
+import { createClient } from "@bunnery/client";
+import { solveCaptchaProblem } from "@bunnery/security/challenge/browser";
+import { captchaRetry } from "@bunnery/security/client";
+import { manifest } from "./api.gen";
+import type { Routes } from "./api.gen";
+
+const baseUrl = "http://127.0.0.1:3000";
+const comment = { body: { text: "Nice post!" } };
+
+// Without the middleware, the refusal reaches your code.
+const plain = createClient<Routes>({ baseUrl, manifest });
+const refused = await plain.post("/comments", comment);
+if (refused.status === 403)
+  console.log("Without captchaRetry:", 403, refused.error.code);
+
+// With it, a refusal is solved and the call sent again.
+const retry = captchaRetry({
+  solve: (problem) => {
+    console.log(`  the server asked: ${problem.code}`);
+    return solveCaptchaProblem(problem);
+  },
+});
+const api = createClient<Routes>({
+  baseUrl,
+  manifest,
+  middleware: [retry],
+});
+console.log("With captchaRetry:");
+const saved = await api.post("/comments", comment);
+if (saved.ok) console.log(" ", saved.status, saved.data.text);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun client.ts
+```
+
+```text title="You should see"
+Without captchaRetry: 403 captcha_required
+With captchaRetry:
+  the server asked: captcha_required
+  201 Nice post!
+```
+
+- **`solve(problem)`** is called on a `403` with `captcha_required` or `captcha_failed`. The refusal says which CAPTCHAs the server takes and which header the token goes in.
+- **`solveCaptchaProblem(problem)`** from `@bunnery/security/challenge/browser` solves one: here the proof of work, which needs no screen. For a widget such as Turnstile, pass `{ element }`, and it draws the widget there and waits for the visitor.
+- **Return `undefined` from `solve`** to give up, for example when the visitor closes the widget. Your code then gets the `403` as it came.
+
+## What is not retried
+
+- **A call whose body is a stream**, which cannot be sent twice.
+- **`503 captcha_unavailable`**: the provider is down, and a token would not help.
+- **A refusal that names no header**: the server reads the token from the form, so post it in the provider's field.
+
+## A token before the call
+
+reCAPTCHA v3 and an invisible Turnstile make a token without asking the visitor, so you can send one with the first call. `captchaToken((ctx) => …)` from the same entry puts it on, for the calls you choose by `ctx.key`, such as `"POST /login"`.
+
+## Next
+
+[Call your Bun API with a typed client](/client/quick-start/) shows the rest of the client: its results, errors and other middleware.

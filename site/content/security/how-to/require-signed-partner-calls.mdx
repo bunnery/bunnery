@@ -1,0 +1,288 @@
+---
+title: Require HTTP message signatures from partners
+navTitle: Signed partner calls
+description: "Refuse partner calls that are not signed with their registered key, require more signed headers on payment routes, and refuse a replayed call. RFC 9421."
+related:
+  - /security/partners/
+  - /signatures/http-message-signatures/
+  - /signatures/how-to/stop-replayed-requests/
+---
+
+An access token says who a partner is. A signature says the partner sent this exact call: its method, its address and its body. With @bunnery/security's `./partners`, a client that signs is refused on any call that is not signed with its registered key, whose body changed on the way, or that was sent before. In this guide a partner's server signs its calls with an Ed25519 key, and a payment route asks for one more header in the signature.
+
+## When you need it
+
+Use it when a token alone is not enough: an order or a payment that must not be changed by a proxy, a log, or anybody who copied a token. [Secure a partner API with OAuth clients in Bun](/security/partners/) shows the four settings of a partner's client. This guide is about the second one, signing.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir signed-partners
+cd signed-partners
+bun init -y
+bun add @bunnery/security @bunnery/common @bunnery/signatures zod
+```
+
+## 2. Make the keys
+
+The partner makes its signing key and keeps the private half. You make its client secret, show it to the partner once, and keep only its hash. Create `keys.ts`, which plays both sides here:
+
+```ts title="keys.ts" from="examples/docs/security/how-to/require-signed-partner-calls/keys.ts"
+import { issueClientSecret } from "@bunnery/security/partners";
+
+// The partner makes its signing key and keeps the private
+// half. You make its client secret and keep only a hash.
+// One script plays both sides here.
+const { subtle } = crypto;
+const ed25519 = { name: "Ed25519" };
+const pair = await subtle.generateKey(ed25519, true, ["sign", "verify"]);
+// Ed25519 makes a pair: this check tells TypeScript.
+if (!("privateKey" in pair)) throw new TypeError("no pair");
+const jwk = await subtle.exportKey("jwk", pair.privateKey);
+const { kty, crv, x } = jwk;
+const { secret, credential } = issueClientSecret();
+
+// The partner's side: its private key and its secret.
+const env = [
+  `PARTNER_SIGNING_KEY=${JSON.stringify(jwk)}`,
+  `PARTNER_CLIENT_SECRET=${secret}`,
+];
+await Bun.write(".env", `${env.join("\n")}\n`);
+
+// Your side: the public key, and the secret's hash.
+const client = { signing: { kty, crv, x }, secret: credential };
+await Bun.write("partner-client.json", JSON.stringify(client));
+console.log("The partner's keys in .env");
+console.log("Yours in partner-client.json");
+```
+
+```sh title="Terminal"
+bun keys.ts
+```
+
+```text title="You should see"
+The partner's keys in .env
+Yours in partner-client.json
+```
+
+## 3. Write your API
+
+Create `gateway.ts`. The client's `requestSigning` names its public key, so every call it makes must be signed with it:
+
+```ts title="gateway.ts" from="examples/docs/security/how-to/require-signed-partner-calls/gateway.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import type { PartnerClient, PartnerToken } from "@bunnery/security/partners";
+import { partnerOf, partnerVerification } from "@bunnery/security/partners";
+import { memoryReplayStore } from "@bunnery/signatures/server";
+import { z } from "zod";
+
+// What keys.ts left for you: a public key and a hash.
+const Saved = z.object({
+  signing: z.object({
+    kty: z.literal("OKP"),
+    crv: z.literal("Ed25519"),
+    x: z.string(),
+  }),
+  secret: z.object({ keyId: z.string(), sha256: z.string() }),
+});
+const file = Bun.file("partner-client.json");
+const saved = Saved.parse(await file.json());
+
+const client: PartnerClient = {
+  id: "example-orders",
+  active: true,
+  revision: 1,
+  clientAuth: { method: "client_secret", secrets: [saved.secret] },
+  // Every call must be signed with this key.
+  requestSigning: {
+    alg: "ed25519",
+    keys: [{ keyId: "orders-1", jwk: saved.signing }],
+  },
+  tokenBinding: { mode: "none" },
+  ipAllowlist: [],
+};
+
+const tokens = new Map<string, PartnerToken>();
+function tokenOf(req: BunRequest) {
+  const header = req.getHeader("authorization") ?? "";
+  return tokens.get(header.replace(/^Bearer /, ""));
+}
+
+const origin = "http://localhost:3000";
+const partners = partnerVerification({
+  clients: (id) => (id === client.id ? client : undefined),
+  token: tokenOf,
+  publicOrigin: origin,
+  tokenEndpoint: `${origin}/oauth/token`,
+  replay: memoryReplayStore(),
+});
+
+const app = new BunHttpAdapter();
+const endpoint = partners.tokenEndpoint((issued) => {
+  const token = crypto.randomUUID();
+  tokens.set(token, { clientId: issued.client.id });
+  return { access_token: token, token_type: issued.tokenType };
+});
+app.post("/oauth/token", endpoint);
+
+// Orders: the client's own signature is enough.
+app.use("/partner/orders", partners.requests());
+app.get("/partner/orders", (req, res) => {
+  res.json({ orders: [], keyId: partnerOf(req)?.keyId });
+});
+app.post("/partner/orders", (_req, res) => {
+  res.status(201).json({ created: true });
+});
+
+// Payments: the signature must cover Idempotency-Key too.
+const payments = { components: ["idempotency-key"] };
+app.use("/partner/payments", partners.requests(payments));
+app.post("/partner/payments", (_req, res) => {
+  res.status(201).json({ paid: true });
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+- **`requestSigning`** is `{ alg: "ed25519", keys }` for a key the partner holds, or `{ alg: "hmac-sha256", secrets }` for a secret both sides hold. Each key has a `keyId`, which the partner sends with its signature and `partnerOf(req).keyId` reads back.
+- **What a signature must cover**: the method (`@method`) and the full address (`@target-uri`), and with a body its `Content-Digest` and `Content-Type`. A client's own `components` adds to that list.
+- **`partners.requests({ components })`** adds to it on the routes it guards. Here `/partner/payments` also needs `idempotency-key`, so a payment cannot be sent again under a new key.
+- **`replay`** keeps each signature's nonce, so a signed call is accepted once. With several servers, share it with `replayStore(cache)`.
+
+```sh title="Terminal"
+bun gateway.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Call it as the partner
+
+Create `partner.ts`. It gets a token, signs its calls with `signRequest()`, and then sends the calls that must fail:
+
+```ts title="partner.ts" from="examples/docs/security/how-to/require-signed-partner-calls/partner.ts"
+import { signRequest } from "@bunnery/signatures";
+import { z } from "zod";
+
+const origin = "http://localhost:3000";
+const clientId = "example-orders";
+
+// The partner's key and secret, from .env.
+const Jwk = z.object({
+  kty: z.literal("OKP"),
+  crv: z.literal("Ed25519"),
+  x: z.string(),
+  d: z.string(),
+});
+const text = Bun.env.PARTNER_SIGNING_KEY ?? "{}";
+const saved = Jwk.parse(JSON.parse(text));
+const ed25519 = { name: "Ed25519" };
+const sign = ["sign"] as const;
+const { subtle } = crypto;
+const key = await subtle.importKey("jwk", saved, ed25519, false, sign);
+const secret = Bun.env.PARTNER_CLIENT_SECRET ?? "";
+
+// 1. Get a token with the client secret.
+const form = new URLSearchParams({
+  grant_type: "client_credentials",
+  client_id: clientId,
+  client_secret: secret,
+});
+const tokenUrl = `${origin}/oauth/token`;
+const answer = await fetch(tokenUrl, { method: "POST", body: form });
+const Token = z.object({ access_token: z.string() });
+const { access_token: token } = Token.parse(await answer.json());
+console.log(`Token: ${answer.status}`);
+
+// 2. Sign each call with the private key.
+const auth = { Authorization: `Bearer ${token}` };
+const signing = { alg: "ed25519", key, keyId: "orders-1" } as const;
+async function signed(
+  path: string,
+  init: RequestInit = {},
+  components: string[] = [],
+) {
+  const headers = new Headers(init.headers);
+  headers.set("Authorization", auth.Authorization);
+  const request = new Request(origin + path, { ...init, headers });
+  return signRequest(request, { ...signing, components });
+}
+
+// Sends what was signed, with this body.
+const Problem = z.object({ code: z.string() });
+async function send(label: string, request: Request, body?: string) {
+  const { url, method, headers } = request;
+  const response = await fetch(url, { method, headers, body });
+  const text = await response.text();
+  const problem = Problem.safeParse(JSON.parse(text));
+  const said = problem.success ? problem.data.code : text;
+  console.log(`${label}: ${response.status} ${said}`);
+}
+
+const list = await signed("/partner/orders");
+await send("Signed GET", list);
+
+const order = JSON.stringify({ sku: "tea-1", quantity: 3 });
+const json = { "Content-Type": "application/json" };
+const post = { method: "POST", headers: json, body: order };
+const create = await signed("/partner/orders", post);
+await send("Signed POST", create, order);
+
+const changed = JSON.stringify({ sku: "tea-1", quantity: 300 });
+await send("Body changed on the way", create, changed);
+await send("The same POST again", create, order);
+
+const plain = new Request(`${origin}/partner/orders`, {
+  headers: auth,
+});
+await send("Not signed", plain);
+
+// Payments ask for Idempotency-Key in the signature.
+const payment = (id: string) => ({
+  method: "POST",
+  headers: { ...json, "Idempotency-Key": id },
+  body: "{}",
+});
+const short = await signed("/partner/payments", payment("pay-1"));
+await send("Payment, key not signed", short, "{}");
+const covered = await signed("/partner/payments", payment("pay-2"), [
+  "idempotency-key",
+]);
+await send("Payment, key signed", covered, "{}");
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun partner.ts
+```
+
+```text title="You should see"
+Token: 200
+Signed GET: 200 {"orders":[],"keyId":"orders-1"}
+Signed POST: 201 {"created":true}
+Body changed on the way: 401 signature-digest
+The same POST again: 401 signature-replay
+Not signed: 401 signature-missing
+Payment, key not signed: 401 signature-components
+Payment, key signed: 201 {"paid":true}
+```
+
+- **`signature-digest`**: the body is not the one the partner signed. `quantity` went from 3 to 300 on the way.
+- **`signature-replay`**: the first POST, sent again exactly as it was. Its nonce was used.
+- **`signature-components`**: the payment was signed, but its signature did not cover `Idempotency-Key`.
+
+## A client that does not sign
+
+With `NODE_ENV` set to `production`, a client that does not sign, does not bind its tokens and has no client certificate is refused at the token endpoint (`invalid_client`) and on every call (`client-below-floor`), since a copied token would be all it takes. `floor: "always"` refuses it everywhere, `floor: "off"` never.
+
+## When a signature fails
+
+`signature-invalid` means the partner signed something other than what your server checked, most often another URL. Set `publicOrigin` to the address partners call: behind a proxy, your server sees another one. In development, `debugSignatureBase: true` adds the text your server checked to the answer, as `base`, for the partner to compare with its own.
+
+## Next
+
+[Bind partner access tokens to a key or certificate](/security/how-to/bind-partner-tokens/) makes a copied token useless on its own.

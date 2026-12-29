@@ -147,6 +147,7 @@ export const sections: Section[] = [
           "how-to/catch-scanners-with-a-honeypot",
           "how-to/ban-an-address-from-code",
           "how-to/plant-a-canary-api-key",
+          "how-to/refuse-unknown-host-headers",
         ],
       },
       {
@@ -166,6 +167,17 @@ export const sections: Section[] = [
         ],
       },
       {
+        title: "With other packages",
+        pages: ["how-to/retry-after-a-captcha"],
+      },
+      {
+        title: "Test",
+        pages: [
+          "how-to/test-against-a-path-scan",
+          "how-to/test-captchas-offline",
+        ],
+      },
+      {
         title: "Deploy",
         pages: [
           "go-live",
@@ -173,6 +185,9 @@ export const sections: Section[] = [
           "how-to/encrypt-store-secrets",
           "how-to/push-a-policy-to-many-servers",
           "how-to/protect-several-apis-on-one-host",
+          "how-to/connect-agents-with-certificates",
+          "how-to/expose-the-security-admin",
+          "how-to/set-up-a-break-glass-account",
         ],
       },
       {
@@ -188,6 +203,14 @@ export const sections: Section[] = [
       {
         title: "When it goes wrong",
         pages: ["how-to/find-out-why-a-request-was-blocked", "mistakes"],
+      },
+      {
+        title: "Partners",
+        pages: [
+          "how-to/bind-partner-tokens",
+          "how-to/require-signed-partner-calls",
+          "how-to/rotate-partner-credentials",
+        ],
       },
       {
         title: "Reference",

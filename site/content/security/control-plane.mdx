@@ -176,14 +176,15 @@ The policy was written for `global`, which covers every service, so `shop` recei
 - **Approvals.** With `approvals: "two-person"`, a dangerous change, such as a new allow entry, waits until a second person approves it.
 - **The audit log** records every change, who made it, and from where, in a chain that shows if anyone edits it afterwards.
 - **Names, not ids.** Answers name people by their id. Give `operatorNames`, a function that turns ids into names from your user directory, and the dashboard shows who did each thing by name. The log itself keeps the ids.
-- **Agents** carry bundles to services on other machines. A service runs `connectAgent`, and keeps its last policy if the control plane is down.
+- **Agents** carry bundles to services on other machines. A service runs `connectAgent`, and keeps its last policy if the control plane is down: [Push one security policy to many servers](/security/how-to/push-a-policy-to-many-servers/), and [Connect security agents with client certificates](/security/how-to/connect-agents-with-certificates/).
 - **The dashboard** is a ready-made page for all of it, in [@bunnery/ui](https://github.com/bunnery/bunnery/blob/develop/packages/ui/guides/security.md).
 
 ## Before you go live
 
 1. **Keep the signing keys.** This guide makes new ones on every start. Make them once with `openssl genpkey -algorithm ed25519`, keep them in your secret store, and load them when the server starts.
 2. **Use your real sign-in** in `authenticate`, and a `stepUp` check for a second factor.
-3. **Keep it private.** `secureAdmin` refuses a public address unless you ask for one, with a proxy or client certificates in front.
+3. **Keep it private.** `secureAdmin` refuses a public address unless you ask for one, with a proxy or client certificates in front: [Put the security admin on a public address](/security/how-to/expose-the-security-admin/).
+4. **Keep a way in.** [Set up an emergency admin account](/security/how-to/set-up-a-break-glass-account/) for the day your sign-in is down.
 
 ## Next
 

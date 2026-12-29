@@ -1,0 +1,109 @@
+---
+title: Refuse requests for the wrong host name in Bun
+navTitle: Unknown Host headers
+description: Answer only requests addressed to your own domain, and refuse a forged or doubled Host header before routing, with one line of @bunnery/security policy.
+related:
+  - /security/request-rules/
+  - /security/how-to/limit-request-body-size/
+  - /security/behind-a-proxy/
+---
+
+Every request names the site it is for in its `Host` header. Your server answers whatever name it is given, unless you say otherwise. Scanners call servers by their bare IP address, and an attacker can send your server a request for another name, hoping your app builds a link or a password-reset e-mail from it. With `shape.hosts`, @bunnery/security answers only the names you list, and refuses the rest with `400` before any of your code runs.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir host-names
+cd host-names
+bun init -y
+bun add @bunnery/security zod
+```
+
+## 2. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/security/how-to/refuse-unknown-host-headers/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
+
+const security = createSecurity({
+  policy: {
+    shape: {
+      // The names this service answers to, in lower case,
+      // with the port when it is not 80 or 443.
+      hosts: ["shop.example.com", "localhost:3000"],
+    },
+  },
+});
+
+const home = () => new Response("Welcome to the shop");
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, home),
+});
+console.log(`Listening on ${server.url}`);
+```
+
+`localhost:3000` is in the list so you can try it on your machine. On a real server, list only your domains.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Ask under other names
+
+Create `try.ts`. It sends four requests to the same server, each with another `Host` header:
+
+```ts title="try.ts" from="examples/docs/security/how-to/refuse-unknown-host-headers/try.ts"
+import { z } from "zod";
+
+const Problem = z.object({ code: z.string() });
+
+// The same server, asked for under four names.
+const names = [
+  "shop.example.com",
+  "localhost:3000",
+  "evil.example",
+  "127.0.0.1:3000",
+];
+for (const host of names) {
+  const response = await fetch("http://localhost:3000/", {
+    headers: { Host: host },
+  });
+  const text = await response.text();
+  const said = response.ok ? text : Problem.parse(JSON.parse(text)).code;
+  console.log(`${host}: ${response.status} ${said}`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+shop.example.com: 200 Welcome to the shop
+localhost:3000: 200 Welcome to the shop
+evil.example: 400 rejected
+127.0.0.1:3000: 400 rejected
+```
+
+A request by the server's bare address is refused too, which turns away most scanners that sweep addresses.
+
+## What else to know
+
+- **Write each name in lower case**, with the port when it is not 80 or 443. The `Host` a request sends is compared in lower case, so `Shop.Example.com` matches. A policy with an upper-case name is refused when it loads.
+- **A request with two `Host` headers is always refused**, with or without `hosts`. Bun 1.5.0 refuses one itself, and @bunnery/security keeps the check for older versions.
+- **Behind a proxy**, the `Host` header your server gets is the one the proxy sends. Most proxies pass the visitor's on; check yours does, or list the name it uses.
+- **A refusal is the `shape.refused` event**, which counts a little towards the address's [offence score](/security/offence-score/).
+
+## Next
+
+[Block requests by path or User-Agent in Bun](/security/request-rules/) refuses a request by what it asks for.

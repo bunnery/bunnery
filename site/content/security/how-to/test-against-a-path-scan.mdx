@@ -1,0 +1,143 @@
+---
+title: Test your Bun app against a path scan
+navTitle: Test a path scan
+description: Send a scanner's probes and a fake Googlebot to your app in a bun test, check where @bunnery/security stops them, and prove the test fails without it.
+related:
+  - /security/request-rules/
+  - /security/presets/
+  - /security/how-to/let-googlebot-through/
+---
+
+Within minutes of going online, a server gets scanned: requests for `/.env`, `/.git/config`, `/wp-admin/` and hundreds of other files it never had. A policy that is meant to stop that should be tested like any other code. `@bunnery/security/testing` has the attacks ready made, as lists of requests, and runs them at your app with no port and no network. In this guide a `bun test` sends a path scan and a fake Googlebot at an app, and the same scan at the app without its defences, which must let every probe through.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir scan-test
+cd scan-test
+bun init -y
+bun add @bunnery/security @bunnery/common
+```
+
+## 2. Make your app testable
+
+Create `app.ts`. It makes the app in a function, so a test can give it a clock of its own and can leave the defences out:
+
+```ts title="app.ts" from="examples/docs/security/how-to/test-against-a-path-scan/app.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
+import { installSecurity } from "@bunnery/security/http";
+
+// Your app, made by a function. A test passes its own
+// clock, and can leave the defences out for a control.
+export async function makeApp(options: {
+  now: () => number;
+  defences: boolean;
+}) {
+  const quiet = () => {};
+  const app = new BunHttpAdapter(0, { logger: quiet });
+  if (options.defences) {
+    const security = createSecurity({
+      policy: {
+        presets: { not_found_per_minute: "enforce" },
+        requestRules: { managed: { mode: "enforce" } },
+      },
+      now: options.now,
+      logger: quiet,
+    });
+    await installSecurity(app, security, { logger: quiet });
+  }
+  app.get("/", (_req, res) => res.send("Home"));
+  app.get("/blog/:slug", (_req, res) => res.send("A post"));
+  return app;
+}
+```
+
+- **`presets: { not_found_per_minute: "enforce" }`** bans an address that asks for many pages that do not exist. It ships in dry run. [Built-in rate limits and rules in Bun](/security/presets/) lists the presets.
+- **`requestRules: { managed: { mode: "enforce" } }`** refuses the paths scanners probe for, such as `/.env`.
+- **`now`** is the engine's clock. The test moves it, so a minute of requests takes a moment.
+
+## 3. Write the test
+
+Create `scan.test.ts`:
+
+```ts title="scan.test.ts" from="examples/docs/security/how-to/test-against-a-path-scan/scan.test.ts"
+import { expect, test } from "bun:test";
+import {
+  fetchTarget,
+  paced,
+  pathScan,
+  PROBE_PATHS,
+  runAttack,
+  spoofedCrawler,
+} from "@bunnery/security/testing";
+import type { Attack } from "@bunnery/security/testing";
+import { makeApp } from "./app";
+
+// Runs an attack on a fresh app, on a clock of its own:
+// a minute of requests takes a moment.
+async function attack(attack: Attack, defences = true) {
+  let time = Date.UTC(2026, 0, 5, 9);
+  const now = () => time;
+  const app = await makeApp({ now, defences });
+  return runAttack(attack, fetchTarget(app), {
+    advance: (ms) => {
+      time += ms;
+    },
+    settle: () => Bun.sleep(0),
+  });
+}
+
+// The well-known probes, then 150 missing pages, 20 a second.
+const scan = paced(pathScan({ count: 150 }), 50);
+const probes = PROBE_PATHS.length + 150;
+
+test("a path scan is refused from its first probe", async () => {
+  const result = await attack(scan);
+  expect(result.firstRefused).toBe(0);
+  expect(result.refused).toBe(probes);
+  // How each was refused: a problem code and a count.
+  expect(result.codes).toEqual({ not_found: 4, banned: 156 });
+});
+
+test("without the defences, every probe is answered", async () => {
+  const result = await attack(scan, false);
+  expect(result.refused).toBe(0);
+});
+
+test("a fake Googlebot is refused", async () => {
+  const crawler = spoofedCrawler({ paths: ["/"] });
+  const result = await attack(crawler);
+  expect(result.byStatus).toEqual({ "403": 1 });
+});
+```
+
+- **`pathScan({ count })`** is the attack: the well-known probe paths (`PROBE_PATHS`), then `count` made-up missing pages. `paced(attack, ms)` spaces its requests that many milliseconds apart.
+- **`spoofedCrawler()`** sends a request that says it is Googlebot, from an address that is not Google's.
+- **`runAttack(attack, fetchTarget(app), …)`** sends each request through the app's socket-free `fetch()`, moving the clock to each request's time with `advance`, and reports what came back: `byStatus`, `refused`, `firstRefused` (the index of the first refusal) and `codes`.
+- **The test without the defences** is the control. If it ever passes with them too, the first test proves nothing.
+
+```sh title="Terminal"
+bun test
+```
+
+Among what it prints, you should see these lines:
+
+```text
+ 3 pass
+ 0 fail
+```
+
+## What the result says
+
+The scan is refused from its first request. The first four probes are refused with `not_found`, as though the files were not there. By then the address has earned a ban, and the other 156 requests get `banned`. Without the defences, all 160 reach your app.
+
+Try it on your own policy: change `count`, take a preset out, or set the managed rules to `"dryRun"`, and the first test fails, saying which number moved.
+
+## Other attacks
+
+`@bunnery/security/testing` has more, each a list of requests you can run the same way: `credentialStuffing()` (leaked username and password pairs from one address), `passwordSpraying()` (one password tried on many accounts), `distributedGuessing()` (one account guessed from many addresses) and more. The [testing reference](/security/reference/testing/) lists them all.
+
+## Next
+
+[Test CAPTCHA checks with bun test](/security/how-to/test-captchas-offline/) tests the CAPTCHA paths with a stand-in for the provider.

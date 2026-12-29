@@ -1,0 +1,169 @@
+---
+title: Test CAPTCHA checks with bun test
+navTitle: Test CAPTCHAs
+description: "Test every CAPTCHA path of your Bun app with no network: good, reused, expired and slow tokens, a wrong secret and an outage, from one stand-in verifier."
+related:
+  - /security/how-to/use-turnstile/
+  - /security/how-to/when-the-captcha-is-down/
+  - /security/challenges/
+---
+
+A CAPTCHA check calls the provider's servers, so a test of it is slow, needs the network, and can only try a good token and a bad one. `fakeCaptchaVerifier()` from `@bunnery/security/testing` is a stand-in for the provider on your own machine: it answers each token the way you script it, in the provider's own format. So a test can try every case your app must handle, including the provider being slow or down, in under a second.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir test-captchas
+cd test-captchas
+bun init -y
+bun add @bunnery/security zod
+```
+
+## 2. Make your app testable
+
+Create `app.ts`. It is a sign-up form behind Cloudflare Turnstile, made by a function that takes the address to check tokens at. Your server calls it with nothing, and Turnstile's own address is used. A test calls it with the stand-in's:
+
+```ts title="app.ts" from="examples/docs/security/how-to/test-captchas-offline/app.ts"
+import { createSecurity } from "@bunnery/security";
+import { captchaProviders, turnstile } from "@bunnery/security/challenge";
+import { withSecurity } from "@bunnery/security/serve";
+
+// Your app, made by a function: a test hands it the
+// stand-in's address, production hands it nothing.
+export function signupServer(verifyUrl?: string) {
+  const env = Bun.env;
+  const security = createSecurity({
+    policy: {
+      captcha: {
+        rules: [
+          {
+            id: "signup",
+            when: { path: { equals: "/signup" } },
+            provider: "turnstile",
+          },
+        ],
+      },
+    },
+    captcha: captchaProviders({
+      turnstile: turnstile({
+        siteKey: env.TURNSTILE_SITE_KEY ?? "replace-me",
+        secret: env.TURNSTILE_SECRET ?? "replace-me",
+        verifyUrl,
+        // How long to wait for Cloudflare's answer.
+        timeoutMs: 500,
+      }),
+    }),
+  });
+  const signUp = () => new Response("Signed up!");
+  const options = { captcha: { body: true } };
+  return Bun.serve({
+    port: 0,
+    fetch: withSecurity(security, signUp, options),
+  });
+}
+```
+
+## 3. Write the test
+
+Create `captcha.test.ts`:
+
+```ts title="captcha.test.ts" from="examples/docs/security/how-to/test-captchas-offline/captcha.test.ts"
+import { afterAll, expect, test } from "bun:test";
+import { fakeCaptchaVerifier } from "@bunnery/security/testing";
+import { z } from "zod";
+import { signupServer } from "./app";
+
+// A stand-in for Cloudflare's verify address, on this
+// machine. Each token gets the answer it is scripted for.
+const fake = await fakeCaptchaVerifier({
+  hostname: "localhost",
+  tokens: {
+    good: "pass",
+    bad: "fail",
+    spent: "duplicate",
+    stale: "expired",
+    "wrong-secret": "bad-secret",
+    "server-error": "500",
+    slow: "hang",
+  },
+});
+const server = signupServer(fake.url("turnstile"));
+afterAll(async () => {
+  await server.stop(true);
+  await fake.close();
+});
+
+const Problem = z.object({ code: z.string() });
+async function signUp(token: string) {
+  const body = new URLSearchParams({
+    email: "ada@example.com",
+    "cf-turnstile-response": token,
+  });
+  const url = new URL("/signup", server.url);
+  const response = await fetch(url, { method: "POST", body });
+  const text = await response.text();
+  if (response.ok) return [response.status, text];
+  const { code } = Problem.parse(JSON.parse(text));
+  return [response.status, code];
+}
+
+test.each([
+  ["bad", 403, "captcha_failed"],
+  ["spent", 403, "captcha_failed"],
+  ["stale", 403, "captcha_failed"],
+  ["wrong-secret", 503, "captcha_unavailable"],
+  ["server-error", 503, "captcha_unavailable"],
+  ["slow", 503, "captcha_unavailable"],
+])("a %s token: %d %s", async (token, status, code) => {
+  expect(await signUp(token)).toEqual([status, code]);
+});
+
+test("a good token passes once", async () => {
+  expect(await signUp("good")).toEqual([200, "Signed up!"]);
+  const again = await signUp("good");
+  expect(again).toEqual([403, "captcha_failed"]);
+});
+
+test("the stand-in got your secret and the token", () => {
+  const call = fake.calls.find((c) => c.body.response === "good");
+  expect(call?.body.secret).toBe("replace-me");
+});
+```
+
+- **`tokens`** scripts each token's answer: `"pass"`, `"fail"`, `"duplicate"` (already used), `"expired"`, `"bad-secret"` (your secret is wrong), `"internal-error"`, `"500"`, `"hang"` (no answer), or `{ score, hostname, action }` for a scored answer.
+- **`hostname`** is the site name the stand-in's answers carry. @bunnery/security checks it against the request's, so a token solved on another site is refused.
+- **`fake.url("turnstile")`** speaks Turnstile's protocol. `"hcaptcha"`, `"recaptcha"`, `"recaptcha-enterprise"` and `"friendly-captcha"` speak the others'.
+- **`fake.calls`** lists what your app posted, and `fake.script(token, answer)` changes a token's answer during a test.
+
+```sh title="Terminal"
+bun test
+```
+
+Among what it prints, you should see these lines:
+
+```text
+ 8 pass
+ 0 fail
+```
+
+It also logs one error, for the wrong secret: @bunnery/security tells you when the provider refuses your own key, since no token can pass until you fix it.
+
+## What the answers mean
+
+| The token                   | Your app answers            | Why                           |
+| --------------------------- | --------------------------- | ----------------------------- |
+| Good, the first time        | `200`                       | It passed                     |
+| Good, a second time         | `403` `captcha_failed`      | A token works once            |
+| Bad, used or expired        | `403` `captcha_failed`      | The provider refused it       |
+| Your secret is wrong        | `503` `captcha_unavailable` | No token can be checked       |
+| The provider fails or hangs | `503` `captcha_unavailable` | It is down, after `timeoutMs` |
+
+A `403` asks the visitor to solve the CAPTCHA again. A `503` is your problem, not theirs: [Keep forms working when a CAPTCHA is down](/security/how-to/when-the-captcha-is-down/) lets a form through instead, and the stand-in's `"500"` and `"hang"` are how you test that.
+
+## The providers' test keys
+
+Cloudflare, hCaptcha and Google publish test keys that pass every token. `TURNSTILE_TEST_KEYS`, `HCAPTCHA_TEST_KEYS` and `RECAPTCHA_V2_TEST_KEYS` from `@bunnery/security/testing` hold them. A provider accepts their answers only with `testMode: true`, and refuses to start with a test secret when `NODE_ENV` is `production`, so they never slip into a real deployment.
+
+## Next
+
+[Test your Bun app against a path scan](/security/how-to/test-against-a-path-scan/) sends a scanner's requests at your app in a test.

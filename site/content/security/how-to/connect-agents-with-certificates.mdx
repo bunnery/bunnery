@@ -1,0 +1,267 @@
+---
+title: Connect security agents with client certificates
+navTitle: Agents with certificates
+description: Bind each @bunnery/security agent's key to its client certificate, so a stolen agent secret is useless without the certificate, behind mTLS end to end.
+related:
+  - /security/how-to/push-a-policy-to-many-servers/
+  - /security/control-plane/
+  - /common/client-certificates/
+---
+
+Each server of a service runs an agent that fetches its signed policy from the control plane, with a secret the control plane gave it. Whoever copies that secret, from an environment file or a backup, can pose as the agent. Bind the agent's key to its client certificate and the secret works only from a machine that also holds the certificate's private key. In this guide the control plane sits behind mTLS, one agent connects with its certificate, and the same secret is refused without it and with another certificate from the same authority.
+
+[Push one security policy to many servers](/security/how-to/push-a-policy-to-many-servers/) sets up agents without certificates. This guide adds the binding.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir agent-certificates
+cd agent-certificates
+bun init -y
+bun add @bunnery/security @bunnery/common zod
+```
+
+## 2. Make the certificates
+
+Create `certs.ts`. It makes a throwaway certificate authority with `testCa()`, which needs the `openssl` command. In production, your own authority issues them:
+
+```ts title="certs.ts" from="examples/docs/security/how-to/connect-agents-with-certificates/certs.ts"
+import { testCa } from "@bunnery/common/mtls/testing";
+
+// A throwaway certificate authority, made with openssl:
+// one certificate for the control plane, one for the
+// agent, and one from the same authority for a stranger.
+const ca = testCa({ name: "Example fleet CA" });
+const server = ca.server();
+const agent = ca.client("shop-1");
+const other = ca.client("shop-elsewhere");
+const certs = {
+  ca: ca.cert,
+  server: { cert: server.cert, key: server.key },
+  agent: { cert: agent.cert, key: agent.key },
+  other: { cert: other.cert, key: other.key },
+  agentThumbprint: agent.thumbprint,
+};
+await Bun.write("certs.json", JSON.stringify(certs));
+ca.cleanup();
+console.log("Certificates in certs.json");
+```
+
+```sh title="Terminal"
+bun certs.ts
+```
+
+```text title="You should see"
+Certificates in certs.json
+```
+
+Create `certs-file.ts`, which the other files use to read them:
+
+```ts title="certs-file.ts" from="examples/docs/security/how-to/connect-agents-with-certificates/certs-file.ts"
+import { z } from "zod";
+
+// What certs.ts wrote, read back.
+const Pair = z.object({ cert: z.string(), key: z.string() });
+const Certs = z.object({
+  ca: z.string(),
+  server: Pair,
+  agent: Pair,
+  other: Pair,
+  agentThumbprint: z.string(),
+});
+const file = Bun.file("certs.json");
+export const certs = Certs.parse(await file.json());
+```
+
+## 3. Serve the control plane behind mTLS
+
+Create `control.ts`:
+
+```ts title="control.ts" from="examples/docs/security/how-to/connect-agents-with-certificates/control.ts"
+import { generateKeyPairSync } from "node:crypto";
+import { BunHttpAdapter } from "@bunnery/common";
+import { serveMtls } from "@bunnery/common/mtls";
+import { bundlePublicKey, createSecurityApi } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
+import { certs } from "./certs-file";
+
+const newKey = () => generateKeyPairSync("ed25519").privateKey;
+const bundleKey = newKey();
+
+const api = createSecurityApi({
+  // For this guide only: everything is kept in memory.
+  store: memoryStore(),
+  agents: { allowEphemeralStore: true },
+  // Who is calling. Your app's own sign-in goes here.
+  authenticate: (req) =>
+    req.get("authorization") === "Bearer ada-token"
+      ? { id: "ada", name: "Ada" }
+      : null,
+  owners: ["ada"],
+  allowWithoutStepUp: true,
+  signing: { keyId: "bundles-1", privateKey: bundleKey },
+  audit: {
+    signing: { keyId: "audit-1", privateKey: newKey() },
+    allowNoExternalCheckpoints: true,
+  },
+  bans: { secret: "replace-me-with-32-random-characters" },
+  basePath: "/security-api",
+});
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+
+// mTLS in front: each request's certificate reaches the
+// routes. "request" asks for one without requiring it,
+// so the agent's binding is what refuses a stranger.
+const front = await serveMtls(app, {
+  port: 4000,
+  mode: "request",
+  tls: {
+    cert: certs.server.cert,
+    key: certs.server.key,
+    clientCa: certs.ca,
+  },
+});
+
+await Bun.write("bundle-key.pem", bundlePublicKey(bundleKey));
+console.log(`Control plane on port ${front.port}`);
+```
+
+- **`serveMtls()`** from `@bunnery/common/mtls` serves the app with TLS and tells each request which certificate it came with. The binding needs that: `secureAdmin({ tls })` can only say that some certificate was verified, not which, so a bound agent would be refused there. A proxy that passes the certificate on, read with `forwardedClientCertificate()`, works too.
+- **`mode: "request"`** asks for a certificate without requiring one, so an operator's browser can still connect. The agent's binding is what refuses an agent without its certificate.
+
+```sh title="Terminal"
+bun control.ts
+```
+
+```text title="You should see"
+Control plane on port 4000
+```
+
+## 4. The agent
+
+Create `agent.ts`. `tryAgent()` starts the shop's agent with a secret and a certificate, lets it fetch its policy, and says what it took:
+
+```ts title="agent.ts" from="examples/docs/security/how-to/connect-agents-with-certificates/agent.ts"
+import { withRoots } from "@bunnery/common/mtls";
+import { createSecurity } from "@bunnery/security";
+import { connectAgent } from "@bunnery/security/agent";
+import { certs } from "./certs-file";
+
+const url = "https://localhost:4000/security-api";
+const publicKey = await Bun.file("bundle-key.pem").text();
+
+// Starts the shop's agent with `secret`, presenting `tls`,
+// and answers what it took: a policy version, or an error.
+// Each try keeps its own state file, so none starts from
+// the policy another took.
+export async function tryAgent(
+  name: string,
+  secret: string,
+  tls: { cert?: string; key?: string },
+) {
+  const security = createSecurity({
+    policy: {},
+    secret: "replace-me-with-32-random-characters",
+    logger: () => {},
+  });
+  const agent = connectAgent({
+    url,
+    service: "shop",
+    agent: "shop-1",
+    secret,
+    publicKeys: { "bundles-1": publicKey },
+    security,
+    stateFile: `${name}.json`,
+    // Trust the fleet's authority beside the public ones.
+    tls: { ca: withRoots(certs.ca), ...tls },
+    logger: () => {},
+  });
+  await agent.ready;
+  await agent.sync().catch(() => {});
+  const { bundle, lastError } = agent.status();
+  await agent.close();
+  security.close();
+  if (bundle) return `took policy version ${bundle.version}`;
+  // Such as "GET /agent/bundle answered 401".
+  const refused = lastError?.endsWith("answered 401");
+  return refused ? "refused, 401" : lastError;
+}
+```
+
+`withRoots(ca)` trusts your own authority beside the public ones. A bare `ca` would replace them, and the agent could then reach nothing else over HTTPS.
+
+## 5. Bind it, and try it
+
+Create `try.ts`. It publishes a policy, registers the agent with its certificate's thumbprint, then starts it three ways:
+
+```ts title="try.ts" from="examples/docs/security/how-to/connect-agents-with-certificates/try.ts"
+import { z } from "zod";
+import { tryAgent } from "./agent";
+import { certs } from "./certs-file";
+
+const api = "https://localhost:4000/security-api";
+const headers = {
+  Authorization: "Bearer ada-token",
+  "Content-Type": "application/json",
+  "X-Bun-Security-Csrf": "1",
+};
+const tls = { ca: certs.ca };
+function call(method: string, path: string, body: object) {
+  const init = { method, headers, body: JSON.stringify(body) };
+  return fetch(api + path, { ...init, tls });
+}
+
+// 1. A service, and a policy for it.
+await call("POST", "/services", { id: "shop", name: "Shop" });
+const lists = [{ ip: "203.0.113.7", action: "block" }];
+await call("PUT", "/policies/global/draft", {
+  policy: { lists },
+  revision: null,
+});
+await call("POST", "/policies/global/publish", {
+  expectedHead: null,
+  confirm: "global",
+});
+
+// 2. The agent, bound to its certificate's thumbprint.
+const thumbprint = `x5t#S256:${certs.agentThumbprint}`;
+const made = await call("POST", "/agents", {
+  id: "shop-1",
+  service: "shop",
+  certificate: [thumbprint],
+});
+const Agent = z.object({ secret: z.string() });
+const { secret } = Agent.parse(await made.json());
+console.log(`Agent registered: ${made.status}`);
+
+// 3. Its secret, with and without the certificate.
+const own = await tryAgent("own", secret, certs.agent);
+console.log(`With its certificate: ${own}`);
+const none = await tryAgent("none", secret, {});
+console.log(`Without one: ${none}`);
+const other = await tryAgent("other", secret, certs.other);
+console.log(`With another: ${other}`);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Agent registered: 201
+With its certificate: took policy version 2
+Without one: refused, 401
+With another: refused, 401
+```
+
+- **`POST /agents` with `certificate`** binds the agent's key to one to four certificate thumbprints, each written `x5t#S256:<thumbprint>`. Every signed request of that agent must arrive with one of them.
+- **A secret you think was copied** is replaced with `POST /agents/:id/rotate`, which shows the new one once. The old one works until the agent first uses the new one, or for 24 hours.
+- **Refused agents** fetch nothing, so their servers keep the last policy they took, or none. The control plane logs each refusal of a known agent.
+
+## Next
+
+[Put the security admin on a public address](/security/how-to/expose-the-security-admin/) guards the operators' side of the control plane.
