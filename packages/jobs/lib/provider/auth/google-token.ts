@@ -193,7 +193,7 @@ async function defaultChain(world: CredentialWorld): Promise<AccessToken> {
     const type = (parsed as { type?: unknown } | null)?.type;
     if (!isKey(parsed) || (type !== undefined && type !== "service_account")) {
       throw authError(
-        `GOOGLE_APPLICATION_CREDENTIALS holds ${typeof type === "string" ? `a "${type}" credential` : "no service-account key"}: only a service-account key is supported`,
+        `GOOGLE_APPLICATION_CREDENTIALS holds ${typeof type === "string" ? `${/^[aeiou]/i.test(type) ? "an" : "a"} "${type}" credential` : "no service-account key"}: only a service-account key is supported`,
       );
     }
     return fromKey(parsed, world);

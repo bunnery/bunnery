@@ -263,7 +263,7 @@ describe("Google tokens from the default chain", () => {
     });
     const error = await refusal(googleTokenResolver(t.world)());
     expect(error.message).toBe(
-      'GOOGLE_APPLICATION_CREDENTIALS holds a "authorized_user" credential: only a service-account key is supported',
+      'GOOGLE_APPLICATION_CREDENTIALS holds an "authorized_user" credential: only a service-account key is supported',
     );
   });
 
