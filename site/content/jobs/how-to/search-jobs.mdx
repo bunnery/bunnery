@@ -1,0 +1,108 @@
+---
+title: Search and page through jobs in a Bun queue
+navTitle: Search jobs
+description: Find @bunnery/jobs jobs by name or id text, page through them with a total for your table, and walk a large backlog to the end without missing a job.
+related:
+  - /jobs/management/
+  - /jobs/how-to/build-a-queue-dashboard/
+  - /sql/how-to/paginate-an-api/
+---
+
+A support person asks what happened to invoice 10. An admin screen shows the waiting jobs twenty at a time, with "page 2 of 7" under the table. A clean-up script has to look at every failed job, and there are fifty thousand. Each of these reads jobs from a queue differently, and @bunnery/jobs has a call for each: `list` with a name or a search, `page` with a total, `walk` with a cursor, and `getJobs` by id.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `search.ts`. It adds twelve jobs under three names, then reads them each way:
+
+```ts title="search.ts" from="examples/docs/jobs/how-to/search-jobs/search.ts"
+import type { JobCursorKey } from "@bunnery/jobs";
+import { BunJobs } from "@bunnery/jobs";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+const tasks = jobs.queue<{ order: string }>("tasks");
+
+// Twelve jobs under three names, with ids a person knows.
+const names = ["sendEmail", "resizeImage", "buildReport"];
+await tasks.addBulk(
+  Array.from({ length: 12 }, (_, i) => ({
+    name: names[i % 3],
+    data: { order: `ord-${i + 1}` },
+    opts: { jobId: `INV-${String(i + 1).padStart(3, "0")}` },
+  })),
+);
+const ids = (list: { id: string }[]) => list.map((job) => job.id).join(" ");
+
+// One name, or several: an exact match.
+const emails = await tasks.list("waiting", { name: "sendEmail" });
+console.log(`sendEmail: ${ids(emails)}`);
+
+// A piece of the id or the name, in any case.
+const found = await tasks.list("waiting", { search: "inv-01" });
+console.log(`"inv-01": ${ids(found)}`);
+
+// One page of a table, and how many matched in all.
+const page = await tasks.page("waiting", {
+  name: ["sendEmail", "resizeImage"],
+  offset: 4,
+  limit: 4,
+});
+console.log(`page 2: ${ids(page.jobs)}, of ${page.total}`);
+
+// Every job to the end, five at a time, missing none.
+let after: JobCursorKey | undefined;
+let walked = 0;
+do {
+  const next = await tasks.walk("waiting", { limit: 5, after });
+  walked += next.jobs.length;
+  after = next.next ?? undefined;
+} while (after);
+console.log(`walked: ${walked}`);
+
+// Several ids in one call: null for one that does not exist.
+const picked = await tasks.getJobs(["INV-005", "INV-099"]);
+const orders = picked.map((job) => job?.data.order ?? "none");
+console.log(`by id: ${orders.join(", ")}`);
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun search.ts
+```
+
+```text title="You should see"
+sendEmail: INV-001 INV-004 INV-007 INV-010
+"inv-01": INV-010 INV-011 INV-012
+page 2: INV-007 INV-008 INV-010 INV-011, of 8
+walked: 12
+by id: ord-5, none
+```
+
+## What the code does
+
+- **`name`** matches a job's name exactly: one name, or a list of them.
+- **`search`** finds text anywhere in a job's id or name, whatever its case. It never looks in a job's data: `"ord-3"` finds nothing here. Every character is taken as it is, so `%` and `_` match themselves.
+- **`page(state, { offset, limit })`** is a slice and the count of everything that matched, what a table needs for "page 2 of 7". `list` takes the same options and leaves the count out.
+- **`walk(state, { limit, after })`** reads a page after a cursor and answers `next`, the cursor for the page after. `next` is `null` only when the walk is done. A page shorter than `limit` is not the end: a filter can shorten a page in the middle.
+- **`getJobs(ids)`** reads several jobs by id in one call, in the order asked, with `null` for an id that has no job.
+- **The state** comes first in each, or a list of states: `page(["waiting", "delayed"], …)`.
+
+## Page or walk
+
+Use `page` to show a person a slice. Use `walk` to go through every job. An offset counts jobs, so while workers take jobs off the front of a busy queue, every later job moves up under the count, and the next page steps over some of them. A cursor names the last job a page showed, so nothing moves under it. It cannot jump to page 7, which is what an offset is still for.
+
+## On a large queue
+
+No index serves a piece of text, so a `search` looks at every job in the states it names. On a queue with a large backlog, search a small state, or give a `name` too.
+
+## Next
+
+[Show job counts, workers and throughput in Bun](/jobs/how-to/build-a-queue-dashboard/) puts the numbers beside these reads on a page of your own.

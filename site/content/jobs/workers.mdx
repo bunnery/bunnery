@@ -119,7 +119,7 @@ export const worker = new BunQueueWorker<{ ids: number[] }>(
 
 ## If a worker dies
 
-A worker holds a lock on each job it runs, and renews it every ten seconds. If the program crashes, the lock runs out within 30 seconds, and a check that runs every 30 seconds gives the job to another worker: under a minute in all. Nothing is needed from you, but it does mean a job can start twice. Write jobs so that running one twice does no harm, for example by checking whether the email was already sent. [Recover jobs when a Bun worker crashes](/jobs/how-to/recover-from-a-crashed-worker/) kills a worker mid-job to show it.
+A worker holds a lock on each job it runs, and renews it every ten seconds. If the program crashes, the lock runs out within 30 seconds, and a check that runs every 30 seconds gives the job to another worker: under a minute in all. Nothing is needed from you, but it does mean a job can start twice. Write jobs so that running one twice does no harm, for example by checking whether the email was already sent. [Recover jobs when a Bun worker crashes](/jobs/how-to/recover-from-a-crashed-worker/) kills a worker mid-job to show it. To see afterwards which worker ran a job: [Find which worker and server ran a job](/jobs/how-to/see-which-worker-ran-a-job/).
 
 To stop one job while it runs, see [Cancel a running background job in Bun](/jobs/how-to/cancel-a-running-job/). To cap one kind of job across every worker, see [Limit how many jobs of one kind run at once](/jobs/how-to/limit-jobs-of-one-kind/).
 

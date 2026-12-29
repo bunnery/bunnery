@@ -1,0 +1,156 @@
+---
+title: Pause or trigger a scheduled script remotely
+navTitle: Control a runner remotely
+description: Pause, reschedule, resume or run a @bunnery/jobs runner that another program owns, from an admin script or a second server, through the store they share.
+related:
+  - /jobs/runner/
+  - /jobs/how-to/read-a-scripts-logs/
+  - /jobs/management/
+---
+
+Your app runs a nightly clean-up with a runner. Tonight the database is being moved, and the clean-up must not run. You do not want to deploy the app to stop it. A runner keeps its state in its store, so any program that can reach the store can pause it, change its schedule, resume it or ask for a run. The program that owns the runner hears the change and acts on it.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `cleanup.ts`, the script the runner runs:
+
+```ts title="cleanup.ts" from="examples/docs/jobs/how-to/control-a-runner-from-another-process/cleanup.ts"
+import { defineHandler } from "@bunnery/jobs";
+
+export interface Args {
+  days: number;
+}
+
+export default defineHandler<Args, string>(async (ctx) => {
+  await Bun.sleep(200); // pretend to delete files
+  return `removed files older than ${ctx.args.days} days`;
+});
+```
+
+Create `owner.ts`. It owns the runner, which runs the script at 2:00 every night, and keeps its state in `jobs.db`:
+
+```ts title="owner.ts" from="examples/docs/jobs/how-to/control-a-runner-from-another-process/owner.ts"
+import type { Args } from "./cleanup";
+import process from "node:process";
+import { BunRunner } from "@bunnery/jobs";
+
+// The program that owns the runner: it runs its schedule.
+const runner = new BunRunner<Args, string>({
+  id: "nightly-cleanup",
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+  file: new URL("./cleanup.ts", import.meta.url),
+  executionMode: "in-process",
+  schedule: "0 2 * * *",
+  args: { days: 90 },
+  control: true,
+});
+runner.on("paused", () => console.log("owner: paused"));
+runner.on("resumed", () => console.log("owner: resumed"));
+runner.on("finished", (_run, result) => console.log(`owner: ${result}`));
+
+process.once("SIGTERM", () => void runner.stop());
+await runner.start();
+console.log("Owner running nightly-cleanup");
+```
+
+```sh title="Terminal"
+bun owner.ts
+```
+
+```text title="You should see"
+Owner running nightly-cleanup
+```
+
+Leave it running. Create `admin.ts`, a separate program that controls the runner through the store:
+
+```ts title="admin.ts" from="examples/docs/jobs/how-to/control-a-runner-from-another-process/admin.ts"
+import type { Args } from "./cleanup";
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+// An admin script: it defines no runner, and knows only the
+// runner's id, the namespace and the store.
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+const cleanup = await jobs.runners.controller<Args, string>("nightly-cleanup");
+
+const command = process.argv[2] ?? "info";
+if (command === "pause") await cleanup.pause();
+if (command === "resume") await cleanup.resume();
+if (command === "reschedule") {
+  await cleanup.updateSchedule({ cron: "30 4 * * *", tz: "UTC" });
+}
+if (command === "run") {
+  const before = (await cleanup.stats()).success;
+  const answer = await cleanup.trigger({ args: { days: 7 } });
+  console.log(`run: ${answer.outcome}`);
+  // The owner runs it; wait until its run is recorded.
+  while ((await cleanup.stats()).success === before) await Bun.sleep(100);
+  const [last] = await cleanup.history(1);
+  // A result too large to store is kept as a summary, not a string.
+  const result = typeof last?.result === "string" ? last.result : "not kept";
+  console.log(`last run: ${last?.status}, ${result}`);
+}
+
+const { schedule, isPaused } = await cleanup.info();
+const cron = schedule && "cron" in schedule ? schedule.cron : "none";
+console.log(`schedule: ${cron}, paused: ${isPaused}`);
+await jobs.close();
+```
+
+In a second terminal, pause the runner and move it to 4:30:
+
+```sh title="Terminal"
+bun admin.ts pause
+bun admin.ts reschedule
+```
+
+```text title="You should see"
+schedule: 0 2 * * *, paused: true
+schedule: 30 4 * * *, paused: true
+```
+
+The first terminal prints `owner: paused`. Now resume it, and ask for a run now, of the last seven days:
+
+```sh title="Terminal"
+bun admin.ts resume
+bun admin.ts run
+```
+
+```text title="You should see"
+schedule: 30 4 * * *, paused: false
+run: queued
+last run: success, removed files older than 7 days
+schedule: 30 4 * * *, paused: false
+```
+
+The run happened in the owner, which printed `owner: removed files older than 7 days`.
+
+## What the code does
+
+- **`control: true`** makes the owner listen for changes other programs make, so it applies each one within tens of milliseconds.
+- **`jobs.runners.controller(id)`** gives a handle on a runner by its id, from a program that defines none. It throws a `RunnerNotFoundError` when the store knows no runner of that id.
+- **`pause()`, `resume()` and `updateSchedule()`** write to the store, and need nothing of the owner: they work while it is down, and it takes them up when it starts.
+- **`trigger()`** from another program is `queued`, not `started`: the owner takes it from the store and runs it.
+- **`info()`, `stats()` and `history(n)`** read the runner's state, its counts and its recent runs.
+
+## How soon the owner hears it
+
+Every runner takes up changes made in the store: it reads them again every `syncInterval`, 30 seconds by default. `control` decides whether it also listens for them, to apply each one at once. Its default, `"auto"`, listens on the memory and Redis stores, and not on SQL, MongoDB or the file store, where listening is a query every few dozen milliseconds for each runner. That is why `owner.ts` sets `control: true`: on SQLite, a pause would otherwise reach it up to 30 seconds later.
+
+## What no other program can do
+
+No other program can stop a run that has started: only the program running it can. `pause()` stops the next runs, not the current one.
+
+## Next
+
+[Capture and read a scheduled script's logs](/jobs/how-to/read-a-scripts-logs/) shows what the clean-up printed, from any program.

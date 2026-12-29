@@ -144,7 +144,7 @@ export const driver: DriverConfig = {
 };
 ```
 
-The changes it makes by default do not stop a running queue, apart from new indexes on SQLite, which hold up new jobs while they are built.
+The changes it makes by default do not stop a running queue, apart from new indexes on SQLite, which hold up new jobs while they are built. To plan the changes first, and choose when to rewrite a column: [Update job tables after upgrading @bunnery/jobs](/jobs/how-to/update-job-tables/). For a database that fails over: [Keep a Bun job queue running through a failover](/jobs/how-to/survive-a-database-failover/).
 
 @bunnery/cache and @bunnery/security can keep their tables in the same database as the queues, each under its own prefix: [One database for jobs, cache and security](/sql/how-to/share-a-database-between-packages/).
 

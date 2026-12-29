@@ -1,0 +1,149 @@
+---
+title: Capture and read a scheduled script's logs
+navTitle: Read a script's logs
+description: Keep every line a @bunnery/jobs runner script prints, with secrets hidden, read it a page at a time after the run, and follow it live while the script runs.
+related:
+  - /jobs/runner/
+  - /jobs/management/
+  - /jobs/how-to/control-a-runner-from-another-process/
+---
+
+Last night's reindex failed, and the server that ran it has been replaced since. What did the script print? A runner keeps each run's output in its store, beside the run's record: every line the script printed, numbered, with secrets hidden before it is stored. You read it back a page at a time, from any program that reaches the store.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs zod
+```
+
+Create `task.ts`, the script. It prints a password by mistake, then a line a batch:
+
+```ts title="task.ts" from="examples/docs/jobs/how-to/read-a-scripts-logs/task.ts"
+import { defineHandler } from "@bunnery/jobs";
+
+export default defineHandler<{ batches: number }, string>(async (ctx) => {
+  console.log("connecting with DB_PASSWORD=hunter2");
+  for (let batch = 1; batch <= ctx.args.batches; batch++) {
+    console.log(`indexed batch ${batch}`);
+  }
+  ctx.log("done", { fields: { rows: ctx.args.batches * 100 } });
+  return "reindexed";
+});
+```
+
+Create `logs.ts`. It runs the script once, then reads its log through the management API, three lines a page:
+
+```ts title="logs.ts" from="examples/docs/jobs/how-to/read-a-scripts-logs/logs.ts"
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+import { z } from "zod";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+  publishEvents: true,
+});
+const runner = jobs.runner<{ batches: number }, string>({
+  id: "reindex",
+  file: new URL("./task.ts", import.meta.url),
+  args: { batches: 4 },
+});
+await runner.start();
+
+const finished = Promise.withResolvers<string>();
+runner.once("finished", (run) => finished.resolve(run.runId));
+await runner.trigger();
+const runId = await finished.promise;
+
+// The management API serves the log; here it is asked with no server.
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs",
+  authorize: () => true,
+});
+const Page = z.object({
+  items: z.array(
+    z.object({ seq: z.number(), stream: z.string(), message: z.string() }),
+  ),
+  lastSeq: z.number(),
+});
+
+// Three lines a page: each page starts after the last line read.
+let since = 0;
+for (let page = 1; ; page++) {
+  const path = `/runners/reindex/runs/${runId}/logs?limit=3&since=${since}`;
+  const { items, lastSeq } = Page.parse(
+    await (await api.router.fetch(path)).json(),
+  );
+  if (items.length === 0) break;
+  console.log(`page ${page}:`);
+  for (const line of items)
+    console.log(`  ${line.seq} ${line.stream}: ${line.message}`);
+  since = items.at(-1)?.seq ?? lastSeq;
+}
+await runner.stop();
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun logs.ts
+```
+
+```text title="You should see"
+connecting with DB_PASSWORD=hunter2
+indexed batch 1
+indexed batch 2
+indexed batch 3
+indexed batch 4
+page 1:
+  1 stdout: connecting with DB_PASSWORD=[REDACTED]
+  2 stdout: indexed batch 1
+  3 stdout: indexed batch 2
+page 2:
+  4 stdout: indexed batch 3
+  5 stdout: indexed batch 4
+  6 log: done rows=400
+```
+
+The first five lines are the script itself printing, as it always does: capture copies the output and never hides it. The pages are the stored copy, where the password is `[REDACTED]`.
+
+## What the code does
+
+- **Capture is on by default.** A script run in its own process (the default) has its `stdout` and `stderr` stored line by line. One run in a `Worker` or in this process has its `console.log`, `info` and `debug` stored as `stdout`, and `warn` and `error` as `stderr`.
+- **`ctx.log(message, { fields })`** writes a line to the `log` stream from any mode, with its fields added as `key=value`. It never throws and is not awaited.
+- **Secrets are hidden** before a line is stored: a value after a word such as `password`, `token`, `secret` or `authorization`, a `Bearer` token, a password in a URL, and a JSON Web Token.
+- **`GET /runners/:runner/runs/:runId/logs`** serves a page: `items`, each with its `seq`, `stream` and `message`, and the run's `lastSeq` and `dropped`. `since` reads the lines after a `seq`, so a reader never repeats or skips one. `api.router.fetch` asks it with no server; mounted on your app, it is the same request over HTTP.
+
+## Limit what is kept
+
+`captureLogs` sets the bounds, each `0` for no bound:
+
+```ts
+import { BunJobs } from "@bunnery/jobs";
+
+const jobs = new BunJobs({ namespace: "my-app" });
+jobs.runner({
+  id: "reindex",
+  file: new URL("./task.ts", import.meta.url),
+  captureLogs: {
+    maxLines: 5000, // lines kept for one run, the oldest go first
+    maxLineBytes: 4096, // a longer line is cut, and marked truncated
+    redact: { keys: ["ssn"], patterns: [/sk_live_\w+/] },
+  },
+});
+```
+
+Lines are numbered from one, and the numbers survive a trim, so `dropped` says how many a run lost. `captureLogs: false` stores nothing. Which runs keep a log is the runner's `keepHistory`: a run in the history has its log, and `clearHistory()` removes both.
+
+## Follow a run live
+
+With `publishEvents: true` on `BunJobs`, a run that writes lines publishes a `logs` event, `{ runId, lastSeq }`, at most once every 500 ms. It carries no text: on each one, read the page `since` the last `seq` you have. A missed event only delays you, since the next one leads to every line. The management API's live socket relays these events to a browser.
+
+## What is not captured
+
+`process.stdout.write` from a run in a `Worker` or in this process, a program the script starts with its own output, and console methods other than `log`, `info`, `debug`, `warn` and `error`. Those reach the terminal only.
+
+## Next
+
+[Pause or trigger a scheduled script remotely](/jobs/how-to/control-a-runner-from-another-process/) runs the script again from another program.

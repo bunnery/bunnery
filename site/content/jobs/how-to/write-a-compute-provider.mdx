@@ -1,0 +1,343 @@
+---
+title: Write a compute provider for @bunnery/jobs
+navTitle: Write a compute provider
+description: Package a summoner for your platform as a @bunnery/jobs compute provider, declare its secrets, and test it with the conformance kit and no cloud account.
+related:
+  - /jobs/summoning/
+  - /jobs/how-to/summon-workers-on-this-machine/
+  - /jobs/how-to/share-a-summon-budget/
+---
+
+@bunnery/jobs can start workers when jobs are waiting, on a platform that runs containers or functions. It does that through a compute provider: a small package that turns "start two workers" into your platform's API calls. If your platform has none yet, you write one. This page writes a provider for a made-up platform, `my-compute`, and tests it with the conformance kit against a fake of the platform, so no cloud account is needed.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs zod
+```
+
+Create `provider.ts`. It checks its settings, starts runs, reads their state and stops them:
+
+```ts title="provider.ts" from="examples/docs/jobs/how-to/write-a-compute-provider/provider.ts"
+import type {
+  ProviderCallContext,
+  ProviderErrorKind,
+  SummonCapabilities,
+  UnitStatus,
+} from "@bunnery/jobs/provider";
+import { defineComputeProvider, ProviderError } from "@bunnery/jobs/provider";
+import { z } from "zod";
+
+// What an app passes: checked when the provider is called.
+export const Config = z.object({
+  url: z.url(),
+  pool: z
+    .string()
+    .regex(/^[a-z0-9-]{1,40}$/, "1-40 lowercase letters, digits and dashes"),
+  apiToken: z.string().min(8),
+});
+export type MyComputeConfig = z.input<typeof Config>;
+type Valid = z.output<typeof Config>;
+
+// What the platform answers.
+const Runs = z.object({
+  runs: z.array(z.object({ id: z.string() })),
+  failures: z.array(z.object({ reason: z.string() })).optional(),
+});
+const Refusal = z.object({ error: z.object({ code: z.string() }) });
+const Statuses = z.object({
+  runs: z.array(
+    z.object({
+      id: z.string(),
+      state: z.string(),
+      exitCode: z.number().optional(),
+    }),
+  ),
+});
+const STATES: Record<string, UnitStatus["state"]> = {
+  QUEUED: "pending",
+  RUNNING: "running",
+  STOPPED: "exited",
+  FAILED: "failed",
+};
+
+// The platform's refusals, as the kinds the controller acts on.
+function kindOf(status: number, code: string | undefined): ProviderErrorKind {
+  if (code === "QuotaExceeded") return "quota";
+  if (status === 401 || status === 403) return "auth";
+  if (status === 429) return "throttled";
+  if (status === 400 || status === 404) return "misconfigured";
+  return status === 409 ? "conflict" : "transient";
+}
+
+async function call(
+  config: Valid,
+  ctx: ProviderCallContext,
+  method: string,
+  path: string,
+  body?: object,
+) {
+  let response: Response;
+  try {
+    response = await ctx.fetch(`${config.url}/v1/pools/${config.pool}${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${config.apiToken}`,
+        "content-type": "application/json",
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: ctx.signal,
+    });
+  } catch (error) {
+    if (ctx.signal.aborted) throw error;
+    throw new ProviderError("my-compute could not be reached", "transient");
+  }
+  if (!response.ok) {
+    const refusal = Refusal.safeParse(await response.json().catch(() => null));
+    const code = refusal.success ? refusal.data.error.code : undefined;
+    const retryAfter = Number(response.headers.get("retry-after"));
+    throw new ProviderError(
+      `my-compute answered ${response.status}`,
+      kindOf(response.status, code),
+      {
+        status: response.status,
+        ...(code === undefined ? {} : { platformCode: code }),
+        ...(Number.isFinite(retryAfter) && retryAfter > 0
+          ? { retryAfterMs: retryAfter * 1000 }
+          : {}),
+      },
+    );
+  }
+  return response;
+}
+
+const capabilities: SummonCapabilities = {
+  style: "launch",
+  dedupe: {
+    kind: "token",
+    maxLength: 64,
+    charset: "A-Za-z0-9-",
+    scope: "pool",
+    ttlMs: 86_400_000,
+    strict: true,
+  },
+  passes: "argv",
+  bootBudgetMs: 60_000,
+  shutdown: { signal: "SIGTERM", graceMs: 30_000 },
+  maxLifetimeMs: 86_400_000,
+  enforcesLifetime: true,
+  maxCountPerCall: 10,
+};
+
+export const myCompute = defineComputeProvider<Valid, MyComputeConfig>({
+  name: "bun-jobs-provider-my-compute",
+  version: "0.1.0",
+  kind: "my-compute",
+  apiVersion: { core: "0.1", summon: "0.2" },
+  config: Config,
+  secrets: ["apiToken"],
+  describe: (config) => ({ pool: config.pool }),
+  summon: (config) => ({
+    capabilities,
+    summon: async (request, ctx) => {
+      const response = await call(config, ctx, "POST", "/runs", {
+        token: request.dedupeKey,
+        count: request.count,
+        args: request.argv,
+        env: request.env,
+        maxRuntimeSeconds: Math.ceil(request.maxLifetimeMs / 1000),
+      });
+      const answer = Runs.parse(await response.json());
+      // A 200 that started nothing: the platform has no room now.
+      const failure = answer.failures?.[0];
+      if (failure) return { status: "unavailable", reason: failure.reason };
+      const handles = answer.runs.map((run) => run.id);
+      return response.status === 201
+        ? { status: "started", handles }
+        : { status: "deduped", handles };
+    },
+    status: async (handles, ctx) => {
+      const ids = handles.map(encodeURIComponent).join(",");
+      const { runs } = Statuses.parse(
+        await (await call(config, ctx, "GET", `/runs?ids=${ids}`)).json(),
+      );
+      return handles.map((handle) => {
+        const run = runs.find((one) => one.id === handle);
+        const state = (run && STATES[run.state]) ?? "unknown";
+        return run?.exitCode === undefined
+          ? { handle, state }
+          : { handle, state, exitCode: run.exitCode };
+      });
+    },
+    cancel: async (handles, ctx) => {
+      await call(config, ctx, "POST", "/runs/stop", { ids: handles });
+    },
+  }),
+});
+```
+
+Create `fake.ts`, a stand-in for the platform's API. The kit's `fakePlatform` does the hard part: each run it starts is a real worker process, and it can make the next call fail the ways a real platform does:
+
+```ts title="fake.ts" from="examples/docs/jobs/how-to/write-a-compute-provider/fake.ts"
+import type { FakePlatform, FakeUnit } from "@bunnery/jobs/provider/testing";
+import { fakePlatform } from "@bunnery/jobs/provider/testing";
+import { z } from "zod";
+
+// A stand-in for the platform's API, with real worker processes behind it.
+const RunsBody = z.object({
+  token: z.string(),
+  count: z.number().int().min(1).max(10),
+  args: z.array(z.string()),
+  env: z.record(z.string(), z.string()).optional(),
+  maxRuntimeSeconds: z.number().int().min(1).max(86_400),
+});
+const StopBody = z.object({ ids: z.array(z.string()) });
+const STATES: Record<FakeUnit["state"], string> = {
+  pending: "QUEUED",
+  running: "RUNNING",
+  exited: "STOPPED",
+};
+
+const authorized = (request: Request) =>
+  /^Bearer \S+$/.test(request.headers.get("authorization") ?? "");
+const refusal = (
+  status: number,
+  code: string,
+  headers: Record<string, string> = {},
+) => Response.json({ error: { code, message: code } }, { status, headers });
+const refused = () => refusal(401, "InvalidToken");
+
+export async function myComputeFake(): Promise<FakePlatform> {
+  const bodies = new Map<string, string>();
+  return await fakePlatform(
+    {
+      "POST /v1/pools/:pool/runs": async (request, state) => {
+        if (!authorized(request)) return refused();
+        const text = await request.text();
+        const body = RunsBody.safeParse(JSON.parse(text));
+        if (!body.success) return refusal(400, "InvalidParameter");
+        const earlier = state.recall(body.data.token);
+        if (earlier) {
+          return bodies.get(body.data.token) === text
+            ? Response.json({
+                runs: earlier.map((unit) => ({ id: unit.handle })),
+              })
+            : refusal(409, "TokenReused");
+        }
+        bodies.set(body.data.token, text);
+        const runs = Array.from({ length: body.data.count }, () => ({
+          id: state.start({
+            argv: body.data.args,
+            env: body.data.env ?? {},
+            token: body.data.token,
+          }).handle,
+        }));
+        return Response.json({ runs }, { status: 201 });
+      },
+      "GET /v1/pools/:pool/runs": (request, state) => {
+        if (!authorized(request)) return refused();
+        const ids = (new URL(request.url).searchParams.get("ids") ?? "")
+          .split(",")
+          .filter(Boolean);
+        const runs = ids.flatMap((id) => {
+          const unit = state.unit(id);
+          return unit ? [{ id, state: STATES[unit.state] }] : [];
+        });
+        return Response.json({ runs });
+      },
+      "POST /v1/pools/:pool/runs/stop": async (request, state) => {
+        if (!authorized(request)) return refused();
+        for (const id of StopBody.parse(await request.json()).ids)
+          state.stop(id);
+        return new Response(null, { status: 204 });
+      },
+    },
+    {
+      // The kit's "no room" answer, in this platform's shape.
+      faults: {
+        "capacity-200": () =>
+          Response.json({ runs: [], failures: [{ reason: "capacity" }] }),
+      },
+    },
+  );
+}
+```
+
+Create `provider.test.ts`. It runs the conformance kit against the fake:
+
+```ts title="provider.test.ts" from="examples/docs/jobs/how-to/write-a-compute-provider/provider.test.ts"
+import type { FakePlatform } from "@bunnery/jobs/provider/testing";
+import {
+  assertConformance,
+  runProviderConformance,
+} from "@bunnery/jobs/provider/testing";
+import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
+import { myComputeFake } from "./fake";
+import { myCompute } from "./provider";
+
+// The kit starts real worker processes: give it time.
+setDefaultTimeout(120_000);
+
+let platform: FakePlatform | undefined;
+afterEach(async () => await platform?.close());
+
+test("my-compute passes the conformance kit", async () => {
+  platform = await myComputeFake();
+  const config = {
+    url: platform.url,
+    pool: "workers",
+    apiToken: "test-token-not-a-real-one",
+  };
+  const report = await runProviderConformance(myCompute, {
+    config,
+    // Each must be refused, naming the field.
+    invalidConfigs: [
+      { config: { ...config, pool: "Not Valid" }, path: "pool" },
+      { config: { url: platform.url, pool: "workers" }, path: "apiToken" },
+    ],
+    platform,
+  });
+  assertConformance(report); // throws with the report when a "must" check fails
+  expect(report.checks.filter((check) => check.status === "fail")).toEqual([]);
+});
+```
+
+```sh title="Terminal"
+bun test
+```
+
+Among what it prints, you should see these lines:
+
+```text
+ 1 pass
+ 0 fail
+```
+
+The kit also prints its report: one line a check, marked passed, failed or skipped, with what it saw.
+
+## What the code does
+
+- **`defineComputeProvider`** names the provider (`name` and `version`, those of its npm package), the platform's `kind`, the provider API it was written for (`apiVersion`), its `config` schema and its `secrets`. A secret is never logged, nor shown by `describe()`.
+- **`config`** is any Standard Schema, such as a zod object. A bad setting is refused when the app calls the provider, with a `ConfigError` naming the field.
+- **`summon(config)`** answers what the platform can do (`capabilities`) and three calls: `summon` starts runs, `status` says what each is doing, `cancel` stops them.
+- **`request.dedupeKey`** goes to the platform as an idempotency token, so a call retried after a lost answer starts nothing twice: the platform answers the same runs, and the provider says `deduped`.
+- **`request.maxLifetimeMs`** goes to the platform too, so a run that never ends is stopped by the platform.
+- **`ProviderError(message, kind)`** tells the controller how to treat a failure. `transient` and `throttled` are tried again later. `quota` is recorded as no room, not as a failure. `auth` and `misconfigured` open the controller's circuit, so it stops calling for a while, since a retry cannot fix them. A `retryAfterMs` from the platform's `Retry-After` is waited out before the next call.
+- **A 200 that started nothing** is `{ status: "unavailable", reason }`, not an error: the platform has no room now.
+- **`ctx.fetch` and `ctx.signal`** are the controller's: use them for every call, so its timeout stops the call and the kit can see the requests.
+
+## What the kit checks
+
+`runProviderConformance` checks settings, retries, each kind of error, timeouts, secrets kept out of logs, a run's arguments arriving whole, and workers that start, take jobs and stop. Each check is a `must` or a `should`. `assertConformance` throws when a `must` failed, and allows a `should` as a warning. A check that does not apply is skipped: here the ones for platforms that keep a pool of workers and change its size, and those of `validate()`.
+
+## Before you publish
+
+- **Add `validate(config, ctx)`**, a check that starts nothing, such as reading the pool with the token. Apps run it before they rely on the provider, and the kit then checks it too.
+- **Name the package `bun-jobs-provider-<platform>`**, with @bunnery/jobs as a peer dependency.
+- **Start from the template**: [templates/compute-provider](https://github.com/bunnery/bunnery/tree/develop/templates/compute-provider) is a complete provider of this shape, with `validate()`, a token read from a file, its error mapping and a consumer type check.
+
+## Next
+
+[Start job workers on demand in Bun](/jobs/summoning/) uses a provider from an app.

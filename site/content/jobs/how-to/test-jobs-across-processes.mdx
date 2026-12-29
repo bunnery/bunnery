@@ -1,0 +1,159 @@
+---
+title: Test a worker against a real store in bun:test
+navTitle: Test jobs across processes
+description: Run a @bunnery/jobs producer and its worker in two processes inside one bun:test file, on a temporary SQLite file, and check that each job ran exactly once.
+related:
+  - /jobs/how-to/test-background-jobs/
+  - /jobs/storage/
+  - /jobs/workers/
+---
+
+A test with the memory store runs the queue and its worker in one process. In production they are separate programs, often several workers, sharing one database, and that is where a job can run twice or not at all. This test starts the real programs as separate processes on a temporary SQLite file, the way they run in production, and checks that each job ran exactly once.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `producer.ts`, the side of your app that adds jobs. It adds forty and exits:
+
+```ts title="producer.ts" from="examples/docs/jobs/how-to/test-jobs-across-processes/producer.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+// Adds the jobs, then exits: the app's side.
+const jobs = new BunJobs({
+  namespace: "orders",
+  driver: { type: "sql", url: `sqlite://${process.env.JOBS_DB}` },
+});
+const orders = jobs.queue<{ order: number }>("orders");
+await orders.addBulk(
+  Array.from({ length: 40 }, (_, order) => ({
+    name: "ship",
+    data: { order },
+    opts: { jobId: `order-${order}` },
+  })),
+);
+await jobs.close();
+```
+
+Create `consumer.ts`, the worker. Each job answers the worker's process id, so the test can tell who ran it:
+
+```ts title="consumer.ts" from="examples/docs/jobs/how-to/test-jobs-across-processes/consumer.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+// Runs the jobs until it is told to stop: the worker's side.
+const jobs = new BunJobs({
+  namespace: "orders",
+  driver: { type: "sql", url: `sqlite://${process.env.JOBS_DB}` },
+});
+const worker = jobs.worker<{ order: number }, number>(
+  "orders",
+  async () => {
+    await Bun.sleep(5);
+    return process.pid;
+  },
+  { concurrency: 4, pollInterval: 25 },
+);
+process.once("SIGTERM", () => void jobs.close().then(() => process.exit(0)));
+void worker.run();
+console.log("ready");
+```
+
+Create `cross.test.ts`. It starts two workers, runs the producer, and reads what happened:
+
+```ts title="cross.test.ts" from="examples/docs/jobs/how-to/test-jobs-across-processes/cross.test.ts"
+import type { Subprocess } from "bun";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import process from "node:process";
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { BunJobs } from "@bunnery/jobs";
+
+let dir = "";
+let env: Record<string, string> = {};
+const consumers: Subprocess<"ignore", "pipe", "inherit">[] = [];
+
+// Starts a script with the test's database, and waits for it to say "ready".
+async function start(script: string) {
+  const child = Bun.spawn([process.execPath, join(import.meta.dir, script)], {
+    env,
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "inherit",
+  });
+  const reader = child.stdout.getReader();
+  const { value } = await reader.read();
+  expect(new TextDecoder().decode(value)).toContain("ready");
+  reader.releaseLock();
+  return child;
+}
+
+beforeAll(async () => {
+  dir = await mkdtemp(join(tmpdir(), "jobs-test-"));
+  env = { ...process.env, JOBS_DB: join(dir, "jobs.db") };
+  consumers.push(await start("consumer.ts"), await start("consumer.ts"));
+});
+
+afterAll(async () => {
+  for (const child of consumers) child.kill("SIGTERM");
+  await Promise.all(consumers.map((child) => child.exited));
+  await rm(dir, { recursive: true, force: true });
+});
+
+test("two workers run each job exactly once", async () => {
+  const producer = Bun.spawn(
+    [process.execPath, join(import.meta.dir, "producer.ts")],
+    { env },
+  );
+  expect(await producer.exited).toBe(0);
+
+  const jobs = new BunJobs({
+    namespace: "orders",
+    driver: { type: "sql", url: `sqlite://${env.JOBS_DB}` },
+  });
+  const orders = jobs.queue<{ order: number }, number>("orders");
+  while ((await orders.count("completed")) < 40) await Bun.sleep(50);
+
+  const done = await orders.list("completed", { limit: 100 });
+  expect(done).toHaveLength(40);
+  expect(new Set(done.map((job) => job.id)).size).toBe(40);
+  expect(done.every((job) => job.attemptsMade === 1)).toBe(true);
+  // Each job answered the pid of the worker that ran it: one of the two.
+  const pids = consumers.map((child) => child.pid);
+  expect(done.every((job) => pids.includes(job.returnValue ?? 0))).toBe(true);
+  await jobs.close();
+}, 30_000);
+```
+
+```sh title="Terminal"
+bun test
+```
+
+Among what it prints, you should see these lines:
+
+```text
+ 1 pass
+ 0 fail
+```
+
+## What the code does
+
+- **`JOBS_DB`** names the database file, so each program reaches the same store, and each test run gets a new one in a temporary folder.
+- **SQLite** is a real shared store: one file that every process on the machine can use, where a claim is exclusive. The memory store cannot be shared between processes.
+- **`start()`** waits for each worker's `ready` line before the jobs go in, so the test does not depend on how fast a process starts.
+- **The checks**: forty jobs completed, forty different ids, one attempt each, and each answered by one of the two workers.
+- **`afterAll`** stops both workers with `SIGTERM`, waits for them to exit, and removes the folder. Each worker closes its context on `SIGTERM`, so no process outlives the test.
+
+## On another store
+
+To test on Postgres or Redis, give each program the store's URL instead of the file, and a namespace of its own for each run, so two runs never share jobs, and remove it afterwards with `jobs.purge()`, which deletes that namespace alone.
+
+## Next
+
+[Test background jobs with bun test](/jobs/how-to/test-background-jobs/) tests a worker in one process, for the cases that need no second program.
