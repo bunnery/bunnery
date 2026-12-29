@@ -170,7 +170,13 @@ const ROUND_TRIP_WITHIN_MS = 10_000;
 export async function argvChecks(run: KitRun): Promise<void> {
   const id = "summon.argv.round-trip";
   if (run.capabilities.passes !== "argv") {
-    run.set(id, "skip", "passes is none: the platform passes no arguments");
+    run.set(
+      id,
+      "skip",
+      run.capabilities.passes === "lookup"
+        ? "passes is lookup: the unit runs on static arguments and looks its attempt up, which the handoffs check"
+        : "passes is none: the platform passes no arguments",
+    );
     return;
   }
   if (run.selfHosted) {

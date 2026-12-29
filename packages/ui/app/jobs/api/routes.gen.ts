@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: 5e357bdfd1b4e9ab
+ * typesHash: 834f95c409607de9
  */
 import type { RouteManifest } from "@bunnery/client";
 
@@ -12,7 +12,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "5e357bdfd1b4e9ab";
+export const typesHash = "834f95c409607de9";
 
 /** Any JSON value: what a schema that says nothing of its value describes. */
 type JsonValue =
@@ -1325,8 +1325,8 @@ export interface SummonCapabilities {
         /** No platform dedupe: the marker's compare-and-set is the whole guard. */
         kind: "none";
       };
-  /** How per-attempt values reach the process: `argv`, or `none` when the command line is fixed. */
-  passes: "argv" | "none";
+  /** How per-attempt values reach the process: `argv`, `none` when the command line is fixed, or `lookup` when it is fixed and the unit looks its attempt up at boot. */
+  passes: "argv" | "none" | "lookup";
   /** The default time an attempt counts as a worker on its way, in ms. */
   bootBudgetMs: number;
   shutdown: {

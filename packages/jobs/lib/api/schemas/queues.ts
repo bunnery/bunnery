@@ -494,9 +494,9 @@ const SummonCapabilitiesSchema = s.named(
         "How it starts compute: `launch` starts new units, `scale` sets a count, `wake` starts one of a fixed pool.",
     }),
     dedupe: SummonDedupeSchema,
-    passes: s.enum(["argv", "none"], {
+    passes: s.enum(["argv", "none", "lookup"], {
       description:
-        "How per-attempt values reach the process: `argv`, or `none` when the command line is fixed.",
+        "How per-attempt values reach the process: `argv`, `none` when the command line is fixed, or `lookup` when it is fixed and the unit looks its attempt up at boot.",
     }),
     bootBudgetMs: s.integer({
       minimum: 0,

@@ -1260,8 +1260,11 @@ export interface SummonCapabilitiesDto {
   style: "launch" | "scale" | "wake";
   /** How the platform dedupes a retried call. */
   dedupe: SummonDedupeDto;
-  /** How per-attempt values reach the process: `"argv"`, or `"none"`. */
-  passes: "argv" | "none";
+  /**
+   * How per-attempt values reach the process: `"argv"`, `"none"`, or
+   * `"lookup"` when the unit looks its attempt up at boot.
+   */
+  passes: "argv" | "none" | "lookup";
   /** The default time an attempt counts as a worker on its way, in ms. */
   bootBudgetMs: number;
   /** What the platform sends to stop a unit, and how long it waits. */

@@ -82,7 +82,9 @@ async function main(): Promise<never> {
     summoner: defineSummoner({
       kind,
       style: capabilities.style,
-      passes: capabilities.passes,
+      // A lookup unit is released by id, as an argv one is; the racer
+      // starts no unit, so only the claim's rules matter here.
+      passes: capabilities.passes === "lookup" ? "argv" : capabilities.passes,
       dedupe: capabilities.dedupe,
       bootBudget: capabilities.bootBudgetMs,
       shutdown: capabilities.shutdown,

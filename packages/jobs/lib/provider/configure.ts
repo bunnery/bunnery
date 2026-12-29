@@ -195,8 +195,8 @@ function checkFacet(identity: ProviderIdentity, facet: unknown): SummonFacet {
   if (!["launch", "scale", "wake"].includes(capabilities.style as string)) {
     throw malformed(identity, 'needs a style of "launch", "scale" or "wake"');
   }
-  if (!["argv", "none"].includes(capabilities.passes as string)) {
-    throw malformed(identity, 'needs passes of "argv" or "none"');
+  if (!["argv", "none", "lookup"].includes(capabilities.passes as string)) {
+    throw malformed(identity, 'needs passes of "argv", "none" or "lookup"');
   }
   if (
     !["token", "name", "none"].includes(capabilities.dedupe?.kind as string)

@@ -242,7 +242,14 @@ the provider is configured.
   [`SummonDedupe`](#summondedupe).
 - `passes`: how per-attempt values reach the process: `"argv"`, or `"none"`
   when the unit's command line is fixed. With `"none"` an attempt is released
-  by a live worker that started at most 5 s before it, not by id.
+  by a live worker that started at most 5 s before it, not by id. `"lookup"`
+  (summon `0.3`): the command line is fixed too, deployed once with the
+  policy's static arguments (`summonStaticArgs`), and the unit looks its
+  attempt id up at boot (`lookupSummon`), so attempts are released by id. The
+  request's `argv` is still built and handed to `summon()`, to compare with
+  the platform's fixed one rather than send. A controller refuses
+  `"lookup"` below summon `0.3` and for a shared unit of one queue, and holds
+  the summoner to one pending attempt (`maxPending` 1).
 - `bootBudgetMs`: how long an attempt counts as a worker on its way, by
   default. `SummonPolicy.bootBudget` overrides it.
 - `shutdown`: `{ signal, graceMs, graceMaxMs? }`: the stop signal
@@ -1026,7 +1033,8 @@ It is a `must` for a provider declaring summon `0.2` or later, and a
 `should` (a warning, `ok` stays true) for one declaring `0.1`, so a provider
 that conformed before still does. On a scale platform the kit then releases
 the unit it summoned, naming its queues and group, back to the count before;
-a release that throws fails the check. It is skipped under `passes: "none"`,
+a release that throws fails the check. It is skipped under `passes: "none"`
+and `"lookup"`,
 and when a scale or wake platform answers `already-running` and starts no
 unit; a launch platform answering that fails it, since a launch starts a
 unit per attempt.
@@ -1992,7 +2000,9 @@ The most recent outcome on the shared state.
 
 The argument names a summon passes and `summonedFromArgs` reads, each
 written `--bun-jobs-summon-<key>=<value>`: `id`, `kind`, `mode`,
-`namespace`, `group`, `queue`, `maxLifetimeMs`, `graceMs`. `queue` is
+`namespace`, `group`, `queue`, `maxLifetimeMs`, `graceMs`, and `lookup`
+(`--bun-jobs-summon-lookup=1`, the bare flag read the same way), which only
+a pool's static arguments carry, in place of an id. `queue` is
 repeated once per queue for a unit serving several, in the policy's order,
 and `group` is written for a shared unit (of one queue too, matching its
 release): a per-queue controller's arguments are what they always were. Given more than once, `queue` collects every value (the
@@ -2007,6 +2017,32 @@ or `undefined` when it was not summoned (no `--bun-jobs-summon-id=`) or is a
 runner child. Pass it to a worker as `{ summon }`. Call it in the main
 thread: Bun gives a `Worker` thread an empty `argv`, so it answers
 `undefined` there.
+
+### `summonStaticArgs`
+
+`summonStaticArgs(jobs, queueOrGroup)`: the static arguments a lookup pool
+(`passes: "lookup"`) is deployed with, for the controller of a queue or of a
+shared unit's group: every argument an attempt passes, in order, without
+`--bun-jobs-summon-id=`, with `--bun-jobs-summon-lookup=1` last. A
+`ConfigError` when no controller of `jobs` serves the name (or a group
+summoned per queue is named: name its queue), when the summoner does not
+declare `passes: "lookup"`, or while its provider is still checking its
+config.
+
+### `lookupSummon`
+
+`lookupSummon(jobs, argv?)`: a lookup unit's provenance, read at boot from
+the queue's state: the one pending attempt of the static `kind` whose boot
+budget has not run out, as a `SummonedArgs`; while an attempt is watched, a
+restarted instance's place, where a holder of its claim is gone; else
+`undefined`. A command line with an id answers as `summonedFromArgs` does,
+one with neither an id nor the lookup flag `undefined`, and so does a
+runner child. For a shared unit it first compares its queues with those its
+group's state names (absent: `undefined`); when they differ it logs one
+`error`, marks the attempt exited with `"lookup-members"`, code `1`, on
+every member queue, and parks, rejecting with the `ConfigError` once the
+process receives `SIGTERM` or `SIGINT`. Pass its answer to the workers and
+to `runSummoned`, with `mode: "until-stopped"`.
 
 ### `SummonedArgs`
 
@@ -2079,13 +2115,15 @@ How a summoned worker drains and stops.
 
 Why and how a summoned worker stopped.
 
-- `reason`: `"idle"`, `"parked"`, `"signal"`, `"deadline"`, `"error"` or
-  `"closed"`.
+- `reason`: `"idle"`, `"parked"`, `"signal"`, `"deadline"`, `"error"`,
+  `"closed"`, or `"lookup-members"`, which `lookupSummon` writes on a claim
+  for a unit whose queues are not its group's.
 - `signal`: optional. The signal, for `"signal"`.
 - `ranForMs`: how long it ran.
 - `completed`: jobs it completed.
 - `failed`: attempts it failed.
-- `code`: the exit code it used, or would have in `"in-invocation"` mode.
+- `code`: the exit code it used, or would have in `"in-invocation"` mode:
+  `1` for `"error"` and `"lookup-members"`, else `0`.
 - `queues`: optional. Each queue's `{ completed, failed }`, keyed by queue,
   when it ran a set of workers. Absent for `runSummoned(worker)`.
 

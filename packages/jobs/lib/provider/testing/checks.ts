@@ -60,7 +60,7 @@ function malformed(capabilities: SummonCapabilities): string | undefined {
   if (!["launch", "scale", "wake"].includes(c.style as string)) {
     return `style is ${JSON.stringify(c.style)}`;
   }
-  if (!["argv", "none"].includes(c.passes as string)) {
+  if (!["argv", "none", "lookup"].includes(c.passes as string)) {
     return `passes is ${JSON.stringify(c.passes)}`;
   }
   if (!positiveInt(c.bootBudgetMs)) {

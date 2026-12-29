@@ -52,7 +52,33 @@ export const SUMMON_ARGS = {
   maxLifetimeMs: "--bun-jobs-summon-max-lifetime-ms",
   /** The platform's grace after its stop signal, in ms, when the summoner knows it. */
   graceMs: "--bun-jobs-summon-grace-ms",
+  /**
+   * Marks a unit whose command line is fixed, deployed once with a pool's
+   * static arguments (`summonStaticArgs`): it carries no id, and looks its
+   * attempt up in the queue's state at boot (`lookupSummon`). Written
+   * `--bun-jobs-summon-lookup=1`; the bare flag is read the same way. Only a
+   * provider with `passes: "lookup"` starts such units. It makes the
+   * process's own summon controllers inert, like an id does.
+   */
+  lookup: "--bun-jobs-summon-lookup",
 } as const;
+
+/**
+ * Internal: whether a command line carries {@link SUMMON_ARGS.lookup}, as
+ * `--bun-jobs-summon-lookup=<value>` with a value other than empty, or as
+ * the bare flag.
+ */
+export function hasLookupFlag(
+  /** The command line. */
+  argv: readonly string[],
+): boolean {
+  const prefix = `${SUMMON_ARGS.lookup}=`;
+  return argv.some(
+    (arg) =>
+      arg === SUMMON_ARGS.lookup ||
+      (arg.startsWith(prefix) && arg.length > prefix.length),
+  );
+}
 
 /**
  * One argument's value: the last `--name=value` for `name`, or `undefined`.

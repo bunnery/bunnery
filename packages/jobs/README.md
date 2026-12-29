@@ -2754,6 +2754,64 @@ Throughput is a minute per bucket, for one queue at a time. Per-second
 buckets, the namespace total in one read, and series for runners and
 workers are [analytics](#analytics).
 
+### A unit on fixed arguments: `lookupSummon`
+
+Some platforms start every unit of a pool from one fixed command line, so an
+attempt cannot pass its id (a Cloud Run worker pool is one). A provider for
+such a platform declares `passes: "lookup"` (summon `0.3`): the pool is
+deployed once with the policy's **static arguments**, every argument an
+attempt passes but the id, plus `--bun-jobs-summon-lookup=1`, and each unit
+looks its attempt up in the queue's state when it boots.
+
+```ts
+import { BunJobs, lookupSummon, runSummoned, summonStaticArgs } from "@bunnery/jobs";
+
+// Once, where the policy is defined: print what the pool's command takes.
+console.log(summonStaticArgs(jobs, "media").join(" "));
+
+// In the unit, before it builds its workers:
+const summon = await lookupSummon(jobs); // undefined: run unsummoned
+const workers = ["emails", "images"].map((queue) =>
+  jobs.worker(queue, handlers[queue], { summon }),
+);
+await runSummoned(workers, { summon, mode: "until-stopped", grace: 10_000 });
+```
+
+- **`summonStaticArgs(jobs, queueOrGroup)`** names a queue, or a shared
+  unit's group; a group summoned per queue has a pool per queue, so name the
+  queue. It throws a `ConfigError` for a summoner that does not declare
+  `passes: "lookup"`. The arguments change with the policy's queues and
+  their order, the group's name, `maxLifetime` and the platform's grace:
+  redeploy the pool, at zero instances, when they do.
+- **`lookupSummon(jobs, argv?)`** answers the one pending attempt of its
+  kind whose boot budget has not run out, as `summonedFromArgs()` would
+  have answered it with the id on the command line. With none it answers
+  `undefined`, and the unit runs unsummoned. Always pass `mode:
+  "until-stopped"` and the pool's grace to `runSummoned`, so an instance
+  with no attempt does not exit on idle and get restarted by the pool. A
+  command line with an id reads as `summonedFromArgs()` reads it, so one
+  entry script serves both kinds of platform.
+- **A restarted instance takes its place back** while its attempt is still
+  watched (until the attempt's boot budget ends): the worker's claim takes
+  the place of the holder that is gone. Later, it runs unsummoned.
+- **A shared unit checks its queues** against the ones its group's state
+  names, which every claim of its controller writes. State that names none
+  (written by a per-queue controller, or by an older version) is not this
+  unit's, and answers `undefined`. Queues that differ are a misconfigured
+  pool: the unit logs one `error`, marks the attempt on every member queue
+  as exited with code `1` and reason `"lookup-members"`, so the controller
+  settles it `lost` with the detail `exited-with-error:lookup-members` at
+  its next check, and then **parks**, since a pool restarts an instance
+  that exits. Once the platform stops it (`SIGTERM` or `SIGINT`), the
+  promise rejects with that `ConfigError`.
+- **The controller holds such a summoner to one pending attempt**
+  (`maxPending` is clamped to 1, with a `warn` when it was set higher),
+  refuses it below summon `0.3`, and refuses it for a shared unit of one
+  queue, whose arguments name no group: summon that queue per queue.
+- **A unit on fixed arguments counts as summoned:** a `BunJobs` built in it
+  with a `summon` option has inert controllers (unless `fromSummoned`), as
+  one with an id on its command line does.
+
 ## Summoned workers: `runSummoned`
 
 A worker started on demand — by a summoner, a scaler or a platform's job
@@ -2812,11 +2870,11 @@ it fires on the first empty pass, before a dead worker's locks have lapsed.
 
 | Field | What it is |
 |---|---|
-| `reason` | `"idle"`, `"parked"` (an operator stopped it), `"signal"`, `"deadline"`, `"error"` (`run()` failed), or `"closed"` (something other than `runSummoned` closed the worker). |
+| `reason` | `"idle"`, `"parked"` (an operator stopped it), `"signal"`, `"deadline"`, `"error"` (`run()` failed), `"closed"` (something other than `runSummoned` closed the worker), or `"lookup-members"`, which only [`lookupSummon`](#a-unit-on-fixed-arguments-lookupsummon) writes on a claim, for a unit whose queues are not its group's. |
 | `signal` | The signal, for `"signal"`. |
 | `ranForMs` | How long it ran. |
 | `completed`, `failed` | Jobs it completed, attempts it failed. |
-| `code` | `0` for every reason but `"error"`, which is `1`. |
+| `code` | `0` for every reason but `"error"` and `"lookup-members"`, which are `1`. |
 | `queues` | Each queue's own `{ completed, failed }`, keyed by queue, when it ran a set of workers (below). Absent for `runSummoned(worker)`. |
 
 **Exit 0 is deliberate.** Several platforms restart a non-zero exit (Fly and
@@ -4872,7 +4930,8 @@ extended — so until then attempts go on at the cooldown's pace; a code-1
 mark is read at the next check. A worker still running when the watch ends
 has run: a later crash is left to the orphan rule. A summoner with
 `passes: "none"` gives the worker no id to claim, and its attempts register
-by a worker's start time alone.
+by a worker's start time alone. One with `passes: "lookup"` registers by id:
+its unit looks the id up at boot ([`lookupSummon`](#a-unit-on-fixed-arguments-lookupsummon)).
 
 **Two counts: `failures` and the loss streak.** `failures` is what the
 backoff and the circuit read. It is reset by any registration, as it always
@@ -4959,8 +5018,8 @@ it pending.
 **The driver** must be reachable from another process, with queue state and
 worker records: the memory driver is a `ConfigError`, and the file and SQLite
 drivers only summon onto the same host. In a process that was itself summoned
-(`--bun-jobs-summon-id=`) or a runner child (`BUN_JOBS_CHILD=1`) a controller
-is **inert** unless its policy says `fromSummoned: true`, so a config module a
+(`--bun-jobs-summon-id=`, or a pool's fixed `--bun-jobs-summon-lookup`) or a
+runner child (`BUN_JOBS_CHILD=1`) a controller is **inert** unless its policy says `fromSummoned: true`, so a config module a
 worker shares cannot make it summon more workers. A process such a worker
 spawns cannot know it descends from one; its controller is live, but under the
 same per-queue guards as every other.
@@ -5687,7 +5746,8 @@ policy?.env;        // ["REGION", "TOKEN"]: names only, never a value
 
 `defineSummoner` also takes `style` (`"launch"`, `"scale"` with a `release`,
 or `"wake"`), `passes` (`"argv"`, or `"none"` when the platform's command line
-is fixed: attempts are then released by a worker's start time), `dedupe` (how
+is fixed: attempts are then released by a worker's start time; `"lookup"` is
+a compute provider's, see [`lookupSummon`](#a-unit-on-fixed-arguments-lookupsummon)), `dedupe` (how
 long and in which characters `request.dedupeKey` may be) and `shutdown`. A
 request's `id` never repeats, even after the queue's state is purged, and
 everything in it but `demand` and `reason` is a pure function of that id, so a

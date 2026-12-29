@@ -82,7 +82,7 @@ import { queueEvent } from "../shared/events";
 import { newId, newToken } from "../shared/ids";
 import { assertNamespace, assertSegment } from "../shared/keys";
 import { createJobsLogger } from "../shared/logger";
-import { SUMMON_ARGS } from "./args";
+import { hasLookupFlag, SUMMON_ARGS } from "./args";
 import {
   liveWithId,
   openSummonClaim,
@@ -258,6 +258,16 @@ export const FIND_SUMMON_CONTROLLER: unique symbol = Symbol(
 );
 
 /**
+ * Internal: the key of a controller's static summon arguments, what
+ * `summonStaticArgs()` answers: every argument its attempts pass but the id,
+ * with `--bun-jobs-summon-lookup=1`. Exported from this module alone, like
+ * {@link FIND_SUMMON_CONTROLLER}.
+ */
+export const STATIC_SUMMON_ARGS: unique symbol = Symbol(
+  "bun-jobs: static summon args",
+);
+
+/**
  * Internal: the key of the listing the management API's `GET /summon` reads
  * — every summon controller a `BunJobs` context has, in the order they were
  * built. Like {@link FIND_SUMMON_CONTROLLER}, it never builds one, and is
@@ -319,7 +329,10 @@ export type AddedJob = LocalAddedJob;
  *
  * Refuse-only, like `summonedFromArgs()`'s own check: `BUN_JOBS_CHILD` is set
  * explicitly on every child @bunnery/jobs starts, so reading it can only make a
- * controller inert, never grant anything.
+ * controller inert, never grant anything. A unit on a pool's static
+ * arguments (`--bun-jobs-summon-lookup`) counts as summoned too: it carries
+ * no id, and a controller built in it would otherwise summon for its own
+ * pool.
  */
 export function inSummonedProcess(
   /** The command line. */
@@ -331,8 +344,9 @@ export function inSummonedProcess(
     return true;
   }
   const prefix = `${SUMMON_ARGS.id}=`;
-  return argv.some(
-    (arg) => arg.startsWith(prefix) && arg.length > prefix.length,
+  return (
+    argv.some((arg) => arg.startsWith(prefix) && arg.length > prefix.length) ||
+    hasLookupFlag(argv)
   );
 }
 
@@ -837,6 +851,13 @@ export function wireRequest(
 }
 
 /**
+ * The `lost` detail of an attempt a unit refused at boot, because the queues
+ * on its static arguments were not the ones its group's state names (its
+ * claim's mark says `"lookup-members"`).
+ */
+const LOOKUP_MEMBERS_DETAIL = "exited-with-error:lookup-members";
+
+/**
  * Internal: whether a negotiated summon version (`"major.minor"`) is `0.2`
  * or later — the first that passes a shared unit's repeated queue
  * arguments whole: any later major, or major `0` at minor `2` or more.
@@ -854,6 +875,21 @@ export function speaksSharedUnit(
   const major = Number(match[1]);
   const minor = Number(match[2]);
   return major > 0 || minor >= 2;
+}
+
+/**
+ * Internal: whether a negotiated summon version is `0.3` or later, the
+ * first with `passes: "lookup"`. As {@link speaksSharedUnit} reads it.
+ */
+export function speaksLookup(
+  /** The negotiated summon version, e.g. `"0.3"`. */
+  summon: string | undefined,
+): boolean {
+  const match = /^(\d+)\.(\d+)$/.exec(summon ?? "");
+  if (match === null) {
+    return false;
+  }
+  return Number(match[1]) > 0 || Number(match[2]) >= 3;
 }
 
 /**
@@ -1071,6 +1107,11 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
    * never under-state how many workers are wanted.
    */
   #demandCaps!: ReadonlyMap<string, number>;
+  /**
+   * The arguments every attempt passes, as built for the sample request at
+   * binding: what {@link STATIC_SUMMON_ARGS} answers from, without the id.
+   */
+  #sampleArgv!: readonly string[];
   /** The queues whose last events subscription failed, so the next poll tick retries them. */
   readonly #subscribeFailed = new Set<string>();
   /** Whether the current run of subscription failures has been warned about. */
@@ -1306,6 +1347,30 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         { error: String(error) },
       );
     }
+    if (capabilities.passes === "lookup") {
+      // A unit on static arguments reads the attempt it serves from the
+      // queue's state: only a provider written for summon 0.3 declares it.
+      const summon = negotiate(this.#summoner.provider.apiVersion).summon;
+      if (!speaksLookup(summon)) {
+        throw new ConfigError(
+          `passes: "lookup" needs a provider written for summon 0.3 or later; ${this.#summoner.provider.name} negotiated summon ${summon ?? "none"}: upgrade the provider`,
+          { provider: this.#summoner.provider.name, summon: summon ?? null },
+        );
+      }
+      if (this.#shared && this.queues.length === 1) {
+        // A shared unit of one queue writes no group on its arguments, so
+        // its static arguments would name no group and the unit would read
+        // the queue's marker, not the group's.
+        throw new ConfigError(
+          `A shared unit of one queue cannot run on a lookup platform: its static arguments carry no group to look its attempt up by. Summon "${this.queues[0]}" with unit: "per-queue" instead`,
+          {
+            kind: this.#summoner.provider.kind,
+            group: this.#group!.name,
+            queue: this.queues[0],
+          },
+        );
+      }
+    }
     if (this.#shared && capabilities.passes === "none") {
       // A unit that is told nothing cannot know which queues it serves,
       // and its workers could not claim the attempt on any of them.
@@ -1366,6 +1431,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
     this.#dedupeKey = dedupeKey;
     this.#policy = policy;
     this.#demandCaps = caps;
+    this.#sampleArgv = sample.argv;
   }
 
   /**
@@ -1434,6 +1500,22 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         poolSize: capabilities.poolSize,
       });
       maxWorkers = capabilities.poolSize;
+    }
+    let maxPending = positiveInt(
+      "maxPending",
+      options.maxPending ?? maxWorkers,
+    );
+    if (capabilities.passes === "lookup" && maxPending > 1) {
+      // Every unit of a lookup pool boots on the same static arguments and
+      // takes the one pending attempt: a second pending attempt could not
+      // be told apart from the first.
+      if (options.maxPending !== undefined) {
+        this.#logger.warn(
+          'maxPending is above 1 for a summoner with passes: "lookup"; clamped',
+          { maxPending, kind: this.#summoner.provider.kind },
+        );
+      }
+      maxPending = 1;
     }
     const jobsPerWorker = options.jobsPerWorker ?? Infinity;
     if (!(jobsPerWorker > 0) || Number.isNaN(jobsPerWorker)) {
@@ -1534,7 +1616,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
       ),
       maxWorkers,
       jobsPerWorker,
-      maxPending: positiveInt("maxPending", options.maxPending ?? maxWorkers),
+      maxPending,
       cooldown: nonNegativeInt(
         "cooldown",
         options.cooldown ?? DEFAULT_COOLDOWN,
@@ -2361,11 +2443,13 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         continue;
       }
       // Started and failed, rather than never seen: say how.
-      const detail = onQueues.some((one) => one.tally.exitedWithError > 0)
-        ? "exited-with-error"
-        : onQueues.some((one) => one.tally.died > 0)
-          ? "died"
-          : undefined;
+      const detail = onQueues.some((one) => one.tally.lookupMembers > 0)
+        ? LOOKUP_MEMBERS_DETAIL
+        : onQueues.some((one) => one.tally.exitedWithError > 0)
+          ? "exited-with-error"
+          : onQueues.some((one) => one.tally.died > 0)
+            ? "died"
+            : undefined;
       lost.push(attempt);
       this.#fail(marker, now);
       noteOpening(attempt.id, detail);
@@ -4358,11 +4442,13 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         watched.until,
       );
       const detail =
-        tally.exitedWithError > 0
-          ? "exited-with-error"
-          : tally.died > 0
-            ? "died"
-            : undefined;
+        tally.lookupMembers > 0
+          ? LOOKUP_MEMBERS_DETAIL
+          : tally.exitedWithError > 0
+            ? "exited-with-error"
+            : tally.died > 0
+              ? "died"
+              : undefined;
       if (detail !== undefined) {
         changed = true;
         this.#failLate(marker, now);
@@ -4704,6 +4790,37 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         (key) => !(this.#shared && key.startsWith("group.circuit.")),
       ),
     };
+  }
+
+  /**
+   * Internal ({@link STATIC_SUMMON_ARGS}): the arguments a unit of this
+   * controller's lookup pool is deployed with — every argument an attempt
+   * passes, in order, without `--bun-jobs-summon-id=`, and with
+   * `--bun-jobs-summon-lookup=1` last.
+   *
+   * @throws {ConfigError} when the summoner does not declare
+   *   `passes: "lookup"`, or its provider has not finished checking its
+   *   config (its capabilities are not known yet).
+   */
+  [STATIC_SUMMON_ARGS](): string[] {
+    const kind = this.#summoner.provider.kind;
+    if (this.#pending !== undefined) {
+      throw new ConfigError(
+        `The ${kind} summoner's config is still being checked, so its static arguments are not known yet: ask again once the controller has run a check`,
+        { kind, queues: [...this.queues] },
+      );
+    }
+    if (this.#capabilities.passes !== "lookup") {
+      throw new ConfigError(
+        `The ${kind} summoner passes ${JSON.stringify(this.#capabilities.passes)}, so its units take their arguments from each attempt: only a summoner with passes: "lookup" runs units on static arguments`,
+        { kind, passes: this.#capabilities.passes },
+      );
+    }
+    const id = `${SUMMON_ARGS.id}=`;
+    return [
+      ...this.#sampleArgv.filter((arg) => !arg.startsWith(id)),
+      `${SUMMON_ARGS.lookup}=1`,
+    ];
   }
 
   /** Internal ({@link SUMMON_GROUP_VIEW}): the controller's group and its view of it. */
