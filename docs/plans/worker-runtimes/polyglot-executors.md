@@ -589,7 +589,9 @@ key, an ignored gap and one nonce constant for both directions fail
 `tcp.seal`, `tcp.seq-gap` and `vectors.binary`. Kotlin in `gradle:jdk17`
 (Kotlin 2.4.21): 37/37 tcp; the same three plants fail the same three
 checks. C# in `mcr.microsoft.com/dotnet/sdk:10.0`: 37/37 tcp, and the same
-three plants fail the same three checks.
+three plants fail the same three checks. Ruby in `ruby:3.3` (`lib/tcp.rb`,
+OpenSSL's AES-GCM and HKDF, a thread per session and per attempt): 37/37 tcp,
+and the same three plants fail the same three checks.
 
 | Language | Channels | Seals | State |
 |---|---|---|---|
@@ -599,7 +601,8 @@ three plants fail the same three checks.
 | Java | tcp, unix, tcp+tls | yes | built (`Tcp.java`, `EXECUTOR_BINDING=tcp`) |
 | Kotlin | tcp, unix, tcp+tls | yes | built (`Tcp.kt`, `EXECUTOR_BINDING=tcp`) |
 | C# | tcp, unix, tcp+tls | yes | built (`Tcp.cs`, `EXECUTOR_BINDING=tcp`) |
-| Ruby, PHP | tcp, unix, tcp+tls | yes | next |
+| Ruby | tcp, unix, tcp+tls | yes | built (`lib/tcp.rb`, `EXECUTOR_BINDING=tcp`) |
+| PHP | tcp, unix, tcp+tls | yes | next |
 | Rust, C++, Swift | tcp (loopback), unix | no | next |
 
 ## 11. Parts

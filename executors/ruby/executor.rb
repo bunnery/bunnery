@@ -1,17 +1,20 @@
 # frozen_string_literal: true
 
 # A reference remote executor for @bunnery/jobs in Ruby: protocol version 1
-# over HTTP (`http` and `http-stream`), on the standard library alone.
+# over HTTP (`http` and `http-stream`) and, with EXECUTOR_BINDING=tcp, the
+# `tcp` binding (lib/tcp.rb), on the standard library alone.
 #
 #   EXECUTOR_SECRET=change-me-to-a-long-random-secret ruby executor.rb
 #
 # Read it top to bottom: configuration and handlers, the store, attempts,
 # streams, the answers and routes, then the server. lib/protocol.rb holds
-# what does not depend on HTTP; lib/http.rb is the HTTP/1.1 server.
+# what does not depend on HTTP; lib/http.rb is the HTTP/1.1 server; lib/tcp.rb
+# the tcp binding.
 
 require "monitor"
 require_relative "lib/protocol"
 require_relative "lib/http"
+require_relative "lib/tcp"
 
 module BunJobs
   P = Protocol
@@ -934,6 +937,7 @@ module BunJobs
       "secretHash" => input["secretHash"].map { |secret| P.secret_hash(secret) },
       "frames" => input["frames"].map { |v| P.frame(v["sid"], v["seq"], v["json"], v["secret"], v["dir"], v["ack"]) },
     }
+    answer.merge!(Tcp.self_test(input)) if input.key?("binary")
     report(answer)
   end
 
@@ -946,6 +950,7 @@ module BunJobs
       warn "EXECUTOR_SECRET: each key must be at least 32 bytes"
       exit 2
     end
+    Tcp.serve if ENV.fetch("EXECUTOR_BINDING", "http") == "tcp"
     done = Queue.new
     _server, port = Http.listen(HOST, PORT, MAX_BODY_BYTES) do |request, response|
       LOCK.synchronize { STATE[:open] += 1 }
