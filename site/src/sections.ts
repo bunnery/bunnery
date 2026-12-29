@@ -1495,6 +1495,7 @@ export const sections: Section[] = [
           "how-to/use-valibot",
           "how-to/use-arktype",
           "how-to/use-yup",
+          "how-to/parse-json",
         ],
       },
       {
