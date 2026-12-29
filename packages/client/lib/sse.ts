@@ -45,23 +45,27 @@
  * the client's configuration through the client object), so an HTTP-only
  * bundle carries none of it, and this entry none of the HTTP pipeline.
  */
+import type { JsonValue } from "@bunnery/contract";
 import type { Jsonify } from "./jsonify";
 import type {
   CallParts,
+  Carried,
   Client,
   ClientConfig,
   ClientFlags,
   ClientMiddleware,
   FailureMode,
   RouteMap,
+  SentOptions,
   ValidationConfig,
 } from "./types";
 import type { StreamEvent } from "./sseChecks";
 import type { CallChecks, Checks } from "./validation";
 import {
   ClientError,
-  HttpError,
+  httpError,
   NetworkError,
+  readCause,
   TimeoutError,
   ValidationError,
 } from "./errors";
@@ -121,7 +125,7 @@ type Listener<M, N> = N extends "$invalid"
  *   each its data's wire type.
  */
 export interface EventStream<
-  M extends object = Record<string, unknown>,
+  M extends object = Record<string, JsonValue | undefined>,
 > extends AsyncIterable<EventOf<M>> {
   /**
    * Calls `listener` for every event named `name`, as it is read (reading
@@ -251,6 +255,9 @@ export class StreamClosedError extends ClientError {
 /** The symbol the client keeps its configuration under (`client.ts`). */
 const CONFIG = Symbol.for("@bunnery/client");
 
+/** What an event's listeners are called with: an event's `(data, event)`, or `"$invalid"`'s error. */
+type EmitArgs = [data: Carried, event: StreamEvent] | [error: ValidationError];
+
 /** Why the stream's own controller aborted on `close()`: not an error. */
 const CLOSED = Symbol("closed");
 
@@ -261,9 +268,46 @@ interface CallResult {
   /** The status. */
   readonly status: number;
   /** A failed status's body, read (and checked) by the client. */
-  readonly error?: unknown;
+  readonly error?: Carried;
   /** The response; an event stream's body still unread. */
   readonly response: Response;
+}
+
+/** A stream's options as the stream reads them: the call's parts, untyped, and its own. */
+type StreamOptions = Omit<SentOptions, "validate"> & StreamConfig;
+
+/** What a stream reads of the client: its untyped call and its configuration. */
+interface RuntimeApi {
+  /** The client's `request`, untyped. */
+  readonly request: (key: string, options: SentOptions) => Promise<CallResult>;
+  /** The client's configuration. */
+  readonly [CONFIG]?: ClientConfig;
+}
+
+/** `JSON.parse`, typed as what it returns. */
+const parseJson: (text: string) => JsonValue = JSON.parse;
+
+/**
+ * A stream's validation as its HTTP call takes it: an event failure's
+ * `"drop"` is the call's `"warn"` (an error status's body is not an event to
+ * discard).
+ */
+function httpValidation(
+  validate: StreamValidation | false | undefined,
+): ValidationConfig | false | undefined {
+  if (validate === false || validate === undefined) return validate;
+  const { onFailure, ...rest } = validate;
+  if (typeof onFailure !== "object") return { ...rest, onFailure };
+  const { response, ...failure } = onFailure;
+  return {
+    ...rest,
+    onFailure: {
+      ...failure,
+      ...(response === undefined
+        ? {}
+        : { response: response === "drop" ? "warn" : response }),
+    },
+  };
 }
 
 /** The checks module, imported on first use and shared by every stream. */
@@ -331,19 +375,31 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
 function decode(
   raw: string | undefined,
   format: "json" | "text",
-): { value: unknown; parsed: boolean } {
+): { value: JsonValue | undefined; parsed: boolean } {
   if (format === "text" || raw === undefined)
     return { value: raw, parsed: true };
   if (raw === "") return { value: undefined, parsed: false };
   try {
-    return { value: JSON.parse(raw) as unknown, parsed: true };
+    return { value: parseJson(raw), parsed: true };
   } catch {
     return { value: raw, parsed: false };
   }
 }
 
 /** A drop of the connection the stream will retry (or surface, with reconnection off). */
-class Dropped extends Error {}
+class Dropped extends Error {
+  /** What failed underneath, when something did (a read of the body). */
+  readonly failure: Error | undefined;
+
+  /**
+   * @param message Why the connection dropped.
+   * @param failure What failed underneath, as its `cause`.
+   */
+  constructor(message: string, failure?: Error) {
+    super(message, failure === undefined ? undefined : { cause: failure });
+    this.failure = failure;
+  }
+}
 
 /** The stream behind {@link EventStream}. */
 class Stream {
@@ -352,11 +408,11 @@ class Stream {
   /** {@link EventStream.closed}. */
   readonly closed: Promise<void>;
   /** The client each connection is a call of. */
-  readonly #api: Client<RouteMap>;
+  readonly #api: RuntimeApi;
   /** The route key. */
   readonly #key: string;
   /** The call's options, the route's parts and the stream's own. */
-  readonly #options: StreamConfig & Record<string, unknown>;
+  readonly #options: StreamOptions;
   /** The client's configuration (validation, schemas, mode, logger, manifest); `{}` for a client without one. */
   readonly #config: ClientConfig;
   /** Aborted by `close()` (with `CLOSED`) or the call's signal (with its reason): ends every wait. */
@@ -377,38 +433,39 @@ class Stream {
   #eager = false;
   /** The stream ended. */
   #done = false;
-  /** What ended it, for the iterator to throw once; `undefined` for a clean end. */
-  #error: { value: unknown } | undefined;
-  /** Settles {@link closed}: fulfilled without an error, rejected with one. */
-  #settle!: (error?: { value: unknown }) => void;
+  /**
+   * The iterator still has to throw what ended the stream: the reason
+   * {@link #abort} holds, as given (an error, or the signal's reason).
+   */
+  #failed = false;
+  /** Settles {@link closed}: rejected with {@link #abort}'s reason when it holds an error, fulfilled otherwise. */
+  #settle!: () => void;
 
   /**
    * @param api     The client.
    * @param key     The route key.
    * @param options The call's options.
    */
-  constructor(
-    api: Client<RouteMap>,
-    key: string,
-    options: StreamConfig & Record<string, unknown>,
-  ) {
+  constructor(api: RuntimeApi, key: string, options: StreamOptions) {
     this.#api = api;
     this.#key = key;
     this.#options = options;
-    this.#config =
-      ((api as unknown as Record<symbol, unknown>)[CONFIG] as
-        ClientConfig | undefined) ?? {};
+    this.#config = api[CONFIG] ?? {};
     this.lastEventId = options.lastEventId ?? "";
     this.closed = new Promise<void>((resolve, reject) => {
-      this.#settle = (error) =>
-        error === undefined ? resolve() : reject(error.value as Error);
+      this.#settle = () => {
+        const ended = this.#abort.signal;
+        // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the abort's reason, passed on as it was given (a caller may abort with any value, as fetch() passes it on)
+        if (this.#failed) reject(ended.reason);
+        else resolve();
+      };
     });
     // Rejections are the iterator's and the awaiting caller's to see.
     this.closed.catch(() => {});
     const signal = options.signal;
-    if (signal?.aborted) this.#stop(signal.reason);
+    if (signal?.aborted) this.#stop(signal);
     else
-      signal?.addEventListener("abort", () => this.#stop(signal.reason), {
+      signal?.addEventListener("abort", () => this.#stop(signal), {
         once: true,
       });
   }
@@ -427,7 +484,7 @@ class Stream {
   }
 
   close(): void {
-    this.#stop(CLOSED);
+    this.#stop();
   }
 
   [Symbol.asyncIterator](): AsyncIterator<StreamEvent> {
@@ -442,9 +499,10 @@ class Stream {
           const event = this.#queue.shift();
           if (event !== undefined) return { value: event, done: false };
           if (this.#done) {
-            const error = this.#error;
-            this.#error = undefined;
-            if (error !== undefined) throw error.value as Error;
+            if (this.#failed) {
+              this.#failed = false;
+              throw this.#abort.signal.reason;
+            }
             return { value: undefined, done: true };
           }
           if (this.#eager)
@@ -459,25 +517,30 @@ class Stream {
     };
   }
 
-  /** Ends everything: `CLOSED` cleanly, anything else as the error. */
-  #stop(reason: unknown): void {
+  /** Ends everything: cleanly for `close()`, with the signal's reason as the error for an aborted signal. */
+  #stop(signal?: AbortSignal): void {
     if (this.#done || this.#abort.signal.aborted) return;
-    this.#abort.abort(reason);
+    this.#abort.abort(signal === undefined ? CLOSED : signal.reason);
     this.#queue.length = 0;
     // An idle source (suspended at a yield, or never started) ends now; a
     // read in flight sees the abort and ends itself.
     if (this.#reading === undefined) {
       void this.#source?.return();
-      this.#finish(reason === CLOSED ? undefined : { value: reason });
+      this.#finish();
     }
   }
 
-  /** Marks the stream ended, settles `closed` and wakes the iterator. */
-  #finish(error?: { value: unknown }): void {
+  /**
+   * Marks the stream ended, settles `closed` and wakes the iterator: with
+   * {@link #abort}'s reason as the error when it aborted for anything but
+   * `close()`, cleanly otherwise.
+   */
+  #finish(): void {
     if (this.#done) return;
     this.#done = true;
-    this.#error = error;
-    this.#settle(error);
+    const ended = this.#abort.signal;
+    this.#failed = ended.aborted && ended.reason !== CLOSED;
+    this.#settle();
     for (const wake of this.#waiters.splice(0)) wake();
   }
 
@@ -487,18 +550,15 @@ class Stream {
     return (this.#reading ??= this.#source.next().then(
       (result) => {
         this.#reading = undefined;
-        if (result.done) {
-          const reason = this.#abort.signal.reason as unknown;
-          this.#finish(
-            this.#abort.signal.aborted && reason !== CLOSED
-              ? { value: reason }
-              : undefined,
-          );
-        } else this.#deliver(result.value);
+        if (result.done) this.#finish();
+        else this.#deliver(result.value);
       },
       (error: unknown) => {
         this.#reading = undefined;
-        this.#finish({ value: error });
+        // What ended the source is the stream's error: the controller
+        // holds it, as it holds the signal's reason.
+        if (!this.#abort.signal.aborted) this.#abort.abort(error);
+        this.#finish();
       },
     ));
   }
@@ -514,10 +574,10 @@ class Stream {
   }
 
   /** Calls the listeners of `name`; one that throws is logged. */
-  #emit(name: string, ...args: unknown[]): void {
+  #emit(name: string, ...args: EmitArgs): void {
     for (const listener of this.#listeners.get(name) ?? []) {
       try {
-        (listener as (...values: unknown[]) => void)(...args);
+        Reflect.apply(listener, undefined, args);
       } catch (error) {
         (this.#config.logger ?? console).error(
           `${this.#key}: an event listener threw`,
@@ -534,7 +594,7 @@ class Stream {
     const levels = [
       config.validate,
       config.routes?.[this.#key]?.validate,
-      this.#options.validate as ValidationConfig | false | undefined,
+      this.#options.validate,
     ];
     if (
       !(development && config.schemas !== undefined) &&
@@ -546,7 +606,7 @@ class Stream {
       checks = (validationModule ??= import("./validation")).then((module) =>
         module.createChecks({
           development,
-          source: config.schemas as never,
+          source: config.schemas,
           logger: config.logger ?? console,
           errors: { ClientError, ValidationError },
         }),
@@ -574,15 +634,7 @@ class Stream {
       middleware,
       ...call
     } = this.#options;
-    const facts = (
-      this.#config.manifest as
-        | Record<
-            string,
-            | { statuses?: readonly number[]; sseData?: "json" | "text" }
-            | undefined
-          >
-        | undefined
-    )?.[key];
+    const facts = this.#config.manifest?.[key];
     const format = data ?? facts?.sseData ?? "json";
     const initialMs = (reconnect || {}).initialMs ?? 3_000;
     const maxMs = (reconnect || {}).maxMs ?? 30_000;
@@ -590,16 +642,8 @@ class Stream {
       fatalStatuses?.includes(status) ??
       (status >= 400 && status < 500 && status !== 408 && status !== 429);
     // The HTTP call takes no "drop": an error status's body warns instead.
-    const httpValidate =
-      typeof validate === "object" &&
-      typeof validate.onFailure === "object" &&
-      validate.onFailure.response === "drop"
-        ? {
-            ...validate,
-            onFailure: { ...validate.onFailure, response: "warn" },
-          }
-        : validate;
-    const declared = facts?.statuses;
+    const httpValidate = httpValidation(validate);
+    const declared: readonly number[] | undefined = facts?.statuses;
     const checks = await this.#checks();
     // Innermost: what the stream asks for, and where it resumes from.
     const resume: ClientMiddleware = (ctx, next) => {
@@ -616,23 +660,20 @@ class Stream {
       let after: number | undefined;
       let opened = 0;
       try {
-        const result = (await this.#api.request(
-          key as never,
-          {
-            ...call,
-            signal,
-            validate: httpValidate,
-            retry: false,
-            throwOnError: false,
-            undeclaredStatus: "result",
-            middleware: [...(middleware ?? []), resume],
-          } as never,
-        )) as unknown as CallResult;
+        const result = await this.#api.request(key, {
+          ...call,
+          signal,
+          validate: httpValidate,
+          retry: false,
+          throwOnError: false,
+          undeclaredStatus: "result",
+          middleware: [...(middleware ?? []), resume],
+        });
         const { response, status } = result;
         if (!result.ok) {
           if (fatal(status) || reconnect === false)
             throw declared === undefined || declared.includes(status)
-              ? new HttpError(status, result.error, response, key)
+              ? httpError(status, result.error, response, key)
               : new StreamClosedError(key, response, `status ${status}`);
           after = retryAfterMs(response.headers.get("retry-after"));
           throw new Dropped(`status ${status}`);
@@ -677,7 +718,7 @@ class Stream {
               chunk = await reader.read();
             } catch (error) {
               if (signal.aborted) return;
-              throw new Dropped("the event stream failed", { cause: error });
+              throw new Dropped("the event stream failed", readCause(error));
             }
             if (signal.aborted) return;
             if (stalled)
@@ -691,7 +732,11 @@ class Stream {
             }
             arm();
             for (const message of parser.push(
-              decoder.decode(chunk.value, { stream: true }),
+              decoder.decode(
+                // A body's chunks are bytes; the check types them so.
+                chunk.value instanceof Uint8Array ? chunk.value : undefined,
+                { stream: true },
+              ),
             )) {
               const decoded = decode(message.data, format);
               let event: StreamEvent =
@@ -751,7 +796,7 @@ class Stream {
           throw error instanceof Dropped
             ? new NetworkError(`${key}: ${error.message}`, {
                 key,
-                cause: error.cause,
+                cause: error.failure,
               })
             : error;
       }
@@ -786,10 +831,7 @@ export function sse<
   key: K,
   ...args: SseArgs<R[K]>
 ): EventStream<EventsOf<R[K]>>;
-export function sse(api: object, key: string, options: object = {}): unknown {
-  return new Stream(
-    api as Client<RouteMap>,
-    key,
-    options as StreamConfig & Record<string, unknown>,
-  );
+export function sse(api: object, key: string, options: object = {}): object {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- sse()'s facade: the route's typed client and options read by the untyped stream; TypeScript cannot check a parsed event against an arbitrary route map, and the optional `validate:` checks it at run time
+  return new Stream(api as RuntimeApi, key, options as StreamOptions);
 }

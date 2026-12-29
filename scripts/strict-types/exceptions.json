@@ -1,5 +1,113 @@
 [
   {
+    "file": "packages/client/lib/channel.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "channel()'s facade: a channel contract is erased to AnyContract once its keys leave the type; the client and its sender are typed by the contract the caller names, and its schemas check them at run time"
+  },
+  {
+    "file": "packages/client/lib/channel.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "channel()'s facade: a channel contract is erased to AnyContract once its keys leave the type; the client and its sender are typed by the contract the caller names, and its schemas check them at run time"
+  },
+  {
+    "file": "packages/client/lib/channelChecks.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "channel()'s facade: a channel contract is erased to AnyContract once its keys leave the type; the client and its sender are typed by the contract the caller names, and its schemas check them at run time"
+  },
+  {
+    "file": "packages/client/lib/channelChecks.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "channel()'s facade: a channel contract is erased to AnyContract once its keys leave the type; the client and its sender are typed by the contract the caller names, and its schemas check them at run time"
+  },
+  {
+    "file": "packages/client/lib/client.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "createClient()'s facade: the untyped core under the route map's types, which TypeScript cannot check against a parsed response; the optional `validate:` checks it at run time"
+  },
+  {
+    "file": "packages/client/lib/client.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "createClient()'s facade: the untyped core under the route map's types, which TypeScript cannot check against a parsed response; the optional `validate:` checks it at run time"
+  },
+  {
+    "file": "packages/client/lib/errors.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "createClient()'s facade: an error body the untyped core parsed, typed by the route's declared errors; the optional `validate:` checks it at run time"
+  },
+  {
+    "file": "packages/client/lib/graphql.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "graphql()'s facade: the typed client read as the untyped core it is; TypeScript cannot check a parsed result against the document's types, and the optional `validate:` checks it at run time"
+  },
+  {
+    "file": "packages/client/lib/graphql.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "graphql()'s facade: the typed client read as the untyped core it is; TypeScript cannot check a parsed result against the document's types, and the optional `validate:` checks it at run time"
+  },
+  {
+    "file": "packages/client/lib/live.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "live()'s facade: sse() under the route's types, which TypeScript cannot check against a parsed event; the layer reads its frames itself"
+  },
+  {
+    "file": "packages/client/lib/live.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "live()'s facade: sse() under the route's types, which TypeScript cannot check against a parsed event; the layer reads its frames itself"
+  },
+  {
+    "file": "packages/client/lib/query.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "queries()' facade: the untyped factories under the route map's types, which TypeScript cannot check against a parsed response; the optional `validate:` checks it at run time"
+  },
+  {
+    "file": "packages/client/lib/query.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "queries()' facade: the untyped factories under the route map's types, which TypeScript cannot check against a parsed response; the optional `validate:` checks it at run time"
+  },
+  {
+    "file": "packages/client/lib/react.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "createApiHooks()' facade: the untyped hooks under the route map's types, which TypeScript cannot check against a parsed response; the optional `validate:` checks it at run time"
+  },
+  {
+    "file": "packages/client/lib/react.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "createApiHooks()' facade: the untyped hooks under the route map's types, which TypeScript cannot check against a parsed response; the optional `validate:` checks it at run time"
+  },
+  {
+    "file": "packages/client/lib/sse.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "sse()'s facade: the route's typed client and options read by the untyped stream; TypeScript cannot check a parsed event against an arbitrary route map, and the optional `validate:` checks it at run time"
+  },
+  {
+    "file": "packages/client/lib/webrtc.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "typedDataChannel()'s facade: the untyped channel under the contract's types read from this peer's side, which TypeScript cannot check against a parsed frame; the contract's schemas check it at run time"
+  },
+  {
+    "file": "packages/client/lib/webrtc.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "typedDataChannel()'s facade: the untyped channel under the contract's types read from this peer's side, which TypeScript cannot check against a parsed frame; the contract's schemas check it at run time"
+  },
+  {
     "file": "packages/common/lib/utils/native.ts",
     "rule": "@typescript-eslint/consistent-type-assertions",
     "count": 2,

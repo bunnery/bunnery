@@ -195,10 +195,13 @@ import { describe, expect, it } from "bun:test";
  * grew. Never raise it only to make this test pass.
  */
 const BUNDLE_BUDGET = {
+  // Raised 2026-12-29 for the strict-types readers that replace casts: 13 and
+  // 5.5 KiB → 13,677 and 5,716 bytes minified and gzipped, so 14 and 5.8 KiB
+  // (maintainer's decision).
   /** The entry, minified, in bytes. */
-  minifiedBytes: 13 * 1024,
+  minifiedBytes: 14 * 1024,
   /** The entry gzipped (`Bun.gzipSync`, default level), in bytes. */
-  gzipBytes: 5.5 * 1024,
+  gzipBytes: 5.8 * 1024,
 } as const;
 
 /**
@@ -218,10 +221,13 @@ const BUNDLE_BUDGET = {
  * 20.5 → 22.5 KiB and 7.5 → 8 KiB (the maintainer's decision).
  */
 const CHECKS_BUDGET = {
+  // Raised 2026-12-29 for the strict-types readers that replace casts: 22.5
+  // and 8 KiB → 25,033 and 8,444 bytes minified and gzipped, so 25.5 and 8.5
+  // KiB (maintainer's decision).
   /** The chunk, minified, in bytes. */
-  minifiedBytes: 22.5 * 1024,
+  minifiedBytes: 25.5 * 1024,
   /** The chunk gzipped, in bytes. */
-  gzipBytes: 8 * 1024,
+  gzipBytes: 8.5 * 1024,
 } as const;
 
 /**
@@ -244,10 +250,13 @@ const BODIES_BUDGET = {
 const QUERY_BUDGET = {
   // Minified raised 6.5 to 7 KiB for `q.graphql()` (PR-G1, measured
   // 2026-11-03 at 6,859 bytes; see the history above).
+  // Raised 2026-12-29 for the strict-types readers that replace casts: 7 and
+  // 3 KiB → 8,818 and 3,409 bytes minified and gzipped, so 9 and 3.5 KiB
+  // (maintainer's decision).
   /** The entry, minified, query-core external, in bytes. */
-  minifiedBytes: 7 * 1024,
+  minifiedBytes: 9 * 1024,
   /** The entry gzipped, query-core external, in bytes. */
-  gzipBytes: 3 * 1024,
+  gzipBytes: 3.5 * 1024,
 } as const;
 
 /**
@@ -258,10 +267,15 @@ const QUERY_BUDGET = {
  */
 const REACT_BUDGET = {
   // Raised from 0.95 and 0.5 KiB for `useLive` (measured above).
+  // Raised 2026-12-29 for the strict-types readers that replace casts: 1.3
+  // and 0.6 KiB → 2,534 and 1,012 bytes minified and gzipped, so 2.7 and 1.1
+  // KiB; about 450 bytes check the shape each queries() factory returns and
+  // about 300 a TypeError for a `q` it did not make, kept rather than trusted
+  // with a cast (maintainer's decision).
   /** The entry, minified, react-query, query-core and React external, in bytes. */
-  minifiedBytes: 1.3 * 1024,
+  minifiedBytes: 2.7 * 1024,
   /** The entry gzipped, its peers external, in bytes. */
-  gzipBytes: 0.6 * 1024,
+  gzipBytes: 1.1 * 1024,
 } as const;
 
 /**
@@ -307,10 +321,13 @@ const CHANNEL_BUDGET = {
   // minified and 5,618 gzipped on Bun 1.5.0-canary.1+a3eb13914, against
   // 14,781 and 5,520 before it; 15,085 and 5,665 on 1.4.2, against 14,781
   // and 5,562).
+  // Raised 2026-12-29 for the strict-types readers that replace casts: 15 and
+  // 5.75 KiB → 17,210 and 6,254 bytes minified and gzipped, so 17.5 and 6.4
+  // KiB (maintainer's decision).
   /** The entry, minified, its checks external, in bytes. */
-  minifiedBytes: 15 * 1024,
+  minifiedBytes: 17.5 * 1024,
   /** The entry gzipped, its checks external, in bytes. */
-  gzipBytes: 5.75 * 1024,
+  gzipBytes: 6.4 * 1024,
 } as const;
 
 /**
@@ -319,10 +336,13 @@ const CHANNEL_BUDGET = {
  * limits, which it stays under. The same rule for raising them.
  */
 const CHANNEL_CHECKS_BUDGET = {
+  // Raised 2026-12-29 for the strict-types readers that replace casts: 19 and
+  // 7 KiB → 20,688 and 7,280 bytes minified and gzipped, so 21 and 7.5 KiB;
+  // the same chunk serves ./webrtc (maintainer's decision).
   /** The chunk, minified, in bytes. */
-  minifiedBytes: 19 * 1024,
+  minifiedBytes: 21 * 1024,
   /** The chunk gzipped, in bytes. */
-  gzipBytes: 7 * 1024,
+  gzipBytes: 7.5 * 1024,
 } as const;
 
 /**
@@ -346,10 +366,13 @@ const LIVE_BUDGET = {
  * built the entry, as `./sse`'s was). The same rule for raising them.
  */
 const GRAPHQL_BUDGET = {
+  // Raised 2026-12-29 for the strict-types readers that replace casts: 5.125
+  // and 2.5 KiB → 6,398 and 2,871 bytes minified and gzipped, so 6.5 and 3
+  // KiB (maintainer's decision).
   /** The entry, minified, in bytes. */
-  minifiedBytes: 5.125 * 1024,
+  minifiedBytes: 6.5 * 1024,
   /** The entry gzipped, in bytes. */
-  gzipBytes: 2.5 * 1024,
+  gzipBytes: 3 * 1024,
 } as const;
 
 /**
@@ -359,10 +382,13 @@ const GRAPHQL_BUDGET = {
  */
 const WEBRTC_BUDGET = {
   // Raised from 2.8 and 2 KiB for PR-R2's typedDataChannel (measured above).
+  // Raised 2026-12-29 for the strict-types readers that replace casts: 11.5
+  // and 4.5 KiB → 12,676 and 4,800 bytes minified and gzipped, so 13 and 5
+  // KiB (maintainer's decision).
   /** The entry, minified, its checks external, in bytes. */
-  minifiedBytes: 11.5 * 1024,
+  minifiedBytes: 13 * 1024,
   /** The entry gzipped, its checks external, in bytes. */
-  gzipBytes: 4.5 * 1024,
+  gzipBytes: 5 * 1024,
 } as const;
 
 /** Formats bytes as KiB with one decimal, for failure messages. */

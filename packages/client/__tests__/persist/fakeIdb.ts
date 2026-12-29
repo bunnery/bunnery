@@ -25,6 +25,7 @@
  * Chrome. Faults are injected with {@link FakeIndexedDb.failNext}; another
  * tab's upgrade with {@link FakeIndexedDb.versionChange}.
  */
+import type { PersistedClient } from "@tanstack/query-persist-client-core";
 import type { IdbPersisterOptions } from "../../lib/persist";
 
 /** The factory type `idbPersister` takes. */
@@ -35,7 +36,7 @@ interface Database {
   /** Its version. */
   version: number;
   /** Its stores: name → key → value (a structured clone). */
-  stores: Map<string, Map<string, unknown>>;
+  stores: Map<string, Map<string, PersistedClient>>;
 }
 
 /** An event handler slot, as the persister assigns it. */
@@ -127,7 +128,7 @@ class FakeTransaction {
   constructor(
     private readonly owner: FakeIndexedDb,
     readonly storeName: string,
-    private readonly records: Map<string, unknown>,
+    private readonly records: Map<string, PersistedClient>,
     private readonly mode: "readonly" | "readwrite",
   ) {
     // Inactive once the task that made it ends; done if nothing was asked.
@@ -138,8 +139,8 @@ class FakeTransaction {
   }
 
   objectStore(name: string): {
-    get: (key: string) => FakeRequest<unknown>;
-    put: (value: unknown, key: string) => FakeRequest<unknown>;
+    get: (key: string) => FakeRequest<PersistedClient | undefined>;
+    put: (value: PersistedClient, key: string) => FakeRequest<unknown>;
     delete: (key: string) => FakeRequest<unknown>;
   } {
     if (name !== this.storeName)

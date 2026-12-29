@@ -17,7 +17,6 @@
  * under `responseOutput: "parsed"`.
  */
 import type { CodegenWarning } from "./openapi";
-import { isRecord } from "./schema";
 
 /** Which side of a schema the document describes. */
 export type DocumentedSide = "input" | "output";
@@ -33,37 +32,77 @@ export interface ZodDropAt {
   readonly path: string;
 }
 
+/** `value` when it is an object or a function (a zod schema may be either); else `undefined`. */
+function readObject(value: unknown): object | undefined {
+  return (typeof value === "object" || typeof value === "function") &&
+    value !== null
+    ? value
+    : undefined;
+}
+
+/** `value` when it is a string; else `undefined`. */
+function readText(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
+/** The objects of `value` when it is an array (anything else in it skipped); else `[]`. */
+function readObjects(value: unknown): object[] {
+  if (!Array.isArray(value)) return [];
+  const out: object[] = [];
+  for (const item of value) {
+    const read = readObject(item);
+    if (read !== undefined) out.push(read);
+  }
+  return out;
+}
+
+/** The member `key` of `holder` (its own, a getter's, or an inherited one), as an object. */
+function child(holder: object, key: string): object | undefined {
+  return readObject(Reflect.get(holder, key));
+}
+
+/** The member `key` of `holder`, as a string. */
+function text(holder: object, key: string): string | undefined {
+  return readText(Reflect.get(holder, key));
+}
+
+/** What a lazy schema's getter returns, when `value` is a function. */
+function readLazy(value: unknown): object | undefined {
+  return typeof value === "function"
+    ? readObject(Reflect.apply(value, undefined, []))
+    : undefined;
+}
+
 /** A zod 4 schema's description, as far as the walk reads it. */
 interface ZodDef {
   /** The schema's kind: `"object"`, `"pipe"`, `"date"`, … */
-  readonly type?: unknown;
-  /** Its checks; a refinement is one whose own `check` is `"custom"`. */
-  readonly checks?: unknown;
-  /** The rest: children by kind. */
-  readonly [field: string]: unknown;
+  readonly type: string;
+  /** How many of its checks are refinements: their own `def.check` is `"custom"`. */
+  readonly refinements: number;
+  /** The description itself, whose children are read by kind. */
+  readonly def: object;
 }
 
 /** A zod 4 schema's `_zod.def`; `undefined` for anything else. */
-function defOf(value: unknown): ZodDef | undefined {
+function readDef(value: object | undefined): ZodDef | undefined {
+  if (value === undefined) return undefined;
+  const props = child(value, "~standard");
+  const internals = child(value, "_zod");
+  const def = internals === undefined ? undefined : child(internals, "def");
   if (
-    (typeof value !== "object" && typeof value !== "function") ||
-    value === null
+    props === undefined ||
+    text(props, "vendor") !== "zod" ||
+    def === undefined
   )
     return undefined;
-  const props = (value as { "~standard"?: { vendor?: unknown } })["~standard"];
-  const internals = (value as { _zod?: { def?: unknown } })._zod;
-  if (props?.vendor !== "zod" || !isRecord(internals?.def)) return undefined;
-  return internals.def;
-}
-
-/** A schema's checks that are refinements: their own `def.check` is `"custom"`. */
-function refinements(def: ZodDef): number {
-  if (!Array.isArray(def.checks)) return 0;
-  return def.checks.filter(
-    (check) =>
-      (check as { _zod?: { def?: { check?: unknown } } } | null)?._zod?.def
-        ?.check === "custom",
+  const refinements = readObjects(Reflect.get(def, "checks")).filter(
+    (check) => {
+      const own = child(check, "_zod");
+      const ownDef = own === undefined ? undefined : child(own, "def");
+      return ownDef !== undefined && text(ownDef, "check") === "custom";
+    },
   ).length;
+  return { type: text(def, "type") ?? "", refinements, def };
 }
 
 /** The kinds of schema JSON Schema has nothing for (zod's `unrepresentable`), as drops. */
@@ -95,17 +134,23 @@ const WRAPPERS = new Set([
  * @param seen   Nodes already walked; their drops are not reported again.
  */
 export function zodDrops(
-  schema: unknown,
+  schema: object | undefined,
   side: DocumentedSide,
   seen: WeakSet<object> = new WeakSet(),
 ): ZodDropAt[] {
   const found: ZodDropAt[] = [];
-  const walk = (value: unknown, path: string, depth: number): void => {
-    const def = defOf(value);
-    if (def === undefined || depth > 64 || seen.has(value as object)) return;
-    seen.add(value as object);
-    if (refinements(def) > 0) found.push({ kind: "refinement", path });
-    const kind = typeof def.type === "string" ? def.type : "";
+  const walk = (
+    value: object | undefined,
+    path: string,
+    depth: number,
+  ): void => {
+    const read = readDef(value);
+    if (value === undefined || read === undefined || depth > 64) return;
+    if (seen.has(value)) return;
+    seen.add(value);
+    if (read.refinements > 0) found.push({ kind: "refinement", path });
+    const kind = read.type;
+    const def = read.def;
     if (Object.hasOwn(KINDS, kind)) {
       found.push({ kind: KINDS[kind], path });
       return;
@@ -113,28 +158,31 @@ export function zodDrops(
     const at = (segment: string): string =>
       path === "" ? segment.replace(/^\./, "") : `${path}${segment}`;
     const next = depth + 1;
-    if (WRAPPERS.has(kind)) walk(def.innerType, path, next);
-    else if (kind === "object" && isRecord(def.shape)) {
-      for (const [name, child] of Object.entries(def.shape))
-        walk(child, at(`.${name}`), next);
-      walk(def.catchall, at(".*"), next);
+    const shape = kind === "object" ? child(def, "shape") : undefined;
+    if (WRAPPERS.has(kind)) walk(child(def, "innerType"), path, next);
+    else if (shape !== undefined) {
+      for (const name of Object.keys(shape))
+        walk(child(shape, name), at(`.${name}`), next);
+      walk(child(def, "catchall"), at(".*"), next);
     } else if (kind === "array" || kind === "set")
-      walk(def.element ?? def.valueType, at("[]"), next);
+      walk(child(def, "element") ?? child(def, "valueType"), at("[]"), next);
     else if (kind === "record" || kind === "map")
-      walk(def.valueType, at(".*"), next);
+      walk(child(def, "valueType"), at(".*"), next);
     else if (kind === "tuple") {
-      if (Array.isArray(def.items))
-        def.items.forEach((item, index) => walk(item, at(`[${index}]`), next));
-      walk(def.rest, at("[]"), next);
-    } else if (kind === "union" && Array.isArray(def.options)) {
-      for (const option of def.options) walk(option, path, next);
+      readObjects(Reflect.get(def, "items")).forEach((item, index) =>
+        walk(item, at(`[${index}]`), next),
+      );
+      walk(child(def, "rest"), at("[]"), next);
+    } else if (kind === "union") {
+      for (const option of readObjects(Reflect.get(def, "options")))
+        walk(option, path, next);
     } else if (kind === "intersection") {
-      walk(def.left, path, next);
-      walk(def.right, path, next);
+      walk(child(def, "left"), path, next);
+      walk(child(def, "right"), path, next);
     } else if (kind === "pipe") {
-      walk(side === "input" ? def.in : def.out, path, next);
-    } else if (kind === "lazy" && typeof def.getter === "function") {
-      walk((def.getter as () => unknown)(), path, next);
+      walk(child(def, side === "input" ? "in" : "out"), path, next);
+    } else if (kind === "lazy") {
+      walk(readLazy(Reflect.get(def, "getter")), path, next);
     }
   };
   walk(schema, "", 0);
@@ -145,11 +193,11 @@ export function zodDrops(
 const CONSEQUENCE: Readonly<Record<ZodDrop, string>> = {
   refinement:
     "a refinement (`.refine()`, `.superRefine()`) is not in the document, so a schema generated from it (`--zod`) does not run it",
-  date: "`z.date()` has no JSON Schema, so it is typed `unknown` and not checked (declare the wire type, `z.iso.datetime()`)",
+  date: "`z.date()` has no JSON Schema, so it is typed `JsonValue` and not checked (declare the wire type, `z.iso.datetime()`)",
   custom:
-    "`z.custom()` has no JSON Schema, so it is typed `unknown` and not checked",
+    "`z.custom()` has no JSON Schema, so it is typed `JsonValue` and not checked",
   transform:
-    "a transform on the documented side has no JSON Schema, so it is typed `unknown` and not checked",
+    "a transform on the documented side has no JSON Schema, so it is typed `JsonValue` and not checked",
 };
 
 /**
@@ -176,33 +224,23 @@ export function dropWarnings(
   }));
 }
 
-/** One schema row of a route's described contract (@bunnery/contract's `ContractEntry`), as read here. */
-interface ContractRow {
-  /** `"inbound"` (the request) or `"outbound"` (a response). */
-  readonly side?: unknown;
-  /** The part: `"body"`, `"query"`, `"headers"`, … */
-  readonly part?: unknown;
-  /** The status, on a response row. */
-  readonly key?: unknown;
-  /** The schema (a `chunks()` row's is the chunk schema's holder). */
-  readonly schema?: unknown;
-  /** An SSE body's event rows. */
-  readonly nested?: unknown;
-}
-
 /** One route of @bunnery/common's `listRoutes`, as read here. */
 export interface ListedRouteLike {
   /** `"GET /users/:id"`. */
   readonly key: string;
-  /** Its described contract. */
-  readonly contract?: {
-    /** The contract's transport: only `"http"` routes are documented. */
-    readonly transport?: unknown;
-    /** Its rows. */
-    readonly entries?: unknown;
-  };
+  /** Its described contract: its `transport` and its rows (`entries`), read here. */
+  readonly contract?: object;
   /** `"parsed"`: responses are documented from their output side. */
-  readonly responseOutput?: unknown;
+  readonly responseOutput?: string;
+}
+
+/** A label's value as `String()` reads it: a string, a number or a boolean as it is; anything else as `undefined`. */
+function readLabel(value: unknown): string | number | boolean | undefined {
+  return typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+    ? value
+    : undefined;
 }
 
 /** The request parts a client sends; cookies and the rest are not the client's. */
@@ -222,36 +260,44 @@ export function routeDropWarnings(
 ): CodegenWarning[] {
   const warnings: CodegenWarning[] = [];
   const seen = new WeakSet<object>();
-  const visit = (at: string, schema: unknown, side: DocumentedSide): void => {
+  const visit = (at: string, row: object, side: DocumentedSide): void => {
+    const schema = child(row, "schema");
     // A `chunks()` declaration holds its line's schema.
     const target =
-      defOf(schema) === undefined && isRecord(schema) ? schema.chunk : schema;
+      readDef(schema) === undefined && schema !== undefined
+        ? child(schema, "chunk")
+        : schema;
     warnings.push(...dropWarnings(at, zodDrops(target, side, seen)));
   };
+  /** A row's member as written: a string, a number (a status) or nothing. */
+  const label = (row: object, key: string): string =>
+    String(readLabel(Reflect.get(row, key)));
   for (const route of routes) {
-    if (!documented.has(route.key) || route.contract?.transport !== "http")
+    const contract = route.contract;
+    if (
+      !documented.has(route.key) ||
+      contract === undefined ||
+      text(contract, "transport") !== "http"
+    )
       continue;
-    const rows = Array.isArray(route.contract.entries)
-      ? (route.contract.entries as ContractRow[])
-      : [];
+    const rows = readObjects(Reflect.get(contract, "entries"));
     const output = route.responseOutput === "parsed" ? "output" : "input";
     for (const row of rows) {
-      const part = typeof row.part === "string" ? row.part : "";
-      if (row.side === "inbound") {
-        if (CLIENT_PARTS.has(part))
-          visit(`${route.key} ${part}`, row.schema, "input");
+      const part = text(row, "part") ?? "";
+      const side = text(row, "side");
+      if (side === "inbound") {
+        if (CLIENT_PARTS.has(part)) visit(`${route.key} ${part}`, row, "input");
         continue;
       }
-      if (row.side !== "outbound") continue;
-      const at = `${route.key} response ${String(row.key)}${part === "body" ? "" : ` ${part}`}`;
-      if (part === "body" || part === "headers") visit(at, row.schema, output);
-      if (Array.isArray(row.nested))
-        for (const event of row.nested as ContractRow[])
-          visit(
-            `${at} event "${String(event.key)}" ${String(event.part)}`,
-            event.schema,
-            output,
-          );
+      if (side !== "outbound") continue;
+      const at = `${route.key} response ${label(row, "key")}${part === "body" ? "" : ` ${part}`}`;
+      if (part === "body" || part === "headers") visit(at, row, output);
+      for (const event of readObjects(Reflect.get(row, "nested")))
+        visit(
+          `${at} event "${label(event, "key")}" ${label(event, "part")}`,
+          event,
+          output,
+        );
     }
   }
   return warnings;

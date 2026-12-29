@@ -15,6 +15,17 @@ import type { ChannelDescriptors } from "@bunnery/client/channel";
  */
 export const typesHash = "55064d09ac734730";
 
+/** Any JSON value: what a schema that says nothing of its value describes. */
+type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | {
+      [key: string]: JsonValue;
+    };
+
 export interface Problem {
   title: string;
   code: string;
@@ -134,7 +145,7 @@ export interface Channels {
       say: {
         text: string;
       };
-      typing: unknown;
+      typing: JsonValue | undefined;
     };
     sends: {
       "say ack": {
@@ -144,7 +155,7 @@ export interface Channels {
       exception: {
         status: "error";
         message: string;
-        cause?: unknown;
+        cause?: JsonValue;
         /** The id of the event whose handler failed, when it asked for an ack; that ack is never sent. */
         ackId?: string | number;
       };

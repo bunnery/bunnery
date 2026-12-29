@@ -14,6 +14,20 @@ import type { RouteManifest } from "@bunnery/client";
  */
 export const typesHash = "a8994c5bbefbf87d";
 
+/** Any JSON value: what a schema that says nothing of its value describes. */
+type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | {
+      [key: string]: JsonValue;
+    };
+
+/** A JSON object: what `{ type: "object" }` alone describes. */
+type JsonObject = Record<string, JsonValue>;
+
 export interface Account {
   id: string;
   accountId: string;
@@ -85,7 +99,7 @@ export interface Routes {
           providerId: string;
           accountId: string;
         };
-        data: Record<string, unknown>;
+        data: JsonObject;
       };
       400: {
         message: string;
@@ -158,7 +172,7 @@ export interface Routes {
       /** The name of the user */
       name: string;
       role?: string | string[];
-      data?: Record<string, unknown>;
+      data?: JsonObject;
     };
     responses: {
       200: {
@@ -225,7 +239,7 @@ export interface Routes {
     body:
       | {
           /** The permission to check */
-          permissions: Record<string, unknown>;
+          permissions: JsonObject;
         }
       | undefined;
     responses: {
@@ -622,7 +636,7 @@ export interface Routes {
       /** The user id */
       userId: string;
       /** The user data to update */
-      data: Record<string, unknown>;
+      data: JsonObject;
     };
     responses: {
       200: {
@@ -1018,7 +1032,7 @@ export interface Routes {
       disableRefresh?: boolean;
     };
     headers: Record<never, never>;
-    body: Record<string, unknown> | undefined;
+    body: JsonObject | undefined;
     responses: {
       200: {
         session: Session;
@@ -1108,7 +1122,7 @@ export interface Routes {
       loginHint?: string;
       /** Extra query parameters to append to the provider authorization URL (e.g. Cognito identity_provider, Google hd). */
       additionalParams?: Record<string, string>;
-      additionalData?: Record<string, unknown>;
+      additionalData?: JsonObject;
     };
     responses: {
       200: {
@@ -1397,7 +1411,7 @@ export interface Routes {
     params: Record<never, never>;
     query: Record<never, never>;
     headers: Record<never, never>;
-    body: Record<string, unknown> | undefined;
+    body: JsonObject | undefined;
     responses: {
       200: {
         /** Indicates if all other sessions were revoked successfully */
@@ -1464,7 +1478,7 @@ export interface Routes {
     params: Record<never, never>;
     query: Record<never, never>;
     headers: Record<never, never>;
-    body: Record<string, unknown> | undefined;
+    body: JsonObject | undefined;
     responses: {
       200: {
         /** Indicates if all sessions were revoked successfully */
@@ -1654,7 +1668,7 @@ export interface Routes {
       loginHint?: string;
       /** Extra query parameters to append to the provider authorization URL (e.g. Cognito identity_provider, Google hd). */
       additionalParams?: Record<string, string>;
-      additionalData?: Record<string, unknown>;
+      additionalData?: JsonObject;
     };
     responses: {
       200: {
@@ -1832,7 +1846,7 @@ export interface Routes {
     params: Record<never, never>;
     query: Record<never, never>;
     headers: Record<never, never>;
-    body: Record<string, unknown>;
+    body: JsonObject;
     responses: {
       200: {
         session?: Session;

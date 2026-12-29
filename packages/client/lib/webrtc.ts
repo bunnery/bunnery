@@ -83,6 +83,9 @@
 import type {
   ChannelContract,
   ChannelSpec,
+  JsonObject,
+  JsonPrimitive,
+  JsonValue,
   ValidationIssue,
 } from "@bunnery/contract";
 import type {
@@ -94,10 +97,13 @@ import type {
 import type { ChannelChecks, Verdict } from "./channelChecks";
 import type { ChannelFailureCode } from "./errors";
 import type { Jsonify } from "./jsonify";
-import type { PartValidation } from "./types";
+import type { Carried, PartValidation } from "./types";
 import {
   ChannelClosedError,
   ChannelError,
+  FRAME_CODES,
+  readCause,
+  readIssues,
   RequestTimeoutError,
   ValidationError,
 } from "./errors";
@@ -146,15 +152,26 @@ export interface PeerConnectionLike {
   /** The local description once set (its SDP then carries the gathered candidates). */
   readonly localDescription: SessionDescriptionInit | null;
   /** Creates a data channel (on the offering side, before or after `connectPeer`: it starts the negotiation). */
-  createDataChannel: (label: string, init?: never) => unknown;
+  createDataChannel: (label: string, init?: never) => object;
   /** Closes the connection. */
   close: () => void;
+}
+
+/**
+ * An `RTCConfiguration`, as {@link connectPeer} passes it on: its members by
+ * name (`iceServers`, `iceTransportPolicy`, `bundlePolicy`, `certificates`, …),
+ * each a string, number, boolean, `null` or an object, read by the
+ * connection, not by the client.
+ */
+export interface PeerConfiguration {
+  /** A member, as `RTCConfiguration` names it. */
+  readonly [option: string]: JsonPrimitive | object | undefined;
 }
 
 /** An `RTCPeerConnection` constructor: the global one, or a library's. */
 export type PeerConnectionConstructor<
   PC extends PeerConnectionLike = PeerConnectionLike,
-> = new (configuration: Record<string, unknown>) => PC;
+> = new (configuration: PeerConfiguration) => PC;
 
 /**
  * A signalling channel's entry, as far as {@link connectPeer} reads it:
@@ -210,17 +227,17 @@ export interface ConnectPeerOptions<
     credential?: string;
   }[];
   /** The rest of the `RTCConfiguration` (`iceTransportPolicy`, `bundlePolicy`, …), under `iceServers`. Default: none. */
-  configuration?: Readonly<Record<string, unknown>>;
+  configuration?: PeerConfiguration;
   /**
    * A remote candidate `addIceCandidate` refused: not fatal (the pair
    * connects on the others). Default: none (ignored).
    */
-  onCandidateError?: (error: unknown, candidate: IceCandidateInit) => void;
+  onCandidateError?: (error: Error, candidate: IceCandidateInit) => void;
   /**
    * The negotiation failed: a description refused, an offer or answer that
    * could not be made or sent, an offer in glare. Default: none (ignored).
    */
-  onError?: (error: unknown) => void;
+  onError?: (error: Error) => void;
 }
 
 /** What {@link connectPeer} returns: the connection, and the negotiation over the signalling channel. */
@@ -239,61 +256,85 @@ export interface Peer<PC extends PeerConnectionLike = PeerConnectionLike> {
 /* Runtime                                                                   */
 /* ------------------------------------------------------------------------ */
 
+/** The runtime's own `RTCPeerConnection`, when it has one (`lib/` is checked without the DOM's; read with `typeof`). */
+declare const RTCPeerConnection: PeerConnectionConstructor | undefined;
+
 /** The signalling channel as {@link connectPeer} drives it. */
 interface Signalling {
   /** Sends a message. */
-  send: (type: string, data: unknown) => void;
+  send: (type: string, data: object) => void;
   /** Listens for a message type; returns the remover. */
   on: (type: string, listener: (data: never) => void) => () => void;
 }
 
-/** An event target, by `addEventListener` or by `on<event>`. */
-type Target = Partial<
-  Record<
-    "addEventListener" | "removeEventListener",
-    (type: string, listener: (event: never) => void) => void
-  >
-> &
-  Record<string, unknown>;
+/** Whether a value is one the client carries (anything but a symbol). */
+function isCarried(value: unknown): value is Carried {
+  return typeof value !== "symbol";
+}
 
-/** Listens for `type` on `target`; returns the remover. */
+/** A value read off a library's object, as the client carries it (a symbol reads as `undefined`). */
+function readCarried(value: unknown): Carried {
+  return isCarried(value) ? value : undefined;
+}
+
+/** A member of a library's object (a connection, a channel, an event), as the client carries it. */
+function readMember(target: object, name: string): Carried {
+  return readCarried(Reflect.get(target, name));
+}
+
+/** A remover a library returned: called as it is, or nothing when it returned none. */
+function readRemover(value: unknown): () => void {
+  return typeof value === "function"
+    ? () => void Reflect.apply(value, undefined, [])
+    : () => {};
+}
+
+/** Listens for `type` on `target` (by `addEventListener`, else by `on<event>`); returns the remover. */
 function listen(
   target: object,
   type: string,
   listener: (event: never) => void,
 ): () => void {
-  const on = target as Target;
-  if (typeof on.addEventListener === "function") {
-    on.addEventListener(type, listener);
-    return () => on.removeEventListener?.(type, listener);
+  const add = readMember(target, "addEventListener");
+  if (typeof add === "function") {
+    Reflect.apply(add, target, [type, listener]);
+    return () => {
+      const remove = readMember(target, "removeEventListener");
+      if (typeof remove === "function")
+        Reflect.apply(remove, target, [type, listener]);
+    };
   }
   const property = `on${type}`;
-  const previous = on[property];
-  on[property] = (event: never): void => {
-    if (typeof previous === "function") (previous as typeof listener)(event);
-    listener(event);
-  };
+  const previous = readMember(target, property);
+  Reflect.set(target, property, (event: object): void => {
+    if (typeof previous === "function")
+      Reflect.apply(previous, target, [event]);
+    Reflect.apply(listener, undefined, [event]);
+  });
   return () => {
-    on[property] = previous;
+    Reflect.set(target, property, previous);
   };
 }
 
 /** A gathered candidate as signalling carries it; `undefined` for the end of gathering (a `null` candidate). */
-function candidateInit(candidate: unknown): IceCandidateInit | undefined {
+function readCandidate(candidate: Carried): IceCandidateInit | undefined {
   if (candidate === null || typeof candidate !== "object") return undefined;
-  const json = (
-    typeof (candidate as { toJSON?: unknown }).toJSON === "function"
-      ? (candidate as { toJSON: () => unknown }).toJSON()
-      : candidate
-  ) as Partial<IceCandidateInit>;
-  if (typeof json.candidate !== "string") return undefined;
+  const toJSON = readMember(candidate, "toJSON");
+  const json =
+    typeof toJSON === "function"
+      ? readCarried(Reflect.apply(toJSON, candidate, []))
+      : candidate;
+  if (json === null || typeof json !== "object") return undefined;
+  const text = readMember(json, "candidate");
+  if (typeof text !== "string") return undefined;
+  const mid = readMember(json, "sdpMid");
+  const index = readMember(json, "sdpMLineIndex");
+  const fragment = readMember(json, "usernameFragment");
   return {
-    candidate: json.candidate,
-    sdpMid: json.sdpMid ?? null,
-    sdpMLineIndex: json.sdpMLineIndex ?? null,
-    ...(typeof json.usernameFragment === "string"
-      ? { usernameFragment: json.usernameFragment }
-      : {}),
+    candidate: text,
+    sdpMid: typeof mid === "string" ? mid : null,
+    sdpMLineIndex: typeof index === "number" ? index : null,
+    ...(typeof fragment === "string" ? { usernameFragment: fragment } : {}),
   };
 }
 
@@ -320,28 +361,48 @@ function offeredDescription(
 export function connectPeer<
   E extends SignallingEntry,
   PC extends PeerConnectionLike = PeerConnectionLike,
->(sig: ChannelClient<E>, options: ConnectPeerOptions<PC>): Peer<PC> {
+>(
+  sig: ChannelClient<E>,
+  options: ConnectPeerOptions<PC> & { rtc: PeerConnectionConstructor<PC> },
+): Peer<PC>;
+/**
+ * {@link connectPeer} on the runtime's own `RTCPeerConnection` (a
+ * browser's): `rtc` left out.
+ *
+ * @param sig The signalling channel, joined to the room.
+ * @param options The peer, the role (`offer`), the configuration, and the
+ *   reports.
+ * @throws TypeError when the runtime has no `RTCPeerConnection` (Bun).
+ */
+export function connectPeer<E extends SignallingEntry>(
+  sig: ChannelClient<E>,
+  options: ConnectPeerOptions,
+): Peer;
+export function connectPeer(
+  sig: ChannelClient<SignallingEntry>,
+  options: ConnectPeerOptions,
+): Peer {
   const Rtc =
     options.rtc ??
-    (
-      globalThis as unknown as {
-        RTCPeerConnection?: PeerConnectionConstructor<PC>;
-      }
-    ).RTCPeerConnection;
+    (typeof RTCPeerConnection === "function" ? RTCPeerConnection : undefined);
   if (Rtc === undefined) {
     throw new TypeError(
       "connectPeer(): this runtime has no RTCPeerConnection; pass `rtc` (node-datachannel's polyfill, or werift's, in Bun)",
     );
   }
   const { to } = options;
-  const channel = sig as unknown as Signalling;
+  const channel: Signalling = {
+    send: (type, data) => void Reflect.apply(sig.send, sig, [type, data]),
+    on: (type, listener) =>
+      readRemover(Reflect.apply(sig.on, sig, [type, listener])),
+  };
   const connection = new Rtc({
     ...options.configuration,
     ...(options.iceServers === undefined
       ? {}
       : { iceServers: options.iceServers }),
   });
-  const fail = (error: unknown): void => {
+  const fail = (error: Error): void => {
     options.onError?.(error);
   };
 
@@ -363,7 +424,7 @@ export function connectPeer<
 
   const addCandidate = (candidate: IceCandidateInit): void => {
     connection.addIceCandidate(candidate).catch((error: unknown) => {
-      options.onCandidateError?.(error, candidate);
+      options.onCandidateError?.(readCause(error), candidate);
     });
   };
   /** The remote description is set: add the candidates that waited for it. */
@@ -412,14 +473,14 @@ export function connectPeer<
   };
 
   const removers = [
-    listen(connection, "icecandidate", (event: { candidate?: unknown }) => {
-      const candidate = candidateInit(event.candidate);
+    listen(connection, "icecandidate", (event: object) => {
+      const candidate = readCandidate(readMember(event, "candidate"));
       if (candidate === undefined || closed) return;
       if (outbox === undefined) {
         try {
           channel.send("candidate", { to, candidate });
         } catch (error) {
-          fail(error);
+          fail(readCause(error));
         }
       } else outbox.push(candidate);
     }),
@@ -438,7 +499,7 @@ export function connectPeer<
         awaitingAnswer = false;
         connection
           .setRemoteDescription(data.description)
-          .then(remoteReady, fail);
+          .then(remoteReady, (error: unknown) => fail(readCause(error)));
       },
     ),
     channel.on(
@@ -457,7 +518,9 @@ export function connectPeer<
           );
           return;
         }
-        answer(data.description).catch(fail);
+        answer(data.description).catch((error: unknown) =>
+          fail(readCause(error)),
+        );
       },
     ),
   ];
@@ -471,7 +534,7 @@ export function connectPeer<
     if (closed || offering !== undefined || awaitingAnswer) return;
     offered = true;
     offering = makeOffer()
-      .catch(fail)
+      .catch((error: unknown) => fail(readCause(error)))
       .finally(() => {
         offering = undefined;
       });
@@ -481,20 +544,18 @@ export function connectPeer<
     // (a browser's first data channel or track, or a renegotiation)...
     removers.push(listen(connection, "negotiationneeded", offer));
   } else {
-    answer(initial).catch(fail);
+    answer(initial).catch((error: unknown) => fail(readCause(error)));
   }
   /**
    * ...and on the first data channel made through the peer, a microtask
    * later (so channels made together go in one offer): node-datachannel's
    * polyfill never fires `negotiationneeded` (0.33.6, measured).
    */
-  const createDataChannel = ((...args: Parameters<PC["createDataChannel"]>) => {
-    const made = (
-      connection.createDataChannel as (...values: unknown[]) => unknown
-    ).apply(connection, args);
+  const createDataChannel: Peer["createDataChannel"] = (label, init) => {
+    const made = connection.createDataChannel(label, init);
     if (initial === undefined && !offered) queueMicrotask(offer);
     return made;
-  }) as PC["createDataChannel"];
+  };
 
   return {
     connection,
@@ -803,6 +864,70 @@ function mayCheck(level: ChannelValidationConfig | false | undefined): boolean {
 /** A received frame dropped by its check. */
 const DROPPED = Symbol("dropped");
 
+/** A listener, as the wrapper keeps it: its answer read back with {@link readCarried}. */
+type Listener = (...args: never[]) => void;
+
+/** {@link TypedDataChannel} as the wrapper builds it, before the contract's types. */
+interface RuntimeDataChannel {
+  /** `TypedDataChannel.send`. */
+  send: (type: string, data?: Carried, options?: DataSendOptions) => void;
+  /** `TypedDataChannel.request`. */
+  request: (
+    type: string,
+    data?: Carried,
+    options?: DataRequestOptions,
+  ) => Promise<Carried>;
+  /** `TypedDataChannel.sendWhenReady`. */
+  sendWhenReady: (
+    type: string,
+    data?: Carried,
+    options?: DataReadyOptions,
+  ) => Promise<void>;
+  /** `TypedDataChannel.sendBinary`. */
+  sendBinary: (data: ArrayBuffer | ArrayBufferView) => void;
+  /** `TypedDataChannel.on`. */
+  on: (name: string, listener: Listener) => () => void;
+  /** `TypedDataChannel.close`. */
+  close: () => void;
+  /** `TypedDataChannel.state`. */
+  readonly state: DataChannelState;
+  /** `TypedDataChannel.bufferedAmount`. */
+  readonly bufferedAmount: number;
+}
+
+/** The data channel states, as `readyState` spells them. */
+const STATES: readonly DataChannelState[] = [
+  "connecting",
+  "open",
+  "closing",
+  "closed",
+];
+
+/** Whether a `readyState` is one of {@link STATES}. */
+function isDataChannelState(value: string): value is DataChannelState {
+  return STATES.some((known) => known === value);
+}
+
+/** `JSON.parse`, typed as what it returns. */
+const parseJson: (text: string) => JsonValue = JSON.parse;
+
+/** Whether a JSON value is a list (`Array.isArray` leaves a `readonly` one in its `false` branch). */
+function isList(
+  value: JsonObject | readonly JsonValue[],
+): value is readonly JsonValue[] {
+  return Array.isArray(value);
+}
+
+/** A `Blob`-like frame's bytes (its `arrayBuffer()`); `undefined` when it gives none. */
+async function readBlobBytes(data: object): Promise<Uint8Array | undefined> {
+  const read = readMember(data, "arrayBuffer");
+  if (typeof read !== "function") return undefined;
+  const buffer = readCarried(await Reflect.apply(read, data, []));
+  return buffer instanceof ArrayBuffer || ArrayBuffer.isView(buffer)
+    ? bytesOf(buffer)
+    : undefined;
+}
+
 /** A request waiting for its reply. */
 interface Waiting {
   /** The request's type. */
@@ -810,9 +935,9 @@ interface Waiting {
   /** The type answering it. */
   readonly reply: string;
   /** Resolves it. */
-  readonly resolve: (value: unknown) => void;
+  readonly resolve: (value: Carried) => void;
   /** Rejects it. */
-  readonly reject: (error: unknown) => void;
+  readonly reject: (error: Error) => void;
 }
 
 /** Bytes as a `Uint8Array` (a view of the same memory where they are one). */
@@ -878,7 +1003,7 @@ export function typedDataChannel<
     (dc.maxRetransmits ?? null) === null &&
     (dc.maxPacketLifeTime ?? null) === null;
 
-  const listeners = new Map<string, Set<(...args: never[]) => unknown>>();
+  const listeners = new Map<string, Set<Listener>>();
   const waiting = new Map<string, Waiting>();
   let counter = 0;
   let checks: ChannelChecks | undefined;
@@ -912,7 +1037,12 @@ export function typedDataChannel<
           schemas:
             side === "client"
               ? undefined
-              : () => Promise.resolve({ receives: sends, sends: receives }),
+              : () =>
+                  Promise.resolve({
+                    channelSchemas: {
+                      [key]: { receives: sends, sends: receives },
+                    },
+                  }),
           ValidationError,
         }),
       )
@@ -929,11 +1059,11 @@ export function typedDataChannel<
   }
 
   /** Calls the listeners of `name`, returning the first answer one gave. */
-  const emit = (name: string, ...args: unknown[]): unknown => {
-    let answer: unknown;
+  const emit = (name: string, ...args: Carried[]): Carried => {
+    let answer: Carried;
     for (const listener of listeners.get(name) ?? []) {
       try {
-        const result = (listener as (...values: unknown[]) => unknown)(...args);
+        const result = readCarried(Reflect.apply(listener, undefined, args));
         if (answer === undefined) answer = result;
       } catch (error) {
         logger.error(`${key}: a "${name}" listener threw`, error);
@@ -946,14 +1076,14 @@ export function typedDataChannel<
     return answer;
   };
   /** A failure no caller can see: to `$error`, or the log. */
-  const report = (error: unknown): void => {
+  const report = (error: Error): void => {
     if ((listeners.get("$error")?.size ?? 0) > 0) emit("$error", error);
-    else logger.warn((error as Error).message ?? error);
+    else logger.warn(error.message);
   };
-  const state = (): DataChannelState =>
-    (["connecting", "open", "closing", "closed"].includes(dc.readyState)
-      ? dc.readyState
-      : "connecting") as DataChannelState;
+  const state = (): DataChannelState => {
+    const now = dc.readyState;
+    return isDataChannelState(now) ? now : "connecting";
+  };
   const alive = (): void => {
     if (closedBy !== undefined) throw closedBy;
     if (state() === "closing" || state() === "closed")
@@ -963,15 +1093,17 @@ export function typedDataChannel<
   const transmit = (frame: string | Uint8Array): void => {
     alive();
     if (state() === "connecting") outbox.push(frame);
-    else (dc.send as (data: string | Uint8Array) => void)(frame);
+    else if (typeof frame === "string") dc.send(frame);
+    // A binary frame goes through the same method, which `DataChannelLike` types for text alone.
+    else Reflect.apply(dc.send, dc, [frame]);
   };
-  const frameText = (type: string, data: unknown, id?: string): string =>
+  const frameText = (type: string, data: Carried, id?: string): string =>
     JSON.stringify(
       id === undefined ? { type, data } : { type, [idField]: id, data },
     );
 
   /** A send's verdict under the failure mode: the value to write, or a throw. */
-  const sent = (loaded: ChannelChecks, verdict: Verdict): unknown => {
+  const sent = (loaded: ChannelChecks, verdict: Verdict): Carried => {
     if (verdict.error !== undefined) {
       const mode = loaded.onSend;
       if (mode === "throw") throw verdict.error;
@@ -988,7 +1120,7 @@ export function typedDataChannel<
    */
   const write = (
     type: string,
-    data: unknown,
+    data: Carried,
     validate: PartValidation | undefined,
     id?: string,
   ): Promise<void> | undefined => {
@@ -1023,9 +1155,9 @@ export function typedDataChannel<
   /** A received frame's verdict under the failure mode: the value to deliver, or {@link DROPPED}. */
   const received = async (
     type: string,
-    data: unknown,
-    reject?: (error: unknown) => void,
-  ): Promise<unknown> => {
+    data: Carried,
+    reject?: (error: Error) => void,
+  ): Promise<Carried | typeof DROPPED> => {
     const loaded = checks ?? (await loading);
     if (loaded === undefined) return data;
     const verdict = await loaded.receive(type, data);
@@ -1046,8 +1178,8 @@ export function typedDataChannel<
       mode(error);
       return verdict.value;
     } catch (thrown) {
-      if (reject === undefined) report(thrown);
-      else reject(thrown);
+      if (reject === undefined) report(readCause(thrown));
+      else reject(readCause(thrown));
       return DROPPED;
     }
   };
@@ -1067,7 +1199,7 @@ export function typedDataChannel<
   };
 
   /** Handles one JSON frame. */
-  const handle = async (frame: Record<string, unknown>): Promise<void> => {
+  const handle = async (frame: JsonObject): Promise<void> => {
     const type = frame.type;
     const id = typeof frame[idField] === "string" ? frame[idField] : undefined;
     if (typeof type !== "string") {
@@ -1076,14 +1208,19 @@ export function typedDataChannel<
     }
     const pending = id === undefined ? undefined : waiting.get(id);
     if (type === "error" && typeof frame.code === "string") {
+      const code = FRAME_CODES.find((known) => known === frame.code);
+      if (code === undefined) {
+        logger.warn(`${key}: an error frame with an unknown code was ignored`);
+        return;
+      }
+      const issues =
+        frame.issues === undefined ? undefined : readIssues(frame.issues);
       const error = new ChannelError(
         key,
         {
-          code: frame.code as ChannelFailureCode,
+          code,
           status: typeof frame.status === "number" ? frame.status : 400,
-          ...(Array.isArray(frame.issues)
-            ? { issues: frame.issues as ValidationIssue[] }
-            : {}),
+          ...(issues === undefined ? {} : { issues }),
           ...(typeof frame.detail === "string" ? { detail: frame.detail } : {}),
         },
         pending?.type,
@@ -1120,7 +1257,7 @@ export function typedDataChannel<
       answer === undefined
         ? undefined
         : (error) => {
-            refused = error as ValidationError;
+            if (error instanceof ValidationError) refused = error;
           },
     );
     if (value === DROPPED) {
@@ -1150,40 +1287,39 @@ export function typedDataChannel<
   };
 
   /** Normalises and handles one `message` event, in order with the others. */
-  const onMessage = (event: { data?: unknown }): void => {
-    const data = event.data;
+  const onMessage = (event: object): void => {
+    const data = readMember(event, "data");
     rx = rx.then(async () => {
       if (closedBy !== undefined) return;
       if (typeof data === "string") {
-        let frame: unknown;
+        let frame: JsonValue;
         try {
-          frame = JSON.parse(data);
+          frame = parseJson(data);
         } catch {
           logger.warn(`${key}: a frame that is not JSON was ignored`);
           return;
         }
-        if (
-          typeof frame !== "object" ||
-          frame === null ||
-          Array.isArray(frame)
-        ) {
+        if (typeof frame !== "object" || frame === null || isList(frame)) {
           logger.warn(`${key}: a frame that is not an object was ignored`);
           return;
         }
-        await handle(frame as Record<string, unknown>);
+        await handle(frame);
         return;
       }
       let bytes: Uint8Array;
       if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
         bytes = bytesOf(data);
       } else if (
-        typeof (data as { arrayBuffer?: unknown })?.arrayBuffer === "function"
+        typeof data === "object" &&
+        data !== null &&
+        typeof readMember(data, "arrayBuffer") === "function"
       ) {
-        bytes = new Uint8Array(
-          await (
-            data as { arrayBuffer: () => Promise<ArrayBuffer> }
-          ).arrayBuffer(),
-        );
+        const read = await readBlobBytes(data);
+        if (read === undefined) {
+          logger.warn(`${key}: a frame of an unknown kind was ignored`);
+          return;
+        }
+        bytes = read;
       } else {
         logger.warn(`${key}: a frame of an unknown kind was ignored`);
         return;
@@ -1225,7 +1361,7 @@ export function typedDataChannel<
       try {
         transmit(frame);
       } catch (error) {
-        report(error);
+        report(readCause(error));
       }
     }
     emit("$state", "open");
@@ -1246,7 +1382,7 @@ export function typedDataChannel<
         try {
           alive();
         } catch (error) {
-          done(error as Error);
+          done(readCause(error));
           return;
         }
         if (state() === "open" && dc.bufferedAmount <= mark) done();
@@ -1260,14 +1396,12 @@ export function typedDataChannel<
       check();
     });
 
-  const handleApi: TypedDataChannel = {
-    send(type, ...args: unknown[]) {
-      const [data, call] = args as [unknown, DataSendOptions | undefined];
+  const handleApi: RuntimeDataChannel = {
+    send(type, data, call) {
       const run = write(type, data, call?.validate);
-      run?.catch(report);
+      run?.catch((error: unknown) => report(readCause(error)));
     },
-    request(type, ...args: unknown[]) {
-      const [data, call] = args as [unknown, DataRequestOptions | undefined];
+    request(type, data, call) {
       if (!reliable) {
         return Promise.reject(
           new TypeError(
@@ -1285,7 +1419,7 @@ export function typedDataChannel<
       }
       const id = String(++counter);
       const timeout = call?.timeout ?? options.timeout ?? 30_000;
-      return new Promise<unknown>((resolve, reject) => {
+      return new Promise<Carried>((resolve, reject) => {
         let timer: ReturnType<typeof setTimeout> | undefined;
         const settle =
           <A extends unknown[]>(f: (...values: A) => void) =>
@@ -1308,14 +1442,15 @@ export function typedDataChannel<
           );
         }
         try {
-          write(type, data, call?.validate, id)?.catch(entry.reject);
+          write(type, data, call?.validate, id)?.catch((error: unknown) =>
+            entry.reject(readCause(error)),
+          );
         } catch (error) {
-          entry.reject(error);
+          entry.reject(readCause(error));
         }
-      }) as never;
+      });
     },
-    sendWhenReady(type, ...args: unknown[]) {
-      const [data, call] = args as [unknown, DataReadyOptions | undefined];
+    sendWhenReady(type, data, call) {
       const mark = call?.highWaterMark ?? 1_048_576;
       const turn = ready.then(() => drained(mark));
       ready = turn.catch(() => undefined);
@@ -1343,15 +1478,14 @@ export function typedDataChannel<
         () => void deferred--,
         () => void deferred--,
       );
-      run.catch(report);
+      run.catch((error: unknown) => report(readCause(error)));
     },
     on(name, listener) {
       let set = listeners.get(name);
       if (set === undefined) listeners.set(name, (set = new Set()));
-      const entry = listener as (...args: never[]) => unknown;
-      set.add(entry);
+      set.add(listener);
       return () => {
-        set.delete(entry);
+        set.delete(listener);
       };
     },
     close() {
@@ -1372,5 +1506,8 @@ export function typedDataChannel<
       return dc.bufferedAmount;
     },
   };
-  return handleApi;
+  // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/consistent-type-assertions -- typedDataChannel()'s facade: the untyped channel under the contract's types read from this peer's side, which TypeScript cannot check against a parsed frame; the contract's schemas check it at run time
+  return handleApi as unknown as TypedDataChannel<
+    DataChannelView<S, SideOf<O>>
+  >;
 }

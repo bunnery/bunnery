@@ -14,6 +14,7 @@
  * `messages()`; `close()`; a custom codec; a generated descriptor checked by
  * generated schemas; BYO schemas; the URL.
  */
+import type { JsonValue } from "@bunnery/contract";
 import type { ServerWebSocket } from "bun";
 import type { BunHttpAdapter as Adapter } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
@@ -335,6 +336,34 @@ describe("channel(): send and receive", () => {
     await until(() => all.length === 1);
     expect(all).toEqual([{ type: "surprise", data: 1 }]);
     expect(warnings[0]).toContain("This type is not declared");
+  });
+
+  it("an error frame of the wrong shape is logged as a frame that could not be decoded, and ignored", async () => {
+    const server = await serve();
+    const { api, warnings } = clientOf(server);
+    const room = kept(channel(api, chat, { params: { room: "lobby" } }));
+    const errors: unknown[] = [];
+    room.on("$error", (error) => void errors.push(error));
+    const seen: unknown[] = [];
+    room.on("someoneTyping", (data) => void seen.push(data));
+    for (const frame of [
+      { type: "error", code: "NOT_A_CODE", status: 400 },
+      { type: "error", code: "VALIDATION", status: "400" },
+      { type: "error", code: "VALIDATION", status: 400, issues: "none" },
+      { type: "error", code: "VALIDATION", status: 400, detail: 1 },
+    ])
+      room.send("plant", { frame: JSON.stringify(frame) });
+    room.send("plant", {
+      frame: JSON.stringify({ type: "someoneTyping", data: { by: "ada" } }),
+    });
+    await until(() => seen.length === 1);
+    expect(warnings).toEqual(
+      Array.from(
+        { length: 4 },
+        () => "/rooms/:room: a frame could not be decoded",
+      ),
+    );
+    expect(errors).toEqual([]);
   });
 });
 
@@ -790,7 +819,7 @@ describe("channel(): codecs and generated descriptors", () => {
             decode: (data) => {
               const [type, payload] = JSON.parse(data as string) as [
                 string,
-                unknown,
+                JsonValue,
               ];
               return { type, data: payload };
             },

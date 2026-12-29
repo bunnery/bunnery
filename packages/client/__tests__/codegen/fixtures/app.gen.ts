@@ -8,9 +8,9 @@
  *
  * Warnings:
  * - GET /api/health: no responses declared (neither the validator nor .describe() declares any); a placeholder `default` was emitted — strict mode rejects this
- * - GET /api/users/:id response 200: at `joined`: `z.date()` has no JSON Schema, so it is typed `unknown` and not checked (declare the wire type, `z.iso.datetime()`)
+ * - GET /api/users/:id response 200: at `joined`: `z.date()` has no JSON Schema, so it is typed `JsonValue` and not checked (declare the wire type, `z.iso.datetime()`)
  * - POST /api/users body: at the value itself: a refinement (`.refine()`, `.superRefine()`) is not in the document, so a schema generated from it (`--zod`) does not run it
- * - GET /api/health: no response is declared; typed `{ 200: unknown }`
+ * - GET /api/health: no response is declared; typed `{ 200: JsonValue | undefined }`
  */
 import type { RouteManifest } from "@bunnery/client";
 
@@ -19,6 +19,17 @@ import type { RouteManifest } from "@bunnery/client";
  * persisted query cache (`@bunnery/client/persist`).
  */
 export const typesHash = "13396fee7a64475f";
+
+/** Any JSON value: what a schema that says nothing of its value describes. */
+type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | {
+      [key: string]: JsonValue;
+    };
 
 /** Where a user lives. */
 export interface Address {
@@ -50,7 +61,7 @@ export interface User {
   scores: Record<string, number>;
   nickname: string | null;
   createdAt: string;
-  joined: unknown;
+  joined: JsonValue;
 }
 
 export interface Routes {
@@ -84,7 +95,7 @@ export interface Routes {
     headers: Record<never, never>;
     body: undefined;
     responses: {
-      200: unknown;
+      200: JsonValue | undefined;
     };
   };
   "POST /api/sessions": {

@@ -35,10 +35,11 @@
  * end). The client imports nothing at run time but those lazy modules: it
  * is browser-safe, and an HTTP-only bundle carries nothing more.
  */
-import type { FilesInput } from "./bodies";
+import type { JsonValue } from "@bunnery/contract";
+import type { LineCheck } from "./bodies";
 import type { CallKey } from "./idempotency";
 import type {
-  CallConfig,
+  Carried,
   Client,
   ClientConfig,
   ClientFetchInit,
@@ -50,21 +51,46 @@ import type {
   RetryConfig,
   RouteConfig,
   RouteMap,
+  SentOptions,
   UndeclaredStatus,
   ValidationConfig,
 } from "./types";
 import type { CallChecks, Checks } from "./validation";
 import {
   ClientError,
-  HttpError,
+  httpError,
   NetworkError,
   TimeoutError,
   UnexpectedStatusError,
   ValidationError,
+  readCause,
 } from "./errors";
 import { buildPath } from "./path";
 import { queryPairs, serializeQuery } from "./querystring";
 import { backoffDelay, retryAfterMs } from "./retry";
+
+/** `JSON.parse` without a reviver: what it returns is JSON. */
+const parseJson: (text: string) => JsonValue = JSON.parse;
+
+/** The page's location in a browser; not declared outside one (Bun's types have no DOM). */
+declare const location: { readonly href?: string } | undefined;
+
+/** The page's URL in a browser, where a relative URL resolves; `undefined` elsewhere. */
+function pageHref(): string | undefined {
+  return typeof location === "object" ? location?.href : undefined;
+}
+
+/**
+ * A headers object as `Headers` takes it: a member that is `undefined` sends
+ * no header (`Headers` would send "undefined"), and any other is sent as its
+ * string (a number, a boolean, `null`), as `JSON` gave it before.
+ */
+function headerRecord(given: object): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [name, value] of Object.entries(given))
+    if (value !== undefined) out[name] = String(value);
+  return out;
+}
 
 /** {@link RetryConfig} with every default filled in. */
 type ResolvedRetry = Required<RetryConfig>;
@@ -98,22 +124,7 @@ const VERBS = [
 ] as const;
 
 /** Untyped options as the pipeline reads them. */
-interface RuntimeOptions extends CallConfig {
-  /** Path params. */
-  params?: Readonly<Record<string, unknown>>;
-  /** The query object. */
-  query?: unknown;
-  /**
-   * The body: JSON, a form's fields, or a type `fetch` takes as it is. A server
-   * on @bunnery/common or Express answers 400 to a JSON body that is not an object
-   * or an array, unless it turned `strict` off; this does not check it.
-   */
-  body?: unknown;
-  /** A multipart body's files, by field. */
-  files?: FilesInput;
-  /** The media type to ask for, sent as `Accept`. */
-  accept?: string;
-}
+type RuntimeOptions = SentOptions;
 
 /** The body one call sends, encoded once for every attempt. */
 interface Payload {
@@ -228,10 +239,16 @@ function mergeRetry(
       continue;
     }
     const base: ResolvedRetry = merged === false ? DEFAULT_RETRY : merged;
-    const defined = Object.fromEntries(
-      Object.entries(level).filter(([, value]) => value !== undefined),
-    ) as RetryConfig;
-    merged = { ...base, ...defined };
+    // Each field named, so every merge builds one shape.
+    merged = {
+      attempts: level.attempts ?? base.attempts,
+      methods: level.methods ?? base.methods,
+      on: level.on ?? base.on,
+      baseMs: level.baseMs ?? base.baseMs,
+      maxMs: level.maxMs ?? base.maxMs,
+      jitter: level.jitter ?? base.jitter,
+      respectRetryAfter: level.respectRetryAfter ?? base.respectRetryAfter,
+    };
   }
   return merged;
 }
@@ -240,7 +257,7 @@ function mergeRetry(
 type BodyLike = NonNullable<RequestInit["body"]>;
 
 /** A body `fetch` takes as it is, rather than as JSON. */
-function isRawBody(body: unknown): body is BodyLike {
+function isRawBody(body: Carried): body is BodyLike {
   return (
     (typeof FormData !== "undefined" && body instanceof FormData) ||
     (typeof URLSearchParams !== "undefined" &&
@@ -253,23 +270,17 @@ function isRawBody(body: unknown): body is BodyLike {
 }
 
 /**
- * Why `signal` aborted: what the call rejects with. Typed `Error` for the
- * throw rules; a caller may abort with any value, and it is passed on as it
- * is (`AbortController.abort(reason)` makes it the platform's `AbortError`
- * when none is given, and the client's own timeout gives a `TimeoutError`).
- */
-function reasonOf(signal: AbortSignal): Error {
-  return signal.reason as Error;
-}
-
-/**
  * `promise`, or a rejection with the signal's reason when it aborts first:
  * so a timeout or an abort ends the call even when a custom `fetch` (an
  * in-process `router.fetch`, a mock) never looks at `request.signal`.
  */
 function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
-    const onAbort = () => reject(reasonOf(signal));
+    // Why the signal aborted is what the call rejects with: a caller may
+    // abort with any value, passed on as it is (`abort()` with none gives the
+    // platform's `AbortError`, the client's own timeout a `TimeoutError`).
+    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the abort's reason or the call's failure, passed on as it was given (a caller may abort with any value, as fetch() passes it on)
+    const onAbort = () => reject(signal.reason);
     signal.addEventListener("abort", onAbort, { once: true });
     promise.then(
       (value) => {
@@ -278,7 +289,8 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
       },
       (error: unknown) => {
         signal.removeEventListener("abort", onAbort);
-        reject(error as Error);
+        // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the abort's reason or the call's failure, passed on as it was given (a caller may abort with any value, as fetch() passes it on)
+        reject(error);
       },
     );
   });
@@ -288,13 +300,15 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
-      reject(reasonOf(signal));
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the abort's reason or the call's failure, passed on as it was given (a caller may abort with any value, as fetch() passes it on)
+      reject(signal.reason);
       return;
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
     const onAbort = () => {
       clearTimeout(timer);
-      reject(reasonOf(signal));
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the abort's reason or the call's failure, passed on as it was given (a caller may abort with any value, as fetch() passes it on)
+      reject(signal.reason);
     };
     timer = setTimeout(() => {
       signal.removeEventListener("abort", onAbort);
@@ -336,7 +350,7 @@ async function readBody(
   key: string,
   as: RuntimeOptions["as"],
   framing?: "ndjson" | "raw",
-  check?: (line: unknown) => Promise<unknown>,
+  check?: LineCheck,
 ): Promise<ReadBody> {
   if (method === "HEAD" || BODILESS.has(response.status)) {
     await discard(response);
@@ -350,11 +364,11 @@ async function readBody(
       const text = await response.text();
       if (!text) return { value: undefined };
       try {
-        return { value: JSON.parse(text) };
+        return { value: parseJson(text) };
       } catch (error) {
         throw new ClientError(
           `${key} answered ${response.status} with a body that is not JSON`,
-          { key, cause: error },
+          { key, cause: readCause(error) },
         );
       }
     }
@@ -445,15 +459,13 @@ export function createClient(
 ): Client<Record<string, never>> {
   const auth = new AuthState(config.auth);
   const logger = config.logger ?? console;
-  const routes = (config.routes ?? {}) as Readonly<
-    Record<string, RouteConfig | undefined>
-  >;
-  const manifest = (config.manifest ?? {}) as Readonly<
-    Record<string, RouteFacts | undefined>
-  >;
+  const routes: Readonly<Record<string, RouteConfig | undefined>> =
+    config.routes ?? {};
+  const manifest: Readonly<Record<string, RouteFacts | undefined>> =
+    config.manifest ?? {};
   const development = (config.mode ?? defaultMode()) === "development";
   // `tls` is Bun's fetch option: refused at once where there is no Bun.
-  const bun = typeof (globalThis as { Bun?: unknown }).Bun !== "undefined";
+  const bun = "Bun" in globalThis;
   if (!bun)
     for (const [key, level] of [
       ["", config] as const,
@@ -522,8 +534,7 @@ export function createClient(
   /** An absolute URL for `Request`, resolving a relative one where that is safe. */
   const absolute = (url: string, key: string): string => {
     if (/^[a-z][a-z\d+.-]*:/i.test(url)) return url;
-    const base = (globalThis as { location?: { href?: string } }).location
-      ?.href;
+    const base = pageHref();
     if (base) return new URL(url, base).href;
     if (config.fetch) return new URL(url, "http://localhost").href;
     throw new ClientError(
@@ -577,7 +588,7 @@ export function createClient(
       new Headers(
         Array.isArray(given) || given instanceof Headers
           ? given
-          : (JSON.parse(JSON.stringify(given)) as Record<string, string>),
+          : headerRecord(given),
       ).forEach((value, name) => {
         ctx.request.headers.set(name, value);
       });
@@ -585,9 +596,11 @@ export function createClient(
     // A new request id per attempt, so the server's logs tell them apart
     // (none on a page that is not secure, where a browser has no
     // `crypto.randomUUID`).
-    const id = requestIdHeader === false ? undefined : crypto.randomUUID?.();
-    if (id !== undefined && !ctx.request.headers.has(requestIdHeader as string))
-      ctx.request.headers.set(requestIdHeader as string, id);
+    if (requestIdHeader !== false) {
+      const id = crypto.randomUUID?.();
+      if (id !== undefined && !ctx.request.headers.has(requestIdHeader))
+        ctx.request.headers.set(requestIdHeader, id);
+    }
     const generation = auth.generation;
     const token = await auth.token();
     if (token !== undefined && !ctx.request.headers.has("authorization"))
@@ -600,7 +613,7 @@ export function createClient(
       const middleware = resolved.middleware[index];
       if (middleware) return middleware(ctx, () => run(index + 1));
       // A signal aborted before the send: never hand a custom fetch a dead request.
-      if (signal.aborted) throw reasonOf(signal);
+      signal.throwIfAborted();
       try {
         const send = config.fetch ?? fetch;
         return await abortable(
@@ -611,10 +624,10 @@ export function createClient(
         );
       } catch (error) {
         // Only a rejected fetch is a network failure; an abort stays one.
-        if (signal.aborted) throw reasonOf(signal);
+        signal.throwIfAborted();
         throw new NetworkError(`${ctx.key}: fetch failed`, {
           key: ctx.key,
-          cause: error,
+          cause: readCause(error),
         });
       }
     };
@@ -661,7 +674,7 @@ export function createClient(
           checkHeaders,
         );
       } catch (error) {
-        if (signal.aborted) throw reasonOf(signal);
+        signal.throwIfAborted();
         if (!(error instanceof NetworkError)) throw error;
         failure = error;
       }
@@ -708,7 +721,7 @@ export function createClient(
     resolved: Resolved,
     callChecks: CallChecks | undefined,
     as: RuntimeOptions["as"],
-  ): Promise<unknown> => {
+  ): Promise<Carried> => {
     const status = response.status;
     // By lower-case name; a repeated header arrives joined, as `get` joins it.
     const headers = Object.fromEntries(response.headers);
@@ -747,7 +760,7 @@ export function createClient(
     const ok = status >= 200 && status < 300;
     if (resolved.throwOnError) {
       if (ok) return body;
-      throw new HttpError(status, body, response, key);
+      throw httpError(status, body, response, key);
     }
     return ok
       ? {
@@ -775,10 +788,7 @@ export function createClient(
     const body = options.body;
     if (multipart)
       return {
-        body: (await loadBodies()).formDataOf(
-          queryPairs(body),
-          options.files as Readonly<Record<string, File | readonly File[]>>,
-        ),
+        body: (await loadBodies()).formDataOf(queryPairs(body), options.files),
       };
     if (body === undefined) return {};
     if (isRawBody(body)) return { body };
@@ -794,7 +804,7 @@ export function createClient(
   const call = async (
     key: string,
     given: RuntimeOptions = {},
-  ): Promise<unknown> => {
+  ): Promise<Carried> => {
     const space = key.indexOf(" ");
     if (space < 1)
       throw new ClientError(`"${key}" is not a route key ("VERB /path")`, {
@@ -853,23 +863,15 @@ export function createClient(
     const payload = await encode(options, multipart, bodyType);
 
     const timeout = new AbortController();
+    const ms = resolved.timeout;
     const timer =
-      resolved.timeout === false
+      ms === false
         ? undefined
-        : setTimeout(
-            () =>
-              timeout.abort(new TimeoutError(resolved.timeout as number, key)),
-            resolved.timeout,
-          );
+        : setTimeout(() => timeout.abort(new TimeoutError(ms, key)), ms);
     const signal = options.signal
       ? AbortSignal.any([options.signal, timeout.signal])
       : timeout.signal;
-    const ctxBase = {
-      key,
-      method,
-      path,
-      options: options as Readonly<Record<string, unknown>>,
-    };
+    const ctxBase = { key, method, path, options };
     try {
       let { response, generation, attempts } = await withRetries(
         ctxBase,
@@ -905,14 +907,15 @@ export function createClient(
     } catch (error) {
       // Whichever aborted first, the caller or the timeout (the combined
       // signal keeps the first reason), over whatever the abort caused.
-      if (signal.aborted) throw reasonOf(signal);
+      signal.throwIfAborted();
       throw error;
     } finally {
       clearTimeout(timer);
     }
   };
 
-  const client: Record<string | symbol, unknown> = {
+  // Every member a function, but for the configuration, an object too.
+  const client: Record<string | symbol, object> = {
     request: call,
     url: (path: string, options: RuntimeOptions = {}) =>
       urlFor(path, options, path),
@@ -949,5 +952,6 @@ export function createClient(
       },
     },
   );
+  // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/consistent-type-assertions -- createClient()'s facade: the untyped core under the route map's types, which TypeScript cannot check against a parsed response; the optional `validate:` checks it at run time
   return client as unknown as Client<Record<string, never>>;
 }

@@ -380,7 +380,7 @@ describe("dependencies (plan D17, §10.1)", () => {
     }
   });
 
-  it("keeps the event-stream client out of every other entry: no lib/ module imports ./sse, but the live layer its types and a dynamic import (its fallback), and ./sse none of the core client (plan §10.1)", async () => {
+  it("keeps the event-stream client out of every other entry: no lib/ module imports ./sse, but the live layer by a dynamic import (its fallback), and ./sse none of the core client (plan §10.1)", async () => {
     for (const file of readdirSync(join(ROOT, "lib")).filter(
       (name) => name.endsWith(".ts") && !name.endsWith(".d.ts"),
     )) {
@@ -388,12 +388,14 @@ describe("dependencies (plan D17, §10.1)", () => {
       expect({
         file,
         value: /^import(?! type)[^"]*from "\.\/sse"/m.test(source),
-        types: /^import type[^"]*from "\.\/sse"/m.test(source),
+        // The live layer may name ./sse's types; nothing else does.
+        types:
+          file !== "live.ts" && /^import type[^"]*from "\.\/sse"/m.test(source),
         dynamic: source.includes('import("./sse")'),
       }).toEqual({
         file,
         value: false,
-        types: file === "live.ts",
+        types: false,
         dynamic: file === "live.ts",
       });
     }

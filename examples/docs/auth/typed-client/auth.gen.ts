@@ -14,6 +14,20 @@ import type { RouteManifest } from "@bunnery/client";
  */
 export const typesHash = "e74abac637f7765a";
 
+/** Any JSON value: what a schema that says nothing of its value describes. */
+type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | {
+      [key: string]: JsonValue;
+    };
+
+/** A JSON object: what `{ type: "object" }` alone describes. */
+type JsonObject = Record<string, JsonValue>;
+
 export interface Account {
   id: string;
   accountId: string;
@@ -105,7 +119,7 @@ export interface Routes {
       disableRefresh?: boolean;
     };
     headers: Record<never, never>;
-    body: Record<string, unknown> | undefined;
+    body: JsonObject | undefined;
     responses: {
       200: {
         session: Session;

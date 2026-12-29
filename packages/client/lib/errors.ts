@@ -4,10 +4,15 @@
  * surfaces as the platform's `AbortError` (the signal's reason), unchanged,
  * so `signal.reason` checks keep working.
  */
-import type { ChannelErrorCode, ValidationIssue } from "@bunnery/contract";
+import type {
+  ChannelErrorCode,
+  JsonObject,
+  JsonValue,
+  ValidationIssue,
+} from "@bunnery/contract";
 import type { GraphQLError } from "./graphql";
 import type { Jsonify } from "./jsonify";
-import type { ErrorStatus, ResponsesOf } from "./types";
+import type { Carried, ErrorStatus, ResponsesOf } from "./types";
 
 /**
  * What a {@link ChannelError} says failed: the contract's codes, and
@@ -17,12 +22,61 @@ import type { ErrorStatus, ResponsesOf } from "./types";
  */
 export type ChannelFailureCode = ChannelErrorCode | "EXCEPTION";
 
+/** The error codes an error frame may carry. Internal: no entry re-exports it. */
+export const CODES: readonly ChannelErrorCode[] = [
+  "VALIDATION",
+  "UNKNOWN_MESSAGE",
+  "UNSUPPORTED_DATA",
+];
+
+/** The codes a channel accepts on an error frame: {@link CODES} and `"EXCEPTION"`. Internal. */
+export const FRAME_CODES: readonly ChannelFailureCode[] = [
+  ...CODES,
+  "EXCEPTION",
+];
+
+/** Whether a JSON value is an object (an issue, read member by member). */
+function isIssueObject(value: JsonValue): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** An error frame's issues, each with its string fields (anything else dropped); `undefined` for a value that is not a list. */
+export function readIssues(value: JsonValue): ValidationIssue[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.filter(isIssueObject).map((issue) => ({
+    target: typeof issue.target === "string" ? issue.target : "",
+    message: typeof issue.message === "string" ? issue.message : "",
+    path: typeof issue.path === "string" ? issue.path : "",
+    ...(typeof issue.key === "string" ? { key: issue.key } : {}),
+    ...(typeof issue.mediaType === "string"
+      ? { mediaType: issue.mediaType }
+      : {}),
+  }));
+}
+
 /** Options shared by every client error. */
 interface ClientErrorOptions {
   /** The route key the call was for (`"GET /users/:id"`), when there is one. */
   key?: string;
-  /** What caused it: a `fetch` rejection, a `SyntaxError` from a JSON body, … */
-  cause?: unknown;
+  /** What caused it: a `fetch` rejection, a `SyntaxError` from a JSON body, … (a thrown value that is not an `Error` arrives wrapped in one, as its `cause`). */
+  cause?: Error;
+}
+
+/**
+ * A thrown value as an `Error`, for a {@link ClientError}'s `cause`: an
+ * `Error` as it is, anything else wrapped in one, as its `cause`.
+ * (@bunnery/contract's `readError`, kept here so the client loads nothing
+ * of that package until a call validates.)
+ */
+export function readCause(value: unknown): Error {
+  if (value instanceof Error) return value;
+  let message: string;
+  try {
+    message = String(value);
+  } catch {
+    message = typeof value;
+  }
+  return new Error(message, { cause: value });
 }
 
 /** The base of every error the client raises. */
@@ -37,12 +91,19 @@ export class ClientError extends Error {
   }
 }
 
-/** `HttpError`'s status for entry `E`: its declared non-2xx statuses, or any `number`. */
-type HttpErrorStatus<E> = unknown extends E ? number : ErrorStatus<E>;
+/**
+ * `HttpError`'s status for entry `E`: its declared non-2xx statuses, or any
+ * `number` for no entry (the default, `object`, or `unknown`).
+ */
+type HttpErrorStatus<E> = object extends E ? number : ErrorStatus<E>;
 
-/** `HttpError`'s body for entry `E`: its declared error bodies after JSON, or `unknown`. */
-type HttpErrorBody<E> = unknown extends E
-  ? unknown
+/**
+ * `HttpError`'s body for entry `E`: its declared error bodies after JSON, or,
+ * for no entry, what the client read: JSON, or the text of a body that is
+ * not JSON.
+ */
+type HttpErrorBody<E> = object extends E
+  ? JsonValue | string
   : Jsonify<ResponsesOf<E>[ErrorStatus<E> & keyof ResponsesOf<E>]>;
 
 /**
@@ -50,9 +111,9 @@ type HttpErrorBody<E> = unknown extends E
  * on. Name the route's entry to type `status` and `error`:
  * `error as HttpError<Routes["GET /users/:id"]>`.
  *
- * @typeParam E The route's entry; `unknown` (the default) for any route.
+ * @typeParam E The route's entry; `object` (the default) for any route.
  */
-export class HttpError<E = unknown> extends ClientError {
+export class HttpError<E = object> extends ClientError {
   /** The response's status: one the route declares. */
   readonly status: HttpErrorStatus<E>;
   /** The parsed body (problem+json, by the plan's convention). */
@@ -60,18 +121,38 @@ export class HttpError<E = unknown> extends ClientError {
   /** The response, its body already read into {@link error}. */
   readonly response: Response;
 
+  /**
+   * @param status   The status.
+   * @param error    The body, read.
+   * @param response The response, its body read.
+   * @param key      The call's route key, for the message; the response's URL without one.
+   */
   constructor(
-    status: number,
-    error: unknown,
+    status: HttpErrorStatus<E>,
+    error: HttpErrorBody<E>,
     response: Response,
     key?: string,
   ) {
     super(`HTTP ${status} from ${key ?? response.url}`, { key });
     this.name = "HttpError";
-    this.status = status as HttpErrorStatus<E>;
-    this.error = error as HttpErrorBody<E>;
+    this.status = status;
+    this.error = error;
     this.response = response;
   }
+}
+
+/**
+ * An {@link HttpError} of the client's untyped core, whose body the route's
+ * entry types where the call returns it. Internal: no entry exports it.
+ */
+export function httpError(
+  status: number,
+  error: Carried,
+  response: Response,
+  key?: string,
+): HttpError {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- createClient()'s facade: an error body the untyped core parsed, typed by the route's declared errors; the optional `validate:` checks it at run time
+  return new HttpError(status, error as JsonValue | string, response, key);
 }
 
 /**
@@ -190,9 +271,10 @@ export class ValidationError extends ClientError {
  * stays on it.
  *
  * @typeParam R The operation's result, for {@link data}: `error as
- *   GraphQLResponseError<ResultOf<typeof UserQuery>>`.
+ *   GraphQLResponseError<ResultOf<typeof UserQuery>>`; JSON (the default)
+ *   for any operation.
  */
-export class GraphQLResponseError<R = unknown> extends ClientError {
+export class GraphQLResponseError<R = JsonValue> extends ClientError {
   /** The status (a 2xx). */
   readonly status: number;
   /** The response's errors: at least one, as the server gave them. */
@@ -200,7 +282,7 @@ export class GraphQLResponseError<R = unknown> extends ClientError {
   /** What the operation produced despite them: partial data, `null`, or `undefined` when the request itself failed. */
   readonly data: R | null | undefined;
   /** The response's `extensions`, when it has them. */
-  readonly extensions: Readonly<Record<string, unknown>> | undefined;
+  readonly extensions: JsonObject | undefined;
   /** The response, its body read. */
   readonly response: Response;
 
@@ -216,8 +298,8 @@ export class GraphQLResponseError<R = unknown> extends ClientError {
     key: string,
     status: number,
     errors: readonly GraphQLError[],
-    data: unknown,
-    extensions: Readonly<Record<string, unknown>> | undefined,
+    data: R | null | undefined,
+    extensions: JsonObject | undefined,
     response: Response,
   ) {
     super(
@@ -227,7 +309,7 @@ export class GraphQLResponseError<R = unknown> extends ClientError {
     this.name = "GraphQLResponseError";
     this.status = status;
     this.errors = errors;
-    this.data = data as R | null | undefined;
+    this.data = data;
     this.extensions = extensions;
     this.response = response;
   }

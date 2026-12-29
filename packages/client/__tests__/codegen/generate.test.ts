@@ -310,7 +310,8 @@ describe("the header", () => {
       { at: "GET /a", message: "from the producer" },
       {
         at: "GET /a",
-        message: "no response is declared; typed `{ 200: unknown }`",
+        message:
+          "no response is declared; typed `{ 200: JsonValue | undefined }`",
       },
     ]);
     expect(code).toContain(
@@ -332,20 +333,20 @@ describe("the header", () => {
 });
 
 describe("what the generator degrades, and says so", () => {
-  it("warns for every schema typed `unknown` or left out in the corpus", async () => {
+  it("warns for every schema typed `JsonValue` or left out in the corpus", async () => {
     const { warnings } = generateRoutes(await corpus());
     expect(
       warnings.map((warning) => `${warning.at}: ${warning.message}`),
     ).toEqual([
-      "GET /nothing: no response is declared; typed `{ 200: unknown }`",
+      "GET /nothing: no response is declared; typed `{ 200: JsonValue | undefined }`",
       "GET /pets response 2XX: a status range is not typed; a status the route does not declare is handled by `undeclaredStatus`",
       "GET /trees/:id response default: a `default` response is not typed; a status the route does not declare is handled by `undeclaredStatus`",
-      'OPTIONS /nothing response 200: `$ref` "#/components/schemas/Missing" names no component; typed `unknown`',
+      'OPTIONS /nothing response 200: `$ref` "#/components/schemas/Missing" names no component; typed `JsonValue`',
       'POST /pets: operationId "createPet" is also POST /forms\'s; left out of `api.op` for this route',
-      "components.schemas.Pet allOf[1].conditional: `if`, `then` cannot be expressed in TypeScript; typed `unknown`",
-      'components.schemas.Pet allOf[1].external: `$ref` "other.json#/Thing" points outside the document; typed `unknown`',
-      "components.schemas.Pet allOf[1].notString: `not` cannot be expressed in TypeScript; typed `unknown`",
-      'components.schemas.Pet allOf[1].selfPointer → #/components/schemas/Pet/allOf/1/properties/selfPointer: `$ref` "#/components/schemas/Pet/allOf/1/properties/selfPointer" is recursive and not a component, so it has no name to recurse through; typed `unknown`',
+      "components.schemas.Pet allOf[1].conditional: `if`, `then` cannot be expressed in TypeScript; typed `JsonValue`",
+      'components.schemas.Pet allOf[1].external: `$ref` "other.json#/Thing" points outside the document; typed `JsonValue`',
+      "components.schemas.Pet allOf[1].notString: `not` cannot be expressed in TypeScript; typed `JsonValue`",
+      'components.schemas.Pet allOf[1].selfPointer → #/components/schemas/Pet/allOf/1/properties/selfPointer: `$ref` "#/components/schemas/Pet/allOf/1/properties/selfPointer" is recursive and not a component, so it has no name to recurse through; typed `JsonValue`',
     ]);
   });
 

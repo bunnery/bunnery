@@ -20,6 +20,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { precompiledHeader } from "./arktype";
+import { isDocObject, readDocument } from "./json";
 
 /** The app's `@ark/aot` and arktype, ready to compile with. */
 export interface ArkAot {
@@ -39,16 +40,13 @@ function readManifest(file: string):
     }
   | undefined {
   try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as {
-      version?: unknown;
-      peerDependencies?: unknown;
-    };
-    if (typeof parsed.version !== "string") return undefined;
-    const peers =
-      typeof parsed.peerDependencies === "object" &&
-      parsed.peerDependencies !== null
-        ? (parsed.peerDependencies as Record<string, string>)
-        : {};
+    const parsed = readDocument(JSON.parse(readFileSync(file, "utf8")));
+    if (!isDocObject(parsed) || typeof parsed.version !== "string")
+      return undefined;
+    const peers: Record<string, string> = {};
+    if (isDocObject(parsed.peerDependencies))
+      for (const [name, range] of Object.entries(parsed.peerDependencies))
+        if (typeof range === "string") peers[name] = range;
     return { version: parsed.version, peerDependencies: peers };
   } catch {
     return undefined;
@@ -122,6 +120,42 @@ export type PrecompileResponse =
       readonly error: string;
     };
 
+/** A compiling process's answer, or `undefined` when it is not one. */
+function readPrecompileResponse(
+  value: unknown,
+): PrecompileResponse | undefined {
+  const read = readDocument(value);
+  if (!isDocObject(read)) return undefined;
+  if (typeof read.code === "string") return { code: read.code };
+  if (typeof read.error === "string") return { error: read.error };
+  return undefined;
+}
+
+/**
+ * A compiling process's request, or `undefined` when it is not one.
+ *
+ * @param value The request's parsed JSON.
+ */
+export function readPrecompileRequest(
+  value: unknown,
+): PrecompileRequest | undefined {
+  const read = readDocument(value);
+  if (
+    !isDocObject(read) ||
+    typeof read.code !== "string" ||
+    typeof read.path !== "string" ||
+    typeof read.aotVersion !== "string" ||
+    typeof read.aotDirectory !== "string"
+  )
+    return undefined;
+  return {
+    code: read.code,
+    path: read.path,
+    aotVersion: read.aotVersion,
+    aotDirectory: read.aotDirectory,
+  };
+}
+
 /** The process that compiles, run by {@link precompileArktype}. */
 const WORKER = join(import.meta.dir, "arktypePrecompileWorker.ts");
 
@@ -166,7 +200,7 @@ export async function precompileArktype(
   ]);
   let response: PrecompileResponse | undefined;
   try {
-    response = JSON.parse(stdout) as PrecompileResponse;
+    response = readPrecompileResponse(JSON.parse(stdout));
   } catch {
     response = undefined;
   }

@@ -30,6 +30,9 @@
  * is picked up. It stops when `signal` aborts (the CLI's SIGINT or SIGTERM).
  */
 import { dirname } from "node:path";
+import { readCause } from "../errors";
+import type { DocObject, DocValue } from "./json";
+import { isDocObject, readDocument } from "./json";
 import type { DevServer } from "./devServer";
 import type { ArktypeTarget, DocumentKind, ZodTarget } from "./emit";
 import { findArkAot, precompileArktype } from "./arktypePrecompile";
@@ -165,15 +168,15 @@ function endpointOf(server: DevServer, target: WatchTarget): string {
 
 /** The hash a `hello`/`changed` announces for `target`; `undefined` when it names none. */
 function announcedHash(
-  data: { hash?: unknown; documents?: unknown },
+  data: DocObject,
   target: WatchTarget,
 ): string | undefined {
   if (target.document === undefined) {
     return typeof data.hash === "string" ? data.hash : undefined;
   }
   const documents = data.documents;
-  if (typeof documents !== "object" || documents === null) return undefined;
-  const hash = (documents as Record<string, unknown>)[target.document];
+  if (!isDocObject(documents)) return undefined;
+  const hash = documents[target.document];
   return typeof hash === "string" ? hash : undefined;
 }
 
@@ -332,7 +335,7 @@ export async function watchDevServer(options: WatchOptions): Promise<number> {
         );
     } catch (error) {
       options.stderr(
-        `${PREFIX}: regenerating ${target.display} failed: ${(error as Error).message}\n`,
+        `${PREFIX}: regenerating ${target.display} failed: ${readCause(error).message}\n`,
       );
       return "failed";
     }
@@ -400,19 +403,18 @@ export async function watchDevServer(options: WatchOptions): Promise<number> {
       }
     };
     socket.onmessage = (event) => {
-      let frame: unknown;
+      let frame: DocValue | undefined;
       try {
-        frame = JSON.parse(String(event.data));
+        frame = readDocument(JSON.parse(String(event.data)));
       } catch {
         return;
       }
-      const { type, data } = (frame ?? {}) as {
-        type?: unknown;
-        data?: { hash?: unknown; documents?: unknown };
-      };
-      if ((type !== "hello" && type !== "changed") || data === undefined) {
+      const { type, data: given } = isDocObject(frame) ? frame : {};
+      if ((type !== "hello" && type !== "changed") || given === undefined) {
         return;
       }
+      // A frame whose data is not an object names no hash.
+      const data = isDocObject(given) ? given : {};
       for (const state of states) {
         // A frame that names no hash for the target (a server that does not
         // announce named documents) fetches it, as a moved hash does: the

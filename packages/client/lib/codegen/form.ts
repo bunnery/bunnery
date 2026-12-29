@@ -12,6 +12,7 @@
  * - a response body's **framing**: `x-bun-chunks` (@bunnery/common's `chunks()`)
  *   or an NDJSON media type.
  */
+import type { DocObject, DocValue } from "./json";
 import type { SchemaContext } from "./schema";
 import { isRecord, resolvePointer } from "./schema";
 
@@ -36,13 +37,16 @@ export interface FileField {
 /** A multipart schema split into its fields and its files. */
 export interface SplitForm {
   /** The fields' schema, the files taken out; `undefined` when only files remain. */
-  readonly fields: unknown;
+  readonly fields: DocValue | undefined;
   /** The files, in the order the schema lists them. */
   readonly files: readonly FileField[];
 }
 
 /** A `$ref` followed (repeatedly) to what it points at; the schema itself otherwise. */
-function resolve(schema: unknown, context: SchemaContext): unknown {
+function resolve(
+  schema: DocValue | undefined,
+  context: SchemaContext,
+): DocValue | undefined {
   let current = schema;
   for (let depth = 0; depth < 32; depth++) {
     if (!isRecord(current) || typeof current.$ref !== "string") return current;
@@ -52,7 +56,7 @@ function resolve(schema: unknown, context: SchemaContext): unknown {
 }
 
 /** Whether a (resolved) schema is one binary string: a file. */
-function isFileSchema(schema: unknown): boolean {
+function isFileSchema(schema: DocValue | undefined): boolean {
   return (
     isRecord(schema) &&
     (schema.type === "string" || schema.type === undefined) &&
@@ -65,25 +69,23 @@ function isFileSchema(schema: unknown): boolean {
 /** A property as a file field, or `undefined` when it is not one. */
 function fileField(
   name: string,
-  raw: unknown,
+  raw: DocValue | undefined,
   required: boolean,
-  encoding: unknown,
+  encoding: DocValue | undefined,
   context: SchemaContext,
 ): FileField | undefined {
   const schema = resolve(raw, context);
   if (!isRecord(schema)) return undefined;
-  let one: Record<string, unknown>;
+  let one: DocObject;
   let multiple = false;
   if (isFileSchema(schema)) {
     one = schema;
-  } else if (
-    schema.type === "array" &&
-    isFileSchema(resolve(schema.items, context))
-  ) {
-    one = resolve(schema.items, context) as Record<string, unknown>;
-    multiple = true;
   } else {
-    return undefined;
+    const items = resolve(schema.items, context);
+    if (schema.type !== "array" || !isRecord(items) || !isFileSchema(items))
+      return undefined;
+    one = items;
+    multiple = true;
   }
   const part = isRecord(encoding) ? encoding[name] : undefined;
   const contentType =
@@ -119,7 +121,7 @@ function fileField(
 }
 
 /** Whether an object schema says nothing once its properties are gone. */
-function isEmptyObject(schema: Record<string, unknown>): boolean {
+function isEmptyObject(schema: DocObject): boolean {
   return Object.keys(schema).every(
     (key) =>
       key === "type" ||
@@ -135,16 +137,16 @@ function isEmptyObject(schema: Record<string, unknown>): boolean {
 
 /** Takes the file properties out of one object schema. */
 function splitObject(
-  schema: Record<string, unknown>,
-  encoding: unknown,
+  schema: DocObject,
+  encoding: DocValue | undefined,
   context: SchemaContext,
   files: FileField[],
-): Record<string, unknown> | undefined {
+): DocObject | undefined {
   const properties = isRecord(schema.properties) ? schema.properties : {};
   const required = Array.isArray(schema.required)
     ? schema.required.filter((name): name is string => typeof name === "string")
     : [];
-  const kept: Record<string, unknown> = {};
+  const kept: DocObject = {};
   const taken = new Set<string>();
   for (const [name, property] of Object.entries(properties)) {
     const file = fileField(
@@ -162,7 +164,7 @@ function splitObject(
   }
   if (taken.size === 0) return schema;
   const rest = required.filter((name) => !taken.has(name));
-  const out: Record<string, unknown> = { ...schema, properties: kept };
+  const out: DocObject = { ...schema, properties: kept };
   if (rest.length > 0) out.required = rest;
   else delete out.required;
   return isEmptyObject(out) ? undefined : out;
@@ -179,15 +181,15 @@ function splitObject(
  * @param context  The document, for `$ref`s.
  */
 export function splitMultipart(
-  schema: unknown,
-  encoding: unknown,
+  schema: DocValue | undefined,
+  encoding: DocValue | undefined,
   context: SchemaContext,
 ): SplitForm {
   const files: FileField[] = [];
   const resolved = resolve(schema, context);
   if (!isRecord(resolved)) return { fields: schema, files };
   if (Array.isArray(resolved.allOf)) {
-    const members: unknown[] = [];
+    const members: DocValue[] = [];
     for (const member of resolved.allOf) {
       const target = resolve(member, context);
       if (!isRecord(target)) {
@@ -230,7 +232,7 @@ export function isNdjsonType(mediaType: string): boolean {
  */
 export function framingOf(
   mediaType: string,
-  schema: unknown,
+  schema: DocValue | undefined,
 ): Framing | undefined {
   const marked = isRecord(schema) ? schema["x-bun-chunks"] : undefined;
   if (marked === "ndjson" || marked === "raw") return marked;

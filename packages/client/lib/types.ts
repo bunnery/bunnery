@@ -7,13 +7,72 @@
  * written by the generator from the OpenAPI document. All three produce
  * the same shape.
  */
-import type { StandardSchemaV1 } from "@bunnery/contract";
+import type {
+  JsonPrimitive,
+  JsonValue,
+  StandardSchemaV1,
+} from "@bunnery/contract";
 import type { ValidationError } from "./errors";
 import type { Jsonify } from "./jsonify";
+import type { FilesInput } from "./bodies";
 import type { PathParamValue } from "./path";
 
 /** What a status may say about a failed call: thrown, or returned as a result. */
 export type UndeclaredStatus = "throw" | "result";
+
+/**
+ * A value the client's untyped core carries without reading its type: a
+ * call's params, query or body as the caller gave them, a body as the server
+ * sent it, or what a schema returned. The route map types it, and the typed
+ * client gives that type back. Internal: no public type names it.
+ */
+export type Carried = JsonPrimitive | bigint | object | undefined;
+
+/**
+ * A value of a query object, as the client writes it into the query string:
+ * a scalar (a `Date` as its ISO text), a list of values, or an object of
+ * them (written `a.b=…`); `null` and `undefined` are left out.
+ */
+export type QueryValue =
+  | string
+  | number
+  | boolean
+  | bigint
+  | Date
+  | null
+  | undefined
+  | readonly QueryValue[]
+  | QueryObject;
+
+/** A query object, as the client writes it into the query string. */
+export interface QueryObject {
+  /** A field, by name. */
+  readonly [name: string]: QueryValue;
+}
+
+/**
+ * A value the client sends as JSON: JSON itself, with `Date`s (sent as their
+ * ISO text) and `undefined` members (left out), as `JSON.stringify` writes
+ * them.
+ */
+export type JsonInput =
+  | JsonPrimitive
+  | Date
+  | readonly JsonInput[]
+  | { readonly [key: string]: JsonInput | undefined };
+
+/**
+ * A request body as the client sends it: JSON (or a form's fields, for a
+ * multipart or urlencoded route), or a body `fetch` takes as it is.
+ */
+export type RequestBody =
+  | JsonInput
+  | Blob
+  | FormData
+  | URLSearchParams
+  | ArrayBuffer
+  | ArrayBufferView
+  | ReadableStream<Uint8Array>;
 
 /**
  * One route of a {@link RouteMap}: what a client needs of it. Every field is
@@ -24,6 +83,9 @@ export type UndeclaredStatus = "throw" | "result";
  * - `params`, `query`, `headers`, `body`, `files`: a field left out is
  *   undeclared, and loosely typed at the call; `query: Record<never, never>`
  *   declares "none", and `body: undefined` declares "no body".
+ * - `body`, the request body: JSON, or a form's fields (a multipart or
+ *   urlencoded route, which {@link RouteManifest}'s `bodyType` names). Any
+ *   type, so it is not a member here: an entry declares it as it likes.
  * - `responses`: the body type per status; left out, `{ 200: unknown }`. A
  *   download is `Blob`, a streamed body `AsyncIterable` of its values.
  * - `responseHeaders`: the headers each status declares, by lower-case name.
@@ -41,12 +103,6 @@ export interface RouteEntry {
   query?: object;
   /** Request headers the route declares, by lower-case name. Default: undeclared. */
   headers?: object;
-  /**
-   * The request body: JSON, or a form's fields (a multipart or urlencoded
-   * route, which {@link RouteManifest}'s `bodyType` names). Default:
-   * undeclared, so `unknown`.
-   */
-  body?: unknown;
   /**
    * A multipart body's file fields, by name: `Blob` (a `File` is one) for a
    * field that takes one file, `Blob[]` for one that takes several.
@@ -382,9 +438,15 @@ type Streamed<T> =
  * the client iterates.
  */
 type WireBody<T, A = undefined> =
-  | Jsonify<Exclude<T, Blob | AsyncIterable<unknown>>>
+  | Jsonify<Exclude<NotStreamed<T>, Blob>>
   | ([Extract<T, Blob>] extends [never] ? never : Download<A>)
-  | Streamed<Extract<T, AsyncIterable<unknown>>>;
+  | Streamed<StreamedOf<T>>;
+
+/** The members of `T` that are streamed bodies (an `AsyncIterable` of anything). */
+type StreamedOf<T> = T extends AsyncIterable<infer _Item> ? T : never;
+
+/** The members of `T` that are not streamed bodies. */
+type NotStreamed<T> = T extends AsyncIterable<infer _Item> ? never : T;
 
 /**
  * The BYO schema a call's `validate.response` (`V`) sets for status `S`,
@@ -545,6 +607,16 @@ export type Result<
           response: Response;
         }
       : never);
+
+/**
+ * The data of a query an optimistic write may touch: the success data of
+ * any of the map's `GET` routes (`JsonValue` for a map with none).
+ */
+export type OptimisticData<R> = [PathsOf<R, "GET">] extends [never]
+  ? JsonValue
+  : {
+      [P in PathsOf<R, "GET">]: SuccessData<EntryAt<R, `GET ${P}`>>;
+    }[PathsOf<R, "GET">];
 
 /**
  * What `throwOnError: true` returns: the success body (a union over the 2xx
@@ -773,6 +845,24 @@ export type HeadersLike = NonNullable<ConstructorParameters<typeof Headers>[0]>;
 export type HeadersOption =
   HeadersLike | ((ctx: RequestContext) => HeadersLike | Promise<HeadersLike>);
 
+/** A call's options as the client sends them, its route's types aside: what a {@link RequestContext} holds. */
+export interface SentOptions extends CallConfig {
+  /** Path params, by name; an absent one is `undefined` or `null`. */
+  params?: Readonly<Record<string, PathParamValue | null | undefined>>;
+  /** The query object. */
+  query?: QueryObject;
+  /**
+   * The body: JSON, a form's fields, or a type `fetch` takes as it is. A server
+   * on @bunnery/common or Express answers 400 to a JSON body that is not an object
+   * or an array, unless it turned `strict` off; this does not check it.
+   */
+  body?: RequestBody;
+  /** A multipart body's files, by field. */
+  files?: FilesInput;
+  /** The media type to ask for, sent as `Accept`. */
+  accept?: string;
+}
+
 /**
  * One request in flight: what the headers functions and the middleware see.
  * `request` is mutable: a middleware may change its headers or replace it.
@@ -785,7 +875,7 @@ export interface RequestContext {
   /** The route's path literal, `"/users/:id"`. */
   readonly path: string;
   /** The call's options as given (params, query, body, headers, …). */
-  readonly options: Readonly<Record<string, unknown>>;
+  readonly options: Readonly<SentOptions>;
   /** The attempt, from `1`; a retry or an auth retry adds one. */
   readonly attempt: number;
   /** The request to send. Replace it to send another. */

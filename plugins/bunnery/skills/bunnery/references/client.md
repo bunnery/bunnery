@@ -206,6 +206,21 @@ The silent ones come first, then the loud ones.
     `idempotency()` on the endpoint): elsewhere a retried mutation runs
     again. `"all-unsafe"` sends keys on GraphQL `POST`s but retries no
     mutation.
+18. **A schema that says nothing of its value is `JsonValue`, not `unknown`.**
+    A generated map types it (and channel data no schema describes) as its
+    own local `JsonValue`, and an undeclared response as
+    `{ 200: JsonValue | undefined }`. Narrow it before use (`typeof`,
+    `Array.isArray`), never cast; a request body typed by such a schema
+    refuses a `Date`, a `Map` or a class instance at compile time, so send
+    their JSON form.
+19. **Error callbacks get an `Error`, and a custom channel codec returns typed
+    data.** `persister({ onError })`, `connectPeer`'s `onError` and
+    `onCandidateError` are given an `Error`: a failure that is not one
+    arrives wrapped, the original as its `cause`. A custom `ChannelCodec`'s
+    `decode` returns data typed `ReceivedData` (JSON or bytes), so type what
+    `JSON.parse` gives as `JsonValue` (or read it) before returning it. A
+    built-in codec logs an error frame of the wrong shape as "a frame could
+    not be decoded" and drops it.
 
 ## Testing
 
@@ -374,7 +389,7 @@ Values: `schemasFromArktype`
 
 Values: `ChannelClosedError`, `ChannelError`, `DisconnectedError`, `RequestTimeoutError`, `channel`
 
-Types: `ChannelClient`, `ChannelCodec`, `ChannelDescriptor`, `ChannelDescriptors`, `ChannelEncryptor`, `ChannelEntry`, `ChannelEntryOf`, `ChannelExchange`, `ChannelOptions`, `ChannelSchemas`, `ChannelValidationConfig`, `CodecErrorFrame`
+Types: `ChannelClient`, `ChannelCodec`, `ChannelDescriptor`, `ChannelDescriptors`, `ChannelEncryptor`, `ChannelEntry`, `ChannelEntryOf`, `ChannelExchange`, `ChannelOptions`, `ChannelSchemas`, `ChannelValidationConfig`, `CodecErrorFrame`, `ReceivedData`, `SentData`
 
 ### `@bunnery/client/codegen`
 
@@ -416,7 +431,7 @@ Types: `EventStream`
 
 Values: `connectPeer`, `typedDataChannel`
 
-Types: `ConnectPeerOptions`, `DataChannelLike`, `DataChannelView`, `IceCandidateInit`, `Peer`, `PeerConnectionConstructor`, `PeerConnectionLike`, `SessionDescriptionInit`, `SignallingEntry`, `TypedDataChannel`, `TypedDataChannelOptions`
+Types: `ConnectPeerOptions`, `DataChannelLike`, `DataChannelView`, `IceCandidateInit`, `Peer`, `PeerConfiguration`, `PeerConnectionConstructor`, `PeerConnectionLike`, `SessionDescriptionInit`, `SignallingEntry`, `TypedDataChannel`, `TypedDataChannelOptions`
 
 ### `@bunnery/client/zod`
 

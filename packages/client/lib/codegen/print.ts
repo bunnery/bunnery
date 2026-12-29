@@ -41,13 +41,7 @@ export type TsType =
       readonly kind: "keyword";
       /** The keyword. */
       readonly name:
-        | "string"
-        | "number"
-        | "boolean"
-        | "null"
-        | "undefined"
-        | "unknown"
-        | "never";
+        "string" | "number" | "boolean" | "null" | "undefined" | "never";
     }
   | {
       /** A literal type. */
@@ -105,8 +99,25 @@ export function keyword(
   return { kind: "keyword", name };
 }
 
-/** `unknown`. */
-export const UNKNOWN: TsType = keyword("unknown");
+/**
+ * `JsonValue`: what a schema that says nothing of its value describes (`{}`,
+ * `true`, a missing schema), since every body and message the generated
+ * module types is JSON. The module declares it, unexported, when it uses it
+ * ({@link jsonDeclarations}).
+ */
+export const JSON_VALUE: TsType = { kind: "ref", name: "JsonValue" };
+
+/** `JsonObject`: what `{ type: "object" }` alone describes; declared beside {@link JSON_VALUE}. */
+export const JSON_OBJECT: TsType = { kind: "ref", name: "JsonObject" };
+
+/**
+ * `JsonMember`: with `undefined`, an index signature's value beside named
+ * members, when the schema lets any other member be any JSON value. Its
+ * objects admit absent (`undefined`) members, which `JsonValue`'s do not, so
+ * that every named member's type fits beside it, as TypeScript requires;
+ * declared beside {@link JSON_VALUE}.
+ */
+export const JSON_MEMBER: TsType = { kind: "ref", name: "JsonMember" };
 
 /** `Record<never, never>`: the route map's "no keys". */
 export const NO_KEYS: TsType = {
@@ -115,6 +126,97 @@ export const NO_KEYS: TsType = {
   args: [keyword("never"), keyword("never")],
 };
 
+/** Whether `type` is `JsonValue`. */
+export function isJsonValue(type: TsType): boolean {
+  return type.kind === "ref" && type.name === "JsonValue";
+}
+
+/**
+ * Whether TypeScript assigns every value of `type` to `JsonValue`, so that
+ * {@link JSON_VALUE} covers it in a union and the member can go. That is
+ * narrower than "describes JSON": an optional member's `undefined` does not
+ * fit `JsonValue`, and a component's type may be an interface, which has no
+ * index signature, so neither is absorbed.
+ */
+function fitsJson(type: TsType): boolean {
+  switch (type.kind) {
+    case "keyword":
+      return type.name !== "undefined";
+    case "literal":
+      return true;
+    case "ref":
+      return (
+        type.name === "JsonValue" ||
+        type.name === "JsonObject" ||
+        (type.name === "Record" &&
+          type.args?.length === 2 &&
+          fitsJson(type.args[1]))
+      );
+    case "object":
+      return (
+        type.members.every(
+          (member) => !member.optional && fitsJson(member.type),
+        ) &&
+        (type.index === undefined || fitsJson(type.index))
+      );
+    case "array":
+      return fitsJson(type.element);
+    case "tuple":
+      return (
+        type.elements.every((element) => fitsJson(element)) &&
+        (type.rest === undefined || fitsJson(type.rest))
+      );
+    case "union":
+      return type.members.every((member) => fitsJson(member));
+    case "intersection":
+      return false;
+  }
+}
+
+/**
+ * Whether TypeScript assigns every value of `type` to `JsonMember |
+ * undefined`, the index signature's value: any JSON shape, optional members
+ * included, but not a component's type, which may be an interface (no index
+ * signature), nor a `Blob`. `undefined` fits as a member's value, not as an
+ * array's element.
+ */
+export function fitsJsonMember(
+  type: TsType,
+  position: "member" | "element" = "member",
+): boolean {
+  switch (type.kind) {
+    case "keyword":
+      return type.name !== "undefined" || position === "member";
+    case "literal":
+      return true;
+    case "ref":
+      return (
+        type.name === "JsonValue" ||
+        type.name === "JsonObject" ||
+        type.name === "JsonMember" ||
+        (type.name === "Record" &&
+          type.args?.length === 2 &&
+          fitsJsonMember(type.args[1]))
+      );
+    case "object":
+      return (
+        type.members.every((member) => fitsJsonMember(member.type)) &&
+        (type.index === undefined || fitsJsonMember(type.index))
+      );
+    case "array":
+      return fitsJsonMember(type.element, "element");
+    case "tuple":
+      return (
+        type.elements.every((element) => fitsJsonMember(element, "element")) &&
+        (type.rest === undefined || fitsJsonMember(type.rest, "element"))
+      );
+    case "union":
+      return type.members.every((member) => fitsJsonMember(member, position));
+    case "intersection":
+      return false;
+  }
+}
+
 /** A stable identity for a type, to drop duplicate union members. */
 function typeKey(type: TsType): string {
   return JSON.stringify(type);
@@ -122,41 +224,76 @@ function typeKey(type: TsType): string {
 
 /**
  * A union of `members`: nested unions flattened, `never` dropped, duplicates
- * dropped, `unknown` absorbing the rest; one member is itself.
+ * dropped, `JsonValue` absorbing every member TypeScript assigns to it (what
+ * it does not, `undefined`, a `Blob` or a component's type, stays beside
+ * it); one member is itself.
  */
 export function union(members: readonly TsType[]): TsType {
+  const flat = members.flatMap((member) =>
+    member.kind === "union" ? member.members : [member],
+  );
+  const json = flat.some((item) => isJsonValue(item));
   const out: TsType[] = [];
   const seen = new Set<string>();
-  for (const member of members) {
-    const flat = member.kind === "union" ? member.members : [member];
-    for (const item of flat) {
-      if (item.kind === "keyword" && item.name === "unknown") return UNKNOWN;
-      if (item.kind === "keyword" && item.name === "never") continue;
-      const key = typeKey(item);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push(item);
-    }
+  for (const item of flat) {
+    if (item.kind === "keyword" && item.name === "never") continue;
+    if (json && !isJsonValue(item) && fitsJson(item)) continue;
+    const key = typeKey(item);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
   }
   if (out.length === 0) return keyword("never");
   if (out.length === 1) return out[0];
   return { kind: "union", members: out };
 }
 
-/** An intersection of `members`, flattened; `unknown` members dropped; one member is itself. */
+/**
+ * An intersection of `members`, flattened; `JsonValue` members dropped (the
+ * others are JSON already); one member is itself, and none is `JsonValue`.
+ */
 export function intersection(members: readonly TsType[]): TsType {
   const out: TsType[] = [];
   for (const member of members) {
     for (const item of member.kind === "intersection"
       ? member.members
       : [member]) {
-      if (item.kind === "keyword" && item.name === "unknown") continue;
+      if (isJsonValue(item)) continue;
       out.push(item);
     }
   }
-  if (out.length === 0) return UNKNOWN;
+  if (out.length === 0) return JSON_VALUE;
   if (out.length === 1) return out[0];
   return { kind: "intersection", members: out };
+}
+
+/** Whether `type` names `name` anywhere inside it. */
+export function refersTo(type: TsType, name: string): boolean {
+  switch (type.kind) {
+    case "keyword":
+    case "literal":
+      return false;
+    case "ref":
+      return (
+        type.name === name ||
+        (type.args ?? []).some((arg) => refersTo(arg, name))
+      );
+    case "object":
+      return (
+        type.members.some((member) => refersTo(member.type, name)) ||
+        (type.index !== undefined && refersTo(type.index, name))
+      );
+    case "array":
+      return refersTo(type.element, name);
+    case "tuple":
+      return (
+        type.elements.some((element) => refersTo(element, name)) ||
+        (type.rest !== undefined && refersTo(type.rest, name))
+      );
+    case "union":
+    case "intersection":
+      return type.members.some((member) => refersTo(member, name));
+  }
 }
 
 /**
@@ -383,6 +520,87 @@ export function printType(type: TsType, position: Position = "plain"): Doc {
  * type stays on the line while its first line fits (a union that breaks
  * starts with a line of its own).
  */
-export function printTypeAlias(name: string, type: TsType): Doc {
-  return group([`export type ${name} =`, fluid(printType(type)), ";"]);
+export function printTypeAlias(
+  name: string,
+  type: TsType,
+  exported = true,
+): Doc {
+  return group([
+    `${exported ? "export " : ""}type ${name} =`,
+    fluid(printType(type)),
+    ";",
+  ]);
+}
+
+/**
+ * The module's own declarations of the JSON types, for the ones `types` refer
+ * to ({@link JSON_VALUE}, {@link JSON_OBJECT}, {@link JSON_MEMBER}): unexported, so two generated
+ * modules re-exported from one barrel do not clash, and absent when unused.
+ */
+export function jsonDeclarations(types: readonly TsType[]): Doc[] {
+  const object = types.some((type) => refersTo(type, "JsonObject"));
+  const value = object || types.some((type) => refersTo(type, "JsonValue"));
+  const member = types.some((type) => refersTo(type, "JsonMember"));
+  const out: Doc[] = [];
+  if (value)
+    out.push([
+      jsDoc(
+        "Any JSON value: what a schema that says nothing of its value describes.",
+      ),
+      hardline,
+      printTypeAlias(
+        "JsonValue",
+        {
+          kind: "union",
+          members: [
+            keyword("string"),
+            keyword("number"),
+            keyword("boolean"),
+            keyword("null"),
+            { kind: "array", element: JSON_VALUE },
+            { kind: "object", members: [], index: JSON_VALUE },
+          ],
+        },
+        false,
+      ),
+    ]);
+  if (object)
+    out.push([
+      jsDoc('A JSON object: what `{ type: "object" }` alone describes.'),
+      hardline,
+      // A type alias, which a consumer's declarations can inline (an
+      // unexported interface they cannot name, TS4058), and not an object
+      // literal, which `consistent-type-definitions` would refuse.
+      "type JsonObject = Record<string, JsonValue>;",
+    ]);
+  if (member)
+    out.push([
+      jsDoc(
+        "A JSON value whose objects' members may be absent: what a member of an\nobject its schema leaves open holds, so that the named members (and their\noptional members) fit beside it.",
+      ),
+      hardline,
+      printTypeAlias(
+        "JsonMember",
+        {
+          kind: "union",
+          members: [
+            keyword("string"),
+            keyword("number"),
+            keyword("boolean"),
+            keyword("null"),
+            { kind: "array", element: JSON_MEMBER },
+            {
+              kind: "object",
+              members: [],
+              index: {
+                kind: "union",
+                members: [JSON_MEMBER, keyword("undefined")],
+              },
+            },
+          ],
+        },
+        false,
+      ),
+    ]);
+  return out;
 }

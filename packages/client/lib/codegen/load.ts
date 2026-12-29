@@ -18,9 +18,11 @@ import { readFile } from "node:fs/promises";
 import { dirname, extname, resolve } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+import { readCause } from "../errors";
+import type { DocObject, DocValue } from "./json";
 import type { CodegenWarning } from "./openapi";
 import type { ListedRouteLike } from "./zodDrops";
-import { isRecord } from "./schema";
+import { isDocObject, readDocument as readDocValue } from "./json";
 import { routeDropWarnings } from "./zodDrops";
 
 /** Where to read the documents from: one of a URL, files or a module. */
@@ -72,7 +74,7 @@ const MODULE_DOCUMENT_INFO = { title: "API", version: "1" } as const;
 interface DocsModule {
   /** `generateOpenApi(router, options)`. */
   readonly generateOpenApi: (
-    router: unknown,
+    router: object,
     options: { title: string; version: string },
   ) => {
     /** The document. */
@@ -89,7 +91,7 @@ interface DocsModule {
   };
   /** `generateAsyncApi(router, options)`. */
   readonly generateAsyncApi?: (
-    router: unknown,
+    router: object,
     options: { title: string; version: string },
   ) => {
     /** The document. */
@@ -97,41 +99,110 @@ interface DocsModule {
   };
 }
 
-/** Whether `value` is an OpenAPI document. */
-function isOpenApi(value: unknown): value is Record<string, unknown> {
-  return isRecord(value) && typeof value.openapi === "string";
+/** Whether `value` is a plain object: not `null`, not an array, not a function. */
+function isPlainObject(value: unknown): value is object {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Whether `value` is something a router-documenting generator takes: it lists its routes. */
-function isRouter(value: unknown): boolean {
+/** Whether `value` is an OpenAPI document: an object with a string `openapi`. */
+function isOpenApi(value: unknown): value is object {
   return (
-    (typeof value === "object" || typeof value === "function") &&
-    value !== null &&
-    typeof (value as { routes?: unknown }).routes === "function"
+    isPlainObject(value) &&
+    "openapi" in value &&
+    typeof value.openapi === "string"
   );
 }
 
+/** Whether `value` is something a router-documenting generator takes: it lists its routes. */
+function isRouter(value: unknown): value is object {
+  return (
+    (typeof value === "object" || typeof value === "function") &&
+    value !== null &&
+    "routes" in value &&
+    typeof value.routes === "function"
+  );
+}
+
+/**
+ * Whether a module is @bunnery/common's documents entry: its
+ * `generateOpenApi` (and `generateAsyncApi`, when present) are functions.
+ * Their signatures cannot be checked here; the module is trusted by its name,
+ * as the import resolved it.
+ */
+function isDocsModule(value: unknown): value is DocsModule {
+  return (
+    isPlainObject(value) &&
+    "generateOpenApi" in value &&
+    typeof value.generateOpenApi === "function" &&
+    (!("generateAsyncApi" in value) ||
+      value.generateAsyncApi === undefined ||
+      typeof value.generateAsyncApi === "function")
+  );
+}
+
+/** `listRoutes`, as far as the loader calls it. */
+type ListRoutes = (
+  router: object,
+  options: object,
+) => readonly ListedRouteLike[];
+
+/**
+ * Whether a module is @bunnery/common's root: its `listRoutes` is a function.
+ * Its signature cannot be checked here; the module is trusted by its name,
+ * as the import resolved it.
+ */
+function isCommonModule(
+  value: unknown,
+): value is { readonly listRoutes: ListRoutes } {
+  return (
+    isPlainObject(value) &&
+    "listRoutes" in value &&
+    typeof value.listRoutes === "function"
+  );
+}
+
+/** `value` as @bunnery/common's documents entry, or `undefined` (see {@link isDocsModule}). */
+function readDocsModule(value: unknown): DocsModule | undefined {
+  return isDocsModule(value) ? value : undefined;
+}
+
+/** `value` as @bunnery/common's root, or `undefined` (see {@link isCommonModule}). */
+function readCommonModule(
+  value: unknown,
+): { readonly listRoutes: ListRoutes } | undefined {
+  return isCommonModule(value) ? value : undefined;
+}
+
+/** An imported module's namespace, as an object (an empty one for anything else). */
+function readModule(value: unknown): object {
+  return typeof value === "object" && value !== null ? value : {};
+}
+
 /** Parses a document's text: YAML when `yaml`, JSON otherwise. */
-function parseDocument(text: string, yaml: boolean, where: string): unknown {
+function parseDocument(
+  text: string,
+  yaml: boolean,
+  where: string,
+): DocValue | undefined {
   try {
-    return yaml ? Bun.YAML.parse(text) : JSON.parse(text);
+    return readDocValue(yaml ? Bun.YAML.parse(text) : JSON.parse(text));
   } catch (error) {
     throw new Error(
-      `${where}: not valid ${yaml ? "YAML" : "JSON"} (${(error as Error).message})`,
+      `${where}: not valid ${yaml ? "YAML" : "JSON"} (${readCause(error).message})`,
       { cause: error },
     );
   }
 }
 
 /** Reads a document file. */
-async function readDocument(path: string): Promise<object> {
+async function readDocumentFile(path: string): Promise<DocObject> {
   const extension = extname(path).toLowerCase();
   const value = parseDocument(
     await readFile(path, "utf8"),
     extension === ".yaml" || extension === ".yml",
     path,
   );
-  if (!isRecord(value)) throw new Error(`${path}: not a document object`);
+  if (!isDocObject(value)) throw new Error(`${path}: not a document object`);
   return value;
 }
 
@@ -148,13 +219,13 @@ async function importDocs(modulePath: string): Promise<DocsModule> {
     resolved = undefined;
   }
   try {
-    const docs = (await import(resolved ?? specifier)) as Partial<DocsModule>;
-    if (typeof docs.generateOpenApi !== "function")
+    const docs = readDocsModule(await import(resolved ?? specifier));
+    if (docs === undefined)
       throw new Error(`${specifier} has no generateOpenApi`);
-    return docs as DocsModule;
+    return docs;
   } catch (error) {
     throw new Error(
-      `--module: documenting a router needs @bunnery/common (an optional peer of @bunnery/client), which did not load: ${(error as Error).message}`,
+      `--module: documenting a router needs @bunnery/common (an optional peer of @bunnery/client), which did not load: ${readCause(error).message}`,
       { cause: error },
     );
   }
@@ -167,17 +238,14 @@ async function importDocs(modulePath: string): Promise<DocsModule> {
  */
 async function importListRoutes(
   modulePath: string,
-): Promise<((router: unknown) => readonly ListedRouteLike[]) | undefined> {
+): Promise<((router: object) => readonly ListedRouteLike[]) | undefined> {
   const specifier = "@bunnery/common";
   try {
-    const common = (await import(
-      Bun.resolveSync(specifier, dirname(modulePath))
-    )) as { listRoutes?: unknown };
-    if (typeof common.listRoutes !== "function") return undefined;
-    const listRoutes = common.listRoutes as (
-      router: unknown,
-      options: object,
-    ) => readonly ListedRouteLike[];
+    const common = readCommonModule(
+      await import(Bun.resolveSync(specifier, dirname(modulePath))),
+    );
+    if (common === undefined) return undefined;
+    const listRoutes = common.listRoutes;
     // Its own warnings are the document's, which `generateOpenApi` reported.
     const quiet = { log: () => {}, warn: () => {}, error: () => {} };
     return (router) => listRoutes(router, { logger: quiet });
@@ -189,13 +257,14 @@ async function importListRoutes(
 /** The route keys a document holds: its operations' `x-bun-route-key`s. */
 function documentedKeys(document: object): Set<string> {
   const keys = new Set<string>();
-  const paths = (document as { paths?: unknown }).paths;
-  if (!isRecord(paths)) return keys;
+  const read = readDocValue(document);
+  const paths = isDocObject(read) ? read.paths : undefined;
+  if (!isDocObject(paths)) return keys;
   for (const item of Object.values(paths)) {
-    if (!isRecord(item)) continue;
+    if (!isDocObject(item)) continue;
     for (const operation of Object.values(item))
       if (
-        isRecord(operation) &&
+        isDocObject(operation) &&
         typeof operation["x-bun-route-key"] === "string"
       )
         keys.add(operation["x-bun-route-key"]);
@@ -204,37 +273,44 @@ function documentedKeys(document: object): Set<string> {
 }
 
 /** Reads the documents from a module's export (see the module's doc). */
-async function fromExport(
+async function readExport(
   value: unknown,
   modulePath: string,
   name: string,
 ): Promise<LoadedDocuments> {
   if (typeof value === "function" && !isRouter(value)) {
-    return fromExport(
-      await (value as () => unknown)(),
+    return readExport(
+      await Reflect.apply(value, undefined, []),
       modulePath,
       `${name}()`,
     );
   }
   if (isOpenApi(value)) return { openapi: value, warnings: [] };
-  if (isRecord(value) && isOpenApi(value.document)) {
+  if (
+    isPlainObject(value) &&
+    "document" in value &&
+    isOpenApi(value.document)
+  ) {
     return {
       openapi: value.document,
-      warnings: Array.isArray(value.warnings)
-        ? value.warnings.map(producerWarning)
-        : [],
+      warnings:
+        "warnings" in value && Array.isArray(value.warnings)
+          ? value.warnings.map(readProducerWarning)
+          : [],
     };
   }
-  if (isRecord(value) && isOpenApi(value.openapi)) {
+  if (isPlainObject(value) && "openapi" in value && isOpenApi(value.openapi)) {
     return {
       openapi: value.openapi,
-      ...(isRecord(value.asyncapi) ? { asyncapi: value.asyncapi } : {}),
+      ...("asyncapi" in value && isPlainObject(value.asyncapi)
+        ? { asyncapi: value.asyncapi }
+        : {}),
       warnings: [],
     };
   }
   const router = isRouter(value)
     ? value
-    : isRecord(value) && isRouter(value.router)
+    : isPlainObject(value) && "router" in value && isRouter(value.router)
       ? value.router
       : undefined;
   if (router === undefined) {
@@ -244,7 +320,7 @@ async function fromExport(
   }
   const docs = await importDocs(modulePath);
   const result = docs.generateOpenApi(router, { ...MODULE_DOCUMENT_INFO });
-  const warnings = result.warnings.map(producerWarning);
+  const warnings = result.warnings.map(readProducerWarning);
   // What the zod schemas hold that the document cannot (plan §5.3): only
   // the router's own schemas show it, so only a module source reports it.
   const listRoutes = await importListRoutes(modulePath);
@@ -261,7 +337,7 @@ async function fromExport(
     } catch (error) {
       warnings.push({
         at: "document",
-        message: `the AsyncAPI document could not be built, so the hash covers the OpenAPI one alone: ${(error as Error).message}`,
+        message: `the AsyncAPI document could not be built, so the hash covers the OpenAPI one alone: ${readCause(error).message}`,
       });
     }
   }
@@ -273,8 +349,9 @@ async function fromExport(
 }
 
 /** One of `generateOpenApi`'s warnings, as the generator's. */
-function producerWarning(raw: unknown): CodegenWarning {
-  const warning = isRecord(raw) ? raw : {};
+function readProducerWarning(raw: unknown): CodegenWarning {
+  const read = readDocValue(raw);
+  const warning = isDocObject(read) ? read : {};
   const stage = typeof warning.stage === "string" ? warning.stage : "openapi";
   return {
     at:
@@ -302,10 +379,10 @@ export async function documentsFromResponse(
   const type = response.headers.get("content-type") ?? "";
   const value = parseDocument(await response.text(), /yaml/i.test(type), where);
   if (isOpenApi(value)) return { openapi: value, warnings: [] };
-  if (isRecord(value) && isOpenApi(value.openapi)) {
+  if (isDocObject(value) && isOpenApi(value.openapi)) {
     return {
       openapi: value.openapi,
-      ...(isRecord(value.asyncapi) ? { asyncapi: value.asyncapi } : {}),
+      ...(isDocObject(value.asyncapi) ? { asyncapi: value.asyncapi } : {}),
       warnings: [],
     };
   }
@@ -335,7 +412,7 @@ export async function loadDocuments(
         },
       });
     } catch (error) {
-      throw new Error(`--url ${source.url}: ${(error as Error).message}`, {
+      throw new Error(`--url ${source.url}: ${readCause(error).message}`, {
         cause: error,
       });
     }
@@ -347,30 +424,31 @@ export async function loadDocuments(
     return documentsFromResponse(response, `--url ${source.url}`);
   }
   if ("openapi" in source) {
-    const openapi = await readDocument(resolve(cwd, source.openapi));
+    const openapi = await readDocumentFile(resolve(cwd, source.openapi));
     if (!isOpenApi(openapi))
       throw new Error(`--openapi ${source.openapi}: not an OpenAPI document`);
     return {
       openapi,
       ...(source.asyncapi === undefined
         ? {}
-        : { asyncapi: await readDocument(resolve(cwd, source.asyncapi)) }),
+        : { asyncapi: await readDocumentFile(resolve(cwd, source.asyncapi)) }),
       warnings: [],
     };
   }
   const modulePath = resolve(cwd, source.module);
   const name = source.export ?? "default";
-  const loaded = (await import(pathToFileURL(modulePath).href)) as Record<
-    string,
-    unknown
-  >;
+  const loaded = readModule(await import(pathToFileURL(modulePath).href));
   if (!Object.hasOwn(loaded, name)) {
     const names = Object.keys(loaded).sort();
     throw new Error(
       `--module ${source.module}: no export "${name}"${names.length > 0 ? ` (it exports ${names.map((each) => `"${each}"`).join(", ")}; pick one with --export)` : ""}`,
     );
   }
-  return fromExport(loaded[name], modulePath, name);
+  return readExport(
+    Object.getOwnPropertyDescriptor(loaded, name)?.value,
+    modulePath,
+    name,
+  );
 }
 
 /**
@@ -389,8 +467,8 @@ export async function loadAsyncApiFile(
   /** Always empty: a file reports nothing. */
   readonly warnings: readonly CodegenWarning[];
 }> {
-  const asyncapi = await readDocument(resolve(cwd, source.asyncapiFile));
-  if (!isRecord(asyncapi) || typeof asyncapi.asyncapi !== "string")
+  const asyncapi = await readDocumentFile(resolve(cwd, source.asyncapiFile));
+  if (typeof asyncapi.asyncapi !== "string")
     throw new Error(
       `--asyncapi ${source.asyncapiFile}: not an AsyncAPI document (no "asyncapi" version field)`,
     );

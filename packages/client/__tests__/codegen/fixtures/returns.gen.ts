@@ -8,7 +8,7 @@
  *
  * Warnings:
  * - GET /r/untabled/:id: no responses declared (neither the validator nor .describe() declares any); a placeholder `default` was emitted — strict mode rejects this
- * - GET /r/untabled/:id: no response is declared; typed `{ 200: unknown }`
+ * - GET /r/untabled/:id: no response is declared; typed `{ 200: JsonValue | undefined }`
  */
 import type { RouteManifest } from "@bunnery/client";
 
@@ -17,6 +17,17 @@ import type { RouteManifest } from "@bunnery/client";
  * persisted query cache (`@bunnery/client/persist`).
  */
 export const typesHash = "8239f03a0b38f247";
+
+/** Any JSON value: what a schema that says nothing of its value describes. */
+type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | {
+      [key: string]: JsonValue;
+    };
 
 export interface ReturnsItem {
   id: string;
@@ -147,7 +158,7 @@ export interface Routes {
     headers: Record<never, never>;
     body: undefined;
     responses: {
-      200: unknown;
+      200: JsonValue | undefined;
     };
   };
   "GET /r/view": {

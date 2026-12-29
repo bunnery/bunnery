@@ -204,6 +204,51 @@ describe("typedDataChannel between two node-datachannel peers", () => {
     expect(await unchecked).toEqual([{ text: 7 }]);
   }, 30_000);
 
+  it("an error frame with a code the channel does not know is warned and ignored; a known one rejects the request, its issues read", async () => {
+    const { a, b } = await pair();
+    const rec = recording();
+    const alice = typedDataChannel(a, chat, {
+      side: "client",
+      mode: "production",
+      logger: rec.logger,
+    });
+    b.addEventListener("message", (event) => {
+      const frame = JSON.parse(String((event as MessageEvent).data)) as {
+        id: string;
+        data: { q: string };
+      };
+      b.send(
+        JSON.stringify(
+          frame.data.q === "odd"
+            ? { type: "error", id: frame.id, code: "NOT_A_CODE", status: 400 }
+            : {
+                type: "error",
+                id: frame.id,
+                code: "VALIDATION",
+                status: 422,
+                issues: [{ path: "q", message: "too short", extra: 1 }, 7],
+              },
+        ),
+      );
+    });
+    const odd = await alice
+      .request("ask", { q: "odd" }, { timeout: 300 })
+      .catch((error: unknown) => error);
+    expect(odd).toBeInstanceOf(RequestTimeoutError);
+    expect(rec.warned).toEqual([
+      "/dc/chat: an error frame with an unknown code was ignored",
+    ]);
+    const refused = await alice
+      .request("ask", { q: "x" })
+      .catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(ChannelError);
+    expect(refused).toMatchObject({
+      code: "VALIDATION",
+      status: 422,
+      issues: [{ target: "", path: "q", message: "too short" }],
+    });
+  }, 30_000);
+
   it("answers an undeclared request with UNKNOWN_MESSAGE, an invalid one with VALIDATION, a throwing listener with EXCEPTION", async () => {
     const { a, b } = await pair();
     const bob = typedDataChannel(b, chat, {

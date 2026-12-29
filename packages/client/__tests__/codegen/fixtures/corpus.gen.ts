@@ -7,15 +7,15 @@
  * typesHash: b0c383d71b5a1d45
  *
  * Warnings:
- * - GET /nothing: no response is declared; typed `{ 200: unknown }`
+ * - GET /nothing: no response is declared; typed `{ 200: JsonValue | undefined }`
  * - GET /pets response 2XX: a status range is not typed; a status the route does not declare is handled by `undeclaredStatus`
  * - GET /trees/:id response default: a `default` response is not typed; a status the route does not declare is handled by `undeclaredStatus`
- * - OPTIONS /nothing response 200: `$ref` "#/components/schemas/Missing" names no component; typed `unknown`
+ * - OPTIONS /nothing response 200: `$ref` "#/components/schemas/Missing" names no component; typed `JsonValue`
  * - POST /pets: operationId "createPet" is also POST /forms's; left out of `api.op` for this route
- * - components.schemas.Pet allOf[1].conditional: `if`, `then` cannot be expressed in TypeScript; typed `unknown`
- * - components.schemas.Pet allOf[1].external: `$ref` "other.json#/Thing" points outside the document; typed `unknown`
- * - components.schemas.Pet allOf[1].notString: `not` cannot be expressed in TypeScript; typed `unknown`
- * - components.schemas.Pet allOf[1].selfPointer → #/components/schemas/Pet/allOf/1/properties/selfPointer: `$ref` "#/components/schemas/Pet/allOf/1/properties/selfPointer" is recursive and not a component, so it has no name to recurse through; typed `unknown`
+ * - components.schemas.Pet allOf[1].conditional: `if`, `then` cannot be expressed in TypeScript; typed `JsonValue`
+ * - components.schemas.Pet allOf[1].external: `$ref` "other.json#/Thing" points outside the document; typed `JsonValue`
+ * - components.schemas.Pet allOf[1].notString: `not` cannot be expressed in TypeScript; typed `JsonValue`
+ * - components.schemas.Pet allOf[1].selfPointer → #/components/schemas/Pet/allOf/1/properties/selfPointer: `$ref` "#/components/schemas/Pet/allOf/1/properties/selfPointer" is recursive and not a component, so it has no name to recurse through; typed `JsonValue`
  */
 import type { RouteManifest } from "@bunnery/client";
 
@@ -24,6 +24,20 @@ import type { RouteManifest } from "@bunnery/client";
  * persisted query cache (`@bunnery/client/persist`).
  */
 export const typesHash = "b0c383d71b5a1d45";
+
+/** Any JSON value: what a schema that says nothing of its value describes. */
+type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | {
+      [key: string]: JsonValue;
+    };
+
+/** A JSON object: what `{ type: "object" }` alone describes. */
+type JsonObject = Record<string, JsonValue>;
 
 export type _2fa = boolean;
 
@@ -69,7 +83,7 @@ export type Pet = Named & {
     [key: string]: number | string | undefined;
   };
   closed?: Record<string, never>;
-  open?: Record<string, unknown>;
+  open?: JsonObject;
   byPattern?: Record<string, boolean>;
   /**
    * Use kind.
@@ -87,13 +101,13 @@ export type Pet = Named & {
         side: number;
       };
   never?: never;
-  notString?: unknown;
-  conditional?: unknown;
-  external?: unknown;
+  notString?: JsonValue;
+  conditional?: JsonValue;
+  external?: JsonValue;
   pointer?: string;
-  selfPointer?: unknown;
+  selfPointer?: JsonValue;
   quoted?: 'say "hi"' | "it's" | "plain";
-  anything?: unknown;
+  anything?: JsonValue;
   nothing?: never;
 };
 
@@ -134,7 +148,7 @@ export interface Routes {
       | Blob
       | ArrayBuffer
       | ReadableStream<Uint8Array>
-      | Record<string, unknown>
+      | JsonObject
       | FormData
       | undefined;
     responses: {
@@ -158,7 +172,7 @@ export interface Routes {
     params: Record<never, never>;
     query: Record<never, never>;
     headers: Record<never, never>;
-    body: Record<string, unknown> | URLSearchParams;
+    body: JsonObject | URLSearchParams;
     responses: {
       204: undefined;
     };
@@ -169,7 +183,7 @@ export interface Routes {
     headers: Record<never, never>;
     body: undefined;
     responses: {
-      200: unknown;
+      200: JsonValue | undefined;
     };
   };
   "OPTIONS /nothing": {
@@ -179,7 +193,7 @@ export interface Routes {
     headers: Record<never, never>;
     body: undefined;
     responses: {
-      200: unknown;
+      200: JsonValue;
     };
   };
   'GET /odd/:"user-id"/:"a b"': {

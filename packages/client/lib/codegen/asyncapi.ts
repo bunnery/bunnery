@@ -43,19 +43,24 @@
  * recursive one is left unchecked, `{}`, with a warning), so the channels
  * add no named types beside the OpenAPI components.
  */
+import type { DocObject, DocValue } from "./json";
+import { readDocument } from "./json";
 import { isRecord, resolvePointer } from "./schema";
 
 /** One message of a channel: its type and its data's JSON Schema (`null`: no data). */
-export type ParsedMessage = readonly [type: string, data: unknown];
+export type ParsedMessage = readonly [type: string, data: DocValue | undefined];
 
 /** One WebSocket channel, as the generator writes it. */
 export interface ParsedChannel {
   /** The route path (`/rooms/:room`), the map's key. */
   readonly key: string;
   /** The address's params, each name and its JSON Schema (`undefined`: a string). */
-  readonly params: readonly (readonly [name: string, schema: unknown])[];
+  readonly params: readonly (readonly [
+    name: string,
+    schema: DocValue | undefined,
+  ])[];
   /** The WebSocket binding's query schema, when there is one. */
-  readonly query: unknown;
+  readonly query: DocValue | undefined;
   /** Client → server messages, in the document's order. */
   readonly receives: readonly ParsedMessage[];
   /** Server → client messages, in the document's order. */
@@ -82,30 +87,32 @@ export type AddressToPath = (address: string) => string;
  * `{}` (unchecked) with a warning.
  */
 function inline(
-  schema: unknown,
-  document: unknown,
+  schema: DocValue | undefined,
+  document: DocValue | undefined,
   warn: (message: string) => void,
   seen: readonly string[] = [],
-): unknown {
+): DocValue | undefined {
   if (Array.isArray(schema))
-    return schema.map((item) => inline(item, document, warn, seen));
+    return schema.map((item) => inline(item, document, warn, seen) ?? null);
   if (!isRecord(schema)) return schema;
   if (typeof schema.$ref === "string") {
     const ref = schema.$ref;
     if (seen.includes(ref)) {
-      warn(`\`$ref\` "${ref}" is recursive; left unchecked (\`unknown\`)`);
+      warn(`\`$ref\` "${ref}" is recursive; left unchecked (\`JsonValue\`)`);
       return {};
     }
     const target = resolvePointer(document, ref);
     if (target === undefined) {
-      warn(`\`$ref\` "${ref}" does not resolve; left unchecked (\`unknown\`)`);
+      warn(
+        `\`$ref\` "${ref}" does not resolve; left unchecked (\`JsonValue\`)`,
+      );
       return {};
     }
     const { $ref: _ref, ...rest } = schema;
     const resolved = inline(target, document, warn, [...seen, ref]);
     return Object.keys(rest).length === 0
       ? resolved
-      : { allOf: [resolved, inline(rest, document, warn, seen)] };
+      : { allOf: [resolved ?? {}, inline(rest, document, warn, seen) ?? {}] };
   }
   return Object.fromEntries(
     Object.entries(schema).map(([key, value]) => [
@@ -116,7 +123,10 @@ function inline(
 }
 
 /** Follows `value`'s `$ref`s (a message, a channel) to the object they name. */
-function follow(value: unknown, document: unknown): unknown {
+function follow(
+  value: DocValue | undefined,
+  document: DocValue | undefined,
+): DocValue | undefined {
   const seen = new Set<string>();
   while (isRecord(value) && typeof value.$ref === "string") {
     if (seen.has(value.$ref)) return undefined;
@@ -127,7 +137,7 @@ function follow(value: unknown, document: unknown): unknown {
 }
 
 /** Whether `schema` is an object schema declaring both `code` and `status`. */
-function hasCodeAndStatus(schema: unknown): boolean {
+function hasCodeAndStatus(schema: DocValue | undefined): boolean {
   return (
     isRecord(schema) &&
     isRecord(schema.properties) &&
@@ -149,8 +159,8 @@ function hasCodeAndStatus(schema: unknown): boolean {
  */
 function isImplicitError(
   type: string,
-  payload: unknown,
-  data: unknown,
+  payload: DocValue | undefined,
+  data: DocValue | undefined,
 ): boolean {
   return (
     type === "error" && (hasCodeAndStatus(payload) || hasCodeAndStatus(data))
@@ -166,13 +176,13 @@ function isImplicitError(
  * @param properties Its payload's properties.
  */
 function nestPacket(
-  name: unknown,
-  properties: Record<string, unknown>,
+  name: DocValue | undefined,
+  properties: DocObject,
 ): ParsedMessage | null | undefined {
   const kind = isRecord(properties.type) ? properties.type.const : undefined;
   if (typeof kind !== "number") return undefined;
   const data = isRecord(properties.data) ? properties.data : {};
-  const items = Array.isArray(data.items) ? (data.items as unknown[]) : [];
+  const items = Array.isArray(data.items) ? data.items : [];
   if (kind === 2 || kind === 5) {
     const head = items[0];
     return isRecord(head) && typeof head.const === "string"
@@ -199,8 +209,12 @@ export function readChannels(
   toPath: AddressToPath,
   warn: (at: string, message: string) => void,
 ): ParsedChannel[] {
-  const doc = document as Record<string, unknown>;
-  if (typeof doc.asyncapi !== "string" || !doc.asyncapi.startsWith("3.")) {
+  const doc = readDocument(document);
+  if (
+    !isRecord(doc) ||
+    typeof doc.asyncapi !== "string" ||
+    !doc.asyncapi.startsWith("3.")
+  ) {
     warn(
       "asyncapi",
       "not an AsyncAPI 3.x document (its `asyncapi` field names the version); no channels written",
@@ -241,9 +255,9 @@ export function readChannels(
 
     let idField: string | undefined;
     /** The inlined payload of each message read (an implicit error frame is told by it). */
-    const payloads = new WeakMap<ParsedMessage, unknown>();
+    const payloads = new WeakMap<ParsedMessage, DocValue | undefined>();
     /** A message reference read as `[type, data]`. */
-    const message = (ref: unknown): ParsedMessage | undefined => {
+    const message = (ref: DocValue | undefined): ParsedMessage | undefined => {
       const found = follow(ref, doc);
       if (!isRecord(found)) {
         warn(at, "a message reference does not resolve; left out");
@@ -284,7 +298,7 @@ export function readChannels(
         );
         return [name, payload ?? {}];
       }
-      const own = properties as Record<string, unknown>;
+      const own = properties ?? {};
       const extra = Object.keys(own).filter(
         (name) => name !== "type" && name !== "data",
       );
@@ -339,7 +353,7 @@ export function readChannels(
 
     const parameters = isRecord(channel.parameters) ? channel.parameters : {};
     const params = [...channel.address.matchAll(/\{([^}]*)\}/g)].map(
-      ([, name]): readonly [string, unknown] => {
+      ([, name]): readonly [string, DocValue | undefined] => {
         const param = follow(parameters[name], doc);
         const schema = isRecord(param)
           ? param["x-bun-common-schema"]

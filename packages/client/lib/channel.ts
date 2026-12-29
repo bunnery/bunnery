@@ -64,26 +64,38 @@
  */
 import type {
   ChannelContract,
-  ChannelErrorCode,
   ChannelErrorFrame,
   ChannelMessage,
   ChannelSpec,
+  JsonObject,
+  JsonValue,
   StandardSchemaV1,
   WireInput,
 } from "@bunnery/contract";
 import { ConfigError } from "@bunnery/contract/lib/errors";
 import type { ChannelChecks, Verdict } from "./channelChecks";
 import type { Jsonify } from "./jsonify";
-import type { ClientConfig, FailureMode, PartValidation } from "./types";
+import type {
+  Carried,
+  ClientConfig,
+  FailureMode,
+  JsonInput,
+  PartValidation,
+} from "./types";
 import type { ChannelFailureCode } from "./errors";
 import {
   ChannelClosedError,
   ChannelError,
   ClientError,
+  CODES,
   DisconnectedError,
+  FRAME_CODES,
+  readCause,
+  readIssues,
   RequestTimeoutError,
   ValidationError,
 } from "./errors";
+import { isJsonObject } from "./json";
 
 export {
   ChannelClosedError,
@@ -285,7 +297,7 @@ export interface ChannelValidationConfig {
 export interface ChannelCodec {
   /** Writes one message (its `id` set on a request) for `WebSocket.send`. */
   encode: (
-    message: ChannelMessage,
+    message: ChannelMessage<string, SentData>,
     envelope: { readonly idField: string },
   ) => Payload;
   /**
@@ -296,8 +308,18 @@ export interface ChannelCodec {
   decode: (
     data: string | ArrayBuffer,
     envelope: { readonly idField: string },
-  ) => ChannelMessage | CodecErrorFrame | undefined;
+  ) => ChannelMessage<string, ReceivedData> | CodecErrorFrame | undefined;
 }
+
+/** A message's data as the client hands it to a codec: what the app sent, JSON (with `Date`s and `undefined` members, as `JSON.stringify` writes them) or bytes. */
+export type SentData = JsonInput | ArrayBuffer | ArrayBufferView;
+
+/** A message's data as a codec reads it from a frame: JSON, bytes, or a list of either (a @bunnery/nest event's several arguments). */
+export type ReceivedData =
+  | JsonValue
+  | ArrayBuffer
+  | ArrayBufferView
+  | readonly (JsonValue | ArrayBufferView)[];
 
 /**
  * An error frame a codec returns: the contract's {@link ChannelErrorFrame},
@@ -339,11 +361,11 @@ interface Socket {
   /** `WebSocket.close`. */
   readonly close: (code?: number, reason?: string) => void;
   /** Called once it is open. */
-  onopen: ((event: never) => unknown) | null;
+  onopen: ((event: never) => void) | null;
   /** Called with each message. */
-  onmessage: ((event: never) => unknown) | null;
+  onmessage: ((event: never) => void) | null;
   /** Called at the end. */
-  onclose: ((event: never) => unknown) | null;
+  onclose: ((event: never) => void) | null;
 }
 
 /** The client's half of an encrypted channel: what `createEncryptor()` of `@bunnery/encryption` returns. */
@@ -586,18 +608,15 @@ export interface ChannelClient<E extends ChannelEntry = ChannelEntry> {
 /** The symbol the client keeps its configuration under (`client.ts`). */
 const CONFIG = Symbol.for("@bunnery/client");
 
-/** The error codes an error frame may carry. */
-const CODES: readonly ChannelErrorCode[] = [
-  "VALIDATION",
-  "UNKNOWN_MESSAGE",
-  "UNSUPPORTED_DATA",
-];
-
-/** The codes the connection accepts on an error frame: {@link CODES} and `"EXCEPTION"`. */
-const FRAME_CODES: readonly ChannelFailureCode[] = [...CODES, "EXCEPTION"];
-
 /** The default fatal close codes. */
 const FATAL: CloseCodes = [1007, 1008, [4400, 4499]];
+
+/** `JSON.parse`, typed as what it returns. */
+const parseJson: (text: string) => JsonValue = JSON.parse;
+
+/** Whether `value` is bytes (@bunnery/nest's adapter sends those base64, in a binary packet). */
+const isBytes = (value: unknown): value is ArrayBufferView | ArrayBuffer =>
+  ArrayBuffer.isView(value) || value instanceof ArrayBuffer;
 
 /** The `"bun-common"` codec: `defineChannel`'s envelope. */
 const BUN_COMMON: ChannelCodec = {
@@ -606,31 +625,95 @@ const BUN_COMMON: ChannelCodec = {
       id === undefined ? { type, data } : { type, [idField]: id, data },
     ),
   decode(raw, { idField }) {
-    const frame = JSON.parse(
+    const frame = parseJson(
       typeof raw === "string" ? raw : new TextDecoder().decode(raw),
-    ) as Record<string, unknown> | null;
-    if (typeof frame?.type !== "string") return undefined;
+    );
+    if (!isJsonObject(frame) || typeof frame.type !== "string")
+      return undefined;
     // @bunnery/common's error frame carries the echoed id as `id` whatever the
     // channel's idField (`channelErrorFrame`); a message under the idField.
     const id =
       frame[idField] ?? (frame.type === "error" ? frame.id : undefined);
     if (frame.type === "error" && "code" in frame)
-      return {
-        ...frame,
-        id: typeof id === "string" ? id : undefined,
-      } as ChannelErrorFrame;
+      return readErrorFrame(frame, typeof id === "string" ? id : undefined);
     return typeof id === "string"
       ? { type: frame.type, id, data: frame.data }
       : { type: frame.type, data: frame.data };
   },
 };
 
-/** Whether `value` is bytes (@bunnery/nest's adapter sends those base64, in a binary packet). */
-const isBytes = (value: unknown): value is ArrayBufferView | ArrayBuffer =>
-  ArrayBuffer.isView(value) || value instanceof ArrayBuffer;
+/** How deep {@link isJsonInput} looks before it gives up (a cycle). */
+const MAX_DEPTH = 64;
+
+/** Whether a value is sent as it is: JSON, with `Date`s and `undefined` members. */
+function isJsonInput(value: unknown, depth = 0): value is JsonInput {
+  if (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "boolean" ||
+    value instanceof Date
+  )
+    return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (typeof value !== "object" || depth >= MAX_DEPTH) return false;
+  if (Array.isArray(value))
+    return value.every((item) => isJsonInput(item, depth + 1));
+  const proto = Reflect.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return false;
+  return Object.values(value).every(
+    (member) => member === undefined || isJsonInput(member, depth + 1),
+  );
+}
+
+/**
+ * A BYO schema's output as a codec takes it: bytes and JSON as they are,
+ * anything else as its JSON form (what the built-in codec writes for it).
+ */
+function readSentData(value: Carried): SentData | undefined {
+  if (value === undefined || isBytes(value) || isJsonInput(value)) return value;
+  const text = JSON.stringify(value);
+  return text === undefined ? undefined : parseJson(text);
+}
+
+/**
+ * An error frame a built-in codec read: its code one the connection takes,
+ * a numeric status, its issues a list and its detail text, the frame's other
+ * members kept. Anything else throws, so the frame is logged and ignored.
+ */
+function readErrorFrame(
+  frame: JsonObject,
+  id: string | undefined,
+): CodecErrorFrame {
+  const code = FRAME_CODES.find((known) => known === frame.code);
+  const { status, detail } = frame;
+  const issues =
+    frame.issues === undefined ? undefined : readIssues(frame.issues);
+  if (
+    code === undefined ||
+    typeof status !== "number" ||
+    (frame.issues !== undefined && issues === undefined) ||
+    (detail !== undefined && typeof detail !== "string")
+  )
+    throw new TypeError("an error frame does not have the error frame's shape");
+  return {
+    ...frame,
+    type: "error",
+    id,
+    code,
+    status,
+    ...(issues === undefined ? {} : { issues }),
+    ...(detail === undefined ? {} : { detail }),
+  };
+}
+
+/** One argument of a @bunnery/nest packet: JSON, or bytes from base64. */
+type PacketArg = JsonValue | Uint8Array;
 
 /** A binary packet's base64 arguments (those `binary` marks, every string without it) as bytes. */
-function unbase64(args: unknown[], marks: unknown): unknown[] {
+function unbase64(
+  args: readonly JsonValue[],
+  marks: JsonValue | undefined,
+): PacketArg[] {
   return args.map((arg, at) =>
     typeof arg === "string" && (!Array.isArray(marks) || marks.includes(at))
       ? Uint8Array.from(atob(arg), (char) => char.charCodeAt(0))
@@ -639,8 +722,9 @@ function unbase64(args: unknown[], marks: unknown): unknown[] {
 }
 
 /** An event's arguments as one payload, as @bunnery/nest's adapter maps them: the one, an array of several, none. */
-const payloadOf = (args: unknown[]): unknown =>
-  args.length > 1 ? args : args[0];
+function payloadOf(args: readonly PacketArg[]): ReceivedData | undefined {
+  return args.length > 1 ? args : args[0];
+}
 
 /**
  * The `"bun-nest"` codec: @bunnery/nest's packets, `MessageEventTypes`
@@ -675,7 +759,7 @@ function bunNestCodec(
   return {
     encode: ({ type, id, data }) => {
       const binary = isBytes(data);
-      let arg: unknown = data;
+      let arg: SentData | undefined = data;
       if (binary) {
         const bytes = ArrayBuffer.isView(data)
           ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
@@ -693,13 +777,14 @@ function bunNestCodec(
       });
     },
     decode(raw) {
-      const packet = JSON.parse(
+      const packet = parseJson(
         typeof raw === "string" ? raw : new TextDecoder().decode(raw),
-      ) as { type?: unknown; id?: unknown; data?: unknown; binary?: unknown };
-      const kind = packet?.type;
+      );
+      if (!isJsonObject(packet)) return undefined;
+      const kind = packet.type;
       if (kind === 4) return { type: "error", data: packet.data };
-      if (!Array.isArray(packet?.data)) return undefined;
-      const args: unknown[] =
+      if (!Array.isArray(packet.data)) return undefined;
+      const args: readonly PacketArg[] =
         kind === 5 || kind === 6
           ? unbase64(
               kind === 5 ? packet.data.slice(1) : packet.data,
@@ -719,11 +804,11 @@ function bunNestCodec(
           ? undefined
           : { type: reply, id, data: payloadOf(args) };
       }
-      const type: unknown = packet.data[0];
+      const type = packet.data[0];
       if ((kind !== 2 && kind !== 5) || typeof type !== "string")
         return undefined;
-      const data = payloadOf(args) as Record<string, unknown> | undefined;
-      if (type === "exception" && data !== undefined) {
+      const data = payloadOf(args);
+      if (type === "exception" && isJsonObject(data)) {
         // The id of the event that failed, when it asked for an ack (`ackId`).
         const { ackId, ...frame } = data;
         const id =
@@ -732,15 +817,11 @@ function bunNestCodec(
             : undefined;
         if (
           typeof frame.status === "number" &&
-          CODES.includes(frame.code as ChannelErrorCode)
+          CODES.some((code) => code === frame.code)
         )
           // The filter's frame, as an error frame (`Connection` reads `code`),
           // rejecting the request whose id it carries.
-          return {
-            ...frame,
-            type: "error",
-            ...(id === undefined ? {} : { id }),
-          } as CodecErrorFrame;
+          return readErrorFrame(frame, id);
         // Any other failed handler: when a request waits on that id the ack
         // will never come, so it fails now; otherwise a push, as before.
         if (id !== undefined && replyOf(id) !== undefined)
@@ -807,16 +888,47 @@ function mayCheck(level: object | false | undefined): boolean {
   );
 }
 
-/** The page's `requestAnimationFrame`, when there is one (`lib/` is checked without the DOM's). */
-const RAF = (
-  globalThis as { requestAnimationFrame?: (callback: () => void) => number }
-).requestAnimationFrame;
+/** The page's `requestAnimationFrame` and `location`, when there are (`lib/` is checked without the DOM's; read with `typeof`). */
+declare const requestAnimationFrame:
+  ((callback: () => void) => number) | undefined;
+declare const location: { readonly href?: string } | undefined;
+
+/** The page's `requestAnimationFrame`, when there is one. */
+const RAF =
+  typeof requestAnimationFrame === "function"
+    ? requestAnimationFrame
+    : undefined;
 
 /** Waits one animation frame, or 16 ms outside a browser. */
 function nextFrame(): Promise<void> {
   return new Promise((resolve) =>
     typeof RAF === "function" ? RAF(() => resolve()) : setTimeout(resolve, 16),
   );
+}
+
+/**
+ * A channel's options as the runtime reads them: its `resubscribe` an
+ * object, called by {@link resubscribe} (any channel's options are these).
+ */
+type OpenedOptions = Omit<ChannelOpenOptions<ChannelEntry>, "resubscribe"> & {
+  /** `ChannelOptions.resubscribe`. */
+  readonly resubscribe?: object;
+};
+
+/** What a callback returned, settled: resolves once a promise it returned does. */
+async function readSettled(value: unknown): Promise<undefined> {
+  await Promise.resolve(value);
+  return undefined;
+}
+
+/** Calls the options' `resubscribe` (on them) with the channel's client; resolves after it. */
+async function resubscribe(
+  options: OpenedOptions,
+  client: ChannelClient,
+): Promise<void> {
+  const callback = options.resubscribe;
+  if (typeof callback === "function")
+    await readSettled(Reflect.apply(callback, options, [client]));
 }
 
 /** What a channel is, as a contract or a descriptor gives it. */
@@ -852,9 +964,9 @@ interface Pending {
   /** Send it again after a reconnect. */
   readonly retry: boolean;
   /** Settles it with the reply's data. */
-  resolve: (value: unknown) => void;
+  resolve: (value: Carried) => void;
   /** Settles it with an error. */
-  reject: (error: unknown) => void;
+  reject: (error: Error) => void;
 }
 
 /** One socket, shared by every handle on its URL. */
@@ -902,7 +1014,7 @@ class Connection {
     readonly key: string,
     readonly url: string,
     readonly facts: Facts,
-    readonly options: ChannelOptions,
+    readonly options: OpenedOptions,
     readonly logger: Pick<Console, "warn" | "error">,
     readonly sockets: Map<string, Connection>,
   ) {
@@ -1000,7 +1112,7 @@ class Connection {
     }, stableAfter);
     for (const handle of [...this.handles]) {
       try {
-        await handle.options.resubscribe?.(handle.client as never);
+        await resubscribe(handle.options, handle.typed);
       } catch (error) {
         handle.logger.error(`${this.facts.path}: resubscribe threw`, error);
       }
@@ -1050,7 +1162,8 @@ class Connection {
   #frame(ws: Socket, raw: string | ArrayBuffer): void {
     if (ws !== this.ws) return;
     this.#arm();
-    let message: ChannelMessage | CodecErrorFrame | undefined;
+    let message:
+      ChannelMessage<string, ReceivedData> | CodecErrorFrame | undefined;
     try {
       message = this.codec.decode(raw, this.envelope);
     } catch (error) {
@@ -1092,7 +1205,10 @@ class Connection {
     }
     if (pending !== undefined && pending.reply === message.type) {
       this.pending.delete(id!);
-      pending.handle.reply(pending, (message as ChannelMessage).data);
+      pending.handle.reply(
+        pending,
+        "data" in message ? message.data : undefined,
+      );
       return;
     }
     for (const handle of this.handles) handle.push(message);
@@ -1190,10 +1306,10 @@ class Connection {
   request(
     handle: Handle,
     type: string,
-    data: unknown,
+    data: SentData | undefined,
     options: RequestOptions,
-    resolve: (value: unknown) => void,
-    reject: (error: unknown) => void,
+    resolve: (value: Carried) => void,
+    reject: (error: Error) => void,
   ): void {
     const reply = this.facts.replies[type];
     if (reply === undefined)
@@ -1249,7 +1365,7 @@ interface Iteration {
   /** The type it yields, or every type. */
   readonly type: string | undefined;
   /** Takes a value. */
-  readonly push: (value: unknown) => void;
+  readonly push: (value: Carried) => void;
   /** Ends it. */
   readonly end: () => void;
 }
@@ -1257,23 +1373,23 @@ interface Iteration {
 /** A handle's client as the runtime calls it (untyped; {@link ChannelClient} types it). */
 interface RuntimeClient {
   /** `ChannelClient.send`. */
-  send: (type: string, data?: unknown, options?: SendOptions) => void;
+  send: (type: string, data?: SentData, options?: SendOptions) => void;
   /** `ChannelClient.request`. */
   request: (
     type: string,
-    data?: unknown,
+    data?: SentData,
     options?: RequestOptions,
-  ) => Promise<unknown>;
+  ) => Promise<Carried>;
   /** `ChannelClient.sendWhenReady`. */
   sendWhenReady: (
     type: string,
-    data?: unknown,
+    data?: SentData,
     options?: ReadyOptions,
   ) => Promise<void>;
   /** `ChannelClient.on`. */
   on: (name: string, listener: (...args: never[]) => void) => () => void;
   /** `ChannelClient.messages`. */
-  messages: (type?: string) => AsyncIterableIterator<unknown>;
+  messages: (type?: string) => AsyncIterableIterator<Carried>;
   /** `ChannelClient.close`. */
   close: () => void;
   /** `ChannelClient.state`. */
@@ -1286,6 +1402,8 @@ interface RuntimeClient {
 class Handle {
   /** The client this handle is. */
   readonly client: RuntimeClient;
+  /** The same client, under the channel's types: what `channel()` returns and `resubscribe` is given. */
+  readonly typed: ChannelClient;
   /** The listeners, by name. */
   readonly #listeners = new Map<string, Set<(...args: never[]) => void>>();
   /** The `messages()` iterators. */
@@ -1321,7 +1439,7 @@ class Handle {
   constructor(
     readonly conn: Connection,
     readonly facts: Facts,
-    readonly options: ChannelOptions,
+    readonly options: OpenedOptions,
     readonly config: ClientConfig,
   ) {
     this.timeout = config.timeout ?? 30_000;
@@ -1348,11 +1466,7 @@ class Handle {
               facts.contract !== undefined || source === undefined
                 ? undefined
                 : async () =>
-                    (
-                      (typeof source === "function"
-                        ? await source()
-                        : source) as { channelSchemas?: object }
-                    ).channelSchemas?.[facts.path as never],
+                    typeof source === "function" ? await source() : source,
             ValidationError,
           }),
         )
@@ -1374,14 +1488,14 @@ class Handle {
         this.#alive();
         this.#outgoing(type, data, options?.validate, (value) =>
           conn.write(conn.codec.encode({ type, data: value }, conn.envelope)),
-        )?.catch((error: unknown) => this.#report(error));
+        )?.catch((error: unknown) => this.#report(readCause(error)));
       },
       request: (type, data, options = {}) =>
         new Promise((resolve, reject) => {
           this.#alive();
           this.#outgoing(type, data, options.validate, (value) =>
             conn.request(this, type, value, options, resolve, reject),
-          )?.catch(reject);
+          )?.catch((error: unknown) => reject(readCause(error)));
         }),
       sendWhenReady: async (type, data, options = {}) => {
         while (
@@ -1408,6 +1522,8 @@ class Handle {
         return conn.ws?.bufferedAmount ?? 0;
       },
     };
+    // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/consistent-type-assertions -- channel()'s facade: a channel contract is erased to AnyContract once its keys leave the type; the client and its sender are typed by the contract the caller names, and its schemas check them at run time
+    this.typed = this.client as unknown as ChannelClient;
   }
 
   /** Throws when this handle is closed; `true` otherwise. */
@@ -1424,9 +1540,9 @@ class Handle {
    */
   #outgoing(
     type: string,
-    data: unknown,
+    data: SentData | undefined,
     validate: PartValidation | undefined,
-    write: (value: unknown) => void,
+    write: (value: SentData | undefined) => void,
   ): Promise<void> | undefined {
     if (this.#loading === undefined) {
       write(data);
@@ -1436,7 +1552,7 @@ class Handle {
     if (checks !== undefined && this.#deferred === 0) {
       const verdict = checks.send(type, data, validate);
       if (!(verdict instanceof Promise)) {
-        write(this.#sent(checks, verdict));
+        write(this.#sent(checks, verdict, data));
         return undefined;
       }
     }
@@ -1445,7 +1561,7 @@ class Handle {
       const loaded = await this.#loading;
       this.#alive();
       if (loaded === undefined) return write(data);
-      write(this.#sent(loaded, await loaded.send(type, data, validate)));
+      write(this.#sent(loaded, await loaded.send(type, data, validate), data));
     });
     this.#tail = run.then(
       () => void this.#deferred--,
@@ -1454,15 +1570,22 @@ class Handle {
     return run;
   }
 
-  /** A send's verdict under the failure mode: the value to write, or a throw. */
-  #sent(checks: ChannelChecks, verdict: Verdict): unknown {
+  /**
+   * A send's verdict under the failure mode: the value to write (the data
+   * as given, or a BYO schema's output as the codec takes it), or a throw.
+   */
+  #sent(
+    checks: ChannelChecks,
+    verdict: Verdict,
+    data: SentData | undefined,
+  ): SentData | undefined {
     if (verdict.error !== undefined) {
       const mode = checks.onSend;
       if (mode === "throw") throw verdict.error;
       if (mode === "warn") this.logger.warn(verdict.error.message);
       else mode(verdict.error);
     }
-    return verdict.value;
+    return verdict.value === data ? data : readSentData(verdict.value);
   }
 
   /**
@@ -1472,9 +1595,9 @@ class Handle {
    */
   async #received(
     type: string,
-    data: unknown,
-    reject?: (error: unknown) => void,
-  ): Promise<unknown> {
+    data: Carried,
+    reject?: (error: Error) => void,
+  ): Promise<Carried | typeof DROPPED> {
     const checks = this.#checks ?? (await this.#loading);
     if (checks === undefined) return data;
     const verdict = await checks.receive(type, data);
@@ -1495,14 +1618,14 @@ class Handle {
       mode(error);
       return verdict.value;
     } catch (thrown) {
-      if (reject === undefined) this.#report(thrown);
-      else reject(thrown);
+      if (reject === undefined) this.#report(readCause(thrown));
+      else reject(readCause(thrown));
       return DROPPED;
     }
   }
 
   /** Hands a reply to its request, after the receive check (in order with the pushes). */
-  reply(pending: Pending, data: unknown): void {
+  reply(pending: Pending, data: Carried): void {
     this.#rx = this.#rx.then(async () => {
       const value = await this.#received(pending.reply, data, pending.reject);
       if (value !== DROPPED) pending.resolve(value);
@@ -1510,7 +1633,7 @@ class Handle {
   }
 
   /** Hands a push to the listeners and iterators, after the receive check, in order. */
-  push(message: ChannelMessage): void {
+  push(message: ChannelMessage<string, ReceivedData>): void {
     if (this.#closed !== undefined) return;
     this.#rx = this.#rx.then(async () => {
       const value = await this.#received(message.type, message.data);
@@ -1529,11 +1652,11 @@ class Handle {
   }
 
   /** Calls the listeners of `name`; `true` when there was one. A listener that throws is logged. */
-  emit(name: string, ...args: unknown[]): boolean {
+  emit(name: string, ...args: Carried[]): boolean {
     const set = this.#listeners.get(name);
     for (const listener of set ?? []) {
       try {
-        (listener as (...values: unknown[]) => void)(...args);
+        Reflect.apply(listener, undefined, args);
       } catch (error) {
         this.logger.error(
           `${this.facts.path}: a "${name}" listener threw`,
@@ -1545,14 +1668,13 @@ class Handle {
   }
 
   /** A failure no caller can see: to `$error`, or the log. */
-  #report(error: unknown): void {
-    if (!this.emit("$error", error))
-      this.logger.warn((error as Error).message ?? error);
+  #report(error: Error): void {
+    if (!this.emit("$error", error)) this.logger.warn(error.message);
   }
 
   /** `messages()`: an iterator over the pushes. */
-  #messages(type: string | undefined): AsyncIterableIterator<unknown> {
-    const queue: unknown[] = [];
+  #messages(type: string | undefined): AsyncIterableIterator<Carried> {
+    const queue: Carried[] = [];
     let done = this.#closed !== undefined;
     let wake: (() => void) | undefined;
     const iteration: Iteration = {
@@ -1567,7 +1689,7 @@ class Handle {
       },
     };
     if (!done) this.#iterations.add(iteration);
-    const iterator: AsyncIterableIterator<unknown> = {
+    const iterator: AsyncIterableIterator<Carried> = {
       [Symbol.asyncIterator]: () => iterator,
       next: async () => {
         for (;;) {
@@ -1642,14 +1764,16 @@ export function channel<E extends ChannelEntry>(
   ...options: OpenArgs<E>
 ): ChannelClient<E>;
 export function channel(
-  api: { readonly url: (...args: never[]) => string },
+  api: {
+    readonly url: (...args: never[]) => string;
+    readonly [CONFIG]?: ClientConfig;
+  },
   source: ChannelContract | ChannelDescriptor,
-  options?: object,
+  options: object = {},
 ): ChannelClient {
-  const opened = (options ?? {}) as ChannelOpenOptions<ChannelEntry>;
-  const config =
-    ((api as unknown as Record<symbol, unknown>)[CONFIG] as
-      ClientConfig | undefined) ?? {};
+  // unchecked: the overloads type the options; the implementation's parameter cannot be their type (TS2394), so it takes any object.
+  const opened: OpenedOptions = options;
+  const config = api[CONFIG] ?? {};
   let facts: Facts;
   if ("spec" in source) {
     const { meta, spec } = source;
@@ -1692,13 +1816,14 @@ export function channel(
         ? `channel("${facts.path}"): the channel is encrypted, so it needs the encryptor option, what createEncryptor() of @bunnery/encryption returns`
         : `channel("${facts.path}"): got an encryptor, and the channel is not encrypted: declare it with encrypted: true`,
     );
-  let url = (api.url as (path: string, options: object) => string)(facts.path, {
-    params: opened.params,
-    query: opened.query,
-  });
+  let url = String(
+    Reflect.apply(api.url, api, [
+      facts.path,
+      { params: opened.params, query: opened.query },
+    ]),
+  );
   if (!/^[a-z][a-z\d+.-]*:/i.test(url)) {
-    const base = (globalThis as { location?: { href?: string } }).location
-      ?.href;
+    const base = typeof location === "object" ? location?.href : undefined;
     if (!base)
       throw new ClientError(
         `${facts.path}: "${url}" is relative, and there is no page to resolve it against; give the client an absolute baseUrl`,
@@ -1722,9 +1847,8 @@ export function channel(
   // A handle joining an open socket resubscribes at once (the socket's
   // next open runs it with the others).
   if (conn.state === "open")
-    void (async () => opened.resubscribe?.(handle.client as never))().catch(
-      (error: unknown) =>
-        handle.logger.error(`${facts.path}: resubscribe threw`, error),
+    void resubscribe(opened, handle.typed).catch((error: unknown) =>
+      handle.logger.error(`${facts.path}: resubscribe threw`, error),
     );
-  return handle.client as unknown as ChannelClient;
+  return handle.typed;
 }

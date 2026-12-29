@@ -10,6 +10,7 @@
  */
 import type { ClientError, HttpError, Jsonify } from "../lib/index";
 import type { OptimisticSnapshot } from "../lib/query";
+import type { OptimisticData } from "../lib/types";
 import type { InfiniteData } from "@tanstack/react-query";
 import { z } from "zod";
 import { createClient } from "../lib/index";
@@ -218,8 +219,10 @@ function UseApiMutation() {
     typeof create.error,
     HttpError<Routes["POST /users"]> | ClientError | null
   > = true;
-  const _context: Equal<typeof create.context, OptimisticSnapshot | undefined> =
-    true;
+  const _context: Equal<
+    typeof create.context,
+    OptimisticSnapshot<OptimisticData<Routes>> | undefined
+  > = true;
   void [_data, _error, _context];
   create.mutate({ body: { name: "Ada" } });
   // @ts-expect-error the body is required
@@ -244,7 +247,10 @@ function UseApiMutation() {
         const _user: Equal<typeof user, Jsonify<User>> = true;
         const _id: Equal<typeof variables.params.id, string> = true;
         // What the optimistic writes saved, as onMutate resolved it.
-        const _snapshot: Equal<typeof snapshot, OptimisticSnapshot> = true;
+        const _snapshot: Equal<
+          typeof snapshot,
+          OptimisticSnapshot<OptimisticData<Routes>>
+        > = true;
         void [_user, _id, _snapshot, snapshot];
       },
     },

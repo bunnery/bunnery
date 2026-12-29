@@ -21,6 +21,7 @@
  * `__tests__/querystring.test.ts` runs every shape through a real `router.fetch()`
  * and compares `req.query`, so a drift from the parser fails there.
  */
+import type { Carried } from "./types";
 
 /** Keys the parser will not nest into (prototype pollution guard); never written. */
 const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
@@ -30,8 +31,18 @@ function encodeKey(key: string): string {
   return encodeURIComponent(key).replace(/\./g, "%2E");
 }
 
+/** Whether a value is a list (`Array.isArray` leaves a `readonly` one in its `false` branch). */
+function isList(value: Carried): value is readonly Carried[] {
+  return Array.isArray(value);
+}
+
+/** Whether a property's value is one the wire can write: anything but a `symbol` (which is skipped, as `undefined` is). */
+function isCarried(value: unknown): value is Carried {
+  return typeof value !== "symbol";
+}
+
 /** A leaf as the wire writes it; `undefined` when it is not a leaf. */
-function leaf(value: unknown): string | undefined {
+function leaf(value: Carried): string | undefined {
   switch (typeof value) {
     case "string":
       return value;
@@ -48,7 +59,7 @@ function leaf(value: unknown): string | undefined {
 function append(
   out: (readonly [string, string])[],
   path: string,
-  value: unknown,
+  value: Carried,
 ): void {
   if (value === undefined || value === null) return;
   const scalar = leaf(value);
@@ -56,7 +67,7 @@ function append(
     out.push([path, scalar]);
     return;
   }
-  if (Array.isArray(value)) {
+  if (isList(value)) {
     const items = value.filter((item) => item !== undefined && item !== null);
     const allScalars = items.every((item) => leaf(item) !== undefined);
     if (allScalars && items.length > 1) {
@@ -68,7 +79,7 @@ function append(
   }
   if (typeof value === "object") {
     for (const [key, child] of Object.entries(value)) {
-      if (UNSAFE_KEYS.has(key) || key === "") continue;
+      if (UNSAFE_KEYS.has(key) || key === "" || !isCarried(child)) continue;
       append(out, `${path}.${encodeKey(key)}`, child);
     }
   }
@@ -80,11 +91,11 @@ function append(
  * multipart body's fields are these pairs (@bunnery/common reads a multipart
  * field name through the same parser); `[]` for anything but an object.
  */
-export function queryPairs(query: unknown): (readonly [string, string])[] {
+export function queryPairs(query: Carried): (readonly [string, string])[] {
   if (query === null || typeof query !== "object") return [];
   const out: (readonly [string, string])[] = [];
   for (const [key, value] of Object.entries(query)) {
-    if (UNSAFE_KEYS.has(key) || key === "") continue;
+    if (UNSAFE_KEYS.has(key) || key === "" || !isCarried(value)) continue;
     append(out, encodeKey(key), value);
   }
   return out;
@@ -95,7 +106,7 @@ export function queryPairs(query: unknown): (readonly [string, string])[] {
  * writes nothing. Also an `application/x-www-form-urlencoded` body's text,
  * which @bunnery/common parses with the same parser.
  */
-export function serializeQuery(query: unknown): string {
+export function serializeQuery(query: Carried): string {
   return queryPairs(query)
     .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
     .join("&");

@@ -14,6 +14,16 @@ const KEY_PATTERN = /^[\x20\x21\x23-\x5B\x5D-\x7E]{1,255}$/;
 /** The problem code of a `409` that a keyed call retries. */
 const IN_FLIGHT = "idempotency-key-in-flight";
 
+/** Whether a `409`'s body is the problem of a key still running. */
+function isInFlight(problem: unknown): problem is { code: typeof IN_FLIGHT } {
+  return (
+    typeof problem === "object" &&
+    problem !== null &&
+    "code" in problem &&
+    problem.code === IN_FLIGHT
+  );
+}
+
 /** A call's idempotency key and the header it goes in. */
 export interface CallKey {
   /** The request header. */
@@ -79,9 +89,6 @@ export async function retries(
     return response
       .clone()
       .json()
-      .then(
-        (problem) => (problem as { code?: unknown } | null)?.code === IN_FLIGHT,
-        () => false,
-      );
+      .then(isInFlight, () => false);
   return status !== 400 && status !== 422 && on.includes(status);
 }

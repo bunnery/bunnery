@@ -18,11 +18,22 @@ type JsonPrimitive = string | number | boolean | null;
 type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
 
 /**
+ * A JSON document whose objects may have absent members (`undefined`), as a
+ * type with optional members describes one, and a generated route map's
+ * `JsonMember` is. It is already what JSON makes of it (an array holds no
+ * `undefined`), and it recurses, so it is matched before it is mapped.
+ */
+type JsonWithAbsent =
+  | JsonPrimitive
+  | JsonWithAbsent[]
+  | { [key: string]: JsonWithAbsent | undefined };
+
+/**
  * What `JSON.stringify` refuses to write: it drops such a property from an
  * object, writes `null` for it in an array, and yields `undefined` for it at
  * the top level.
  */
-type JsonUnrepresentable = undefined | symbol | ((...args: never[]) => unknown);
+type JsonUnrepresentable = undefined | symbol | ((...args: never[]) => void);
 
 /** What JSON makes of a `Map` or a `Set`: an object with no properties. */
 type EmptyJsonObject = Record<string, never>;
@@ -76,21 +87,23 @@ type JsonifyObject<T extends object> = {
 /** One member of a union after JSON (distributes over `T`). */
 type JsonifyValue<T> = T extends JsonValue
   ? T
-  : T extends { toJSON: (...args: never[]) => infer R }
-    ? Jsonify<R>
-    : T extends JsonPrimitive
-      ? T
-      : T extends bigint
-        ? never
-        : T extends JsonUnrepresentable
-          ? undefined
-          : T extends ReadonlyMap<unknown, unknown> | ReadonlySet<unknown>
-            ? EmptyJsonObject
-            : T extends readonly unknown[]
-              ? { -readonly [I in keyof T]: JsonifyElement<T[I]> }
-              : T extends object
-                ? JsonifyObject<T>
-                : never;
+  : T extends JsonWithAbsent
+    ? T
+    : T extends { toJSON: (...args: never[]) => infer R }
+      ? Jsonify<R>
+      : T extends JsonPrimitive
+        ? T
+        : T extends bigint
+          ? never
+          : T extends JsonUnrepresentable
+            ? undefined
+            : T extends ReadonlyMap<unknown, unknown> | ReadonlySet<unknown>
+              ? EmptyJsonObject
+              : T extends readonly unknown[]
+                ? { -readonly [I in keyof T]: JsonifyElement<T[I]> }
+                : T extends object
+                  ? JsonifyObject<T>
+                  : never;
 
 /**
  * The type `JSON.parse(JSON.stringify(value))` produces for a `T`.

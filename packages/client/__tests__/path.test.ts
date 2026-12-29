@@ -8,12 +8,13 @@
 import { BunRouter } from "@bunnery/common";
 import { describe, expect, it } from "bun:test";
 import { ClientError } from "../lib/index";
+import type { PathParams } from "../lib/path";
 import { buildPath } from "../lib/path";
 
 /** Each form: the route literal, the params, the path written, and what the router must match. */
 const FORMS: [
   literal: string,
-  params: Record<string, unknown>,
+  params: PathParams,
   written: string,
   matched: Record<string, unknown>,
 ][] = [
