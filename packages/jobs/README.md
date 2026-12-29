@@ -6168,6 +6168,11 @@ and with no dependency:
 | `@bunnery/jobs/adapters/lambda` | `createLambdaHandler(options)` | AWS Lambda behind a function URL or an HTTP API (payload format 2.0); the body as sent, base64-decoded when flagged |
 | `@bunnery/jobs/adapters/azure` | `createAzureHandler(options)` | an Azure Functions HTTP trigger in the Node.js v4 model; the app registers it with `app.http()`, so `@azure/functions` is never imported |
 
+They run on Node.js as well as on Bun and in V8 isolates, Node.js 24
+included without `--js-base-64`: where `Uint8Array.fromBase64` is missing,
+the Lambda adapter's base64 falls back to `Buffer`, or to plain code where
+neither exists.
+
 Each takes `createRemoteExecutor()`'s options. Where the platform hands the
 code an environment (Cloudflare's `env`), each option that is never a
 function itself may be read from it, one by one or all at once; the options

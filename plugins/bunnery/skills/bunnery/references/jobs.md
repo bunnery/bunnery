@@ -586,7 +586,10 @@ The silent ones come first, then the loud ones.
     (`@bunnery/jobs/providers/aws`, a synchronous invoke per attempt, no
     Function URL) runs the same `createLambdaHandler()`: anything else
     answers with something that is not a payload format 2.0 result, which
-    the worker reads as `misconfigured`. (`lib/remote/adapter.ts`,
+    the worker reads as `misconfigured`. The adapters run on Node.js 24
+    without `--js-base-64`: before 4.4.0, `createLambdaHandler()` on Node
+    threw `Uint8Array.fromBase64 is not a function` on every request, so
+    no attempt was ever answered. (`lib/remote/adapter.ts`,
     `lib/remote/adapters/`, `lib/providers/aws/lambda-execute.ts`)
 
 ## Testing

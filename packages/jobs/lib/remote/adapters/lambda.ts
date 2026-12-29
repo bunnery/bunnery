@@ -1,5 +1,6 @@
 import type { RuntimeAdapterFieldOptions } from "../index";
 import { defineRuntimeAdapter, RUNTIME_ADAPTER_API } from "../index";
+import { fromBase64, toBase64 } from "./shared/base64";
 
 /**
  * The AWS Lambda adapter, for a function behind a Function URL or an API
@@ -89,7 +90,7 @@ const lambdaAdapter = defineRuntimeAdapter<
       event.body === undefined || method === "GET" || method === "HEAD"
         ? undefined
         : event.isBase64Encoded === true
-          ? Uint8Array.fromBase64(event.body)
+          ? fromBase64(event.body)
           : event.body;
     return new Request(`https://${host}${event.rawPath}${query}`, {
       method,
@@ -109,7 +110,7 @@ const lambdaAdapter = defineRuntimeAdapter<
       statusCode: response.status,
       headers,
       ...(cookies.length > 0 ? { cookies } : {}),
-      body: new Uint8Array(await response.arrayBuffer()).toBase64(),
+      body: toBase64(new Uint8Array(await response.arrayBuffer())),
       isBase64Encoded: true,
     };
   },
