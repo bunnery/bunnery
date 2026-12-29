@@ -21,6 +21,7 @@ import type {
 } from "@bunnery/common";
 import process from "node:process";
 import { ConfigError, createDeferred, resolveLogger } from "@bunnery/common";
+import { readError } from "@bunnery/common/contract";
 import type { CacheLock } from "../core/cache";
 import { cacheDriverOf, cacheLockOf } from "../core/cache";
 import type { Cache } from "../core/types";
@@ -116,6 +117,17 @@ export interface IdempotencyOptions {
     | "global";
   /** The request header holding the key. Defaults to `"idempotency-key"`. */
   header?: string;
+  /**
+   * Where the key is read instead of the header: `(req) => string | undefined`
+   * answers the request's key (such as a field of a body a parser read
+   * before this middleware, `req.body.paymentId`), and `undefined` for none,
+   * which is what a missing header is: passed through, or answered 400 with
+   * `required`. A key is 1 to `maxKeyLength` printable ASCII characters (a
+   * space included); another string is answered 400. A deferred body is read
+   * first, so `req.body` is there. Not with `header`. The generated OpenAPI
+   * document then names no key header for the route, since none is read.
+   */
+  key?: (req: BunRequest) => string | undefined;
   /** The methods a key is honoured on; any other passes through untouched. Defaults to `["POST", "PATCH"]`. */
   methods?: readonly string[];
   /** Answer 400 to a request of a listed method without a key. Defaults to `false`: no key, no idempotency. */
@@ -439,8 +451,41 @@ function isHeaderName(name: string): boolean {
   return true;
 }
 
-/** Answers `code`'s problem (RFC 9457). */
-function answerProblem(res: BunResponse, code: ProblemCode): void {
+/**
+ * The problems' `detail` when the key comes from the `key` option rather than
+ * a header: they say "idempotency key", since the client sends no header.
+ */
+const KEY_OPTION_DETAILS: Partial<Record<ProblemCode, string>> = {
+  "idempotency-key-missing":
+    "This request needs an idempotency key. Send a new unique key with each operation, and the same key when retrying it.",
+  "idempotency-key-invalid":
+    "The idempotency key must be printable ASCII characters, no longer than the server's limit.",
+};
+
+/**
+ * Whether `key`, answered by the `key` option, is acceptable: 1 to `max`
+ * printable ASCII characters (32 to 126). A char-code loop: no regular
+ * expression.
+ */
+function isAcceptableKey(key: string, max: number): boolean {
+  if (key.length === 0 || key.length > max) {
+    return false;
+  }
+  for (let index = 0; index < key.length; index++) {
+    const code = key.charCodeAt(index);
+    if (code < 32 || code > 126) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Answers `code`'s problem (RFC 9457), with `detail` in place of its own when given. */
+function answerProblem(
+  res: BunResponse,
+  code: ProblemCode,
+  detail?: string,
+): void {
   const spec: ProblemSpec = PROBLEMS[code];
   if (code === "idempotency-key-in-flight") {
     res.setHeader("Retry-After", "1");
@@ -454,7 +499,7 @@ function answerProblem(res: BunResponse, code: ProblemCode): void {
         title: spec.title,
         status: spec.status,
         code,
-        detail: spec.detail,
+        detail: detail ?? spec.detail,
       }),
     );
 }
@@ -518,6 +563,17 @@ export function idempotency(
   if (typeof header !== "string" || !isHeaderName(header)) {
     throw new ConfigError(
       `idempotency(): header must be a header name, got ${JSON.stringify(header)}`,
+    );
+  }
+  const keyOf = options.key;
+  if (keyOf !== undefined && typeof keyOf !== "function") {
+    throw new ConfigError(
+      "idempotency(): key must be a function answering the request's idempotency key, or undefined for none",
+    );
+  }
+  if (keyOf !== undefined && options.header !== undefined) {
+    throw new ConfigError(
+      "idempotency(): give header or key, not both: key replaces the header lookup",
     );
   }
   const methodList = options.methods ?? ["POST", "PATCH"];
@@ -1002,6 +1058,42 @@ export function idempotency(
     next();
   };
 
+  /** The `key` option's path: the key it answers, checked, then the run. */
+  const fromKeyOption = (
+    keyOption: (req: BunRequest) => string | undefined,
+    req: BunRequest,
+    res: BunResponse,
+    next: NextFunction,
+  ): Promise<void> | undefined => {
+    const key = keyOption(req);
+    if (key === undefined) {
+      if (required) {
+        answerProblem(
+          res,
+          "idempotency-key-missing",
+          KEY_OPTION_DETAILS["idempotency-key-missing"],
+        );
+      } else {
+        next();
+      }
+      return;
+    }
+    if (typeof key !== "string") {
+      throw new TypeError(
+        `idempotency(): key must answer a string or undefined, got ${typeof key}`,
+      );
+    }
+    if (!isAcceptableKey(key, maxKeyLength)) {
+      answerProblem(
+        res,
+        "idempotency-key-invalid",
+        KEY_OPTION_DETAILS["idempotency-key-invalid"],
+      );
+      return;
+    }
+    return run(req, res, next, key);
+  };
+
   const middleware = function idempotencyMiddleware(
     req: BunRequest,
     res: BunResponse,
@@ -1010,6 +1102,30 @@ export function idempotency(
     if (!methods.has(req.method)) {
       next();
       return;
+    }
+    if (keyOf !== undefined) {
+      // A rejection is handed on as itself, or as an `Error` with the value
+      // as its `cause` (its text as the message) when something else was
+      // thrown.
+      const handOn = (error: Error): void => {
+        next(error);
+      };
+      if (req.hasDeferredBody) {
+        // The key may be in the body: read it first, as a parser would.
+        return req
+          .ready()
+          .then(() => fromKeyOption(keyOf, req, res, next))
+          .catch((error: unknown) => handOn(readError(error)));
+      }
+      try {
+        return fromKeyOption(keyOf, req, res, next)?.catch((error: unknown) =>
+          handOn(readError(error)),
+        );
+      } catch (error) {
+        // The key function threw: handed on as the deferred path hands it.
+        handOn(readError(error));
+        return undefined;
+      }
     }
     const raw = req.headersObj.get(header);
     if (raw === null) {
@@ -1028,12 +1144,17 @@ export function idempotency(
     // Answered so a caller that is not a router (a Nest interceptor) can
     // tell when the middleware has answered without handing on.
     return run(req, res, next, key).catch((error: unknown) => {
-      next(error as Error);
+      next(readError(error));
     });
   };
   // How a generated OpenAPI document shows the routes it covers: the key's
   // header, its problems, and the `x-bunnery-idempotency` extension a typed
-  // client reads. @bunnery/common reads it by this symbol, by value.
+  // client reads. @bunnery/common reads it by this symbol, by value. With
+  // `key` no header is read, so none is documented (a client would send one
+  // for nothing): the route is documented as a plain one.
+  if (keyOf !== undefined) {
+    return middleware;
+  }
   return Object.assign(middleware, {
     [Symbol.for("@bunnery/common.operationExtensions")]: {
       "x-bunnery-idempotency": {

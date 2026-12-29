@@ -63,7 +63,7 @@
   "packages/cache/lib/http/capture.ts": { "unknown": 1 },
   "packages/cache/lib/http/cookies.ts": { "assertion": 1, "unknown": 2 },
   "packages/cache/lib/http/frame.ts": { "assertion": 3, "unknown": 6 },
-  "packages/cache/lib/http/idempotency.ts": { "assertion": 6, "unknown": 2 },
+  "packages/cache/lib/http/idempotency.ts": { "assertion": 5, "unknown": 2 },
   "packages/cache/lib/http/key.ts": { "unknown": 1 },
   "packages/cache/lib/keyv/index.ts": { "assertion": 8, "unknown": 13 },
   "packages/cache/lib/testing/cipher.ts": { "unknown": 1 },

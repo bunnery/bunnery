@@ -399,3 +399,53 @@ describe("@Idempotent()", () => {
     );
   });
 });
+
+/** The `paymentId` of a JSON body, as `@Idempotent({ key })` reads it. */
+const paymentIdOf = (req: BunRequest): string | undefined => {
+  const body = req.body;
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    Array.isArray(body) ||
+    ArrayBuffer.isView(body)
+  ) {
+    return undefined;
+  }
+  const id = body.paymentId;
+  return typeof id === "string" ? id : undefined;
+};
+
+@Controller("by-body")
+@UseInterceptors(BunIdempotencyInterceptor)
+class ByBody {
+  @Post()
+  @Idempotent({ scope: "global", key: paymentIdOf })
+  create(@Body() body: { paymentId: string }): {
+    run: number;
+    paymentId: string;
+  } {
+    return { run: run("by-body"), paymentId: body.paymentId };
+  }
+}
+
+describe("@Idempotent({ key })", () => {
+  it("reads the key from the body: a retry is replayed whatever the header says", async () => {
+    const adapter = await boot([ByBody]);
+    const first = await post(adapter, "/by-body", { paymentId: "pay-1" });
+    expect(first.status).toBe(201);
+    await settle();
+    const again = await post(
+      adapter,
+      "/by-body",
+      { paymentId: "pay-1" },
+      { "idempotency-key": "another" },
+    );
+    expect(again.body).toBe(first.body);
+    expect(again.headers.get("idempotent-replayed")).toBe("true");
+    expect(runs["by-body"]).toBe(1);
+    // The control: another body key runs again.
+    await settle();
+    await post(adapter, "/by-body", { paymentId: "pay-2" });
+    expect(runs["by-body"]).toBe(2);
+  });
+});

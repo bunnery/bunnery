@@ -274,6 +274,11 @@ The silent ones come first, then the loud ones.
     fingerprints ciphertext, which is sealed afresh on every retry, so each
     retry is a 422 and nothing is replayed. Register `encryptedRoute` first,
     then `idempotency`: it keeps the plaintext and the replay is sealed again.
+21. **A key in the body read with `header`.** When the client's key is a
+    body field (a payment id), pass `key: (req) => …` reading `req.body`,
+    not a custom `header`: the two are refused together, and with `key`
+    the generated OpenAPI document names no key header for the route.
+    (`lib/http/idempotency.ts`)
 
 ## Testing
 

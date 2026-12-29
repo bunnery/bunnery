@@ -19,8 +19,12 @@
  *   `methods`, `maxKeyLength` and `ttl` each change what is kept or
  *   replayed; `Set-Cookie` is never replayed; a 5xx or a throw releases the
  *   key, so a retry runs again.
+ * - `key: (req) => …` reads the key from elsewhere, such as a body field:
+ *   the same field is replayed whatever header comes with it, a body
+ *   without it passes through (or, `required`, is 400). Not with `header`.
  * - `scope: "global"` shares one key space and warns.
  */
+import type { BunRequest } from "@bunnery/common";
 import { BunHttpAdapter, noopLogger } from "@bunnery/common";
 import { createCache, memoryDriver } from "@bunnery/cache";
 import type { IdempotencyOptions } from "@bunnery/cache/http";
@@ -332,6 +336,51 @@ checkEqual(
 );
 
 /* ------------------------------------------------------------------ */
+step("key: the key read from the body instead of a header");
+
+/** The `paymentId` of a JSON body the adapter parsed. */
+const paymentIdOf = (req: BunRequest): string | undefined => {
+  const body = req.body;
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    Array.isArray(body) ||
+    ArrayBuffer.isView(body)
+  ) {
+    return undefined;
+  }
+  const id = body.paymentId;
+  return typeof id === "string" ? id : undefined;
+};
+const byBody = app({ key: paymentIdOf });
+const paid = '{"amount":5,"paymentId":"p-1"}';
+const firstPaid = await byBody.send(null, { body: paid });
+const paidAgain = await byBody.send(null, {
+  body: paid,
+  headers: { "idempotency-key": "ignored" },
+});
+checkEqual(
+  "the same paymentId is replayed, whatever header comes with it",
+  [
+    firstPaid.status,
+    paidAgain.headers.get("idempotent-replayed"),
+    byBody.runs(),
+  ],
+  [201, "true", 1],
+);
+await byBody.send(null, { body: '{"amount":5,"paymentId":"p-2"}' });
+checkEqual("another paymentId runs again", byBody.runs(), 2);
+await byBody.send(null, { body: '{"amount":5}' });
+checkEqual("a body with none passes through", byBody.runs(), 3);
+const byBodyStrict = app({ key: paymentIdOf, required: true });
+const noId = await byBodyStrict.send(null, { body: '{"amount":5}' });
+checkEqual(
+  "required: a body without one is 400 idempotency-key-missing",
+  [noId.status, await code(noId)],
+  [400, "idempotency-key-missing"],
+);
+
+/* ------------------------------------------------------------------ */
 step('scope: "global", and bad options');
 
 const cache = caches[0];
@@ -349,6 +398,16 @@ check(
 await checkRejects("no scope", () => idempotency(cache, {} as never), {
   name: "ConfigError",
 });
+await checkRejects(
+  "key and header together",
+  () =>
+    idempotency(cache, {
+      scope: "global",
+      key: paymentIdOf,
+      header: "x-key",
+    }),
+  { name: "ConfigError" },
+);
 await checkRejects(
   "ttl of 0",
   () => idempotency(cache, { scope: "global", ttl: 0 }),
