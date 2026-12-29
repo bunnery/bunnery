@@ -158,6 +158,8 @@ A **NestJS guard** is a class that decides whether a method may run. The module 
 
 better-auth's routes, which [`AuthModule`](/nest/auth/) answers, never reach a NestJS guard: better-auth answers them first. There the module makes the same checks itself, just before better-auth answers, so a limit by account counts sign-ins too, and a refused sign-in gets the same answer as a refused route.
 
+Routers you mount on the adapter with `adapter.use()`, such as the jobs management API (`BunJobsApiModule`), the jobs UI or a router of your own, never reach a NestJS guard either. The module makes the guard's checks for them too, just before the router answers, so a limit by account counts their requests and a request from another site is refused there as on a method. Each request is counted once. Mount a router after `NestFactory.create()`: one mounted before it would answer ahead of the checks, so the app refuses to start and names its routes.
+
 Four decorators change it for one method or controller:
 
 | Decorator                   | What it does                                                           |

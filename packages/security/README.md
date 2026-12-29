@@ -425,7 +425,9 @@ refuse).
 `securityMiddleware(security, { router })` is the route stage alone, for a
 router the install does not cover: it evaluates every stage at once, takes no
 in-flight slot, and counts as route-not-found only a not-found answer sent on
-the response.
+the response. A request the engine's route stage has decided already (an
+outer `securityMiddleware()`, or @bunnery/nest's `SecurityModule` for a
+mounted router) is passed on without being decided again, so it is counted once.
 
 ### Security headers, CSRF and scrubbing
 

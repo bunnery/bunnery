@@ -436,6 +436,10 @@ export function createRouteStage(
     if (state?.selfTest !== undefined && setup.selfTest?.(state, req, res)) {
       return undefined;
     }
+    // Decided already by this engine's route stage (another
+    // `securityMiddleware`, or @bunnery/nest's for a mounted router): it is
+    // counted once.
+    if (state?.route !== undefined) return next();
     // Under installSecurity, a request the early stage did not admit never
     // gets here; one it could not check (the engine failed) has no state.
     const staged = setup.staged && state?.early !== undefined;

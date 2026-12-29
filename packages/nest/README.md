@@ -5307,10 +5307,29 @@ header, then the body Nest's adapter parsed (a JSON `captchaToken`), which
 better-auth then reads as it was sent. A remembered pass's cookie is set on
 the answer.
 
+**Routers mounted on the adapter.** Nest's guards never run for the routes
+of a router mounted with `adapter.use(path, router)`: `BunJobsApiModule`'s,
+`jobsUi()`'s, a @bunnery/common router of the app's own. The module's
+middleware runs the same route stage for them, ahead of the router: the
+caller from `identify(req)`, the limits keyed on the caller or the matched
+route, the lists, bans and canaries, the CSRF check, and the CAPTCHA check
+(the token from the header; the body is not read yet). A route's
+`securityProfile()` marker gives its profile, and a refusal is answered by
+Nest's exception filter, as `SecurityGuard`'s is. A request is decided
+once: a controller's route by `SecurityGuard`, a mounted router's here, and a
+`securityMiddleware()` of the same engine inside the router passes a request
+already decided. Mount a router after `NestFactory.create()` (in a module's
+`onModuleInit`, or before `app.listen()`): one mounted before the module was
+built sits ahead of its middleware, and the boot self-test fails naming its
+routes. A route registered on the adapter directly (`adapter.get(…)`, outside
+a controller and outside a mounted router) is not seen by either: put it on
+a router and mount that.
+
 **The boot self-test.** When the application bootstraps, the module sends one
 marked request through the adapter (the early stage explains it, never
-counts it, and the module's middleware answers it), and checks that a
-`SecurityGuard` is installed, globally or with `@UseGuards()`. Either
+counts it, and the module's middleware answers it), checks that a
+`SecurityGuard` is installed, globally or with `@UseGuards()`, and that no
+mounted router sits ahead of the module's middleware. Any of them
 failing throws a `ConfigError`, so an application whose defence is not in
 the pipeline fails at start-up rather than run undefended (a pipe registered as
 the `APP_GUARD`, say, raises no error of its own). `SecurityGuard` declares its

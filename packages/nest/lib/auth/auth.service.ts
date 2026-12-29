@@ -25,7 +25,10 @@ import { resolveSession } from "@bunnery/auth/lib/session";
 import { whenAdapter } from "../adapterHost";
 import { BunHttpAdapter } from "../BunHttpAdapter";
 import { ENCRYPTION_SERVICE } from "../encryption/encryption.constants";
-import { SECURITY_ROUTE_STAGE } from "../security/security.constants";
+import {
+  markRouteStage,
+  SECURITY_ROUTE_STAGE,
+} from "../security/security.constants";
 
 /**
  * The sessions looked up at a WebSocket handshake, by the upgrade request's
@@ -253,18 +256,20 @@ export class AuthService {
   }
 
   /** Runs `SecurityModule`'s route stage ahead of better-auth, when there is one. */
-  readonly #securityStage = (
-    req: BunRequest,
-    res: BunResponse,
-    next: NextFunction,
-  ): ReturnType<RouterHandler> => {
-    const stage = this.#routeStage;
-    if (stage === undefined) {
-      next();
-      return undefined;
-    }
-    return stage(req, res, next);
-  };
+  readonly #securityStage = markRouteStage(
+    (
+      req: BunRequest,
+      res: BunResponse,
+      next: NextFunction,
+    ): ReturnType<RouterHandler> => {
+      const stage = this.#routeStage;
+      if (stage === undefined) {
+        next();
+        return undefined;
+      }
+      return stage(req, res, next);
+    },
+  );
 
   /** Looks up an upgrade request's session for the gateway's client. */
   readonly #handshake = (
