@@ -1,7 +1,8 @@
 // A reference remote executor for @bunnery/jobs in Kotlin, protocol version 1
-// over HTTP (`http` and `http-stream`), on the JDK and Kotlin's standard
-// library alone (Java 17 or later): com.sun.net.httpserver, javax.crypto.Mac,
-// and the small Json beside it.
+// over HTTP (`http` and `http-stream`) and, with EXECUTOR_BINDING=tcp, the
+// `tcp` binding (Tcp.kt), on the JDK and Kotlin's standard library alone
+// (Java 17 or later): com.sun.net.httpserver, javax.crypto, and the small
+// Json beside it.
 //
 //   sh build.sh
 //   EXECUTOR_SECRET=change-me-to-a-long-random-secret java -jar build/executor.jar
@@ -1199,7 +1200,9 @@ fun selfTest() {
         }
     val hashes = (input["secretHash"] as List<*>).map { sha256Hex(it as String) }
     val frames = items("frames").map { v -> frame(str(v, "sid"), num(v, "seq"), str(v, "json"), str(v, "secret"), str(v, "dir"), num(v, "ack")) }
-    println(Json.write(obj("sign" to signs, "verify" to verifies, "secretHash" to hashes, "frames" to frames)))
+    val result = obj("sign" to signs, "verify" to verifies, "secretHash" to hashes, "frames" to frames)
+    if (input.containsKey("binary")) result.putAll(binarySelfTest(input))
+    println(Json.write(result))
 }
 
 fun main(args: Array<String>) {
@@ -1215,6 +1218,10 @@ fun main(args: Array<String>) {
     if (SECRETS.any { utf8(it).size < 32 }) {
         System.err.println("EXECUTOR_SECRET: each key must be at least 32 bytes")
         exitProcess(2)
+    }
+    if (env("EXECUTOR_BINDING", "http") == "tcp") {
+        serveTcp()
+        return
     }
     val server = HttpServer.create(InetSocketAddress(HOST, PORT), 0)
     server.executor = Executors.newCachedThreadPool { daemon(it) }
