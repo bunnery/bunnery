@@ -479,18 +479,46 @@ export async function openSession(
 }
 
 /**
- * Sends the preface and `hello` raw and expects the connection closed with
- * no `welcome`: how the tcp binding refuses a `hello`.
+ * Sends the preface and `hello` raw and expects it refused: the connection
+ * closed with no `welcome`, how the tcp binding refuses a `hello`.
+ *
+ * `code` is for a `hello` the executor can verify (its MAC holds): the
+ * executor SHOULD then answer first with a refusal in the welcome's place, a
+ * `close` naming `code`, MAC'd with the hello's nonce under the key that
+ * verified it, so the refusal is accepted when it is exactly that. Closing
+ * with no frame stays conformant. Without `code` (a `hello` whose MAC does
+ * not verify) no frame at all is allowed: the executor MUST NOT sign
+ * anything for a stranger.
  */
 async function expectRefusedHello(
   url: string,
   secret: string,
   hello: HelloOptions,
+  code?: string,
 ): Promise<void> {
   const raw = await RawSession.dial(url);
   raw.write(PREFACE);
-  raw.writeFrame((await helloFrame(secret, hello)).frame);
-  const answer = await raw.next(10_000);
+  const sent = await helloFrame(secret, hello);
+  raw.writeFrame(sent.frame);
+  let answer = await raw.next(10_000);
+  if (answer.kind === "frame" && code !== undefined) {
+    const refusal = await decodeBinaryFrame(answer.bytes, {
+      sid: sent.nonce,
+      dir: "e",
+      keys: [encoder.encode(hello.key ?? secret)],
+    });
+    expect(
+      refusal.ok,
+      "a frame in the welcome's place is a refusal MAC'd with the hello's nonce",
+    ).toBe(true);
+    if (refusal.ok) {
+      expect(
+        [refusal.frame.message.op, refusal.frame.message.code],
+        `the refusal is a close naming ${code}`,
+      ).toEqual(["close", code]);
+    }
+    answer = await raw.next(10_000);
+  }
   expect(answer.kind, "the hello is refused by closing, with no welcome").toBe(
     "closed",
   );
@@ -803,8 +831,14 @@ const CHECKS: TcpCheck[] = [
     id: "tcp.hello-timestamp",
     run: async (ctx) => {
       const now = Math.floor(Date.now() / 1000);
-      await expectRefusedHello(ctx.url, ctx.secret, { t: now - 301 });
-      await expectRefusedHello(ctx.url, ctx.secret, { t: now + 301 });
+      for (const t of [now - 301, now + 301]) {
+        await expectRefusedHello(
+          ctx.url,
+          ctx.secret,
+          { t },
+          "SIGNATURE_TIMESTAMP",
+        );
+      }
     },
   },
   {
@@ -813,12 +847,18 @@ const CHECKS: TcpCheck[] = [
       const nonce = frameNonce();
       const first = await openSession(ctx.url, ctx.secret, { nonce });
       first.raw.close();
-      await expectRefusedHello(ctx.url, ctx.secret, { nonce });
+      await expectRefusedHello(ctx.url, ctx.secret, { nonce }, "REPLAYED");
     },
   },
   {
     id: "tcp.hello-protocol",
-    run: (ctx) => expectRefusedHello(ctx.url, ctx.secret, { protocols: [2] }),
+    run: (ctx) =>
+      expectRefusedHello(
+        ctx.url,
+        ctx.secret,
+        { protocols: [2] },
+        "UNSUPPORTED_PROTOCOL",
+      ),
   },
   {
     id: "tcp.length",
