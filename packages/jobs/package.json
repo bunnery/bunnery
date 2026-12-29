@@ -263,7 +263,8 @@
   "files": [
     "docs",
     "dts",
-    "lib"
+    "lib",
+    "scripts/bun-jobs-summon.sh"
   ],
   "engines": {
     "bun": ">=1.4.2"
