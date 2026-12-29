@@ -135,6 +135,8 @@ A **mutation** is a request that changes something: retry, pause, delete. `readO
 
 The [full list of routes](https://github.com/bunnery/bunnery/blob/develop/packages/jobs/README.md#routes) is in the package's README. Among them are the counts of jobs per second and per minute: [Job queue metrics and throughput in Bun](/jobs/analytics/).
 
+To turn on adding jobs, publish the API's own description, or call it with checked types: [Let operators add jobs over HTTP](/jobs/how-to/add-jobs-over-http/), [Serve OpenAPI docs for the jobs admin API](/jobs/how-to/serve-the-jobs-api-docs/) and [Call the jobs admin API with a typed client](/jobs/how-to/call-the-jobs-api-with-a-typed-client/).
+
 ## A page to go with it
 
 [@bunnery/ui](https://github.com/bunnery/bunnery/blob/develop/packages/ui/guides/jobs.md) has a ready-made dashboard for this API: queues, jobs, workers, runners and charts, with the live events. You mount it beside the API, at a path of its own, and give it an `authorize` check too.

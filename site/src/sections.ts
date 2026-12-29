@@ -191,6 +191,7 @@ export const sections: Section[] = [
         pages: [
           "how-to/dead-letter-queue",
           "how-to/retry-after-a-rate-limit",
+          "how-to/change-retry-settings-without-a-deploy",
           "how-to/recover-from-a-crashed-worker",
           "how-to/alert-when-a-job-fails",
         ],
@@ -215,9 +216,14 @@ export const sections: Section[] = [
         title: "Watch and manage",
         pages: [
           "how-to/watch-live-events",
+          "how-to/encrypt-live-job-events",
           "how-to/build-a-queue-dashboard",
           "how-to/search-jobs",
           "how-to/see-which-worker-ran-a-job",
+          "how-to/reconfigure-running-workers",
+          "how-to/add-jobs-over-http",
+          "how-to/serve-the-jobs-api-docs",
+          "how-to/call-the-jobs-api-with-a-typed-client",
           "how-to/log-jobs-with-pino",
           "how-to/export-queue-metrics-to-prometheus",
           "how-to/health-check-job-workers",

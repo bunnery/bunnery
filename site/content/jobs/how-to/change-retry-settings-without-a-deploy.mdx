@@ -1,0 +1,106 @@
+---
+title: Change job retry settings without a redeploy
+navTitle: Change retry settings live
+description: Raise a @bunnery/jobs queue's attempts or backoff while it runs, have every producer pick it up within a second, and rewrite the jobs already waiting.
+related:
+  - /jobs/retries/
+  - /jobs/how-to/reconfigure-running-workers/
+  - /jobs/management/
+---
+
+The email provider is having a bad hour, and your emails fail after three tries. You would like five, with longer waits between them, now, without a deploy. A queue keeps an override of its job options in the store. Every program that adds jobs to the queue reads it within a second, so the next job gets the new settings, and you can rewrite the jobs already waiting too.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `defaults.ts`. Two contexts share one store: `app`, whose code says three attempts, and `admin`, which changes that while the app runs:
+
+```ts title="defaults.ts" from="examples/docs/jobs/how-to/change-retry-settings-without-a-deploy/defaults.ts"
+import { BunJobs, createDriver } from "@bunnery/jobs";
+
+// One store, shared by your app and an admin program.
+const driver = createDriver({ type: "memory" });
+const app = new BunJobs({ namespace: "my-app", driver });
+const admin = new BunJobs({ namespace: "my-app", driver });
+
+// The app's code says three attempts.
+const emails = app.queue("emails", { defaultJobOptions: { attempts: 3 } });
+await emails.add("send", { to: "ada@example.com" }, { jobId: "a" });
+await emails.add("send", { to: "bo@example.com" }, { jobId: "b", attempts: 2 });
+
+// The admin raises it to five, with a longer backoff, while the app runs.
+const settings = admin.queue("emails");
+const saved = await settings.setJobDefaults({
+  attempts: 5,
+  backoff: { type: "exponential", delay: 2_000 },
+});
+console.log(`saved: attempts ${saved.effective.attempts}`);
+
+// The app picks it up within a second, for the jobs it adds next.
+await Bun.sleep(saved.propagationMs + 100);
+const next = await emails.add("send", { to: "cy@example.com" }, { jobId: "c" });
+console.log(`a new job: attempts ${next.opts.attempts}`);
+
+// The jobs already waiting: count first, then rewrite them.
+const plan = await settings.applyJobDefaults({ seq: saved.seq, dryRun: true });
+console.log(
+  `dry run: ${plan.rewritten} to rewrite, ${plan.unchanged} already right`,
+);
+let cursor: string | null = null;
+do {
+  const page = await settings.applyJobDefaults({ seq: saved.seq, cursor });
+  cursor = page.next;
+} while (cursor !== null);
+
+for (const job of await emails.list("waiting")) {
+  const backoff = JSON.stringify(job.opts.backoff);
+  console.log(`${job.id}: attempts ${job.opts.attempts}, backoff ${backoff}`);
+}
+await app.close();
+await admin.close();
+```
+
+```sh title="Terminal"
+bun defaults.ts
+```
+
+```text title="You should see"
+saved: attempts 5
+a new job: attempts 5
+dry run: 2 to rewrite, 1 already right
+a: attempts 5, backoff {"type":"exponential","delay":2000}
+b: attempts 2, backoff {"type":"exponential","delay":2000}
+c: attempts 5, backoff {"type":"exponential","delay":2000}
+```
+
+Job `b` keeps its two attempts, since its own `add()` asked for two: the override never replaces what a job was added with. It still gets the new backoff, which it did not set.
+
+## What the code does
+
+- **`setJobDefaults(values)`** saves an override for the queue, merged into the one already saved. `null` for a key clears it, and `resetJobDefaults()` clears them all. It answers `effective`, the options a new job gets now, and `seq`, the override's version.
+- **Every producer** reads the override again every `jobDefaultsRefreshInterval`, one second by default (`propagationMs` in the answer), so a job added a second later gets it, in any program.
+- **Which option wins**, for each key: one passed to `add()`, then the override, then a `define()`'s options, then the queue's `defaultJobOptions`, then the built-in default. A key is replaced whole, so an override's `backoff` replaces the code's whole `backoff`.
+- **The keys it can change**: `attempts`, `backoff`, `timeout`, `priority`, `removeOnComplete`, `removeOnFail`, `keepLogs` and `keepStacktraces`.
+
+## The jobs already waiting
+
+New settings reach new jobs only, unless you rewrite the waiting ones with `applyJobDefaults({ seq })`:
+
+- **`dryRun: true`** counts what it would change and writes nothing.
+- **It works a page at a time**: call it again with the `next` cursor until `next` is `null`.
+- **It rewrites** waiting, delayed, failed and `waiting-children` jobs, never active, completed or dead ones, and never a key a job's `add()` passed.
+- **`seq`** pins it to the override you saw. If someone changed it since, it throws `JobDefaultsChangedError` rather than write settings you did not check.
+- **It cannot be undone**: a later reset changes new jobs only.
+
+## Over HTTP
+
+The management API serves the same calls: `GET /queues/:queue/job-defaults` reads them, `PUT` saves an override, `DELETE` resets it, and `POST /queues/:queue/job-defaults/apply` rewrites the waiting jobs. Saving and resetting need the `queues.defaults` action, and the rewrite `queues.applyDefaults`. Both are off unless you list them in `actions`.
+
+## Next
+
+[Retry failed jobs with backoff in Bun](/jobs/retries/) explains what each of these settings does.

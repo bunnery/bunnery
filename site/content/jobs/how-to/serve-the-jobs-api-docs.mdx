@@ -1,0 +1,131 @@
+---
+title: Serve OpenAPI docs for the jobs admin API
+navTitle: Serve the jobs API docs
+description: Publish the @bunnery/jobs management API's OpenAPI and AsyncAPI documents, show them in a viewer beside your own API's docs, or keep them private.
+related:
+  - /jobs/management/
+  - /common/api-docs/
+  - /jobs/how-to/call-the-jobs-api-with-a-typed-client/
+---
+
+Someone building an admin screen on your jobs API needs to know its routes, what each one takes and what it answers. The management API describes itself: an OpenAPI document of its routes, and an AsyncAPI document of its live events. Each one describes exactly what your API serves. A route that your `actions` or `readOnly` turned off is missing from it too, so a tool reading it never offers a route that is not there.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs @bunnery/common zod
+```
+
+Create `server.ts`. It serves the API, and a viewer for its document at `/admin/docs`, both for admins only:
+
+```ts title="server.ts" from="examples/docs/jobs/how-to/serve-the-jobs-api-docs/server.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { docsRouter } from "@bunnery/common/lib/docs";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+
+const jobs = new BunJobs({ namespace: "my-app", publishEvents: true });
+const isAdmin = (req: BunRequest) =>
+  req.getHeader("authorization") === "Bearer let-me-in";
+
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs",
+  authorize: isAdmin,
+  docs: {
+    title: "My app's jobs API",
+    description: "Queues, jobs and workers.",
+  },
+});
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+// A viewer for the jobs API's document, at a path of your own.
+app.use(
+  "/admin/docs",
+  docsRouter({
+    openapi: () => api.openapi(),
+    viewer: { openapi: "scalar" },
+    authorize: (req, res, next) =>
+      isAdmin(req) ? next() : res.status(403).end(),
+  }),
+);
+await app.listen(3000);
+console.log("Listening on http://localhost:3000");
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+Leave it running, and create `try.ts`:
+
+```ts title="try.ts" from="examples/docs/jobs/how-to/serve-the-jobs-api-docs/try.ts"
+import { z } from "zod";
+
+const base = "http://localhost:3000/admin";
+const headers = { authorization: "Bearer let-me-in" };
+
+// The OpenAPI document: every route this API serves.
+const OpenApi = z.object({
+  info: z.object({ title: z.string() }),
+  paths: z.record(z.string(), z.object({})),
+});
+const doc = OpenApi.parse(
+  await (await fetch(`${base}/jobs/openapi.json`, { headers })).json(),
+);
+console.log(`${doc.info.title}: ${Object.keys(doc.paths).length} paths`);
+
+// The live events, as an AsyncAPI document.
+const events = await fetch(`${base}/jobs/asyncapi.json`, { headers });
+console.log(`asyncapi.json: ${events.status}`);
+
+// The viewer, and the same pages without the header.
+const page = await fetch(`${base}/docs`, { headers });
+console.log(`viewer: ${page.status}, ${page.headers.get("content-type")}`);
+console.log(
+  `without the header: ${(await fetch(`${base}/jobs/openapi.json`)).status}`,
+);
+console.log(`viewer without it: ${(await fetch(`${base}/docs`)).status}`);
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+My app's jobs API: 65 paths
+asyncapi.json: 200
+viewer: 200, text/html; charset=utf-8
+without the header: 403
+viewer without it: 403
+```
+
+The viewer is at `/admin/docs`, for a browser that sends the header. The number of paths depends on the version of @bunnery/jobs, and on the actions you turn on.
+
+## What the code does
+
+- **`/openapi.json`** and **`/asyncapi.json`**, under the API's `basePath`, are always served, behind `authorize` and the `docs.read` action. `docs.openapiPath` and `docs.asyncapiPath` move them. The AsyncAPI document is absent when the API's socket is off.
+- **`docs`** sets the documents' `title`, `version`, `description`, `servers` and `securitySchemes`. `docs: false` serves neither.
+- **`api.openapi()`** returns the same document in your code, for a viewer, a client generator or a test.
+- **`docsRouter`** from @bunnery/common serves a viewer for it: Scalar here, or `"swagger-ui"`, `"redoc"`, `"rapidoc"`, or `"self-hosted"`, the viewer of @bunnery/ui. Its `authorize` decides who sees the page. Mount it beside your own API's viewer, and both sit under one admin path.
+
+## The built-in viewers
+
+`docs: { ui: true }` serves Swagger UI at `/docs` and an AsyncAPI viewer at `/docs/asyncapi`, under the API's `basePath`. They are off by default: they load scripts from a CDN into a page of your admin's origin, where admin cookies are, and Swagger UI's "try it out" changes things. When you turn them on, they load pinned versions with integrity hashes and a strict content security policy. To load nothing from a CDN, use the self-hosted viewer instead: [Self-hosted OpenAPI docs viewer for Bun](/ui/docs-viewer/).
+
+## Keep them private
+
+The documents list every route your API serves, so treat them as you treat the API: `authorize` covers them, as above. Leave `docs.read` out of `actions` and the documents are not served at all.
+
+## Next
+
+[Call the jobs admin API with a typed client](/jobs/how-to/call-the-jobs-api-with-a-typed-client/) turns this document into a typed client.
