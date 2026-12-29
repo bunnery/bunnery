@@ -552,21 +552,41 @@ manifest with a `tcp` member, and for the TypeScript reference
 - `vectors.binary` (the self-test's `binary`, `binaryOpen`, `sealKeys`
   against `binary-frame-vectors.json`; sealed vectors only for a sealer),
   with a negative control;
-- 25 session checks over a raw client (`tcp.*`) and 4 with a real `RemoteWorker`
-  over each channel (`tcp-e2e.tcp`, `.unix`, `.tls` with an openssl
-  certificate, `.wrong-secret`);
+- 27 session checks over a raw client (`tcp.*`) and 6 with a real
+  `RemoteWorker` (`tcp-e2e.tcp`, `.unix`, `.tls` with an openssl
+  certificate, `.wrong-secret`, `.lan`, `.concurrent`);
+- `tcp.lan-seals` and `tcp-e2e.lan` (another instance on `0.0.0.0`,
+  reached by the machine's first non-loopback IPv4, skipped visibly without
+  one): a sealer seals a plain session it was not asked to seal and a worker
+  completes jobs over it; a non-sealer closes it and runs nothing.
+  `tcp-e2e.concurrent`: four 400 ms jobs on one session in under 1.5 s.
+  `tcp.drain-any-thread` (a Linux host only): SIGTERM sent with `tgkill` to
+  a thread other than the first that does not block it, as the kernel may
+  deliver a process's signal, still drains. It found that Python's
+  executor, whose handler runs only on the main thread, waited in
+  `accept()` until the next connection; it now waits in `select` on the
+  listener and a `signal.set_wakeup_fd` socket.
+  With these, Node (a sealer) covers what Track C's
+  `fixtures/polyglot/python_tcp_executor.py` and `remote-tcp-python.test.ts`
+  did (sealed and MAC'd sessions over `tcp:`, refusal by closing, a Unix
+  socket, TLS, rotation, a wrong secret, concurrency), and both were
+  removed in Node's commit.
 - negative controls: a proxy flipping every tag the executor sends fails
   `tcp.welcome`, `tcp.ping` and `tcp.invoke`; a proxy rewriting every fence
   to a newer claim fails `tcp.fencing`.
 
 Measured 2026-12-29: TypeScript and Python 33/33 tcp (89/89 with HTTP) on
 Bun 1.5.0 and 1.4.2; planted faults in `tcp_executor.py` (gap ignored,
-window ×10, replay cache off) each fail their check.
+window ×10, replay cache off) each fail their check. With the LAN and
+concurrency checks, TypeScript, Python and Node 36/36 each; planted faults
+in Node (no seal unless asked, the wrong direction key, one nonce constant
+for both directions) fail `tcp.lan-seals`, `tcp.seal` and `vectors.binary`.
 
 | Language | Channels | Seals | State |
 |---|---|---|---|
 | Python | tcp (loopback), unix, tcp+tls | no | built |
-| Node, Go, Java, Kotlin, C#, Ruby, PHP | tcp, unix, tcp+tls | yes | next |
+| Node | tcp, unix, tcp+tls | yes | built (`EXECUTOR_BINDING=tcp` in `executor.mjs`) |
+| Go, Java, Kotlin, C#, Ruby, PHP | tcp, unix, tcp+tls | yes | next |
 | Rust, C++, Swift | tcp (loopback), unix | no | next |
 
 ## 11. Parts

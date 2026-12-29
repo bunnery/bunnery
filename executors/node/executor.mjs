@@ -1,16 +1,29 @@
 // A reference remote executor for @bunnery/jobs in plain Node.js: protocol
-// version 1 over HTTP (`http` and `http-stream`), on `node:http` and
-// `node:crypto` alone. Read it top to bottom: configuration, signing, the
-// store, attempts, streams, the request routes, then the server.
+// version 1 over HTTP (`http` and `http-stream`) and over the `tcp` binding
+// (TLS, a Unix socket or plain TCP, sealed when it must be), on Node's own
+// modules alone. Read it top to bottom: configuration, signing, the store,
+// attempts, streams, the request routes, the tcp binding, then the server.
 //
 //   EXECUTOR_SECRET=change-me-to-a-long-random-secret node executor.mjs
+//   EXECUTOR_SECRET=change-me-to-a-long-random-secret EXECUTOR_BINDING=tcp node executor.mjs
 //
 // Its handlers are at the bottom of the configuration section: replace them
 // with your own.
 
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  createHmac,
+  hkdfSync,
+  randomBytes,
+  timingSafeEqual,
+} from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { createServer as createNetServer } from "node:net";
 import process from "node:process";
+import { createServer as createTlsServer } from "node:tls";
 
 // ── Configuration ───────────────────────────────────────────────────────
 
@@ -1557,6 +1570,885 @@ async function route(req, res) {
   await post(req, res);
 }
 
+// ── The tcp binding ─────────────────────────────────────────────────────
+//
+// With EXECUTOR_BINDING=tcp the same handlers, store and attempts are served
+// over one session per connection, in binary frames: TLS (`tcp+tls://`,
+// with EXECUTOR_TLS_CERT and EXECUTOR_TLS_KEY), a Unix socket (`unix://`,
+// with EXECUTOR_UNIX) or plain TCP (`tcp://`). A plain session from another
+// host is sealed with AES-256-GCM; a loopback one only when the hello asks.
+// A dropped session is not resumed: the worker asks `status` on its next.
+
+/** What each side sends first on a connection. */
+const PREFACE = Buffer.from("BJRP/1\r\n");
+/** The ALPN protocol a TLS connection agrees on. */
+const ALPN = "bun-jobs/1";
+const HEADER_BYTES = 48;
+const MAC_BYTES = 32;
+const AEAD_TAG_BYTES = 16;
+const FLAG_SEQUENCED = 0x01;
+const FLAG_SEALED = 0x02;
+const FLAG_HANDSHAKE = 0x04;
+const FLAG_RESET = 0x08;
+const KNOWN_FLAGS = 0x0f;
+/** The smallest frame: a header, a byte of payload and the shorter tag. */
+const MIN_FRAME_BYTES = HEADER_BYTES + 1 + AEAD_TAG_BYTES;
+/** The smallest length a connection may announce, and the largest. */
+const MIN_LENGTH = 64;
+const MAX_FRAME_BYTES = () => CONFIG.maxBodyBytes + HEADER_BYTES + MAC_BYTES;
+/** The ops sent with seq 0. */
+const UNSEQUENCED_OPS = new Set(["hello", "welcome", "ack"]);
+/** A frame nonce: 16 random bytes, base64url without padding. */
+const NONCE_PATTERN = /^[\w-]{22}$/;
+/** How long a bare `ack` waits by default, and at most. */
+const ACK_DELAY_MS = 50;
+const MAX_ACK_DELAY_MS = 1_000;
+const TWO_32 = 2 ** 32;
+
+/** A frame refused, with the reason: `too-large`, `malformed`, `mac` or `context`. */
+class FrameRefused extends Error {
+  constructor(reason, detail) {
+    super(detail);
+    this.reason = reason;
+  }
+}
+
+/** The bytes a frame's MAC or AAD starts with. */
+function binaryPrefix(sid, dir) {
+  return Buffer.from(`BJ1b\n${sid}\n${dir}\n`);
+}
+
+/** A `hello` is MAC'd with `-`, a `welcome` with a nonce, nothing else with `-`. */
+function sidFits(op, sid) {
+  if (op === "hello") {
+    return sid === "-";
+  }
+  if (op === "welcome") {
+    return NONCE_PATTERN.test(sid);
+  }
+  return sid !== "-";
+}
+
+function writeCounter(buffer, offset, value) {
+  buffer.writeUInt32BE(Math.floor(value / TWO_32), offset);
+  buffer.writeUInt32BE(value % TWO_32, offset + 4);
+}
+
+/** A counter, or -1 above 2^53 - 1. */
+function readCounter(buffer, offset) {
+  const high = buffer.readUInt32BE(offset);
+  return high > 0x1f_ffff
+    ? -1
+    : high * TWO_32 + buffer.readUInt32BE(offset + 4);
+}
+
+/** The AES-GCM nonce: the sender's direction constant, then its `pn`. */
+function aeadNonce(dir, pn) {
+  const nonce = Buffer.alloc(12);
+  nonce.writeUInt32BE(dir === "g" ? 0x67 : 0x65, 0);
+  writeCounter(nonce, 4, pn);
+  return nonce;
+}
+
+/** A sealed session's two direction keys (HKDF-SHA256 over the two nonces). */
+function sessionKeys(key, sid) {
+  const [dialler, dialled, extra] = sid.split(".");
+  if (
+    extra !== undefined ||
+    !NONCE_PATTERN.test(dialler ?? "") ||
+    !NONCE_PATTERN.test(dialled ?? "")
+  ) {
+    throw new Error(
+      "A sealed session's sid is its two 22-character nonces, joined by a dot",
+    );
+  }
+  const salt = Buffer.concat([
+    Buffer.from(dialler, "base64url"),
+    Buffer.from(dialled, "base64url"),
+  ]);
+  const derive = (dir) =>
+    Buffer.from(
+      hkdfSync("sha256", Buffer.from(key), salt, `bun-jobs/1 aead ${dir}`, 32),
+    );
+  return { g: derive("g"), e: derive("e") };
+}
+
+/**
+ * One binary frame around a message's JSON: the flags follow its op and
+ * `seq`; MAC'd with `key`, or sealed with `sealKey` (the sender's direction key).
+ */
+function encodeBinary(json, { sid, dir, pn, seq, ack, key, sealKey }) {
+  const { op } = JSON.parse(json);
+  if ((seq === 0) !== UNSEQUENCED_OPS.has(op) || !sidFits(op, sid)) {
+    throw new Error(`"${op}" cannot be sent with seq ${seq} under sid ${sid}`);
+  }
+  const flags =
+    (seq > 0 ? FLAG_SEQUENCED : 0) |
+    (op === "hello" || op === "welcome" ? FLAG_HANDSHAKE : 0) |
+    (sealKey === undefined ? 0 : FLAG_SEALED);
+  const header = Buffer.alloc(HEADER_BYTES);
+  header[0] = 0x42;
+  header[1] = 0x4a;
+  header[2] = 1;
+  header[3] = flags;
+  writeCounter(header, 12, pn);
+  writeCounter(header, 20, seq);
+  writeCounter(header, 28, ack);
+  header.writeUInt16BE(1, 46);
+  const payload = Buffer.from(json);
+  const prefix = binaryPrefix(sid, dir);
+  if (sealKey !== undefined) {
+    const cipher = createCipheriv("aes-256-gcm", sealKey, aeadNonce(dir, pn));
+    cipher.setAAD(Buffer.concat([prefix, header]));
+    const sealed = Buffer.concat([cipher.update(payload), cipher.final()]);
+    return Buffer.concat([header, sealed, cipher.getAuthTag()]);
+  }
+  const tag = hmac(key, Buffer.concat([prefix, header, payload]));
+  return Buffer.concat([header, payload, tag]);
+}
+
+/**
+ * Checks a frame in the protocol's order (its size, its shape, its tag,
+ * then its message) and returns `{ pn, seq, ack, message, json, key }`,
+ * or throws `FrameRefused`. `openKey` is the sender's direction key on a
+ * sealed session, which then refuses a frame that is not sealed.
+ */
+function openBinary(bytes, { sid, dir, keys, openKey, maxBytes }) {
+  if (maxBytes !== undefined && bytes.length > maxBytes) {
+    throw new FrameRefused("too-large", `The frame is over ${maxBytes} bytes`);
+  }
+  if (bytes.length < MIN_FRAME_BYTES) {
+    throw new FrameRefused(
+      "malformed",
+      "The frame is shorter than a header and a tag",
+    );
+  }
+  const flags = bytes[3];
+  const pn = readCounter(bytes, 12);
+  const seq = readCounter(bytes, 20);
+  const ack = readCounter(bytes, 28);
+  const fragIndex = bytes.readUInt16BE(44);
+  const fragCount = bytes.readUInt16BE(46);
+  if (bytes[0] !== 0x42 || bytes[1] !== 0x4a) {
+    throw new FrameRefused("malformed", 'A binary frame starts "BJ"');
+  }
+  if (bytes[2] !== 1) {
+    throw new FrameRefused(
+      "malformed",
+      `A binary frame of version ${bytes[2]}, and this side reads version 1`,
+    );
+  }
+  if ((flags & ~KNOWN_FLAGS) !== 0) {
+    throw new FrameRefused(
+      "malformed",
+      "The frame sets a flag version 1 does not define",
+    );
+  }
+  if (pn < 0 || seq < 0 || ack < 0) {
+    throw new FrameRefused("malformed", "pn, seq and ack are at most 2^53 - 1");
+  }
+  if (seq > 0 !== ((flags & FLAG_SEQUENCED) !== 0)) {
+    throw new FrameRefused(
+      "malformed",
+      "SEQUENCED is set exactly when seq is above 0",
+    );
+  }
+  if (fragCount < 1 || fragIndex >= fragCount) {
+    throw new FrameRefused(
+      "malformed",
+      "fragIndex is below fragCount, at least 1",
+    );
+  }
+  const isSealed = (flags & FLAG_SEALED) !== 0;
+  const tagBytes = isSealed ? AEAD_TAG_BYTES : MAC_BYTES;
+  if (bytes.length < HEADER_BYTES + tagBytes + 1) {
+    throw new FrameRefused("malformed", "The frame has no payload");
+  }
+  if (isSealed !== (openKey !== undefined)) {
+    throw new FrameRefused(
+      "context",
+      isSealed
+        ? "A sealed frame on a session that is not sealed"
+        : "A frame that is not sealed on a sealed session",
+    );
+  }
+  const header = bytes.subarray(0, HEADER_BYTES);
+  const body = bytes.subarray(HEADER_BYTES, bytes.length - tagBytes);
+  const tag = bytes.subarray(bytes.length - tagBytes);
+  const prefix = binaryPrefix(sid, dir);
+  let payload;
+  let keyIndex = -1;
+  if (openKey !== undefined) {
+    try {
+      const decipher = createDecipheriv(
+        "aes-256-gcm",
+        openKey,
+        aeadNonce(dir, pn),
+      );
+      decipher.setAAD(Buffer.concat([prefix, header]));
+      decipher.setAuthTag(tag);
+      payload = Buffer.concat([decipher.update(body), decipher.final()]);
+    } catch {
+      throw new FrameRefused(
+        "mac",
+        "The frame does not open under this session's key for this sender",
+      );
+    }
+  } else {
+    const data = Buffer.concat([prefix, header, body]);
+    keys.forEach((key, index) => {
+      if (timingSafeEqual(hmac(key, data), tag) && keyIndex < 0) {
+        keyIndex = index;
+      }
+    });
+    if (keyIndex < 0) {
+      throw new FrameRefused(
+        "mac",
+        "The frame's MAC matches no key for this session and sender",
+      );
+    }
+    payload = body;
+  }
+  if (fragCount !== 1) {
+    throw new FrameRefused(
+      "context",
+      "A fragment, where whole frames are carried",
+    );
+  }
+  if ((flags & FLAG_RESET) !== 0) {
+    throw new FrameRefused("context", "A reset frame, where none is carried");
+  }
+  let json;
+  try {
+    json = new TextDecoder("utf-8", { fatal: true }).decode(payload);
+  } catch {
+    throw new FrameRefused("malformed", "The frame's payload is not UTF-8");
+  }
+  let message;
+  try {
+    message = JSON.parse(json);
+  } catch {
+    throw new FrameRefused("malformed", "The frame's message is not JSON");
+  }
+  if (
+    message === null ||
+    typeof message !== "object" ||
+    Array.isArray(message) ||
+    typeof message.op !== "string"
+  ) {
+    throw new FrameRefused(
+      "malformed",
+      "The frame's message is not an object with a string op",
+    );
+  }
+  const { op } = message;
+  if ((seq === 0) !== UNSEQUENCED_OPS.has(op)) {
+    throw new FrameRefused(
+      "context",
+      `seq ${seq} cannot carry "${op}": 0 is for hello, welcome and ack`,
+    );
+  }
+  if (
+    (op === "hello" || op === "welcome") !==
+    ((flags & FLAG_HANDSHAKE) !== 0)
+  ) {
+    throw new FrameRefused(
+      "context",
+      "HANDSHAKE is set exactly on hello and welcome",
+    );
+  }
+  if (!sidFits(op, sid)) {
+    throw new FrameRefused("context", `"${op}" cannot be MAC'd with this sid`);
+  }
+  return { pn, seq, ack, message, json, key: keyIndex };
+}
+
+/** The `hello` nonces seen, each until its `t` leaves the window. */
+const helloNonces = new Map();
+
+/** Remembers a `hello` nonce; false when it was seen within the window. */
+function rememberNonce(nonce, until, now) {
+  for (const [seenNonce, expires] of helloNonces) {
+    if (expires <= now) {
+      helloNonces.delete(seenNonce);
+    }
+  }
+  if (helloNonces.has(nonce)) {
+    return false;
+  }
+  helloNonces.set(nonce, until);
+  return true;
+}
+
+/** The session ends, with the code its `close` carries (`null`: none). */
+class Closed extends Error {
+  constructor(code) {
+    super(code ?? "closed");
+    this.code = code;
+  }
+}
+
+/** The sessions open, told when the executor drains. */
+const sessions = new Set();
+
+/** One connection: the preface and the handshake, then messages both ways. */
+class Session {
+  constructor(socket, confidential) {
+    this.socket = socket;
+    this.confidential = confidential;
+    this.buffer = Buffer.alloc(0);
+    this.preface = false;
+    this.key = SECRETS[0];
+    this.sid = "";
+    this.sealKey = undefined;
+    this.openKey = undefined;
+    this.pn = 0;
+    this.sent = 0;
+    this.received = 0;
+    this.acked = 0;
+    this.peerPn = -1;
+    this.closed = false;
+    this.draining = false;
+    this.worker = undefined;
+    this.running = new Map();
+    this.heartbeatMs = CONFIG.heartbeatMs;
+    this.ackDelayMs = ACK_DELAY_MS;
+    this.ackTimer = undefined;
+    this.beat = undefined;
+    socket.write(PREFACE);
+    socket.on("data", (chunk) => this.receive(chunk));
+    socket.on("error", () => this.finish());
+    socket.on("close", () => this.finish());
+  }
+
+  /** Sends one message: numbered when sequenced, carrying what was received, behind its length. */
+  send(message, sid = this.sid) {
+    if (this.closed) {
+      return;
+    }
+    const sequenced = !UNSEQUENCED_OPS.has(message.op);
+    if (sequenced) {
+      this.sent++;
+    }
+    const handshake = message.op === "welcome";
+    const frame = encodeBinary(JSON.stringify(message), {
+      sid,
+      dir: "e",
+      pn: this.pn,
+      seq: sequenced ? this.sent : 0,
+      ack: this.received,
+      key: this.key,
+      sealKey: handshake ? undefined : this.sealKey,
+    });
+    this.pn++;
+    this.acked = this.received;
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(frame.length);
+    this.socket.write(Buffer.concat([length, frame]));
+  }
+
+  /** Bytes arrived: the preface first, then each whole frame in turn. */
+  receive(chunk) {
+    this.buffer = Buffer.concat([this.buffer, chunk]);
+    try {
+      if (!this.preface) {
+        if (this.buffer.length < PREFACE.length) {
+          return;
+        }
+        if (!this.buffer.subarray(0, PREFACE.length).equals(PREFACE)) {
+          throw new Closed(null);
+        }
+        this.buffer = this.buffer.subarray(PREFACE.length);
+        this.preface = true;
+      }
+      while (!this.closed && this.buffer.length >= 4) {
+        const length = this.buffer.readUInt32BE(0);
+        if (length < MIN_LENGTH || length > MAX_FRAME_BYTES()) {
+          // The protocol closes the connection: no frame can say why.
+          throw new Closed(null);
+        }
+        if (this.buffer.length < 4 + length) {
+          return;
+        }
+        const frame = this.buffer.subarray(4, 4 + length);
+        this.buffer = this.buffer.subarray(4 + length);
+        if (this.sid === "") {
+          this.handshake(frame);
+        } else {
+          this.frame(frame);
+        }
+      }
+    } catch (error) {
+      this.end(error instanceof Closed ? error.code : "INTERNAL");
+      if (!(error instanceof Closed)) {
+        process.stderr.write(`session failed: ${error?.stack ?? error}\n`);
+      }
+    }
+  }
+
+  /** Answers a valid `hello` with `welcome`; refuses any other by closing, as TCP carries no reason. */
+  handshake(bytes) {
+    let opened;
+    try {
+      opened = openBinary(bytes, {
+        sid: "-",
+        dir: "g",
+        keys: SECRETS,
+        maxBytes: MAX_FRAME_BYTES(),
+      });
+    } catch {
+      throw new Closed(null); // SIGNATURE_INVALID, or not a frame at all.
+    }
+    const hello = opened.message;
+    const now = Date.now();
+    const { t, nonce } = hello;
+    if (
+      hello.op !== "hello" ||
+      hello.role !== "gateway" ||
+      typeof nonce !== "string" ||
+      !NONCE_PATTERN.test(nonce)
+    ) {
+      throw new Closed(null); // VALIDATION
+    }
+    if (
+      !Number.isSafeInteger(t) ||
+      t < 0 ||
+      Math.abs(now - t * 1000) > WINDOW_MS
+    ) {
+      throw new Closed(null); // SIGNATURE_TIMESTAMP
+    }
+    if (!rememberNonce(nonce, t * 1000 + WINDOW_MS + 1, now)) {
+      throw new Closed(null); // REPLAYED
+    }
+    if (!Array.isArray(hello.protocols) || !hello.protocols.includes(1)) {
+      throw new Closed(null); // UNSUPPORTED_PROTOCOL
+    }
+    this.peerPn = opened.pn;
+    const isObject = (value) =>
+      value !== null && typeof value === "object" && !Array.isArray(value);
+    this.worker = isObject(hello.worker) ? hello.worker : undefined;
+    const want = isObject(hello.want) ? hello.want : {};
+    const asked = want.heartbeatMs ?? want.keepaliveMs;
+    if (Number.isSafeInteger(asked) && asked >= 1) {
+      this.heartbeatMs = Math.max(this.heartbeatMs, asked);
+    }
+    if (Number.isSafeInteger(want.ackDelayMs) && want.ackDelayMs >= 0) {
+      this.ackDelayMs = Math.min(want.ackDelayMs, MAX_ACK_DELAY_MS);
+    }
+    // Everything from the welcome on is MAC'd with the key that verified the hello.
+    this.key = SECRETS[opened.key];
+    const own = randomBytes(16).toString("base64url");
+    const sid = `${nonce}.${own}`;
+    // Sealed when the gateway asks, or when nothing else hides the frames.
+    const seal = hello.seal === true || !this.confidential;
+    const stamp = Date.now();
+    this.send(
+      {
+        op: "welcome",
+        v: 1,
+        protocol: 1,
+        role: "executor",
+        nonce: own,
+        name: CONFIG.name,
+        runtime: `node/${process.versions.node}`,
+        sdk: SDK,
+        names: Object.keys(HANDLERS),
+        maxBatch: CONFIG.maxBatch,
+        maxDurationMs: CONFIG.maxDurationMs,
+        maxMessageBytes: CONFIG.maxBodyBytes,
+        features: {
+          cancel: "v1",
+          health: "v1",
+          canary: "v1",
+          "replay-protection": "v1",
+          idempotency: "v1",
+          fencing: "v1",
+          "attempt-status": "v1",
+          session: "v1",
+        },
+        timing: {
+          ...(Number.isSafeInteger(want.keepaliveMs) && want.keepaliveMs >= 1
+            ? { keepaliveMs: want.keepaliveMs }
+            : {}),
+          heartbeatMs: this.heartbeatMs,
+        },
+        capacity: capacity(),
+        resumed: null,
+        ...(seal ? { seal: true } : {}),
+        now: stamp,
+        at: stamp,
+      },
+      nonce,
+    );
+    this.sid = sid;
+    if (seal) {
+      const keys = sessionKeys(this.key, sid);
+      this.sealKey = keys.e;
+      this.openKey = keys.g;
+    }
+    sessions.add(this);
+    this.beat = setInterval(
+      () =>
+        this.send({
+          op: "heartbeat",
+          running: [...this.running.values()],
+          capacity: capacity(),
+          at: Date.now(),
+        }),
+      this.heartbeatMs,
+    );
+    if (draining) {
+      this.drain();
+    }
+  }
+
+  /** One frame of the session, after the handshake. */
+  frame(bytes) {
+    let opened;
+    try {
+      opened = openBinary(bytes, {
+        sid: this.sid,
+        dir: "g",
+        keys: [this.key],
+        openKey: this.openKey,
+        maxBytes: MAX_FRAME_BYTES(),
+      });
+    } catch (error) {
+      throw new Closed(
+        error instanceof FrameRefused && error.reason === "mac"
+          ? "SIGNATURE_INVALID"
+          : "VALIDATION",
+      );
+    }
+    if (opened.pn <= this.peerPn) {
+      throw new Closed("VALIDATION"); // Sent again by someone else: a stream never reorders.
+    }
+    this.peerPn = opened.pn;
+    if (opened.ack > this.sent) {
+      throw new Closed("VALIDATION"); // An acknowledgement of a frame never sent.
+    }
+    const { seq } = opened;
+    if (seq !== 0) {
+      if (seq <= this.received) {
+        return; // A duplicate.
+      }
+      if (seq !== this.received + 1) {
+        throw new Closed("SEQUENCE_GAP");
+      }
+      this.received = seq;
+      this.scheduleAck();
+    }
+    this.dispatch(opened.message);
+  }
+
+  /** What was received is acknowledged by the next frame sent, or by a bare `ack` after the delay. */
+  scheduleAck() {
+    if (this.ackTimer !== undefined) {
+      return;
+    }
+    this.ackTimer = setTimeout(() => {
+      this.ackTimer = undefined;
+      if (this.acked < this.received) {
+        this.send({ op: "ack" });
+      }
+    }, this.ackDelayMs);
+  }
+
+  /** Tells the worker to send this session's next attempts elsewhere; what runs is still answered. */
+  drain() {
+    if (!this.draining) {
+      this.draining = true;
+      this.send({ op: "close", code: "DRAINING", drain: true, at: Date.now() });
+    }
+  }
+
+  problem(code, detail) {
+    this.send({
+      op: "problem",
+      problem: {
+        type: `urn:bun-jobs:error:${code}`,
+        title: TITLES[code] ?? code,
+        status: 400,
+        code,
+        detail,
+      },
+      fatal: false,
+      at: Date.now(),
+    });
+  }
+
+  dispatch(received) {
+    let message = received;
+    const { op } = message;
+    if (op === "invoke" || op === "cancel" || op === "status") {
+      // A session's messages carry no envelope version, and an invoke may leave its worker to the hello.
+      message = { ...message, v: 1, id: message.id ?? "session" };
+      if (
+        op === "invoke" &&
+        message.worker === undefined &&
+        this.worker !== undefined
+      ) {
+        message.worker = this.worker;
+      }
+      if (validate(message).length > 0) {
+        this.problem(
+          "VALIDATION",
+          "The message does not match its op's schema",
+        );
+        return;
+      }
+    }
+    switch (op) {
+      case "invoke":
+        this.invoke(message);
+        return;
+      case "cancel":
+        cancelJobs(message.jobs, message.reason);
+        return;
+      case "status":
+        this.send({
+          op: "status-result",
+          jobs: message.jobs.map(statusOf),
+          at: Date.now(),
+        });
+        return;
+      case "ping":
+        this.send({
+          op: "pong",
+          id: message.id,
+          capacity: capacity(),
+          at: Date.now(),
+        });
+        return;
+      case "health": {
+        const current = capacity();
+        this.send({
+          op: "health-result",
+          id: message.id,
+          ok: current.accepting && !this.draining,
+          capacity: current,
+          checks: [],
+          at: Date.now(),
+        });
+        return;
+      }
+      case "close":
+        throw new Closed(null);
+      case "ack":
+      case "problem":
+        return;
+      default:
+        this.problem("UNSUPPORTED_OP", `An executor does not take "${op}"`);
+    }
+  }
+
+  invoke(envelope) {
+    const seen = new Set();
+    envelope.jobs.forEach((job, index) => {
+      if (seen.has(job.id)) {
+        return;
+      }
+      seen.add(job.id);
+      if (this.draining || draining || index >= CONFIG.maxBatch) {
+        const code = this.draining || draining ? "DRAINING" : "BUSY";
+        this.send({ ...rejected(job, code, 0), at: Date.now() });
+        return;
+      }
+      void this.one(envelope, job);
+    });
+  }
+
+  async one(envelope, job) {
+    const key = `${job.id}#${job.attempt}`;
+    let pseq = 0;
+    let streamed = false;
+    const watch = {
+      started: (duplicate) => {
+        streamed = true;
+        this.running.set(key, {
+          job: job.id,
+          attempt: job.attempt,
+          since: Date.now(),
+        });
+        this.send({
+          op: "accepted",
+          job: job.id,
+          attempt: job.attempt,
+          fence: job.fence,
+          ...(duplicate ? { duplicate: true } : {}),
+          at: Date.now(),
+        });
+      },
+      event: (event) =>
+        this.send(
+          event.kind === "progress"
+            ? {
+                op: "progress",
+                job: job.id,
+                attempt: job.attempt,
+                pseq: ++pseq,
+                progress: event.value,
+                at: Date.now(),
+              }
+            : {
+                op: "log",
+                job: job.id,
+                attempt: job.attempt,
+                level: "info",
+                message: event.line,
+                at: event.at,
+              },
+        ),
+    };
+    let outcome;
+    try {
+      outcome = await runJob(envelope, job, watch);
+    } finally {
+      this.running.delete(key);
+    }
+    // Lines already sent as frames are not sent twice.
+    const { logs, ...rest } = outcome;
+    this.send({
+      ...(streamed || logs === undefined ? rest : outcome),
+      at: Date.now(),
+    });
+  }
+
+  /** Sends `close` when there is a session to send it on, then half-closes: what was sent still arrives. */
+  end(code) {
+    if (code !== null && code !== undefined && this.sid !== "") {
+      this.send({ op: "close", code, at: Date.now() });
+    }
+    this.finish();
+    this.socket.end();
+  }
+
+  /** Stops the session's timers; nothing more is sent. */
+  finish() {
+    this.closed = true;
+    clearInterval(this.beat);
+    clearTimeout(this.ackTimer);
+    sessions.delete(this);
+  }
+}
+
+/** Whether a TCP peer is this machine. */
+function isLoopback(address) {
+  if (address === undefined) {
+    return false;
+  }
+  const plain = address.startsWith("::ffff:") ? address.slice(7) : address;
+  return plain === "::1" || /^127\./.test(plain);
+}
+
+function serveTcp() {
+  const unix = process.env.EXECUTOR_UNIX ?? "";
+  const certFile = process.env.EXECUTOR_TLS_CERT ?? "";
+  const keyFile = process.env.EXECUTOR_TLS_KEY ?? "";
+  if ((certFile === "") !== (keyFile === "")) {
+    throw new Error("EXECUTOR_TLS_CERT and EXECUTOR_TLS_KEY are set together");
+  }
+  const tls = certFile !== "";
+  const accept = (socket, confidential) => {
+    if (!unix) {
+      // Small frames go out at once, and a dead peer is noticed even on a quiet session.
+      socket.setNoDelay(true);
+      socket.setKeepAlive(true, 15_000);
+    }
+    new Session(socket, confidential);
+  };
+  const server = tls
+    ? createTlsServer(
+        {
+          cert: readFileSync(certFile),
+          key: readFileSync(keyFile),
+          ALPNProtocols: [ALPN],
+        },
+        (socket) => accept(socket, true),
+      )
+    : createNetServer((socket) =>
+        accept(socket, unix !== "" || isLoopback(socket.remoteAddress)),
+      );
+  const report = (url) =>
+    process.stdout.write(
+      `${JSON.stringify({ listening: url, pid: process.pid })}\n`,
+    );
+  if (unix) {
+    server.listen(unix, () => report(`unix://${unix}`));
+  } else {
+    server.listen(CONFIG.port, CONFIG.host, () => {
+      const { port } = server.address();
+      const host = CONFIG.host.includes(":") ? `[${CONFIG.host}]` : CONFIG.host;
+      report(`${tls ? "tcp+tls" : "tcp"}://${host}:${port}`);
+    });
+  }
+  process.once("SIGTERM", () => {
+    draining = true;
+    for (const session of sessions) {
+      session.drain();
+    }
+    const deadline = setTimeout(stop, CONFIG.drainGraceMs);
+    onRelease = () => {
+      if (inFlight === 0) {
+        // The outcomes are written before the slot is released: let them go out.
+        setImmediate(stop);
+      }
+    };
+    onRelease();
+    function stop() {
+      clearTimeout(deadline);
+      for (const session of [...sessions]) {
+        session.end("DRAINING");
+      }
+      server.close(() => process.exit(0));
+      // A connection that never ends its side would hold the close open.
+      setTimeout(() => process.exit(0), 1_000).unref();
+    }
+  });
+}
+
+/** What the self-test's binary inputs give: frames built, frames opened, sealed keys. */
+function binarySelfTest(input) {
+  const keyFor = (secret, sid, dir) => sessionKeys(secret, sid)[dir];
+  return {
+    binary: input.binary.map((vector) =>
+      encodeBinary(vector.json, {
+        sid: vector.sid,
+        dir: vector.dir,
+        pn: vector.pn ?? 0,
+        seq: vector.seq ?? 0,
+        ack: vector.ack ?? 0,
+        key: vector.secret,
+        sealKey: vector.seal
+          ? keyFor(vector.secret, vector.sid, vector.dir)
+          : undefined,
+      }).toString("hex"),
+    ),
+    binaryOpen: input.binaryOpen.map((vector) => {
+      try {
+        const opened = openBinary(Buffer.from(vector.frameHex, "hex"), {
+          sid: vector.sid,
+          dir: vector.dir,
+          keys: [vector.secret],
+          openKey: vector.sealed
+            ? keyFor(vector.secret, vector.sid, vector.dir)
+            : undefined,
+        });
+        return `OK ${opened.json}`;
+      } catch (error) {
+        if (error instanceof FrameRefused) {
+          return error.reason;
+        }
+        throw error;
+      }
+    }),
+    sealKeys: input.sealKeys.map(({ secret, sid }) => {
+      const keys = sessionKeys(secret, sid);
+      return { g: keys.g.toString("hex"), e: keys.e.toString("hex") };
+    }),
+  };
+}
+
 // ── The self-test ───────────────────────────────────────────────────────
 
 /** Answers the conformance kit's signing and frame inputs from standard input. */
@@ -1598,6 +2490,7 @@ async function selfTest() {
         vector.ack,
       ),
     ),
+    ...(input.binary === undefined ? {} : binarySelfTest(input)),
   };
   process.stdout.write(`${JSON.stringify(answer)}\n`);
 }
@@ -1663,6 +2556,8 @@ function serve() {
 
 if (process.argv.includes("--self-test")) {
   await selfTest();
+} else if (process.env.EXECUTOR_BINDING === "tcp") {
+  serveTcp();
 } else {
   serve();
 }

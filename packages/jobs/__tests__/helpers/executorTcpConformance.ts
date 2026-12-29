@@ -23,10 +23,12 @@ import type { FrameMessage } from "../../lib/remote/protocol/frame";
 import type { AeadCipher } from "../../lib/remote/aead";
 import type { RemoteInvokeJob } from "../../lib/remote";
 import type { ExternalExecutorSpec, SpawnedExecutor } from "./spawnExecutor";
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { expect } from "bun:test";
+import { dlopen, FFIType } from "bun:ffi";
 import { noopLogger } from "@bunnery/common";
 import { BunJobs, MemoryDriver } from "../../lib/index";
 import {
@@ -511,6 +513,8 @@ export interface TcpCheckContext {
   readonly channels: ReadonlySet<string>;
   /** A directory for sockets and certificates, removed after the run. */
   readonly dir: string;
+  /** Whether it runs in a container, where its pid is the docker client's. */
+  readonly inContainer: boolean;
   /** Another instance with these variables added, killed after the run. */
   spawn: (env?: Record<string, string>) => Promise<SpawnedExecutor>;
 }
@@ -685,6 +689,76 @@ async function endToEnd(
 }
 
 // ── The checks ──────────────────────────────────────────────────────────
+
+/** This machine's first IPv4 address that is not loopback, when it has one. */
+function lanAddress(): string | undefined {
+  return Object.values(networkInterfaces())
+    .flat()
+    .find((entry) => entry?.family === "IPv4" && !entry.internal)?.address;
+}
+
+/** Another instance listening on every address, and its URL by the LAN address; undefined without one. */
+async function onLan(
+  ctx: TcpCheckContext,
+): Promise<{ url: string; executor: SpawnedExecutor } | undefined> {
+  const lan = lanAddress();
+  if (lan === undefined) {
+    console.log(
+      `SKIP ${ctx.label}: this machine has no IPv4 address but loopback`,
+    );
+    return undefined;
+  }
+  const executor = await ctx.spawn({ EXECUTOR_HOST: "0.0.0.0" });
+  const url = new URL(executor.url);
+  url.hostname = lan;
+  return { url: url.href.replace(/\/$/, ""), executor };
+}
+
+/**
+ * Sends `signal` to one thread of a process (libc's `tgkill`, Linux only),
+ * where `process.kill` lets the kernel pick the thread.
+ */
+function signalThread(pid: number, tid: number, signal: number): number {
+  const libc = dlopen("libc.so.6", {
+    tgkill: {
+      args: [FFIType.i32, FFIType.i32, FFIType.i32],
+      returns: FFIType.i32,
+    },
+  });
+  try {
+    return libc.symbols.tgkill(pid, tid, signal);
+  } finally {
+    libc.close();
+  }
+}
+
+/** SIGTERM's bit in a `/proc` signal mask. */
+const SIGTERM_BIT = 1n << 14n;
+
+/**
+ * A process's threads but its first that do not block SIGTERM, newest
+ * first: the ones the kernel may hand the process's SIGTERM to. Empty where
+ * `/proc` cannot say.
+ */
+function otherThreads(pid: number): number[] {
+  try {
+    return readdirSync(`/proc/${pid}/task`)
+      .map(Number)
+      .filter((tid) => {
+        if (tid === pid) {
+          return false;
+        }
+        const status = readFileSync(`/proc/${pid}/task/${tid}/status`, "utf8");
+        const blocked = /^SigBlk:\s*([\da-f]+)$/m.exec(status)?.[1];
+        return (
+          blocked !== undefined && (BigInt(`0x${blocked}`) & SIGTERM_BIT) === 0n
+        );
+      })
+      .sort((a, b) => b - a);
+  } catch {
+    return [];
+  }
+}
 
 /** Numbers the Unix sockets of this process's checks. */
 let socketSeq = 0;
@@ -1124,6 +1198,38 @@ const CHECKS: TcpCheck[] = [
     },
   },
   {
+    id: "tcp.drain-any-thread",
+    timeoutMs: 30_000,
+    run: async (ctx) => {
+      if (ctx.inContainer || process.platform !== "linux") {
+        console.log(
+          `SKIP ${ctx.label}: a thread is signalled on a Linux host only`,
+        );
+        return;
+      }
+      const draining = await ctx.spawn({ EXECUTOR_DRAIN_GRACE_MS: "2000" });
+      const session = await openSession(draining.url, ctx.secret);
+      await session.send({ op: "ping", id: "p-1", at: Date.now() });
+      await session.expectMessage((message) => message.op === "pong");
+      const [tid] = otherThreads(draining.pid);
+      if (tid === undefined) {
+        console.log(
+          `SKIP ${ctx.label}: one thread, which every signal reaches`,
+        );
+        session.raw.close();
+        return;
+      }
+      // SIGTERM to a thread that is not the first: the process drains all the same.
+      expect(signalThread(draining.pid, tid, 15), "tgkill").toBe(0);
+      const close = await session.expectMessage(
+        (message) => message.op === "close",
+        5_000,
+      );
+      expect(close).toMatchObject({ code: "DRAINING", drain: true });
+      expect(await draining.exited).toBe(0);
+    },
+  },
+  {
     id: "tcp.drain",
     timeoutMs: 30_000,
     run: async (ctx) => {
@@ -1134,7 +1240,7 @@ const CHECKS: TcpCheck[] = [
       await session.expectMessage(
         (message) => message.op === "accepted" && message.job === slow.id,
       );
-      draining.stop();
+      await draining.stop();
       const close = await session.expectMessage(
         (message) => message.op === "close",
       );
@@ -1175,6 +1281,86 @@ const CHECKS: TcpCheck[] = [
           "completed",
         );
         expect(runsOf(ctx.executor, added.id)).toBe(0);
+      } finally {
+        await close();
+      }
+    },
+  },
+  {
+    id: "tcp.lan-seals",
+    run: async (ctx) => {
+      const lan = await onLan(ctx);
+      if (lan === undefined) {
+        return;
+      }
+      if (!ctx.seal) {
+        // It cannot seal, so a plain session from another address is closed.
+        await expectRefusedHello(lan.url, ctx.secret, {});
+        return;
+      }
+      // Not asked to seal, it seals anyway: nothing else hides the frames.
+      const session = await openSession(lan.url, ctx.secret);
+      expect(
+        session.welcome.seal,
+        "a plain session from another address is sealed",
+      ).toBe(true);
+      await session.send({ op: "ping", id: "p-1", at: Date.now() });
+      await session.expectMessage((message) => message.op === "pong");
+      session.raw.close();
+    },
+  },
+  {
+    id: "tcp-e2e.lan",
+    timeoutMs: 60_000,
+    run: async (ctx) => {
+      const lan = await onLan(ctx);
+      if (lan === undefined) {
+        return;
+      }
+      if (ctx.seal) {
+        await endToEnd({ url: lan.url }, ctx.secret);
+        return;
+      }
+      // The worker asks for sealing, which it cannot give: nothing runs.
+      const { jobs, close } = remoteJobs({ url: lan.url }, ctx.secret);
+      try {
+        const added = await jobs.queue("media").add("echo", { n: 1 });
+        await Bun.sleep(1_500);
+        expect((await jobs.queue("media").getJob(added.id))?.state).not.toBe(
+          "completed",
+        );
+        expect(runsOf(lan.executor, added.id)).toBe(0);
+      } finally {
+        await close();
+      }
+    },
+  },
+  {
+    id: "tcp-e2e.concurrent",
+    timeoutMs: 30_000,
+    run: async (ctx) => {
+      const { jobs, close } = remoteJobs({ url: ctx.url }, ctx.secret);
+      try {
+        const started = Date.now();
+        const added = await Promise.all(
+          Array.from({ length: 4 }, () =>
+            jobs.queue("media").add("slow", { ms: 400 }),
+          ),
+        );
+        await waitFor(
+          async () => {
+            const states = await Promise.all(
+              added.map(
+                async (one) =>
+                  (await jobs.queue("media").getJob(one.id))?.state,
+              ),
+            );
+            return states.every((state) => state === "completed");
+          },
+          { timeout: 15_000, message: "the four jobs never completed" },
+        );
+        // Four 400 ms jobs in well under 4 × 400 ms: they ran side by side on the session.
+        expect(Date.now() - started).toBeLessThan(1_500);
       } finally {
         await close();
       }
@@ -1275,6 +1461,7 @@ export async function startForTcp(
     seal: options.seal,
     channels: new Set(options.channels),
     dir,
+    inContainer: container !== undefined,
     spawn: async (env = {}) => {
       const spawned = await spawnExternalExecutor({
         ...tcpSpec,

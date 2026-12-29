@@ -3,5 +3,6 @@
   "tools": [{ "name": "node", "version": ["node", "--version"] }],
   "build": [["node", "--check", "executor.mjs"]],
   "run": ["node", "executor.mjs"],
-  "bindings": ["http", "http-stream"]
+  "bindings": ["http", "http-stream", "tcp"],
+  "tcp": { "channels": ["unix", "tcp+tls"], "seal": true }
 }

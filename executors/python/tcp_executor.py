@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import ipaddress
 import os
+import select
 import signal
 import socket
 import ssl
@@ -435,6 +436,10 @@ def serve() -> None:
                 session.end("DRAINING")
             stopping.set()
             try:
+                waker.send(b"\0")
+            except OSError:
+                pass
+            try:
                 listener.shutdown(socket.SHUT_RDWR)
             except OSError:
                 pass
@@ -442,9 +447,26 @@ def serve() -> None:
 
         threading.Thread(target=stop, daemon=True).start()
 
+    # The kernel may hand SIGTERM to any thread, and Python runs the handler
+    # only on this one, which would sit in accept() until the next
+    # connection: the signal's wakeup byte ends the wait wherever it landed.
+    wake, waker = socket.socketpair()
+    wake.setblocking(False)
+    waker.setblocking(False)
+    signal.set_wakeup_fd(waker.fileno(), warn_on_full_buffer=False)
     signal.signal(signal.SIGTERM, drain)
     core.report({"listening": url, "pid": os.getpid()})
     while not stopping.is_set():
+        try:
+            ready, _, _ = select.select([listener, wake], [], [])
+        except (OSError, ValueError):
+            break
+        if wake in ready:
+            try:
+                wake.recv(64)
+            except BlockingIOError:
+                pass
+            continue
         try:
             conn, _ = listener.accept()
         except OSError:

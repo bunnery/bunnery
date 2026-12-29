@@ -1,10 +1,12 @@
 # The Node.js reference executor
 
-A remote executor for @bunnery/jobs in plain Node.js, protocol version 1
-over HTTP. It serves both bindings, `http` (one signed JSON answer per
-request) and `http-stream` (signed frames as the job runs). It uses
-`node:http` and `node:crypto` and nothing else: one file,
-[`executor.mjs`](executor.mjs), with no `package.json` and no install.
+A remote executor for @bunnery/jobs in plain Node.js, protocol version 1.
+It serves three bindings: `http` (one signed JSON answer per request),
+`http-stream` (signed frames as the job runs) and `tcp` (one long-lived
+session of binary frames over TCP, TLS or a Unix socket, encrypted with
+AES-256-GCM when nothing else protects it). It uses Node's own modules
+(`node:http`, `node:net`, `node:tls`, `node:crypto`) and nothing else: one
+file, [`executor.mjs`](executor.mjs), with no `package.json` and no install.
 
 It is checked on Node.js 24; older majors are not tested.
 
@@ -34,6 +36,32 @@ jobs.remoteWorker("media", {
 [the folder's README](../README.md#the-contract-every-reference-keeps)
 change where it listens and its limits. A comma list in `EXECUTOR_SECRET`
 is a rotation list: the first key signs, and any of them verifies.
+
+## Run it over TCP
+
+```bash
+EXECUTOR_SECRET=change-me-to-a-long-random-secret EXECUTOR_BINDING=tcp node executor.mjs
+```
+
+It prints where it listens, `{"listening":"tcp://127.0.0.1:41235","pid":1234}`,
+and a worker connects with that URL alone (no `binding`):
+
+```ts
+jobs.remoteWorker("media", {
+  url: "tcp://127.0.0.1:41235",
+  secret: process.env.EXECUTOR_SECRET!,
+});
+```
+
+- **TLS:** set `EXECUTOR_TLS_CERT` and `EXECUTOR_TLS_KEY` to PEM files and
+  it serves `tcp+tls://` (ALPN `bun-jobs/1`); the worker passes the
+  certificate's issuer as `tls.ca` when it is not a public one.
+- **A Unix socket:** `EXECUTOR_UNIX=/run/media.sock` serves
+  `unix:///run/media.sock` instead of a port.
+- **Plain TCP between hosts** is sealed: a session from anywhere but
+  loopback has every frame after the handshake encrypted with AES-256-GCM,
+  under keys derived from the secret and the two sides' nonces, whether or
+  not the worker asked. On loopback it seals only when asked.
 
 ## Put your own handlers in
 
@@ -88,6 +116,17 @@ Each part is a section of `executor.mjs`, in this order:
 - **Routes.** `post` takes a request through the protocol header, the size,
   the signature, JSON, the version, the schema, and only then the op. A
   refusal before the signature is checked is never signed.
+- **The tcp binding.** `encodeBinary` and `openBinary` are the binary
+  frame: a 48-byte header, the payload, and an HMAC-SHA256 tag, or the
+  payload encrypted with AES-256-GCM and its 16-byte tag on a sealed
+  session (`sessionKeys`: HKDF-SHA256 over both nonces, one key per
+  direction). `Session` is one connection: the preface, a `hello` that must
+  verify under a key, sit within 300 s, carry an unseen nonce and offer
+  version 1 (or the connection closes with no answer), a `welcome` MAC'd
+  with the key that verified it, then packet numbers that only go up, a
+  repeated frame dropped, a gap closed with `SEQUENCE_GAP`, a bare `ack`
+  after the `hello`'s `ackDelayMs`, heartbeats, and on SIGTERM a
+  `close DRAINING` with `drain: true` while the running jobs finish.
 
 ## What it leaves out
 
@@ -96,11 +135,12 @@ Each part is a section of `executor.mjs`, in this order:
   copies behind a load balancer do not share them. For more than one
   instance, put them in a shared store with expiry (Redis, a database) and
   keep `runJob`'s order of checks.
-- **No sessions and no runs.** It serves the `http` and `http-stream`
-  bindings, not WebSocket sessions, and answers an invoke of kind `run`
-  with `handler-not-found`.
-- **No TLS.** Serve it behind a TLS-terminating proxy, or swap `node:http`
-  for `node:https`.
+- **No WebSocket sessions, no resume and no runs.** Its sessions are the
+  `tcp` binding's; a dropped one is not resumed (the worker asks `status` on
+  its next session, answered from the store); an invoke of kind `run` gets
+  `handler-not-found`.
+- **No TLS over HTTP.** Serve the HTTP server behind a TLS-terminating
+  proxy, or swap `node:http` for `node:https`; over `tcp`, use its own TLS.
 - **No health checks of its own.** `health` and `/readyz` report capacity
   and draining; add your own checks (a database ping) to both.
 
@@ -112,5 +152,6 @@ From the repository's root:
 bun scripts/executors.ts --only node
 ```
 
-That runs every conformance check against it, including the published
-signature and frame vectors through `node executor.mjs --self-test`.
+That runs every conformance check against it, the `tcp` binding's
+included, with the published signature, stream-frame and binary-frame
+vectors (sealed ones too) through `node executor.mjs --self-test`.
