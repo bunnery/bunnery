@@ -204,7 +204,7 @@ const sent = app.get(Sent);
 
 await invoices.add("send", { tenant: "acme", number: 1 });
 await invoices.add("send", { tenant: "acme", number: 2 });
-await invoices.add("send", { tenant: "globex", number: 3 });
+await invoices.add("send", { tenant: "bluepine", number: 3 });
 await sent.until(3);
 
 for (const line of sent.lines) console.log(line);
@@ -218,7 +218,7 @@ bun main.ts
 ```text title="You should see"
 invoice 1 for acme: processor 1, acme's connection 1
 invoice 2 for acme: processor 2, acme's connection 1
-invoice 3 for globex: processor 3, globex's connection 2
+invoice 3 for bluepine: processor 3, bluepine's connection 2
 ```
 
 - **Three jobs, three processors**: `scope: Scope.REQUEST` on `@Processor()` builds one per job, and its `REQUEST` is that job.

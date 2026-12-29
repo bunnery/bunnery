@@ -19,7 +19,7 @@ const sent = app.get(Sent);
 
 await invoices.add("send", { tenant: "acme", number: 1 });
 await invoices.add("send", { tenant: "acme", number: 2 });
-await invoices.add("send", { tenant: "globex", number: 3 });
+await invoices.add("send", { tenant: "bluepine", number: 3 });
 await sent.until(3);
 
 for (const line of sent.lines) console.log(line);
