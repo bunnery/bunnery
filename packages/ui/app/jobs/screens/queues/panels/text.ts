@@ -462,7 +462,7 @@ export const SUMMON_PANEL_TEXT = defineMessages("jobs.summonPanel", {
   skipCooldown: "Skip the cooldown",
   /** The skip-cooldown checkbox's hint. */
   skipCooldownHint:
-    "Summon even if the last attempt was recent. Nothing else is skipped.",
+    "Summon even if the last attempt was recent or the provider reported it was full. Nothing else is skipped.",
   /** The reset confirmation's title; `queue` is its name. */
   resetTitle: "Reset the summon state of {queue}?",
   /** The reset confirmation's description. */

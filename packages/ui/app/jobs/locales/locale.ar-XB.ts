@@ -2347,7 +2347,7 @@ export default {
   "jobs.summonPanel.resetTitle": "‮Reset the summon state of ‬{queue}‮?‬",
   "jobs.summonPanel.skipCooldown": "‮Skip the cooldown‬",
   "jobs.summonPanel.skipCooldownHint":
-    "‮Summon even if the last attempt was recent. Nothing else is skipped.‬",
+    "‮Summon even if the last attempt was recent or the provider reported it was full. Nothing else is skipped.‬",
   "jobs.summonPanel.startedHeader": "‮Started‬",
   "jobs.summonPanel.stored":
     "‮This queue''s controller runs in another process: its state is read from the store, and it can be summoned or reset only from there.‬",

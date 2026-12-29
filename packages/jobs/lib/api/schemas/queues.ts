@@ -1092,7 +1092,7 @@ export const SummonNowBodySchema = s.object({
     s.boolean({
       default: true,
       description:
-        'Skip the cooldown. Defaults to `true`: "summon now" means now. Never skips the circuit, the budget, the attempts already on their way, or the compare-and-set that keeps two controllers from summoning twice.',
+        'Skip the cooldown and an `at-capacity` hold. Defaults to `true`: "summon now" means now. Never skips the circuit, the budget, the attempts already on their way, or the compare-and-set that keeps two controllers from summoning twice.',
     }),
   ),
 });

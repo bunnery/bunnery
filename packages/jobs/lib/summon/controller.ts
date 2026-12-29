@@ -2041,7 +2041,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
   async check(options?: {
     /** Recorded on the attempt and in events. Defaults to `"manual"`. */
     reason?: SummonReason;
-    /** Skip the cooldown (never the circuit, the budget or the compare-and-set). */
+    /** Skip the cooldown and an `at-capacity` hold (never the circuit, the budget or the compare-and-set). */
     force?: boolean;
   }): Promise<SummonCheckResult> {
     const run = this.#chain.then(
@@ -4054,6 +4054,8 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
    * `retryAfterMs` (clamped like any provider wait) or the cooldown, and
    * leaves failures, backoff, the loss streak and the circuit alone: not a
    * failure, so no `onSummonFailed` and no note on the group's circuit.
+   * A `started` answer clears `capacityUntil`: the provider has just shown
+   * there is room. Any other answer leaves it.
    *
    * Answers the outcome, and whether this call's write recorded it.
    */
@@ -4170,6 +4172,11 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         );
       } else if (handles !== undefined && handles.length > 0) {
         pending.handles = [...handles];
+      }
+      if (outcome === "started" && !timedOut) {
+        // The provider has just shown there is room: a hold an earlier
+        // at-capacity set no longer applies.
+        delete marker.capacityUntil;
       }
       marker.last = {
         id,

@@ -1966,8 +1966,8 @@ export interface SummonResetBody {
 /** `POST /queues/{queue}/summon` body. Optional: `{}` or none is "summon now". */
 export interface SummonNowBody {
   /**
-   * Skip the cooldown. Defaults to `true`, since "summon now" means now. It
-   * never skips the circuit, the budget, the attempts already on their way
+   * Skip the cooldown and an `at-capacity` hold. Defaults to `true`, since
+   * "summon now" means now. It never skips the circuit, the budget, the attempts already on their way
    * or the compare-and-set that keeps two controllers from summoning twice.
    */
   force?: boolean;

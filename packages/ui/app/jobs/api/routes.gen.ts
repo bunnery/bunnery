@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: 045c64cab97c4ae2
+ * typesHash: bd442ceee84e9910
  */
 import type { RouteManifest } from "@bunnery/client";
 
@@ -12,7 +12,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "045c64cab97c4ae2";
+export const typesHash = "bd442ceee84e9910";
 
 /** Any JSON value: what a schema that says nothing of its value describes. */
 type JsonValue =
@@ -6269,7 +6269,7 @@ export interface Routes {
     headers: Record<never, never>;
     body:
       | {
-          /** Skip the cooldown. Defaults to `true`: "summon now" means now. Never skips the circuit, the budget, the attempts already on their way, or the compare-and-set that keeps two controllers from summoning twice. */
+          /** Skip the cooldown and an `at-capacity` hold. Defaults to `true`: "summon now" means now. Never skips the circuit, the budget, the attempts already on their way, or the compare-and-set that keeps two controllers from summoning twice. */
           force?: boolean;
         }
       | undefined;

@@ -854,7 +854,7 @@ export interface SummonMarker {
   backoffUntil?: number;
   /**
    * No attempt before this epoch ms, unless forced: the provider answered
-   * `at-capacity`. Cleared by a release and by `reset()`. Optional, with `v`
+   * `at-capacity`. Cleared by a `started` answer, a release and `reset()`. Optional, with `v`
    * unchanged.
    */
   capacityUntil?: number;

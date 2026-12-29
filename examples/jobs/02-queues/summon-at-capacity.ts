@@ -30,7 +30,9 @@
  *   provider's `retryAfterMs`, else the policy's `cooldown`. A check before
  *   then is skipped with the reason `"at-capacity"` and calls nothing; a
  *   forced check (`check({ force: true })`) still tries, for an operator who
- *   has just raised the limit. `reset()` clears it.
+ *   has just raised the limit. `reset()` clears it, and so does an attempt
+ *   the provider answers `started`: the platform has just shown there is
+ *   room.
  * - **It is a summon 0.3 answer.** A provider reads the setup context's
  *   `api.summon`, and below `0.3` throws a `throttled` `ProviderError` for the
  *   ceiling instead. The kit's `summon.capacity.version-gate` configures the
@@ -84,15 +86,20 @@ const calls: SummonRequest[] = [];
 /** What the hook was told. */
 const told: string[] = [];
 
+/** Whether the account has room: an operator raises its limit in step 3b. */
+let room = false;
+
 const full = defineSummoner({
   kind: "example-full-account",
   invoke: async (request: SummonRequest): Promise<SummonResult> => {
     calls.push(request);
-    return {
-      status: "at-capacity",
-      reason: "AccountUnitLimit",
-      retryAfterMs: RETRY_AFTER_MS,
-    };
+    return room
+      ? { status: "started", handles: [`unit-${calls.length}`] }
+      : {
+          status: "at-capacity",
+          reason: "AccountUnitLimit",
+          retryAfterMs: RETRY_AFTER_MS,
+        };
   },
 });
 
@@ -182,6 +189,19 @@ checkEqual(
     calls.length,
   ],
   [undefined, "at-capacity", 3],
+);
+
+/* ------------------------------------------------------------------ */
+step("3b. A started attempt clears it too");
+
+room = true;
+checkEqual(
+  "once the limit is raised, a forced check starts one and capacityUntil is gone",
+  [
+    said(await controller.check({ force: true })),
+    (await controller.status()).capacityUntil,
+  ],
+  ["started", undefined],
 );
 await jobs.purge();
 await jobs.close();

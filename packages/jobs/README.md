@@ -5044,7 +5044,9 @@ is given back, failures, backoff and the circuit stay as they were, and
 `onSummonFailed` is not called. Until `status().capacityUntil` (the
 provider's `retryAfterMs`, or the cooldown) a check skips with
 `at-capacity`; `check({ force: true })` (the UI's "Summon now") tries at
-once, and a release clears it. **Upgrade the management API's processes
+once. An attempt the provider answers `started` clears it, since the
+platform has just shown there is room, and so does a release; any other
+answer leaves it. **Upgrade the management API's processes
 before the controllers**: an older API that validates its responses refuses
 a status whose last outcome is `at-capacity`.
 
@@ -5110,7 +5112,7 @@ is read from storage instead (`local: false`):
 | GET | `/summon/groups` | `queues.list` | `SummonGroupListDto`: every [summon group](#one-budget-for-several-queues-group) with shared state, by name — its budget usage and limits, each queue's share, and every provider kind's shared circuit (`circuits`) — read from storage, whether or not a controller in it runs here. Each group redacted to the members the caller may read (below), and left out when it may read none |
 | GET | `/summon/groups/:group` | `queues.read`, per member | `SummonGroupStatusDto`: one group, as above. 409 `SUMMON_NOT_CONFIGURED` for a group with neither state nor a local controller, and — answered alike — for one none of whose members the caller may read |
 | POST | `/summon/groups/:group/reset` | `queues.summon`, on every member | `{ "circuit"?: true, "budget"?: true }` (`SummonGroupResetBody`): closes the group's shared circuit (every kind) and clears its budget usage, then the `SummonGroupStatusDto` after it. 403 unless `authorize` allows `queues.summon` on every member. Needs a controller in the group in the API's process |
-| POST | `/queues/:queue/summon` | `queues.summon` | "Summon now": `check({ reason: "manual", force })`, `force` defaulting to `true` (it skips the cooldown only), as a `SummonCheckDto`. For a shared unit's queue, `queues.summon` on every queue of the unit |
+| POST | `/queues/:queue/summon` | `queues.summon` | "Summon now": `check({ reason: "manual", force })`, `force` defaulting to `true` (it skips the cooldown and an `at-capacity` hold only), as a `SummonCheckDto`. For a shared unit's queue, `queues.summon` on every queue of the unit |
 | POST | `/queues/:queue/summon/reset` | `queues.summon` | `reset({ budget })`, then the `SummonStatusDto` after it. The optional body `{ "budget": true }` also clears the budget's usage (`/meta.features.summonResetBudget` says it is accepted); without it the usage is kept. For a shared unit's queue, `queues.summon` on every queue of the unit, and the status redacted as `GET` redacts it |
 
 The status's `budget` (and each `GET /summon` item's) is `{ hour, perHour,

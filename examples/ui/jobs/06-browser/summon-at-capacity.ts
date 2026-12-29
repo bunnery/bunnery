@@ -25,8 +25,9 @@
  * - **With it unticked, "Summon now…" respects the hold**: the toast says
  *   "Nothing summoned: the provider is at its own ceiling", and the
  *   provider is not called.
- * - **A start does not clear the hold.** The row stays until its time
- *   passes or "Reset…" clears it, so later automatic checks still wait.
+ * - **A start clears the hold**: the provider has just shown there is
+ *   room, so the row goes and automatic checks resume. Any other answer
+ *   leaves it until its time passes or "Reset…" clears it.
  */
 import type { SummonRequest } from "@bunnery/jobs";
 import type { SummonResult } from "@bunnery/jobs/provider";
@@ -42,7 +43,7 @@ import { crossProcessDriver, exampleNamespace } from "../shared/backend";
 import { button, chromeOrSkip, openView, textOf } from "../shared/browser";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
-import { gone, poll, toast } from "./helpers/page";
+import { poll, toast } from "./helpers/page";
 
 title("The Summon panel at the provider's ceiling (at-capacity)");
 
@@ -225,29 +226,15 @@ try {
     started,
   );
   checkEqual("the provider was asked again", calls.length, 2);
-  checkEqual(
-    "the At capacity until row is still there: a start does not clear it",
+  check(
+    "the At capacity until row is gone: a start clears it",
     await view.evaluate<boolean>(
       poll(`(() => {
         const last = document.querySelector('[data-testid="summon-last"]')?.textContent ?? "";
-        if (!last.includes("Started")) return null;
-        return Boolean(document.querySelector('[data-testid="summon-capacity"]'));
+        return last.includes("Started") &&
+          !document.querySelector('[data-testid="summon-capacity"]');
       })()`),
     ),
-    true,
-  );
-
-  /* ---------------------------------------------------------------- */
-  step("4. Reset… clears the hold");
-
-  check(
-    "Reset… pressed and confirmed",
-    (await view.evaluate<boolean>(button(PANEL, "Reset…", true))) &&
-      (await view.evaluate<boolean>(button(DIALOG, "Reset", true))),
-  );
-  check(
-    "the At capacity until row is gone",
-    await view.evaluate<boolean>(gone('[data-testid="summon-capacity"]')),
   );
   checkEqual(
     "and the controller agrees",

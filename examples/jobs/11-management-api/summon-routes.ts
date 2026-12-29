@@ -34,7 +34,8 @@
  *   reset and a summon group's — is off unless `actions` names it, and
  *   `readOnly` removes it even then: it can spend money. The status, the list
  *   and the two summon group reads are plain reads, served by default.
- * - **`force` skips the cooldown and nothing else.** An attempt already on
+ * - **`force` skips the cooldown and an `at-capacity` hold, nothing else.**
+ *   An attempt already on
  *   its way, an open circuit, the budget and live workers still hold "summon
  *   now" back, answered `skipped` with the guard's `reason`.
  * - **Reset clears guards, not the record.** Failures go to 0, the backoff

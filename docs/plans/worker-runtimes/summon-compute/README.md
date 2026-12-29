@@ -3572,6 +3572,11 @@ is approved with 1.5d's names, Q49*) [D; core].
     operator who has just raised the ceiling can try at once.
   - **`capacityUntil` is cleared** by a successful `release()` (the pool is
     at 0, so below any ceiling) and by `reset()` (round 3, M2b).
+    **As built (2026-12-26, the user's decision through main):** also by
+    a `started` answer, forced or automatic, since the platform has just
+    shown there is room; any other answer leaves it. And `force` is
+    documented as skipping the cooldown and an `at-capacity` hold (the
+    route's description, `SummonNowBody.force`, the UI's checkbox hint).
   - **It is exposed in the status**, as `backoffUntil` is:
     `SummonStatus.capacityUntil`, `SummonStatusDto.capacityUntil` and its
     schema field. Without it the UI could show the skip reason but not until

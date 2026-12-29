@@ -30,7 +30,8 @@ import { makeTmpDir, testNamespace } from "./helpers";
  * most instances) declines without failing. The attempt leaves `pending`
  * with its hour, day and group budget given back; failures, backoff, the
  * circuit and the run of throttles stay as they were; `capacityUntil` holds
- * the next attempt back unless forced, and a reset or a release clears it.
+ * the next attempt back unless forced, and a reset, a release or a started
+ * attempt clears it.
  */
 
 const dir = await makeTmpDir("bun-jobs-summon-at-capacity");
@@ -226,6 +227,47 @@ describe("an at-capacity answer", () => {
     expect((await clamped.status()).capacityUntil).toBeLessThanOrEqual(
       Date.now() + 300_000,
     );
+  });
+
+  it("is cleared by a started attempt: the platform has just shown there is room", async () => {
+    const { controller } = await setup();
+    const { summoner, calls } = answering([
+      atCapacity(60_000),
+      () => ({ status: "started", handles: ["unit-2"] }),
+    ]);
+    const { controller: summon } = controller({
+      summoner,
+      backoff: { initial: 1, max: 120_000 },
+      maxWorkers: 5,
+      maxPending: 5,
+    });
+    await summon.check();
+    expect((await summon.status()).capacityUntil).toBeNumber();
+    expect(await summon.check({ force: true })).toMatchObject({
+      action: "summoned",
+      outcome: "started",
+    });
+    expect((await summon.status()).capacityUntil).toBeUndefined();
+    expect(calls()).toBe(2);
+  });
+
+  it("is left by any answer but started", async () => {
+    const { controller } = await setup();
+    const { summoner } = answering([
+      atCapacity(60_000),
+      () => ({ status: "unavailable", reason: "no room in the region" }),
+    ]);
+    const { controller: summon } = controller({
+      summoner,
+      backoff: { initial: 1, max: 120_000 },
+    });
+    await summon.check();
+    const until = (await summon.status()).capacityUntil;
+    expect(until).toBeNumber();
+    expect(await summon.check({ force: true })).toMatchObject({
+      outcome: "unavailable",
+    });
+    expect((await summon.status()).capacityUntil).toBe(until);
   });
 
   it("is cleared by reset()", async () => {
