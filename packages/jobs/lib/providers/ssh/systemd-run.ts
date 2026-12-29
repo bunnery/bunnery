@@ -25,6 +25,7 @@ import {
   defineComputeProvider,
   ProviderError,
 } from "../../provider/index";
+import { readAny, readEach, readField, readText } from "./read";
 import {
   hostIndex,
   isAlreadyLoaded,
@@ -164,12 +165,12 @@ const HOST = /^[\w.:-]{1,253}$/;
 const HOST_KEY = /^(?:ssh-|ecdsa-|sk-)[\w@.-]+ [A-Za-z0-9+/]+={0,3}(?: \S.*)?$/;
 
 /** A path the remote shell can be given: absolute, one line. */
-function remotePath(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
+function readRemotePath(value: unknown): string | undefined {
+  return typeof value === "string" &&
     value.startsWith("/") &&
     !/[\0\n\r]/.test(value)
-  );
+    ? value
+    : undefined;
 }
 
 /** A validation issue. */
@@ -181,12 +182,9 @@ interface Issue {
 }
 
 /** Validates the hosts. */
-function hostsOption(
-  given: Record<string, unknown>,
-  issues: Issue[],
-): SshHost[] {
-  const hosts = given.hosts;
-  if (!Array.isArray(hosts) || hosts.length === 0) {
+function hostsOption(given: object, issues: Issue[]): SshHost[] {
+  const hosts = readField(given, "hosts", (value) => readEach(value, readAny));
+  if (hosts === undefined || hosts.length === 0) {
     issues.push({
       message: "hosts is required: at least one { host, hostKey }",
       path: ["hosts"],
@@ -195,7 +193,7 @@ function hostsOption(
   }
   const out: SshHost[] = [];
   const seen = new Set<string>();
-  hosts.forEach((entry: unknown, index) => {
+  hosts.forEach((entry, index) => {
     if (typeof entry !== "object" || entry === null) {
       issues.push({
         message: "a host is { host, port?, hostKey }",
@@ -203,12 +201,8 @@ function hostsOption(
       });
       return;
     }
-    const one = entry as Record<string, unknown>;
-    if (
-      typeof one.host !== "string" ||
-      !HOST.test(one.host) ||
-      one.host.startsWith("-")
-    ) {
+    const host = readField(entry, "host", readText);
+    if (host === undefined || !HOST.test(host) || host.startsWith("-")) {
       issues.push({
         message:
           'host must be a host name or address, such as "worker-1.example.com"',
@@ -216,7 +210,7 @@ function hostsOption(
       });
       return;
     }
-    const port = one.port ?? 22;
+    const port = readField(entry, "port", readAny) ?? 22;
     if (
       typeof port !== "number" ||
       !Number.isSafeInteger(port) ||
@@ -229,9 +223,13 @@ function hostsOption(
       });
       return;
     }
-    const keys = typeof one.hostKey === "string" ? [one.hostKey] : one.hostKey;
+    const hostKey = readField(entry, "hostKey", readAny);
+    const keys = readEach(
+      typeof hostKey === "string" ? [hostKey] : hostKey,
+      readAny,
+    );
     if (
-      !Array.isArray(keys) ||
+      keys === undefined ||
       keys.length === 0 ||
       !keys.every(
         (key): key is string =>
@@ -245,7 +243,7 @@ function hostsOption(
       });
       return;
     }
-    const name = knownHostsName(one.host, port);
+    const name = knownHostsName(host, port);
     if (seen.has(name)) {
       issues.push({
         message: `host ${name} is listed twice`,
@@ -254,7 +252,7 @@ function hostsOption(
       return;
     }
     seen.add(name);
-    out.push({ host: one.host, port, hostKeys: keys.map((key) => key.trim()) });
+    out.push({ host, port, hostKeys: keys.map((key) => key.trim()) });
   });
   return out;
 }
@@ -266,47 +264,48 @@ function validate(
   if (typeof input !== "object" || input === null) {
     return { issues: [{ message: "options are required", path: ["hosts"] }] };
   }
-  const given = input as Record<string, unknown>;
+  const given: object = input;
   const issues: Issue[] = [];
   const hosts = hostsOption(given, issues);
-  const {
-    user,
-    identityFile,
-    bun,
-    entry,
-    workingDirectory,
-    multiplex,
-    ssh,
-    forcedCommand,
-  } = given;
-  if (typeof user !== "string" || !USER.test(user)) {
+  const user = readField(given, "user", readText);
+  const identityFile = readField(given, "identityFile", readText);
+  const bun = readField(given, "bun", readRemotePath);
+  const entry = readField(given, "entry", readRemotePath);
+  const givenDirectory = readField(given, "workingDirectory", readAny);
+  const workingDirectory = readRemotePath(givenDirectory);
+  const multiplex = readField(given, "multiplex", readAny);
+  const givenSsh = readField(given, "ssh", readAny);
+  const ssh =
+    typeof givenSsh === "string" && isAbsolute(givenSsh) ? givenSsh : undefined;
+  const forcedCommand = readField(given, "forcedCommand", readAny);
+  if (user === undefined || !USER.test(user)) {
     issues.push({
       message: 'user is required: the login name, such as "jobs"',
       path: ["user"],
     });
   }
-  if (typeof identityFile !== "string" || identityFile === "") {
+  if (identityFile === undefined || identityFile === "") {
     issues.push({
       message:
         "identityFile is required: the private key's path on this machine",
       path: ["identityFile"],
     });
   }
-  if (!remotePath(bun)) {
+  if (bun === undefined) {
     issues.push({
       message:
         'bun must be an absolute path on the hosts, such as "/usr/local/bin/bun"',
       path: ["bun"],
     });
   }
-  if (!remotePath(entry)) {
+  if (entry === undefined) {
     issues.push({
       message:
         'entry must be an absolute path on the hosts, such as "/srv/app/worker.ts"',
       path: ["entry"],
     });
   }
-  if (workingDirectory !== undefined && !remotePath(workingDirectory)) {
+  if (givenDirectory !== undefined && workingDirectory === undefined) {
     issues.push({
       message: "workingDirectory must be an absolute path on the hosts",
       path: ["workingDirectory"],
@@ -324,36 +323,47 @@ function validate(
       path: ["multiplex"],
     });
   }
-  if (ssh !== undefined && (typeof ssh !== "string" || !isAbsolute(ssh))) {
+  if (givenSsh !== undefined && ssh === undefined) {
     issues.push({
       message: "ssh must be the absolute path of an ssh client",
       path: ["ssh"],
     });
   }
-  const budget = given.bootBudget ?? 60_000;
-  if (
-    typeof budget !== "number" ||
-    !Number.isSafeInteger(budget) ||
-    budget < 1_000 ||
-    budget > 86_400_000
-  ) {
+  const givenBudget = readField(given, "bootBudget", readAny) ?? 60_000;
+  const budget =
+    typeof givenBudget === "number" &&
+    Number.isSafeInteger(givenBudget) &&
+    givenBudget >= 1_000 &&
+    givenBudget <= 86_400_000
+      ? givenBudget
+      : undefined;
+  if (budget === undefined) {
     issues.push({
       message: "bootBudget must be a whole number of ms from 1000 to 86400000",
       path: ["bootBudget"],
     });
   }
-  if (issues.length > 0) return { issues };
+  if (
+    issues.length > 0 ||
+    user === undefined ||
+    identityFile === undefined ||
+    bun === undefined ||
+    entry === undefined ||
+    budget === undefined
+  ) {
+    return { issues };
+  }
   return {
     value: {
       hosts,
-      user: user as string,
-      identityFile: identityFile as string,
-      bun: bun as string,
-      entry: entry as string,
-      workingDirectory: workingDirectory as string | undefined,
+      user,
+      identityFile,
+      bun,
+      entry,
+      workingDirectory,
       multiplex: multiplex === true,
-      ssh: ssh as string | undefined,
-      bootBudgetMs: budget as number,
+      ssh,
+      bootBudgetMs: budget,
       forcedCommand: forcedCommand === true,
     },
   };
@@ -888,7 +898,8 @@ async function sshSystemdRunValidate(
     client = sshClient(config);
     checks.push({ id: "ssh", status: "pass" });
   } catch (error) {
-    return [{ id: "ssh", status: "fail", detail: (error as Error).message }];
+    const detail = error instanceof Error ? error.message : String(error);
+    return [{ id: "ssh", status: "fail", detail }];
   }
   for (const host of config.hosts) {
     const where = knownHostsName(host.host, host.port);
