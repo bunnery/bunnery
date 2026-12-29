@@ -5027,7 +5027,9 @@ same per-queue guards as every other.
 Each attempt that changes state emits `summon` on the controller
 (`{ id, outcome, kind, count?, handles?, reason?, detail? }`: `started`,
 `registered`, `lost`, `failed`, `unavailable`, `at-capacity`, `deduped`,
-`already-running`, `budget-exhausted`, `released`) and is logged.
+`already-running`, `budget-exhausted`, `released`) and is logged. Its `id` is
+`""` for an outcome no attempt owns: `budget-exhausted`, `released`, and a
+refused release (`failed`, detail `release:<code>`).
 `controller.status()` reads the shared state, and `controller.reset()` clears
 failures, backoff, an open circuit and an `at-capacity` wait — and, with
 `{ budget: true }`, the budget's usage.
@@ -5662,7 +5664,7 @@ Example: [`02-queues/summon-shared-unit.ts`](https://github.com/bunnery/bunnery/
 | `maxLifetime` | `3_600_000`, or the summoner's own cap when lower (Lambda's 15 minutes) | Passed to the worker as `--bun-jobs-summon-max-lifetime-ms`. Above the summoner's cap it is a `ConfigError`. |
 | `servedBy` | `"any-worker"` | Or `"summoned-only"`. Paused and parked workers never serve. |
 | `requireIsolation` | none | The least isolation the summoner must declare (its `capabilities.isolation`): a boundary, `"none"` < `"container"` < `"gvisor"` < `"microvm"` = `"vm"`, or `{ boundary, perJob?, egress? }` with `perJob: true` for a boundary per job and `egress` (`"none"` < `"restricted"` < `"open"`) the most open network access accepted. A summoner that declares less, or nothing (none), is a `ConfigError` when the controller binds it; a provider whose config validates asynchronously is checked once it is ready, and then every check throws it and the summon status's `summoner.readiness` is `"failed"`. |
-| `scaleDown` | `300_000` | Scale style: how long nothing is outstanding before the count goes to 0. |
+| `scaleDown` | `300_000` | Scale style: how long nothing is outstanding before the count goes to 0. Never while an attempt is pending or the circuit is open ([see below](#releasing-a-scale-style-unit)). |
 | `summonTimeout` | `30_000` | How long one summoner call may take; its `signal` aborts then. Also how long an attempt waits for a provider whose config validates asynchronously (`ready`), and how long `close()` waits for `summon` events still publishing. |
 | `env` | `{}` | Static environment for every request. Never identity. |
 | `fromSummoned` | `false` | Whether the controller runs in a summoned process or runner child. |
@@ -5740,6 +5742,38 @@ policy?.env;        // ["REGION", "TOKEN"]: names only, never a value
   grace are what the summoner declares, `summoner.capabilities.shutdown`
   (and what a summoned worker is told as `--bun-jobs-summon-grace-ms`); the
   policy cannot set them.
+<a id="releasing-a-scale-style-unit"></a>
+
+**Releasing a scale-style unit.** Once every queue has been idle for
+`scaleDown.after`, the controller calls the summoner's `release` with a target
+of `0`, with four rules:
+
+- **Never while an attempt is pending.** Its unit may still be booting, and a
+  count of zero would stop it; the release waits until the attempt registers
+  or is lost.
+- **No summon while a release is in flight.** Before the call the controller
+  marks the queue's shared state, by compare-and-set and only while nothing
+  is pending; until the call returns (at most `summonTimeout`), every
+  controller of the queue skips its claim as `pending`, so no replica starts a
+  unit that the zero would then stop. A call that runs past `summonTimeout`
+  and lands later can still stop a unit started after it.
+- **A refused release opens the circuit.** An `auth` or `misconfigured`
+  `ProviderError` from `release` counts as a summon's does: the circuit opens
+  at once, `status().last` is `{ id: "", outcome: "failed", detail:
+  "release:PROVIDER_AUTH" }` (or `PROVIDER_MISCONFIGURED`), a `summon` event
+  with that `id: ""` and detail is emitted (naming the group when it counts on
+  the group's circuit), `onSummonFailed` hears it and the opening, and one
+  `error` is logged. Any other throw rejects the check, as before, and counts
+  nothing.
+- **No release while the circuit is open**, the queue's or, in a group with
+  `circuit`, the group's for the summoner's kind. After `circuit.resetAfter`
+  one release is tried, and a refusal opens it again. A release that works
+  leaves the failure count alone: it proves the platform's API, not a unit, so
+  the circuit stays half-open until a summon registers. An open circuit holds
+  the platform at its count, which it may bill, until the provider is fixed or
+  `reset()` is called; a circuit opened by summon failures holds scale-to-zero
+  back too.
+
 - **Local only.** Only the process running the controller knows its policy:
   it is never persisted, so a status read from storage (`local: false`) has
   no `policy`.

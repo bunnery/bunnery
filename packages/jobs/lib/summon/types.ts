@@ -858,6 +858,15 @@ export interface SummonMarker {
    * unchanged.
    */
   capacityUntil?: number;
+  /**
+   * Scale style: a release to zero is in flight until this epoch ms, written
+   * by compare-and-set before the call and only while nothing is pending.
+   * Until then no controller claims an attempt (skipped as `pending`), so no
+   * unit is started for the release to stop. Cleared after the call; one
+   * left behind by a stopped process lapses at its time. Optional, with `v`
+   * unchanged.
+   */
+  releasingUntil?: number;
   /** While set and in the future, the circuit is open and nothing is summoned. */
   circuitOpenUntil?: number;
   /** Attempts started in the current hour and day, for the budget. */
@@ -1283,7 +1292,7 @@ export interface SummonGroupStatus {
     openedBy?: {
       /** The queue whose attempt failed. */
       queue: string;
-      /** The attempt. */
+      /** The attempt; `""` for a refused release (detail `release:<code>`). */
       id: string;
       /** Its detail, when it had one. */
       detail?: string;
@@ -1306,7 +1315,7 @@ export interface SummonGroupStatus {
         openedBy?: {
           /** The queue whose attempt failed. */
           queue: string;
-          /** The attempt. */
+          /** The attempt; `""` for a refused release (detail `release:<code>`). */
           id: string;
           /** Its detail, when it had one. */
           detail?: string;
@@ -1320,7 +1329,8 @@ export interface SummonGroupStatus {
 export interface SummonEventPayload {
   /**
    * The attempt's id; `""` for an outcome no single attempt owns
-   * (`budget-exhausted`, `released`).
+   * (`budget-exhausted`, `released`, and a refused release: `failed` with
+   * detail `release:<code>`).
    */
   id: string;
   /** What happened to it. */

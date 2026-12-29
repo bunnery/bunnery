@@ -147,6 +147,7 @@ export function isSummonMarker(value: unknown): value is SummonMarker {
     isOptionalNumber(marker.lastAttemptAt) &&
     isOptionalNumber(marker.backoffUntil) &&
     isOptionalNumber(marker.capacityUntil) &&
+    isOptionalNumber(marker.releasingUntil) &&
     isOptionalNumber(marker.circuitOpenUntil) &&
     typeof budget === "object" &&
     budget !== null &&

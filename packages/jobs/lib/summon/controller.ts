@@ -99,6 +99,7 @@ import {
   groupCircuitOpen,
   noteGroupCircuit,
   ownValue,
+  readGroup,
   readSharedMarker,
   refundGroup,
   resetGroup,
@@ -646,6 +647,9 @@ interface CircuitOpening {
   /** That failure's detail, when it had one. */
   detail?: string;
 }
+
+/** The detail prefix of a release the platform refused: `release:<code>`. */
+const RELEASE = "release:";
 
 /** The detail prefix of a unit registered on some of its queues only: `partial:<queues>`. */
 const PARTIAL = "partial:";
@@ -2507,11 +2511,14 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
       await this.#settle(marker, version, changed, events, lost, now, opening);
       if (capabilities.style === "scale" && idle) {
         this.#zeroSince ??= now;
+        // Never while an attempt is on its way: its unit may still be
+        // booting, and a count of zero would stop it.
         if (
           !this.#released &&
-          now - this.#zeroSince >= this.#policy.scaleDownAfter
+          now - this.#zeroSince >= this.#policy.scaleDownAfter &&
+          marker.pending.length === 0 &&
+          (await this.#release())
         ) {
-          await this.#release();
           return { action: "released", demand };
         }
       }
@@ -3088,8 +3095,8 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
 
   /**
    * The gate that holds an attempt back, if any: circuit, backoff, the
-   * provider's ceiling, cooldown, budget, then `maxPending`. `force` passes
-   * the ceiling and the cooldown.
+   * provider's ceiling, cooldown, budget, then `maxPending` and a release
+   * in flight. `force` passes the ceiling and the cooldown.
    */
   #gate(
     marker: SummonMarker,
@@ -3180,6 +3187,11 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
       return "budget";
     }
     if (marker.pending.length >= this.#policy.maxPending) {
+      return "pending";
+    }
+    // A release to zero is in flight: a unit started now would be stopped by
+    // it while it boots.
+    if (marker.releasingUntil !== undefined && marker.releasingUntil > now) {
       return "pending";
     }
     return undefined;
@@ -3581,7 +3593,8 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
       queue: this.queue,
       // A shared unit's circuit is its group's.
       ...(this.#shared ? { group: this.#group!.name } : {}),
-      id: opening.id,
+      // A refused release opens it with no attempt of its own.
+      ...(opening.id === "" ? {} : { id: opening.id }),
       ...(opening.detail === undefined ? {} : { detail: opening.detail }),
       at,
       until: marker.circuitOpenUntil,
@@ -3679,7 +3692,10 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
       };
       switch (event.outcome) {
         case "failed":
-          this.#providerLogger().error("summon attempt failed", fields);
+          // A refused release is logged where it is told, with its error.
+          if (event.id !== "" || event.detail?.startsWith(RELEASE) !== true) {
+            this.#providerLogger().error("summon attempt failed", fields);
+          }
           break;
         case "registered":
           if (event.detail?.startsWith(PARTIAL) === true) {
@@ -4328,53 +4344,254 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
 
   /**
    * Scale style: sets the platform's count to zero. Names the unit as its
-   * summons did: every queue, and a shared unit's group.
+   * summons did: every queue, and a shared unit's group. Answers whether it
+   * was released.
+   *
+   * - **Guarded against a concurrent summon.** Before the call a
+   *   `releasingUntil` stamp (now plus `summonTimeout`) is written by
+   *   compare-and-set, and only while nothing is pending; until it passes,
+   *   no controller claims an attempt, so no unit is started for this
+   *   release to stop. Not released, and tried at a later check: an attempt
+   *   pending, another release in flight, or every write lost. A call that
+   *   runs past the stamp and lands later can still stop a unit a later
+   *   summon started.
+   * - **Not while the circuit is open**, the queue's or the group's for this
+   *   kind: the call would fail as the summons did. After `circuit.resetAfter`
+   *   one release is tried (half-open), and a failure opens it again. A
+   *   release that succeeds resets neither `failures` nor the loss streak: it
+   *   proves the platform's API, not a unit.
+   * - **An `auth` or `misconfigured` `ProviderError` opens the circuit at
+   *   once**, recorded in the write that clears the stamp (its own retry
+   *   loop), announced as a `summon` event with no attempt id, outcome
+   *   `failed` and detail `release:<code>`, logged as one `error`, then
+   *   counted on the group's circuit. Every write lost: one `warn`, nothing
+   *   counted, and the stamp lapses. Any other failure is thrown, as it
+   *   always was.
    */
-  async #release(): Promise<void> {
+  async #release(): Promise<boolean> {
+    const stamp = await this.#stampRelease();
+    if (stamp === undefined) {
+      return false;
+    }
     const facet = this.#facet;
-    await this.#call(
-      async (context) =>
-        await facet.release!(
-          {
-            namespace: this.namespace,
-            queue: this.queue,
-            queues: this.queues,
-            ...(this.#shared ? { group: this.#group!.name } : {}),
-            target: 0,
-          },
-          context,
-        ),
+    let failure: unknown;
+    try {
+      await this.#call(
+        async (context) =>
+          await facet.release!(
+            {
+              namespace: this.namespace,
+              queue: this.queue,
+              queues: this.queues,
+              ...(this.#shared ? { group: this.#group!.name } : {}),
+              target: 0,
+            },
+            context,
+          ),
+      );
+    } catch (error) {
+      failure = error;
+    }
+    const facts =
+      failure === undefined ? undefined : providerErrorFacts(failure);
+    const counted =
+      facts !== undefined &&
+      (facts.kind === "auth" || facts.kind === "misconfigured");
+    const detail = counted ? `${RELEASE}${facts.code}` : undefined;
+    const written = await this.#recordRelease(
+      stamp,
+      failure === undefined,
+      detail,
     );
-    this.#released = true;
-    this.#announce(
-      [{ id: "", outcome: "released", kind: this.#summoner.provider.kind }],
-      Date.now(),
-    );
-    await this.#clearCapacity();
+    if (failure === undefined) {
+      this.#released = true;
+      this.#announce(
+        [{ id: "", outcome: "released", kind: this.#summoner.provider.kind }],
+        Date.now(),
+      );
+      return true;
+    }
+    if (!counted) {
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows the summoner's own value unchanged, as a release that threw always did
+      throw failure;
+    }
+    await this.#releaseFailed(failure, detail!, written);
+    return false;
   }
 
   /**
-   * After a release: the platform is at 0, below any ceiling, so a wait an
-   * `at-capacity` answer set is over. Best effort: a marker that keeps
-   * changing keeps the wait, which ends on its own.
+   * Writes the `releasingUntil` stamp a release is guarded by, against a
+   * fresh read, retried {@link RECORD_ATTEMPTS} times. Answers the stamp, or
+   * `undefined` when nothing may be released now.
    */
-  async #clearCapacity(): Promise<void> {
+  async #stampRelease(): Promise<number | undefined> {
     for (let attempt = 0; attempt < RECORD_ATTEMPTS; attempt++) {
-      const { marker, version, unreadable, newer } = await this.#readHome(
-        Date.now(),
-      );
+      const now = Date.now();
+      const { marker, version, unreadable, newer } = await this.#readHome(now);
       if (
         unreadable ||
         newer !== undefined ||
-        marker.capacityUntil === undefined
+        marker.pending.length > 0 ||
+        (marker.releasingUntil !== undefined && marker.releasingUntil > now) ||
+        (await this.#releaseHeld(marker, now))
       ) {
-        return;
+        return undefined;
       }
-      delete marker.capacityUntil;
+      const stamp = now + this.#policy.summonTimeout;
+      marker.releasingUntil = stamp;
       if ((await this.#writeHome(marker, version)) !== null) {
-        return;
+        return stamp;
       }
     }
+    return undefined;
+  }
+
+  /**
+   * Whether an open circuit holds a release back: the queue's (a shared
+   * unit's is its group's entry), or the group's shared circuit for this
+   * summoner's kind. The group's is read best effort: a read that fails holds
+   * nothing back, and the queue's circuit is the backstop.
+   */
+  async #releaseHeld(marker: SummonMarker, now: number): Promise<boolean> {
+    if (
+      marker.circuitOpenUntil !== undefined &&
+      marker.circuitOpenUntil > now
+    ) {
+      return true;
+    }
+    const kind = this.#summoner.provider.kind;
+    if (this.#shared) {
+      return groupCircuitOpen(
+        marker as SharedSummonMarker as unknown as SummonGroupEntry,
+        kind,
+        now,
+      );
+    }
+    const group = this.#group;
+    if (group === undefined || group.circuit === false) {
+      return false;
+    }
+    try {
+      const read = await readGroup(
+        this.#driver,
+        this.namespace,
+        group.name,
+        now,
+      );
+      return groupCircuitOpen(read.entry, kind, now);
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * The release's own record step, against a fresh read, retried
+   * {@link RECORD_ATTEMPTS} times: clears its stamp (only its own: a later
+   * one is another release's), and then either clears an `at-capacity` wait
+   * (released: zero is below any ceiling) or records the failure `detail`
+   * names, as a summon's `auth` failure is (`last`, the failures, the
+   * backoff and the circuit, open at once). Answers whether a failure was
+   * written; a release's writes are otherwise best effort.
+   */
+  async #recordRelease(
+    /** The stamp {@link #stampRelease} wrote. */
+    stamp: number,
+    /** Whether the platform took the release. */
+    released: boolean,
+    /** A counted failure's detail, `release:<code>`. */
+    detail: string | undefined,
+  ): Promise<
+    { marker: SummonMarker; opened: boolean; at: number } | undefined
+  > {
+    for (let attempt = 0; attempt < RECORD_ATTEMPTS; attempt++) {
+      const now = Date.now();
+      const { marker, version, unreadable, newer } = await this.#readHome(now);
+      if (unreadable || newer !== undefined) {
+        return undefined;
+      }
+      let changed = false;
+      if (marker.releasingUntil === stamp) {
+        delete marker.releasingUntil;
+        changed = true;
+      }
+      let opened = false;
+      if (released) {
+        if (marker.capacityUntil !== undefined) {
+          delete marker.capacityUntil;
+          changed = true;
+        }
+      } else if (detail !== undefined) {
+        const openAtRead =
+          marker.circuitOpenUntil !== undefined &&
+          marker.circuitOpenUntil > now;
+        opened = this.#failAtOnce(marker, now) && !openAtRead;
+        marker.last = { id: "", outcome: "failed", at: now, detail };
+        changed = true;
+      }
+      if (!changed) {
+        return undefined;
+      }
+      if ((await this.#writeHome(marker, version)) !== null) {
+        return detail === undefined || released
+          ? undefined
+          : { marker, opened, at: now };
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * Tells of a release the platform refused with `auth` or `misconfigured`:
+   * once its failure is written, one `error`, the `summon` event (no attempt
+   * id; tagged with the group whose circuit it counts on), `onSummonFailed`
+   * for it and for the opening, and the group's circuit; when every write
+   * was lost, one `warn` and nothing counted.
+   */
+  async #releaseFailed(
+    failure: unknown,
+    detail: string,
+    written: { marker: SummonMarker; opened: boolean; at: number } | undefined,
+  ): Promise<void> {
+    const provider = this.#summoner.provider;
+    const kind = provider.kind;
+    if (written === undefined) {
+      this.#providerLogger().warn(
+        "could not record the failed release: the marker kept changing; it is not counted, and a later check releases again",
+        { kind, detail, attempts: RECORD_ATTEMPTS, error: failure },
+      );
+      return;
+    }
+    this.#providerLogger().error(
+      `compute provider ${provider.name} refused the release to zero (${detail.slice(RELEASE.length)}): the summon circuit is open at once, and no release or summon is tried until it resets or is reset`,
+      {
+        provider: provider.name,
+        kind,
+        detail,
+        until: written.marker.circuitOpenUntil,
+        error: failure,
+      },
+    );
+    const group = this.#group;
+    const counts = group !== undefined && group.circuit !== false;
+    this.#announce(
+      [
+        {
+          id: "",
+          outcome: "failed",
+          kind,
+          detail,
+          ...(counts ? { group: group.name } : {}),
+        },
+      ],
+      written.at,
+    );
+    if (written.opened) {
+      this.#announceOpening({ id: "", detail }, written.marker, written.at);
+    }
+    // After the queue's own event, so its opening is told first.
+    await this.#noteGroupCircuit([
+      { type: "failure", id: "", detail, atOnce: true },
+    ]);
   }
 
   /**

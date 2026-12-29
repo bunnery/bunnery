@@ -770,6 +770,17 @@ The silent ones come first, then the loud ones.
     settles `lost` with `exited-with-error:lookup-members`. A lookup
     summoner is held to one pending attempt and refused for a shared unit
     of one queue. (`lib/summon/lookup.ts`)
+37. **Expecting a scale-style pool to go to zero on time.** A release is
+    never sent while an attempt is pending or while the circuit (the
+    queue's, or a group's with `circuit` for that kind) is open, and while
+    one is in flight every claim on the queue skips as `pending`. A
+    `release` that throws an `auth` or `misconfigured` `ProviderError`
+    opens the circuit at once: `status().last` and a `summon` event carry
+    `id: ""`, outcome `failed`, detail `release:<code>`, so filter
+    `id === ""` events by outcome, not as `budget-exhausted` alone. An open
+    circuit leaves the pool at its count (billed) until it half-opens or
+    `reset()`; a release that works does not reset the failure count.
+    (`lib/summon/controller.ts`)
 
 ## Testing
 

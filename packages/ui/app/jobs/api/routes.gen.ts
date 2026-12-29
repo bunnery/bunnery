@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: 834f95c409607de9
+ * typesHash: 045c64cab97c4ae2
  */
 import type { RouteManifest } from "@bunnery/client";
 
@@ -12,7 +12,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "834f95c409607de9";
+export const typesHash = "045c64cab97c4ae2";
 
 /** Any JSON value: what a schema that says nothing of its value describes. */
 type JsonValue =
@@ -1420,7 +1420,7 @@ export interface SummonGroupStatus {
     openedBy?: {
       /** The queue whose attempt failed. */
       queue: string;
-      /** The attempt. */
+      /** The attempt; empty for a refused release (detail `release:<code>`). */
       id: string;
       /** Its short, secret-free detail. */
       detail?: string;
@@ -1438,7 +1438,7 @@ export interface SummonGroupStatus {
       openedBy?: {
         /** The queue whose attempt failed. */
         queue: string;
-        /** The attempt. */
+        /** The attempt; empty for a refused release (detail `release:<code>`). */
         id: string;
         /** Its short, secret-free detail. */
         detail?: string;

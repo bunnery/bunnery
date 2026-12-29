@@ -656,7 +656,10 @@ function GroupCircuitSchema(description: string) {
         s.object(
           {
             queue: s.string({ description: "The queue whose attempt failed." }),
-            id: s.string({ description: "The attempt." }),
+            id: s.string({
+              description:
+                "The attempt; empty for a refused release (detail `release:<code>`).",
+            }),
             detail: s.optional(
               s.string({ description: "Its short, secret-free detail." }),
             ),

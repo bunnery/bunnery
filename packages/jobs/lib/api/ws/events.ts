@@ -158,7 +158,7 @@ export const QUEUE_EVENT_PAYLOADS = {
   summon: s.object({
     id: s.string({
       description:
-        "The summon attempt's id: what a summoned worker's `summon.id` says. Empty for an outcome no attempt owns (`budget-exhausted`, `released`). Never a job id.",
+        "The summon attempt's id: what a summoned worker's `summon.id` says. Empty for an outcome no attempt owns (`budget-exhausted`, `released`, and a refused release: `failed` with detail `release:<code>`). Never a job id.",
     }),
     outcome: s.enum(SUMMON_OUTCOMES, {
       description:

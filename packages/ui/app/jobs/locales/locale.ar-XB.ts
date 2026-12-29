@@ -2175,7 +2175,7 @@ export default {
     "‮The platform recognised a retried call and started nothing new.‬",
   "jobs.summon.outcomeFailed": "‮Failed‬",
   "jobs.summon.outcomeFailedHint":
-    "‮The summoner''s call failed. Counts towards the backoff and the circuit, and an auth or misconfiguration error opens the circuit at once. A call that timed out stays on its way, and counts only if no worker registers in time.‬",
+    "‮A summon or a release to zero failed. Counts towards the backoff and the circuit, and an auth or misconfiguration error opens the circuit at once. A call that timed out stays on its way, and counts only if no worker registers in time.‬",
   "jobs.summon.outcomeLost": "‮Lost‬",
   "jobs.summon.outcomeLostHint":
     "‮No worker registered within the boot budget. Counts towards the backoff and the circuit.‬",

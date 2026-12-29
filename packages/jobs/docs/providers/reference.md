@@ -220,7 +220,11 @@ What the controller calls.
   Synchronous, and it calls no platform; `summon` checks again, throwing a
   `misconfigured` `ProviderError`.
 - `release`: optional. `(request, ctx) => Promise<void>`: sets a scale-style
-  platform's count, usually to `0`. Required for style `"scale"`.
+  platform's count, usually to `0`. Required for style `"scale"`. Never called
+  while an attempt is pending or the circuit is open. Throw an `auth` or
+  `misconfigured` `ProviderError` for a refusal the operator must fix: it opens
+  the circuit at once, with detail `release:<code>`. Any other throw is retried
+  at the next idle check.
 - `status`: optional. `(handles, ctx) => Promise<UnitStatus[]>`: what the
   platform says about units it started. Asked once when an attempt is
   declared lost; the `detail` of the first unit that has one becomes the
@@ -1691,7 +1695,8 @@ The events a controller emits locally.
 
 The payload of a `summon` event, locally and across processes.
 
-- `id`: the attempt's id; `""` for `budget-exhausted` and `released`.
+- `id`: the attempt's id; `""` for `budget-exhausted`, `released` and a
+  refused release (`failed`, detail `release:<code>`).
 - `outcome`: a [`SummonOutcomeKind`](#summonoutcomekind).
 - `kind`: the summoner's kind.
 - `count`: optional. How many workers it asked for.
@@ -1931,6 +1936,8 @@ The shared summon state of one queue, in the reserved queue-state entry
 - `backoffUntil`: optional. No attempt before this.
 - `capacityUntil`: optional. No attempt before this unless forced: the
   provider answered `at-capacity`.
+- `releasingUntil`: optional. Scale style: a release to zero is in flight
+  until this, and no attempt is claimed meanwhile.
 - `circuitOpenUntil`: optional. While in the future, nothing is summoned.
 - `budget`: attempts in the current hour and day, and `counted`: the ids of
   attempts whose count can still be given back (provider not yet called),

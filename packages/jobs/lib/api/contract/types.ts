@@ -1346,7 +1346,7 @@ export interface PendingSummonDto {
 
 /** The most recent outcome on a queue's summon state. Mirrors `SummonLastOutcome`. */
 export interface SummonLastOutcomeDto {
-  /** The attempt it concerns; `""` for an outcome no attempt owns (`budget-exhausted`, `released`). */
+  /** The attempt it concerns; `""` for an outcome no attempt owns (`budget-exhausted`, `released`, and a refused release: `failed` with detail `release:<code>`). */
   id: string;
   /** What happened. Show an outcome you do not know as the raw string. */
   outcome: SummonOutcomeKind;
@@ -1779,7 +1779,7 @@ export interface SummonGroupStatusDto {
     openedBy?: {
       /** The queue whose attempt failed. */
       queue: string;
-      /** The attempt. */
+      /** The attempt; `""` for a refused release (detail `release:<code>`). */
       id: string;
       /** Its detail, when it had one. */
       detail?: string;
@@ -1802,7 +1802,7 @@ export interface SummonGroupStatusDto {
       openedBy?: {
         /** The queue whose attempt failed. */
         queue: string;
-        /** The attempt. */
+        /** The attempt; `""` for a refused release (detail `release:<code>`). */
         id: string;
         /** Its detail, when it had one. */
         detail?: string;
@@ -2192,7 +2192,7 @@ export interface ProviderSchemaDto {
  * Mirrors `SummonEventPayload`.
  */
 export interface SummonEventDto {
-  /** The attempt's id; `""` for an outcome no attempt owns (`budget-exhausted`, `released`). */
+  /** The attempt's id; `""` for an outcome no attempt owns (`budget-exhausted`, `released`, and a refused release: `failed` with detail `release:<code>`). */
   id: string;
   /** What happened to it. Show an outcome you do not know as the raw string. */
   outcome: SummonOutcomeKind;

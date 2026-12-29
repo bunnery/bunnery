@@ -1589,6 +1589,9 @@ describe("shared unit: triggers and events (§4.6)", () => {
 /* --- C7: scale-down only when every queue is idle ------------------------- */
 
 describe("shared unit: scale-down (B8)", () => {
+  /** A boot budget the scale-down tests' attempts outlive, never registering. */
+  const BOOT_MS = 40;
+
   /** A scale-style summoner recording calls and releases. */
   function scaler(): {
     summoner: ReturnType<typeof defineSummoner>;
@@ -1628,6 +1631,9 @@ describe("shared unit: scale-down (B8)", () => {
       sharedOptions(driver, namespace, {
         summoner,
         scaleDown: { after: 100 },
+        // The attempt never registers: off the pending list (lost) before
+        // the release, which never runs while one is on its way.
+        bootBudget: BOOT_MS,
       }),
     );
     expect((await controller.check()).action).toBe("summoned");
@@ -1715,6 +1721,8 @@ describe("shared unit: scale-down (B8)", () => {
     const job = await renders.add("a", {});
     expect((await controller.check()).action).toBe("summoned");
     await renders.remove(job.id);
+    // Lost, since it never registers: a release waits for nothing pending.
+    await Bun.sleep(BOOT_MS * 3);
     if ((await controller.check()).action !== "released") {
       expect((await controller.check()).action).toBe("released");
     }
@@ -1734,6 +1742,7 @@ describe("shared unit: scale-down (B8)", () => {
         summoner,
         queues: ["renders"],
         scaleDown: { after: 0 },
+        bootBudget: BOOT_MS,
       }),
     );
     await summonThenRelease(controller, renders);
@@ -1768,6 +1777,7 @@ describe("shared unit: scale-down (B8)", () => {
       summoner,
       group: { name: "media" },
       scaleDown: { after: 0 },
+      bootBudget: BOOT_MS,
     });
     await summonThenRelease(controller, renders);
     expect(calls).toHaveLength(1);

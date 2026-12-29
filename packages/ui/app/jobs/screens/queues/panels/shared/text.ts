@@ -42,7 +42,7 @@ export const SUMMON_TEXT = defineMessages("jobs.summon", {
   outcomeFailed: "Failed",
   /** What a `failed` outcome means, for a tooltip. */
   outcomeFailedHint:
-    "The summoner's call failed. Counts towards the backoff and the circuit, and an auth or misconfiguration error opens the circuit at once. A call that timed out stays on its way, and counts only if no worker registers in time.",
+    "A summon or a release to zero failed. Counts towards the backoff and the circuit, and an auth or misconfiguration error opens the circuit at once. A call that timed out stays on its way, and counts only if no worker registers in time.",
   /** The badge of a `lost` attempt outcome. */
   outcomeLost: "Lost",
   /** What a `lost` outcome means, for a tooltip. */
