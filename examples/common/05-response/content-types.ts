@@ -10,6 +10,10 @@
  *   it names none, as Express does: `text/*`, `application/json` and the XML
  *   types get `utf-8`; an extension (`"html"`, `"json"`, `"png"`) is looked
  *   up. `setHeader()` writes the value as given.
+ * - `set(fields)` sets each header of an object, as Express's
+ *   `res.set(fields)`: its `Content-Type` completed the same way, an array
+ *   giving the header several values. A `Content-Type` array is a
+ *   `TypeError`, so a 500.
  * - `sendStatus()` sends the reason phrase as `text/plain; charset=utf-8`.
  * - `jsonp()` with a `?callback=` answers `text/javascript; charset=utf-8`
  *   with Express's sanitised wrapper; without one, JSON. Both carry
@@ -32,6 +36,14 @@ app.get("/set-html", (_req: BunRequest, res: BunResponse) => {
 app.get("/set-header", (_req: BunRequest, res: BunResponse) => {
   res.setHeader("Content-Type", "html");
   res.send("<p>hello</p>");
+});
+app.get("/set-fields", (_req: BunRequest, res: BunResponse) => {
+  res.set({ "Content-Type": "html", "X-Ids": ["1", "2"] });
+  res.send("<p>hello</p>");
+});
+app.get("/set-type-array", (_req: BunRequest, res: BunResponse) => {
+  res.set("Content-Type", ["text/html", "text/plain"]);
+  res.send("never sent");
 });
 app.get("/type-json", (_req: BunRequest, res: BunResponse) => {
   res.type("json");
@@ -89,6 +101,17 @@ try {
     'setHeader() writes "html" as given',
     (await answer("/set-header")).type,
     "html",
+  );
+  const fields = await app.fetch("/set-fields");
+  checkEqual(
+    "set({ ... }): each header set, the type completed",
+    [fields.headers.get("content-type"), fields.headers.get("x-ids")],
+    ["text/html; charset=utf-8", "1, 2"],
+  );
+  checkEqual(
+    'set("Content-Type", [...]): a TypeError, so a 500',
+    (await app.fetch("/set-type-array")).status,
+    500,
   );
   checkEqual(
     'type("json")',

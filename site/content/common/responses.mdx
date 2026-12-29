@@ -140,16 +140,17 @@ GET /notes: 200
 
 ## The parts that matter
 
-| You want to            | Write                                             |
-| ---------------------- | ------------------------------------------------- |
-| Send text              | `res.send("Plain text")`                          |
-| Send JSON              | `res.json({ ok: true })`                          |
-| Set the status         | `res.status(201)`, before you send                |
-| Set a header           | `res.set("Location", "/books/7")`                 |
-| Send someone elsewhere | `res.redirect(301, "/new")`                       |
-| Set a cookie           | `res.cookie("theme", "dark", { httpOnly: true })` |
-| Send a file            | `await res.sendFile("notes.txt", { root })`       |
-| Send a status alone    | `res.sendStatus(204)`                             |
+| You want to            | Write                                                   |
+| ---------------------- | ------------------------------------------------------- |
+| Send text              | `res.send("Plain text")`                                |
+| Send JSON              | `res.json({ ok: true })`                                |
+| Set the status         | `res.status(201)`, before you send                      |
+| Set a header           | `res.set("Location", "/books/7")`                       |
+| Set several headers    | `res.set({ "Cache-Control": "no-store", "X-Id": "7" })` |
+| Send someone elsewhere | `res.redirect(301, "/new")`                             |
+| Set a cookie           | `res.cookie("theme", "dark", { httpOnly: true })`       |
+| Send a file            | `await res.sendFile("notes.txt", { root })`             |
+| Send a status alone    | `res.sendStatus(204)`                                   |
 
 - **`301`** says the page has moved for good, and browsers remember it. Leave the number out, `res.redirect("/new")`, for `302`, a move for now.
 - **`httpOnly: true`** keeps the cookie away from the page's scripts, so a script injected into your page cannot read it.

@@ -17,6 +17,7 @@ import type {
 import type {
   AllowedStatus,
   CookieValueFor,
+  HeaderFieldsFor,
   HeaderValueFor,
   JsonBodyFor,
   NarrowResponses,
@@ -3427,8 +3428,16 @@ export class BunResponse<
   public header<N extends string>(
     key: N,
     value: HeaderValueFor<TResponses, N>,
-  ) {
-    return this.set(key, value);
+  ): this;
+  /** Sets each header of `fields`, as {@link set}'s object form. */
+  public header<F extends object>(fields: HeaderFieldsFor<TResponses, F>): this;
+  public header(
+    key: string | Readonly<Record<string, string | string[]>>,
+    value?: string | string[],
+  ): this {
+    return typeof key === "string"
+      ? this.#setField(key, value, true)
+      : this.set(key);
   }
 
   /**
@@ -5634,15 +5643,42 @@ export class BunResponse<
   public set<N extends string>(
     name: N,
     value: HeaderValueFor<TResponses, N>,
+    replace?: boolean,
+  ): this;
+  /**
+   * Sets each header of `fields`, as Express's `res.set(fields)`: every
+   * enumerable key (inherited ones included, as Express's `for…in`) set as
+   * `set(key, value)`, so a `Content-Type` is completed and an array sets
+   * the header's several values. With declared responses, a declared name
+   * takes its declared value type.
+   */
+  public set<F extends object>(fields: HeaderFieldsFor<TResponses, F>): this;
+  public set(
+    name: string | Readonly<Record<string, string | string[]>>,
+    value?: string | string[],
     replace = true,
-  ) {
-    return this.setHeader(
-      name,
-      typeof value === "string" && isContentTypeName(name)
-        ? expressContentType(value)
-        : value,
-      replace,
-    );
+  ): this {
+    if (typeof name !== "string") {
+      for (const key in name) this.#setField(key, name[key], true);
+      return this;
+    }
+    return this.#setField(name, value, replace);
+  }
+
+  /** One header of {@link set}, its value converted with `String()` as Express does. */
+  #setField(
+    name: string,
+    value: string | string[] | undefined,
+    replace: boolean,
+  ): this {
+    const given = isArray(value) ? value.map(String) : String(value);
+    if (isContentTypeName(name)) {
+      if (isArray(given)) {
+        throw new TypeError("Content-Type cannot be set to an Array");
+      }
+      return this.setHeader(name, expressContentType(given), replace);
+    }
+    return this.setHeader(name, given, replace);
   }
 
   /**

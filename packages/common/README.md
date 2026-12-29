@@ -2386,6 +2386,10 @@ Example:
 #### Headers and response cookies
 
 - `set(name, value, replace = true)` / `setHeader` accept a string or an array.
+  `set(fields)` and `header(fields)` set each header of an object, as Express's
+  `res.set(fields)`: `res.set({ "Content-Type": "html", "X-Ids": ["1", "2"] })`.
+  Like Express, `set()` converts a value with `String()` and throws a
+  `TypeError` for a `Content-Type` array.
 - `append` / `appendHeader` add to a header instead of replacing it.
 - `get` / `getHeader`, `hasHeader`, `removeHeader`, `getHeaderNames`.
 - `getHeaders()` returns lower-cased names. `set-cookie` is an **array** of
