@@ -13,10 +13,22 @@ export const MAX_SIGNATURES = 4;
 const COMPONENT = /^@?[\w!#$%&'*+.^`|~-]+$/;
 
 /** The parameters whose type RFC 9421 §2.3 fixes: integers. */
-const INTEGER_PARAMS = new Set(["created", "expires"]);
+const INTEGER_NAMES = ["created", "expires"] as const;
+const INTEGER_PARAMS: ReadonlySet<string> = new Set(INTEGER_NAMES);
 
 /** The parameters whose type RFC 9421 §2.3 fixes: strings. */
-const STRING_PARAMS = new Set(["nonce", "keyid", "alg", "tag"]);
+const STRING_NAMES = ["nonce", "keyid", "alg", "tag"] as const;
+const STRING_PARAMS: ReadonlySet<string> = new Set(STRING_NAMES);
+
+/** Whether `key` names an integer parameter. */
+function isIntegerParam(key: string): key is (typeof INTEGER_NAMES)[number] {
+  return INTEGER_PARAMS.has(key);
+}
+
+/** Whether `key` names a string parameter. */
+function isStringParam(key: string): key is (typeof STRING_NAMES)[number] {
+  return STRING_PARAMS.has(key);
+}
 
 /** Whether `name` may be a covered component's name. */
 export function isComponentName(name: string): boolean {
@@ -64,10 +76,23 @@ function knownParams(params: Parameters): SignatureParams | undefined {
 export function parseSignatureInput(
   field: string,
 ): ReadonlyMap<string, SignatureInput> | undefined {
+  return parseSignatureInputs(field);
+}
+
+/** A signature as `parseSignatureInputs()` reads it: always with its member's value. */
+export interface ParsedSignatureInput extends SignatureInput {
+  /** The member's value serialised, without its label: the `@signature-params` line. */
+  readonly value: string;
+}
+
+/** {@link parseSignatureInput}, for the verifier: each signature carries its `value`. */
+export function parseSignatureInputs(
+  field: string,
+): ReadonlyMap<string, ParsedSignatureInput> | undefined {
   if (field.length > MAX_FIELD_LENGTH) return undefined;
   const dictionary = parseDictionary(field, MAX_SIGNATURES);
   if (dictionary === undefined || dictionary.size === 0) return undefined;
-  const out = new Map<string, SignatureInput>();
+  const out = new Map<string, ParsedSignatureInput>();
   for (const [label, member] of dictionary) {
     if (!isInnerList(member)) return undefined;
     const components: string[] = [];
@@ -114,18 +139,25 @@ export function serializeSignatureInput(
     return { value: name, params: new Map<string, BareItem>() };
   });
   const params: Parameters = new Map();
-  for (const [key, value] of Object.entries(input.params)) {
-    if (value === undefined) continue;
-    if (INTEGER_PARAMS.has(key)) {
-      if (!Number.isSafeInteger(value) || (value as number) < 0)
+  // The keys in the order they were written; only the parameters RFC 9421
+  // types are written, each checked, since a JavaScript caller may pass any.
+  const given = input.params;
+  for (const key of Object.keys(given)) {
+    if (isIntegerParam(key)) {
+      const value = given[key];
+      if (value === undefined) continue;
+      if (!Number.isSafeInteger(value) || value < 0)
         throw new TypeError(
           `the parameter ${key} must be a whole number of seconds since the epoch, not ${JSON.stringify(value)}`,
         );
-    } else if (STRING_PARAMS.has(key)) {
+      params.set(key, value);
+    } else if (isStringParam(key)) {
+      const value = given[key];
+      if (value === undefined) continue;
       if (typeof value !== "string")
         throw new TypeError(`the parameter ${key} must be a string`);
-    } else continue;
-    params.set(key, value as BareItem);
+      params.set(key, value);
+    }
   }
   const list: InnerList = { items, params };
   const out = serializeInnerList(list);

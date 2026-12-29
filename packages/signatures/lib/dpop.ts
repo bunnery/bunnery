@@ -1,7 +1,7 @@
 /** DPoP proofs (RFC 9449), made on WebCrypto. */
 import type { DpopProofOptions } from "./types";
 import { toBase64Url, utf8 } from "./bytes";
-import { joseAlgorithmOf, nowOf, randomId, signJws } from "./jose";
+import { joseAlgorithmOf, readNow, randomId, signJws } from "./jose";
 
 /**
  * The `htu` of a URL (RFC 9449 §4.2): the URL without its query and
@@ -47,7 +47,7 @@ export async function createDpopProof(
     jti: randomId(),
     htm: method,
     htu: htuOf(url),
-    iat: Math.floor(nowOf(options.now) / 1000),
+    iat: Math.floor(readNow(options.now) / 1000),
   };
   if (accessToken !== undefined) {
     const digest = await crypto.subtle.digest("SHA-256", utf8(accessToken));

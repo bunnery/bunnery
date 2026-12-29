@@ -4,9 +4,9 @@ import { htuOf } from "../dpop";
 import {
   athOf,
   MAX_ID_LENGTH,
-  nowOption,
+  readNow,
   publicJwkKey,
-  secondsOption,
+  readSeconds,
   splitJws,
   verifyJose,
 } from "./jose";
@@ -27,7 +27,7 @@ function refuse(
 }
 
 /** `htu` of a URL, or `undefined` for one that does not parse. */
-function htuOrUndefined(url: unknown): string | undefined {
+function readHtu(url: unknown): string | undefined {
   if (typeof url !== "string") return undefined;
   try {
     return htuOf(url);
@@ -65,10 +65,10 @@ export function verifyDpopProof(
   proof: string | null | undefined,
   options: VerifyDpopProofOptions,
 ): DpopVerification {
-  const now = nowOption(options.now) / 1000;
-  const maxAge = secondsOption(options.maxAge, "maxAge", 300);
-  const skew = secondsOption(options.skew, "skew", 30);
-  const expectedHtu = htuOrUndefined(options.url);
+  const now = readNow(options.now) / 1000;
+  const maxAge = readSeconds(options.maxAge, "maxAge", 300);
+  const skew = readSeconds(options.skew, "skew", 30);
+  const expectedHtu = readHtu(options.url);
   if (expectedHtu === undefined)
     throw new TypeError(
       `url must be the absolute URL the client addressed, not ${JSON.stringify(options.url)}`,
@@ -94,7 +94,7 @@ export function verifyDpopProof(
     return refuse(`its jti must have 1 to ${MAX_ID_LENGTH} characters`);
   if (htm !== options.method)
     return refuse(`its htm is not ${JSON.stringify(options.method)}`);
-  if (htuOrUndefined(htu) !== expectedHtu)
+  if (readHtu(htu) !== expectedHtu)
     return refuse(`its htu is not ${JSON.stringify(expectedHtu)}`);
   if (typeof iat !== "number" || !Number.isFinite(iat))
     return refuse("its iat is not a number");
