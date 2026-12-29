@@ -3461,6 +3461,25 @@ export function driverContract(
         await driver.removeJob(q, id);
       });
 
+      it("keeps a restored record's attempt resets, alone and in a batch", async () => {
+        const q = scope("restored-resets");
+        const now = Date.now();
+        await driver.addJob(
+          q,
+          makeJob({ id: "alone", runAt: now, attemptResets: 3 }),
+        );
+        expect((await driver.getJob(q, "alone"))?.attemptResets).toBe(3);
+        await driver.addJobs(q, [
+          makeJob({ id: "fresh", runAt: now }),
+          makeJob({ id: "batched", runAt: now, attemptResets: 2 }),
+        ]);
+        expect((await driver.getJob(q, "batched"))?.attemptResets).toBe(2);
+        expect((await driver.getJob(q, "fresh"))?.attemptResets ?? 0).toBe(0);
+        for (const id of ["alone", "fresh", "batched"]) {
+          await driver.removeJob(q, id);
+        }
+      });
+
       it("counts and lists by state", async () => {
         const q = scope("counts");
         const now = Date.now();

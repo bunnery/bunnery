@@ -746,10 +746,11 @@ function buildDefinition(
           { name: "processed_by_host", type: stampType },
           { name: "processed_by_pid", type: "INTEGER" },
           // `attemptResets`: how many times a retry with `resetAttempts`
-          // numbered the job's attempts from 0 again. Written only by that
-          // retry, and named by no insert, so a table without it (not yet
-          // synced) still takes every insert; a sync adds it with its default
-          // and no rewrite.
+          // numbered the job's attempts from 0 again. Written by that retry,
+          // and by a statement of its own after inserting a restored record
+          // that carries one; named by no insert, so a table without it (not
+          // yet synced) still takes every insert. A sync adds it with its
+          // default and no rewrite.
           {
             name: "attempt_resets",
             type: "INTEGER",

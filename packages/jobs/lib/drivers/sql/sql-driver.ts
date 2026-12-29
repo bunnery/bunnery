@@ -2642,11 +2642,39 @@ export class SqlDriver implements JobsDriver {
     );
 
     if (added > 0) {
+      await this.#keepAttemptResets(q, [job]);
       return { job: jsonClone(job), added: true };
     }
 
     const existing = await this.getJob(q, job.id);
     return { job: existing ?? jsonClone(job), added: false };
+  }
+
+  /**
+   * Writes the `attemptResets` of records just inserted that carry one: a
+   * record restored from elsewhere, since no queue path adds a job already
+   * retried. Its own statement, so no insert names the column and the
+   * insert's column lists stay as they are; skipped where the table does not
+   * have the column yet, as a retry's count is.
+   */
+  async #keepAttemptResets(q: QueueRef, jobs: JobRecord[]): Promise<void> {
+    const counted = jobs.filter((job) => (job.attemptResets ?? 0) > 0);
+    if (counted.length === 0) {
+      return;
+    }
+    await this.#withAttemptResetsColumn(
+      async () => {
+        for (const job of counted) {
+          const { bind, values } = this.#binder();
+          await this.#runPoint(
+            `UPDATE ${this.#tables.jobs} SET attempt_resets = ${bind(job.attemptResets)}
+              WHERE ns = ${bind(q.ns)} AND queue = ${bind(q.queue)} AND id = ${bind(job.id)}`,
+            values,
+          );
+        }
+      },
+      async () => {},
+    );
   }
 
   /**
@@ -2681,7 +2709,15 @@ export class SqlDriver implements JobsDriver {
 
     for (let start = 0; start < jobs.length; start += INSERT_CHUNK) {
       const chunk = jobs.slice(start, start + INSERT_CHUNK);
-      results.push(...(await this.#insertChunk(q, chunk)));
+      const inserted = await this.#insertChunk(q, chunk);
+      // A restored record's count; a chunk of new jobs carries none.
+      if (chunk.some((job) => (job.attemptResets ?? 0) > 0)) {
+        await this.#keepAttemptResets(
+          q,
+          inserted.flatMap((result) => (result.added ? [result.job] : [])),
+        );
+      }
+      results.push(...inserted);
     }
 
     await this.#refreshStatistics(jobs.length);
