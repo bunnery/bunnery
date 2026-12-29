@@ -343,6 +343,7 @@ export const sections: Section[] = [
           "how-to/add-jobs-over-http",
           "how-to/serve-the-jobs-api-docs",
           "how-to/call-the-jobs-api-with-a-typed-client",
+          "how-to/show-api-errors-in-another-language",
           "how-to/manage-typed-jobs-over-http",
           "how-to/log-jobs-with-pino",
           "how-to/export-queue-metrics-to-prometheus",

@@ -1,0 +1,182 @@
+---
+title: Show jobs API errors in another language
+navTitle: Errors in another language
+description: Word the @bunnery/jobs management API's errors in your reader's language from each problem's code and context, with the English kept for the rest.
+related:
+  - /jobs/management/
+  - /jobs/how-to/call-the-jobs-api-with-a-typed-client/
+  - /i18n/quick-start/
+---
+
+An admin page in French shows the jobs API's refusals too: a job that is gone, a retry that is not possible. Each refusal is a problem (an error answer in a fixed JSON shape) with a `code` and an English `detail`. A problem whose `detail` names a value, such as the queue or the job, also carries that value in `context`. So your page writes its own sentence from `code` and `context`, in any language, and never has to read the English sentence.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs @bunnery/common @bunnery/i18n zod
+```
+
+Create `server.ts`. It serves the management API over one queue with one job:
+
+```ts title="server.ts" from="examples/docs/jobs/how-to/show-api-errors-in-another-language/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+
+// publishEvents: the API's live events show the jobs.
+const jobs = new BunJobs({
+  namespace: "my-app",
+  publishEvents: true,
+});
+jobs.define("send-welcome", () => "sent");
+const mail = jobs.queue("mail");
+const options = { jobId: "welcome-ada" };
+await mail.add("send-welcome", {}, options);
+
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs",
+  authorize: () => true,
+});
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+await app.listen(3000);
+const url = "http://localhost:3000/admin/jobs";
+console.log(`Listening on ${url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/admin/jobs
+```
+
+Leave it running. Create `fr.json`, the French a translator keeps, by the full key of each sentence:
+
+```json title="fr.json" from="examples/docs/jobs/how-to/show-api-errors-in-another-language/fr.json"
+{
+  "problems.JOB_NOT_FOUND": "Aucune tâche « {id} » dans la file « {queue} »",
+  "problems.ROUTE_NOT_FOUND": "Rien ne répond à {method} {path}",
+  "problems.JOB_STATE_CONFLICT": "Impossible tant que la tâche est {state}"
+}
+```
+
+Create `words.ts`, your page's own sentence for each code in English, with the French loaded from the file:
+
+```ts title="words.ts" from="examples/docs/jobs/how-to/show-api-errors-in-another-language/words.ts"
+import { createI18n, defineMessages } from "@bunnery/i18n";
+
+// Your own sentence for each code, with the
+// problem's context values as its arguments.
+export const PROBLEMS = defineMessages("problems", {
+  JOB_NOT_FOUND: 'No job "{id}" in queue "{queue}"',
+  ROUTE_NOT_FOUND: "Nothing answers {method} {path}",
+  JOB_STATE_CONFLICT: "Not while the job is {state}",
+});
+
+// The French, from a file a translator keeps.
+const fr = await Bun.file("fr.json").text();
+
+export const i18n = createI18n({
+  catalogues: [PROBLEMS],
+  messages: { fr },
+});
+```
+
+Create `try.ts`. It makes four requests the API refuses, and words each refusal:
+
+```ts title="try.ts" from="examples/docs/jobs/how-to/show-api-errors-in-another-language/try.ts"
+import { z } from "zod";
+import { i18n, PROBLEMS } from "./words";
+
+const base = "http://localhost:3000/admin/jobs";
+const ProblemSchema = z.object({
+  code: z.string(),
+  detail: z.string(),
+  context: z.record(z.string(), z.json()).optional(),
+});
+type Problem = z.infer<typeof ProblemSchema>;
+
+// The context's text and number values, as arguments.
+function argumentsOf(problem: Problem) {
+  const args: Record<string, string | number> = {};
+  const context = problem.context ?? {};
+  for (const [key, value] of Object.entries(context)) {
+    if (typeof value === "string") args[key] = value;
+    if (typeof value === "number") args[key] = value;
+  }
+  return args;
+}
+
+// Your words for a code you know, else the API's English.
+function word(problem: Problem, locale: string) {
+  if (!Object.hasOwn(PROBLEMS.messages, problem.code)) {
+    return problem.detail;
+  }
+  const { t } = i18n.forLocale(locale);
+  const key = `problems.${problem.code}`;
+  return t(key, argumentsOf(problem));
+}
+
+async function show(path: string, init?: RequestInit) {
+  const response = await fetch(`${base}${path}`, init);
+  const body = await response.json();
+  const problem = ProblemSchema.parse(body);
+  const context = JSON.stringify(problem.context);
+  console.log(`${problem.code} ${context}`);
+  console.log(`  en: ${problem.detail}`);
+  console.log(`  fr: ${word(problem, "fr")}`);
+}
+
+const json = { "content-type": "application/json" };
+await show("/queues/mail/jobs/welcome-bo");
+await show("/queues/mail/nowhere", { method: "POST" });
+await show("/queues/mail/jobs/welcome-ada/retry", {
+  method: "POST",
+  headers: json,
+  body: "{}",
+});
+// A code with no words of yours keeps the English.
+await show("/queues/mail/jobs/welcome-ada/retry", {
+  method: "POST",
+});
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+JOB_NOT_FOUND {"queue":"mail","id":"welcome-bo"}
+  en: Job "welcome-bo" was not found
+  fr: Aucune tâche « welcome-bo » dans la file « mail »
+ROUTE_NOT_FOUND {"method":"POST","path":"/admin/jobs/queues/mail/nowhere"}
+  en: No route for POST /admin/jobs/queues/mail/nowhere
+  fr: Rien ne répond à POST /admin/jobs/queues/mail/nowhere
+JOB_STATE_CONFLICT {"state":"waiting"}
+  en: The job cannot be retried while it is waiting
+  fr: Impossible tant que la tâche est waiting
+UNSUPPORTED_MEDIA_TYPE undefined
+  en: Requests that change state must be application/json
+  fr: Requests that change state must be application/json
+```
+
+## What the code does
+
+- **`code`** says which refusal it is. It never changes, so it is the key of your sentence.
+- **`context`** holds each value the `detail` names, under a key that is the same for every problem of that code: `queue` and `id` for `JOB_NOT_FOUND`, `method` and `path` for `ROUTE_NOT_FOUND`. The package README lists the keys of every code, under "What a problem's context holds".
+- **`defineMessages`** and **`createI18n`** from @bunnery/i18n hold your sentences, and `t` puts the context's values into them.
+- **A code you have no sentence for** keeps the API's English `detail`, as the last refusal shows. Its `detail` names no value, so it has no `context`.
+- **A state** such as `waiting` is a machine word too. Translate it from your own list of states before you put it in a sentence.
+
+`context` holds only what the caller sent, or may read anyway: a name it asked for, a state, a limit. A server error (a status of 500 or more) carries none, and its `detail` is always the generic title.
+
+## Next
+
+[Call the jobs admin API with a typed client](/jobs/how-to/call-the-jobs-api-with-a-typed-client/) types each route's answer, its problem codes included.
