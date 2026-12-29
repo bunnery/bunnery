@@ -18,10 +18,58 @@
     "reason": "the type this field has always had (it was `@routejs/router`'s), kept so code written against it still compiles"
   },
   {
+    "file": "packages/contract/lib/errors.ts",
+    "rule": "no-restricted-syntax",
+    "count": 2,
+    "reason": "a diagnostic sink: any value an error names, logged as is; the class cannot take a type per call"
+  },
+  {
+    "file": "packages/contract/lib/guard.ts",
+    "rule": "no-restricted-syntax",
+    "count": 2,
+    "reason": "a receiver's input, and a loose receiver's output: what arrives, passed on unchecked by its policy"
+  },
+  {
+    "file": "packages/contract/lib/guard.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "a receiver's input: whatever arrives, which the guard checks"
+  },
+  {
+    "file": "packages/contract/lib/schemas.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "a pass-through schema: the Standard Schema input it must accept, claimed as the type its caller names without a check"
+  },
+  {
+    "file": "packages/contract/lib/schemas.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "a record built from the schema map's own keys, which its type cannot see built"
+  },
+  {
+    "file": "packages/contract/lib/schemas.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "a pass-through schema: the Standard Schema input it must accept, claimed as the type its caller names without a check"
+  },
+  {
+    "file": "packages/contract/lib/schemas.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "a schema known only as JSON Schema checks nothing, so what it lets through is unknown unless the caller names it"
+  },
+  {
     "file": "packages/contract/lib/standardSchema.ts",
     "rule": "no-restricted-syntax",
     "count": 13,
     "reason": "the Standard Schema spec's own types, kept as the spec writes them so that every library's schemas fit"
+  },
+  {
+    "file": "packages/contract/lib/transport.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "a reader's input: any value, which it checks for a contract"
   },
   {
     "file": "packages/encryption/lib/standardSchema.ts",

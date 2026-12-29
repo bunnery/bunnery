@@ -525,9 +525,9 @@ Types: `AcceptsFunction`, `AdapterOptions`, `AllowedStatus`, `AnyContract`, `Ass
 
 ### `@bunnery/common/contract`
 
-Values: `CONTRACT`, `ConfigError`, `ContractError`, `attachContract`, `channelContract`, `channelErrorFrame`, `createReceiver`, `createSender`, `defineTransport`, `describeContract`, `documented`, `forwardContract`, `getContract`, `mergeContracts`, `recordOf`, `validateStandard`, `wsTransport`
+Values: `CONTRACT`, `ConfigError`, `ContractError`, `attachContract`, `channelContract`, `channelErrorFrame`, `createReceiver`, `createSender`, `defineTransport`, `describeContract`, `documented`, `forwardContract`, `getContract`, `mergeContracts`, `readError`, `recordOf`, `validateStandard`, `wsTransport`
 
-Types: `AnyContract`, `Carries`, `ChannelContract`, `ChannelErrorCode`, `ChannelErrorFrame`, `ChannelMessage`, `ChannelMessages`, `ChannelMeta`, `ChannelRequestSchemas`, `ChannelSpec`, `Contract`, `ContractDef`, `ContractDescription`, `ContractEncoding`, `ContractEntry`, `ContractKind`, `ContractLogEvent`, `ContractLogSink`, `ContractLogger`, `ContractLoggerLike`, `ContractMeta`, `ContractWire`, `Guard`, `GuardOptions`, `IssueContext`, `MediaMap`, `Policy`, `Received`, `Sent`, `Side`, `SideSpec`, `StandardJSONSchemaV1`, `StandardOutcome`, `StandardSchemaV1`, `StandardTypedV1`, `Transport`, `TransportSpec`, `ValidationIssue`, `WireInput`
+Types: `AnyContract`, `Carries`, `ChannelContract`, `ChannelErrorCode`, `ChannelErrorFrame`, `ChannelMessage`, `ChannelMessages`, `ChannelMeta`, `ChannelRequestSchemas`, `ChannelSpec`, `Contract`, `ContractDef`, `ContractDescription`, `ContractEncoding`, `ContractEntry`, `ContractKind`, `ContractLogEvent`, `ContractLogSink`, `ContractLogger`, `ContractLoggerLike`, `ContractMeta`, `ContractWire`, `Guard`, `GuardOptions`, `IssueContext`, `JsonObject`, `JsonPrimitive`, `JsonValue`, `MediaMap`, `Policy`, `Received`, `Sent`, `Side`, `SideSpec`, `StandardJSONSchemaV1`, `StandardOutcome`, `StandardSchemaV1`, `StandardTypedV1`, `Transport`, `TransportSpec`, `ValidationIssue`, `WireInput`
 
 ### `@bunnery/common/envelope`
 

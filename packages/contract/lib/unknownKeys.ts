@@ -14,10 +14,13 @@
 const MAX_DEPTH = 32;
 
 /** Whether `value` is a plain object: `{}` or `Object.create(null)`, not an array, a `Date` or a class instance. */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+function isPlainObject(value: unknown): value is object {
   if (typeof value !== "object" || value === null) return false;
-  const proto: unknown = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
+  // Compared where it is read: the prototype is typed `any`.
+  return (
+    Object.getPrototypeOf(value) === Object.prototype ||
+    Object.getPrototypeOf(value) === null
+  );
 }
 
 /** `key` appended to `path`, dot-joined as an issue's path is. */
@@ -39,42 +42,67 @@ function join(path: string, key: string): string {
  * @param limit  The most paths to return (default 20): a body with
  *   thousands of unknown keys costs that many, not more.
  */
-export function droppedKeys(
-  input: unknown,
-  output: unknown,
+export function droppedKeys<TInput, TOutput>(
+  input: TInput,
+  output: TOutput,
   limit = 20,
 ): string[] {
-  const found: string[] = [];
-  const walk = (from: unknown, to: unknown, path: string, depth: number) => {
-    if (from === to || depth > MAX_DEPTH || found.length >= limit) return;
-    if (Array.isArray(from) && Array.isArray(to)) {
-      const length = Math.min(from.length, to.length);
-      for (let i = 0; i < length && found.length < limit; i++) {
-        walk(from[i], to[i], join(path, String(i)), depth + 1);
-      }
-      return;
+  return readDropped(input, output, "", 0, limit, []);
+}
+
+/**
+ * Walks `from` (the input) and `to` (the output) together from `path`,
+ * pushing onto `found` each key `from` has and `to` does not, and returns
+ * `found`: {@link droppedKeys}' walk, one level per call.
+ */
+function readDropped(
+  from: unknown,
+  to: unknown,
+  path: string,
+  depth: number,
+  limit: number,
+  found: string[],
+): string[] {
+  if (from === to || depth > MAX_DEPTH || found.length >= limit) return found;
+  if (Array.isArray(from) && Array.isArray(to)) {
+    const length = Math.min(from.length, to.length);
+    for (let i = 0; i < length && found.length < limit; i++) {
+      readDropped(
+        from[i],
+        to[i],
+        join(path, String(i)),
+        depth + 1,
+        limit,
+        found,
+      );
     }
-    // The output must be a plain object (what a schema builds); the input
-    // only an object, since a parsed query or a framework's body may carry a
-    // prototype of its own.
-    if (
-      typeof from !== "object" ||
-      from === null ||
-      Array.isArray(from) ||
-      !isPlainObject(to)
-    ) {
-      return;
+    return found;
+  }
+  // The output must be a plain object (what a schema builds); the input
+  // only an object, since a parsed query or a framework's body may carry a
+  // prototype of its own.
+  if (
+    typeof from !== "object" ||
+    from === null ||
+    Array.isArray(from) ||
+    !isPlainObject(to)
+  ) {
+    return found;
+  }
+  for (const key of Object.keys(from)) {
+    if (found.length >= limit) return found;
+    if (!Object.hasOwn(to, key)) {
+      found.push(join(path, key));
+    } else {
+      readDropped(
+        Reflect.get(from, key),
+        Reflect.get(to, key),
+        join(path, key),
+        depth + 1,
+        limit,
+        found,
+      );
     }
-    const record = from as Record<string, unknown>;
-    for (const key of Object.keys(record)) {
-      if (found.length >= limit) return;
-      if (!Object.hasOwn(to, key)) {
-        found.push(join(path, key));
-      } else {
-        walk(record[key], to[key], join(path, key), depth + 1);
-      }
-    }
-  };
-  walk(input, output, "", 0);
+  }
   return found;
 }

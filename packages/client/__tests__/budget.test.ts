@@ -211,12 +211,17 @@ const BUNDLE_BUDGET = {
  * 6,895 → 7,313 gzipped, so 19 → 20.5 KiB and 7 → 7.5 KiB. Loading it with
  * its own `import()` kept this chunk under 7 KiB gzipped but made Bun add a
  * chunk-preload runtime and two chunks, a worse trade.
+ *
+ * Raised 2026-12-29 for @bunnery/contract's checking readers (contracts,
+ * parts and keyed declarations read through guards instead of casts, and
+ * `readError`): 20,984 → 22,304 bytes minified, 7,487 → 7,787 gzipped, so
+ * 20.5 → 22.5 KiB and 7.5 → 8 KiB (the maintainer's decision).
  */
 const CHECKS_BUDGET = {
   /** The chunk, minified, in bytes. */
-  minifiedBytes: 20.5 * 1024,
+  minifiedBytes: 22.5 * 1024,
   /** The chunk gzipped, in bytes. */
-  gzipBytes: 7.5 * 1024,
+  gzipBytes: 8 * 1024,
 } as const;
 
 /**

@@ -13,6 +13,7 @@ import type {
   ContractMeta,
   ContractWire,
   PartDecl,
+  PartsDecl,
   Schema,
   Side,
   SideSpec,
@@ -28,7 +29,15 @@ import {
   kindOf,
   nestedOf,
 } from "./schemas";
-import { isSchema, makeContract, SIDES } from "./transport";
+import {
+  checkContractDef,
+  isSchema,
+  makeContract,
+  readKeyed,
+  readParts,
+  readShape,
+  SIDES,
+} from "./transport";
 
 /** One schema in a contract, located. */
 export interface ContractEntry {
@@ -168,15 +177,39 @@ function unitId(side: Side, key: string | undefined, part: string): string {
   return `${side}\u0000${key ?? ""}\u0000${part}`;
 }
 
-/** A side's declarations, as `[key, parts]` pairs (`key` absent on an unkeyed side). */
+/**
+ * A side's declarations in `contract`, as `[key, parts]` pairs (`key`
+ * absent on an unkeyed side); none when the side is not declared.
+ */
 function variants(
+  contract: AnyContract,
   spec: SideSpec,
-  def: unknown,
-): [string | undefined, Record<string, unknown>][] {
-  if (typeof def !== "object" || def === null) return [];
-  return spec.key === undefined
-    ? [[undefined, def as Record<string, unknown>]]
-    : Object.entries(def as Record<string, Record<string, unknown>>);
+  side: Side,
+): [string | undefined, PartsDecl][] {
+  const where = `${contract.transport.name} ${side}`;
+  if (spec.key === undefined) {
+    const shape = readShape(where, spec, Reflect.get(contract.def, side));
+    return shape === undefined ? [] : [[undefined, shape]];
+  }
+  return Object.entries(
+    readKeyed(where, spec, Reflect.get(contract.def, side)) ?? {},
+  );
+}
+
+/**
+ * Where each merged part came from, as `mergeContracts` recorded it under
+ * {@link ORIGINS} (a `Map` of unit id to origin, perhaps from another copy
+ * of this package): a lookup, which answers `undefined` for an unmerged
+ * contract.
+ */
+function readOrigins(stored: unknown): (id: string) => string | undefined {
+  if (!(stored instanceof Map)) return () => undefined;
+  return (id) => readOrigin(stored.get(id));
+}
+
+/** One recorded origin, when it is a string. */
+function readOrigin(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
 }
 
 /** A row's located fields, before its schema. */
@@ -204,13 +237,13 @@ function partRows(
   side: Side,
   key: string | undefined,
   variant: string | undefined,
-  parts: Readonly<Record<string, unknown>>,
-  origins: ReadonlyMap<string, string> | undefined,
+  parts: PartsDecl,
+  originOf: (id: string) => string | undefined,
 ): void {
   for (const part of spec.parts) {
-    const decl = parts[part] as PartDecl | undefined;
+    const decl = parts[part];
     if (decl === undefined) continue;
-    const origin = origins?.get(unitId(side, key, part));
+    const origin = originOf(unitId(side, key, part));
     const base = {
       side,
       ...(spec.key === undefined ? {} : { keyName: spec.key, key }),
@@ -269,32 +302,34 @@ function variantsTable(
  * @param contract Any contract (a merged one gives each row its origin).
  */
 export function describeContract(contract: AnyContract): ContractDescription {
-  const origins = (contract as { [ORIGINS]?: ReadonlyMap<string, string> })[
-    ORIGINS
-  ];
+  const originOf = readOrigins(
+    ORIGINS in contract ? contract[ORIGINS] : undefined,
+  );
   const sides: ContractDescription["sides"] = {};
   const entries: ContractEntry[] = [];
   for (const side of SIDES) {
     const spec = contract.transport[side];
-    const def = (contract.def as Partial<Record<Side, unknown>> | undefined)?.[
-      side
-    ];
-    if (spec === undefined || def === undefined) continue;
-    const found = variants(spec, def);
+    if (spec === undefined || Reflect.get(contract.def, side) === undefined) {
+      continue;
+    }
+    const found = variants(contract, spec, side);
     const byKey = new Map(found);
-    const keys =
-      spec.key === undefined
-        ? [undefined]
-        : canonicalKeys(found.map(([k]) => k as string));
-    sides[side] =
-      spec.key === undefined
-        ? { declared: true }
-        : { declared: true, keys: keys as string[] };
+    let keys: (string | undefined)[];
+    if (spec.key === undefined) {
+      keys = [undefined];
+      sides[side] = { declared: true };
+    } else {
+      const named = canonicalKeys(
+        found.flatMap(([k]) => (k === undefined ? [] : [k])),
+      );
+      keys = named;
+      sides[side] = { declared: true, keys: named };
+    }
     for (const key of keys) {
       const parts = byKey.get(key) ?? {};
       const declared = variantsOf(parts);
       if (declared === undefined) {
-        partRows(entries, spec, side, key, undefined, parts, origins);
+        partRows(entries, spec, side, key, undefined, parts, originOf);
         continue;
       }
       // One row per (variant, part, mediaType), flat (plan Q-H21).
@@ -305,8 +340,12 @@ export function describeContract(contract: AnyContract): ContractDescription {
           side,
           key,
           variant.name,
-          variant.parts as Readonly<Record<string, unknown>>,
-          origins,
+          readParts(
+            `${contract.transport.name} ${side} variant ${JSON.stringify(variant.name)}`,
+            spec,
+            variant.parts,
+          ),
+          originOf,
         );
       }
       if (side === "outbound" && key !== undefined) {
@@ -352,15 +391,23 @@ function declChecks(decl: PartDecl): boolean {
 }
 
 /** JSON with sorted keys and no `$schema`, so two JSON Schemas compare by content. */
-function canonicalJson(value: unknown): string {
-  return JSON.stringify(value, (_k, v: unknown) => {
-    if (typeof v !== "object" || v === null || Array.isArray(v)) return v;
-    const sorted: Record<string, unknown> = {};
-    for (const k of Object.keys(v).sort(byCodeUnit)) {
-      if (k !== "$schema") sorted[k] = (v as Record<string, unknown>)[k];
-    }
-    return sorted;
-  });
+function canonicalJson<V>(value: V): string {
+  return JSON.stringify(value, sortedMembers);
+}
+
+/**
+ * `canonicalJson`'s replacer: an object (not an array) as a copy with its
+ * keys sorted and no `$schema`; anything else as it is.
+ */
+function sortedMembers<V>(_key: string, value: V): V | object {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return value;
+  }
+  const sorted = {};
+  for (const k of Object.keys(value).sort(byCodeUnit)) {
+    if (k !== "$schema") Reflect.set(sorted, k, Reflect.get(value, k));
+  }
+  return sorted;
 }
 
 /** A declaration's JSON Schema documents by media type (`""` for a plain schema), or `undefined` where a member has none. */
@@ -419,7 +466,7 @@ function jsonDocs(decl: PartDecl): Map<string, string | undefined> {
 export function mergeContracts<T extends TransportSpec>(
   layers: readonly {
     /** The layer's contract. */
-    readonly contract: Contract<T, unknown>;
+    readonly contract: Contract<T, object>;
     /** What the layer is (`"adapter"`, `"router /users"`, `"GET /users/:id"`), recorded on each row it wins. */
     readonly origin: string;
   }[],
@@ -440,12 +487,15 @@ export function mergeContracts<T extends TransportSpec>(
     }
   }
   let logger: ContractLogger | undefined;
-  const warn = (message: string, fields: Record<string, unknown>): void => {
+  const warn = (
+    message: string,
+    fields: Omit<Parameters<ContractLogger["warn"]>[1], "transport">,
+  ): void => {
     logger ??= resolveContractLogger(options.logger);
     logger.warn(message, { transport: transport.name, ...fields });
   };
 
-  const def: Partial<Record<Side, Record<string, unknown>>> = {};
+  const def: { inbound?: object; outbound?: object } = {};
   const origins = new Map<string, string>();
   for (const side of SIDES) {
     const spec = transport[side];
@@ -457,24 +507,21 @@ export function mergeContracts<T extends TransportSpec>(
     // as variants: that key is replaced whole, never merged per part (Q-H22).
     const wholes = new Map<
       string | undefined,
-      { parts: Record<string, unknown>; origin: string }[]
+      { parts: PartsDecl; origin: string }[]
     >();
     const variantKeys = new Set<string | undefined>();
     let declared = false;
     for (const layer of layers) {
-      const sideDef = (layer.contract.def as Partial<Record<Side, unknown>>)?.[
-        side
-      ];
-      if (sideDef === undefined) continue;
+      if (Reflect.get(layer.contract.def, side) === undefined) continue;
       declared = true;
-      for (const [key, parts] of variants(spec, sideDef)) {
+      for (const [key, parts] of variants(layer.contract, spec, side)) {
         if (!keys.has(key)) keys.set(key, new Set());
         const list = wholes.get(key) ?? [];
         list.push({ parts, origin: layer.origin });
         wholes.set(key, list);
         if (variantsOf(parts) !== undefined) variantKeys.add(key);
         for (const part of spec.parts) {
-          const decl = parts[part] as PartDecl | undefined;
+          const decl = parts[part];
           if (decl === undefined) continue;
           keys.get(key)!.add(part);
           const id = unitId(side, key, part);
@@ -490,7 +537,7 @@ export function mergeContracts<T extends TransportSpec>(
       }
     }
     if (!declared) continue;
-    const merged: Record<string, Record<string, unknown>> = {};
+    const merged: Record<string, PartsDecl> = {};
     for (const [key, parts] of keys) {
       if (variantKeys.has(key)) {
         // Replaced whole: the innermost declaration of the key on the
@@ -503,7 +550,7 @@ export function mergeContracts<T extends TransportSpec>(
         }
         continue;
       }
-      const out: Record<string, unknown> = {};
+      const out: Record<string, PartDecl> = {};
       for (const part of spec.parts) {
         if (!parts.has(part)) continue;
         const id = unitId(side, key, part);
@@ -555,11 +602,15 @@ export function mergeContracts<T extends TransportSpec>(
     }
     def[side] = spec.key === undefined ? merged[""] : merged;
   }
-  const meta = Object.assign(
+  const meta = layers.reduce<ContractMeta>(
+    (into, layer) => Object.assign(into, layer.contract.meta),
     {},
-    ...layers.map((l) => l.contract.meta),
-  ) as ContractMeta;
-  const contract = makeContract(transport, def as ContractDef<T>, meta);
+  );
+  // Every part came from a layer's own declaration: checking the result
+  // types it as the transport's declaration, and never throws on one made
+  // by `contract()`.
+  checkContractDef(transport, def);
+  const contract = makeContract(transport, def, meta);
   Object.defineProperty(contract, ORIGINS, {
     value: origins,
     enumerable: false,

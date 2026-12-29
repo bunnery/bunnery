@@ -84,6 +84,7 @@ describe("the package in a browser bundle", () => {
       "lib/media.ts",
       "lib/model.ts",
       "lib/protoKeys.ts",
+      "lib/readError.ts",
       "lib/schemas.ts",
       "lib/transport.ts",
     ]);

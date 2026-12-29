@@ -97,6 +97,7 @@ describe("the contract subpath in a browser bundle", () => {
       "bun-contract:media.ts",
       "bun-contract:model.ts",
       "bun-contract:protoKeys.ts",
+      "bun-contract:readError.ts",
       "bun-contract:schemas.ts",
       "bun-contract:transport.ts",
       "contract/index.ts",

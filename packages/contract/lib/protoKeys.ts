@@ -23,7 +23,7 @@ import type { GuardOptions } from "./model";
  * Built-in types whose instances are neither stripped nor walked, Nest's
  * `BUILT_IN_TYPES`: their own state is not data a client sent.
  */
-const BUILT_IN_TYPES: readonly unknown[] = [
+const BUILT_IN_TYPES: readonly object[] = [
   Date,
   RegExp,
   Error,
@@ -95,10 +95,7 @@ export function checkProtoKeyRule(
  * was), and is synchronous. Like Nest's, it walks without a cycle check: the
  * values it is given are parsed input, which cannot be cyclic.
  */
-export function stripProtoKeys(
-  value: unknown,
-  rule: ProtoKeyRule = "nest",
-): void {
+export function stripProtoKeys<T>(value: T, rule: ProtoKeyRule = "nest"): void {
   if (
     value === null ||
     typeof value !== "object" ||
@@ -107,37 +104,45 @@ export function stripProtoKeys(
     return;
   }
   if (isBuiltIn(value)) return;
-  const record = value as Record<string, unknown>;
   if (Array.isArray(value)) {
     // `for…in` visits the items present, as Nest's `Object.values()` does,
     // without allocating the array of them.
-    for (const index in record) stripProtoKeys(record[index], rule);
+    const items: object = value;
+    for (const index in items) stripProtoKeys(Reflect.get(items, index), rule);
     return;
   }
-  if (Object.hasOwn(record, "__proto__")) {
-    Reflect.deleteProperty(record, "__proto__");
+  if (Object.hasOwn(value, "__proto__")) {
+    Reflect.deleteProperty(value, "__proto__");
   }
   if (rule === "nest") {
-    if (Object.hasOwn(record, "prototype")) {
-      Reflect.deleteProperty(record, "prototype");
+    if (Object.hasOwn(value, "prototype")) {
+      Reflect.deleteProperty(value, "prototype");
     }
     // Whatever its value: a falsy one (null, 0, false, "") shadows the
     // prototype's all the same (Nest's comment).
     if (
-      Object.hasOwn(record, "constructor") &&
-      !BUILT_IN_TYPES.includes(record.constructor)
+      Object.hasOwn(value, "constructor") &&
+      !BUILT_IN_TYPES.includes(value.constructor)
     ) {
-      Reflect.deleteProperty(record, "constructor");
+      Reflect.deleteProperty(value, "constructor");
     }
-  } else if (Object.hasOwn(record, "constructor")) {
-    const constructor: unknown = record.constructor;
-    if (
-      typeof constructor === "object" &&
-      constructor !== null &&
-      Object.hasOwn(constructor, "prototype")
-    ) {
-      Reflect.deleteProperty(record, "constructor");
-    }
+  } else if (
+    Object.hasOwn(value, "constructor") &&
+    holdsPrototype(Reflect.get(value, "constructor"))
+  ) {
+    Reflect.deleteProperty(value, "constructor");
   }
-  for (const key in record) stripProtoKeys(record[key], rule);
+  for (const key in value) stripProtoKeys(value[key], rule);
+}
+
+/**
+ * Whether `value` is an object with an own `prototype` key: the
+ * `{"constructor":{"prototype":{…}}}` shape `"minimal"` strips.
+ */
+function holdsPrototype(value: unknown): value is object {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    Object.hasOwn(value, "prototype")
+  );
 }

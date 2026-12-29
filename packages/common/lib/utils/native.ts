@@ -7,6 +7,7 @@
  * until-promise) with lean implementations backed by the standard library
  * and Bun primitives.
  */
+import type { JsonPrimitive, JsonValue } from "@bunnery/contract/lib/json";
 import { Buffer, kMaxLength } from "node:buffer";
 import { loadCrypto, loadZlib } from "./lazyDeps";
 
@@ -20,12 +21,9 @@ type IsAny<T> = 0 extends 1 & T ? true : false;
 /** Flattens an intersection into one object type, for readable hovers. */
 type Simplify<T> = { [K in keyof T]: T[K] } & {};
 
-/** A value `JSON.parse` can produce: what survives a JSON round trip. */
-export type JsonPrimitive = string | number | boolean | null;
-
-/** Any JSON document — a primitive, an array of them, or an object of them. */
-export type JsonValue =
-  JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
+// The JSON types live in @bunnery/contract, the browser-safe core every
+// package can name; @bunnery/common re-exports them unchanged.
+export type { JsonPrimitive, JsonValue } from "@bunnery/contract/lib/json";
 
 /**
  * What `JSON.stringify` refuses to write: it drops such a property from an

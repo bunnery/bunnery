@@ -5,7 +5,7 @@
  */
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from "./standardSchema";
 import type { AnyContract, ContractKind, MaybePromise, Schema } from "./model";
-import { isPromiseLike } from "./model";
+import { isContract, isPromiseLike } from "./model";
 
 /**
  * A Standard JSON Schema converter (`~standard.jsonSchema`): one JSON Schema
@@ -23,11 +23,19 @@ export type JsonSchemaConverter = StandardJSONSchemaV1.Converter;
  *
  * @internal
  */
-export type JsonSchemaSource = Record<string, unknown> | JsonSchemaConverter;
+export type JsonSchemaSource = JsonSchemaDocument | JsonSchemaConverter;
+
+/**
+ * One JSON Schema document, typed as the Standard JSON Schema spec types
+ * what a converter returns.
+ *
+ * @internal
+ */
+export type JsonSchemaDocument = ReturnType<JsonSchemaConverter["input"]>;
 
 /** A Standard Schema whose `~standard` also carries a JSON Schema converter. */
 export interface SchemaWithJson<
-  Input = unknown,
+  Input = StandardSchemaV1.InferInput<StandardSchemaV1>,
   Output = Input,
 > extends StandardSchemaV1<Input, Output> {
   /** The Standard Schema properties, with the converter. */
@@ -46,11 +54,15 @@ const NESTED: unique symbol = Symbol.for("bun-validate.nested");
 /** Marks a schema the framework declared on its own (plan §4.12 m5). */
 const IMPLICIT: unique symbol = Symbol.for("bun-validate.implicit");
 
-/** Whether `source` is a converter rather than one JSON Schema object. */
-function isConverter(source: JsonSchemaSource): source is JsonSchemaConverter {
+/** Whether `value` is a converter: an object with `input` and `output` functions. */
+function isConverter(value: unknown): value is JsonSchemaConverter {
   return (
-    typeof (source as Partial<JsonSchemaConverter>).input === "function" &&
-    typeof (source as Partial<JsonSchemaConverter>).output === "function"
+    typeof value === "object" &&
+    value !== null &&
+    "input" in value &&
+    typeof value.input === "function" &&
+    "output" in value &&
+    typeof value.output === "function"
   );
 }
 
@@ -64,29 +76,25 @@ declare function structuredClone<T>(value: T): T;
 /** A converter from a {@link JsonSchemaSource}; a plain object is returned as a copy each call. */
 export function toConverter(source: JsonSchemaSource): JsonSchemaConverter {
   if (isConverter(source)) return source;
-  const copy = (): Record<string, unknown> =>
-    structuredClone<Record<string, unknown>>(source);
+  const copy = (): JsonSchemaDocument => structuredClone(source);
   return { input: copy, output: copy };
 }
 
 /** The converter a schema carries in `~standard.jsonSchema`, if any. */
 export function jsonSchemaOf(schema: Schema): JsonSchemaConverter | undefined {
-  const converter = (schema["~standard"] as { jsonSchema?: unknown })
-    .jsonSchema;
-  return typeof converter === "object" &&
-    converter !== null &&
-    typeof (converter as Partial<JsonSchemaConverter>).input === "function" &&
-    typeof (converter as Partial<JsonSchemaConverter>).output === "function"
-    ? (converter as JsonSchemaConverter)
+  const props = schema["~standard"];
+  return "jsonSchema" in props && isConverter(props.jsonSchema)
+    ? props.jsonSchema
     : undefined;
 }
 
 /** Whether `schema` came from `documented()`: it documents, and never checks. */
-export function isDocumented(schema: unknown): boolean {
+export function isDocumented<S>(schema: S): boolean {
   return (
     typeof schema === "object" &&
     schema !== null &&
-    (schema as { [DOCUMENTED]?: unknown })[DOCUMENTED] === true
+    DOCUMENTED in schema &&
+    schema[DOCUMENTED] === true
   );
 }
 
@@ -123,18 +131,21 @@ export function markImplicit<S extends object>(schema: S): S {
 }
 
 /** Whether `markImplicit` marked `schema`. */
-export function isImplicit(schema: unknown): boolean {
+export function isImplicit<S>(schema: S): boolean {
   return (
     typeof schema === "object" &&
     schema !== null &&
-    (schema as { [IMPLICIT]?: unknown })[IMPLICIT] === true
+    IMPLICIT in schema &&
+    schema[IMPLICIT] === true
   );
 }
 
 /** The kind `markKind` recorded on `schema`; `"value"` when none. */
-export function kindOf(schema: unknown): ContractKind {
-  if (typeof schema !== "object" || schema === null) return "value";
-  const kind = (schema as { [KIND]?: unknown })[KIND];
+export function kindOf<S>(schema: S): ContractKind {
+  if (typeof schema !== "object" || schema === null || !(KIND in schema)) {
+    return "value";
+  }
+  const kind = schema[KIND];
   return kind === "chunks" || kind === "sse" || kind === "opaque"
     ? kind
     : "value";
@@ -147,10 +158,16 @@ export function kindOf(schema: unknown): ContractKind {
  *
  * @internal
  */
-export function opaqueMediaType(schema: unknown): string | undefined {
-  if (kindOf(schema) !== "opaque") return undefined;
-  const mediaType = (schema as { mediaType?: unknown }).mediaType;
-  return typeof mediaType === "string" ? mediaType : undefined;
+export function opaqueMediaType<S>(schema: S): string | undefined {
+  if (
+    kindOf(schema) !== "opaque" ||
+    typeof schema !== "object" ||
+    schema === null ||
+    !("mediaType" in schema)
+  ) {
+    return undefined;
+  }
+  return typeof schema.mediaType === "string" ? schema.mediaType : undefined;
 }
 
 /**
@@ -173,6 +190,7 @@ export function opaqueMediaType(schema: unknown): string | undefined {
  * });
  * ```
  */
+// eslint-disable-next-line no-restricted-syntax -- a schema known only as JSON Schema checks nothing, so what it lets through is unknown unless the caller names it
 export function documented<T = unknown>(
   jsonSchema: JsonSchemaSource,
 ): SchemaWithJson<T, T> {
@@ -185,6 +203,7 @@ export function documented<T = unknown>(
     "~standard": {
       version: 1,
       vendor: "bun-common/documented",
+      // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/consistent-type-assertions -- a pass-through schema: the Standard Schema input it must accept, claimed as the type its caller names without a check
       validate: (value: unknown) => ({ value: value as T }),
       jsonSchema: toConverter(jsonSchema),
     },
@@ -195,8 +214,8 @@ export function documented<T = unknown>(
 
 /** `$schema` taken off a member's JSON Schema, since the record states it once. */
 function withoutDialect(
-  json: Record<string, unknown>,
-): [Record<string, unknown>, unknown] {
+  json: JsonSchemaDocument,
+): [JsonSchemaDocument, JsonSchemaDocument["$schema"]] {
   const { $schema, ...rest } = json;
   return [rest, $schema];
 }
@@ -206,9 +225,9 @@ function composeJson(
   members: readonly (readonly [string, JsonSchemaConverter])[],
   direction: "input" | "output",
   options: StandardJSONSchemaV1.Options,
-): Record<string, unknown> {
-  const properties: Record<string, unknown> = {};
-  let dialect: unknown;
+): JsonSchemaDocument {
+  const properties: JsonSchemaDocument = {};
+  let dialect: JsonSchemaDocument["$schema"];
   for (const [key, converter] of members) {
     const [json, $schema] = withoutDialect(converter[direction](options));
     properties[key] = json;
@@ -243,8 +262,36 @@ export function recordOf<const M extends Readonly<Record<string, Schema>>>(
   { -readonly [K in keyof M]: StandardSchemaV1.InferInput<M[K]> },
   { -readonly [K in keyof M]: StandardSchemaV1.InferOutput<M[K]> }
 > {
+  type In = { -readonly [K in keyof M]: StandardSchemaV1.InferInput<M[K]> };
   type Out = { -readonly [K in keyof M]: StandardSchemaV1.InferOutput<M[K]> };
+  /** What one member's `validate` settles to. */
+  type MemberResult = Awaited<ReturnType<Schema["~standard"]["validate"]>>;
   const entries = Object.entries(schemas);
+  const finish = (
+    settled: readonly MemberResult[],
+  ): StandardSchemaV1.Result<Out> => {
+    const issues: StandardSchemaV1.Issue[] = [];
+    const out: [string, StandardSchemaV1.InferOutput<Schema>][] = [];
+    settled.forEach((result, i) => {
+      const key = entries[i][0];
+      if (result.issues) {
+        for (const issue of result.issues) {
+          issues.push({
+            message: issue.message,
+            path: [key, ...(issue.path ?? [])],
+            ...("code" in issue && typeof issue.code === "string"
+              ? { code: issue.code }
+              : {}),
+          });
+        }
+      } else out.push([key, result.value]);
+    });
+    if (issues.length > 0) return { issues };
+    // The output holds each declared key with its schema's output: the
+    // record type promises no more than that, but cannot see it built.
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a record built from the schema map's own keys, which its type cannot see built
+    return { value: Object.fromEntries(out) as Out };
+  };
   const validate = (
     value: unknown,
   ): MaybePromise<StandardSchemaV1.Result<Out>> => {
@@ -252,57 +299,39 @@ export function recordOf<const M extends Readonly<Record<string, Schema>>>(
       return { issues: [{ message: "Expected an object", path: [] }] };
     }
     const results = entries.map(([key, schema]) =>
-      schema["~standard"].validate((value as Record<string, unknown>)[key]),
+      schema["~standard"].validate(Reflect.get(value, key)),
     );
-    const finish = (
-      settled: readonly StandardSchemaV1.Result<unknown>[],
-    ): StandardSchemaV1.Result<Out> => {
-      const out: Record<string, unknown> = {};
-      const issues: StandardSchemaV1.Issue[] = [];
-      settled.forEach((result, i) => {
-        const key = entries[i][0];
-        if (result.issues) {
-          for (const issue of result.issues) {
-            const code = (issue as { code?: unknown }).code;
-            issues.push({
-              message: issue.message,
-              path: [key, ...(issue.path ?? [])],
-              ...(typeof code === "string" ? { code } : {}),
-            });
-          }
-        } else out[key] = result.value;
-      });
-      return issues.length > 0 ? { issues } : { value: out as Out };
-    };
-    // Promise.all adopts any thenable a member answers with, not only a Promise.
-    return results.some(isPromiseLike)
-      ? Promise.all(results).then(finish)
-      : finish(results as StandardSchemaV1.Result<unknown>[]);
+    const settled: MemberResult[] = [];
+    for (const result of results) {
+      // Promise.all adopts any thenable a member answers with, not only a
+      // Promise.
+      if (isPromiseLike(result)) return Promise.all(results).then(finish);
+      settled.push(result);
+    }
+    return finish(settled);
   };
   const converters = entries.map(
     ([key, schema]) => [key, jsonSchemaOf(schema)] as const,
   );
-  const props: StandardSchemaV1.Props<unknown, Out> & {
+  const props: StandardSchemaV1.Props<In, Out> & {
     jsonSchema?: JsonSchemaConverter;
   } = {
     version: 1,
     vendor: options.vendor ?? "bun-common",
     validate,
   };
-  if (converters.every(([, c]) => c !== undefined)) {
-    const members = converters as readonly (readonly [
-      string,
-      JsonSchemaConverter,
-    ])[];
+  if (
+    converters.every(
+      (entry): entry is readonly [string, JsonSchemaConverter] =>
+        entry[1] !== undefined,
+    )
+  ) {
     props.jsonSchema = {
-      input: (o) => composeJson(members, "input", o),
-      output: (o) => composeJson(members, "output", o),
+      input: (o) => composeJson(converters, "input", o),
+      output: (o) => composeJson(converters, "output", o),
     };
   }
-  return { "~standard": props } as StandardSchemaV1<
-    { -readonly [K in keyof M]: StandardSchemaV1.InferInput<M[K]> },
-    Out
-  >;
+  return { "~standard": props };
 }
 
 /**
@@ -327,7 +356,10 @@ export function markNested<S extends object>(
 }
 
 /** The contract `markNested` recorded on `schema`, if any. */
-export function nestedOf(schema: unknown): AnyContract | undefined {
-  if (typeof schema !== "object" || schema === null) return undefined;
-  return (schema as { [NESTED]?: AnyContract })[NESTED];
+export function nestedOf<S>(schema: S): AnyContract | undefined {
+  if (typeof schema !== "object" || schema === null || !(NESTED in schema)) {
+    return undefined;
+  }
+  const nested = schema[NESTED];
+  return isContract(nested) ? nested : undefined;
 }

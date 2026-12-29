@@ -6,6 +6,7 @@
  * (@bunnery/common's `defineChannel`, `lib/channel.ts` there) and a browser client share. Nothing
  * here imports a Bun or Node API, so this module is browser-safe.
  */
+import type { JsonValue } from "./json";
 import type { StandardSchemaV1 } from "./standardSchema";
 import type { AnyContract, Policy, ValidationIssue } from "./model";
 import { documented } from "./schemas";
@@ -118,7 +119,7 @@ export interface ChannelSpec {
  * ------------------------------------------------------------------ */
 
 /** The wire envelope of a typed channel message. */
-export interface ChannelMessage<T = string, D = unknown> {
+export interface ChannelMessage<T = string, D = JsonValue> {
   /** The message's type (the key of the channel's maps). */
   type: T;
   /** The correlation id, when the frame carries one. */
@@ -203,18 +204,26 @@ function normalizeSide(
   return out;
 }
 
-/** Whether `value` is a Standard Schema (has a `~standard.validate`). */
+/**
+ * Whether `value` is a Standard Schema (has a `~standard.validate`). The
+ * channel's own copy of the transport's check, so a bundle of the channel
+ * entry does not share a module with the HTTP checks.
+ */
 function isStandardSchema(value: unknown): value is StandardSchemaV1 {
   if (
     (typeof value !== "object" && typeof value !== "function") ||
-    value === null
+    value === null ||
+    !("~standard" in value)
   ) {
     return false;
   }
-  const props = (value as { "~standard"?: { validate?: unknown } })[
-    "~standard"
-  ];
-  return typeof props?.validate === "function";
+  const props = value["~standard"];
+  return (
+    typeof props === "object" &&
+    props !== null &&
+    "validate" in props &&
+    typeof props.validate === "function"
+  );
 }
 
 /** A channel's contract: the `websocket` transport's, built from the spec, with the channel's meta (M7) and its spec carried. */

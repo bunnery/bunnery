@@ -26,11 +26,14 @@ export type MaybePromise<T> = T | Promise<T>;
  * to `Promise.resolve()`, so its rejection is a rejected Promise like any
  * other.
  */
-export function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
+export function isPromiseLike<T>(
+  value: T | PromiseLike<T>,
+): value is PromiseLike<T> {
   return (
     (typeof value === "object" || typeof value === "function") &&
     value !== null &&
-    typeof (value as { then?: unknown }).then === "function"
+    "then" in value &&
+    typeof value.then === "function"
   );
 }
 
@@ -51,6 +54,18 @@ export type Schema = StandardSchemaV1;
 export interface MediaMap {
   /** The schema for a body sent as this media type; `null`: this media type, with no body. */
   readonly [mediaType: string]: Schema | null;
+}
+
+/**
+ * One message shape's part declarations as the runtime walks them, whatever
+ * the contract's type: part name to its {@link PartDecl} (`undefined` for a
+ * part left out). What `checkParts` proves a declaration is.
+ *
+ * @internal
+ */
+export interface PartsDecl {
+  /** A part's declaration; `undefined` when the part is left out. */
+  readonly [part: string]: PartDecl | undefined;
 }
 
 /**
@@ -247,11 +262,82 @@ export interface VariantsDecl {
   };
 }
 
-/** The {@link VariantsDecl} a key's parts object carries, if it declares variants. */
-export function variantsOf(parts: unknown): VariantsDecl | undefined {
-  return typeof parts === "object" && parts !== null
-    ? (parts as { [VARIANTS]?: VariantsDecl })[VARIANTS]
-    : undefined;
+/**
+ * Whether `parts` declares variants (carries a {@link VARIANTS} member),
+ * without reading the declaration: what a guard needs to refuse it.
+ */
+export function declaresVariants<P>(parts: P): boolean {
+  return (
+    typeof parts === "object" &&
+    parts !== null &&
+    VARIANTS in parts &&
+    parts[VARIANTS] !== undefined
+  );
+}
+
+/**
+ * The {@link VariantsDecl} a key's parts object carries, if it declares
+ * variants: the value under {@link VARIANTS}, when it has the shape one has
+ * (each variant's name, parts, `conditional` and description, and the
+ * discriminant's part, name and values); `undefined` otherwise.
+ */
+export function variantsOf<P>(parts: P): VariantsDecl | undefined {
+  if (typeof parts !== "object" || parts === null || !(VARIANTS in parts)) {
+    return undefined;
+  }
+  const declared = parts[VARIANTS];
+  return isVariantsDecl(declared) ? declared : undefined;
+}
+
+/** Whether `value` has the shape of a {@link VariantsDecl}, checked member by member. */
+function isVariantsDecl(value: unknown): value is VariantsDecl {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "variants" in value &&
+    Array.isArray(value.variants) &&
+    value.variants.every(isVariantDecl) &&
+    (!("by" in value) || value.by === undefined || isVariantsBy(value.by))
+  );
+}
+
+/** Whether `value` has the shape of a {@link VariantDecl}. */
+function isVariantDecl(value: unknown): value is VariantDecl {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "name" in value &&
+    typeof value.name === "string" &&
+    "parts" in value &&
+    typeof value.parts === "object" &&
+    value.parts !== null &&
+    "conditional" in value &&
+    typeof value.conditional === "boolean" &&
+    (!("description" in value) ||
+      value.description === undefined ||
+      typeof value.description === "string")
+  );
+}
+
+/** Whether `value` has the shape of a {@link VariantsDecl}'s discriminant. */
+function isVariantsBy(
+  value: unknown,
+): value is NonNullable<VariantsDecl["by"]> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "part" in value &&
+    typeof value.part === "string" &&
+    "name" in value &&
+    typeof value.name === "string" &&
+    "values" in value &&
+    typeof value.values === "object" &&
+    value.values !== null &&
+    Object.values(value.values).every(
+      (selects) =>
+        typeof selects === "string" || selects === true || selects === null,
+    )
+  );
 }
 
 /** Something carrying contract `C` (a handler, a router layer, a queue definition). */
@@ -273,8 +359,134 @@ export interface Contract<
   readonly meta: ContractMeta;
 }
 
-/** Any contract, for functions that walk one without its types. */
-export type AnyContract = Contract<TransportSpec, unknown>;
+/** The wire encodings a transport may name, for {@link isContract}'s check. */
+const ENCODINGS: readonly string[] = [
+  "path-string",
+  "querystring",
+  "header-string",
+  "cookie-string",
+  "signed-cookie",
+  "set-cookie",
+  "body",
+] satisfies readonly ContractEncoding[];
+
+/** Whether `value` is an array of strings. */
+function isStringList(value: unknown): value is readonly string[] {
+  return (
+    Array.isArray(value) && value.every((item) => typeof item === "string")
+  );
+}
+
+/** Whether `value` has the shape of a {@link SideSpec}, member by member. */
+function isSideSpec(value: unknown): value is SideSpec {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "parts" in value &&
+    isStringList(value.parts) &&
+    (!("key" in value) ||
+      value.key === undefined ||
+      typeof value.key === "string") &&
+    (!("media" in value) ||
+      value.media === undefined ||
+      isStringList(value.media)) &&
+    (!("encodings" in value) ||
+      value.encodings === undefined ||
+      (typeof value.encodings === "object" &&
+        value.encodings !== null &&
+        Object.values(value.encodings).every(
+          (encoding) =>
+            typeof encoding === "string" && ENCODINGS.includes(encoding),
+        )))
+  );
+}
+
+/** Whether `value` has the shape of a {@link TransportSpec}, member by member. */
+function isTransportSpec(value: unknown): value is TransportSpec {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "name" in value &&
+    typeof value.name === "string" &&
+    (!("wire" in value) ||
+      value.wire === undefined ||
+      value.wire === "json" ||
+      value.wire === "identity") &&
+    (!("inbound" in value) ||
+      value.inbound === undefined ||
+      isSideSpec(value.inbound)) &&
+    (!("outbound" in value) ||
+      value.outbound === undefined ||
+      isSideSpec(value.outbound))
+  );
+}
+
+/** Whether `value` has the shape of a {@link ContractMeta}. */
+function isContractMeta(value: unknown): value is ContractMeta {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    (!("name" in value) ||
+      value.name === undefined ||
+      typeof value.name === "string") &&
+    (!("description" in value) ||
+      value.description === undefined ||
+      typeof value.description === "string") &&
+    (!("channel" in value) ||
+      value.channel === undefined ||
+      (typeof value.channel === "object" &&
+        value.channel !== null &&
+        "path" in value.channel &&
+        typeof value.channel.path === "string"))
+  );
+}
+
+/** Whether an object has a contract's own members, apart from the contract it carries. */
+function hasContractMembers(value: object): boolean {
+  return (
+    "transport" in value &&
+    isTransportSpec(value.transport) &&
+    "def" in value &&
+    typeof value.def === "object" &&
+    value.def !== null &&
+    "meta" in value &&
+    isContractMeta(value.meta)
+  );
+}
+
+/**
+ * Whether `value` is a contract: an object with a transport declaration
+ * (its name, wire and sides), a declaration object and documentation
+ * metadata, carrying itself (or another such contract) under
+ * {@link CONTRACT}. For reading back a contract stored on a carrier.
+ *
+ * It checks the members a reader walks, not the schemas in the declaration
+ * (each is checked where it is read), nor a channel's meta past its path
+ * (an encrypted channel's envelope throws when read).
+ */
+export function isContract(value: unknown): value is AnyContract {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !(CONTRACT in value) ||
+    !hasContractMembers(value)
+  ) {
+    return false;
+  }
+  const carried = value[CONTRACT];
+  return (
+    carried === value ||
+    (typeof carried === "object" &&
+      carried !== null &&
+      hasContractMembers(carried))
+  );
+}
+
+/**
+ * Any contract, for functions that walk one without its types: its
+ * declaration is an object, read member by member.
+ */
+export type AnyContract = Contract<TransportSpec, object>;
 
 // ---------------------------------------------------------------------------
 // Issues and guard options
@@ -390,7 +602,11 @@ export interface GuardOptions {
 /** What a receiver gets from a schema: its output. */
 export type ReceiveOf<S extends Schema> = StandardSchemaV1.InferOutput<S>;
 
-/** Values `WireInput` takes as they are, without mapping their members. */
+/**
+ * Values `WireInput` takes as they are, without mapping their members (with
+ * any function, map, set and thenable, which {@link DeepWire} lists beside
+ * these).
+ */
 type WireLeaf =
   | string
   | number
@@ -401,12 +617,8 @@ type WireLeaf =
   | undefined
   | Date
   | RegExp
-  | ((...args: never[]) => unknown)
   | ArrayBuffer
-  | ArrayBufferView
-  | ReadonlyMap<unknown, unknown>
-  | ReadonlySet<unknown>
-  | PromiseLike<unknown>;
+  | ArrayBufferView;
 
 /** `X`, or `unknown` when `X` is `never`. */
 type OrUnknown<X> = [X] extends [never] ? unknown : X;
@@ -428,7 +640,12 @@ type WireMembers<I, O> = { [K in keyof I]: DeepWire<I[K], OutputAt<O, K>> };
 /** The wire view of input `I` whose output is `O`: see {@link WireInput}. */
 type DeepWire<I, O> = unknown extends I
   ? O
-  : I extends WireLeaf
+  : I extends
+        | WireLeaf
+        | ((...args: never[]) => unknown)
+        | ReadonlyMap<unknown, unknown>
+        | ReadonlySet<unknown>
+        | PromiseLike<unknown>
     ? I
     : I extends object
       ? WireMembers<I, O>

@@ -28,6 +28,7 @@ import type {
   SseEmit,
   WsSend,
 } from "./fixtures";
+import type { JsonObject, JsonPrimitive, JsonValue } from "../lib/index";
 import { z } from "zod";
 import { ContractError, createReceiver, createSender } from "../lib/guard";
 import { documented, recordOf } from "../lib/schemas";
@@ -409,7 +410,21 @@ void withOptions;
 void documentedSchema;
 void badConverter;
 
+// The JSON types, exported from the root (and re-exported by @bunnery/common).
+const jsonDoc: JsonValue = { a: [1, "b", null, { c: true }] };
+const jsonObject: JsonObject = { a: 1, b: { c: [null] } };
+const jsonLeaf: JsonPrimitive = "x";
+// @ts-expect-error control 30: undefined is not a JSON value
+const notJson: JsonValue = undefined;
+// @ts-expect-error control 31: a JSON object holds only JSON values (no function)
+const notJsonObject: JsonObject = { f: () => 1 };
+
 export {
+  jsonDoc,
+  jsonLeaf,
+  jsonObject,
+  notJson,
+  notJsonObject,
   badRpc,
   consume,
   getUser,
