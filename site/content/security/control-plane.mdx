@@ -171,10 +171,11 @@ The policy was written for `global`, which covers every service, so `shop` recei
 
 ## What else it does
 
-- **Drafts and versions.** A change is a draft until it is published. Every published version is kept, and you can roll back to any of them.
-- **Groups.** A policy can be written for every service, for a group of services, or for one. A service's policy is all three, merged.
+- **Drafts and versions.** A change is a draft until it is published. Every published version is kept, and you can roll back to any of them. [Preview a security rule change before publishing](/security/how-to/preview-a-rule-change/) shows what a draft would refuse.
+- **Groups.** A policy can be written for every service, for a group of services, or for one. A service's policy is all three, merged: [Share security rules across groups of services](/security/how-to/share-rules-with-groups/).
 - **Approvals.** With `approvals: "two-person"`, a dangerous change, such as a new allow entry, waits until a second person approves it.
-- **The audit log** records every change, who made it, and from where, in a chain that shows if anyone edits it afterwards.
+- **The audit log** records every change, who made it, and from where, in a chain that shows if anyone edits it afterwards: [Prove the security audit log was not changed](/security/how-to/check-the-audit-log/).
+- **Alerts** go to Slack, a webhook or e-mail: [Send security alerts to Slack or a webhook](/security/how-to/send-security-alerts/).
 - **Names, not ids.** Answers name people by their id. Give `operatorNames`, a function that turns ids into names from your user directory, and the dashboard shows who did each thing by name. The log itself keeps the ids.
 - **Agents** carry bundles to services on other machines. A service runs `connectAgent`, and keeps its last policy if the control plane is down: [Push one security policy to many servers](/security/how-to/push-a-policy-to-many-servers/), and [Connect security agents with client certificates](/security/how-to/connect-agents-with-certificates/).
 - **The dashboard** is a ready-made page for all of it, in [@bunnery/ui](https://github.com/bunnery/bunnery/blob/develop/packages/ui/guides/security.md).

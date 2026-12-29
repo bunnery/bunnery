@@ -1,0 +1,12 @@
+{
+  "$schema": "./security-policy.schema.json",
+  "lists": [{ "ip": "203.0.113.0/24", "action": "block" }],
+  "limits": [
+    {
+      "id": "login",
+      "limit": 5,
+      "window": "1m",
+      "routes": ["POST /login"]
+    }
+  ]
+}

@@ -1,0 +1,137 @@
+---
+title: Check a security policy file in your editor
+navTitle: Policy in your editor
+description: Point your editor at @bunnery/security's JSON Schema to complete and check a policy file as you type, and validate one in code before it reaches a server.
+related:
+  - /security/how-to/keep-the-policy-in-a-file/
+  - /security/allow-and-deny/
+  - /security/rate-limits/
+---
+
+A @bunnery/security policy is plain JSON, so it can live in a file your team reviews. Two things keep that file right: a JSON Schema your editor reads, which completes every key and marks a wrong one as you type, and the package's own validator, which a script or a CI job runs before the file reaches a server.
+
+## When you need it
+
+Use it when a policy is kept in a file, as in [Keep your security policy in a JSON file](/security/how-to/keep-the-policy-in-a-file/). A server refuses a policy that does not compile, and keeps the last good one, so a typo never opens a hole. These checks catch it earlier, in the editor and in review.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir policy-check
+cd policy-check
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Write the schema file
+
+Create `write-schema.ts`. It writes the policy format's JSON Schema next to your policy:
+
+```ts title="write-schema.ts" from="examples/docs/security/how-to/check-a-policy-in-your-editor/write-schema.ts"
+import { SECURITY_POLICY_JSON_SCHEMA } from "@bunnery/security";
+
+// The policy format's JSON Schema, for your editor.
+const text = JSON.stringify(SECURITY_POLICY_JSON_SCHEMA, null, 2);
+await Bun.write("security-policy.schema.json", text);
+console.log("Wrote security-policy.schema.json");
+```
+
+```sh title="Terminal"
+bun write-schema.ts
+```
+
+```text title="You should see"
+Wrote security-policy.schema.json
+```
+
+`SECURITY_POLICY_JSON_SCHEMA` describes every key, its type, its allowed values and its bounds (draft 2020-12). It requires nothing, since a policy may set only what it changes. Write it again after you upgrade the package, so the editor knows the new keys.
+
+## 3. Point the policy at it
+
+Create `security.json`. Its `$schema` key names the schema file:
+
+```json title="security.json" from="examples/docs/security/how-to/check-a-policy-in-your-editor/security.json"
+{
+  "$schema": "./security-policy.schema.json",
+  "lists": [{ "ip": "203.0.113.0/24", "action": "block" }],
+  "limits": [
+    {
+      "id": "login",
+      "limit": 5,
+      "window": "1m",
+      "routes": ["POST /login"]
+    }
+  ]
+}
+```
+
+- **VS Code and other editors read `$schema`** in a JSON file: they complete the keys, show each one's description on hover, and underline a value the schema refuses.
+- **The engine ignores every key that starts with `$`**, so the same file loads on a server unchanged.
+
+Now create `security-broken.json`, with two mistakes an editor would underline: an action that does not exist, and `route` where the key is `routes`:
+
+```json title="security-broken.json" from="examples/docs/security/how-to/check-a-policy-in-your-editor/security-broken.json"
+{
+  "$schema": "./security-policy.schema.json",
+  "lists": [{ "ip": "203.0.113.0/24", "action": "deny" }],
+  "limits": [
+    {
+      "id": "login",
+      "limit": 5,
+      "window": "5 minutes",
+      "route": ["POST /login"]
+    }
+  ]
+}
+```
+
+## 4. Check the files in code
+
+The schema checks the shape. `securityPolicySchema` runs the checks the engine itself runs when it compiles a policy, as a [Standard Schema](https://standardschema.dev). Create `check.ts`:
+
+```ts title="check.ts" from="examples/docs/security/how-to/check-a-policy-in-your-editor/check.ts"
+import process from "node:process";
+import { securityPolicySchema } from "@bunnery/security";
+
+// Checks each policy file named on the command line, as
+// a server would before using it.
+let failed = false;
+for (const file of Bun.argv.slice(2)) {
+  const policy: unknown = await Bun.file(file).json();
+  const schema = securityPolicySchema["~standard"];
+  const result = await schema.validate(policy);
+  if (!result.issues) {
+    console.log(`${file}: ok`);
+    continue;
+  }
+  failed = true;
+  console.log(`${file}:`);
+  for (const issue of result.issues) {
+    const path = (issue.path ?? []).map((part) =>
+      typeof part === "object" ? String(part.key) : String(part),
+    );
+    console.log(`  ${path.join(".")}: ${issue.message}`);
+  }
+}
+if (failed) process.exitCode = 1;
+```
+
+```sh title="Terminal"
+bun check.ts security.json security-broken.json
+```
+
+```text title="You should see"
+security.json: ok
+security-broken.json:
+  lists.0.action: must be one of allow, block, challenge, captcha, drop; got "deny"
+  limits.0.route: unknown key (known: id, limit, window, subSecond, key, routes, algorithm, cost, mode, appliesToServices, evenWhenAllowed, code, state, onStoreError, profile, apiKeyPlan, locked)
+```
+
+- **Each issue has a path** (`lists.0.action`: the first list entry's action) and a message that says what is allowed.
+- **The script exits 1** when a file has an issue, so it can fail a CI job or a pre-commit hook.
+- **The validator is the authority.** The schema cannot express every rule (an address range wider than allowed, a country allow), so run the check even when the editor shows nothing.
+
+## Next
+
+- [Keep your security policy in a JSON file](/security/how-to/keep-the-policy-in-a-file/): load the checked file on a server, and reload it when it changes.
+- [Publish security policy versions to a database](/security/how-to/publish-policy-versions/): keep every version in SQLite or Postgres instead.

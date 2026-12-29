@@ -1,0 +1,198 @@
+---
+title: Publish security policy versions to a database
+navTitle: Policy versions
+description: Keep every version of your rules in SQLite or Postgres, publish a new one without a restart, and let every Bun process follow it. Two writers never both win.
+related:
+  - /security/how-to/keep-the-policy-in-a-file/
+  - /security/how-to/push-a-policy-to-many-servers/
+  - /security/control-plane/
+---
+
+A @bunnery/security engine can take its policy from a store instead of your code. Each change is a new version appended to the store, with who made it and why, and every process following that policy loads it within a quarter of a second. In this guide one script publishes versions to a SQLite file and a server follows them.
+
+## When you need it
+
+Use it when several processes on one machine (SQLite) or on several (Postgres) must enforce the same rules, and a change must not wait for a deploy. With one process and a reviewed file, [Keep your security policy in a JSON file](/security/how-to/keep-the-policy-in-a-file/) is simpler. For many services, with drafts, approvals and an audit log, use [the control plane](/security/control-plane/), which keeps its versions the same way.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir policy-versions
+cd policy-versions
+bun init -y
+bun add @bunnery/security zod
+```
+
+## 2. Write the publisher
+
+Create `publish.ts`. It appends a version to the policy `shop`, blocking the addresses it is given:
+
+```ts title="publish.ts" from="examples/docs/security/how-to/publish-policy-versions/publish.ts"
+import { sqliteStore } from "@bunnery/security/store";
+import { z } from "zod";
+
+// `bun publish.ts v2 203.0.113.7 198.51.100.9`: publishes
+// version v2 of the shop's policy, blocking those addresses.
+const [id = "v1", ...addresses] = Bun.argv.slice(2);
+const lists = addresses.map((ip) => ({ ip, action: "block" }));
+
+const store = sqliteStore({ path: "security.sqlite" });
+await store.connect();
+
+// The version in force now, which this one replaces.
+const Head = z.object({ head: z.string() });
+const stored = await store.get("policy", "shop");
+const head = stored ? Head.parse(stored.doc).head : null;
+
+const result = await store.appendVersion(
+  "shop",
+  { id, policy: { lists }, createdBy: "ada" },
+  head,
+);
+console.log(result.ok ? `Published ${id}` : "Refused");
+await store.close();
+```
+
+- **`appendVersion(policyId, version, expectedHead)`** appends the version and moves the policy's head to it, only if the head is still `expectedHead` (`null` for the first version).
+- **The head** is the document of kind `policy`: the id of the version in force.
+- **`createdBy` and `message`** are kept with the version, beside its number and time.
+
+Publish the first version, blocking one address:
+
+```sh title="Terminal"
+bun publish.ts v1 203.0.113.7
+```
+
+```text title="You should see"
+Published v1
+```
+
+## 3. Write the server
+
+Create `server.ts`. Its policy names the store and the policy's id, so the engine loads the head version and follows it:
+
+```ts title="server.ts" from="examples/docs/security/how-to/publish-policy-versions/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
+import { sqliteStore } from "@bunnery/security/store";
+
+// The engine follows the shop's published versions.
+const security = createSecurity({
+  policy: {
+    store: sqliteStore({ path: "security.sqlite" }),
+    id: "shop",
+  },
+});
+await security.ready();
+
+function shop() {
+  const version = security.status().policySource?.version;
+  return new Response(`Welcome (policy ${version})\n`);
+}
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, shop, { trustProxy: "loopback" }),
+});
+console.log(`Listening on ${server.url}`);
+```
+
+- **`policy: { store, id }`** follows the store's versions. SQLite is polled every 250 ms; Postgres pushes each change with `LISTEN`.
+- **A version that does not compile is never swapped in.** The engine keeps the one in force and raises a `policy.refused` warning.
+- **`security.status().policySource`** says which version is in force.
+- **For Postgres**, pass `postgresStore({ url })` from the same module, in both scripts.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Publish a change while it runs
+
+Create `try.ts`, which visits from two addresses:
+
+```ts title="try.ts" from="examples/docs/security/how-to/publish-policy-versions/try.ts"
+// Gives the server a moment to load a version just
+// published: it reads the store every 250 ms.
+await Bun.sleep(500);
+
+// A visit from each address, as your proxy reports it.
+for (const ip of ["203.0.113.7", "198.51.100.9"]) {
+  const response = await fetch("http://localhost:3000/", {
+    headers: { "X-Forwarded-For": ip },
+  });
+  const said = response.ok ? (await response.text()).trim() : "";
+  console.log(`${ip}: ${response.status} ${said}`.trim());
+}
+```
+
+In another terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+203.0.113.7: 403
+198.51.100.9: 200 Welcome (policy v1)
+```
+
+Publish `v2`, which blocks the second address too, and visit again:
+
+```sh title="Terminal"
+bun publish.ts v2 203.0.113.7 198.51.100.9
+bun try.ts
+```
+
+```text title="You should see"
+Published v2
+203.0.113.7: 403
+198.51.100.9: 403
+```
+
+The server loaded `v2` without a restart.
+
+## 5. Two writers at once
+
+Create `race.ts`. Ada and Grace both read the head, then both publish a version based on it:
+
+```ts title="race.ts" from="examples/docs/security/how-to/publish-policy-versions/race.ts"
+import { sqliteStore } from "@bunnery/security/store";
+import { z } from "zod";
+
+// Two people publish at once, both from the same head.
+const store = sqliteStore({ path: "security.sqlite" });
+await store.connect();
+const Head = z.object({ head: z.string() });
+const stored = await store.get("policy", "shop");
+const head = stored ? Head.parse(stored.doc).head : null;
+
+const lists = [{ ip: "192.0.2.1", action: "block" }];
+const hers = { lists };
+const [ada, grace] = await Promise.all([
+  store.appendVersion("shop", { id: "ada-1", policy: {} }, head),
+  store.appendVersion("shop", { id: "grace-1", policy: hers }, head),
+]);
+console.log(`Ada: ${ada.ok ? "published" : "refused"}`);
+console.log(`Grace: ${grace.ok ? "published" : "refused"}`);
+await store.close();
+```
+
+```sh title="Terminal"
+bun race.ts
+```
+
+```text title="You should see"
+Ada: published
+Grace: refused
+```
+
+Grace's version was based on a head that had moved, so the store refused it rather than silently drop Ada's change. Grace reads the new head, applies her change to it, and publishes again. A version id the policy already has is refused the same way, so running `bun publish.ts v1` again prints `Refused`.
+
+## Next
+
+- [Push one security policy to many servers](/security/how-to/push-a-policy-to-many-servers/): signed bundles from a control plane, for services on several machines.
+- [Check a security policy file in your editor](/security/how-to/check-a-policy-in-your-editor/): validate a version before you publish it.

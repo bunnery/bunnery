@@ -1,0 +1,197 @@
+---
+title: Share security rules across groups of services
+navTitle: Groups of services
+description: Put shared security rules on a group of services, override one per service, lock what must not change, and see where each field of a service's policy came from.
+related:
+  - /security/control-plane/
+  - /security/how-to/push-a-policy-to-many-servers/
+  - /security/how-to/preview-a-rule-change/
+---
+
+The @bunnery/security control plane keeps a policy per scope: one global, one per group of services, and one per service. A service enforces all of them merged, its own last, so a rule written once on a group reaches every service in it. In this guide a global limit is locked, a group adds a search limit, and one service turns that off for itself.
+
+## When you need it
+
+Use it when many services need mostly the same rules: every storefront limits search, every internal tool blocks the same networks. Put each rule where it belongs once, rather than in every service's policy. [Manage security for many Bun services](/security/control-plane/) introduces the control plane.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir security-groups
+cd security-groups
+bun init -y
+bun add @bunnery/security zod
+```
+
+## 2. Start a control plane
+
+Create `control.ts`:
+
+```ts title="control.ts" from="examples/docs/security/how-to/share-rules-with-groups/control.ts"
+import { generateKeyPairSync } from "node:crypto";
+import { createSecurityApi, secureAdmin } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
+
+const newKey = () => generateKeyPairSync("ed25519").privateKey;
+
+const api = createSecurityApi({
+  // For this guide only: everything is kept in memory.
+  store: memoryStore(),
+  // Who is calling. Your app's own sign-in goes here.
+  authenticate: (req) =>
+    req.get("authorization") === "Bearer ada-token"
+      ? { id: "ada", name: "Ada" }
+      : null,
+  owners: ["ada"],
+  allowWithoutStepUp: true,
+  signing: { keyId: "bundles-1", privateKey: newKey() },
+  audit: {
+    signing: { keyId: "audit-1", privateKey: newKey() },
+    allowNoExternalCheckpoints: true,
+  },
+  bans: { secret: "replace-me-with-32-random-characters" },
+  basePath: "/security-api",
+});
+
+const admin = await secureAdmin({ port: 4000, api });
+console.log(`Control plane on ${admin.url}`);
+```
+
+- **`authenticate`** names the operator of each request. Here a fixed token stands for your app's sign-in; Ada, the owner, may do everything.
+- **`allowWithoutStepUp: true`** lets a publish through without asking Ada to sign in again. Leave it out in production and give `stepUp`.
+- **`memoryStore()`** keeps everything in memory, for this guide. Use `sqliteStore` or `postgresStore` from the same module for real.
+
+```sh title="Terminal"
+bun control.ts
+```
+
+```text title="You should see"
+Control plane on http://127.0.0.1:4000
+```
+
+## 3. Publish at three levels
+
+Create `try.ts`. It makes a group with two services, publishes a policy on each scope, and reads what each service ends up with:
+
+```ts title="try.ts" from="examples/docs/security/how-to/share-rules-with-groups/try.ts"
+import { z } from "zod";
+
+const api = "http://127.0.0.1:4000/security-api";
+const headers = {
+  Authorization: "Bearer ada-token",
+  "Content-Type": "application/json",
+  "X-Bun-Security-Csrf": "1",
+};
+
+function call(method: string, path: string, body?: object) {
+  const init = { method, headers, body: JSON.stringify(body) };
+  return fetch(api + path, init);
+}
+
+// Saves `policy` as a scope's draft and publishes it.
+const Problem = z.object({ detail: z.string() });
+async function publish(scope: string, policy: object) {
+  const path = `/policies/${scope}`;
+  const draft = { policy, revision: null };
+  const saved = await call("PUT", `${path}/draft`, draft);
+  const answer = saved.ok
+    ? await call("POST", `${path}/publish`, {
+        expectedHead: null,
+        confirm: scope,
+      })
+    : saved;
+  const why = answer.ok
+    ? "published"
+    : Problem.parse(await answer.json()).detail;
+  console.log(`${scope}: ${answer.status} ${why}`);
+}
+
+// 1. A group, and two services in it.
+const group = { id: "storefront", name: "Storefront" };
+await call("POST", "/groups", group);
+for (const id of ["shop", "blog"]) {
+  const groups = [group.id];
+  await call("POST", "/services", { id, name: id, groups });
+}
+
+// 2. A limit for every service, locked: no scope below
+// may change it.
+await publish("global", {
+  limits: [{ id: "per-ip", limit: 600, window: "1m", locked: true }],
+});
+
+// 3. A limit for the group's services.
+const search = { limit: 30, window: "1m", routes: ["GET /search"] };
+await publish("group:storefront", {
+  limits: [{ id: "search", ...search }],
+});
+
+// 4. The blog turns the group's limit off for itself.
+await publish("service:blog", {
+  limits: [{ id: "search", mode: "off" }],
+});
+
+// 5. The shop tries to raise the locked one.
+await publish("service:shop", {
+  limits: [{ id: "per-ip", limit: 6000, window: "1m" }],
+});
+
+// 6. Each service's policy, and where each limit came from.
+const Effective = z.object({
+  policy: z.object({
+    limits: z.array(
+      z.object({
+        id: z.string(),
+        limit: z.number(),
+        window: z.string(),
+        mode: z.string().optional(),
+      }),
+    ),
+  }),
+  origins: z.record(z.string(), z.string()),
+  locked: z.record(z.string(), z.string()),
+});
+for (const id of ["shop", "blog"]) {
+  const answer = await call("GET", `/services/${id}/effective`);
+  const read = Effective.parse(await answer.json());
+  console.log(`${id}:`);
+  for (const limit of read.policy.limits) {
+    const path = `limits[id=${limit.id}]`;
+    const rate = `${limit.limit} a ${limit.window}`;
+    const what = limit.mode === "off" ? "off" : rate;
+    const lock = read.locked[path] ? " (locked)" : "";
+    const from = `from ${read.origins[path]}${lock}`;
+    console.log(`  ${limit.id}: ${what}, ${from}`);
+  }
+}
+```
+
+In another terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+global: 200 published
+group:storefront: 200 published
+service:blog: 200 published
+service:shop: 422 limits[id=per-ip] is locked by global
+shop:
+  per-ip: 600 a 1m, from global (locked)
+  search: 30 a 1m, from group:storefront
+blog:
+  per-ip: 600 a 1m, from global (locked)
+  search: off, from service:blog
+```
+
+- **The scopes are `global`, `group:<id>` and `service:<id>`.** A service's policy is global, then each of its groups from the outermost, then its own. Groups nest, four deep at most.
+- **Objects merge by key, and items by `id`**: limits, counted rules, request rules and list entries. A lower scope replaces an item with the same `id`, or turns it off with `{ id, mode: "off" }`, as the blog does.
+- **`locked: true`** stops every scope below from changing the item. The shop's attempt is refused with a `422` naming the scope that locked it.
+- **`GET /services/:id/effective`** answers the merged policy, `origins` (each field's scope) and `locked` (each locked item's scope). `GET /groups/:id/effective` does the same for a group.
+- **A publish recompiles and signs the bundle** of every service under the scope, which their agents then load.
+
+## Next
+
+- [Preview a security rule change before publishing](/security/how-to/preview-a-rule-change/): see what a group's draft would refuse first.
+- [Push one security policy to many servers](/security/how-to/push-a-policy-to-many-servers/): how the services load their bundles.

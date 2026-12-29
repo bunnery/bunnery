@@ -1,0 +1,110 @@
+---
+title: Keep bans to one service on a shared store
+navTitle: Bans per service
+description: Several apps share one Redis or Postgres. Decide whether an address banned by one is refused by all, or only by the service that banned it, with one setting.
+related:
+  - /security/shared-state/
+  - /security/bans/
+  - /security/how-to/ban-an-address-from-code/
+---
+
+When several apps share one store, a ban written by one is read by all of them: an address that scanned the shop is refused by the blog as well. That is usually what you want. Sometimes it is not: an admin app bans for reasons that mean nothing to the public site. With @bunnery/security, the policy's `state.scope` decides, per service.
+
+## When you need it
+
+Use it when services with different audiences share a store: an internal tool and a public site, or two customers' apps on one Redis. Leave it at its default, `"shared"`, when one attacker should be refused everywhere. [Share rate limits and bans between servers](/security/shared-state/) explains the store itself.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir bans-per-service
+cd bans-per-service
+bun init -y
+bun add @bunnery/security @bunnery/cache
+```
+
+## 2. Write three services on one store
+
+Create `try.ts`. It starts the engines of three services on one SQLite file: a shop and a blog that share their bans, and an admin app that keeps its own. Each service bans one address, and a new process of each then reads the store:
+
+```ts title="try.ts" from="examples/docs/security/how-to/keep-bans-to-one-service/try.ts"
+import { createCache, sqliteDriver } from "@bunnery/cache";
+import { createSecurity, requestFacts } from "@bunnery/security";
+import { cacheStore } from "@bunnery/security/stores";
+
+// One store for three services. Yours would be Redis or
+// Postgres, shared by servers on several machines.
+const driver = sqliteDriver({ path: "security.sqlite" });
+const store = cacheStore(createCache({ driver }));
+
+// A service's engine, sharing its bans or keeping them.
+async function service(name: string, scope: "shared" | "service") {
+  const security = createSecurity({
+    store,
+    secret: "replace-me-with-32-random-characters",
+    policy: { service: name, state: { scope } },
+  });
+  await security.ready();
+  return security;
+}
+
+const shop = await service("shop", "shared");
+const blog = await service("blog", "shared");
+const admin = await service("admin", "service");
+
+// Each service bans one address.
+shop.ban({ ip: "203.0.113.7", duration: "1h", reason: "scan" });
+admin.ban({ ip: "198.51.100.9", duration: "1h", reason: "scan" });
+await Promise.all([shop.flush(), admin.flush()]);
+
+// Another process of each, started now, reads the store.
+const engines = {
+  shop: await service("shop", "shared"),
+  blog: await service("blog", "shared"),
+  admin: await service("admin", "service"),
+};
+for (const address of ["203.0.113.7", "198.51.100.9"]) {
+  const request = new Request("http://localhost/");
+  const facts = requestFacts(request, { peer: address });
+  const answers = [];
+  for (const [name, engine] of Object.entries(engines)) {
+    const { action } = await engine.evaluate(facts);
+    answers.push(`${name} ${action}`);
+  }
+  console.log(`${address}: ${answers.join(", ")}`);
+}
+
+for (const engine of [shop, blog, admin, ...Object.values(engines)])
+  engine.close();
+```
+
+- **`state: { scope: "shared" }`** is the default: the service reads and writes the bans of every other `"shared"` service on the same store.
+- **`state: { scope: "service" }`** keeps them to the processes of one service, named by the policy's `service`. It needs `service`.
+- **`ban()`** writes the ban in the scope of the service that called it. A ban made in the control plane, or by a counted rule, works the same way.
+- **The store** here is one SQLite file through @bunnery/cache. Across machines, use its Redis or Postgres driver.
+
+## 3. Run it
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+203.0.113.7: shop ban, blog ban, admin allow
+198.51.100.9: shop allow, blog allow, admin ban
+```
+
+- **The shop's ban reaches the blog**, since both are `"shared"`, and not the admin app.
+- **The admin app's ban stays in the admin app.** The shop and the blog never see it.
+- **An address banned in both scopes is two bans**, and lifting one leaves the other.
+
+## What else changes with the scope
+
+- **Offence scores** follow the same scope: a `"service"` service neither reads nor adds to the shared services' scores.
+- **Limits are always per service**, whatever the scope: the shop's limit never counts the blog's requests.
+- **Changing the scope** with `security.load()` changes which of the store's bans apply, and starts the scores afresh.
+
+## Next
+
+- [Ban an IP address from your own Bun code](/security/how-to/ban-an-address-from-code/): the `ban()` call and its options.
+- [Share rate limits and bans between servers](/security/shared-state/): what else goes through the store.

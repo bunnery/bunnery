@@ -1,0 +1,266 @@
+---
+title: Refresh IP lists from a scheduled job in Bun
+navTitle: IP lists on a schedule
+description: Refresh Tor exits, cloud ranges and crawler lists on a nightly @bunnery/jobs schedule, roll up the security analytics, and keep the last good copy on failure.
+related:
+  - /security/how-to/block-tor-exit-nodes/
+  - /jobs/schedules/
+  - /jobs/how-to/run-a-task-every-night/
+---
+
+@bunnery/security's IP lists (Tor exits, a cloud's ranges, a search engine's crawler ranges) come from feeds you choose, and need fetching again now and then. `intel.start()` does it on a timer in each process. With a @bunnery/jobs schedule instead, the refresh runs at the hour you pick, its runs are listed with the rest of your jobs, and the same job can roll up the security analytics. In this guide a job refreshes a Tor list each night, and a broken feed leaves the last good copy in force.
+
+## When you need it
+
+Use it when you already run @bunnery/jobs, and want upkeep on its schedule, its retries and its dashboard. [Block Tor exit nodes from your login in Bun](/security/how-to/block-tor-exit-nodes/) explains the feed and the rule this guide uses.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir ip-lists-on-jobs
+cd ip-lists-on-jobs
+bun init -y
+bun add @bunnery/security @bunnery/jobs
+```
+
+## 2. Start a stand-in feed
+
+Create `feed.ts`. It serves 150 addresses as the Tor Project's list does, one a line, until it is told to fail:
+
+```ts title="feed.ts" from="examples/docs/security/how-to/refresh-ip-lists-on-a-schedule/feed.ts"
+// A stand-in for the Tor Project's exit list: one address
+// a line, 150 of them. `POST /break` makes it fail.
+const address = (i: number) => `192.0.2.${i + 1}`;
+const count = { length: 150 };
+const exits = Array.from(count, (_, i) => address(i));
+const list = `${exits.join("\n")}\n`;
+let broken = false;
+
+const server = Bun.serve({
+  port: 4000,
+  fetch(request) {
+    if (request.method === "POST") broken = true;
+    if (broken) return new Response("down", { status: 500 });
+    return new Response(list);
+  },
+});
+
+console.log(`Exit list on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun feed.ts
+```
+
+```text title="You should see"
+Exit list on http://localhost:4000/
+```
+
+## 3. Write the queue and the server
+
+Create `upkeep.ts`, the queue every script shares:
+
+```ts title="upkeep.ts" from="examples/docs/security/how-to/refresh-ip-lists-on-a-schedule/upkeep.ts"
+import { BunQueue } from "@bunnery/jobs";
+
+// The queue the upkeep jobs wait in, kept in a database
+// every process on this machine opens.
+export const jobs = {
+  namespace: "security",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+} as const;
+
+// What one run reports.
+export interface UpkeepReport {
+  feeds: { id: string; ok: boolean; entries: number }[];
+  rolledUp: number;
+}
+
+type Data = object;
+export const upkeep = new BunQueue<Data, UpkeepReport>("upkeep", jobs);
+```
+
+Create `server.ts`. Beside the web server, it runs the worker that does the upkeep:
+
+```ts title="server.ts" from="examples/docs/security/how-to/refresh-ip-lists-on-a-schedule/server.ts"
+import { BunQueueWorker } from "@bunnery/jobs";
+import { createSecurity } from "@bunnery/security";
+import { analyticsMaintenance } from "@bunnery/security/analytics";
+import { ipIntel, torExitFeed } from "@bunnery/security/intel";
+import { withSecurity } from "@bunnery/security/serve";
+import { sqliteStore } from "@bunnery/security/store";
+import type { UpkeepReport } from "./upkeep";
+import { jobs } from "./upkeep";
+
+const intel = await ipIntel({
+  // Your feed's URL: TOR_BULK_EXIT_LIST_URL in production.
+  feeds: [torExitFeed({ url: "http://localhost:4000/" })],
+  // The last good copy, read back when the server starts.
+  dir: "./ranges",
+});
+
+// The store the analytics counters are kept in.
+const store = sqliteStore({ path: "security.sqlite" });
+await store.connect();
+const maintenance = analyticsMaintenance(store);
+
+// The job: fetch the lists, then roll up the analytics.
+async function refresh(): Promise<UpkeepReport> {
+  const feeds = await intel.refresh({ force: true });
+  const report = await maintenance.run();
+  const rolledUp = report.rolledUp["minute>hour"];
+  return { feeds: [...feeds], rolledUp };
+}
+const worker = new BunQueueWorker("upkeep", refresh, jobs);
+void worker.run();
+
+const fromTor = { class: { equals: "tor" } };
+const login = { path: { prefix: "/login" } };
+const security = createSecurity({
+  intel,
+  policy: {
+    requestRules: {
+      rules: [
+        {
+          id: "no-tor-logins",
+          when: { all: [fromTor, login] },
+          action: "block",
+        },
+      ],
+    },
+  },
+});
+
+const app = () => new Response("Hello!\n");
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, app, { trustProxy: "loopback" }),
+});
+console.log(`Listening on ${server.url}`);
+```
+
+- **`intel.refresh({ force: true })`** fetches every feed now; without `force`, only those that are due. It never throws: each feed's outcome says whether a new copy is in use.
+- **`dir`** keeps the last good copy of each feed, read back when the server starts.
+- **`analyticsMaintenance(store).run()`** rolls minutes into hours and hours into days, and deletes what is past its retention. It works on the store, so one run serves the whole fleet.
+- **The intel lives in each process.** With several servers, each needs its own refresh: give each its own queue name, or call `intel.start()` there, and keep the analytics upkeep on one schedule.
+
+In another terminal:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Schedule it
+
+Create `schedule.ts`:
+
+```ts title="schedule.ts" from="examples/docs/security/how-to/refresh-ip-lists-on-a-schedule/schedule.ts"
+import { upkeep } from "./upkeep";
+
+// Every night at 3:00, one run for the whole schedule,
+// however many times this script runs.
+await upkeep.add(
+  "refresh",
+  {},
+  {
+    repeat: { cron: "0 3 * * *", tz: "UTC", key: "nightly" },
+  },
+);
+const series = await upkeep.listRepeatables();
+for (const { key, cron } of series) {
+  console.log(`Scheduled: ${key}, ${cron}`);
+}
+await upkeep.close();
+```
+
+```sh title="Terminal"
+bun schedule.ts
+```
+
+```text title="You should see"
+Scheduled: nightly, 0 3 * * *
+```
+
+The `key` makes it one series: running the script again changes nothing.
+
+## 5. Run it now
+
+The server has no list until the first run. Create `try.ts`, a login from one of the exits:
+
+```ts title="try.ts" from="examples/docs/security/how-to/refresh-ip-lists-on-a-schedule/try.ts"
+const response = await fetch("http://localhost:3000/login", {
+  method: "POST",
+  // An exit's address, as the proxy in front reports it.
+  headers: { "X-Forwarded-For": "192.0.2.7" },
+});
+console.log(`Login from 192.0.2.7: ${response.status}`);
+```
+
+And `now.ts`, which runs the job once, without waiting for the night:
+
+```ts title="now.ts" from="examples/docs/security/how-to/refresh-ip-lists-on-a-schedule/now.ts"
+import { upkeep } from "./upkeep";
+
+// One run now, rather than waiting for the night.
+const job = await upkeep.add("refresh", {});
+let done = await upkeep.getJob(job.id);
+while (done?.state !== "completed") {
+  await Bun.sleep(100);
+  done = await upkeep.getJob(job.id);
+}
+const report = done.returnValue;
+for (const feed of report?.feeds ?? []) {
+  const copy = feed.ok ? "a new copy" : "the last good copy";
+  console.log(`${feed.id}: ${feed.entries} ranges, ${copy}`);
+}
+console.log(`Analytics rows rolled up: ${report?.rolledUp}`);
+await upkeep.close();
+```
+
+```sh title="Terminal"
+bun try.ts
+bun now.ts
+bun try.ts
+```
+
+```text title="You should see"
+Login from 192.0.2.7: 200
+tor: 150 ranges, a new copy
+Analytics rows rolled up: 0
+Login from 192.0.2.7: 403
+```
+
+## 6. When a feed fails
+
+Create `break.ts`, which makes the stand-in feed answer `500`:
+
+```ts title="break.ts" from="examples/docs/security/how-to/refresh-ip-lists-on-a-schedule/break.ts"
+// Makes the stand-in list fail from now on.
+await fetch("http://localhost:4000/", { method: "POST" });
+console.log("The exit list now answers 500");
+```
+
+```sh title="Terminal"
+bun break.ts
+bun now.ts
+bun try.ts
+```
+
+```text title="You should see"
+The exit list now answers 500
+tor: 150 ranges, the last good copy
+Analytics rows rolled up: 0
+Login from 192.0.2.7: 403
+```
+
+- **A bad download never empties a list.** It is refused when it is not a `200`, is over `maxBytes` (16 MiB), cannot be read, or holds fewer than `minEntries` ranges (100 for `torExitFeed`). The server logs a warning and keeps the copy it had.
+- **`intel.status()`** shows each feed's state: its entries, where its copy came from, when it was fetched, and the last error.
+
+## Next
+
+- [Run a task every night in Bun](/jobs/how-to/run-a-task-every-night/): time zones and missed runs.
+- [Block Tor exit nodes from your login in Bun](/security/how-to/block-tor-exit-nodes/): the rule, and the real list's address.

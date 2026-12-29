@@ -1,0 +1,223 @@
+---
+title: Deliver security alerts through a job queue
+navTitle: Alerts on a job queue
+description: Send @bunnery/security alerts through a @bunnery/jobs queue, so a webhook that is down is retried after a restart instead of lost from memory.
+related:
+  - /security/how-to/send-security-alerts/
+  - /jobs/retries/
+  - /jobs/storage/
+---
+
+The @bunnery/security control plane tries each alert message six times, from 30 seconds apart doubling to an hour. By default those tries wait in the control plane's memory, so a restart loses them. With `jobsDeliveryQueue`, each message is a @bunnery/jobs job in a database instead: a webhook that is down while you deploy still gets its alert. In this guide the receiver is down when an alert is sent, and gets it once it is back.
+
+## When you need it
+
+Use it when an alert must not be lost: a production control plane that restarts on each deploy, or runs on a platform that moves it. [Send security alerts to Slack or a webhook](/security/how-to/send-security-alerts/) sets up the channels this guide sends to.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir alerts-on-jobs
+cd alerts-on-jobs
+bun init -y
+bun add @bunnery/security @bunnery/jobs zod
+```
+
+## 2. Start the control plane
+
+Create `control.ts`. Its alerts go on a @bunnery/jobs queue kept in a SQLite file, and a worker in the same process sends them:
+
+```ts title="control.ts" from="examples/docs/security/how-to/deliver-alerts-through-a-job-queue/control.ts"
+import { generateKeyPairSync } from "node:crypto";
+import { BunQueue, BunQueueWorker } from "@bunnery/jobs";
+import type { AlertDelivery } from "@bunnery/security/control";
+import {
+  createSecurityApi,
+  jobsDeliveryQueue,
+  secureAdmin,
+} from "@bunnery/security/control";
+import { sqliteStore } from "@bunnery/security/store";
+
+const newKey = () => generateKeyPairSync("ed25519").privateKey;
+
+// The jobs live in a database, so a restart loses none.
+const jobs = {
+  namespace: "security",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+} as const;
+const queue = new BunQueue<AlertDelivery>("alerts", jobs);
+
+const api = createSecurityApi({
+  store: sqliteStore({ path: "security.sqlite" }),
+  // For this guide only, every caller is the admin Ada.
+  authenticate: () => ({ id: "ada", name: "Ada" }),
+  owners: ["ada"],
+  allowWithoutStepUp: true,
+  signing: { keyId: "bundles-1", privateKey: newKey() },
+  audit: {
+    signing: { keyId: "audit-1", privateKey: newKey() },
+    allowNoExternalCheckpoints: true,
+  },
+  bans: { secret: "replace-me-with-32-random-characters" },
+  basePath: "/security-api",
+  // Each message to send is a job on the queue.
+  alerts: {
+    queue: () => jobsDeliveryQueue({ queue, now: Date.now }),
+  },
+});
+
+// The worker sends each one; a failure is tried again.
+const worker = new BunQueueWorker<AlertDelivery>(
+  "alerts",
+  (job) => api.alerts!.deliver(job.data),
+  jobs,
+);
+void worker.run();
+
+const admin = await secureAdmin({ port: 4000, api });
+console.log(`Control plane on ${admin.url}`);
+```
+
+- **`alerts.queue`** takes a function of the delivery step; `jobsDeliveryQueue({ queue, now })` adds each message as a `bun-security.alert` job, with six tries and the backoff above.
+- **The worker's processor** is `api.alerts.deliver(job.data)`. A failed send throws, so @bunnery/jobs schedules the next try.
+- **The queue's driver** is SQLite here. Across machines, give it Postgres, MySQL or Redis, and run the worker where you like: in each control plane instance, or apart.
+
+```sh title="Terminal"
+bun control.ts
+```
+
+```text title="You should see"
+Control plane on http://127.0.0.1:4000
+```
+
+## 3. Send an alert to a receiver that is down
+
+Create `setup.ts`. It makes a webhook channel on port 3000, where nothing listens yet, and sends it a test alert:
+
+```ts title="setup.ts" from="examples/docs/security/how-to/deliver-alerts-through-a-job-queue/setup.ts"
+const api = "http://127.0.0.1:4000/security-api";
+const headers = {
+  "Content-Type": "application/json",
+  "X-Bun-Security-Csrf": "1",
+};
+
+// A webhook channel, at a receiver that is not running yet.
+const channel = {
+  id: "ops",
+  name: "Ops webhook",
+  type: "webhook",
+  url: "http://127.0.0.1:3000/hook",
+};
+const created = await fetch(`${api}/alerts/channels`, {
+  method: "POST",
+  headers,
+  body: JSON.stringify(channel),
+});
+console.log(`Channel: ${created.status}`);
+
+// A test alert: queued as a job at once.
+const test = `${api}/alerts/channels/ops/test`;
+const sent = await fetch(test, { method: "POST", headers });
+console.log(`Test alert: ${sent.status}`);
+```
+
+Create `status.ts`, which reads the queue from its database, as any process could:
+
+```ts title="status.ts" from="examples/docs/security/how-to/deliver-alerts-through-a-job-queue/status.ts"
+import { BunQueue } from "@bunnery/jobs";
+
+// The control plane's queue, read from its database.
+const queue = new BunQueue("alerts", {
+  namespace: "security",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+
+// Waits while the worker has a job in hand.
+async function settled() {
+  for (;;) {
+    const counts = await queue.count();
+    if (counts.waiting + counts.active === 0) return;
+    await Bun.sleep(100);
+  }
+}
+await settled();
+
+// `failed` is a try that failed, with another to come.
+for (const job of await queue.list("failed")) {
+  const tries = `${job.attemptsMade} of ${job.maxAttempts}`;
+  console.log(`Waiting: try ${tries} failed`);
+  if (Bun.argv[2] !== "--now") continue;
+  // `bun status.ts --now` tries it again at once, and
+  // waits for the worker to finish.
+  await queue.promote(job.id);
+  await settled();
+}
+for (const job of await queue.list("completed")) {
+  console.log(`Delivered on try ${job.attemptsMade}`);
+}
+await queue.close();
+```
+
+In another terminal:
+
+```sh title="Terminal"
+bun setup.ts
+bun status.ts
+```
+
+```text title="You should see"
+Channel: 201
+Test alert: 202
+Waiting: try 1 of 6 failed
+```
+
+The first try found nothing on port 3000, and the next is about 30 seconds later. Stop the control plane now and start it again if you like: the job is in `jobs.db`, and the worker takes it up at its time.
+
+## 4. Bring the receiver back
+
+Create `receiver.ts`. It prints the kind of each alert it gets; a real one checks its signature first, as [Send security alerts to Slack or a webhook](/security/how-to/send-security-alerts/) shows:
+
+```ts title="receiver.ts" from="examples/docs/security/how-to/deliver-alerts-through-a-job-queue/receiver.ts"
+import { z } from "zod";
+
+const Alert = z.object({ kind: z.string() });
+
+const server = Bun.serve({
+  port: 3000,
+  async fetch(request) {
+    const alert = Alert.parse(await request.json());
+    console.log(`Received: ${alert.kind}`);
+    return new Response(null, { status: 204 });
+  },
+});
+console.log(`Receiver on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun receiver.ts
+```
+
+```text title="You should see"
+Receiver on http://localhost:3000/
+```
+
+Rather than wait for the next try, run it now:
+
+```sh title="Terminal"
+bun status.ts --now
+```
+
+```text title="You should see"
+Waiting: try 1 of 6 failed
+Delivered on try 2
+```
+
+The receiver prints `Received: test`.
+
+- **`queue.promote(id)`** runs a job that waits for its next try at once. Without it, the worker tries again on the backoff: 30 seconds, then doubling to an hour, with jitter.
+- **After six failed tries** @bunnery/jobs gives the job up. Pass `deadLetter` to `jobsDeliveryQueue()` to keep a copy on a dead-letter queue, from where @bunnery/jobs can run it again.
+
+## Next
+
+- [Retry failed jobs with backoff in Bun](/jobs/retries/): how @bunnery/jobs schedules the tries.
+- [Refresh IP lists from a scheduled job in Bun](/security/how-to/refresh-ip-lists-on-a-schedule/): another security task on @bunnery/jobs.

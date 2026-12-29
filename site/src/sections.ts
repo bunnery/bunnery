@@ -148,6 +148,7 @@ export const sections: Section[] = [
           "how-to/ban-an-address-from-code",
           "how-to/plant-a-canary-api-key",
           "how-to/refuse-unknown-host-headers",
+          "how-to/check-a-policy-in-your-editor",
         ],
       },
       {
@@ -168,7 +169,11 @@ export const sections: Section[] = [
       },
       {
         title: "With other packages",
-        pages: ["how-to/retry-after-a-captcha"],
+        pages: [
+          "how-to/retry-after-a-captcha",
+          "how-to/deliver-alerts-through-a-job-queue",
+          "how-to/refresh-ip-lists-on-a-schedule",
+        ],
       },
       {
         title: "Test",
@@ -198,6 +203,11 @@ export const sections: Section[] = [
           "how-to/record-security-events",
           "how-to/check-the-audit-log",
           "how-to/trust-your-own-services",
+          "how-to/keep-bans-to-one-service",
+          "how-to/preview-a-rule-change",
+          "how-to/publish-policy-versions",
+          "how-to/recognise-a-service-by-certificate",
+          "how-to/share-rules-with-groups",
         ],
       },
       {
@@ -210,6 +220,8 @@ export const sections: Section[] = [
           "how-to/bind-partner-tokens",
           "how-to/require-signed-partner-calls",
           "how-to/rotate-partner-credentials",
+          "how-to/store-partner-clients",
+          "how-to/alert-on-partner-failures",
         ],
       },
       {
