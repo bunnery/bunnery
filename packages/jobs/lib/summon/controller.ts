@@ -59,7 +59,7 @@ import {
   providerSecrets,
   registeredProvider,
 } from "../provider/configure";
-import { PROVIDER_FETCH_PROBE, providerCallContext } from "../provider/context";
+import { providerCallContext, readFetchProbe } from "../provider/context";
 import { providerErrorFacts } from "../provider/errors";
 import { redactDetail, redactingLogger } from "../provider/redact";
 import {
@@ -209,6 +209,17 @@ interface GroupChargeMade {
   clears: number;
   /** The epoch of the entry it was charged in. */
   epoch: string;
+}
+
+/**
+ * Whether a marker is a shared unit's entry: true for a shared controller's
+ * markers, which hold the group's circuits and queues beside its own.
+ */
+function isSharedMarker(
+  marker: SummonMarker,
+  shared: boolean,
+): marker is SharedSummonMarker {
+  return shared;
 }
 
 /** The refund's view of a charge that landed. */
@@ -1057,8 +1068,8 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
   /** `group`, checked, with its defaults; `undefined` when the queue is in no group. */
   readonly #group: ResolvedSummonGroup | undefined;
   /**
-   * The conformance kit's `fetch`, set under {@link PROVIDER_FETCH_PROBE} on
-   * the options, or `undefined`: every call context then carries the global
+   * The conformance kit's `fetch`, set on the options under the probe key
+   * (`readFetchProbe`), or `undefined`: every call context then carries the global
    * one, read at the call.
    */
   readonly #fetch: typeof fetch | undefined;
@@ -1269,11 +1280,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         );
       }
     }
-    const probe = (options as { [PROVIDER_FETCH_PROBE]?: unknown })[
-      PROVIDER_FETCH_PROBE
-    ];
-    this.#fetch =
-      typeof probe === "function" ? (probe as typeof fetch) : undefined;
+    this.#fetch = readFetchProbe(options);
     // A provider whose config validates asynchronously has no facet yet: the
     // controller runs on provisional capabilities, and adopts the real ones
     // when its first attempt finds the config ready.
@@ -3113,12 +3120,8 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
     // controllers of its group share, by kind: open for this summoner's
     // kind, it holds the unit back too.
     if (
-      this.#shared &&
-      groupCircuitOpen(
-        marker as SharedSummonMarker as unknown as SummonGroupEntry,
-        this.#summoner.provider.kind,
-        now,
-      )
+      isSharedMarker(marker, this.#shared) &&
+      groupCircuitOpen(marker, this.#summoner.provider.kind, now)
     ) {
       return "circuit-open";
     }
@@ -4381,24 +4384,23 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
       return false;
     }
     const facet = this.#facet;
-    let failure: unknown;
-    try {
-      await this.#call(
-        async (context) =>
-          await facet.release!(
-            {
-              namespace: this.namespace,
-              queue: this.queue,
-              queues: this.queues,
-              ...(this.#shared ? { group: this.#group!.name } : {}),
-              target: 0,
-            },
-            context,
-          ),
-      );
-    } catch (error) {
-      failure = error;
-    }
+    // What the release threw, or `undefined` when it answered.
+    const failure = await this.#call(
+      async (context) =>
+        await facet.release!(
+          {
+            namespace: this.namespace,
+            queue: this.queue,
+            queues: this.queues,
+            ...(this.#shared ? { group: this.#group!.name } : {}),
+            target: 0,
+          },
+          context,
+        ),
+    ).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
     const facts =
       failure === undefined ? undefined : providerErrorFacts(failure);
     const counted =
@@ -4467,12 +4469,8 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
       return true;
     }
     const kind = this.#summoner.provider.kind;
-    if (this.#shared) {
-      return groupCircuitOpen(
-        marker as SharedSummonMarker as unknown as SummonGroupEntry,
-        kind,
-        now,
-      );
+    if (isSharedMarker(marker, this.#shared)) {
+      return groupCircuitOpen(marker, kind, now);
     }
     const group = this.#group;
     if (group === undefined || group.circuit === false) {
@@ -4554,8 +4552,8 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
    * for it and for the opening, and the group's circuit; when every write
    * was lost, one `warn` and nothing counted.
    */
-  async #releaseFailed(
-    failure: unknown,
+  async #releaseFailed<TFailure>(
+    failure: TFailure,
     detail: string,
     written: { marker: SummonMarker; opened: boolean; at: number } | undefined,
   ): Promise<void> {
