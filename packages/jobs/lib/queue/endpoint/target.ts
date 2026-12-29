@@ -44,6 +44,7 @@ import {
   REMOTE_HEADERS,
   WORKER_PROTOCOL_VERSION,
 } from "../../remote/constants";
+import type { RemoteProblemCode } from "../../remote/constants";
 import { executeReadiness } from "../../provider/configure";
 import { CONFIGURED_PROVIDER } from "../../provider/define";
 import { REMOTE_CANARY_JOB } from "../../remote/executor/canary";
@@ -1192,6 +1193,14 @@ async function readAnswer(response: Response): Promise<string> {
 }
 
 /** The problem code of a problem body, when it is one. */
+/** The problem codes of an executor refusing a request's signature, always with a 401. */
+const SIGNATURE_PROBLEMS: ReadonlySet<string> = new Set([
+  "SIGNATURE_MISSING",
+  "SIGNATURE_INVALID",
+  "SIGNATURE_TIMESTAMP",
+  "REPLAYED",
+] satisfies RemoteProblemCode[]);
+
 function problemOf(text: string): string | undefined {
   try {
     const value = JSON.parse(text) as { code?: unknown } | null;
@@ -2615,11 +2624,21 @@ export class RemoteTarget implements WorkerTargetExecutor {
     const problem = problemOf(text);
     const answer = problem === undefined ? `${status}` : `${status} ${problem}`;
     if (status === 401 || status === 403) {
+      // An executor's refusal of a signature is a 401 naming why; any other
+      // 401 or 403 is somebody else's, such as a gateway before it.
+      if (problem !== undefined && SIGNATURE_PROBLEMS.has(problem)) {
+        return {
+          kind: "refused",
+          status,
+          problem,
+          reason: `it refused the worker's signature (${answer}): check that both sides have the same secret and that their clocks agree`,
+        };
+      }
       return {
         kind: "refused",
         status,
         ...(problem === undefined ? {} : { problem }),
-        reason: `it refused the worker's signature (${answer}): check that both sides have the same secret and that their clocks agree`,
+        reason: `something in front of it refused the request (${answer}), not its signature check, whose 401 names a reason: check the credentials a gateway or proxy before it needs, such as the provider's headers`,
       };
     }
     if (status === 404 || status === 405 || (status >= 300 && status < 400)) {

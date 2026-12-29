@@ -3929,7 +3929,11 @@ How each answer is handled:
   their claims (their leases renewed) and none is failed. It tries the
   executor's handshake after 1 s, then after twice as long each time, up to
   30 s. The outage is logged once at `error`, and its end at `info` once an
-  attempt is answered again.
+  attempt is answered again. The log tells an executor refusing the
+  worker's signature (a 401 naming `SIGNATURE_MISSING`, `SIGNATURE_INVALID`,
+  `SIGNATURE_TIMESTAMP` or `REPLAYED`) from any other 401 or 403, which
+  something in front of it sent, such as a gateway wanting the provider's
+  credentials.
 - **A busy executor is waited for inside the claim.** A 429, a 503 with
   `BUSY` or `DRAINING`, or a job it turned away as `BUSY`, `DRAINING` or
   `DUPLICATE_RUNNING` is tried again after its `retry-after` (else a
