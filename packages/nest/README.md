@@ -1203,7 +1203,10 @@ Errors reach one of three layers, depending on where they are raised.
    when that is 400–599, otherwise `500`. As finalhandler, the page keeps the
    headers already set on the request's response, less `Content-Encoding`,
    `Content-Language` and `Content-Range`. The error is logged through the
-   Nest logger, except under `NODE_ENV=test`.
+   Nest logger, except under `NODE_ENV=test`, with its stack; in production
+   (`NODE_ENV=production`) a 4xx is logged without the stack, and a body that
+   did not parse as `the request body does not parse` in place of the
+   parser's reason, which can quote the body.
 
 A request no route matched runs the `setNotFoundHandler` handlers in
 registration order, until one returns nothing. Nest adds its own at init

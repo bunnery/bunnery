@@ -112,6 +112,7 @@ import {
   recordErrorBodies,
 } from "@bunnery/common/lib/BunResponse";
 import { containerListenHint } from "@bunnery/common/lib/listenHint";
+import { loggedError } from "@bunnery/common/lib/utils/errorLog";
 import {
   markVerifyingServer,
   REBIND_LISTENER,
@@ -3638,7 +3639,9 @@ export class BunHttpAdapter<
               const where = target
                 ? ` (${target.method} ${target.path}, ${status})`
                 : "";
-              const detail = err instanceof Error ? err.stack : String(err);
+              const logged = loggedError(err, status);
+              const detail =
+                logged instanceof Error ? logged.stack : String(logged);
               // A client error (4xx) is the client's doing: a warning.
               if (status < 500) {
                 this.logger.warn(`${message}${where}`, detail);

@@ -1277,7 +1277,12 @@ Express's `finalhandler` does. The standalone
 - A `HEAD` request gets no body.
 - The adapter logs the error, except under `NODE_ENV=test`: a 4xx (the
   client's doing, such as a malformed body) at `warn`, anything else at
-  `error`.
+  `error`. The error's `body` field (a body that did not parse, kept there
+  for an error handler as body-parser keeps it) is never logged. In
+  production (`NODE_ENV=production`) a 4xx is logged without its stack, and a
+  body that did not parse as `the request body does not parse` in place of
+  the parser's reason, which can quote the body. A 5xx keeps its stack in
+  every environment, and so does a 4xx outside production.
 - The request an error handler answers is its `req` argument. `err.req` reads
   as the same request inside the error handlers and the work they start, so one
   error object shared by several requests (a rejected connection promise, a

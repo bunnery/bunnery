@@ -96,6 +96,7 @@ import {
   waitUntil,
 } from "./utils/native";
 import { loadEventEmitter, loadServeStatic } from "./utils/lazyDeps";
+import { loggedError } from "./utils/errorLog";
 import { serverMode } from "./utils/serverMode";
 import { BunViews } from "./views";
 
@@ -1761,7 +1762,10 @@ export class BunHttpAdapter<
           : (message, err, context) => {
               // A client error (4xx) is the client's doing: a warning, not
               // an error, as pino-http and friends log it.
-              const fields = { error: readError(err), ...context };
+              const fields = {
+                error: loggedError(err, context.status),
+                ...context,
+              };
               if (context.status < 500) {
                 this.logger.warn(message, fields);
               } else {
