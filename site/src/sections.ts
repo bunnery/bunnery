@@ -383,6 +383,8 @@ export const sections: Section[] = [
           "how-to/send-remote-jobs-over-sse",
           "how-to/send-remote-jobs-over-tcp",
           "how-to/run-an-executor-over-tcp",
+          "how-to/send-remote-jobs-over-udp",
+          "how-to/send-remote-jobs-over-http2-or-http3",
           "how-to/let-executors-dial-in-to-a-worker",
           "how-to/let-executors-dial-in",
           "how-to/let-executors-dial-in-to-bun-serve",

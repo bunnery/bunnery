@@ -1,0 +1,173 @@
+---
+title: Send remote jobs over HTTP/2 or HTTP/3
+navTitle: Over HTTP/2 or HTTP/3
+description: Carry a @bunnery/jobs remote worker's signed requests over HTTP/2 on one shared connection, or over HTTP/3 on QUIC, with the httpVersion option. Experimental.
+related:
+  - /jobs/remote-workers/
+  - /jobs/how-to/secure-a-remote-executor/
+  - /jobs/how-to/send-remote-jobs-over-udp/
+---
+
+A remote worker's `http` and `http-stream` bindings send each attempt as a signed HTTPS request, over HTTP/1.1 by default. `httpVersion` changes the HTTP version under them, and nothing else: the requests, their signatures and the answers stay the same. Over `"2"` every request shares one connection, however many attempts run at once. Over `"3"` they go over QUIC, on UDP. Both are **experimental**, as Bun's HTTP/2 and HTTP/3 clients and servers are.
+
+**You will need** `openssl`, to make a certificate for the test. Both versions are always encrypted.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Make a certificate for `127.0.0.1`, valid for a day:
+
+```sh title="Terminal"
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout key.pem -out cert.pem -days 1 -subj /CN=localhost -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+```
+
+Create `executor.ts`. `serveHttp()` serves HTTP/2 beside HTTP/1.1 with `http2`, and HTTP/3 with `http3`:
+
+```ts title="executor.ts" from="examples/docs/jobs/how-to/send-remote-jobs-over-http2-or-http3/executor.ts"
+import process from "node:process";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import type { RemoteJob } from "@bunnery/jobs/remote";
+import { serveHttp } from "@bunnery/jobs/remote/serve";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+
+// The data each resize job carries.
+type Photo = RemoteJob<{ file: string }>;
+
+const executor = createRemoteExecutor({
+  secret,
+  handlers: {
+    resize: (job: Photo) => `${job.data.file} resized`,
+  },
+});
+
+// HTTP/2 and HTTP/3 are always encrypted: both need tls.
+const tls = {
+  cert: await Bun.file("cert.pem").text(),
+  key: await Bun.file("key.pem").text(),
+};
+const server = serveHttp(executor, {
+  hostname: "127.0.0.1",
+  port: 4000,
+  tls,
+  http2: true, // HTTP/2 beside HTTP/1.1, on the TCP port
+  http3: true, // HTTP/3 on the same port number, over UDP
+});
+console.log(`Executor on ${server.url}`);
+
+process.on("SIGTERM", () => void server.stop());
+```
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun executor.ts
+```
+
+```text title="You should see"
+Executor on https://127.0.0.1:4000/
+```
+
+In a second terminal, in the same folder, ask it for its health over HTTP/2. `curl` prints the version that answered:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w '%{http_version}\n' --http2 --cacert cert.pem https://127.0.0.1:4000/healthz
+```
+
+```text title="You should see"
+2
+```
+
+Create `worker.ts`. Its `httpVersion` is `"2"`, or `"3"` with `HTTP_VERSION=3`:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/send-remote-jobs-over-http2-or-http3/worker.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+// HTTP_VERSION=3 sends every request over HTTP/3.
+const httpVersion = process.env.HTTP_VERSION === "3" ? "3" : "2";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+const media = jobs.queue("media");
+
+const worker = jobs.remoteWorker("media", {
+  url: "https://127.0.0.1:4000/",
+  secret,
+  httpVersion,
+  // Trust the test certificate; leave it out for a public one.
+  tls: { ca: await Bun.file("cert.pem").text() },
+});
+
+const results: string[] = [];
+const done = Promise.withResolvers<void>();
+worker.on("completed", (_job, result) => {
+  results.push(String(result));
+  if (results.length === 3) done.resolve();
+});
+
+for (const file of ["a.jpg", "b.jpg", "c.jpg"]) {
+  await media.add("resize", { file });
+}
+void worker.run();
+await done.promise;
+console.log(results.sort().join("\n"));
+
+console.log(`HTTP/${httpVersion}, ${worker.target.remote?.binding}`);
+await worker.close();
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+a.jpg resized
+b.jpg resized
+c.jpg resized
+HTTP/2, http-stream
+```
+
+Now over HTTP/3:
+
+```sh title="Terminal"
+HTTP_VERSION=3 bun worker.ts
+```
+
+```text title="You should see"
+a.jpg resized
+b.jpg resized
+c.jpg resized
+HTTP/3, http-stream
+```
+
+The binding is `http-stream` both times: only the HTTP version under it changed.
+
+## What each version needs
+
+- **`"2"` needs an `https:` url**, because Bun's `fetch` does not speak HTTP/2 in clear, and an executor served with `http2: true` and `tls`, which still answers HTTP/1.1. A request to an executor without it fails, and the worker treats that as any transport failure.
+- **`"3"` needs an executor served with `http3: true`**, which needs `tls`, and a path that carries UDP to the same port number. Its HTTP/1.1 answers carry an `Alt-Svc` header naming that port.
+- **With `tls` on the worker** (here `tls: { ca }`, to trust a certificate of your own), `"3"` needs Bun 1.5.0 or later. An older Bun's `fetch` refuses a private CA over HTTP/3, so that worker is refused with a `ConfigError` naming the version. With a publicly trusted certificate, leave `tls` out.
+- **Use `127.0.0.1`, not `localhost`, for a local test of `"3"`.** Bun's HTTP/3 `fetch` does not reach a server on `127.0.0.1` through the name `localhost`, and the job never starts ([oven-sh/bun#51865](https://github.com/oven-sh/bun/issues/51865)).
+- **Only for a plain `https:` url.** `httpVersion` is refused with `listen`, `binding: "sse"`, a `provider`, and a `tcp:`, `ws:` or `wss:` url.
+
+## Go live
+
+- **Keep the heartbeats on.** Some load balancers do not count HTTP/2 `PING`s toward their idle timer, and some routers pass HTTP/1.1 to the executor whatever the worker sent.
+- **Open UDP for `"3"`**, on the executor's port, in every firewall and load balancer on the way. Where UDP is blocked, the job never completes; `"2"` needs only TCP.
+- **Keep the secret in the environment** on both sides, as `EXECUTOR_SECRET` here: `openssl rand -base64 32` makes one.
+
+## Next
+
+[Secure a remote job executor with mutual TLS](/jobs/how-to/secure-a-remote-executor/) refuses any caller without a certificate from your own CA, before its request is read.
