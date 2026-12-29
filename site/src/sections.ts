@@ -1108,6 +1108,8 @@ export const sections: Section[] = [
           "how-to/sign-in-inside-your-react-app",
           "how-to/turn-off-public-sign-up",
           "how-to/let-people-manage-their-account",
+          "how-to/let-people-change-their-email",
+          "how-to/change-an-unconfirmed-email",
           "how-to/mount-the-sign-in-pages",
         ],
       },

@@ -6,6 +6,7 @@ related:
   - /ui/how-to/add-sign-in-pages/
   - /ui/how-to/turn-off-public-sign-up/
   - /ui/how-to/add-two-factor-sign-in/
+  - /ui/how-to/let-people-change-their-email/
 ---
 
 Once people can sign in, they need somewhere to change their name, their password and their e-mail address, and to see where they are signed in: the laptop at work, the phone, the browser at a friend's they forgot. `authUi()` serves those pages beside its sign-in pages, at `/account`, with nothing to build. They call better-auth's own routes, so what better-auth allows is what they offer.
@@ -68,7 +69,7 @@ export const auth = betterAuth({
 ```
 
 - **`additionalFields`** with `input: true` are fields of your app's own that people may change: the profile page shows `company` beside the name. Without `input: true`, a field is shown and not editable.
-- **`changeEmail`** makes the security page offer a new address. For someone whose address is not verified yet, better-auth sends a link to the new address through `emailVerification`, so that callback is needed too. For someone verified, it first sends `sendChangeEmailConfirmation` to the address they have now.
+- **`changeEmail`** makes the security page offer a new address. For someone whose address is not verified yet, better-auth sends a link to the new address through `emailVerification`, so that callback is needed too. For someone verified, it first sends `sendChangeEmailConfirmation` to the address they have now. Both links, step by step: [Let people change their e-mail address](/ui/how-to/let-people-change-their-email/).
 
 ## 3. Serve the pages
 
