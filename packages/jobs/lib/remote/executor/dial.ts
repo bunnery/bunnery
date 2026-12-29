@@ -12,7 +12,7 @@ export type { DialledRun, ExecutorDial } from "./session";
 /** The key of {@link ExecutorDialer} on a `RemoteExecutor`. */
 export const DIAL_EXECUTOR: unique symbol = Symbol.for(
   "@bunnery/jobs.remote.dial",
-) as never;
+);
 
 /** What the executor answers through {@link DIAL_EXECUTOR}. */
 export interface ExecutorDialer {
@@ -30,10 +30,28 @@ export interface ExecutorDialer {
 
 /** The executor's dial member, or `undefined` for a handler that is not one. */
 export function executorDialer(executor: unknown): ExecutorDialer | undefined {
-  const dialer = (executor as { [DIAL_EXECUTOR]?: unknown } | null)?.[
-    DIAL_EXECUTOR
-  ];
-  return typeof dialer === "object" && dialer !== null
-    ? (dialer as ExecutorDialer)
-    : undefined;
+  // The executor is a fetch handler: a function with members.
+  if (
+    (typeof executor !== "function" &&
+      (typeof executor !== "object" || executor === null)) ||
+    !(DIAL_EXECUTOR in executor)
+  ) {
+    return undefined;
+  }
+  const dialer = executor[DIAL_EXECUTOR];
+  return isExecutorDialer(dialer) ? dialer : undefined;
+}
+
+/** Whether `value` has the members of an {@link ExecutorDialer}. */
+function isExecutorDialer(value: unknown): value is ExecutorDialer {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "open" in value &&
+    typeof value.open === "function" &&
+    "draining" in value &&
+    typeof value.draining === "function" &&
+    "log" in value &&
+    typeof value.log === "function"
+  );
 }

@@ -646,7 +646,7 @@ export class EndpointSessions {
           : { resumeAt: arrival.resumeAt }),
         now,
         at: now,
-      }) satisfies WelcomeMessage as unknown as FrameMessage;
+      }) satisfies WelcomeMessage;
     if (held !== undefined && asked !== undefined) {
       if (!held.resuming) {
         // The executor came back before this side saw its channel drop:
@@ -1252,7 +1252,7 @@ export class EndpointSessions {
       }
       case "heartbeat": {
         const now = Date.now();
-        const capacity = message.capacity as RemoteCapacity | undefined;
+        const capacity = capacityOf(message.capacity);
         if (capacity !== undefined) {
           const before = session.report.capacity;
           session.report = { capacity, ours: session.ours(), at: now };
@@ -1420,4 +1420,24 @@ export class SessionRefused extends Error {
     this.refused = refused;
     this.code = code;
   }
+}
+
+/** A heartbeat's `capacity`, when it has the shape one takes. */
+function capacityOf(value: unknown): RemoteCapacity | undefined {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("inFlight" in value) ||
+    !("max" in value) ||
+    typeof value.inFlight !== "number" ||
+    typeof value.max !== "number"
+  ) {
+    return undefined;
+  }
+  const accepting = "accepting" in value ? value.accepting : undefined;
+  return {
+    inFlight: value.inFlight,
+    max: value.max,
+    ...(typeof accepting === "boolean" ? { accepting } : {}),
+  };
 }

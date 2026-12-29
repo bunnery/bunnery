@@ -257,9 +257,13 @@ function labelOf(url: URL): string {
 function addressOf(ctx: ExecuteOpenContext): WsListenAddress {
   // The target hands its listener's certificate over as `tls`, with
   // `requestCert` beside the client members.
-  const tls = ctx.tls as
-    | (ExecuteOpenContext["tls"] & { readonly requestCert?: boolean })
-    | undefined;
+  const tls = ctx.tls;
+  const requestCert =
+    tls !== undefined &&
+    "requestCert" in tls &&
+    typeof tls.requestCert === "boolean"
+      ? tls.requestCert
+      : undefined;
   return {
     url: ctx.endpoint.url,
     ...(tls?.cert === undefined || tls.key === undefined
@@ -269,9 +273,7 @@ function addressOf(ctx: ExecuteOpenContext): WsListenAddress {
             cert: tls.cert,
             key: tls.key,
             ...(tls.ca === undefined ? {} : { ca: tls.ca }),
-            ...(tls.requestCert === undefined
-              ? {}
-              : { requestCert: tls.requestCert }),
+            ...(requestCert === undefined ? {} : { requestCert }),
           },
         }),
   };

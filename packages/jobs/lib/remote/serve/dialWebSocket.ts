@@ -227,7 +227,7 @@ async function openSocket(
     headers: settings.headers,
     protocols: [WS_SUBPROTOCOL],
     ...(settings.tls === undefined ? {} : { tls: settings.tls }),
-  } as unknown as string[]);
+  });
   const inbox = new Inbox();
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
@@ -247,7 +247,10 @@ async function openSocket(
     }
   });
   ws.addEventListener("error", (event) => {
-    failure = (event as ErrorEvent).message || "error";
+    failure =
+      event instanceof ErrorEvent && event.message.length > 0
+        ? event.message
+        : "error";
   });
   ws.addEventListener("close", (event) => {
     state.ended = true;

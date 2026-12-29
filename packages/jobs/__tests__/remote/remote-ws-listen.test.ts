@@ -258,6 +258,35 @@ describe("a remote worker listening over WebSockets", () => {
     expect(wsListen({ listen: "ws+unix:///tmp/bun-jobs.sock" })).toBeDefined();
   });
 
+  it("checks listen.tls's ca and requestCert, and takes them when they are right", () => {
+    const pem = { cert: "cert", key: "key" };
+    expect(() =>
+      wsListen({
+        listen: { url: "wss://0.0.0.0:8443/jobs", tls: { ...pem, ca: 5 } },
+      } as never),
+    ).toThrow(/listen\.tls\.ca must be PEM text or a list of it/);
+    expect(() =>
+      wsListen({
+        listen: {
+          url: "wss://0.0.0.0:8443/jobs",
+          tls: { ...pem, requestCert: "yes" },
+        },
+      } as never),
+    ).toThrow(/listen\.tls\.requestCert must be true or false/);
+    expect(() =>
+      wsListen({ listen: { url: "wss://0.0.0.0:8443/jobs", tls: 5 } } as never),
+    ).toThrow(/listen\.tls needs cert and key/);
+    // The control: a ca list and requestCert are taken.
+    expect(
+      wsListen({
+        listen: {
+          url: "wss://0.0.0.0:8443/jobs",
+          tls: { ...pem, ca: ["ca"], requestCert: true },
+        },
+      }),
+    ).toBeDefined();
+  });
+
   it("takes listen or wsListen's own address, not both", () => {
     const jobs = context();
     expect(() =>

@@ -247,16 +247,28 @@ export interface WsListenAddressConfig {
   };
 }
 
+/** Whether `value` is an object whose members can be read by name. */
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null;
+}
+
+/** Whether `value` is a list of strings. */
+function isTextList(value: unknown): value is readonly string[] {
+  return (
+    Array.isArray(value) && value.every((item) => typeof item === "string")
+  );
+}
+
 /** Checks `wsListen`'s config, as a Standard Schema. */
 function validateListen(
   input: unknown,
 ): StandardSchemaV1.Result<WsListenConfig> {
-  if (typeof input !== "object" || input === null) {
+  if (!isRecord(input)) {
     return issue(
       'wsListen needs { listen }, e.g. { listen: "wss://0.0.0.0:8443/jobs" }',
     );
   }
-  const config = input as Partial<WsListenConfig> & Record<string, unknown>;
+  const config = input;
   for (const key of Object.keys(config)) {
     if (
       key !== "listen" &&
@@ -270,12 +282,9 @@ function validateListen(
     }
   }
   const raw = config.listen;
-  const address = (typeof raw === "string" ? { url: raw } : raw) as
-    (Partial<WsListenAddressConfig> & Record<string, unknown>) | undefined;
+  const address: unknown = typeof raw === "string" ? { url: raw } : raw;
   if (
-    address === undefined ||
-    address === null ||
-    typeof address !== "object" ||
+    !isRecord(address) ||
     typeof address.url !== "string" ||
     address.url.length === 0
   ) {
@@ -300,16 +309,45 @@ function validateListen(
       "listen",
     ]);
   }
-  const tls = address.tls;
+  const given = address.tls;
+  if (given !== undefined && !isRecord(given)) {
+    return issue("listen.tls needs cert and key, PEM text", ["listen", "tls"]);
+  }
+  const cert = given?.cert;
+  const key = given?.key;
   if (
-    tls !== undefined &&
-    (tls === null ||
-      typeof tls !== "object" ||
-      typeof tls.cert !== "string" ||
-      typeof tls.key !== "string")
+    given !== undefined &&
+    (typeof cert !== "string" || typeof key !== "string")
   ) {
     return issue("listen.tls needs cert and key, PEM text", ["listen", "tls"]);
   }
+  const ca = given?.ca;
+  if (ca !== undefined && typeof ca !== "string" && !isTextList(ca)) {
+    return issue("listen.tls.ca must be PEM text or a list of it", [
+      "listen",
+      "tls",
+      "ca",
+    ]);
+  }
+  const requestCert = given?.requestCert;
+  if (requestCert !== undefined && typeof requestCert !== "boolean") {
+    return issue("listen.tls.requestCert must be true or false", [
+      "listen",
+      "tls",
+      "requestCert",
+    ]);
+  }
+  const tls: WsListenAddressConfig["tls"] =
+    given === undefined || typeof cert !== "string" || typeof key !== "string"
+      ? undefined
+      : {
+          cert,
+          key,
+          ...(ca === undefined
+            ? {}
+            : { ca: typeof ca === "string" ? ca : [...ca] }),
+          ...(requestCert === undefined ? {} : { requestCert }),
+        };
   const problem = wsListenUrlProblem(url, tls);
   if (problem !== undefined) {
     return issue(problem, ["listen"]);

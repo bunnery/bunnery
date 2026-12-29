@@ -285,7 +285,7 @@ export class ExecutorListener {
         detail: "its first frame is not a valid hello",
       };
     }
-    const hello = parsed.value as HelloMessage;
+    const hello: HelloMessage = parsed.value;
     const fresh = await admitHello(opened.message, { nonces: this.#nonces });
     if (!fresh.ok) {
       return {

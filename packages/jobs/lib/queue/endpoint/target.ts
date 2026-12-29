@@ -745,14 +745,8 @@ function parsedUrl(value: unknown, what: string): URL {
 
 /** A target's `listen`, checked: a string is the address alone. */
 function listenOf(value: unknown): ResolvedListen {
-  const options = (
-    typeof value === "string" ? { url: value } : value
-  ) as Partial<RemoteListenOptions> & Record<string, unknown>;
-  if (
-    options === null ||
-    typeof options !== "object" ||
-    Array.isArray(options)
-  ) {
+  const options: unknown = typeof value === "string" ? { url: value } : value;
+  if (!isRecord(options) || Array.isArray(options)) {
     throw new ConfigError(
       'target { kind: "endpoint" } listen must be an address or { url, tls?, executors?, advertise? }',
       { target: "endpoint", key: "listen" },
@@ -761,65 +755,50 @@ function listenOf(value: unknown): ResolvedListen {
   checkObject(options, "listen", LISTEN_KEYS);
   const url = parsedUrl(options.url, "listen.url");
   let tls: ResolvedListen["tls"];
-  if (options.tls !== undefined) {
-    checkObject(options.tls, "listen.tls", LISTEN_TLS_KEYS);
-    const given = options.tls as Record<string, unknown>;
-    for (const key of ["cert", "key"] as const) {
-      if (typeof given[key] !== "string" || given[key].length === 0) {
-        throw new ConfigError(
-          `target { kind: "endpoint" } listen.tls needs ${key}, PEM text`,
-          { target: "endpoint", key: `listen.tls.${key}` },
-        );
-      }
+  const given = options.tls;
+  if (given !== undefined) {
+    checkObject(given, "listen.tls", LISTEN_TLS_KEYS);
+    if (!isRecord(given)) {
+      throw new ConfigError(
+        'target { kind: "endpoint" } listen.tls must be { cert, key, ca?, requestCert? }',
+        { target: "endpoint", key: "listen.tls" },
+      );
     }
+    const cert = pemOf(given.cert, "cert");
+    const key = pemOf(given.key, "key");
     const ca = given.ca;
-    if (
-      ca !== undefined &&
-      !(typeof ca === "string" && ca.length > 0) &&
-      !(
-        Array.isArray(ca) &&
-        ca.length > 0 &&
-        ca.every((item) => typeof item === "string" && item.length > 0)
-      )
-    ) {
+    if (ca !== undefined && !isPem(ca) && !isPemList(ca)) {
       throw new ConfigError(
         'target { kind: "endpoint" } listen.tls.ca must be PEM text or a list of it',
         { target: "endpoint", key: "listen.tls.ca" },
       );
     }
-    if (
-      given.requestCert !== undefined &&
-      typeof given.requestCert !== "boolean"
-    ) {
+    const requestCert = given.requestCert;
+    if (requestCert !== undefined && typeof requestCert !== "boolean") {
       throw new ConfigError(
         'target { kind: "endpoint" } listen.tls.requestCert must be true or false',
         { target: "endpoint", key: "listen.tls.requestCert" },
       );
     }
     tls = Object.freeze({
-      cert: given.cert as string,
-      key: given.key as string,
-      ...(ca === undefined ? {} : { ca: ca as string | string[] }),
-      ...(given.requestCert === undefined
+      cert,
+      key,
+      ...(ca === undefined
         ? {}
-        : { requestCert: given.requestCert as boolean }),
+        : { ca: typeof ca === "string" ? ca : [...ca] }),
+      ...(requestCert === undefined ? {} : { requestCert }),
     });
   }
   let executors: string[] | undefined;
-  if (options.executors !== undefined) {
-    if (
-      !Array.isArray(options.executors) ||
-      options.executors.length === 0 ||
-      options.executors.some(
-        (name) => typeof name !== "string" || name.length === 0,
-      )
-    ) {
+  const names = options.executors;
+  if (names !== undefined) {
+    if (!isNameList(names)) {
       throw new ConfigError(
         'target { kind: "endpoint" } listen.executors must be a list of executor names',
         { target: "endpoint", key: "listen.executors" },
       );
     }
-    executors = [...options.executors];
+    executors = [...names];
   }
   const advertise =
     options.advertise === undefined
@@ -827,6 +806,41 @@ function listenOf(value: unknown): ResolvedListen {
       : parsedUrl(options.advertise, "listen.advertise").href;
   const label = `${url.protocol}//${url.host}${url.pathname}`;
   return { url, label, tls, executors, advertise };
+}
+
+/** Whether `value` is an object whose members can be read by name. */
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null;
+}
+
+/** Whether `value` is non-empty PEM text. */
+function isPem(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
+/** Whether `value` is a non-empty list of PEM texts. */
+function isPemList(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.length > 0 && value.every(isPem);
+}
+
+/** Whether `value` is a non-empty list of executor names. */
+function isNameList(value: unknown): value is readonly string[] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every((name) => typeof name === "string" && name.length > 0)
+  );
+}
+
+/** `listen.tls`'s `cert` or `key`: PEM text, else a `ConfigError` naming it. */
+function pemOf(value: unknown, key: "cert" | "key"): string {
+  if (!isPem(value)) {
+    throw new ConfigError(
+      `target { kind: "endpoint" } listen.tls needs ${key}, PEM text`,
+      { target: "endpoint", key: `listen.tls.${key}` },
+    );
+  }
+  return value;
 }
 
 /**

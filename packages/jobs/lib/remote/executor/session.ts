@@ -498,6 +498,8 @@ class SessionState implements ResumableSession {
   readonly #register: (session: LiveExecutorSession) => void;
   /** The frame channel, which outlives each connection. */
   #channel!: SessionChannel;
+  /** Whether {@link #channel} is set: `start()` or `startDialled()` ran. */
+  #opened = false;
   /** The connection it runs over now; `undefined` while detached. */
   #conn: SessionConnection | undefined;
   /** Whether it has ended for good: nothing is sent, nothing resumes. */
@@ -575,6 +577,7 @@ class SessionState implements ResumableSession {
     const core = this.#core;
     const greeting = this.#greeting!;
     const io = conn.io;
+    this.#opened = true;
     this.#channel = new SessionChannel({
       role: "e",
       keys: core.keys,
@@ -633,6 +636,7 @@ class SessionState implements ResumableSession {
   ): Promise<void> {
     const core = this.#core;
     const io = conn.io;
+    this.#opened = true;
     this.#channel = new SessionChannel({
       role: "e",
       keys: core.keys,
@@ -698,7 +702,7 @@ class SessionState implements ResumableSession {
 
   /** The session id, once the handshake made one. */
   get sid(): string | undefined {
-    return (this.#channel as SessionChannel | undefined)?.sid;
+    return this.#opened ? this.#channel.sid : undefined;
   }
 
   /** The last `seq` delivered from the gateway: a resume's `received`. */

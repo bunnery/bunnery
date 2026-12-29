@@ -21,6 +21,7 @@ export function retryDecided(error: unknown): boolean {
   return (
     typeof error === "object" &&
     error !== null &&
-    (error as { [RETRY_DECIDED]?: unknown })[RETRY_DECIDED] === true
+    RETRY_DECIDED in error &&
+    error[RETRY_DECIDED] === true
   );
 }
