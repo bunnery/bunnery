@@ -70,6 +70,10 @@ await worker.run();
 
 Run it with the same secret, `EXECUTOR_SECRET=change-me-to-a-long-random-secret bun worker.ts`. Every request and answer is signed with it, so nothing on the way can change an outcome. With `binding: "http-stream"` the job's progress and log lines reach the worker as they happen; `"http"` gets them with the outcome. `http:` is only accepted to a loopback address: an executor on another machine is reached over `https:`, behind a proxy that terminates TLS.
 
+## Keep one connection open
+
+The Python executor also serves the `tcp` binding: one long-lived session per worker, in binary frames, instead of a request per job. Start `tcp_executor.py` instead of `http_executor.py`, and give the worker its URL, `tcp://127.0.0.1:41235`, with no `binding`. Plain `tcp:` is accepted only on the same host. Between machines, give the executor a certificate (`EXECUTOR_TLS_CERT` and `EXECUTOR_TLS_KEY`) and connect to its `tcp+tls:` URL; on one machine, `EXECUTOR_UNIX` serves a Unix socket, `unix:///run/media.sock`.
+
 ## Keep it running safely
 
 - **A job runs again after a lost answer, not twice at once.** The executor remembers each attempt's outcome for ten minutes, so a retried request gets the same answer instead of a second run.

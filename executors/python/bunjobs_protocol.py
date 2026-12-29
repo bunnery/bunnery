@@ -1,9 +1,10 @@
 """The pieces of @bunnery/jobs' remote-worker protocol, version 1, that do
 not depend on a transport: the HTTP signature, the stream frame, the
-messages' schemas, the problem titles and stream negotiation.
+messages' schemas, the problem titles and stream negotiation, and the
+binary frame the ``tcp`` binding carries.
 
 Standard library only (Python 3.10 or later). ``http_executor.py`` serves
-them over HTTP; a TCP executor can share this module.
+them over HTTP, and ``tcp_executor.py`` over TCP, TLS and Unix sockets.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import hashlib
 import hmac
 import json
 import re
+import struct
 import threading
 import time
 from typing import Any
@@ -325,3 +327,156 @@ def validate(message: dict[str, Any]) -> list[dict[str, str]]:
 def problem_body(status: int, code: str, **extras: Any) -> dict[str, Any]:
     """An RFC 9457 problem document for a protocol code."""
     return {"type": f"urn:bun-jobs:error:{code}", "title": TITLES.get(code, code), "status": status, "code": code, **extras}
+
+
+# ── The binary frame (the tcp binding) ──────────────────────────────────
+
+#: Each side's first 8 bytes on a tcp connection.
+PREFACE = b"BJRP/1\r\n"
+#: The ALPN protocol both sides offer on TLS.
+ALPN = "bun-jobs/1"
+#: magic, version, flags, connId, pn, seq, ack, sack, fragIndex, fragCount: 48 bytes, big-endian.
+BINARY_HEADER = struct.Struct(">2sBB8sQQQQHH")
+MAC_BYTES = 32
+AEAD_TAG_BYTES = 16
+FLAG_SEQUENCED = 0x01
+FLAG_SEALED = 0x02
+FLAG_HANDSHAKE = 0x04
+FLAG_RESET = 0x08
+KNOWN_FLAGS = 0x0F
+#: The largest counter a frame carries: 2^53 - 1.
+MAX_COUNTER = 9_007_199_254_740_991
+#: The smallest frame: a header, a byte of payload and the shorter tag.
+MIN_FRAME_BYTES = 48 + 1 + AEAD_TAG_BYTES
+#: The ops sent with seq 0.
+UNSEQUENCED_OPS = frozenset({"hello", "welcome", "ack"})
+#: A frame nonce: 16 random bytes, base64url without padding.
+NONCE_PATTERN = re.compile(r"[A-Za-z0-9_-]{22}")
+
+
+class FrameRefused(Exception):
+    """A frame that is refused, with the reason: ``mac``, ``malformed``, ``context`` or ``too-large``."""
+
+    def __init__(self, reason: str, detail: str) -> None:
+        super().__init__(detail)
+        self.reason = reason
+
+
+def b64url(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+
+def b64url_decode(text: str) -> bytes:
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def _binary_prefix(sid: str, direction: str) -> bytes:
+    return f"BJ1b\n{sid}\n{direction}\n".encode()
+
+
+def _sid_fits(op: str, sid: str) -> bool:
+    """A ``hello`` is MAC'd with ``-``, a ``welcome`` with a nonce, nothing else with ``-``."""
+    if op == "hello":
+        return sid == "-"
+    if op == "welcome":
+        return NONCE_PATTERN.fullmatch(sid) is not None
+    return sid != "-"
+
+
+def encode_binary(json_text: str, *, sid: str, direction: str, pn: int, seq: int, ack: int, key: bytes) -> bytes:
+    """One MAC'd binary frame around a message's JSON: the flags follow its op and ``seq``."""
+    op = loads(json_text)["op"]
+    if (seq == 0) != (op in UNSEQUENCED_OPS) or not _sid_fits(op, sid):
+        raise ValueError(f'"{op}" cannot be sent with seq {seq} under sid {sid}')
+    for value in (pn, seq, ack):
+        if not 0 <= value <= MAX_COUNTER:
+            raise ValueError("pn, seq and ack are whole numbers from 0 to 2^53 - 1")
+    flags = (FLAG_SEQUENCED if seq > 0 else 0) | (FLAG_HANDSHAKE if op in ("hello", "welcome") else 0)
+    header = BINARY_HEADER.pack(b"BJ", 1, flags, bytes(8), pn, seq, ack, 0, 0, 1)
+    payload = json_text.encode()
+    tag = hmac.new(key, _binary_prefix(sid, direction) + header + payload, hashlib.sha256).digest()
+    return header + payload + tag
+
+
+def open_binary(frame: bytes, *, sid: str, direction: str, keys: list[bytes], sealed: bool = False, max_bytes: int | None = None) -> dict[str, Any]:
+    """Checks a frame in the protocol's order (shape, tag, then message) and returns it, or raises ``FrameRefused``.
+
+    This side cannot open a sealed frame: AES-GCM is not in Python's standard
+    library. So ``sealed`` refuses every frame, as ``context`` when it is not
+    sealed and as ``mac`` when it is, since nothing here can verify its tag.
+    """
+    if max_bytes is not None and len(frame) > max_bytes:
+        raise FrameRefused("too-large", f"The frame is over {max_bytes} bytes")
+    if len(frame) < MIN_FRAME_BYTES:
+        raise FrameRefused("malformed", "The frame is shorter than a header and a tag")
+    magic, version, flags, _conn, pn, seq, ack, _sack, frag_index, frag_count = BINARY_HEADER.unpack(frame[:48])
+    if magic != b"BJ":
+        raise FrameRefused("malformed", 'A binary frame starts "BJ"')
+    if version != 1:
+        raise FrameRefused("malformed", f"A binary frame of version {version}, and this side reads version 1")
+    if flags & ~KNOWN_FLAGS:
+        raise FrameRefused("malformed", "The frame sets a flag version 1 does not define")
+    if pn > MAX_COUNTER or seq > MAX_COUNTER or ack > MAX_COUNTER:
+        raise FrameRefused("malformed", "pn, seq and ack are at most 2^53 - 1")
+    if (seq > 0) != bool(flags & FLAG_SEQUENCED):
+        raise FrameRefused("malformed", "SEQUENCED is set exactly when seq is above 0")
+    if frag_count < 1 or frag_index >= frag_count:
+        raise FrameRefused("malformed", "fragIndex is below fragCount, at least 1")
+    is_sealed = bool(flags & FLAG_SEALED)
+    tag_bytes = AEAD_TAG_BYTES if is_sealed else MAC_BYTES
+    if len(frame) < 48 + tag_bytes + 1:
+        raise FrameRefused("malformed", "The frame has no payload")
+    if is_sealed != sealed:
+        raise FrameRefused("context", "A sealed frame on a session that is not sealed" if is_sealed else "A frame that is not sealed on a sealed session")
+    if sealed:
+        raise FrameRefused("mac", "This executor cannot open a sealed frame")
+    header, payload, tag = frame[:48], frame[48:-MAC_BYTES], frame[-MAC_BYTES:]
+    data = _binary_prefix(sid, direction) + header + payload
+    key_index = -1
+    for index, key in enumerate(keys):
+        if hmac.compare_digest(hmac.new(key, data, hashlib.sha256).digest(), tag) and key_index < 0:
+            key_index = index
+    if key_index < 0:
+        raise FrameRefused("mac", "The frame's MAC matches no key for this session and sender")
+    if frag_count != 1:
+        raise FrameRefused("context", "A fragment, where whole frames are carried")
+    if flags & FLAG_RESET:
+        raise FrameRefused("context", "A reset frame, where none is carried")
+    try:
+        json_text = payload.decode("utf-8")
+    except UnicodeDecodeError:
+        raise FrameRefused("malformed", "The frame's payload is not UTF-8") from None
+    try:
+        message = loads(json_text)
+    except ValueError:
+        raise FrameRefused("malformed", "The frame's message is not JSON") from None
+    if not isinstance(message, dict) or not isinstance(message.get("op"), str):
+        raise FrameRefused("malformed", "The frame's message is not an object with a string op")
+    op = message["op"]
+    if (seq == 0) != (op in UNSEQUENCED_OPS):
+        raise FrameRefused("context", f'seq {seq} cannot carry "{op}": 0 is for hello, welcome and ack')
+    if (op in ("hello", "welcome")) != bool(flags & FLAG_HANDSHAKE):
+        raise FrameRefused("context", "HANDSHAKE is set exactly on hello and welcome")
+    if not _sid_fits(op, sid):
+        raise FrameRefused("context", f'"{op}" cannot be MAC\'d with this sid')
+    return {"pn": pn, "seq": seq, "ack": ack, "message": message, "json": json_text, "key": key_index}
+
+
+def _hkdf(key: bytes, salt: bytes, info: bytes, length: int) -> bytes:
+    """HKDF-SHA256 (RFC 5869): HMAC alone, so the standard library has it."""
+    prk = hmac.new(salt, key, hashlib.sha256).digest()
+    out, block, counter = b"", b"", 1
+    while len(out) < length:
+        block = hmac.new(prk, block + info + bytes([counter]), hashlib.sha256).digest()
+        out += block
+        counter += 1
+    return out[:length]
+
+
+def session_keys(key: bytes, sid: str) -> dict[str, bytes]:
+    """A sealed session's two direction keys. Python cannot use them (no AES-GCM), but derives them to show the rule."""
+    dialler, _, dialled = sid.partition(".")
+    if NONCE_PATTERN.fullmatch(dialler) is None or NONCE_PATTERN.fullmatch(dialled) is None:
+        raise ValueError("A sealed session's sid is its two 22-character nonces, joined by a dot")
+    salt = b64url_decode(dialler) + b64url_decode(dialled)
+    return {direction: _hkdf(key, salt, f"bun-jobs/1 aead {direction}".encode(), 32) for direction in ("g", "e")}

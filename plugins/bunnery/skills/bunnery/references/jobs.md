@@ -370,7 +370,10 @@ The silent ones come first, then the loud ones.
     `docs/remote/openapi.json`; the repository's `executors/<lang>/` folders
     (C#, C++, Go, Java, Kotlin, Node.js, PHP, Python, Ruby, Rust, Swift) are reference executors to copy, each
     on its language's standard library alone, checked by
-    `bun scripts/executors.ts`.
+    `bun scripts/executors.ts`. Python's also serves the `tcp` binding
+    (`tcp_executor.py`): it never seals, so plain `tcp://` reaches it only
+    from loopback; another host uses `tcp+tls://` (`EXECUTOR_TLS_CERT`,
+    `EXECUTOR_TLS_KEY`).
     `batch` and the
     `endpoint…` config keys apply only to a remote worker; a local worker drops those keys from
     an override and says so in `control.lastError`.

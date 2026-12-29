@@ -475,17 +475,68 @@ the lifetime (137).
   repository, written once the first five pass; the skill's jobs reference
   gains one line in its hand-written part.
 
-## 10. TCP, later
+## 10. TCP (D16, batch 5)
 
-When 2c lands (D-3, D-5): Track C's fixture moves into `executors/python/`
-as `tcp_executor.py` over the shared protocol module, and each other
-reference gains `tcp+tls` where its standard library has TLS (Go, C#, Java,
-Kotlin, Node, Python, Ruby, PHP; not Rust, C++ or Swift without a TLS
-library, which would break §3.2: they get `unix` and loopback `tcp://`
-only. Sealed `tcp://` needs AES-GCM, which Go, C#, Java, Kotlin, Node,
-Ruby (`openssl`) and PHP (the `openssl` extension) have, and Python, Rust,
-C++ and Swift do not without a library). The conformance run gains 2c's checks through the
-same hook. Planned in detail when 2c's patch is available.
+Track C's fixture moved into `executors/python/` as `tcp_executor.py`, over
+the shared protocol module (`bunjobs_protocol.py` gained the binary frame:
+`encode_binary`, `open_binary`, `session_keys`), and serves the same
+handlers, store and attempts as `http_executor.py`. Each other reference
+gains `tcp+tls` where its standard library has TLS (Go, C#, Java, Kotlin,
+Node, Python, Ruby, PHP); Rust, C++ and Swift have no TLS without a library,
+which would break §3.2, so they get `unix` and loopback `tcp://` only.
+Sealed `tcp://` needs AES-GCM, which Go, C#, Java, Kotlin, Node, Ruby
+(`openssl`) and PHP (the `openssl` extension) have, and Python, Rust, C++
+and Swift do not without a library: those close a `hello` asking for
+`seal`, and a plain session from anywhere but loopback.
+
+### 10.1 What a reference's tcp server does
+
+- Starts from `executor.json`'s `tcp.run` (or its `run` with
+  `EXECUTOR_BINDING=tcp`), on `EXECUTOR_UNIX` when set, with TLS when
+  `EXECUTOR_TLS_CERT` and `EXECUTOR_TLS_KEY` are set, and prints
+  `{"listening":"tcp://…"}` (`tcp+tls://`, `unix://`).
+- The preface, then the `hello` checked in order (MAC under any key, `t`
+  within 300 s, unseen nonce, version 1, `seal` only for a sealer); any
+  refusal is a close with no answer. The `welcome` is MAC'd with the key
+  that verified the `hello`, under its nonce.
+- `pn` strictly up (else `VALIDATION`), `seq` duplicates dropped, a gap
+  `SEQUENCE_GAP`, a reflected frame `SIGNATURE_INVALID`, an ack above what
+  was sent `VALIDATION`; a bare `ack` after `ackDelayMs`.
+- invoke (the HTTP envelope with `worker` from the `hello`), status,
+  cancel, health, ping; `accepted`, `progress`, `log`, then the outcome
+  without its logs; heartbeats with `running` and `capacity`; a gateway-only
+  op answered `problem UNSUPPORTED_OP`.
+- SIGTERM: `close DRAINING drain:true` on each session, new jobs rejected
+  `DRAINING`, running outcomes delivered, exit 0.
+- No resume (`resumed: null`): the worker's `status` on the next session is
+  answered from the store. No mTLS.
+
+### 10.2 The checks
+
+`packages/jobs/__tests__/helpers/executorTcpConformance.ts`, wired into
+`remote-polyglot.test.ts` as `remote executor conformance: <lang> tcp` for a
+manifest with a `tcp` member, and for the TypeScript reference
+(`conformance-executor.ts` with `EXECUTOR_BINDING=tcp`, on `serveTcp`):
+
+- `vectors.binary` (the self-test's `binary`, `binaryOpen`, `sealKeys`
+  against `binary-frame-vectors.json`; sealed vectors only for a sealer),
+  with a negative control;
+- 25 session checks over a raw client (`tcp.*`) and 4 with a real `RemoteWorker`
+  over each channel (`tcp-e2e.tcp`, `.unix`, `.tls` with an openssl
+  certificate, `.wrong-secret`);
+- negative controls: a proxy flipping every tag the executor sends fails
+  `tcp.welcome`, `tcp.ping` and `tcp.invoke`; a proxy rewriting every fence
+  to a newer claim fails `tcp.fencing`.
+
+Measured 2026-12-29: TypeScript and Python 33/33 tcp (89/89 with HTTP) on
+Bun 1.5.0 and 1.4.2; planted faults in `tcp_executor.py` (gap ignored,
+window ×10, replay cache off) each fail their check.
+
+| Language | Channels | Seals | State |
+|---|---|---|---|
+| Python | tcp (loopback), unix, tcp+tls | no | built |
+| Node, Go, Java, Kotlin, C#, Ruby, PHP | tcp, unix, tcp+tls | yes | next |
+| Rust, C++, Swift | tcp (loopback), unix | no | next |
 
 ## 11. Parts
 

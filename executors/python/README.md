@@ -1,16 +1,20 @@
 # The Python reference executor
 
-A remote executor for @bunnery/jobs in Python, protocol version 1 over HTTP.
-It serves both bindings, `http` (one signed JSON answer per request) and
-`http-stream` (signed frames as the job runs). It uses the standard library
-alone (`http.server`, `hmac`, `hashlib`, `json`, `threading`): two files and
-no install.
+A remote executor for @bunnery/jobs in Python, protocol version 1. It serves
+three bindings: `http` (one signed JSON answer per request), `http-stream`
+(signed frames as the job runs) and `tcp` (one long-lived session of binary
+frames, over TCP, TLS or a Unix socket). It uses the standard library alone
+(`http.server`, `socket`, `ssl`, `hmac`, `hashlib`, `json`, `threading`):
+three files and no install.
 
 - [`bunjobs_protocol.py`](bunjobs_protocol.py) holds what does not depend on
-  HTTP: the signature, the stream frame, the messages' schemas and the
-  problem documents. A TCP executor can import the same module.
+  the transport: the signature, the stream frame, the binary frame, the
+  messages' schemas and the problem documents.
 - [`http_executor.py`](http_executor.py) is the executor: configuration and
   handlers, the store, attempts, streams and the HTTP server.
+- [`tcp_executor.py`](tcp_executor.py) serves the same handlers, store and
+  attempts over the `tcp` binding: the handshake, the session's numbering
+  and acknowledgements, heartbeats and the drain.
 
 It needs Python 3.10 or later, and is checked on Python 3.14 only.
 
@@ -40,6 +44,34 @@ The `EXECUTOR_*` variables in
 [the folder's README](../README.md#the-contract-every-reference-keeps)
 change where it listens and its limits. A comma list in `EXECUTOR_SECRET`
 is a rotation list: the first key signs, and any of them verifies.
+
+## Run it over TCP
+
+```bash
+EXECUTOR_SECRET=change-me-to-a-long-random-secret python3 tcp_executor.py
+```
+
+It prints where it listens, `{"listening":"tcp://127.0.0.1:41235","pid":1234}`,
+and a worker connects with that URL alone:
+
+```ts
+jobs.remoteWorker("media", {
+  url: "tcp://127.0.0.1:41235",
+  secret: process.env.EXECUTOR_SECRET!,
+});
+```
+
+- **On another host, use TLS.** Set `EXECUTOR_TLS_CERT` and
+  `EXECUTOR_TLS_KEY` to PEM files and it serves `tcp+tls://` (ALPN
+  `bun-jobs/1`). The worker passes the certificate's issuer as `tls.ca`
+  when it is not a public one.
+- **On the same host, a Unix socket.** `EXECUTOR_UNIX=/run/media.sock`
+  serves `unix:///run/media.sock` instead of a port; the socket's file
+  permissions decide who may connect.
+- **Plain `tcp://` is for loopback only.** A plain session from another
+  address would need sealing (AES-256-GCM), which Python's standard library
+  does not have, so this executor closes one instead, and closes a `hello`
+  that asks for sealing.
 
 ## Put your own handlers in
 
@@ -96,6 +128,22 @@ handler.
 - **Requests** (`Handler.post`): the protocol header, the size, the
   signature, JSON, the version, the schema, then the op. A refusal before
   the signature is checked is never signed.
+- **Binary frames** (`bunjobs_protocol.encode_binary`, `open_binary`): the
+  48-byte header, the payload and an HMAC-SHA256 tag over the session id,
+  the direction, the header and the payload. Opening checks in the
+  protocol's order: the size, the shape, the tag against every key, then
+  the frame's context, and names the refusal (`too-large`, `malformed`,
+  `mac`, `context`).
+- **Sessions** (`tcp_executor.Session`): the preface, then a `hello` that
+  must verify under a key, sit within 300 s, carry an unseen nonce and offer
+  version 1, or the connection closes with no answer. The `welcome` is
+  MAC'd with the key that verified the `hello`. Each frame after it has a
+  packet number that only goes up, and a sequenced one the next number: a
+  repeat is dropped, a gap closes the session with `SEQUENCE_GAP`. What it
+  received and has not yet acknowledged is acknowledged by a bare `ack`
+  after the `hello`'s `ackDelayMs`. On SIGTERM each session is told
+  `close DRAINING` with `drain: true`, refuses new jobs and still delivers
+  the running ones' outcomes.
 
 ## What it leaves out
 
@@ -103,11 +151,15 @@ handler.
   remembered outcomes live in memory, so a restart forgets them and two
   copies do not share them. For more than one instance, keep them in a
   shared store with expiry and keep `run_job`'s order of checks.
-- **No sessions and no runs.** It serves `http` and `http-stream`, not
-  WebSocket sessions, and answers an invoke of kind `run` with
+- **No WebSocket sessions and no runs.** Its sessions are the `tcp`
+  binding's, and it answers an invoke of kind `run` with
   `handler-not-found`.
-- **No TLS.** Serve it behind a TLS-terminating proxy, or wrap the server's
-  socket with `ssl.SSLContext.wrap_socket`.
+- **No sealing, and no resume.** Over TCP it serves TLS, a Unix socket or
+  loopback, never a sealed plain session (above). A session that drops is
+  not resumed: the worker opens a new one and asks `status` about the
+  attempts it had sent, which are answered from the store.
+- **No TLS over HTTP.** Serve `http_executor.py` behind a TLS-terminating
+  proxy, or use `tcp_executor.py`'s TLS.
 - **Length limits count code points**, where the protocol's reference counts
   UTF-16 units, so an id of characters outside the Basic Multilingual Plane
   can be accepted here at a length the TypeScript executor refuses.
@@ -120,5 +172,6 @@ From the repository's root:
 bun scripts/executors.ts --only python
 ```
 
-That runs every conformance check against it, including the published
-signature and frame vectors through `python3 http_executor.py --self-test`.
+That runs every conformance check against it, the `tcp` binding's
+included, with the published signature, stream-frame and binary-frame
+vectors through `python3 http_executor.py --self-test`.
