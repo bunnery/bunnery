@@ -116,18 +116,16 @@ The silent ones come first, then the loud ones.
 6. **`z.date()` in a schema for a JSON wire.** The value is a string there.
    Use `z.coerce.date()` in a receiver, or `z.iso.datetime()` as the wire
    type.
-6. **A forgotten `await`.** The type is a `MaybePromise`.
-7. **`.sync()` with an async schema** throws `TypeError`.
-8. **A contract assembled by hand with `makeContract`** skips `contract()`'s
+7. **A forgotten `await`.** The type is a `MaybePromise`.
+8. **`.sync()` with an async schema** throws `TypeError`.
+9. **A contract assembled by hand with `makeContract`** skips `contract()`'s
    checks, but the guards and `describeContract` read its declaration the
    same way, so a part that is not a schema, a media map or `null` throws a
    `TypeError` when the guard is built. And `getContract` returns `undefined`
    for anything under `CONTRACT` that is not a contract.
-9. **An error hook's `error` is always an `Error`.** A thrown string or
+10. **An error hook's `error` is always an `Error`.** A thrown string or
    object reaches the log wrapped (`readError`), with the original as
    `cause`: read `error.cause` for it.
-10. **A forgotten `await`.** The type is a `MaybePromise`.
-11. **`.sync()` with an async schema** throws `TypeError`.
 
 ## Testing
 
