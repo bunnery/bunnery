@@ -5,3 +5,9 @@ export interface InvoiceJob {
   /** The invoice's number. */
   number: number;
 }
+
+/** What a tenant's durable tree gets as its REQUEST: the strategy's payload. */
+export interface TenantRequest {
+  /** The tenant the tree belongs to. */
+  tenant: string;
+}

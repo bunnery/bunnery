@@ -24,7 +24,7 @@ export class InvoicesProcessor {
   send() {
     const { tenant, number } = this.job.data;
     this.sent.record(
-      `invoice ${number} for ${tenant}: processor ${this.instance}, ${tenant}'s connection ${this.database.connection}`,
+      `invoice ${number} for ${tenant}: processor ${this.instance}, connection ${this.database.connection} to ${this.database.tenant}'s database`,
     );
   }
 }

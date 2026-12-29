@@ -50,12 +50,20 @@ export interface InvoiceJob {
   /** The invoice's number. */
   number: number;
 }
+
+/** What a tenant's durable tree gets as its REQUEST: the strategy's payload. */
+export interface TenantRequest {
+  /** The tenant the tree belongs to. */
+  tenant: string;
+}
 ```
 
-Create `tenant-database.service.ts`, a durable request-scoped provider. It stands in for a connection to one tenant's database, and counts the connections opened:
+Create `tenant-database.service.ts`, a durable request-scoped provider. It stands in for a connection to one tenant's database, counts the connections opened, and reads its tenant from `REQUEST`:
 
 ```ts title="tenant-database.service.ts" from="examples/docs/nest/how-to/request-scoped-job-providers/tenant-database.service.ts"
-import { Injectable, Scope } from "@nestjs/common";
+import type { TenantRequest } from "./invoice.interface";
+import { Inject, Injectable, Scope } from "@nestjs/common";
+import { REQUEST } from "@nestjs/core";
 
 let opened = 0;
 
@@ -64,10 +72,18 @@ let opened = 0;
 export class TenantDatabase {
   /** Which connection this is, counting from 1. */
   readonly connection = ++opened;
+
+  /** The tenant whose database it is. */
+  readonly tenant: string;
+
+  // In a durable tree, REQUEST is the strategy's payload, not a job.
+  constructor(@Inject(REQUEST) request: TenantRequest) {
+    this.tenant = request.tenant;
+  }
 }
 ```
 
-Create `tenant.strategy.ts`, which puts each tenant's jobs in one durable tree:
+Create `tenant.strategy.ts`, which puts each tenant's jobs in one durable tree, and gives that tree its tenant as the `payload`:
 
 ```ts title="tenant.strategy.ts" from="examples/docs/nest/how-to/request-scoped-job-providers/tenant.strategy.ts"
 import type {
@@ -75,7 +91,7 @@ import type {
   ContextIdStrategy,
   HostComponentInfo,
 } from "@nestjs/core";
-import type { InvoiceJob } from "./invoice.interface";
+import type { InvoiceJob, TenantRequest } from "./invoice.interface";
 import { isBunJob } from "@bunnery/nest/jobs";
 import { ContextIdFactory } from "@nestjs/core";
 
@@ -93,10 +109,15 @@ export const tenantStrategy: ContextIdStrategy = {
       trees.set(tenant, tree);
     }
     const durable = tree;
-    // A durable provider is built once in its tenant's tree; the rest of
-    // the job's providers stay per job.
-    return (info: HostComponentInfo) =>
-      info.isTreeDurable ? durable : contextId;
+    const payload: TenantRequest = { tenant };
+    return {
+      // A durable provider is built once in its tenant's tree; the rest of
+      // the job's providers stay per job.
+      resolve: (info: HostComponentInfo) =>
+        info.isTreeDurable ? durable : contextId,
+      // The durable tree's REQUEST: it outlives the job, so it gets this.
+      payload,
+    };
   },
 };
 ```
@@ -130,7 +151,7 @@ export class InvoicesProcessor {
   send() {
     const { tenant, number } = this.job.data;
     this.sent.record(
-      `invoice ${number} for ${tenant}: processor ${this.instance}, ${tenant}'s connection ${this.database.connection}`,
+      `invoice ${number} for ${tenant}: processor ${this.instance}, connection ${this.database.connection} to ${this.database.tenant}'s database`,
     );
   }
 }
@@ -216,19 +237,21 @@ bun main.ts
 ```
 
 ```text title="You should see"
-invoice 1 for acme: processor 1, acme's connection 1
-invoice 2 for acme: processor 2, acme's connection 1
-invoice 3 for bluepine: processor 3, bluepine's connection 2
+invoice 1 for acme: processor 1, connection 1 to acme's database
+invoice 2 for acme: processor 2, connection 1 to acme's database
+invoice 3 for bluepine: processor 3, connection 2 to bluepine's database
 ```
 
 - **Three jobs, three processors**: `scope: Scope.REQUEST` on `@Processor()` builds one per job, and its `REQUEST` is that job.
 - **Two tenants, two connections**: acme's two jobs shared its durable tree, and so its `TenantDatabase`. Without the strategy, every job opens one: 1, 2, 3.
+- **A durable tree's `REQUEST` is the payload**, `{ tenant }`, not a job: the tree outlives the job that built it, so it must not hold on to one. That is how `TenantDatabase` knew whose database it was.
 - **Scope bubbles up**, as in an HTTP app: a singleton processor that needs a request-scoped provider is built per job too.
 
 ## What to know
 
 - **The strategy is global.** `ContextIdFactory.apply()` sets it for every HTTP request and every job, so it must tell them apart: `isBunJob(request)` does, and an HTTP request goes on as before (`undefined`).
-- **Nothing is written on the job.** A provider that calls `ContextIdFactory.getByRequest()` itself gets a fresh context, not the job's.
+- **The payload's keys are laid over the job** for the providers outside the durable tree, as NestJS does for an HTTP request: the processor's `REQUEST` here is the job with `tenant` on it. So name keys the job lacks (`tenant`, not `data` or `id`): one with a job field's name hides that field from the handler, and `queue`, `isRepeat` or `lockToken` throws. What is stored for the job is unchanged.
+- **The job carries no context id.** A provider that calls `ContextIdFactory.getByRequest()` itself gets a fresh context, not the job's.
 - **No lifecycle hook runs on a scoped instance**, as in NestJS: open and close per-job resources in the handler. A request-scoped processor's worker drains last on `app.close()`.
 - **Each job costs a resolve**, tens of microseconds. Keep processors singletons unless they need something per job.
 
