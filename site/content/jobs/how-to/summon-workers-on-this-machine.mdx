@@ -1,0 +1,156 @@
+---
+title: Start workers as child processes on demand
+navTitle: Summon on this machine
+description: Let @bunnery/jobs start a worker process on the same machine when a queue has work, and have it exit when the queue is empty, with localCompute.
+related:
+  - /jobs/summoning/
+  - /jobs/how-to/share-a-summon-budget/
+  - /jobs/how-to/harden-a-child-process/
+---
+
+A server with spare cores can run its own workers, without a platform to start them on. But a worker process that runs all day holds its memory all day, even when the queue is empty for hours. With `localCompute`, your app starts worker processes on the same machine when jobs are waiting, as many as the work needs, and each exits once the queue has been empty for a while.
+
+[Start job workers on demand](/jobs/summoning/) shows the idea with one worker. This page runs two at once, decides what each one is given from the app's environment, and says what happens to them when the app stops.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `worker.ts`, the program each child process runs. Each job answers the process it ran in, and what that process could see of its environment:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/summon-workers-on-this-machine/worker.ts"
+import process from "node:process";
+import { BunJobs, runSummoned, summonedFromArgs } from "@bunnery/jobs";
+
+// Started by app.ts, with its queue and an id on the command line.
+const summon = summonedFromArgs();
+
+const jobs = new BunJobs({
+  namespace: summon?.namespace ?? "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+const worker = jobs.worker<{ i: number }>(
+  summon?.queue ?? "thumbnails",
+  async () => {
+    await Bun.sleep(200); // pretend to make a thumbnail
+    return {
+      pid: process.pid,
+      region: process.env.REGION ?? "unset",
+      apiKey: process.env.API_KEY === undefined ? "absent" : "present",
+    } as const;
+  },
+  { summon },
+);
+
+// Exits once the queue has been empty for a second.
+await runSummoned(worker, { idleFor: 1000, idleCheckInterval: 250 });
+```
+
+Create `app.ts`. It holds a secret of its own, `API_KEY`, adds ten jobs, and lets `localCompute` start up to two workers for them:
+
+```ts title="app.ts" from="examples/docs/jobs/how-to/summon-workers-on-this-machine/app.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+import { localCompute } from "@bunnery/jobs/provider";
+
+// A secret of the app's own: no worker is given it.
+process.env.API_KEY = "replace-me-not-a-real-key";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+  logger: (event) => {
+    if (event.level === "error") console.error(event.message);
+  },
+  summon: {
+    thumbnails: {
+      summoner: localCompute({
+        entry: new URL("./worker.ts", import.meta.url),
+        maxUnits: 2, // at most two child processes at once
+        env: { REGION: "eu" }, // what they get beyond the basics
+        output: { file: "units.log" }, // their stdout and stderr
+      }),
+      maxWorkers: 2,
+      jobsPerWorker: 5, // one worker per five waiting jobs
+    },
+  },
+});
+
+// What each job answers: worker.ts returns it.
+interface Seen {
+  pid: number;
+  region: string;
+  apiKey: "present" | "absent";
+}
+const thumbnails = jobs.queue<{ i: number }, Seen>("thumbnails");
+await thumbnails.addBulk(
+  Array.from({ length: 10 }, (_, i) => ({ name: "thumb", data: { i } })),
+);
+
+while ((await thumbnails.count("completed")) < 10) {
+  await Bun.sleep(200);
+}
+const done = await thumbnails.list("completed");
+const pids = new Set(done.map((job) => job.returnValue?.pid));
+const seen = done[0]?.returnValue;
+console.log(`Completed: ${done.length}, by ${pids.size} processes`);
+console.log(`REGION: ${seen?.region}, API_KEY: ${seen?.apiKey}`);
+
+while ((await thumbnails.listWorkers()).length > 0) {
+  await Bun.sleep(200);
+}
+console.log("Workers running: 0");
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun app.ts
+```
+
+```text title="You should see"
+Completed: 10, by 2 processes
+REGION: eu, API_KEY: absent
+Workers running: 0
+```
+
+Ten jobs at five a worker made two workers, each a child process of `app.ts`. They saw `REGION`, which the app gave them, and not `API_KEY`, which it did not. Both exited once the queue had been empty for a second. What they printed is in `units.log`:
+
+```sh title="Terminal"
+grep -c "Summoned worker stopped" units.log
+```
+
+```text title="You should see"
+2
+```
+
+## What the code does
+
+- **`localCompute({ entry })`** from `@bunnery/jobs/provider` starts each worker as `bun <entry>`, a child process of the app, with its queue and id on the command line. `summonedFromArgs()` reads them in the worker.
+- **`jobsPerWorker: 5`** sizes the work: ten waiting jobs ask for two workers. **`maxWorkers: 2`** is the most the queue gets.
+- **`maxUnits: 2`** is the most processes this `localCompute` runs at once, for every queue it starts workers for. It defaults to the number of CPUs. With none free, a summon waits and tries again later.
+- **The driver is one both processes reach.** A child cannot see the app's memory, so the memory driver is refused: use SQLite, as here, the file driver, Redis or a SQL server.
+- **`output`** says where a worker's stdout and stderr go: the app's own by default, `{ file }` appends them to a file, `"ignore"` drops them, and `{ logger }` logs each line.
+
+## What a worker is given
+
+A worker gets only the variables a process needs to run, such as `PATH`, `HOME`, `TMPDIR`, the locale and `TZ`, copied from the app's environment as it is when the worker starts. Not the app's secrets, and not a `.env` file in its folder either: a worker starts with `--no-env-file`. Add more:
+
+- **`passEnv: ["DATABASE_URL"]`** copies the app's own value of each name.
+- **`env: { REGION: "eu" }`** gives a value. `env: { TZ: undefined }` removes one of the basics.
+- **`env: "inherit"`** passes everything, secrets too.
+
+This bounds what @bunnery/jobs passes on, not what a job's own code does. A worker that runs as the app's user can still read the app's start-up environment from `/proc` on Linux. [Limit a job's memory, CPU and environment](/jobs/how-to/harden-a-child-process/) covers limits for the processes themselves.
+
+## When the app stops
+
+- **On `SIGINT`, `SIGTERM` or `SIGHUP`**, every worker gets its stop signal, then `SIGKILL` after its grace, 10 seconds by default (`shutdown.graceMs`). The app starts no new worker from then on. So Ctrl-C in the app's terminal waits for its workers to stop, which takes as long as their running jobs.
+- **Each worker leads a process group**, and the signals go to the whole group, so a tool a job started stops with it.
+- **An app killed outright**, with `SIGKILL` or by the kernel's out-of-memory killer, cannot stop its workers. They run on until the queue is idle or their lifetime ends. Keep `runSummoned`'s `idleFor` and the summon's `maxLifetime` modest where that matters.
+
+## Next
+
+[Share one budget for workers across queues](/jobs/how-to/share-a-summon-budget/) caps how many workers are started per hour for several queues at once.

@@ -1,0 +1,236 @@
+---
+title: Secure a remote job executor with mutual TLS
+navTitle: Secure an executor
+description: Accept @bunnery/jobs requests only from callers holding a client certificate from your CA, directly or behind a platform that ends TLS and forwards it on.
+related:
+  - /jobs/remote-workers/
+  - /jobs/how-to/rotate-a-remote-executor-secret/
+  - /common/client-certificates/
+---
+
+A remote executor already refuses any request its worker did not sign. But it still answers everyone who can reach its address: each request is read before the signature is checked, and a leaked secret is enough to send it jobs. **Mutual TLS** closes the door earlier. The executor asks every caller for a certificate your own CA signed, and a caller without one is refused in the TLS handshake, before a single byte of its request is read.
+
+This page makes a small CA with `openssl`, serves an executor that requires its certificates, and shows the same check behind a platform that ends TLS itself.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Make the certificates: a CA, one for the executor, signed for `localhost`, and one for the worker. These commands need OpenSSL 3 or later (`openssl version`):
+
+```sh title="Terminal"
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -noenc -days 30 -subj "/CN=Jobs CA" -keyout ca.key -out ca.crt
+openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -noenc -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" -keyout executor.key -out executor.csr
+openssl x509 -req -in executor.csr -CA ca.crt -CAkey ca.key -days 30 -copy_extensions copyall -out executor.crt
+openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -noenc -subj "/CN=jobs-worker" -addext "extendedKeyUsage=clientAuth" -keyout worker.key -out worker.csr
+openssl x509 -req -in worker.csr -CA ca.crt -CAkey ca.key -days 30 -copy_extensions copyall -out worker.crt
+```
+
+Create `executor.ts`. `serveHttp` serves it over HTTPS, and its `ca` makes every caller show a certificate that CA signed:
+
+```ts title="executor.ts" from="examples/docs/jobs/how-to/secure-a-remote-executor/executor.ts"
+import process from "node:process";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { serveHttp } from "@bunnery/jobs/remote/serve";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+
+const executor = createRemoteExecutor({
+  secret,
+  handlers: {
+    resize: async (job) => `${job.id} resized`,
+  },
+});
+
+const server = serveHttp(executor, {
+  port: 4000,
+  tls: {
+    cert: Bun.file("executor.crt"),
+    key: Bun.file("executor.key"),
+    // Only a caller with a certificate this CA signed gets in.
+    ca: await Bun.file("ca.crt").text(),
+  },
+});
+console.log(`Executor on ${server.url}`);
+```
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun executor.ts
+```
+
+```text title="You should see"
+Executor on https://localhost:4000/
+```
+
+In a second terminal, in the same folder, create `worker.ts`. Its `tls` trusts your CA for the executor's certificate, and shows the worker's own:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/secure-a-remote-executor/worker.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+const media = jobs.queue("media");
+const worker = jobs.remoteWorker("media", {
+  url: "https://localhost:4000/",
+  secret,
+  tls: {
+    ca: await Bun.file("ca.crt").text(), // trusts the executor's certificate
+    cert: await Bun.file("worker.crt").text(), // and shows its own
+    key: await Bun.file("worker.key").text(),
+  },
+});
+
+const done = Promise.withResolvers<void>();
+worker.on("completed", (job, result) => {
+  console.log(`${job.name}: ${String(result)}`);
+  done.resolve();
+});
+
+await media.add("resize", {}, { jobId: "photo-a" });
+void worker.run();
+await done.promise;
+await worker.close();
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+resize: photo-a resized
+```
+
+Now call the executor without a certificate, then with the worker's:
+
+```sh title="Terminal"
+curl -s --cacert ca.crt https://localhost:4000/healthz || echo refused
+```
+
+```text title="You should see"
+refused
+```
+
+```sh title="Terminal"
+curl -s --cacert ca.crt --cert worker.crt --key worker.key https://localhost:4000/healthz
+```
+
+```text title="You should see"
+{"ok":true}
+```
+
+Without a certificate, the connection ended in the handshake: not even `/healthz` answered. A certificate from any other CA is refused the same way.
+
+## What the code does
+
+- **`tls: { cert, key, ca }`** on `serveHttp` serves HTTPS with the executor's certificate and key, `Bun.file()`s or PEM text. With `ca`, PEM text or a list of them, it requires mutual TLS.
+- **`tls` on the remote worker** takes `ca` to trust a private CA for the executor's certificate, `cert` and `key` for its own, and `serverName` when the executor's certificate names another host than the URL.
+- **The certificate and the secret check different things.** The certificate says which machine is calling. The signature says the caller may run jobs, and that nobody changed the request on the way. Keep both.
+
+## Behind a platform that ends TLS
+
+On many platforms, a load balancer or an edge ends TLS before your process, and your executor sees plain HTTP. The platform checks the client certificate there, then forwards it in a header. Read that header with `forwardedClientCertificate()` from `@bunnery/common/mtls` ([Client certificates](/common/client-certificates/) has every way in), which believes it only from the platform's own addresses and removes it from any other caller's request. Add `@bunnery/common`:
+
+```sh title="Terminal"
+bun add @bunnery/common
+```
+
+Create `behind-a-proxy.ts`:
+
+```ts title="behind-a-proxy.ts" from="examples/docs/jobs/how-to/secure-a-remote-executor/behind-a-proxy.ts"
+import process from "node:process";
+import { BunHttpAdapter } from "@bunnery/common";
+import {
+  clientCertificate,
+  forwardedClientCertificate,
+} from "@bunnery/common/mtls";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+const executor = createRemoteExecutor({
+  secret,
+  handlers: {
+    resize: async (job) => `${job.id} resized`,
+  },
+});
+
+// The body reaches the executor byte for byte.
+const app = new BunHttpAdapter(3000, { request: { parseBody: false } });
+
+// The platform ended TLS and forwards the certificate in a
+// header: believed only from the platform's own address.
+app.use(
+  forwardedClientCertificate({
+    from: "rfc9440",
+    proxies: ["loopback"], // the platform's addresses, in production
+    verify: { ca: await Bun.file("ca.crt").text() },
+  }),
+);
+app.use(async (req, res) => {
+  const cert = clientCertificate(req);
+  if (!cert?.subject?.includes("CN=jobs-worker")) {
+    res.status(403).json({ code: "not-a-worker" });
+    return;
+  }
+  res.send(await executor(req.request));
+});
+
+await app.listen(3000);
+console.log("Executor on http://localhost:3000/");
+```
+
+```sh title="Terminal"
+bun behind-a-proxy.ts
+```
+
+```text title="You should see"
+Executor on http://localhost:3000/
+```
+
+In the second terminal, `curl` stands in for the platform. Without the header, the route refuses the call. With the worker's certificate in it, as RFC 9440 writes it (the DER in base64, between colons), the call reaches the executor:
+
+```sh title="Terminal"
+curl -s localhost:3000/readyz
+```
+
+```text title="You should see"
+{"code":"not-a-worker"}
+```
+
+```sh title="Terminal"
+curl -s -H "Client-Cert: :$(openssl x509 -in worker.crt -outform DER | openssl base64 -A):" localhost:3000/readyz
+```
+
+```text title="You should see"
+{"ready":true}
+```
+
+- **`from`** names the platform's format: `"rfc9440"` and `"cloudflare"` read `Client-Cert`, `"envoy"`, `"aws-alb"`, `"gcp"`, `"nginx"` and `"traefik"` their own headers.
+- **`proxies`** lists the platform's addresses, matched against the connection's own peer, never a forwarded one. Here it is `loopback`, for `curl`.
+- **`verify: { ca }`** checks the certificate here too: a certificate another CA signed answers 400.
+- **`clientCertificate(req)`** says which certificate called. The route lets through only the worker's, by its subject.
+- **`parseBody: false`** hands the request to the executor untouched, as it was signed.
+
+## Go live
+
+- **Let nothing reach the executor but through the platform**, or a caller could send its own header. List only the platform's addresses in `proxies`.
+- **Keep the CA's key offline**, and make certificates that expire. Give each worker its own, so you can stop trusting one machine.
+- **Serve the executor from an app of your own** on `Bun.serve`? `mtls()` from `@bunnery/common/mtls` makes its `tls` options, and refuses a setup that would verify nothing.
+
+## Next
+
+[Rotate a remote executor's secret safely](/jobs/how-to/rotate-a-remote-executor-secret/) changes the other half of the check, the secret both sides sign with.

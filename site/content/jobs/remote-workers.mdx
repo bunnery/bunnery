@@ -128,6 +128,13 @@ The resize ran on the executor, and its result came back to the queue. The trans
 
 - **Progress as the job runs**, over server-sent events: [Stream progress from a remote job in Bun](/jobs/how-to/stream-progress-from-a-remote-job/).
 - **Many attempts over one connection**: [Send remote jobs over one WebSocket](/jobs/how-to/send-remote-jobs-over-a-websocket/).
+- **Behind an API gateway or a platform's invoke API**, with a token of its own: [Send remote jobs through an API gateway](/jobs/how-to/send-remote-jobs-through-a-gateway/).
+
+## Run the executor safely
+
+- **Only your workers get in**, by their certificates: [Secure a remote job executor with mutual TLS](/jobs/how-to/secure-a-remote-executor/).
+- **Change the secret** both sides sign with: [Rotate a remote executor's secret safely](/jobs/how-to/rotate-a-remote-executor-secret/).
+- **Deploy without cutting a job**: [Drain a remote executor before a deploy](/jobs/how-to/drain-a-remote-executor/).
 
 ## Where to run the executor
 

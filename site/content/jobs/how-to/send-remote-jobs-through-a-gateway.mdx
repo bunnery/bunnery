@@ -1,0 +1,247 @@
+---
+title: Send remote jobs through an API gateway
+navTitle: Through a gateway
+description: Reach a @bunnery/jobs executor behind an API gateway or a platform's invoke API that wants its own token, with httpsExecute or a provider's execute facet.
+related:
+  - /jobs/remote-workers/
+  - /jobs/how-to/run-jobs-on-a-serverless-function/
+  - /jobs/how-to/send-remote-jobs-over-a-websocket/
+---
+
+A remote worker signs every request it sends its executor, and the executor checks the signature. But the executor often sits behind something that checks requests first: an API gateway that wants a bearer token, or a platform whose functions are called through its own invoke API with an API key. That token is the gateway's, not your executor's, and the worker has to send it on every request.
+
+This page sends jobs through such a gateway twice: with `httpsExecute`, which adds fixed headers, and with a provider of your own, for a platform that needs more than a header.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `gateway.ts`. It stands in for the gateway: it answers 401 to a request without its token, and hands the others to the executor:
+
+```ts title="gateway.ts" from="examples/docs/jobs/how-to/send-remote-jobs-through-a-gateway/gateway.ts"
+import process from "node:process";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+// The gateway's own token, which has nothing to do with the secret.
+const token = process.env.GATEWAY_TOKEN ?? "gateway-token-not-a-real-one";
+
+const executor = createRemoteExecutor({
+  secret,
+  handlers: {
+    resize: async (job) => `${job.id} resized`,
+  },
+});
+
+// Stands in for an API gateway: it lets a request through
+// only with its token, then hands it to the executor.
+const server = Bun.serve({
+  port: 4000,
+  async fetch(request) {
+    if (request.headers.get("authorization") !== `Bearer ${token}`) {
+      return new Response("Unauthorized", {
+        status: 401,
+        headers: { "www-authenticate": "Bearer" },
+      });
+    }
+    return await executor(request);
+  },
+});
+console.log(`Gateway on ${server.url}`);
+```
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun gateway.ts
+```
+
+```text title="You should see"
+Gateway on http://localhost:4000/
+```
+
+In a second terminal, in the same folder, create `worker.ts`. It reaches the executor through `httpsExecute`, which sends the gateway's token on every request:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/send-remote-jobs-through-a-gateway/worker.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+import { httpsExecute } from "@bunnery/jobs/providers/https";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+const token = process.env.GATEWAY_TOKEN ?? "gateway-token-not-a-real-one";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+const media = jobs.queue("media");
+
+// Every request to the executor carries the gateway's token.
+const worker = jobs.remoteWorker("media", {
+  provider: httpsExecute({
+    url: "http://127.0.0.1:4000/jobs",
+    headers: { authorization: `Bearer ${token}` },
+  }),
+  secret,
+});
+
+let completed = 0;
+const done = Promise.withResolvers<void>();
+worker.on("completed", (job, result) => {
+  console.log(`${job.name}: ${String(result)}`);
+  if (++completed === 2) done.resolve();
+});
+
+await media.add("resize", {}, { jobId: "photo-a" });
+await media.add("resize", {}, { jobId: "photo-b" });
+void worker.run();
+await done.promise;
+
+console.log(`binding: ${worker.target.remote?.binding}`);
+await worker.close();
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+resize: photo-a resized
+resize: photo-b resized
+binding: http-stream
+```
+
+Both jobs went through the gateway. The answers still streamed, as they do for a plain `url`.
+
+## When the platform needs more than a header
+
+Some platforms have no fixed address for a function: you call their invoke API with the function's name, and their key. Others change the key, or answer their own errors in their own way. A **compute provider** (a small object that says how the worker reaches a platform) handles that with an execute facet. Create `provider.ts`:
+
+```ts title="provider.ts" from="examples/docs/jobs/how-to/send-remote-jobs-through-a-gateway/provider.ts"
+import {
+  defineComputeProvider,
+  exchangeTransport,
+  ProviderError,
+} from "@bunnery/jobs/provider";
+
+interface InvokeConfig {
+  /** The function to invoke, by its name on the platform. */
+  fn: string;
+  /** The platform's API key. */
+  key: string;
+}
+
+// What a package for a platform's invoke API would export.
+export const invokeApi = defineComputeProvider<InvokeConfig>({
+  name: "my-invoke-api",
+  version: "1.0.0",
+  kind: "invoke-api",
+  apiVersion: { core: "0.1", execute: "0.2" },
+  secrets: ["key"], // kept out of every log line
+  execute: (config) =>
+    exchangeTransport({
+      binding: "invoke-api",
+      maxDurationMs: 300_000, // the platform's own limits
+      maxMessageBytes: 1_048_576,
+      confidential: true, // https: on a real platform
+      locate: async () => ({
+        url: `http://127.0.0.1:4000/functions/${config.fn}`,
+        label: `invoke-api:${config.fn}`,
+      }),
+      send: async (request, ctx) => {
+        request.headers.set("authorization", `Bearer ${config.key}`);
+        const response = await ctx.fetch(request, { signal: ctx.signal });
+        // The platform refused its key: not the executor's answer.
+        if (
+          response.status === 401 &&
+          response.headers.has("www-authenticate")
+        ) {
+          throw new ProviderError("the platform refused its key", "auth", {
+            status: 401,
+          });
+        }
+        return response;
+      },
+    }),
+});
+```
+
+Create `invoke.ts`, a worker that uses it:
+
+```ts title="invoke.ts" from="examples/docs/jobs/how-to/send-remote-jobs-through-a-gateway/invoke.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+import { invokeApi } from "./provider";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+const key = process.env.GATEWAY_TOKEN ?? "gateway-token-not-a-real-one";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+const media = jobs.queue("media");
+const worker = jobs.remoteWorker("media", {
+  provider: invokeApi({ fn: "media", key }),
+  secret,
+});
+
+const done = Promise.withResolvers<void>();
+worker.on("completed", (job, result) => {
+  console.log(`${job.name}: ${String(result)}`);
+  done.resolve();
+});
+
+await media.add("resize", {}, { jobId: "photo-c" });
+void worker.run();
+await done.promise;
+
+const { endpoint, remote } = worker.target;
+console.log(`endpoint: ${endpoint}, binding: ${remote?.binding}`);
+await worker.close();
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun invoke.ts
+```
+
+```text title="You should see"
+resize: photo-c resized
+endpoint: invoke-api:media, binding: invoke-api
+```
+
+## What the code does
+
+- **`httpsExecute({ url, headers })`** from `@bunnery/jobs/providers/https` does what a plain `url` does, and adds `headers` to every request. It refuses `http:` to anything but a loopback address, credentials in the URL, and the headers the worker writes itself, such as `content-type`.
+- **The provider takes the `url`.** A remote worker with a `provider` that finds its endpoint takes no `url` of its own, and refuses one with a `ConfigError`.
+- **`exchangeTransport()`** makes an execute facet from a `send` and the platform's limits. `send` gets each request already signed: add the platform's headers, never change the body or the `bun-jobs-*` headers, and carry it however the platform allows. `ctx.fetch` is the `fetch` to use.
+- **`locate()`** finds the endpoint, here from the function's name, and `label` is what logs and `worker.target.endpoint` show in place of the URL.
+- **`secrets: ["key"]`** names the config fields the worker keeps out of its logs.
+- **`maxDurationMs` and `maxMessageBytes`** are the platform's limits. Here they match the executor's defaults, five minutes and 1 MiB. When the platform's are smaller, the worker uses the smaller and logs a warning once.
+
+## When the gateway refuses the token
+
+A token the gateway no longer takes fails no job. The worker stops sending, logs one error for the whole outage, and the job waits on the same attempt. Once the gateway takes the token again, the job completes, still on its first attempt.
+
+The log says why only if the worker can tell the gateway's refusal from the executor's. Through `httpsExecute`, a 401 reads as the executor refusing the worker's signature: "check that both sides have the same secret". Through `provider.ts`, the gateway's `www-authenticate` header marks the refusal as the platform's, and the provider throws a `ProviderError` of kind `"auth"`. The log then names the provider and `PROVIDER_AUTH`: "the platform refused its key".
+
+The other kinds say how the worker counts a failure: `"throttled"` with `retryAfterMs` is waited out, `"transient"` and `"quota"` count toward opening the circuit, and `"misconfigured"` makes the provider find its endpoint again.
+
+## Go live
+
+- **Use `https:`** to the gateway, and keep `confidential: true` in a provider only then.
+- **Keep the token and the secret apart** in the environment: `GATEWAY_TOKEN` is the gateway's and may rotate on its schedule, `EXECUTOR_SECRET` is the one the worker and executor sign with. `openssl rand -base64 32` makes a secret.
+- **Package a provider** for a platform you use often, so every app reaches it the same way.
+
+## Next
+
+[Rotate a remote executor's secret safely](/jobs/how-to/rotate-a-remote-executor-secret/) changes the secret both sides sign with, with no failed job.
