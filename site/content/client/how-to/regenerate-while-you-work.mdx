@@ -42,7 +42,6 @@ app.get("/todos", listTodos, (_req, res) => {
 Save this as `dev-server.ts`:
 
 ```ts title="dev-server.ts" from="examples/docs/client/how-to/regenerate-while-you-work/dev-server.ts"
-import process from "node:process";
 import { devTypes } from "@bunnery/common/lib/docs";
 import { app } from "./app";
 
@@ -51,18 +50,11 @@ import { app } from "./app";
 const development = Bun.env.NODE_ENV !== "production";
 app.use(devTypes(app, { enabled: development }));
 
-// bun --watch sends SIGTERM before each restart: close
-// the server and exit, and Bun starts it again.
-process.on("SIGTERM", () => {
-  void app.close().then(() => process.exit(0));
-});
-
 await app.listen(3000);
 console.log(`Listening on ${app.url}`);
 ```
 
 - **`devTypes(app, …)`** serves the API's documents to the watcher, and tells it when a route changes. It writes a small token file under `node_modules/.cache/bun-types/` once the server listens, which is how the watcher finds the server and proves it may read the documents. It is off in production.
-- **The `SIGTERM` listener** closes the server before `bun --watch` restarts it, so each save starts a fresh server on the same port.
 
 Start it under `bun --watch`, which restarts the server when you save a file:
 
@@ -157,8 +149,6 @@ Before the watcher wrote the map, `api.get("/todos/count")` was a type error in 
 - **Several servers**: with more than one dev server running, it stops and names them. Pick one with `--url http://localhost:3000`.
 
 ## Not working?
-
-**`bun --watch` ends at the first save**, with exit status `143`: the dev server has no `SIGTERM` listener of its own. Add the one in `dev-server.ts` above.
 
 **The watcher keeps waiting for a dev server**: it looks for the token file from its own folder up. Run it in the server's project folder, or one inside it, and check that `devTypes()` is enabled.
 
