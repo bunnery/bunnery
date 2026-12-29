@@ -217,6 +217,7 @@ export const sections: Section[] = [
       {
         title: "Partners",
         pages: [
+          "how-to/build-a-token-endpoint",
           "how-to/bind-partner-tokens",
           "how-to/require-signed-partner-calls",
           "how-to/rotate-partner-credentials",
