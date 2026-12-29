@@ -203,6 +203,7 @@ export {
   type LogLevel,
   type LogLevelThreshold,
   type LogSink,
+  type LogValue,
   mergeLogFields,
   multiSink,
   type NestLoggerLike,

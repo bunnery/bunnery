@@ -40,8 +40,36 @@ export type LogLevel = (typeof LOG_LEVELS)[number];
 /** A logger's threshold: a level, or `"silent"` to drop everything. */
 export type LogLevelThreshold = LogLevel | "silent";
 
+/**
+ * A value a record's field can hold: a string, a number, a boolean,
+ * `null`, `undefined`, a `bigint`, a symbol, or an object (an `Error`, a
+ * `Date`, an array, a class instance). Sinks decide how to write each one.
+ * A value whose type is not known (what a `catch` caught) goes under the
+ * `error` field, which takes any value, or through `readError()` first.
+ */
+export type LogValue =
+  string | number | boolean | bigint | symbol | null | undefined | object;
+
 /** Structured context attached to a record or bound to a logger. */
-export type LogFields = Record<string, unknown>;
+export type LogFields = Record<string, LogValue>;
+
+/**
+ * A call's fields: each a {@link LogValue}, except `error`, which takes
+ * whatever the call has, a caught value included. An `Error` there becomes
+ * the record's {@link LogEvent.error}; anything else stays a field.
+ */
+type LogCallFields<TFields> = {
+  [K in keyof TFields]: K extends "error" ? TFields[K] : LogValue;
+};
+
+/**
+ * One level's method: a message (or an `Error`) and optional structured
+ * fields, typed per call. Not exported: {@link Logger} spells it out.
+ */
+type LogMethod = <TFields extends LogCallFields<TFields> & object>(
+  message: string | Error,
+  fields?: TFields,
+) => void;
 
 /** Numeric severity per level, used for threshold comparisons. */
 export const LOG_LEVEL_VALUES: Record<LogLevel, number> = {
@@ -101,22 +129,22 @@ export interface Logger {
    */
   isLevelEnabled: (level: LogLevel) => boolean;
   /** Logs at `trace` — the most verbose level. */
-  trace: (message: string | Error, fields?: LogFields) => void;
+  trace: LogMethod;
   /** Logs at `debug`. */
-  debug: (message: string | Error, fields?: LogFields) => void;
+  debug: LogMethod;
   /** Logs at `info`. */
-  info: (message: string | Error, fields?: LogFields) => void;
+  info: LogMethod;
   /** Logs at `warn`. */
-  warn: (message: string | Error, fields?: LogFields) => void;
+  warn: LogMethod;
   /** Logs at `error`. */
-  error: (message: string | Error, fields?: LogFields) => void;
+  error: LogMethod;
   /** Logs at `fatal` — the process is going down. */
-  fatal: (message: string | Error, fields?: LogFields) => void;
+  fatal: LogMethod;
   /**
    * Alias of {@link info}, kept so console-style `logger.log(...)` call sites
    * keep working against the structured signature.
    */
-  log: (message: string | Error, fields?: LogFields) => void;
+  log: LogMethod;
   /**
    * Derives a logger with extra bound fields (a request id, a job id), and
    * optionally its own name or threshold.
@@ -190,30 +218,58 @@ class StructuredLogger implements Logger {
     return this.#enabled ? this.#enabled(level) : true;
   }
 
+  trace<TFields extends LogCallFields<TFields> & object>(
+    message: string | Error,
+    fields?: TFields,
+  ): void;
   trace(message: string | Error, fields?: LogFields): void {
     this.#write("trace", message, fields);
   }
 
+  debug<TFields extends LogCallFields<TFields> & object>(
+    message: string | Error,
+    fields?: TFields,
+  ): void;
   debug(message: string | Error, fields?: LogFields): void {
     this.#write("debug", message, fields);
   }
 
+  info<TFields extends LogCallFields<TFields> & object>(
+    message: string | Error,
+    fields?: TFields,
+  ): void;
   info(message: string | Error, fields?: LogFields): void {
     this.#write("info", message, fields);
   }
 
+  warn<TFields extends LogCallFields<TFields> & object>(
+    message: string | Error,
+    fields?: TFields,
+  ): void;
   warn(message: string | Error, fields?: LogFields): void {
     this.#write("warn", message, fields);
   }
 
+  error<TFields extends LogCallFields<TFields> & object>(
+    message: string | Error,
+    fields?: TFields,
+  ): void;
   error(message: string | Error, fields?: LogFields): void {
     this.#write("error", message, fields);
   }
 
+  fatal<TFields extends LogCallFields<TFields> & object>(
+    message: string | Error,
+    fields?: TFields,
+  ): void;
   fatal(message: string | Error, fields?: LogFields): void {
     this.#write("fatal", message, fields);
   }
 
+  log<TFields extends LogCallFields<TFields> & object>(
+    message: string | Error,
+    fields?: TFields,
+  ): void;
   log(message: string | Error, fields?: LogFields): void {
     this.#write("info", message, fields);
   }
@@ -256,7 +312,7 @@ class StructuredLogger implements Logger {
  *
  * An `Error` logged as the message becomes `message` + `error`; an `Error`
  * passed as `fields.error` is lifted out of the fields the same way, so a
- * sink has exactly one place to look.
+ * sink has exactly one place to look. Any other `fields.error` stays a field.
  */
 function buildEvent(
   level: LogLevel,
@@ -309,13 +365,37 @@ function withoutError(fields: LogFields): LogFields {
   }
   // The spread that made `fields` copied symbol keys too; keep them.
   for (const key of Object.getOwnPropertySymbols(fields)) {
-    if (Object.prototype.propertyIsEnumerable.call(fields, key)) {
-      (copy as Record<symbol, unknown>)[key] = (
-        fields as Record<symbol, unknown>
-      )[key];
+    const property = Object.getOwnPropertyDescriptor(fields, key);
+    if (property?.enumerable === true) {
+      Object.defineProperty(copy, key, {
+        value: readLogValue(property.value),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
     }
   }
   return copy;
+}
+
+/**
+ * A property's value as a {@link LogValue}: every value is one, so this
+ * only gives a value read from outside the type system (a descriptor's
+ * `value`) its type.
+ */
+function readLogValue(value: unknown): LogValue {
+  switch (typeof value) {
+    case "string":
+    case "number":
+    case "boolean":
+    case "bigint":
+    case "symbol":
+    case "object":
+    case "function":
+      return value;
+    default:
+      return undefined;
+  }
 }
 
 /** Creates a logger writing to `sink` (the console by default). */
@@ -360,24 +440,31 @@ export function createTestLogger(options?: {
  * Sinks
  * ------------------------------------------------------------------ */
 
+/**
+ * How {@link consoleSink} calls a console method: the record's line, then its
+ * fields and its error as objects (`"pretty"`), or one JSON string
+ * (`"json"`). The global `console`'s variadic methods fit it.
+ */
+type ConsoleWrite = (line: string, ...extras: (LogFields | Error)[]) => void;
+
 /** The console methods a sink may use. Also the shape of the old `Logger`. */
 export interface ConsoleLike {
   /** Writes an informational record. */
-  log: (...args: any[]) => void;
+  log: ConsoleWrite;
   /** Writes a warning record. */
-  warn: (...args: any[]) => void;
+  warn: ConsoleWrite;
   /** Writes an error record. */
-  error: (...args: any[]) => void;
+  error: ConsoleWrite;
   /** Writes an informational record, when the target has one. */
-  info?: (...args: any[]) => void;
+  info?: ConsoleWrite;
   /** Writes a debug record, when the target has one. */
-  debug?: (...args: any[]) => void;
+  debug?: ConsoleWrite;
   /**
    * Writes a trace record, when the target has one; otherwise trace records
    * fall back to {@link debug}, then {@link log}. Note the global
    * `console.trace` also prints a stack trace.
    */
-  trace?: (...args: any[]) => void;
+  trace?: ConsoleWrite;
 }
 
 /** Merges a record's bindings and fields into one object for a backend. */
@@ -423,14 +510,11 @@ interface JsonLogRecord {
     stack?: string;
   };
   /** Bindings and fields, minus the keys above. Values are arbitrary. */
-  [field: string]: unknown;
+  [field: string]: LogValue;
 }
 
 /** Picks the console method that best matches a level. */
-function consoleMethodFor(
-  target: ConsoleLike,
-  level: LogLevel,
-): (...args: any[]) => void {
+function consoleMethodFor(target: ConsoleLike, level: LogLevel): ConsoleWrite {
   switch (level) {
     case "trace":
       return (target.trace ?? target.debug ?? target.log).bind(target);
@@ -513,11 +597,34 @@ export function collectSink(events: LogEvent[]): LogSink {
  * consola, log4js, tslog, bunyan or NestJS.
  * ------------------------------------------------------------------ */
 
-/** A library's own log method. They are variadic; ours are not. */
-type AnyLogFn = (...args: any[]) => void;
+/**
+ * A logging library's level method that takes the message first, then the
+ * record's fields and error as trailing arguments: consola, log4js, tslog,
+ * winston's level methods, NestJS, and the contract core's `warn`/`error`
+ * calls. The libraries' own variadic methods fit it.
+ */
+type MessageFirstLogFn = (
+  message: string,
+  ...extras: (string | Error | LogFields)[]
+) => void;
 
-/** A library method whose signature is not worth pinning down. */
-type AnyFn = (...args: any[]) => any;
+/**
+ * pino's and bunyan's level method, as this module calls it, fields first,
+ * `(fields, message)`, and as the contract core does, message first. Both
+ * libraries declare both forms.
+ */
+interface FieldsFirstLogFn {
+  /** Fields first, then the message. */
+  (fields: LogFields, message: string): void;
+  /** The message first, then interpolation arguments. */
+  (message: string, ...extras: (string | Error | LogFields)[]): void;
+}
+
+/**
+ * A member only probed for, never called: any function fits, whatever it
+ * takes, since every return value is assignable to `void`.
+ */
+type ProbedFn = (...args: never[]) => void;
 
 /** Options shared by every adapter. */
 export interface AdapterOptions {
@@ -570,22 +677,22 @@ function extraArgs(event: LogEvent): (LogFields | Error)[] {
 /** A pino logger, structurally. */
 export interface PinoLike {
   /** Logs at pino's `trace`. */
-  trace: AnyLogFn;
+  trace: FieldsFirstLogFn;
   /** Logs at pino's `debug`. */
-  debug: AnyLogFn;
+  debug: FieldsFirstLogFn;
   /** Logs at pino's `info`. */
-  info: AnyLogFn;
+  info: FieldsFirstLogFn;
   /** Logs at pino's `warn`. */
-  warn: AnyLogFn;
+  warn: FieldsFirstLogFn;
   /** Logs at pino's `error`. */
-  error: AnyLogFn;
+  error: FieldsFirstLogFn;
   /** Logs at pino's `fatal`. */
-  fatal: AnyLogFn;
+  fatal: FieldsFirstLogFn;
   /**
    * Derives a child logger. Present on pino, used here to recognise it. Never
-   * called, so its result is `unknown`: any return type is accepted.
+   * called, so any signature fits.
    */
-  child: (bindings: LogFields, options?: any) => unknown;
+  child: ProbedFn;
   /** pino's current level, as a string. */
   level?: string;
   /** pino's own level check, delegated to when present. */
@@ -606,8 +713,7 @@ export function fromPino(logger: PinoLike, options?: AdapterOptions): Logger {
         ? (level) => isLevelEnabled.call(logger, level)
         : undefined,
     sink: (event) => {
-      const write = logger[event.level] ?? logger.info;
-      write.call(logger, fieldsWithErr(event), event.message);
+      logger[event.level](fieldsWithErr(event), event.message);
     },
   });
 }
@@ -615,21 +721,24 @@ export function fromPino(logger: PinoLike, options?: AdapterOptions): Logger {
 /** A bunyan logger, structurally. */
 export interface BunyanLike {
   /** Logs at bunyan's `trace`. */
-  trace: AnyLogFn;
+  trace: FieldsFirstLogFn;
   /** Logs at bunyan's `debug`. */
-  debug: AnyLogFn;
+  debug: FieldsFirstLogFn;
   /** Logs at bunyan's `info`. */
-  info: AnyLogFn;
+  info: FieldsFirstLogFn;
   /** Logs at bunyan's `warn`. */
-  warn: AnyLogFn;
+  warn: FieldsFirstLogFn;
   /** Logs at bunyan's `error`. */
-  error: AnyLogFn;
+  error: FieldsFirstLogFn;
   /** Logs at bunyan's `fatal`. */
-  fatal: AnyLogFn;
-  /** Derives a child logger. Only probed for, so its result is `unknown`. */
-  child: (fields: LogFields, simple?: boolean) => unknown;
-  /** bunyan exposes its level as a *function* — how it is told from pino. */
-  level: AnyFn;
+  fatal: FieldsFirstLogFn;
+  /** Derives a child logger. Only probed for, so any signature fits. */
+  child: ProbedFn;
+  /**
+   * bunyan exposes its level as a *function* — how it is told from pino.
+   * Called with no argument, it returns the current level.
+   */
+  level: () => number | string;
 }
 
 /**
@@ -649,8 +758,7 @@ export function fromBunyan(
         : true;
     },
     sink: (event) => {
-      const write = logger[event.level] ?? logger.info;
-      write.call(logger, fieldsWithErr(event), event.message);
+      logger[event.level](fieldsWithErr(event), event.message);
     },
   });
 }
@@ -658,25 +766,25 @@ export function fromBunyan(
 /** A winston logger, structurally. */
 export interface WinstonLike {
   /** winston's level-first entry point: `log(level, message, meta)`. */
-  log: AnyLogFn;
+  log: (level: string, message: string, meta: LogFields) => void;
   /** Logs at winston's `error`. */
-  error: AnyLogFn;
+  error: MessageFirstLogFn;
   /** Logs at winston's `warn`. */
-  warn: AnyLogFn;
+  warn: MessageFirstLogFn;
   /** Logs at winston's `info`. */
-  info: AnyLogFn;
+  info: MessageFirstLogFn;
   /** Logs at winston's `debug`, when the level set includes it. */
-  debug?: AnyLogFn;
+  debug?: MessageFirstLogFn;
   /** Logs at winston's `verbose`, when the level set includes it. */
-  verbose?: AnyLogFn;
+  verbose?: MessageFirstLogFn;
   /** Logs at winston's `silly`, when the level set includes it. */
-  silly?: AnyLogFn;
+  silly?: MessageFirstLogFn;
   /**
    * The configured transports. A real winston logger always has this array,
    * which is what tells it apart from pino (when custom levels add `trace`
    * and `fatal`) and from tslog (which also has `log` and `silly`).
    */
-  transports?: unknown[];
+  transports?: readonly LogValue[];
   /** winston's current level. */
   level?: string;
   /**
@@ -754,19 +862,19 @@ export function fromWinston(
 /** A consola instance, structurally. */
 export interface ConsolaLike {
   /** Logs at consola's `trace`. */
-  trace: AnyLogFn;
+  trace: MessageFirstLogFn;
   /** Logs at consola's `debug`. */
-  debug: AnyLogFn;
+  debug: MessageFirstLogFn;
   /** Logs at consola's `info`. */
-  info: AnyLogFn;
+  info: MessageFirstLogFn;
   /** Logs at consola's `warn`. */
-  warn: AnyLogFn;
+  warn: MessageFirstLogFn;
   /** Logs at consola's `error`. */
-  error: AnyLogFn;
+  error: MessageFirstLogFn;
   /** Logs at consola's `fatal`, when present. */
-  fatal?: AnyLogFn;
-  /** Derives a tagged instance — how consola is recognised. */
-  withTag: (tag: string) => unknown;
+  fatal?: MessageFirstLogFn;
+  /** Derives a tagged instance — how consola is recognised. Never called. */
+  withTag: ProbedFn;
   /** consola's numeric verbosity. */
   level?: number;
 }
@@ -805,19 +913,19 @@ export function fromConsola(
 /** A log4js logger, structurally. */
 export interface Log4jsLike {
   /** Logs at log4js's `TRACE`. */
-  trace: AnyLogFn;
+  trace: MessageFirstLogFn;
   /** Logs at log4js's `DEBUG`. */
-  debug: AnyLogFn;
+  debug: MessageFirstLogFn;
   /** Logs at log4js's `INFO`. */
-  info: AnyLogFn;
+  info: MessageFirstLogFn;
   /** Logs at log4js's `WARN`. */
-  warn: AnyLogFn;
+  warn: MessageFirstLogFn;
   /** Logs at log4js's `ERROR`. */
-  error: AnyLogFn;
+  error: MessageFirstLogFn;
   /** Logs at log4js's `FATAL`. */
-  fatal: AnyLogFn;
+  fatal: MessageFirstLogFn;
   /** Adds sticky context — how log4js is recognised. */
-  addContext: (key: string, value: any) => void;
+  addContext: (key: string, value: LogValue) => void;
   /** log4js's own level check, delegated to when present. */
   isLevelEnabled?: (level?: string) => boolean;
 }
@@ -852,19 +960,19 @@ export function fromLog4js(
  */
 export interface TslogLike {
   /** Logs at tslog's `trace`. */
-  trace: AnyLogFn;
+  trace: MessageFirstLogFn;
   /** Logs at tslog's `debug`. */
-  debug: AnyLogFn;
+  debug: MessageFirstLogFn;
   /** Logs at tslog's `info`. */
-  info: AnyLogFn;
+  info: MessageFirstLogFn;
   /** Logs at tslog's `warn`. */
-  warn: AnyLogFn;
+  warn: MessageFirstLogFn;
   /** Logs at tslog's `error`. */
-  error: AnyLogFn;
+  error: MessageFirstLogFn;
   /** Logs at tslog's `fatal`. */
-  fatal: AnyLogFn;
-  /** Derives a sub-logger — how tslog is recognised. */
-  getSubLogger: (settings?: Record<string, unknown>) => unknown;
+  fatal: MessageFirstLogFn;
+  /** Derives a sub-logger — how tslog is recognised. Never called. */
+  getSubLogger: ProbedFn;
 }
 
 /** Adapts a tslog logger; levels map one-to-one. */
@@ -881,21 +989,24 @@ export function fromTslog(logger: TslogLike, options?: AdapterOptions): Logger {
 /** A NestJS `LoggerService`, structurally. */
 export interface NestLoggerLike {
   /** Nest's informational level. */
-  log: AnyLogFn;
+  log: MessageFirstLogFn;
   /** Nest's error level: `error(message, stack?, context?)`. */
-  error: AnyLogFn;
+  error: MessageFirstLogFn;
   /** Nest's warning level. */
-  warn: AnyLogFn;
+  warn: MessageFirstLogFn;
   /** Nest's debug level, when enabled. */
-  debug?: AnyLogFn;
+  debug?: MessageFirstLogFn;
   /** Nest's most verbose level — how a Nest logger is recognised. */
-  verbose?: AnyLogFn;
+  verbose?: MessageFirstLogFn;
   /** Nest 10+'s fatal level, when present. */
-  fatal?: AnyLogFn;
+  fatal?: MessageFirstLogFn;
 }
 
 /** Picks the Nest method for a level, falling back through what exists. */
-function nestMethodFor(logger: NestLoggerLike, level: LogLevel): AnyLogFn {
+function nestMethodFor(
+  logger: NestLoggerLike,
+  level: LogLevel,
+): MessageFirstLogFn {
   switch (level) {
     case "trace":
       return logger.verbose ?? logger.debug ?? logger.log;
@@ -999,12 +1110,12 @@ export function isLogger(value: unknown): value is Logger {
     return false;
   }
 
-  const candidate = value as Record<string, unknown>;
+  const bindings = memberType(value, "bindings");
   return (
-    typeof candidate.bindings === "object" &&
-    candidate.bindings !== null &&
-    typeof candidate.level === "string" &&
-    hasMethods(candidate, [
+    bindings === "object" &&
+    Reflect.get(value, "bindings") !== null &&
+    memberType(value, "level") === "string" &&
+    hasMethods(value, [
       "child",
       "isLevelEnabled",
       "trace",
@@ -1018,9 +1129,134 @@ export function isLogger(value: unknown): value is Logger {
   );
 }
 
+/** What the `typeof` operator can answer. */
+type TypeOfResult =
+  | "string"
+  | "number"
+  | "bigint"
+  | "boolean"
+  | "symbol"
+  | "undefined"
+  | "object"
+  | "function";
+
+/** What `typeof` says of `value[name]` (read through the prototype chain). */
+function memberType(value: object, name: string): TypeOfResult {
+  return typeof Reflect.get(value, name);
+}
+
 /** True when every named property of `value` is a function. */
-function hasMethods(value: Record<string, unknown>, names: string[]): boolean {
-  return names.every((name) => typeof value[name] === "function");
+function hasMethods(value: object, names: readonly string[]): boolean {
+  return names.every((name) => memberType(value, name) === "function");
+}
+
+/** True when each named property of `value` is a function or absent. */
+function hasOptionalMethods(value: object, names: readonly string[]): boolean {
+  return names.every((name) => {
+    const type = memberType(value, name);
+    return type === "function" || type === "undefined";
+  });
+}
+
+/** The six level methods, which pino, bunyan, log4js and tslog all have. */
+const LEVEL_METHODS = [
+  "trace",
+  "debug",
+  "info",
+  "warn",
+  "error",
+  "fatal",
+] as const;
+
+/** A supported library's logger: what {@link resolveLogger} has to detect. */
+type LibraryLogger = Exclude<LoggerLike, Logger | LogSink>;
+
+/**
+ * winston's markers: `log` plus a `transports` array, or `log` + `silly`
+ * with no `getSubLogger` (which tslog v4 has, beside `log` and `silly`).
+ */
+function hasWinstonMarkers(value: LibraryLogger): boolean {
+  return (
+    memberType(value, "log") === "function" &&
+    (Array.isArray(Reflect.get(value, "transports")) ||
+      (memberType(value, "silly") === "function" &&
+        memberType(value, "getSubLogger") !== "function"))
+  );
+}
+
+/** True when `value` has every member {@link PinoLike} declares, as declared. */
+function isPinoShaped(value: LibraryLogger): value is PinoLike {
+  const level = memberType(value, "level");
+  const isLevelEnabled = memberType(value, "isLevelEnabled");
+  return (
+    hasMethods(value, [...LEVEL_METHODS, "child"]) &&
+    (level === "string" || isLevelEnabled === "function") &&
+    (level === "string" || level === "undefined") &&
+    hasOptionalMethods(value, ["isLevelEnabled"])
+  );
+}
+
+/** True when `value` has every member {@link BunyanLike} declares. */
+function isBunyanShaped(value: LibraryLogger): value is BunyanLike {
+  return hasMethods(value, [...LEVEL_METHODS, "child", "level"]);
+}
+
+/** True when `value` has every member {@link WinstonLike} declares, as declared. */
+function isWinstonShaped(value: LibraryLogger): value is WinstonLike {
+  const level = memberType(value, "level");
+  const levels = memberType(value, "levels");
+  return (
+    hasMethods(value, ["log", "error", "warn", "info"]) &&
+    hasOptionalMethods(value, [
+      "debug",
+      "verbose",
+      "silly",
+      "isLevelEnabled",
+    ]) &&
+    (memberType(value, "transports") === "undefined" ||
+      Array.isArray(Reflect.get(value, "transports"))) &&
+    (level === "string" || level === "undefined") &&
+    (levels === "object" || levels === "undefined")
+  );
+}
+
+/** True when `value` has every member {@link ConsolaLike} declares, as declared. */
+function isConsolaShaped(value: LibraryLogger): value is ConsolaLike {
+  const level = memberType(value, "level");
+  return (
+    hasMethods(value, ["trace", "debug", "info", "warn", "error", "withTag"]) &&
+    hasOptionalMethods(value, ["fatal"]) &&
+    (level === "number" || level === "undefined")
+  );
+}
+
+/** True when `value` has every member {@link Log4jsLike} declares. */
+function isLog4jsShaped(value: LibraryLogger): value is Log4jsLike {
+  return (
+    hasMethods(value, [...LEVEL_METHODS, "addContext"]) &&
+    hasOptionalMethods(value, ["isLevelEnabled"])
+  );
+}
+
+/** True when `value` has every member {@link TslogLike} declares. */
+function isTslogShaped(value: LibraryLogger): value is TslogLike {
+  return hasMethods(value, [...LEVEL_METHODS, "getSubLogger"]);
+}
+
+/** True when `value` has every member {@link NestLoggerLike} declares, `verbose` included. */
+function isNestShaped(value: LibraryLogger): value is NestLoggerLike {
+  return (
+    hasMethods(value, ["log", "warn", "error", "verbose"]) &&
+    hasOptionalMethods(value, ["debug", "fatal"])
+  );
+}
+
+/** True when `value` has every member {@link ConsoleLike} declares. */
+function isConsoleShaped(value: LibraryLogger): value is ConsoleLike {
+  return (
+    hasMethods(value, ["log", "warn", "error"]) &&
+    hasOptionalMethods(value, ["info", "debug", "trace"])
+  );
 }
 
 /**
@@ -1073,68 +1309,41 @@ export function resolveLogger(
     return createLogger({ level: "trace", sink: input });
   }
 
-  const candidate = input as unknown as Record<string, unknown>;
-  const levelled = hasMethods(candidate, [
-    "trace",
-    "debug",
-    "info",
-    "warn",
-    "error",
-    "fatal",
-  ]);
+  // winston is tested ahead of pino because both pino's and tslog's shapes
+  // overlap it: a winston logger with custom `trace`/`fatal` levels has
+  // everything pino's test looks for, and tslog v4 has `log` and `silly`.
+  const winstonShaped = hasWinstonMarkers(input);
 
-  // Computed first because both pino's and tslog's shapes overlap it: a
-  // winston logger with custom `trace`/`fatal` levels has everything pino's
-  // test looks for, and tslog v4 has `log` and `silly`.
-  const winstonShaped =
-    typeof candidate.log === "function" &&
-    (Array.isArray(candidate.transports) ||
-      (typeof candidate.silly === "function" &&
-        typeof candidate.getSubLogger !== "function"));
-
-  if (
-    levelled &&
-    !winstonShaped &&
-    typeof candidate.child === "function" &&
-    (typeof candidate.level === "string" ||
-      typeof candidate.isLevelEnabled === "function")
-  ) {
-    return fromPino(input as PinoLike);
+  if (!winstonShaped && isPinoShaped(input)) {
+    return fromPino(input);
   }
 
-  if (
-    levelled &&
-    typeof candidate.child === "function" &&
-    typeof candidate.level === "function"
-  ) {
-    return fromBunyan(input as BunyanLike);
+  if (isBunyanShaped(input)) {
+    return fromBunyan(input);
   }
 
-  if (winstonShaped) {
-    return fromWinston(input as WinstonLike);
+  if (winstonShaped && isWinstonShaped(input)) {
+    return fromWinston(input);
   }
 
-  if (typeof candidate.withTag === "function") {
-    return fromConsola(input as ConsolaLike);
+  if (isConsolaShaped(input)) {
+    return fromConsola(input);
   }
 
-  if (levelled && typeof candidate.addContext === "function") {
-    return fromLog4js(input as Log4jsLike);
+  if (isLog4jsShaped(input)) {
+    return fromLog4js(input);
   }
 
-  if (levelled && typeof candidate.getSubLogger === "function") {
-    return fromTslog(input as TslogLike);
+  if (isTslogShaped(input)) {
+    return fromTslog(input);
   }
 
-  if (
-    hasMethods(candidate, ["log", "warn", "error"]) &&
-    typeof candidate.verbose === "function"
-  ) {
-    return fromNestLogger(input as NestLoggerLike);
+  if (isNestShaped(input)) {
+    return fromNestLogger(input);
   }
 
-  if (hasMethods(candidate, ["log", "warn", "error"])) {
-    return fromConsole(input as ConsoleLike);
+  if (isConsoleShaped(input)) {
+    return fromConsole(input);
   }
 
   throw new TypeError(

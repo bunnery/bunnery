@@ -220,9 +220,12 @@ function extensionOfType(type: string): string | null {
 }
 
 /** The two tables, for the test that holds each entry to mime's answer. */
-export const COMMON_MIME_TABLES = {
+export const COMMON_MIME_TABLES: {
   /** Extension → media type. */
-  types: COMMON_TYPES as ReadonlyMap<string, string>,
+  readonly types: ReadonlyMap<string, string>;
   /** Media type → extension (`null`: none). */
-  extensions: COMMON_EXTENSIONS as ReadonlyMap<string, string | null>,
+  readonly extensions: ReadonlyMap<string, string | null>;
+} = {
+  types: COMMON_TYPES,
+  extensions: COMMON_EXTENSIONS,
 };

@@ -31,6 +31,7 @@
  *
  * Browser-safe: web streams and timers only, and the contract core.
  */
+import { readError } from "@bunnery/contract/lib/readError";
 import type { Logger, LoggerLike } from "../logging";
 import type { Policy, WireInput } from "../contract/model";
 import type {
@@ -638,7 +639,9 @@ export class SseWriter<C extends SseEvents | undefined = undefined> {
     const hook = this.#onError;
     if (hook === undefined) {
       if (!this.#closed) {
-        this.#log().error("an event stream failed; closing it", { error });
+        this.#log().error("an event stream failed; closing it", {
+          error: readError(error),
+        });
       }
       // At once: live events queued behind a failed replay must not reach a
       // client that would then believe it is up to date.
@@ -648,7 +651,9 @@ export class SseWriter<C extends SseEvents | undefined = undefined> {
     try {
       hook(error, this);
     } catch (thrown) {
-      this.#log().error("an event stream's onError threw", { error: thrown });
+      this.#log().error("an event stream's onError threw", {
+        error: readError(thrown),
+      });
     }
   }
 
@@ -666,7 +671,7 @@ export class SseWriter<C extends SseEvents | undefined = undefined> {
       listener();
     } catch (error) {
       this.#log().error("an event stream's onClose listener threw", {
-        error,
+        error: readError(error),
       });
     }
   }

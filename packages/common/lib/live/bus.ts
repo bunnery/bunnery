@@ -44,6 +44,7 @@
  *   {@link connectLiveBus} with another bus throws a `ConfigError`; the same
  *   bus again shares the connection, which closes with its last holder.
  */
+import { readError } from "@bunnery/contract/lib/readError";
 import type { Logger, LoggerLike } from "../logging";
 import { ConfigError } from "../errors";
 import { resolveLogger } from "../logging";
@@ -268,7 +269,7 @@ async function shut(current: Link): Promise<void> {
   await unsubscribe?.().catch((error: unknown) => {
     current.logger.warn("live bus: unsubscribing failed", {
       bus: current.bus.name,
-      error,
+      error: readError(error),
     });
   });
 }
@@ -309,7 +310,7 @@ async function subscribe(current: Link, attempt: number): Promise<void> {
     if (attempt === 0)
       current.logger.warn(
         "live bus: subscribing failed; other processes' invalidations do not reach this one until it holds (retrying)",
-        { bus: current.bus.name, error },
+        { bus: current.bus.name, error: readError(error) },
       );
     const delay = Math.min(FIRST_RETRY_MS * 2 ** attempt, MAX_RETRY_MS);
     current.retry = setTimeout(() => {
@@ -403,7 +404,7 @@ async function flush(current: Link): Promise<void> {
           current.failing = true;
           current.logger.warn(
             "live bus: publishing failed; this process's invalidations reach its own subscribers only until it recovers",
-            { bus: current.bus.name, error },
+            { bus: current.bus.name, error: readError(error) },
           );
         }
       }

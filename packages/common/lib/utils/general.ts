@@ -84,12 +84,14 @@ export function applyMixins<T extends Constructor>(
 ): void {
   baseCtors.forEach((baseCtor) => {
     Object.getOwnPropertyNames(baseCtor.prototype).forEach((name) => {
-      Object.defineProperty(
-        derivedCtor.prototype,
+      // An own property name always has a descriptor.
+      const descriptor = Object.getOwnPropertyDescriptor(
+        baseCtor.prototype,
         name,
-        Object.getOwnPropertyDescriptor(baseCtor.prototype, name) ||
-          Object.create(null),
       );
+      if (descriptor) {
+        Object.defineProperty(derivedCtor.prototype, name, descriptor);
+      }
     });
   });
 }
@@ -104,7 +106,9 @@ export function isNodeReadableStream(value: unknown): value is Readable {
   return (
     value !== null &&
     typeof value === "object" &&
-    typeof (value as { pipe?: unknown }).pipe === "function" &&
-    typeof (value as { read?: unknown }).read === "function"
+    "pipe" in value &&
+    typeof value.pipe === "function" &&
+    "read" in value &&
+    typeof value.read === "function"
   );
 }

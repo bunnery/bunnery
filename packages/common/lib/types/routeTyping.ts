@@ -90,6 +90,7 @@ export type RouterVerbMethod<TRouter> = (
  */
 
 /** What a validator can advertise having parsed. */
+// strict-types decision pending: D17, a top type that phantom shapes and specs are checked against
 export interface ValidationShape {
   /** Parsed `req.params`, when the validator declared a params schema. */
   params?: unknown;

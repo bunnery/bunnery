@@ -951,7 +951,10 @@ await jobs.now("sync", data, { attempts: 5, backoff: { type: "retryAfter", max: 
 
 The job stores only the strategy's name, and each consuming process resolves
 it. A worker that does not know the name falls back to the default backoff and
-logs a warning. It never loses the job's remaining attempts.
+logs a warning. It never loses the job's remaining attempts. A strategy that
+throws, or returns something other than a delay or `false`, falls back the same
+way; the warning's `error` field is what it threw, as an `Error` (anything else
+thrown is wrapped in one, the value as its `cause`).
 
 For a worker you construct yourself, pass `backoffStrategies`. Workers created
 by `BunJobs` receive every strategy registered with `defineBackoff`.

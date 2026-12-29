@@ -44,6 +44,7 @@ import {
   flattenDeep,
   get,
   isDateValid,
+  isArray,
   isError,
   isFunction,
   isString,
@@ -65,6 +66,19 @@ type Equal<X, Y> =
 type Expect<T extends true> = T;
 
 /* --- type guards narrow ------------------------------------------- */
+
+// isArray narrows a union to its array members, readonly ones kept, and an
+// unknown value to an array of values not yet known (never to `any[]`).
+declare const listOrText: readonly number[] | string;
+declare const caughtValue: unknown;
+if (isArray(listOrText)) {
+  type _array = Expect<Equal<typeof listOrText, readonly number[]>>;
+}
+if (isArray(caughtValue)) {
+  type _unknownArray = Expect<Equal<typeof caughtValue, unknown[]>>;
+  // @ts-expect-error an element of a guarded unknown value is unknown, not any
+  const _first: string = caughtValue[0];
+}
 
 declare const mixed: string | number | (() => boolean) | Error | undefined;
 

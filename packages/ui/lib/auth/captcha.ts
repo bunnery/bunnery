@@ -149,7 +149,7 @@ function merge(lists: readonly AuthUiCaptchaHosts[]): AuthUiCaptchaHosts {
 export function pageCaptcha(
   described: AuthUiDescription["captcha"],
   options: ResolvedCaptchaOptions,
-  warn: (message: string, fields: Record<string, unknown>) => void,
+  warn: (message: string, fields: { readonly provider: string }) => void,
 ): AuthUiCaptcha | null {
   let widget: AuthUiCaptcha["widget"] = null;
   let endpoints: readonly string[] = [];

@@ -99,13 +99,17 @@ export function parseDuration(input: string): number | null {
   return text.replace(PART, "").trim().length === 0 ? total : null;
 }
 
+/** Whether `field` is one of {@link DurationObject}'s units. */
+function isObjectUnit(field: string): field is keyof DurationObject {
+  return Object.hasOwn(OBJECT_UNITS, field);
+}
+
 /** A {@link DurationObject} as milliseconds; `null` when it is not one. */
 function objectMs(value: object): number | null {
   let total = 0;
   let fields = 0;
   for (const [field, amount] of Object.entries(value)) {
-    const unit = OBJECT_UNITS[field as keyof DurationObject] as
-      number | undefined;
+    const unit = isObjectUnit(field) ? OBJECT_UNITS[field] : undefined;
     if (
       unit === undefined ||
       typeof amount !== "number" ||

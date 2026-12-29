@@ -266,7 +266,9 @@ The silent ones come first, then the loud ones.
 
 1. **No retries by default.** `attempts` defaults to 1 total try. Set
    `attempts` and `backoff` on the job, the definition or the queue's
-   `defaultJobOptions`. (`lib/queue/options.ts`)
+   `defaultJobOptions`. A named backoff strategy that is unknown, throws or
+   returns no delay falls back to the default with only a warning (its
+   `error` field an `Error`). (`lib/queue/options.ts`, `lib/queue/backoff.ts`)
 2. **Two stores where you meant one.** Two `{ type: "memory" }` configs, or
    leaving `driver` out on each object, give separate stores: the worker never
    sees the job. Share one driver instance in a process, and use file, SQL,

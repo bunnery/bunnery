@@ -47,18 +47,17 @@ export function markWildcards(
  *
  * @internal
  */
-export function copyParams(matched: ParamsDictionary): ParamsDictionary {
+export function copyParams(matched: MarkedParams): ParamsDictionary {
   if (matched === NO_PARAMS) {
     return {};
   }
   const params: ParamsDictionary = { ...matched };
-  const wildcards = (matched as MarkedParams)[WILDCARD_KEYS];
+  const wildcards = matched[WILDCARD_KEYS];
   if (wildcards !== undefined) {
-    const record = params as Record<string, string | string[]>;
     for (const key of wildcards) {
-      const value = record[key];
+      const value = params[key];
       if (Array.isArray(value)) {
-        record[key] = [...value];
+        params[key] = [...value];
       }
     }
   }

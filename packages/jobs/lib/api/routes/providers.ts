@@ -395,7 +395,7 @@ function safeFacts(
         thrown: error instanceof Error ? error.name : typeof error,
         ...(error instanceof Error &&
         codeShaped((error as { code?: unknown }).code) !== undefined
-          ? { code: (error as { code?: unknown }).code }
+          ? { code: codeShaped((error as { code?: unknown }).code) }
           : {}),
       },
     );

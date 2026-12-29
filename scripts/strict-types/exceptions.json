@@ -1,21 +1,45 @@
 [
   {
-    "file": "packages/common/lib/BunRouter.ts",
-    "rule": "@typescript-eslint/no-explicit-any",
-    "count": 1,
-    "reason": "a route's callbacks are any functions, as `Route.callbacks` types them"
+    "file": "packages/common/lib/utils/native.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "jsonClone: the clone claims the result type its caller names, which JSON.parse cannot check"
   },
   {
-    "file": "packages/common/lib/utils/route.ts",
-    "rule": "@typescript-eslint/no-explicit-any",
+    "file": "packages/common/lib/utils/native.ts",
+    "rule": "no-restricted-syntax",
     "count": 1,
-    "reason": "the type this record has always had (it was `@routejs/router`'s), kept so code written against it still compiles"
+    "reason": "Deferred.reject: any value may be a promise's rejection reason, as Promise's own reject takes"
   },
   {
-    "file": "packages/common/lib/utils/route.ts",
-    "rule": "@typescript-eslint/no-explicit-any",
-    "count": 1,
-    "reason": "the type this field has always had (it was `@routejs/router`'s), kept so code written against it still compiles"
+    "file": "packages/common/lib/utils/native.ts",
+    "rule": "no-restricted-syntax",
+    "count": 3,
+    "reason": "get's walk: the value at each step of a path read at run time, whatever its type"
+  },
+  {
+    "file": "packages/common/lib/utils/native.ts",
+    "rule": "no-restricted-syntax",
+    "count": 2,
+    "reason": "get<T>(obj, path): the caller states the result type of a path the types cannot follow"
+  },
+  {
+    "file": "packages/common/lib/utils/native.ts",
+    "rule": "no-restricted-syntax",
+    "count": 2,
+    "reason": "merge's walk: each source and target value read as it is, whatever its type"
+  },
+  {
+    "file": "packages/common/lib/utils/wsUpgrade.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 3,
+    "reason": "the ws.data copy: a walk over any upgrade data, each value copied as it is, whatever its type"
+  },
+  {
+    "file": "packages/common/lib/utils/wsUpgrade.ts",
+    "rule": "no-restricted-syntax",
+    "count": 6,
+    "reason": "the ws.data copy: a walk over any upgrade data, each value copied as it is, whatever its type"
   },
   {
     "file": "packages/contract/lib/errors.ts",

@@ -1,3 +1,4 @@
+import { readError } from "@bunnery/contract/lib/readError";
 import type {
   Server as BunServerType,
   ErrorLike,
@@ -41,7 +42,8 @@ import {
   copyUpgradeData,
   mergeUpgradeHeaders,
   routeUpgradeHook,
-  toUpgradeHook,
+  upgradeHookOf,
+  customDataHookOf,
   WS_LIFECYCLE,
 } from "./utils/wsUpgrade";
 
@@ -670,8 +672,8 @@ export class BunWebSocket<
     }
 
     this._onUpgrade =
-      toUpgradeHook(options.onUpgrade, "hook") ??
-      toUpgradeHook(options.customDataToWsClientFn, "custom");
+      upgradeHookOf(options.onUpgrade) ??
+      customDataHookOf(options.customDataToWsClientFn);
     if (
       isFunction(options.onUpgrade) &&
       isFunction(options.customDataToWsClientFn)
@@ -881,7 +883,7 @@ export class BunWebSocket<
             (error) => {
               this.router.logger.error(
                 "Error after a streamed response started",
-                { error },
+                { error: readError(error) },
               );
             },
           );

@@ -190,6 +190,22 @@ describe("nextBackoff", () => {
       result: -1,
     });
   });
+
+  it("reports a thrown value that is not an Error as an Error, the value as its cause", () => {
+    const strategies = new BackoffStrategies().define("throws-text", () => {
+      // eslint-disable-next-line no-throw-literal, @typescript-eslint/only-throw-error -- what plain JavaScript may throw
+      throw "no delay today";
+    });
+    const { warn, seen } = warnings();
+
+    nextBackoff(1, jobWith({ type: "throws-text" }), error, strategies, warn);
+
+    const fields = seen[0]?.fields;
+    const reported =
+      fields !== undefined && "error" in fields ? fields.error : undefined;
+    expect(reported).toBeInstanceOf(Error);
+    expect(reported?.cause).toBe("no delay today");
+  });
 });
 
 describe("backoff on a worker", () => {

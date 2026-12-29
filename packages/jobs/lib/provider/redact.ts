@@ -1,4 +1,4 @@
-import type { LogFields, Logger } from "../shared/logger";
+import type { LogFields, Logger, LogValue } from "../shared/logger";
 import { createRedactor, DEFAULT_REDACT_REPLACEMENT } from "../runner/redact";
 import { isCredentialKey, URL_USERINFO } from "../shared/credentialKeys";
 
@@ -593,6 +593,22 @@ function viaToJSON(
   return copy;
 }
 
+/** A redacted value as the field value it is: every value is a {@link LogValue}. */
+function readLogValue(value: unknown): LogValue {
+  switch (typeof value) {
+    case "string":
+    case "number":
+    case "boolean":
+    case "bigint":
+    case "symbol":
+    case "object":
+    case "function":
+      return value;
+    default:
+      return undefined;
+  }
+}
+
 /** A copy of a field record with every value redacted, and credential names' values replaced whole. */
 function redactFields(
   fields: LogFields,
@@ -610,7 +626,9 @@ function redactFields(
   }
   for (const key of keys) {
     // A key is text too: a secret used as one is redacted like a value.
-    copy[redact(key)] = redactField(fields, key, redact, seen, depth + 1);
+    copy[redact(key)] = readLogValue(
+      redactField(fields, key, redact, seen, depth + 1),
+    );
   }
   seen.set(fields, copy);
   return copy;
