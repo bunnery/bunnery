@@ -1,0 +1,453 @@
+---
+title: Write a runtime adapter for @bunnery/jobs
+navTitle: Write a runtime adapter
+description: "Run @bunnery/jobs remote jobs on a platform that calls your code with an event of its own, not a Request: write its runtime adapter, and test both sides."
+related:
+  - /jobs/how-to/run-remote-jobs-on-aws-lambda/
+  - /jobs/how-to/send-remote-jobs-through-a-gateway/
+  - /jobs/how-to/test-a-remote-executor/
+  - /jobs/how-to/write-a-compute-provider/
+---
+
+A remote executor answers a `Request` with a `Response`. Many platforms that run functions never hand your code a `Request`: they call it with an event of their own, a JSON object, and expect another back. A **runtime adapter** turns that event into the executor's `Request`, and its `Response` into the platform's result. `defineRuntimeAdapter()` from `@bunnery/jobs/remote` makes one. On the worker's side, a provider's execute facet sends each attempt through the platform's invoke API. This page writes both for a made-up platform, and tests each with its kit, with no account anywhere.
+
+Four platforms have an adapter already: any server that hands you a `Request` (`createHttpHandler`), [Cloudflare Workers](/jobs/how-to/run-remote-jobs-on-cloudflare-workers/), [AWS Lambda](/jobs/how-to/run-remote-jobs-on-aws-lambda/) and [Azure Functions](/jobs/how-to/run-remote-jobs-on-azure-functions/). Write one for any other.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+The made-up platform calls a function with an event that holds the request's method, address, headers and body, the body in base64, and takes back the same for the answer. Create `event.ts`, the two shapes and the four ways between them and `Request` and `Response`:
+
+```ts title="event.ts" from="examples/docs/jobs/how-to/write-a-runtime-adapter/event.ts"
+/** How the platform calls a function, as JSON. */
+export interface FnEvent {
+  method: string;
+  url: string;
+  headers: [string, string][];
+  /** The body's bytes, in base64. */
+  body: string;
+}
+
+/** What a function returns: the answer, as JSON. */
+export interface FnResult {
+  status: number;
+  headers: [string, string][];
+  /** The body's bytes, in base64. */
+  body: string;
+}
+
+const bodiless = new Set(["GET", "HEAD"]);
+
+/** The function's side: the event as a `Request`. */
+export function toRequest(event: FnEvent): Request {
+  const { method, url, headers } = event;
+  if (bodiless.has(method)) {
+    return new Request(url, { method, headers });
+  }
+  // The bytes as they were sent: never parsed again.
+  const body = Uint8Array.fromBase64(event.body);
+  return new Request(url, { method, headers, body });
+}
+
+/** The function's side: a `Response` as the result. */
+export async function fromResponse(response: Response): Promise<FnResult> {
+  const bytes = await response.bytes();
+  return {
+    status: response.status,
+    headers: [...response.headers],
+    body: bytes.toBase64(),
+  };
+}
+
+/** The caller's side: a `Request` as the event. */
+export async function toEvent(request: Request): Promise<FnEvent> {
+  const bytes = await request.bytes();
+  return {
+    method: request.method,
+    url: request.url,
+    headers: [...request.headers],
+    body: bytes.toBase64(),
+  };
+}
+
+/** The caller's side: the result as a `Response`. */
+export function toResponse(result: FnResult): Response {
+  const body = Uint8Array.fromBase64(result.body);
+  const { status, headers } = result;
+  return new Response(body, { status, headers });
+}
+
+type Pairs = [string, string][];
+
+/** Whether `value` is a list of `[name, value]` pairs. */
+function isPairs(value: unknown): value is Pairs {
+  if (!Array.isArray(value)) {
+    return false;
+  }
+  return value.every(
+    (pair: unknown) =>
+      Array.isArray(pair) &&
+      pair.length === 2 &&
+      typeof pair[0] === "string" &&
+      typeof pair[1] === "string",
+  );
+}
+
+/** Reads an event from parsed JSON, or throws. */
+export function readEvent(value: unknown): FnEvent {
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    "method" in value &&
+    typeof value.method === "string" &&
+    "url" in value &&
+    typeof value.url === "string" &&
+    "headers" in value &&
+    isPairs(value.headers) &&
+    "body" in value &&
+    typeof value.body === "string"
+  ) {
+    return {
+      method: value.method,
+      url: value.url,
+      headers: value.headers,
+      body: value.body,
+    };
+  }
+  throw new TypeError("not an event");
+}
+
+/** Reads a result from parsed JSON, or throws. */
+export function readResult(value: unknown): FnResult {
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    "status" in value &&
+    typeof value.status === "number" &&
+    "headers" in value &&
+    isPairs(value.headers) &&
+    "body" in value &&
+    typeof value.body === "string"
+  ) {
+    return {
+      status: value.status,
+      headers: value.headers,
+      body: value.body,
+    };
+  }
+  throw new TypeError("not a result");
+}
+```
+
+Create `adapter.ts`, the platform's adapter. `toRequest` and `fromResponse` are the function's side of `event.ts`:
+
+```ts title="adapter.ts" from="examples/docs/jobs/how-to/write-a-runtime-adapter/adapter.ts"
+import {
+  defineRuntimeAdapter,
+  RUNTIME_ADAPTER_API,
+} from "@bunnery/jobs/remote";
+import type { FnEvent, FnResult } from "./event";
+import { fromResponse, toRequest } from "./event";
+
+// One adapter for the platform, for every function on it.
+export const createFnHandler = defineRuntimeAdapter<[event: FnEvent], FnResult>(
+  {
+    name: "my-functions-runtime",
+    version: "1.0.0",
+    apiVersion: RUNTIME_ADAPTER_API,
+    // The platform's own limits: one call, one body.
+    maxDurationMs: 60_000,
+    maxBodyBytes: 262_144,
+    // It sends the result once the function returns.
+    streaming: false,
+    toRequest,
+    fromResponse,
+  },
+);
+```
+
+Create `executor.ts`, a function on the platform. The adapter takes the same options as `createRemoteExecutor()`:
+
+```ts title="executor.ts" from="examples/docs/jobs/how-to/write-a-runtime-adapter/executor.ts"
+import process from "node:process";
+import type { RemoteJob } from "@bunnery/jobs/remote";
+import { createFnHandler } from "./adapter";
+
+const placeholder = "replace-me-with-32-random-characters";
+const secret = process.env.BUN_JOBS_SECRET ?? placeholder;
+
+type Greeting = RemoteJob<{ name: string }>;
+
+// The function: the platform calls it with each event.
+export const handler = createFnHandler({
+  secret,
+  handlers: {
+    greet: (job: Greeting) => `Hello, ${job.data.name}`,
+    // Answers its data unchanged, for the test kit.
+    echo: (job) => job.data,
+  },
+});
+```
+
+Create `adapter.test.ts`. `conformRemoteExecutor()` drives the executor through the protocol's rules, and its `fetch` option plays the platform: each request becomes an event for the handler, and the result becomes the answer. The second test is the mistake every adapter must avoid, which the kit catches:
+
+```ts title="adapter.test.ts" from="examples/docs/jobs/how-to/write-a-runtime-adapter/adapter.test.ts"
+import { expect, test } from "bun:test";
+import {
+  defineRuntimeAdapter,
+  RUNTIME_ADAPTER_API,
+} from "@bunnery/jobs/remote";
+import {
+  assertConformance,
+  conformRemoteExecutor,
+} from "@bunnery/jobs/remote/testing";
+import type { FnEvent, FnResult } from "./event";
+import { fromResponse, toEvent, toResponse } from "./event";
+import { handler } from "./executor";
+
+const secret = "replace-me-with-32-random-characters";
+const url = "https://functions.example.com/greetings";
+
+type Handler = (event: FnEvent) => Promise<FnResult>;
+
+/** Plays the platform: each request reaches `fn`. */
+function platform(fn: Handler) {
+  return async (request: Request) =>
+    toResponse(await fn(await toEvent(request)));
+}
+
+test("the adapter keeps the protocol", async () => {
+  const report = await conformRemoteExecutor({
+    url,
+    secret,
+    echoName: "echo",
+    fetch: platform(handler),
+  });
+  assertConformance(report);
+});
+
+test("the kit fails a re-encoded body", async () => {
+  // Never do this: parse the body and write it again.
+  const createBroken = defineRuntimeAdapter<[FnEvent], FnResult>({
+    name: "broken-runtime",
+    version: "1.0.0",
+    apiVersion: RUNTIME_ADAPTER_API,
+    toRequest: (event) => {
+      const text = new TextDecoder().decode(Uint8Array.fromBase64(event.body));
+      const { method, headers } = event;
+      const body = text === "" ? undefined : rewrite(text);
+      const init = { method, headers, body };
+      return new Request(event.url, init);
+    },
+    fromResponse,
+  });
+  const broken = createBroken({
+    secret,
+    handlers: { echo: (job) => job.data },
+  });
+  const report = await conformRemoteExecutor({
+    url,
+    secret,
+    echoName: "echo",
+    fetch: platform(broken),
+  });
+  const failed = report.checks
+    .filter((check) => check.status === "fail")
+    .map((check) => check.id);
+  // The signature covers the bytes sent, so none verifies.
+  expect(failed).toContain("executor.signing.accepted");
+});
+
+/** The same JSON, spaced out: other bytes. */
+function rewrite(text: string): string {
+  const value: unknown = JSON.parse(text);
+  return JSON.stringify(value, null, 2);
+}
+```
+
+```sh title="Terminal"
+bun test
+```
+
+Among what it prints, you should see these lines:
+
+```text
+ 2 pass
+ 0 fail
+```
+
+## The worker's side
+
+The worker in your app reaches the function through the platform's invoke API. Create `provider.ts`, a compute provider whose execute facet sends each attempt as an event, with the caller's side of `event.ts`:
+
+```ts title="provider.ts" from="examples/docs/jobs/how-to/write-a-runtime-adapter/provider.ts"
+import type { ProviderErrorKind } from "@bunnery/jobs/provider";
+import {
+  defineComputeProvider,
+  exchangeTransport,
+  ProviderError,
+} from "@bunnery/jobs/provider";
+import { readResult, toEvent, toResponse } from "./event";
+
+interface FnConfig {
+  /** The platform's API: `https://api.example.com/`. */
+  api: string;
+  /** The function to call, by its name on the platform. */
+  fn: string;
+  /** The platform's API key. */
+  key: string;
+}
+
+/** How the worker counts each refusal of the platform. */
+function kindOf(status: number): ProviderErrorKind {
+  if (status === 401 || status === 403) return "auth";
+  if (status === 404) return "misconfigured";
+  if (status === 429) return "throttled";
+  return "transient";
+}
+
+/** The platform's own failure, as a `ProviderError`. */
+function refusal(response: Response): ProviderError {
+  const { status } = response;
+  const after = response.headers.get("retry-after");
+  const retryAfterMs = Number(after) * 1000;
+  const retry = after === null ? {} : { retryAfterMs };
+  const message = `the platform answered ${status}`;
+  return new ProviderError(message, kindOf(status), {
+    status,
+    ...retry,
+  });
+}
+
+// The worker's side: each attempt, as a call.
+export const myFunctions = defineComputeProvider<FnConfig>({
+  name: "my-functions",
+  version: "1.0.0",
+  kind: "my-functions",
+  apiVersion: { core: "0.1", execute: "0.2" },
+  secrets: ["key"],
+  execute: (config) =>
+    exchangeTransport({
+      binding: "my-functions",
+      // The same limits as the adapter's.
+      maxDurationMs: 60_000,
+      maxMessageBytes: 262_144,
+      streaming: false,
+      confidential: true,
+      locate: () => {
+        const path = `functions/${config.fn}`;
+        const url = new URL(path, config.api).href;
+        const label = `my-functions:${config.fn}`;
+        return Promise.resolve({ url, label });
+      },
+      send: async (request, ctx) => {
+        const to = `${ctx.endpoint.url}/invoke`;
+        const invoke = new Request(to, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${config.key}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify(await toEvent(request)),
+        });
+        const response = await ctx.fetch(invoke, {
+          signal: ctx.signal,
+        });
+        if (!response.ok) {
+          throw refusal(response);
+        }
+        const result: unknown = await response.json();
+        return toResponse(readResult(result));
+      },
+    }),
+});
+```
+
+A worker takes it as its `provider`, as in [Send remote jobs through an API gateway](/jobs/how-to/send-remote-jobs-through-a-gateway/): `jobs.remoteWorker("greetings", { provider: myFunctions({ api, fn: "greetings", key }), secret })`.
+
+Create `provider.test.ts`. `fakeExecutePlatform()` stands in for the platform on a loopback port, with a real executor behind it, and unpacks each call with the adapter's own two functions. `runExecuteConformance()` drives the provider as a worker does:
+
+```ts title="provider.test.ts" from="examples/docs/jobs/how-to/write-a-runtime-adapter/provider.test.ts"
+import { afterAll, test } from "bun:test";
+import {
+  assertConformance,
+  fakeExecutePlatform,
+  runExecuteConformance,
+} from "@bunnery/jobs/provider/testing";
+import { fromResponse, readEvent, toRequest } from "./event";
+import { myFunctions } from "./provider";
+
+// The platform, faked: a real executor behind its invoke
+// API, reached with the adapter's own two functions.
+const platform = fakeExecutePlatform({
+  limits: {
+    maxDurationMs: 60_000,
+    maxMessageBytes: 262_144,
+  },
+  unwrap: async (request) => {
+    const event: unknown = await request.json();
+    return toRequest(readEvent(event));
+  },
+  wrap: async (response) => {
+    const result = await fromResponse(response);
+    return Response.json(result);
+  },
+});
+afterAll(() => platform.close());
+
+test("the provider carries attempts whole", async () => {
+  const report = await runExecuteConformance(myFunctions, {
+    config: {
+      api: platform.url,
+      fn: "greetings",
+      key: "test-key-not-a-real-one",
+    },
+    platform,
+  });
+  assertConformance(report);
+});
+```
+
+```sh title="Terminal"
+bun test
+```
+
+Among what it prints, you should see these lines:
+
+```text
+ 3 pass
+ 0 fail
+```
+
+## What the code does
+
+- **`toRequest` hands over the body byte for byte.** The worker signs the bytes it sends, so an adapter that parses the body and writes it again breaks every request. The second test shows it: the kit's `executor.signing.accepted` check fails.
+- **`fromResponse` keeps the headers.** The executor's answer is signed too, and the worker checks it.
+- **`maxDurationMs` and `maxBodyBytes`** are the platform's real limits. The executor's handshake never offers more, whatever its own options say, so a worker refuses a job that cannot fit before sending it.
+- **`streaming: false`** is for a platform that sends the result only once the function returns. The handshake then offers no progress stream, and a worker asks for one answer per attempt.
+- **`env` and `waitUntil`** are for platforms that have them. `env` reads the call's environment, and an option such as `secret` may then be a function of it, `(env) => env.BUN_JOBS_SECRET`. `waitUntil` keeps the call alive until the whole answer is written.
+- **`name` and `version`** appear in the executor's handshake. `apiVersion` is `RUNTIME_ADAPTER_API` when you write it: an adapter written for another major version is refused when it is defined.
+- **The handler declares as many parameters as `toRequest` does**, so a host that reads a handler's `length` passes it the event.
+- **The provider throws only for the platform's own failures**, as `ProviderError`s of a kind: `auth` and `misconfigured` open the worker's circuit breaker at once, so attempts wait in their claims and none fails; `throttled` is waited out; `transient` counts toward opening it. An answer of the executor's, even a 401 or a 503, comes back as a `Response`.
+- **`fakeExecutePlatform()`** renders the platform's failures as 403, 429 with `Retry-After: 1`, 404 and 503, unless its `faults` option renders them the way your platform does. Its `limits` are the platform's: the provider may declare no more.
+
+## Before you publish
+
+- **Take the limits from the platform's documentation**, and keep the adapter's and the provider's the same.
+- **Give `name` and `version` your package's**, as in its `package.json`.
+- **A fake proves your code against the fake.** Run the executor kit against a deployed function too: [Test a remote job executor with the kit](/jobs/how-to/test-a-remote-executor/) does it from the command line.
+
+## Not working
+
+- **`executor.signing.accepted` fails**: the body or a header changed on the way. Pass the bytes through, never text you parsed.
+- **`execute.statuses.platform-failures` fails**: the provider gave one of the platform's refusals the wrong kind, or returned it as a `Response`.
+- **`execute.limits.declared` fails**: the provider declares a limit larger than the platform's.
+
+## Next
+
+[Run each Bun queue job as an AWS Lambda call](/jobs/how-to/run-remote-jobs-on-aws-lambda/) uses an adapter and a provider that ship with @bunnery/jobs.
