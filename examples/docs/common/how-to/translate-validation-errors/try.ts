@@ -19,13 +19,45 @@ function translate(issue: ValidationIssue): string {
   );
 }
 
-function isIssue(value: unknown): value is ValidationIssue {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "path" in value &&
-    "message" in value
-  );
+type Params = Record<string, string | number | boolean>;
+
+// Reads a parsed reply's issues, keeping only what this page uses.
+function readIssues(reply: unknown): ValidationIssue[] {
+  if (typeof reply !== "object" || reply === null || !("issues" in reply))
+    return [];
+  const list: unknown[] = Array.isArray(reply.issues) ? reply.issues : [];
+  return list.flatMap((item): ValidationIssue[] => {
+    if (typeof item !== "object" || item === null) return [];
+    const text = (name: string): string | undefined => {
+      const value: unknown = Reflect.get(item, name);
+      return typeof value === "string" ? value : undefined;
+    };
+    const path = text("path");
+    const message = text("message");
+    if (path === undefined || message === undefined) return [];
+    const params: Params = {};
+    const given: unknown = Reflect.get(item, "params");
+    if (typeof given === "object" && given !== null) {
+      for (const name of Object.keys(given)) {
+        const value: unknown = Reflect.get(given, name);
+        if (
+          typeof value === "string" ||
+          typeof value === "number" ||
+          typeof value === "boolean"
+        )
+          params[name] = value;
+      }
+    }
+    return [
+      {
+        target: text("target") ?? "body",
+        path,
+        message,
+        keyword: text("keyword"),
+        params: "params" in item ? params : undefined,
+      },
+    ];
+  });
 }
 
 async function signUp(body: object) {
@@ -34,12 +66,8 @@ async function signUp(body: object) {
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-  const reply: unknown = await answer.json();
   console.log(answer.status);
-  if (typeof reply !== "object" || reply === null || !("issues" in reply))
-    return;
-  const issues = Array.isArray(reply.issues) ? reply.issues : [];
-  for (const issue of issues.filter(isIssue)) {
+  for (const issue of readIssues(await answer.json())) {
     console.log(
       `  ${issue.path}: ${issue.keyword} ${JSON.stringify(issue.params ?? {})}`,
     );

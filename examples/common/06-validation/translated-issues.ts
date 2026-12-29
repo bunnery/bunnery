@@ -188,7 +188,7 @@ app.get(
 /** Posts `body` to `path` and answers the 400's status and issues. */
 async function refuse(
   path: string,
-  body: unknown,
+  body: object,
 ): Promise<{ status: number; issues: Issue[] }> {
   const response = await app.fetch(path, {
     method: "POST",
