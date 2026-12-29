@@ -22,7 +22,7 @@ protocol, and what to change to put your own handlers in it.
 | Java | [`java/`](java/README.md) | Java 17 or later (checked on OpenJDK 17) | `http`, `http-stream`, `tcp` (TLS, Unix socket, sealed TCP) |
 | Kotlin | [`kotlin/`](kotlin/README.md) | Java 17 or later and `kotlinc` (checked with Kotlin 2.4.21), or Docker (`gradle:jdk17`) | `http`, `http-stream`, `tcp` (TLS, Unix socket, sealed TCP) |
 | Node.js | [`node/`](node/README.md) | Node.js (checked on 24) | `http`, `http-stream`, `tcp` (TLS, Unix socket, sealed TCP) |
-| PHP | [`php/`](php/README.md) | PHP 8.1 or later, its core alone (checked with 8.5), or Docker (`php:8.5-cli`) | `http`, `http-stream` |
+| PHP | [`php/`](php/README.md) | PHP 8.1 or later, its core alone, and `openssl` for `tcp` (checked with 8.5), or Docker (`php:8.5-cli`) | `http`, `http-stream`, `tcp` (TLS, Unix socket, sealed TCP) |
 | Python | [`python/`](python/README.md) | Python 3.10 or later (checked on 3.14) | `http`, `http-stream`, `tcp` (TLS, Unix socket, loopback) |
 | Ruby | [`ruby/`](ruby/README.md) | Ruby 3.0 or later, no gems (checked with 3.3), or Docker (`ruby:3.3`) | `http`, `http-stream`, `tcp` (TLS, Unix socket, sealed TCP) |
 | Rust | [`rust/`](rust/README.md) | Rust and Cargo, no crates (checked on 1.95) | `http`, `http-stream` |

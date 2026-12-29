@@ -1,10 +1,13 @@
 # The PHP reference executor
 
-A remote executor for @bunnery/jobs in PHP, protocol version 1 over HTTP. It
-serves both bindings, `http` (one signed JSON answer per request) and
-`http-stream` (signed frames as the job runs). It uses PHP's core alone
-(streams, `hash_hmac`, `json_encode`): no extension to enable, no Composer
-package, no web server in front.
+A remote executor for @bunnery/jobs in PHP, protocol version 1. It serves
+three bindings: `http` (one signed JSON answer per request), `http-stream`
+(signed frames as the job runs) and `tcp` (one long-lived session of binary
+frames over TCP, TLS or a Unix socket, encrypted with AES-256-GCM when
+nothing else protects it). Over HTTP it uses PHP's core alone (streams,
+`hash_hmac`, `json_encode`): no extension to enable, no Composer package, no
+web server in front. The `tcp` binding's TLS and encryption also need the
+`openssl` extension, which the official image has.
 
 - [`src/executor.php`](src/executor.php): configuration and the handlers,
   the store of fences and remembered attempts, one attempt's run, the
@@ -14,6 +17,8 @@ package, no web server in front.
   JSON, and the messages' validation.
 - [`src/loop.php`](src/loop.php): an event loop on `stream_select`, fibers
   for code that waits, and a small HTTP/1.1 server on them.
+- [`src/tcp.php`](src/tcp.php): the `tcp` binding: the binary frame,
+  sealing, one session per connection, and its server, on the same loop.
 - [`run.sh`](run.sh): starts it, and turns SIGTERM into a drain (below).
 
 It needs PHP 8.1 or later (fibers), and is checked with PHP 8.5 only.
@@ -59,6 +64,37 @@ runs (at most `EXECUTOR_DRAIN_GRACE_MS`) and exits 0. PHP catches a signal
 only through its `pcntl` extension, which the official image leaves out, so
 `run.sh` traps SIGTERM and writes `drain` on the executor's standard input.
 With `pcntl` enabled, `php src/executor.php` alone drains on SIGTERM too.
+
+## Run it over TCP
+
+```bash
+EXECUTOR_SECRET=change-me-to-a-long-random-secret EXECUTOR_BINDING=tcp sh run.sh
+```
+
+It prints where it listens, `{"listening":"tcp://127.0.0.1:41235","pid":1234}`,
+and a worker connects with that URL alone (no `binding`):
+
+```ts
+jobs.remoteWorker("media", {
+  url: "tcp://127.0.0.1:41235",
+  secret: process.env.EXECUTOR_SECRET!,
+});
+```
+
+- **TLS:** set `EXECUTOR_TLS_CERT` to a PEM certificate chain and
+  `EXECUTOR_TLS_KEY` to its PEM private key and it serves `tcp+tls://` (ALPN
+  `bun-jobs/1`); the worker passes the certificate's issuer as `tls.ca`
+  when it is not a public one.
+- **A Unix socket:** `EXECUTOR_UNIX=/run/media.sock` serves
+  `unix:///run/media.sock` instead of a port.
+- **Plain TCP between hosts** is sealed: a session from anywhere but
+  loopback has every frame after the handshake encrypted with AES-256-GCM,
+  under keys derived from the secret and the two sides' nonces, whether or
+  not the worker asked. On loopback it seals only when asked.
+
+SIGTERM drains it here too: each session gets `close` with code
+`DRAINING` and `drain: true`, the running jobs finish and are answered, and
+then each session ends.
 
 ## Put your own handlers in
 
@@ -130,6 +166,18 @@ process of its own and wait for it with a non-blocking stream.
   signature is checked is never signed. A body over the limit is read and
   dropped before the connection closes, so the worker gets the `413`. Lengths
   are counted in UTF-16 units, as the protocol's reference counts them.
+- **The tcp binding** (`src/tcp.php`): `tcp_encode` and `tcp_open` are the
+  binary frame, a 48-byte header, the payload and an HMAC-SHA256 tag, or on
+  a sealed session the payload encrypted with AES-256-GCM
+  (`openssl_encrypt`) and its 16-byte tag (`tcp_session_keys`: `hash_hkdf`
+  over both nonces, one key per direction). A `TcpSession` is one
+  connection on the loop: the preface, a `hello` that must verify under a
+  key, sit within 300 s, carry an unseen nonce and offer version 1 (or the
+  connection closes with no answer), a `welcome` MAC'd with the key that
+  verified it, then packet numbers that only go up, a repeated frame
+  dropped, a gap closed with `SEQUENCE_GAP`, a bare `ack` after the
+  `hello`'s `ackDelayMs`, heartbeats, and each attempt in a fiber of its
+  own.
 
 ## What it leaves out
 
@@ -137,10 +185,12 @@ process of its own and wait for it with a non-blocking stream.
   remembered outcomes live in memory, so a restart forgets them and two
   copies do not share them. For more than one instance, keep them in a
   shared store with expiry and keep `run_job`'s order of checks.
-- **No sessions and no runs.** It serves `http` and `http-stream`, not
-  WebSocket sessions, and answers an invoke of kind `run` with
+- **No WebSocket sessions, no resume and no runs.** Its sessions are the
+  `tcp` binding's; a dropped one is not resumed (the worker asks `status` on
+  its next session, answered from the store); an invoke of kind `run` gets
   `handler-not-found`.
-- **No TLS here.** Serve it behind a TLS-terminating proxy.
+- **No TLS over HTTP.** Serve the HTTP server behind a TLS-terminating
+  proxy; over `tcp`, use its own TLS.
 - **Its HTTP/1.1 is small**: one request at a time per connection, no
   `Expect: 100-continue`, no pipelining past the current request. A worker
   needs no more; a proxy in front may.
@@ -153,6 +203,7 @@ From the repository's root:
 bun scripts/executors.ts --only php
 ```
 
-That runs every conformance check against it, including the published
-signature and frame vectors through `sh run.sh --self-test`. Without PHP on
+That runs every conformance check against it, the `tcp` binding's
+included, with the published signature, stream-frame and binary-frame
+vectors (sealed ones too) through `sh run.sh --self-test`. Without PHP on
 `PATH` it runs in `php:8.5-cli`.

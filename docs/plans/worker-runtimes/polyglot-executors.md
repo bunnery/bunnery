@@ -591,7 +591,11 @@ key, an ignored gap and one nonce constant for both directions fail
 checks. C# in `mcr.microsoft.com/dotnet/sdk:10.0`: 37/37 tcp, and the same
 three plants fail the same three checks. Ruby in `ruby:3.3` (`lib/tcp.rb`,
 OpenSSL's AES-GCM and HKDF, a thread per session and per attempt): 37/37 tcp,
-and the same three plants fail the same three checks.
+and the same three plants fail the same three checks. PHP in `php:8.5-cli`
+(`src/tcp.php` on the executor's own `stream_select` loop, a fiber per
+attempt, `openssl_encrypt` and `hash_hkdf`, SIGTERM through `run.sh`'s
+`drain` line): 37/37 tcp, and the same three plants fail the same three
+checks.
 
 | Language | Channels | Seals | State |
 |---|---|---|---|
@@ -602,7 +606,7 @@ and the same three plants fail the same three checks.
 | Kotlin | tcp, unix, tcp+tls | yes | built (`Tcp.kt`, `EXECUTOR_BINDING=tcp`) |
 | C# | tcp, unix, tcp+tls | yes | built (`Tcp.cs`, `EXECUTOR_BINDING=tcp`) |
 | Ruby | tcp, unix, tcp+tls | yes | built (`lib/tcp.rb`, `EXECUTOR_BINDING=tcp`) |
-| PHP | tcp, unix, tcp+tls | yes | next |
+| PHP | tcp, unix, tcp+tls | yes | built (`src/tcp.php`, `EXECUTOR_BINDING=tcp`) |
 | Rust, C++, Swift | tcp (loopback), unix | no | next |
 
 ## 11. Parts

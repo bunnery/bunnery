@@ -3,7 +3,8 @@
 declare(strict_types=1);
 
 // A reference remote executor for @bunnery/jobs in PHP: protocol version 1
-// over HTTP (`http` and `http-stream`), on PHP's standard library alone.
+// over HTTP (`http` and `http-stream`) and, with EXECUTOR_BINDING=tcp, the
+// `tcp` binding (src/tcp.php), on PHP's standard library alone.
 // Read it top to bottom: configuration and handlers, the store, attempts,
 // streams, the answers and routes, the self-test, then the server.
 //
@@ -16,6 +17,7 @@ namespace BunJobs;
 
 require __DIR__ . '/protocol.php';
 require __DIR__ . '/loop.php';
+require __DIR__ . '/tcp.php';
 
 // ── Configuration ────────────────────────────────────────────────────────
 
@@ -1069,6 +1071,9 @@ function self_test(): void
     foreach ($input->frames as $vector) {
         $answer['frames'][] = frame($vector->sid, $vector->seq, $vector->json, $vector->secret, $vector->dir, $vector->ack);
     }
+    if (property_exists($input, 'binary')) {
+        $answer += tcp_self_test($input);
+    }
     emit($answer);
 }
 
@@ -1096,16 +1101,17 @@ function drain(): void
 /**
  * Drains on SIGTERM, through pcntl when PHP has it. Without it (the
  * official image leaves it out), run.sh turns SIGTERM into a line "drain"
- * on standard input.
+ * on standard input. $drain is the binding's drain, drain() by default.
  */
-function watch_for_drain(): void
+function watch_for_drain(?\Closure $drain = null): void
 {
+    $drain ??= drain(...);
     if (function_exists('pcntl_signal')) {
         pcntl_async_signals(true);
-        pcntl_signal(SIGTERM, fn () => Loop::defer(drain(...)));
+        pcntl_signal(SIGTERM, fn () => Loop::defer($drain));
     }
     stream_set_blocking(STDIN, false);
-    Loop::onReadable(STDIN, function () {
+    Loop::onReadable(STDIN, function () use ($drain) {
         $line = fgets(STDIN);
         if ($line === false) {
             if (feof(STDIN)) {
@@ -1114,7 +1120,7 @@ function watch_for_drain(): void
             return;
         }
         if (trim($line) === 'drain') {
-            drain();
+            $drain();
         }
     });
 }
@@ -1140,6 +1146,9 @@ function serve(): never
             }
         }
     });
+    if (getenv('EXECUTOR_BINDING') === 'tcp') {
+        serve_tcp();
+    }
     $port = listen(Config::$host, Config::$port, Config::$maxBodyBytes, function (Request $request, Response $response) {
         State::$open++;
         $response->finished()->then(function () {
