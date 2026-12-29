@@ -1,0 +1,182 @@
+---
+title: Send data peer to peer with WebRTC in Bun
+navTitle: WebRTC
+description: Connect two peers with WebRTC through a Bun signalling server, then send typed messages and requests over a data channel with no server in between.
+related:
+  - /client/websocket-client/
+  - /contract/channel-contracts/
+  - /common/channels/
+---
+
+WebRTC lets two peers, two browsers or a browser and a program, send data straight to each other, with no server carrying it. A multiplayer game, a file share or a call uses it to keep the traffic off the server, and to keep the delay as short as the network allows. The peers still need a server once, to find each other: each sends the other an offer, an answer and its network addresses, the "signalling". @bunnery/common's `signallingRelay` is that server, a typed WebSocket channel that passes those messages within a room. @bunnery/client's `connectPeer` runs the exchange, and `typedDataChannel` puts a channel contract over the data channel, so the messages are typed and checked just as a WebSocket channel's are. This page connects two peers in one Bun process and plays a move between them. [A typed WebSocket client for a Bun server](/client/websocket-client/) covers the channels it builds on.
+
+## Make the project
+
+Bun has no `RTCPeerConnection` of its own, so the peers bring one: node-datachannel's, a small native library with a prebuilt binary for each platform. A browser has its own and needs none of it.
+
+**You will need** node-datachannel's native binary: `bun add node-datachannel` installs the one for your platform (Linux, macOS and Windows on x64 and arm64), with no compiler. This page uses version 0.33.6.
+
+```sh title="Terminal" needs="node-datachannel's native binary"
+mkdir table-7
+cd table-7
+bun init -y
+bun add @bunnery/common @bunnery/client zod node-datachannel@0.33.6
+```
+
+## The contracts
+
+Save this as `contracts.ts`. `signalling` is how peers find each other, and `game` is what they say once connected:
+
+```ts title="contracts.ts" from="examples/docs/client/webrtc/contracts.ts"
+import { channelContract } from "@bunnery/common/contract";
+import { signallingContract } from "@bunnery/common/lib/webrtc/signalling";
+import { z } from "zod";
+
+// How peers find each other: offers, answers and candidates.
+export const signalling = signallingContract({ path: "/rtc/:room" });
+
+// What the peers say to each other, once connected.
+export const game = channelContract({
+  path: "/dc/game",
+  receives: {
+    move: z.object({ x: z.number().int(), y: z.number().int() }),
+    ping: z.object({ at: z.number() }),
+  },
+  sends: {
+    moved: z.object({ by: z.string(), x: z.number(), y: z.number() }),
+    pong: z.object({ at: z.number() }),
+  },
+  replies: { ping: "pong" },
+});
+```
+
+## The signalling server
+
+Save this as `signal.ts`. The server passes each offer, answer and candidate to the peer it names, and never sees the data channel:
+
+```ts title="signal.ts" from="examples/docs/client/webrtc/signal.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { signallingRelay } from "@bunnery/common/webrtc";
+import { signalling } from "./contracts";
+
+// The server only passes messages between peers in a room.
+// No WebRTC runs here.
+export const app = new BunHttpAdapter();
+app.ws(...signallingRelay(signalling));
+```
+
+## Two peers
+
+Save this as `peers.ts`. Ada and Bob join one room, Ada offers, Bob answers, and then they talk over the data channel:
+
+```ts title="peers.ts" from="examples/docs/client/webrtc/peers.ts"
+import { createClient } from "@bunnery/client";
+import { channel } from "@bunnery/client/channel";
+import { connectPeer, typedDataChannel } from "@bunnery/client/webrtc";
+import { cleanup } from "node-datachannel";
+import { RTCPeerConnection } from "node-datachannel/polyfill";
+import { game, signalling } from "./contracts";
+import { app } from "./signal";
+
+// Port 0: any free port, since both peers run in this process.
+const server = await app.listen(0);
+const api = createClient({
+  baseUrl: `http://127.0.0.1:${server.port}`,
+});
+
+// Each peer joins the room on its own socket.
+const join = async (peer: string) => {
+  const sig = channel(api, signalling, {
+    params: { room: "table-7" },
+    query: { as: peer },
+  });
+  const { peers } = await sig.request("join", { peer });
+  console.log(`${peer} joins, already there: [${peers.join(", ")}]`);
+  return sig;
+};
+const adaSig = await join("ada");
+const bobSig = await join("bob");
+
+// Bob answers an offer and takes the channel it brings.
+type Channel = ReturnType<RTCPeerConnection["createDataChannel"]>;
+const bobChannel = new Promise<Channel>((resolve) => {
+  bobSig.on("offer", (offer) => {
+    const peer = connectPeer(bobSig, {
+      to: offer.from,
+      offer,
+      rtc: RTCPeerConnection,
+    });
+    peer.connection.ondatachannel = (event) => resolve(event.channel);
+  });
+});
+
+// Ada offers: her first data channel starts the exchange.
+const ada = connectPeer(adaSig, { to: "bob", rtc: RTCPeerConnection });
+const adaChannel = ada.createDataChannel("game");
+const bobEnd = await bobChannel;
+await new Promise<void>((open) => {
+  if (adaChannel.readyState === "open") open();
+  else adaChannel.addEventListener("open", () => open());
+});
+console.log("connected, peer to peer");
+
+// The contract over the data channel: Ada plays its client side.
+const toBob = typedDataChannel(adaChannel, game, { side: "client" });
+const toAda = typedDataChannel(bobEnd, game, { side: "server" });
+
+toAda.on("move", (move) => {
+  toAda.send("moved", { by: "bob", x: move.x, y: move.y });
+});
+toAda.on("ping", (ping) => ({ at: ping.at }));
+const seen = new Promise<string>((done) => {
+  toBob.on("moved", (m) => done(`${m.by} saw ${m.x},${m.y}`));
+});
+
+toBob.send("move", { x: 3, y: 4 });
+console.log(await seen);
+const pong = await toBob.request("ping", { at: 1 });
+console.log("pong:", pong.at);
+
+try {
+  toBob.send("move", { x: 1.5, y: 0 });
+} catch (error) {
+  console.log("refused:", error instanceof Error && error.name);
+}
+
+ada.close();
+adaSig.close();
+bobSig.close();
+await app.close();
+cleanup(); // node-datachannel's threads keep the process alive
+```
+
+```sh title="Terminal" needs="node-datachannel's native binary"
+bun peers.ts
+```
+
+```text title="You should see" needs="node-datachannel's native binary"
+ada joins, already there: []
+bob joins, already there: [ada]
+connected, peer to peer
+bob saw 3,4
+pong: 1
+refused: ValidationError
+```
+
+After `connected`, every message went from one peer to the other with no server in between. The last move was refused before it was sent, because `x` must be a whole number: the checks are on, since `NODE_ENV` is not `production`.
+
+## How it works
+
+- **`join`** puts a peer in the room and answers with the peers already there, so a newcomer knows whom to call.
+- **`connectPeer(sig, { to })`** offers: its first `createDataChannel()` starts the exchange. Given the `offer` it received, it answers instead. Candidates, the addresses each side might be reached on, are sent as they are found, and queued until the other side is ready for them.
+- **`typedDataChannel(channel, contract, { side })`** gives the data channel the contract's types. There is no server between peers, so `side` says which end each one plays: the `"client"` sends `receives` and may `request()` what `replies` maps, and the `"server"` sends `sends` and answers a request with its listener's return value.
+- **Messages are checked against their schemas in development**, which is the default unless `NODE_ENV` is `production` (or `mode` says so). A wrong message is refused with a `ValidationError` before it is sent. A bad one from the other peer is logged as a warning and still delivered, unless `validate: { onFailure: { receive: "drop" } }` discards it. In production the checks are off, so the other peer's messages are only as safe as that peer: check what matters again where it is used.
+- **One socket is one peer.** Two peers in one process open the signalling channel on different URLs, here with `query: { as: peer }`. In a browser, each tab is one peer and needs nothing of the kind.
+
+## Across the internet
+
+Here both peers are on one machine, so they reach each other directly. Peers on different networks need a STUN server to learn their public addresses, and often a TURN server to relay when no direct path exists: pass them as `connectPeer(sig, { to, iceServers: [{ urls: "stun:stun.example.com:3478" }] })`. In a browser, leave out `rtc` and the page's own `RTCPeerConnection` is used.
+
+## Next
+
+[Type WebSocket messages for server and browser](/contract/channel-contracts/) has the contract's rules. [Validate WebSocket messages with a schema](/common/channels/) covers the server's side of channels.

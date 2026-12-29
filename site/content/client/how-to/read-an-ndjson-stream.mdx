@@ -1,0 +1,150 @@
+---
+title: Read an NDJSON stream from a typed client
+navTitle: Read an NDJSON stream
+description: Read a Bun API's answer line by line as it streams, with each NDJSON line parsed and checked by its schema, and stop reading early without leaking the request.
+related:
+  - /client/how-to/download-a-file/
+  - /client/validation/
+  - /common/streaming/
+---
+
+An export of every order, a log, a search that finds results one by one: an API often sends such answers as NDJSON, one JSON value per line, so the client can use each line as it arrives instead of waiting for the end. @bunnery/client reads an NDJSON answer as an `AsyncIterable`: a `for await` loop gets one parsed value per line, a line split across two pieces is joined first, and each line can be checked by a schema. Leaving the loop early cancels the request, so the server stops too. This page reads an export, stops after two orders, then reads it all and stops at a line that fails its check. [Stream a response from a Bun server](/common/streaming/) writes the server half.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir order-export
+cd order-export
+bun init -y
+bun add @bunnery/common @bunnery/client zod
+```
+
+## Stream the orders
+
+Save this as `server.ts`. Its last line is wrong on purpose, and it logs when a client leaves before the end:
+
+```ts title="server.ts" from="examples/docs/client/how-to/read-an-ndjson-stream/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+
+export const app = new BunHttpAdapter();
+
+// One JSON value per line, sent as each order is read.
+async function* orders() {
+  const loaves = ["rye", "spelt", "sourdough", "brioche"];
+  let sent = 0;
+  try {
+    for (const [index, loaf] of loaves.entries()) {
+      await Bun.sleep(10);
+      yield `${JSON.stringify({ id: index + 1, loaf })}\n`;
+      sent++;
+    }
+    // A line the client's schema refuses.
+    yield `${JSON.stringify({ id: "five", loaf: "bap" })}\n`;
+  } finally {
+    // Runs as soon as the client stops reading, too.
+    if (sent < loaves.length) {
+      console.log(`server: client left after ${sent} orders`);
+    }
+  }
+}
+
+app.get("/orders/export", (_req, res) => {
+  res.type("application/x-ndjson").send(orders());
+});
+
+if (import.meta.main) {
+  await app.listen(3000);
+  console.log(`Listening on ${app.url}`);
+}
+```
+
+## Read them line by line
+
+Save this as `try.ts`. Its client runs the requests through the app in this process, with no port; against a running server, give `baseUrl` alone:
+
+```ts title="try.ts" from="examples/docs/client/how-to/read-an-ndjson-stream/try.ts"
+import type { RouteManifest } from "@bunnery/client";
+import { createClient, ValidationError } from "@bunnery/client";
+import { z } from "zod";
+import { app } from "./server";
+
+const Order = z.object({ id: z.number(), loaf: z.string() });
+type OrderLine = z.infer<typeof Order>;
+
+interface Routes {
+  "GET /orders/export": {
+    responses: { 200: AsyncIterable<OrderLine> };
+  };
+}
+// The 200 is NDJSON: read it one line at a time.
+const manifest = {
+  "GET /orders/export": { chunks: { 200: "ndjson" } },
+} as const satisfies RouteManifest<Routes>;
+
+const api = createClient<Routes>({
+  baseUrl: "http://localhost",
+  fetch: (request) => app.fetch(request),
+  manifest,
+  // Check each line, and stop at the first bad one.
+  validate: { onFailure: { response: "throw" } },
+  routes: {
+    "GET /orders/export": {
+      validate: { response: { 200: { custom: Order } } },
+    },
+  },
+});
+
+// Read two orders, then stop: the rest is never fetched.
+const first = await api.get("/orders/export");
+if (first.ok) {
+  for await (const order of first.data) {
+    console.log("order", order.id, order.loaf);
+    if (order.id === 2) break;
+  }
+}
+await Bun.sleep(50);
+
+// Read them all: the fifth line fails its check.
+const all = await api.get("/orders/export");
+if (all.ok) {
+  try {
+    for await (const order of all.data) {
+      console.log("order", order.id, order.loaf);
+    }
+  } catch (error) {
+    if (!(error instanceof ValidationError)) throw error;
+    console.log("stopped:", error.issues[0]?.message);
+  }
+}
+await Bun.sleep(50);
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+order 1 rye
+order 2 spelt
+server: client left after 2 orders
+order 1 rye
+order 2 spelt
+order 3 sourdough
+order 4 brioche
+stopped: Invalid input: expected number, received string
+```
+
+The first read stopped after two orders, and the server's generator stopped with it. The second read got four good orders, then the fifth line failed its check.
+
+## How it works
+
+- **`chunks: { 200: "ndjson" }`** in the manifest says the status is NDJSON, and its type, `AsyncIterable<OrderLine>`, says what each line holds. An answer served as `application/x-ndjson` or `application/jsonl` is read that way even without it. A generated client writes both from a route declared with `chunks()` on the server.
+- **Each line is read as the loop asks for it.** Nothing past the line you are on is held in memory, however long the answer is.
+- **`break` cancels the body**, and the server sees the request end: its generator is stopped at the next `yield`, and its `finally` runs. A loop that throws does the same.
+- **`validate: { response: { 200: { custom: Order } } }`** checks each line with the schema. With `onFailure: { response: "throw" }` the loop throws a `ValidationError` at the first bad line, after delivering the ones before it. Under the default, `"warn"`, a bad line is logged and delivered as it is.
+- **A line that is not JSON at all** ends the loop with a `ClientError`.
+- **The call's `timeout` covers the request, not the reading.** To limit how long the whole read may take, pass a `signal` that you abort.
+
+## Next
+
+[Download a file with a typed API client](/client/how-to/download-a-file/) reads raw bytes the same way. [Check requests in the browser before sending](/client/validation/) explains where the schemas come from.

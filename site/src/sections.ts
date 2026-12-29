@@ -617,19 +617,39 @@ export const sections: Section[] = [
           "server-sent-events",
           "websocket-client",
           "graphql",
+          "webrtc",
         ],
       },
       {
-        title: "How to",
+        title: "How to: calls and answers",
         pages: [
           "how-to/refresh-an-expired-token",
-          "how-to/test-with-the-client",
-          "how-to/bundle-arktype-schemas",
-          "how-to/present-a-client-certificate",
+          "how-to/retry-failed-requests",
+          "how-to/add-headers-to-every-call",
           "how-to/upload-a-file",
+          "how-to/download-a-file",
+          "how-to/read-an-ndjson-stream",
+          "how-to/present-a-client-certificate",
+          "how-to/test-with-the-client",
+        ],
+      },
+      {
+        title: "How to: typing the client",
+        pages: [
           "how-to/generate-from-an-openapi-file",
           "how-to/regenerate-while-you-work",
+          "how-to/type-a-client-without-codegen",
+          "how-to/one-client-per-frontend",
+          "how-to/bundle-arktype-schemas",
+        ],
+      },
+      {
+        title: "How to: data on the page",
+        pages: [
           "how-to/optimistic-updates",
+          "how-to/load-more-on-scroll",
+          "how-to/render-on-the-server",
+          "how-to/keep-data-across-reloads",
         ],
       },
       {

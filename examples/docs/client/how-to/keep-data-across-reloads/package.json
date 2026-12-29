@@ -1,0 +1,11 @@
+{
+  "name": "bun-node-docs-client-keep-data-across-reloads",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The files of the guide \"Keep fetched data across page reloads\": a project of its own for fake-indexeddb, an IndexedDB in memory, since Bun has none. @bunnery/client and TanStack Query resolve from the repository's node_modules, as every examples/docs file does.",
+  "devDependencies": {
+    "fake-indexeddb": "6.2.9"
+  },
+  "trustedDependencies": []
+}

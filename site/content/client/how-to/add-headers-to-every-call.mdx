@@ -1,0 +1,153 @@
+---
+title: Add tracing headers to every API call
+navTitle: Headers on every call
+description: Add a traceparent, a request id or a header of your own to every call a typed client makes, with a middleware, and log how long each request takes.
+related:
+  - /client/how-to/retry-failed-requests/
+  - /client/how-to/refresh-an-expired-token/
+  - /common/logging/
+---
+
+Some headers belong on every request an app makes: a `traceparent`, so one trace follows a click through every service, an id per request for the logs, the app's name and version. Setting them in each call is easy to forget. @bunnery/client takes them once: `headers` on the client adds fixed ones, and a middleware sees every request before it goes, so it can add a header, time the request, or answer it itself. This page adds a W3C `traceparent` that keeps a trace the caller already has, sends the app's version, and logs each attempt. [Refresh an expired token once with @bunnery/client](/client/how-to/refresh-an-expired-token/) handles the `Authorization` header.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir traced-client
+cd traced-client
+bun init -y
+bun add @bunnery/common @bunnery/client
+```
+
+## The client
+
+Save this as `client.ts`. Its two middleware run on every attempt, the first in the list outermost:
+
+```ts title="client.ts" from="examples/docs/client/how-to/add-headers-to-every-call/client.ts"
+import type { ClientMiddleware } from "@bunnery/client";
+import { createClient } from "@bunnery/client";
+
+export interface Routes {
+  "GET /orders/:id": {
+    params: { id: string };
+    responses: { 200: { id: string; trace: string } };
+  };
+}
+
+// 32 and 16 hex digits, as a W3C traceparent wants them.
+const hex = (bytes: number) =>
+  crypto.getRandomValues(new Uint8Array(bytes)).toHex();
+
+// Starts a trace on each attempt, unless one is set.
+const tracing: ClientMiddleware = async (ctx, next) => {
+  const { headers } = ctx.request;
+  if (!headers.has("traceparent")) {
+    headers.set("traceparent", `00-${hex(16)}-${hex(8)}-01`);
+  }
+  return next();
+};
+
+// How long each attempt took, for your metrics.
+export const timings: number[] = [];
+const timing: ClientMiddleware = async (ctx, next) => {
+  const started = performance.now();
+  const response = await next();
+  timings.push(performance.now() - started);
+  const where = `${ctx.key} attempt ${ctx.attempt}`;
+  console.log(`${where}: ${response.status}`);
+  return response;
+};
+
+type Fetch = (request: Request) => Promise<Response>;
+export function makeClient(fetch: Fetch) {
+  return createClient<Routes>({
+    baseUrl: "http://localhost",
+    fetch,
+    // Sent on every call; a function runs per request.
+    headers: { "x-app": "bakery-web/1.4.0" },
+    // Outermost first: timing measures what tracing sends.
+    middleware: [timing, tracing],
+  });
+}
+```
+
+## A server that shows what arrived
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/client/how-to/add-headers-to-every-call/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+
+export const app = new BunHttpAdapter();
+
+// Shows which headers arrived.
+app.get("/orders/:id", (req, res) => {
+  const app = req.get("x-app");
+  const id = req.get("x-request-id") ? "set" : "missing";
+  console.log(`server: x-app ${app}, x-request-id ${id}`);
+  // version-traceid-spanid-flags: send back the trace id.
+  const [, trace = ""] = (req.get("traceparent") ?? "").split("-");
+  res.json({ id: req.params.id, trace });
+});
+```
+
+## Call it
+
+Save this as `try.ts`. It runs the requests through the app in this process, with no port:
+
+```ts title="try.ts" from="examples/docs/client/how-to/add-headers-to-every-call/try.ts"
+import { makeClient, timings } from "./client";
+import { app } from "./server";
+
+const api = makeClient((request) => app.fetch(request));
+
+const order = await api.get("/orders/:id", {
+  params: { id: "ord_1" },
+});
+if (order.ok) {
+  const fresh = /^[0-9a-f]{32}$/.test(order.data.trace);
+  console.log("new trace id:", fresh);
+}
+
+// A trace the caller already has is kept, not replaced.
+const traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
+const traceparent = `00-${traceId}-00f067aa0ba902b7-01`;
+const child = await api.get("/orders/:id", {
+  params: { id: "ord_2" },
+  headers: { traceparent },
+});
+if (child.ok) console.log("kept:", child.data.trace === traceId);
+console.log("timed attempts:", timings.length);
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+server: x-app bakery-web/1.4.0, x-request-id set
+GET /orders/:id attempt 1: 200
+new trace id: true
+server: x-app bakery-web/1.4.0, x-request-id set
+GET /orders/:id attempt 1: 200
+kept: true
+timed attempts: 2
+```
+
+## How it works
+
+- **`headers` on the client** go on every call. A call's own `headers` are merged over them by name, and a function in their place runs per request, for a value that changes.
+- **A middleware is `(ctx, next) => Promise<Response>`.** It may change `ctx.request` before `next()` sends it, read the `Response` that comes back, or return a `Response` of its own without calling `next()`, to answer from a cache or a mock.
+- **It runs once per attempt**, so a retried request is timed and logged each time, and `ctx.attempt` says which try it is. `ctx.key` is the route, `"GET /orders/:id"`, never the filled-in path, so it is safe to use as a metric's name.
+- **The order is the list's**: the client's middleware first, then a route's, then a call's, each wrapping the next. `timing` comes first here, so what it measures includes the work of `tracing`.
+- **`x-request-id` is sent without a middleware**: the client puts a new one on every attempt. `requestId: "x-correlation-id"` names another header; `false` sends none.
+- **A trace the caller already has is kept.** `tracing` adds a `traceparent` only when the call has none, so a call made while handling a traced request can pass that trace on.
+
+## Not working?
+
+- **The browser sends an `OPTIONS` request first, and it fails.** A custom header on a call to another origin makes the browser ask first, and the server's CORS policy must allow the header (`traceparent`, `x-request-id`, `x-app`).
+- **A header from `headers` is missing.** Its value was `undefined`, which sends nothing. A number or a boolean is sent as text.
+
+## Next
+
+[Retry failed requests with backoff](/client/how-to/retry-failed-requests/) shows the retries a middleware sees as attempts. On the server, [Add structured logging to a Bun server](/common/logging/) logs each request.

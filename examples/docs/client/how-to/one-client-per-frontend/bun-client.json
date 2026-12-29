@@ -1,0 +1,7 @@
+{
+  "module": "openapi.ts",
+  "targets": [
+    { "document": "customer", "out": "ui/customer.gen.ts" },
+    { "document": "backoffice", "out": "ui/backoffice.gen.ts" }
+  ]
+}

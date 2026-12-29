@@ -1,0 +1,161 @@
+---
+title: Type an API client with no code generation
+navTitle: No code generation
+description: Type a client straight from a Bun API's routes with RoutesOf, with no generated file, when the server and the frontend live in the same repository.
+related:
+  - /client/generate/
+  - /common/typed-routes/
+  - /common/how-to/return-values/
+---
+
+When the frontend and the Bun API live in one repository, the client does not need a generated file. TypeScript can read the route types straight from the server's code. Declare the routes with `defineRoutes()`, and `RoutesOf<typeof routes>` is the map `createClient()` takes: each path, its params, its body, and what it answers, read from the handlers themselves. Change a handler and the frontend sees it on the next type check, with nothing to regenerate. The one rule is to import the server's routes with `import type`, so that none of the server's code ends up in the browser's bundle. This page builds a client that way and checks the bundle. When the frontend lives somewhere else, [Generate a typed client from your Bun API](/client/generate/) writes a file it can copy.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir bakery
+cd bakery
+bun init -y
+bun add @bunnery/common @bunnery/client zod
+```
+
+## The routes
+
+Save this as `server.ts`. Each handler is wrapped in `returns()`, so its return type becomes the route's answer:
+
+```ts title="server.ts" from="examples/docs/client/how-to/type-a-client-without-codegen/server.ts"
+import {
+  BunHttpAdapter,
+  defineRoutes,
+  reply,
+  returns,
+  validate,
+} from "@bunnery/common";
+import { z } from "zod";
+
+export interface Loaf {
+  id: number;
+  name: string;
+  bakedAt: Date;
+}
+const loaves: Loaf[] = [
+  { id: 1, name: "rye", bakedAt: new Date("2026-12-27T05:00Z") },
+];
+
+// The routes, as data: their types are what the client reads.
+export const bakery = defineRoutes("/loaves", (r) => ({
+  getLoaf: r.get(
+    "/:id",
+    validate({ params: z.object({ id: z.coerce.number() }) }),
+    returns((req) => {
+      const loaf = loaves.find((one) => one.id === req.params.id);
+      if (!loaf) return reply(404, { code: "NO_SUCH_LOAF" as const });
+      return loaf;
+    }),
+  ),
+  addLoaf: r.post(
+    "/",
+    validate({ body: z.object({ name: z.string().min(1) }) }),
+    returns((req) => {
+      const loaf = {
+        id: loaves.length + 1,
+        name: req.body.name,
+        bakedAt: new Date(),
+      };
+      loaves.push(loaf);
+      return reply(201, loaf);
+    }),
+  ),
+}));
+
+export const app = new BunHttpAdapter();
+app.use(bakery.mount, bakery.router);
+```
+
+## The frontend's client
+
+Save this as `web.ts`. It imports only types from the server:
+
+```ts title="web.ts" from="examples/docs/client/how-to/type-a-client-without-codegen/web.ts"
+// The frontend's client. `import type` is erased when it is
+// bundled, so none of the server's code reaches the browser.
+import { createClient } from "@bunnery/client";
+import type { RoutesOf } from "@bunnery/common";
+import type { bakery } from "./server";
+
+export type Routes = RoutesOf<typeof bakery>;
+
+export function bakeryClient(
+  baseUrl: string,
+  fetch?: (request: Request) => Promise<Response>,
+) {
+  return createClient<Routes>({ baseUrl, fetch });
+}
+```
+
+## Call it and check the bundle
+
+Save this as `try.ts`. It calls the API through the app in this process, then bundles `web.ts` for the browser and looks for strings that only the server's code and zod contain:
+
+```ts title="try.ts" from="examples/docs/client/how-to/type-a-client-without-codegen/try.ts"
+import { app } from "./server";
+import { bakeryClient } from "./web";
+
+const api = bakeryClient("http://localhost", (request) => app.fetch(request));
+
+const rye = await api.get("/loaves/:id", { params: { id: 1 } });
+// data is typed from the handler; a Date arrives as a string.
+if (rye.ok) console.log(rye.data.name, rye.data.bakedAt);
+
+const none = await api.get("/loaves/:id", { params: { id: 9 } });
+if (!none.ok && none.status === 404) {
+  console.log(none.status, none.error.code);
+}
+
+const added = await api.post("/loaves/", { body: { name: "spelt" } });
+if (added.ok) console.log(added.status, added.data.id);
+
+// Bundle the frontend as a browser would get it.
+const build = await Bun.build({
+  entrypoints: ["./web.ts"],
+  target: "browser",
+  minify: true,
+});
+const [bundle] = build.outputs;
+const code = bundle ? await bundle.text() : "";
+// Strings only the server's code and zod contain.
+console.log("server code:", code.includes("NO_SUCH_LOAF"));
+console.log("zod:", code.includes("Invalid input"));
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+rye 2026-12-27T05:00:00.000Z
+404 NO_SUCH_LOAF
+201 2
+server code: false
+zod: false
+```
+
+Neither is in the bundle: only `createClient()` and the client's own code are.
+
+## How it works
+
+- **`RoutesOf<typeof bakery>`** turns the registry into the client's route map, keyed `"GET /loaves/:id"`. A params or body schema gives the call's types, so `id` is a number here because the schema coerces it to one.
+- **The answer comes from the handler.** A `returns()` handler's return type is its `200`, and each `reply(status, body)` adds its status, so `none.error.code` is typed `"NO_SUCH_LOAF"` only when `none.status` is `404`.
+- **The client sees the JSON, not the object.** `bakedAt` is a `Date` on the server and a `string` in `rye.data`, because that is what JSON carries.
+- **`import type` is the whole trick.** It is erased when the file is bundled. With a plain `import { bakery } from "./server"`, the bundler would pull in the server, @bunnery/common and zod, and fail on the server's `node:` imports.
+- **A changed route breaks the build where it is used.** Rename a field in a handler's answer and every frontend file that reads it fails its type check, before anything ships.
+
+## Not working?
+
+- **TS4058: "cannot be named".** A type the handler returns must be exported from the server's file, as `Loaf` is, so the client's types can name it.
+- **The client's types are `unknown`.** A handler without `returns()` declares no answer. Wrap it, or declare `responses` in its `validate()`.
+- **The frontend is in another repository, or in another language.** Its code cannot see the server's types; generate a file it can copy instead.
+
+## Next
+
+[Generate a typed client from your Bun API](/client/generate/) covers the frontend that cannot import the server. [Return a value instead of res.json() in Bun](/common/how-to/return-values/) has the rules for what a handler may return.

@@ -1,0 +1,144 @@
+---
+title: Retry failed requests with backoff
+navTitle: Retry failed requests
+description: Retry a typed client's failed requests with backoff, wait as long as the server's Retry-After asks, and never retry a request that could run twice by mistake.
+related:
+  - /client/how-to/send-an-idempotency-key/
+  - /client/results-and-errors/
+  - /common/how-to/retry-with-backoff/
+---
+
+A request can fail for a moment: a server restarting, a gateway timing out, a rate limit saying "not yet". Trying again a little later usually works, and @bunnery/client does it for you. It retries a failed `GET`, `PUT` or `DELETE` twice by default, waiting longer each time, and waits exactly as long as a `Retry-After` header asks. It never retries a `POST` on its own, because a `POST` that failed on the way back may already have run, unless the call carries an idempotency key that lets the server run it once. This page shows all three. [Charge a card once, even when a call retries](/client/how-to/send-an-idempotency-key/) goes deeper on the keys.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir retries
+cd retries
+bun init -y
+bun add @bunnery/common @bunnery/client
+```
+
+## A server that fails at first
+
+Save this as `server.ts`. Each route fails a set number of times and logs every attempt it gets:
+
+```ts title="server.ts" from="examples/docs/client/how-to/retry-failed-requests/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+
+export const app = new BunHttpAdapter();
+
+// Each route fails a set number of times, then answers.
+const calls = new Map<string, number>();
+function failFirst(path: string, times: number) {
+  const seen = (calls.get(path) ?? 0) + 1;
+  calls.set(path, seen);
+  console.log(`server: ${path} attempt ${seen}`);
+  return seen <= times;
+}
+
+// Down twice, then back.
+app.get("/menu", (_req, res) => {
+  if (failFirst("/menu", 2)) return res.sendStatus(503);
+  res.json({ loaves: ["rye", "spelt"] });
+});
+
+// Busy: try again in one second.
+app.get("/stock", (_req, res) => {
+  if (failFirst("/stock", 1)) {
+    return res.set("Retry-After", "1").sendStatus(429);
+  }
+  res.json({ rye: 12 });
+});
+
+// A POST that may already have run: never retried unasked.
+app.post("/orders", (req, res) => {
+  const key = req.get("idempotency-key");
+  const name = key ? `/orders (key ${key})` : "/orders";
+  if (failFirst(name, 1)) return res.sendStatus(503);
+  res.status(201).json({ id: "ord_1" });
+});
+```
+
+## Call it
+
+Save this as `try.ts`. Its client runs the requests through the app in this process, with no port; against a running server, give `baseUrl` alone:
+
+```ts title="try.ts" from="examples/docs/client/how-to/retry-failed-requests/try.ts"
+import { createClient } from "@bunnery/client";
+import { app } from "./server";
+
+interface Routes {
+  "GET /menu": { responses: { 200: { loaves: string[] } } };
+  "GET /stock": { responses: { 200: { rye: number } } };
+  "POST /orders": {
+    body: { loaf: string };
+    responses: { 201: { id: string } };
+  };
+}
+
+const api = createClient<Routes>({
+  baseUrl: "http://localhost",
+  fetch: (request) => app.fetch(request),
+  // Up to 3 more tries, waiting 100 ms, then 200, then 400.
+  retry: { attempts: 3, baseMs: 100, jitter: 0 },
+});
+
+const menu = await api.get("/menu");
+console.log("menu:", menu.ok ? menu.data.loaves : menu.status);
+
+const started = Date.now();
+const stock = await api.get("/stock");
+const waited = Date.now() - started >= 1000;
+console.log("stock:", stock.ok && stock.data.rye, "waited 1s:", waited);
+
+const body = { loaf: "rye" };
+const once = await api.post("/orders", { body });
+console.log("order:", once.status);
+
+// With a key, the server can run it once, so it is retried.
+const keyed = await api.post("/orders", {
+  body,
+  idempotencyKey: "order-2026-42",
+});
+console.log("keyed order:", keyed.status);
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+server: /menu attempt 1
+GET /menu: 503, retry 1 of 3 in 100 ms
+server: /menu attempt 2
+GET /menu: 503, retry 2 of 3 in 200 ms
+server: /menu attempt 3
+menu: [ "rye", "spelt" ]
+server: /stock attempt 1
+GET /stock: 429, retry 1 of 3 in 1000 ms
+server: /stock attempt 2
+stock: 12 waited 1s: true
+server: /orders attempt 1
+order: 503
+server: /orders (key order-2026-42) attempt 1
+POST /orders: 503, retry 1 of 3 in 100 ms
+server: /orders (key order-2026-42) attempt 2
+keyed order: 201
+```
+
+The lines without `server:` are the client's notes on each retry, which go to its logger's `debug`.
+
+## How it works
+
+- **`retry`** sets how hard the client tries: `attempts` is the tries after the first (default 2), and the wait doubles from `baseMs` (300 ms by default) up to `maxMs` (10 seconds), moved by up to `jitter` of itself, half by default, so many clients that failed together do not all return at once. This page sets `jitter: 0` so the waits print the same every time.
+- **Only some failures are retried**: `408`, `429`, `500`, `502`, `503`, `504` and a network error. A `400` or a `404` will fail the same way again, so it is returned at once.
+- **`Retry-After` wins.** A `429` or `503` that says how long to wait, in seconds or as a date, sets the wait, up to `maxMs`.
+- **Only methods that are safe to repeat are retried**: `GET`, `HEAD`, `OPTIONS`, `PUT` and `DELETE`. The plain `POST` above got its `503` back after one try.
+- **A call with `idempotencyKey` is retried whatever its method**, with the same key on every try, so a server that honours keys runs it once. @bunnery/cache's `idempotency()` is one.
+- **`timeout` covers every try and every wait**, 30 seconds by default, so retries never make a call hang longer than that.
+- **`retry: false`** on the client, a route or one call turns retries off there.
+
+## Next
+
+[Charge a card once, even when a call retries](/client/how-to/send-an-idempotency-key/) makes a `POST` safe to retry. On the server, [Retry a failing call with backoff in Bun](/common/how-to/retry-with-backoff/) retries your own calls to other services.
