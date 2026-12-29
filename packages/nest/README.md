@@ -2595,6 +2595,12 @@ create() {
 }
 ```
 
+`reply<typeof responses>(status, body, options?)` takes the body the status
+declares: a `409` with the `201`'s body, or a status the table does not
+declare, is a type error. The reply's own type keeps every declared status
+(TypeScript infers no type argument once one is written); name the status as
+the second type argument to narrow it, `reply<typeof responses, 201>(201, user)`.
+
 `responses` is the same `ResponseSchemas` table as @bunnery/common's `validate()`
 — per status, `headers`, `cookies` and a `content` map from media type to
 body schema (`null` for no body; `chunks()`, `sse()` and `opaque()` for the
