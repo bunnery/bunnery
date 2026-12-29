@@ -392,8 +392,9 @@ export interface ConformanceOptions<TInput = unknown> {
  *
  * @throws {ConfigError} when `platform` is missing, or neither `"none"` nor from `fakePlatform()`,
  *   `driver` names a backend other processes cannot share (the memory
- *   driver), or `provider` is neither a provider nor a summoner; each
- *   before any check runs.
+ *   driver), `provider` is neither a provider nor a summoner, or the
+ *   provider passes `"lookup"` and its fake has no `deploy`; each before
+ *   any check runs.
  */
 export async function runProviderConformance<TInput, TConfig>(
   provider: ComputeProvider<TInput, TConfig, boolean> | Summoner,
@@ -645,6 +646,15 @@ export async function runProviderConformance<TInput, TConfig>(
     set,
     wanted: (id) => checks.has(id) && !skipped.has(id),
   });
+  if (
+    run.capabilities.passes === "lookup" &&
+    fake !== undefined &&
+    fake.deploy === undefined
+  ) {
+    throw new ConfigError(
+      "runProviderConformance: the provider passes \"lookup\", so its fake needs deploy(argv): the kit calls it with each policy's static arguments, which the fake's pool reads answer",
+    );
+  }
   const purity = checks.get("summon.purity.identical-requests")!;
   const { dedupe } = run.capabilities;
   purity.level = dedupe.kind === "token" && dedupe.strict ? "must" : "should";

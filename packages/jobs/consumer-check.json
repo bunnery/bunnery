@@ -292,9 +292,9 @@
     },
     {
       "spelling": "@bunnery/jobs/providers/google",
-      "values": ["cloudRunJob"],
-      "types": ["CloudRunJobOptions"],
-      "snippet": "const job = m.cloudRunJob({ project: \"my-project\", region: \"europe-west1\", job: \"jobs-worker\" });\nexport type _job = Expect<IsAny<typeof job>>;\nexport const _facet: import(\"@bunnery/jobs/provider\").SummonFacet = job.summon;\nexport const _region: string = job.config.region;\nexport const _options: t.CloudRunJobOptions = { project: \"my-project\", region: \"europe-west1\", job: \"jobs-worker\", container: \"worker\", credentials: { metadata: true }, bootBudget: 120_000 };\n// @ts-expect-error job is required\nexport const _noJob: t.CloudRunJobOptions = { project: \"my-project\", region: \"europe-west1\" };\n// @ts-expect-error credentials is a Google token source\nm.cloudRunJob({ project: \"my-project\", region: \"europe-west1\", job: \"jobs-worker\", credentials: { accessKeyId: \"AKIDEXAMPLE\" } });"
+      "values": ["cloudRunJob", "cloudRunWorkerPool"],
+      "types": ["CloudRunJobOptions", "CloudRunWorkerPoolOptions"],
+      "snippet": "const pool = m.cloudRunWorkerPool({ project: \"my-project\", region: \"europe-west1\", workerPool: \"jobs-pool\", maxInstances: 10 });\nexport type _pool = Expect<IsAny<typeof pool>>;\nexport const _poolFacet: import(\"@bunnery/jobs/provider\").SummonFacet = pool.summon;\nexport const _max: number = pool.config.maxInstances;\nexport const _poolOptions: t.CloudRunWorkerPoolOptions = { project: \"my-project\", region: \"europe-west1\", workerPool: \"jobs-pool\", maxInstances: 10, credentials: { metadata: true }, bootBudget: 120_000 };\n// @ts-expect-error maxInstances is required\nexport const _noMax: t.CloudRunWorkerPoolOptions = { project: \"my-project\", region: \"europe-west1\", workerPool: \"jobs-pool\" };\nconst job = m.cloudRunJob({ project: \"my-project\", region: \"europe-west1\", job: \"jobs-worker\" });\nexport type _job = Expect<IsAny<typeof job>>;\nexport const _facet: import(\"@bunnery/jobs/provider\").SummonFacet = job.summon;\nexport const _region: string = job.config.region;\nexport const _options: t.CloudRunJobOptions = { project: \"my-project\", region: \"europe-west1\", job: \"jobs-worker\", container: \"worker\", credentials: { metadata: true }, bootBudget: 120_000 };\n// @ts-expect-error job is required\nexport const _noJob: t.CloudRunJobOptions = { project: \"my-project\", region: \"europe-west1\" };\n// @ts-expect-error credentials is a Google token source\nm.cloudRunJob({ project: \"my-project\", region: \"europe-west1\", job: \"jobs-worker\", credentials: { accessKeyId: \"AKIDEXAMPLE\" } });"
     },
     {
       "spelling": "@bunnery/jobs/providers/azure",
@@ -605,8 +605,8 @@
     },
     {
       "spelling": "@bunnery/jobs/lib/providers/google",
-      "values": ["cloudRunJob"],
-      "types": ["CloudRunJobOptions"]
+      "values": ["cloudRunJob", "cloudRunWorkerPool"],
+      "types": ["CloudRunJobOptions", "CloudRunWorkerPoolOptions"]
     },
     {
       "spelling": "@bunnery/jobs/lib/providers/azure",

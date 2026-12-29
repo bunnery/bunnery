@@ -7,7 +7,7 @@ import { SummonController } from "../../summon/controller";
 import { summonFacetAt } from "../configure";
 import { PROVIDER_FETCH_PROBE } from "../context";
 import { negotiate } from "../version";
-import { backend } from "./handoff";
+import { backend, deployed } from "./handoff";
 import { fakeOf, kitLifetime, randomHex } from "./run";
 
 /**
@@ -50,12 +50,13 @@ function negotiatedSummon(run: KitRun): string | undefined {
 }
 
 /**
- * Puts the fake at its ceiling for a launch provider: starts units until
- * `maxUnits` are live, so the next start is one too many. A scale provider is
- * asked for one more than the ceiling instead, and needs nothing started.
+ * Puts the fake at its ceiling for a launch provider and a lookup pool:
+ * starts units until `maxUnits` are live, so the next start is one too many.
+ * Another scale provider is asked for one more than the ceiling instead, and
+ * needs nothing started.
  */
 function fill(run: KitRun, maxUnits: number): void {
-  if (run.capabilities.style !== "launch") {
+  if (run.capabilities.style !== "launch" && !sizesItself(run)) {
     return;
   }
   const { internals } = fakeOf(run);
@@ -75,9 +76,18 @@ function empty(run: KitRun): void {
   }
 }
 
+/**
+ * Whether the provider sizes the platform from its own count (a lookup
+ * pool raises it by `count`), so the kit fills the fake to its ceiling as
+ * for a launch provider, rather than asking for a target past it.
+ */
+function sizesItself(run: KitRun): boolean {
+  return run.capabilities.passes === "lookup";
+}
+
 /** The request that goes one past the ceiling: one more unit, or a scale target of `maxUnits + 1`. */
 function overTheCeiling(run: KitRun, maxUnits: number) {
-  return run.capabilities.style === "launch"
+  return run.capabilities.style === "launch" || sizesItself(run)
     ? run.request({ count: 1 })
     : run.request({ count: maxUnits + 1, target: maxUnits + 1 });
 }
@@ -198,22 +208,25 @@ async function noCost(run: KitRun, maxUnits: number): Promise<void> {
       await queue.add("conformance", {});
     }
     fill(run, maxUnits);
-    controller = new SummonController({
-      driver,
-      namespace,
-      queue: "work",
-      summoner: run.summoner,
-      triggers: { onAdd: false, events: false, poll: false },
-      cooldown: COOLDOWN_MS,
-      backoff: { initial: 100, max: 100 },
-      // One failure opens the circuit: an answer counted as a failure shows.
-      circuit: { failures: 1, resetAfter: 600_000 },
-      budget: { perHour: 10, perDay: 10 },
-      ...(scale ? { maxWorkers: maxUnits + 1, jobsPerWorker: 1 } : {}),
-      maxLifetime: kitLifetime(run.capabilities),
-      logger: run.logger,
-      [PROVIDER_FETCH_PROBE]: run.fetch,
-    } as SummonControllerOptions);
+    controller = deployed(
+      run,
+      new SummonController({
+        driver,
+        namespace,
+        queue: "work",
+        summoner: run.summoner,
+        triggers: { onAdd: false, events: false, poll: false },
+        cooldown: COOLDOWN_MS,
+        backoff: { initial: 100, max: 100 },
+        // One failure opens the circuit: an answer counted as a failure shows.
+        circuit: { failures: 1, resetAfter: 600_000 },
+        budget: { perHour: 10, perDay: 10 },
+        ...(scale ? { maxWorkers: maxUnits + 1, jobsPerWorker: 1 } : {}),
+        maxLifetime: kitLifetime(run.capabilities),
+        logger: run.logger,
+        [PROVIDER_FETCH_PROBE]: run.fetch,
+      } as SummonControllerOptions),
+    );
     const first = await controller.check();
     const after = await controller.status();
     run.scanned.push(first, after);

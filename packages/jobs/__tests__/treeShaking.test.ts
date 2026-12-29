@@ -137,6 +137,15 @@ const CLOUD_RUN_APP = `import { cloudRunJob } from "${MANIFEST.name}/providers/g
 /** The Cloud Run jobs provider's identity. */
 const CLOUD_RUN_TEXT = "@bunnery/jobs:cloud-run";
 
+/** An app taking only `cloudRunWorkerPool`. */
+const CLOUD_RUN_POOL_APP = `import { cloudRunWorkerPool } from "${MANIFEST.name}/providers/google";\nexport const pool = cloudRunWorkerPool;\n`;
+
+/** The Cloud Run worker pools provider's identity. */
+const CLOUD_RUN_POOL_TEXT = "@bunnery/jobs:cloud-run-pool";
+
+/** The Cloud Run jobs provider's identity alone, not the pool's, which it prefixes. */
+const CLOUD_RUN_JOB_ONLY = /@bunnery\/jobs:cloud-run(?!-pool)/;
+
 /** An app taking only `acaJob`. */
 const ACA_APP = `import { acaJob } from "${MANIFEST.name}/providers/azure";\nexport const aca = acaJob;\n`;
 
@@ -505,6 +514,7 @@ describe("./providers/google", () => {
   it("bundles cloudRunJob with the Google token helper, without SigV4, the Azure helper, another provider or the summon controller", async () => {
     const code = await bundle(copyPackage(MANIFEST.sideEffects), CLOUD_RUN_APP);
     expect(code).toContain(CLOUD_RUN_TEXT);
+    expect(code).not.toContain(CLOUD_RUN_POOL_TEXT);
     expect(code).toContain(GOOGLE_TOKEN_TEXT);
     expect(code).not.toContain(SIGNER_TEXT);
     expect(code).not.toContain(CHAIN_TEXT);
@@ -534,6 +544,43 @@ describe("./providers/google", () => {
     );
     const code = await bundle(dir, CLOUD_RUN_APP);
     expect(code).toContain(SIGNER_TEXT);
+  });
+});
+
+describe("./providers/google: cloudRunWorkerPool", () => {
+  it("bundles cloudRunWorkerPool with the Google token helper, without cloudRunJob, SigV4, another provider or the summon controller", async () => {
+    const code = await bundle(
+      copyPackage(MANIFEST.sideEffects),
+      CLOUD_RUN_POOL_APP,
+    );
+    expect(code).toContain(CLOUD_RUN_POOL_TEXT);
+    expect(code).toContain(GOOGLE_TOKEN_TEXT);
+    expect(code).not.toMatch(CLOUD_RUN_JOB_ONLY);
+    expect(code).not.toContain(SIGNER_TEXT);
+    expect(code).not.toContain(AZURE_TOKEN_TEXT);
+    expect(code).not.toContain(ECS_TEXT);
+    expect(code).not.toContain(FLY_TEXT);
+    expect(code).not.toContain(ACA_TEXT);
+    expect(code).not.toContain(CONTROLLER_TEXT);
+  });
+
+  it("negative control: a pool that reaches cloudRunJob bundles it", async () => {
+    const dir = copyPackage(MANIFEST.sideEffects);
+    const pool = join(
+      dir,
+      "node_modules",
+      ...MANIFEST.name.split("/"),
+      "lib",
+      "providers",
+      "google",
+      "cloud-run-pool.ts",
+    );
+    writeFileSync(
+      pool,
+      `${readFileSync(pool, "utf8")}\nimport { cloudRunJob as planted } from "./cloud-run-job";\nconsole.log(planted);\n`,
+    );
+    const code = await bundle(dir, CLOUD_RUN_POOL_APP);
+    expect(code).toMatch(CLOUD_RUN_JOB_ONLY);
   });
 });
 

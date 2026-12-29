@@ -1046,8 +1046,9 @@ unit per attempt.
 **The at-capacity checks** run only when the fake declares
 `limits.maxUnits`, the most units the platform runs at once, and its routes
 answer a start beyond it the way the platform does when it is full. The kit
-puts the fake at its ceiling (it starts units until `maxUnits` are live, or
-asks a scale provider for a target of `maxUnits + 1`) and summons once more:
+puts the fake at its ceiling (it starts units until `maxUnits` are live, for
+a launch provider and a lookup pool, or asks another scale provider for a
+target of `maxUnits + 1`) and summons once more:
 
 - **The version gate** (`summon.capacity.version-gate`): configured at summon `0.2` (the provider's
   own facet when it declares an older summon version), the provider must not
@@ -1078,6 +1079,20 @@ controller refuses a shared unit for either), and when
 handoff. Any other failure is a warning (`ok` stays true), whose detail
 names the stage (`summon`, `registration`, `drain`, `release`) and, for a
 unit that served some of its queues only, which ones it missed.
+
+**Under `passes: "lookup"`** the kit runs the handoffs through the fake as
+a pool: the fake's `deploy` learns each policy's static arguments first, and
+the kit's worker looks its attempt up (`lookupSummon`) and runs
+`until-stopped`, ending when the release stops it. The one-queue handoff
+restarts the unit as it boots, with no id, and the new one must look the
+attempt up and register (`summon.handoff.released` then reads "by the id a
+restarted unit looked up"). The shared handoff runs an always-on worker on
+`work` that is not the pool's, and fails a provider whose platform count
+after the first summon is not the attempt's `count`: a pool sizes from its
+own count, never from `request.target`, which counts that worker.
+`summon.scale.target-idempotent` checks the lookup rule instead of a set
+count: two summons of `count: 2` raise the count by 4 (capped by
+`limits.maxUnits` when declared) and never lower it.
 
 **Some `must` checks skip, and a skip leaves `ok` true.** A report can be
 `ok` with these not run, so read its skips:
@@ -1207,6 +1222,12 @@ What `fakePlatform` takes beside its routes.
   `misconfigured` 404 and `conflict` 409, each with a body
   `{ "error": { "code", "message" } }`, and `capacity-200` a 200 with no
   units and a failure.
+- `deploy`: optional. `(argv) => void`, a lookup platform's deploy step:
+  under `passes: "lookup"` the kit calls it with the static arguments of
+  each controller it builds and of its own direct requests, before using
+  them, as a user deploys a pool once per policy. A lookup provider's fake
+  needs it: `runProviderConformance` throws a `ConfigError` naming it when
+  it is missing. Unused otherwise.
 
 ### `FakeRoute`
 
@@ -1227,6 +1248,9 @@ A running fake.
 - `onStart`: sets what starts a unit's process (the kit's handoff check sets
   it); `undefined` clears it. Units started with none stay `"pending"`.
 - `limits`: optional. The limits it was given.
+- `deploy`: optional. `(argv) => void`: a lookup platform's deployed command
+  line, the static arguments its units start with, which its pool reads
+  answer. It is given as an option.
 - `close`: `() => Promise<void>`: stops the server, releases held responses
   and stops every unit.
 

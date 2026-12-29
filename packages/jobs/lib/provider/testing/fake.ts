@@ -150,6 +150,15 @@ export interface FakePlatform {
      */
     maxUnits?: number;
   };
+  /**
+   * A lookup platform's deployed command line: the static arguments its
+   * units start with, which its pool reads answer. Under `passes: "lookup"`
+   * the kit calls it with the static arguments of each controller it builds,
+   * and of its own direct requests, before it uses them, as a user deploys a
+   * pool once per policy. Required of a lookup provider's fake (the kit
+   * fails without it, naming it); unused otherwise.
+   */
+  readonly deploy?: (argv: readonly string[]) => void;
   /** Stops the server, releases held responses, and stops every unit. */
   close: () => Promise<void>;
 }
@@ -158,6 +167,8 @@ export interface FakePlatform {
 export interface FakePlatformOptions {
   /** The platform's real limits (see {@link FakePlatform.limits}). */
   limits?: FakePlatform["limits"];
+  /** A lookup platform's deploy step (see {@link FakePlatform.deploy}). */
+  deploy?: (argv: readonly string[]) => void;
   /**
    * How the platform answers each fault, when its shape matters to the
    * provider: the status, error body and headers the real platform sends.
@@ -576,6 +587,7 @@ export async function fakePlatform(
     ...(options.limits === undefined
       ? {}
       : { limits: Object.freeze({ ...options.limits }) }),
+    ...(options.deploy === undefined ? {} : { deploy: options.deploy }),
     close: async () => {
       for (const release of [...holds]) {
         release();

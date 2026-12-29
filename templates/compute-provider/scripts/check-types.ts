@@ -58,7 +58,7 @@ const config: AcmeConfig = { region: "eu-west", pool: "workers", apiTokenFile: "
 const configured = acme(config);
 export const policy: Pick<SummonPolicy, "summoner"> = { summoner: configured };
 export const provider: ConfiguredProvider = configured;
-export const passes: "argv" | "none" = configured.summon.capabilities.passes;
+export const passes: "argv" | "lookup" | "none" = configured.summon.capabilities.passes;
 
 export type Checks = [
   Expect<IsAny<typeof acme>>,

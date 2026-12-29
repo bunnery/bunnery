@@ -205,7 +205,7 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/provider/testing` | the provider conformance kit, for a provider's own tests: see [Testing a provider](#testing-a-provider-providertesting) |
 | `@bunnery/jobs/providers/aws` | summoning workers on AWS: `ecsRunTask`, an ECS task per unit, and `lambdaInvoke`, a Lambda invocation per unit; and `lambdaExecute`, a remote worker's attempts as synchronous Lambda invocations: see [On AWS](#on-aws-providersaws) |
 | `@bunnery/jobs/providers/fly` | summoning workers on Fly: `flyMachines`, a Machine of a pool woken, or one created, per unit: see [On Fly](#on-fly-providersfly) |
-| `@bunnery/jobs/providers/google` | summoning workers on Google Cloud: `cloudRunJob`, a Cloud Run job execution per unit: see [On Google Cloud](#on-google-cloud-providersgoogle) |
+| `@bunnery/jobs/providers/google` | summoning workers on Google Cloud: `cloudRunJob`, a Cloud Run job execution per unit, and `cloudRunWorkerPool`, a worker pool's instance count: see [On Google Cloud](#on-google-cloud-providersgoogle) |
 | `@bunnery/jobs/providers/azure` | summoning workers on Azure: `acaJob`, a Container Apps job execution per unit: see [On Azure](#on-azure-providersazure) |
 | `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4), `resolveAwsCredentials` (AWS's credential chain), `resolveGoogleToken` and `resolveAzureToken` (Google Cloud and Azure access tokens): see [Signing AWS calls](#signing-aws-calls-providerauth) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](#remote-executors-createremoteexecutor) |
@@ -6077,7 +6077,8 @@ const jobs = new BunJobs({
 
 ### On Google Cloud: `./providers/google`
 
-A first-party summoner for [Cloud Run jobs](https://cloud.google.com/run/docs/create-jobs),
+First-party summoners for [Cloud Run jobs](https://cloud.google.com/run/docs/create-jobs)
+and [worker pools](https://cloud.google.com/run/docs/deploy-worker-pools),
 through the Cloud Run Admin API with a token from
 [`resolveGoogleToken`](#google-cloud-and-azure-tokens), so no SDK is
 installed. Bun only.
@@ -6152,6 +6153,88 @@ const jobs = new BunJobs({
   Not per job (a task's worker runs many jobs), and egress `"open"`.
 - **Not yet checked against a live account.** It follows Google's
   documentation, and its tests run against a stand-in of the API.
+
+#### Google Cloud Run worker pools: `cloudRunWorkerPool`
+
+A Cloud Run worker pool whose manual instance count each summon raises,
+and a release sets back to zero. A pool's command line belongs to its
+revision, and changing it replaces the running instances, so no attempt id
+can reach one: the pool is deployed once with the policy's static
+arguments, and each instance looks its attempt up at boot
+([`lookupSummon`](#a-unit-on-fixed-arguments-lookupsummon)).
+
+```ts
+import { BunJobs } from "@bunnery/jobs";
+import { cloudRunWorkerPool } from "@bunnery/jobs/providers/google";
+
+const jobs = new BunJobs({
+  driver: { type: "sql", url: process.env.DATABASE_URL! },
+  summon: [
+    {
+      queues: ["emails", "images"],
+      group: { name: "media", unit: "shared" },
+      summoner: cloudRunWorkerPool({
+        project: "my-project",
+        region: "europe-west1",
+        workerPool: "jobs-pool",
+        maxInstances: 10,
+      }),
+    },
+  ],
+});
+```
+
+Deploy the pool with the worker's container `args` set to what
+`summonStaticArgs(jobs, "media")` prints, and a manual instance count of
+`0`; its entry point runs the worker file, which calls
+`lookupSummon(jobs)` and `runSummoned(workers, { summon, mode:
+"until-stopped", grace: 10_000 })`.
+
+| Option | Default | What it does |
+|---|---|---|
+| `project` | required | The Google Cloud project's id (or number) the pool is in. |
+| `region` | required | The pool's region, e.g. `"europe-west1"`. |
+| `workerPool` | required | The worker pool's name. |
+| `maxInstances` | required | The most instances the pool may run, from 1 to 1,000: a summon never raises the count past it. |
+| `credentials` | Google's chain | Where the token comes from, as for `cloudRunJob`. |
+| `endpoint` | `https://run.googleapis.com` | Another origin, for tests. |
+| `bootBudget` | `180_000` | How long a new instance may take to look its attempt up and register its worker, in ms; also how long it waits at `maxInstances` before it asks again. |
+
+- **Sized from the pool's own count.** A summon reads the pool and sets
+  `min(current + count, maxInstances)`. It never uses the controller's
+  `target`, which counts workers that are not the pool's (an always-on
+  worker on the same queue) and cannot see an instance the pool restarted.
+  It never lowers the count: only a release does, to zero.
+- **At `maxInstances` it answers `at-capacity`**, for one `bootBudget`:
+  nothing is started, nothing counts as a failure, and the attempt's budget
+  is given back. A host older than summon `0.3` gets a `throttled` error
+  instead.
+- **Only the count changes.** The `PATCH` names
+  `scaling.manualInstanceCount` alone, which makes no revision, and sends
+  the pool's `etag`: a change made since the read (another replica's, a
+  hand edit) is refused, reported as `transient`, and read again at the
+  next check.
+- **Guarded against another policy's pool.** A summon whose arguments,
+  without the id, differ from the pool's deployed ones, or a release naming
+  another namespace, group or queues, is a `misconfigured` error, which
+  opens the circuit at once. So is a pool with no container carrying
+  `--bun-jobs-summon-lookup`, or with two.
+- **One attempt pending at a time** (`maxPending` is clamped to 1), and a
+  release waits until it has registered or been lost, since its instance
+  may still be booting.
+- **The identity needs `run.workerpools.get` and
+  `run.workerpools.update`** on the pool. `validate()` checks the token,
+  the pool, its lookup container, its count against `maxInstances` and the
+  permissions, and changes nothing.
+- **Cloud Run stops an instance with SIGTERM and kills it 10 s later**, and
+  which instance it stops when the count drops is its choice: only a
+  release to zero lowers it, once every queue is idle.
+- **Isolation**: it declares `"microvm"`, like `cloudRunJob`: worker pools
+  run on the second generation execution environment. Not per job, and
+  egress `"open"`.
+- **Not yet checked against a live account.** It follows Google's
+  documentation, and its tests run against a stand-in of the API that
+  restarts an instance and refuses a stale `etag`.
 
 ### On Azure: `./providers/azure`
 

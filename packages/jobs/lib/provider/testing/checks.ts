@@ -740,7 +740,10 @@ export async function statusChecks(run: KitRun): Promise<void> {
   );
 }
 
-/** The scale group: a target set twice is one count; release sets zero. */
+/**
+ * The scale group: a target set twice is one count (a lookup pool's count
+ * rises by `count` on each call instead); release sets zero.
+ */
 export async function scaleChecks(run: KitRun): Promise<void> {
   const { release } = run.facet;
   const { internals } = fakeOf(run);
@@ -761,20 +764,40 @@ export async function scaleChecks(run: KitRun): Promise<void> {
     async (context) =>
       await run.facet.summon(run.request({ count: 2, target: 2 }), context),
   );
+  const between = live();
   const second = await run.call(
     async (context) =>
       await run.facet.summon(run.request({ count: 2, target: 2 }), context),
   );
   const counted = live() - base;
-  run.set(
-    "summon.scale.target-idempotent",
-    first.ok && second.ok && counted === 2 ? "pass" : "fail",
+  const threw =
     !first.ok || !second.ok
       ? `summon threw ${describeThrown(first.ok ? (second as { error: unknown }).error : first.error)}`
-      : counted === 2
-        ? undefined
-        : `summon with target 2, twice, left a count of ${counted}`,
-  );
+      : undefined;
+  if (run.capabilities.passes === "lookup") {
+    // A lookup pool sizes from its own count: each call raises it by
+    // `count`, up to the platform's ceiling, and never lowers it.
+    const ceiling = fakeOf(run).platform.limits?.maxUnits ?? Infinity;
+    const wanted = Math.min(base + 4, ceiling) - base;
+    const lowered = between < base || live() < between;
+    run.set(
+      "summon.scale.target-idempotent",
+      threw === undefined && counted === wanted && !lowered ? "pass" : "fail",
+      threw ??
+        (counted === wanted && !lowered
+          ? "a lookup pool raises its own count by count on each call"
+          : `a lookup pool raises its own count by count on each call, capped by the platform's ceiling, and never lowers it: summon with count 2, twice, from a count of ${base}, left ${base + counted}, not ${base + wanted}`),
+    );
+  } else {
+    run.set(
+      "summon.scale.target-idempotent",
+      threw === undefined && counted === 2 ? "pass" : "fail",
+      threw ??
+        (counted === 2
+          ? undefined
+          : `summon with target 2, twice, left a count of ${counted}`),
+    );
+  }
   if (release === undefined) {
     run.set(
       "summon.scale.release-to-zero",
