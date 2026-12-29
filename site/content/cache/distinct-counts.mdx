@@ -1,0 +1,98 @@
+---
+title: Count unique visitors with HyperLogLog in Bun
+navTitle: Distinct counts
+description: Count distinct visitors, usernames or addresses in at most 12 KB per key with @bunnery/cache's pfAdd and pfCount, on Redis, SQL, SQLite or MongoDB.
+related:
+  - /cache/counters/
+  - /cache/how-to/use-sqlite/
+  - /security/
+---
+
+A counter says how many visits there were. "How many different people came?" is another question: Ada visiting three times is one visitor. Keeping every visitor's id in a set answers it, but a set of a million ids costs megabytes per day. A distinct count answers it in at most 12 KB per key, however many come, and is about 1% off.
+
+It works like a guess from a crowd's most unusual ticket numbers: you never write the tickets down, yet the rarest one you saw tells you roughly how many were handed out.
+
+## When to use it
+
+- **Unique visitors** per page, per day or per campaign.
+- **Spotting abuse:** how many different usernames one address has tried, or how many different addresses one account signs in from.
+- **Not when you need the list.** A sketch keeps no elements, so it cannot say who came, only roughly how many.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir unique-visitors
+cd unique-visitors
+bun init -y
+bun add @bunnery/cache
+```
+
+## 2. Write the program
+
+Create `unique.ts`:
+
+```ts title="unique.ts" from="examples/docs/cache/distinct-counts/unique.ts"
+import { createCache, memoryDriver } from "@bunnery/cache";
+
+const cache = createCache({ driver: memoryDriver() });
+const day = { ttl: 86_400_000 }; // the sketch lives one day
+
+// 1. Monday: Ada comes three times, Grace once.
+for (const visitor of ["ada", "grace", "ada", "ada"]) {
+  await cache.pfAdd("visitors:monday", visitor, day);
+}
+const monday = await cache.pfCount("visitors:monday");
+console.log(`Monday: ${monday} different visitors`);
+
+// pfAdd answers whether the sketch changed.
+const again = await cache.pfAdd("visitors:monday", "ada", day);
+console.log(`Ada again changed it: ${again}`);
+
+// 2. Tuesday: a list in one call; Grace comes back.
+await cache.pfAdd("visitors:tuesday", ["grace", "alan"], day);
+
+// 3. Both days together: Grace is counted once.
+const keys = ["visitors:monday", "visitors:tuesday"];
+const week = await cache.pfCount(keys);
+console.log(`Monday and Tuesday: ${week} different visitors`);
+
+// 4. Fifty thousand visitors, in at most 12 KB.
+const many = Array.from({ length: 50_000 }, (_, n) => `visitor-${n}`);
+await cache.pfAdd("visitors:launch", many, day);
+const estimate = await cache.pfCount("visitors:launch");
+const thousands = Math.round(estimate / 1_000);
+console.log(`Launch day: about ${thousands} thousand`);
+
+await cache.close();
+```
+
+- **`pfAdd(key, elements, { ttl })`** adds one element or a list, and answers whether the sketch changed. Adding Ada a fourth time changes nothing, so it answers `false`. A long list goes to the driver 1,000 elements at a time.
+- **`pfCount(key)`** answers how many different elements went in, and `0` for a key with none.
+- **`pfCount([key, key])`** counts the union: an element in both sketches counts once, so Grace, who came both days, is one of three.
+- **The `ttl` applies only when the sketch is created**, as a counter's does, so a day's sketch ends a day after its first visitor.
+- **The estimate.** Small sets are close to exact. At 50,000 the estimate is about 1% off; this one rounds to 51 thousand. Never compare it to an exact number in a test.
+
+## 3. Run it
+
+```sh title="Terminal"
+bun unique.ts
+```
+
+```text title="You should see"
+Monday: 2 different visitors
+Ada again changed it: false
+Monday and Tuesday: 3 different visitors
+Launch day: about 51 thousand
+```
+
+## Go live
+
+- **Choose a driver that counts.** Redis uses its own `PFADD` and `PFCOUNT`. SQLite, Postgres, MySQL and MariaDB add in a transaction that locks the sketch's row, MongoDB with a compare-and-set, and the file driver under its lock file, so additions from many processes are never lost. S3, Azure Blob Storage, the Cloudflare drivers and `fromSimpleDriver` have no distinct counts: `pfAdd` and `pfCount` throw `UnsupportedOperationError` there.
+- **The window is the store's.** On Redis, SQL, SQLite and MongoDB the sketch's end is measured by the database's own clock, so the servers sharing it need no clocks in step.
+- **A failure throws**, as a counter's does: there is no honest number to answer instead.
+- **A sketch sits beside a value.** `get("visitors:monday")` never answers the sketch, and `delete("visitors:monday")` removes both. A sketch never enters a memory tier.
+- **With hidden names** (`encrypt.hashNames`), the key and every element are stored as keyed hashes, so the database sees neither the usernames nor the addresses.
+
+## Next
+
+[Share one rate limit across Bun servers](/cache/how-to/share-a-rate-limit/) limits how often each visitor may ask, on the same drivers.

@@ -1,0 +1,165 @@
+---
+title: Fail over between two cache servers in Bun
+navTitle: Redundant drivers
+description: Make one @bunnery/cache driver of two stores with redundant(), so a cache survives losing a Redis or Postgres server, and learn when it is worth the extra cost.
+related:
+  - /cache/when-the-cache-is-down/
+  - /cache/tiers/
+  - /cache/how-to/use-postgres/
+  - /cache/storage/
+---
+
+When the one Redis behind a cache goes down, @bunnery/cache already carries on: every read becomes a miss, and the work behind the cache runs again. For most apps that is enough. But when what you cache takes minutes to rebuild, or costs money per call, losing the cache sends every request to that work at once. `redundant()` makes one driver of two or more stores, so the cache keeps its values while one of them is down.
+
+It is like keeping a spare key at a neighbour's: most days you never need it, and the day you do, it saves you a locksmith.
+
+## Is it worth it?
+
+Usually not, so decide this first.
+
+- **It helps** when the cached values are slow or costly to rebuild (a model's answer, an API with a quota, a report that takes minutes), when one store has no failover of its own (one Redis, one Postgres you run yourself), and for reads in two regions, the nearer store first.
+- **It is wasted** when a miss is an acceptable answer to an outage, which is [the cache's default](/cache/when-the-cache-is-down/), and when the store already replicates: Redis Sentinel or Cluster, Postgres replicas, MongoDB replica sets. Those keep the copies consistent in a way two separate stores cannot be.
+- **It costs** two stores to run, every write twice, and the rules below.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir two-stores
+cd two-stores
+bun init -y
+bun add @bunnery/cache
+```
+
+## 2. Write the program
+
+Create `failover.ts`. Two memory stores stand in for two servers, and `faulty()`, from the package's testing helpers, takes the first one down and brings it back:
+
+```ts title="failover.ts" from="examples/docs/cache/redundant-drivers/failover.ts"
+import {
+  createCache,
+  memoryDriver,
+  redundant,
+  UnsupportedOperationError,
+} from "@bunnery/cache";
+import { faulty } from "@bunnery/cache/testing";
+
+// Two stores. faulty() lets this program take the first down.
+const primary = faulty(memoryDriver());
+const secondary = memoryDriver();
+
+// Users are strings; visits is a counter.
+interface Schema {
+  [key: `user:${number}`]: string;
+  visits: number;
+}
+
+const cache = createCache<Schema>({
+  driver: redundant([primary, secondary], {
+    write: "all", // every write goes to both
+    ack: "all", // and waits for both
+    read: "failover", // read the first; on failure, the next
+    timeout: 100, // ms per member, per operation
+    circuit: { failures: 2, cooldown: 500 },
+  }),
+  ttl: 60_000,
+});
+
+cache.on("member-down", ({ index }) => {
+  console.log(`event: member ${index} down`);
+});
+cache.on("member-dirty", ({ index, op }) => {
+  console.log(`event: member ${index} missed a ${op}`);
+});
+const rejoined = Promise.withResolvers<void>();
+cache.on("member-up", ({ index, cleared }) => {
+  console.log(`event: member ${index} up, emptied: ${cleared}`);
+  rejoined.resolve();
+});
+
+await cache.set("user:1", "Ada");
+await cache.increment("visits");
+
+// 1. The first store goes down. Reads fail over.
+primary.setFaults({ down: true });
+for (let read = 0; read < 2; read += 1) {
+  console.log(`user:1 reads ${await cache.get("user:1")}`);
+}
+
+// 2. A write while it is down reaches the second store.
+await cache.set("user:2", "Grace");
+console.log(`user:2 reads ${await cache.get("user:2")}`);
+
+// 3. Counters live on the first store only: no failover.
+try {
+  await cache.increment("visits");
+} catch (error) {
+  const refused = error instanceof UnsupportedOperationError;
+  console.log(`increment refused: ${refused}`);
+}
+
+// 4. It comes back. After the cooldown, the next call
+// probes it, and it rejoins empty.
+primary.setFaults({ down: false });
+await Bun.sleep(600);
+await cache.get("user:1");
+await rejoined.promise;
+
+// Its copy is gone, so the value loads again.
+const user = await cache.getOrSet("user:2", async () => "Grace");
+console.log(`user:2 reloaded: ${user}`);
+console.log(`stats: ${cache.stats().loads} load`);
+
+await cache.close();
+```
+
+- **`redundant([first, second], options)`** is a driver like any other. Its members can be different kinds: a Redis and a Postgres, say.
+- **`write: "all"`** writes every healthy member at once. `ack: "all"` waits for all of them; the default, `ack: "one"`, waits for the member a read would ask first and lets the rest finish behind it. `write: "primary"` writes the first and copies to the others through a queue.
+- **`read: "failover"`** asks the first healthy member, and the next one on an error, a timeout or a miss of a secondary. A miss from a healthy first member is final. `read: "race"` asks all of them and takes the first hit: faster, but twice the reads, and sometimes an older copy.
+- **`circuit`**: two failures in a row mark a member down (`member-down`) for `cooldown`. The next call after it probes the member, and brings it back (`member-up`) when it answers.
+- **A member that misses a write is emptied before it serves again** (`member-dirty`, then `member-up` with `cleared: true`). Copying what it missed could bring back a value deleted meanwhile; an empty cache only costs a reload.
+- **Counters live on the first member only.** While it is down, `increment` throws `UnsupportedOperationError` rather than counting on from another store's older number. Cross-server locks are refused the same way, so `getOrSet({ lock: true })` falls back to sharing one load per process.
+
+## 3. Run it
+
+```sh title="Terminal"
+bun failover.ts
+```
+
+```text title="You should see"
+user:1 reads Ada
+event: member 0 down
+user:1 reads Ada
+event: member 0 missed a set
+user:2 reads Grace
+increment refused: true
+event: member 0 up, emptied: true
+user:2 reloaded: Grace
+stats: 1 load
+```
+
+- **Ada is read from the second store** while the first is down: no read failed.
+- **The first store missed a write**, so it came back empty, and `user:2` loaded again.
+
+## Go live
+
+Swap the two memory stores for your servers, and keep the events in your logs:
+
+```ts
+import { postgresDriver, redisDriver, redundant } from "@bunnery/cache";
+
+const driver = redundant(
+  [
+    redisDriver({ url: process.env.REDIS_URL }),
+    postgresDriver({ url: process.env.DATABASE_URL }),
+  ],
+  { timeout: 250, secondaryTtl: 60_000 },
+);
+```
+
+- **The gap.** Each process decides on its own that a member is down. If one process deletes a key while it sees the second store as down, another process that later fails over to that store can still read the deleted value. `secondaryTtl` caps how long entries live on every member but the first, which bounds that window.
+- **Keep the cache's own `timeout` above the members' `timeout`**, or the cache gives up before a member can fail over.
+- **Under a memory tier**, `redundant()` is the shared layer: `createCache({ driver, l1: { maxEntries: 10_000 } })`. See [Add an in-memory cache in front of Redis](/cache/tiers/).
+
+## Next
+
+[Keep a Bun app running when Redis is down](/cache/when-the-cache-is-down/) covers the single-store failure policy: timeouts, the circuit breaker and strict mode.

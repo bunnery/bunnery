@@ -1,0 +1,158 @@
+---
+title: Migrate from cacheable to @bunnery/cache
+navTitle: From cacheable
+description: Move from cacheable's in-memory and Keyv tiers to @bunnery/cache's memory tier over any driver, with tags, a lock shared by every server and stale serving.
+related:
+  - /cache/tiers/
+  - /cache/how-to/move-from-keyv/
+  - /cache/tags/
+  - /cache/stampedes/
+---
+
+cacheable keeps a memory layer in front of a Keyv store, with `getOrSet`, `wrap` and tags. @bunnery/cache has the same shape: a memory tier (`l1`) in front of a driver. This guide runs one program on both, then maps each option. What changes is mostly names, and the stores: Keyv's adapters become @bunnery/cache's drivers.
+
+## 1. Run the program on cacheable
+
+```sh title="Terminal"
+mkdir leave-cacheable
+cd leave-cacheable
+bun init -y
+bun add cacheable@2.5.0
+```
+
+Create `before.ts`. It builds a page once, then clears a tagged page when its product changes:
+
+```ts title="before.ts" from="examples/docs/move-from/cache/how-to/move-from-cacheable/before.ts"
+import { Cacheable } from "cacheable";
+
+async function buildPage(path: string) {
+  console.log(`Building ${path}`);
+  await Bun.sleep(50);
+  return `<h1>${path}</h1>`;
+}
+
+const cache = new Cacheable({ tags: true });
+const tenMinutes = { ttl: "10m" };
+
+// Cache-aside: build on a miss, answer from memory after.
+const page = (path: string) =>
+  cache.getOrSet(`page:${path}`, () => buildPage(path), tenMinutes);
+
+console.log(await page("/products"));
+console.log(await page("/products"));
+
+// A tagged entry, cleared when its product changes.
+const html = await buildPage("/products/42");
+await cache.set("page:/products/42", html, {
+  ttl: "10m",
+  tags: ["product:42"],
+});
+await cache.tags.invalidateTag("product:42");
+const after = await cache.get<string>("page:/products/42");
+console.log(`After the change: ${after ?? "gone"}`);
+
+await cache.disconnect();
+```
+
+```sh title="Terminal"
+bun before.ts
+```
+
+```text title="You should see"
+Building /products
+<h1>/products</h1>
+<h1>/products</h1>
+Building /products/42
+After the change: gone
+```
+
+## 2. Run it on @bunnery/cache
+
+```sh title="Terminal"
+bun add @bunnery/cache
+```
+
+Create `after.ts`:
+
+```ts title="after.ts" from="examples/docs/move-from/cache/how-to/move-from-cacheable/after.ts"
+import { createCache, memoryDriver } from "@bunnery/cache";
+
+async function buildPage(path: string) {
+  console.log(`Building ${path}`);
+  await Bun.sleep(50);
+  return `<h1>${path}</h1>`;
+}
+
+interface Schema {
+  [key: `page:${string}`]: string;
+}
+
+const cache = createCache<Schema>({
+  driver: memoryDriver(),
+  ttl: 600_000, // ten minutes
+});
+
+// Cache-aside: build on a miss, answer from memory after.
+const page = (path: string) =>
+  cache.getOrSet(`page:${path}`, () => buildPage(path));
+
+console.log(await page("/products"));
+console.log(await page("/products"));
+
+// A tagged entry, cleared when its product changes.
+const html = await buildPage("/products/42");
+await cache.set("page:/products/42", html, {
+  tags: ["product:42"],
+});
+await cache.invalidateTags(["product:42"]);
+const after = await cache.get("page:/products/42");
+console.log(`After the change: ${after ?? "gone"}`);
+
+await cache.close();
+```
+
+```sh title="Terminal"
+bun after.ts
+```
+
+```text title="You should see"
+Building /products
+<h1>/products</h1>
+<h1>/products</h1>
+Building /products/42
+After the change: gone
+```
+
+- **Tags need no switch.** cacheable turns its tag service on with `tags: true`, on every instance. @bunnery/cache always tracks tags.
+- **Keys are typed.** The schema says every `page:` key holds a string, so `get` answers `string | undefined` without a type argument.
+
+## What each option becomes
+
+| cacheable                                                  | @bunnery/cache                                                                      |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `new Cacheable()`, memory only                             | `createCache({ driver: memoryDriver() })`                                           |
+| `primary: new CacheableMemory({ lruSize })`                | `memoryDriver({ maxEntries })`, or `l1: { maxEntries }` in front of a shared driver |
+| `secondary: new KeyvRedis(url)`                            | `driver: redisDriver({ url })`, with `l1` for the memory layer                      |
+| `ttl: "10m"`, `"1h"`                                       | milliseconds: `ttl: 600_000`                                                        |
+| `maxTtl`                                                   | no option: give each call its own `ttl`                                             |
+| `getOrSet(key, fn, { ttl })`                               | `getOrSet(key, loader, { ttl })`                                                    |
+| `wrap(fn, { ttl, keyPrefix })`                             | `wrap(fn, { key: (…args) => string, ttl })`                                         |
+| `set(key, value, { tags })` with `tags.invalidateTag(tag)` | `set(key, value, { tags })` with `invalidateTags([tag])`                            |
+| `namespace`                                                | `namespace`, or `cache.namespace("users")` for a view                               |
+| `sync` (`CacheableSync`)                                   | the bus, on by default with an `l1`, over the driver's own                          |
+| `stats: true`                                              | `cache.stats()`, always on                                                          |
+| `onHook(…)`, events                                        | `cache.on("hit" \| "miss" \| "set" \| …)`                                           |
+| `disconnect()`                                             | `close()`                                                                           |
+
+- **Hooks have no counterpart.** A `BEFORE_SET` hook that changes the TTL becomes a `ttl` function: `ttl: (value) => ms`. One that changes the value belongs in the loader.
+- **Values are copied** in the memory driver and the memory tier, as `CacheableMemory` does with `useClones: true`.
+
+## What you gain
+
+- **A lock between servers:** `getOrSet(key, loader, { lock: true })` runs a loader once across every server on a shared driver, not once per process. See [Stop a cache stampede in Bun](/cache/stampedes/).
+- **Stale serving:** `staleWhileRevalidate` answers the old value at once while a new one loads, and `staleIfError` answers it when the load fails. See [Stale-while-revalidate caching in Bun](/cache/stale-while-revalidate/).
+- **Drivers without Keyv:** Redis, Postgres, MySQL, MariaDB, SQLite, MongoDB, S3 and others, each tested by one conformance kit. To keep a Keyv store for a while, [Migrate from Keyv to @bunnery/cache](/cache/how-to/move-from-keyv/) shows both directions.
+
+## Next
+
+[Add an in-memory cache in front of Redis](/cache/tiers/) explains the memory tier, and how each process keeps its copy in step.

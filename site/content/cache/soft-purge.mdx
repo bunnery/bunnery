@@ -1,0 +1,122 @@
+---
+title: Mark cached entries stale instead of deleting
+navTitle: Soft purge
+description: "Soft-purge tagged entries in @bunnery/cache: visitors keep getting the old value at once while one background refresh replaces it, like a CDN's soft purge."
+related:
+  - /cache/tags/
+  - /cache/stale-while-revalidate/
+  - /cache/how-to/purge-a-cdn-by-tag/
+---
+
+When an organisation's data changes, clearing its tag deletes every cached report for it. The next visitor then waits for a report to be built from nothing, and on a busy page so does everyone who arrives during that build. A soft purge marks the entries stale instead: the next visitor gets the old report at once, one build runs behind them, and everyone after gets the new one. Fastly calls this a soft purge, and Next.js's `revalidateTag` does the same.
+
+It is like a café marking yesterday's cake "day old" instead of throwing it out: whoever asks now still gets a slice, while a fresh one bakes.
+
+## When to use it
+
+- **The data changed, but the old answer is still useful** for a few seconds or minutes: a dashboard, a price list, a product page.
+- **Not when the old answer must never be seen again**, such as after removing someone's access or deleting their data. Use an ordinary `invalidateTags`, which deletes.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir soft-purge
+cd soft-purge
+bun init -y
+bun add @bunnery/cache
+```
+
+## 2. Write the program
+
+Create `purge.ts`. A report takes 200 ms to build, and each visit prints whether the visitor waited for it:
+
+```ts title="purge.ts" from="examples/docs/cache/soft-purge/purge.ts"
+import { createCache, memoryDriver } from "@bunnery/cache";
+
+interface Schema {
+  [key: `org:${number}:report`]: string;
+}
+
+const cache = createCache<Schema>({
+  driver: memoryDriver(),
+  softPurge: true, // allow invalidateTags(…, { mode: "stale" })
+  ttl: 60_000,
+  staleWhileRevalidate: 300_000, // serve stale for 5 minutes
+});
+
+// The report takes 200 ms to build, and counts its builds.
+let builds = 0;
+async function buildReport() {
+  builds += 1;
+  await Bun.sleep(200);
+  return `report v${builds}`;
+}
+const tagged = { tags: ["org:7"] };
+
+// How long one visitor waits, and what they get.
+async function visit(who: string) {
+  const started = performance.now();
+  const report = await cache.getOrSet("org:7:report", buildReport, tagged);
+  const waited = performance.now() - started;
+  const speed = waited < 50 ? "at once" : "after a build";
+  console.log(`${who}: ${report}, ${speed}`);
+}
+
+await visit("First visitor");
+
+// A hard purge deletes: the next visitor waits for a build.
+await cache.invalidateTags(["org:7"]);
+await visit("After a delete");
+
+// A soft purge marks stale: the next visitor gets the old
+// report at once, and one build runs behind them.
+await cache.invalidateTags(["org:7"], { mode: "stale" });
+await visit("After a soft purge");
+await Bun.sleep(300);
+await visit("A moment later");
+
+// get and has treat a purged entry as gone; getEntry shows it.
+await cache.invalidateTags(["org:7"], { mode: "stale" });
+const entry = await cache.getEntry("org:7:report");
+console.log(`get: ${await cache.get("org:7:report")}`);
+console.log(`getEntry: ${entry?.value}, stale: ${entry?.stale}`);
+
+await cache.close();
+```
+
+- **`softPurge: true`** lets this cache soft-purge. Without it, `mode: "stale"` throws `UnsupportedOperationError`, which names the option.
+- **`invalidateTags(tags, { mode: "stale" })`** marks every entry with one of the tags stale from that moment. Nothing is deleted or rewritten.
+- **`getOrSet` serves a stale entry** for as long as `staleWhileRevalidate` allows, counted from the purge, and refreshes it once in the background. With `staleIfError`, it also serves the stale entry when the refresh fails.
+- **With neither window,** a soft-purged entry is a miss, as after a delete.
+- **`get` and `has` treat a purged entry as gone.** `getEntry` still answers it, with `stale: true`.
+
+## 3. Run it
+
+```sh title="Terminal"
+bun purge.ts
+```
+
+```text title="You should see"
+First visitor: report v1, after a build
+After a delete: report v2, after a build
+After a soft purge: report v2, at once
+A moment later: report v3, at once
+get: undefined
+getEntry: report v3, stale: true
+```
+
+- **After a delete,** the visitor waits for build 2.
+- **After a soft purge,** the visitor gets report v2 at once, while build 3 runs behind them.
+- **A moment later,** the next visitor gets report v3, also at once.
+
+## Go live
+
+- **Every cache that soft-purges needs `softPurge: true`,** on every server. It is off by default because a cache that has it checks each tag's stale mark on tagged reads, one lookup per tag per second per process.
+- **Every server sees it.** The marks are stored with the entries' tags, so another server reads the purged entries as stale too, and with a bus its memory copies are dropped at once.
+- **A build that began before the purge** still stores its value, but that value reads stale, so an old answer is never served as fresh.
+- **Long-lived entries:** a stale mark lives for `tagStampTtl`. An entry that outlives it reads fresh again, so set `tagStampTtl` above your longest `ttl`.
+- **During a rolling deploy,** a server on a version from before soft purge serves soft-purged entries as fresh until they expire.
+
+## Next
+
+[Serve stale pages while a Bun route refreshes](/cache/how-to/serve-stale-pages/) does the same for whole HTTP responses.

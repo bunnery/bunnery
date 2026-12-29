@@ -1,0 +1,163 @@
+---
+title: Type and validate cached values in Bun
+navTitle: Typed caches
+description: Give every @bunnery/cache key a value type, then check stored values on read with zod or valibot, so a value of an old shape is a miss instead of a crash.
+related:
+  - /cache/get-and-set/
+  - /cache/how-to/negative-caching/
+  - /common/validation/
+---
+
+A cache hands back whatever was stored under a key. If a deploy last week stored users with their ids as strings, this week's code reads them and crashes far from the cause. Two things stop that: a schema type, which makes the compiler check every key and value you write, and `validate`, which checks each value as it is read and treats one of the wrong shape as a miss.
+
+## When to use it
+
+- **A schema type, always.** It costs nothing at run time and catches a wrong key or value before the code runs.
+- **`validate`, when something else may write the keys:** an older deploy during a rolling release, another service sharing the cache, or a value whose shape you have just changed. Each checked read runs the schema once.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir typed-cache
+cd typed-cache
+bun init -y
+bun add @bunnery/cache zod
+```
+
+## 2. Give every key a type
+
+Create `typed.ts`. The schema maps key patterns to the type of value each holds:
+
+```ts title="typed.ts" from="examples/docs/cache/typed-caches/typed.ts"
+import { createCache, memoryDriver } from "@bunnery/cache";
+
+interface User {
+  id: number;
+  name: string;
+}
+
+// Each key pattern names the type of the value it holds.
+interface Schema {
+  [key: `user:${number}`]: User;
+  [key: `hits:${string}`]: number;
+}
+
+// The second type names the tags this cache may use.
+type Tag = "users" | "stats";
+
+const cache = createCache<Schema, Tag>({
+  driver: memoryDriver(),
+  ttl: 60_000,
+});
+
+const ada = { id: 42, name: "Ada" };
+await cache.set("user:42", ada, { tags: ["users"] });
+
+// A read is typed by its key: User | undefined.
+const user = await cache.get("user:42");
+console.log(`user:42 is ${user?.name}`);
+
+// getOrSet's loader must answer the key's type.
+const grace = await cache.getOrSet("user:7", async () => ({
+  id: 7,
+  name: "Grace",
+}));
+console.log(`user:7 is ${grace?.name}`);
+
+// increment takes only keys whose values are numbers.
+const hits = await cache.increment("hits:/home");
+console.log(`hits:/home is ${hits}`);
+
+// Each of these is a type error, caught before it runs:
+// cache.set("user:42", "Ada");      // a string is not a User
+// cache.increment("user:42");       // a User is not a number
+// cache.get("order:1");             // no such key in the schema
+// cache.invalidateTags(["orders"]); // no such tag
+
+await cache.close();
+```
+
+- **`createCache<Schema>`** types `get`, `set`, `getOrSet` and `wrap` by their key. A key can be a literal (`"config"`) or a pattern (`` `user:${number}` ``).
+- **`increment` and `decrement`** accept only keys whose values are numbers.
+- **The second type parameter**, `Tag`, names the tags this cache may use, in `set`, `getOrSet` and `invalidateTags`.
+- **The commented lines at the end** are each a type error: try uncommenting one. `bun run` does not check types, so run `bunx tsc --noEmit` or your editor's checker to see them.
+- **`getOrSet` answers `User | undefined`**, as `get` does, because a cache that keeps "not found" may answer that. [Cache "not found" results in Bun](/cache/how-to/negative-caching/) shows `required: true`, which narrows it.
+
+```sh title="Terminal"
+bun typed.ts
+```
+
+```text title="You should see"
+user:42 is Ada
+user:7 is Grace
+hits:/home is 1
+```
+
+## 3. Check values as they are read
+
+A type only covers the code that compiles with it. Create `validated.ts`, where an older deploy has already written users of another shape:
+
+```ts title="validated.ts" from="examples/docs/cache/typed-caches/validated.ts"
+import { createCache, memoryDriver } from "@bunnery/cache";
+import { z } from "zod";
+
+// The shape this deploy reads. role is new, with a default.
+const User = z.object({
+  id: z.number(),
+  name: z.string(),
+  role: z.string().default("member"),
+});
+
+// One store, shared by an older deploy and this one.
+const driver = memoryDriver();
+
+// The older deploy wrote ids as strings, and no role.
+const older = createCache({ driver });
+await older.set("user:1", { id: "1", name: "Ada" });
+await older.set("user:2", { id: 2, name: "Grace" });
+
+// This deploy checks every user it reads.
+const cache = createCache({
+  driver,
+  validate: { "user:*": User },
+});
+
+cache.on("error", (event) => {
+  if (event.phase !== "validate") return;
+  const issue = event.issues?.[0];
+  console.log(`${event.key} failed: ${issue?.path} is wrong`);
+});
+
+// A value of the old shape is a miss, and is deleted.
+const ada = await cache.get("user:1");
+console.log(`user:1 reads as ${ada?.name ?? "a miss"}`);
+console.log(`user:1 still stored: ${await older.has("user:1")}`);
+
+// A value that passes is the schema's output: role is filled.
+const grace = await cache.get("user:2");
+console.log(`user:2 is ${grace?.name}, a ${grace?.role}`);
+
+await older.close();
+await cache.close();
+```
+
+- **`validate`** maps key patterns to schemas. A pattern is an exact key or ends in one `*`. A key that matches no pattern is not checked.
+- **Any [Standard Schema](https://standardschema.dev) works:** zod, valibot, arktype or yup, passed in as it is.
+- **The cache's type comes from `validate`**, so `get("user:2")` is typed as the schema's output without a schema type of your own.
+- **A value that fails is a miss.** It is deleted, and an `error` event fires with `phase: "validate"` and the schema's issues. The issues name where the value went wrong, never the value itself, so they are safe to log.
+- **What a read answers is the schema's output.** Grace was stored without a `role`, and reads back as a `member`, the schema's default.
+
+```sh title="Terminal"
+bun validated.ts
+```
+
+```text title="You should see"
+user:1 failed: id is wrong
+user:1 reads as a miss
+user:1 still stored: false
+user:2 is Grace, a member
+```
+
+## Next
+
+[Stale-while-revalidate caching in Bun](/cache/stale-while-revalidate/) keeps answering at once while a typed value refreshes in the background.

@@ -1,0 +1,135 @@
+---
+title: Compress cached values with zstd in Bun
+navTitle: Compression
+description: Store large cached values smaller with zstd, gzip, Brotli or DEFLATE in @bunnery/cache, skip values that do not shrink, and use a zstd dictionary of your own.
+related:
+  - /cache/storage/
+  - /cache/encryption/
+  - /cache/how-to/limit-memory-cache-size/
+  - /common/responses/
+---
+
+A cached report of a thousand rows can be tens of kilobytes, and Redis bills memory, a SQL cache table grows, and every read moves the bytes over the network. Most cached JSON is full of repeats, so it shrinks to a tenth or less. @bunnery/cache compresses large values with zstd by default; this page shows what it does with each kind of value, and how to change it.
+
+It is like vacuum-packing clothes for a trip: the suitcase holds far more, but a pair of boots does not get any smaller, so they go in as they are.
+
+## When to use it
+
+- **The default is on**, so a cache already compresses values over 16 KiB. You choose only when the default is wrong for you.
+- **Lower the threshold** when most of your values are small text and the store's size or bill matters.
+- **Turn it off per call** for bytes already compressed (images, archives), and for any value that mixes a secret with text a visitor chooses.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir compressed-cache
+cd compressed-cache
+bun init -y
+bun add @bunnery/cache
+```
+
+## 2. Write the program
+
+Create `compress.ts`. It stores a report, a photo stand-in and a short report, and reads how many bytes each write stored from `cache.stats()`:
+
+```ts title="compress.ts" from="examples/docs/cache/compression/compress.ts"
+import { randomBytes } from "node:crypto";
+import { createCache, memoryDriver } from "@bunnery/cache";
+
+// A report of 1,000 rows, with many repeats.
+const rows = Array.from({ length: 1_000 }, (_, id) => ({
+  id,
+  customer: `customer-${id % 40}`,
+  status: id % 3 === 0 ? "active" : "idle",
+}));
+interface Report {
+  title: string;
+  rows: typeof rows;
+}
+const report: Report = { title: "Orders", rows };
+const short: Report = { title: "Orders", rows: rows.slice(0, 5) };
+
+// A photo stand-in: 64 KiB that no algorithm can shrink.
+const photo = new Uint8Array(randomBytes(64 * 1024));
+
+interface Schema {
+  [key: `report${string}`]: Report;
+  photo: Uint8Array;
+}
+
+// The default: zstd at level 3, for values over 16 KiB.
+const cache = createCache<Schema>({ driver: memoryDriver() });
+const asIs = { compress: false } as const; // store as it is
+
+// The bytes one write stored, read from the cache's stats.
+async function stored(write: () => Promise<boolean>) {
+  cache.stats({ reset: true });
+  await write();
+  return cache.stats().bytesWritten;
+}
+const kib = (bytes: number) => `${Math.round(bytes / 1024)} KiB`;
+
+const packed = await stored(() => cache.set("report", report));
+const plain = await stored(() => cache.set("report", report, asIs));
+console.log(`report: ${kib(plain)}, stored in ${kib(packed)}`);
+
+// Bytes that do not shrink are kept as they are.
+const kept = await stored(() => cache.set("photo", photo));
+console.log(`photo: stored in ${kib(kept)}, as it is`);
+
+// A value under the threshold is never compressed.
+const small = await stored(() => cache.set("report:short", short));
+const same = await stored(() => cache.set("report:short", short, asIs));
+console.log(`short report: left alone: ${small === same}`);
+
+// Another algorithm, level and threshold, for one cache.
+const brotli = createCache<Schema>({
+  driver: memoryDriver(),
+  compress: { algorithm: "br", level: 5, threshold: 1_024 },
+});
+await brotli.set("report", report);
+const back = await brotli.get("report");
+console.log(`Brotli reads back ${back?.rows.length} rows`);
+
+await cache.close();
+await brotli.close();
+```
+
+- **The default is `compress: { algorithm: "zstd", level: 3, threshold: 16_384 }`.** The threshold is compared with the encoded value, before compression.
+- **A value is compressed only when that makes it smaller.** The random bytes would grow, so they are stored as they are. From 256 KiB a sample of the value is compressed first, and when it barely shrinks the whole value is not tried.
+- **`compress: false` on a call** stores that value as it is. `set`, `setMany`, `getOrSet` and `wrap` all take it.
+- **`algorithm`** is `"zstd"`, `"gzip"`, `"br"` (Brotli) or `"deflate"`, and `level` is checked against its range: 1 to 22 for zstd, 0 to 9 for gzip and DEFLATE, 0 to 11 for Brotli. A level outside it is a `TypeError` when the cache is created.
+- **Reading needs nothing.** Each entry records how it was compressed, so a read decompresses whatever wrote it.
+
+## 3. Run it
+
+```sh title="Terminal"
+bun compress.ts
+```
+
+```text title="You should see"
+report: 41 KiB, stored in 4 KiB
+photo: stored in 64 KiB, as it is
+short report: left alone: true
+Brotli reads back 1000 rows
+```
+
+## Choose an algorithm
+
+- **zstd** is the default for a reason: on JSON it matches Brotli's ratio at level 4 in a fraction of the time, and it gives up fast on bytes that do not shrink, where gzip and DEFLATE take much longer.
+- **Brotli** wins on small text, because it has a built-in dictionary of common words. That only matters with a threshold far under 16 KiB.
+- **Changing it needs no flush.** Old entries keep reading. One exception during a rolling deploy: Brotli, DEFLATE and your own compressor write a newer entry format, which a server still on a version from before it reads as a miss.
+
+## Your own compressor, or a zstd dictionary
+
+A dictionary trained on your own values compresses small ones far better than plain zstd. Bun's built-in zstd takes no dictionary, so you pass a compressor of your own: an object with an `id` from 128 to 255 and `compress` and `decompress` functions, given as `compress: { algorithm: yourCompressor }`. Give a new compressor a new id, and keep the old one in `previous` while its entries live. [The values reference](/cache/reference/values/) shows a dictionary-trained zstd compressor.
+
+## Not working
+
+- **A value is stored uncompressed.** It is under the threshold, or compressing it did not make it smaller, or a sample from it did not shrink.
+- **Never compress a secret beside visitor text.** A value holding both leaks the secret through its compressed size, a guess at a time: the attack known as CRIME or BREACH. Store it with `compress: false`.
+- **Large values are refused.** Every entry is capped at `maxEntryBytes`, 4 MiB by default, measured before compression too, so compressing does not let a larger value in. A read never decompresses past it either, so a planted entry that would expand without end reads as a miss.
+
+## Next
+
+[Encrypt cached data at rest in Bun](/cache/encryption/) seals entries after they are compressed, so the store sees neither.

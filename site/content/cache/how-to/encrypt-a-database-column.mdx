@@ -1,0 +1,145 @@
+---
+title: Encrypt a database column with a secret key
+navTitle: Encrypt a column
+description: Seal one secret, such as an API token in a row, with @bunnery/cache's sealField, bound to its table, row and column so a copied value does not open elsewhere.
+related:
+  - /cache/encryption/
+  - /cache/how-to/load-keys-from-a-kms/
+  - /sql/
+  - /security/
+---
+
+Some columns hold secrets: a customer's API token, a webhook signing secret, a refresh token from another service. A database backup, a read replica or one bad query shows them to whoever reads it. `@bunnery/cache/encryption` seals one value with the same envelope the cache uses for its entries, so the column holds bytes that open only with your key, and only in the row and column they were sealed for.
+
+## When to use it
+
+- **A handful of secret columns**, read by your app and nobody else.
+- **Not for columns you search or sort by.** A sealed value is different every time it is sealed, so `WHERE api_token = ?` never matches. Look rows up by another column.
+- **Not for passwords.** A password is hashed, never decrypted: use `Bun.password.hash`.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir sealed-column
+cd sealed-column
+bun init -y
+bun add @bunnery/cache
+```
+
+## 2. Write the program
+
+Create `column.ts`. An in-memory SQLite database stands in for yours:
+
+```ts title="column.ts" from="examples/docs/cache/how-to/encrypt-a-database-column/column.ts"
+import { Database } from "bun:sqlite";
+import {
+  CacheDecryptError,
+  fieldKeyId,
+  fieldKeyRing,
+  openField,
+  sealField,
+} from "@bunnery/cache/encryption";
+
+// Keys are 32 bytes. In production, read them from your
+// secret store; here each run makes its own.
+const newKey = () => crypto.getRandomValues(new Uint8Array(32));
+const november = { id: "2026-11", key: newKey() };
+let ring = fieldKeyRing([november]);
+
+// Each value is bound to its table, row and column.
+const where = (id: number) => ({
+  purpose: "app/accounts",
+  bind: ["accounts", String(id), "api_token"],
+});
+const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+
+const db = new Database(":memory:");
+const columns = "id INTEGER, name TEXT, api_token BLOB";
+db.run(`CREATE TABLE accounts (${columns})`);
+const insert = db.query("INSERT INTO accounts VALUES (?, ?, ?)");
+const tokenQuery = db.query<{ api_token: Uint8Array }, [number]>(
+  "SELECT api_token FROM accounts WHERE id = ?",
+);
+function tokenOf(id: number): Uint8Array {
+  const row = tokenQuery.get(id);
+  if (row === null) throw new Error(`no account ${id}`);
+  return row.api_token;
+}
+
+// 1. Seal each token before it is written.
+insert.run(1, "Ada", sealField("ada-token", ring, where(1)));
+insert.run(2, "Grace", sealField("grace-token", ring, where(2)));
+
+const stored = tokenOf(1);
+const visible = text(stored).includes("ada-token");
+console.log(`The row shows the token: ${visible}`);
+const opened = text(openField(stored, ring, where(1)));
+console.log(`Ada's token: ${opened}`);
+
+// 2. Copied to Grace's row, it does not open.
+db.run("UPDATE accounts SET api_token = ? WHERE id = 2", [stored]);
+try {
+  openField(tokenOf(2), ring, where(2));
+} catch (error) {
+  if (error instanceof CacheDecryptError) {
+    console.log(`Copied to row 2: refused (${error.reason})`);
+  }
+}
+
+// 3. Rotate: the new key seals, the old one still opens.
+ring = fieldKeyRing([{ id: "2026-12", key: newKey() }, november]);
+insert.run(3, "Alan", sealField("alan-token", ring, where(3)));
+const after = text(openField(stored, ring, where(1)));
+console.log(`Ada's token, after: ${after}`);
+
+// fieldKeyId names each row's key, to find what to re-seal.
+const rows = db
+  .query<{ id: number; api_token: Uint8Array }, []>(
+    "SELECT id, api_token FROM accounts",
+  )
+  .all();
+for (const row of rows) {
+  console.log(`Row ${row.id}: key ${fieldKeyId(row.api_token)}`);
+}
+
+db.close();
+```
+
+- **`fieldKeyRing(keys)`** checks a ring once: each key exactly 32 bytes, with an id. The first key seals; every key opens what it sealed. Make a key with `openssl rand -base64 32`, and keep it where you keep secrets, not in the database.
+- **`sealField(value, ring, context)`** answers a `Uint8Array`, so the column is a `BLOB` (`bytea` on Postgres, `VARBINARY` or `BLOB` on MySQL).
+- **`purpose`** keeps one key's uses apart: a value sealed for `app/accounts` never opens as `app/billing`, and no field ever opens as a cache entry.
+- **`bind`** names where the value lives. Copied to another row, as step 2 does, it fails to open with a `CacheDecryptError` whose `reason` is `"auth"`. A changed byte or a wrong key fails the same way.
+- **`openField`** answers the bytes, which `TextDecoder` turns back into text.
+- **`fieldKeyId(sealed)`** names the key a value was sealed with. It is not checked, so use it to choose what to seal again, never to trust a value.
+
+## 3. Run it
+
+```sh title="Terminal"
+bun column.ts
+```
+
+```text title="You should see"
+The row shows the token: false
+Ada's token: ada-token
+Copied to row 2: refused (auth)
+Ada's token, after: ada-token
+Row 1: key 2026-11
+Row 2: key 2026-11
+Row 3: key 2026-12
+```
+
+## Rotate a key
+
+1. Put the new key first and keep the old one in the ring, as step 3 does. New values are sealed with the new key, and old ones still open.
+2. Find the rows still on the old key with `fieldKeyId`, open each one and seal it again with the new ring.
+3. Once none is left, remove the old key from the ring.
+
+## Not working
+
+- **A `TypeError` when the ring is built**: a key is not 32 bytes, or an id is missing. The message never shows the key.
+- **`reason: "unknown-key"`**: the value was sealed with a key the ring no longer has. Put the key back until its rows are sealed again.
+- **Sealed with 4.1.0 or earlier from a `Buffer` key**: those values do not open with 4.2.0 or later. The 4.2.0 entry of the package's changelog says how to seal them again.
+
+## Next
+
+[Load cache encryption keys from AWS KMS](/cache/how-to/load-keys-from-a-kms/) shows where the keys can come from at start-up.
