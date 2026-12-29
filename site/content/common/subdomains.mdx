@@ -1,0 +1,120 @@
+---
+title: Route subdomains to tenants in a Bun API
+navTitle: Subdomains
+description: "Serve each customer on their own subdomain, such as ada.example.com, from one Bun API: match the host, read the tenant's name, and keep their routes apart."
+related:
+  - /common/sub-routers/
+  - /common/behind-a-proxy/
+  - /common/routing/
+---
+
+Many products give each customer an address of their own: `ada.bakery.com` for one shop, `mill.bakery.com` for another, and `admin.bakery.com` for the staff. One Bun API can serve all of them. @bunnery/common's `app.domain()` registers routes for a host pattern, and a pattern such as `:shop.bakery.test` hands your route the subdomain as `req.params.shop`, just as a path parameter would. This page serves shops, a staff site and a public site from one app, and refuses a shop that does not exist. [Split a Bun API into routers and files](/common/sub-routers/) explains `group()` and `use()`, which `domain()` works like.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir bakeries
+cd bakeries
+bun init -y
+bun add @bunnery/common
+```
+
+## Route by host
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/subdomains/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+
+// Each shop has its own subdomain: ada.bakery.test, and so on.
+const shops = new Map([
+  ["ada", { name: "Ada's Loaves", loaves: ["rye", "spelt"] }],
+  ["mill", { name: "The Mill", loaves: ["sourdough"] }],
+]);
+
+export const app = new BunHttpAdapter();
+
+// One fixed host first: the staff's own site.
+app.domain("admin.bakery.test", (admin) => {
+  admin.get("/", (_req, res) => {
+    res.json({ shops: [...shops.keys()] });
+  });
+});
+
+// Any other subdomain is a shop; :shop is the subdomain.
+app.domain(":shop.bakery.test", (site) => {
+  // Middleware gets no route params: read the subdomain.
+  site.use((req, res, next) => {
+    const [name = ""] = req.subdomains;
+    if (shops.has(name)) return next();
+    res.status(404).json({ error: "No such shop" });
+  });
+  site.get("/menu", (req, res) => {
+    const shop = shops.get(req.params.shop);
+    res.json({ shop: shop?.name, loaves: shop?.loaves });
+  });
+});
+
+// The bare domain, and anything else: the public site.
+app.get("/", (req, res) => {
+  res.send(`Bakeries on ${req.hostname}`);
+});
+
+if (import.meta.main) {
+  await app.listen(3000);
+  console.log(`Listening on ${app.url}`);
+}
+```
+
+## Visit each host
+
+Save this as `try.ts`. It sends each request through the app with its full URL, so the host is the URL's:
+
+```ts title="try.ts" from="examples/docs/common/subdomains/try.ts"
+import { app } from "./server";
+
+async function visit(url: string) {
+  const answer = await app.fetch(new Request(url));
+  console.log(url.padEnd(31), answer.status, await answer.text());
+}
+
+await visit("http://ada.bakery.test/menu");
+await visit("http://mill.bakery.test/menu");
+await visit("http://nobody.bakery.test/menu");
+await visit("http://admin.bakery.test/");
+await visit("http://admin.bakery.test/menu");
+await visit("http://bakery.test/");
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+http://ada.bakery.test/menu     200 {"shop":"Ada's Loaves","loaves":["rye","spelt"]}
+http://mill.bakery.test/menu    200 {"shop":"The Mill","loaves":["sourdough"]}
+http://nobody.bakery.test/menu  404 {"error":"No such shop"}
+http://admin.bakery.test/       200 {"shops":["ada","mill"]}
+http://admin.bakery.test/menu   404 {"error":"No such shop"}
+http://bakery.test/             200 Bakeries on bakery.test
+```
+
+To try it with a real server, run `bun server.ts` and send the host yourself: `curl -H "Host: ada.bakery.test" http://localhost:3000/menu`.
+
+## How it works
+
+- **`app.domain("admin.bakery.test", …)`** registers routes that answer only for that host. Requests run through the routes in the order you added them, so the staff's routes come before the pattern that would also match `admin`.
+- **`app.domain(":shop.bakery.test", …)`** matches any one label in front of `bakery.test`, and its routes read it as `req.params.shop`. A path parameter of the same name would win, so give them different names.
+- **Middleware has no route parameters.** `site.use()` runs for every request to a shop's host, before any route is chosen, so `req.params` is empty there. `req.subdomains` reads the host itself: `["ada"]` for `ada.bakery.test`.
+- **`req.subdomains` lists the labels in front of the domain, in the order they are written**: `api.staging.example.com` gives `["api", "staging"]`, and `shop.example.co.uk` gives `["shop"]`, because the public suffix list knows `co.uk`. That differs from Express, which reverses them.
+- **A route outside every `domain()`** answers on any host, as `/` does for `bakery.test`.
+
+## In production
+
+- **Point every subdomain at the server**: a wildcard DNS record, `*.bakery.com`, and a wildcard TLS certificate for `*.bakery.com`.
+- **Behind a proxy**, the host your app sees may be the proxy's. With the adapter's `trustProxy` set to the proxy's address, `req.hostname`, `req.subdomains` and `domain()` read the `X-Forwarded-Host` header the proxy sends. [Find the visitor's real IP address in Bun](/common/behind-a-proxy/) shows how to set it.
+- **Keep the shops' data apart** in your own code too: look a shop up by its subdomain on every request, as the middleware does, rather than trusting an id the client sends.
+
+## Next
+
+[Split a Bun API into routers and files](/common/sub-routers/) mounts routers under a path, inside a domain or outside one. [Routes and URL parameters in Bun](/common/routing/) covers path parameters.

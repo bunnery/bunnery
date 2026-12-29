@@ -1,0 +1,163 @@
+---
+title: Stream a response from a Bun server
+navTitle: Streaming
+description: "Send a long answer piece by piece from Bun: write chunks as they are ready, wait when the reader is slow, stream NDJSON lines, and return an async generator."
+related:
+  - /common/how-to/resume-a-dropped-stream/
+  - /common/how-to/stream-video-with-range-requests/
+  - /common/api-docs/
+---
+
+Most answers are built whole and sent at once. Some take a while, such as a report that checks one oven after another, or a list too long to hold in memory. Streaming sends each piece as soon as it is ready, so the client starts reading at once and the server never holds the whole answer. @bunnery/common streams the way Node does: `res.write()` sends a piece and `res.end()` finishes. Or you can hand `res.send()` an async generator. This page does both, and streams NDJSON, one JSON value per line, that a client reads line by line. [Resume server-sent events after a drop](/common/how-to/resume-a-dropped-stream/) covers events to a browser.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir oven-reports
+cd oven-reports
+bun init -y
+bun add @bunnery/common zod
+```
+
+## Write the two streams
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/streaming/server.ts"
+import type { BunResponse } from "@bunnery/common";
+import { BunHttpAdapter, chunks, validate } from "@bunnery/common";
+import { z } from "zod";
+
+export const app = new BunHttpAdapter();
+
+// 1. Write pieces as they are ready, and wait when the
+// reader falls behind.
+async function report(res: BunResponse) {
+  for (const oven of ["oven 1", "oven 2", "oven 3"]) {
+    await Bun.sleep(50); // the work for one piece
+    if (!res.write(`${oven}: ok\n`)) {
+      // The client is behind: wait until it catches up.
+      await new Promise<void>((go) => res.once("drain", go));
+    }
+  }
+  await res.end("all ovens checked\n");
+}
+
+app.get("/report", (_req, res) => {
+  res.setHeader("Content-Type", "text/plain; charset=utf-8");
+  // Not awaited: the handler returns and the stream flows.
+  report(res).catch(() => res.end());
+});
+
+// 2. NDJSON, one JSON value per line, from a generator.
+const Order = z.object({ id: z.number(), loaf: z.string() });
+const loaves = ["rye", "spelt", "sourdough", "brioche"];
+
+async function* orders() {
+  let made = 0;
+  try {
+    for (const [index, loaf] of loaves.entries()) {
+      await Bun.sleep(20); // the work for one order
+      made++;
+      yield `${JSON.stringify({ id: index + 1, loaf })}\n`;
+    }
+  } finally {
+    // Runs when the last line is sent, or the client leaves.
+    console.log(`orders stream closed after ${made}`);
+  }
+}
+
+// chunks() documents each line's schema and checks it.
+const ndjson = "application/x-ndjson";
+const each = chunks(Order, { framing: "ndjson" });
+const content = { [ndjson]: each };
+const lines = validate({}, { responses: { 200: { content } } });
+
+app.get("/orders", lines, (_req, res) => {
+  res.type(ndjson).send(orders());
+});
+
+if (import.meta.main) {
+  await app.listen(3000);
+  console.log(`Listening on ${app.url}`);
+}
+```
+
+## Read them
+
+Save this as `try.ts`. It prints the report as it arrives, reads the orders line by line, then reads one order and leaves:
+
+```ts title="try.ts" from="examples/docs/common/streaming/try.ts"
+import { stdout } from "node:process";
+import { z } from "zod";
+import { app } from "./server";
+
+// Print each piece of a body as it arrives.
+const report = await app.fetch("/report");
+const pieces = report.body?.pipeThrough(new TextDecoderStream());
+for await (const piece of pieces ?? []) stdout.write(piece);
+
+// Read NDJSON line by line, checking each one.
+const Order = z.object({ id: z.number(), loaf: z.string() });
+const answer = await app.fetch("/orders");
+console.log(answer.headers.get("content-type"));
+const received: string[] = [];
+let rest = "";
+const decoder = new TextDecoderStream();
+for await (const piece of answer.body?.pipeThrough(decoder) ?? []) {
+  const parts = (rest + piece).split("\n");
+  rest = parts.pop() ?? "";
+  for (const line of parts) {
+    const order = Order.parse(JSON.parse(line));
+    received.push(`order ${order.id}: ${order.loaf}`);
+  }
+}
+console.log(received.join("\n"));
+
+// A client that reads one line, then leaves.
+const partial = await app.fetch("/orders");
+const reader = partial.body?.getReader();
+await reader?.read();
+await reader?.cancel();
+await Bun.sleep(100);
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+oven 1: ok
+oven 2: ok
+oven 3: ok
+all ovens checked
+application/x-ndjson
+orders stream closed after 4
+order 1: rye
+order 2: spelt
+order 3: sourdough
+order 4: brioche
+orders stream closed after 1
+```
+
+The last line is the server's: the client read one order and left, so the generator stopped there and made no more.
+
+## How it works
+
+- **The first `res.write()` sends the headers**, so set the content type before it. Each later `write()` sends one more piece, and `res.end()` finishes the answer.
+- **Start the writing without awaiting it.** The handler returns at once, and `report(res)` keeps writing after it. If it fails halfway, the `.catch()` ends the answer rather than leaving the client waiting.
+- **`res.write()` returns `false` when the client falls behind**, once 64 KiB are waiting for it. The piece is still queued, but a writer that keeps going fills memory without limit. Wait for the `drain` event, as `report()` does, before writing more.
+- **`res.send(generator)` streams what an async generator yields**, one piece per `yield`, and ends when it returns. A generator does nothing until the client asks for the next piece, so a slow reader slows it down by itself.
+- **When the client leaves, the generator is stopped** at its next `yield`, and its `finally` runs. Close files and database cursors there.
+- **NDJSON is one JSON value per line**, with the type `application/x-ndjson`. A line can arrive split across two pieces, so the reader keeps the part after the last `\n` until the rest comes.
+- **`chunks(Order, { framing: "ndjson" })`** says what each line holds. With `responseValidation` on, each line is checked as it is sent, and the API document lists it, so a generated client can read the stream typed.
+
+## Things to know
+
+- **A response transform such as compression holds pieces back.** Call `res.flush()` to send what it holds, or leave such routes out of compression.
+- **The adapter's `close()` waits for open streams**, for at most `closeDrainTimeout` (10 seconds by default), then cuts them.
+- **Behind a proxy, check that it does not buffer the answer.** nginx holds a streamed answer whole unless you set `proxy_buffering off` for that route, or send `X-Accel-Buffering: no`.
+
+## Next
+
+[Stream video with range requests in Bun](/common/how-to/stream-video-with-range-requests/) streams files a player can seek in. To list the stream in your API document, read [Generate OpenAPI docs for a Bun API](/common/api-docs/).

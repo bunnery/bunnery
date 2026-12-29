@@ -1,0 +1,132 @@
+---
+title: Rotate TLS certificates without a restart
+navTitle: Rotate certificates
+description: Replace a Bun server's TLS certificate before it expires without dropping a connection, revoke a client's certificate, and warn when expiry is near.
+related:
+  - /common/client-certificates/
+  - /common/how-to/make-test-certificates/
+  - /common/how-to/shut-down-gracefully/
+---
+
+A TLS certificate runs out, often after 90 days, and a client certificate sometimes has to be cut off before then, when a laptop is lost or a partner leaves. `Bun.serve` reads its certificate once, when it starts listening, so a new one normally means a restart, which drops every open connection. @bunnery/common's `rotateListener()` starts a second listener with the new certificate on the same port, lets the requests in progress finish on the old one, then closes it. This page rotates a certificate with 20 days left, revokes a client in the same step, and reports the days left for a monitor. [Verify client certificates with mTLS in Bun](/common/client-certificates/) explains `mtls()`.
+
+**You will need** Linux, where two listeners can share a port, and the `openssl` command, which `testCa()` uses to make the certificates.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir rotation
+cd rotation
+bun init -y
+bun add @bunnery/common
+```
+
+## Rotate while serving
+
+Save this as `server.ts`. It makes its certificates with `testCa()`; in your app, read your real files instead:
+
+```ts title="server.ts" from="examples/docs/common/how-to/rotate-tls-certificates/server.ts"
+import type { LogEvent } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { certificateExpiry, mtls, rotateListener } from "@bunnery/common/mtls";
+import { testCa } from "@bunnery/common/mtls/testing";
+
+// Stand-ins for your real files: a server certificate with
+// 20 days left, and two partners' client certificates.
+const ca = testCa();
+const current = ca.server({ days: 20 });
+const billing = ca.client("billing-api");
+const laptop = ca.client("old-laptop");
+
+// mtls() warns when a certificate has under 30 days left.
+const logger = (event: LogEvent) => {
+  console.log(`${event.level}: ${event.message}`);
+};
+
+let serving = current.cert;
+const app = new BunHttpAdapter(0, {
+  // Lets a second listener share the port while the first
+  // finishes. Linux only.
+  server: {
+    reusePort: true,
+    tls: mtls({ ...current, clientCa: ca.cert, logger }),
+  },
+});
+
+// For a monitor: how long the certificate in use has left.
+app.get("/health", (_req, res) => {
+  const [soonest] = certificateExpiry(serving);
+  res.json({ daysLeft: soonest?.daysLeft });
+});
+app.get("/slow", async (_req, res) => {
+  await Bun.sleep(300);
+  res.send("finished");
+});
+
+await app.listen(0, "127.0.0.1");
+const origin = `https://localhost:${app.listeningPort}`;
+
+type Client = typeof billing;
+async function call(path: string, { cert, key }: Client) {
+  const tls = { ca: ca.cert, cert, key };
+  try {
+    const answer = await fetch(`${origin}${path}`, { tls });
+    return `${answer.status} ${await answer.text()}`;
+  } catch {
+    return "refused at the handshake";
+  }
+}
+
+console.log("before:", await call("/health", billing));
+const inFlight = call("/slow", billing);
+
+// A renewed certificate, and a list that revokes the laptop.
+const renewed = ca.server({ days: 90 });
+const crl = ca.revoke(laptop);
+const next = { ...renewed, clientCa: ca.cert, crl, logger };
+await rotateListener(app, mtls(next));
+serving = renewed.cert;
+
+console.log("in flight:", await inFlight);
+console.log("after:", await call("/health", billing));
+console.log("laptop:", await call("/health", laptop));
+
+await app.close();
+ca.cleanup();
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+warn: mtls: a server certificate expires within 30 days
+before: 200 {"daysLeft":19}
+in flight: 200 finished
+after: 200 {"daysLeft":89}
+laptop: refused at the handshake
+```
+
+The slow request started before the rotation and finished after it, on the old listener. Every new connection got the renewed certificate, and the revoked laptop could no longer connect.
+
+## What the important lines do
+
+- **`reusePort: true`** lets two listeners hold the same port at once, which is what makes the swap seamless. Linux allows it. On macOS and Windows `rotateListener()` throws and the old listener keeps serving, so restart the process there.
+- **`rotateListener(app, tls)`** takes the new TLS settings: a new certificate, a new client CA, a revocation list, or all three. It checks them as `mtls()` does before it binds, so a broken file never replaces a working one. The old listener drains for at most the adapter's `closeDrainTimeout`, 10 seconds by default.
+- **`ca.revoke(laptop)`** stands in for your CA's revocation list (CRL), the file naming the certificates it has withdrawn. With `crl`, a revoked client is refused before any route runs. Give one CRL for each client CA: a client whose CA has none in the list is refused too.
+- **`mtls()` warns when a certificate has under 30 days left**, once, through its `logger`.
+- **`certificateExpiry(pem)`** lists each certificate in a PEM file with its `validTo` and `daysLeft`, soonest first. Answer it from a health route, and alert well before it reaches 0.
+
+## When to rotate
+
+Run the rotation when the new files arrive: from the tool that renews them (certbot's deploy hook, a secrets manager's event), on a signal such as `SIGHUP`, or on a daily timer that compares the files on disk with the ones in use. Read the files with `Bun.file()` each time, and keep the old ones until the new listener is up.
+
+## Not working?
+
+- **`rotateListener()` throws that the adapter does not listen with `reusePort`.** Set `server: { reusePort: true }` in the options the adapter is made with.
+- **Every client is refused after adding `crl`.** One client CA has no revocation list. Give one for each.
+- **Clients still see the old certificate.** They reuse a connection made before the rotation. It keeps the old certificate until it closes, within `closeDrainTimeout`.
+
+## Next
+
+[Make test TLS certificates with bunnery-tls](/common/how-to/make-test-certificates/) makes certificates to practise with. [Shut down a Bun server without dropping requests](/common/how-to/shut-down-gracefully/) uses the same drain when the process stops.

@@ -1,0 +1,120 @@
+---
+title: Use the HTTP QUERY method in a Bun API
+navTitle: The QUERY method
+description: "Accept searches too long for a URL with the new HTTP QUERY method: a body like POST, but safe to repeat and cache like GET, in a Bun API and through CORS."
+related:
+  - /common/routing/
+  - /common/how-to/enable-cors/
+  - /common/how-to/validate-query-strings/
+---
+
+A search with fifty authors, a date range and a few filters does not fit well in a URL: servers and proxies cut long URLs, and a URL ends up in every log. Sending it with `POST` works, but `POST` says "this changes something", so nothing may repeat or cache it. The HTTP `QUERY` method is the new answer: a request with a body, like `POST`, that only reads, like `GET`. @bunnery/common routes it with `app.query()`. This page adds a book search with `QUERY`, checks its body with a schema, and lets a browser app on another site call it. [Routes and URL parameters in Bun](/common/routing/) explains routes in general.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir book-search
+cd book-search
+bun init -y
+bun add @bunnery/common zod
+```
+
+## Add the QUERY route
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/use-the-query-method/server.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { z } from "zod";
+
+const books = [
+  { title: "Emma", author: "Jane Austen", year: 1815 },
+  { title: "Persuasion", author: "Jane Austen", year: 1817 },
+  { title: "Middlemarch", author: "George Eliot", year: 1871 },
+];
+
+// A search with more fields than a URL comfortably holds.
+const Search = z.object({
+  authors: z.array(z.string()).min(1).max(50),
+  from: z.number().int().optional(),
+  to: z.number().int().optional(),
+});
+
+export const app = new BunHttpAdapter();
+
+// The browser app on another origin may send QUERY too:
+// CORS leaves it out unless you list it.
+app.enableCors({
+  origin: ["https://shop.example.com"],
+  methods: "GET,HEAD,POST,QUERY",
+});
+
+app.query("/books", validate({ body: Search }), (req, res) => {
+  const { authors, from = 0, to = 9999 } = req.body;
+  const found = books.filter(
+    (book) =>
+      authors.includes(book.author) && book.year >= from && book.year <= to,
+  );
+  res.json(found.map((book) => book.title));
+});
+
+if (import.meta.main) {
+  await app.listen(3000);
+  console.log(`Listening on ${app.url}`);
+}
+```
+
+## Search
+
+Save this as `try.ts`:
+
+```ts title="try.ts" from="examples/docs/common/how-to/use-the-query-method/try.ts"
+import { app } from "./server";
+
+const search = { authors: ["Jane Austen"], from: 1816 };
+const answer = await app.fetch("/books", {
+  method: "QUERY",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(search),
+});
+console.log(answer.status, await answer.text());
+
+const get = await app.fetch("/books");
+console.log("GET", get.status);
+
+const preflight = await app.fetch("/books", {
+  method: "OPTIONS",
+  headers: {
+    Origin: "https://shop.example.com",
+    "Access-Control-Request-Method": "QUERY",
+  },
+});
+const methods = preflight.headers.get("access-control-allow-methods");
+console.log("preflight", preflight.status, methods);
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+200 ["Persuasion"]
+GET 404
+preflight 204 GET,HEAD,POST,QUERY
+```
+
+## What the important lines do
+
+- **`app.query("/books", …)`** answers `QUERY` requests to `/books`, and only those: a `GET` to the same path is a `404`, unless you add a `GET` route too. It is Express 5's `app.query`.
+- **The body is read as it is for `POST`**, so `validate({ body: Search })` checks it and types `req.body`. `req.query` is still the URL's own query string, which a `QUERY` request may also have.
+- **`methods: "GET,HEAD,POST,QUERY"`** lists `QUERY` in the answer to a browser's preflight. Like the `cors` package, the default list leaves it out, so without it a browser on another site refuses to send the search.
+- **Bun's `fetch` sends `QUERY` with its body**, as `try.ts` shows through the app. Browsers send it too, with `fetch(url, { method: "QUERY", body })`.
+
+## Not working?
+
+- **A proxy or an older HTTP library refuses the request**, often with `405` or `501`. `QUERY` is new, and some software in between does not know it yet. Keep a `POST` route beside it for those clients, with the same handler.
+- **The browser says the method is not allowed by CORS.** Add `QUERY` to `methods`.
+
+## Next
+
+[Enable CORS in Bun for one website](/common/how-to/enable-cors/) covers the other CORS settings. [Validate query strings and headers in Bun](/common/how-to/validate-query-strings/) checks a URL's own query string.

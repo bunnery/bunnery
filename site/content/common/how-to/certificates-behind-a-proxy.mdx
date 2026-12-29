@@ -1,0 +1,165 @@
+---
+title: Read client certificates from nginx or Envoy
+navTitle: Certificates via a proxy
+description: When nginx, Envoy, an AWS load balancer or Cloudflare checks client certificates for you, read the one it forwards in Bun, and trust only that proxy's header.
+related:
+  - /common/client-certificates/
+  - /common/how-to/make-test-certificates/
+  - /common/behind-a-proxy/
+---
+
+Often your Bun app does not see the client's certificate at all: nginx, Envoy, a cloud load balancer or Cloudflare checks it at the connection, then passes the request on with the certificate in a header. Your app has to read that header, in that proxy's own format, and believe it only when it really came from the proxy. Anyone who reaches the app directly could write the same header. @bunnery/common's `forwardedClientCertificate()` does both. This page reads one certificate as nginx, Envoy and Cloudflare send it, and refuses a forged one. [Verify client certificates with mTLS in Bun](/common/client-certificates/) explains client certificates.
+
+**You will need** the `openssl` command, which `try.ts` uses to make a test certificate.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir partner-gateway
+cd partner-gateway
+bun init -y
+bun add @bunnery/common
+```
+
+## Read the proxy's header
+
+Save this as `server.ts`. `makeApp` takes the proxy's format, so `try.ts` can try three:
+
+```ts title="server.ts" from="examples/docs/common/how-to/certificates-behind-a-proxy/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import type { ForwardedCertificatePreset } from "@bunnery/common/mtls";
+import {
+  clientCertificate,
+  forwardedClientCertificate,
+} from "@bunnery/common/mtls";
+
+// from: the proxy's format. proxies: the only peers whose
+// certificate header is believed.
+export function makeApp(from: ForwardedCertificatePreset) {
+  const app = new BunHttpAdapter();
+  app.use(forwardedClientCertificate({ from, proxies: "loopback" }));
+
+  app.get("/whoami", (req, res) => {
+    const seen = clientCertificate(req);
+    if (!seen) {
+      return res.status(401).json({ error: "No client certificate" });
+    }
+    res.json({ subject: seen.subject, uris: seen.uris });
+  });
+  return app;
+}
+```
+
+## Send it as each proxy would
+
+Save this as `try.ts`. It makes a client certificate with `testCa()`, then sends it the way each proxy does, from the proxy's address, `127.0.0.1`:
+
+```ts title="try.ts" from="examples/docs/common/how-to/certificates-behind-a-proxy/try.ts"
+import { X509Certificate } from "node:crypto";
+import type { ForwardedCertificatePreset } from "@bunnery/common/mtls";
+import { testCa } from "@bunnery/common/mtls/testing";
+import { makeApp } from "./server";
+
+// A client certificate, as the proxy would have checked it.
+const ca = testCa();
+const uri = "spiffe://example.test/billing-api";
+const { cert: pem } = ca.client("billing-api", { uris: [uri] });
+const der = new X509Certificate(pem).raw.toString("base64");
+
+// What each proxy sends: the same certificate, its own way.
+const nginx = {
+  "x-ssl-client-cert": encodeURIComponent(pem),
+  "x-ssl-client-verify": "SUCCESS",
+};
+const envoy = {
+  "x-forwarded-client-cert": `Cert="${encodeURIComponent(pem)}"`,
+};
+const cloudflare = { "client-cert": `:${der}:` };
+type Headers = Record<string, string>;
+const proxies: [ForwardedCertificatePreset, Headers][] = [
+  ["nginx", nginx],
+  ["envoy", envoy],
+  ["cloudflare", cloudflare],
+];
+
+for (const [from, headers] of proxies) {
+  const app = makeApp(from);
+  const answer = await app.fetch("/whoami", {
+    headers,
+    remoteAddress: "127.0.0.1",
+  });
+  console.log(from.padEnd(10), answer.status, await answer.text());
+}
+
+// The same header, sent straight to the app, not via the proxy.
+const app = makeApp("nginx");
+const forged = await app.fetch("/whoami", {
+  headers: nginx,
+  remoteAddress: "198.51.100.9",
+});
+console.log("forged    ", forged.status, await forged.text());
+
+// The proxy sends something that is not a certificate.
+const junk = { ...nginx, "x-ssl-client-cert": "nope" };
+const broken = await app.fetch("/whoami", {
+  headers: junk,
+  remoteAddress: "127.0.0.1",
+});
+console.log("malformed ", broken.status, await broken.text());
+
+ca.cleanup();
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+nginx      200 {"subject":"CN=billing-api","uris":["spiffe://example.test/billing-api"]}
+envoy      200 {"subject":"CN=billing-api","uris":["spiffe://example.test/billing-api"]}
+cloudflare 200 {"subject":"CN=billing-api","uris":["spiffe://example.test/billing-api"]}
+forged     401 {"error":"No client certificate"}
+malformed  400 {"type":"urn:bun-common:error:client-certificate-malformed","title":"Client certificate header malformed","status":400,"code":"client-certificate-malformed","detail":"The x-ssl-client-cert header from the proxy is not valid: no PEM certificate."}
+```
+
+## What the important lines do
+
+- **`from`** names the proxy's format: `"nginx"`, `"envoy"`, `"cloudflare"`, `"aws-alb"`, `"gcp"`, `"traefik"` or `"rfc9440"`, the standard one. Each reads its own header. A proxy that sends only a thumbprint, in a header you name, is `{ header: "x-client-cert-sha256", thumbprint: true }`.
+- **`proxies: "loopback"`** is the list of addresses whose header is believed, checked against the connection itself, never against `X-Forwarded-For`. Use the proxy's real address or range, such as `"10.0.0.0/8"`.
+- **From any other address, the header is removed** before your routes run, so the forged request reads no certificate at all, rather than the one it claimed.
+- **A broken value from the proxy is a `400`**, because a proxy sending something that is not a certificate is set up wrong, and staying quiet would hide it.
+- **`clientCertificate(req)`** gives the certificate's `subject`, its `uris` (where a SPIFFE id lives), its `dnsNames` and its `thumbprint`. To let only some through, put `requireClientCertificate({ thumbprints })` or `{ uris }` on the route.
+- **`proxies` is its own list**, apart from the adapter's `trustProxy`: trusting a proxy to report the client's address and trusting it to vouch for a certificate are two decisions.
+
+## Set up the proxy
+
+The proxy checks the certificate, then **replaces** the header on every request, so a client cannot send its own. For nginx:
+
+```text
+ssl_client_certificate /etc/nginx/partners-ca.pem;
+ssl_verify_client on;
+
+location / {
+  proxy_set_header X-SSL-Client-Cert $ssl_client_escaped_cert;
+  proxy_set_header X-SSL-Client-Verify $ssl_client_verify;
+  proxy_pass http://127.0.0.1:3000;
+}
+```
+
+For Envoy, in the HTTP connection manager:
+
+```yaml
+forward_client_cert_details: SANITIZE_SET
+set_current_client_cert_details:
+  cert: true
+```
+
+## Not working?
+
+- **Every request reads no certificate.** The request does not come from an address in `proxies`. In Docker, the proxy arrives from the bridge network's gateway, not `127.0.0.1`: give the network a fixed subnet and list that address.
+- **Requests without a certificate never reach the app.** The proxy refuses them at the connection. To let a route decide, make the proxy's check optional (nginx `ssl_verify_client optional`).
+- **Anyone can reach the app's port.** Then the address check is all that stands between a client and a forged header. Let the app listen only where the proxy can reach it.
+
+## Next
+
+[Make test TLS certificates with bunnery-tls](/common/how-to/make-test-certificates/) makes certificates to try this with. Every format and option is in [Client certificates: mTLS options](/common/reference/mtls/).

@@ -1,0 +1,159 @@
+---
+title: Document WebSocket channels with AsyncAPI
+navTitle: AsyncAPI
+description: Generate an AsyncAPI 3.0 document from a Bun server's WebSocket channels and server-sent event streams, with every message's schema, and show it on a page.
+related:
+  - /common/channels/
+  - /common/api-docs/
+  - /common/live-updates/
+---
+
+OpenAPI describes requests and their answers, but not a WebSocket that stays open, or an event stream the server keeps writing to. AsyncAPI is the standard for those: it lists each channel, the messages a client may send on it and the ones it gets back, each with its schema. @bunnery/common writes that document from your routes. `generateAsyncApi(app)` reads every channel made with `defineChannel()` and every route declared with `sse()`, so the document cannot fall behind the code. This page documents a chat room and its event-stream fallback, and serves the document with a page that shows it. [Validate WebSocket messages with a schema](/common/channels/) explains `defineChannel()`.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir bakery-chat
+cd bakery-chat
+bun init -y
+bun add @bunnery/common zod
+```
+
+## Declare the channels
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/asyncapi/server.ts"
+import { BunHttpAdapter, defineChannel, sse, validate } from "@bunnery/common";
+import { docsRouter, generateAsyncApi } from "@bunnery/common/lib/docs";
+import { z } from "zod";
+
+export const app = new BunHttpAdapter();
+
+const Room = z.object({ room: z.string().regex(/^[a-z-]+$/) });
+const Said = z.object({ by: z.string(), text: z.string() });
+
+// A WebSocket channel: what a client sends, what it gets.
+const chat = defineChannel({
+  path: "/rooms/:room",
+  request: { params: Room },
+  receives: { say: z.object({ text: z.string().max(200) }) },
+  sends: { said: Said },
+  replies: { say: "said" },
+  // For clients that cannot hold a socket open.
+  fallback: "/rooms/:room/events",
+  meta: { name: "chat", description: "A chat room" },
+});
+
+app.ws(
+  chat.path,
+  chat.checks(),
+  chat.handler({ say: (_ws, msg) => ({ by: "you", ...msg }) }),
+  chat.options(),
+);
+
+// The same messages as server-sent events.
+const events = sse({ said: Said });
+const stream = { content: { "text/event-stream": events } };
+app.get(
+  "/rooms/:room/events",
+  validate({ params: Room }, { responses: { 200: stream } }),
+  (_req, res) => {
+    const writer = res.sse({ contract: events });
+    const said = { by: "bot", text: "welcome" };
+    void writer.send({ event: "said", data: said });
+    void writer.close();
+  },
+);
+
+// The document, made from the routes, and a page showing it.
+const info = { title: "Bakery chat", version: "1.0.0" };
+app.use(
+  "/docs",
+  docsRouter({
+    asyncapi: () => generateAsyncApi(app, info).document,
+    // The page at /docs/asyncapi, off unless you ask for it.
+    viewer: { asyncapi: "asyncapi" },
+  }),
+);
+
+if (import.meta.main) {
+  await app.listen(3000);
+  console.log(`AsyncAPI page: ${app.url}docs/asyncapi`);
+}
+```
+
+## Read the document
+
+Save this as `try.ts`. It fetches the document through the app, without a port, and prints its channels and operations:
+
+```ts title="try.ts" from="examples/docs/common/asyncapi/try.ts"
+import { z } from "zod";
+import { app } from "./server";
+
+// Read the parts of the document this page looks at.
+const Channel = z.object({
+  address: z.string(),
+  messages: z.record(z.string(), z.object({})),
+});
+const Operation = z.object({
+  action: z.string(),
+  channel: z.object({ $ref: z.string() }),
+});
+const Document = z.object({
+  asyncapi: z.string(),
+  channels: z.record(z.string(), Channel),
+  operations: z.record(z.string(), Operation),
+});
+
+const answer = await app.fetch("/docs/asyncapi.json");
+const doc = Document.parse(await answer.json());
+console.log("AsyncAPI", doc.asyncapi);
+for (const [name, channel] of Object.entries(doc.channels)) {
+  const messages = Object.keys(channel.messages).join(", ");
+  console.log(`${name}: ${channel.address} (${messages})`);
+}
+for (const [name, operation] of Object.entries(doc.operations)) {
+  const where = operation.channel.$ref.split("/").pop();
+  console.log(`${name}: ${operation.action} on ${where}`);
+}
+
+const page = await app.fetch("/docs/asyncapi");
+console.log("page", page.status, page.headers.get("content-type"));
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+AsyncAPI 3.0.0
+chat: /rooms/{room} (say, error, said)
+roomsByRoomEvents: /rooms/{room}/events (said)
+receiveChatSay: receive on chat
+sendChat: send on chat
+sendRoomsByRoomEvents: send on roomsByRoomEvents
+page 200 text/html; charset=utf-8
+```
+
+To see the page, run `bun server.ts` and open `http://localhost:3000/docs/asyncapi`.
+
+## What is in the document
+
+- **One channel per `defineChannel()`**, named by its `meta.name` (`chat`), at its address with the path's parameters in braces. The `room` parameter carries the schema it is checked with.
+- **Its messages** are what `receives` and `sends` declare, each with its schema, wrapped in the `{ type, id, data }` envelope they travel in. `error` is the frame the channel sends when a message fails its check, which every channel has.
+- **Its operations** say who sends what. `receiveChatSay` is the server receiving `say`, and its `reply` is `said`, because `replies` pairs them. `sendChat` is the server sending.
+- **An `sse()` route is a channel of its own**, and its events are its messages, sent as they are, with no envelope. The chat channel names it as its fallback.
+- **A plain `app.ws()` route is in the document too**, as one message of any shape each way, until you describe it with `app.webSocketAdapter.describeChannel(path, { receives, sends })`.
+- **`generateAsyncApi()` also returns `warnings`**: what it could not write exactly, such as a schema with no JSON Schema form, is listed there rather than dropped silently.
+
+## Serving it
+
+- **`/docs/asyncapi.json`** is always served. Tools read it: AsyncAPI's generators make clients and stubs from it, and a contract test can compare it with a saved copy.
+- **The page at `/docs/asyncapi` is off unless you ask for it**, because it loads the AsyncAPI viewer's script from a CDN into your site. `viewer: { asyncapi: "self-hosted" }` serves one from your own server instead, which needs `@bunnery/ui` installed.
+- **Keep it behind a login in production**, with `docsRouter`'s `authorize` option: it runs before every docs route.
+- **`docsRouter` takes `openapi` too**, so one mount serves both documents. [Generate OpenAPI docs for a Bun API](/common/api-docs/) shows that half.
+
+## Next
+
+[Live updates with server-sent events in Bun](/common/live-updates/) builds an event stream to document. Every option is in [OpenAPI and AsyncAPI generation options](/common/reference/api-docs/).
