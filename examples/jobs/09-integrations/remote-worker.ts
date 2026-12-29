@@ -15,6 +15,11 @@
  * its progress, which the worker writes. The executor needs no access to the
  * queue's store.
  *
+ * Each attempt goes with an idempotency key, the same on every delivery of
+ * that attempt, so an executor with a store answers a redelivery from it
+ * without running the job twice. The key holds the job's `createdAt`, so a
+ * job added again under a finished job's id is a job of its own.
+ *
  * Here both ends run in this process, the executor on `Bun.serve` behind a
  * small switch that can make it answer 404, the way a misrouted deployment
  * would.
@@ -150,6 +155,21 @@ try {
       worker.target.remote?.name === "media-executor" &&
       worker.target.remote.protocol === 1,
     worker.target,
+  );
+
+  step("6. A job added again under a finished job's id runs again");
+  // The worker's idempotency key carries the job's createdAt, so the
+  // executor tells the new job from the one it remembers.
+  const first = await queue.add("resize", { width: 200 }, { jobId: "thumb-1" });
+  await settled(first.id, "completed");
+  await queue.remove("thumb-1");
+  await Bun.sleep(2); // a later millisecond: the new job's createdAt is its own
+  await queue.add("resize", { width: 800 }, { jobId: "thumb-1" });
+  const again = await settled("thumb-1", "completed");
+  checkEqual(
+    "the new job's own result, not the earlier one's",
+    again.returnValue,
+    { width: 800, bytes: 9600 },
   );
 } finally {
   await worker.close();

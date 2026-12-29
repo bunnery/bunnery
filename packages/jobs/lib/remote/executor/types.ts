@@ -50,8 +50,9 @@ export interface RemoteJob<TData = unknown> {
   /** The job's parent in a flow, or `null`. */
   readonly parent: RemoteJobParent | null;
   /**
-   * `<namespace>:<queue>:<jobId>:<attempt>`: the same on every delivery of
-   * this attempt. A handler that writes somewhere durable keys its writes by
+   * `<namespace>:<queue>:<jobId>:<createdAt>:<attempt>` from a bunnery
+   * worker: the same on every delivery of this attempt, and different for
+   * any other, a job added again under an earlier job's id included. A handler that writes somewhere durable keys its writes by
    * it, because a push-mode handler must be idempotent: without a store, a
    * redelivered attempt runs again.
    */

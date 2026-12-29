@@ -341,7 +341,9 @@ These rules make sending again safe.
 
 Each attempt has an `idempotencyKey`, the same on every delivery of that
 attempt and different for every other attempt (*informative:* the reference
-worker uses `<namespace>:<queue>:<job id>:<attempt>`). An executor that
+worker uses `<namespace>:<queue>:<job id>:<created at>:<attempt>`, where
+`<created at>` is the job's `createdAt` in epoch milliseconds, so a job added
+again under the id of an earlier one gets keys of its own). An executor that
 advertises `idempotency`:
 
 - MUST record an attempt's outcome under its key once it finishes, and keep
@@ -882,10 +884,10 @@ POST /bun-jobs HTTP/1.1
 host: executor.example.com
 bun-jobs-id: inv-1
 bun-jobs-protocol: 1
-bun-jobs-signature: t=1790000000,v1=5a68b022815911a7ee5a1b6569b2a090ab5b497769010a99ea3cede0a8a74b48
+bun-jobs-signature: t=1790000000,v1=5cf24160d7f491ae296b0585b2788c6097d7cb4dbd04f8f36ad65af3b93b671d
 content-type: application/json
 
-{"v":1,"op":"invoke","id":"inv-1","kind":"job","now":1790000000000,"deadlineAt":1790000060000,"namespace":"app","queue":"media","worker":{"id":"w-1","key":"media-worker"},"jobs":[{"id":"42","name":"resize","data":{"src":"a.png"},"attempt":1,"maxAttempts":3,"timeoutMs":30000,"idempotencyKey":"app:media:42:1","fence":"tok-9f2c:1789999999000","delivery":1}]}
+{"v":1,"op":"invoke","id":"inv-1","kind":"job","now":1790000000000,"deadlineAt":1790000060000,"namespace":"app","queue":"media","worker":{"id":"w-1","key":"media-worker"},"jobs":[{"id":"42","name":"resize","data":{"src":"a.png"},"attempt":1,"maxAttempts":3,"timeoutMs":30000,"idempotencyKey":"app:media:42:1789999940000:1","fence":"tok-9f2c:1789999999000","delivery":1}]}
 ```
 
 ```http
@@ -906,10 +908,10 @@ POST /bun-jobs HTTP/1.1
 host: executor.example.com
 bun-jobs-id: inv-2
 bun-jobs-protocol: 1
-bun-jobs-signature: t=1790000000,v1=bf4d3eefaa0b087bea204c6f40b06396660038bbe604a6d3013fc847a46330b6
+bun-jobs-signature: t=1790000000,v1=3408ed379d52d19ce485f92ffa5ac8a99070916dc158814dbd0e3732b58bdd33
 content-type: application/json
 
-{"v":1,"op":"invoke","id":"inv-2","kind":"job","now":1790000000000,"deadlineAt":1790000060000,"namespace":"app","queue":"media","worker":{"id":"w-1","key":"media-worker"},"jobs":[{"id":"42","name":"resize","data":{"src":"a.png"},"attempt":1,"maxAttempts":3,"timeoutMs":30000,"idempotencyKey":"app:media:42:1","fence":"tok-9f2c:1789999999000","delivery":2}]}
+{"v":1,"op":"invoke","id":"inv-2","kind":"job","now":1790000000000,"deadlineAt":1790000060000,"namespace":"app","queue":"media","worker":{"id":"w-1","key":"media-worker"},"jobs":[{"id":"42","name":"resize","data":{"src":"a.png"},"attempt":1,"maxAttempts":3,"timeoutMs":30000,"idempotencyKey":"app:media:42:1789999940000:1","fence":"tok-9f2c:1789999999000","delivery":2}]}
 ```
 
 ```http
@@ -931,10 +933,10 @@ host: executor.example.com
 accept: text/event-stream, application/x-ndjson;q=0.5, application/json;q=0.1
 bun-jobs-id: inv-3
 bun-jobs-protocol: 1
-bun-jobs-signature: t=1790000000,v1=85dd7b24b814bbb8abf4b94eee844425f91aaeb9902a6eca26dd1ccbd5b7fb19
+bun-jobs-signature: t=1790000000,v1=2f08fe1eac8907efc7124cade67f80d677481d00dd8f77d7d211fd78105fb2df
 content-type: application/json
 
-{"v":1,"op":"invoke","id":"inv-3","kind":"job","now":1790000000000,"deadlineAt":1790000060000,"namespace":"app","queue":"media","worker":{"id":"w-1","key":"media-worker"},"jobs":[{"id":"43","name":"resize","data":{"src":"a.png"},"attempt":1,"maxAttempts":3,"timeoutMs":30000,"idempotencyKey":"app:media:43:1","fence":"tok-9f2c:1789999999000","delivery":1}]}
+{"v":1,"op":"invoke","id":"inv-3","kind":"job","now":1790000000000,"deadlineAt":1790000060000,"namespace":"app","queue":"media","worker":{"id":"w-1","key":"media-worker"},"jobs":[{"id":"43","name":"resize","data":{"src":"a.png"},"attempt":1,"maxAttempts":3,"timeoutMs":30000,"idempotencyKey":"app:media:43:1789999940000:1","fence":"tok-9f2c:1789999999000","delivery":1}]}
 ```
 
 ```http
@@ -2446,10 +2448,10 @@ frame:    "BJ1 0 0 ROP-nJGam2uGNx_2B4zMFJ-0xqY5zLtWtm2Yo-aOhFc {\"op\":\"welcome
 sid:      "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg"
 dir:      g
 seq, ack: 1, 0
-json:     "{\"op\":\"invoke\",\"v\":1,\"id\":\"inv_01JB7Q2M9S0P\",\"kind\":\"job\",\"now\":1790000000456,\"deadlineAt\":1790000025456,\"namespace\":\"shop\",\"queue\":\"media\",\"jobs\":[{\"id\":\"01JB7Q2M8ZRT9V\",\"name\":\"resize-image\",\"data\":{\"url\":\"https://example.com/a.png\"},\"attempt\":1,\"maxAttempts\":3,\"timeoutMs\":20000,\"idempotencyKey\":\"shop:media:01JB7Q2M8ZRT9V:1\",\"fence\":\"h7f3-4211-1789:1790000000400\",\"delivery\":1}],\"at\":1790000000456}"
-macInput: "BJ1\nq3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg\ng\n1\n0\n{\"op\":\"invoke\",\"v\":1,\"id\":\"inv_01JB7Q2M9S0P\",\"kind\":\"job\",\"now\":1790000000456,\"deadlineAt\":1790000025456,\"namespace\":\"shop\",\"queue\":\"media\",\"jobs\":[{\"id\":\"01JB7Q2M8ZRT9V\",\"name\":\"resize-image\",\"data\":{\"url\":\"https://example.com/a.png\"},\"attempt\":1,\"maxAttempts\":3,\"timeoutMs\":20000,\"idempotencyKey\":\"shop:media:01JB7Q2M8ZRT9V:1\",\"fence\":\"h7f3-4211-1789:1790000000400\",\"delivery\":1}],\"at\":1790000000456}"
-mac:      Sldad4Wtw_UxI_pXysNmwBMDwegcmXIf5zpHekD8_SY   (hex 4a575a7785adc3f53123fa57cac366c01303c1e81c99721fe73a477a40fcfd26)
-frame:    "BJ1 1 0 Sldad4Wtw_UxI_pXysNmwBMDwegcmXIf5zpHekD8_SY {\"op\":\"invoke\",\"v\":1,\"id\":\"inv_01JB7Q2M9S0P\",\"kind\":\"job\",\"now\":1790000000456,\"deadlineAt\":1790000025456,\"namespace\":\"shop\",\"queue\":\"media\",\"jobs\":[{\"id\":\"01JB7Q2M8ZRT9V\",\"name\":\"resize-image\",\"data\":{\"url\":\"https://example.com/a.png\"},\"attempt\":1,\"maxAttempts\":3,\"timeoutMs\":20000,\"idempotencyKey\":\"shop:media:01JB7Q2M8ZRT9V:1\",\"fence\":\"h7f3-4211-1789:1790000000400\",\"delivery\":1}],\"at\":1790000000456}"
+json:     "{\"op\":\"invoke\",\"v\":1,\"id\":\"inv_01JB7Q2M9S0P\",\"kind\":\"job\",\"now\":1790000000456,\"deadlineAt\":1790000025456,\"namespace\":\"shop\",\"queue\":\"media\",\"jobs\":[{\"id\":\"01JB7Q2M8ZRT9V\",\"name\":\"resize-image\",\"data\":{\"url\":\"https://example.com/a.png\"},\"attempt\":1,\"maxAttempts\":3,\"timeoutMs\":20000,\"idempotencyKey\":\"shop:media:01JB7Q2M8ZRT9V:1790000000000:1\",\"fence\":\"h7f3-4211-1789:1790000000400\",\"delivery\":1}],\"at\":1790000000456}"
+macInput: "BJ1\nq3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg\ng\n1\n0\n{\"op\":\"invoke\",\"v\":1,\"id\":\"inv_01JB7Q2M9S0P\",\"kind\":\"job\",\"now\":1790000000456,\"deadlineAt\":1790000025456,\"namespace\":\"shop\",\"queue\":\"media\",\"jobs\":[{\"id\":\"01JB7Q2M8ZRT9V\",\"name\":\"resize-image\",\"data\":{\"url\":\"https://example.com/a.png\"},\"attempt\":1,\"maxAttempts\":3,\"timeoutMs\":20000,\"idempotencyKey\":\"shop:media:01JB7Q2M8ZRT9V:1790000000000:1\",\"fence\":\"h7f3-4211-1789:1790000000400\",\"delivery\":1}],\"at\":1790000000456}"
+mac:      qEpuZLB4jIFjFJ1j_rYJeearbBhgn9Yn_T5qmWaiM6I   (hex a84a6e64b0788c8163149d63feb60979e6ab6c18609fd627fd3e6a9966a233a2)
+frame:    "BJ1 1 0 qEpuZLB4jIFjFJ1j_rYJeearbBhgn9Yn_T5qmWaiM6I {\"op\":\"invoke\",\"v\":1,\"id\":\"inv_01JB7Q2M9S0P\",\"kind\":\"job\",\"now\":1790000000456,\"deadlineAt\":1790000025456,\"namespace\":\"shop\",\"queue\":\"media\",\"jobs\":[{\"id\":\"01JB7Q2M8ZRT9V\",\"name\":\"resize-image\",\"data\":{\"url\":\"https://example.com/a.png\"},\"attempt\":1,\"maxAttempts\":3,\"timeoutMs\":20000,\"idempotencyKey\":\"shop:media:01JB7Q2M8ZRT9V:1790000000000:1\",\"fence\":\"h7f3-4211-1789:1790000000400\",\"delivery\":1}],\"at\":1790000000456}"
 ```
 
 **accepted, executor to gateway: seq 1, acknowledging the invoke**

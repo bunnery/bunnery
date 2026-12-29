@@ -3982,6 +3982,11 @@ How each answer is handled:
   `RemoteEndpointError` (`status`, `problem`), and retries per the job's
   `attempts`. A handler must still be idempotent: an executor that lost its
   record runs the job again.
+- **The key is the attempt's own**:
+  `<namespace>:<queue>:<job id>:<createdAt>:<attempt>`. A job added again
+  under the id of a finished one (after `remove()` or `removeOnComplete`) has
+  another `createdAt`, so it runs rather than getting the earlier job's
+  result. Key a handler's durable writes by `job.idempotencyKey`.
 - **An attempt the executor started and then lost fails, and counts.** When
   the executor had confirmed it was running a job and later has no record of
   it (it restarted mid-run, say), the attempt fails with

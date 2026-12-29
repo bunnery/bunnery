@@ -484,7 +484,7 @@ export async function renderTranscripts(): Promise<string> {
         attempt: 1,
         maxAttempts: 3,
         timeoutMs: 30_000,
-        idempotencyKey: `app:media:${id}:1`,
+        idempotencyKey: `app:media:${id}:${FROZEN_MS - 60_000}:1`,
         fence: `tok-9f2c:${FROZEN_MS - 1000}`,
         delivery: 1,
       });
