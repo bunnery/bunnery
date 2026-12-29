@@ -101,6 +101,16 @@ describe("createI18n", () => {
     expect(parts).toEqual(["Read the ", { a: ["terms"] }, ", Ada."]);
   });
 
+  it("types a rich message's result from its renderers", () => {
+    const en = createI18n({ catalogues: [CHECKOUT] }).forLocale("en");
+    const markdown = (words: readonly string[]): string =>
+      `[${words.join("")}](/terms)`;
+    // string[], inferred from the renderer, with no annotation on the result
+    // (one would infer it from the annotation). Adjacent text is joined.
+    const parts = en.rich(CHECKOUT.terms, { name: "Ada", link: markdown });
+    expect(parts.map((part) => part.length)).toEqual([9, 21]);
+  });
+
   it("isolates a value in a right-to-left locale", () => {
     const ar = createI18n({
       catalogues: [CHECKOUT],

@@ -62,6 +62,30 @@ export const g: (string | { a: readonly (string | { a: unknown })[] })[] =
 // @ts-expect-error a rich call needs a renderer for each tag
 fr.rich(CHECKOUT.terms, { name: "Ada" });
 
+/** A node a renderer makes, for the inference checks below. */
+interface Element {
+  readonly tag: string;
+  readonly children: readonly (string | Element)[];
+}
+const anchor = (children: readonly (string | Element)[]): Element => ({
+  tag: "a",
+  children,
+});
+// A typed renderer gives the node type: no annotation on the result.
+export const linked = fr.rich(CHECKOUT.terms, { name: "Ada", link: anchor });
+export const h: Equal<typeof linked, (string | Element)[]> = true;
+const markdown = (words: readonly string[]): string =>
+  `[${words.join("")}](/terms)`;
+export const text = fr.rich(CHECKOUT.terms, { name: "Ada", link: markdown });
+export const i: Equal<typeof text, string[]> = true;
+// An inline renderer's content is typed; its result infers no further.
+export const j = fr.rich(CHECKOUT.terms, {
+  name: "Ada",
+  link: (children) => children.length,
+});
+// @ts-expect-error a renderer must take the text it is given
+fr.rich(CHECKOUT.terms, { name: "Ada", link: (n: readonly number[]) => n[0] });
+
 // @ts-expect-error a key the catalogue keeps for itself has no entry
 void CHECKOUT.messages.key;
 

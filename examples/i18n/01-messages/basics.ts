@@ -101,6 +101,16 @@ checkEqual(
   en.rich(SHOP.terms, { link: (children) => `[${children.join("")}](/terms)` }),
   ["Read the ", "[terms](/terms)."],
 );
+// A renderer with typed parameters types the result: `string[]` here, so
+// each part is a string. An inline one, above, leaves it `unknown[]`.
+const markdownLink = (words: readonly string[]): string =>
+  `[${words.join("")}](/terms)`;
+const terms = en.rich(SHOP.terms, { link: markdownLink });
+checkEqual(
+  "rich() with a typed renderer gives text",
+  terms.map((part) => part.toUpperCase()).join(""),
+  "READ THE [TERMS](/TERMS).",
+);
 checkEqual(
   "numbers in the language's own format",
   i18n.forLocale("fr").format.number(1234.5),
