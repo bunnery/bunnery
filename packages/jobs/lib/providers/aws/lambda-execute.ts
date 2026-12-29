@@ -100,14 +100,22 @@ const KEYS = new Set([
   "endpoint",
 ]);
 
+/** An object's members, as the shared option checks read them. */
+type Members = Parameters<typeof requiredString>[0];
+
+/** Whether `value` is an object whose members can be read one by one. */
+function isMembers(value: unknown): value is Members {
+  return typeof value === "object" && value !== null;
+}
+
 /** Checks the options. */
 function validate(
   input: unknown,
 ): { value: LambdaExecuteConfig } | { issues: Issue[] } {
-  if (typeof input !== "object" || input === null) {
+  if (!isMembers(input)) {
     return { issues: [{ message: "options are required", path: ["region"] }] };
   }
-  const given = input as Record<string, unknown>;
+  const given = input;
   const issues: Issue[] = [];
   for (const key of Object.keys(given)) {
     if (!KEYS.has(key)) {
@@ -231,8 +239,8 @@ interface InvokeResult {
 
 /** Whether a function's answer is a payload format 2.0 result. */
 function isResult(value: unknown): value is InvokeResult {
-  if (typeof value !== "object" || value === null) return false;
-  const result = value as Record<string, unknown>;
+  if (!isMembers(value)) return false;
+  const result = value;
   return (
     Number.isSafeInteger(result.statusCode) &&
     (result.body === undefined || typeof result.body === "string") &&
@@ -362,17 +370,23 @@ async function lambdaExecuteValidate(
       },
     ];
   }
-  const answer = fn.body as FunctionConfigurationAnswer | undefined;
+  const answer: FunctionConfigurationAnswer = isMembers(fn.body)
+    ? {
+        State: typeof fn.body.State === "string" ? fn.body.State : undefined,
+        Timeout:
+          typeof fn.body.Timeout === "number" ? fn.body.Timeout : undefined,
+      }
+    : {};
   return [
     { id: "credentials", status: "pass" },
-    answer?.State === "Failed"
+    answer.State === "Failed"
       ? {
           id: "function",
           status: "fail",
           detail: `${config.functionName} is Failed`,
         }
       : { id: "function", status: "pass", detail: config.functionName },
-    ...(answer?.Timeout === undefined
+    ...(answer.Timeout === undefined
       ? []
       : [
           {

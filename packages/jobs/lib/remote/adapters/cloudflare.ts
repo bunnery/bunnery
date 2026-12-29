@@ -12,7 +12,7 @@ import { defineRuntimeAdapter, RUNTIME_ADAPTER_API } from "../index";
 /** What a Worker's `fetch` gets as its third argument: the part this adapter uses. */
 export interface CloudflareExecutionContext {
   /** Keeps the isolate alive until `promise` settles, after the response. */
-  waitUntil: (promise: Promise<unknown>) => void;
+  waitUntil: <T>(promise: Promise<T>) => void;
 }
 
 /** What `createCloudflareHandler` returns: a module Worker's default export. */
@@ -52,8 +52,8 @@ function cloudflareAdapter<TEnv>() {
  * });
  * ```
  */
-export function createCloudflareHandler<TEnv = Record<string, unknown>>(
-  options: RuntimeAdapterOptions<TEnv>,
-): CloudflareWorker<TEnv> {
+export function createCloudflareHandler<
+  TEnv = Readonly<Record<string, string | undefined>>,
+>(options: RuntimeAdapterOptions<TEnv>): CloudflareWorker<TEnv> {
   return { fetch: cloudflareAdapter<TEnv>()(options) };
 }

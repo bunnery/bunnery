@@ -54,7 +54,7 @@ const LAMBDA_MAX_BODY_BYTES = 4_718_592;
 
 /** The adapter, as `defineRuntimeAdapter` made it. */
 const lambdaAdapter = defineRuntimeAdapter<
-  [event: LambdaHttpEvent, context?: unknown],
+  [event: LambdaHttpEvent],
   LambdaHttpResult,
   undefined
 >({
@@ -131,6 +131,6 @@ const lambdaAdapter = defineRuntimeAdapter<
  */
 export function createLambdaHandler(
   options: RuntimeAdapterFieldOptions<undefined>,
-): (event: LambdaHttpEvent, context?: unknown) => Promise<LambdaHttpResult> {
+): (event: LambdaHttpEvent) => Promise<LambdaHttpResult> {
   return lambdaAdapter(options);
 }

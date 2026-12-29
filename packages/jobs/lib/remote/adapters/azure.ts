@@ -59,7 +59,7 @@ const BODILESS = new Set(["GET", "HEAD"]);
 /** The adapter, for one value of `streaming`. */
 function azureAdapter(streaming: boolean) {
   return defineRuntimeAdapter<
-    [request: AzureHttpRequest, context?: unknown],
+    [request: AzureHttpRequest],
     AzureHttpResponseInit,
     undefined
   >({
@@ -131,10 +131,7 @@ function azureAdapter(streaming: boolean) {
  */
 export function createAzureHandler(
   options: AzureAdapterOptions,
-): (
-  request: AzureHttpRequest,
-  context?: unknown,
-) => Promise<AzureHttpResponseInit> {
+): (request: AzureHttpRequest) => Promise<AzureHttpResponseInit> {
   const { streaming = false, ...rest } = options;
   return azureAdapter(streaming)(rest);
 }
