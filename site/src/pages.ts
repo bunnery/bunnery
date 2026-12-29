@@ -27,7 +27,7 @@
  *   position: the first tab of every group, then the second, and so on (a
  *   group with fewer tabs uses its first).
  *
- * Ports 3000 to 3004 (more apps, which a page starts beside the first) and
+ * Ports 3000 to 3008 (more apps, which a page starts beside the first) and
  * 4000 (a second server, such as a control plane beside the app), wherever
  * they appear in a file, a command or a result, each become a free port of
  * its own, so that runs side by side do not fight over them. A server a page
@@ -58,7 +58,9 @@ export const TERMINAL = "Terminal";
 export const NEEDS = /(?:^|\s)needs="([^"]*)"/;
 
 /** Ports a page may name, each swapped for a free one in every run. */
-export const PORTS = [3000, 3001, 3002, 3003, 3004, 4000];
+export const PORTS = [
+  3000, 3001, 3002, 3003, 3004, 3005, 3006, 3007, 3008, 4000,
+];
 
 /** One thing a reader does: create a file, run commands, or look at the result. */
 export interface Step {

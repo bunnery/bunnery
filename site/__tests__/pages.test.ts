@@ -218,7 +218,7 @@ describe("a page that tells the truth", () => {
     }
   });
 
-  test("more apps, on ports 3000 to 3004, each get a free port of their own", async () => {
+  test("more apps, on ports 3000 to 3008, each get a free port of their own", async () => {
     const serve = fence(
       'ts title="serve.ts"',
       [
@@ -230,7 +230,7 @@ describe("a page that tells the truth", () => {
         "console.log(`On ${server.port}`);",
       ].join("\n"),
     );
-    const ports = [3000, 3001, 3002, 3003, 3004];
+    const ports = [3000, 3001, 3002, 3003, 3004, 3005, 3006, 3007, 3008];
     const page = [
       serve,
       ...ports.flatMap((port) => [
@@ -257,7 +257,7 @@ describe("a page that tells the truth", () => {
     try {
       const [result] = await run(page);
       expect(result.lines.filter((line) => !line.startsWith("ok"))).toEqual([]);
-      expect(result.checked).toBe(6);
+      expect(result.checked).toBe(ports.length + 1);
     } finally {
       await Promise.all(blockers.map((blocker) => blocker.stop(true)));
     }
