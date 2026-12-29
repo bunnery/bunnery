@@ -4,8 +4,10 @@ Each attempt is the same signed `POST` as over [`http`](http.md), but the
 executor answers with a stream of signed frames as the job runs: `accepted`
 when it starts, each `job.updateProgress()` and `job.log()` as the handler
 makes them, a `heartbeat` while it is quiet, then the outcome. The worker
-writes progress and logs to the job as they arrive, and knows within a few
-seconds when an executor stops answering.
+writes progress and logs to the job as they arrive, each once (the
+outcome's own copy is not applied again, so a `progress` listener hears each
+value once), and knows within a few seconds when an executor stops
+answering.
 
 ## Setting it up
 

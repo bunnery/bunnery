@@ -3954,7 +3954,10 @@ does) can answer an invoke with a stream: server-sent events, or NDJSON when
 the request prefers it, one signed frame per event. The worker hears
 `accepted` as each job starts, then each `job.updateProgress()` and
 `job.log()` as the handler makes it, written to the job at once, then the
-outcome. A long job's progress shows while it runs, and a job the executor
+outcome. Each value and line is recorded, and its `progress` event emitted,
+once: the outcome does not carry them again, so over either binding a
+listener hears the last value once. A long job's progress shows while it
+runs, and a job the executor
 never started is noticed after `heartbeat.acceptTimeoutMs`, whether or not
 the executor keeps outcomes.
 

@@ -3579,6 +3579,8 @@ export class RemoteTarget implements WorkerTargetExecutor {
   /** What one delivery hears from a stream. */
   #streamJob(entry: Delivery): StreamJob {
     const { job, record } = entry.attempt;
+    /** Whether the newest progress frame was recorded: the outcome's progress is then that value. */
+    let progressed = false;
     const quietly = async (work: () => Promise<unknown>): Promise<void> => {
       if (entry.done) {
         return;
@@ -3603,7 +3605,12 @@ export class RemoteTarget implements WorkerTargetExecutor {
         entry.accepted = true;
       },
       progress: (message) =>
-        quietly(() => job.updateProgress(message.progress as RunProgress)),
+        quietly(async () => {
+          // A value the store refused leaves the outcome's to record.
+          progressed = false;
+          await job.updateProgress(message.progress as RunProgress);
+          progressed = true;
+        }),
       log: (message) => quietly(() => job.log(message.message)),
       ...(entry.attempt.messages === undefined
         ? {}
@@ -3636,6 +3643,11 @@ export class RemoteTarget implements WorkerTargetExecutor {
               ? {}
               : { retryAfterMs: outcome.retryAfterMs }),
           });
+        } else if (progressed) {
+          // The frames carried its progress already: the outcome's own value
+          // is the last of them, and applying it again would be heard twice.
+          const { progress: _applied, ...rest } = outcome;
+          entry.finish({ kind: "outcome", outcome: rest });
         } else {
           entry.finish({ kind: "outcome", outcome });
         }

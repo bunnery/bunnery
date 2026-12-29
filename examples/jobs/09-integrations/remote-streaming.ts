@@ -10,7 +10,8 @@
  *
  * `createRemoteExecutor()` answers an invoke that asks for a stream with
  * server-sent events (or NDJSON), one signed frame per event: `accepted` as
- * the job starts, each `progress` and `log`, then the outcome. A remote
+ * the job starts, each `progress` and `log`, then the outcome (whose copy
+ * of them is not applied again, so each is recorded and heard once). A remote
  * worker's `binding` says how it asks:
  *
  * - unset: it streams when the executor's handshake says it can and a probe
@@ -214,6 +215,9 @@ try {
   step("1. Unset binding: progress and the log line arrive while the job runs");
   const auto = worker("auto");
   workers.push(auto);
+  /** Each progress value the worker's `progress` event gave. */
+  const heard: unknown[] = [];
+  auto.on("progress", (_job, value) => heard.push(value));
   const live = await jobs.queue("auto").add("transcode", {});
   await waitFor("progress 25 while the job runs", async () => {
     return (await record("auto", live.id)).progress === 25;
@@ -241,6 +245,11 @@ try {
     "the log line is written once, not again with the outcome",
     (await jobs.queue("auto").getJobLogs(live.id)).logs,
     ["transcoding the first pass"],
+  );
+  checkEqual(
+    "each progress value is heard once, not again with the outcome",
+    heard,
+    [25, 100],
   );
 
   step('2. binding "http": one answer at the end, nothing before it');

@@ -553,6 +553,32 @@ describe("a remote worker over http-stream", () => {
     ).toBe(true);
   });
 
+  for (const binding of ["http-stream", "http"] as const) {
+    it(`emits each progress value once over ${binding}, the outcome's own included`, async () => {
+      const executor = served({
+        resize: async (j) => {
+          await j.updateProgress(30);
+          await j.updateProgress(80);
+          return 1;
+        },
+      });
+      const jobs = context();
+      const worker = remote(jobs, executor.url, { binding });
+      const heard: number[] = [];
+      worker.on("progress", (_job, value) => {
+        if (typeof value === "number") heard.push(value);
+      });
+      const added = await jobs.queue("media").add("resize", {});
+      await waitFor(
+        async () => (await stored(jobs, added.id)).state === "completed",
+        { timeout: 5_000 },
+      );
+      // Over http only the outcome's final value arrives; streamed, each one.
+      expect(heard).toEqual(binding === "http" ? [80] : [30, 80]);
+      expect((await stored(jobs, added.id)).progress).toBe(80);
+    });
+  }
+
   it('with binding "http", nothing arrives before the end (the control)', async () => {
     const release = gate();
     const executor = served({
