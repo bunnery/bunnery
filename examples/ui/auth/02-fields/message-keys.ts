@@ -16,7 +16,6 @@
  * - `authUi()` refuses, when it is called, a message for a key no field
  *   names and one that uses a value its English does not.
  */
-import type { AuthUiConfig } from "@bunnery/ui/auth/browser";
 import { mountAuth } from "@bunnery/auth";
 import { authFields } from "@bunnery/auth/fields";
 import { BunRouter, noopLogger } from "@bunnery/common";
@@ -61,19 +60,68 @@ const ui = authUi({
 app.use(ui.basePath, ui.router);
 mountAuth(app, auth);
 
+/** An object, or `undefined` for anything else. */
+function readObject(value: unknown): object | undefined {
+  return typeof value === "object" && value !== null ? value : undefined;
+}
+
+/** An object's string members, by name; `undefined` when it is not one. */
+function readStrings(value: unknown): Record<string, string> | undefined {
+  const object = readObject(value);
+  if (object === undefined) return undefined;
+  const out: Record<string, string> = {};
+  for (const name of Object.keys(object)) {
+    const each = readJson(Reflect.get(object, name));
+    if (typeof each === "string") out[name] = each;
+  }
+  return out;
+}
+
+/** A JSON value. */
+type Json =
+  string | number | boolean | null | Json[] | { [name: string]: Json };
+
+/** A parsed JSON value, as JSON: anything else reads as `null`. */
+function readJson(value: unknown): Json {
+  if (typeof value === "string" || typeof value === "number") return value;
+  if (typeof value === "boolean" || value === null) return value;
+  if (Array.isArray(value)) return value.map(readJson);
+  const object = readObject(value);
+  if (object === undefined) return null;
+  const out: { [name: string]: Json } = {};
+  for (const name of Object.keys(object)) {
+    out[name] = readJson(Reflect.get(object, name));
+  }
+  return out;
+}
+
+/** The first sign-up field of the page's configuration: its keys and English. */
+function readFirstField(config: unknown): {
+  messageKeys: Record<string, string> | undefined;
+  messages: Record<string, string> | undefined;
+} {
+  const description = Reflect.get(readObject(config) ?? {}, "description");
+  const signUp = Reflect.get(readObject(description) ?? {}, "signUp");
+  const fields = Reflect.get(readObject(signUp) ?? {}, "fields");
+  const first = readObject(Array.isArray(fields) ? fields[0] : undefined) ?? {};
+  return {
+    messageKeys: readStrings(Reflect.get(first, "messageKeys")),
+    messages: readStrings(Reflect.get(first, "messages")),
+  };
+}
+
 /* ------------------------------------------------------------------ */
 step("config.json: the English, and the key by rule");
-const config = (await (
-  await app.fetch(`${ORIGIN}/auth/config.json`)
-).json()) as AuthUiConfig;
-const [company] = config.description.signUp.fields;
-show("messageKeys", company?.messageKeys);
-checkEqual("the key", company?.messageKeys, {
+const company = readFirstField(
+  await (await app.fetch(`${ORIGIN}/auth/config.json`)).json(),
+);
+show("messageKeys", company.messageKeys);
+checkEqual("the key", company.messageKeys, {
   maxLength: "app.fields.companyTooLong",
 });
 checkEqual(
   "the English stays",
-  company?.messages.maxLength,
+  company.messages?.maxLength,
   "Use 40 characters or fewer.",
 );
 
@@ -102,11 +150,15 @@ const refused = await app.fetch(`${ORIGIN}/api/auth/sign-up/email`, {
     company: "x".repeat(41),
   }),
 });
-const body = (await refused.json()) as { fields: unknown[] };
-show("fields", body.fields);
+const body = readJson(await refused.json());
+const fields =
+  typeof body === "object" && body !== null && !Array.isArray(body)
+    ? body.fields
+    : undefined;
+show("fields", fields);
 checkEqual(
   "400, naming the key and the limit",
-  [refused.status, body.fields],
+  [refused.status, fields],
   [
     400,
     [

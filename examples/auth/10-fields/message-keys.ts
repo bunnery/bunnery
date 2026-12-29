@@ -79,6 +79,61 @@ interface WrongField {
   params?: Record<string, string | number>;
 }
 
+/** A rule's values, its strings and numbers; `undefined` when there are none. */
+function readParams(
+  value: unknown,
+): Record<string, string | number> | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const params: Record<string, string | number> = {};
+  for (const name of Object.keys(value)) {
+    const each = readParam(Reflect.get(value, name));
+    if (each !== undefined) params[name] = each;
+  }
+  return params;
+}
+
+/** A string or a number, or `undefined` for anything else. */
+function readParam(value: unknown): string | number | undefined {
+  return typeof value === "string" || typeof value === "number"
+    ? value
+    : undefined;
+}
+
+/** A string, or `undefined` for anything else. */
+function readText(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
+/** One wrong field of an answer, member by member: none when it is not one. */
+function readField(value: unknown): WrongField[] {
+  if (typeof value !== "object" || value === null) return [];
+  const name = readText(Reflect.get(value, "name"));
+  const message = readText(Reflect.get(value, "message"));
+  const keyword = readText(Reflect.get(value, "keyword"));
+  if (name === undefined || message === undefined || keyword === undefined) {
+    return [];
+  }
+  const key = readText(Reflect.get(value, "key"));
+  const params = readParams(Reflect.get(value, "params"));
+  return [
+    {
+      name,
+      message,
+      keyword,
+      ...(key === undefined ? {} : { key }),
+      ...(params === undefined ? {} : { params }),
+    },
+  ];
+}
+
+/** The wrong fields of a refusal's parsed body. */
+function readFields(body: unknown): WrongField[] {
+  if (typeof body !== "object" || body === null || !("fields" in body)) {
+    return [];
+  }
+  return Array.isArray(body.fields) ? body.fields.flatMap(readField) : [];
+}
+
 /* ------------------------------------------------------------------ */
 step("The description carries the keys; the English stays");
 
@@ -104,9 +159,9 @@ step("The answer: the key, the rule and its values");
 
 const long = await post({ company: "x".repeat(81), seats: 900 });
 checkEqual("400", long.status, 400);
-const problem = (await long.json()) as { code: string; fields: WrongField[] };
-show("fields", problem.fields);
-checkEqual("every wrong field, worded and named", problem.fields, [
+const fields = readFields(await long.json());
+show("fields", fields);
+checkEqual("every wrong field, worded and named", fields, [
   {
     name: "company",
     message: "Use 80 characters or fewer.",
@@ -123,15 +178,18 @@ checkEqual("every wrong field, worded and named", problem.fields, [
 ]);
 
 const missing = await post({});
-const empty = (await missing.json()) as { fields: WrongField[] };
-checkEqual("a required field's key and English", empty.fields, [
-  {
-    name: "company",
-    message: "Name your company.",
-    keyword: "required",
-    key: "app.fields.companyNeeded",
-  },
-]);
+checkEqual(
+  "a required field's key and English",
+  readFields(await missing.json()),
+  [
+    {
+      name: "company",
+      message: "Name your company.",
+      keyword: "required",
+      key: "app.fields.companyNeeded",
+    },
+  ],
+);
 
 /* ------------------------------------------------------------------ */
 step("A key that is not one");
