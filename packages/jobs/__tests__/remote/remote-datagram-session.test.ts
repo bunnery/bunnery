@@ -37,7 +37,12 @@ afterEach(() => {
 });
 
 /** Two sealed datagram channels over a lossy wire, what each received, and how each link failed. */
-async function pair(profile: LossProfile, seed: number, window = 32) {
+async function pair(
+  profile: LossProfile,
+  seed: number,
+  window = 32,
+  timing: typeof TIMING = TIMING,
+) {
   const wire = lossyWire(profile, seed);
   const connId = newConnId();
   const failed = { g: [] as string[], e: [] as string[] };
@@ -47,7 +52,7 @@ async function pair(profile: LossProfile, seed: number, window = 32) {
     maxMessageBytes: 64 * 1024,
     window,
     fail: (reason) => failed[side].push(reason),
-    timing: TIMING,
+    timing,
   });
   const make = (role: "g" | "e") =>
     new SessionChannel({
@@ -207,13 +212,22 @@ describe("a datagram channel", () => {
   });
 
   it("holds the window: no more than it in flight before an acknowledgement", async () => {
-    const { wire, g } = await pair({}, 6, 8);
+    // A retransmission timeout far beyond the test, so every datagram
+    // counted is a new frame, not one sent again.
+    const { wire, g } = await pair({}, 6, 8, {
+      ...TIMING,
+      rtoInitialMs: 10_000,
+      rtoMaxMs: 10_000,
+    });
     wire.toA.cut = true;
     for (const message of logs(40)) {
       void g.send(message);
     }
-    await Bun.sleep(30);
-    // Eight sent, the rest waiting; then the window halves on the timeout.
+    // Eight sent, the rest waiting: waited for, since sealing is async and
+    // a loaded machine takes longer than a fixed sleep; then a while longer
+    // with nothing acknowledged sends no ninth.
+    await waitFor(() => wire.toB.counts.sent >= 8, { timeout: 5000 });
+    await Bun.sleep(100);
     expect(wire.toB.counts.sent).toBe(8);
     wire.toA.cut = false;
   });
