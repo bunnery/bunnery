@@ -1,0 +1,166 @@
+---
+title: How @bunnery/ui keeps your admin pages safe
+navTitle: How it stays safe
+description: "Why @bunnery/ui dashboards load nothing from another site: a strict security policy, checked script files, page checks apart from data checks, and no secrets."
+related:
+  - /ui/ways-to-show-a-dashboard/
+  - /ui/how-to/give-read-only-access/
+  - /ui/how-to/send-visitors-to-sign-in/
+---
+
+An admin dashboard is a tempting target: whoever runs script on it can retry, delete and reconfigure. So a @bunnery/ui dashboard served on its own page is built to run only its own code, from your own server, and to keep the question of who may see the page apart from who may touch the data.
+
+## Nothing from another site
+
+The page answers with a security policy that allows scripts, styles, fonts and connections from its own origin only, and refuses to be framed by any other page. A browser then refuses everything else, even if somebody manages to put a `<script>` tag into the page.
+
+- **Scripts carry a nonce**, new on every answer, so a script tag not written by the server is not run.
+- **Every script and stylesheet carries its hash** (`integrity`), so a file changed on the way, or on a cache, is not run.
+- **Images come from the page's origin and `data:` URLs.** A logo on your CDN needs its origin named in `imageSources`; a stylesheet of yours must be a path on the same origin (`stylesheet`).
+- **The page is never kept by a cache** (`Cache-Control: no-store`), and sends no `Referer` to the sites it links to.
+- **The files are kept for good** (`immutable`, under a name with their hash), and sent with `nosniff`, so a browser never reads one as another type.
+
+## Two checks, two jobs
+
+A dashboard has two `authorize` functions, and they guard different things:
+
+- **The dashboard's `authorize`** decides who may load the page and its files. It is about the page, not the data: refusing it keeps the dashboard's screens from strangers, but a refused page hides nothing a script could ask the API directly.
+- **The API's `authorize`** (`createJobsApi()`'s or `createSecurityApi()`'s) decides every read and every change. This is the one that protects your jobs and your rules, and the one to get right first.
+
+So `sections: { summoning: false }`, or a menu entry you leave out, changes what the dashboard draws, never what anyone may do. To limit what a person may do, the API's `authorize` answers per action, as [Give read-only access to the jobs dashboard](/ui/how-to/give-read-only-access/) shows.
+
+## No secrets in the page
+
+The page carries its settings as JSON in the HTML: the API's address, the sections, the theme, the brand. Nothing in them is a secret, and nothing you pass for the server (a key, a store, a session secret) is copied there. The dashboard signs in the way the rest of your app does, with your cookies, or with your `headers()` on a mount, and asks the API for what that person may do.
+
+## See it
+
+Create `server.ts`. The page is open to anyone; the API is not:
+
+```ts title="server.ts" from="examples/docs/ui/dashboard-security/server.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
+
+const jobs = new BunJobs({ namespace: "my-app", publishEvents: true });
+await jobs.queue("emails").add("welcome", { to: "ada@example.com" });
+
+// Stand-in sign-in: a real app reads its session here.
+const signedIn = (req: BunRequest) => req.cookies?.session === "ada";
+
+// The API's check guards the data: every read and every change.
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs-api",
+  authorize: (req) => signedIn(req),
+});
+
+// The page's check guards only the page and its files.
+const ui = jobsUi({
+  api,
+  basePath: "/admin/jobs",
+  authorize: () => true,
+});
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+api.websocket?.attach(app);
+app.use(ui.basePath, ui.router);
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/admin/jobs");
+```
+
+Install the packages:
+
+```sh title="Terminal"
+bun add @bunnery/common @bunnery/jobs @bunnery/ui
+```
+
+Then start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/admin/jobs
+```
+
+Create `try.ts`. It reads the page's headers and tags, then calls the API with and without a session:
+
+```ts title="try.ts" from="examples/docs/ui/dashboard-security/try.ts"
+const page = await fetch("http://localhost:3000/admin/jobs/");
+const html = await page.text();
+
+// The page's own security policy: everything from this origin only.
+const policy = page.headers.get("content-security-policy") ?? "";
+for (const name of [
+  "default-src",
+  "script-src",
+  "connect-src",
+  "frame-ancestors",
+]) {
+  const directive = policy
+    .split("; ")
+    .find((part) => part.startsWith(`${name} `));
+  // The nonce is new on every answer.
+  console.log(
+    directive?.replace(/'nonce-[^']+'/, "'nonce-…'") ?? `${name}: not set`,
+  );
+}
+console.log(`Cache-Control: ${page.headers.get("cache-control")}`);
+console.log(`Referrer-Policy: ${page.headers.get("referrer-policy")}`);
+
+// Every script and stylesheet carries its hash.
+const tags = [
+  ...html.matchAll(
+    /<(?:script|link) [^>]*(?:src|href)="[^"]*\/assets\/[^>]*>/g,
+  ),
+];
+const hashed = tags.filter(([tag]) => tag.includes('integrity="sha384-'));
+console.log(
+  `Script and style files: ${tags.length}, with a hash: ${hashed.length}`,
+);
+
+// The page opened without signing in; the data did not.
+const queues = await fetch("http://localhost:3000/admin/jobs-api/queues");
+console.log(`Page: ${page.status}, the API signed out: ${queues.status}`);
+const mine = await fetch("http://localhost:3000/admin/jobs-api/queues", {
+  headers: { cookie: "session=ada" },
+});
+console.log(`The API signed in: ${mine.status}`);
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+default-src 'self'
+script-src 'self' 'nonce-…'
+connect-src 'self' ws://localhost:3000
+frame-ancestors 'none'
+Cache-Control: no-store
+Referrer-Policy: no-referrer
+Script and style files: 2, with a hash: 2
+Page: 200, the API signed out: 403
+The API signed in: 200
+```
+
+The page opened for a stranger, and showed them nothing: every screen's data comes from the API, and the API said no.
+
+## Changes need more than a cookie
+
+A cookie is sent with every request to your site, including one another site's page makes the browser send. So the management APIs refuse a change sent the way a plain form or link would: the jobs API takes only JSON for its changes by default, and it can require a header of your choosing as well (its `csrf.header`, with the dashboard's `csrfHeader` set to the same name), which another site's page cannot add. The security API always requires one. The dashboards send it on every change.
+
+## Mounted in your page
+
+A dashboard mounted in your page, or rendered as a React component, runs under your page's security policy, not its own: it loads its files from where you serve them, and asks your page for nothing more. Its two checks stay as they are. [Served, mounted or embedded: pick a dashboard](/ui/ways-to-show-a-dashboard/) compares the three.
+
+## Next
+
+[Send signed-out visitors to your sign-in page](/ui/how-to/send-visitors-to-sign-in/) turns the dashboard's refusal into a sign-in page.

@@ -150,7 +150,7 @@ The menu also reaches the policies, rules, lists, events, the audit log, approva
 - **Replace the cookie tokens with your own sign-in.** [Sign in to the security dashboard with better-auth](/auth/how-to/sign-in-to-the-security-dashboard/) makes each signed-in admin an operator.
 - **Keep the data:** a SQLite or Postgres store from `@bunnery/security/store` in place of `memoryStore()`.
 - **Keep the keys and the `bans.secret`** in your secret store, the same on every restart. A new signing key each start makes your services refuse the rules.
-- **Turn off `allowWithoutStepUp`**, so a dangerous change asks for a second factor.
+- **Turn off `allowWithoutStepUp`**, so a dangerous change asks for a second factor: [Confirm risky security changes with a step-up](/ui/how-to/confirm-risky-changes-with-step-up/).
 
 ## Next
 

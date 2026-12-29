@@ -119,7 +119,7 @@ ConfigError: theme.light.accent must be a colour as "#rgb" or "#rrggbb"
 
 A dashboard shown inside your own page (`mountJobsUi`, `mountSecurityUi`, `mountDocsUi`, `<JobsConsole>`, `<SecurityConsole>` and the idle timeout) takes the same `theme`, with one more `mode`, `"inherit"`, which follows your page and is the default: `theme: { light: { accent: "#0f766e" } }`. The colours are set on the dashboard's own element, never on your page, and a pair that is hard to read is reported in the browser's console with the same lines as above. A value that is not a colour throws a `TypeError` before anything is drawn.
 
-If you would rather style it from your own CSS, the colours are custom properties named after the tokens, such as `--accent` and `--accent-contrast`, with `--font-sans` and `--radius` beside them. [The custom properties](/ui/reference/look/#the-custom-properties) lists the ones you may rely on.
+If you would rather style it from your own CSS, the colours are custom properties named after the tokens, such as `--accent` and `--accent-contrast`, with `--font-sans` and `--radius` beside them. [The custom properties](/ui/reference/look/#the-custom-properties) lists the ones you may rely on, and [Restyle a dashboard with your own stylesheet](/ui/how-to/restyle-a-dashboard/) sets them from a file.
 
 Your name and logo in the header are the `brand` option: [Add your logo to a @bunnery/ui dashboard](/ui/how-to/add-your-logo/). To leave sections out of the menu, see [Hide sections of a @bunnery/ui dashboard](/ui/how-to/hide-dashboard-sections/).
 

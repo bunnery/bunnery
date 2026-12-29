@@ -1,0 +1,59 @@
+---
+title: "Served, mounted or embedded: pick a dashboard"
+navTitle: Served, mounted or embedded
+description: "Three ways to show a @bunnery/ui dashboard: its own page, mounted in your admin page, or a React component. What each asks of you, and when to pick it."
+related:
+  - /ui/how-to/mount-a-dashboard-in-your-page/
+  - /ui/how-to/jobs-console-in-react/
+  - /ui/dashboard-security/
+---
+
+Each @bunnery/ui dashboard, the jobs one, the security one and the docs viewer, comes three ways. They draw the same screens from the same code; what differs is who owns the page around them.
+
+## Its own page: served
+
+`jobsUi()`, `securityUi()` and `docsUi()` give you a router. Mount it at a path, and the dashboard is a whole page of its own at that address: its header, its side menu, its theme toggle and its language picker.
+
+- **Pick it** when the dashboard is a tool of its own, opened from a link or a bookmark, and your app has no admin page to put it in. It is one line of server code and nothing to build.
+- **It owns the page**: its own strict security policy, its scripts checked by their hashes, and its own `middleware` and `authorize` in front of the page itself.
+- **Your brand reaches it through options**: `brand`, `theme`, `layout`, `stylesheet` and `imageSources`.
+- **Start with** [Add a jobs dashboard to your Bun app](/ui/quick-start/), or [Add a security dashboard to your Bun app](/ui/how-to/add-a-security-dashboard/).
+
+## In your admin page: mounted
+
+`mountJobsUi(element, options)`, `mountSecurityUi` and `mountDocsUi` draw the dashboard inside an element of a page you already have, React or not. It brings its own copy of React, and its stylesheet, `mount.css`, touches only its own element.
+
+- **Pick it** when your app has an admin area with its own header and menu, and the dashboard should feel like one more part of it.
+- **Your page owns the frame**: by default it draws no header or menu (`shell: "none"`), and gives you its sections' names for your own menu.
+- **It follows your page**: its theme by default (`theme: "inherit"`), and its language from your `localeSource`. There is no language picker: your page switches with `setLocale()`.
+- **Its requests are yours to shape**: `headers`, `credentials`, `fetch` and `onUnauthorized`, and your router owns its history through `onNavigate`.
+- **Start with** [Show the jobs dashboard inside your admin page](/ui/how-to/mount-a-dashboard-in-your-page/).
+
+## In your React app: embedded
+
+`<JobsConsole>` and `<SecurityConsole>` are the same dashboards as React 19 components, built by your bundler from source with your own React, inside your providers, error boundaries and routes.
+
+- **Pick it** when your admin app is React 19 and you want one React on the page, your router's location as the dashboard's, and its data in your TanStack Query client.
+- **It takes the mount's options as props**, plus `location` from your router and, if you like, your `queryClient`.
+- **It asks for more installed**: `react`, `react-dom`, `@tanstack/react-query` and `@bunnery/client` beside the package.
+- **Start with** [Render the jobs dashboard as a React component](/ui/how-to/jobs-console-in-react/), or [Render the security dashboard in React](/ui/how-to/security-console-in-react/).
+
+## The defaults that differ
+
+|                              | Served                                         | Mounted                                 | Embedded                                |
+| ---------------------------- | ---------------------------------------------- | --------------------------------------- | --------------------------------------- |
+| Header and menu              | its own (`shell: "full"`)                      | none (`shell: "none"`)                  | none (`shell: "none"`)                  |
+| Width                        | centred, at most 1400 px                       | your element's                          | your element's                          |
+| Theme                        | the reader's system, with a toggle             | your page's (`"inherit"`)               | your page's (`"inherit"`)               |
+| Language                     | the request's `Accept-Language`, with a picker | your `localeSource`, then the browser's | your `localeSource`, then the browser's |
+| Security policy              | its own, strict                                | your page's                             | your page's                             |
+| `stylesheet`, `imageSources` | yes                                            | no: your page's styles apply            | no: your page's styles apply            |
+| React                        | bundled                                        | bundled                                 | yours                                   |
+
+## The API is the same either way
+
+All three call the same management API, `createJobsApi()` or `createSecurityApi()`, and that API decides what each person may read and change. A dashboard only draws what it is allowed: hiding a section, or not serving a page, never protects the data behind it. [How @bunnery/ui keeps your admin pages safe](/ui/dashboard-security/) explains which checks belong where.
+
+## Next
+
+[Show the jobs dashboard inside your admin page](/ui/how-to/mount-a-dashboard-in-your-page/) mounts one step by step.

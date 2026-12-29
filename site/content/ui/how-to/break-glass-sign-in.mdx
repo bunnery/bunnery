@@ -1,0 +1,253 @@
+---
+title: Sign in to the security dashboard in an outage
+navTitle: Break-glass sign-in
+description: Let one emergency account into @bunnery/ui's security dashboard when your normal sign-in is down, with a password and authenticator code, every use audited.
+related:
+  - /ui/security-dashboard/
+  - /ui/how-to/confirm-risky-changes-with-step-up/
+  - /security/control-plane/
+---
+
+During an incident, the thing that is down may be your sign-in: the identity provider, the database behind it, the network to it. That is the moment you most need the security dashboard, to ban an attacker or switch a rule off. A break-glass account is one local account, kept for that moment: a password from your safe and a code from an authenticator app, accepted for 15 minutes at a time, and loudly reported every time it is used.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir break-glass
+cd break-glass
+bun init -y
+bun add @bunnery/common @bunnery/security @bunnery/ui zod
+```
+
+## 2. Make the account
+
+The API never sees the password, only its hash, and the code's secret is shared with one authenticator app. Create `keys.ts`:
+
+```ts title="keys.ts" from="examples/docs/ui/how-to/break-glass-sign-in/keys.ts"
+import { randomBytes } from "node:crypto";
+
+// The account's password: long, written down, kept in your safe.
+const password = Bun.argv[2];
+if (!password || password.length < 20) {
+  throw new Error("Give a password of 20 characters or more");
+}
+
+// A secret for the authenticator app: 20 random bytes, in base32.
+const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+let bits = "";
+for (const byte of randomBytes(20)) bits += byte.toString(2).padStart(8, "0");
+const secret = (bits.match(/.{5}/g) ?? [])
+  .map((chunk) => alphabet[Number.parseInt(chunk, 2)])
+  .join("");
+
+const hash = await Bun.password.hash(password);
+const label = encodeURIComponent("Security dashboard:break-glass");
+// Bun expands a $ in a .env value, even in single quotes: escape each.
+console.log(`BREAK_GLASS_PASSWORD_HASH="${hash.replaceAll("$", "\\$")}"`);
+console.log(`BREAK_GLASS_TOTP_SECRET=${secret}`);
+console.log(
+  `# In your authenticator app: otpauth://totp/${label}?secret=${secret}`,
+);
+```
+
+Run it with the account's password, writing its two settings to `.env`, which Bun reads at start:
+
+```sh title="Terminal"
+bun keys.ts "correct horse battery staple glass" > .env
+```
+
+Open `.env`, and add its last line's `otpauth://` address to your authenticator app (most can type it in, or scan it as a QR code). In production, put the two values in your secret store instead, never in the repository, and the password in your safe.
+
+## 3. Turn it on
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/break-glass-sign-in/server.ts"
+import { generateKeyPairSync } from "node:crypto";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSecurityApi } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
+import { securityUi } from "@bunnery/ui/security";
+
+const passwordHash = Bun.env.BREAK_GLASS_PASSWORD_HASH;
+const totpSecret = Bun.env.BREAK_GLASS_TOTP_SECRET;
+if (!passwordHash || !totpSecret) {
+  throw new Error("Run keys.ts first: it writes the account's two settings");
+}
+
+// A new signing key. Keep real ones in your secret store.
+const newKey = () => generateKeyPairSync("ed25519").privateKey;
+
+const api = createSecurityApi({
+  store: memoryStore(),
+  basePath: "/admin/security-api",
+  // Your normal sign-in. Here it is down: nobody gets in through it.
+  authenticate: () => null,
+  owners: ["ada"],
+  allowWithoutStepUp: true,
+  // The one local account, for when your sign-in is down.
+  breakGlass: { passwordHash, totpSecret },
+  // A break-glass sign-in is critical: page someone.
+  onAlert: (alert) => {
+    console.log(`ALERT ${alert.severity} ${alert.kind}: ${alert.message}`);
+  },
+  signing: { keyId: "bundles-1", privateKey: newKey() },
+  audit: {
+    signing: { keyId: "audit-1", privateKey: newKey() },
+    allowNoExternalCheckpoints: true,
+  },
+  bans: { secret: "replace-me-with-32-random-characters" },
+});
+
+// The dashboard offers the break-glass form, since the API has the account.
+const ui = securityUi({ api, basePath: "/admin/security" });
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+app.use(ui.basePath, ui.router);
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/admin/security");
+```
+
+- **`breakGlass: { passwordHash, totpSecret }`** turns the account on. A plain password in `passwordHash` is refused at start-up.
+- **`authenticate: () => null`** stands in for your normal sign-in being down, so only the break-glass account gets in.
+- **`onAlert`** hears every break-glass sign-in, as a critical alert. Send it to whoever is on call, so a sign-in nobody expected is seen at once.
+- **The dashboard needs no option**: it reads from the API that the account exists, and offers its form. A dashboard pointed at an API on another origin takes `breakGlass: true`.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/admin/security
+```
+
+## 4. Sign in with it
+
+Create `totp.ts`. It works out the code your authenticator app shows, so a script can sign in:
+
+```ts title="totp.ts" from="examples/docs/ui/how-to/break-glass-sign-in/totp.ts"
+import { Buffer } from "node:buffer";
+import { createHmac } from "node:crypto";
+
+// What an authenticator app shows: RFC 6238, SHA-1, 6 digits, 30 s.
+export function totp(secret: string, at = Date.now()): string {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const bits = [...secret]
+    .map((letter) => alphabet.indexOf(letter).toString(2).padStart(5, "0"))
+    .join("");
+  const key = Buffer.from(
+    (bits.match(/.{8}/g) ?? []).map((byte) => Number.parseInt(byte, 2)),
+  );
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)));
+  const mac = createHmac("sha1", key).update(counter).digest();
+  const offset = (mac.at(-1) ?? 0) & 0xf;
+  const number = mac.readUInt32BE(offset) & 0x7fffffff;
+  return String(number % 1_000_000).padStart(6, "0");
+}
+```
+
+Create `try.ts`:
+
+```ts title="try.ts" from="examples/docs/ui/how-to/break-glass-sign-in/try.ts"
+import { z } from "zod";
+import { totp } from "./totp";
+
+const api = "http://localhost:3000/admin/security-api";
+const password = Bun.argv[2] ?? "";
+// This script plays the authenticator app.
+const secret = Bun.env.BREAK_GLASS_TOTP_SECRET ?? "";
+
+const signIn = (code: string) =>
+  fetch(`${api}/break-glass/session`, {
+    method: "POST",
+    // Like every change, it carries the dashboard's CSRF header.
+    headers: {
+      "content-type": "application/json",
+      "x-bun-security-csrf": "1",
+    },
+    body: JSON.stringify({ password, code }),
+  });
+
+const wrong = await signIn("000000");
+console.log(`A wrong code: ${wrong.status}`);
+
+const code = totp(secret);
+const answer = await signIn(code);
+const Session = z.object({
+  token: z.string(),
+  header: z.string(),
+  expiresAt: z.number(),
+});
+const session = Session.parse(await answer.json());
+const minutes = Math.round((session.expiresAt - Date.now()) / 60_000);
+console.log(
+  `The right code: ${answer.status}, for ${minutes} minutes, in ${session.header}`,
+);
+
+const asBreakGlass = {
+  [session.header]: session.token,
+  "content-type": "application/json",
+  "x-bun-security-csrf": "1",
+};
+const me = await fetch(`${api}/operators/me`, { headers: asBreakGlass });
+const { id } = z.object({ id: z.string() }).parse(await me.json());
+console.log(`Signed in as: ${id}`);
+
+// It acts as an owner: ban the address that is attacking you.
+const ban = await fetch(`${api}/bans`, {
+  method: "POST",
+  headers: asBreakGlass,
+  body: JSON.stringify({
+    ip: "203.0.113.7",
+    reason: "Attacking during the outage",
+  }),
+});
+console.log(`A ban: ${ban.status}`);
+
+const again = await signIn(code);
+console.log(`The same code again: ${again.status}`);
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts "correct horse battery staple glass"
+```
+
+```text title="You should see"
+A wrong code: 401
+The right code: 200, for 15 minutes, in x-bun-security-break-glass
+Signed in as: break-glass
+A ban: 201
+The same code again: 401
+```
+
+The server's terminal shows the alert, among its log lines:
+
+```text
+ALERT critical breakGlass.login: the break-glass account signed in
+```
+
+- **The session lasts 15 minutes**, as a token sent back in the `x-bun-security-break-glass` header. Your normal `authenticate` and `authorize` are not asked: the account acts as an owner of the whole policy.
+- **Each code works once**, so a code read over someone's shoulder is spent.
+- **Its first 5 minutes count as a step-up**, so risky changes go through without a second check. After that, the dashboard offers to end the session and sign in again.
+
+## 5. In the dashboard
+
+Open `http://localhost:3000/admin/security`. With nobody signed in, it says **Sign in required** and offers **Break-glass sign-in**. Choose it, type the password and the code from your authenticator app, and the dashboard opens, with **Break-glass session until** and the time in its header. The token is kept for this tab only, and is gone when you close it.
+
+## Before you rely on it
+
+- **Five wrong tries lock the account for 15 minutes**, also as a critical alert. The tries and the spent codes are kept in the API's store, so every server on that store shares them.
+- **Every sign-in and every failure goes in the audit log.** A sign-in whose audit entry cannot be written is refused.
+- **Practise it** before you need it: who holds the password, who has the authenticator, and how long it takes, on an ordinary day.
+- **Keep the store reachable without your sign-in**: if the API's database is down too, nothing signs in.
+
+## Next
+
+[Confirm risky security changes with a step-up](/ui/how-to/confirm-risky-changes-with-step-up/) asks your normal operators to prove they are at the keyboard before a dangerous change.

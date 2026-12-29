@@ -1030,6 +1030,8 @@ export const sections: Section[] = [
           "themes-and-layout",
           "jobs-dashboard",
           "security-dashboard",
+          "ways-to-show-a-dashboard",
+          "dashboard-security",
         ],
       },
       {
@@ -1044,7 +1046,11 @@ export const sections: Section[] = [
       },
       {
         title: "Security dashboard",
-        pages: ["how-to/add-a-security-dashboard"],
+        pages: [
+          "how-to/add-a-security-dashboard",
+          "how-to/confirm-risky-changes-with-step-up",
+          "how-to/break-glass-sign-in",
+        ],
       },
       {
         title: "Deploy",
@@ -1067,6 +1073,8 @@ export const sections: Section[] = [
           "how-to/machine-translate-a-dashboard",
           "how-to/add-your-logo",
           "how-to/hide-dashboard-sections",
+          "how-to/restyle-a-dashboard",
+          "how-to/show-a-dashboard-right-to-left",
         ],
       },
       {
@@ -1100,6 +1108,7 @@ export const sections: Section[] = [
           "how-to/sign-in-inside-your-react-app",
           "how-to/turn-off-public-sign-up",
           "how-to/let-people-manage-their-account",
+          "how-to/mount-the-sign-in-pages",
         ],
       },
       { title: "Test", pages: ["how-to/test-a-dashboard"] },

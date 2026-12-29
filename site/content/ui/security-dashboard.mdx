@@ -38,7 +38,7 @@ Every screen shows one **scope**: everything (`global`), a group of services, or
 
 An operator's roles grant permissions per scope: `bans:read` to see bans, `bans:write` to add one, `policy:read` for Policies, Rules and Lists, and so on. The dashboard asks the control plane what the operator may do and leaves out the rest: a section nobody may read leaves the menu, a button they may not use is absent. The control plane still decides every call.
 
-- **Risky changes ask again.** Publishing a policy, rolling one back or changing who may sign in need a fresh check of who is at the keyboard, a step-up: the dashboard opens your step-up page in a small window, then runs the change once more.
+- **Risky changes ask again.** Publishing a policy, rolling one back or changing who may sign in need a fresh check of who is at the keyboard, a step-up: the dashboard opens your step-up page in a small window, then runs the change once more. [Confirm risky security changes with a step-up](/ui/how-to/confirm-risky-changes-with-step-up/) sets it up, and [Sign in to the security dashboard in an outage](/ui/how-to/break-glass-sign-in/) covers the day your sign-in is down.
 - **Some changes need two people.** With `approvals: "two-person"`, a dangerous change, such as an allow entry added or a rule enforced on production, waits under **Approvals** until another operator accepts it.
 - **Names, not ids.** Where a screen says who did something, it names the operator when the control plane is given an `operatorNames` function and the reader may see operators; otherwise it shows their ids.
 

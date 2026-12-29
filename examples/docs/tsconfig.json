@@ -37,6 +37,7 @@
     "ui/how-to/send-dashboard-calls-through-your-fetch/page.ts",
     "ui/how-to/idle-timeout-over-your-app/page.ts",
     "ui/how-to/build-your-menu-from-dashboard-sections/page.ts",
-    "ui/how-to/api-reference-in-your-react-app/app.tsx"
+    "ui/how-to/api-reference-in-your-react-app/app.tsx",
+    "ui/how-to/mount-the-sign-in-pages/page.ts"
   ]
 }
