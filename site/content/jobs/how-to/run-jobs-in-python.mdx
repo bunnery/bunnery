@@ -1,0 +1,155 @@
+---
+title: Process Bun queue jobs in Python
+navTitle: In Python
+description: Run @bunnery/jobs handlers in a Python program as a remote executor, with the standard library only, while the queue, retries and schedules stay in Bun.
+related:
+  - /jobs/how-to/run-jobs-in-another-language/
+  - /jobs/how-to/test-a-remote-executor/
+  - /jobs/remote-workers/
+---
+
+Your queue lives in a Bun app, but the code a job runs is Python: a model, a parser, a script your team already has. Run it in the **Python reference executor**, a small server on Python's standard library, and have a remote worker in Bun send it each job. The queue, its retries and its schedules stay in Bun. This page adds a handler of your own to the executor without editing its files, and sends it a job.
+
+**You will need** Python 3.10 or later, and the files of [`executors/python`](https://github.com/bunnery/bunnery/tree/develop/executors/python#readme). They need no install.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Copy in the executor's two files:
+
+```sh title="Terminal" needs="Python 3.10 and the executors/python files"
+curl -fsSLO https://raw.githubusercontent.com/bunnery/bunnery/develop/executors/python/bunjobs_protocol.py
+curl -fsSLO https://raw.githubusercontent.com/bunnery/bunnery/develop/executors/python/http_executor.py
+```
+
+Create `app.py`. It imports the executor, adds a handler to its `HANDLERS`, and starts it:
+
+```python title="app.py" from="examples/docs/jobs/how-to/run-jobs-in-python/app.py"
+"""The executor with your own handlers: python3 app.py."""
+
+import os
+from typing import Any
+
+import http_executor as executor
+from http_executor import Job, Signal, UnrecoverableJobError
+
+
+def count_words(job: Job, cancel: Signal) -> Any:
+    data = job.data if isinstance(job.data, dict) else {}
+    text = data.get("text")
+    if not isinstance(text, str):
+        # Wrong data stays wrong: fail for good, no retry.
+        raise UnrecoverableJobError("data.text must be text")
+    lines = text.splitlines()
+    words = 0
+    for number, line in enumerate(lines, start=1):
+        if cancel.aborted:
+            raise cancel.reason
+        words += len(line.split())
+        job.progress(round(100 * number / len(lines)))
+    job.log(f"counted {len(lines)} lines")
+    return {"lines": len(lines), "words": words}
+
+
+# Added beside the folder's own, which its test kit runs.
+executor.HANDLERS["count-words"] = count_words
+
+if __name__ == "__main__":
+    if os.environ.get("EXECUTOR_BINDING") == "tcp":
+        # One session per worker: tcp_executor.py beside this file.
+        import tcp_executor
+
+        tcp_executor.serve()
+    else:
+        executor.serve()
+```
+
+Start it with a secret of at least 32 bytes, the one the worker will use, and leave it running:
+
+```sh title="Terminal" needs="Python 3.10 and the executors/python files"
+EXECUTOR_SECRET=replace-me-with-32-random-characters EXECUTOR_PORT=4000 python3 app.py
+```
+
+It prints where it listens, as one line of JSON:
+
+```json
+{ "listening": "http://127.0.0.1:4000/bun-jobs", "pid": 1234 }
+```
+
+In a second terminal, in the same folder, create `worker.ts`, the remote worker in your Bun app:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/run-jobs-in-python/worker.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+const placeholder = "replace-me-with-32-random-characters";
+const secret = process.env.EXECUTOR_SECRET ?? placeholder;
+// Or tcp://127.0.0.1:4000 for the executor's tcp binding.
+const http = "http://127.0.0.1:4000/bun-jobs";
+const url = process.env.EXECUTOR_URL ?? http;
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+const texts = jobs.queue("texts");
+const worker = jobs.remoteWorker("texts", { url, secret });
+
+const done = Promise.withResolvers<void>();
+worker.on("completed", () => done.resolve());
+
+const text = "one two three\nfour five";
+const job = await texts.add("count-words", { text });
+void worker.run();
+await done.promise;
+await worker.close();
+
+const ended = await job.refresh();
+const { logs } = await texts.getJobLogs(job.id);
+console.log(`result: ${JSON.stringify(ended?.returnValue)}`);
+console.log(`progress: ${String(ended?.progress)}`);
+console.log(`log: ${logs.join(", ")}`);
+console.log(`binding: ${worker.target.remote?.binding}`);
+await jobs.close();
+```
+
+```sh title="Terminal" needs="Python 3.10 and the executors/python files"
+bun worker.ts
+```
+
+```text title="You should see" needs="Python 3.10 and the executors/python files"
+result: {"lines":2,"words":5}
+progress: 100
+log: counted 2 lines
+binding: http-stream
+```
+
+The job ran in Python. Its progress and its log line reached the job in Bun as the handler made them, and its result came back as JSON.
+
+## What a handler gets
+
+- **`job`** has `id`, `name`, `data` (the job's data, parsed from JSON), `attempt`, `log(line)` and `progress(value)`.
+- **`cancel`** is set when the worker cancels the attempt or its time runs out. Check `cancel.aborted` in a long loop, or wait with `cancel.wait(seconds)`, which returns `True` once it is set. The outcome is answered at once either way.
+- **What it returns** is the job's result, any JSON. Raising fails the attempt, and the queue retries it per the job's `attempts`. `UnrecoverableJobError` fails it for good.
+- **Each attempt runs in a thread of its own.** A handler that holds the GIL for long slows the others: hand CPU-bound work to a process pool from the handler.
+- **Importing the executor** keeps its files as they are, so you can replace them with a newer copy. Its own handlers stay beside yours: `echo`, `progress`, `fail`, `fatal` and `slow` are what [the executor test kit](/jobs/how-to/test-a-remote-executor/) runs.
+
+## Keep one connection open
+
+The executor also serves the `tcp` binding: one session per worker, in binary frames, instead of a request per job. Copy `tcp_executor.py` beside the other two files, start `app.py` with `EXECUTOR_BINDING=tcp`, and start the worker with `EXECUTOR_URL=tcp://127.0.0.1:4000`. It prints `binding: tcp`. Between machines it needs TLS: [Run a @bunnery/jobs executor over TCP, TLS or a Unix socket](/jobs/how-to/run-an-executor-over-tcp/).
+
+## Go live
+
+- **One process holds its state.** The remembered outcomes, the fences and the replay cache are in memory: a restart forgets them, and two copies behind a load balancer do not share them. Run one copy, or keep that state in a shared store.
+- **Put TLS in front of the HTTP server**, a proxy that passes the body through unchanged: a worker accepts `http:` only to a loopback address.
+- **Make a long secret** with `openssl rand -base64 32`. A comma list in `EXECUTOR_SECRET` rotates it: the first key signs, any of them verifies.
+- **Stopping it drains.** On `SIGTERM` it refuses new jobs, finishes the ones it runs, and exits.
+
+## Next
+
+[Test a remote job executor with the kit](/jobs/how-to/test-a-remote-executor/) checks the Python executor against the protocol, from the command line.
