@@ -217,6 +217,14 @@ once three MED corrections are in (§7.8.3):
 
 The remaining effort is **~31.25 d**.
 
+**Updated 2026-12-26: 1.5r, Railway Sandboxes, planned (the user's
+decision, relayed by the coordinator).** A first-party Railway Sandboxes
+summoner is planned after 1.5e and is not part of 4.4.0 (§13's 1.5r). It
+starts with a documented `defineSummoner({ invoke })` recipe. The provider,
+`./providers/railway`, waits on Q40's measurements, taken on the user's own
+Railway account with their yes, and on its public names, which are asked
+before any code. Nothing is created or signed in to on Railway by an agent.
+
 ### Status (2026-10-11)
 
 At `origin/develop` `9e76b32f`. Everything but the cloud providers has
@@ -234,6 +242,7 @@ and no `./providers/*` or `./provider/auth` key in `package.json`.
 | **1.5c** AWS (ECS, Lambda) and Fly | not started | — | — | §13's 1.5c, plus §7.8 for shared units (Q43, Q44 and Q45 decided: Lambda's payload, `./providers/<name>`, Fly's `create` mode); Q48 approved: `runSummoned`'s `summon` option and the facet's `preflight`, built here |
 | **1.5d** Google and Azure | not started | — | — | §13's 1.5d, plus §7.8 (Q45 and Q47 decided: ACA's template copy, the worker pool's lookup, revised after 4c's review; exact names with 1.5d's; Q48 approved: `maxInstances` and `"lookup-members"`, built here; Q49: the `at-capacity` name; the `id: ""` CHANGE REPORTs before merge: "Owed with 1.5d" under §13's 1.5d) |
 | **1.5e** Render and SSH | not started | — | — | §13's 1.5e, plus §7.8 |
+| **1.5r** Railway Sandboxes | planned, after 1.5e; not for 4.4.0 | — | — | §13's 1.5r: the recipe first, then the provider once Q40 is measured on the user's account and its names are approved |
 | **1.5f** UI and examples | **done** for everything that needs no cloud provider | UI #184, #200, #223, #247, #297, #342, #359; examples above, plus the custom provider that passes the kit (#244) | UI-B and EX-B for shared units (MQ §11.2) merged after this check: #383 and #386 (2026-10-12) | one example per first-party provider, blocked on 1.5c–1.5e |
 | **1.5g** live verification | not started | — | — | the tier-3 script (§11.1); §7.8 adds a shared-unit run per platform |
 | **1.5s** stability gate, summon → `1.0` | not started; cannot start before 1.5c–1.5e | — (`COMPUTE_PROVIDER_API` is `{ core: "0.1", summon: "0.2" }`, `provider/version.ts:22-31`; the lookup takes summon to `0.3` first) | — | the gate includes `summon.handoff.shared-unit` (Q46, decided) |
@@ -2703,7 +2712,7 @@ service path is unchanged from `paas-ssh.md` §4.1.
   measured**: start latency from a checkpoint to the first heartbeat [U], the
   signal and grace on `sandboxDestroy` and on idle teardown [U], and the
   maximum lifetime of a sandbox held open by a running exec [U] (all Q40;
-  railway-vms §4.2, §7.1).
+  railway-vms §4.2, §7.1). *Planned 2026-12-26 as 1.5r (§13).*
 - **No dedupe.** `SandboxCreateInput` has no name or idempotency field
   [V-src, railway-vms §3.2], so **the in-flight marker (§4.3) carries dedupe
   alone**; the `sandboxes` listing can reconcile, not lock [I, railway-vms
@@ -5170,6 +5179,114 @@ complete; added 2026-10-13). Both are part of 1.5d's work, not extra effort:
 | `sshSystemdRun`: pinned options, known-hosts file from `hostKey`, host choice, the `authorized_keys` and `bun-jobs-summon` recipe, a fake `ssh` for the kit, tier-2 systemd test | 2.75 d |
 | *Added 2026-10-11:* shared units (§7.8): Render's quoting and a fake that runs `sh -c`; SSH's group unit names, the name rule and quoting | 0.5 d |
 | **Total** | **~4 d** (was ~3.5 d) |
+
+### 1.5r — Railway Sandboxes, on the provider API (planned 2026-12-26)
+
+**The user's decision (2026-12-26, relayed by the coordinator): plan it
+after 1.5e.** It is not part of 4.4.0. Its facts are §7.1's Railway entry and
+[`railway-vms-2026-09.md`](evidence/railway-vms-2026-09.md), tags carried
+unchanged. That file was read on 2026-09-26, and Sandboxes were new then, so
+the first step re-reads Railway's documentation and its SDK's schema and
+records what changed beside the old tags.
+
+**The design** [D, from the evidence]:
+
+- **Launch style, one sandbox per unit.** `sandboxCreate` boots from a named
+  checkpoint that already has Bun and the application [V, railway-vms §3.2].
+  The worker then starts by a **detached exec** over `/ws/exec`, which "runs
+  on the sandbox independently of the client that started it" [V; the
+  WebSocket and its shell-scoped JWT V-src, §3.2]. It never starts by
+  `nohup` in a shell, since "a background process outside an active session
+  doesn't keep the sandbox alive on its own" [V].
+- **The arguments are the exec's command**: the configured command, then
+  `request.argv`, each argument separate. So `passes: "argv"`, and a shared
+  unit is served (§7.8.2's rules 1 to 5). The command's length cap is [U].
+- **The end is idle teardown.** The worker runs `"exit-on-idle"` and exits.
+  Idle teardown is deferred while an exec runs and, with the idle timeout at
+  1 minute (Hobby and Pro; 1 to 5 on Trial and Free), destroys the sandbox
+  soon after [V for each rule, I for the sequence, §3.2]. `release()` and
+  `cancel()` call `sandboxDestroy` as the backstop. A sandbox with the idle
+  timeout disabled "remains billable until you destroy it" [V, §4.1], so the
+  provider always sets one and refuses `0`.
+- **Shutdown is treated as SIGKILL** until Q40 measures it. The signal and
+  grace on `sandboxDestroy` and on idle teardown are undocumented [U, §4.2].
+  So `capabilities.shutdown` declares no grace, and a unit relies on the
+  lease timeout, as the evidence advises: "Assume none: treat sleep and
+  destroy as SIGKILL and keep the lease timeout the backstop" [I, §4.2].
+- **No dedupe on Railway's side.** `SandboxCreateInput` has no name or
+  idempotency field [V-src, §3.2], so **the in-flight marker (§4.3) carries
+  dedupe alone**, and `dedupe` is `"none"`. The `sandboxes` listing can
+  reconcile an attempt, not lock one [I, §7.1]. `status()` reads the sandbox
+  by id (`CREATING`, `RUNNING` → running; `DESTROYING`, `DESTROYED` →
+  exited; `FAILED` → failed [V-src]).
+- **Network.** `networkIsolation: "PRIVATE"` joins the environment's private
+  network, so `postgres.railway.internal` is reachable; `ISOLATED`, the
+  default, has outbound internet only [V, §5.1]. The option is the user's,
+  and the README says that a database on the private network needs
+  `"PRIVATE"`.
+- **Region**: a checkpoint pins the region it was captured in, and a fresh
+  sandbox otherwise runs in `us-west2` [V, §3.2]. The recipe says so; the
+  provider sends no region and documents where it comes from.
+- **Limits.** Concurrency per environment is 10, 50 or 100 by plan, and a
+  create past it "fails with an error" [V, §3.2]: that answer is
+  `unavailable`, with no retry hint, until 1.5g reads the error. The API's
+  rate limit is per hour by plan [V]; a `429` is `throttled`.
+- **Isolation**: Railway calls Sandboxes "isolated Linux VMs" [V,
+  railway-vms §1]. The provider would declare `"vm"`, `perJob: false`, and
+  egress `"open"` (outbound through a NAT gateway [V, §5.1]). Whether a VM
+  is a microVM, and what a sandbox shares with others on its host, is [U]:
+  the README quotes Railway and claims nothing beyond it.
+- **`fetch` and GraphQL, not the `railway` npm SDK**, which declares
+  `engines.node >=22` [V-src, §7.1] (§8.3's rule: no dependency). Porting
+  `/ws/exec` is the one real piece of work: its wire format is in the SDK's
+  `src/core/exec-ws-client.ts`, and the JWT comes from `shell.graphql`
+  [V-src]. A port records the SDK version it follows, and its fake replays
+  that format.
+- **Cost**: VM rates, about 3.3 times a Railway container's for the same
+  size [I arithmetic, §4.1], metered per second with no documented minimum.
+  So the README recommends it for bursty summoning (§10.1).
+
+**What comes first: a recipe, then the provider.**
+
+1. **The recipe** (no new public name): a documented
+   `defineSummoner({ invoke })` on `fetch` and GraphQL, with the checkpoint
+   built once by hand (`railway sandbox create`, install Bun and the app,
+   checkpoint it), and an example against a local stand-in for the GraphQL
+   endpoint and `/ws/exec`, plain and Nest.
+2. **Q40, measured on the user's account, with their yes** (below).
+3. **The provider**, `./providers/railway`, once Q40 is answered. Its public
+   names (the function, its options, the identity `@bunnery/jobs:railway`,
+   its kind and display name) go to the user before any code. Built like
+   1.5c: the kit against a fake, the packaging rows, the tree-shaking check,
+   the README section with Railway's quotes, the skill, and examples.
+
+**Q40's measurements, for the user to run or approve.** No agent signs in,
+creates a project, a sandbox or a token, or spends on Railway. The agent
+writes the script and the user runs it, or tells the agent to, on an account
+and project they name:
+
+| Measurement | What runs | About |
+|---|---|---|
+| Start latency, checkpoint to `RUNNING` to the first heartbeat | 10 creates from one checkpoint, each running a worker that registers and exits | 10 sandboxes, under 2 minutes each |
+| The signal and grace on `sandboxDestroy` | a worker that logs the signal it gets and the time; destroy it while busy | 3 sandboxes |
+| The signal and grace on idle teardown | the same worker, left to exit and then idle out at 1 minute | 3 sandboxes, about 3 minutes each |
+| The lifetime of a sandbox held open by an exec | one detached exec that heartbeats every minute, read back after a day | 1 sandbox, up to 24 h at 0.5 vCPU and 0.5 GB: about $1.70 at the VM rates [I] |
+| Whether `sandboxCreate` takes a project token, and how the `/ws/exec` JWT is minted | one create and one exec with a project token | 1 sandbox |
+
+All of it is about **$2 to $3** at the published VM rates [I, §4.1], inside
+the Hobby plan's included $5 when nothing else uses it. It needs one
+checkpoint with Bun installed. Each sandbox is destroyed at the end, and the
+script lists any that were left behind.
+
+| Work | Effort |
+|---|---|
+| Re-read Railway's docs and the SDK schema against the evidence; record what changed | 0.25 d |
+| The recipe, its stand-in, and the plain and Nest examples | 1 d |
+| The Q40 script, for the user | 0.25 d |
+| `/ws/exec` ported on `fetch` and `WebSocket`, with its fake | 1 d |
+| The provider, its fake and kit run, packaging, README, skill and examples | 1.5 d |
+| **Total** | **~4 d**, the provider's 2.5 d only after Q40 |
+
 
 ### 1.5f — UI and examples (other owners)
 
