@@ -1,14 +1,14 @@
 ---
-title: Start Bun job workers on Cloud Run jobs
-navTitle: Cloud Run jobs
-description: Have @bunnery/jobs run a Cloud Run job when a queue has work, with Google credentials in one process, a budget per hour, and the 10-second stop grace handled.
+title: Start Bun job workers on Google Cloud Run
+navTitle: Google Cloud Run
+description: Have @bunnery/jobs run a Cloud Run job, or raise a worker pool's instances, when a queue has work, with Google credentials in one process and a budget per hour.
 related:
   - /jobs/scaling/
   - /jobs/reference/summon-policy/
   - /jobs/reference/scaling/
 ---
 
-A Cloud Run job runs a container to completion and costs nothing between runs. @bunnery/jobs can run one whenever jobs are waiting: your app starts an execution of the job, and its worker exits once the queue is empty again. This page sets that up with `cloudRunJob`. No Google SDK is installed: @bunnery/jobs fetches the token and calls Cloud Run's API itself.
+A Cloud Run job runs a container to completion and costs nothing between runs. @bunnery/jobs can run one whenever jobs are waiting: your app starts an execution of the job, and its worker exits once the queue is empty again. This page sets that up with `cloudRunJob`, then with `cloudRunWorkerPool`, which raises a Cloud Run worker pool's instance count instead. No Google SDK is installed: @bunnery/jobs fetches the token and calls Cloud Run's API itself.
 
 **You will need** a Google Cloud project with the Cloud Run API on, the `gcloud` command, an image of your code in Artifact Registry, a database the job can reach, and credentials for the app: a service account's key file in `GOOGLE_APPLICATION_CREDENTIALS`, or the service account of the Cloud Run service or VM the app runs on.
 
@@ -128,7 +128,186 @@ Summon: registered
 
 `started` is Cloud Run accepting the execution. `registered` follows once its worker is working the queue.
 
-A Cloud Run worker pool can serve the same queue instead, with `cloudRunWorkerPool`: [Summon policies, budgets and compute providers](/jobs/reference/summon-policy/) shows how.
+## A worker pool instead of a job
+
+A Cloud Run worker pool keeps a number of instances of one container running, with no request and no task to finish. `cloudRunWorkerPool` raises that number when jobs wait, and sets it back to 0 once the queues are idle. Choose it over a Cloud Run job when:
+
+- **One worker should serve several queues.** A pool's instances serve a whole group of queues, and stay until every one of them is idle.
+- **A worker should not exit between bursts.** An execution of a job exits once its queue has been empty for 30 seconds; a pool's instance keeps running through quiet spells, until the release.
+
+A job suits work that comes in separate bursts, where each execution starts, drains its queue and exits on its own. A pool costs while it has instances, so the release to 0 is what makes it free between bursts.
+
+### How the count moves
+
+- **The pool is deployed at 0 instances**, once, with fixed arguments. Changing a pool's command line replaces its running instances, so no attempt id can reach one: each new instance looks up the pending attempt when it starts.
+- **A summon reads the pool and raises its count** by the number the summon asks for, never past `maxInstances`. It changes only the count, which makes no new revision, and it never lowers it.
+- **At `maxInstances` the summon answers `at-capacity`.** Nothing starts, nothing counts as a failure, and the budget is given back.
+- **The release sets the count back to 0** once every queue in the group is idle and the instance has registered. Which instance Cloud Run stops first is its choice; each gets SIGTERM and 10 seconds.
+- **One summon is pending at a time.** The next waits until the instance has registered, or the boot budget has run out.
+
+### The policy
+
+Create `pool-policy.ts`, which the app and the next script both import:
+
+```ts title="pool-policy.ts" from="examples/docs/jobs/how-to/summon-workers-on-google-cloud/pool-policy.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+import { cloudRunWorkerPool } from "@bunnery/jobs/providers/google";
+
+const local = "postgres://127.0.0.1/app";
+const url = process.env.DATABASE_URL ?? local;
+
+// Each summon raises the pool's instance count, up to 10;
+// once both queues are idle, the count goes back to 0.
+const pool = cloudRunWorkerPool({
+  project: "my-project",
+  region: "europe-west1",
+  workerPool: "jobs-pool",
+  maxInstances: 10,
+});
+
+// One pool serves both queues: a shared unit of the
+// "media" group.
+export const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url },
+  summon: [
+    {
+      queues: ["emails", "images"],
+      group: { name: "media", unit: "shared" },
+      summoner: pool,
+      budget: { perHour: 20, perDay: 100 },
+    },
+  ],
+});
+```
+
+| Option         | Default        | What it does                                                              |
+| -------------- | -------------- | ------------------------------------------------------------------------- |
+| `project`      | required       | The Google Cloud project the pool is in.                                  |
+| `region`       | required       | The pool's region, such as `"europe-west1"`.                              |
+| `workerPool`   | required       | The worker pool's name.                                                   |
+| `maxInstances` | required       | The most instances a summon may raise the count to, from 1 to 1,000.      |
+| `credentials`  | Google's chain | Where the token comes from, as for `cloudRunJob`.                         |
+| `bootBudget`   | `180_000`      | How long a new instance may take to find its attempt and register, in ms. |
+
+### The worker
+
+The pool's container runs this file. Create `pool-worker.ts`:
+
+```ts title="pool-worker.ts" from="examples/docs/jobs/how-to/summon-workers-on-google-cloud/pool-worker.ts"
+import process from "node:process";
+import { BunJobs, lookupSummon, runSummoned } from "@bunnery/jobs";
+
+const local = "postgres://127.0.0.1/app";
+const url = process.env.DATABASE_URL ?? local;
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url },
+});
+
+// The pool's arguments carry no attempt id: the instance
+// looks its attempt up. Undefined: it runs unsummoned.
+const summon = await lookupSummon(jobs);
+
+interface Email {
+  to: string;
+}
+interface Image {
+  path: string;
+}
+
+const emails = jobs.worker<Email>(
+  "emails",
+  async (job) => {
+    await Bun.sleep(200); // pretend to send it
+    console.log(`Sent to ${job.data.to}`);
+  },
+  { summon },
+);
+const images = jobs.worker<Image>(
+  "images",
+  async (job) => {
+    await Bun.sleep(200); // pretend to resize it
+    console.log(`Resized ${job.data.path}`);
+  },
+  { summon },
+);
+
+// Runs until Cloud Run stops the instance, which it does
+// with SIGTERM and 10 s to finish.
+await runSummoned([emails, images], {
+  summon,
+  mode: "until-stopped",
+  grace: 10_000,
+});
+```
+
+- **`lookupSummon(jobs)`** reads the pool's arguments and finds the pending attempt for its queues. When there is none, it answers `undefined` and the instance runs unsummoned.
+- **`mode: "until-stopped"`** keeps the instance running while the queues are empty. A pool starts an instance that exits again, so it must not exit on idle.
+- **`grace: 10_000`** is Cloud Run's time between SIGTERM and the kill. The worker finishes the jobs in progress within it.
+
+### Deploy the pool
+
+Print the arguments the policy needs. Create `pool-args.ts`:
+
+```ts title="pool-args.ts" from="examples/docs/jobs/how-to/summon-workers-on-google-cloud/pool-args.ts"
+import { summonStaticArgs } from "@bunnery/jobs";
+import { jobs } from "./pool-policy";
+
+// The arguments the pool is deployed with, comma-separated
+// for gcloud's --args.
+console.log(summonStaticArgs(jobs, "media").join(","));
+await jobs.close();
+```
+
+Deploy the pool with those arguments after the worker file, and 0 instances:
+
+```sh title="Terminal" needs="a Google Cloud project"
+ARGS=$(bun pool-args.ts)
+gcloud beta run worker-pools deploy jobs-pool \
+  --region europe-west1 \
+  --image europe-west1-docker.pkg.dev/my-project/app/worker:latest \
+  --command bun --args "pool-worker.ts,$ARGS" \
+  --scaling 0 \
+  --set-env-vars DATABASE_URL=postgres://user:password@10.0.0.5/app
+```
+
+The arguments change with the group's queues and their order, its name, `maxLifetime` and the grace. When one changes, deploy the pool again at 0 instances. A summon whose arguments differ from the pool's is refused, and summoning stops until it is fixed.
+
+The app's identity needs `run.workerpools.get` and `run.workerpools.update` on this pool, and nothing on the project.
+
+### Summon it
+
+Create `pool-app.ts`:
+
+```ts title="pool-app.ts" from="examples/docs/jobs/how-to/summon-workers-on-google-cloud/pool-app.ts"
+import { jobs } from "./pool-policy";
+
+jobs.summonController("emails").on("summon", (event) => {
+  console.log(`Summon: ${event.outcome}`);
+});
+
+const emails = jobs.queue("emails");
+await emails.add("welcome", { to: "ada@example.com" });
+console.log("Added a job");
+```
+
+Run it:
+
+```sh title="Terminal" needs="a Google Cloud project"
+export GOOGLE_APPLICATION_CREDENTIALS=$HOME/keys/summoner.json
+DATABASE_URL=postgres://user:password@db.example.com/app bun pool-app.ts
+```
+
+```txt title="You should see" needs="a Google Cloud project"
+Added a job
+Summon: started
+Summon: registered
+```
+
+`started` is the pool's count going up. Once the emails and images queues are both idle, the release sets it back to 0. [Summon policies, budgets and compute providers](/jobs/reference/summon-policy/) has the rest of the policy's options.
 
 ## Next
 
