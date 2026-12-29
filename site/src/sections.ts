@@ -1022,6 +1022,7 @@ export const sections: Section[] = [
           "how-to/load-translation-files",
           "how-to/load-translations-from-a-database",
           "how-to/reload-translations-from-a-service",
+          "how-to/type-rich-text",
         ],
       },
       {

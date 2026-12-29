@@ -1,0 +1,125 @@
+---
+title: Type rich() results with typed renderers
+navTitle: Typed rich text
+description: Give each tag of a translated message a renderer with typed parameters, and @bunnery/i18n's rich() returns a list of strings or your own nodes, typed.
+related:
+  - /i18n/messages/
+  - /i18n/how-to/translate-a-react-app/
+  - /i18n/quick-start/
+---
+
+A message such as `By paying you accept the <link>terms of sale</link>.` keeps the link inside the sentence, where a translator can move it. `rich()` hands the words inside each tag to a function of yours and returns the sentence as a list: text, and whatever your functions made. Give each function typed parameters and the list is typed from them: `string[]` when they make text, or `(string | Link)[]` when one makes a node of your own. In this page a checkout's messages become Markdown in two languages, and then a list of text and link nodes.
+
+## Try it
+
+Make a project:
+
+```sh title="Terminal"
+mkdir checkout-text
+cd checkout-text
+bun init -y
+bun add @bunnery/i18n
+```
+
+Create `messages.ts`, the English with its tags, and a French translation that keeps them:
+
+```ts title="messages.ts" from="examples/docs/i18n/how-to/type-rich-text/messages.ts"
+import { createI18n, defineMessages } from "@bunnery/i18n";
+
+// The English, with tags around the words a renderer wraps.
+export const CHECKOUT = defineMessages("checkout", {
+  /** A link to the terms, around the words that are the link. */
+  terms: "By paying you accept the <link>terms of sale</link>.",
+  /** A reminder, with the date in bold. */
+  ships: "Your order ships on <b>{day}</b>.",
+});
+
+export const i18n = createI18n({
+  catalogues: [CHECKOUT],
+  messages: {
+    fr: {
+      "checkout.terms":
+        "En payant, vous acceptez les <link>conditions de vente</link>.",
+      "checkout.ships": "Votre commande part le <b>{day}</b>.",
+    },
+  },
+});
+```
+
+Create `text.ts`. Each renderer takes the words inside its tag as `readonly string[]` and returns a string, so each result is a `string[]`:
+
+```ts title="text.ts" from="examples/docs/i18n/how-to/type-rich-text/text.ts"
+import { CHECKOUT, i18n } from "./messages";
+
+// Renderers with typed parameters: the result is a string[].
+const link = (words: readonly string[]): string =>
+  `[${words.join("")}](/terms)`;
+const b = (words: readonly string[]): string => `**${words.join("")}**`;
+
+for (const locale of ["en", "fr"]) {
+  const { rich } = i18n.forLocale(locale);
+  const terms = rich(CHECKOUT.terms, { link });
+  const ships = rich(CHECKOUT.ships, { b, day: "12 May" });
+  console.log(terms.join(""));
+  console.log(ships.join(""));
+}
+```
+
+```sh title="Terminal"
+bun text.ts
+```
+
+```text title="You should see"
+By paying you accept the [terms of sale](/terms).
+Your order ships on **12 May**.
+En payant, vous acceptez les [conditions de vente](/terms).
+Votre commande part le **12 May**.
+```
+
+## Your own nodes
+
+A renderer may make anything: an element, a node of a document tree, a link object. Create `nodes.ts`. Its renderer makes a `Link`, so the result is a `(string | Link)[]` and each part is told apart with `typeof`:
+
+```ts title="nodes.ts" from="examples/docs/i18n/how-to/type-rich-text/nodes.ts"
+import { CHECKOUT, i18n } from "./messages";
+
+/** A node of your own: a link, with the words inside it. */
+interface Link {
+  href: string;
+  words: readonly (string | Link)[];
+}
+
+// A renderer that makes a Link: the result is a (string | Link)[].
+const link = (words: readonly (string | Link)[]): Link => ({
+  href: "/terms",
+  words,
+});
+
+const { rich } = i18n.forLocale("en");
+const parts = rich(CHECKOUT.terms, { link });
+for (const part of parts) {
+  if (typeof part === "string") console.log(`text: ${JSON.stringify(part)}`);
+  else console.log(`link to ${part.href}: ${part.words.join("")}`);
+}
+```
+
+```sh title="Terminal"
+bun nodes.ts
+```
+
+```text title="You should see"
+text: "By paying you accept the "
+link to /terms: terms of sale
+text: "."
+```
+
+## The lines that matter
+
+- **The renderer's parameter and return types** decide the result: `(words: readonly string[]): string` gives `string[]`, and one taking and making a `Link` gives `(string | Link)[]`.
+- **An inline renderer** written in the call, `rich(CHECKOUT.terms, { link: (words) => … })`, has its words typed, but the result's type is not taken from it. Give the renderer typed parameters, as here, to have a typed list.
+- **Each tag needs a renderer.** A message's tags are part of its type, so leaving one out is a compile error.
+- **Other arguments stay beside them.** `{ b, day: "12 May" }` passes the renderer for `<b>` and the value of `{day}` in one object.
+
+## Next
+
+[Plurals and select in ICU messages for Bun](/i18n/messages/) covers the rest of a message's syntax. [Translate a React app with I18nProvider](/i18n/how-to/translate-a-react-app/) uses renderers that return React elements.

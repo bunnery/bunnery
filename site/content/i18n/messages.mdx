@@ -80,7 +80,7 @@ for (const locale of ["en", "pl"]) {
   console.log(t(ORDER.total, { amount }));
   console.log(t(ORDER.bought, { people: 12_400 }));
   console.log(t(ORDER.arrives, { day }));
-  const link = (words: readonly unknown[]) => `[${words.join("")}](/terms)`;
+  const link = (words: readonly string[]) => `[${words.join("")}](/terms)`;
   console.log(rich(ORDER.terms, { link }).join(""));
 }
 ```
