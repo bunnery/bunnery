@@ -267,6 +267,7 @@ export const sections: Section[] = [
           "how-to/listen-to-remote-job-progress",
           "how-to/send-remote-jobs-over-a-websocket",
           "how-to/send-remote-jobs-through-a-gateway",
+          "how-to/run-a-remote-executor-behind-a-gateway",
           "how-to/secure-a-remote-executor",
           "how-to/rotate-a-remote-executor-secret",
           "how-to/drain-a-remote-executor",

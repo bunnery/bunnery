@@ -232,7 +232,7 @@ endpoint: invoke-api:media, binding: invoke-api
 
 A token the gateway no longer takes fails no job. The worker stops sending, logs one error for the whole outage, and the job waits on the same attempt. Once the gateway takes the token again, the job completes, still on its first attempt.
 
-The log says why only if the worker can tell the gateway's refusal from the executor's. Through `httpsExecute`, a 401 reads as the executor refusing the worker's signature: "check that both sides have the same secret". Through `provider.ts`, the gateway's `www-authenticate` header marks the refusal as the platform's, and the provider throws a `ProviderError` of kind `"auth"`. The log then names the provider and `PROVIDER_AUTH`: "the platform refused its key".
+The log tells the gateway's refusal from the executor's. Through `httpsExecute`, a 401 or 403 that names no signature reason reads as "something in front of it refused the request", and says to check the provider's headers: [Run a remote executor behind an auth gateway](/jobs/how-to/run-a-remote-executor-behind-a-gateway/) shows the whole outage. Through `provider.ts`, the gateway's `www-authenticate` header marks the refusal as the platform's, and the provider throws a `ProviderError` of kind `"auth"`. The log then names the provider and `PROVIDER_AUTH`: "the platform refused its key".
 
 The other kinds say how the worker counts a failure: `"throttled"` with `retryAfterMs` is waited out, `"transient"` and `"quota"` count toward opening the circuit, and `"misconfigured"` makes the provider find its endpoint again.
 
