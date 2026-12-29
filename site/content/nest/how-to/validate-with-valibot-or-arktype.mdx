@@ -128,7 +128,7 @@ bun check.ts
 
 ```text title="You should see"
 201 {"welcome":"ada@example.com","nextYear":37}
-400 {"error":"Validation failed","issues":[{"target":"body","message":"Invalid value (email)","path":"email"},{"target":"body","message":"Invalid value (min_value)","path":"age"}]}
+400 {"error":"Validation failed","issues":[{"target":"body","message":"Invalid value (email)","path":"email","keyword":"format","params":{"format":"email"}},{"target":"body","message":"Invalid value (min_value)","path":"age","keyword":"minimum","params":{"limit":13}}]}
 ```
 
 </Tab>
@@ -159,7 +159,7 @@ bun check.ts
 
 ```text title="You should see"
 201 {"welcome":"ada@example.com","nextYear":37}
-400 {"error":"Validation failed","issues":[{"target":"body","message":"Invalid value (min)","path":"age"},{"target":"body","message":"Invalid value (pattern)","path":"email"}]}
+400 {"error":"Validation failed","issues":[{"target":"body","message":"Invalid value (min)","path":"age","keyword":"minimum","params":{"limit":13}},{"target":"body","message":"Invalid value (pattern)","path":"email","keyword":"pattern","params":{"pattern":"^[\\w%+.-]+@[\\d.A-Za-z-]+\\.[A-Za-z]{2,}$"}}]}
 ```
 
 </Tab>

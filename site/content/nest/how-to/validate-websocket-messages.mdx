@@ -184,7 +184,7 @@ say "Lunch is ready":
   event ["said",{"from":"ada","text":"Lunch is ready"}]
   ack [{"saved":true}]
 say "":
-  event ["exception",{"status":400,"code":"VALIDATION","issues":[{"target":"payload","message":"Too small: expected string to have >=1 characters","path":"text","key":"say"}],"ackId":2}]
+  event ["exception",{"status":400,"code":"VALIDATION","issues":[{"target":"payload","message":"Too small: expected string to have >=1 characters","path":"text","key":"say","keyword":"minLength","params":{"limit":1}}],"ackId":2}]
 ```
 
 The first line was sent on as `said`, and acknowledged. The empty one never reached the handler. The client got an `exception` event instead, with `code: "VALIDATION"`, one issue for each problem, the message's event name as `key`, and the id of the message it answers as `ackId`.

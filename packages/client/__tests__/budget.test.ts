@@ -224,10 +224,14 @@ const CHECKS_BUDGET = {
   // Raised 2026-12-29 for the strict-types readers that replace casts: 22.5
   // and 8 KiB → 25,033 and 8,444 bytes minified and gzipped, so 25.5 and 8.5
   // KiB (maintainer's decision).
+  // Raised 2026-12-30 for the validation issues' `keyword` and `params`
+  // (@bunnery/contract's `issueRules`, the zod, valibot and arktype rule
+  // readers): 25.5 and 8.5 KiB → 29,683 and 9,878 bytes minified and
+  // gzipped, so 29.5 and 9.75 KiB (the maintainer's decision).
   /** The chunk, minified, in bytes. */
-  minifiedBytes: 25.5 * 1024,
+  minifiedBytes: 29.5 * 1024,
   /** The chunk gzipped, in bytes. */
-  gzipBytes: 8.5 * 1024,
+  gzipBytes: 9.75 * 1024,
 } as const;
 
 /**
@@ -339,10 +343,14 @@ const CHANNEL_CHECKS_BUDGET = {
   // Raised 2026-12-29 for the strict-types readers that replace casts: 19 and
   // 7 KiB → 20,688 and 7,280 bytes minified and gzipped, so 21 and 7.5 KiB;
   // the same chunk serves ./webrtc (maintainer's decision).
+  // Raised 2026-12-30 for the validation issues' `keyword` and `params`
+  // (@bunnery/contract's `issueRules`): 21 and 7.5 KiB → 25,336 and 8,733
+  // bytes minified and gzipped, so 25 and 8.75 KiB; ./webrtc's row is this
+  // one (the maintainer's decision).
   /** The chunk, minified, in bytes. */
-  minifiedBytes: 21 * 1024,
+  minifiedBytes: 25 * 1024,
   /** The chunk gzipped, in bytes. */
-  gzipBytes: 7.5 * 1024,
+  gzipBytes: 8.75 * 1024,
 } as const;
 
 /**

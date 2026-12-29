@@ -97,8 +97,8 @@ bun try.ts
 (none) 200 {"page":1,"sort":"name","version":"1"}
 ?page=2&sort=price&tag=bread&tag=fresh 200 {"page":2,"sort":"price","tag":["bread","fresh"],"version":"1"}
 ?tag=bread 200 {"page":1,"sort":"name","tag":["bread"],"version":"1"}
-?page=zero 400 {"error":"Validation failed","issues":[{"target":"query","message":"Invalid input: expected number, received NaN","path":"page"}]}
-?sort=colour 400 {"error":"Validation failed","issues":[{"target":"headers","message":"Invalid option: expected one of \"1\"|\"2\"","path":"x-api-version"},{"target":"query","message":"Invalid option: expected one of \"price\"|\"name\"","path":"sort"}]}
+?page=zero 400 {"error":"Validation failed","issues":[{"target":"query","message":"Invalid input: expected number, received NaN","path":"page","keyword":"type","params":{"type":"number"}}]}
+?sort=colour 400 {"error":"Validation failed","issues":[{"target":"headers","message":"Invalid option: expected one of \"1\"|\"2\"","path":"x-api-version","keyword":"enum"},{"target":"query","message":"Invalid option: expected one of \"price\"|\"name\"","path":"sort","keyword":"enum"}]}
 ```
 
 The last request had two problems, a bad `sort` and no `X-API-Version` header, and the answer lists both.

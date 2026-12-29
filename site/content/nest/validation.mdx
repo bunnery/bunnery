@@ -147,7 +147,7 @@ bun try.ts
 
 ```text title="You should see"
 201 {"welcome":"ada@example.com","nextYear":37}
-400 {"error":"Validation failed","issues":[{"target":"body","message":"Invalid email address","path":"email"},{"target":"body","message":"Too small: expected number to be >=13","path":"age"}]}
+400 {"error":"Validation failed","issues":[{"target":"body","message":"Invalid email address","path":"email","keyword":"format","params":{"format":"email"}},{"target":"body","message":"Too small: expected number to be >=13","path":"age","keyword":"minimum","params":{"limit":13}}]}
 ```
 
 `"36"` arrived as text and reached the method as the number `36`, so `nextYear` is `37`. The second request never reached the method: both mistakes came back at once, each with the field it belongs to.

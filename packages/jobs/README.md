@@ -9882,7 +9882,12 @@ Every failure is RFC 9457 `application/problem+json`:
 
 A 5xx never carries the underlying message — `detail` is the generic title —
 and nothing is matched on message text. Validation failures add `issues`
-(`{ target, path, message }`).
+(`{ target, path, message }`, with `keyword` and `params` when the rule
+that failed is known: `{ keyword: "maxLength", params: { limit: 64 } }`, the
+schema's values and never the data's, so a client can word an issue in its
+own language; @bunnery/common's
+[Issues in another language](https://github.com/bunnery/bunnery/tree/develop/packages/common#issues-in-another-language-keyword-and-params)
+lists them).
 
 Every time a request gives — a job's `runAt`, a schedule's `anchor` or `at` —
 is epoch milliseconds a `Date` can hold (0 to `MAX_DATE_MS`, 8.64e15, exported

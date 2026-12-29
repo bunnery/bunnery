@@ -46,6 +46,17 @@ export const ProblemIssueSchema = s.object({
     description: 'Dotted path within the target, or "" for the target itself.',
   }),
   message: s.string(),
+  keyword: s.optional(
+    s.string({
+      description:
+        'The rule that failed, as a JSON Schema validation keyword ("maxLength", "minimum", "pattern", "required"), when the schema names one.',
+    }),
+  ),
+  params: s.optional(
+    s.record(s.union(s.string(), s.number(), s.boolean()), {
+      description: "The rule's values from the schema (`{ limit: 64 }`).",
+    }),
+  ),
 });
 
 /** An RFC 9457 problem, as every error is answered. */

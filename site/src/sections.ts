@@ -564,6 +564,7 @@ export const sections: Section[] = [
           "how-to/validate-with-valibot",
           "how-to/validate-with-arktype",
           "how-to/validate-with-class-validator",
+          "how-to/translate-validation-errors",
         ],
       },
       {

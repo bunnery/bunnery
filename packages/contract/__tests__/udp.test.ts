@@ -75,6 +75,8 @@ describe("a UDP adapter on the contract core", () => {
             key: "chat.post",
             path: "text",
             message: expect.any(String),
+            keyword: "maxLength",
+            params: { limit: 20 },
           },
         ],
       },

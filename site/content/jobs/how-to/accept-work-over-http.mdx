@@ -139,7 +139,7 @@ bun try.ts
 ```text title="You should see"
 202 Accepted
 completed https://files.example.com/2026-12.csv
-400 {"error":"Validation failed","issues":[{"target":"body","message":"month must look like 2026-12","path":"month"}]}
+400 {"error":"Validation failed","issues":[{"target":"body","message":"month must look like 2026-12","path":"month","keyword":"pattern","params":{"pattern":"^\\d{4}-\\d{2}$"}}]}
 ```
 
 ## What the important lines do

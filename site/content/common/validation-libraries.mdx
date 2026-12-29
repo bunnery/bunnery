@@ -77,7 +77,7 @@ bun server.ts
 
 ```text title="You should see"
 201 {"title":"Buy bread","priority":2}
-400 {"error":"Validation failed","issues":[{"target":"body","message":"Too small: expected string to have >=1 characters","path":"title"},{"target":"body","message":"Invalid input: expected number, received undefined","path":"priority"}]}
+400 {"error":"Validation failed","issues":[{"target":"body","message":"Too small: expected string to have >=1 characters","path":"title","keyword":"minLength","params":{"limit":1}},{"target":"body","message":"Invalid input: expected number, received undefined","path":"priority","keyword":"required"}]}
 ```
 
 </Tab>
@@ -123,7 +123,7 @@ bun server.ts
 
 ```text title="You should see"
 201 {"title":"Buy bread","priority":2}
-400 {"error":"Validation failed","issues":[{"target":"body","message":"Invalid length: Expected >=1 but received 0","path":"title"},{"target":"body","message":"Invalid value (object)","path":"priority"}]}
+400 {"error":"Validation failed","issues":[{"target":"body","message":"Invalid length: Expected >=1 but received 0","path":"title","keyword":"minLength","params":{"limit":1}},{"target":"body","message":"Invalid value (object)","path":"priority","keyword":"required"}]}
 ```
 
 </Tab>
@@ -169,7 +169,7 @@ bun server.ts
 
 ```text title="You should see"
 201 {"title":"Buy bread","priority":2}
-400 {"error":"Validation failed","issues":[{"target":"body","message":"priority must be a number (was missing)","path":"priority"},{"target":"body","message":"title must be non-empty","path":"title"}]}
+400 {"error":"Validation failed","issues":[{"target":"body","message":"priority must be a number (was missing)","path":"priority","keyword":"required"},{"target":"body","message":"title must be non-empty","path":"title","keyword":"minLength","params":{"limit":1}}]}
 ```
 
 </Tab>

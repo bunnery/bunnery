@@ -379,6 +379,15 @@ The silent ones come first, then the loud ones.
     keys: `declare module "@bunnery/common" { interface BunLocals { user?:
     User } }`. Each key reads `undefined` until a layer sets it.
     @bunnery/i18n's `./http` declares `locale` and `t`. (`lib/BunResponse.ts`)
+26. **Parsing a validation `message` to translate it.** The message is the
+    schema's English and changes with the library's version. Each issue
+    carries the rule that failed instead: `keyword` (a JSON Schema keyword,
+    `maxLength`, `required`, `format`) and `params` (`{ limit: 64 }`, the
+    schema's values, never what was sent). zod 4, valibot 1 and arktype 2
+    issues get them; yup's get neither, so fall back to `message`. A
+    `toStandardSchema()` check sets its own by putting `keyword` and
+    `params` on its issue. (`lib/contract/issues.ts`, which re-exports
+    @bunnery/contract's)
 
 ## Testing
 

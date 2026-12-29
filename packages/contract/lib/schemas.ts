@@ -5,6 +5,8 @@
  */
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from "./standardSchema";
 import type { AnyContract, ContractKind, MaybePromise, Schema } from "./model";
+import { issueRule } from "./issueRules";
+import { readFacts } from "./issues";
 import { isContract, isPromiseLike } from "./model";
 
 /**
@@ -269,6 +271,7 @@ export function recordOf<const M extends Readonly<Record<string, Schema>>>(
   const entries = Object.entries(schemas);
   const finish = (
     settled: readonly MemberResult[],
+    received: object,
   ): StandardSchemaV1.Result<Out> => {
     const issues: StandardSchemaV1.Issue[] = [];
     const out: [string, StandardSchemaV1.InferOutput<Schema>][] = [];
@@ -276,12 +279,19 @@ export function recordOf<const M extends Readonly<Record<string, Schema>>>(
       const key = entries[i][0];
       if (result.issues) {
         for (const issue of result.issues) {
+          // The member's rule is read here, where its vendor's issue is
+          // whole: the record's own issue keeps only what it names.
+          const rule = issueRule(
+            issue,
+            readFacts(Reflect.get(received, key), issue.path),
+          );
           issues.push({
             message: issue.message,
             path: [key, ...(issue.path ?? [])],
             ...("code" in issue && typeof issue.code === "string"
               ? { code: issue.code }
               : {}),
+            ...rule,
           });
         }
       } else out.push([key, result.value]);
@@ -305,10 +315,12 @@ export function recordOf<const M extends Readonly<Record<string, Schema>>>(
     for (const result of results) {
       // Promise.all adopts any thenable a member answers with, not only a
       // Promise.
-      if (isPromiseLike(result)) return Promise.all(results).then(finish);
+      if (isPromiseLike(result)) {
+        return Promise.all(results).then((all) => finish(all, value));
+      }
       settled.push(result);
     }
-    return finish(settled);
+    return finish(settled, value);
   };
   const converters = entries.map(
     ([key, schema]) => [key, jsonSchemaOf(schema)] as const,

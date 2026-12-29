@@ -196,6 +196,8 @@ describe("validateStandard: sync when the vendor is (C10)", () => {
           key: "201",
           mediaType: "application/json",
           message: "Invalid input: expected number, received string",
+          keyword: "type",
+          params: { type: "number" },
         },
       ],
     });
@@ -455,6 +457,8 @@ describe("HTTP's model at runtime (C19)", () => {
         key: "200",
         mediaType: "text/plain",
         message: "Invalid input: expected string, received number",
+        keyword: "type",
+        params: { type: "string" },
       },
     ]);
     expect(
@@ -488,6 +492,7 @@ describe("HTTP's model at runtime (C19)", () => {
         path: "location",
         key: "201",
         message: "Invalid input: expected string, received undefined",
+        keyword: "required",
       },
     ]);
     expect(
@@ -668,6 +673,8 @@ describe("a flow (C21)", () => {
         target: "children",
         path: "ocr.text",
         message: "Invalid input: expected string, received number",
+        keyword: "type",
+        params: { type: "string" },
       },
     ]);
   });

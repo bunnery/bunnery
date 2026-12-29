@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: bd442ceee84e9910
+ * typesHash: 77da65270bf83db0
  */
 import type { RouteManifest } from "@bunnery/client";
 
@@ -12,7 +12,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "bd442ceee84e9910";
+export const typesHash = "77da65270bf83db0";
 
 /** Any JSON value: what a schema that says nothing of its value describes. */
 type JsonValue =
@@ -745,6 +745,10 @@ export interface Problem {
     /** Dotted path within the target, or "" for the target itself. */
     path: string;
     message: string;
+    /** The rule that failed, as a JSON Schema validation keyword ("maxLength", "minimum", "pattern", "required"), when the schema names one. */
+    keyword?: string;
+    /** The rule's values from the schema (`{ limit: 64 }`). */
+    params?: Record<string, string | number | boolean>;
   }[];
   context?: JsonObject;
 }

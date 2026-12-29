@@ -92,6 +92,7 @@ describe("the contract subpath in a browser bundle", () => {
       "bun-contract:errors.ts",
       "bun-contract:guard.ts",
       "bun-contract:index.ts",
+      "bun-contract:issueRules.ts",
       "bun-contract:issues.ts",
       "bun-contract:json.ts",
       "bun-contract:logger.ts",

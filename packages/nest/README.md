@@ -2846,6 +2846,13 @@ a `TypeError` when the pipe is built:
 | `redactPaths: true` | every `path` is `""` (the parameter's key is not prefixed either) |
 | `stripProtoKeys: "minimal"` | only `__proto__` keys, and `constructor` keys holding a `prototype`, are stripped (default `"nest"`) |
 
+Each issue also names the rule that failed, when it is known, for a client
+that words issues in its own language: `keyword` (a JSON Schema validation
+keyword, `"minLength"`) and `params` (the schema's values, `{ limit: 1 }`,
+never the client's). Neither option changes them. @bunnery/common's
+[Issues in another language](https://github.com/bunnery/bunnery/tree/develop/packages/common#issues-in-another-language-keyword-and-params)
+lists every keyword.
+
 Before the schema runs, the value's prototype-pollution keys are stripped in
 place, recursively. By default (`stripProtoKeys: "nest"`) that is Nest 12's
 own pipes' rule, own `__proto__` and `prototype` keys and `constructor`

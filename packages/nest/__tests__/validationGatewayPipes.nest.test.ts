@@ -158,6 +158,8 @@ describe("StandardValidationModule.gatewayPipes()", () => {
             target: "body",
             message: "Invalid value (invalid_type)",
             path: "at",
+            keyword: "type",
+            params: { type: "string" },
           },
         ],
       },
@@ -177,6 +179,8 @@ describe("StandardValidationModule.gatewayPipes()", () => {
           target: "body",
           message: "Invalid value (invalid_type)",
           path: "at",
+          keyword: "type",
+          params: { type: "string" },
         },
       ]);
     } else {

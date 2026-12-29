@@ -140,7 +140,13 @@ describe("validate()'s issues come through the core's scrub", () => {
     expect(JSON.parse(text)).toEqual({
       error: "Validation failed",
       issues: [
-        { target: "query", path: "email", message: "Invalid value (email)" },
+        {
+          target: "query",
+          path: "email",
+          message: "Invalid value (email)",
+          keyword: "format",
+          params: { format: "email" },
+        },
       ],
     });
   });

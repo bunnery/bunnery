@@ -2923,9 +2923,51 @@ middleware is built, rather than being ignored. An option given as
 | `unknownKeys` | `"strip"` | What happens to the `body` and `query` keys the schema dropped (zod's `z.object()` strips undeclared keys without a word): `"strip"` silently, `"warn"` logs them on the router's logger (the target and the paths, or only their `count` under `redactPaths`), `"reject"` fails with an `Unrecognized key` issue per key, as if every object were strict. See below. |
 
 `ValidationError` carries `issues` (each `{ target, message, path }`, with
-`path` dot-joined), `targets` and `status`. A message that quotes the
-received value is withheld (see [Contracts](#contracts)), and the middleware
-answers synchronously when every schema does.
+`path` dot-joined, and `keyword` and `params` when the rule is known, below),
+`targets` and `status`. A message that quotes the received value is withheld
+(see [Contracts](#contracts)), and the middleware answers synchronously when
+every schema does.
+
+#### Issues in another language: `keyword` and `params`
+
+An issue's `message` is the schema's English. Beside it, an issue names the
+rule that failed, so a client can word it in its own language: `keyword`, a
+JSON Schema validation keyword, and `params`, that rule's values from the
+schema (a flat object of strings, numbers and booleans). Both are left out
+when the rule is not known.
+
+```ts
+// 400 { error: "Validation failed", issues: [
+//   { target: "body", path: "name", message: "Too big: expected string to have <=64 characters",
+//     keyword: "maxLength", params: { limit: 64 } },
+//   { target: "body", path: "email", message: "Invalid email address",
+//     keyword: "format", params: { format: "email" } } ] }
+```
+
+| `keyword` | `params` | From |
+|---|---|---|
+| `required` | none | a missing value |
+| `type` | `{ type }` (`string`, `number`, `integer`, `boolean`, `object`, `array`, `null`) | a value of another type |
+| `minLength`, `maxLength` | `{ limit }` | a string's length |
+| `minItems`, `maxItems` | `{ limit }` | an array's length |
+| `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum` | `{ limit }` | a number's bounds |
+| `multipleOf` | `{ limit }` | a number's divisor |
+| `pattern` | `{ pattern }` (the regular expression's source) | a string's pattern |
+| `format` | `{ format }` (`email`, `uri`, `uuid`, `date-time`, `date`, `time`, `ipv4`, …) | a string's format |
+| `enum` | none | a value outside a list |
+| `const` | `{ value }` with zod, none with valibot and arktype | a value other than a literal |
+| `additionalProperties` | none (the keys are the sender's) | an unrecognised key |
+
+They come from the schema's own issue: zod 4's, valibot 1's and arktype 2's
+issue codes are mapped as above, reading only the schema's side of the issue
+(zod's `maximum`, valibot's `requirement`, arktype's `rule`), never the
+received value. yup's issues name no rule, so they have neither. A schema
+built with `toStandardSchema()`, or any Standard Schema, may set its own:
+an issue carrying `keyword` (a short identifier) and `params` keeps them,
+except a param whose value is one the request sent, which is dropped, and
+those beyond the first 16. The rule is read only when a check fails;
+`messages: "generic"` and `redactPaths` leave it as it is, since it holds
+only the schema's values.
 
 Before a schema runs, every part but `params` (whose keys are the route's)
 has its prototype-pollution keys deleted in place, recursively, by the
@@ -3009,7 +3051,17 @@ export const Page = toStandardSchema<{ page: number }>((input) => {
   const page = Number((input as { page?: unknown } | undefined)?.page ?? 1);
   return Number.isInteger(page) && page > 0
     ? { value: { page } }
-    : { issues: [{ message: "page must be a positive integer", path: ["page"] }] };
+    : {
+        issues: [
+          {
+            message: "page must be a positive integer",
+            path: ["page"],
+            // The rule, for a client that words the issue itself.
+            keyword: "minimum",
+            params: { limit: 1 },
+          },
+        ],
+      };
 });
 ```
 

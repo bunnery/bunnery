@@ -186,7 +186,7 @@ curl -s -X POST -H "content-type: application/json" -d '{"email":"ada"}' http://
 ```
 
 ```text title="You should see"
-{"error":"Validation failed","issues":[{"target":"body","message":"Invalid email address","path":"email"}]}
+{"error":"Validation failed","issues":[{"target":"body","message":"Invalid email address","path":"email","keyword":"format","params":{"format":"email"}}]}
 ```
 
 Ask for the same square twice. The second answer comes from the cache, its `computedAt` the first one's:
@@ -435,7 +435,7 @@ curl -s "http://127.0.0.1:3003/hello/Ada?shout=loudly"
 ```
 
 ```text title="You should see"
-{"error":"Validation failed","issues":[{"target":"query","message":"Invalid option: expected one of \"true\"|\"false\"","path":"shout"}]}
+{"error":"Validation failed","issues":[{"target":"query","message":"Invalid option: expected one of \"true\"|\"false\"","path":"shout","keyword":"enum"}]}
 ```
 
 And @bunnery/security limits sign-in to five tries a minute from one address. The stub answers `401` until the sixth, which is refused:

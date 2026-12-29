@@ -129,7 +129,7 @@ bun try.ts
 ```text title="You should see"
 no name: 400
 got: {"type":"said","id":"m1","data":{"by":"ada","text":"hi"}}
-got: {"type":"error","id":"m2","code":"VALIDATION","status":400,"issues":[{"target":"data","message":"Too small: expected string to have >=1 characters","path":"text","key":"say"}]}
+got: {"type":"error","id":"m2","code":"VALIDATION","status":400,"issues":[{"target":"data","message":"Too small: expected string to have >=1 characters","path":"text","key":"say","keyword":"minLength","params":{"limit":1}}]}
 got: {"type":"error","code":"UNKNOWN_MESSAGE","status":400,"detail":"Unknown message type (declared: join, say)"}
 ```
 

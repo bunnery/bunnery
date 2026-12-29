@@ -251,6 +251,20 @@ export function isNotSupportedError(
   return error instanceof NotSupportedError;
 }
 
+/**
+ * `dto` with the issue's machine rule (`keyword`, `params`) copied from
+ * `issue` when it has one: the rule comes from the schema, never from the
+ * received value.
+ */
+export function withIssueRule(
+  dto: ProblemIssueDto,
+  issue: Pick<ProblemIssueDto, "keyword" | "params">,
+): ProblemIssueDto {
+  if (issue.keyword !== undefined) dto.keyword = issue.keyword;
+  if (issue.params !== undefined) dto.params = issue.params;
+  return dto;
+}
+
 /** Whether a value is @bunnery/common's `ValidationError`, even across module copies. */
 function isValidationError(error: unknown): error is ValidationError {
   return (
@@ -329,11 +343,16 @@ export function mapCallSiteError<TError>(
       `The job data did not match the schema of "${error.context.name}"`,
       {
         cause: error,
-        issues: error.issues.map((issue) => ({
-          target: "body",
-          path: issue.path === "" ? data : `${data}.${issue.path}`,
-          message: issue.message,
-        })),
+        issues: error.issues.map((issue) =>
+          withIssueRule(
+            {
+              target: "body",
+              path: issue.path === "" ? data : `${data}.${issue.path}`,
+              message: issue.message,
+            },
+            issue,
+          ),
+        ),
       },
     );
   }
@@ -425,11 +444,12 @@ function classify<TError>(error: TError): Classified {
       status: errorStatusCode(error) < 500 ? errorStatusCode(error) : 400,
       code: "VALIDATION",
       detail: "The request did not match the schema",
-      issues: error.issues.map((issue) => ({
-        target: issue.target,
-        path: issue.path,
-        message: issue.message,
-      })),
+      issues: error.issues.map((issue) =>
+        withIssueRule(
+          { target: issue.target, path: issue.path, message: issue.message },
+          issue,
+        ),
+      ),
     };
   }
   if (error instanceof PayloadTooLargeError) {

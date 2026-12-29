@@ -126,11 +126,11 @@ bun try.ts
 
 ```text title="You should see"
 201 {"id":1,"done":false,"title":"Buy bread","priority":2}
-400 {"error":"Validation failed","issues":[{"target":"body","message":"Give the to-do a title","path":"title"},{"target":"body","message":"Priority is 1 to 5","path":"priority"}]}
+400 {"error":"Validation failed","issues":[{"target":"body","message":"Give the to-do a title","path":"title","keyword":"minLength","params":{"limit":1}},{"target":"body","message":"Priority is 1 to 5","path":"priority","keyword":"maximum","params":{"limit":5}}]}
 200 [{"id":1,"done":false,"title":"Buy bread","priority":2}]
 400 {"error":"Validation failed","issues":[{"target":"query","message":"Send the limit as a whole number","path":"limit"}]}
-400 {"error":"Validation failed","issues":[{"target":"query","message":"The limit is 1 to 50","path":"limit"}]}
-400 {"error":"Validation failed","issues":[{"target":"query","message":"Send \"yes\" or \"no\"","path":"done"}]}
+400 {"error":"Validation failed","issues":[{"target":"query","message":"The limit is 1 to 50","path":"limit","keyword":"maximum","params":{"limit":50}}]}
+400 {"error":"Validation failed","issues":[{"target":"query","message":"Send \"yes\" or \"no\"","path":"done","keyword":"enum"}]}
 ```
 
 The title came back trimmed, and each bad request got a `400` naming the part (`target`) and the field (`path`) that failed, in your own words.

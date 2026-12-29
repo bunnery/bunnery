@@ -78,6 +78,10 @@ export interface ProblemIssueDto {
   path: string;
   /** Human-readable description. */
   message: string;
+  /** The rule that failed, as a JSON Schema validation keyword (`"maxLength"`, `"minimum"`), when the schema names one. */
+  keyword?: string;
+  /** The rule's values from the schema (`{ limit: 64 }`); never the received value. */
+  params?: Record<string, string | number | boolean>;
 }
 
 /**
