@@ -618,6 +618,29 @@ The silent ones come first, then the loud ones.
     that dials again needs a fresh executor; `stop(true)` cuts.
     (`lib/queue/endpoint/listener.ts`, `lib/queue/claimGate.ts`,
     `lib/remote/serve/dialer.ts`)
+33. **A listener per queue for executors that dial in to an app.** When
+    the application already has a server, use `createWorkerGateway({ jobs,
+    keys, queues })` from `./gateway`: `app.use(gateway.basePath,
+    gateway.router)` plus `gateway.attach(app)` (or, on a plain
+    `Bun.serve`, `gateway.upgrade(req, server)` in `fetch` and
+    `websocket: gateway.handler`; `upgrade()` is `null` for other requests,
+    `undefined` once upgraded, else a refusal `Response` to return).
+    Executors dial `<basePath>/queues/<queue>` (default basePath
+    `/jobs-gateway`); an unknown queue is 404, a plain GET 426, an upgrade
+    without `bun-jobs.v1` 400. A queue entry takes the remote worker's
+    options but not `url`, `listen`, `provider`, `secret`, `sessions`,
+    `binding`, `tls`, `summon`, `namespace` or `driver` (each refused with a
+    reason). `/healthz` is 200 with each queue's `sessions` and 503
+    `{"status":"closed"}` from the moment `close()` starts; `close()`
+    refuses new dials (503 `DRAINING`), lets jobs in flight finish, then
+    ends sessions with 4503, so put `/healthz` behind the load balancer and
+    call `close()` on SIGTERM. `queues.<name>.requireIsolation` refuses an
+    executor whose `createRemoteExecutor({ isolation })` declares less (or
+    nothing) with `ISOLATION_REQUIRED` (close 4403; the executor waits 30 s
+    before redialling; the shortfall is only in the worker's log). It
+    trusts what a keyed executor declares and cannot verify it: a policy
+    guard, not proof of isolation. (`lib/gateway/gateway.ts`,
+    `lib/gateway/queue.ts`)
 
 ## Testing
 
@@ -964,6 +987,12 @@ Types: `AddFlowBody`, `AddFlowJobOptions`, `AddFlowNodeBody`, `AddFlowResultDto`
 ### `@bunnery/jobs/container-entry`
 
 No names (an entry loaded for its effect).
+
+### `@bunnery/jobs/gateway`
+
+Values: `createWorkerGateway`
+
+Types: `WorkerGateway`, `WorkerGatewayOptions`
 
 ### `@bunnery/jobs/lib/api`
 

@@ -209,6 +209,12 @@ export const REQUEST_ENTRIES: readonly RequestEntry[] = [
     why: "connectJobsLive: reads, orders and dispatches every message of the live-events socket, plain or encrypted",
   },
   {
+    pkg: "jobs",
+    subpath: "gateway",
+    file: "lib/gateway/index.ts",
+    why: "createWorkerGateway: routes every executor dial and /healthz request, and carries each session's frames",
+  },
+  {
     pkg: "auth",
     subpath: "serve",
     file: "lib/serve/index.ts",

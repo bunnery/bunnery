@@ -1,0 +1,126 @@
+---
+title: Put a worker gateway behind a load balancer
+navTitle: Health-check a worker gateway
+description: Point a load balancer at a @bunnery/jobs worker gateway's /healthz. It answers 200 with each queue's sessions, and 503 from the moment close() starts.
+---
+
+Run your app on several hosts behind a load balancer, and remote executors dial one shared address. The balancer sends each dial to a healthy host. The worker gateway tells it which hosts are healthy at `<basePath>/healthz`, and stops being one the moment it starts to close, so a deploy moves the executors to the other hosts.
+
+## Ask the health check
+
+In a folder, install @bunnery/jobs and @bunnery/common:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/jobs @bunnery/common
+```
+
+```text title=".env"
+GATEWAY_SECRET=change-me-to-a-long-random-secret-0123
+```
+
+Create `server.ts`. It closes the gateway when the platform sends `SIGTERM`, as it does on a deploy:
+
+```ts title="server.ts" from="examples/docs/jobs/how-to/health-check-a-worker-gateway/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs } from "@bunnery/jobs";
+import { createWorkerGateway } from "@bunnery/jobs/gateway";
+import process from "node:process";
+
+const jobs = new BunJobs({ namespace: "my-app" });
+const gateway = createWorkerGateway({
+  jobs,
+  keys: [{ kid: "2026-12", secret: Bun.env.GATEWAY_SECRET! }],
+  queues: { reports: {}, emails: {} },
+});
+const app = new BunHttpAdapter();
+app.use(gateway.basePath, gateway.router);
+gateway.attach(app);
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/jobs-gateway");
+
+// On a deploy, the platform sends SIGTERM: /healthz answers 503 at once,
+// so the load balancer sends new executors to the other hosts.
+async function shutdown() {
+  await gateway.close();
+  await app.close();
+  process.exit(0);
+}
+process.on("SIGTERM", () => void shutdown());
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/jobs-gateway
+```
+
+In a second terminal, create `check.ts`, which asks what a load balancer asks:
+
+```ts title="check.ts" from="examples/docs/jobs/how-to/health-check-a-worker-gateway/check.ts"
+// What a load balancer's health check asks, every few seconds.
+const health = await fetch("http://localhost:3000/jobs-gateway/healthz");
+console.log(health.status, await health.text());
+```
+
+```sh title="Terminal"
+bun check.ts
+```
+
+```text title="You should see"
+200 {"status":"ok","queues":{"reports":{"sessions":0},"emails":{"sessions":0}}}
+```
+
+`sessions` counts the executors connected to each queue on this host. No executor is connected yet, so both are `0`.
+
+## What it answers while closing
+
+Create `closed.ts`, a second gateway on port 4000 that closes, then asks its own health check:
+
+```ts title="closed.ts" from="examples/docs/jobs/how-to/health-check-a-worker-gateway/closed.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs } from "@bunnery/jobs";
+import { createWorkerGateway } from "@bunnery/jobs/gateway";
+
+const jobs = new BunJobs({ namespace: "my-app" });
+const gateway = createWorkerGateway({
+  jobs,
+  keys: [{ kid: "2026-12", secret: Bun.env.GATEWAY_SECRET! }],
+  queues: { reports: {} },
+});
+const app = new BunHttpAdapter();
+app.use(gateway.basePath, gateway.router);
+gateway.attach(app);
+await app.listen(4000);
+
+// What the health check sees once the gateway is closing or closed.
+await gateway.close();
+const health = await fetch("http://localhost:4000/jobs-gateway/healthz");
+console.log(health.status, await health.text());
+await app.close();
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun closed.ts
+```
+
+```text title="You should see"
+503 {"status":"closed"}
+```
+
+It answers `503` from the moment `close()` is called, while the jobs in flight still finish, so the balancer stops sending new executors before this host stops serving them.
+
+## Set up the balancer
+
+- **Health check:** `GET <basePath>/healthz`, healthy on `200`.
+- **WebSockets:** the balancer must pass `Upgrade` through, and keep a connection open while it is quiet: a session can carry no job for minutes. A balancer that cuts idle connections makes executors dial again for nothing.
+- **Stickiness:** none needed. An executor whose session ends dials again, and resumes on whichever host it reaches.
+
+## Next
+
+[Drain a worker gateway](/jobs/how-to/drain-a-worker-gateway/) says what `close()` waits for, and [Let remote executors dial in to your Bun app](/jobs/how-to/let-executors-dial-in/) sets the gateway up.

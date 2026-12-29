@@ -430,6 +430,14 @@ describe("requireIsolation", () => {
     expect(refusals).toContain(
       'requireIsolation is not met: the executor lacks egress "none" or stricter (it declares "open")',
     );
+    // The queue is named by its host-less address, with no empty authority.
+    expect(
+      events.find((event) =>
+        event.message.includes("was refused (ISOLATION_REQUIRED)"),
+      )?.message,
+    ).toStartWith(
+      "An executor's connection to gateway:/jobs-gateway/queues/reports was refused",
+    );
     const strong = executorWith("strong", {
       isolation: { boundary: "microvm", perJob: true, egress: "none" },
     });

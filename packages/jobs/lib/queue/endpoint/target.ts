@@ -805,7 +805,12 @@ function readListen(value: unknown): ResolvedListen {
     advertised === undefined
       ? undefined
       : readUrl(advertised, "listen.advertise").href;
-  const label = `${url.protocol}//${url.host}${url.pathname}`;
+  // An address with no host (a worker gateway's `gateway:/<path>`) is
+  // labelled without the empty authority.
+  const label =
+    url.host === "" && !url.href.startsWith(`${url.protocol}//`)
+      ? `${url.protocol}${url.pathname}`
+      : `${url.protocol}//${url.host}${url.pathname}`;
   return { url, label, tls, executors, advertise };
 }
 

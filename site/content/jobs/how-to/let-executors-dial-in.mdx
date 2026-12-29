@@ -1,0 +1,122 @@
+---
+title: Let remote executors dial in to your Bun app
+navTitle: Let executors dial in
+description: Run @bunnery/jobs jobs on machines behind NAT or a firewall. They dial out to a worker gateway mounted in your Bun app, one path for many queues.
+---
+
+Your jobs need a machine you cannot reach: a GPU box behind a home router, a server with no open port, a laptop on another network. That machine can still reach you. Run a **remote executor** there, and let it dial out to a **worker gateway** mounted in your app. The gateway sends it the queue's jobs over that connection, and records each result in the queue.
+
+One gateway serves many queues from one path, so you add no port and no server per queue.
+
+## Mount the gateway
+
+In a folder, install @bunnery/jobs and @bunnery/common, which serves the routes:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/jobs @bunnery/common
+```
+
+Create `server.ts`. It serves the `reports` and `emails` queues at `/jobs-gateway`, adds one job to `reports`, and prints the result once an executor has run it:
+
+```ts title="server.ts" from="examples/docs/jobs/how-to/let-executors-dial-in/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs } from "@bunnery/jobs";
+import { createWorkerGateway } from "@bunnery/jobs/gateway";
+
+const jobs = new BunJobs({ namespace: "my-app" });
+
+const gateway = createWorkerGateway({
+  jobs,
+  basePath: "/jobs-gateway",
+  // The executors hold the same secret, at least 32 bytes.
+  keys: [{ kid: "2026-12", secret: Bun.env.GATEWAY_SECRET! }],
+  queues: { reports: {}, emails: {} },
+});
+
+const app = new BunHttpAdapter();
+app.use(gateway.basePath, gateway.router);
+gateway.attach(app);
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/jobs-gateway");
+
+// A job for the executor to run, and its result once it has.
+const job = await jobs.queue("reports").add("render", { month: "2026-12" });
+for (;;) {
+  const now = await jobs.queue("reports").getJob(job.id);
+  if (now?.state === "completed") {
+    console.log("Report done:", JSON.stringify(now.returnValue));
+    break;
+  }
+  await Bun.sleep(100);
+}
+```
+
+The gateway and its executors share a secret of at least 32 bytes. Put it in a file called `.env`, which Bun reads when your program starts. Make your own with `openssl rand -base64 48`; this page uses a placeholder:
+
+```text title=".env"
+GATEWAY_SECRET=change-me-to-a-long-random-secret-0123
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/jobs-gateway
+```
+
+Nothing runs the job yet: no executor is connected, so the queue's worker claims nothing.
+
+## Dial in from the executor
+
+Leave the server running. On the executor's machine, with the same `.env` (here, a second terminal in the same folder), create `executor.ts`:
+
+```ts title="executor.ts" from="examples/docs/jobs/how-to/let-executors-dial-in/executor.ts"
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { dialWebSocket } from "@bunnery/jobs/remote/serve";
+import process from "node:process";
+
+const executor = createRemoteExecutor({
+  secret: Bun.env.GATEWAY_SECRET!,
+  name: "reports-1",
+  handlers: {
+    render: (job) => {
+      console.log("Rendering the report for", JSON.stringify(job.data));
+      return { pages: 12 };
+    },
+  },
+});
+
+// It dials out, so it needs no open port of its own.
+const dialer = dialWebSocket(executor, {
+  url: "ws://localhost:3000/jobs-gateway/queues/reports",
+});
+process.on("SIGTERM", () => void dialer.stop());
+```
+
+```sh title="Terminal"
+bun executor.ts
+```
+
+```text title="You should see"
+Rendering the report for {"month":"2026-12"}
+```
+
+The server's terminal now shows `Report done: {"pages":12}`.
+
+## What the code does
+
+- **`queues`** names the queues the gateway serves. Each gets a worker of its own, which claims only as many jobs as its connected executors have free slots. A queue's options, such as `concurrency`, go in its entry.
+- **`keys`** are the secrets. The first signs, and any of them verifies, so you rotate a key by putting the new one first.
+- **`attach(app)`** registers the WebSocket route that executors dial. `app.use()` mounts the rest: `/healthz`, and the answers for a request that is not an executor's.
+- **The URL** an executor dials is `<basePath>/queues/<queue>`. An unknown queue is refused with `404`.
+- **The executor needs no open port** and no database address. It dials out, and dials again when the connection drops, resuming where it stopped.
+
+On a real network, serve the app over `wss:`, behind a proxy that terminates TLS: the connection carries every job's data.
+
+## Next
+
+[Let executors dial in to a plain Bun.serve](/jobs/how-to/let-executors-dial-in-to-bun-serve/) for an app without a router, [Drain a worker gateway](/jobs/how-to/drain-a-worker-gateway/) for deploys, [Health-check a worker gateway](/jobs/how-to/health-check-a-worker-gateway/) behind a load balancer, and [Accept only isolated executors](/jobs/how-to/require-isolated-executors/). [Where attempts run](/jobs/reference/targets/) has every option.

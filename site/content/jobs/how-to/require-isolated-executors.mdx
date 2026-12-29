@@ -1,0 +1,155 @@
+---
+title: Accept only isolated executors at a worker gateway
+navTitle: Accept only isolated executors
+description: Refuse remote executors that declare no container or sandbox, with requireIsolation on a @bunnery/jobs worker gateway queue and ISOLATION_REQUIRED.
+---
+
+Some jobs should run only on a machine that isolates them: a scan of an uploaded file, a user's script. A worker gateway queue with `requireIsolation` accepts only the executors that declare at least that isolation, and refuses the others with `ISOLATION_REQUIRED`.
+
+## What it checks, and what it cannot
+
+An executor declares its isolation in its signed handshake: its boundary (`none`, `container`, `gvisor`, `microvm`, `vm`), whether each job gets its own (`perJob`), and its network access (`egress`: `none`, `restricted`, `open`). The gateway compares that with the queue's `requireIsolation`.
+
+**The gateway trusts what a keyed executor declares about itself, and cannot verify it.** An executor holding your secret can declare a container it does not have. So `requireIsolation` is a policy guard, which stops an executor that is set up wrong from taking the queue's jobs. It is not proof of isolation. Keep the secret where only the hosts you set up can read it.
+
+## Refuse an executor that declares none
+
+In a folder, install @bunnery/jobs and @bunnery/common:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/jobs @bunnery/common
+```
+
+```text title=".env"
+GATEWAY_SECRET=change-me-to-a-long-random-secret-0123
+```
+
+Create `server.ts`. Its `uploads` queue requires a container with no network:
+
+```ts title="server.ts" from="examples/docs/jobs/how-to/require-isolated-executors/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs } from "@bunnery/jobs";
+import { createWorkerGateway } from "@bunnery/jobs/gateway";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  // Prints the warnings alone, as plain lines.
+  logger: (event) => {
+    if (event.level === "warn") console.log(event.message);
+  },
+});
+
+const gateway = createWorkerGateway({
+  jobs,
+  keys: [{ kid: "2026-12", secret: Bun.env.GATEWAY_SECRET! }],
+  queues: {
+    // Only executors that declare a container with no network.
+    uploads: { requireIsolation: { boundary: "container", egress: "none" } },
+  },
+});
+const app = new BunHttpAdapter();
+app.use(gateway.basePath, gateway.router);
+gateway.attach(app);
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/jobs-gateway");
+
+const job = await jobs.queue("uploads").add("scan", { file: "report.pdf" });
+for (;;) {
+  const now = await jobs.queue("uploads").getJob(job.id);
+  if (now?.state === "completed") {
+    console.log("Scanned:", JSON.stringify(now.returnValue));
+    break;
+  }
+  await Bun.sleep(100);
+}
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/jobs-gateway
+```
+
+In a second terminal, create `plain.ts`, an executor that declares no isolation:
+
+```ts title="plain.ts" from="examples/docs/jobs/how-to/require-isolated-executors/plain.ts"
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { dialWebSocket } from "@bunnery/jobs/remote/serve";
+import process from "node:process";
+
+// Declares no isolation: it runs its jobs in its own process.
+const executor = createRemoteExecutor({
+  secret: Bun.env.GATEWAY_SECRET!,
+  name: "plain-1",
+  onLog: (level, message) => console.log(`${level}: ${message}`),
+  handlers: { scan: () => ({ clean: true }) },
+});
+
+const dialer = dialWebSocket(executor, {
+  url: "ws://localhost:3000/jobs-gateway/queues/uploads",
+});
+process.on("SIGTERM", () => void dialer.stop());
+```
+
+```sh title="Terminal"
+bun plain.ts
+```
+
+```text title="You should see"
+warn: dialWebSocket(): the worker at ws://localhost:3000/jobs-gateway/queues/uploads refused this executor (ISOLATION_REQUIRED): the worker closed the channel before its welcome; dialling again in 30s
+```
+
+The server's terminal says what the executor lacks. The executor is not told, so a refused executor learns nothing about your policy:
+
+```text
+An executor's connection to gateway:/jobs-gateway/queues/uploads was refused (ISOLATION_REQUIRED): requireIsolation is not met: the executor lacks a "container" boundary (it declares "none"), egress "none" or stricter (it declares "open"); it declares no isolation, which counts as none
+```
+
+Over the WebSocket the refusal is close code `4403`. The executor waits 30 seconds before it dials again, so fixing its `isolation` and restarting it is quicker.
+
+## Accept one that declares enough
+
+Create `sandboxed.ts`, an executor that declares a container per job with no network:
+
+```ts title="sandboxed.ts" from="examples/docs/jobs/how-to/require-isolated-executors/sandboxed.ts"
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { dialWebSocket } from "@bunnery/jobs/remote/serve";
+import process from "node:process";
+
+const executor = createRemoteExecutor({
+  secret: Bun.env.GATEWAY_SECRET!,
+  name: "sandboxed-1",
+  // What this host runs its jobs in. The gateway takes it on trust.
+  isolation: { boundary: "container", perJob: true, egress: "none" },
+  handlers: {
+    scan: (job) => {
+      console.log("Scanning", JSON.stringify(job.data));
+      return { clean: true };
+    },
+  },
+});
+
+const dialer = dialWebSocket(executor, {
+  url: "ws://localhost:3000/jobs-gateway/queues/uploads",
+});
+process.on("SIGTERM", () => void dialer.stop());
+```
+
+```sh title="Terminal"
+bun sandboxed.ts
+```
+
+```text title="You should see"
+Scanning {"file":"report.pdf"}
+```
+
+The server prints `Scanned: {"clean":true}`. A stronger declaration passes too: `gvisor` meets `container`, and `none` meets `restricted`.
+
+## Next
+
+[Run jobs you do not trust](/jobs/how-to/run-jobs-you-do-not-trust/) runs each job in a container, and [Let remote executors dial in to your Bun app](/jobs/how-to/let-executors-dial-in/) sets the gateway up.
