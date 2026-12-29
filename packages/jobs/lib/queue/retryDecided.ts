@@ -17,7 +17,9 @@ export function markRetryable<T extends Error>(error: T): T {
 }
 
 /** Whether `error` carries {@link RETRY_DECIDED}. */
-export function retryDecided(error: unknown): boolean {
+export function retryDecided(
+  error: unknown,
+): error is { readonly [RETRY_DECIDED]: true } {
   return (
     typeof error === "object" &&
     error !== null &&

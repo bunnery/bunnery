@@ -29,7 +29,7 @@ import type { ExecutorDial } from "../executor/dial";
 import type { ExecutorSessionIO, RemoteExecutor } from "../executor/types";
 import type { Server } from "bun";
 import { ConfigError } from "../../shared/errors";
-import { executorDialer } from "../executor/dial";
+import { readExecutorDialer } from "../executor/dial";
 
 /** The first wait before dialling again, in ms. */
 export const DIAL_BACKOFF_MS = 500;
@@ -116,7 +116,7 @@ export interface RemoteDialer {
 }
 
 /** A whole number within bounds, or a `ConfigError`. */
-function wholeIn(
+function readWholeIn(
   value: unknown,
   key: string,
   min: number,
@@ -137,23 +137,33 @@ function wholeIn(
 }
 
 /** Checks the options every dialler takes. */
-export function dialerSettingsOf(
+export function readDialerSettings(
   options: {
-    readonly sessions?: unknown;
-    readonly abandonAfterMs?: unknown;
-    readonly healthPort?: unknown;
-    readonly name?: unknown;
+    /** Sessions held open at once; checked, since a JavaScript caller can pass anything. */
+    readonly sessions?: number;
+    /** How long a dropped session may stay unresumed, in milliseconds. */
+    readonly abandonAfterMs?: number;
+    /** The port of the `/readyz` and `/healthz` listener. */
+    readonly healthPort?: number;
+    /** The name the worker's `executors` list accepts. */
+    readonly name?: string;
   },
   fn: string,
 ): DialerSettings {
   const sessions =
     options.sessions === undefined
       ? SESSIONS.fallback
-      : wholeIn(options.sessions, "sessions", SESSIONS.min, SESSIONS.max, fn);
+      : readWholeIn(
+          options.sessions,
+          "sessions",
+          SESSIONS.min,
+          SESSIONS.max,
+          fn,
+        );
   const abandonAfterMs =
     options.abandonAfterMs === undefined
       ? DIAL_ABANDON_AFTER_MS
-      : wholeIn(
+      : readWholeIn(
           options.abandonAfterMs,
           "abandonAfterMs",
           ABANDON.min,
@@ -163,7 +173,7 @@ export function dialerSettingsOf(
   const healthPort =
     options.healthPort === undefined
       ? undefined
-      : wholeIn(options.healthPort, "healthPort", 0, 65_535, fn);
+      : readWholeIn(options.healthPort, "healthPort", 0, 65_535, fn);
   const { name } = options;
   if (name !== undefined && (typeof name !== "string" || name.length === 0)) {
     throw new ConfigError(
@@ -218,7 +228,7 @@ export function createDialer(
   executor: RemoteExecutor,
   binding: DialerBinding,
 ): RemoteDialer {
-  const dialer = executorDialer(executor);
+  const dialer = readExecutorDialer(executor);
   if (typeof executor !== "function" || dialer === undefined) {
     throw new ConfigError(
       `${binding.fn}: the first argument is the executor createRemoteExecutor() returns`,

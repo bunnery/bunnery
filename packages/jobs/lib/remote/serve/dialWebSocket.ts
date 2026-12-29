@@ -14,7 +14,7 @@ import {
   wsUrlProblem,
 } from "../../providers/ws/facet";
 import { WS_CLOSE, WS_SUBPROTOCOL } from "../../providers/ws/protocol";
-import { createDialer, dialerSettingsOf } from "./dialer";
+import { createDialer, readDialerSettings } from "./dialer";
 
 /** Options for {@link dialWebSocket}. */
 export interface DialWebSocketOptions {
@@ -147,7 +147,7 @@ function settingsOf(options: DialWebSocketOptions) {
   }
   const tls = options.tls;
   if (tls !== undefined) {
-    const pem = (value: unknown): boolean =>
+    const pem = (value: unknown): value is string | undefined =>
       value === undefined || (typeof value === "string" && value.length > 0);
     if (
       tls === null ||
@@ -202,7 +202,7 @@ function settingsOf(options: DialWebSocketOptions) {
     url,
     headers,
     ...(tls === undefined ? {} : { tls }),
-    ...dialerSettingsOf(options, fn),
+    ...readDialerSettings(options, fn),
   };
 }
 
@@ -238,9 +238,8 @@ async function openSocket(
   const state = { ended: false, failed: false };
   let failure: string | undefined;
   ws.addEventListener("message", (event) => {
-    const data: unknown = event.data;
-    if (typeof data === "string") {
-      inbox.push(encoder.encode(data));
+    if (typeof event.data === "string") {
+      inbox.push(encoder.encode(event.data));
     } else {
       // The binding carries text: a binary message is the worker's error.
       ws.close(WS_CLOSE.protocol, "binary message");

@@ -717,7 +717,7 @@ const LISTEN_KEYS: readonly string[] = ["url", "tls", "executors", "advertise"];
 const LISTEN_TLS_KEYS: readonly string[] = ["cert", "key", "ca", "requestCert"];
 
 /** A URL a target names, parsed: a `ConfigError` naming `what` when it is not one, or carries credentials. */
-function parsedUrl(value: unknown, what: string): URL {
+function readUrl(value: unknown, what: string): URL {
   if (typeof value !== "string" || value.length === 0) {
     throw new ConfigError(
       `target { kind: "endpoint" } ${what} must be an address, e.g. "wss://0.0.0.0:8443/bun-jobs"`,
@@ -744,8 +744,8 @@ function parsedUrl(value: unknown, what: string): URL {
 }
 
 /** A target's `listen`, checked: a string is the address alone. */
-function listenOf(value: unknown): ResolvedListen {
-  const options: unknown = typeof value === "string" ? { url: value } : value;
+function readListen(value: unknown): ResolvedListen {
+  const options = typeof value === "string" ? { url: value } : value;
   if (!isRecord(options) || Array.isArray(options)) {
     throw new ConfigError(
       'target { kind: "endpoint" } listen must be an address or { url, tls?, executors?, advertise? }',
@@ -753,9 +753,9 @@ function listenOf(value: unknown): ResolvedListen {
     );
   }
   checkObject(options, "listen", LISTEN_KEYS);
-  const url = parsedUrl(options.url, "listen.url");
+  const url = readUrl("url" in options ? options.url : undefined, "listen.url");
   let tls: ResolvedListen["tls"];
-  const given = options.tls;
+  const given = "tls" in options ? options.tls : undefined;
   if (given !== undefined) {
     checkObject(given, "listen.tls", LISTEN_TLS_KEYS);
     if (!isRecord(given)) {
@@ -764,16 +764,16 @@ function listenOf(value: unknown): ResolvedListen {
         { target: "endpoint", key: "listen.tls" },
       );
     }
-    const cert = pemOf(given.cert, "cert");
-    const key = pemOf(given.key, "key");
-    const ca = given.ca;
+    const cert = readPem("cert" in given ? given.cert : undefined, "cert");
+    const key = readPem("key" in given ? given.key : undefined, "key");
+    const ca = "ca" in given ? given.ca : undefined;
     if (ca !== undefined && !isPem(ca) && !isPemList(ca)) {
       throw new ConfigError(
         'target { kind: "endpoint" } listen.tls.ca must be PEM text or a list of it',
         { target: "endpoint", key: "listen.tls.ca" },
       );
     }
-    const requestCert = given.requestCert;
+    const requestCert = "requestCert" in given ? given.requestCert : undefined;
     if (requestCert !== undefined && typeof requestCert !== "boolean") {
       throw new ConfigError(
         'target { kind: "endpoint" } listen.tls.requestCert must be true or false',
@@ -790,7 +790,7 @@ function listenOf(value: unknown): ResolvedListen {
     });
   }
   let executors: string[] | undefined;
-  const names = options.executors;
+  const names = "executors" in options ? options.executors : undefined;
   if (names !== undefined) {
     if (!isNameList(names)) {
       throw new ConfigError(
@@ -800,16 +800,17 @@ function listenOf(value: unknown): ResolvedListen {
     }
     executors = [...names];
   }
+  const advertised = "advertise" in options ? options.advertise : undefined;
   const advertise =
-    options.advertise === undefined
+    advertised === undefined
       ? undefined
-      : parsedUrl(options.advertise, "listen.advertise").href;
+      : readUrl(advertised, "listen.advertise").href;
   const label = `${url.protocol}//${url.host}${url.pathname}`;
   return { url, label, tls, executors, advertise };
 }
 
 /** Whether `value` is an object whose members can be read by name. */
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+function isRecord(value: unknown): value is object {
   return typeof value === "object" && value !== null;
 }
 
@@ -833,7 +834,7 @@ function isNameList(value: unknown): value is readonly string[] {
 }
 
 /** `listen.tls`'s `cert` or `key`: PEM text, else a `ConfigError` naming it. */
-function pemOf(value: unknown, key: "cert" | "key"): string {
+function readPem(value: unknown, key: "cert" | "key"): string {
   if (!isPem(value)) {
     throw new ConfigError(
       `target { kind: "endpoint" } listen.tls needs ${key}, PEM text`,
@@ -930,7 +931,7 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
   }
   let listen: ResolvedListen | undefined;
   if (target.listen !== undefined) {
-    listen = listenOf(target.listen);
+    listen = readListen(target.listen);
     if (provider === undefined) {
       // No provider: the built-in WebSocket listener, for its schemes.
       const scheme = listen.url!.protocol;

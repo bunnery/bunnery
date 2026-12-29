@@ -248,8 +248,15 @@ export interface WsListenAddressConfig {
 }
 
 /** Whether `value` is an object whose members can be read by name. */
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+function isRecord(value: unknown): value is object {
   return typeof value === "object" && value !== null;
+}
+
+/** The names of `value`'s own members that hold something other than `undefined`. */
+function definedKeys(value: object): string[] {
+  return Object.keys(value).filter(
+    (key) => Reflect.get(value, key) !== undefined,
+  );
 }
 
 /** Whether `value` is a list of strings. */
@@ -269,22 +276,19 @@ function validateListen(
     );
   }
   const config = input;
-  for (const key of Object.keys(config)) {
-    if (
-      key !== "listen" &&
-      key !== "maxBufferedBytes" &&
-      config[key] !== undefined
-    ) {
+  for (const key of definedKeys(config)) {
+    if (key !== "listen" && key !== "maxBufferedBytes") {
       return issue(
         `wsListen does not take ${key}: it takes listen, maxBufferedBytes`,
         [key],
       );
     }
   }
-  const raw = config.listen;
-  const address: unknown = typeof raw === "string" ? { url: raw } : raw;
+  const raw = "listen" in config ? config.listen : undefined;
+  const address = typeof raw === "string" ? { url: raw } : raw;
   if (
     !isRecord(address) ||
+    !("url" in address) ||
     typeof address.url !== "string" ||
     address.url.length === 0
   ) {
@@ -293,8 +297,8 @@ function validateListen(
       ["listen"],
     );
   }
-  for (const key of Object.keys(address)) {
-    if (key !== "url" && key !== "tls" && address[key] !== undefined) {
+  for (const key of definedKeys(address)) {
+    if (key !== "url" && key !== "tls") {
       return issue(`listen does not take ${key}: it takes url, tls`, [
         "listen",
         key,
@@ -309,19 +313,19 @@ function validateListen(
       "listen",
     ]);
   }
-  const given = address.tls;
+  const given = "tls" in address ? address.tls : undefined;
   if (given !== undefined && !isRecord(given)) {
     return issue("listen.tls needs cert and key, PEM text", ["listen", "tls"]);
   }
-  const cert = given?.cert;
-  const key = given?.key;
+  const cert = given !== undefined && "cert" in given ? given.cert : undefined;
+  const key = given !== undefined && "key" in given ? given.key : undefined;
   if (
     given !== undefined &&
     (typeof cert !== "string" || typeof key !== "string")
   ) {
     return issue("listen.tls needs cert and key, PEM text", ["listen", "tls"]);
   }
-  const ca = given?.ca;
+  const ca = given !== undefined && "ca" in given ? given.ca : undefined;
   if (ca !== undefined && typeof ca !== "string" && !isTextList(ca)) {
     return issue("listen.tls.ca must be PEM text or a list of it", [
       "listen",
@@ -329,7 +333,10 @@ function validateListen(
       "ca",
     ]);
   }
-  const requestCert = given?.requestCert;
+  const requestCert =
+    given !== undefined && "requestCert" in given
+      ? given.requestCert
+      : undefined;
   if (requestCert !== undefined && typeof requestCert !== "boolean") {
     return issue("listen.tls.requestCert must be true or false", [
       "listen",
@@ -353,7 +360,8 @@ function validateListen(
     return issue(problem, ["listen"]);
   }
   url.hash = "";
-  const buffered = config.maxBufferedBytes;
+  const buffered =
+    "maxBufferedBytes" in config ? config.maxBufferedBytes : undefined;
   if (
     buffered !== undefined &&
     (typeof buffered !== "number" ||

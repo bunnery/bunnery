@@ -24,12 +24,16 @@ export interface ExecutorDialer {
   log: (
     level: "debug" | "info" | "warn" | "error",
     message: string,
-    fields?: Record<string, unknown>,
+    fields?: Readonly<
+      Record<string, string | number | boolean | null | undefined>
+    >,
   ) => void;
 }
 
 /** The executor's dial member, or `undefined` for a handler that is not one. */
-export function executorDialer(executor: unknown): ExecutorDialer | undefined {
+export function readExecutorDialer(
+  executor: unknown,
+): ExecutorDialer | undefined {
   // The executor is a fetch handler: a function with members.
   if (
     (typeof executor !== "function" &&

@@ -20,7 +20,10 @@ import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { BunJobs, ConfigError, MemoryDriver } from "../../lib/index";
 import { defineComputeProvider } from "../../lib/provider/index";
 import { createRemoteExecutor } from "../../lib/remote/index";
-import { createDialer, dialerSettingsOf } from "../../lib/remote/serve/dialer";
+import {
+  createDialer,
+  readDialerSettings,
+} from "../../lib/remote/serve/dialer";
 import { testNamespace, waitFor } from "../helpers";
 import { gate, SECRET } from "../helpers/remoteExecutor";
 import { sessionPair } from "../helpers/sessionPair";
@@ -196,7 +199,7 @@ function dial(
     url: new URL("memory://shared/jobs"),
     label: (address) => address,
     connect: (address) => reverse.connect(address),
-    ...dialerSettingsOf(options, "dialTest()"),
+    ...readDialerSettings(options, "dialTest()"),
   });
   open.dialers.push(dialer);
   return dialer;
@@ -481,19 +484,19 @@ describe("an executor dialling a listening worker", () => {
   });
 
   it("refuses unusable options before dialling", () => {
-    expect(() => dialerSettingsOf({ sessions: 0 }, "dialTest()")).toThrow(
+    expect(() => readDialerSettings({ sessions: 0 }, "dialTest()")).toThrow(
       /sessions must be a whole number from 1 to 64/,
     );
-    expect(() => dialerSettingsOf({ sessions: 65 }, "dialTest()")).toThrow(
+    expect(() => readDialerSettings({ sessions: 65 }, "dialTest()")).toThrow(
       ConfigError,
     );
     expect(() =>
-      dialerSettingsOf({ abandonAfterMs: 999 }, "dialTest()"),
+      readDialerSettings({ abandonAfterMs: 999 }, "dialTest()"),
     ).toThrow(/abandonAfterMs must be a whole number from 1000 to 3600000/);
-    expect(() => dialerSettingsOf({ healthPort: -1 }, "dialTest()")).toThrow(
+    expect(() => readDialerSettings({ healthPort: -1 }, "dialTest()")).toThrow(
       /healthPort/,
     );
-    expect(() => dialerSettingsOf({ name: "" }, "dialTest()")).toThrow(
+    expect(() => readDialerSettings({ name: "" }, "dialTest()")).toThrow(
       /name must be a non-empty string/,
     );
     expect(() =>
@@ -504,13 +507,13 @@ describe("an executor dialling a listening worker", () => {
         connect: async () => {
           throw new Error("unused");
         },
-        ...dialerSettingsOf({}, "dialTest()"),
+        ...readDialerSettings({}, "dialTest()"),
       }),
     ).toThrow(
       /the first argument is the executor createRemoteExecutor\(\) returns/,
     );
     // The control: the defaults.
-    expect(dialerSettingsOf({}, "dialTest()")).toEqual({
+    expect(readDialerSettings({}, "dialTest()")).toEqual({
       sessions: 1,
       abandonAfterMs: 60_000,
     });

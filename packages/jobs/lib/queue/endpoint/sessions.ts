@@ -1252,7 +1252,7 @@ export class EndpointSessions {
       }
       case "heartbeat": {
         const now = Date.now();
-        const capacity = capacityOf(message.capacity);
+        const capacity = readCapacity(message.capacity);
         if (capacity !== undefined) {
           const before = session.report.capacity;
           session.report = { capacity, ours: session.ours(), at: now };
@@ -1423,7 +1423,7 @@ export class SessionRefused extends Error {
 }
 
 /** A heartbeat's `capacity`, when it has the shape one takes. */
-function capacityOf(value: unknown): RemoteCapacity | undefined {
+function readCapacity(value: unknown): RemoteCapacity | undefined {
   if (
     typeof value !== "object" ||
     value === null ||
