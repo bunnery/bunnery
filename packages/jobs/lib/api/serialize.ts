@@ -1193,6 +1193,9 @@ export function toSummonStatusDto(
     ...(status.backoffUntil === undefined
       ? {}
       : { backoffUntil: status.backoffUntil }),
+    ...(status.capacityUntil === undefined
+      ? {}
+      : { capacityUntil: status.capacityUntil }),
     ...(status.circuitOpenUntil === undefined
       ? {}
       : { circuitOpenUntil: status.circuitOpenUntil }),

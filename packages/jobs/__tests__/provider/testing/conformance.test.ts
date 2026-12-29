@@ -64,8 +64,8 @@ afterEach(async () => {
 });
 
 /** A fresh Acme fake, closed after the test. */
-async function fake(): Promise<FakePlatform> {
-  const platform = await acmeFake();
+async function fake(maxUnits?: number): Promise<FakePlatform> {
+  const platform = await acmeFake(maxUnits === undefined ? {} : { maxUnits });
   platforms.push(platform);
   return platform;
 }
@@ -100,10 +100,12 @@ async function acme(
     driver?: DriverConfig;
     /** Run the shared handoff (`summon.handoff.shared-unit`). Defaults to `false`. */
     shared?: boolean;
+    /** The fake's ceiling (`limits.maxUnits`): the at-capacity checks run only with one. */
+    maxUnits?: number;
   } = {},
 ): Promise<ConformanceReport> {
-  const platform = await fake();
-  const { shared = false, skip = [], ...rest } = extra;
+  const { shared = false, skip = [], maxUnits, ...rest } = extra;
+  const platform = await fake(maxUnits);
   return await runProviderConformance(acmeProvider(options), {
     config: acmeConfig(platform),
     invalidConfigs: [
@@ -512,6 +514,99 @@ describe("a provider broken in one way fails exactly that group", () => {
  * provider declaring 0.2, and a `should` for one written for 0.1, so a
  * provider that conformed before still does (the user's decision, Q1).
  */
+describe("the at-capacity checks: the platform's own ceiling", () => {
+  const ids = ["summon.capacity.version-gate", "summon.capacity.no-cost"];
+  /** The two checks' statuses and details. */
+  const capacity = (report: ConformanceReport) =>
+    report.checks
+      .filter((check) => ids.includes(check.id))
+      .map((check) => [check.id, check.status, check.detail]);
+  /** The end-to-end checks these cases do not need. */
+  const slow = [
+    "summon.handoff.started",
+    "summon.handoff.released",
+    "summon.handoff.drained",
+    "summon.handoff.scale-down",
+    "summon.argv.round-trip",
+    "summon.cas.one-call",
+  ].map((id) => ({ id, reason: "not under test" }));
+
+  it("without limits.maxUnits both are skipped, naming the limit", async () => {
+    const report = await acme({}, { skip: slow });
+    expect(capacity(report)).toEqual(
+      ids.map((id) => [
+        id,
+        "skip",
+        "skipped: the fake declares no limits.maxUnits, the platform's ceiling",
+      ]),
+    );
+  });
+
+  it("launch at summon 0.3: the ceiling answered at-capacity under 0.3 and throttled under 0.2, at no cost", async () => {
+    const report = await acme({}, { skip: slow, maxUnits: 40 });
+    expect(failed(report), report.toMarkdown()).toEqual([]);
+    expect(capacity(report)).toEqual(ids.map((id) => [id, "pass", undefined]));
+  });
+
+  it("scale at summon 0.3: one past the ceiling is the target asked", async () => {
+    const report = await acme({ style: "scale" }, { skip: slow, maxUnits: 3 });
+    expect(failed(report), report.toMarkdown()).toEqual([]);
+    expect(capacity(report)).toEqual(ids.map((id) => [id, "pass", undefined]));
+  });
+
+  it("a provider that answers at-capacity whatever version was negotiated fails the gate alone", async () => {
+    const report = await acme(
+      { defect: "capacity-ungated" },
+      { skip: slow, maxUnits: 40 },
+    );
+    expect(failed(report), report.toMarkdown()).toEqual([
+      "summon.capacity.version-gate",
+    ]);
+    const gate = report.checks.find((check) => check.id === ids[0])!;
+    expect(gate.detail).toContain(
+      "configured at summon 0.2, the provider answered at-capacity at the platform's ceiling of 40",
+    );
+  });
+
+  it("a provider declaring summon 0.2: the gate reads its own facet, and no-cost is skipped", async () => {
+    const report = await acme(
+      { summonApi: "0.2" },
+      { skip: slow, maxUnits: 40 },
+    );
+    expect(failed(report), report.toMarkdown()).toEqual([]);
+    expect(capacity(report)).toEqual([
+      [ids[0], "pass", undefined],
+      [
+        ids[1],
+        "skip",
+        "skipped: the provider negotiated summon 0.2, and at-capacity is a summon 0.3 answer",
+      ],
+    ]);
+  });
+
+  it("an ungated provider declaring summon 0.2 fails the gate on its own facet", async () => {
+    const report = await acme(
+      { summonApi: "0.2", defect: "capacity-ungated" },
+      { skip: slow, maxUnits: 40 },
+    );
+    expect(failed(report)).toEqual(["summon.capacity.version-gate"]);
+  });
+
+  it("a provider that answers the ceiling throttled: the gate passes and no-cost has nothing to check", async () => {
+    // A provider written for 0.2 but declaring 0.3: it still throws throttled.
+    const report = await acme(
+      { defect: "capacity-throttled" },
+      { skip: slow, maxUnits: 40 },
+    );
+    expect(failed(report), report.toMarkdown()).toEqual([]);
+    const noCost = report.checks.find((check) => check.id === ids[1])!;
+    expect(noCost.status).toBe("skip");
+    expect(noCost.detail).toContain(
+      "not at-capacity, so there is no at-capacity answer to check",
+    );
+  });
+});
+
 describe("the round trip's level follows the declared summon API", () => {
   const notUnderTest = {
     skip: [{ id: "summon.cas.one-call", reason: "not under test" }],

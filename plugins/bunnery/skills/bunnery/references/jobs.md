@@ -744,6 +744,19 @@ The silent ones come first, then the loud ones.
     since one that can start it can reference the job's secrets. No dedupe,
     so set the replica retry limit to `0`.
     (`lib/providers/azure/aca-job.ts`)
+35. **A provider at its own ceiling that throws.** A pool at its most
+    instances should answer `{ status: "at-capacity", reason?, retryAfterMs? }`,
+    not throw `throttled`: the attempt's budget (hour, day, group) is given
+    back and nothing counts toward the circuit, and checks skip with
+    `at-capacity` until `status().capacityUntil` unless forced. But only when
+    the facet factory's setup context has `api.summon` `"0.3"` or later: an
+    older host counts an unknown status as a lost attempt, so throw
+    `throttled` there. (`lib/summon/controller.ts`, `#record`) The kit
+    checks both (`summon.capacity.version-gate`, `summon.capacity.no-cost`)
+    only when the fake declares `limits.maxUnits` and answers a start beyond
+    it; set that test ceiling above what the kit's other checks start (its
+    concurrency group makes 16 calls at once and leaves units live), such as
+    40, or those checks fail on the ceiling.
 
 ## Testing
 

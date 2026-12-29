@@ -371,17 +371,28 @@ What `summon()` answers when the platform answered normally, by `status`:
 
 - `status`: `"started"` (the platform is starting compute), `"deduped"` (its
   token says this attempt already ran), `"already-running"` (the unit was
-  up: counts as served), or `"unavailable"` (it declined without an error: no
-  capacity, a quota, an inactive function).
+  up: counts as served), `"unavailable"` (it declined without an error: no
+  capacity, a quota, an inactive function), or `"at-capacity"` (summon
+  `0.3`: the provider is at its own ceiling, such as a pool at its most
+  instances; not a failure).
 - `handles`: the platform's identifiers for what it started: required for
   `"started"`, optional for `"deduped"` and `"already-running"`. Stored,
   emitted and served **unredacted**: never a credential (a pre-signed URL, a
   token-bearing id).
-- `reason`: `"unavailable"` only: a short, secret-free reason, served to API
-  clients.
-- `retryAfterMs`: `"unavailable"` only, optional: try no sooner than this.
-  Ignored unless a finite number of 0 or more, and clamped to the larger of
-  `backoff.max` and `circuit.resetAfter`.
+- `reason`: `"unavailable"` (required) and `"at-capacity"` (optional): a
+  short, secret-free reason, served to API clients.
+- `retryAfterMs`: `"unavailable"` and `"at-capacity"`, optional: try no
+  sooner than this. Ignored unless a finite number of 0 or more, and clamped
+  to the larger of `backoff.max` and `circuit.resetAfter`. For
+  `"at-capacity"` it defaults to the policy's `cooldown`.
+
+An `"at-capacity"` answer removes the attempt and gives back its hour, day
+and group budget; failures, backoff and the circuit stay as they were, and
+`onSummonFailed` is not called. Until `capacityUntil` passes, a check skips
+with `at-capacity` unless forced; a release or `reset()` clears it. Return it
+only when the setup context's `api.summon` is `"0.3"` or later: an older
+host does not know it and would count the attempt lost, so throw a
+`throttled` `ProviderError` there instead.
 
 ### `SummonReleaseRequest`
 
@@ -999,7 +1010,8 @@ secret(s) under 8 characters are not redacted, so not checked by value" or
 by a canary whatever its length, and the canary is looked for.
 
 The report lists the groups in a fixed order: identity, config,
-capabilities, routing, purity, dedupe, concurrency, errors, timeouts, scale,
+capabilities, routing, purity, dedupe, concurrency, errors, capacity,
+timeouts, scale,
 status, lifetime, describe, validate, secrets, the argument round trip, the
 handoff to a real worker process (with, last in the group, the shared
 handoff: one unit for two queues), and two controllers in two processes
@@ -1018,6 +1030,26 @@ a release that throws fails the check. It is skipped under `passes: "none"`,
 and when a scale or wake platform answers `already-running` and starts no
 unit; a launch platform answering that fails it, since a launch starts a
 unit per attempt.
+
+**The at-capacity checks** run only when the fake declares
+`limits.maxUnits`, the most units the platform runs at once, and its routes
+answer a start beyond it the way the platform does when it is full. The kit
+puts the fake at its ceiling (it starts units until `maxUnits` are live, or
+asks a scale provider for a target of `maxUnits + 1`) and summons once more:
+
+- **The version gate** (`summon.capacity.version-gate`): configured at summon `0.2` (the provider's
+  own facet when it declares an older summon version), the provider must not
+  answer `at-capacity`, which a controller of that version does not know.
+  Below `0.3`, throw a `throttled` `ProviderError` for the ceiling. Skipped
+  for a summoner built by hand, which the kit cannot configure at another
+  version.
+- **No cost** (`summon.capacity.no-cost`): a real controller's check meets the ceiling, and
+  an `at-capacity` answer must leave the hourly and daily budget, the
+  failure count, the backoff and the circuit as they were, and record a
+  `capacityUntil` ahead; the next check must be skipped with
+  `"at-capacity"` and send the platform nothing. Skipped for a provider that
+  negotiated a summon version below `0.3`, and when the provider answered
+  the ceiling some other way (a `throttled` error is a correct answer too).
 
 **The shared handoff** (`summon.handoff.shared-unit`, a `should`) runs the
 handoff once more for a summon group's shared unit: it seeds the queues
@@ -1043,8 +1075,10 @@ unit that served some of its queues only, which ones it missed.
 - when the provider has no `validate()`, all three validate checks:
   `summon.validate.healthy`, `summon.validate.auth-fails` and
   `summon.validate.starts-nothing`;
-- and, when the fake declares no `limits`, the `should` check
-  `summon.capabilities.platform-limits`.
+- when the fake declares no `limits`, the `should` check
+  `summon.capabilities.platform-limits`;
+- and, when the fake declares no `limits.maxUnits`, both at-capacity checks:
+  `summon.capacity.version-gate` and `summon.capacity.no-cost`.
 
 The timeouts group briefly replaces the global timer functions with counting
 wrappers (about 2 s, always restored).
@@ -1057,7 +1091,7 @@ answers and by what `status()` says of them:
 - **skipped**, each with the detail `no platform: …`, since each reads a
   fake: `summon.capabilities.platform-limits`,
   `summon.purity.identical-requests`, `summon.dedupe.token-is-key`, every
-  `summon.errors.*` check, `summon.validate.auth-fails` and
+  `summon.errors.*` and `summon.capacity.*` check, `summon.validate.auth-fails` and
   `summon.validate.starts-nothing`;
 - **routing** is skipped when the provider never calls `ctx.fetch`, and
   **fails** when it does: a provider with a platform API needs its fake;
@@ -1141,11 +1175,18 @@ platform is its routes and its error bodies. A route key is
 What `fakePlatform` takes beside its routes.
 
 - `limits`: optional. The platform's real limits: `maxDurationMs`,
-  `maxRequestBytes`, `tokenMaxLength`. The `should` check
+  `maxRequestBytes`, `tokenMaxLength`, `maxUnits`. The `should` check
   `summon.capabilities.platform-limits` compares `dedupe.maxLength` with
   `tokenMaxLength` and `maxLifetimeMs` with `maxDurationMs`, and warns on a
   mismatch; `maxRequestBytes` is not checked. Without `limits`, that check is
-  skipped.
+  skipped. `maxUnits`, a positive whole number (`fakePlatform` throws a
+  `ConfigError` otherwise), is the most units the platform runs at once: the
+  fake's routes answer a start beyond it as the platform does when full
+  (they read `state.count`), and the at-capacity checks run only with it.
+  It is a test value, not the platform's real limit: the kit's other checks
+  start units and leave them live (16 calls at once in the concurrency
+  group), and a ceiling under what they start fails them. 40 leaves room for
+  a provider that starts one unit per call.
 - `faults`: optional. How the platform answers each fault, by
   [`FakeFault`](#fakefault) (all but `"slow"`): a function of the request and
   `{ retryAfterMs }` answering the platform's own status, body and headers. A
@@ -1717,6 +1758,8 @@ Why a check did not summon:
 - `backoff`: waiting out the backoff after a failure.
 - `circuit-open`: too many failures, or an `auth` or `misconfigured` error.
 - `budget`: a cost ceiling was reached.
+- `at-capacity`: the provider answered `at-capacity`, and `capacityUntil` has
+  not passed. `force` bypasses it.
 - `contended`: another controller changed the shared state first.
 - `closed`: the controller is closed.
 - `inert`: the controller is inert.
@@ -1730,6 +1773,8 @@ What an attempt ended as, on the shared state and in events:
 - `already-running`: the unit was up; counts as served.
 - `registered`: the summoned worker's record appeared.
 - `unavailable`: the platform declined, or throttled, or is over quota.
+- `at-capacity`: the provider is at its own ceiling: not a failure, its
+  budget given back.
 - `failed`: the call threw or timed out. A timeout (detail `timeout`) stays
   pending until it registers or is lost, since the unit may have started.
 - `lost`: accepted, but no worker registered within the boot budget, or it
@@ -1764,6 +1809,8 @@ What `status()` answers, and the status route serves.
 - `failures`: consecutive failed attempts, as backoff and the circuit read
   them.
 - `backoffUntil`: optional. When the backoff ends.
+- `capacityUntil`: optional. Until when the provider said it is at its own
+  ceiling: no attempt before then unless forced.
 - `circuitOpenUntil`: optional. When the circuit closes.
 - `budget`: `{ hour, perHour?, day, perDay?, off?, hourResetsAt,
   dayResetsAt }`: attempts used this UTC hour and day, the limits (absent,
@@ -1874,6 +1921,8 @@ The shared summon state of one queue, in the reserved queue-state entry
 - `failures`: consecutive failed attempts, reset by any registration.
 - `lossStreak`: optional. Counted failures since the last proven success.
 - `backoffUntil`: optional. No attempt before this.
+- `capacityUntil`: optional. No attempt before this unless forced: the
+  provider answered `at-capacity`.
 - `circuitOpenUntil`: optional. While in the future, nothing is summoned.
 - `budget`: attempts in the current hour and day, and `counted`: the ids of
   attempts whose count can still be given back (provider not yet called),

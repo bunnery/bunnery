@@ -51,6 +51,12 @@ export type SummonOutcomeKind =
   /** The platform declined: capacity, quota, an inactive function. */
   | "unavailable"
   /**
+   * The provider is at its own ceiling (a pool at its most instances): not
+   * a failure. Its budget is given back, and no attempt is made until
+   * `capacityUntil` unless forced.
+   */
+  | "at-capacity"
+  /**
    * The call threw or timed out. A throw removes the attempt; a timeout
    * (detail `timeout`) keeps it pending until it registers or is `lost`,
    * since the platform may still have started the unit.
@@ -211,6 +217,26 @@ export type SummonResult =
        * Try no sooner than this many ms from now. Overrides the backoff when
        * larger. Ignored unless a finite number of 0 or more, and clamped to
        * the larger of `backoff.max` and `circuit.resetAfter`.
+       */
+      retryAfterMs?: number;
+    }
+  | {
+      /**
+       * The provider is at its own ceiling, such as a pool at its most
+       * instances: nothing was started, and nothing failed. The attempt's
+       * budget is given back, and failures, backoff and the circuit are left
+       * as they were. Return it only when the setup context's `api.summon`
+       * (what the facet factory receives) is `"0.3"` or later; an older host
+       * does not know it, so throw a `throttled` `ProviderError` there
+       * instead.
+       */
+      status: "at-capacity";
+      /** A short, secret-free reason, shown on the status route. */
+      reason?: string;
+      /**
+       * Try no sooner than this many ms from now; defaults to the policy's
+       * `cooldown`. Ignored unless a finite number of 0 or more, and clamped
+       * to the larger of `backoff.max` and `circuit.resetAfter`.
        */
       retryAfterMs?: number;
     };
@@ -631,6 +657,8 @@ export type SummonSkipReason =
   | "circuit-open"
   /** A cost ceiling was reached. */
   | "budget"
+  /** The provider answered `at-capacity`, and `capacityUntil` has not passed. `force` bypasses it. */
+  | "at-capacity"
   /** Another controller changed the marker first. */
   | "contended"
   /** The controller is closed. */
@@ -824,6 +852,12 @@ export interface SummonMarker {
   lossStreak?: number;
   /** No attempt before this epoch ms: the backoff after a failure. */
   backoffUntil?: number;
+  /**
+   * No attempt before this epoch ms, unless forced: the provider answered
+   * `at-capacity`. Cleared by a release and by `reset()`. Optional, with `v`
+   * unchanged.
+   */
+  capacityUntil?: number;
   /** While set and in the future, the circuit is open and nothing is summoned. */
   circuitOpenUntil?: number;
   /** Attempts started in the current hour and day, for the budget. */
@@ -960,6 +994,8 @@ export interface SummonStatus {
   failures: number;
   /** When the backoff ends, epoch ms, if one is running. */
   backoffUntil?: number;
+  /** Until when the provider said it is at its own ceiling, epoch ms, if that is still ahead: no attempt is made before then unless forced. */
+  capacityUntil?: number;
   /**
    * When the circuit closes, epoch ms, if it is open. For a shared unit, the
    * later of its own circuit and the group's circuit for its summoner's

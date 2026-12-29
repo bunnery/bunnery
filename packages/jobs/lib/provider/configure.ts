@@ -4,6 +4,7 @@ import type { ExecuteFacet, TransportCapabilities } from "./execute";
 import type {
   ComputeProviderDefinition,
   ConfiguredProvider,
+  ProviderApiVersions,
   ProviderCheck,
   ProviderIdentity,
   SummonCapabilities,
@@ -783,4 +784,47 @@ export function providerSecrets(configured: {
   return definition === undefined
     ? []
     : secretValues(definition, configured.config);
+}
+
+/**
+ * Internal: a configured provider's summon facet built again from its
+ * definition and validated config, as if the host had negotiated `api`
+ * instead: what the conformance kit's at-capacity version check calls, to
+ * see what the provider does under an older summon minor. `undefined` when
+ * the definition is not known (a summoner built by hand) or has no summon
+ * facet, or the config is not validated yet.
+ *
+ * @throws what the provider's facet factory throws, or a `ConfigError` for a
+ *   malformed facet.
+ */
+export function summonFacetAt(
+  configured: {
+    /** The provider's identity. */
+    readonly provider: ProviderIdentity;
+    /** Its config. */
+    readonly config?: unknown;
+  },
+  api: ProviderApiVersions,
+): SummonFacet | undefined {
+  const state = STATES.get(configured);
+  if (state !== undefined && !state.known) {
+    return undefined;
+  }
+  const definition = state?.definition ?? DEFINITIONS.get(configured.provider);
+  const config = state === undefined ? configured.config : state.config;
+  if (definition?.summon === undefined) {
+    return undefined;
+  }
+  const identity = state?.identity ?? configured.provider;
+  return checkFacet(
+    identity,
+    definition.summon(config, {
+      api,
+      hostVersion: JOBS_VERSION,
+      logger: redactingLogger(
+        createJobsLogger(undefined, { provider: identity.name }, "provider"),
+        secretValues(definition, config),
+      ),
+    }),
+  );
 }

@@ -2758,17 +2758,21 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
 
     // Step 8: record. An attempt whose provider was never called gives back
     // the budget its claim counted: counting at the claim keeps racing
-    // controllers inside the limit, but only a call can cost anything.
-    const outcome = await this.#record(
+    // controllers inside the limit, but only a call can cost anything. An
+    // `at-capacity` answer started nothing, so it gives it back too.
+    const atCapacity = result?.status === "at-capacity";
+    const { outcome, written: recorded } = await this.#record(
       id,
       count,
       reason,
       result,
       failure,
-      called ? undefined : now,
+      called && !atCapacity ? undefined : now,
     );
-    if (!called && charged !== undefined) {
-      // The group's charge too: no provider, no cost.
+    // The group's charge too: no provider, or nothing started, no cost. For
+    // `at-capacity` only once its answer landed: the group refund is not
+    // idempotent, and an attempt left pending is later counted `lost`.
+    if (charged !== undefined && (!called || (atCapacity && recorded))) {
       await this.#refundGroup(charged);
     }
     return { action: "summoned", id, outcome, demand };
@@ -2999,8 +3003,9 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
   }
 
   /**
-   * The gate that holds an attempt back, if any: circuit, backoff, cooldown,
-   * budget, then `maxPending`.
+   * The gate that holds an attempt back, if any: circuit, backoff, the
+   * provider's ceiling, cooldown, budget, then `maxPending`. `force` passes
+   * the ceiling and the cooldown.
    */
   #gate(
     marker: SummonMarker,
@@ -3028,6 +3033,15 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
     }
     if (marker.backoffUntil !== undefined && marker.backoffUntil > now) {
       return "backoff";
+    }
+    // The provider said it is at its own ceiling: an answer that costs
+    // nothing, so an operator who just raised the ceiling may force a try.
+    if (
+      !force &&
+      marker.capacityUntil !== undefined &&
+      marker.capacityUntil > now
+    ) {
+      return "at-capacity";
     }
     if (
       !force &&
@@ -3934,6 +3948,14 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
    * `ready` failed, or the request could not be built) gives back the budget
    * its claim counted, in the same write, while the claim's windows are
    * still current.
+   *
+   * **An `at-capacity` answer** (`claimedAt` given too) removes the attempt
+   * and gives back its budget the same way, sets `capacityUntil` to its
+   * `retryAfterMs` (clamped like any provider wait) or the cooldown, and
+   * leaves failures, backoff, the loss streak and the circuit alone: not a
+   * failure, so no `onSummonFailed` and no note on the group's circuit.
+   *
+   * Answers the outcome, and whether this call's write recorded it.
    */
   async #record(
     id: string,
@@ -3941,9 +3963,14 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
     reason: SummonReason,
     result: SummonResult | undefined,
     failure: unknown,
-    /** When the attempt was claimed, epoch ms, when the provider was never called; else `undefined`. */
+    /** When the attempt was claimed, epoch ms, when the provider was never called or answered `at-capacity`; else `undefined`. */
     claimedAt: number | undefined,
-  ): Promise<SummonOutcomeKind> {
+  ): Promise<{
+    /** What the attempt ended as. */
+    outcome: SummonOutcomeKind;
+    /** Whether this call's write recorded it. */
+    written: boolean;
+  }> {
     const timedOut = failure instanceof SummonTimeoutError;
     const notReady = failure instanceof ProviderNotReadyError;
     const mapping =
@@ -3954,14 +3981,14 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
     const handles =
       result !== undefined && "handles" in result ? result.handles : undefined;
     const raw =
-      result?.status === "unavailable"
+      result?.status === "unavailable" || result?.status === "at-capacity"
         ? result.reason
         : failure === undefined
           ? undefined
           : errorDetail(failure);
     const detail = raw === undefined ? undefined : this.#redactDetail(raw);
     const retryAfterMs = this.#retryAfter(
-      result?.status === "unavailable"
+      result?.status === "unavailable" || result?.status === "at-capacity"
         ? result.retryAfterMs
         : mapping?.retryAfterMs,
     );
@@ -4032,6 +4059,15 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
             );
         opened = open ? marker : undefined;
         newlyOpened = open && !openAtRead;
+      } else if (outcome === "at-capacity") {
+        // Nothing started and nothing failed: off the pending list, with
+        // its budget given back above, and no attempt until the provider's
+        // wait (or the cooldown) passes.
+        marker.pending.splice(index, 1);
+        marker.capacityUntil = Math.max(
+          marker.capacityUntil ?? 0,
+          now + (retryAfterMs ?? this.#policy.cooldown),
+        );
       } else if (handles !== undefined && handles.length > 0) {
         pending.handles = [...handles];
       }
@@ -4074,7 +4110,10 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         warnUnmappedThrow(this.#summoner.provider, this.#logger, failure);
       }
     }
-    this.#noteThrottled(mapping?.kind === "throttled");
+    // An `at-capacity` answer leaves the run of throttles as it was.
+    if (outcome !== "at-capacity") {
+      this.#noteThrottled(mapping?.kind === "throttled");
+    }
     this.#providerVerdict(mapping, id, detail, written ? opened : undefined);
     // Announced only by the write that recorded it: an answer that did not
     // land is reported by whoever settles the attempt, so never twice.
@@ -4118,7 +4157,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         },
       ]);
     }
-    return outcome;
+    return { outcome, written };
   }
 
   /**
@@ -4227,6 +4266,31 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
       [{ id: "", outcome: "released", kind: this.#summoner.provider.kind }],
       Date.now(),
     );
+    await this.#clearCapacity();
+  }
+
+  /**
+   * After a release: the platform is at 0, below any ceiling, so a wait an
+   * `at-capacity` answer set is over. Best effort: a marker that keeps
+   * changing keeps the wait, which ends on its own.
+   */
+  async #clearCapacity(): Promise<void> {
+    for (let attempt = 0; attempt < RECORD_ATTEMPTS; attempt++) {
+      const { marker, version, unreadable, newer } = await this.#readHome(
+        Date.now(),
+      );
+      if (
+        unreadable ||
+        newer !== undefined ||
+        marker.capacityUntil === undefined
+      ) {
+        return;
+      }
+      delete marker.capacityUntil;
+      if ((await this.#writeHome(marker, version)) !== null) {
+        return;
+      }
+    }
   }
 
   /**
@@ -4526,6 +4590,9 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
       ...(marker.backoffUntil !== undefined && marker.backoffUntil > now
         ? { backoffUntil: marker.backoffUntil }
         : {}),
+      ...(marker.capacityUntil !== undefined && marker.capacityUntil > now
+        ? { capacityUntil: marker.capacityUntil }
+        : {}),
       ...(circuitOpenUntil > now ? { circuitOpenUntil } : {}),
       budget: {
         hour: marker.budget.hour,
@@ -4813,6 +4880,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
       }
       marker.failures = 0;
       delete marker.backoffUntil;
+      delete marker.capacityUntil;
       delete marker.circuitOpenUntil;
       // The streak too: a watched attempt lost after the reset counts one,
       // never the failures the operator just cleared.

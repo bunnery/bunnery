@@ -167,6 +167,9 @@ describe("acaJob", () => {
       "summon.dedupe.token-is-key",
       "summon.dedupe.same-key-one-unit",
       "summon.concurrency.same-id-one-unit",
+      // No limits.maxUnits on the fake: the at-capacity checks.
+      "summon.capacity.version-gate",
+      "summon.capacity.no-cost",
       "summon.scale.target-idempotent",
       "summon.scale.release-to-zero",
       // A start cannot set the job's replicaTimeout.

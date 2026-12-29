@@ -77,7 +77,8 @@ describe("Acme Compute", () => {
       [],
     );
     // What the kit skipped, and nothing else: a check that stops running is a
-    // regression too. These are the scale and wake checks, and Acme launches.
+    // regression too. These are the scale and wake checks, and Acme launches;
+    // and the at-capacity checks, since the fake declares no `maxUnits`.
     expect(
       report.checks
         .filter((check) => check.status === "skip")
@@ -85,6 +86,8 @@ describe("Acme Compute", () => {
     ).toEqual([
       "summon.capabilities.scale-has-release",
       "summon.capabilities.wake-has-pool-size",
+      "summon.capacity.version-gate",
+      "summon.capacity.no-cost",
       "summon.scale.target-idempotent",
       "summon.scale.release-to-zero",
       "summon.handoff.scale-down",

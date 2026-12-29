@@ -502,6 +502,11 @@ export const SUMMON_PANEL_TEXT = defineMessages("jobs.summonPanel", {
     "Failed, unavailable or lost attempts in a row, towards the circuit. A throttled call is not counted, and an auth or misconfiguration error counts enough to open it at once. A registration or a reset clears them.",
   /** The backoff row's label. */
   backoffLabel: "Backing off until",
+  /** The at-capacity row's label. */
+  capacityLabel: "At capacity until",
+  /** The at-capacity row's hint. */
+  capacityHint:
+    "The provider said it is at its own ceiling: no attempt is made until then, unless you summon now. Not a failure.",
   /** The open circuit row's label. */
   circuitLabel: "Circuit open until",
   /** The open circuit row's hint. */

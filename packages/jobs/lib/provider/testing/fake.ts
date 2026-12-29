@@ -139,6 +139,16 @@ export interface FakePlatform {
     maxRequestBytes?: number;
     /** The longest dedupe token the platform accepts. */
     tokenMaxLength?: number;
+    /**
+     * The most units the platform runs at once: a positive whole number.
+     * A fake that declares it answers a start beyond it the way the platform
+     * does when it is full (its routes read {@link FakePlatformState.count}).
+     * The kit's at-capacity checks run only when it is declared: they fill
+     * the fake to it, or ask a scale provider for one more, and read the
+     * answer. A test value: the kit's other checks leave units live (16 at
+     * once in its concurrency group), so set it above what they start.
+     */
+    maxUnits?: number;
   };
   /** Stops the server, releases held responses, and stops every unit. */
   close: () => Promise<void>;
@@ -220,6 +230,8 @@ export interface FakeInternals {
   readonly namespaces: string[];
   /** The handles of every unit handed to an `onStart` handler, in order. */
   readonly handedOff: string[];
+  /** The bookkeeping the routes receive: what the at-capacity checks fill the fake through. */
+  readonly state: FakePlatformState;
 }
 
 /** A fake's internals, by the fake. */
@@ -317,13 +329,24 @@ function randomHex(bytes: number): string {
  * });
  * ```
  *
- * @throws {ConfigError} for a malformed route key, or one path given both
- *   with and without a method.
+ * @throws {ConfigError} for a malformed route key, one path given both
+ *   with and without a method, or a `limits.maxUnits` that is not a positive
+ *   whole number.
  */
 export async function fakePlatform(
   routes: Record<string, FakeRoute>,
   options: FakePlatformOptions = {},
 ): Promise<FakePlatform> {
+  const maxUnits = options.limits?.maxUnits;
+  if (
+    maxUnits !== undefined &&
+    (!Number.isSafeInteger(maxUnits) || maxUnits < 1)
+  ) {
+    throw new ConfigError(
+      "fakePlatform: limits.maxUnits must be a positive whole number",
+      { maxUnits },
+    );
+  }
   const units: FakeUnit[] = [];
   const byHandle = new Map<string, FakeUnit>();
   const byToken = new Map<string, FakeUnit[]>();
@@ -565,6 +588,7 @@ export async function fakePlatform(
   };
   const platform: FakePlatform = Object.freeze(members);
   INTERNALS.set(platform, {
+    state,
     namespaces: [],
     handedOff,
     requests,

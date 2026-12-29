@@ -1501,6 +1501,8 @@ export interface SummonStatusDto {
   failures: number;
   /** When the backoff after a failure ends, epoch ms, while one runs. */
   backoffUntil?: number;
+  /** Until when the provider said it is at its own ceiling, epoch ms: no attempt is made before then unless forced. */
+  capacityUntil?: number;
   /** When the open circuit closes, epoch ms, while it is open. */
   circuitOpenUntil?: number;
   /**

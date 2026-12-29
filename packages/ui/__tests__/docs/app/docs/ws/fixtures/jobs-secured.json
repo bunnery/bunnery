@@ -1843,6 +1843,7 @@
               "already-running",
               "registered",
               "unavailable",
+              "at-capacity",
               "failed",
               "lost",
               "budget-exhausted",

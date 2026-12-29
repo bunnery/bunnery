@@ -31,6 +31,7 @@ import {
   timeoutChecks,
   validateChecks,
 } from "./checks";
+import { capacityChecks } from "./capacity";
 import { fakeInternals } from "./fake";
 import {
   argvChecks,
@@ -91,6 +92,9 @@ const CHECKS: readonly (readonly [string, ConformanceCheck["level"]])[] = [
   ["summon.errors.conflict", "must"],
   ["summon.errors.capacity-200", "must"],
   ["summon.errors.platform-code", "should"],
+  // Only when the fake declares `limits.maxUnits`, the platform's ceiling.
+  ["summon.capacity.version-gate", "must"],
+  ["summon.capacity.no-cost", "must"],
   ["summon.timeouts.rejects-on-abort", "must"],
   ["summon.timeouts.no-timer-left", "must"],
   ["summon.scale.target-idempotent", "must"],
@@ -133,6 +137,8 @@ const SELF_HOSTED_SKIPS: readonly string[] = [
   "summon.errors.conflict",
   "summon.errors.capacity-200",
   "summon.errors.platform-code",
+  "summon.capacity.version-gate",
+  "summon.capacity.no-cost",
   "summon.validate.auth-fails",
   "summon.validate.starts-nothing",
 ];
@@ -702,6 +708,11 @@ export async function runProviderConformance<TInput, TConfig>(
         await probe?.close();
       }
     });
+  }
+  if (blocked !== undefined) {
+    skipAll("summon.capacity.", blocked);
+  } else if (wanted("capacity")) {
+    await capacityChecks(run, fake?.limits?.maxUnits);
   }
   if (wanted("timeouts")) {
     await inGroup(run, async () => await timeoutChecks(run));

@@ -1030,6 +1030,11 @@ export const SummonStatusSchema = s.named(
           "When the backoff after a failure ends, epoch ms, while one runs.",
         ),
       ),
+      capacityUntil: s.optional(
+        Instant(
+          "Until when the provider said it is at its own ceiling, epoch ms: no attempt is made before then unless forced.",
+        ),
+      ),
       circuitOpenUntil: s.optional(
         Instant("When the open circuit closes, epoch ms, while it is open."),
       ),

@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: 805baa5ca0028df6
+ * typesHash: 5e357bdfd1b4e9ab
  */
 import type { RouteManifest } from "@bunnery/client";
 
@@ -12,7 +12,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "805baa5ca0028df6";
+export const typesHash = "5e357bdfd1b4e9ab";
 
 /** Any JSON value: what a schema that says nothing of its value describes. */
 type JsonValue =
@@ -1366,6 +1366,7 @@ export interface SummonCheck {
     | "backoff"
     | "circuit-open"
     | "budget"
+    | "at-capacity"
     | "contended"
     | "closed"
     | "inert";
@@ -1378,6 +1379,7 @@ export interface SummonCheck {
     | "already-running"
     | "registered"
     | "unavailable"
+    | "at-capacity"
     | "failed"
     | "lost"
     | "budget-exhausted"
@@ -1479,6 +1481,7 @@ export interface SummonList {
         | "already-running"
         | "registered"
         | "unavailable"
+        | "at-capacity"
         | "failed"
         | "lost"
         | "budget-exhausted"
@@ -1684,6 +1687,8 @@ export interface SummonStatus {
   failures: number;
   /** When the backoff after a failure ends, epoch ms, while one runs. */
   backoffUntil?: number;
+  /** Until when the provider said it is at its own ceiling, epoch ms: no attempt is made before then unless forced. */
+  capacityUntil?: number;
   /** When the open circuit closes, epoch ms, while it is open. */
   circuitOpenUntil?: number;
   budget?: SummonBudget;
@@ -1697,6 +1702,7 @@ export interface SummonStatus {
       | "already-running"
       | "registered"
       | "unavailable"
+      | "at-capacity"
       | "failed"
       | "lost"
       | "budget-exhausted"

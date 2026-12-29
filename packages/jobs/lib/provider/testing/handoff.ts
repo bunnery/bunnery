@@ -67,7 +67,7 @@ const CAS_ROUNDS = 2;
 const CAS_CHECKS = 3;
 
 /** A backend for the end-to-end checks: the given one, or a SQLite file in a temporary directory. */
-async function backend(run: KitRun): Promise<{
+export async function backend(run: KitRun): Promise<{
   config: DriverConfig;
   cleanup: () => Promise<void>;
 }> {

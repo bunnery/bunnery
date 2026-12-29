@@ -24,8 +24,8 @@ export const COMPUTE_PROVIDER_API: {
   /**
    * The summon facet. `0.2` added `SummonRequest.queues`, `.group` and
    * `.demands` and `SummonReleaseRequest.queues` and `.group`; `0.3` added
-   * `SummonFacet.preflight`. All additive: a provider written for `0.1`
-   * runs unchanged.
+   * `SummonFacet.preflight` and the `at-capacity` result. All additive: a
+   * provider written for `0.1` runs unchanged.
    */
   readonly summon: "0.3";
   /**

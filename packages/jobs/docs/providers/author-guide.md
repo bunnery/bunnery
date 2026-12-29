@@ -861,7 +861,8 @@ it("passes the conformance kit", async () => {
     [],
   );
   // What the kit skipped, and nothing else: a check that stops running is a
-  // regression too. These are the scale and wake checks, and Acme launches.
+  // regression too. These are the scale and wake checks, and Acme launches;
+  // and the at-capacity checks, since the fake declares no `maxUnits`.
   expect(
     report.checks
       .filter((check) => check.status === "skip")
@@ -869,6 +870,8 @@ it("passes the conformance kit", async () => {
   ).toEqual([
     "summon.capabilities.scale-has-release",
     "summon.capabilities.wake-has-pool-size",
+    "summon.capacity.version-gate",
+    "summon.capacity.no-cost",
     "summon.scale.target-idempotent",
     "summon.scale.release-to-zero",
     "summon.handoff.scale-down",
@@ -915,7 +918,15 @@ it("passes the conformance kit", async () => {
   - `summon.validate.healthy`, `summon.validate.auth-fails` and
     `summon.validate.starts-nothing` skip when it has no `validate()`;
   - the `should` check `summon.capabilities.platform-limits` skips when the
-    fake declares no `limits`.
+    fake declares no `limits`;
+  - `summon.capacity.version-gate` and `summon.capacity.no-cost` skip when
+    the fake declares no `limits.maxUnits`. A platform with a ceiling of its
+    own (an account's unit limit, a pool's instance cap) declares it, its
+    fake answers a start beyond it as the platform does, and the provider
+    answers `at-capacity` there when the setup context's `api.summon` is
+    `0.3` or later, and throws `throttled` below it. Give the fake a ceiling
+    above what the kit's other checks start (they leave their units live,
+    and the concurrency group makes 16 calls at once), such as 40.
 - **`summon.describe.facts`** warns about exactly the facts the status
   route drops whatever its settings, by the very rule the route uses: a key
   named like a credential (the same `isCredentialKey` rule), a value holding

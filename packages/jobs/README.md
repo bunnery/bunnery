@@ -4967,10 +4967,21 @@ same per-queue guards as every other.
 
 Each attempt that changes state emits `summon` on the controller
 (`{ id, outcome, kind, count?, handles?, reason?, detail? }`: `started`,
-`registered`, `lost`, `failed`, `unavailable`, `deduped`, `already-running`,
-`budget-exhausted`, `released`) and is logged. `controller.status()` reads the
-shared state, and `controller.reset()` clears failures, backoff and an open
-circuit — and, with `{ budget: true }`, the budget's usage.
+`registered`, `lost`, `failed`, `unavailable`, `at-capacity`, `deduped`,
+`already-running`, `budget-exhausted`, `released`) and is logged.
+`controller.status()` reads the shared state, and `controller.reset()` clears
+failures, backoff, an open circuit and an `at-capacity` wait — and, with
+`{ budget: true }`, the budget's usage.
+
+**`at-capacity` is a provider at its own ceiling**, such as a pool at its
+most instances, and not a failure: the attempt's hour, day and group budget
+is given back, failures, backoff and the circuit stay as they were, and
+`onSummonFailed` is not called. Until `status().capacityUntil` (the
+provider's `retryAfterMs`, or the cooldown) a check skips with
+`at-capacity`; `check({ force: true })` (the UI's "Summon now") tries at
+once, and a release clears it. **Upgrade the management API's processes
+before the controllers**: an older API that validates its responses refuses
+a status whose last outcome is `at-capacity`.
 
 **`onSummonFailed` is told when summoning goes wrong**, so a page or a
 ticket does not depend on someone watching the event stream:
