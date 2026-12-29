@@ -1,0 +1,212 @@
+---
+title: Send a dashboard's API calls through your fetch
+navTitle: Calls through your fetch
+description: Make a mounted @bunnery/ui dashboard send every API call through your own fetch, with a bearer token, your CSRF header and cookies, to trace or route them.
+related:
+  - /ui/how-to/mount-a-dashboard-in-your-page/
+  - /ui/how-to/serve-the-dashboard-on-another-origin/
+  - /security/control-plane/
+---
+
+A dashboard mounted in your admin page calls its API from the browser. By default it uses the page's `fetch` with the page's cookies. Your app may sign in differently: a bearer token held in memory, an API behind a gateway that wants its own header, or a trace id on every call so a slow screen can be followed through your logs. A mount's `headers`, `credentials`, `csrfHeader` and `fetch` options hand you every call.
+
+This page mounts the security dashboard, whose API signs callers in by a bearer token. The jobs and docs mounts take the same options.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir dashboard-fetch
+cd dashboard-fetch
+bun init -y
+bun add @bunnery/common @bunnery/security @bunnery/ui
+```
+
+## 2. Serve an API that takes a token
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/send-dashboard-calls-through-your-fetch/server.ts"
+import { generateKeyPairSync } from "node:crypto";
+import { BunHttpAdapter } from "@bunnery/common";
+import type { Operator } from "@bunnery/security/control";
+import { createSecurityApi } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
+
+// Who may use the API, by a bearer token, not a cookie.
+// Your app's own sign-in issues the real ones.
+const operators: Record<string, Operator> = {
+  "demo-token-not-a-real-secret": { id: "ada", name: "Ada" },
+};
+const bearer = (header: string | null) =>
+  header?.startsWith("Bearer ") ? header.slice(7) : "";
+
+const newKey = () => generateKeyPairSync("ed25519").privateKey;
+
+const api = createSecurityApi({
+  store: memoryStore(),
+  basePath: "/admin/security-api",
+  authenticate: (req) => operators[bearer(req.get("authorization"))] ?? null,
+  owners: ["ada"],
+  allowWithoutStepUp: true,
+  signing: { keyId: "bundles-1", privateKey: newKey() },
+  audit: {
+    signing: { keyId: "audit-1", privateKey: newKey() },
+    allowNoExternalCheckpoints: true,
+  },
+  bans: { secret: "replace-me-with-32-random-characters" },
+});
+
+const app = new BunHttpAdapter();
+// What reached the API: each call, its token and its trace id.
+app.use(api.basePath, (req, _res, next) => {
+  const token = req.get("authorization") ? "token" : "no token";
+  const trace = req.get("x-trace-id") ?? "no trace id";
+  console.log(`${req.method} ${req.path}: ${token}, ${trace}`);
+  next();
+});
+app.use(api.basePath, api.router);
+
+const sheet = "@bunnery/ui/security/mount.css";
+const css = Bun.resolveSync(sheet, import.meta.dir);
+app.get("/security.css", async (_req, res) => {
+  await res.sendFile(css);
+});
+app.useStaticAssets(`${import.meta.dir}/public`, { prefix: "/public" });
+const page = `${import.meta.dir}/index.html`;
+app.get("/admin/security{/*rest}", async (_req, res) => {
+  await res.sendFile(page);
+});
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/admin/security");
+```
+
+- **`authenticate`** reads the `Authorization` header, not a cookie. A call without the token is refused.
+- **The logging middleware** prints each call that reaches the API, whether it carried a token, and its trace id, so you can see what the dashboard sends.
+
+Create `index.html`:
+
+```html title="index.html" from="examples/docs/ui/how-to/send-dashboard-calls-through-your-fetch/index.html"
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+    <title>Back office</title>
+    <!-- The dashboard's styles, scoped to it -->
+    <link
+      rel="stylesheet"
+      href="/security.css"
+    />
+  </head>
+  <body>
+    <header>Acme back office</header>
+    <div id="content"></div>
+    <script
+      type="module"
+      src="/public/page.js"
+    ></script>
+  </body>
+</html>
+```
+
+## 3. Mount the dashboard with your transport
+
+Create `page.ts`:
+
+```ts title="page.ts" from="examples/docs/ui/how-to/send-dashboard-calls-through-your-fetch/page.ts"
+import { mountSecurityUi } from "@bunnery/ui/security/mount";
+
+// Your app's token. A real one comes from your sign-in.
+function token(): string {
+  return "demo-token-not-a-real-secret";
+}
+
+// Every call the dashboard makes comes through here: its
+// reads, its changes and its live stream.
+let calls = 0;
+async function tracedFetch(url: string, init: RequestInit) {
+  calls += 1;
+  const headers = new Headers(init.headers);
+  headers.set("x-trace-id", `dashboard-${calls}`);
+  const response = await fetch(url, { ...init, headers });
+  console.debug(`${init.method ?? "GET"} ${url}: ${response.status}`);
+  return response;
+}
+
+const content = document.getElementById("content");
+if (content === null) throw new Error("No #content element");
+
+mountSecurityUi(content, {
+  apiBase: "/admin/security-api",
+  basePath: "/admin/security",
+  // Added to every call: read again for each one.
+  headers: () => ({ authorization: `Bearer ${token()}` }),
+  credentials: "omit", // no cookies: the token is the sign-in
+  csrfHeader: "x-bun-security-csrf", // the API's, the default
+  fetch: tracedFetch,
+});
+```
+
+- **`headers`** is a function, called for every call, so a token you refresh is always the current one. The dashboard's own headers, its CSRF header among them, are added over yours.
+- **`credentials: "omit"`** sends no cookies. The default is `"same-origin"`; `"include"` sends them to an API on another origin too.
+- **`csrfHeader`** names the header every change carries. The security API checks one on every change, so its dashboard always sends `x-bun-security-csrf` unless you name another.
+- **`fetch`** receives every call: the screens' reads, the changes, the live stream and the audit export. It is called as `fetch(url, init)`, with the method, the headers, the credentials, the body and a `signal` that cancels it, and returns the `Response` with its body unread. Here it adds a trace id and logs the answer.
+
+Bundle the page, then start the server:
+
+```sh title="Terminal"
+bun build ./page.ts --outdir=public --minify --splitting
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/admin/security
+```
+
+## 4. Check the API
+
+In a second terminal, call it without a token, then with one, as the dashboard does:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3000/admin/security-api/meta
+```
+
+```text title="You should see"
+401
+```
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code}\n" -H "authorization: Bearer demo-token-not-a-real-secret" -H "x-trace-id: curl-1" http://localhost:3000/admin/security-api/meta
+```
+
+```text title="You should see"
+200
+```
+
+## 5. Open it
+
+Open `http://localhost:3000/admin/security`. The dashboard draws its Analytics screen under your header, and the server's terminal lists every call it made, each with the token and its own trace id:
+
+```text
+GET /admin/security-api/session: token, dashboard-1
+GET /admin/security-api/meta: token, dashboard-2
+GET /admin/security-api/meta/permissions: token, dashboard-3
+```
+
+The browser's console lists the same calls with their status, at the debug level.
+
+## Good to know
+
+- **The jobs dashboard's live updates are a WebSocket**, which cannot carry headers, so it signs in by cookie whatever `headers` says. The security dashboard's live stream goes through `headers` and `fetch` like every other call.
+- **Encrypted calls:** pass `encryptor` from @bunnery/encryption as well. The dashboard encrypts first and hands your `fetch` the encrypted request.
+
+## Next
+
+[Serve the jobs dashboard on another origin](/ui/how-to/serve-the-dashboard-on-another-origin/) calls an API on another address, with the settings it needs.

@@ -32,6 +32,9 @@
     "security/how-to/show-a-captcha-widget/page.ts",
     "ui/how-to/idle-timeout-in-react/app.tsx",
     "ui/how-to/jobs-console-in-react/app.tsx",
-    "ui/how-to/mount-a-dashboard-in-your-page/page.ts"
+    "ui/how-to/security-console-in-react/app.tsx",
+    "ui/how-to/mount-a-dashboard-in-your-page/page.ts",
+    "ui/how-to/send-dashboard-calls-through-your-fetch/page.ts",
+    "ui/how-to/idle-timeout-over-your-app/page.ts"
   ]
 }

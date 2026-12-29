@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+    <title>Back office</title>
+    <!-- The idle screens' styles, scoped to them -->
+    <link
+      rel="stylesheet"
+      href="/idle.css"
+    />
+  </head>
+  <body>
+    <!-- Your app: it leaves the page while the screen is locked -->
+    <main id="app">
+      <h1>Orders</h1>
+      <label>
+        A note that survives the lock
+        <input
+          name="note"
+          placeholder="Call the courier at 3"
+        />
+      </label>
+      <button
+        id="sign-out"
+        type="button"
+      >
+        Sign out
+      </button>
+    </main>
+    <script
+      type="module"
+      src="/public/page.js"
+    ></script>
+  </body>
+</html>

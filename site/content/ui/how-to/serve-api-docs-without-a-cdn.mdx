@@ -1,0 +1,146 @@
+---
+title: Serve API docs without a CDN in Bun
+navTitle: API docs without a CDN
+description: Swap the Scalar, Swagger UI or Redoc page that docsRouter loads from a CDN for @bunnery/ui's self-hosted viewer, so your API reference works offline.
+related:
+  - /common/api-docs/
+  - /ui/docs-viewer/
+  - /ui/how-to/serve-a-dashboard-behind-a-proxy/
+---
+
+@bunnery/common's `docsRouter` can show your OpenAPI document with Scalar, Swagger UI, Redoc or RapiDoc. Each of those pages loads its script from a CDN, jsDelivr, at a pinned version and hash. On a private network with no way out, behind a policy that allows nothing from other sites, or where you would rather not depend on a third party, that is a problem. The `"self-hosted"` viewer is @bunnery/ui's own docs viewer, served by your app, with every file checked by its hash.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir offline-docs
+cd offline-docs
+bun init -y
+bun add @bunnery/common @bunnery/ui zod
+```
+
+@bunnery/ui is the package that holds the viewer. `docsRouter` loads it when you name the viewer, so an app that never does needs no @bunnery/ui; naming it without the package installed fails at start-up, naming the package to add.
+
+## 2. Change one word
+
+Create `server.ts`, a small to-do API that describes itself:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/serve-api-docs-without-a-cdn/server.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { docsRouter, generateOpenApi } from "@bunnery/common/lib/docs";
+import { z } from "zod";
+
+const NewTodo = z.object({ title: z.string().min(1) });
+const Todo = z.object({ id: z.number(), title: z.string() });
+
+const app = new BunHttpAdapter();
+const todos: z.infer<typeof Todo>[] = [];
+
+app
+  .get("/todos", (_req, res) => {
+    res.json(todos);
+  })
+  .describe({ summary: "List the to-dos", responses: { 200: z.array(Todo) } });
+
+app
+  .post(
+    "/todos",
+    validate({ body: NewTodo }, { responses: { 201: Todo } }),
+    (req, res) => {
+      const todo = { id: todos.length + 1, ...req.body };
+      todos.push(todo);
+      res.status(201).json(todo);
+    },
+  )
+  .describe({ summary: "Add a to-do" });
+
+app.use(
+  "/docs",
+  docsRouter({
+    openapi: () =>
+      generateOpenApi(app, { title: "To-do API", version: "1.0.0" }).document,
+    // Was "scalar", loaded from a CDN. Now served by this app.
+    viewer: { openapi: "self-hosted" },
+  }),
+);
+
+await app.listen(3000);
+console.log(`Docs at ${app.url}/docs`);
+```
+
+- **`viewer: { openapi: "self-hosted" }`** is the only change from a CDN viewer. Where your code says `"scalar"`, `"swagger-ui"`, `"redoc"` or `"rapidoc"`, it now says `"self-hosted"`.
+- **The page is at the mount root,** `/docs/`, and the document stays at `/docs/openapi.json`.
+- **An AsyncAPI document** takes the same viewer: `viewer: { openapi: "self-hosted", asyncapi: "self-hosted" }`. Its page is `/docs/asyncapi`.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Docs at http://127.0.0.1:3000/docs
+```
+
+## 3. Check what the page loads
+
+Create `try.ts`. It reads the page and its security policy:
+
+```ts title="try.ts" from="examples/docs/ui/how-to/serve-api-docs-without-a-cdn/try.ts"
+const page = await fetch("http://localhost:3000/docs/");
+const html = await page.text();
+const policy = page.headers.get("content-security-policy") ?? "";
+
+// Every script and stylesheet the page names.
+const assets = [...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)];
+const urls = assets.map((match) => match[1] ?? "");
+const elsewhere = urls.filter((url) => !url.startsWith("/docs/"));
+const checked = [...html.matchAll(/integrity="sha384-/g)].length;
+
+console.log(`Page: ${page.status}`);
+console.log(
+  `Files it loads: ${urls.length}, from another site: ${elsewhere.length}`,
+);
+console.log(`Files checked by their hash: ${checked}`);
+console.log(`Policy: ${policy.replace(/'nonce-[^']+'/, "'nonce-…'")}`);
+
+const document = await fetch("http://localhost:3000/docs/openapi.json");
+console.log(`Document: ${document.status}`);
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Page: 200
+Files it loads: 2, from another site: 0
+Files checked by their hash: 2
+Policy: default-src 'self'; script-src 'self' 'nonce-…'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'
+Document: 200
+```
+
+- **Nothing comes from another site.** The script and the stylesheet are served under `/docs/assets/`, with names that change when their content does, so a browser may keep them for good.
+- **Each is checked by its hash** (`integrity="sha384-…"`), so a file changed on the way is refused.
+- **The policy allows only this site.** With `"scalar"` instead, the same check prints one file from another site and a policy that names `https://cdn.jsdelivr.net`.
+
+Open `http://localhost:3000/docs/` in a browser to read the reference: each route, what it takes and what it answers.
+
+## Its options
+
+`viewer: { openapi: { name: "self-hosted", ...options } }` passes options to the viewer:
+
+- **`theme`**: `"system"` (the default), `"light"` or `"dark"`, or your own colours. See [Match @bunnery/ui's dashboards to your brand](/ui/themes-and-layout/).
+- **`layout`**: where the content sits on a wide screen, and how tightly tables are set.
+- **`locale`**: `"auto"` (the default) follows the reader's browser; or a fixed language such as `"fr"`.
+- **`csrfHeader`**: the header its try-it panel adds when it sends a change, or `false`.
+
+## Without docsRouter
+
+To serve one document's viewer on its own, with nothing else, use `docsUi()` from `@bunnery/ui/docs`. [Self-hosted OpenAPI docs viewer for Bun](/ui/docs-viewer/) shows it.
+
+## Next
+
+[Serve a dashboard behind a proxy or prefix](/ui/how-to/serve-a-dashboard-behind-a-proxy/) puts the docs under a path behind nginx or a load balancer.

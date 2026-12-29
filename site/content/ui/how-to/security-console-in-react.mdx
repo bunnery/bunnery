@@ -1,0 +1,290 @@
+---
+title: Render the security dashboard in React
+navTitle: Security dashboard in React
+description: Put @bunnery/ui's security dashboard in your React 19 app as SecurityConsole, with some sections left out, your colours, and navigation through your router.
+related:
+  - /ui/how-to/jobs-console-in-react/
+  - /ui/how-to/add-a-security-dashboard/
+  - /ui/themes-and-layout/
+  - /security/control-plane/
+---
+
+@bunnery/ui's security dashboard shows what @bunnery/security's control plane holds: traffic, rules, bans, events and the audit trail. `securityUi()` serves it as a page of its own. In a React 19 admin app, `<SecurityConsole>` renders the same dashboard as a component, with your React, inside your routes and providers, so it sits under your header and beside your own screens.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir security-console-react
+cd security-console-react
+bun init -y
+bun add @bunnery/common @bunnery/security @bunnery/ui
+bun add react@^19.2.0 react-dom@^19.2.0
+bun add @tanstack/react-query@^5.90.0 @bunnery/client
+```
+
+The component is source your bundler builds, so it uses what your app installs: `react` and `react-dom` 19, `@tanstack/react-query` 5 and `@bunnery/client` for its calls to the API, and `@bunnery/security` for the API's types.
+
+## 2. Serve the API and your page
+
+Create `server.ts`. It serves the control plane, the dashboard's stylesheet and your page:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/security-console-in-react/server.ts"
+import { generateKeyPairSync } from "node:crypto";
+import { BunHttpAdapter } from "@bunnery/common";
+import type { Operator } from "@bunnery/security/control";
+import { createSecurityApi } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
+
+// Who may use the dashboard, by a token in a cookie.
+// Your app's own sign-in replaces this.
+const operators: Record<string, Operator> = {
+  "ada-token": { id: "ada", name: "Ada" },
+};
+const cookie = (header: string | null) =>
+  new Bun.CookieMap(header ?? "").get("operator") ?? "";
+
+// A new signing key. Keep real ones in your secret store.
+const newKey = () => generateKeyPairSync("ed25519").privateKey;
+
+// The API the dashboard reads. No securityUi(): your React
+// app draws the dashboard itself.
+const api = createSecurityApi({
+  store: memoryStore(),
+  basePath: "/admin/security-api",
+  authenticate: (req) => operators[cookie(req.get("cookie"))] ?? null,
+  owners: ["ada"],
+  allowWithoutStepUp: true,
+  signing: { keyId: "bundles-1", privateKey: newKey() },
+  audit: {
+    signing: { keyId: "audit-1", privateKey: newKey() },
+    allowNoExternalCheckpoints: true,
+  },
+  bans: { secret: "replace-me-with-32-random-characters" },
+});
+
+// The dashboard's stylesheet, scoped to it, from the package.
+const sheet = "@bunnery/ui/security/mount.css";
+const css = Bun.resolveSync(sheet, import.meta.dir);
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+app.get("/security.css", async (_req, res) => {
+  await res.sendFile(css);
+});
+app.useStaticAssets(`${import.meta.dir}/public`, { prefix: "/public" });
+// Your React app's page, for every address it routes.
+const page = `${import.meta.dir}/index.html`;
+app.get("/admin", async (_req, res) => {
+  await res.sendFile(page);
+});
+app.get("/admin/security{/*rest}", async (_req, res) => {
+  await res.sendFile(page);
+});
+// Opening /sign-in signs your browser in as Ada.
+app.get("/sign-in", (_req, res) => {
+  res.setHeader("Set-Cookie", "operator=ada-token; Path=/; HttpOnly");
+  res.redirect("/admin/security");
+});
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/sign-in");
+```
+
+- **No `securityUi()`**: your app draws the dashboard, so the server only answers its API.
+- **`/security.css`** is the dashboard's stylesheet from the package, scoped to the component's element, so none of its rules reach your page.
+- **Your page answers every address under `/admin/security`**, so a reload or a shared link opens the screen it names.
+
+Create `index.html`:
+
+```html title="index.html" from="examples/docs/ui/how-to/security-console-in-react/index.html"
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+    <title>Back office</title>
+    <!-- The dashboard's styles, scoped to it -->
+    <link
+      rel="stylesheet"
+      href="/security.css"
+    />
+    <style>
+      body {
+        display: grid;
+        grid-template-columns: 12rem 1fr;
+        margin: 0;
+        font-family: system-ui, sans-serif;
+      }
+      #root {
+        display: contents;
+      }
+      header {
+        grid-column: 1 / -1;
+        padding: 1rem;
+        background: #1e293b;
+        color: white;
+      }
+      nav {
+        display: grid;
+        align-content: start;
+        gap: 0.5rem;
+        padding: 1rem;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script
+      type="module"
+      src="/public/app.js"
+    ></script>
+  </body>
+</html>
+```
+
+## 3. Write your app
+
+Create `app.tsx`:
+
+```tsx title="app.tsx" from="examples/docs/ui/how-to/security-console-in-react/app.tsx"
+import { SecurityConsole } from "@bunnery/ui/security/embed";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import type { MouseEvent } from "react";
+import { createRoot } from "react-dom/client";
+
+const queryClient = new QueryClient();
+
+// The current path, and a way to move: a stand-in for
+// your router's useLocation() and navigate().
+function usePath() {
+  const [path, setPath] = useState(location.pathname);
+  useEffect(() => {
+    const back = () => setPath(location.pathname);
+    addEventListener("popstate", back);
+    return () => removeEventListener("popstate", back);
+  }, []);
+  const go = (to: string, replace = false) => {
+    if (replace) history.replaceState(null, "", to);
+    else history.pushState(null, "", to);
+    setPath(new URL(to, location.href).pathname);
+  };
+  return { path, go };
+}
+
+// Your colours, by token: one set for each scheme.
+const theme = {
+  mode: "system",
+  light: { accent: "#0f766e", focus: "#0f766e" },
+  dark: { accent: "#2dd4bf", accentContrast: "#04201c" },
+} as const;
+
+function App() {
+  const { path, go } = usePath();
+  const link = (to: string) => (event: MouseEvent) => {
+    event.preventDefault();
+    go(to);
+  };
+  return (
+    <>
+      <header>Acme back office</header>
+      <nav>
+        <a
+          href="/admin"
+          onClick={link("/admin")}
+        >
+          Home
+        </a>
+        <a
+          href="/admin/security"
+          onClick={link("/admin/security")}
+        >
+          Security
+        </a>
+      </nav>
+      <div>
+        {path.startsWith("/admin/security") ? (
+          <SecurityConsole
+            apiBase="/admin/security-api"
+            basePath="/admin/security"
+            location={path}
+            onNavigate={(to, { replace }) => go(to, replace)}
+            queryClient={queryClient}
+            // Screens this app does not use leave the menu.
+            sections={{ partners: false, agents: false }}
+            shell="tabs"
+            theme={theme}
+          />
+        ) : (
+          <p>Welcome to the back office.</p>
+        )}
+      </div>
+    </>
+  );
+}
+
+const root = document.getElementById("root");
+if (root === null) throw new Error("No #root element");
+createRoot(root).render(
+  <QueryClientProvider client={queryClient}>
+    <App />
+  </QueryClientProvider>,
+);
+```
+
+- **`location` and `onNavigate`** connect it to your router. It hands you every move it makes, and you pass back the current path; with React Router or TanStack Router, give it `useLocation().pathname` and `navigate`.
+- **`sections={{ partners: false, agents: false }}`** leaves screens this app does not use out of the menu. A link to one says "Not available here". This is presentation, not access: the API's permissions still decide what each operator may read and do.
+- **`shell="tabs"`** draws one compact bar of the sections above the screen, rather than the dashboard's own header and side menu, since your app has its own. `"none"` draws no menu at all, and keeps a thin bar with the scope picker.
+- **`theme`** takes your colours by token, one set for each scheme. A colour must be `#rgb` or `#rrggbb`; anything else is refused with an error, so nothing unchecked reaches the CSS.
+- **`queryClient`** is your app's own TanStack Query client. The dashboard's queries live in it under keys of their own, so your devtools see them, and it never clears your entries.
+
+Bundle the app with code splitting, so screens load as they are opened, then start the server:
+
+```sh title="Terminal"
+bun build ./app.tsx --outdir=public --minify --splitting
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/sign-in
+```
+
+## 4. Check what it serves
+
+In a second terminal:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code} %{content_type}\n" http://localhost:3000/admin/security/bans
+```
+
+```text title="You should see"
+200 text/html;charset=utf-8
+```
+
+```sh title="Terminal"
+curl -s http://localhost:3000/security.css | grep -o '\[data-bun-ui="security"\]' | head -1
+```
+
+```text title="You should see"
+[data-bun-ui="security"]
+```
+
+## 5. Open it
+
+Open `http://localhost:3000/sign-in`. It signs you in as Ada and opens your app at **Security**. The tabs list Analytics, Services, Policies, Rules, Lists, Bans, Events, Audit, Approvals, Alerts, Sessions and API reference, without Partners or Agents, and the buttons and focus rings use your teal. Open **Bans**: the address bar follows, and the back button goes back through the dashboard's screens and your own routes alike.
+
+## Good to know
+
+- **Its options are read once**, when it mounts: `apiBase`, `basePath`, `sections`, `shell`, `queryClient` and the way it calls the API. Give it a new `key` to change them. `theme`, `location` and the callbacks are read on every render.
+- **Place it in a plain element**, not inside a `<main>` of yours: it renders its own `<main>` and the screen's heading.
+- **The idle timeout** comes with it: when the control plane's session policy locks a session, the component shows the lock screen over itself.
+
+## Next
+
+[Render the jobs dashboard as a React component](/ui/how-to/jobs-console-in-react/) does the same for background jobs.

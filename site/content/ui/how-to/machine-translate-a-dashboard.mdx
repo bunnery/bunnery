@@ -1,0 +1,191 @@
+---
+title: Machine-translate a dashboard into any language
+navTitle: Machine-translate a dashboard
+description: Show @bunnery/ui's dashboards in a language they do not ship by asking your translator for the missing text, once, cached, and checked against the English.
+related:
+  - /ui/how-to/translate-a-dashboard/
+  - /i18n/quick-start/
+  - /ui/quick-start/
+---
+
+@bunnery/ui's dashboards ship in a handful of languages. Your team may read another: Welsh, Swahili, Vietnamese. Rather than translate two thousand messages by hand, give the dashboard your app's @bunnery/i18n instance with a machine translator, and it asks for the text a language lacks, only what readers open, once per message.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir translated-dashboard
+cd translated-dashboard
+bun init -y
+bun add @bunnery/common @bunnery/i18n @bunnery/jobs @bunnery/ui zod
+```
+
+## 2. Write a translator
+
+Create `translator.ts`. This stand-in marks the English rather than translating it, so you can see where each message came from, and logs each request:
+
+```ts title="translator.ts" from="examples/docs/ui/how-to/machine-translate-a-dashboard/translator.ts"
+import type { MachineTranslator, TranslateRequest } from "@bunnery/i18n";
+
+// A stand-in that marks the English instead of translating
+// it. In your app, use the DeepL or LLM translator from
+// @bunnery/i18n/deepl or @bunnery/i18n/llm.
+function mark(request: TranslateRequest): string {
+  return `[${request.lang}] ${request.enValue}`;
+}
+
+export const translator: MachineTranslator = {
+  name: "stand-in",
+  translate: (request) => Promise.resolve(mark(request)),
+  translateMany: (requests) => {
+    const lang = requests[0]?.lang ?? "?";
+    console.log(`Translating ${requests.length} messages to ${lang}`);
+    return Promise.resolve(requests.map(mark));
+  },
+};
+```
+
+A translator has a `name`, `translate` for one message and, optionally, `translateMany` for a batch. In your app, use `deeplTranslator()` from `@bunnery/i18n/deepl`, or `llmTranslator()` from `@bunnery/i18n/llm`, in its place.
+
+## 3. Give the dashboard your languages
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/machine-translate-a-dashboard/server.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createI18n } from "@bunnery/i18n";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
+import { translator } from "./translator";
+
+const jobs = new BunJobs({ namespace: "my-app", publishEvents: true });
+const fromThisComputer = (req: BunRequest) =>
+  ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.ip);
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs-api",
+  authorize: fromThisComputer,
+});
+
+// Welsh is not one of the dashboard's languages: the
+// translator fills it in, once per message.
+const i18n = createI18n({
+  locales: ["en", "cy"],
+  translate: translator,
+  limits: { charactersPerDay: 200_000 },
+});
+
+const ui = jobsUi({
+  api,
+  basePath: "/admin/jobs",
+  i18n,
+  machineTranslation: "on-demand", // the default: what screens show
+});
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+app.use(ui.basePath, ui.router);
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/admin/jobs");
+```
+
+- **`createI18n({ locales, translate })`** is your app's language setup. `locales` lists what you offer; here English and Welsh, which the dashboard does not ship.
+- **`limits: { charactersPerDay }`** caps what is sent to the translator. Past it, text falls back to English until the next day.
+- **`jobsUi({ i18n })`** offers the instance's languages and asks its translator for what a language lacks.
+- **`machineTranslation`** says when: `"on-demand"` (the default) asks for the text a reader's screen shows; `"ahead"` asks for the whole dashboard once per language; `"off"` never asks.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/admin/jobs
+```
+
+## 4. Watch a message arrive
+
+Create `try.ts`. It reads the page a Welsh reader gets, asks for what the screen showed, as the browser does, then reads the page again:
+
+```ts title="try.ts" from="examples/docs/ui/how-to/machine-translate-a-dashboard/try.ts"
+import { z } from "zod";
+
+const Config = z.object({
+  i18n: z.object({
+    locale: z.string(),
+    onDemand: z.object({ csrfHeader: z.string().nullable() }).nullable(),
+    messages: z.record(z.string(), z.record(z.string(), z.string())),
+  }),
+});
+const Wanted = z.object({ messages: z.record(z.string(), z.string()) });
+
+const base = "http://localhost:3000/admin/jobs";
+const welsh = { "accept-language": "cy" };
+
+async function config() {
+  const page = await fetch(`${base}/`, { headers: welsh });
+  const html = await page.text();
+  const json = /<script type="application\/json"[^>]*>([^<]*)</.exec(html);
+  return Config.parse(JSON.parse(json?.[1] ?? "{}")).i18n;
+}
+
+// 1. The page is sent in English where Welsh is missing.
+const first = await config();
+const pager = first.messages.cy?.["kit.pager.label"];
+console.log(`Page in ${first.locale}, pager label: ${pager ?? "English"}`);
+
+// 2. The page then asks for what its screen showed, as the
+//    browser does about 100 ms after it renders.
+const keys = ["kit.pager.label", "kit.error.retry"];
+const headers = new Headers({ "content-type": "application/json" });
+const csrf = first.onDemand?.csrfHeader;
+if (csrf) headers.set(csrf, "1"); // the API's CSRF header, if any
+const asked = await fetch(`${base}/i18n/cy/wanted`, {
+  method: "POST",
+  headers,
+  body: JSON.stringify({ keys }),
+});
+const { messages } = Wanted.parse(await asked.json());
+console.log(`Translated: ${messages["kit.pager.label"]}`);
+
+// 3. The next page load carries it from the start.
+const next = await config();
+console.log(`Next load: ${next.messages.cy?.["kit.pager.label"]}`);
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Page in cy, pager label: English
+Translated: [cy] Pagination
+Next load: [cy] Pagination
+```
+
+The server's terminal shows the one request to the translator:
+
+```text
+Translating 2 messages to cy
+```
+
+- **The first page is in Welsh where it can be, and English elsewhere**, so it never waits for a translator.
+- **About 100 ms after a screen renders**, the browser sends the keys it showed without a translation, one request per screen. Each translation replaces its English where it stands.
+- **The next page load carries what arrived.** Asking again, by any reader, sends nothing to the translator.
+
+Open `http://localhost:3000/admin/jobs` with Welsh as your browser's first language, and the menu and buttons fill in with marked text as you open each screen.
+
+## Go live
+
+- **Keep translations across restarts** with a `cache.store` on `createI18n()`, a @bunnery/cache cache for example. Each message is then paid for once.
+- **Mind the cost:** a translator is billed per character of English. The jobs dashboard's whole text is about 81,000 characters, the security dashboard's about 62,000, for each language. `"on-demand"` sends only what readers open.
+- **Translations are checked against the English**: a message whose placeholders or tags do not match is left in English.
+- **Fix one by hand** with the UI's `messages` option, which wins over the translator: `messages: { cy: { "kit.pager.label": "Tudalennau" } }`.
+
+## Next
+
+[Show a dashboard in your readers' language](/ui/how-to/translate-a-dashboard/) uses the dashboards' own languages, and your own text.

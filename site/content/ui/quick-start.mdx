@@ -101,7 +101,7 @@ On a phone, the menu folds behind a button, and the dashboard follows the phone'
 
 ## Before you put it online
 
-The check in `server.ts` lets in only this computer, which is right for trying it out. Before the dashboard goes on a server, replace `fromThisComputer` with your app's own check of who is signed in. [Send signed-out visitors to sign in](/ui/how-to/send-visitors-to-sign-in/) shows how, for the page and the API both.
+The check in `server.ts` lets in only this computer, which is right for trying it out. Before the dashboard goes on a server, replace `fromThisComputer` with your app's own check of who is signed in. [Send signed-out visitors to sign in](/ui/how-to/send-visitors-to-sign-in/) shows how, for the page and the API both. To let more people look than may change anything, read [Give read-only access to the jobs dashboard](/ui/how-to/give-read-only-access/).
 
 ## Not working?
 
@@ -112,6 +112,8 @@ The check in `server.ts` lets in only this computer, which is right for trying i
 **`Failed to start server. Is port 3000 in use?`** Another program has port 3000, often a copy of this server in another terminal. Stop it with Ctrl+C, or change `3000` to `3001` in `server.ts` and in the address you open.
 
 ## Next
+
+[What the background jobs dashboard shows](/ui/jobs-dashboard/) is a tour of every screen.
 
 [Match the dashboards to your brand](/ui/themes-and-layout/) changes the colours, the width and the menu.
 

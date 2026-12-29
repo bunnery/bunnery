@@ -1018,7 +1018,14 @@ export const sections: Section[] = [
       { title: "Start here", pages: ["quick-start", "ai-agents"] },
       {
         title: "One idea at a time",
-        pages: ["docs-viewer", "themes-and-layout"],
+        pages: ["docs-viewer", "themes-and-layout", "jobs-dashboard"],
+      },
+      {
+        title: "Jobs dashboard",
+        pages: [
+          "how-to/give-read-only-access",
+          "how-to/retry-failed-jobs-from-the-dashboard",
+        ],
       },
       {
         title: "Security dashboard",
@@ -1032,8 +1039,16 @@ export const sections: Section[] = [
         ],
       },
       {
+        title: "Docs viewer",
+        pages: ["how-to/show-an-asyncapi-document"],
+      },
+      {
         title: "Look and language",
-        pages: ["how-to/translate-a-dashboard"],
+        pages: [
+          "how-to/translate-a-dashboard",
+          "how-to/machine-translate-a-dashboard",
+          "how-to/add-your-logo",
+        ],
       },
       {
         title: "In your own page",
@@ -1041,7 +1056,14 @@ export const sections: Section[] = [
           "how-to/idle-timeout-in-react",
           "how-to/jobs-console-in-react",
           "how-to/mount-a-dashboard-in-your-page",
+          "how-to/idle-timeout-over-your-app",
+          "how-to/security-console-in-react",
+          "how-to/send-dashboard-calls-through-your-fetch",
         ],
+      },
+      {
+        title: "With other packages",
+        pages: ["how-to/serve-api-docs-without-a-cdn"],
       },
       {
         title: "Sign-in pages",

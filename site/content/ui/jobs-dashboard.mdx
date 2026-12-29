@@ -1,0 +1,63 @@
+---
+title: What the background jobs dashboard shows
+navTitle: The jobs dashboard
+description: "A tour of @bunnery/ui's jobs dashboard for Bun: queues, jobs, workers, runners, live events and the API reference, what each screen is for and who may use it."
+related:
+  - /ui/quick-start/
+  - /ui/how-to/retry-failed-jobs-from-the-dashboard/
+  - /ui/how-to/give-read-only-access/
+  - /jobs/management/
+---
+
+The jobs dashboard is a page for @bunnery/jobs' management API: everything it shows, it read from that API, and every button calls it. [Add a jobs dashboard to your Bun app](/ui/quick-start/) serves one in a few lines. This page is the tour: what each screen is for, and what decides who sees it.
+
+## The screens
+
+The menu lists one entry per section. Each section sits under the dashboard's own address, `/admin/jobs` for example, and each has its own address, so a link or a bookmark opens it directly.
+
+| Menu entry    | Address                     | What it is for                                                                                                                                                                                        |
+| ------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Overview**  | `/`                         | Counts per state for the whole namespace, a table of queues with their throughput, and what runners and workers did over a time range you choose. The first thing to open when something looks wrong. |
+| **Queues**    | `/queues`                   | Every queue, searchable. One queue's page has its jobs by state, its limits, the defaults its jobs get, its workers, its throughput and its repeating jobs.                                           |
+|               | `/queues/<queue>/jobs/<id>` | One job: its data, its options, its logs, its result, or its failure and the history of failed attempts.                                                                                              |
+| **Workers**   | `/workers`                  | Every live worker, grouped by service and by server: running or paused, its active jobs against its concurrency, its memory and when it last reported.                                                |
+| **Summoning** | `/summon`                   | Queues that start workers on demand on a compute platform, and the budget each has left.                                                                                                              |
+| **Providers** | `/providers`                | The compute providers the app has configured, with a connection test.                                                                                                                                 |
+| **Runners**   | `/runners`                  | Scripts @bunnery/jobs runs on a schedule or on demand: their schedule, their runs and each run's output.                                                                                              |
+| **Events**    | `/events`                   | A live tail of the events the API sends, by channel and type.                                                                                                                                         |
+| **API docs**  | `/docs`                     | The management API's own reference: every HTTP route, and the WebSocket channels and messages.                                                                                                        |
+
+## What the job states mean
+
+A job's state is shown the same way on every screen: in tabs, badges, counts and filters.
+
+- **Waiting** jobs are ready for a worker; **Delayed** ones wait for their time; **Active** ones are running now.
+- **Retrying** is a job that failed an attempt and waits for its next one. In @bunnery/jobs' own words that state is `failed`, which is what the API and the dashboard's addresses (`?state=failed`) still say.
+- **Dead** is a job that used every attempt. It stays, with the error that ended it, until you retry or remove it: [Retry failed jobs from the jobs dashboard](/ui/how-to/retry-failed-jobs-from-the-dashboard/) walks through it.
+- **Completed** jobs finished, and **Waiting children** wait for the jobs of their flow.
+
+## It updates itself
+
+The dashboard keeps one WebSocket open to the API, and each screen listens to the channels it shows: a queue's jobs, a worker's state, a runner's runs. An event is a hint: the screen reads again what changed, gathering the events of about a quarter of a second into one read. Every screen also reads again on a timer, every 5 to 30 seconds while live updates are off, and only every minute or more while they are on.
+
+For live updates, the processes that add and run jobs publish their events: `new BunJobs({ publishEvents: true })` in each of them.
+
+## Who sees what
+
+The dashboard decides nothing on its own. When it opens, it asks the API which actions the person may take, and each screen asks again for its queue or runner. Then:
+
+- **A section the person may not read** is left out of the menu. The Queues entry needs `queues.list`, Workers `workers.list`, Runners `runners.list`, Events `events.connect`, API docs `docs.read`, and the Overview both `metrics.read` and `queues.list`.
+- **A button the person may not use is absent**, not greyed out: no Pause without `queues.pause`, no Retry without `jobs.retry`, and so on for every action.
+- **The API still decides.** A call made without the dashboard gets the same answer, `403` for a refused action. [Give read-only access to the jobs dashboard](/ui/how-to/give-read-only-access/) shows the `authorize` function that makes both decisions.
+
+You can also take sections away for everyone, with `jobsUi({ sections: { … } })`. That is presentation, not access: the API answers as before.
+
+## Ways to show it
+
+- **Served by your app**, at its own address: `jobsUi()`, with the dashboard's own header and menu.
+- **Inside your own page**, with no iframe: `mountJobsUi()` for any page, or `<JobsConsole>` in your own React app. [Show the jobs dashboard inside your admin page](/ui/how-to/mount-a-dashboard-in-your-page/) mounts one.
+- **On NestJS**, beside the API, through the same functions on the Nest adapter.
+
+## Next
+
+[Add a jobs dashboard to your Bun app](/ui/quick-start/) serves the dashboard and opens each screen.
