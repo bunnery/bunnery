@@ -10,10 +10,10 @@ import type { AccountUser } from "./AccountFrame";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Field } from "../../kit/components/Field";
 import { TextInput } from "../../kit/components/inputs";
-import { useText } from "../../kit/i18n/context";
+import { useI18n, useText } from "../../kit/i18n/context";
 import { AppFieldInput } from "../AppFields";
 import { useAuth } from "../context";
-import { checkFields, fieldBody, shownFields } from "../fields";
+import { checkFields, fieldBody, serverMessage, shownFields } from "../fields";
 import { FormAlert, SubmitButton } from "../form";
 import { focusFirstWrong } from "../form-helpers";
 import { useRequest, useWait } from "../request";
@@ -57,6 +57,8 @@ function ProfileForm({ user, onSaved }: ProfileFormProps) {
   const { config, api } = useAuth();
   const t = useText(profileText);
   const f = useText(fieldText);
+  // A field message the app gave a key is worded in the language shown.
+  const wording = useI18n()?.translator ?? null;
   const fields = useMemo(
     () =>
       shownFields(
@@ -97,10 +99,10 @@ function ProfileForm({ user, onSaved }: ProfileFormProps) {
   const fromServer = useMemo(() => {
     const named: Record<string, string> = {};
     for (const field of update.problem?.fields ?? []) {
-      named[field.name] = field.message;
+      named[field.name] = serverMessage(field, wording);
     }
     return named;
-  }, [update.problem]);
+  }, [update.problem, wording]);
   useEffect(() => {
     focusFirstWrong(form.current, Object.keys(fromServer));
   }, [fromServer]);
@@ -112,7 +114,7 @@ function ProfileForm({ user, onSaved }: ProfileFormProps) {
     setSaved(false);
     const next: Record<string, string> = {};
     if (name.trim() === "") next.name = f("nameRequired");
-    Object.assign(next, checkFields(editable, values));
+    Object.assign(next, checkFields(editable, values, wording));
     setWrong(next);
     if (Object.keys(next).length > 0) {
       focusFirstWrong(form.current, Object.keys(next));

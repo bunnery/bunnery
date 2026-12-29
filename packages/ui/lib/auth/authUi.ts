@@ -37,6 +37,7 @@ import { DEFAULT_DIST_DIR, DEFAULT_ENTRY, resolveAssetSource } from "./assets";
 import { AUTH_UI_HIDEABLE_PAGES } from "./browser/config";
 import { authUiLinks, DEFAULT_AUTH_BASE_PATH } from "./browser/links";
 import { createShellRenderer } from "./shell";
+import { fieldKeyCatalogue } from "./fieldMessages";
 import AUTH_UI_ENGLISH from "./english.gen.json" with { type: "json" };
 import {
   AUTH_UI_BUILT_IN_LOCALES,
@@ -428,9 +429,12 @@ export function createAuthUi(
   }
   const theme = resolveThemeInput(options.theme, fail);
   const brand = resolveBrand(options.brand);
+  // The keys the app's fields name join the pages' own, so a host's
+  // messages for them are checked here and its i18n is given their English.
+  const fieldKeys = fieldKeyCatalogue(auth, AUTH_UI_MESSAGE_TABLE, fail);
   const language = resolveUiLanguage(options, fail, {
-    english: AUTH_UI_ENGLISH,
-    table: AUTH_UI_MESSAGE_TABLE,
+    english: { ...AUTH_UI_ENGLISH, ...fieldKeys.english },
+    table: { ...AUTH_UI_MESSAGE_TABLE, ...fieldKeys.table },
     builtIn: AUTH_UI_BUILT_IN_LOCALES,
     dev: options.dev === true,
     basePath,

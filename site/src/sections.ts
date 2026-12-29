@@ -684,6 +684,7 @@ export const sections: Section[] = [
           "how-to/share-sign-in-across-subdomains",
           "how-to/show-only-the-sign-in-methods-you-serve",
           "how-to/validate-custom-user-fields",
+          "how-to/translate-field-messages",
           "how-to/limit-sign-in-attempts",
           "how-to/share-rate-limits",
           "how-to/real-ip-behind-a-proxy",

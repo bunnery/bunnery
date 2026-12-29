@@ -11,10 +11,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Field } from "../../kit/components/Field";
 import { TextInput } from "../../kit/components/inputs";
 import { PasswordInput } from "../../kit/components/PasswordInput";
-import { useText } from "../../kit/i18n/context";
+import { useI18n, useText } from "../../kit/i18n/context";
 import { useNavigate } from "../../kit/routing";
 import { AppFieldInput } from "../AppFields";
-import { checkFields, fieldBody, initialValues, shownFields } from "../fields";
+import {
+  checkFields,
+  fieldBody,
+  initialValues,
+  serverMessage,
+  shownFields,
+} from "../fields";
 import { useAuth } from "../context";
 import { useFlow } from "../flow";
 import { FormAlert, SubmitButton } from "../form";
@@ -43,6 +49,8 @@ export function SignUp() {
   const navigate = useNavigate();
   const t = useText(signUpText);
   const f = useText(fieldText);
+  // A field message the app gave a key is worded in the language shown.
+  const wording = useI18n()?.translator ?? null;
   const fields = useMemo(
     () =>
       shownFields(
@@ -70,10 +78,10 @@ export function SignUp() {
   const fromServer = useMemo(() => {
     const named: Record<string, string> = {};
     for (const field of signUp.problem?.fields ?? []) {
-      named[field.name] = field.message;
+      named[field.name] = serverMessage(field, wording);
     }
     return named;
-  }, [signUp.problem]);
+  }, [signUp.problem, wording]);
   useEffect(() => {
     focusFirstWrong(form.current, Object.keys(fromServer));
   }, [fromServer]);
@@ -109,7 +117,7 @@ export function SignUp() {
       next.password = f("passwordTooShort", { min: minLength });
     else if (passwordLength(password) > maxLength)
       next.password = f("passwordTooLong", { max: maxLength });
-    Object.assign(next, checkFields(fields, values));
+    Object.assign(next, checkFields(fields, values, wording));
     setWrong(next);
     if (Object.keys(next).length > 0) {
       focusFirstWrong(form.current, Object.keys(next));

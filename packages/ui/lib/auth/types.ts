@@ -13,12 +13,16 @@ import type { AuthUiMessageKey } from "./browser/messages.gen";
 /**
  * Options for {@link authUi}. The language options (`locale`,
  * `fallbackLocale`, `locales`, `messages`) are every UI's: the pages' own
- * words, replaced key by key, and the languages offered. So is
- * `encryption`, which encrypts every call the pages make to better-auth.
+ * words, replaced key by key, and the languages offered. `messages` also
+ * takes the keys the app's fields name (`authFields()`' `messages: {
+ * maxLength: { key: "app.fields.companyTooLong" } }`), worded with the
+ * rule's values as arguments (`{limit}`); a key neither the pages nor the
+ * fields name is refused when `authUi()` is called. So is `encryption`,
+ * which encrypts every call the pages make to better-auth.
  */
 export interface AuthUiOptions
   extends
-    UiLocaleOptions<AuthUiMessageKey>,
+    UiLocaleOptions<AuthUiMessageKey | (`${string}.${string}` & {})>,
     Pick<UiServerOptions<AuthUiMessageKey>, "encryption"> {
   /**
    * The app's own `betterAuth({...})` instance, the one `mountAuth` serves.

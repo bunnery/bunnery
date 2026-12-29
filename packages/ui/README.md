@@ -391,7 +391,7 @@ option:
 | `middleware` | none | Runs before every route. |
 | `dev` | unset | As for `docsUi()`: unset or `false` serves the prebuilt `dist/auth/`. |
 | `logger` | console | Any `LoggerLike`. |
-| `locale`, `fallbackLocale`, `locales`, `messages` | the reader's language, else English | As for every UI ([Language and direction](#language-and-direction)). Every word on the pages is a message you can replace, under `auth.*` (`auth.frame.notFoundTitle`, `auth.errors.INVALID_EMAIL_OR_PASSWORD`) and the kit's `kit.*` (`kit.password.show`). |
+| `locale`, `fallbackLocale`, `locales`, `messages` | the reader's language, else English | As for every UI ([Language and direction](#language-and-direction)). Every word on the pages is a message you can replace, under `auth.*` (`auth.frame.notFoundTitle`, `auth.errors.INVALID_EMAIL_OR_PASSWORD`) and the kit's `kit.*` (`kit.password.show`). `messages` (and `i18n`) also hold the keys your fields' messages name in `authFields()` (`{ key: "app.fields.companyTooLong" }`), worded with the rule's values as arguments (`"{limit} caractères au plus."`); a key neither the pages nor a field names is refused when `authUi()` is called ([Translated field messages](../auth/README.md#translated-field-messages)). |
 
 The card is 440px wide on a tablet or wider and the whole width of a phone.
 Its colours, corners and font are `theme`'s ([Colour themes](#colour-themes)).

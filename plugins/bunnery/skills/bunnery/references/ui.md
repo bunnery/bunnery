@@ -401,6 +401,14 @@ The silent ones come first, then the loud ones.
     which a policy's `requireIsolation` reads as no isolation. The Providers
     screen shows the row only for a ready provider with a summon facet.
     (`app/jobs/screens/isolation.ts`)
+43. **A field's French written into `authFields()`' `messages`.** Name a key
+    there (`{ key: "app.fields.companyTooLong" }`) and give each language's
+    text in `authUi()`'s `messages` or the app's `i18n`, using the rule's
+    values the English names (`"{limit} caractères au plus."`). `authUi()`
+    reads the keys from the instance when it is called: a message for a key
+    no field names, or naming a value its English does not, is a
+    `ConfigError`, and a field may not take a key of the pages' own
+    (`auth.*`). (`lib/auth/fieldMessages.ts`, `lib/auth/browser/fieldKeys.ts`)
 
 ## Testing
 

@@ -4,7 +4,7 @@
  * server's validator applies them, answering the same message. Pure and
  * browser-safe: no import, nothing done at load.
  */
-import type { AuthField } from "./description";
+import type { AuthField, AuthFieldMessages } from "./description";
 
 /** `YYYY-MM-DD`. */
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -97,33 +97,45 @@ function patternOf(source: string): RegExp | null {
  * accepts.
  */
 export function checkField(field: AuthField, value: unknown): string | null {
-  const { messages } = field;
-  const empty = field.required ? messages.required : null;
+  const rule = checkRules(field, value);
+  return rule === null ? null : field.messages[rule];
+}
+
+/**
+ * The first rule of `field` that `value` breaks, in {@link checkField}'s
+ * order, or `null` when it passes: what a page words in its reader's
+ * language when the app named a key for the rule.
+ */
+export function checkRules(
+  field: AuthField,
+  value: unknown,
+): keyof AuthFieldMessages | null {
+  const empty = field.required ? "required" : null;
   const rules = field.enforced;
   if (value === undefined || value === null) return empty;
   const { type } = field;
   if (TEXT.has(type)) {
-    if (typeof value !== "string") return messages.type;
+    if (typeof value !== "string") return "type";
     const text = value.trim();
     if (text === "") return empty;
     if (!rules) return null;
-    if (type === "email" && !EMAIL.test(text)) return messages.type;
-    if (type === "url" && !isWebAddress(text)) return messages.type;
-    if (type === "tel" && !isPhone(text)) return messages.type;
+    if (type === "email" && !EMAIL.test(text)) return "type";
+    if (type === "url" && !isWebAddress(text)) return "type";
+    if (type === "tel" && !isPhone(text)) return "type";
     if (field.minLength !== null || field.maxLength !== null) {
       const length = codePoints(text);
       if (field.minLength !== null && length < field.minLength) {
-        return messages.minLength;
+        return "minLength";
       }
       if (field.maxLength !== null && length > field.maxLength) {
-        return messages.maxLength;
+        return "maxLength";
       }
     }
     if (
       field.pattern !== null &&
       patternOf(field.pattern)?.test(text) === false
     ) {
-      return messages.pattern;
+      return "pattern";
     }
     return null;
   }
@@ -131,63 +143,63 @@ export function checkField(field: AuthField, value: unknown): string | null {
     case "integer":
     case "number": {
       if (typeof value !== "number" || !Number.isFinite(value)) {
-        return messages.type;
+        return "type";
       }
       if (type === "integer" && !Number.isSafeInteger(value)) {
-        return messages.type;
+        return "type";
       }
       if (!rules) return null;
       const { min, max, step } = field;
-      if (typeof min === "number" && value < min) return messages.min;
-      if (typeof max === "number" && value > max) return messages.max;
+      if (typeof min === "number" && value < min) return "min";
+      if (typeof max === "number" && value > max) return "max";
       if (
         step !== null &&
         !onStep(value, typeof min === "number" ? min : 0, step)
       ) {
-        return messages.step;
+        return "step";
       }
       return null;
     }
     case "boolean": {
-      if (typeof value !== "boolean") return messages.type;
-      if (field.required && !value) return messages.required;
+      if (typeof value !== "boolean") return "type";
+      if (field.required && !value) return "required";
       return null;
     }
     case "select": {
-      if (typeof value !== "string") return messages.type;
+      if (typeof value !== "string") return "type";
       if (!rules) return value === "" ? empty : null;
       if (!(field.options ?? []).some((option) => option.value === value)) {
-        return messages.type;
+        return "type";
       }
       return null;
     }
     case "multiselect": {
-      if (!Array.isArray(value)) return messages.type;
+      if (!Array.isArray(value)) return "type";
       const seen = new Set<string>();
       for (const item of value) {
-        if (typeof item !== "string" || seen.has(item)) return messages.type;
+        if (typeof item !== "string" || seen.has(item)) return "type";
         if (
           rules &&
           !(field.options ?? []).some((option) => option.value === item)
         ) {
-          return messages.type;
+          return "type";
         }
         seen.add(item);
       }
       return seen.size === 0 ? empty : null;
     }
     case "date": {
-      if (typeof value !== "string") return messages.type;
+      if (typeof value !== "string") return "type";
       const text = value.trim();
       if (text === "") return empty;
-      if (!isDate(text)) return messages.type;
+      if (!isDate(text)) return "type";
       if (!rules) return null;
       const { min, max } = field;
-      if (typeof min === "string" && text < min) return messages.min;
-      if (typeof max === "string" && text > max) return messages.max;
+      if (typeof min === "string" && text < min) return "min";
+      if (typeof max === "string" && text > max) return "max";
       return null;
     }
     default:
-      return messages.type;
+      return "type";
   }
 }

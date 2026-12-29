@@ -17,6 +17,7 @@ import {
   appField,
   fixtureConfig,
   fixtureDescription,
+  fixtureI18n,
   writeShell,
 } from "./fixtures";
 
@@ -186,6 +187,71 @@ describe("the profile page", () => {
     expect(page().getByText("Your profile is saved.")).toBeTruthy();
     await act(async () => release!());
     expect(page().getByText("Your profile is saved.")).toBeTruthy();
+  });
+
+  it("words a keyed field message in the language shown, before sending and from the server", async () => {
+    const config = fixtureConfig({
+      i18n: {
+        ...fixtureI18n({
+          fr: { "app.fields.companyTooLong": "{limit} caractères au plus." },
+        }),
+        option: "fr",
+        locale: "fr",
+        locales: ["en", "fr"],
+      },
+      description: fixtureDescription({
+        account: {
+          ...fixtureDescription().account,
+          profileFields: [
+            appField({
+              required: false,
+              signUp: false,
+              minLength: null,
+              messageKeys: {
+                maxLength: "app.fields.companyTooLong",
+                pattern: "app.fields.companyPattern",
+              },
+            }),
+          ],
+        },
+      }),
+    });
+    const api = await start(
+      "/auth/account",
+      {
+        "POST /update-user": () => ({
+          status: 400,
+          body: {
+            code: "VALIDATION_ERROR",
+            message: "Use letters only.",
+            fields: [
+              {
+                name: "company",
+                message: "Use letters only.",
+                keyword: "pattern",
+                key: "app.fields.companyPattern",
+              },
+            ],
+          },
+        }),
+      },
+      config,
+    );
+    await waitFor(() => expect(field("Name").value).toBe("Jane Doe"));
+    await act(async () => {
+      fireEvent.change(field("Company"), { target: { value: "x".repeat(41) } });
+    });
+    await press("Save changes");
+    expect(page().getByText("40 caractères au plus.")).toBeTruthy();
+    expect(api.bodies("POST /update-user")).toHaveLength(0);
+    // The server's key has no French: its English shows.
+    await act(async () => {
+      fireEvent.change(field("Company"), { target: { value: "Example" } });
+    });
+    await press("Save changes");
+    await waitFor(() =>
+      expect(page().getByText("Use letters only.")).toBeTruthy(),
+    );
   });
 
   it("refuses an empty name before sending anything", async () => {
