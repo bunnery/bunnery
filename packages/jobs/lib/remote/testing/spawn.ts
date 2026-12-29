@@ -1,5 +1,7 @@
 import type { Subprocess } from "bun";
+import type { JsonObject } from "./json";
 import process from "node:process";
+import { readObject } from "./json";
 
 /**
  * Runs an executor as a separate process, in any language, for a test: it
@@ -17,7 +19,7 @@ export interface ExecutorLine {
   /** The line, without its end. */
   readonly text: string;
   /** The line parsed, when it is a JSON object; otherwise undefined. */
-  readonly json?: Record<string, unknown>;
+  readonly json?: JsonObject;
 }
 
 /** One job start the process reported. */
@@ -32,30 +34,14 @@ export interface ExecutorStart {
   readonly at: number;
 }
 
-/** Options for {@link spawnExecutor}. */
-export interface SpawnExecutorOptions {
+/**
+ * The options that name the executor in messages, see its stderr as it
+ * arrives, and deliver its control signals: kept together so that they can
+ * be offered, or withheld, as one.
+ */
+interface SpawnExecutorControls {
   /** What messages call it, e.g. `"rust"`. Default the command's first word. */
   readonly label?: string;
-  /** The command and its arguments, e.g. `["./target/release/executor"]` or `[process.execPath, "executor.ts"]`. */
-  readonly command: readonly string[];
-  /** Variables added to the process's environment (the caller's own are passed too). */
-  readonly env?: Readonly<Record<string, string>>;
-  /** Its working directory. Default the caller's. */
-  readonly cwd?: string;
-  /** How long it may take to say where it listens, in ms. Default `20_000`. */
-  readonly readyTimeoutMs?: number;
-  /** The longest it lives, in ms, where `timeout` exists. Default `300_000`. */
-  readonly maxLifetimeMs?: number;
-  /**
-   * Reads the URL from a line of its stdout; the first that returns one
-   * means it is ready. Default: a JSON line `{"listening":"<url>"}`. When
-   * that line is JSON with a numeric `pid`, that process is the one frozen
-   * and killed (an executor started by a shell or a launcher reports its
-   * own).
-   */
-  readonly ready?: (line: ExecutorLine) => string | undefined;
-  /** Called with every line of its stdout, the ready line included. */
-  readonly onLine?: (line: ExecutorLine) => void;
   /** Called with every chunk of its stderr, as it arrives (it is also passed on to this process's stderr). */
   readonly onStderr?: (chunk: Uint8Array) => void;
   /**
@@ -76,6 +62,30 @@ export interface SpawnExecutorOptions {
   readonly signal?: (
     signal: "SIGSTOP" | "SIGCONT" | "SIGTERM" | "SIGKILL",
   ) => void | Promise<void>;
+}
+
+/** Options for {@link spawnExecutor}. */
+export interface SpawnExecutorOptions extends SpawnExecutorControls {
+  /** The command and its arguments, e.g. `["./target/release/executor"]` or `[process.execPath, "executor.ts"]`. */
+  readonly command: readonly string[];
+  /** Variables added to the process's environment (the caller's own are passed too). */
+  readonly env?: Readonly<Record<string, string>>;
+  /** Its working directory. Default the caller's. */
+  readonly cwd?: string;
+  /** How long it may take to say where it listens, in ms. Default `20_000`. */
+  readonly readyTimeoutMs?: number;
+  /** The longest it lives, in ms, where `timeout` exists. Default `300_000`. */
+  readonly maxLifetimeMs?: number;
+  /**
+   * Reads the URL from a line of its stdout; the first that returns one
+   * means it is ready. Default: a JSON line `{"listening":"<url>"}`. When
+   * that line is JSON with a numeric `pid`, that process is the one frozen
+   * and killed (an executor started by a shell or a launcher reports its
+   * own).
+   */
+  readonly ready?: (line: ExecutorLine) => string | undefined;
+  /** Called with every line of its stdout, the ready line included. */
+  readonly onLine?: (line: ExecutorLine) => void;
 }
 
 /** A running executor process. */
@@ -114,9 +124,7 @@ function listeningLine(line: ExecutorLine): string | undefined {
 const MAX_OUTPUT = 64 * 1024;
 
 /** A `{"ran": …}` line as a start, or undefined. */
-function startOf(
-  json: Record<string, unknown> | undefined,
-): ExecutorStart | undefined {
+function startOf(json: JsonObject | undefined): ExecutorStart | undefined {
   if (typeof json?.ran !== "string") {
     return undefined;
   }
@@ -156,9 +164,9 @@ function reapAtExit(): void {
 function lineOf(text: string): ExecutorLine {
   if (text.startsWith("{")) {
     try {
-      const json: unknown = JSON.parse(text);
-      if (typeof json === "object" && json !== null && !Array.isArray(json)) {
-        return { text, json: json as Record<string, unknown> };
+      const json = readObject(JSON.parse(text));
+      if (json !== undefined) {
+        return { text, json };
       }
     } catch {
       // Not JSON after all.
