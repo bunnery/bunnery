@@ -2808,7 +2808,10 @@ createSecurityApi({
 SHA-1, 6 digits, 30 s, a step either side; each code once) answers a token
 valid 15 minutes, sent back in `x-bun-security-break-glass`. Its holder
 acts as `owner` on `global` (the host's `authenticate` and `authorize` are
-not asked), its step-up fresh for the first 5 minutes. Five failures lock it
+not asked), its step-up fresh for the first 5 minutes. `GET /operators/me`
+says so with `breakGlass: true` (`false` for every other operator); its
+`roles` lists the role bindings and `owners` only, so it is empty for a
+break-glass session. Five failures lock it
 for 15 minutes. The failures and the used codes are kept in the store, so
 every control-plane instance on it shares the lock and refuses a code
 another used. Attempts while locked are logged, not audited. Every login and failure is audited; a login also alerts

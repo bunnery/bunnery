@@ -79,6 +79,60 @@ describe("TOTP", () => {
   });
 });
 
+describe("GET /operators/me for a break-glass session", () => {
+  it("says breakGlass, which acts as owner whatever roles says; any other operator is false", async () => {
+    const { login, code, call } = breakGlassApi();
+    const as = { [HEADER]: (await login(PASSWORD, code())).body.token };
+    const me = (await call("GET", "/operators/me", undefined, null, as)).body;
+    expect(me).toMatchObject({
+      id: "break-glass",
+      breakGlass: true,
+      roles: [],
+    });
+    // It can do what an owner on global does.
+    expect(
+      (await call("GET", "/role-bindings", undefined, null, as)).status,
+    ).toBe(200);
+    // The control: an ordinary operator, an owner by `owners`.
+    expect((await call("GET", "/operators/me")).body).toMatchObject({
+      id: "alice",
+      breakGlass: false,
+      roles: [{ role: "owner", scope: "global", source: "owners" }],
+    });
+  });
+
+  it("says it under a host's own authorize too, where roles is empty for everyone", async () => {
+    const test = testApi({
+      owners: [],
+      authorize: () => false,
+      breakGlass: { passwordHash, totpSecret: SECRET },
+    });
+    const token = (
+      await test.call(
+        "POST",
+        "/break-glass/session",
+        {
+          password: PASSWORD,
+          code: totpCode(
+            base32Decode(SECRET),
+            Math.floor(test.clock.now() / 30_000),
+          ),
+        },
+        null,
+      )
+    ).body.token;
+    const me = await test.call("GET", "/operators/me", undefined, null, {
+      [HEADER]: token,
+    });
+    expect(me.body).toMatchObject({ breakGlass: true, roles: [] });
+    // The control: the host's operator, refused everything by authorize.
+    expect((await test.call("GET", "/operators/me")).body).toMatchObject({
+      breakGlass: false,
+      roles: [],
+    });
+  });
+});
+
 describe("the break-glass login", () => {
   it("is not routed unless configured", async () => {
     const { call } = testApi();

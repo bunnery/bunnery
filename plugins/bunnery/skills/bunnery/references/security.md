@@ -546,6 +546,12 @@ The silent ones come first, then the loud ones.
     lookup is a `403`. A throwing lookup answers `null` names and logs one
     warning each time it fails, never failing the request; names are never written to the
     audit chain, which keeps ids. (`lib/control/operatorNames.ts`)
+46. **A break-glass session with no roles.** `GET /operators/me` lists in
+    `roles` only role bindings and `owners`, so a break-glass session's
+    `roles` is `[]` though it acts as owner on global. Read
+    `breakGlass: true` to tell one (`false` for every other operator), or
+    ask `GET /meta/permissions` for what the session may do; never gate on
+    `roles` alone. (`lib/control/routes.ts`)
 
 ## Testing
 

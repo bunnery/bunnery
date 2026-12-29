@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: 2cbb857f685e0106
+ * typesHash: 76a29de671eecfaf
  *
  * Warnings:
  * - GET /agent/artefacts/:sha256: no response is declared; typed `{ 200: JsonValue | undefined }`
@@ -23,7 +23,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "2cbb857f685e0106";
+export const typesHash = "76a29de671eecfaf";
 
 /** Any JSON value: what a schema that says nothing of its value describes. */
 type JsonValue =
@@ -16269,6 +16269,8 @@ export interface Routes {
           scope: string;
           source: "binding" | "owners";
         }[];
+        /** a break-glass session, which acts as owner on global whatever its roles say */
+        breakGlass: boolean;
         address: string | null;
       };
       400: {

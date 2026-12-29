@@ -254,6 +254,7 @@ export function defaultRoutes(
         roles: options.roles ?? [
           { role: "owner", scope: "global", source: "owners" },
         ],
+        breakGlass: false,
         address: options.address ?? null,
       },
     },

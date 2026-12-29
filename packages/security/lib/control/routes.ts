@@ -202,6 +202,7 @@ export function routes(
               options.authorize === undefined
                 ? await plane.rolesOf(operator.id)
                 : [],
+            breakGlass: breakGlassOperators.has(operator),
             address,
           },
         };
