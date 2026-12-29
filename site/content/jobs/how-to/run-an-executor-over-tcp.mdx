@@ -103,9 +103,10 @@ Start the worker with `EXECUTOR_URL=tcp://reports.internal:41235`. `EXECUTOR_UNI
 ## Which references serve it
 
 - **Python's** serves loopback `tcp:`, `unix:` and `tcp+tls:`. Its standard library has no AES-GCM, so it cannot encrypt a plain `tcp:` session itself, and asks for TLS between machines instead.
-- **Node.js's** and **Go's** serve `tcp:`, `unix:` and `tcp+tls:`, and encrypt a plain `tcp:` session from another host themselves.
+- **Node.js's**, **Go's**, **Java's**, **Kotlin's**, **C#'s**, **Ruby's** and **PHP's** serve `tcp:`, `unix:` and `tcp+tls:`, and encrypt a plain `tcp:` session from another host themselves. PHP's needs its `openssl` extension for both, which the official image has.
+- **Rust's**, **C++'s** and **Swift's** serve loopback `tcp:` and `unix:` only. Their standard libraries have neither TLS nor AES-GCM, so they close a session from another host and stay on one machine.
 
-The other references list what they serve in [the executors' README](https://github.com/bunnery/bunnery/tree/develop/executors#readme).
+Python's session is `tcp_executor.py`; every other one takes `EXECUTOR_BINDING=tcp`, and its README shows the command. [The executors' README](https://github.com/bunnery/bunnery/tree/develop/executors#readme) lists every reference and its bindings.
 
 ## Next
 
