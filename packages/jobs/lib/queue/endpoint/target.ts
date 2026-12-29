@@ -74,7 +74,7 @@ import {
 import { EndpointHealth } from "./health";
 import { CLAIM_GATE } from "../claimGate";
 import { markRetryable } from "../retryDecided";
-import { ExecutorListener } from "./listener";
+import { admissionOf, ExecutorListener } from "./listener";
 import {
   EndpointSessions,
   NoExecutorConnected,
@@ -1756,10 +1756,12 @@ export class RemoteTarget implements WorkerTargetExecutor {
     if (this.#closed.signal.aborted) {
       return;
     }
+    const admit = admissionOf(this.#target.provider?.execute);
     this.#listener = new ExecutorListener({
       listen: (signal) => this.#transport.listen(signal),
       keys: this.#keys,
       pool: this.#pool(),
+      ...(admit === undefined ? {} : { admit }),
       ...(listen.executors === undefined
         ? {}
         : { executors: listen.executors }),

@@ -464,6 +464,12 @@
       "snippet": "const handler: (event: t.LambdaHttpEvent, context?: unknown) => Promise<t.LambdaHttpResult> = m.createLambdaHandler({ secret: \"k\".repeat(32), handlers: { echo: (job: import(\"@bunnery/jobs/remote\").RemoteJob) => job.data } });\nexport const _status = async (event: t.LambdaHttpEvent): Promise<number> => (await handler(event)).statusCode;"
     },
     {
+      "spelling": "@bunnery/jobs/gateway",
+      "values": ["createWorkerGateway"],
+      "types": ["WorkerGateway", "WorkerGatewayOptions"],
+      "snippet": "export const make = (jobs: import(\"@bunnery/jobs\").BunJobs): t.WorkerGateway => m.createWorkerGateway({ jobs, basePath: \"/jobs-gateway\", keys: [{ kid: \"2026-12\", secret: \"a-placeholder-secret-of-at-least-32-bytes\" }], queues: { reports: { concurrency: 4, names: [\"render\"], executors: [\"gpu-1\"], requireIsolation: { boundary: \"container\", egress: \"none\" } } }, bindings: [\"ws-reverse\"] });\nexport const _options: t.WorkerGatewayOptions[\"queues\"][string] = { requireIsolation: \"gvisor\", advertise: \"wss://host-1.example.com/jobs-gateway\" };\nexport const _info = (gateway: t.WorkerGateway): [string, readonly string[], boolean, number | undefined] => [gateway.info.basePath, gateway.info.keys, gateway.info.closed, gateway.info.queues.reports?.sockets];\nexport const _close = (gateway: t.WorkerGateway): Promise<void> => gateway.close();\nexport const _upgrade = (gateway: t.WorkerGateway, req: Request, server: Parameters<t.WorkerGateway[\"upgrade\"]>[1]): Promise<Response | undefined | null> => gateway.upgrade(req, server);"
+    },
+    {
       "spelling": "@bunnery/jobs/container-entry"
     },
     {
@@ -578,6 +584,11 @@
       "spelling": "@bunnery/jobs/lib/remote/testing",
       "values": ["conformRemoteExecutor", "spawnExecutor"],
       "types": ["RemoteConformanceReport"]
+    },
+    {
+      "spelling": "@bunnery/jobs/lib/gateway",
+      "values": ["createWorkerGateway"],
+      "types": ["WorkerGateway", "WorkerGatewayOptions"]
     },
     {
       "spelling": "@bunnery/jobs/lib/drivers",

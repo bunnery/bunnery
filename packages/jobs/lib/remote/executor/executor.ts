@@ -477,6 +477,76 @@ function ownStore(
   });
 }
 
+/** The boundaries an executor may declare. */
+const BOUNDARIES: ReadonlySet<string> = new Set([
+  "none",
+  "container",
+  "gvisor",
+  "microvm",
+  "vm",
+]);
+
+/** The egress values an executor may declare. */
+const EGRESSES: ReadonlySet<string> = new Set(["none", "restricted", "open"]);
+
+/** Whether `value` is one of the declarable boundaries. */
+function isBoundary(
+  value: unknown,
+): value is NonNullable<RemoteExecutorOptions["isolation"]>["boundary"] {
+  return typeof value === "string" && BOUNDARIES.has(value);
+}
+
+/** Whether `value` is one of the declarable egress values. */
+function isEgress(
+  value: unknown,
+): value is NonNullable<RemoteExecutorOptions["isolation"]>["egress"] {
+  return typeof value === "string" && EGRESSES.has(value);
+}
+
+/**
+ * `isolation`, checked and copied: `undefined` when it is not given.
+ *
+ * @throws {ConfigError} for a value of the wrong shape.
+ */
+function checkIsolation(
+  value: unknown,
+): RemoteExecutorOptions["isolation"] | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new ConfigError(
+      "createRemoteExecutor(): isolation must be { boundary, perJob, egress }",
+    );
+  }
+  for (const key of Object.keys(value)) {
+    if (key !== "boundary" && key !== "perJob" && key !== "egress") {
+      throw new ConfigError(
+        `createRemoteExecutor(): isolation has an unknown key "${key}": it takes boundary, perJob and egress`,
+      );
+    }
+  }
+  const boundary = "boundary" in value ? value.boundary : undefined;
+  const perJob = "perJob" in value ? value.perJob : undefined;
+  const egress = "egress" in value ? value.egress : undefined;
+  if (!isBoundary(boundary)) {
+    throw new ConfigError(
+      `createRemoteExecutor(): isolation.boundary must be one of ${[...BOUNDARIES].join(", ")}`,
+    );
+  }
+  if (typeof perJob !== "boolean") {
+    throw new ConfigError(
+      "createRemoteExecutor(): isolation.perJob must be true or false",
+    );
+  }
+  if (!isEgress(egress)) {
+    throw new ConfigError(
+      `createRemoteExecutor(): isolation.egress must be one of ${[...EGRESSES].join(", ")}`,
+    );
+  }
+  return Object.freeze({ boundary, perJob, egress });
+}
+
 /** An answer to `HEAD`: the `GET` answer's status and headers, no body. */
 function headless(response: Response): Response {
   return new Response(null, {
@@ -525,6 +595,7 @@ export function createRemoteExecutorWith(
   if (options.name !== undefined && typeof options.name !== "string") {
     throw new ConfigError("createRemoteExecutor(): name must be a string");
   }
+  const isolation = checkIsolation(options.isolation);
   checkMethods("store", options.store, ["get", "set", "update"]);
   checkMethods("nonces", options.nonces, ["remember"]);
   if (options.onLog !== undefined && typeof options.onLog !== "function") {
@@ -1636,6 +1707,7 @@ export function createRemoteExecutorWith(
       features,
     }),
     capacity,
+    ...(isolation === undefined ? {} : { isolation }),
     heartbeatMs,
     draining: () => draining,
     runJob: (envelope, job, watch) => runJob(envelope, job, watch),

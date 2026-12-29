@@ -12,6 +12,9 @@ import {
   wsCloseReason,
 } from "./protocol";
 
+/** Encodes text frames for the inbox. */
+const ENCODER = new TextEncoder();
+
 /**
  * The `ws-reverse` execute facet: the worker listens with `Bun.serve`, and
  * each executor that dials in opens one session on a WebSocket of its own.
@@ -82,7 +85,7 @@ export function wsListenUrlProblem(
 }
 
 /** What each socket holds. */
-interface SocketData {
+export interface SocketData {
   /** The socket's frames, for its session. */
   readonly inbox: Inbox;
   /** Wakes the sends waiting for it to drain. */
@@ -92,7 +95,7 @@ interface SocketData {
 }
 
 /** An async queue of frames, read once in order. */
-class Inbox {
+export class Inbox {
   readonly #items: Uint8Array[] = [];
   #wake: (() => void) | undefined;
   #ended = false;
@@ -132,15 +135,88 @@ class Inbox {
   }
 }
 
+/** What a session needs of its socket, whatever server accepted it. */
+export type ListenSocket = Pick<
+  Bun.ServerWebSocket<undefined>,
+  "send" | "close" | "getBufferedAmount"
+>;
+
+/** A fresh socket's data: an empty inbox, nobody waiting. */
+export function socketData(): SocketData {
+  return {
+    inbox: new Inbox(),
+    drained: new Set<() => void>(),
+    settle: () => {},
+  };
+}
+
+/**
+ * The session channel over one socket that has just opened: what a
+ * listener yields for it. Its `closed` settles when {@link socketClosed}
+ * runs for the socket.
+ */
+export function openedSession(
+  ws: ListenSocket,
+  data: SocketData,
+  label: string,
+  maxBufferedBytes: number,
+): DuplexSession {
+  const closed = new Promise<TransportClose>((resolve) => {
+    data.settle = resolve;
+  });
+  return sessionOf(ws, data, label, maxBufferedBytes, closed);
+}
+
+/** A message arrived on a session's socket: text is a frame, binary ends the socket (`4400`). */
+export function socketMessage(
+  ws: ListenSocket,
+  data: SocketData,
+  message: string | Uint8Array,
+): void {
+  if (typeof message !== "string") {
+    ws.close(WS_CLOSE.protocol, "binary message");
+    return;
+  }
+  data.inbox.push(ENCODER.encode(message));
+}
+
+/** A session's socket drained: wakes the sends waiting for it. */
+export function socketDrained(data: SocketData): void {
+  const waiting = [...data.drained];
+  data.drained.clear();
+  for (const resume of waiting) {
+    resume();
+  }
+}
+
+/** A session's socket closed: ends its frames and settles its `closed`. */
+export function socketClosed(
+  data: SocketData,
+  code: number,
+  reason: string,
+): void {
+  data.inbox.end();
+  for (const resume of data.drained) {
+    resume();
+  }
+  data.drained.clear();
+  data.settle({
+    clean: code === WS_CLOSE.complete,
+    code,
+    ...(reason === "" ? {} : { reason }),
+  });
+}
+
 /** The session channel over one accepted socket. */
 function sessionOf(
-  ws: Bun.ServerWebSocket<SocketData>,
+  ws: ListenSocket,
+  data: SocketData,
   label: string,
   maxBufferedBytes: number,
   closed: Promise<TransportClose>,
 ): DuplexSession {
   const decoder = new TextDecoder();
-  const { inbox, drained } = ws.data;
+  const { inbox, drained } = data;
   let chain: Promise<void> = Promise.resolve();
   /** Set once a send was dropped: the socket carries nothing more. */
   let failed = false;
@@ -288,7 +364,6 @@ async function* listenOn(
   const url = new URL(address.url);
   const unix = url.protocol === "ws+unix:" ? url.pathname : undefined;
   const path = unix === undefined ? url.pathname : undefined;
-  const encoder = new TextEncoder();
   const arrived: DuplexSession[] = [];
   let wake: (() => void) | undefined;
   const sockets = new Set<Bun.ServerWebSocket<SocketData>>();
@@ -334,11 +409,7 @@ async function* listenOn(
       }
       const upgraded = bunServer.upgrade(request, {
         headers: { "sec-websocket-protocol": WS_SUBPROTOCOL },
-        data: {
-          inbox: new Inbox(),
-          drained: new Set<() => void>(),
-          settle: () => {},
-        },
+        data: socketData(),
       });
       return upgraded
         ? undefined
@@ -353,42 +424,22 @@ async function* listenOn(
       perMessageDeflate: false,
       open(ws) {
         sockets.add(ws);
-        const closed = new Promise<TransportClose>((resolve) => {
-          ws.data.settle = resolve;
-        });
         const label =
           unix === undefined
             ? `ws-reverse ${ws.remoteAddress || "unknown"}`
             : `ws-reverse unix:${unix}`;
-        arrived.push(sessionOf(ws, label, maxBufferedBytes, closed));
+        arrived.push(openedSession(ws, ws.data, label, maxBufferedBytes));
         wake?.();
       },
       message(ws, message) {
-        if (typeof message !== "string") {
-          ws.close(WS_CLOSE.protocol, "binary message");
-          return;
-        }
-        ws.data.inbox.push(encoder.encode(message));
+        socketMessage(ws, ws.data, message);
       },
       drain(ws) {
-        const waiting = [...ws.data.drained];
-        ws.data.drained.clear();
-        for (const resume of waiting) {
-          resume();
-        }
+        socketDrained(ws.data);
       },
       close(ws, code, reason) {
         sockets.delete(ws);
-        ws.data.inbox.end();
-        for (const resume of ws.data.drained) {
-          resume();
-        }
-        ws.data.drained.clear();
-        ws.data.settle({
-          clean: code === WS_CLOSE.complete,
-          code,
-          ...(reason === "" ? {} : { reason }),
-        });
+        socketClosed(ws.data, code, reason);
       },
     },
   });

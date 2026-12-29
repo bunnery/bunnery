@@ -1213,6 +1213,38 @@
             ],
             "additionalProperties": true
           },
+          "isolation": {
+            "type": "object",
+            "properties": {
+              "boundary": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "container",
+                  "gvisor",
+                  "microvm",
+                  "vm"
+                ]
+              },
+              "perJob": {
+                "type": "boolean"
+              },
+              "egress": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "restricted",
+                  "open"
+                ]
+              }
+            },
+            "required": [
+              "boundary",
+              "perJob",
+              "egress"
+            ],
+            "additionalProperties": true
+          },
           "at": {
             "type": "integer",
             "minimum": 0
@@ -4259,6 +4291,7 @@
     "FRAME_TOO_LARGE",
     "ATTEMPT_UNKNOWN",
     "COMPLETE",
-    "EXECUTOR_UNKNOWN"
+    "EXECUTOR_UNKNOWN",
+    "ISOLATION_REQUIRED"
   ]
 }

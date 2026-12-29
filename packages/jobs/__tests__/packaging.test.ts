@@ -315,4 +315,29 @@ describe("this package's optional peers", () => {
       });
     }
   });
+
+  // The worker gateway mounts on @bunnery/common's router: Bun only, and an
+  // entry of its own, so an app that never serves executors loads none of it.
+  it("ships the worker gateway as its own Bun-only entry", () => {
+    for (const spelling of [
+      "@bunnery/jobs/gateway",
+      "@bunnery/jobs/lib/gateway",
+    ]) {
+      const entry = checkConfig.entries?.find(
+        (e) => e.spelling === spelling,
+      ) as { browser?: boolean } | undefined;
+      expect({
+        spelling,
+        found: entry !== undefined,
+        browser: entry?.browser,
+      }).toEqual({ spelling, found: true, browser: undefined });
+    }
+    for (const key of ["./gateway", "./lib/gateway"]) {
+      expect(manifest.exports[key]).toEqual({
+        "@bunnery/source": "./lib/gateway/index.ts",
+        types: "./dts/gateway/index.d.ts",
+        default: "./lib/gateway/index.ts",
+      });
+    }
+  });
 });

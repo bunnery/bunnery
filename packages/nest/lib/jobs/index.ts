@@ -144,7 +144,13 @@ export {
   InjectRunner,
   InjectSummonController,
   InjectWorker,
+  InjectWorkerGateway,
 } from "./decorators/inject";
+export type {
+  BunJobsGatewayModuleAsyncOptions,
+  BunJobsGatewayModuleOptions,
+} from "./gateway/gateway.interface";
+export { BunJobsGatewayModule } from "./gateway/gateway.module";
 export type { BunJobsShutdownOptions } from "./explorer";
 export { isBunJob } from "./isBunJob";
 export { JobsHost } from "./JobsHost";
@@ -154,6 +160,8 @@ export type { BunJobsQueueOptions } from "./registry";
 export {
   BUN_JOBS_API,
   BUN_JOBS_API_OPTIONS,
+  BUN_JOBS_GATEWAY,
+  BUN_JOBS_GATEWAY_OPTIONS,
   getBunJobsToken,
   getJobsNotifierToken,
   getQueueToken,
@@ -193,6 +201,11 @@ export type {
   SummonedExit,
   SummonPolicy,
 } from "@bunnery/jobs";
+/** The worker gateway's types, which `BunJobsGatewayModule`'s surface is written in. */
+export type {
+  WorkerGateway,
+  WorkerGatewayOptions,
+} from "@bunnery/jobs/gateway";
 /** The live client's types, which `BunJobsLiveModule`'s surface is written in. */
 export type {
   EventName,

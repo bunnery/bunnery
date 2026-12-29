@@ -434,6 +434,7 @@ a session it is a `problem` message (`fatal: true` ends the session) or a
 | `SIGNATURE_TIMESTAMP` | 401 | Authentic, but outside the replay window |
 | `REPLAYED` | 401 | Authentic and fresh, but already accepted |
 | `EXECUTOR_UNKNOWN` | 403 | An authentic `hello` from an executor whose name the listening worker does not accept ([§10.8](#108-executors-that-dial-in)) |
+| `ISOLATION_REQUIRED` | 403 | An authentic `hello` from an executor whose declared `isolation` falls short of what the listening worker requires ([§10.8](#108-executors-that-dial-in)) |
 | `ATTEMPT_UNKNOWN` | 404 | A stream or attempt this instance does not hold |
 | `TOO_LARGE` | 413 | A body above `maxBodyBytes` |
 | `INTERNAL` | 500 | The receiver itself failed to answer, never a job's failure. A worker treats it as a transport error |
@@ -707,10 +708,23 @@ It SHOULD carry `executor`, an id of its own, random per process: a worker
 counts the capacity of several sessions from one executor once, and
 resumes a session only for the executor that opened it.
 
+It MAY carry `isolation`, the isolation the executor declares it runs its
+jobs in: `{ boundary, perJob, egress }`, with `boundary` one of `none`,
+`container`, `gvisor`, `microvm` or `vm` (in that order, weakest first),
+`perJob` whether each job gets a fresh boundary, and `egress` one of
+`none`, `restricted` or `open` (strictest first). A `hello` without it
+declares `{ "boundary": "none", "perJob": false, "egress": "open" }`. A
+worker can compare the declaration with what it requires, and nothing
+more: it is the executor's own claim, made by one that holds a valid
+secret, and a worker cannot verify it.
+
 The worker refuses the `hello` as in [§10.1](#101-opening), and also one
 whose `role` is not `executor` (`VALIDATION`), and one whose `name` it
 does not accept when it lists the executors it accepts
-(`EXECUTOR_UNKNOWN`). Otherwise it answers `welcome` with `role:
+(`EXECUTOR_UNKNOWN`), and one whose declared `isolation` falls short of
+what it requires (`ISOLATION_REQUIRED`: a weaker `boundary`, no `perJob`
+when it is required, or a more open `egress`; its `detail` names what is
+missing). Otherwise it answers `welcome` with `role:
 "gateway"`, its fresh `nonce`, `protocol`, `features`, the `timing` it
 keeps (`keepaliveMs`: the executor MUST send a `heartbeat` within it),
 `maxMessageBytes` (the largest frame it takes), `resumed`, and MAY carry
@@ -738,8 +752,8 @@ twice. A `welcome` whose `resumed` names another `sid` is a protocol error
 (`VALIDATION`). An executor that holds a session longer than it intends to
 wait MAY give it up and send a `hello` without `resume`.
 
-After a refusal (`EXECUTOR_UNKNOWN`, a `SIGNATURE_*` code, `REPLAYED`,
-`UNSUPPORTED_PROTOCOL`), an executor SHOULD wait before dialling again
+After a refusal (`EXECUTOR_UNKNOWN`, `ISOLATION_REQUIRED`, a `SIGNATURE_*`
+code, `REPLAYED`, `UNSUPPORTED_PROTOCOL`), an executor SHOULD wait before dialling again
 rather than retry at once: the same `hello` is refused the same way.
 
 *Informative:* the reference executor's dialler (`dialWebSocket`) dials
@@ -1307,7 +1321,7 @@ the close reason text of the session's `close` code when it has one:
 | `1000` | `COMPLETE`, or none | The session ended as agreed |
 | `4400` | `UNSUPPORTED_PROTOCOL`, `SEQUENCE_GAP`, `VALIDATION` | A message the protocol does not allow |
 | `4401` | `SIGNATURE_*`, `REPLAYED` | A signature failed |
-| `4403` | `EXECUTOR_UNKNOWN` | The listening worker does not accept this executor ([§10.8](#108-executors-that-dial-in)) |
+| `4403` | `EXECUTOR_UNKNOWN`, `ISOLATION_REQUIRED` | The listening worker does not accept this executor: its name, or the isolation it declares ([§10.8](#108-executors-that-dial-in)) |
 | `4408` | `LIVENESS` | The peer was silent past the liveness timeout |
 | `4409` | `SUPERSEDED` | A resume on another socket took the session over ([§10.5](#105-resumption)) |
 | `4413` | `TOO_LARGE`, `FRAME_TOO_LARGE` | A message over the largest the other side takes |
@@ -1351,12 +1365,24 @@ and sends the first frame, its `hello`.
   path with `404`, and a request that is not an upgrade with `426`.
 - Messages, close codes, liveness and back-pressure are as in C.2 to C.4.
   A worker refuses an executor it does not accept with close `4403`
-  (`EXECUTOR_UNKNOWN`), and closes every socket with `4503` when it stops.
+  (`EXECUTOR_UNKNOWN`, or `ISOLATION_REQUIRED` for the isolation it
+  declares), and closes every socket with `4503` when it stops.
 - A dropped socket is resumed by the executor, on a new socket to the
   worker that holds the session: `welcome.resumeAt` when the worker gave
   one, else the address it dialled.
 - The executor MAY send headers of its own with the upgrade, for a proxy
   on the way; the worker gives them no weight.
+
+*Informative:* the reference worker gateway (`createWorkerGateway`) serves
+the workers of several queues on one application's server, each at
+`<basePath>/queues/<queue>` (the queue's name percent-encoded). An upgrade
+to a queue it does not serve is answered `404`, one that does not offer
+`bun-jobs.v1` `400` (`VALIDATION`), and, once the gateway is closed, one
+to any queue `503` (`DRAINING`); a request that is not an upgrade is
+answered `426`, or `404` for a queue it does not serve. `GET
+<basePath>/healthz` answers `200` with `{ "status": "ok", "queues": {
+"<queue>": { "sessions": n } } }`, and `503` with `{ "status": "closed" }`
+once the gateway is closed.
 
 ## Appendix D: the `tcp` binding
 

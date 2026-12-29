@@ -107,6 +107,8 @@ export interface ExecutorSessionCore {
   >;
   /** The executor's capacity now. */
   capacity: () => RemoteCapacity;
+  /** The isolation it declares in a `hello`, when it declares one. */
+  isolation?: HelloMessage["isolation"];
   /** The shortest heartbeat period it sends, in ms. */
   heartbeatMs: number;
   /** Whether it is draining: no new invokes. */
@@ -1346,6 +1348,7 @@ export function createExecutorDial(
       ),
       timing: { heartbeatMs: core.heartbeatMs },
       capacity: core.capacity(),
+      ...(core.isolation === undefined ? {} : { isolation: core.isolation }),
       features: sessionFeatures(core),
       ...(held === undefined
         ? {}

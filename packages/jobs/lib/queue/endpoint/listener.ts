@@ -15,7 +15,10 @@
  *   carry (else `VALIDATION`), in a protocol version in common (else
  *   `UNSUPPORTED_PROTOCOL`);
  * - its `name` is one the target's `executors` accepts, when it names any
- *   (else `EXECUTOR_UNKNOWN`).
+ *   (else `EXECUTOR_UNKNOWN`);
+ * - it passes the facet's own admission check, when the facet registered
+ *   one with {@link registerAdmission}: a worker gateway's `requireIsolation`
+ *   (else `ISOLATION_REQUIRED`).
  *
  * A refused connection is closed with the code, which a binding maps to its
  * own (a WebSocket's 4401 or 4403); nothing else crosses it. An admitted one
@@ -24,7 +27,7 @@
  * then on exactly as a session the worker dialled.
  */
 
-import type { DuplexSession } from "../../provider/execute";
+import type { DuplexSession, ExecuteFacet } from "../../provider/execute";
 import type { Logger } from "../../shared/logger";
 import type { RemoteNonceStore } from "../../remote/nonce";
 import type { HelloMessage, WelcomeMessage } from "../../remote/types";
@@ -52,7 +55,43 @@ export type ListenerRefusal =
   | "REPLAYED"
   | "VALIDATION"
   | "UNSUPPORTED_PROTOCOL"
-  | "EXECUTOR_UNKNOWN";
+  | "EXECUTOR_UNKNOWN"
+  | "ISOLATION_REQUIRED";
+
+/** A refusal of an admission check: why, as the close names it, and what is wrong. */
+export interface ListenerAdmissionRefusal {
+  /** Why, as the close names it. */
+  readonly code: ListenerRefusal;
+  /** What is wrong, safe to log. */
+  readonly detail: string;
+}
+
+/** A check on an authentic executor's `hello`, after every other one: a refusal, or `undefined` to admit it. */
+export type ListenerAdmission = (
+  hello: HelloMessage,
+) => ListenerAdmissionRefusal | undefined;
+
+/** The admission checks facets registered, by facet. */
+const ADMISSIONS = new WeakMap<ExecuteFacet, ListenerAdmission>();
+
+/**
+ * Registers `admit` as `facet`'s admission check: a worker that listens
+ * through `facet` runs it on every executor's `hello` that passed the
+ * protocol's checks. Internal: no public type names it.
+ */
+export function registerAdmission(
+  facet: ExecuteFacet,
+  admit: ListenerAdmission,
+): void {
+  ADMISSIONS.set(facet, admit);
+}
+
+/** The admission check `facet` registered, if any. */
+export function admissionOf(
+  facet: ExecuteFacet | undefined,
+): ListenerAdmission | undefined {
+  return facet === undefined ? undefined : ADMISSIONS.get(facet);
+}
 
 /** How the registry is set up. */
 export interface ExecutorListenerOptions {
@@ -66,6 +105,8 @@ export interface ExecutorListenerOptions {
   executors?: readonly string[];
   /** This worker's own direct address, sent as `welcome.resumeAt`. */
   advertise?: string;
+  /** A last check on each `hello`, after the protocol's: the facet's own, from {@link admissionOf}. */
+  admit?: ListenerAdmission;
   /** Where `hello` nonces are remembered. Default: a bounded in-memory cache. */
   nonces?: RemoteNonceStore;
   /** The largest frame accepted, in UTF-8 bytes, when the binding declares one. */
@@ -333,6 +374,10 @@ export class ExecutorListener {
             ? "it names no executor, and this worker accepts only those it lists"
             : `this worker does not accept an executor named ${JSON.stringify(hello.name)}`,
       };
+    }
+    const refusal = this.#options.admit?.(hello);
+    if (refusal !== undefined) {
+      return { ok: false, code: refusal.code, detail: refusal.detail };
     }
     const document: WelcomeMessage = {
       op: "welcome",

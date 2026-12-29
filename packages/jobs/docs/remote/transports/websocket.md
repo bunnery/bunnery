@@ -107,6 +107,7 @@ Each socket closes with the reason the session ended:
 | `1000` | The session ended as agreed. |
 | `4400` | A message the protocol does not allow: a binary message, a frame out of sequence. |
 | `4401` | A signature failed. |
+| `4403` | A listening worker does not accept this executor: its name (`EXECUTOR_UNKNOWN`), or the isolation it declares (`ISOLATION_REQUIRED`). |
 | `4408` | The peer went silent past the liveness timeout. |
 | `4409` | A resume of the session on another socket took it over. |
 | `4413` | A message over the largest the other side takes. |
@@ -179,6 +180,46 @@ const same = jobs.remoteWorker("media", {
   `executors` and `advertise` come with a target's own `listen`, so a
   target takes one or the other.
 
+### Many queues on an application's own server: the worker gateway
+
+`createWorkerGateway()`, from `@bunnery/jobs/gateway`, serves the executors
+of many queues from one path of an application you already run, rather than
+a port per queue. Executors dial `<basePath>/queues/<queue>`, with the same
+`dialWebSocket` and the same subprotocol; each queue has a remote worker of
+its own behind it.
+
+```ts
+import { BunJobs } from "@bunnery/jobs";
+import { createWorkerGateway } from "@bunnery/jobs/gateway";
+import { BunHttpAdapter } from "@bunnery/common";
+
+const jobs = new BunJobs({ namespace: "app" });
+const app = new BunHttpAdapter();
+
+const gateway = createWorkerGateway({
+  jobs,
+  keys: [{ kid: "2026-12", secret: process.env.GATEWAY_SECRET! }],
+  queues: { reports: {}, media: { requireIsolation: "gvisor" } },
+});
+app.use(gateway.basePath, gateway.router);
+gateway.attach(app);
+```
+
+- **Its answers:** `404` for a queue it does not serve, `400`
+  (`VALIDATION`) for an upgrade without `bun-jobs.v1`, `426` for a plain
+  request, and after `close()` `503` (`DRAINING`). `GET
+  <basePath>/healthz` is `200` with each queue's sessions, and `503` once
+  closed.
+- **`requireIsolation`** refuses an executor whose declared `isolation`
+  (`createRemoteExecutor({ isolation })`) falls short, with close `4403`
+  and the code `ISOLATION_REQUIRED`. It trusts what an executor holding a
+  valid key declares about itself and cannot verify it: a policy guard,
+  not proof of isolation.
+- **A plain `Bun.serve` host** passes requests to
+  `gateway.upgrade(req, server)` and `gateway.handler` as its `websocket`;
+  on Nest, `BunJobsGatewayModule` from `@bunnery/nest/jobs` does the
+  mounting.
+
 ### The executor's side: `dialWebSocket`
 
 `dialWebSocket(executor, options)`, from `@bunnery/jobs/remote/serve`, dials
@@ -218,7 +259,8 @@ It returns `{ url, connected, sessions, stop(force?) }`.
   jitter, and the session resumes where it stopped: nothing runs twice. The
   worker's own address (`advertise`, sent as `welcome.resumeAt`) is dialled
   first for a resume, then the shared `url`.
-- **A refusal is not retried at once.** `4403` (`EXECUTOR_UNKNOWN`), `4401`
+- **A refusal is not retried at once.** `4403` (`EXECUTOR_UNKNOWN`, or
+  `ISOLATION_REQUIRED` from a gateway queue with `requireIsolation`), `4401`
   (the key or the clock) and the protocol's other refusals are a `warn`
   naming the code, and the next dial comes 30 s later.
 - **`stop()` drains**, as `executor.drain()` does: no new attempt, the

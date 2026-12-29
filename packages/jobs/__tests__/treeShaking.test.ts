@@ -109,6 +109,15 @@ const FLY_APP = `import { flyMachines } from "${MANIFEST.name}/providers/fly";\n
 /** The Fly provider's identity. */
 const FLY_TEXT = "@bunnery/jobs:fly";
 
+/** An app taking only `createWorkerGateway`. */
+const GATEWAY_APP = `import { createWorkerGateway } from "${MANIFEST.name}/gateway";\nexport const gateway = createWorkerGateway;\n`;
+
+/** The gateway's internal provider's identity, kept as written in any bundle holding it. */
+const GATEWAY_TEXT = "@bunnery/jobs:gateway";
+
+/** An app taking only `wsListen`, the listener on a port of its own. */
+const WS_LISTEN_APP = `import { wsListen } from "${MANIFEST.name}/providers/ws";\nexport const listen = wsListen;\n`;
+
 /** The local provider's identity: no part of an AWS provider. */
 const LOCAL_TEXT = "@bunnery/jobs:local";
 
@@ -390,5 +399,43 @@ describe("./providers/fly", () => {
     );
     const code = await bundle(dir, FLY_APP);
     expect(code).toContain(SIGNER_TEXT);
+  });
+});
+
+describe("./gateway", () => {
+  it("bundles createWorkerGateway without a compute provider, and wsListen without the gateway", async () => {
+    const gateway = await bundle(
+      copyPackage(MANIFEST.sideEffects),
+      GATEWAY_APP,
+    );
+    expect(gateway).toContain(GATEWAY_TEXT);
+    expect(gateway).not.toContain(ECS_TEXT);
+    expect(gateway).not.toContain(LAMBDA_TEXT);
+    expect(gateway).not.toContain(FLY_TEXT);
+    expect(gateway).not.toContain(LOCAL_TEXT);
+    const listen = await bundle(
+      copyPackage(MANIFEST.sideEffects),
+      WS_LISTEN_APP,
+    );
+    expect(listen).not.toContain(GATEWAY_TEXT);
+  });
+
+  it("negative control: a wsListen that reaches the gateway bundles it", async () => {
+    const dir = copyPackage(MANIFEST.sideEffects);
+    const listen = join(
+      dir,
+      "node_modules",
+      ...MANIFEST.name.split("/"),
+      "lib",
+      "providers",
+      "ws",
+      "listen.ts",
+    );
+    writeFileSync(
+      listen,
+      `${readFileSync(listen, "utf8")}\nimport { createWorkerGateway as planted } from "../../gateway/index";\nconsole.log(planted);\n`,
+    );
+    const code = await bundle(dir, WS_LISTEN_APP);
+    expect(code).toContain(GATEWAY_TEXT);
   });
 });

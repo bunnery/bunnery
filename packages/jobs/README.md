@@ -4248,7 +4248,10 @@ const worker = jobs.remoteWorker("media", {
 - **The executor's `hello` is checked before anything else crosses.** Its
   signature, its clock and its nonce, as for a worker's `hello`, then its
   name: with `executors`, any executor not named there is refused with
-  `EXECUTOR_UNKNOWN`. Each refusal is a `warn` naming the code.
+  `EXECUTOR_UNKNOWN`. Each refusal is a `warn` naming the code. A [worker
+  gateway](#many-queues-on-one-application-createworkergateway) queue with
+  `requireIsolation` also refuses an executor that declares less isolation,
+  with `ISOLATION_REQUIRED`.
 - **A dropped session waits for its executor.** It takes no new attempt,
   and is held for `heartbeat.resumeWindowMs` (30 s by default) for the
   executor to dial again and resume it; past that it is counted `lost`, and
@@ -4262,6 +4265,93 @@ const worker = jobs.remoteWorker("media", {
 - **The executor's side** is
   [`dialWebSocket`](#dialling-out-to-a-worker-dialwebsocket), from
   `@bunnery/jobs/remote/serve`.
+
+#### Many queues on one application: `createWorkerGateway`
+
+`listen` opens a port of its own for one queue. A worker gateway, from
+`@bunnery/jobs/gateway`, serves the executors of many queues from one path
+of an application you already run, as `createJobsApi` serves the
+management API: each queue gets a remote worker of its own that listens on
+the application's server, and executors dial
+`wss://<host><basePath>/queues/<queue>` with
+[`dialWebSocket`](#dialling-out-to-a-worker-dialwebsocket). The executors
+hold the gateway's secret and no database address.
+
+```ts
+import { createWorkerGateway } from "@bunnery/jobs/gateway";
+
+const gateway = createWorkerGateway({
+  jobs,
+  basePath: "/jobs-gateway",
+  keys: [{ kid: "2026-12", secret: process.env.GATEWAY_SECRET! }],
+  queues: {
+    reports: { concurrency: 32 },
+    media: { executors: ["gpu-1", "gpu-2"], requireIsolation: "gvisor" },
+  },
+});
+app.use(gateway.basePath, gateway.router); // a BunHttpAdapter or BunRouter
+gateway.attach(app); // registers the WebSocket route on its BunWebSocket
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `jobs` | required | The `BunJobs` whose queues it serves. |
+| `basePath` | `"/jobs-gateway"` | Where the router is mounted. Executors dial `<basePath>/queues/<queue>`. |
+| `keys` | required | `{ kid, secret }[]`, each secret at least 32 bytes. The first signs, any verifies, so a key is rotated by putting the new one first and removing the old once every executor has moved. `info.keys` lists the `kid`s, never a secret. |
+| `queues` | required | By queue name, the queue's remote worker options (`concurrency`, `lockDuration`, `pollInterval`, …), its endpoint's `names`, `timeout`, `maxInFlight`, `batch`, `batchWindow`, `heartbeat` and `health`, and `executors`, `advertise` and `requireIsolation`. A key no gateway queue takes (`url`, `listen`, `provider`, `secret`, `tls`, …) is a `ConfigError` naming why. |
+| `bindings` | `["ws-reverse"]` | The ways executors connect. |
+
+- **The routes.** `GET <basePath>/healthz` answers `200` with
+  `{ "status": "ok", "queues": { "reports": { "sessions": 2 } } }`, and
+  `503` with `{ "status": "closed" }` after `close()`: point a load
+  balancer's health check at it. A WebSocket upgrade to
+  `<basePath>/queues/<queue>` that offers `bun-jobs.v1` is an executor's
+  session. An upgrade to a queue it does not serve is answered `404`, one
+  without the subprotocol `400` and, after `close()`, `503`, both as
+  `application/problem+json` (`VALIDATION`, `DRAINING`); a plain request
+  there is answered `426`, saying how to dial, or `404` for a queue it does
+  not serve.
+- **The sessions are checked as `listen`'s are.** The `hello`'s signature
+  against the keys, its clock and nonce, `executors`, and then
+  `requireIsolation`. Each queue's worker claims only what its connected
+  executors have free.
+- **`requireIsolation`** takes what a [summon policy's](#summon-policy)
+  `requireIsolation` takes (`"container"`, or
+  `{ boundary, perJob, egress }`), and refuses an executor whose declared
+  [`isolation`](#remote-executors-createremoteexecutor) falls short, with
+  `ISOLATION_REQUIRED` (WebSocket close `4403`); the refusal's detail names
+  what it lacks, `requireIsolation is not met: the executor lacks a
+  "gvisor" boundary (it declares "container")`. **It is a policy guard, not proof of
+  isolation:** the check trusts what an executor holding a valid key
+  declares about itself, and cannot verify it.
+- **A plain `Bun.serve` host** has no router to attach to: it passes
+  requests to `gateway.upgrade(req, server)` and `gateway.handler` as the
+  server's `websocket`. `upgrade()` answers `null` for any request that is
+  not an upgrade to a queue path, so the host answers it, `undefined` once
+  upgraded, and the refusals above as a `Response`.
+
+  ```ts
+  Bun.serve({
+    async fetch(req, server) {
+      const answer = await gateway.upgrade(req, server);
+      if (answer === undefined) return undefined; // upgraded
+      return answer ?? app(req); // a refusal, or the host's own request
+    },
+    websocket: gateway.handler,
+  });
+  ```
+- **`close()` drains.** It refuses new executors at once (`503`, and
+  `/healthz` answers `503`), closes each queue's worker gracefully, so the
+  attempts in flight finish over their sessions, then ends the sessions
+  still open with close `4503` (`DRAINING`), after which an executor's
+  dialler dials again and reaches another host behind the same address. It
+  is idempotent; `jobs.close()` closes the workers too.
+- **On Nest**, `BunJobsGatewayModule` from `@bunnery/nest/jobs` mounts,
+  attaches and closes it: `forRoot({ gateway })`, or
+  `forRootAsync({ imports, inject, useFactory })`, and
+  `@InjectWorkerGateway()`.
+- **`info`** says what it serves: `basePath`, `bindings`, the key ids,
+  `closed`, and each queue's `path` and connected `sockets`.
 
 #### Health: the canary and readiness
 
@@ -5935,6 +6025,7 @@ timer handled for long jobs and streams.
 | `resultRetentionMs` | `600_000` | How long a dropped session is kept for a resume, from 1 s to 24 hours; its outcomes not yet acknowledged are kept as long again for `status`, with or without a `store`. |
 | `target` | none | Runs every job somewhere else instead of in `handlers`: see [Each job in a container](#each-job-in-a-container-target). |
 | `runs` | none | The handlers of [remote runners'](#runs-on-a-remote-executor-remoterunner) runs, by runner id (`"*"` for any other). Takes `handlers` beside it, not `target`. |
+| `isolation` | none (declares `{ boundary: "none", perJob: false, egress: "open" }`) | The isolation this executor runs its jobs in, `{ boundary, perJob, egress }`, declared in every `hello` it sends when it dials a worker. A [worker gateway](#many-queues-on-one-application-createworkergateway) queue with `requireIsolation` refuses an executor that declares less, with `ISOLATION_REQUIRED`. It is the executor's own claim, which the worker cannot verify: it guards against a misconfigured executor, not a dishonest one. |
 
 **Mount it where the body is untouched.** The signature covers the exact
 bytes sent, so the executor reads the body itself and must be handed the

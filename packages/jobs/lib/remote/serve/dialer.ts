@@ -49,6 +49,7 @@ const ABANDON = { min: 1_000, max: 3_600_000 };
 /** The refusals that mean this executor is not let in: dialled again only after the cap. */
 const REFUSALS: ReadonlySet<string> = new Set([
   "EXECUTOR_UNKNOWN",
+  "ISOLATION_REQUIRED",
   "SIGNATURE_MISSING",
   "SIGNATURE_INVALID",
   "SIGNATURE_TIMESTAMP",

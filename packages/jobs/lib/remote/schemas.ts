@@ -405,6 +405,13 @@ export const HelloMessageSchema = open({
     }),
   ),
   capacity: s.optional(RemoteCapacitySchema),
+  isolation: s.optional(
+    open({
+      boundary: s.enum(["none", "container", "gvisor", "microvm", "vm"]),
+      perJob: s.boolean(),
+      egress: s.enum(["none", "restricted", "open"]),
+    }),
+  ),
   at: at(),
 });
 

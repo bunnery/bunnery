@@ -181,6 +181,16 @@
       "types": "./dts/remote/testing/index.d.ts",
       "default": "./lib/remote/testing/index.ts"
     },
+    "./gateway": {
+      "@bunnery/source": "./lib/gateway/index.ts",
+      "types": "./dts/gateway/index.d.ts",
+      "default": "./lib/gateway/index.ts"
+    },
+    "./lib/gateway": {
+      "@bunnery/source": "./lib/gateway/index.ts",
+      "types": "./dts/gateway/index.d.ts",
+      "default": "./lib/gateway/index.ts"
+    },
     "./lib/runner": {
       "@bunnery/source": "./lib/runner/index.ts",
       "types": "./dts/runner/index.d.ts",
