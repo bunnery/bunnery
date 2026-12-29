@@ -17,12 +17,8 @@ const worker = jobs.remoteWorker("media", {
   binding,
 });
 
-// The outcome carries the last value again: print it once.
-let last = "";
 worker.on("progress", (_job, progress) => {
-  const value = String(progress);
-  if (value !== last) console.log(`heard ${value}%`);
-  last = value;
+  console.log(`heard ${String(progress)}%`);
 });
 const done = Promise.withResolvers<void>();
 worker.on("completed", () => done.resolve());

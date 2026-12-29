@@ -82,12 +82,8 @@ const worker = jobs.remoteWorker("media", {
   binding,
 });
 
-// The outcome carries the last value again: print it once.
-let last = "";
 worker.on("progress", (_job, progress) => {
-  const value = String(progress);
-  if (value !== last) console.log(`heard ${value}%`);
-  last = value;
+  console.log(`heard ${String(progress)}%`);
 });
 const done = Promise.withResolvers<void>();
 worker.on("completed", () => done.resolve());
@@ -142,7 +138,7 @@ The job ended the same way, with the same log line. But nothing arrived until th
 - **`binding: "http"`** asks for one answer at the end, with the progress and log lines inside it.
 - **Leave `binding` out** and the worker streams when it can. Before its first job, it sends the executor a test job whose frames are a tenth of a second apart. If they arrive together, it logs a warning and asks for one answer at the end instead. `worker.target.remote.binding` says which it chose.
 - **`serveHttp`** from `@bunnery/jobs/remote/serve` serves the executor with Bun's idle timer off, so a job that is quiet for a while does not lose its connection. A stream also sends a heartbeat frame every 5 seconds.
-- **The outcome carries the job's last progress again**, so the last value can be heard twice. `worker.ts` prints a value once.
+- **Each value is heard once.** The outcome carries the last value too, and the worker does not write it again. To hear the values from another process as well, see [Listen to progress on a streaming remote worker](/jobs/how-to/listen-to-remote-job-progress/).
 
 ## Behind a proxy that buffers
 
