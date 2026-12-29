@@ -1,0 +1,135 @@
+---
+title: Start Bun job workers on Cloud Run jobs
+navTitle: Cloud Run jobs
+description: Have @bunnery/jobs run a Cloud Run job when a queue has work, with Google credentials in one process, a budget per hour, and the 10-second stop grace handled.
+related:
+  - /jobs/scaling/
+  - /jobs/reference/summon-policy/
+  - /jobs/reference/scaling/
+---
+
+A Cloud Run job runs a container to completion and costs nothing between runs. @bunnery/jobs can run one whenever jobs are waiting: your app starts an execution of the job, and its worker exits once the queue is empty again. This page sets that up with `cloudRunJob`. No Google SDK is installed: @bunnery/jobs fetches the token and calls Cloud Run's API itself.
+
+**You will need** a Google Cloud project with the Cloud Run API on, the `gcloud` command, an image of your code in Artifact Registry, a database the job can reach, and credentials for the app: a service account's key file in `GOOGLE_APPLICATION_CREDENTIALS`, or the service account of the Cloud Run service or VM the app runs on.
+
+## The worker
+
+The job's container runs this file. Create `worker.ts`:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/summon-workers-on-google-cloud/worker.ts"
+import process from "node:process";
+import { BunJobs, runSummoned, summonedFromArgs } from "@bunnery/jobs";
+
+// Read once at start.
+const local = "postgres://127.0.0.1/app";
+const url = process.env.DATABASE_URL ?? local;
+
+// What the summon passed on the command line.
+const summon = summonedFromArgs();
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url },
+});
+
+interface Email {
+  to: string;
+}
+
+const worker = jobs.worker<Email>(
+  "emails",
+  async (job) => {
+    await Bun.sleep(200); // pretend to send it
+    console.log(`Sent to ${job.data.to}`);
+  },
+  { summon },
+);
+
+// Exits with 0 once the queue has been empty for 30 s.
+await runSummoned(worker, { summon });
+```
+
+`summonedFromArgs()` reads the arguments the summon passes as the container's arguments. `runSummoned` works the queue and exits with code 0 once it has been empty for 30 seconds. Cloud Run stops a task with SIGTERM and kills it 10 seconds later; the summon tells the worker so, and it finishes the jobs in progress within that time.
+
+## Create the job
+
+The summon replaces the container's arguments and keeps its command, so the command is `bun worker.ts`. Set the retries to 0, so a crashed worker is not started again with the same attempt:
+
+```sh title="Terminal" needs="a Google Cloud project"
+gcloud run jobs create jobs-worker \
+  --region europe-west1 \
+  --image europe-west1-docker.pkg.dev/my-project/app/worker:latest \
+  --command bun --args worker.ts \
+  --max-retries 0 \
+  --set-env-vars DATABASE_URL=postgres://user:password@10.0.0.5/app
+```
+
+The app's identity needs `run.jobs.runWithOverrides` on this job, and `run.executions.get` and `run.executions.cancel` to follow and stop an execution. Grant them on the one job, not the whole project.
+
+## Run it when emails wait
+
+Your app holds the summon policy. Create `app.ts`:
+
+```ts title="app.ts" from="examples/docs/jobs/how-to/summon-workers-on-google-cloud/app.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+import { cloudRunJob } from "@bunnery/jobs/providers/google";
+
+const local = "postgres://127.0.0.1/app";
+const url = process.env.DATABASE_URL ?? local;
+
+// One execution of the Cloud Run job per summon. The token
+// comes from GOOGLE_APPLICATION_CREDENTIALS, or from the
+// metadata server when this runs on Google Cloud.
+const cloudRun = cloudRunJob({
+  project: "my-project",
+  region: "europe-west1",
+  job: "jobs-worker",
+});
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url },
+  summon: {
+    emails: {
+      summoner: cloudRun,
+      maxWorkers: 2,
+      budget: { perHour: 20, perDay: 100 },
+    },
+  },
+});
+
+jobs.summonController("emails").on("summon", (event) => {
+  console.log(`Summon: ${event.outcome}`);
+});
+
+const emails = jobs.queue("emails");
+await emails.add("welcome", { to: "ada@example.com" });
+console.log("Added a job");
+```
+
+- **`cloudRunJob`** starts one execution per summon, with the summon arguments as the container's arguments.
+- **`maxWorkers: 2`** is the most executions at once. **`budget`** is the most summons per hour and per day; a summon past it is held back, and no job fails because of it.
+- **Cloud Run allows 180 runs a minute** per project and region. A summon over that waits as long as Google asks, and is not counted as a failure.
+- **The token** comes from `GOOGLE_APPLICATION_CREDENTIALS`, or from the metadata server when the app runs on Google Cloud. Only this process holds it; the worker needs none.
+
+Run it:
+
+```sh title="Terminal" needs="a Google Cloud project"
+export GOOGLE_APPLICATION_CREDENTIALS=$HOME/keys/summoner.json
+DATABASE_URL=postgres://user:password@db.example.com/app bun app.ts
+```
+
+```txt title="You should see" needs="a Google Cloud project"
+Added a job
+Summon: started
+Summon: registered
+```
+
+`started` is Cloud Run accepting the execution. `registered` follows once its worker is working the queue.
+
+A Cloud Run worker pool can serve the same queue instead, with `cloudRunWorkerPool`: [Summon policies, budgets and compute providers](/jobs/reference/summon-policy/) shows how.
+
+## Next
+
+[Scale background job workers in Bun](/jobs/scaling/) compares summoning workers with keeping them running.

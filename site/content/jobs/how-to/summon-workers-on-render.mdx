@@ -1,0 +1,118 @@
+---
+title: Start Bun job workers on Render on demand
+navTitle: Workers on Render
+description: Have @bunnery/jobs start a Render one-off job when a queue has work, with your API key in one process, a budget per hour, and a clean exit once it is idle.
+related:
+  - /jobs/scaling/
+  - /jobs/reference/summon-policy/
+  - /jobs/workers/
+---
+
+A Render one-off job runs a command on a service you already have, and Render bills it by the second while it runs. @bunnery/jobs can start one whenever jobs are waiting: your app creates the job, and its worker exits once the queue is empty again. This page sets that up with `renderJob`. No Render SDK is installed: @bunnery/jobs calls Render's API with your key.
+
+**You will need** a Render account, a service whose build holds your worker file (the web service you already run works), its id (`srv-…`, on the service's page), a database that service can reach, and an API key (Account settings, API keys).
+
+## The worker
+
+The job runs this file, from the service's build. Create `worker.ts`:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/summon-workers-on-render/worker.ts"
+import process from "node:process";
+import { BunJobs, runSummoned, summonedFromArgs } from "@bunnery/jobs";
+
+// Read once at start.
+const local = "postgres://127.0.0.1/app";
+const url = process.env.DATABASE_URL ?? local;
+
+// What the summon passed on the command line.
+const summon = summonedFromArgs();
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url },
+});
+
+interface Email {
+  to: string;
+}
+
+const worker = jobs.worker<Email>(
+  "emails",
+  async (job) => {
+    await Bun.sleep(200); // pretend to send it
+    console.log(`Sent to ${job.data.to}`);
+  },
+  { summon },
+);
+
+// Exits with 0 once the queue has been empty for 30 s.
+await runSummoned(worker, { summon });
+```
+
+`summonedFromArgs()` reads the arguments the summon adds after the command. `runSummoned` works the queue and exits with code 0 once it has been empty for 30 seconds, and on SIGTERM finishes the jobs in progress within 30 seconds.
+
+A job takes the service's environment, so `DATABASE_URL` is the one the service already has.
+
+## Start a job when emails wait
+
+Your app holds the summon policy. Create `app.ts`:
+
+```ts title="app.ts" from="examples/docs/jobs/how-to/summon-workers-on-render/app.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+import { renderJob } from "@bunnery/jobs/providers/render";
+
+const local = "postgres://127.0.0.1/app";
+const url = process.env.DATABASE_URL ?? local;
+
+// One one-off job per summon, on your service's last build.
+// The key is read from RENDER_API_KEY.
+const render = renderJob({
+  service: "srv-replace-me-with-your-service-id",
+  command: "bun worker.ts",
+});
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url },
+  summon: {
+    emails: {
+      summoner: render,
+      maxWorkers: 2,
+      budget: { perHour: 20, perDay: 100 },
+    },
+  },
+});
+
+jobs.summonController("emails").on("summon", (event) => {
+  console.log(`Summon: ${event.outcome}`);
+});
+
+const emails = jobs.queue("emails");
+await emails.add("welcome", { to: "ada@example.com" });
+console.log("Added a job");
+```
+
+- **`renderJob`** creates one job per summon on the service, with `command` and then the summon arguments as its start command.
+- **The job runs the service's last successful build**, with the service's environment as it is when the job starts. Change a setting on the service, not in the policy: a policy's `env` is refused.
+- **`maxWorkers: 2`** is the most jobs at once. **`budget`** is the most summons per hour and per day; a summon past it is held back, and no job fails because of it.
+- **The key** is read from `RENDER_API_KEY`, once, in this process only.
+
+Run it with your service's id in `app.ts` and your key:
+
+```sh title="Terminal" needs="a Render account"
+export RENDER_API_KEY=rnd_replace-me
+DATABASE_URL=postgres://user:password@db.example.com/app bun app.ts
+```
+
+```txt title="You should see" needs="a Render account"
+Added a job
+Summon: started
+Summon: registered
+```
+
+`started` is Render creating the job. `registered` follows once its worker is working the queue.
+
+## Next
+
+[Scale background job workers in Bun](/jobs/scaling/) compares summoning workers with keeping them running.

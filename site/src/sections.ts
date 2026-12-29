@@ -177,6 +177,17 @@ export const sections: Section[] = [
           "how-to/require-isolated-executors",
         ],
       },
+      {
+        title: "Run jobs elsewhere",
+        pages: [
+          "how-to/summon-workers-on-aws",
+          "how-to/summon-workers-on-fly-io",
+          "how-to/summon-workers-on-google-cloud",
+          "how-to/summon-workers-on-azure",
+          "how-to/summon-workers-on-render",
+          "how-to/summon-workers-over-ssh",
+        ],
+      },
       { title: "When it goes wrong", pages: ["mistakes"] },
       {
         title: "Reference",
