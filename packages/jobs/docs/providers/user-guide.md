@@ -48,9 +48,11 @@ Some ship in @bunnery/jobs itself, built on the same public API:
 `lambdaInvoke` (a Lambda invocation per unit; see
 [On AWS](../../README.md#on-aws-providersaws)), and `./providers/fly`'s
 `flyMachines` (a Fly Machine per unit, woken from a pool or created; see
-[On Fly](../../README.md#on-fly-providersfly)), and `./providers/google`'s
+[On Fly](../../README.md#on-fly-providersfly)), `./providers/google`'s
 `cloudRunJob` (a Cloud Run job execution per unit; see
-[On Google Cloud](../../README.md#on-google-cloud-providersgoogle)).
+[On Google Cloud](../../README.md#on-google-cloud-providersgoogle)), and
+`./providers/azure`'s `acaJob` (a Container Apps job execution per unit;
+see [On Azure](../../README.md#on-azure-providersazure)).
 
 ## 3. Checking compatibility
 

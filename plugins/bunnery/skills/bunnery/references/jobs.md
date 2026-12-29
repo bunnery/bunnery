@@ -735,6 +735,15 @@ The silent ones come first, then the loud ones.
     job's `maxRetries` to `0`: Cloud Run reruns a failed task with the same
     arguments. `jobs.run` has no dedupe, so the controller's marker is the
     only guard. (`lib/providers/google/cloud-run-job.ts`)
+34. **An `acaJob` start that drops the job's own settings.** A Container
+    Apps start's template replaces the job's whole template, so `acaJob`
+    reads the job and sends it back with the summon arguments after the
+    worker container's `args`; name the worker's container in `container`
+    when the job has several. A start cannot change `replicaTimeout`: keep
+    the policy's `maxLifetime` under it. Scope the identity to the one job,
+    since one that can start it can reference the job's secrets. No dedupe,
+    so set the replica retry limit to `0`.
+    (`lib/providers/azure/aca-job.ts`)
 
 ## Testing
 
@@ -849,6 +858,7 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/providers/aws` | summoning workers on AWS: `ecsRunTask`, an ECS task per unit, and `lambdaInvoke`, a Lambda invocation per unit; and `lambdaExecute`, a remote worker's attempts as synchronous Lambda invocations: see [On AWS](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/providers/fly` | summoning workers on Fly: `flyMachines`, a Machine of a pool woken, or one created, per unit: see [On Fly](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/providers/google` | summoning workers on Google Cloud: `cloudRunJob`, a Cloud Run job execution per unit: see [On Google Cloud](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
+| `@bunnery/jobs/providers/azure` | summoning workers on Azure: `acaJob`, a Container Apps job execution per unit: see [On Azure](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4), `resolveAwsCredentials` (AWS's credential chain), `resolveGoogleToken` and `resolveAzureToken` (Google Cloud and Azure access tokens): see [Signing AWS calls](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](https://bunnery.kingsleyweb.net/jobs/reference/targets.md) |
 | `@bunnery/jobs/remote/testing` | the executor test kit, Bun only: `conformRemoteExecutor`, the fault proxies and `spawnExecutor`: see [Testing an executor](https://bunnery.kingsleyweb.net/jobs/reference/targets.md) |
@@ -1137,6 +1147,12 @@ Types: `ConformanceCheck`, `ConformanceOptions`, `ConformanceReport`, `ExecuteCo
 Values: `SUMMON_PAYLOAD_KEY`, `ecsRunTask`, `lambdaExecute`, `lambdaInvoke`
 
 Types: `EcsRunTaskOptions`, `LambdaExecuteOptions`, `LambdaInvokeOptions`
+
+### `@bunnery/jobs/providers/azure`
+
+Values: `acaJob`
+
+Types: `AcaJobOptions`
 
 ### `@bunnery/jobs/providers/fly`
 

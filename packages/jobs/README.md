@@ -100,6 +100,7 @@ Besides this README, every export carries JSDoc, and the
   - [On AWS: `./providers/aws`](#on-aws-providersaws)
   - [On Fly: `./providers/fly`](#on-fly-providersfly)
   - [On Google Cloud: `./providers/google`](#on-google-cloud-providersgoogle)
+  - [On Azure: `./providers/azure`](#on-azure-providersazure)
   - [When the summoner fails: provider errors](#when-the-summoner-fails-provider-errors)
   - [Testing a provider: `./provider/testing`](#testing-a-provider-providertesting)
   - [Signing AWS calls: `./provider/auth`](#signing-aws-calls-providerauth)
@@ -205,6 +206,7 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/providers/aws` | summoning workers on AWS: `ecsRunTask`, an ECS task per unit, and `lambdaInvoke`, a Lambda invocation per unit; and `lambdaExecute`, a remote worker's attempts as synchronous Lambda invocations: see [On AWS](#on-aws-providersaws) |
 | `@bunnery/jobs/providers/fly` | summoning workers on Fly: `flyMachines`, a Machine of a pool woken, or one created, per unit: see [On Fly](#on-fly-providersfly) |
 | `@bunnery/jobs/providers/google` | summoning workers on Google Cloud: `cloudRunJob`, a Cloud Run job execution per unit: see [On Google Cloud](#on-google-cloud-providersgoogle) |
+| `@bunnery/jobs/providers/azure` | summoning workers on Azure: `acaJob`, a Container Apps job execution per unit: see [On Azure](#on-azure-providersazure) |
 | `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4), `resolveAwsCredentials` (AWS's credential chain), `resolveGoogleToken` and `resolveAzureToken` (Google Cloud and Azure access tokens): see [Signing AWS calls](#signing-aws-calls-providerauth) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](#remote-executors-createremoteexecutor) |
 | `@bunnery/jobs/remote/testing` | the executor test kit, Bun only: `conformRemoteExecutor`, the fault proxies and `spawnExecutor`: see [Testing an executor](#testing-an-executor-remotetesting) |
@@ -6045,6 +6047,85 @@ const jobs = new BunJobs({
   Not per job (a task's worker runs many jobs), and egress `"open"`.
 - **Not yet checked against a live account.** It follows Google's
   documentation, and its tests run against a stand-in of the API.
+
+### On Azure: `./providers/azure`
+
+A first-party summoner for [Azure Container Apps jobs](https://learn.microsoft.com/azure/container-apps/jobs),
+through Azure Resource Manager with a token from
+[`resolveAzureToken`](#google-cloud-and-azure-tokens), so no SDK is
+installed. Bun only.
+
+#### Azure Container Apps jobs: `acaJob`
+
+A Container Apps job execution per summoned unit, through `jobs/start`. A
+start's template replaces the job's whole template, so `acaJob` reads the
+job and sends its template back: the summon arguments after the worker
+container's `args`, and the policy's `env` beside the container's own.
+
+```ts
+import { BunJobs } from "@bunnery/jobs";
+import { acaJob } from "@bunnery/jobs/providers/azure";
+
+const jobs = new BunJobs({
+  driver: { type: "sql", url: process.env.DATABASE_URL! },
+  summon: {
+    emails: {
+      summoner: acaJob({
+        subscription: "00000000-0000-0000-0000-000000000000",
+        resourceGroup: "jobs",
+        job: "jobs-worker",
+      }),
+    },
+  },
+});
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `subscription` | required | The Azure subscription's id (a GUID) the job is in. |
+| `resourceGroup` | required | The job's resource group. |
+| `job` | required | The Container Apps job's name: a manual job whose container runs the worker. |
+| `container` | the job's only one | The container that runs the worker. Required when the job has more than one. |
+| `credentials` | Azure's chain | Where the token comes from: `{ tenantId, clientId, clientSecret }`, `{ tenantId, clientId, federatedTokenFile }`, `{ managedIdentity: true }` (or `{ managedIdentity: { clientId } }`), or a function. By default, `AZURE_CLIENT_SECRET`, then `AZURE_FEDERATED_TOKEN_FILE`, then a managed identity. |
+| `endpoint` | `https://management.azure.com` | Another origin, for tests or a sovereign cloud. |
+| `bootBudget` | `180_000` | How long an execution may take to register its worker, in ms. |
+
+- **The worker container's `args` come first.** The summon arguments
+  follow them, so the container's command (or the image's entry point)
+  with its own `args` must start `bun worker.ts` with `runSummoned(worker)`
+  in it. Its environment is sent back as the job holds it, secret
+  references by name, and a variable the policy's `env` also sets takes the
+  policy's value.
+- **Scope the identity to this one job.** The built-in *Container Apps Jobs
+  Operator* role can start jobs. Microsoft warns that "an identity that can
+  start a job can use an execution template to reference job secrets whose
+  names it knows", so treat the summoner's identity as able to read the
+  worker's database credentials. `validate()` reads the job, so a refused
+  read shows there.
+- **One execution per attempt**: when more units are wanted, the controller
+  starts the others on its next passes. The job's own parallelism sets how
+  many replicas an execution runs; keep it at 1.
+- **`maxLifetime` is the worker's own limit.** A start cannot change the
+  job's `replicaTimeout`, so keep the policy's `maxLifetime` under it, or
+  the platform stops the replica first. `validate()` reports the timeout,
+  and warns when the job is not manually triggered.
+- **No dedupe.** `jobs/start` takes no idempotency key, so the controller's
+  in-flight marker is the only guard: a retried summon can start a second
+  execution, as with `lambdaInvoke`. Set the job's replica retry limit to
+  `0` unless a crashed worker should start again.
+- **Errors.** ARM's error code decides before its status: `TooManyRequests`
+  and the other throttles are `throttled`, waiting what `Retry-After` says,
+  or 5 s; `QuotaExceeded` is `quota`, though ARM answers it with a 409. A
+  start refused with a code naming capacity or insufficient resources is
+  `unavailable`: Azure documents no answer for an environment with no room,
+  so this reading is unverified until a live check.
+- **Shutdown**: it declares SIGTERM with a 30 s grace, Kubernetes' default.
+  Container Apps does not document a job replica's grace.
+- **Isolation**: it declares `"container"`: replicas share a node's kernel.
+  Not per job (a replica's worker runs many jobs), and egress `"open"`.
+- **Not yet checked against a live account.** It follows Microsoft's REST
+  reference (API version `2026-07-01`), and its tests run against a
+  stand-in of the API.
 
 ### When the summoner fails: provider errors
 

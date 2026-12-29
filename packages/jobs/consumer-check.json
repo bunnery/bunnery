@@ -297,6 +297,12 @@
       "snippet": "const job = m.cloudRunJob({ project: \"my-project\", region: \"europe-west1\", job: \"jobs-worker\" });\nexport type _job = Expect<IsAny<typeof job>>;\nexport const _facet: import(\"@bunnery/jobs/provider\").SummonFacet = job.summon;\nexport const _region: string = job.config.region;\nexport const _options: t.CloudRunJobOptions = { project: \"my-project\", region: \"europe-west1\", job: \"jobs-worker\", container: \"worker\", credentials: { metadata: true }, bootBudget: 120_000 };\n// @ts-expect-error job is required\nexport const _noJob: t.CloudRunJobOptions = { project: \"my-project\", region: \"europe-west1\" };\n// @ts-expect-error credentials is a Google token source\nm.cloudRunJob({ project: \"my-project\", region: \"europe-west1\", job: \"jobs-worker\", credentials: { accessKeyId: \"AKIDEXAMPLE\" } });"
     },
     {
+      "spelling": "@bunnery/jobs/providers/azure",
+      "values": ["acaJob"],
+      "types": ["AcaJobOptions"],
+      "snippet": "const job = m.acaJob({ subscription: \"00000000-0000-0000-0000-000000000000\", resourceGroup: \"jobs\", job: \"jobs-worker\" });\nexport type _job = Expect<IsAny<typeof job>>;\nexport const _facet: import(\"@bunnery/jobs/provider\").SummonFacet = job.summon;\nexport const _group: string = job.config.resourceGroup;\nexport const _options: t.AcaJobOptions = { subscription: \"00000000-0000-0000-0000-000000000000\", resourceGroup: \"jobs\", job: \"jobs-worker\", container: \"worker\", credentials: { managedIdentity: true }, bootBudget: 120_000 };\n// @ts-expect-error job is required\nexport const _noJob: t.AcaJobOptions = { subscription: \"00000000-0000-0000-0000-000000000000\", resourceGroup: \"jobs\" };\n// @ts-expect-error credentials is an Azure token source\nm.acaJob({ subscription: \"00000000-0000-0000-0000-000000000000\", resourceGroup: \"jobs\", job: \"jobs-worker\", credentials: { metadata: true } });"
+    },
+    {
       "spelling": "@bunnery/jobs/provider/auth",
       "values": [
         "signAwsRequest",
@@ -601,6 +607,11 @@
       "spelling": "@bunnery/jobs/lib/providers/google",
       "values": ["cloudRunJob"],
       "types": ["CloudRunJobOptions"]
+    },
+    {
+      "spelling": "@bunnery/jobs/lib/providers/azure",
+      "values": ["acaJob"],
+      "types": ["AcaJobOptions"]
     },
     {
       "spelling": "@bunnery/jobs/lib/provider/auth",

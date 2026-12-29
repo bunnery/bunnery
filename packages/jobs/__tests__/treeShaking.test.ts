@@ -94,8 +94,12 @@ const GOOGLE_TOKEN_TEXT = "urn:ietf:params:oauth:grant-type:jwt-bearer";
 /** Text only the Azure token helper carries. */
 const AZURE_TOKEN_TEXT = "https://management.azure.com/";
 
-/** Text only the AWS credential chain carries (IMDS's address), which a signer alone must not bundle. */
-const CHAIN_TEXT = "169.254.169.254";
+/**
+ * Text only the AWS credential chain carries (IMDSv2's token header), which
+ * a signer alone must not bundle. Not IMDS's address: Azure's managed
+ * identity calls it too.
+ */
+const CHAIN_TEXT = "x-aws-ec2-metadata-token-ttl-seconds";
 
 /** Text only the signer carries. */
 const SIGNER_TEXT = "AWS4-HMAC-SHA256";
@@ -132,6 +136,12 @@ const CLOUD_RUN_APP = `import { cloudRunJob } from "${MANIFEST.name}/providers/g
 
 /** The Cloud Run jobs provider's identity. */
 const CLOUD_RUN_TEXT = "@bunnery/jobs:cloud-run";
+
+/** An app taking only `acaJob`. */
+const ACA_APP = `import { acaJob } from "${MANIFEST.name}/providers/azure";\nexport const aca = acaJob;\n`;
+
+/** The Container Apps jobs provider's identity. */
+const ACA_TEXT = "@bunnery/jobs:aca";
 
 /** The local provider's identity: no part of an AWS provider. */
 const LOCAL_TEXT = "@bunnery/jobs:local";
@@ -304,6 +314,7 @@ describe("./providers/aws", () => {
     expect(code).not.toContain(LAMBDA_TEXT);
     expect(code).not.toContain(FLY_TEXT);
     expect(code).not.toContain(CLOUD_RUN_TEXT);
+    expect(code).not.toContain(ACA_TEXT);
     expect(code).not.toContain(LOCAL_TEXT);
     expect(code).not.toContain(CONTROLLER_TEXT);
   });
@@ -315,6 +326,7 @@ describe("./providers/aws", () => {
     expect(code).not.toContain(ECS_TEXT);
     expect(code).not.toContain(FLY_TEXT);
     expect(code).not.toContain(CLOUD_RUN_TEXT);
+    expect(code).not.toContain(ACA_TEXT);
     expect(code).not.toContain(LOCAL_TEXT);
     expect(code).not.toContain(CONTROLLER_TEXT);
   });
@@ -426,6 +438,7 @@ describe("./providers/fly", () => {
     expect(code).not.toContain(ECS_TEXT);
     expect(code).not.toContain(LAMBDA_TEXT);
     expect(code).not.toContain(CLOUD_RUN_TEXT);
+    expect(code).not.toContain(ACA_TEXT);
     expect(code).not.toContain(LOCAL_TEXT);
     expect(code).not.toContain(CONTROLLER_TEXT);
   });
@@ -499,6 +512,7 @@ describe("./providers/google", () => {
     expect(code).not.toContain(ECS_TEXT);
     expect(code).not.toContain(LAMBDA_TEXT);
     expect(code).not.toContain(FLY_TEXT);
+    expect(code).not.toContain(ACA_TEXT);
     expect(code).not.toContain(LOCAL_TEXT);
     expect(code).not.toContain(CONTROLLER_TEXT);
   });
@@ -520,5 +534,41 @@ describe("./providers/google", () => {
     );
     const code = await bundle(dir, CLOUD_RUN_APP);
     expect(code).toContain(SIGNER_TEXT);
+  });
+});
+
+describe("./providers/azure", () => {
+  it("bundles acaJob with the Azure token helper, without SigV4, the Google helper, another provider or the summon controller", async () => {
+    const code = await bundle(copyPackage(MANIFEST.sideEffects), ACA_APP);
+    expect(code).toContain(ACA_TEXT);
+    expect(code).toContain(AZURE_TOKEN_TEXT);
+    expect(code).not.toContain(SIGNER_TEXT);
+    expect(code).not.toContain(CHAIN_TEXT);
+    expect(code).not.toContain(GOOGLE_TOKEN_TEXT);
+    expect(code).not.toContain(ECS_TEXT);
+    expect(code).not.toContain(LAMBDA_TEXT);
+    expect(code).not.toContain(FLY_TEXT);
+    expect(code).not.toContain(CLOUD_RUN_TEXT);
+    expect(code).not.toContain(LOCAL_TEXT);
+    expect(code).not.toContain(CONTROLLER_TEXT);
+  });
+
+  it("negative control: a Container Apps provider that reaches the Google helper bundles it", async () => {
+    const dir = copyPackage(MANIFEST.sideEffects);
+    const aca = join(
+      dir,
+      "node_modules",
+      ...MANIFEST.name.split("/"),
+      "lib",
+      "providers",
+      "azure",
+      "aca-job.ts",
+    );
+    writeFileSync(
+      aca,
+      `${readFileSync(aca, "utf8")}\nimport { resolveGoogleToken as planted } from "../../provider/auth/index";\nconsole.log(planted);\n`,
+    );
+    const code = await bundle(dir, ACA_APP);
+    expect(code).toContain(GOOGLE_TOKEN_TEXT);
   });
 });

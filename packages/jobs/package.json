@@ -91,6 +91,11 @@
       "types": "./dts/providers/fly.d.ts",
       "default": "./lib/providers/fly.ts"
     },
+    "./providers/azure": {
+      "@bunnery/source": "./lib/providers/azure.ts",
+      "types": "./dts/providers/azure.d.ts",
+      "default": "./lib/providers/azure.ts"
+    },
     "./providers/google": {
       "@bunnery/source": "./lib/providers/google.ts",
       "types": "./dts/providers/google.d.ts",
