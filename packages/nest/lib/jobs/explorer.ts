@@ -108,6 +108,8 @@ export interface Wrapper {
   readonly isTransient: boolean;
   /** Whether nothing in its tree is request-scoped. */
   isDependencyTreeStatic: () => boolean;
+  /** Whether its tree is durable: resolved per `ContextIdStrategy` tree, not per job. */
+  isDependencyTreeDurable: () => boolean;
   /** The module holding it. */
   readonly host?: {
     /** The enhancer classes Nest found on its providers while scanning. */
@@ -531,9 +533,17 @@ export function handlerInvoker<
   }
   return async (job, ctx) => {
     // Consults a ContextIdStrategy, so a durable tree (a tenant per job) can
-    // attach; it writes nothing on the job. Public API only, as @nestjs/cqrs.
+    // attach. REQUEST is what Nest's router registers for an HTTP request: a
+    // durable tree's is the strategy's payload, any other tree's the job with
+    // the payload laid over it (no payload, the job as it is). Public API
+    // only, as @nestjs/cqrs.
     const contextId = ContextIdFactory.getByRequest(job);
-    deps.moduleRef.registerRequestByContextId(job, contextId);
+    deps.moduleRef.registerRequestByContextId(
+      wrapper.isDependencyTreeDurable()
+        ? contextId.payload
+        : Object.assign(job, contextId.payload),
+      contextId,
+    );
     const resolved: unknown = await deps.moduleRef.resolve(
       wrapper.token,
       contextId,

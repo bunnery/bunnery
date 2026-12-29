@@ -797,6 +797,144 @@ describe("request scope", () => {
     expect(third!.result).not.toBe(first!.result);
   });
 
+  /** A strategy that keys durable trees by the job's tenant and hands the tenant over as its payload. */
+  function tenantStrategy(): void {
+    const tenants = new Map<
+      string,
+      ReturnType<typeof ContextIdFactory.create>
+    >();
+    ContextIdFactory.apply({
+      attach(contextId, request) {
+        const tenant = isBunJob<{ tenant: string }>(request)
+          ? request.data.tenant
+          : "http";
+        let durable = tenants.get(tenant);
+        if (durable === undefined) {
+          durable = ContextIdFactory.create();
+          tenants.set(tenant, durable);
+        }
+        return {
+          resolve: (info: HostComponentInfo) =>
+            info.isTreeDurable ? durable : contextId,
+          payload: { tenant },
+        };
+      },
+    });
+    cleanups.push(() => {
+      ContextIdFactory.apply({ attach: () => undefined });
+    });
+  }
+
+  it("a durable tree's REQUEST is the strategy's payload, as on HTTP", async () => {
+    tenantStrategy();
+    const seen: unknown[] = [];
+
+    @Injectable({ scope: Scope.REQUEST, durable: true })
+    class Tenant {
+      constructor(@Inject(REQUEST) readonly request: { tenant?: string }) {
+        seen.push(request);
+      }
+    }
+
+    // Request-scoped only through `Tenant`, so its whole tree is durable: on
+    // HTTP the same holds for a controller, whose tree's durability decides.
+    @Processor("payloads")
+    class ByTenant {
+      constructor(readonly tenant: Tenant) {}
+
+      @Process()
+      run() {
+        return this.tenant.request.tenant;
+      }
+    }
+
+    @Module({
+      imports: [
+        BunJobsModule.forRoot(contextOptions()),
+        BunJobsModule.registerQueue({ name: "payloads" }),
+      ],
+      providers: [Tenant, ByTenant],
+    })
+    class AppModule {}
+
+    const app = await boot(AppModule);
+    const { queue, ref } = queueOf(app, "payloads");
+    const settled = watch(ref.worker);
+    const a = await queue.add("x", { tenant: "a" });
+    const b = await queue.add("x", { tenant: "b" });
+    expect((await settled(a.id)).result).toBe("a");
+    expect((await settled(b.id)).result).toBe("b");
+    expect(seen).toEqual([{ tenant: "a" }, { tenant: "b" }]);
+  });
+
+  it("a tree that is not durable gets the job as REQUEST, the payload laid over it", async () => {
+    tenantStrategy();
+
+    @Injectable({ scope: Scope.REQUEST })
+    class PerJob {
+      constructor(@Inject(REQUEST) readonly job: Job & { tenant?: string }) {}
+    }
+
+    @Processor("laid-over")
+    class LaidOver {
+      constructor(readonly perJob: PerJob) {}
+
+      @Process()
+      run(job: Job) {
+        return [this.perJob.job === job, this.perJob.job.tenant];
+      }
+    }
+
+    @Module({
+      imports: [
+        BunJobsModule.forRoot(contextOptions()),
+        BunJobsModule.registerQueue({ name: "laid-over" }),
+      ],
+      providers: [PerJob, LaidOver],
+    })
+    class AppModule {}
+
+    const app = await boot(AppModule);
+    const { queue, ref } = queueOf(app, "laid-over");
+    const settled = watch(ref.worker);
+    const job = await queue.add("x", { tenant: "c" });
+    expect((await settled(job.id)).result).toEqual([true, "c"]);
+  });
+
+  it("a transient processor over a durable tree hands that tree the payload", async () => {
+    tenantStrategy();
+
+    @Injectable({ scope: Scope.REQUEST, durable: true })
+    class Tenant {
+      constructor(@Inject(REQUEST) readonly request: { tenant?: string }) {}
+    }
+
+    @Processor("transient-durable", { scope: Scope.TRANSIENT })
+    class PerJob {
+      constructor(readonly tenant: Tenant) {}
+
+      @Process()
+      run() {
+        return this.tenant.request.tenant;
+      }
+    }
+
+    @Module({
+      imports: [
+        BunJobsModule.forRoot(contextOptions()),
+        BunJobsModule.registerQueue({ name: "transient-durable" }),
+      ],
+      providers: [Tenant, PerJob],
+    })
+    class AppModule {}
+
+    const app = await boot(AppModule);
+    const { queue, ref } = queueOf(app, "transient-durable");
+    const settled = watch(ref.worker);
+    const job = await queue.add("x", { tenant: "d" });
+    expect((await settled(job.id)).result).toBe("d");
+  });
+
   it("a transient processor is resolved per job as well", async () => {
     const instances = new Set<unknown>();
 
