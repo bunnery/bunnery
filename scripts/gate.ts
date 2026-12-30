@@ -42,6 +42,11 @@
  * alone phase's included, since packing writes @bunnery/ui's `dist/`, which a
  * UI then serves in place of its source; so they run last.
  *
+ * **Nested projects are installed first.** Every directory below the root
+ * with a `bun.lock` of its own (outside `docs/`), found from the tree, gets
+ * `bun install --frozen-lockfile` before any check starts
+ * ({@link installNested}); a failed install stops the gate.
+ *
  * **Tickets come from the tree**: `<session>-<check>-<tree>`, where `<tree>`
  * is the first 8 characters of the working tree's git tree id (committed or
  * not, untracked files included, ignored ones not). A changed tree gets new
@@ -319,6 +324,83 @@ function lintDirectories(root: string): string[] {
     }
   }
   return out.sort();
+}
+
+/**
+ * Every project with a `bun.lock` of its own below the root, found from the
+ * tree (tracked, and untracked but not ignored, so a new one counts before
+ * its commit), each a directory relative to `root`, sorted. The root's lock
+ * is the workspace's, installed before the gate; `docs/` holds the plans'
+ * evidence, which no check reads; `node_modules` is never in git's view.
+ */
+export function nestedLockProjects(root: string): string[] {
+  const listed = Bun.spawnSync({
+    cmd: [
+      "git",
+      "ls-files",
+      "--cached",
+      "--others",
+      "--exclude-standard",
+      "-z",
+      "--",
+      "*bun.lock",
+    ],
+    cwd: root,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  if (listed.exitCode !== 0)
+    throw new Error(`git ls-files failed: ${listed.stderr.toString().trim()}`);
+  const dirs = new Set<string>();
+  for (const path of listed.stdout.toString().split("\0")) {
+    if (basename(path) !== "bun.lock") continue;
+    const dir = dirname(path);
+    if (dir === "." || dir === "docs" || dir.startsWith("docs/")) continue;
+    if (dir.split("/").includes("node_modules")) continue;
+    if (!existsSync(join(root, dir, "package.json"))) continue;
+    if (!existsSync(join(root, path))) continue; // deleted, not yet committed
+    dirs.add(dir);
+  }
+  return [...dirs].sort();
+}
+
+/** The command that installs one nested project, as its lock says. */
+export const NESTED_INSTALL = ["bun", "install", "--frozen-lockfile"] as const;
+
+/**
+ * Installs every nested project ({@link nestedLockProjects}) frozen, one
+ * after another, before any check runs, so the type check and every check in
+ * such a directory read what its lock records. Each install's output goes to
+ * `install-<slug>.log` in `logDir`. Resolves the directories whose install
+ * failed, with their logs.
+ */
+export async function installNested(
+  root: string,
+  logDir: string,
+  print: (line: string) => void,
+): Promise<{ dir: string; log: string }[]> {
+  mkdirSync(logDir, { recursive: true });
+  const failed: { dir: string; log: string }[] = [];
+  const dirs = nestedLockProjects(root);
+  for (const dir of dirs) {
+    const log = join(logDir, `install-${dir.replaceAll(/[^\w.-]+/g, "-")}.log`);
+    const out = openSync(log, "w");
+    try {
+      const child = Bun.spawn({
+        cmd: [...NESTED_INSTALL],
+        cwd: join(root, dir),
+        stdout: out,
+        stderr: out,
+      });
+      if ((await child.exited) !== 0) failed.push({ dir, log });
+    } finally {
+      closeSync(out);
+    }
+  }
+  print(
+    `gate: installed ${dirs.length - failed.length} nested projects frozen${failed.length > 0 ? `, ${failed.length} failed` : ""}`,
+  );
+  return failed;
 }
 
 /** A check name from a path: `examples/ui/jobs` → `ui-jobs`. */
@@ -1530,6 +1612,10 @@ export async function main(argv: readonly string[]): Promise<number> {
     console.log(
       `gate: tree ${tree.slice(0, 8)}, ${checks.length} checks, logs in ${logDir}`,
     );
+    for (const dir of nestedLockProjects(ROOT))
+      console.log(
+        `${"install".padEnd(9)} ${dir.padEnd(28)} ${"(direct, first)".padEnd(40)} cd ${dir} && ${NESTED_INSTALL.join(" ")}`,
+      );
     for (const check of checks) {
       const ticket =
         check.kind === "light"
@@ -1562,6 +1648,16 @@ export async function main(argv: readonly string[]): Promise<number> {
     `gate: tree ${tree.slice(0, 8)}, ${checks.length} checks, logs in ${logDir}`,
   );
   const started = performance.now();
+  const installs = await installNested(ROOT, logDir, (line) =>
+    console.log(line),
+  );
+  if (installs.length > 0) {
+    for (const { dir, log } of installs)
+      console.error(
+        `gate: bun install --frozen-lockfile failed in ${dir}: ${log}`,
+      );
+    return 1;
+  }
   const results = await runGate(checks, {
     root: ROOT,
     session: args.session,

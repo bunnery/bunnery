@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   afterAll,
   beforeAll,
@@ -26,8 +26,10 @@ import {
   exampleDirectories,
   formatResults,
   gateChecks,
+  installNested,
   kindFromHistory,
   matches,
+  nestedLockProjects,
   parseExports,
   parseGateArgs,
   planErrors,
@@ -737,4 +739,115 @@ exec "$@"
     expect(results[0]?.ticket).toBe("t-lat-a-99999999");
     expect(events()).toContain("start lat-a");
   }, 30_000);
+});
+
+describe("the nested projects the gate installs first", () => {
+  let dir: string;
+  const git = (...args: string[]) =>
+    Bun.spawnSync({ cmd: ["git", ...args], cwd: dir, stdout: "pipe" });
+  /** A project at `path` with a `file:` dependency, its lock written by bun. */
+  const project = (path: string) => {
+    const at = join(dir, path);
+    mkdirSync(join(at, "dep"), { recursive: true });
+    writeFileSync(
+      join(at, "dep", "package.json"),
+      JSON.stringify({ name: "dep", version: "1.0.0" }),
+    );
+    writeFileSync(
+      join(at, "package.json"),
+      JSON.stringify({
+        name: path.replaceAll("/", "-"),
+        private: true,
+        dependencies: { dep: "file:./dep" },
+      }),
+    );
+    const made = Bun.spawnSync({
+      cmd: [process.execPath, "install"],
+      cwd: at,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(made.exitCode, made.stderr.toString()).toBe(0);
+  };
+
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), "gate-locks-"));
+    git("init", "-q");
+    writeFileSync(join(dir, ".gitignore"), "ignored/\n");
+    project("."); // the workspace's own: installed before the gate
+    project("a");
+    project("tools/b");
+    project("docs/plans/x/evidence"); // a plan's evidence: no check reads it
+    project("ignored/c"); // ignored by git
+    mkdirSync(join(dir, "loose"));
+    writeFileSync(join(dir, "loose", "bun.lock"), "{}"); // no package.json
+    git("add", "-A");
+    git(
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@example.com",
+      "commit",
+      "-qm",
+      "x",
+    );
+  });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  test("are found from the tree, outside docs/, the root and ignored paths", () => {
+    expect(nestedLockProjects(dir)).toEqual(["a", "tools/b"]);
+  });
+
+  test("include a new project before it is committed, with no list to edit", () => {
+    project("new/one");
+    try {
+      expect(nestedLockProjects(dir)).toEqual(["a", "new/one", "tools/b"]);
+    } finally {
+      rmSync(join(dir, "new"), { recursive: true, force: true });
+    }
+  });
+
+  test("are installed frozen, and a stale lock is reported with its log", async () => {
+    project("stale");
+    try {
+      // The manifest moves on and the lock does not: a frozen install refuses.
+      writeFileSync(
+        join(dir, "stale", "package.json"),
+        JSON.stringify({ name: "stale", private: true, dependencies: {} }),
+      );
+      const lines: string[] = [];
+      const failed = await installNested(dir, join(dir, "logs"), (line) =>
+        lines.push(line),
+      );
+      expect(failed.map((entry) => entry.dir)).toEqual(["stale"]);
+      expect(readFileSync(failed[0].log, "utf8")).toContain("frozen");
+      expect(lines).toEqual([
+        "gate: installed 2 nested projects frozen, 1 failed",
+      ]);
+    } finally {
+      rmSync(join(dir, "stale"), { recursive: true, force: true });
+    }
+  });
+
+  test("cover every bun.lock in this repository outside docs/", () => {
+    // Found another way, by walking the directories, so that a hand list in
+    // place of the discovery fails here once a project is added.
+    const onDisk = [
+      ...new Bun.Glob("**/bun.lock").scanSync({ cwd: ROOT, onlyFiles: true }),
+    ]
+      .filter(
+        (path) =>
+          !path.split("/").includes("node_modules") &&
+          !path.startsWith("docs/") &&
+          path !== "bun.lock" &&
+          !Bun.spawnSync({
+            cmd: ["git", "check-ignore", "-q", path],
+            cwd: ROOT,
+          }).success,
+      )
+      .map((path) => dirname(path));
+    const found = nestedLockProjects(ROOT);
+    expect(onDisk.filter((path) => !found.includes(path))).toEqual([]);
+    expect(found.length).toBeGreaterThanOrEqual(16);
+  });
 });

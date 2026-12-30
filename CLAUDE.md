@@ -955,7 +955,14 @@ left out the same way), in
 `examples/docs/move-from/` (the "Move from another library" guides' files, a
 project of its own for the libraries a reader moves from, such as
 cache-manager and Keyv; left out the same way), before `scripts/typecheck.ts`, or their
-projects fail on missing modules. **Frozen, not plain**: a plain `bun install`
+projects fail on missing modules. **`bun scripts/gate.ts` does this itself**:
+before any check it installs, frozen, every directory with a `bun.lock` of its
+own that git sees (tracked, or untracked and not ignored), outside the root and
+`docs/` (`nestedLockProjects`, tested in `scripts/__tests__/gate.test.ts`), so
+a new nested project needs no list edit there; `--dry-run` prints them. By
+hand, in a fresh worktree:
+`git ls-files -co --exclude-standard -- '*bun.lock' | grep -v -e '^bun.lock$' -e '^docs/' | xargs -n1 dirname | while read -r d; do (cd "$d" && bun install --frozen-lockfile); done`.
+**Frozen, not plain**: a plain `bun install`
 re-resolves against the registry and rewrites the lock, so the gate checks
 whatever was published that day. Measured 2026-10-17: on Bun 1.4.4-canary a
 plain install in the template pulled `@types/busboy` 1.5.5 and strtok3 10.6.0

@@ -111,13 +111,18 @@ The machine rebooted on 2026-10-22, which empties `/tmp`. Before any gate:
    ([Worktrees and branches](#worktrees-and-branches)): `bun install` at
    its root, then `bun install --frozen-lockfile` in
    `packages/common/bench`, `packages/jobs/bench`,
-   `packages/cache/bench`, `packages/jobs/e2e/workerd`, `benchmarks/`, `templates/compute-provider/`,
+   `packages/cache/bench`, `packages/jobs/e2e/workerd`,
+   `packages/jobs/e2e/adapter-types`, `packages/jobs/e2e/deno`,
+   `benchmarks/` (and its `bunavel/` and `hyper/`), `templates/compute-provider/`,
    `site/`, `tools/vscode-bun-lint/`,
    `examples/docs/client/how-to/bundle-arktype-schemas/`,
    `examples/docs/contract/how-to/use-arktype/`,
    `examples/docs/client/how-to/keep-data-across-reloads/` and
    `examples/docs/move-from/`, then
-   `bun scripts/typecheck.ts` (32 projects).
+   `bun scripts/typecheck.ts`. That is every directory with a `bun.lock` of
+   its own outside `docs/`; `bun scripts/gate.ts` installs them itself, found
+   from the tree, before any check (`CLAUDE.md`, "Dev workflow", has the
+   one-line loop).
 
 ### On another machine
 
@@ -791,7 +796,9 @@ short:
   `package.json`'s `check` script, and the root's runs the whole repo. In a
   fresh worktree, first `bun install --frozen-lockfile` in
   `packages/common/bench`, `packages/jobs/bench`,
-  `packages/cache/bench`, `packages/jobs/e2e/workerd`, `benchmarks/`, `templates/compute-provider/`,
+  `packages/cache/bench`, `packages/jobs/e2e/workerd`,
+  `packages/jobs/e2e/adapter-types`, `packages/jobs/e2e/deno`,
+  `benchmarks/` (and its `bunavel/` and `hyper/`), `templates/compute-provider/`,
   `site/`, `tools/vscode-bun-lint/`,
   `examples/docs/client/how-to/bundle-arktype-schemas/`,
   `examples/docs/contract/how-to/use-arktype/`,
