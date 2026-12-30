@@ -539,6 +539,7 @@ export const sections: Section[] = [
           "how-to/log-with-pino",
           "how-to/mount-a-fetch-handler",
           "how-to/enable-cors",
+          "how-to/keep-cors-headers-on-errors",
           "how-to/compress-responses",
           "how-to/return-values",
           "how-to/declare-response-statuses",
