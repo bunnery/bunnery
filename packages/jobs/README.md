@@ -10337,6 +10337,30 @@ app.use(
 `api.asyncapi()` is `undefined` when the API serves no socket, so check it
 before handing it on, as above.
 
+**Behind an app-level `encryptedRoute()`.** An `encryptedRoute()` of
+`@bunnery/encryption/http` that the app puts in front of the API is not one of
+the API's routes, so `/openapi.json` and `api.openapi()` cannot see it, and a
+docs viewer reading them (`docsUi()`, `docsRouter()`) sends every try-it in
+plain text, which it refuses with `415`. `encrypted` marks the operations
+`x-bunnery-encryption` anyway, the mark `encryptedRoute()` writes, so the
+viewer encrypts their try-its and `bun-client generate` gives them
+`encrypted: true`:
+
+```ts
+const api = createJobsApi({ jobs, basePath: "/admin/jobs-api", authorize, encrypted: true });
+app.use(api.basePath, encryptedRoute(decryptor, { replay }));
+app.use(api.basePath, api.router);
+```
+
+`true` marks every operation; `{ paths }` only those it names, relative to
+`basePath` and as the document writes them: `"/queues/{queue}/limits"`
+(every operation of that path) or `"POST /queues/{queue}/pause"` (one).
+An empty list, or a path or operation the document does not have (one that
+`readOnly` or `actions` left out included), throws `ConfigError` when the
+API is made; a path written with `basePath` is told the relative one. It
+changes only the document: the decryption stays `encryptedRoute()`, and the
+live socket is encrypted by `websocket.encryption`.
+
 HTML viewers are **off by default** (`docs.ui: false`) and deliberately so:
 they load third-party script into an origin holding admin cookies, and "try it
 out" is a mutation console. With `docs.ui: true` you get Swagger UI at

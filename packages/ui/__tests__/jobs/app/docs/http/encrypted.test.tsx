@@ -1,12 +1,13 @@
 /**
  * The jobs console's HTTP reference, mounted or embedded with the host's
  * `encryptor`: a try-it goes encrypted even though the API's own document
- * marks no operation `x-bunnery-encryption`. That is what
- * `createJobsApi().openapi()` serves when the app puts `encryptedRoute()` in
- * front of the API's router (bunnery/bunnery#1353), and every route of the
- * console's own API is behind it, so the console encrypts every call it
- * makes. The standalone docs viewer's rule (a try-it encrypted only for a
- * marked operation, `app/docs/encryptedFetch.ts`) is not the console's: its
+ * marks no operation `x-bunnery-encryption`, as `createJobsApi().openapi()`
+ * does when the app puts `encryptedRoute()` in front of the API's router and
+ * leaves `encrypted` unset. Every route of the console's own API is behind
+ * that route, so the console encrypts every call it makes, marks or none.
+ * `createJobsApi({ encrypted })` marks the API's own document for the
+ * standalone docs viewer, whose rule (a try-it encrypted only for a marked
+ * operation, `app/docs/encryptedFetch.ts`) is not the console's: its
  * reference sends through the console's own client
  * (`app/jobs/screens/docs/http/index.tsx`), whose `fetch` is the kit's
  * `mountFetch` over the encryptor for every request. The negative control

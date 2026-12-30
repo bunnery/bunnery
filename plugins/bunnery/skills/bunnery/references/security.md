@@ -552,6 +552,14 @@ The silent ones come first, then the loud ones.
     `breakGlass: true` to tell one (`false` for every other operator), or
     ask `GET /meta/permissions` for what the session may do; never gate on
     `roles` alone. (`lib/control/routes.ts`)
+47. **A docs viewer's try-its refused `415` behind `encryptedRoute()`.** An
+    `encryptedRoute()` the app puts in front of `createSecurityApi`'s router
+    is not one of its routes, so `/openapi.json` marks nothing and
+    `docsUi()` sends every try-it plain. Pass `encrypted: true`, or
+    `encrypted: { paths: ["/bans", "/bans/{id}"] }` for the part an
+    `encryptedRoute()` covers (relative to `basePath`, as the document writes
+    them): only the document changes. A path or operation the document lacks
+    throws `ConfigError` when the API is made. (`lib/control/encrypted.ts`)
 
 ## Testing
 

@@ -829,6 +829,16 @@ The silent ones come first, then the loud ones.
     retry counts only once `syncSchema()` has added `attempt_resets`. Across
     the upgrade, an attempt already in flight gets a new key and may run once
     more. (`lib/queue/endpoint/target.ts`)
+54. **A docs viewer's try-its refused `415` behind `encryptedRoute()`.** An
+    `encryptedRoute()` the app puts in front of the API is not one of its
+    routes, so `/openapi.json` marks nothing and `docsUi()` sends every
+    try-it plain. Pass `encrypted: true` (or `{ paths }`, relative to
+    `basePath` in the document's form: `"/queues/{queue}/limits"`,
+    `"POST /queues/{queue}/pause"`) to `createJobsApi`: it marks the
+    operations `x-bunnery-encryption` and changes nothing else. A path the
+    document lacks (one `readOnly` pruned included) throws `ConfigError`.
+    The jobs console needs none of it: it encrypts every call.
+    (`lib/api/spec/encrypted.ts`)
 
 ## Testing
 

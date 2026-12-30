@@ -301,6 +301,7 @@ export function servedFeatures(
       mode: config.mode,
       basePath: config.basePath,
       readOnly: false,
+      encrypted: config.encrypted,
       listQueues: config.listQueues,
       authorize: config.authorize,
       allowUnauthenticated: config.allowUnauthenticated,

@@ -13,6 +13,7 @@ import {
   PageInfoSchema,
   ProblemSchema,
 } from "../schemas/common";
+import { encryptionExtension, ENCRYPTION_EXTENSION } from "./encrypted";
 import { pruneSchemaComponents } from "./refs";
 import { openApiSecurity } from "./security";
 import type { JsonObject } from "@bunnery/common/contract";
@@ -319,7 +320,11 @@ export function generateOpenApi(
         `Two routes are registered for ${def.method} ${def.path}`,
       );
     }
-    item[method] = operation(def, config, names, emit);
+    const described = operation(def, config, names, emit);
+    if (config.encrypted?.marks(method, path) === true) {
+      described[ENCRYPTION_EXTENSION] = encryptionExtension();
+    }
+    item[method] = described;
 
     for (const tag of def.tags) {
       if (!tags.includes(tag)) {
@@ -327,6 +332,11 @@ export function generateOpenApi(
       }
     }
   }
+
+  config.encrypted?.check(
+    "createJobsApi(): encrypted",
+    (message, details) => new ConfigError(message, details),
+  );
 
   // The API-wide schemas are registered whatever was routed, so every
   // document names them the same way; pruning below then drops the ones no

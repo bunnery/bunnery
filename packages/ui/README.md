@@ -1376,7 +1376,12 @@ requests](#encrypting-a-served-pages-requests)); an unmarked operation is
 tried in plain text, as its route expects. That rule is the docs
 viewer's alone: the jobs UI's API reference sends its try-it requests through
 the UI's own client, so they are encrypted like every other call to its API,
-whatever the API's document marks.
+whatever the API's document marks. A docs viewer pointed at a management
+API's own `/openapi.json`, behind an `encryptedRoute()` the app put in front
+of the API, finds its operations marked when the API is made with
+`encrypted` (`createJobsApi({ encrypted: true })`, `createSecurityApi({
+encrypted: { paths } })`, @bunnery/jobs and @bunnery/security of the same
+version or later).
 
 **The jobs UI's live updates are encrypted too**, when its API's socket is:
 `createJobsApi`'s `websocket.encryption` (@bunnery/jobs of the same
@@ -1859,10 +1864,12 @@ const ui = jobsUi({ api, basePath: "/admin/jobs", encryption: { publicKeys: PUBL
     document marks with `x-bunnery-encryption`. `encryptedRoute()` records
     that mark on the routes it covers, and `docsRouter()`'s OpenAPI document
     carries it per operation; the try-it request of an unmarked operation is
-    sent plain, as its route expects. A document made elsewhere, such as an
-    API's own `openapi()` mounted behind an `encryptedRoute()` it cannot
-    see, has no marks until `markEncrypted()` of `@bunnery/encryption/http`
-    adds them. A thunk's document comes from the viewer's own
+    sent plain, as its route expects. A document made elsewhere has no marks
+    of its own: a management API's own `openapi()`, mounted behind an
+    `encryptedRoute()` it cannot see, carries them when the API is made with
+    `encrypted` (`createJobsApi({ encrypted: true })`,
+    `createSecurityApi({ encrypted })`), and `markEncrypted()` of
+    `@bunnery/encryption/http` marks any other. A thunk's document comes from the viewer's own
     `document.json`, plain;
   - **the sign-in pages**: every call to better-auth, the CAPTCHA's retry
     with its token included (below).

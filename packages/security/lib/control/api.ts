@@ -20,7 +20,8 @@ import type { AuditCheckpoint } from "../store/types";
 import type { AuditVerifyDto, CompiledBundleDto } from "./contract/types";
 import { csrf } from "../http/csrf";
 import { agentEventsRoute } from "./agentEvents";
-import { resolveOptions } from "./options";
+import { ENCRYPTED_OPTION, resolveOptions } from "./options";
+import { markDocument } from "./encrypted";
 import { ControlPlane } from "./plane";
 import { hostSessions, OperatorSessions, setSessions } from "./sessions";
 import type { SecurityApiSessions } from "./sessions";
@@ -239,17 +240,19 @@ export function createSecurityApi(options: SecurityApiOptions): SecurityApi {
   for (const spec of routes(resolved, hub, alerts, names))
     spec.add(router, resolved, plane, guard);
 
+  /** The routes' OpenAPI document, with the operations `encrypted` names marked. */
+  const openapiDocument = () => {
+    const { document } = generateOpenApi(router, {
+      title: resolved.docs.title,
+      version: resolved.docs.version,
+      servers: [{ url: resolved.basePath }],
+    });
+    if (resolved.encrypted !== undefined)
+      markDocument(document, resolved.encrypted);
+    return document;
+  };
   const documents = {
-    openapi: () =>
-      liftPolicyComponent(
-        writtenObject(
-          generateOpenApi(router, {
-            title: resolved.docs.title,
-            version: resolved.docs.version,
-            servers: [{ url: resolved.basePath }],
-          }).document,
-        ),
-      ),
+    openapi: () => liftPolicyComponent(writtenObject(openapiDocument())),
     asyncapi: () =>
       mergeAsyncApi(
         writtenObject(
@@ -268,6 +271,21 @@ export function createSecurityApi(options: SecurityApiOptions): SecurityApi {
   };
   router.get("/openapi.json", (_req, res) => res.json(documents.openapi()));
   router.get("/asyncapi.json", (_req, res) => res.json(documents.asyncapi()));
+  // Every route is registered: an operation `encrypted.paths` names must be
+  // one of them, or its requests would be documented as plain.
+  if (resolved.encrypted?.named === true) {
+    openapiDocument();
+    try {
+      resolved.encrypted.check(
+        ENCRYPTED_OPTION,
+        (message, details) => new ConfigError(message, details),
+      );
+    } catch (error) {
+      // Nothing is returned to close what was started: close it here.
+      alerts?.close();
+      throw error;
+    }
+  }
 
   router.use(((error, _req, res, _next) => {
     if (error instanceof ApiProblem) {

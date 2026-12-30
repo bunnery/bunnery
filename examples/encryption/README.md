@@ -108,6 +108,17 @@ the jobs console's own client, against `createJobsApi`'s
 | [`behind-a-proxy.ts`](./08-jobs-live/behind-a-proxy.ts) | a proxy that rewrites the path: `WRONG_ROUTE` without the server's `websocket.encryption.path`, live with it; a client past the proxy with `sealedPath`, and its control |
 | [`cli-tail.ts`](./08-jobs-live/cli-tail.ts) | an ops command tailing a queue's failures: `createSocket` sending a bearer token, a state line from `onChange`, and a wrong token refused |
 
+### 09 — The management APIs' documents
+
+`createJobsApi({ encrypted })` and `createSecurityApi({ encrypted })`, for an
+API behind an `encryptedRoute()` the app puts in front of it, which the API's
+own OpenAPI document cannot see. The docs viewer over such a document, in
+Chrome, is [`examples/ui/docs/05-served/management-api.ts`](../ui/docs/05-served/management-api.ts).
+
+| File | Shows |
+|---|---|
+| [`management-apis.ts`](./09-api-documents/management-apis.ts) | the jobs API behind an app-level `encryptedRoute()`: its document, read encrypted, marks nothing without the option (the control) and every operation `x-bunnery-encryption` with `encrypted: true`; the security API with `encrypted: { paths: ["/bans", "/bans/{id}"] }` and `encryptedRoute()` in front of `/bans` alone: only those operations marked, an unmarked one answered plain, a marked one refused plain (`415`) and answered encrypted; `ConfigError` when the API is made for an empty list, a path the document does not have, a path written with `basePath`, and an operation it does not have |
+
 A NestJS application is in
 [`examples/nest/16-encryption`](../nest/16-encryption), and a page to try it on
 by hand in the [playground](../../playground).

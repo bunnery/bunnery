@@ -1,0 +1,185 @@
+---
+title: Encrypt API docs "Try it" behind encryptedRoute
+navTitle: Mark an API's document encrypted
+description: Mark the operations of the @bunnery/jobs and @bunnery/security APIs' own OpenAPI documents as encrypted, so a docs viewer encrypts their "Try it" requests.
+related:
+  - /encryption/how-to/encrypt-a-whole-request/
+  - /encryption/how-to/encrypt-the-consoles/
+  - /ui/docs-viewer/
+  - /encryption/how-to/encrypt-typed-client-calls/
+---
+
+When you put `encryptedRoute` in front of the jobs or security management API, every request to it must be encrypted. The API's own OpenAPI document cannot see that route, because it is your app's and not one of the API's own. So a docs viewer reading that document sends each "Try it" request in plain text, and the API refuses it with `415`. In this guide you tell the API that it is served encrypted, so its document marks its operations, and the viewer encrypts them.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. If you are new to @bunnery/encryption, start with [Encrypt whole requests and replies](/encryption/how-to/encrypt-a-whole-request/): this guide uses the same `encryptedRoute`.
+
+## 1. Make a project and a key pair
+
+```sh title="Terminal"
+mkdir private-api-docs
+cd private-api-docs
+bun init -y
+bun add @bunnery/encryption @bunnery/common @bunnery/jobs @bunnery/ui
+bunx @bunnery/encryption keygen > .env
+```
+
+The last line makes a private key for your server and a public key for the docs page, and saves both in `.env`.
+
+## 2. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/encryption/how-to/mark-api-documents-encrypted/server.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { encryptedRoute, memoryReplayStore } from "@bunnery/encryption/http";
+import { createDecryptor } from "@bunnery/encryption/server";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+import { docsUi } from "@bunnery/ui/docs";
+
+const decryptor = createDecryptor({ keys: Bun.env.ENCRYPTION_PRIVATE_KEYS! });
+
+// Some work to look at: a queue with one email waiting.
+const jobs = new BunJobs({ namespace: "my-app" });
+await jobs.queue("emails").add("welcome", { to: "ada@example.com" });
+
+// Only you, on this computer, for now.
+const fromThisComputer = (req: BunRequest) =>
+  ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.ip);
+
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs-api",
+  authorize: fromThisComputer,
+  // No live updates in this guide.
+  websocket: false,
+  // The encryptedRoute below covers every operation: say so in the document.
+  encrypted: true,
+});
+
+// A docs viewer that reads the API's own document, and encrypts with the
+// public key the operations that document marks.
+const docs = docsUi({
+  document: "/admin/jobs-api/openapi.json",
+  basePath: "/admin/api-docs",
+  encryption: { publicKeys: Bun.env.ENCRYPTION_PUBLIC_KEY! },
+});
+
+const app = new BunHttpAdapter();
+// Every request to the API must be encrypted.
+const replay = { store: memoryReplayStore() };
+app.use(api.basePath, encryptedRoute(decryptor, { replay }));
+app.use(api.basePath, api.router);
+app.use(docs.basePath, docs.router);
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/admin/api-docs");
+```
+
+`encrypted: true` marks every operation of the API's document with `x-bunnery-encryption`, the mark `encryptedRoute` writes on the routes it covers. It changes only the document: `encryptedRoute` is still what decrypts each request. `docsUi` reads the document from the API, encrypted, and encrypts the "Try it" request of each operation the document marks.
+
+## 3. Run it
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/admin/api-docs
+```
+
+Open that address in your browser, choose **GET /queues** and press **Send**. The answer lists the `emails` queue. On your browser's Network tab, the request is sent with the content type `application/vnd.bunnery.encrypted`.
+
+## 4. Check the document
+
+In a second terminal, create `check.ts`. It reads the document the way the viewer does, then without encryption:
+
+```ts title="check.ts" from="examples/docs/encryption/how-to/mark-api-documents-encrypted/check.ts"
+import { createEncryptor, encryptedFetch } from "@bunnery/encryption";
+
+// Read the API's document as the docs viewer does: encrypted.
+const encryptor = createEncryptor({
+  publicKeys: Bun.env.ENCRYPTION_PUBLIC_KEY!,
+});
+const secureFetch = encryptedFetch(encryptor);
+const url = "http://localhost:3000/admin/jobs-api/openapi.json";
+
+type Operation = Record<string, unknown>;
+interface Document {
+  paths: Record<string, Record<string, Operation>>;
+}
+const document = (await (await secureFetch(url)).json()) as Document;
+
+const mark = "x-bunnery-encryption";
+const queues = document.paths["/queues"].get;
+console.log("GET /queues:", JSON.stringify(queues[mark]));
+const operations = Object.values(document.paths).flatMap(Object.values);
+console.log(
+  "Every operation marked:",
+  operations.every((operation: Operation) => mark in operation),
+);
+
+// And a request nobody encrypted.
+console.log("Plain request:", (await fetch(url)).status);
+```
+
+```sh title="Terminal"
+bun check.ts
+```
+
+```text title="You should see"
+GET /queues: {"mediaType":"application/vnd.bunnery.encrypted"}
+Every operation marked: true
+Plain request: 415
+```
+
+Without `encrypted`, the first line says `undefined` and the second `false`: the viewer would then send `GET /queues` in plain text, and get the same `415` as the last line.
+
+## Only some operations
+
+When `encryptedRoute` covers only part of the API, list those operations in `paths` instead. Each entry is relative to `basePath` and written as the document writes it: a path, such as `"/bans"`, for every operation of it, or a method and a path, such as `"POST /bans"`, for one. Parameters are in braces, as in `"/bans/{id}"`. Here the security API encrypts its bans only:
+
+```ts title="security-api.ts" from="examples/docs/encryption/how-to/mark-api-documents-encrypted/security-api.ts"
+import { encryptedRoute, memoryReplayStore } from "@bunnery/encryption/http";
+import { createDecryptor } from "@bunnery/encryption/server";
+import type { SecurityApiOptions } from "@bunnery/security/control";
+import { createSecurityApi } from "@bunnery/security/control";
+import type { BunHttpAdapter } from "@bunnery/common";
+
+const decryptor = createDecryptor({ keys: Bun.env.ENCRYPTION_PRIVATE_KEYS! });
+
+/** Mounts the security API on `app`, with its bans encrypted. */
+export function mountSecurityApi(
+  app: BunHttpAdapter,
+  options: Omit<SecurityApiOptions, "basePath" | "encrypted">,
+) {
+  const api = createSecurityApi({
+    ...options,
+    basePath: "/admin/security-api",
+    // Only the bans go through encryptedRoute below: mark only them.
+    encrypted: { paths: ["/bans", "/bans/{id}"] },
+  });
+  const replay = { store: memoryReplayStore() };
+  app.use(`${api.basePath}/bans`, encryptedRoute(decryptor, { replay }));
+  app.use(api.basePath, api.router);
+  return api;
+}
+```
+
+`createJobsApi` takes `paths` the same way, for example `["/queues/{queue}/limits", "POST /queues/{queue}/pause"]`.
+
+The API refuses, when you make it, a list it cannot match. It throws a `ConfigError` for an empty list, and for a path or an operation its document does not have, such as a route that `readOnly` leaves out. Otherwise that operation would be documented as plain and its requests refused. A path written with `basePath` in front is told the relative one:
+
+```text
+createSecurityApi(): encrypted.paths has "/admin/security-api/bans", but the API's document has no path "/admin/security-api/bans"; paths are relative to basePath: write "/bans"
+```
+
+## What it does not change
+
+- **The consoles.** The jobs and security consoles of @bunnery/ui encrypt every call to their API, the jobs console's "Try it" requests included, whatever the document marks. See [Encrypt the consoles](/encryption/how-to/encrypt-the-consoles/).
+- **The live updates.** The jobs API's WebSocket is encrypted by its own option, `websocket.encryption`.
+- **A document your app generates.** A document `generateOpenApi` builds from your whole app already carries the marks of the `encryptedRoute` in front of each route. For a document from elsewhere, use `markEncrypted` from `@bunnery/encryption/http`.
+
+## Next
+
+The [API docs viewer](/ui/docs-viewer/) page lists every option `docsUi` takes. To give the marked operations to a typed client, see [Encrypt typed client calls](/encryption/how-to/encrypt-typed-client-calls/).

@@ -152,7 +152,9 @@ The silent ones come first, then the loud ones.
    `x-bunnery-encryption` (`docsRouter()`'s document does, from the
    `encryptedRoute()` covering it); an API's own `openapi()` mounted behind
    an outer `encryptedRoute()` has no marks, so its try-its go plain and
-   get `415` until `markEncrypted()` marks it. That rule is the docs
+   get `415`, unless the API is made with `encrypted`
+   (`createJobsApi({ encrypted: true })`, `createSecurityApi({ encrypted:
+   { paths } })`) or `markEncrypted()` marks the document. That rule is the docs
    viewer's alone: the jobs console's API reference sends its try-its
    through the console's own client, encrypted like every call to its API,
    whatever the document marks. A thunk's `document.json` stays plain. For

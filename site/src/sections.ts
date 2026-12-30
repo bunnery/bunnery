@@ -1439,6 +1439,7 @@ export const sections: Section[] = [
           "how-to/reconnect-an-encrypted-channel",
           "how-to/order-the-middleware",
           "how-to/encrypt-the-consoles",
+          "how-to/mark-api-documents-encrypted",
           "how-to/debug-encrypted-requests",
           "how-to/keep-a-value-encrypted",
           "how-to/generate-keys",

@@ -2729,6 +2729,17 @@ const admin = await secureAdmin({ port: 9443, api }); // 127.0.0.1 unless told o
   `policy.published`, `bundle.compiled`, `approval.created` and
   `approval.decided` (server-sent events) to operators who may read the
   scope; `/openapi.json` and `/asyncapi.json` document it all.
+- **Behind an app-level `encryptedRoute()`** of `@bunnery/encryption/http`
+  (`app.use(api.basePath, encryptedRoute(…))` before the API's router), the
+  API's own `/openapi.json` cannot see it. `encrypted: true` marks every
+  operation `x-bunnery-encryption`, the mark `encryptedRoute()` writes, so a
+  docs viewer reading the document (`docsUi()`, `docsRouter()`) encrypts
+  their try-its and `bun-client generate` gives them `encrypted: true`;
+  `encrypted: { paths: ["/bans", "GET /approvals"] }` marks only those,
+  relative to `basePath` and as the document writes them (`"/bans/{id}"`).
+  An empty list, or a path or operation the document does not have, throws
+  `ConfigError` when the API is made. It changes only the document: the
+  decryption stays `encryptedRoute()`.
 - **Bodies the host refuses**: on a host that reads bodies on demand
   (`deferBody: true`, as `secureAdmin` sets), the host's own refusal of a
   body is answered as the client's, not as an `internal` error: one over
