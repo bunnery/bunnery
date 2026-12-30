@@ -7,8 +7,10 @@
  * typed and not yet saved (the control plane keys it on save), and is never
  * shown.
  */
+import type { JsonObject as PolicyObject, PolicyJson } from "../policies/paths";
 import type { SecurityPolicy } from "../../api/routes.gen";
 import type { LISTS_TEXT } from "./listsText";
+import { isObject } from "../policies/paths";
 
 /** What a match does. */
 export type ListAction = "allow" | "block" | "challenge" | "captcha" | "drop";
@@ -23,7 +25,10 @@ export type PolicyListEntry = NonNullable<SecurityPolicy["lists"]>[number];
 export type ListEntryDto = PolicyListEntry & { readonly action: ListAction };
 
 /** The filterable kinds (ui.md §4.1). */
-export type EntryKind = "ip" | "user" | "apiKey" | "asn" | "country";
+export type EntryKind = (typeof ENTRY_KINDS)[number];
+
+/** Every filterable kind, in the filter's order. */
+export const ENTRY_KINDS = ["ip", "user", "apiKey", "asn", "country"] as const;
 
 /** Each filterable kind's label, by its message key in the lists screen's text. */
 export const KIND_KEYS = {
@@ -60,11 +65,6 @@ export const ACCOUNT_ID_RE = /^[\w.:/@+-]{1,256}$/;
 /** An ISO 8601 timestamp with its time zone written. */
 export const TIMESTAMP_RE =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/;
-
-/** Whether `value` is a plain object. */
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** The list entries of a policy (its `lists`; an entry without an action is skipped). */
 export function listsOf(policy: SecurityPolicy): ListEntryDto[] {
@@ -155,25 +155,28 @@ export function diffLists(
   return { added, removed, changed };
 }
 
+/** `value` with every object's keys sorted, for comparing values. */
+function sortedKeys(value: PolicyJson | undefined): PolicyJson | undefined {
+  if (Array.isArray(value))
+    return value.map(sortedKeys).map((item) => item ?? null);
+  if (!isObject(value)) return value;
+  const out: PolicyObject = {};
+  for (const key of Object.keys(value).sort())
+    out[key] = sortedKeys(value[key]);
+  return out;
+}
+
 /** JSON with object keys sorted, for comparing values. */
-export function stableJson(value: unknown): string {
-  return JSON.stringify(value, (_key, item: unknown) =>
-    isRecord(item)
-      ? Object.fromEntries(
-          Object.keys(item)
-            .sort()
-            .map((key) => [key, item[key]]),
-        )
-      : item,
-  );
+export function stableJson(value: PolicyJson | undefined): string {
+  return JSON.stringify(sortedKeys(value));
 }
 
 /** Whether two policies differ outside their lists. */
-export function otherFieldsDiffer(before: unknown, after: unknown): boolean {
-  const strip = (policy: unknown) => {
-    if (!isRecord(policy)) return {};
-    const { lists: _lists, ...rest } = policy;
-    return rest;
-  };
-  return stableJson(strip(before)) !== stableJson(strip(after));
+export function otherFieldsDiffer(
+  before: SecurityPolicy,
+  after: SecurityPolicy,
+): boolean {
+  const { lists: _before, ...restBefore } = before;
+  const { lists: _after, ...restAfter } = after;
+  return stableJson(restBefore) !== stableJson(restAfter);
 }

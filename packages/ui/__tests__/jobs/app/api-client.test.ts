@@ -6,7 +6,7 @@ import {
   serializeQuery,
 } from "../../../app/jobs/api/client";
 import { ApiError, isApiError } from "../../../app/jobs/api/errors";
-import { problem, queueListFixture } from "./fixtures";
+import { asJson, problem, queueListFixture } from "./fixtures";
 import { mockFetch } from "./mockFetch";
 
 const CSRF = "x-bun-jobs-csrf";
@@ -139,7 +139,7 @@ describe("createApiClient: responses", () => {
   it("parses a JSON body", async () => {
     const list = queueListFixture();
     const { client } = clientWith({ body: list });
-    expect(await client.request<unknown>("GET", "/x")).toEqual(list);
+    expect(await client.request("GET", "/x")).toEqual(asJson(list));
   });
 
   it("resolves undefined for a 204", async () => {
@@ -316,7 +316,7 @@ describe("createApiClient: requestRaw", () => {
     expect(raw.ok).toBe(false);
     expect(raw.status).toBe(404);
     expect(raw.headers["content-type"]).toBe("application/problem+json");
-    expect(raw.body).toEqual(body);
+    expect(raw.body).toEqual(asJson(body));
     expect(raw.error).toBeInstanceOf(ApiError);
     expect(raw.error!.kind).toBe("problem");
     expect(raw.error!.code).toBe("QUEUE_NOT_FOUND");

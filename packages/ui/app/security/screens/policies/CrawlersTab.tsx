@@ -22,6 +22,7 @@ import {
 } from "./crawlers";
 import { usePolicyEditor } from "./editorContext";
 import { InheritedField, SchemaFields } from "./fields";
+import type { PolicyJson } from "./paths";
 import { getAt, isObject } from "./paths";
 import { CRAWLERS_TEXT } from "./text";
 
@@ -45,7 +46,7 @@ export interface CrawlersTabProps {
 }
 
 /** The custom crawlers' ids, from the working policy or the effective one. */
-function customIds(...policies: unknown[]): string[] {
+function customIds(...policies: (PolicyJson | undefined)[]): string[] {
   const ids = new Set<string>();
   for (const policy of policies) {
     const custom = getAt(policy, ["crawlers", "custom"]);

@@ -175,6 +175,8 @@ describe("resolveI18n", () => {
       'messages["fr"]["nope"]: there is no message with this key (and 1 more problem)',
     ],
   ])("refuses %p with the UI's error", (options, message) => {
-    expect(() => resolveI18n(options, fail, { table: TABLE })).toThrow(message);
+    expect(() => resolveI18n(options as never, fail, { table: TABLE })).toThrow(
+      message,
+    );
   });
 });

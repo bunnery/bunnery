@@ -7,6 +7,7 @@
  * holds each to that union). Filter it with `sectionsFor`.
  */
 import type { SecurityUiMessageKey } from "./messages.gen";
+import type { ConfigFail } from "../../kit/browser/mountPath";
 import type { UiSection } from "../../kit/browser/sections";
 import { sectionLabelsOf } from "../../kit/browser/sectionLabels";
 
@@ -62,6 +63,31 @@ export type SecuritySectionPermission = NonNullable<SecuritySection["needs"]>;
 /** A section's id: what the `sections` option names. */
 export type SecurityUiSectionId = SecuritySection["id"];
 
+/** Every section, on: what the `sections` option starts from. */
+function everySectionOn(): Record<SecurityUiSectionId, boolean> {
+  return {
+    analytics: true,
+    services: true,
+    policies: true,
+    rules: true,
+    lists: true,
+    bans: true,
+    events: true,
+    audit: true,
+    approvals: true,
+    agents: true,
+    partners: true,
+    alerts: true,
+    sessions: true,
+    api: true,
+  };
+}
+
+/** Whether `id` names one of {@link SECURITY_SECTIONS}. */
+function isSectionId(id: string): id is SecurityUiSectionId {
+  return SECURITY_SECTIONS.some((section) => section.id === id);
+}
+
 /**
  * Checks the `sections` option: an object of section ids and booleans, at
  * least one section left on. Returns every id with its setting (on unless
@@ -71,20 +97,18 @@ export type SecurityUiSectionId = SecuritySection["id"];
  * @param fail Builds the caller's own error (`ConfigError`, a mount's `TypeError`).
  */
 export function resolveSecuritySections(
-  value: unknown,
-  fail: (message: string, context: Record<string, unknown>) => Error,
+  value: Partial<Readonly<Record<SecurityUiSectionId, boolean>>> | undefined,
+  fail: ConfigFail,
 ): Readonly<Record<SecurityUiSectionId, boolean>> {
-  const sections = Object.fromEntries(
-    SECURITY_SECTIONS.map((section) => [section.id, true]),
-  ) as Record<SecurityUiSectionId, boolean>;
+  const sections = everySectionOn();
   if (value === undefined) return Object.freeze(sections);
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw fail("sections must be an object of section ids and booleans", {
       sections: value,
     });
   }
-  for (const [id, shown] of Object.entries(value as Record<string, unknown>)) {
-    if (!(id in sections)) {
+  for (const [id, shown] of Object.entries(value)) {
+    if (!isSectionId(id)) {
       throw fail(
         `sections.${id} is not a section: use ${SECURITY_SECTIONS.map((section) => section.id).join(", ")}`,
         { section: id },
@@ -94,7 +118,7 @@ export function resolveSecuritySections(
     if (typeof shown !== "boolean") {
       throw fail(`sections.${id} must be a boolean`, { [id]: shown });
     }
-    sections[id as SecurityUiSectionId] = shown;
+    sections[id] = shown;
   }
   if (!Object.values(sections).includes(true)) {
     throw fail("sections: at least one section must be on", { sections });

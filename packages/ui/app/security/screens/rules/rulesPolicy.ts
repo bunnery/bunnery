@@ -48,7 +48,7 @@ export function useRuleHits(scope: string, enabled: boolean) {
     queryKey: rulesKeys.hits(scope),
     enabled,
     staleTime: 60_000,
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ signal }): Promise<ReadonlyMap<string, RuleHits>> => {
       const series = await readSeries(
         { client, scope, range: { kind: "preset", seconds: 86_400 }, signal },
         "rules",
@@ -63,7 +63,7 @@ export function useRuleHits(scope: string, enabled: boolean) {
         } else row.hits += point.value;
         out.set(rule, row);
       }
-      return out as ReadonlyMap<string, RuleHits>;
+      return out;
     },
   });
 }

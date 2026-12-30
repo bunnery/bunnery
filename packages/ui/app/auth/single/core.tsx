@@ -15,6 +15,7 @@ import type { ReactNode } from "react";
 import type {
   AuthPageName,
   AuthPageProps,
+  AuthUiHrefs,
   AuthUiProviderProps,
   AuthUiSession,
 } from "../../../lib/auth/embed.ts";
@@ -77,15 +78,22 @@ const PAGE_PATHS: Readonly<Record<AuthPageName, string>> = {
   confirm: "/confirm",
 };
 
+/** Whether `name` is one of the pages. */
+function isPageName(name: string): name is AuthPageName {
+  return Object.hasOwn(PAGE_PATHS, name);
+}
+
 /** The page names, by path. */
-const PAGE_BY_PATH: ReadonlyMap<string, AuthPageName> = new Map(
-  (Object.entries(PAGE_PATHS) as [AuthPageName, string][]).map(
-    ([name, path]) => [path, name],
-  ),
-);
+const PAGE_BY_PATH: ReadonlyMap<string, AuthPageName> = (() => {
+  const byPath = new Map<string, AuthPageName>();
+  for (const [name, path] of Object.entries(PAGE_PATHS)) {
+    if (isPageName(name)) byPath.set(path, name);
+  }
+  return byPath;
+})();
 
 /** Checks `hrefs`: an object of strings by page name. */
-function checkHrefs(hrefs: unknown): void {
+function checkHrefs(hrefs: unknown): asserts hrefs is AuthUiHrefs | undefined {
   if (hrefs === undefined) return;
   if (typeof hrefs !== "object" || hrefs === null || Array.isArray(hrefs)) {
     throw new TypeError("AuthUiProvider: hrefs must be an object");
@@ -157,7 +165,7 @@ export function AuthUiProvider(props: AuthUiProviderProps): ReactNode {
     try {
       const result = await ready.api.get("/get-session", {});
       if (result.ok) {
-        setSession((result.data ?? null) as AuthUiSession | null);
+        setSession(result.data ?? null);
       } else if (result.status === 401) {
         setSession(null);
       }

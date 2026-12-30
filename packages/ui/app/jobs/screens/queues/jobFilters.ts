@@ -3,7 +3,7 @@ import type { JobListFilters } from "../../api/queues";
 import { clampLimit, intParam, splitList } from "./urlState";
 
 /** The state tab that lists every state. */
-export const ALL_STATES = "all";
+export const ALL_STATES = "all" as const;
 
 /** A state tab's value. */
 export type StateTab = JobState | typeof ALL_STATES;

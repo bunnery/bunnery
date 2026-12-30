@@ -1,3 +1,4 @@
+import type { JsonObject } from "@bunnery/contract";
 import { describe, expect, it } from "bun:test";
 import {
   additionalFields,
@@ -10,23 +11,32 @@ import {
   typeLabel,
 } from "../../../../../app/docs/screens/docs/schema";
 
+/** `Job.parent`: a reference back to `Job`, or null. */
+const parent: JsonObject = {
+  anyOf: [{ $ref: "#/components/schemas/Job" }, { type: "null" }],
+};
+
+/** `State`: an enum. */
+const state = { type: "string", enum: ["waiting", "active"] };
+
+/** `Job`: an object with a nested reference and a cycle. */
+const job = {
+  type: "object",
+  properties: {
+    id: { type: "string" },
+    state: { $ref: "#/components/schemas/State" },
+    parent,
+  },
+  required: ["id", "state"],
+  additionalProperties: false,
+};
+
 /** A document with components, a cycle, a ref chain and an escaped name. */
-const doc = {
+const doc: JsonObject = {
   components: {
     schemas: {
-      Job: {
-        type: "object",
-        properties: {
-          id: { type: "string" },
-          state: { $ref: "#/components/schemas/State" },
-          parent: {
-            anyOf: [{ $ref: "#/components/schemas/Job" }, { type: "null" }],
-          },
-        },
-        required: ["id", "state"],
-        additionalProperties: false,
-      },
-      State: { type: "string", enum: ["waiting", "active"] },
+      Job: job,
+      State: state,
       Alias: { $ref: "#/components/schemas/State" },
       LoopA: { $ref: "#/components/schemas/LoopB" },
       LoopB: { $ref: "#/components/schemas/LoopA" },
@@ -70,7 +80,7 @@ describe("deref", () => {
       "#/components/schemas/Alias",
       "#/components/schemas/State",
     ]);
-    expect(result.schema).toEqual(doc.components.schemas.State);
+    expect(result.schema).toEqual(state);
     expect(result.cycle).toBe(false);
   });
 
@@ -151,7 +161,7 @@ describe("additionalFields", () => {
 
 describe("schemaChildren", () => {
   it("lists properties with their required flags, then alternatives", () => {
-    const children = schemaChildren(doc.components.schemas.Job);
+    const children = schemaChildren(job);
     expect(
       children.map((child) => [child.label, child.kind, child.required]),
     ).toEqual([
@@ -159,9 +169,7 @@ describe("schemaChildren", () => {
       ["state", "property", true],
       ["parent", "property", false],
     ]);
-    const options = schemaChildren(
-      doc.components.schemas.Job.properties.parent,
-    );
+    const options = schemaChildren(parent);
     expect(options.map((child) => [child.label, child.kind])).toEqual([
       ["Option 1", "anyOf"],
       ["Option 2", "anyOf"],

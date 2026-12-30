@@ -1,7 +1,8 @@
 import type { ApiClient } from "./client";
 import type { QueueDemandDto, QueueDemandListDto } from "./types";
 import { queryKeys } from "./queryKeys";
-import { assertShape } from "./shape";
+import { checkShape, isList, isRecord } from "./shape";
+import { typedModule } from "./typedModule";
 
 /**
  * A queue's demand: what a scaler polls to decide how many workers to run
@@ -32,22 +33,22 @@ export const demandKeys = {
 };
 
 /** Whether `value` has the numeric fields every demand answer carries. */
-function isDemand(fields: Record<string, unknown>): boolean {
+function isDemand(fields: QueueDemandDto): boolean {
   return (
     typeof fields.queue === "string" &&
     typeof fields.paused === "boolean" &&
     typeof fields.exact === "boolean" &&
     typeof fields.capped === "boolean" &&
     [
-      "at",
-      "waiting",
-      "dueNow",
-      "stalled",
-      "active",
-      "workers",
-      "demand",
-      "outstanding",
-    ].every((key) => typeof fields[key] === "number")
+      fields.at,
+      fields.waiting,
+      fields.dueNow,
+      fields.stalled,
+      fields.active,
+      fields.workers,
+      fields.demand,
+      fields.outstanding,
+    ].every((count) => typeof count === "number")
   );
 }
 
@@ -57,12 +58,19 @@ export async function getQueueDemand(
   queue: string,
   signal?: AbortSignal,
 ): Promise<QueueDemandDto> {
+  const { dataOf, typedApi } = await typedModule();
   const path = demandPath(queue);
-  const body = await api.request<unknown>("GET", path, {
-    signal,
-    query: { format: "json" },
-  });
-  return assertShape<QueueDemandDto>(body, isDemand, "a queue's demand", path);
+  const body = await dataOf(
+    typedApi(api).client.get("/queues/:queue/demand", {
+      params: { queue },
+      query: { format: "json" },
+      signal,
+    }),
+    path,
+  );
+  // The route also answers Prometheus text (`?format=prometheus`); asked
+  // for JSON, text is an unexpected answer, which `checkShape` refuses.
+  return checkShape(body, isDemand, "a queue's demand", path);
 }
 
 /**
@@ -75,22 +83,21 @@ export async function listQueueDemand(
   queues: readonly string[],
   signal?: AbortSignal,
 ): Promise<QueueDemandListDto> {
+  const { dataOf, typedApi } = await typedModule();
   const path = "/demand";
-  const body = await api.request<unknown>("GET", path, {
-    signal,
-    query: { format: "json", queues },
-  });
-  return assertShape<QueueDemandListDto>(
+  const body = await dataOf(
+    typedApi(api).client.get("/demand", {
+      query: { format: "json", queues: [...queues] },
+      signal,
+    }),
+    path,
+  );
+  return checkShape(
     body,
     (fields) =>
-      Array.isArray(fields.queues) &&
+      isList(fields.queues) &&
       typeof fields.truncated === "boolean" &&
-      fields.queues.every(
-        (item: unknown) =>
-          typeof item === "object" &&
-          item !== null &&
-          isDemand(item as Record<string, unknown>),
-      ),
+      fields.queues.every((item) => isRecord(item) && isDemand(item)),
     "the queues' demand",
     path,
   );

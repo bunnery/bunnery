@@ -10,6 +10,7 @@ import type {
   CaptchaWidget,
 } from "@bunnery/security/challenge/browser";
 import type { CaptchaGate, CaptchaSlotHandle, CaptchaWidgets } from "./gate";
+import { parseJson } from "@bunnery/contract";
 
 /** The fetch the client sends with. */
 type Send = (request: Request) => Promise<Response>;
@@ -75,8 +76,15 @@ function nonce(): string | undefined {
 
 /** Whether the person has something to do: a widget they see, not the proof of work or reCAPTCHA v3. */
 function shows(descriptor: CaptchaProblemProvider): boolean {
-  const data = descriptor.data as { version?: unknown } | null;
-  if (descriptor.field === "g-recaptcha-response") return data?.version !== 3;
+  const { data } = descriptor;
+  if (descriptor.field === "g-recaptcha-response") {
+    return !(
+      typeof data === "object" &&
+      data !== null &&
+      "version" in data &&
+      data.version === 3
+    );
+  }
   return (
     descriptor.field === "cf-turnstile-response" ||
     descriptor.field === "h-captcha-response"
@@ -148,30 +156,25 @@ async function draw(
 ): Promise<CaptchaWidget | undefined> {
   const loader = await widgets.loader(descriptor);
   if (loader === undefined) return undefined;
-  let holder: HTMLElement | null = null;
-  // The proof of work and reCAPTCHA v3 draw nothing, so they get no element.
-  if (slot !== undefined && shows(descriptor)) {
-    holder = slot.element.ownerDocument.createElement("div");
-    slot.element.append(holder);
-  }
+  const visible = shows(descriptor);
+  // A widget that draws in the page, with no slot to draw in: another may not.
+  if (visible && slot === undefined) return undefined;
+  // The proof of work and reCAPTCHA v3 draw nothing: their holder stays
+  // detached, out of the page.
+  const holder = (slot?.element.ownerDocument ?? document).createElement("div");
+  if (visible && slot !== undefined) slot.element.append(holder);
   try {
-    const widget = loader.render(
-      holder as Parameters<typeof loader.render>[0],
-      descriptor,
-      { nonce: nonce() },
-    );
+    const widget = loader.render(holder, descriptor, { nonce: nonce() });
     return {
       token: widget.token,
       reset: widget.reset,
       remove: () => {
         widget.remove();
-        holder?.remove();
+        holder.remove();
       },
     };
   } catch (error) {
-    holder?.remove();
-    // A widget that needs an element, with none: another may not.
-    if (holder === null && error instanceof TypeError) return undefined;
+    holder.remove();
     throw error;
   }
 }
@@ -240,9 +243,10 @@ export async function answerRefusal(
   copy: Request,
   response: Response,
 ): Promise<Response> {
-  const body: unknown = await response
+  const body = await response
     .clone()
-    .json()
+    .text()
+    .then(parseJson)
     .catch(() => undefined);
   let isProblem: (body: unknown) => body is CaptchaProblem;
   try {

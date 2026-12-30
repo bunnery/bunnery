@@ -1,9 +1,10 @@
-import type { EventName, JobsApiMode } from "../../../api/types";
+import type { JobsApiMode } from "../../../api/types";
 import {
   JOBS_API_ACTIONS,
   JOBS_API_WS_SUBPROTOCOL,
 } from "@bunnery/jobs/api/contract";
 import { parseChannel, typesFor } from "../../events/eventLog";
+import { isOneOf } from "../../../oneOf";
 
 /**
  * The Events-console links of the WebSocket reference's try-it: the one
@@ -16,7 +17,7 @@ import { parseChannel, typesFor } from "../../events/eventLog";
 export function isKnownAction(
   action: string,
 ): action is (typeof JOBS_API_ACTIONS)[number] {
-  return (JOBS_API_ACTIONS as readonly string[]).includes(action);
+  return isOneOf(JOBS_API_ACTIONS, action);
 }
 
 /** The subprotocol the client contract defaults to, for a document that states none. */
@@ -30,7 +31,7 @@ export const DEFAULT_SUBPROTOCOL: string = JOBS_API_WS_SUBPROTOCOL;
  */
 export function eventsLink(
   channel: string,
-  types: readonly EventName[],
+  types: readonly string[],
   mode: JobsApiMode,
 ): string | null {
   const choice = parseChannel(channel, mode);

@@ -68,10 +68,29 @@ export function createLocaleController(): LocaleController {
 }
 
 /** Tells the console once about an unusable translation. */
-export function warnOnce(
+export function warnOnce<TDetails extends object>(
   message: string,
-  details: Record<string, unknown>,
+  details: TDetails,
 ): void {
   // A browser has no logger of the UI's; one line per bad message, ever.
   globalThis.console?.warn(message, details);
+}
+
+/**
+ * The messages of a loaded table: its members that are strings, by key.
+ * Anything but an object of them (an array, a primitive, `null`) is `{}`.
+ */
+export function readMessageTable<TValue>(
+  value: TValue,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return out;
+  }
+  for (const key in value) {
+    if (!Object.hasOwn(value, key)) continue;
+    const member = value[key];
+    if (typeof member === "string") out[key] = member;
+  }
+  return out;
 }

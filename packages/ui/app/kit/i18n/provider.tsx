@@ -44,7 +44,13 @@ import {
 } from "../../../lib/kit/browser/i18n/locale.ts";
 import { createTranslator } from "../../../lib/kit/browser/i18n/translate.ts";
 import { useUiRoot } from "../frame";
-import { I18nContext, showTranslator, warnOnce } from "./context";
+import {
+  I18nContext,
+  readMessageTable,
+  showTranslator,
+  warnOnce,
+} from "./context";
+import { parseJson } from "@bunnery/contract";
 
 /** No built-in translations. */
 const EMPTY_LOADERS: LocaleLoaders = Object.freeze({});
@@ -207,7 +213,7 @@ export interface LoadExtension {
     locale: string,
     chain: readonly string[],
     host: (MessageLayer | undefined)[],
-    pending: Promise<unknown>[],
+    pending: Promise<void>[],
   ) => {
     /** The app's messages of a tag, read when the layers are assembled; `undefined` without an app. */
     appLayer: ((tag: string) => MessageLayer | undefined) | undefined;
@@ -229,10 +235,7 @@ async function fetchHostMessages(
       { credentials: "same-origin", headers: { accept: "application/json" } },
     );
     if (!response.ok) return {};
-    const body: unknown = await response.json();
-    return typeof body === "object" && body !== null && !Array.isArray(body)
-      ? (body as Record<string, string>)
-      : {};
+    return readMessageTable(parseJson(await response.text()));
   } catch {
     return {};
   }
@@ -247,7 +250,7 @@ function loadResource(
   const { extension } = settings;
   const chain =
     extension?.chainOf(locale) ?? localeChain(locale, settings.fallbackLocale);
-  const pending: Promise<unknown>[] = [];
+  const pending: Promise<void>[] = [];
   const host: (MessageLayer | undefined)[] = [];
   const built: (MessageLayer | undefined)[] = [];
   chain.forEach((tag, index) => {
@@ -297,12 +300,9 @@ function loadResource(
       const value = assemble();
       // Read the way `use()` reads a settled promise, so a later first
       // render (another provider, a remount) does not suspend again.
-      const read = resource.promise as Promise<unknown> & {
-        status?: string;
-        value?: unknown;
-      };
-      read.status = "fulfilled";
-      read.value = value;
+      if (resource.promise !== undefined) {
+        void Object.assign(resource.promise, { status: "fulfilled", value });
+      }
       return value;
     }),
     assemble,

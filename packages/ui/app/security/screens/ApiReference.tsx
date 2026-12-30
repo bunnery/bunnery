@@ -17,6 +17,8 @@ import { ErrorView } from "../components/ErrorView";
 import { useSecurityClient, useUiConfig } from "../context";
 import { useText } from "../../kit/i18n";
 import { API_REFERENCE_TEXT } from "./apiReferenceText";
+import { parseJson } from "@bunnery/contract";
+import { objectOf } from "../json";
 
 /** See the module's description. */
 export function ApiReference() {
@@ -29,7 +31,9 @@ export function ApiReference() {
     queryFn: async ({ signal }) => {
       const response = await api.fetch(config.docs.openapi, { signal });
       if (!response.ok) throw await errorFromResponse(response);
-      return (await response.json()) as SpecDocument;
+      const document: SpecDocument =
+        objectOf(parseJson(await response.text())) ?? {};
+      return document;
     },
   });
   const pageConfig = useMemo(

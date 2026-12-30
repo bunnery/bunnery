@@ -176,7 +176,9 @@ describe("resolveThemeInput", () => {
     [{ radius: 4.5 }, "theme.radius must be a whole number"],
     [{ radius: "8px" }, "theme.radius must be a whole number"],
   ])("refuses %j", (value, message) => {
-    expect(thrown(() => resolveThemeInput(value, fail))).toContain(message);
+    expect(thrown(() => resolveThemeInput(value as never, fail))).toContain(
+      message,
+    );
   });
 
   it("reads a font and a radius, alone or with colours", () => {
@@ -206,7 +208,11 @@ describe("resolveThemeInput", () => {
   it("names the option as the caller does", () => {
     expect(
       thrown(() =>
-        resolveThemeInput({ mode: 1 }, fail, "the openapi viewer: theme"),
+        resolveThemeInput(
+          { mode: 1 } as never,
+          fail,
+          "the openapi viewer: theme",
+        ),
       ),
     ).toStartWith("the openapi viewer: theme.mode");
   });

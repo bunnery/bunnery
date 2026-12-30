@@ -44,5 +44,6 @@ export function sectionLabelsOf<S extends UiSection>(
     const id: S["id"] = section.id;
     labels[id] = t.text(`${namespace}.${id}`, section.label);
   }
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- every section's label: the loop above sets one for each id in `sections`, which is S["id"]'s list
   return Object.freeze(labels as Record<S["id"], string>);
 }

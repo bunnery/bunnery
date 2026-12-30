@@ -40,7 +40,7 @@ export function escapeHtml(value: string): string {
  * `<!--` can appear), and U+2028/U+2029 are escaped too. The result is still
  * valid JSON that parses back to the same value.
  */
-export function jsonForScript(value: unknown): string {
+export function jsonForScript<T>(value: T): string {
   return JSON.stringify(value)
     .replaceAll("<", "\\u003c")
     .replaceAll(">", "\\u003e")

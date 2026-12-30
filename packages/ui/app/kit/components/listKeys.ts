@@ -14,7 +14,7 @@ export function arrowTarget<T extends Element>(
   if (items.length === 0) {
     return null;
   }
-  const index = active ? items.indexOf(active as T) : -1;
+  const index = active ? items.findIndex((item) => item === active) : -1;
   switch (key) {
     case "ArrowDown":
       return items[index < 0 ? 0 : Math.min(index + 1, items.length - 1)];

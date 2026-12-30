@@ -13,6 +13,7 @@ import type { Translator } from "@bunnery/i18n/lib/core/formatter";
 import type { ProblemWords } from "../kit/problems";
 import { defineMessages } from "../kit/i18n/define";
 import { useDescribeProblems } from "../kit/problems";
+import { ownValue } from "./oneOf";
 
 /** The details the jobs UI words from a problem's context, by code. */
 export const JOBS_PROBLEM_DETAILS = defineMessages("jobs.problemDetails", {
@@ -37,9 +38,7 @@ function jobsDetail(
   translator: Translator,
 ): string | undefined {
   const name = DETAIL_VALUES[problem.code];
-  const english = (
-    JOBS_PROBLEM_DETAILS.messages as Readonly<Record<string, string>>
-  )[problem.code];
+  const english = ownValue(JOBS_PROBLEM_DETAILS.messages, problem.code);
   const value = name === undefined ? undefined : problem.context[name];
   if (
     english === undefined ||

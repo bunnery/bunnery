@@ -40,6 +40,7 @@ import { useIdleCovered } from "../session/idleState";
 import { useCanFn } from "../meta/hooks";
 import type {
   LiveFeed,
+  LiveData,
   LiveListener,
   LiveMessageName,
   LiveState,
@@ -70,10 +71,26 @@ const CHANGES = new Set<LiveMessageName>([
   "$gap",
 ]);
 
-/** Every message screens may listen for, once each. */
-const MESSAGES: readonly LiveMessageName[] = [
-  ...new Set<LiveMessageName>([...CHANGES, "ban", "event", "more", "overview"]),
-];
+/** Screens' listeners, one set per message name. */
+type LiveListeners = {
+  readonly [N in LiveMessageName]: Set<LiveListener<N>>;
+};
+
+/** An empty set of listeners for every message screens may listen for. */
+function noListeners(): LiveListeners {
+  return {
+    ban: new Set(),
+    "ban.changed": new Set(),
+    "policy.published": new Set(),
+    "bundle.compiled": new Set(),
+    "approval.created": new Set(),
+    "approval.decided": new Set(),
+    event: new Set(),
+    more: new Set(),
+    overview: new Set(),
+    $gap: new Set(),
+  };
+}
 
 /** The query keys a live event never makes stale: meta, documents, and the lists that count new rows instead. */
 const UNTOUCHED = new Set(["meta", "docs", ...LIVE_COUNTED_LISTS]);
@@ -93,7 +110,7 @@ export function LiveProvider({ scope, children }: LiveProviderProps) {
   const options = use(LiveOptionsContext);
   const can = useCanFn();
   // Screens' listeners, and the extra topics they want while mounted.
-  const listeners = useRef(new Map<LiveMessageName, Set<LiveListener>>());
+  const listeners = useRef(noListeners());
   // Per topic, up to where its messages are applied, across streams (gate.ts).
   const marks = useRef(new Map<string, { epoch: string; seq: number }>());
   // Where the last stream was when it closed: the next one resumes there.
@@ -105,11 +122,7 @@ export function LiveProvider({ scope, children }: LiveProviderProps) {
   const feed = useMemo<LiveFeed>(
     () => ({
       listen: (name, listener) => {
-        let set = listeners.current.get(name);
-        if (set === undefined) {
-          set = new Set();
-          listeners.current.set(name, set);
-        }
+        const set = listeners.current[name];
         set.add(listener);
         return () => set.delete(listener);
       },
@@ -220,9 +233,12 @@ export function LiveProvider({ scope, children }: LiveProviderProps) {
           : { lastEventId }),
       });
       /** Hands a message to the screens' listeners (and invalidates for a change). */
-      const dispatch = (name: LiveMessageName, data: unknown) => {
+      const dispatch = <N extends LiveMessageName>(
+        name: N,
+        data: LiveData<N>,
+      ) => {
         if (CHANGES.has(name)) invalidate();
-        for (const listener of listeners.current.get(name) ?? []) {
+        for (const listener of listeners.current[name]) {
           try {
             listener(data);
           } catch {
@@ -230,18 +246,32 @@ export function LiveProvider({ scope, children }: LiveProviderProps) {
           }
         }
       };
+      /** A message through the gate, then to the screens. */
+      const relay = <N extends Exclude<LiveMessageName, "$gap">>(
+        name: N,
+        data: LiveData<N>,
+      ) => gate.message(data, () => dispatch(name, data));
       const offs = [
-        stream.on("subscribed", (data: unknown) => gate.subscribed(data)),
-        ...MESSAGES.map((name) =>
-          stream.on(name, (data: unknown) => {
-            if (name === "$gap") {
-              gate.gap(data);
-              dispatch(name, data);
-              return;
-            }
-            gate.message(data, () => dispatch(name, data));
-          }),
+        stream.on("subscribed", (data) => gate.subscribed(data)),
+        stream.on("$gap", (data) => {
+          gate.gap(data);
+          dispatch("$gap", data);
+        }),
+        stream.on("ban", (data) => relay("ban", data)),
+        stream.on("ban.changed", (data) => relay("ban.changed", data)),
+        stream.on("policy.published", (data) =>
+          relay("policy.published", data),
         ),
+        stream.on("bundle.compiled", (data) => relay("bundle.compiled", data)),
+        stream.on("approval.created", (data) =>
+          relay("approval.created", data),
+        ),
+        stream.on("approval.decided", (data) =>
+          relay("approval.decided", data),
+        ),
+        stream.on("event", (data) => relay("event", data)),
+        stream.on("more", (data) => relay("more", data)),
+        stream.on("overview", (data) => relay("overview", data)),
       ];
       // A stream closed here (a hidden page, an unmount) ends cleanly; a
       // refusal (a 401 or 403) rejects.

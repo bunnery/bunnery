@@ -6,6 +6,7 @@
  * so live messages never reshuffle it) and the event's types.
  */
 import type { Routes } from "../../api/routes.gen";
+import type { LiveData } from "../../live/context";
 
 /** An event as `GET /analytics/events` returns it. */
 export type EventDto =
@@ -197,16 +198,8 @@ export function searchWith(search: string, filters: EventFilters): string {
 }
 
 /** The event a live `event` message carries (`{ topic, epoch, seq, event }`), or `null`. */
-export function liveEventOf(data: unknown): EventDto | null {
-  if (typeof data !== "object" || data === null) return null;
-  const event = (data as { event?: unknown }).event;
-  if (typeof event !== "object" || event === null) return null;
-  const candidate = event as Partial<EventDto>;
-  return typeof candidate.id === "string" &&
-    typeof candidate.at === "number" &&
-    typeof candidate.action === "string"
-    ? (event as EventDto)
-    : null;
+export function liveEventOf(data: LiveData<"event">): EventDto {
+  return data.event;
 }
 
 /**

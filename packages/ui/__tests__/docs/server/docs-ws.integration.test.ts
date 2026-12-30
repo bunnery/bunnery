@@ -1,4 +1,6 @@
+import type { JsonObject } from "@bunnery/contract";
 import type { JobsApiConfig } from "@bunnery/jobs";
+import { parseJson } from "@bunnery/contract";
 import { readFileSync, writeFileSync } from "node:fs";
 import { BunRouter, noopLogger } from "@bunnery/common";
 import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
@@ -83,12 +85,20 @@ function realApi(
 /** The document an API serves over HTTP, `info.version` normalised. */
 async function served(
   fetch: (path: string) => Promise<Response>,
-): Promise<Record<string, unknown>> {
+): Promise<JsonObject> {
   const response = await fetch(`${BASE}/asyncapi.json`);
   expect(response.status).toBe(200);
-  const document = (await response.json()) as {
-    info: { version: string };
-  } & Record<string, unknown>;
+  const document = parseJson(await response.text());
+  if (
+    typeof document !== "object" ||
+    document === null ||
+    Array.isArray(document) ||
+    typeof document.info !== "object" ||
+    document.info === null ||
+    Array.isArray(document.info)
+  ) {
+    throw new Error("the API served no AsyncAPI document");
+  }
   document.info.version = "0.0.0-fixture";
   return document;
 }

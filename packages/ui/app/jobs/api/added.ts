@@ -3,6 +3,7 @@ import type { ApiClient } from "./client";
 import type { AddedByStateDto } from "./types";
 import { rangeBounds } from "../analytics/range";
 import { queryKeys } from "./queryKeys";
+import { typedModule } from "./typedModule";
 
 /**
  * `GET /overview/added`: of the jobs added during a range, how many are in
@@ -56,14 +57,18 @@ export function addedByStateKey(range: TimeRange) {
 }
 
 /** `GET /overview/added?from&to`, summed over every queue the caller may see. */
-export function getAddedByState(
+export async function getAddedByState(
   api: ApiClient,
   range: TimeRange,
   signal?: AbortSignal,
 ): Promise<AddedByStateDto> {
+  const { dataOf, typedApi } = await typedModule();
   const { from, to } = addedByStateRequest(range);
-  return api.request("GET", "/overview/added", {
-    query: { from, to },
-    signal,
-  });
+  return dataOf(
+    typedApi(api).client.get("/overview/added", {
+      query: { from, to },
+      signal,
+    }),
+    "/overview/added",
+  );
 }

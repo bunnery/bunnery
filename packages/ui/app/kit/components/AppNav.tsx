@@ -130,7 +130,8 @@ export function AppNav({
         data-expanded={expanded ? "true" : "false"}
         onClick={(event) => {
           // Following a link closes the drawer.
-          if ((event.target as Element).closest("a[href]")) close();
+          const { target } = event;
+          if (target instanceof Element && target.closest("a[href]")) close();
         }}
       >
         <button

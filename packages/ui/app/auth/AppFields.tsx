@@ -16,6 +16,21 @@ import {
 import { useText } from "../kit/i18n/context";
 import { fieldText } from "./text/fields";
 
+/** The keyboards a field may ask for (`inputmode`). */
+const INPUT_MODES = [
+  "text",
+  "email",
+  "url",
+  "tel",
+  "numeric",
+  "decimal",
+] as const;
+
+/** Whether `mode` is one of {@link INPUT_MODES}. */
+function isInputMode(mode: string): mode is (typeof INPUT_MODES)[number] {
+  return INPUT_MODES.some((known) => known === mode);
+}
+
 /** Props of {@link AppFieldInput}. */
 export interface AppFieldInputProps {
   /** The field. */
@@ -177,12 +192,9 @@ export function AppFieldInput({
           onChange={(next) => onChange(next)}
           disabled={disabled}
           autoComplete={field.autocomplete ?? "off"}
-          {...(field.inputMode === null
-            ? {}
-            : {
-                inputMode: field.inputMode as
-                  "text" | "email" | "url" | "tel" | "numeric" | "decimal",
-              })}
+          {...(field.inputMode !== null && isInputMode(field.inputMode)
+            ? { inputMode: field.inputMode }
+            : {})}
         />
       )}
     </Field>

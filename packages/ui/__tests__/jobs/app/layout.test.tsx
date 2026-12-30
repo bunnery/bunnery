@@ -14,7 +14,7 @@ import {
 } from "../../../app/kit/layout";
 import { JOBS_UI_CONFIG_ELEMENT_ID } from "../../../lib/jobs/browser/config.ts";
 import { act, LOADED, page, setupDom } from "./dom";
-import { uiConfig } from "./fixtures";
+import { asJson, uiConfig } from "./fixtures";
 import { mockFetch } from "./mockFetch";
 import { defaultHandlers } from "./renderApp";
 
@@ -111,7 +111,7 @@ describe("applyLayout on a mount element (embedding.md §6)", () => {
 describe("parseUiConfig: layout", () => {
   it("takes a missing layout as the default (a host mirroring an older config)", () => {
     const { layout: _layout, ...withoutLayout } = uiConfig();
-    expect(parseUiConfig(withoutLayout).layout).toEqual({
+    expect(parseUiConfig(asJson(withoutLayout)).layout).toEqual({
       align: "center",
       scope: "content",
       maxWidth: 1400,
@@ -121,7 +121,7 @@ describe("parseUiConfig: layout", () => {
 
   it("reads a layout from before density (an older server) as compact", () => {
     const layout = { align: "left", scope: "page", maxWidth: 900 } as const;
-    expect(parseUiConfig({ ...uiConfig(), layout }).layout).toEqual({
+    expect(parseUiConfig(asJson({ ...uiConfig(), layout })).layout).toEqual({
       ...layout,
       density: "compact",
     });
@@ -134,7 +134,7 @@ describe("parseUiConfig: layout", () => {
       maxWidth: 900,
       density: "compact",
     } as const;
-    expect(parseUiConfig(uiConfig({ layout })).layout).toEqual(layout);
+    expect(parseUiConfig(asJson(uiConfig({ layout }))).layout).toEqual(layout);
     for (const bad of [
       null,
       "center",
@@ -142,12 +142,12 @@ describe("parseUiConfig: layout", () => {
       { align: "center", scope: "content" },
       { align: "center", scope: "content", maxWidth: 1400, density: "cosy" },
     ]) {
-      expect(() => parseUiConfig({ ...uiConfig(), layout: bad })).toThrow(
-        UiConfigError,
-      );
-      expect(() => parseUiConfig({ ...uiConfig(), layout: bad })).toThrow(
-        '"layout"',
-      );
+      expect(() =>
+        parseUiConfig(asJson({ ...uiConfig(), layout: bad })),
+      ).toThrow(UiConfigError);
+      expect(() =>
+        parseUiConfig(asJson({ ...uiConfig(), layout: bad })),
+      ).toThrow('"layout"');
     }
   });
 });

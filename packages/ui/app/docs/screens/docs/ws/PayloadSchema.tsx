@@ -1,10 +1,11 @@
+import type { JsonValue } from "@bunnery/contract";
 import type { SpecDocument } from "../../../api/docs";
 import { SchemaTree } from "../schema";
 
 /** Props of {@link PayloadSchema}. */
 export interface PayloadSchemaProps {
   /** The schema, as the document writes it (often a `$ref`). */
-  schema: unknown;
+  schema: JsonValue | undefined;
   /** The whole document, for resolving `$ref`s. */
   root: SpecDocument;
   /** The tree's accessible name. */

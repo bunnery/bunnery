@@ -12,6 +12,7 @@ import type {
   TriggerRunnerBody,
 } from "./types";
 import { segment } from "./client";
+import { typedModule } from "./typedModule";
 
 /**
  * The runner writes. After any of them, invalidate
@@ -28,56 +29,82 @@ function base(id: string, suffix: string): string {
 }
 
 /** `POST /runners/:runner/trigger`: 202 started/queued, 200 skipped (both resolve). Sends no body when `body` is empty. */
-export function triggerRunner(
+export async function triggerRunner(
   api: ApiClient,
   id: string,
   body: TriggerRunnerBody = {},
 ): Promise<TriggerOutcomeDto> {
+  const { dataOf, typedApi } = await typedModule();
   const hasBody = body.force !== undefined || body.args !== undefined;
-  return api.request<TriggerOutcomeDto>("POST", base(id, "/trigger"), {
-    body: hasBody ? body : undefined,
-  });
+  return dataOf(
+    typedApi(api).client.post("/runners/:runner/trigger", {
+      params: { runner: id },
+      body: hasBody ? body : undefined,
+    }),
+    base(id, "/trigger"),
+  );
 }
 
 /** `POST /runners/:runner/pause` (bodiless). */
-export function pauseRunner(
+export async function pauseRunner(
   api: ApiClient,
   id: string,
 ): Promise<RunnerPausedDto> {
-  return api.request<RunnerPausedDto>("POST", base(id, "/pause"));
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.post("/runners/:runner/pause", {
+      params: { runner: id },
+    }),
+    base(id, "/pause"),
+  );
 }
 
 /** `POST /runners/:runner/resume`; bodiless unless `triggerNow`. */
-export function resumeRunner(
+export async function resumeRunner(
   api: ApiClient,
   id: string,
   triggerNow = false,
 ): Promise<RunnerPausedDto> {
-  return api.request<RunnerPausedDto>("POST", base(id, "/resume"), {
-    body: triggerNow ? { triggerNow: true } : undefined,
-  });
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.post("/runners/:runner/resume", {
+      params: { runner: id },
+      body: triggerNow ? { triggerNow: true } : undefined,
+    }),
+    base(id, "/resume"),
+  );
 }
 
 /** `PUT /runners/:runner/schedule`; `null` unschedules. */
-export function rescheduleRunner(
+export async function rescheduleRunner(
   api: ApiClient,
   id: string,
   schedule: ScheduleRunnerBody["schedule"],
 ): Promise<ScheduleResultDto> {
-  return api.request<ScheduleResultDto>("PUT", base(id, "/schedule"), {
-    body: { schedule } satisfies ScheduleRunnerBody,
-  });
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.put("/runners/:runner/schedule", {
+      params: { runner: id },
+      body: { schedule } satisfies ScheduleRunnerBody,
+    }),
+    base(id, "/schedule"),
+  );
 }
 
 /** `POST /runners/:runner/kill`: 202 at once, or 200 once settled with `wait`. Local runners only. */
-export function killRunner(
+export async function killRunner(
   api: ApiClient,
   id: string,
   body: KillRunnerBody = {},
 ): Promise<KillResultDto> {
-  return api.request<KillResultDto>("POST", base(id, "/kill"), {
-    body: Object.keys(body).length > 0 ? body : undefined,
-  });
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.post("/runners/:runner/kill", {
+      params: { runner: id },
+      body: Object.keys(body).length > 0 ? body : undefined,
+    }),
+    base(id, "/kill"),
+  );
 }
 
 /**
@@ -87,25 +114,47 @@ export function killRunner(
  * the configuration after the write, whose `appliedSeq` may still trail
  * `seq` until an owner adopts it.
  */
-export function configureRunner(
+export async function configureRunner(
   api: ApiClient,
   id: string,
   body: RunnerConfigBody,
 ): Promise<RunnerConfigDto> {
-  return api.request<RunnerConfigDto>("PUT", base(id, "/config"), { body });
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.put("/runners/:runner/config", {
+      params: { runner: id },
+      body,
+    }),
+    base(id, "/config"),
+  );
 }
 
 /** `DELETE /runners/:runner/config`: drops every override at once, back to the runner's code. */
-export function resetRunnerConfig(
+export async function resetRunnerConfig(
   api: ApiClient,
   id: string,
 ): Promise<RunnerConfigDto> {
-  return api.request<RunnerConfigDto>("DELETE", base(id, "/config"));
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.delete("/runners/:runner/config", {
+      params: { runner: id },
+    }),
+    base(id, "/config"),
+  );
 }
 
 /** `POST /runners/:runner/stats/reset` (bodiless, 204). Local runners only. */
-export function resetRunnerStats(api: ApiClient, id: string): Promise<void> {
-  return api.request<void>("POST", base(id, "/stats/reset"));
+export async function resetRunnerStats(
+  api: ApiClient,
+  id: string,
+): Promise<void> {
+  const { dataOf, typedApi } = await typedModule();
+  await dataOf(
+    typedApi(api).client.post("/runners/:runner/stats/reset", {
+      params: { runner: id },
+    }),
+    base(id, "/stats/reset"),
+  );
 }
 
 /**
@@ -114,12 +163,15 @@ export function resetRunnerStats(api: ApiClient, id: string): Promise<void> {
  * a runner registered in another process; the lifetime counters are
  * untouched (that is {@link resetRunnerStats}).
  */
-export function clearRunnerHistory(
+export async function clearRunnerHistory(
   api: ApiClient,
   id: string,
 ): Promise<ClearRunnerHistoryResultDto> {
-  return api.request<ClearRunnerHistoryResultDto>(
-    "DELETE",
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.delete("/runners/:runner/history", {
+      params: { runner: id },
+    }),
     base(id, "/history"),
   );
 }

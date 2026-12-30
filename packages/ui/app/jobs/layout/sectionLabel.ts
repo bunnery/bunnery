@@ -6,8 +6,10 @@
  * mount's shared chunk, and importing `text.ts` would carry the layout's
  * whole catalogue into it.
  */
-import type { JobsSectionId } from "../../../lib/jobs/browser/sections";
-import type { SectionLabelsSource } from "../../kit/hostReportStore";
+import type {
+  SectionLabels,
+  SectionLabelsSource,
+} from "../../kit/hostReportStore";
 import type { NavId } from "./nav";
 import { useCallback, useMemo } from "react";
 import { JOBS_SECTIONS } from "../../../lib/jobs/browser/sections";
@@ -63,14 +65,14 @@ export function useSectionLabel(): (id: NavId) => string {
 }
 
 /** Every section's name in the locale shown, by its id: what a host's side menu is told. */
-function useSectionLabels(): Readonly<Record<JobsSectionId, string>> {
+function useSectionLabels(): SectionLabels {
   const label = useSectionLabel();
   return useMemo(
     () =>
       Object.freeze(
         Object.fromEntries(
           JOBS_SECTIONS.map((section) => [section.id, label(section.id)]),
-        ) as Record<JobsSectionId, string>,
+        ),
       ),
     [label],
   );

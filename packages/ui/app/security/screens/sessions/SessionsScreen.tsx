@@ -49,6 +49,7 @@ import {
   UNLOCK_CHOICES,
 } from "./sessionForm";
 import { SESSION_FORM_TEXT, SESSIONS_TEXT } from "./text";
+import { readError } from "@bunnery/contract";
 
 /** The screen's query key. */
 const SESSION_POLICY_KEY = ["sessionPolicy"] as const;
@@ -143,7 +144,7 @@ function SessionsSkeleton() {
 type Outcome =
   | { kind: "approval"; id: string }
   | { kind: "conflict" }
-  | { kind: "error"; error: unknown };
+  | { kind: "error"; error: Error };
 
 /** The form over the read setting. */
 function SessionsForm({
@@ -199,7 +200,7 @@ function SessionsForm({
       setOutcome(
         isApiError(error) && error.status === 409
           ? { kind: "conflict" }
-          : { kind: "error", error },
+          : { kind: "error", error: readError(error) },
       );
     } finally {
       setSaving(false);

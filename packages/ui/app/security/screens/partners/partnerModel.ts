@@ -5,7 +5,9 @@
  * credential's place in time. The checks are the API's own, so the form
  * refuses what the API refuses and accepts what it accepts.
  */
+import type { JsonValue } from "@bunnery/contract";
 import type { Routes } from "../../api/routes.gen";
+import { parseJson } from "@bunnery/contract";
 import { parseAddressOrRange } from "../../components/addresses";
 
 /** A partner client as the API returns it. */
@@ -180,16 +182,15 @@ export interface Jwk {
 
 /** `text` read as an Ed25519 public JWK: the key, or why it is not one. */
 export function parseJwk(text: string): Jwk | "invalid" | "private" {
-  let value: unknown;
+  let record: JsonValue;
   try {
-    value = JSON.parse(text);
+    record = parseJson(text);
   } catch {
     return "invalid";
   }
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (typeof record !== "object" || record === null || Array.isArray(record)) {
     return "invalid";
   }
-  const record = value as Record<string, unknown>;
   if ("d" in record) return "private";
   if (
     record.kty !== "OKP" ||
@@ -432,12 +433,23 @@ function dates(entry: {
   };
 }
 
+/** What {@link bodyOf} throws when given a draft its checks refuse. */
+const UNCHECKED_DRAFT = "bodyOf() takes a draft that its checks accept";
+
+/** A checked draft's key: `text` read as an Ed25519 public JWK. */
+function checkedJwk(text: string): Jwk {
+  const jwk = parseJwk(text.trim());
+  if (typeof jwk === "string") throw new Error(UNCHECKED_DRAFT);
+  return jwk;
+}
+
 /** `PUT /partners/clients/:id`'s body for a checked `draft`. */
 export function bodyOf(
   draft: ClientDraft,
   before: PartnerClientDto | undefined,
 ): PartnerClientBody {
-  const method = draft.method as Method;
+  const method = draft.method;
+  if (method === "") throw new Error(UNCHECKED_DRAFT);
   const auth = before?.clientAuth;
   let clientAuth: PartnerClientBody["client"]["clientAuth"];
   if (method === "client_secret") {
@@ -452,7 +464,7 @@ export function bodyOf(
               jwk: key.jwk,
               ...dates(key),
             }))
-          : [{ jwk: parseJwk(draft.assertionJwk.trim()) as Jwk }],
+          : [{ jwk: checkedJwk(draft.assertionJwk) }],
     };
   } else {
     clientAuth = {
@@ -489,7 +501,7 @@ export function bodyOf(
               jwk: key.jwk,
               ...dates(key),
             }))
-          : [{ jwk: parseJwk(draft.signingJwk.trim()) as Jwk }],
+          : [{ jwk: checkedJwk(draft.signingJwk) }],
       ...extras,
     };
   }

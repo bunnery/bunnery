@@ -1,3 +1,4 @@
+import type { JsonValue } from "@bunnery/contract";
 import type {
   FlowLimits,
   FlowNode,
@@ -289,7 +290,7 @@ describe("flowBody", () => {
 });
 
 /** A data editor state holding `value`. */
-function jsonOf(value: unknown): AddJobForm["data"] {
+function jsonOf(value: JsonValue): AddJobForm["data"] {
   return {
     ...emptyAddForm({ addableNames: null }).data,
     text: JSON.stringify(value),

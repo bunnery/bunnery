@@ -8,6 +8,7 @@ import {
 } from "../../api/contract";
 import { getText } from "../../../kit/i18n";
 import { RUN_LOGS_TEXT } from "./text";
+import { isOneOf } from "../../oneOf";
 
 /**
  * How a run's captured output is labelled: the streams a filter offers, the
@@ -93,11 +94,7 @@ export function streamOptions(): { value: string; label: string }[] {
 export function isRunLogStream(
   value: string | null | undefined,
 ): value is RunLogStream {
-  return (
-    value !== null &&
-    value !== undefined &&
-    (RUN_LOG_STREAMS as readonly string[]).includes(value)
-  );
+  return isOneOf(RUN_LOG_STREAMS, value);
 }
 
 /**
@@ -107,7 +104,7 @@ export function isRunLogStream(
  * logger that grows a level still renders.
  */
 export function levelTone(level: RunLogLevel): BadgeTone {
-  const rank = (RUN_LOG_LEVELS as readonly string[]).indexOf(level);
+  const rank = RUN_LOG_LEVELS.findIndex((known) => known === level);
   if (rank < 0) {
     return "neutral";
   }

@@ -29,6 +29,7 @@ import { withStepUp } from "../../stepUp";
 import type { AlertChannelDto } from "./alertQueries";
 import { alertKeys } from "./alertQueries";
 import { ALERT_CHANNEL_FORM_TEXT, ALERTS_TEXT } from "./text";
+import { oneOf } from "../../json";
 
 /** An action of the form's that can fail. */
 type ChannelAction = "save" | "rotate" | "test";
@@ -43,6 +44,12 @@ function listOf(text: string): string[] {
     .map((item) => item.trim())
     .filter((item) => item !== "");
 }
+
+/** The channel types, in the select's order. */
+const CHANNEL_TYPES = ["webhook", "slack", "email"] as const;
+
+/** The lowest severities a channel can take, `""` for any. */
+const MIN_SEVERITIES = ["", "info", "warning", "critical"] as const;
 
 /** Props of {@link AlertChannelForm}. */
 export interface AlertChannelFormProps {
@@ -343,11 +350,12 @@ function ChannelEditor({
                     className="input"
                     value={type}
                     data-testid="channel-type"
-                    onChange={(e) =>
-                      setType(e.target.value as AlertChannelDto["type"])
-                    }
+                    onChange={(e) => {
+                      const next = oneOf(CHANNEL_TYPES, e.target.value);
+                      if (next !== undefined) setType(next);
+                    }}
                   >
-                    {(["webhook", "slack", "email"] as const).map((item) => (
+                    {CHANNEL_TYPES.map((item) => (
                       <option
                         key={item}
                         value={item}
@@ -423,11 +431,10 @@ function ChannelEditor({
                 value={minSeverity}
                 disabled={!canWrite}
                 data-testid="channel-min-severity"
-                onChange={(e) =>
-                  setMinSeverity(
-                    e.target.value as "" | "info" | "warning" | "critical",
-                  )
-                }
+                onChange={(e) => {
+                  const next = oneOf(MIN_SEVERITIES, e.target.value);
+                  if (next !== undefined) setMinSeverity(next);
+                }}
               >
                 <option value="">{ta("any")}</option>
                 <option value="info">

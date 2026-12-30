@@ -59,7 +59,9 @@ describe("authUi({ captcha })", () => {
       [{ widgets: ["friendly"] }, "captcha.widgets may name"],
       [{ action: "sign_in" }, "captcha.action is not an option"],
     ] as const) {
-      expect(() => resolveCaptchaOptions(input, fail)).toThrow(message);
+      expect(() => resolveCaptchaOptions(input as never, fail)).toThrow(
+        message,
+      );
     }
     expect(() => fixtureAuthUi({ captcha: { version: 4 as 2 } })).toThrow(
       "authUi(): captcha.version must be 2 or 3",

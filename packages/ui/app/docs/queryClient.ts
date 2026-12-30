@@ -10,7 +10,7 @@ const MAX_RETRIES = 2;
  * Nor a malformed response (kind `parse`): the host answered, and answering
  * the same again would only hold the error back for the retries' backoff.
  */
-export function shouldRetry(failureCount: number, error: unknown): boolean {
+export function shouldRetry(failureCount: number, error: Error): boolean {
   if (
     isApiError(error) &&
     (error.kind === "parse" || (error.status >= 400 && error.status < 500))

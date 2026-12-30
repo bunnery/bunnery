@@ -21,11 +21,19 @@ import { FormAlert, SubmitButton } from "../form";
 import { focusFirstWrong } from "../form-helpers";
 import { Page } from "../frame/Page";
 import { Link } from "../router";
+import type { CallResult } from "../request";
 import { useRequest, useWait } from "../request";
 import { twoFactorText } from "../text/twoFactor";
 import { NotFound } from "./NotFound";
 import type { TwoFactorMethod } from "../twoFactor";
 import { CODE_LENGTH, methodsFor } from "../twoFactor";
+
+/** A verification's answer, as `true` once it passed: the page reads only that. */
+function passed<TError>(
+  result: CallResult<object, TError>,
+): CallResult<true, TError> {
+  return result.ok ? { ok: true, status: result.status, data: true } : result;
+}
 
 /** See the module comment. */
 export function TwoFactor() {
@@ -47,22 +55,27 @@ export function TwoFactor() {
   const trustOffered = config.twoFactor.trustDevice;
   const trustDevice = trustOffered && trust ? true : undefined;
 
-  const verify = useRequest<unknown, [TwoFactorMethod, string]>(
-    (signal, how, value) =>
-      how === "totp"
-        ? api.post("/two-factor/verify-totp", {
+  const verify = useRequest((signal, how: TwoFactorMethod, value: string) =>
+    how === "totp"
+      ? api
+          .post("/two-factor/verify-totp", {
             body: { code: value, trustDevice },
             signal,
           })
-        : how === "otp"
-          ? api.post("/two-factor/verify-otp", {
+          .then(passed)
+      : how === "otp"
+        ? api
+            .post("/two-factor/verify-otp", {
               body: { code: value, trustDevice },
               signal,
             })
-          : api.post("/two-factor/verify-backup-code", {
+            .then(passed)
+        : api
+            .post("/two-factor/verify-backup-code", {
               body: { code: value, trustDevice },
               signal,
-            }),
+            })
+            .then(passed),
   );
   const send = useRequest((signal) =>
     api.post("/two-factor/send-otp", { body: { trustDevice }, signal }),

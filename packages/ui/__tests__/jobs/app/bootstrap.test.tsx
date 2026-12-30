@@ -15,7 +15,7 @@ import {
 } from "../../../app/jobs/theme";
 import { JOBS_UI_CONFIG_ELEMENT_ID } from "../../../lib/jobs/browser/config.ts";
 import { act, fireEvent, LOADED, page, setupDom } from "./dom";
-import { uiConfig } from "./fixtures";
+import { asJson, uiConfig } from "./fixtures";
 import { mockFetch } from "./mockFetch";
 import { defaultHandlers } from "./renderApp";
 
@@ -58,19 +58,19 @@ describe("readUiConfig", () => {
     expect(() => readUiConfig()).toThrow("not served by jobsUi()");
     writeShell("{not json");
     expect(() => readUiConfig()).toThrow("not valid JSON");
-    expect(() => parseUiConfig({ ...uiConfig(), version: 2 })).toThrow(
+    expect(() => parseUiConfig(asJson({ ...uiConfig(), version: 2 }))).toThrow(
       "version 2",
     );
-    expect(() => parseUiConfig({ ...uiConfig(), apiBase: 1 })).toThrow(
+    expect(() => parseUiConfig(asJson({ ...uiConfig(), apiBase: 1 }))).toThrow(
       '"apiBase"',
     );
-    expect(() => parseUiConfig({ ...uiConfig(), csrfHeader: 1 })).toThrow(
-      '"csrfHeader"',
-    );
-    expect(() => parseUiConfig({ ...uiConfig(), theme: "blue" })).toThrow(
-      '"theme"',
-    );
-    expect(() => parseUiConfig([])).toThrow("not an object");
+    expect(() =>
+      parseUiConfig(asJson({ ...uiConfig(), csrfHeader: 1 })),
+    ).toThrow('"csrfHeader"');
+    expect(() =>
+      parseUiConfig(asJson({ ...uiConfig(), theme: "blue" })),
+    ).toThrow('"theme"');
+    expect(() => parseUiConfig(asJson([]))).toThrow("not an object");
   });
 });
 

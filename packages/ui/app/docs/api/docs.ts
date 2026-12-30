@@ -1,10 +1,11 @@
+import type { JsonObject } from "@bunnery/contract";
 import type { DocsClient } from "./client";
 
 /**
  * A spec document as JSON. The viewers narrow the parts they render with
  * their own models.
  */
-export type SpecDocument = Record<string, unknown>;
+export type SpecDocument = JsonObject;
 
 /** Query keys of the document read, under `["docs"]`. */
 export const docsKeys = {
@@ -12,7 +13,7 @@ export const docsKeys = {
   all: ["docs"] as const,
   /** The one document at a URL. */
   document: (url: string) => ["docs", "document", url] as const,
-} satisfies Record<string, unknown>;
+} satisfies Record<string, object>;
 
 /** The document's kind, read from its own marker field. */
 export type DocumentKind = "openapi" | "asyncapi";
@@ -34,5 +35,10 @@ export function getDocument(
   url: string,
   signal?: AbortSignal,
 ): Promise<SpecDocument> {
-  return client.request<SpecDocument>("GET", url, { signal });
+  return client.request("GET", url, { signal }).then((doc) =>
+    // A JSON answer that is not an object is no OpenAPI or AsyncAPI
+    // document: read as an empty one, it shows the viewer's "not a
+    // document it can show" state.
+    typeof doc === "object" && doc !== null && !Array.isArray(doc) ? doc : {},
+  );
 }

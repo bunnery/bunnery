@@ -9,7 +9,7 @@
  * **Reset to inherited**; any other, **Remove**. Items are edited in a
  * dialog whose fields come from the item's JSON Schema.
  */
-import type { JsonObject } from "./paths";
+import type { JsonObject, PolicyJson } from "./paths";
 import type { SchemaNode } from "./schema";
 import { useState } from "react";
 import { Button } from "../../../kit/components/Button";
@@ -68,10 +68,14 @@ interface Row {
 }
 
 /** The items of `value` (an array of objects with ids), with their indexes. */
-function itemsOf(value: unknown): { item: JsonObject; index: number }[] {
+function itemsOf(
+  value: PolicyJson | undefined,
+): { item: JsonObject; id: string; index: number }[] {
   return Array.isArray(value)
-    ? value.flatMap((item: unknown, index) =>
-        isObject(item) && typeof item.id === "string" ? [{ item, index }] : [],
+    ? value.flatMap((item, index) =>
+        isObject(item) && typeof item.id === "string"
+          ? [{ item, id: item.id, index }]
+          : [],
       )
     : [];
 }
@@ -189,8 +193,7 @@ export function KeyedItems({ section, item, summary, noun }: KeyedItemsProps) {
   const own = itemsOf(getAt(editor.working, sectionPath));
   const inherited = itemsOf(
     getAt(editor.effective?.policy, sectionPath),
-  ).flatMap(({ item: found }) => {
-    const id = found.id as string;
+  ).flatMap(({ item: found, id }) => {
     const origin =
       editor.effective === undefined
         ? undefined
@@ -216,10 +219,10 @@ export function KeyedItems({ section, item, summary, noun }: KeyedItemsProps) {
   }
   for (const mine of own) {
     if (!rows.some((row) => row.id === mine.item.id))
-      rows.push({ id: mine.item.id as string, own: mine });
+      rows.push({ id: mine.id, own: mine });
   }
   const current = getAt(editor.working, sectionPath);
-  const list = Array.isArray(current) ? (current as unknown[]) : [];
+  const list = Array.isArray(current) ? current : [];
   /** Puts `next` in place of the own item with its id, or appends it. */
   const save = (next: JsonObject) => {
     const at = own.find((o) => o.item.id === next.id);

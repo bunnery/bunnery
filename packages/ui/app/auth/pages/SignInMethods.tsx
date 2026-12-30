@@ -18,6 +18,7 @@ import {
   passkeysSupported,
   requestOptionsFromJSON,
 } from "../../kit/webauthn";
+import { isPublicKeyCredential } from "../form-helpers";
 import { useAuth } from "../context";
 import { useFlow } from "../flow";
 import { FormAlert } from "../form";
@@ -77,7 +78,7 @@ export function SignInMethods({ divided }: SignInMethodsProps) {
     let credential: Credential | null;
     try {
       credential = await navigator.credentials.get({
-        publicKey: requestOptionsFromJSON(json as Record<string, unknown>),
+        publicKey: requestOptionsFromJSON(json),
       });
     } catch (error) {
       setPasskeyFailed(
@@ -87,13 +88,11 @@ export function SignInMethods({ divided }: SignInMethodsProps) {
       );
       return;
     }
-    if (credential === null) {
+    if (credential === null || !isPublicKeyCredential(credential)) {
       setPasskeyFailed("cancelled");
       return;
     }
-    const answer = await verify.send(
-      credentialToJSON(credential as PublicKeyCredential) as JsonObject,
-    );
+    const answer = await verify.send(credentialToJSON(credential));
     if (answer !== undefined) flow.leave(flow.target);
   };
 

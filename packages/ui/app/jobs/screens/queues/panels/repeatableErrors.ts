@@ -8,7 +8,10 @@ import { REPEATABLES_TEXT } from "./text";
  * `REPEATABLE_NOT_FOUND` explained in plain words. Anything else is returned
  * unchanged.
  */
-export function explainSeriesError(error: unknown, key: string): unknown {
+export function explainSeriesError<TError>(
+  error: TError,
+  key: string,
+): TError | ApiError {
   if (!isApiError(error) || error.code !== "REPEATABLE_NOT_FOUND") {
     return error;
   }

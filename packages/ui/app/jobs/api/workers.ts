@@ -1,4 +1,5 @@
-import type { ApiClient, QueryValue } from "./client";
+import type { ApiClient } from "./client";
+import type { Routes } from "./routes.gen";
 import type {
   WorkerConfigBody,
   WorkerConfigResultDto,
@@ -11,6 +12,7 @@ import type {
   WorkerState,
 } from "./types";
 import { segment } from "./client";
+import { typedModule } from "./typedModule";
 
 /**
  * The Workers screens' reads and query keys. Every worker read sits under
@@ -44,19 +46,21 @@ export function workerInvalidations(queue: string) {
  * rather than sent as `key=` (which the API reads as "match nothing"), and
  * `includeOffline` only when it is asked for.
  */
-function listQuery(query: WorkerListQuery): Record<string, QueryValue> {
-  const out: Record<string, QueryValue> = {};
-  const names = ["queue", "service", "host", "state", "key"] as const;
-  for (const name of names) {
-    const values = query[name];
-    if (values && values.length > 0) {
-      out[name] = [...values];
-    }
-  }
-  if (query.includeOffline === true) {
-    out.includeOffline = true;
-  }
-  return out;
+function listQuery(query: WorkerListQuery): Routes["GET /workers"]["query"] {
+  return {
+    ...(query.queue && query.queue.length > 0
+      ? { queue: [...query.queue] }
+      : {}),
+    ...(query.service && query.service.length > 0
+      ? { service: [...query.service] }
+      : {}),
+    ...(query.host && query.host.length > 0 ? { host: [...query.host] } : {}),
+    ...(query.state && query.state.length > 0
+      ? { state: [...query.state] }
+      : {}),
+    ...(query.key && query.key.length > 0 ? { key: [...query.key] } : {}),
+    ...(query.includeOffline === true ? { includeOffline: true } : {}),
+  };
 }
 
 /**
@@ -66,15 +70,16 @@ function listQuery(query: WorkerListQuery): Record<string, QueryValue> {
  * hosts (`serialize.exposeHosts: false`), so a caller sends one only when the
  * workers it was shown carry a `host`.
  */
-export function listWorkers(
+export async function listWorkers(
   api: ApiClient,
   query: WorkerListQuery = {},
   signal?: AbortSignal,
 ): Promise<WorkerListDto> {
-  return api.request<WorkerListDto>("GET", "/workers", {
-    query: listQuery(query),
-    signal,
-  });
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.get("/workers", { query: listQuery(query), signal }),
+    "/workers",
+  );
 }
 
 /** The app path of one stable worker key's page: its queue, then the key (a key is unique only within its queue). */
@@ -235,7 +240,7 @@ export const WORKER_CONTROL_WAIT_MS = 2_000;
  *
  * `wait` is a **query** parameter; `timeout` and `persist` travel in the body.
  */
-export function controlWorker(
+export async function controlWorker(
   api: ApiClient,
   queue: string,
   id: string,
@@ -243,12 +248,23 @@ export function controlWorker(
   body: Omit<WorkerControlBody, "wait"> = {},
   wait: number = WORKER_CONTROL_WAIT_MS,
 ): Promise<WorkerControlResultDto> {
+  const { dataOf, typedApi } = await typedModule();
   const hasBody = body.timeout !== undefined || body.persist !== undefined;
-  return api.request<WorkerControlResultDto>(
-    "POST",
-    workerBase(queue, id, `/${action}`),
-    { query: { wait }, body: hasBody ? body : undefined },
-  );
+  const options = {
+    params: { queue, worker: id },
+    query: { wait },
+    body: hasBody ? body : undefined,
+  };
+  const { client } = typedApi(api);
+  const call =
+    action === "pause"
+      ? client.post("/queues/:queue/workers/:worker/pause", options)
+      : action === "resume"
+        ? client.post("/queues/:queue/workers/:worker/resume", options)
+        : action === "stop"
+          ? client.post("/queues/:queue/workers/:worker/stop", options)
+          : client.post("/queues/:queue/workers/:worker/start", options);
+  return dataOf(call, workerBase(queue, id, `/${action}`));
 }
 
 /**
@@ -256,24 +272,35 @@ export function controlWorker(
  * keyed by the **stable key**, so it reaches every replica carrying it and
  * every one started later. A `null` value clears that setting's override.
  */
-export function configureWorkers(
+export async function configureWorkers(
   api: ApiClient,
   queue: string,
   key: string,
   body: WorkerConfigBody,
 ): Promise<WorkerConfigResultDto> {
-  return api.request<WorkerConfigResultDto>("PUT", configBase(queue, key), {
-    body,
-  });
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.put("/queues/:queue/worker-configs/:key", {
+      params: { queue, key },
+      body,
+    }),
+    configBase(queue, key),
+  );
 }
 
 /** `DELETE /queues/:queue/worker-configs/:key`: drops the whole override, back to what the code asked for. */
-export function resetWorkerConfig(
+export async function resetWorkerConfig(
   api: ApiClient,
   queue: string,
   key: string,
 ): Promise<WorkerConfigResultDto> {
-  return api.request<WorkerConfigResultDto>("DELETE", configBase(queue, key));
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.delete("/queues/:queue/worker-configs/:key", {
+      params: { queue, key },
+    }),
+    configBase(queue, key),
+  );
 }
 
 /**

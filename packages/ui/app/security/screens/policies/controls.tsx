@@ -8,6 +8,7 @@
  * row editors alike. A number is sized to about 12 characters
  * (`input--sm`), a select and a duration to about 24 (`input--md`).
  */
+import type { PolicyJson } from "./paths";
 import type { Control } from "./schema";
 import { useState } from "react";
 import { JsonEditor } from "../../../kit/components/JsonEditor";
@@ -25,9 +26,9 @@ export interface FieldControlProps {
   /** The kind of control. */
   control: Control;
   /** The value shown. */
-  value: unknown;
+  value: PolicyJson | undefined;
   /** Reports the next value; `undefined` unsets it. */
-  onChange: (value: unknown) => void;
+  onChange: (value: PolicyJson | undefined) => void;
   /** Read-only. */
   disabled?: boolean;
   /** The control's accessible name. */
@@ -36,8 +37,13 @@ export interface FieldControlProps {
   testId?: string;
 }
 
+/** A list's item as a line: a string as written, anything else as JSON. */
+function lineOf(item: PolicyJson): string {
+  return typeof item === "string" ? item : JSON.stringify(item);
+}
+
 /** A duration as text (`"5m"`; an object of units as JSON). */
-function durationText(value: unknown): string {
+function durationText(value: PolicyJson | undefined): string {
   if (value === undefined || value === null) return "";
   return typeof value === "string" ? value : JSON.stringify(value);
 }
@@ -171,7 +177,7 @@ export function FieldControl(props: FieldControlProps) {
           disabled={disabled}
           rows={3}
           placeholder={t("linesExample")}
-          value={Array.isArray(value) ? value.join("\n") : ""}
+          value={Array.isArray(value) ? value.map(lineOf).join("\n") : ""}
           onChange={(event) => {
             const lines = event.target.value
               .split("\n")
@@ -182,7 +188,11 @@ export function FieldControl(props: FieldControlProps) {
         />
       );
     case "choices": {
-      const chosen = new Set(Array.isArray(value) ? (value as string[]) : []);
+      const chosen = new Set(
+        Array.isArray(value)
+          ? value.filter((item) => typeof item === "string")
+          : [],
+      );
       return (
         <fieldset
           className="policy-choices"

@@ -70,9 +70,7 @@ export function AlertsScreen({ scope }: AlertsScreenProps) {
   const rest = (location.path ?? "/alerts").replace(/^\/alerts\/?/, "");
   const [first = "", second] = rest.split("/");
   const tabs = TABS.filter((tab) => !tab.global || canGlobal);
-  const tab: TabPath = tabs.some((item) => item.value === first)
-    ? (first as TabPath)
-    : "";
+  const tab: TabPath = tabs.find((item) => item.value === first)?.value ?? "";
   const scopeQuery = `scope=${encodeURIComponent(scope)}`;
   const { client } = useSecurityClient();
   // The open alerts' read (shared with the Open tab) tells whether alerting runs.

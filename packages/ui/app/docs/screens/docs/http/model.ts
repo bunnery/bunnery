@@ -1,4 +1,6 @@
+import type { JsonValue } from "@bunnery/contract";
 import type { SpecDocument } from "../../../api/docs";
+import type { SchemaObject } from "../schema/resolve";
 import { DEFAULT_EXTENSION_PREFIXES } from "../../../../../lib/docs/browser/config.ts";
 import { deref, isSchemaObject, refOf, resolveRef } from "../schema/resolve";
 
@@ -25,10 +27,10 @@ export interface HttpModelOptions {
 
 /** Reads the `<prefix>-<name>` extension of a node from the first prefix carrying it. */
 function extensionOf(
-  node: Record<string, unknown>,
+  node: SchemaObject,
   name: string,
   prefixes: readonly string[],
-): unknown {
+): JsonValue | undefined {
   for (const prefix of prefixes) {
     const key = `${prefix}-${name}`;
     if (Object.hasOwn(node, key)) {
@@ -64,7 +66,7 @@ export interface DocParameter {
   /** What it means. */
   description?: string;
   /** Its schema (possibly a `$ref`). */
-  schema: unknown;
+  schema: JsonValue | undefined;
   /** OpenAPI `style` (`form` for the API's array query parameters). */
   style?: string;
   /** OpenAPI `explode`: `true` sends an array as repeated keys. */
@@ -78,7 +80,7 @@ export interface DocMediaType {
   /** E.g. `application/json`. */
   contentType: string;
   /** Its schema, when it declares one. */
-  schema: unknown;
+  schema: JsonValue | undefined;
 }
 
 /** An operation's request body. */
@@ -184,12 +186,12 @@ export interface DocInfo {
 }
 
 /** A string field, or `undefined`. */
-function text(value: unknown): string | undefined {
+function text(value: JsonValue | undefined): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
 /** A string array field, or `[]`. */
-function strings(value: unknown): string[] {
+function strings(value: JsonValue | undefined): string[] {
   return Array.isArray(value)
     ? value.filter((item): item is string => typeof item === "string")
     : [];
@@ -198,8 +200,8 @@ function strings(value: unknown): string[] {
 /** Follows a `$ref` to a component (a parameter, a response, a body), one level of indirection at a time. */
 function component(
   doc: SpecDocument,
-  value: unknown,
-): { node: Record<string, unknown> | undefined; ref?: string } {
+  value: JsonValue | undefined,
+): { node: SchemaObject | undefined; ref?: string } {
   const ref = refOf(value);
   if (ref === undefined) {
     return { node: isSchemaObject(value) ? value : undefined };
@@ -209,7 +211,7 @@ function component(
 }
 
 /** The media types of a `content` map. */
-function mediaTypes(value: unknown): DocMediaType[] {
+function mediaTypes(value: JsonValue | undefined): DocMediaType[] {
   if (!isSchemaObject(value)) {
     return [];
   }
@@ -222,7 +224,7 @@ function mediaTypes(value: unknown): DocMediaType[] {
 /** Reads one parameter. */
 function readParameter(
   doc: SpecDocument,
-  raw: unknown,
+  raw: JsonValue,
 ): DocParameter | undefined {
   const { node } = component(doc, raw);
   const name = text(node?.name);
@@ -250,7 +252,7 @@ function readParameter(
 }
 
 /** Reads the `<prefix>-csrf` extension. */
-function readCsrf(value: unknown): DocCsrf | undefined {
+function readCsrf(value: JsonValue | undefined): DocCsrf | undefined {
   if (!isSchemaObject(value)) {
     return undefined;
   }
@@ -264,7 +266,7 @@ function readCsrf(value: unknown): DocCsrf | undefined {
 const ENCRYPTION_MARK = "x-bunnery-encryption";
 
 /** Whether an `x-bunnery-encryption` value marks the operation: an object, as `encryptedRoute()` writes it, or `true`. */
-function isEncryptionMark(value: unknown): boolean {
+function isEncryptionMark(value: JsonValue | undefined): boolean {
   return (
     value === true ||
     (typeof value === "object" && value !== null && !Array.isArray(value))
@@ -276,8 +278,8 @@ function readOperation(
   doc: SpecDocument,
   path: string,
   method: string,
-  raw: Record<string, unknown>,
-  shared: unknown[],
+  raw: SchemaObject,
+  shared: readonly JsonValue[],
   prefixes: readonly string[],
 ): DocOperation {
   const parameters = new Map<string, DocParameter>();
@@ -367,16 +369,9 @@ export function readInfo(doc: SpecDocument): DocInfo {
   const servers = Array.isArray(doc.servers)
     ? doc.servers.flatMap((server): DocServer[] => {
         const url = isSchemaObject(server) ? text(server.url) : undefined;
-        return url === undefined
+        return url === undefined || !isSchemaObject(server)
           ? []
-          : [
-              {
-                url,
-                description: text(
-                  (server as Record<string, unknown>).description,
-                ),
-              },
-            ];
+          : [{ url, description: text(server.description) }];
       })
     : [];
   return {
@@ -401,10 +396,10 @@ export function groupByTag(
   if (Array.isArray(doc.tags)) {
     for (const tag of doc.tags) {
       const name = isSchemaObject(tag) ? text(tag.name) : undefined;
-      if (name !== undefined && !groups.has(name)) {
+      if (isSchemaObject(tag) && name !== undefined && !groups.has(name)) {
         groups.set(name, {
           name,
-          description: text((tag as Record<string, unknown>).description),
+          description: text(tag.description),
           operations: [],
         });
       }
@@ -493,17 +488,15 @@ export function groupBySection(
   if (!Array.isArray(raw)) {
     return undefined;
   }
-  const declared = raw.flatMap(
-    (entry: unknown): { name: string; tags: string[] }[] => {
-      if (!isSchemaObject(entry)) {
-        return [];
-      }
-      const name = text(entry.name);
-      return name === undefined || !Array.isArray(entry.tags)
-        ? []
-        : [{ name, tags: strings(entry.tags) }];
-    },
-  );
+  const declared = raw.flatMap((entry): { name: string; tags: string[] }[] => {
+    if (!isSchemaObject(entry)) {
+      return [];
+    }
+    const name = text(entry.name);
+    return name === undefined || !Array.isArray(entry.tags)
+      ? []
+      : [{ name, tags: strings(entry.tags) }];
+  });
   if (declared.length === 0) {
     return undefined;
   }

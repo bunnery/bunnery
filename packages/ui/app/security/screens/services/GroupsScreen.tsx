@@ -40,6 +40,8 @@ import {
   useCanOn,
 } from "./queries";
 import { ServicesNav } from "./ServicesNav";
+import { parseJson, readError } from "@bunnery/contract";
+import { stringRecordOf } from "../../json";
 
 /** The group dialog's subject: a new group, or one to edit. */
 type Editing =
@@ -69,14 +71,12 @@ function GroupDialog({ editing, groups, onClose }: GroupDialogProps) {
   const [labels, setLabels] = useState(
     JSON.stringify(group?.labels ?? {}, null, 2),
   );
-  const [error, setError] = useState<unknown>(null);
+  const [error, setError] = useState<Error | null>(null);
   const [conflict, setConflict] = useState(false);
   const [saving, setSaving] = useState(false);
   let parsed: Record<string, string> | null = null;
   try {
-    const value = JSON.parse(labels) as unknown;
-    if (typeof value === "object" && value !== null && !Array.isArray(value))
-      parsed = value as Record<string, string>;
+    parsed = stringRecordOf(parseJson(labels)) ?? null;
   } catch {
     parsed = null;
   }
@@ -112,7 +112,7 @@ function GroupDialog({ editing, groups, onClose }: GroupDialogProps) {
       onClose();
     } catch (caught) {
       if (isConflict(caught)) setConflict(true);
-      else setError(caught);
+      else setError(readError(caught));
     } finally {
       setSaving(false);
     }

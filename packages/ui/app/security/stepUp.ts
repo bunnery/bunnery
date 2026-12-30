@@ -23,6 +23,10 @@ import { getText } from "../kit/i18n";
 import { STEP_UP_NOTICE_TEXT } from "./components/stepUpNoticeText";
 import { publish, STEP_UP_MESSAGE_TYPE, watched } from "./stepUpState";
 
+/** What a window's message can carry: any structured-clonable value (the step-up page posts `{ type, ok }`). */
+type StepUpMessageData =
+  object | string | number | boolean | bigint | null | undefined;
+
 /** The popup's window name: opening it again reuses (and reloads) it. */
 const POPUP_NAME = "bun-security-step-up";
 
@@ -48,12 +52,12 @@ export interface StepUpWindow {
   /** Listens for the page's message. */
   readonly addEventListener: (
     type: "message",
-    listener: (event: MessageEvent) => void,
+    listener: (event: MessageEvent<StepUpMessageData>) => void,
   ) => void;
   /** Stops listening. */
   readonly removeEventListener: (
     type: "message",
-    listener: (event: MessageEvent) => void,
+    listener: (event: MessageEvent<StepUpMessageData>) => void,
   ) => void;
   /** Where relative URLs resolve. */
   readonly location: { readonly href: string };
@@ -107,12 +111,18 @@ function watchPopup(
     win.removeEventListener("message", onMessage);
     clearInterval(timer);
   }
-  function onMessage(event: MessageEvent) {
-    const data = event.data as { type?: unknown; ok?: unknown } | null;
-    if (event.origin !== url.origin || data?.type !== STEP_UP_MESSAGE_TYPE)
+  function onMessage(event: MessageEvent<StepUpMessageData>) {
+    const data = event.data;
+    if (
+      event.origin !== url.origin ||
+      typeof data !== "object" ||
+      data === null ||
+      !("type" in data) ||
+      data.type !== STEP_UP_MESSAGE_TYPE
+    )
       return;
     stop();
-    done(data.ok === true ? "ok" : "refused");
+    done("ok" in data && data.ok === true ? "ok" : "refused");
   }
   timer = setInterval(() => {
     if (!popup.closed) return;

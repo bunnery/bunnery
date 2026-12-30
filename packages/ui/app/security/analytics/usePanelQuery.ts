@@ -3,6 +3,7 @@
  * refetched while the range ends now (`liveMs`, default 10 s; a custom
  * range never refetches by itself).
  */
+import type { QueryKey } from "@tanstack/react-query";
 import type { ReadContext } from "./api";
 import { useQuery } from "@tanstack/react-query";
 import { useSecurityClient } from "../context";
@@ -19,7 +20,7 @@ export interface PanelQueryOptions {
   /** How often to refetch while the range ends now, ms. Default 10,000. */
   readonly liveMs?: number;
   /** More of the key (a selector's value). */
-  readonly key?: readonly unknown[];
+  readonly key?: QueryKey;
 }
 
 /** See the module's description. */

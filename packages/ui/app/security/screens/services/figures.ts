@@ -7,7 +7,9 @@
  * services on the page only).
  */
 import type { AgentsDto, SeriesDto } from "../../analytics/api";
+import type { PolicyJson } from "../policies/paths";
 import { getText } from "../../../kit/i18n";
+import { isObject } from "../policies/paths";
 import { SERVICE_FIGURES_TEXT } from "./figuresText";
 
 /** The actions that refuse a request. */
@@ -40,27 +42,25 @@ const SECTION_MODES: readonly (readonly string[])[] = [
 ];
 
 /** The value at `path`. */
-function at(policy: unknown, path: readonly string[]): unknown {
+function at(
+  policy: PolicyJson | undefined,
+  path: readonly string[],
+): PolicyJson | undefined {
   let node = policy;
   for (const part of path) {
-    if (typeof node !== "object" || node === null || Array.isArray(node))
-      return undefined;
-    node = (node as Record<string, unknown>)[part];
+    if (!isObject(node)) return undefined;
+    node = node[part];
   }
   return node;
 }
 
 /** Whether `value` has `mode: "dryRun"`. */
-function dry(value: unknown): boolean {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    (value as { mode?: unknown }).mode === "dryRun"
-  );
+function dry(value: PolicyJson | undefined): boolean {
+  return isObject(value) && value.mode === "dryRun";
 }
 
 /** How many items and sections of `policy` run in dry run. */
-export function dryRunCount(policy: unknown): number {
+export function dryRunCount(policy: PolicyJson | undefined): number {
   let count = 0;
   for (const path of ITEM_LISTS) {
     const items = at(policy, path);
@@ -71,7 +71,7 @@ export function dryRunCount(policy: unknown): number {
 }
 
 /** A policy's mode in a few words. */
-export function modeSummary(policy: unknown): string {
+export function modeSummary(policy: PolicyJson | undefined): string {
   const t = getText(SERVICE_FIGURES_TEXT);
   const mode = at(policy, ["mode"]);
   if (mode === "off") return t("modeOff");

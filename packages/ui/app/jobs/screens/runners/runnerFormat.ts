@@ -208,7 +208,7 @@ export function historyLimitOptions(maxHistory: number): number[] {
 }
 
 /** Whether an error means the runner does not exist. */
-export function isRunnerNotFound(error: unknown): boolean {
+export function isRunnerNotFound(error: unknown): error is ApiError {
   return isApiError(error) && error.code === "RUNNER_NOT_FOUND";
 }
 

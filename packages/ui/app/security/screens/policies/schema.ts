@@ -7,10 +7,29 @@
  * fields; anything else (a list of objects, a map, a choice of shapes) the
  * JSON editor.
  */
-import { isObject } from "./paths";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
 
 /** A JSON Schema node. */
-export type SchemaNode = Readonly<Record<string, unknown>>;
+export type SchemaNode = Readonly<JsonObject>;
+
+/** `value` when it is a schema node (a JSON object), else `undefined`. */
+export function nodeOrUndefined(
+  value: JsonValue | undefined,
+): SchemaNode | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? value
+    : undefined;
+}
+
+/** The schema nodes among `values`. */
+function nodesIn(values: readonly JsonValue[]): SchemaNode[] {
+  const nodes: SchemaNode[] = [];
+  for (const value of values) {
+    const node = nodeOrUndefined(value);
+    if (node !== undefined) nodes.push(node);
+  }
+  return nodes;
+}
 
 /** The OpenAPI component the policy's JSON Schema is published under. */
 export const POLICY_COMPONENT = "SecurityPolicy";
@@ -19,10 +38,14 @@ export const POLICY_COMPONENT = "SecurityPolicy";
 export function propertiesOf(
   node: SchemaNode | undefined,
 ): Readonly<Record<string, SchemaNode>> | undefined {
-  const properties = node?.properties;
-  return isObject(properties)
-    ? (properties as Record<string, SchemaNode>)
-    : undefined;
+  const properties = nodeOrUndefined(node?.properties);
+  if (properties === undefined) return undefined;
+  const named: Record<string, SchemaNode> = {};
+  for (const [key, value] of Object.entries(properties)) {
+    const property = nodeOrUndefined(value);
+    if (property !== undefined) named[key] = property;
+  }
+  return named;
 }
 
 /** What control a node gets. */
@@ -51,7 +74,7 @@ export type Control =
 
 /** The node's `anyOf` branches, when it has them. */
 function branches(node: SchemaNode): SchemaNode[] | undefined {
-  return Array.isArray(node.anyOf) ? (node.anyOf as SchemaNode[]) : undefined;
+  return Array.isArray(node.anyOf) ? nodesIn(node.anyOf) : undefined;
 }
 
 /** Whether a node is a duration: a string, or an object of units. */
@@ -85,7 +108,9 @@ function numberExample(node: SchemaNode): number | undefined {
 /** The control a node gets; see the module's description. */
 export function controlOf(node: SchemaNode): Control {
   if (Array.isArray(node.enum)) {
-    const values = node.enum as (string | number)[];
+    const values = node.enum.filter(
+      (value) => typeof value === "string" || typeof value === "number",
+    );
     return { kind: "enum", values };
   }
   if (isDuration(node)) return { kind: "duration" };
@@ -117,9 +142,12 @@ export function controlOf(node: SchemaNode): Control {
       return { kind: "string", ...(example === undefined ? {} : { example }) };
     }
     case "array": {
-      const items = isObject(node.items) ? (node.items as SchemaNode) : {};
+      const items = nodeOrUndefined(node.items) ?? {};
       if (Array.isArray(items.enum))
-        return { kind: "choices", values: items.enum as string[] };
+        return {
+          kind: "choices",
+          values: items.enum.filter((value) => typeof value === "string"),
+        };
       return items.type === "string" ? { kind: "lines" } : { kind: "json" };
     }
     case "object":

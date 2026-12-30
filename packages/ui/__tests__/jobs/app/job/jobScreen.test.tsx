@@ -6,6 +6,7 @@ import {
   STATE_TEXT,
   stateLabel,
 } from "../../../../app/jobs/components/stateText";
+import { readCause } from "../../../../app/jobs/screens/job/errorChain";
 import { ProgressValue } from "../../../../app/jobs/screens/job/JobScreen";
 import {
   act,
@@ -366,7 +367,7 @@ describe("the job screen", () => {
       details.querySelectorAll(".job-error-message"),
     ).map((element) => element.textContent);
     expect(order).toEqual(["third try", "second try", "first try"]);
-    expect(failureFixture.cause?.name).toBe("SocketError");
+    expect(readCause(failureFixture.cause)?.name).toBe("SocketError");
   });
 
   it("has no logs section without features.logs or without jobs.logs", async () => {

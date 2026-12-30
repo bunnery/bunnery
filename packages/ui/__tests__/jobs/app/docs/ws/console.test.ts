@@ -198,14 +198,15 @@ describe("the address contract (JOBS_ADDRESS)", () => {
   });
 
   it("an older API without the extension keeps the contract's rule", () => {
-    const document = wsFixture("both") as unknown as {
+    const fixture = wsFixture("both");
+    const document = fixture as unknown as {
       channels: Record<
         string,
         { parameters?: Record<string, Record<string, unknown>> }
       >;
     };
     delete document.channels.queue.parameters!.queue["x-bun-jobs-schema"];
-    const read = wsModel.readWsDoc(document);
+    const read = wsModel.readWsDoc(fixture);
     const queue = channel(read, "queue");
     expect(queue.parameters[0].schema).toBeUndefined();
     expect(

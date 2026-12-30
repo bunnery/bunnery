@@ -1,11 +1,27 @@
 import type { FormEvent, ReactNode } from "react";
 import type { DescribeProblem, IsApiError } from "./apiProblem";
 import { useRef, useState } from "react";
+import { readError } from "@bunnery/contract";
 import { Button } from "./Button";
 import { Dialog, DialogPresence } from "./Dialog";
 import { Field } from "./Field";
 import { TextInput } from "./inputs";
 import { ProblemBanner } from "./ProblemBanner";
+
+/**
+ * What an action may answer: any value, or a promise of one. The dialog
+ * only waits for it to settle; what it settles with is not read.
+ */
+type ConfirmResult =
+  | string
+  | number
+  | boolean
+  | bigint
+  | symbol
+  | object
+  | null
+  | undefined
+  | void;
 
 /** Props of {@link ConfirmDialog}. */
 export interface ConfirmDialogProps {
@@ -24,7 +40,7 @@ export interface ConfirmDialogProps {
    * settles, closes on success, and on a throw stays open with the error
    * shown inline (an `ApiError` as a {@link ProblemBanner}).
    */
-  onConfirm: () => unknown;
+  onConfirm: () => ConfirmResult;
   /** The confirm button's text. Defaults to `"Confirm"`. */
   confirmLabel?: string;
   /** The confirm button's text while pending. Defaults to `confirmLabel` + "…". */
@@ -85,7 +101,7 @@ function OpenConfirmDialog({
 }: KitConfirmDialogProps) {
   const [typed, setTyped] = useState("");
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<unknown>(null);
+  const [error, setError] = useState<Error | null>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -108,7 +124,7 @@ function OpenConfirmDialog({
       }
     } catch (caught) {
       setPending(false);
-      setError(caught);
+      setError(readError(caught));
     }
   };
 

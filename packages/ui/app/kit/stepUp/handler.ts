@@ -7,6 +7,8 @@
  * serves these routes; this module knows only the HTTP contract, so @bunnery/ui
  * takes no @bunnery/auth or better-auth dependency.
  */
+import type { JsonObject, JsonValue } from "@bunnery/contract";
+import { parseJson } from "@bunnery/contract";
 
 /** Who is stepping up, and which second factors the handler can verify (`GET /state`). */
 export interface StepUpState {
@@ -89,6 +91,56 @@ export type StepUpFetch = (
   init: RequestInit,
 ) => Promise<Response>;
 
+/** Whether `value` is a JSON object (not an array, not `null`). */
+function isObject(value: JsonValue | undefined): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** `value` as a list of strings, or `undefined` when it is not one. */
+function readStrings(value: JsonValue | undefined): string[] | undefined {
+  return Array.isArray(value) &&
+    value.every((item): item is string => typeof item === "string")
+    ? value
+    : undefined;
+}
+
+/** `GET /state`'s answer, or `undefined` when it lacks a field. */
+function readState(body: JsonObject): StepUpState | undefined {
+  const { user, twoFactor } = body;
+  const methods = readStrings(body.methods);
+  if (
+    !isObject(user) ||
+    typeof user.id !== "string" ||
+    typeof user.email !== "string" ||
+    typeof user.name !== "string" ||
+    typeof twoFactor !== "boolean" ||
+    methods === undefined
+  ) {
+    return undefined;
+  }
+  return {
+    user: { id: user.id, email: user.email, name: user.name },
+    twoFactor,
+    methods,
+  };
+}
+
+/** `POST /totp`'s answer, or `undefined` when it is not `{ ok: true }`. */
+function readDone(body: JsonObject): { ok: true } | undefined {
+  return body.ok === true ? { ok: true } : undefined;
+}
+
+/** `POST /password`'s answer, or `undefined` when it is neither of its two. */
+function readPasswordResult(
+  body: JsonObject,
+): StepUpPasswordResult | undefined {
+  if (body.next === "totp") {
+    const methods = readStrings(body.methods);
+    return methods === undefined ? undefined : { next: "totp", methods };
+  }
+  return readDone(body);
+}
+
 /** The handler at `endpoint` (a same-origin base path), over `fetchImpl` (default the global `fetch`). */
 export function stepUpClient(
   endpoint: string,
@@ -99,8 +151,9 @@ export function stepUpClient(
   async function call<T>(
     method: "GET" | "POST",
     path: string,
-    body: unknown,
+    body: JsonObject | undefined,
     signal: AbortSignal | undefined,
+    read: (answer: JsonObject) => T | undefined,
   ): Promise<T> {
     let response: Response;
     try {
@@ -126,18 +179,16 @@ export function stepUpClient(
         null,
       );
     }
-    let parsed: unknown = null;
+    let parsed: JsonValue = null;
     try {
-      parsed = await response.json();
+      parsed = parseJson(await response.text());
     } catch {
       // Not JSON: a proxy's error page, say.
     }
     if (!response.ok) {
       const code =
-        typeof parsed === "object" &&
-        parsed !== null &&
-        typeof (parsed as { code?: unknown }).code === "string"
-          ? (parsed as { code: string }).code
+        isObject(parsed) && typeof parsed.code === "string"
+          ? parsed.code
           : null;
       throw new StepUpFailure(
         `the step-up handler answered ${response.status}${code === null ? "" : ` ${code}`}`,
@@ -154,13 +205,21 @@ export function stepUpClient(
         null,
       );
     }
-    return parsed as T;
+    const answer = isObject(parsed) ? read(parsed) : undefined;
+    if (answer === undefined) {
+      throw new StepUpFailure(
+        `the step-up handler's answer to ${method} ${path} lacks a field it carries`,
+        response.status,
+        null,
+        null,
+      );
+    }
+    return answer;
   }
   return {
-    state: (signal) => call<StepUpState>("GET", "/state", undefined, signal),
+    state: (signal) => call("GET", "/state", undefined, signal, readState),
     password: (password, signal) =>
-      call<StepUpPasswordResult>("POST", "/password", { password }, signal),
-    totp: (code, signal) =>
-      call<{ ok: true }>("POST", "/totp", { code }, signal),
+      call("POST", "/password", { password }, signal, readPasswordResult),
+    totp: (code, signal) => call("POST", "/totp", { code }, signal, readDone),
   };
 }

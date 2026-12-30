@@ -11,7 +11,8 @@ import type {
 } from "../../../lib/kit/browser/i18n/translate.ts";
 import type { MountLanguageSource } from "./options";
 import { truncations } from "../../../lib/kit/browser/i18n/locale.ts";
-import { warnOnce } from "./context";
+import { parseJson } from "@bunnery/contract";
+import { readMessageTable, warnOnce } from "./context";
 
 /** What a source function's `translate()` does without an app's `i18n`. */
 const NO_TRANSLATE = (): Promise<never> =>
@@ -30,25 +31,17 @@ export async function loadSourceMessages(
   locale: string,
 ): Promise<Readonly<Record<string, string>>> {
   try {
-    const result: unknown = await fn(locale, {
+    const result = await fn(locale, {
       async *english() {},
       translate: NO_TRANSLATE,
       signal: AbortSignal.timeout(SOURCE_TIMEOUT_MS),
     });
-    let body: unknown = result;
     if (result instanceof Response) {
-      body = result.ok ? ((await result.json()) as unknown) : {};
-    } else if (typeof result === "string") {
-      body = JSON.parse(result) as unknown;
+      return result.ok ? readMessageTable(parseJson(await result.text())) : {};
     }
-    if (typeof body !== "object" || body === null || Array.isArray(body)) {
-      return {};
-    }
-    const out: Record<string, string> = {};
-    for (const [key, value] of Object.entries(body)) {
-      if (typeof value === "string") out[key] = value;
-    }
-    return out;
+    return readMessageTable(
+      typeof result === "string" ? parseJson(result) : result,
+    );
   } catch (error) {
     warnOnce(`@bunnery/ui: the host's ${locale} messages did not load`, {
       error,

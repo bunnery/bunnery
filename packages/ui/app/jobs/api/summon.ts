@@ -1,8 +1,8 @@
 import type { ApiClient } from "./client";
 import type { SummonResetBody } from "./types";
 import { ApiError } from "./errors";
-import { checkShape, isRecord } from "./shape";
-import { dataOf, failedError, toApiError, typedApi } from "./typed";
+import { checkShape, isList, isRecord } from "./shape";
+import { dataOf, failedError, readCallError, typedApi } from "./typed";
 
 /**
  * Summoning: `GET /queues/:queue/summon` (a queue's status), the two opt-in
@@ -65,19 +65,33 @@ function summonPath(queue: string, suffix = ""): string {
   return `/queues/${encodeURIComponent(queue)}/summon${suffix}`;
 }
 
+/** The parts of a status every answer carries, as a check reads them. */
+interface StatusParts {
+  /** The queue. */
+  queue?: string;
+  /** Whether its controller runs in the API's process. */
+  local?: boolean;
+  /** Whether the controller is inert. */
+  inert?: boolean;
+  /** The attempts on their way. */
+  pending?: readonly object[];
+  /** Failures in a row. */
+  failures?: number;
+}
+
 /** Whether `fields` has the parts of a status every answer carries. */
-function isStatus(fields: Record<string, unknown>): boolean {
+function isStatus(fields: StatusParts): boolean {
   return (
     typeof fields.queue === "string" &&
     typeof fields.local === "boolean" &&
     typeof fields.inert === "boolean" &&
-    Array.isArray(fields.pending) &&
+    isList(fields.pending) &&
     typeof fields.failures === "number"
   );
 }
 
 /** Whether a `GET /summon` row has the parts every answer carries; `budget` is absent for summon state a newer @bunnery/jobs wrote, an object otherwise. */
-function isListItem(item: unknown): boolean {
+function isListItem(item: { queue?: string; budget?: object }): boolean {
   return (
     isRecord(item) &&
     typeof item.queue === "string" &&
@@ -86,7 +100,11 @@ function isListItem(item: unknown): boolean {
 }
 
 /** Whether `value` has the parts of a summon group every answer carries. */
-function isGroup(value: unknown): boolean {
+function isGroup(value: {
+  name?: string;
+  budget?: object;
+  queues?: object;
+}): boolean {
   return (
     isRecord(value) &&
     typeof value.name === "string" &&
@@ -99,9 +117,9 @@ function isGroup(value: unknown): boolean {
  * Whether `error` is the 409 `SUMMON_NOT_CONFIGURED` an API from @bunnery/jobs
  * 3.2 or earlier answered the status read with for a queue with no
  * summoning. The route no longer declares it, so the typed client throws it
- * as an undeclared status, which {@link toApiError} turns into this.
+ * as an undeclared status, which {@link readCallError} turns into this.
  */
-function isLegacyNotConfigured(error: unknown): boolean {
+function isLegacyNotConfigured(error: Error): boolean {
   return (
     error instanceof ApiError &&
     error.status === 409 &&
@@ -128,7 +146,7 @@ export async function getSummonStatus(
       signal,
     });
   } catch (error) {
-    const failure = await toApiError(error, instance);
+    const failure = await readCallError(error, instance);
     if (isLegacyNotConfigured(failure)) {
       return null;
     }
@@ -190,7 +208,7 @@ export async function listSummonControllers(
   return checkShape(
     list,
     (fields) =>
-      Array.isArray(fields.controllers) && fields.controllers.every(isListItem),
+      isList(fields.controllers) && fields.controllers.every(isListItem),
     "the summon controllers",
     path,
   );
@@ -207,7 +225,7 @@ export async function listSummonGroups(api: ApiClient, signal?: AbortSignal) {
   const groups = await dataOf(typedApi(api).client.get(path, { signal }), path);
   return checkShape(
     groups,
-    (fields) => Array.isArray(fields.groups) && fields.groups.every(isGroup),
+    (fields) => isList(fields.groups) && fields.groups.every(isGroup),
     "the summon groups",
     path,
   );

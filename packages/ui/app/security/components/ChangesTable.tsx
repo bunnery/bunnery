@@ -7,19 +7,20 @@
 import { Table } from "../../kit/components/Table";
 import { useText } from "../../kit/i18n";
 import { CHANGES_TEXT } from "./changesText";
+import type { JsonValue } from "@bunnery/contract";
 
 /** One change. */
 export interface ChangeRow {
   /** Where (`limits[id=x].limit`). */
   readonly path: string;
   /** The value before; absent when added. */
-  readonly before?: unknown;
+  readonly before?: JsonValue;
   /** The value after; absent when removed. */
-  readonly after?: unknown;
+  readonly after?: JsonValue;
 }
 
 /** A value of a diff, in one line. */
-function shown(value: unknown): string {
+function shown(value: JsonValue | undefined): string {
   return value === undefined ? "—" : JSON.stringify(value);
 }
 

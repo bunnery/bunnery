@@ -258,11 +258,11 @@ export function createIdleTracker(
     )
       return;
     channel = new BroadcastChannel(options.channel);
-    channel.addEventListener("message", onMessage as EventListener);
+    channel.addEventListener("message", onMessage);
   }
   function closeChannel() {
     if (channel === null) return;
-    channel.removeEventListener("message", onMessage as EventListener);
+    channel.removeEventListener("message", onMessage);
     channel.close();
     channel = null;
   }

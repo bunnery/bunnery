@@ -75,7 +75,9 @@ describe("resolveImageSources", () => {
   });
 
   it("refuses what is not a list of http(s) origins, in its own words", () => {
-    expect(() => resolveImageSources("https://cdn.example.com", fail)).toThrow(
+    expect(() =>
+      resolveImageSources("https://cdn.example.com" as never, fail),
+    ).toThrow(
       'imageSources must be an array of origins, such as ["https://cdn.example.com"]',
     );
     for (const bad of [
@@ -91,7 +93,8 @@ describe("resolveImageSources", () => {
       42,
     ]) {
       expect(
-        () => resolveImageSources(["https://ok.example.com", bad], fail),
+        () =>
+          resolveImageSources(["https://ok.example.com", bad as never], fail),
         String(bad),
       ).toThrow(
         'imageSources[1] must be an http(s) origin with no path, such as "https://cdn.example.com"',
@@ -116,7 +119,7 @@ describe("resolveStylesheet", () => {
       "",
       3,
     ]) {
-      expect(() => resolveStylesheet(bad, fail), String(bad)).toThrow(
+      expect(() => resolveStylesheet(bad as never, fail), String(bad)).toThrow(
         'stylesheet must be a path on this origin starting with one "/", with no spaces or backslashes',
       );
     }

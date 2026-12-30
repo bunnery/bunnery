@@ -20,7 +20,8 @@ import type {
 } from "./types";
 import { segment } from "./client";
 import { queryKeys } from "./queryKeys";
-import { assertShape, hasStrings, isJobState } from "./shape";
+import { checkShape, isJobState } from "./shape";
+import { typedModule } from "./typedModule";
 
 /**
  * One job's reads and writes (`/queues/:queue/jobs/:id*`, adding a job, and
@@ -108,8 +109,13 @@ export function queueScreenPath(queue: string): string {
 }
 
 /** Whether a body has what a job screen cannot draw without: string `id`, `name` and `queue`, and a known `state`. */
-export function isJobShape(fields: Readonly<Record<string, unknown>>): boolean {
-  return hasStrings(fields, "id", "name", "queue") && isJobState(fields.state);
+export function isJobShape(job: JobDto): boolean {
+  return (
+    typeof job.id === "string" &&
+    typeof job.name === "string" &&
+    typeof job.queue === "string" &&
+    isJobState(job.state)
+  );
 }
 
 /**
@@ -124,30 +130,40 @@ export async function getJob(
   include: readonly JobInclude[] = DEFAULT_JOB_INCLUDE,
   signal?: AbortSignal,
 ): Promise<JobDto> {
+  const { dataOf, typedApi } = await typedModule();
   const path = jobPath(queue, id);
-  const body = await api.request<unknown>("GET", path, {
-    query: { include },
-    signal,
-  });
-  return assertShape<JobDto>(body, isJobShape, "a job", path);
+  const job = await dataOf(
+    typedApi(api).client.get("/queues/:queue/jobs/:id", {
+      params: { queue, id },
+      query: { include: [...include] },
+      signal,
+    }),
+    path,
+  );
+  return checkShape(job, isJobShape, "a job", path);
 }
 
 /** `GET /queues/:queue/jobs/:id/logs`. */
-export function getJobLogs(
+export async function getJobLogs(
   api: ApiClient,
   queue: string,
   id: string,
   window: LogsWindow,
   signal?: AbortSignal,
 ): Promise<LogPageDto> {
-  return api.request<LogPageDto>("GET", `${jobPath(queue, id)}/logs`, {
-    query: {
-      offset: window.offset,
-      limit: window.limit,
-      order: window.order,
-    },
-    signal,
-  });
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.get("/queues/:queue/jobs/:id/logs", {
+      params: { queue, id },
+      query: {
+        offset: window.offset,
+        limit: window.limit,
+        order: window.order,
+      },
+      signal,
+    }),
+    `${jobPath(queue, id)}/logs`,
+  );
 }
 
 /**
@@ -155,37 +171,52 @@ export function getJobLogs(
  * its next line is its first again. `removed` is what the log held. 409
  * `JOB_ACTIVE` while a worker runs the job; 404 `JOB_NOT_FOUND`.
  */
-export function clearJobLogs(
+export async function clearJobLogs(
   api: ApiClient,
   queue: string,
   id: string,
 ): Promise<ClearJobLogsResultDto> {
-  return api.request<ClearJobLogsResultDto>(
-    "DELETE",
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.delete("/queues/:queue/jobs/:id/logs", {
+      params: { queue, id },
+    }),
     `${jobPath(queue, id)}/logs`,
   );
 }
 
 /** `GET /queues/:queue/jobs/:id/children`, with no include (the default). */
-export function getJobChildren(
+export async function getJobChildren(
   api: ApiClient,
   queue: string,
   id: string,
   signal?: AbortSignal,
 ): Promise<ChildrenDto> {
-  return api.request<ChildrenDto>("GET", `${jobPath(queue, id)}/children`, {
-    signal,
-  });
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.get("/queues/:queue/jobs/:id/children", {
+      params: { queue, id },
+      signal,
+    }),
+    `${jobPath(queue, id)}/children`,
+  );
 }
 
 /** `PATCH /queues/:queue/jobs/:id`. */
-export function updateJob(
+export async function updateJob(
   api: ApiClient,
   queue: string,
   id: string,
   body: UpdateJobBody,
 ): Promise<JobDto> {
-  return api.request<JobDto>("PATCH", jobPath(queue, id), { body });
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.patch("/queues/:queue/jobs/:id", {
+      params: { queue, id },
+      body,
+    }),
+    jobPath(queue, id),
+  );
 }
 
 /** `DELETE /queues/:queue/jobs/:id` (204). */
@@ -194,29 +225,43 @@ export async function removeJob(
   queue: string,
   id: string,
 ): Promise<void> {
-  await api.request<undefined>("DELETE", jobPath(queue, id));
+  const { dataOf, typedApi } = await typedModule();
+  await dataOf(
+    typedApi(api).client.delete("/queues/:queue/jobs/:id", {
+      params: { queue, id },
+    }),
+    jobPath(queue, id),
+  );
 }
 
 /** `POST /queues/:queue/jobs/:id/retry`. */
-export function retryJob(
+export async function retryJob(
   api: ApiClient,
   queue: string,
   id: string,
   resetAttempts: boolean,
 ): Promise<RetryJobResultDto> {
-  return api.request<RetryJobResultDto>("POST", `${jobPath(queue, id)}/retry`, {
-    body: { resetAttempts },
-  });
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.post("/queues/:queue/jobs/:id/retry", {
+      params: { queue, id },
+      body: { resetAttempts },
+    }),
+    `${jobPath(queue, id)}/retry`,
+  );
 }
 
 /** `POST /queues/:queue/jobs/:id/promote` (bodiless; the client still sends the JSON content type). */
-export function promoteJob(
+export async function promoteJob(
   api: ApiClient,
   queue: string,
   id: string,
 ): Promise<PromoteJobResultDto> {
-  return api.request<PromoteJobResultDto>(
-    "POST",
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.post("/queues/:queue/jobs/:id/promote", {
+      params: { queue, id },
+    }),
     `${jobPath(queue, id)}/promote`,
   );
 }
@@ -229,29 +274,35 @@ export const FAIL_REASON_MAX_LENGTH = 4096;
  * as its failure, whatever attempts it has left. 409 for a job already
  * completed or dead.
  */
-export function failJob(
+export async function failJob(
   api: ApiClient,
   queue: string,
   id: string,
   reason: string,
 ): Promise<FailJobResultDto> {
-  return api.request<FailJobResultDto>("POST", `${jobPath(queue, id)}/fail`, {
-    body: { reason },
-  });
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.post("/queues/:queue/jobs/:id/fail", {
+      params: { queue, id },
+      body: { reason },
+    }),
+    `${jobPath(queue, id)}/fail`,
+  );
 }
 
 /** `POST /queues/:queue/jobs`: 201 `added: true`, or 200 `added: false` when the `jobId` already existed. */
-export function addJob(
+export async function addJob(
   api: ApiClient,
   queue: string,
   body: AddJobBody,
 ): Promise<AddJobResultDto> {
-  return api.request<AddJobResultDto>(
-    "POST",
-    `/queues/${segment(queue)}/jobs`,
-    {
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.post("/queues/:queue/jobs", {
+      params: { queue },
       body,
-    },
+    }),
+    `/queues/${segment(queue)}/jobs`,
   );
 }
 
@@ -261,15 +312,18 @@ export function addJob(
  * `children: []`) when the top `jobId` already existed, nothing being added
  * below it.
  */
-export function addFlow(
+export async function addFlow(
   api: ApiClient,
   queue: string,
   body: AddFlowBody,
 ): Promise<AddFlowResultDto> {
-  return api.request<AddFlowResultDto>(
-    "POST",
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.post("/queues/:queue/flows", {
+      params: { queue },
+      body,
+    }),
     `/queues/${segment(queue)}/flows`,
-    { body },
   );
 }
 
@@ -287,9 +341,13 @@ export function flowInvalidation(queues: Iterable<string>): QueryKey[] {
 }
 
 /** `GET /definitions`. */
-export function listDefinitions(
+export async function listDefinitions(
   api: ApiClient,
   signal?: AbortSignal,
 ): Promise<DefinitionListDto> {
-  return api.request<DefinitionListDto>("GET", "/definitions", { signal });
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.get("/definitions", { signal }),
+    "/definitions",
+  );
 }

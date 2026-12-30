@@ -16,6 +16,7 @@ import { useApiMutation } from "../../../hooks/useApiMutation";
 import { useMeta } from "../../../meta/hooks";
 import { explainSeriesError, repeatableDataProblem } from "./repeatableErrors";
 import { REPEATABLES_TEXT } from "./text";
+import type { JsonValue } from "@bunnery/contract";
 
 /** Props of {@link EditRepeatableDataDialog}. */
 export interface EditRepeatableDataDialogProps {
@@ -60,7 +61,7 @@ function OpenEditRepeatableDataDialog({
   );
   const [submitted, setSubmitted] = useState(false);
   const save = useApiMutation({
-    mutationFn: async (value: unknown) => {
+    mutationFn: async (value: JsonValue) => {
       try {
         return await updateRepeatable(api, queue, series.key, { data: value });
       } catch (error) {
@@ -108,10 +109,11 @@ function OpenEditRepeatableDataDialog({
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSubmitted(true);
-    if (repeatableDataProblem(data) !== undefined) {
+    const value = data.value;
+    if (repeatableDataProblem(data) !== undefined || value === undefined) {
       return;
     }
-    save.mutate(data.value);
+    save.mutate(value);
   };
 
   const close = () => {

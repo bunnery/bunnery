@@ -6,6 +6,7 @@
  * imports no page, so a single page bundles only its own.
  */
 import type { MountFetch } from "../kit/mount";
+import { readError } from "@bunnery/contract";
 import type { AuthUiConfig } from "../../lib/auth/browser/config.ts";
 import type { AuthMountOptions } from "../../lib/auth/mount.ts";
 import type { AuthApiOptions } from "./api/client";
@@ -43,7 +44,7 @@ export function checkAuthOptions(
       parseAuthUiConfig(options.config);
     } catch (error) {
       throw new TypeError(
-        `${fn}: config is not authUi()'s configuration: ${(error as Error).message}`,
+        `${fn}: config is not authUi()'s configuration: ${readError(error).message}`,
       );
     }
   }

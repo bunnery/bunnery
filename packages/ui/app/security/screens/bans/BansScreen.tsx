@@ -91,8 +91,8 @@ export function BansScreen({ scope }: BansScreenProps) {
   // New bans since the newest on screen: counted, never inserted.
   const newest = page.data?.items[0]?.createdAt ?? 0;
   const fresh = useNewCount(["ban"], (data) => {
-    const ban = (data as { ban?: BanDto } | null)?.ban;
-    return ban !== undefined && ban.active && ban.createdAt > newest;
+    const ban = data.ban;
+    return ban.active && ban.createdAt > newest;
   });
   /** Moves to `next` filters, back to the first page. */
   const setFilter = (name: keyof BanFilters, value: string) => {
@@ -231,10 +231,7 @@ export function BansScreen({ scope }: BansScreenProps) {
                 value={`${filters.sort}:${filters.direction}`}
                 data-testid="filter-sort"
                 onChange={(e) => {
-                  const [sort, direction] = e.target.value.split(":") as [
-                    string,
-                    string,
-                  ];
+                  const [sort = "", direction = ""] = e.target.value.split(":");
                   const params = new URLSearchParams(location.search);
                   params.set("sort", sort);
                   params.set("direction", direction);

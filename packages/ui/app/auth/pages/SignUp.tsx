@@ -26,6 +26,15 @@ import { Link } from "../router";
 import { fieldText } from "../text/fields";
 import { signUpText } from "../text/pages";
 
+/** What `/sign-up/email` is sent: better-auth's fields, and the app's own. */
+type SignUpBody = {
+  readonly name: string;
+  readonly email: string;
+  readonly password: string;
+  readonly callbackURL: string;
+  readonly username?: string;
+} & Readonly<Record<string, AuthFieldValue>>;
+
 /** See the module comment. */
 export function SignUp() {
   const { config, api } = useAuth();
@@ -52,11 +61,8 @@ export function SignUp() {
   const { minLength, maxLength } = description.password;
   const usernames = description.signIn.username;
 
-  const signUp = useRequest((signal, body: Record<string, unknown>) =>
-    api.post("/sign-up/email", {
-      body: body as { name: string; email: string; password: string },
-      signal,
-    }),
+  const signUp = useRequest((signal, body: SignUpBody) =>
+    api.post("/sign-up/email", { body, signal }),
   );
   const wait = useWait(signUp.problem);
 
@@ -109,7 +115,7 @@ export function SignUp() {
       focusFirstWrong(form.current, Object.keys(next));
       return;
     }
-    const body: Record<string, unknown> = {
+    const body: SignUpBody = {
       name: name.trim(),
       email: email.trim(),
       password,

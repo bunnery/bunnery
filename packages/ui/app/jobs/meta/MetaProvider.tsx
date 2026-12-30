@@ -1,3 +1,4 @@
+import { readError } from "@bunnery/contract";
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
@@ -13,7 +14,7 @@ import { META_TEXT } from "./text";
 /** Props of {@link BootstrapError}. */
 export interface BootstrapErrorProps {
   /** Why the bootstrap failed. */
-  error: unknown;
+  error: Error;
   /** Reloads meta and permissions. */
   onRetry: () => void;
 }
@@ -84,7 +85,7 @@ export function MetaProvider({ children }: MetaProviderProps) {
       loadingLabel={t("loading")}
       renderError={(error) => (
         <BootstrapError
-          error={error}
+          error={readError(error)}
           onRetry={() => {
             void meta.refetch();
             void permissions.refetch();

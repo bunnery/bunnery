@@ -17,18 +17,10 @@ import { ANALYTICS_TEXT } from "./text";
  * error renders as the usual {@link ErrorView}.
  */
 
-/** The `context` a `RANGE_NOT_RETAINED` problem carries. */
-interface NotRetainedContext {
-  /** The oldest instant kept, epoch ms. */
-  retainedFrom?: number;
-  /** The resolution, in seconds, that instant is the retention of. */
-  resolution?: number;
-}
-
 /** Props of {@link AnalyticsError}. */
 export interface AnalyticsErrorProps {
   /** What the read failed with. */
-  error: unknown;
+  error: Error;
   /** The heading for any other failure, e.g. "Could not load worker analytics". */
   title: string;
   /** Retries the read; offered for any failure but `RANGE_NOT_RETAINED`. */
@@ -55,11 +47,11 @@ export function AnalyticsError({
       />
     );
   }
-  const context = error.context as NotRetainedContext;
+  // `context.retainedFrom`: the oldest instant kept, epoch ms.
+  const retainedFrom = error.context.retainedFrom;
   const kept =
-    typeof context.retainedFrom === "number" &&
-    Number.isFinite(context.retainedFrom)
-      ? f.dateTime(context.retainedFrom, "medium", "short")
+    typeof retainedFrom === "number" && Number.isFinite(retainedFrom)
+      ? f.dateTime(retainedFrom, "medium", "short")
       : null;
   return (
     <div

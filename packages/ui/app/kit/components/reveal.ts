@@ -101,7 +101,8 @@ function measure(node: HTMLElement): LeavingSnapshot {
   if (rect.width === 0 || rect.height === 0) return snapshot;
   const opacity = Number.parseFloat(getComputedStyle(node).opacity);
   if (!(opacity > 0.05)) return snapshot;
-  const copy = node.cloneNode(true) as HTMLElement;
+  const copy = node.cloneNode(true);
+  if (!(copy instanceof HTMLElement)) return snapshot;
   copy.removeAttribute("id");
   copy.removeAttribute("role");
   copy.removeAttribute("data-testid");

@@ -75,7 +75,7 @@ export class PageErrorBoundary extends Component<
     return null;
   }
 
-  override componentDidCatch(error: unknown, info: ErrorInfo): void {
+  override componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error("@bunnery/ui/auth: a page failed to render", error, info);
   }
 

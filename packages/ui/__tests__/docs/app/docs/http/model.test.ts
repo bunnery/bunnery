@@ -1,3 +1,4 @@
+import type { JsonValue } from "@bunnery/contract";
 import type { SpecDocument } from "../../../../../app/docs/api/docs";
 import type { DocOperation } from "../../../../../app/docs/screens/docs/http/model";
 import { beforeAll, describe, expect, it } from "bun:test";
@@ -245,7 +246,7 @@ describe("a read-only API's document", () => {
 
 describe("sections (x-tagGroups)", () => {
   /** The real document with two sections over some of its tags. */
-  function grouped(tagGroups: unknown): SpecDocument {
+  function grouped(tagGroups: JsonValue): SpecDocument {
     return { ...doc, "x-tagGroups": tagGroups };
   }
 
@@ -260,7 +261,13 @@ describe("sections (x-tagGroups)", () => {
   it("is undefined without x-tagGroups, so the sidebar stays one level (the control)", () => {
     expect(groupBySection(doc, groupByTag(doc, operations))).toBeUndefined();
     // An empty or malformed list reads as none.
-    for (const raw of [[], [{ tags: ["Meta"] }], [{ name: 1, tags: [] }], {}]) {
+    const malformed: JsonValue[] = [
+      [],
+      [{ tags: ["Meta"] }],
+      [{ name: 1, tags: [] }],
+      {},
+    ];
+    for (const raw of malformed) {
       expect(
         groupBySection(grouped(raw), groupByTag(doc, operations)),
       ).toBeUndefined();
@@ -332,7 +339,7 @@ describe("sections (x-tagGroups)", () => {
 
 describe("the encryption mark", () => {
   /** The operations of a document whose `GET /sealed` carries `mark` and whose `GET /plain` carries none. */
-  const marked = (mark: unknown) =>
+  const marked = (mark: JsonValue) =>
     listOperations({
       openapi: "3.1.0",
       info: { title: "Ledger", version: "1.0.0" },

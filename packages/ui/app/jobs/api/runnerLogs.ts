@@ -12,6 +12,7 @@ import type {
 import { segment } from "./client";
 import { isApiError } from "./errors";
 import { runnerKeys } from "./runners";
+import { typedModule } from "./typedModule";
 
 /**
  * One run's captured output: `GET /runners/:runner/runs/:runId/logs`
@@ -89,23 +90,28 @@ export function runLogsPath(runner: string, runId: string): string {
 }
 
 /** `GET /runners/:runner/runs/:runId/logs`. */
-export function getRunLogs(
+export async function getRunLogs(
   api: ApiClient,
   runner: string,
   runId: string,
   query: RunLogsQuery = {},
   signal?: AbortSignal,
 ): Promise<RunLogPageDto> {
-  return api.request<RunLogPageDto>("GET", runLogsPath(runner, runId), {
-    query: {
-      since: query.since,
-      offset: query.offset,
-      limit: query.limit,
-      order: query.order,
-      stream: query.stream,
-    },
-    signal,
-  });
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.get("/runners/:runner/runs/:runId/logs", {
+      params: { runner, runId },
+      query: {
+        since: query.since,
+        offset: query.offset,
+        limit: query.limit,
+        order: query.order,
+        stream: query.stream,
+      },
+      signal,
+    }),
+    runLogsPath(runner, runId),
+  );
 }
 
 /** The lines read so far, and what the last page said about the run. */

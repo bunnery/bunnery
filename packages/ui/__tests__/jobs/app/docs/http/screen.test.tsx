@@ -305,10 +305,13 @@ describe("try it", () => {
   });
 
   it("shows a status the operation does not document, with the documented one as a note", async () => {
-    open("/getMeta", {
-      handlers: { "GET /meta": { status: 203, body: metaFixture() } },
+    // An operation the app itself does not read on start: its own calls
+    // refuse a status their route does not declare.
+    open("/getQueueCounts", {
+      handlers: { "GET /queues/q/counts": { status: 203, body: {} } },
     });
     await operation();
+    fill("queue", "q");
     send("GET");
     const result = await page().findByTestId("tryit-result", {}, LOADED);
     await waitFor(() =>

@@ -164,7 +164,7 @@ export function checkField(field: AuthField, value: unknown): string | null {
     case "multiselect": {
       if (!Array.isArray(value)) return messages.type;
       const seen = new Set<string>();
-      for (const item of value as unknown[]) {
+      for (const item of value) {
         if (typeof item !== "string" || seen.has(item)) return messages.type;
         if (
           rules &&

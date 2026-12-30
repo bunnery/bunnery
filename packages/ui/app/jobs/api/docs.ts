@@ -1,11 +1,13 @@
+import type { JsonObject, JsonValue } from "@bunnery/contract";
 import type { ApiClient } from "./client";
+import { ApiError } from "./errors";
 
 /**
  * A spec document as JSON. The package's `OpenApiDocument`/`AsyncApiDocument`
  * types live in its root entry, which the browser project does not compile;
  * each viewer narrows the parts it renders with its own types.
  */
-export type SpecDocument = Record<string, unknown>;
+export type SpecDocument = JsonObject;
 
 /**
  * The API's own spec documents, as the docs screens read them.
@@ -35,7 +37,32 @@ export const docsKeys = {
   openapi: (path: string) => ["docs", "openapi", path] as const,
   /** The AsyncAPI 3.0 document at a path. */
   asyncapi: (path: string) => ["docs", "asyncapi", path] as const,
-} satisfies Record<string, unknown>;
+} satisfies Record<
+  string,
+  readonly string[] | ((path: string) => readonly string[])
+>;
+
+/**
+ * A spec document read back: a JSON object, or an `UNEXPECTED_RESPONSE`
+ * `ApiError` for anything else (an empty body, an array), so the screen
+ * shows its error state.
+ */
+function readSpecDocument(
+  value: JsonValue | undefined,
+  path: string,
+): SpecDocument {
+  if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+    return value;
+  }
+  throw new ApiError({
+    kind: "parse",
+    status: 200,
+    code: "UNEXPECTED_RESPONSE",
+    title: "The API answered an unexpected response",
+    detail: "Expected a JSON document.",
+    instance: path,
+  });
+}
 
 /** `GET <docs.openapi>`: the API's OpenAPI 3.1 document. */
 export function getOpenApiDocument(
@@ -43,9 +70,10 @@ export function getOpenApiDocument(
   fullPath: string,
   signal?: AbortSignal,
 ): Promise<SpecDocument> {
-  return api.request<SpecDocument>("GET", docsPath(api.base, fullPath), {
-    signal,
-  });
+  const path = docsPath(api.base, fullPath);
+  return api
+    .request("GET", path, { signal })
+    .then((value) => readSpecDocument(value, path));
 }
 
 /** `GET <docs.asyncapi>`: the API's AsyncAPI 3.0 document. */
@@ -54,7 +82,8 @@ export function getAsyncApiDocument(
   fullPath: string,
   signal?: AbortSignal,
 ): Promise<SpecDocument> {
-  return api.request<SpecDocument>("GET", docsPath(api.base, fullPath), {
-    signal,
-  });
+  const path = docsPath(api.base, fullPath);
+  return api
+    .request("GET", path, { signal })
+    .then((value) => readSpecDocument(value, path));
 }

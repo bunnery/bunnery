@@ -9,6 +9,7 @@
  */
 import { createRequire } from "node:module";
 import type { ConfigFail } from "./browser/mountPath";
+import type { UiServerOptions } from "./serverOptions";
 
 /** What a path may not contain anywhere: whitespace, a control character or `\`. */
 const UNSAFE = /[\s\\\p{Cc}]/u;
@@ -22,18 +23,19 @@ const UNSAFE = /[\s\\\p{Cc}]/u;
  * @param fail Builds the UI's own error.
  */
 export function resolveImageSources(
-  value: unknown,
+  value: UiServerOptions["imageSources"],
   fail: ConfigFail,
 ): readonly string[] {
   if (value === undefined) return Object.freeze([]);
-  if (!Array.isArray(value)) {
+  // Checked at run time too, here and below: a caller without types may pass anything.
+  if (!isList(value)) {
     throw fail(
       'imageSources must be an array of origins, such as ["https://cdn.example.com"]',
       { imageSources: value },
     );
   }
   const origins: string[] = [];
-  for (const [index, source] of (value as unknown[]).entries()) {
+  for (const [index, source] of value.entries()) {
     const what = `imageSources[${index}]`;
     let url: URL | undefined;
     try {
@@ -50,7 +52,7 @@ export function resolveImageSources(
       url.search !== "" ||
       url.hash !== "" ||
       // `new URL` drops a bare trailing "?" or "#"; the origin alone is meant.
-      /[?#]/.test(source as string)
+      /[?#]/.test(source)
     ) {
       throw fail(
         `${what} must be an http(s) origin with no path, such as "https://cdn.example.com"`,
@@ -71,7 +73,7 @@ export function resolveImageSources(
  * @param fail Builds the UI's own error.
  */
 export function resolveStylesheet(
-  value: unknown,
+  value: UiServerOptions["stylesheet"],
   fail: ConfigFail,
 ): string | null {
   if (value === undefined) return null;
@@ -92,10 +94,7 @@ export function resolveStylesheet(
 /** The part of `@bunnery/encryption` the `encryption` check calls. */
 interface EncryptionModule {
   /** Reads the keys given as text at once, and throws on a wrong one. */
-  createEncryptor: (options: {
-    publicKeys: string;
-    audience?: string;
-  }) => unknown;
+  createEncryptor: (options: { publicKeys: string; audience?: string }) => void;
 }
 
 /**
@@ -104,13 +103,9 @@ interface EncryptionModule {
  */
 export function loadEncryption(): EncryptionModule | undefined {
   try {
-    const module: unknown = createRequire(import.meta.url)(
-      "@bunnery/encryption",
+    return readEncryptionModule(
+      createRequire(import.meta.url)("@bunnery/encryption"),
     );
-    return typeof (module as Partial<EncryptionModule> | null)
-      ?.createEncryptor === "function"
-      ? (module as EncryptionModule)
-      : undefined;
   } catch {
     return undefined;
   }
@@ -129,14 +124,14 @@ export function loadEncryption(): EncryptionModule | undefined {
  * @param load Loads `@bunnery/encryption` (tests replace it). Default {@link loadEncryption}.
  */
 export function resolveEncryption(
-  value: unknown,
+  value: UiServerOptions["encryption"],
   fail: ConfigFail,
   load: () => EncryptionModule | undefined = loadEncryption,
 ): { publicKeys: string; audience?: string } | null {
   if (value === undefined) return null;
   const publicKeys =
-    typeof value === "object" && value !== null && !Array.isArray(value)
-      ? (value as { publicKeys?: unknown }).publicKeys
+    typeof value === "object" && value !== null && !isList(value)
+      ? value.publicKeys
       : undefined;
   if (typeof publicKeys !== "string" || publicKeys.trim() === "") {
     throw fail(
@@ -159,16 +154,36 @@ export function resolveEncryption(
       {},
     );
   }
-  const { audience } = value as { audience?: unknown };
+  const { audience } = value;
   if (audience === undefined) return Object.freeze({ publicKeys });
   // @bunnery/encryption's own check: "audience must be a string of …".
   try {
-    module.createEncryptor({ publicKeys, audience: audience as string });
+    module.createEncryptor({ publicKeys, audience });
   } catch (error) {
     throw fail(
       `encryption.${error instanceof Error ? error.message : String(error)}`,
       { audience },
     );
   }
-  return Object.freeze({ publicKeys, audience: audience as string });
+  return Object.freeze({ publicKeys, audience });
+}
+
+/** A loaded module as `@bunnery/encryption`'s, as far as the check calls it, or `undefined`. */
+function readEncryptionModule(module: unknown): EncryptionModule | undefined {
+  return isEncryptionModule(module) ? module : undefined;
+}
+
+/** Whether a loaded module is `@bunnery/encryption`'s, as far as the check calls it. */
+function isEncryptionModule(module: unknown): module is EncryptionModule {
+  return (
+    typeof module === "object" &&
+    module !== null &&
+    "createEncryptor" in module &&
+    typeof module.createEncryptor === "function"
+  );
+}
+
+/** Whether `value` is an array, its declared type kept (`Array.isArray` would read it as `any[]`). */
+function isList<T>(value: T): boolean {
+  return Array.isArray(value);
 }

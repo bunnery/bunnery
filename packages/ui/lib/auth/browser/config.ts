@@ -167,32 +167,39 @@ export interface AuthUiConfig {
  */
 export function isAuthUiDescription(value: unknown): value is AuthDescription {
   if (typeof value !== "object" || value === null) return false;
-  const description = value as Partial<Record<keyof AuthDescription, unknown>>;
-  if (description.version !== 1) return false;
-  if (typeof description.authBase !== "string") return false;
-  for (const part of [
-    "signIn",
-    "signUp",
-    "password",
-    "emailVerification",
-    "twoFactor",
-    "account",
-    "organization",
-  ] as const) {
-    if (typeof description[part] !== "object" || description[part] === null) {
-      return false;
-    }
+  if (!("version" in value) || value.version !== 1) return false;
+  if (!("authBase" in value) || typeof value.authBase !== "string") {
+    return false;
   }
-  const signIn = description.signIn as Record<string, unknown>;
-  const signUp = description.signUp as Record<string, unknown>;
-  const password = description.password as Record<string, unknown>;
-  const account = description.account as Record<string, unknown>;
+  if (
+    !("signIn" in value && isObject(value.signIn)) ||
+    !("signUp" in value && isObject(value.signUp)) ||
+    !("password" in value && isObject(value.password)) ||
+    !("emailVerification" in value && isObject(value.emailVerification)) ||
+    !("twoFactor" in value && isObject(value.twoFactor)) ||
+    !("account" in value && isObject(value.account)) ||
+    !("organization" in value && isObject(value.organization))
+  ) {
+    return false;
+  }
+  const { signIn, signUp, password, account } = value;
   return (
+    "social" in signIn &&
     Array.isArray(signIn.social) &&
+    "fields" in signUp &&
     Array.isArray(signUp.fields) &&
+    "profileFields" in account &&
     Array.isArray(account.profileFields) &&
+    "minLength" in password &&
     typeof password.minLength === "number" &&
+    "maxLength" in password &&
     typeof password.maxLength === "number" &&
-    (description.captcha === null || typeof description.captcha === "object")
+    "captcha" in value &&
+    (value.captcha === null || typeof value.captcha === "object")
   );
+}
+
+/** Whether `member` is an object (not `null`). */
+function isObject(member: unknown): member is object {
+  return typeof member === "object" && member !== null;
 }

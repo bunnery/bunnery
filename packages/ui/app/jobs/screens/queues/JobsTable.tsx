@@ -100,7 +100,7 @@ export function JobsTable({ queue, counts }: JobsTableProps) {
   const [params, update] = useUrlParams();
   const tabs = [
     {
-      value: ALL_STATES as StateTab,
+      value: ALL_STATES,
       label: t("all"),
       count: counts
         ? JOB_STATES.reduce((sum, state) => sum + counts[state], 0)

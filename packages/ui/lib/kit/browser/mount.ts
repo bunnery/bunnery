@@ -34,7 +34,7 @@ export const UI_SHELLS: readonly UiShell[] = Object.freeze([
 
 /** Whether a value is a {@link UiShell}: what an app checks before using its config's. */
 export function isUiShell(value: unknown): value is UiShell {
-  return UI_SHELLS.includes(value as UiShell);
+  return UI_SHELLS.some((shell) => shell === value);
 }
 
 /** The `shell` a shell page draws when the option is unset. */
@@ -71,7 +71,7 @@ export type HostColorScheme = "light" | "dark";
  */
 export function resolveMountTheme(
   theme: MountTheme,
-  themeSource?: () => unknown,
+  themeSource?: MountOptions["themeSource"],
 ): UiTheme {
   const mode = typeof theme === "object" ? (theme.mode ?? "inherit") : theme;
   if (mode !== "inherit") return mode;
@@ -174,11 +174,11 @@ interface MountEncryptedSocket {
   /** Closes it. */
   readonly close: (code?: number, reason?: string) => void;
   /** Called once it is open. */
-  onopen: ((event: never) => unknown) | null;
+  onopen: ((event: never) => void) | null;
   /** Called with each message. */
-  onmessage: ((event: never) => unknown) | null;
+  onmessage: ((event: never) => void) | null;
   /** Called at the end. */
-  onclose: ((event: never) => unknown) | null;
+  onclose: ((event: never) => void) | null;
 }
 
 /**
@@ -288,7 +288,7 @@ export interface MountOptions extends UiLocaleOptions {
  */
 export interface MountElement {
   /** The document it belongs to. */
-  readonly ownerDocument: unknown;
+  readonly ownerDocument: object | null;
   /** Appends children: where the UI's root goes. */
   append: (...nodes: never[]) => void;
 }
@@ -335,7 +335,7 @@ const MOUNT_HEADER_NAME = /^[!#$%&'*+.^`|~\w-]+$/;
  * @throws A `TypeError` for anything else.
  */
 export function resolveMountCsrfHeader(
-  value: unknown,
+  value: string | false | null | undefined,
   fn: string,
 ): string | null {
   if (value === undefined || value === null || value === false) return null;
@@ -355,7 +355,7 @@ export function resolveMountCsrfHeader(
  * @throws A `TypeError` for `false` or anything but a header name.
  */
 export function requireMountCsrfHeader(
-  value: unknown,
+  value: string | false | null | undefined,
   fn: string,
   fallback: string,
 ): string {

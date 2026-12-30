@@ -6,7 +6,7 @@
  * the line. A malformed account key is never echoed: it may be an account
  * id typed in the wrong field.
  */
-import type { ListAction, ListEntryDto, ListMode } from "./entries";
+import type { ListEntryDto } from "./entries";
 import type { LIST_ENTRY_NEW_TEXT } from "./entryNewText";
 import { getText } from "../../../kit/i18n";
 import { parseCidr, WIDEST_ALLOW } from "../../components/cidr";
@@ -17,6 +17,7 @@ import {
   LIST_MODES,
   TIMESTAMP_RE,
 } from "./entries";
+import { oneOf } from "../../json";
 import { LISTS_VALIDATE_TEXT } from "./text";
 
 /** The subject kinds an entry may be written as. */
@@ -49,12 +50,12 @@ export const INPUT_KIND_KEYS = {
 
 /** An entry as written. */
 export interface EntryInput {
-  /** The subject's kind. */
-  kind: InputKind | "";
+  /** The subject's kind (an {@link InputKind}; empty when not chosen). */
+  kind: string;
   /** The subject's value. */
   value: string;
-  /** The action. */
-  action: ListAction | "";
+  /** The action (one of the lists' actions; empty when not chosen). */
+  action: string;
   /** Win over a block in the same scope (allow only). */
   override: boolean;
   /** Lower scopes cannot override it. */
@@ -65,20 +66,24 @@ export interface EntryInput {
   expiresAt: string;
   /** Why it exists. */
   reason: string;
-  /** The mode; empty for the default (`enforce`). */
-  mode: ListMode | "";
+  /** The mode (one of the lists' modes); empty for the default (`enforce`). */
+  mode: string;
 }
 
 /** The fields a problem can be about. */
-export type EntryField =
-  | "kind"
-  | "value"
-  | "action"
-  | "override"
-  | "paths"
-  | "expiresAt"
-  | "reason"
-  | "mode";
+export type EntryField = (typeof ENTRY_FIELDS)[number];
+
+/** Every field a problem can be about, in the form's order. */
+export const ENTRY_FIELDS = [
+  "kind",
+  "value",
+  "action",
+  "override",
+  "paths",
+  "expiresAt",
+  "reason",
+  "mode",
+] as const;
 
 /** A checked entry: the entry, or each field's problem. */
 export type CheckedEntry =
@@ -141,16 +146,17 @@ export function checkEntry(input: EntryInput): CheckedEntry {
   const t = getText(LISTS_VALIDATE_TEXT);
   const errors: Partial<Record<EntryField, string>> = {};
   const value = input.value.trim();
-  if (input.kind === "") errors.kind = t("required");
+  const kind = oneOf(INPUT_KINDS, input.kind);
+  if (kind === undefined) errors.kind = t("required");
   else {
-    const problem = valueProblem(input.kind, value);
+    const problem = valueProblem(kind, value);
     if (problem !== undefined) errors.value = problem;
   }
-  if (input.action === "" || !LIST_ACTIONS.includes(input.action))
-    errors.action = t("required");
-  else if (input.action === "allow") {
-    if (input.kind === "country") errors.action = t("countryAllow");
-    if (input.kind === "ip" && errors.value === undefined) {
+  const action = oneOf(LIST_ACTIONS, input.action);
+  if (action === undefined) errors.action = t("required");
+  else if (action === "allow") {
+    if (kind === "country") errors.action = t("countryAllow");
+    if (kind === "ip" && errors.value === undefined) {
       const cidr = parseCidr(value)!;
       if (cidr.bits < WIDEST_ALLOW[cidr.family])
         errors.value = t("allowTooWide", {
@@ -158,7 +164,7 @@ export function checkEntry(input: EntryInput): CheckedEntry {
         });
     }
   }
-  if (input.override && input.action !== "allow")
+  if (input.override && action !== "allow")
     errors.override = t("overrideAllowOnly");
   const paths = splitPaths(input.paths);
   if (paths.length > 64) errors.paths = t("tooManyPaths");
@@ -173,24 +179,27 @@ export function checkEntry(input: EntryInput): CheckedEntry {
   }
   if (input.reason.length > MAX_REASON)
     errors.reason = t("reasonTooLong", { max: MAX_REASON });
-  if (input.mode !== "" && !LIST_MODES.includes(input.mode))
+  const mode = oneOf(LIST_MODES, input.mode);
+  if (input.mode !== "" && mode === undefined)
     errors.mode = t("modeOneOf", { modes: LIST_MODES.join(", ") });
-  if (Object.keys(errors).length > 0) return { ok: false, errors };
-  const kind = input.kind as InputKind;
+  if (
+    Object.keys(errors).length > 0 ||
+    kind === undefined ||
+    action === undefined
+  )
+    return { ok: false, errors };
   const subject =
     kind === "asn"
       ? { asn: Number(value.replace(/^AS/i, "")) }
       : { [kind]: value };
   const entry: ListEntryDto = {
     ...subject,
-    action: input.action as ListAction,
+    action,
     ...(input.override ? { override: true } : {}),
     ...(input.locked ? { locked: true } : {}),
     ...(paths.length === 0 ? {} : { paths }),
     ...(expiresAt === "" ? {} : { expiresAt }),
-    ...(input.mode === "" || input.mode === "enforce"
-      ? {}
-      : { mode: input.mode }),
+    ...(mode === undefined || mode === "enforce" ? {} : { mode }),
     ...(input.reason.trim() === "" ? {} : { reason: input.reason.trim() }),
   };
   return { ok: true, entry };

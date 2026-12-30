@@ -43,16 +43,16 @@ export const SHORTCUT_HELP: readonly ShortcutHelp[] = [
 
 /** Whether the event comes from somewhere the user types: a shortcut must not steal the key. */
 export function isTypingTarget(target: EventTarget | null): boolean {
-  if (!target || typeof (target as Element).tagName !== "string") {
+  if (!(target instanceof Element)) {
     return false;
   }
-  const element = target as HTMLElement;
+  const element = target;
   const tag = element.tagName;
   if (tag === "TEXTAREA" || tag === "SELECT") {
     return true;
   }
-  if (tag === "INPUT") {
-    const type = (element as HTMLInputElement).type;
+  if (element instanceof HTMLInputElement) {
+    const type = element.type;
     return ![
       "checkbox",
       "radio",
@@ -65,7 +65,7 @@ export function isTypingTarget(target: EventTarget | null): boolean {
     ].includes(type);
   }
   return (
-    element.isContentEditable ||
+    (element instanceof HTMLElement && element.isContentEditable) ||
     element.closest?.("[contenteditable]:not([contenteditable='false'])") !==
       null
   );

@@ -127,7 +127,7 @@ export type Outcome =
     };
 
 /** Maps a failure of `POST /password` or `POST /totp` to what the page does next. */
-export function outcomeOf(failure: unknown): Outcome {
+export function outcomeOf(failure: Error): Outcome {
   const t = getText(STEP_UP_TEXT);
   if (!(failure instanceof StepUpFailure)) {
     return { to: "stay", message: t("unreachable") };

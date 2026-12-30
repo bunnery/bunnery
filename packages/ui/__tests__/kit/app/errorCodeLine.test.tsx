@@ -6,6 +6,7 @@
  * A plain `Error` has no such line. The control is the line itself: a code
  * the API sent is still shown, so the change hides nothing it should keep.
  */
+import type { JsonObject } from "@bunnery/contract";
 import type {
   ApiProblemLike,
   ProblemIssueLike,
@@ -30,7 +31,7 @@ class FakeApiError extends Error implements ApiProblemLike {
   readonly code: string;
   readonly status: number;
   readonly title: string;
-  readonly context: Record<string, unknown> = {};
+  readonly context: JsonObject = {};
   readonly detail: string | undefined = undefined;
   readonly issues: readonly ProblemIssueLike[] = [];
   constructor(code: string, status: number, title: string) {
@@ -48,7 +49,7 @@ const isApiError = (error: unknown): error is FakeApiError =>
 /** The text of every element matching `selector` in a fresh render. */
 function lineOf(
   view: "error" | "banner",
-  error: unknown,
+  error: Error,
   selector = view === "error" ? ".error-view-meta" : ".problem-banner-code",
 ): string | null {
   const { container } = render(

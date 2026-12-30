@@ -61,17 +61,21 @@ export function emptyAddForm({
   };
 }
 
+/** Every field of {@link AddJobForm} that can carry an error, keyed as the API's field errors are. */
+export const ADD_JOB_FIELDS = [
+  "name",
+  "data",
+  "opts.jobId",
+  "opts.priority",
+  "opts.delay",
+  "opts.runAt",
+  "opts.attempts",
+  "opts.backoff",
+  "opts.timeout",
+] as const;
+
 /** A field of {@link AddJobForm} that can carry an error, keyed as the API's field errors are. */
-export type AddJobField =
-  | "name"
-  | "data"
-  | "opts.jobId"
-  | "opts.priority"
-  | "opts.delay"
-  | "opts.runAt"
-  | "opts.attempts"
-  | "opts.backoff"
-  | "opts.timeout";
+export type AddJobField = (typeof ADD_JOB_FIELDS)[number];
 
 /** Client-side problems, per field. */
 export type AddJobErrors = Partial<Record<AddJobField, string>>;
@@ -146,7 +150,7 @@ export function validateAddForm(form: AddJobForm): AddJobErrors {
   errors["opts.attempts"] = checkInteger(form.attempts, 1);
   errors["opts.backoff"] = checkInteger(form.backoff, 0);
   errors["opts.timeout"] = checkInteger(form.timeout, 0);
-  for (const key of Object.keys(errors) as AddJobField[]) {
+  for (const key of ADD_JOB_FIELDS) {
     if (errors[key] === undefined) {
       delete errors[key];
     }
@@ -171,7 +175,8 @@ export function addBody(form: AddJobForm): AddJobBody {
   };
   return {
     name: form.name.trim(),
-    data: form.data.value,
+    // A valid form holds a value: `validateAddForm` refuses an empty editor.
+    data: form.data.value ?? null,
     ...(Object.keys(opts).length > 0 ? { opts } : {}),
   };
 }

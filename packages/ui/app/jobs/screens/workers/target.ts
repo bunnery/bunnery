@@ -3,6 +3,7 @@ import type { WorkerDto, WorkerTargetInfoDto } from "../../api/types";
 import { getText } from "../../../kit/i18n";
 import { displayText } from "../../format";
 import { PROCESSOR_KEYS, TARGET_KIND_KEYS, WORKER_TARGET_TEXT } from "./text";
+import { isOneOf } from "../../oneOf";
 
 /**
  * How a worker's `target` reads: where its attempts run, and whether they run
@@ -281,7 +282,7 @@ export function remoteHealthOf(worker: WorkerDto): RemoteHealth | undefined {
 
 /** Whether `value` is a health state the filter offers. */
 export function isHealthFilter(value: string): value is RemoteHealth["state"] {
-  return (REMOTE_HEALTH_STATES as readonly string[]).includes(value);
+  return isOneOf(REMOTE_HEALTH_STATES, value);
 }
 
 /**

@@ -17,7 +17,7 @@ export interface StopWorkerDialogProps {
   /** The worker to stop, as the last read returned it. */
   worker: WorkerDto;
   /** Stops it; `persist` is sent only when the deployment lets it be chosen. */
-  onConfirm: (persist?: WorkerStopPersistence) => unknown;
+  onConfirm: (persist?: WorkerStopPersistence) => Promise<object>;
 }
 
 /**

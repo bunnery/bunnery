@@ -10,9 +10,9 @@ import type {
   PlainKeys,
 } from "../../lib/kit/browser/i18n/types";
 import type { MessageCatalogue } from "./i18n";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, use } from "react";
 import { Spinner } from "./components/Spinner";
-import { useText } from "./i18n";
+import { englishTranslator, I18nContext } from "./i18n/context";
 
 /** The keys of catalogue `M` whose messages have no tags and no arguments: what a label can name. */
 export type LabelKeys<M extends Readonly<Record<string, string>>> = {
@@ -78,9 +78,15 @@ export function onDemand<
       <MessageSpinner message={label} />
     );
   function MessageSpinner({ message }: { message: OnDemandMessage<M> }) {
-    const t = useText(message.text as MessageCatalogue<M>);
-    // `LabelKeys` holds only keys without arguments, so none are owed.
-    const text = (t as unknown as (key: string) => string)(message.key);
+    // What `useText` does for one message: the translator of the locale
+    // shown (re-read when it changes), at the catalogue's key. `LabelKeys`
+    // holds only keys without arguments, so none are owed.
+    const translator = use(I18nContext)?.translator ?? englishTranslator();
+    const { namespace, messages } = message.text;
+    const text = translator.text(
+      `${namespace}.${message.key}`,
+      messages[message.key],
+    );
     return (
       <Spinner
         label={text}

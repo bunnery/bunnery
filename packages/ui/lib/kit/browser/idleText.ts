@@ -4,6 +4,8 @@
  * a type and a pure function, no runtime import, nothing done at load; each
  * UI passes its own error factory.
  */
+import type { ConfigFail } from "./mountPath";
+import type { UiLocaleOptions } from "./i18n/types";
 
 /**
  * Wording of the idle timeout's screens (the `idleText` option). Each string
@@ -27,6 +29,19 @@ export interface UiIdleText {
   warningTitle?: string;
   /** The lock screen's heading. Default "{app} is locked". At most 120 characters. */
   lockTitle?: string;
+}
+
+/** Every key of {@link UiIdleText}, in the order they are checked. */
+const IDLE_KEYS = [
+  "signedOut",
+  "coveredTitle",
+  "warningTitle",
+  "lockTitle",
+] as const satisfies readonly (keyof UiIdleText)[];
+
+/** Whether `key` is one of {@link IDLE_KEYS}. */
+function isIdleKey(key: string): key is keyof UiIdleText {
+  return IDLE_KEYS.some((each) => each === key);
 }
 
 /** Each key's longest string. */
@@ -56,23 +71,26 @@ const PLACEHOLDERS: Readonly<Record<keyof UiIdleText, readonly string[]>> = {
  * @param messages The UI's `messages` option, as given (checked on its own elsewhere).
  */
 export function resolveIdleText(
-  input: unknown,
-  fail: (message: string, details: Record<string, unknown>) => Error,
-  messages?: unknown,
+  input: UiIdleText | undefined,
+  fail: ConfigFail,
+  messages?: UiLocaleOptions["messages"],
 ): UiIdleText {
   if (input === undefined) return {};
   if (typeof input !== "object" || input === null || Array.isArray(input)) {
     throw fail("idleText must be an object", { idleText: input });
   }
-  const text: UiIdleText = {};
-  for (const [key, value] of Object.entries(input)) {
-    if (!Object.hasOwn(MAX_LENGTH, key)) {
+  for (const key of Object.keys(input)) {
+    if (!isIdleKey(key)) {
       throw fail(
-        `idleText.${key} is not an option: use ${Object.keys(MAX_LENGTH).join(", ")}`,
+        `idleText.${key} is not an option: use ${IDLE_KEYS.join(", ")}`,
         { key },
       );
     }
-    const name = key as keyof UiIdleText;
+  }
+  const text: UiIdleText = {};
+  for (const name of IDLE_KEYS) {
+    if (!Object.hasOwn(input, name)) continue;
+    const value = input[name];
     if (value === undefined) continue;
     if (typeof value !== "string" || value.trim() === "") {
       throw fail(`idleText.${name} must be a non-empty string`, {
@@ -105,15 +123,19 @@ export function resolveIdleText(
   return text;
 }
 
-/** The first locale of `messages` that sets `key`, if any; `messages` of any shape. */
-function localeSetting(messages: unknown, key: string): string | undefined {
+/** The first locale of `messages` whose object sets `key`, if any (a JSON text or a loader is read later). */
+function localeSetting(
+  messages: UiLocaleOptions["messages"],
+  key: string,
+): string | undefined {
   if (typeof messages !== "object" || messages === null) return undefined;
   for (const [locale, entries] of Object.entries(messages)) {
     if (
       typeof entries === "object" &&
       entries !== null &&
-      Object.hasOwn(entries, key) &&
-      (entries as Record<string, unknown>)[key] !== undefined
+      Object.entries(entries).some(
+        ([name, text]) => name === key && text !== undefined,
+      )
     ) {
       return locale;
     }
@@ -130,9 +152,7 @@ function localeSetting(messages: unknown, key: string): string | undefined {
  * "a while"). `undefined` when no key is set.
  */
 export function idleTextDeprecation(text: UiIdleText): string | undefined {
-  const keys = (Object.keys(MAX_LENGTH) as (keyof UiIdleText)[]).filter(
-    (key) => text[key] !== undefined,
-  );
+  const keys = IDLE_KEYS.filter((key) => text[key] !== undefined);
   if (keys.length === 0) return undefined;
   const names = keys.map((key) =>
     key === "signedOut"

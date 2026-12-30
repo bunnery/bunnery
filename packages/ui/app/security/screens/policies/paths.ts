@@ -12,17 +12,30 @@ import type { SecurityPolicy } from "../../api/routes.gen";
 /** A path into a policy: keys and array indexes. */
 export type PolicyPath = readonly (string | number)[];
 
-/** A JSON object. */
-export type JsonObject = Record<string, unknown>;
+/**
+ * A policy's value as the editor holds it: JSON whose objects' members may
+ * be absent, as a policy's are (a `SecurityPolicy` is one).
+ */
+export type PolicyJson =
+  string | number | boolean | null | PolicyJson[] | JsonObject;
+
+/** A JSON object of a policy: each member a {@link PolicyJson}, or absent. */
+export interface JsonObject {
+  /** A member. */
+  [key: string]: PolicyJson | undefined;
+}
 
 /** Whether `value` is a plain JSON object. */
-export function isObject(value: unknown): value is JsonObject {
+export function isObject(value: PolicyJson | undefined): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** The value at `path`, or `undefined`. */
-export function getAt(root: unknown, path: PolicyPath): unknown {
-  let at: unknown = root;
+export function getAt(
+  root: PolicyJson | undefined,
+  path: PolicyPath,
+): PolicyJson | undefined {
+  let at = root;
   for (const part of path) {
     if (typeof part === "number") {
       if (!Array.isArray(at)) return undefined;
@@ -42,13 +55,16 @@ export function getAt(root: unknown, path: PolicyPath): unknown {
 export function setAt(
   root: JsonObject,
   path: PolicyPath,
-  value: unknown,
+  value: PolicyJson | undefined,
 ): JsonObject {
-  const put = (node: unknown, depth: number): unknown => {
+  const put = (
+    node: PolicyJson | undefined,
+    depth: number,
+  ): PolicyJson | undefined => {
     if (depth === path.length) return value;
     const part = path[depth];
     if (typeof part === "number") {
-      const list = Array.isArray(node) ? [...(node as unknown[])] : [];
+      const list = Array.isArray(node) ? [...node] : [];
       const next = put(list[part], depth + 1);
       if (next === undefined) list.splice(part, 1);
       else list[part] = next;
@@ -63,7 +79,8 @@ export function setAt(
       ? undefined
       : object;
   };
-  return (put(root, 0) as JsonObject | undefined) ?? {};
+  const changed = put(root, 0);
+  return isObject(changed) ? changed : {};
 }
 
 /** A path as the effective policy's `origins` name it: `trustCheck.threshold`. */
@@ -109,15 +126,18 @@ export type FieldState =
       /** Set on this scope. */
       readonly kind: "own";
       /** Its value here. */
-      readonly value: unknown;
+      readonly value: PolicyJson;
       /** What it would inherit without it, when known. */
-      readonly inherited?: { readonly value: unknown; readonly origin: string };
+      readonly inherited?: {
+        readonly value: PolicyJson | undefined;
+        readonly origin: string;
+      };
     }
   | {
       /** Inherited from a scope above. */
       readonly kind: "inherited";
       /** The value it inherits. */
-      readonly value: unknown;
+      readonly value: PolicyJson | undefined;
       /** The scope it comes from. */
       readonly origin: string;
     }

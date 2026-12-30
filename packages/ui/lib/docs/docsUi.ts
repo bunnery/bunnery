@@ -89,7 +89,7 @@ export interface DocsUiInternals {
  * dropped, not `"/"`, and only segments of letters, digits, `_`, `.`, `~` and
  * `-`.
  */
-export function normalizeBasePath(value: unknown, what: string): string {
+export function normalizeBasePath(value: string, what: string): string {
   return normalizeMountPath(value, what, "viewer", fail);
 }
 
@@ -143,11 +143,13 @@ function resolveDocumentUrl(documentUrl: string): string {
 }
 
 /** Validates `extensions`. */
-function resolveExtensions(value: unknown): readonly string[] {
+function resolveExtensions(
+  value: DocsUiOptions["extensions"],
+): readonly string[] {
   if (value === undefined) {
     return DEFAULT_EXTENSION_PREFIXES;
   }
-  if (!Array.isArray(value) || value.length === 0) {
+  if (!isList(value) || value.length === 0) {
     throw new ConfigError(
       "extensions must be a non-empty array of extension prefixes",
       { extensions: value },
@@ -193,10 +195,11 @@ export function createDocsUi(
     fail,
   );
 
+  // A string here (a thunk otherwise): checked above.
   const documentUrl =
-    thunk !== undefined
-      ? `${basePath}${DOCUMENT_SUBPATH}`
-      : resolveDocumentUrl(document as string);
+    typeof document === "string"
+      ? resolveDocumentUrl(document)
+      : `${basePath}${DOCUMENT_SUBPATH}`;
 
   // The starting scheme goes to the browser; colours become a stylesheet.
   const theme = resolveThemeInput(options.theme, fail);
@@ -366,4 +369,9 @@ export async function docsUiMountTags(
     throw new TypeError("docsUiMountTags needs a UI made by docsUi()");
   }
   return mountTagsOf(await load(), ui.basePath, options);
+}
+
+/** Whether `value` is an array, its declared type kept (`Array.isArray` would read it as `any[]`). */
+function isList<T>(value: T): boolean {
+  return Array.isArray(value);
 }

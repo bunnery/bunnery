@@ -8,6 +8,7 @@
  * A CAPTCHA needs the optional peer `@bunnery/security` as well, which the
  * host imports itself (the `captcha` prop).
  */
+import type { JsonValue } from "@bunnery/contract";
 import type { ReactNode } from "react";
 import type { AuthUiConfig } from "./browser/config";
 import type { AuthLeaveDetail, AuthMountOptions } from "./mount";
@@ -151,14 +152,14 @@ export interface AuthUiSession {
     /** Whether the address is confirmed. */
     readonly emailVerified: boolean;
     /** The app's own fields, and the rest better-auth keeps. */
-    readonly [field: string]: unknown;
+    readonly [field: string]: JsonValue;
   };
   /** This device's session. */
   readonly session: {
     /** The session's id. */
     readonly id: string;
     /** The rest better-auth keeps (`expiresAt`, `activeOrganizationId`, …). */
-    readonly [field: string]: unknown;
+    readonly [field: string]: JsonValue;
   };
 }
 

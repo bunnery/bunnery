@@ -13,6 +13,7 @@ import type {
   MessageLayer,
   Translator,
 } from "../../../lib/kit/browser/i18n/translate.ts";
+import { parseJson } from "@bunnery/contract";
 
 /** How long after the last key a render reports the keys are sent, in milliseconds. */
 export const WANTED_DELAY_MS = 100;
@@ -78,12 +79,18 @@ export function createWanted(options: WantedOptions): Wanted {
         },
       );
       if (!response.ok) return;
-      const body: unknown = await response.json();
+      const body = parseJson(await response.text());
       const messages =
-        typeof body === "object" && body !== null
-          ? (body as { messages?: unknown }).messages
+        typeof body === "object" && body !== null && !Array.isArray(body)
+          ? body.messages
           : undefined;
-      if (typeof messages !== "object" || messages === null) return;
+      if (
+        typeof messages !== "object" ||
+        messages === null ||
+        Array.isArray(messages)
+      ) {
+        return;
+      }
       const sent = new Set(keys);
       const next: Record<string, string | undefined> = {
         ...layers.get(locale),

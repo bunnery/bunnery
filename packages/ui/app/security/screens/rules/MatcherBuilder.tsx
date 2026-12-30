@@ -7,7 +7,7 @@
  * U4's policy editor embeds it for its request-rules tab.
  */
 import type { ReactNode } from "react";
-import type { ConditionNode, MatchNode } from "./conditionModel";
+import type { ConditionNode, MatchNode, MatchOp } from "./conditionModel";
 import { Button } from "../../../kit/components/Button";
 import { useText } from "../../../kit/i18n";
 import {
@@ -19,6 +19,7 @@ import {
   TARGETS,
   targetOf,
 } from "./conditionModel";
+import { oneOf } from "../../json";
 import { CONDITIONS_TEXT, MATCHER_TEXT } from "./matcherText";
 
 /** Props of {@link MatcherBuilder}. */
@@ -52,7 +53,7 @@ const OP_KEYS: Readonly<
 };
 
 /** The comparisons a target takes. */
-function opsOf(target: string): readonly string[] {
+function opsOf(target: string): readonly MatchOp[] {
   const kind = targetOf(target).kind;
   if (kind === "number") return NUMBER_OPS;
   if (kind === "asn") return ASN_OPS;
@@ -300,9 +301,7 @@ function MatchEditor({
           const nextOps = opsOf(next);
           set({
             target: next,
-            op: (nextOps.includes(node.op)
-              ? node.op
-              : nextOps[0]) as MatchNode["op"],
+            op: nextOps.includes(node.op) ? node.op : nextOps[0],
           });
         }}
       >
@@ -339,7 +338,10 @@ function MatchEditor({
         disabled={disabled || ops.length === 1}
         aria-label={t("comparison")}
         data-testid={`match-op-${path}`}
-        onChange={(e) => set({ op: e.target.value as MatchNode["op"] })}
+        onChange={(e) => {
+          const op = oneOf(ops, e.target.value);
+          if (op !== undefined) set({ op });
+        }}
       >
         {ops.map((op) => (
           <option
@@ -358,9 +360,10 @@ function MatchEditor({
           disabled={disabled}
           aria-label={t("lengthComparison")}
           data-testid={`match-length-op-${path}`}
-          onChange={(e) =>
-            set({ lengthOp: e.target.value as MatchNode["lengthOp"] })
-          }
+          onChange={(e) => {
+            const lengthOp = oneOf(NUMBER_OPS, e.target.value);
+            if (lengthOp !== undefined) set({ lengthOp });
+          }}
         >
           {NUMBER_OPS.map((op) => (
             <option

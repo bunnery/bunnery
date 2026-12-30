@@ -35,16 +35,16 @@ export interface MountLocale {
 }
 
 /** Every `machineTranslation`. */
-const MACHINE_TRANSLATIONS: readonly unknown[] = ["on-demand", "ahead", "off"];
+const MACHINE_TRANSLATIONS = ["on-demand", "ahead", "off"] as const;
 
 /** A source function of a mount's `messages`. */
-export type MountSourceFunction = Extract<
+export type MountSourceFunction = Exclude<
   MessagesSource,
-  (...args: never[]) => unknown
+  string | UiMessages[string]
 >;
 
 /** Whether `value` is a served page's own language config (`ui.config.i18n`), not an app's instance. */
-function isPageLanguage(value: unknown): boolean {
+function isPageLanguage(value: I18n | undefined): boolean {
   return (
     isRecord(value) &&
     "option" in value &&
@@ -69,7 +69,7 @@ export function resolveMountLocale(
   options: UiLocaleOptions,
   fn: string,
 ): MountLocale {
-  const tag = (value: unknown, what: string, or = ""): string => {
+  const tag = (value: string, what: string, or = ""): string => {
     const canonical = canonicalLocale(value);
     if (canonical === undefined) {
       throw new TypeError(
@@ -122,17 +122,13 @@ export function resolveMountLocale(
   let locales: string[] | undefined =
     internals === undefined ? undefined : [...internals.locales];
   if (options.locales !== undefined) {
-    if (!Array.isArray(options.locales) || options.locales.length === 0) {
+    if (!isList(options.locales) || options.locales.length === 0) {
       throw new TypeError(
         `${fn}: locales must be a non-empty array of language tags`,
       );
     }
     locales = [
-      ...new Set(
-        (options.locales as readonly unknown[]).map((each) =>
-          tag(each, "each of locales"),
-        ),
-      ),
+      ...new Set(options.locales.map((each) => tag(each, "each of locales"))),
     ];
   }
   const messages: Record<string, Readonly<Record<string, string>>> = {};
@@ -154,20 +150,23 @@ export function resolveMountLocale(
             `${fn}: messages[${JSON.stringify(key)}] is a function: with i18n, give source functions to createI18n()`,
           );
         }
-        sources[canonical] = given as MountSourceFunction;
+        sources[canonical] = given;
         continue;
       }
-      let entries: unknown = given;
-      if (typeof given === "string") {
+      let entries: object | undefined;
+      if (typeof given !== "string") {
+        entries = given;
+      } else {
         try {
-          entries = JSON.parse(given) as unknown;
+          entries = readObject(JSON.parse(given));
         } catch (error) {
           throw new TypeError(
-            `${fn}: messages[${JSON.stringify(key)}] is not JSON: ${(error as Error).message}`,
+            `${fn}: messages[${JSON.stringify(key)}] is not JSON: ${error instanceof Error ? error.message : String(error)}`,
           );
         }
       }
       if (
+        entries === undefined ||
         !isRecord(entries) ||
         !Object.values(entries).every(
           (value) => value === undefined || typeof value === "string",
@@ -177,10 +176,11 @@ export function resolveMountLocale(
           `${fn}: messages[${JSON.stringify(key)}] must be an object of strings`,
         );
       }
-      messages[canonical] = {
-        ...messages[canonical],
-        ...(entries as Record<string, string>),
-      };
+      const strings: Record<string, string> = { ...messages[canonical] };
+      for (const [name, text] of Object.entries(entries)) {
+        if (typeof text === "string") strings[name] = text;
+      }
+      messages[canonical] = strings;
     }
   }
   return {
@@ -212,4 +212,14 @@ export function offeredLocales(
       ...(locale === "auto" ? [] : [locale]),
     ]),
   ];
+}
+
+/** Whether `value` is an array, its declared type kept (`Array.isArray` would read it as `any[]`). */
+function isList<T>(value: T): boolean {
+  return Array.isArray(value);
+}
+
+/** A parsed JSON value as an object, or `undefined` for any other value. */
+function readObject(value: unknown): object | undefined {
+  return isRecord(value) ? value : undefined;
 }

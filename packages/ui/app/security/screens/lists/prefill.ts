@@ -4,9 +4,9 @@
  * `userHash`, `apiKeyHash`), an optional `action` and `reason` — read into
  * the form's start, each bad value left empty and flagged (never echoed).
  */
-import type { ListAction } from "./entries";
 import type { EntryField, EntryInput, InputKind } from "./validate";
 import { getText } from "../../../kit/i18n";
+import { oneOf } from "../../json";
 import { LIST_ACTIONS } from "./entries";
 import { LISTS_PREFILL_TEXT } from "./entryNewText";
 import { emptyInput, valueProblem } from "./validate";
@@ -46,11 +46,12 @@ export function prefill(search: string): {
   }
   const action = params.get("action");
   if (action !== null) {
+    const known = oneOf(LIST_ACTIONS, action);
     if (
-      (LIST_ACTIONS as readonly string[]).includes(action) &&
-      !(action === "allow" && input.kind === "country")
+      known !== undefined &&
+      !(known === "allow" && input.kind === "country")
     ) {
-      input.action = action as ListAction;
+      input.action = known;
     } else {
       input.action = "";
       problems.action =

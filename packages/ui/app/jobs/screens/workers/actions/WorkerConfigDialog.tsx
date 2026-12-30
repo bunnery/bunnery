@@ -59,7 +59,7 @@ export function WorkerConfigDialog({
   const config = worker.config;
   const key = worker.key ?? worker.id;
   const [draft, setDraft] = useState<Draft>({});
-  const [error, setError] = useState<unknown>(null);
+  const [error, setError] = useState<Error | null>(null);
 
   /** The value shown for a setting: what has been typed, else what the worker runs with. */
   const valueOf = (setting: WorkerConfigKey): number | undefined =>

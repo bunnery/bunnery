@@ -28,12 +28,7 @@ export function useSectionLabel(): (id: DocsSection["id"]) => string {
 function useSectionLabels(): Readonly<Record<DocsSection["id"], string>> {
   const label = useSectionLabel();
   return useMemo(
-    () =>
-      Object.freeze(
-        Object.fromEntries(
-          DOCS_SECTIONS.map((section) => [section.id, label(section.id)]),
-        ) as Record<DocsSection["id"], string>,
-      ),
+    () => Object.freeze({ http: label("http"), ws: label("ws") }),
     [label],
   );
 }

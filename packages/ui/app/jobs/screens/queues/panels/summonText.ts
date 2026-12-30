@@ -146,8 +146,8 @@ const STYLES = {
 } as const satisfies Readonly<Record<SummonStyle, SummonKey>>;
 
 /** Whether `key` is an own key of `table` (so `"toString"` is not). */
-function known<K extends string>(
-  table: Readonly<Record<K, unknown>>,
+function known<K extends string, V>(
+  table: Readonly<Record<K, V>>,
   key: unknown,
 ): key is K {
   return typeof key === "string" && Object.hasOwn(table, key);
@@ -219,7 +219,7 @@ export function summonStyle(style: SummonStyle): string {
  * A list of names from an event payload, which arrives unchecked: each made
  * safe as text, `[]` for anything but an array.
  */
-function nameList(value: unknown): string[] {
+function nameList(value: string[] | undefined): string[] {
   return Array.isArray(value) ? value.map((name) => displayText(name)) : [];
 }
 
@@ -254,7 +254,7 @@ export function summonEventSummary(event: SummonEventDto): string {
 }
 
 /** Whether a detail is a shared unit's `partial:<queues>` (or bare `partial`). */
-function isPartialDetail(detail: unknown): boolean {
+function isPartialDetail(detail: string | undefined): boolean {
   return (
     typeof detail === "string" &&
     (detail === "partial" || detail.startsWith("partial:"))
@@ -267,7 +267,7 @@ function isPartialDetail(detail: unknown): boolean {
  * kept on the wire for readers that parse it), and none without a detail.
  */
 function shownDetail(
-  detail: unknown,
+  detail: string | undefined,
   missing: readonly string[],
 ): string | undefined {
   if (detail === undefined || (missing.length > 0 && isPartialDetail(detail))) {
@@ -377,7 +377,7 @@ export function attemptCoverage(
     .sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0))
     .map((name) => {
       // A key is always a string; its state arrives unchecked.
-      const state: unknown = coverage[name];
+      const state = coverage[name];
       let badge: Pick<CoverageBadge, "label" | "tone" | "title">;
       if (known(COVERAGE, state)) {
         const keys: (typeof COVERAGE)[CoverageState] = COVERAGE[state];
@@ -412,8 +412,10 @@ export function isSummonEvent(payload: unknown): payload is SummonEventDto {
   return (
     typeof payload === "object" &&
     payload !== null &&
-    typeof (payload as { outcome?: unknown }).outcome === "string" &&
-    typeof (payload as { kind?: unknown }).kind === "string"
+    "outcome" in payload &&
+    typeof payload.outcome === "string" &&
+    "kind" in payload &&
+    typeof payload.kind === "string"
   );
 }
 

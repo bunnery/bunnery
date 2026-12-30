@@ -17,12 +17,13 @@
  * and never a raw account id.
  */
 import type { ListEntryDto } from "./entries";
-import type { EntryField, EntryInput, InputKind } from "./validate";
+import type { EntryField, EntryInput } from "./validate";
 import { getText } from "../../../kit/i18n";
 import { entryKey, MAX_IMPORT_ROWS } from "./entries";
+import { oneOf } from "../../json";
 import { LISTS_CSV_TEXT } from "./listsText";
 import { LISTS_VALIDATE_TEXT } from "./text";
-import { checkEntry, INPUT_KINDS } from "./validate";
+import { checkEntry, ENTRY_FIELDS, INPUT_KINDS } from "./validate";
 
 /** The columns, in order. */
 export const CSV_COLUMNS = [
@@ -156,7 +157,7 @@ export function importCsv(
   const at = new Map(names.map((name, index) => [name, index]));
   const missing = ["kind", "value", "action"].filter((name) => !at.has(name));
   const unknown = names.filter(
-    (name) => !(CSV_COLUMNS as readonly string[]).includes(name),
+    (name) => oneOf(CSV_COLUMNS, name) === undefined,
   );
   if (missing.length > 0 || unknown.length > 0) {
     return {
@@ -222,8 +223,8 @@ export function importCsv(
       });
       continue;
     }
-    const kind = cell("kind").trim();
-    if (!(INPUT_KINDS as readonly string[]).includes(kind)) {
+    const kind = oneOf(INPUT_KINDS, cell("kind").trim());
+    if (kind === undefined) {
       problems.push({
         line: row.line,
         message: t("columnProblem", {
@@ -248,23 +249,25 @@ export function importCsv(
     const value =
       kind === "country" ? cell("value").trim().toUpperCase() : cell("value");
     const input: EntryInput = {
-      kind: kind as InputKind,
+      kind,
       value,
-      action: cell("action").trim() as EntryInput["action"],
+      action: cell("action").trim(),
       override,
       locked,
       paths: cell("paths"),
       expiresAt: cell("expiresAt"),
       reason: unguard(cell("reason")),
-      mode: cell("mode").trim() as EntryInput["mode"],
+      mode: cell("mode").trim(),
     };
     const checked = checkEntry(input);
     if (!checked.ok) {
-      for (const [field, message] of Object.entries(checked.errors)) {
+      for (const field of ENTRY_FIELDS) {
+        const message = checked.errors[field];
+        if (message === undefined) continue;
         problems.push({
           line: row.line,
           message: t("columnProblem", {
-            column: FIELD_COLUMNS[field as EntryField],
+            column: FIELD_COLUMNS[field],
             problem: message,
           }),
         });
@@ -305,7 +308,7 @@ export function toCsv(entries: readonly ListEntryDto[]): {
   const lines = [CSV_COLUMNS.join(",")];
   let skipped = 0;
   for (const entry of entries) {
-    let kind: InputKind;
+    let kind: (typeof INPUT_KINDS)[number];
     let value: string;
     if (entry.ip !== undefined) [kind, value] = ["ip", entry.ip];
     else if (entry.userHash !== undefined)

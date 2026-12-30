@@ -5,6 +5,7 @@
  * replaces the inherited ones whole (**Override** copies them here,
  * **Reset to inherited** drops the copy).
  */
+import type { JsonObject, PolicyJson } from "./paths";
 import type { SchemaNode } from "./schema";
 import { Button } from "../../../kit/components/Button";
 import { NumberInput, Select, TextInput } from "../../../kit/components/inputs";
@@ -16,7 +17,7 @@ import { controlOf } from "./schema";
 import { nodeTag } from "./tags";
 import { LADDER_TEXT, POLICY_FIELDS_TEXT } from "./text";
 
-/** One step. */
+/** One step (and any member the editor does not show, kept as it is). */
 interface Step {
   /** The score that reaches it. */
   score?: number;
@@ -24,6 +25,19 @@ interface Step {
   action?: "challenge" | "ban";
   /** A ban's length. */
   duration?: string;
+  /** A member the table does not show. */
+  [key: string]: PolicyJson | undefined;
+}
+
+/** A step as the table reads it: its known members typed, the rest kept. */
+function stepOf(item: JsonObject): Step {
+  const { score, action, duration, ...rest } = item;
+  return {
+    ...rest,
+    ...(typeof score === "number" ? { score } : {}),
+    ...(action === "challenge" || action === "ban" ? { action } : {}),
+    ...(typeof duration === "string" ? { duration } : {}),
+  };
 }
 
 /** The ladder's steps editor; see the module's description. */
@@ -41,7 +55,7 @@ function Steps() {
   const steps: Step[] =
     state.kind === "default" || !Array.isArray(state.value)
       ? []
-      : (state.value as unknown[]).filter(isObject).map((s) => s as Step);
+      : state.value.filter(isObject).map(stepOf);
   const editable = editor.canEdit && state.kind !== "inherited";
   const put = (next: Step[]) =>
     editor.set(path, next.length === 0 ? undefined : next);

@@ -7,8 +7,8 @@ import { ProblemCode } from "./ProblemCode";
 
 /** Props of {@link ErrorView}. */
 export interface ErrorViewProps {
-  /** What failed: an `ApiError` renders its problem fields, anything else a generic message. */
-  error: unknown;
+  /** What failed: an `ApiError` renders its problem fields, any other error its message. */
+  error: Error;
   /** A heading override, e.g. "Could not load queues". */
   title?: string;
   /** Offers a retry button when given. */
@@ -57,7 +57,7 @@ export function ErrorView({
   // heading as the detail, as the server's message did before.
   const detail = described
     ? (described.detail ?? (title === undefined ? undefined : described.title))
-    : { text: error instanceof Error ? error.message : String(error) };
+    : { text: error.message };
   return (
     <div
       className="error-view"

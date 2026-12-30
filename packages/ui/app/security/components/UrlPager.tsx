@@ -13,7 +13,8 @@ export interface UrlPagerProps {
   position: UrlCursor;
   /** The page shown: its rows and the API's `next`. */
   page:
-    { readonly items: readonly unknown[]; readonly next?: string } | undefined;
+    | { readonly items: { readonly length: number }; readonly next?: string }
+    | undefined;
   /** The pager's accessible name. */
   label?: string;
 }

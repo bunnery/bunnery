@@ -20,8 +20,11 @@
  * links it; `/assets/:file` serves it like any other file.
  */
 import type { Logger } from "@bunnery/common";
+import type { JsonValue } from "@bunnery/contract";
+import type { ConfigFail } from "./browser/mountPath";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { parseJson } from "@bunnery/common";
 import { scopeStylesheet } from "./scopeCss";
 import { canonicalLocale } from "./browser/i18n/locale";
 
@@ -60,10 +63,7 @@ export function uiDistDir(ui: string): string {
  * @bunnery/jobs', `docsUi()` @bunnery/common's), so the bundle code never makes an
  * entry need a peer.
  */
-export type AssetsFail = (
-  message: string,
-  context: Record<string, unknown>,
-) => Error;
+export type AssetsFail = ConfigFail;
 
 /** The {@link AssetsFail} used when a caller passes none: a plain `Error`. */
 export const plainFail: AssetsFail = (message) => new Error(message);
@@ -491,9 +491,7 @@ function withMountStylesheet(
   ui: string,
   names: readonly string[],
 ): UiAssets {
-  const body = new TextEncoder().encode(
-    scopeStylesheet(stylesheetText(assets, names), ui),
-  ) as Uint8Array<ArrayBuffer>;
+  const body = utf8(scopeStylesheet(stylesheetText(assets, names), ui));
   const name = hashedName("mount", body);
   const files = new Map(assets.files);
   files.set(name, toAsset(name, body, CONTENT_TYPES.css));
@@ -516,15 +514,13 @@ export function withStylesheet(
   stem: string,
   css: string,
 ): UiAssets {
-  const body = new TextEncoder().encode(css) as Uint8Array<ArrayBuffer>;
+  const body = utf8(css);
   const name = hashedName(stem, body);
   const files = new Map(assets.files);
   files.set(name, toAsset(name, body, CONTENT_TYPES.css));
   let mount = assets.mount;
   if (mount !== undefined) {
-    const scoped = new TextEncoder().encode(
-      scopeStylesheet(css, mount.ui),
-    ) as Uint8Array<ArrayBuffer>;
+    const scoped = utf8(scopeStylesheet(css, mount.ui));
     const scopedName = hashedName(`${stem}-mount`, scoped);
     files.set(scopedName, toAsset(scopedName, scoped, CONTENT_TYPES.css));
     mount = { ...mount, css: [...mount.css, scopedName] };
@@ -612,12 +608,27 @@ export function hasDist(dir: string): boolean {
   return existsSync(join(dir, MANIFEST_FILE));
 }
 
-/** A string property of an unknown value, or `undefined`. */
-function stringField(value: unknown, key: string): string | undefined {
-  const field =
-    typeof value === "object" && value !== null
-      ? (value as Record<string, unknown>)[key]
-      : undefined;
+/** `text` as UTF-8 bytes, copied into a buffer of their own (at setup, never per request). */
+function utf8(text: string): Uint8Array<ArrayBuffer> {
+  return new Uint8Array(new TextEncoder().encode(text));
+}
+
+/** The member `key` of a JSON object, or `undefined` (for anything else too). */
+function memberOf(
+  value: JsonValue | undefined,
+  key: string,
+): JsonValue | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? value[key]
+    : undefined;
+}
+
+/** A string member of a JSON object, or `undefined`. */
+function stringField(
+  value: JsonValue | undefined,
+  key: string,
+): string | undefined {
+  const field = memberOf(value, key);
   return typeof field === "string" ? field : undefined;
 }
 
@@ -637,16 +648,16 @@ export function loadDistAssets(
       `@bunnery/ui: ${manifestPath} is not a usable build (${why}); rebuild it with \`bun scripts/build.ts\``,
       { dir },
     );
-  let manifest: unknown;
+  let record: JsonValue;
   try {
-    manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    record = parseJson(readFileSync(manifestPath, "utf8"));
   } catch (error) {
     throw corrupt(error instanceof Error ? error.message : String(error));
   }
-  const record = manifest as Partial<UiManifest> | null;
   if (
     typeof record !== "object" ||
     record === null ||
+    Array.isArray(record) ||
     record.version !== 1 ||
     typeof record.files !== "object" ||
     record.files === null
@@ -654,11 +665,11 @@ export function loadDistAssets(
     throw corrupt("unknown manifest version or shape");
   }
   const js = stringField(record.entry, "js");
-  const cssList = (record.entry as { css?: unknown } | undefined)?.css;
+  const cssList = memberOf(record.entry, "css");
   if (
     js === undefined ||
     !Array.isArray(cssList) ||
-    !cssList.every((name) => typeof name === "string")
+    !cssList.every((name): name is string => typeof name === "string")
   ) {
     throw corrupt("no entry");
   }
@@ -692,7 +703,7 @@ export function loadDistAssets(
   let mount: UiManifest["mount"];
   if (record.mount !== undefined) {
     const ui = stringField(record.mount, "ui");
-    const mountCss = (record.mount as { css?: unknown } | null)?.css;
+    const mountCss = memberOf(record.mount, "css");
     if (
       ui === undefined ||
       !Array.isArray(mountCss) ||
@@ -702,48 +713,41 @@ export function loadDistAssets(
     ) {
       throw corrupt("a bad mount entry");
     }
-    const { js: mountJs, files: mountFiles } = record.mount as {
-      js?: unknown;
-      files?: unknown;
-    };
-    if (
-      (mountJs === undefined) !== (mountFiles === undefined) ||
-      (mountJs !== undefined &&
-        (typeof mountJs !== "string" ||
-          !Array.isArray(mountFiles) ||
-          !mountFiles.includes(mountJs) ||
-          !mountFiles.every(
-            (name): name is string =>
-              typeof name === "string" && files.has(name),
-          )))
-    ) {
-      throw corrupt("a bad mount entry");
+    const mountJs = memberOf(record.mount, "js");
+    const mountFiles = memberOf(record.mount, "files");
+    let script: { js: string; files: string[] } | undefined;
+    if (mountJs !== undefined || mountFiles !== undefined) {
+      if (
+        typeof mountJs !== "string" ||
+        !Array.isArray(mountFiles) ||
+        !mountFiles.includes(mountJs) ||
+        !mountFiles.every(
+          (name): name is string => typeof name === "string" && files.has(name),
+        )
+      ) {
+        throw corrupt("a bad mount entry");
+      }
+      script = { js: mountJs, files: mountFiles };
     }
-    mount = {
-      ui,
-      css: mountCss,
-      ...(typeof mountJs === "string"
-        ? { js: mountJs, files: mountFiles as string[] }
-        : {}),
-    };
+    mount = { ui, css: mountCss, ...script };
   }
   let locales: Record<string, string> | undefined;
   if (record.locales !== undefined) {
-    const given: unknown = record.locales;
-    if (
-      typeof given !== "object" ||
-      given === null ||
-      Array.isArray(given) ||
-      !Object.entries(given).every(
-        ([tag, name]) =>
-          canonicalLocale(tag) === tag &&
-          typeof name === "string" &&
-          files.has(name),
-      )
-    ) {
+    const given = record.locales;
+    if (typeof given !== "object" || given === null || Array.isArray(given)) {
       throw corrupt("a bad locales entry");
     }
-    locales = { ...(given as Record<string, string>) };
+    locales = {};
+    for (const [tag, name] of Object.entries(given)) {
+      if (
+        canonicalLocale(tag) !== tag ||
+        typeof name !== "string" ||
+        !files.has(name)
+      ) {
+        throw corrupt("a bad locales entry");
+      }
+      locales[tag] = name;
+    }
   }
   return {
     entry: { js, css: cssList },

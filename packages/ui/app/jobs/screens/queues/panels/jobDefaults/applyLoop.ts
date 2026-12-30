@@ -1,6 +1,7 @@
 import type { ApplyJobDefaultsResultDto } from "../../../../api/types";
 import { getText } from "../../../../../kit/i18n";
 import { APPLY_DEFAULTS_TEXT } from "./text";
+import { readError } from "@bunnery/contract";
 
 /**
  * The client side of `POST /queues/:queue/job-defaults/apply`: one call
@@ -86,7 +87,7 @@ export type ApplyOutcome =
       /** The cursor the failed call was sent with (`undefined` for the first), to resume from. */
       cursor: string | undefined;
       /** The failure, usually an `ApiError`. */
-      error: unknown;
+      error: Error;
     };
 
 /** Options of {@link runApplyLoop}. */
@@ -125,7 +126,7 @@ export async function runApplyLoop(
     try {
       result = await options.request(cursor);
     } catch (error) {
-      return { status: "failed", totals, cursor, error };
+      return { status: "failed", totals, cursor, error: readError(error) };
     }
     totals = addBatch(totals, result);
     options.onBatch?.(totals, result);

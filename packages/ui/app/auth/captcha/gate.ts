@@ -77,7 +77,17 @@ export type RunModule = typeof import("./run");
 type Send = (request: Request) => Promise<Response>;
 
 /** The codes of a CAPTCHA refusal that a token answers. */
-const ANSWERABLE = new Set<unknown>(["captcha_required", "captcha_failed"]);
+const ANSWERABLE = new Set(["captcha_required", "captcha_failed"]);
+
+/** The `code` of a refusal's JSON body, or `undefined` when it has none. */
+function readCode(body: unknown): string | undefined {
+  return typeof body === "object" &&
+    body !== null &&
+    "code" in body &&
+    typeof body.code === "string"
+    ? body.code
+    : undefined;
+}
 
 /**
  * Whether `response` may be a CAPTCHA refusal a token answers: a `403` with
@@ -92,15 +102,11 @@ async function mayBeRefusal(response: Response): Promise<boolean> {
   ) {
     return false;
   }
-  const body: unknown = await response
+  const code = await response
     .clone()
     .json()
-    .catch(() => undefined);
-  return (
-    typeof body === "object" &&
-    body !== null &&
-    ANSWERABLE.has((body as { readonly code?: unknown }).code)
-  );
+    .then(readCode, () => undefined);
+  return code !== undefined && ANSWERABLE.has(code);
 }
 
 /**

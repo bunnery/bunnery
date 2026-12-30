@@ -14,6 +14,7 @@ import type { ListRow } from "./filters";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { dataOf } from "../../api/client";
+import type { ApiError } from "../../api/errors";
 import { isApiError } from "../../api/errors";
 import { useSecurityClient } from "../../context";
 import { useRefetchInterval } from "../../live/context";
@@ -60,7 +61,7 @@ export interface PolicyLists {
   /** Still loading. */
   readonly pending: boolean;
   /** The read's failure, if any. */
-  readonly error: unknown;
+  readonly error: Error | null;
   /** `GET /policies/:scope`'s answer. */
   readonly policy: PolicyDto | undefined;
   /** The policy edited: the draft's, else the head's, else empty. */
@@ -74,7 +75,7 @@ export interface PolicyLists {
   /** The entries inherited from the scopes above (a service's or a group's; none on global). */
   readonly inherited: ListRow[];
   /** Why the inherited entries could not be read, if they could not. */
-  readonly inheritedError: unknown;
+  readonly inheritedError: Error | null;
   /**
    * The service's or group's effective policy (its fields' origins and
    * locks), as last published; `undefined` on global or until read.
@@ -190,7 +191,7 @@ export function enteredOf(answer: DraftDto): EnteredAccount[] {
 }
 
 /** Whether `error` is the draft's revision conflict. */
-export function isConflict(error: unknown): boolean {
+export function isConflict(error: unknown): error is ApiError {
   return isApiError(error) && error.status === 409;
 }
 

@@ -13,6 +13,7 @@ import { readAgents, readSeries } from "../../analytics/api";
 import { dataOf } from "../../api/client";
 import { useSecurityClient } from "../../context";
 import { groupOf, serviceOf } from "../lists/policy";
+import { oneOf } from "../../json";
 import { CRAWLER_OUTCOMES } from "./registry";
 
 export {
@@ -189,8 +190,8 @@ export function countsOf(series: SeriesDto): CrawlerCounts[] {
   >();
   for (const point of series.points) {
     const crawler = point.dims.crawler;
-    const outcome = point.dims.outcome as (typeof CRAWLER_OUTCOMES)[number];
-    if (crawler === undefined || !CRAWLER_OUTCOMES.includes(outcome)) continue;
+    const outcome = oneOf(CRAWLER_OUTCOMES, point.dims.outcome);
+    if (crawler === undefined || outcome === undefined) continue;
     let counts = by.get(crawler);
     if (counts === undefined) {
       counts = {

@@ -23,6 +23,7 @@ import { useText } from "../../../kit/i18n";
 import { Link } from "../../router";
 import { EVENT_ACTIONS } from "./eventFilters";
 import { EVENT_FILTERS_TEXT } from "./listText";
+import { oneOf } from "../../json";
 
 /** Props of {@link EventFiltersForm}. */
 export interface EventFiltersFormProps {
@@ -88,8 +89,7 @@ export function EventFiltersForm({
     { value: "", label: t("anyAction") },
     ...EVENT_ACTIONS.map((action) => ({ value: action })),
     // A value the URL holds that this build does not know stays choosable.
-    ...(draft.action === "" ||
-    (EVENT_ACTIONS as readonly string[]).includes(draft.action)
+    ...(draft.action === "" || oneOf(EVENT_ACTIONS, draft.action) !== undefined
       ? []
       : [{ value: draft.action }]),
   ];

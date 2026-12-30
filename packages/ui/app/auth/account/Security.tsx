@@ -28,7 +28,12 @@ import {
 import { useAuth } from "../context";
 import { useFlow } from "../flow";
 import { FormAlert, SubmitButton } from "../form";
-import { focusFirstWrong, isEmail, passwordLength } from "../form-helpers";
+import {
+  focusFirstWrong,
+  isEmail,
+  isPublicKeyCredential,
+  passwordLength,
+} from "../form-helpers";
 import { useRequest, useWait } from "../request";
 import { accountText, securityText } from "../text/account";
 import { fieldText } from "../text/fields";
@@ -86,7 +91,7 @@ function SecuritySections({ user }: SectionProps) {
       const result = await api.get("/list-accounts", { signal });
       if (!result.ok)
         throw new Error(`list-accounts answered ${result.status}`);
-      return (result.data ?? []) as unknown as LinkedAccount[];
+      return result.data ?? [];
     },
     { immediate: [] },
   );
@@ -391,7 +396,7 @@ function PasskeySection() {
       if (!result.ok) {
         throw new Error(`list-user-passkeys answered ${result.status}`);
       }
-      return (result.data ?? []) as unknown as ListedPasskey[];
+      return result.data ?? [];
     },
     { immediate: [] },
   );
@@ -419,18 +424,16 @@ function PasskeySection() {
     let credential: Credential | null = null;
     try {
       credential = await navigator.credentials.create({
-        publicKey: creationOptionsFromJSON(json as Record<string, unknown>),
+        publicKey: creationOptionsFromJSON(json),
       });
     } catch {
       credential = null;
     }
-    if (credential === null) {
+    if (credential === null || !isPublicKeyCredential(credential)) {
       setCancelled(true);
       return;
     }
-    const answer = await register.send(
-      credentialToJSON(credential as PublicKeyCredential) as JsonObject,
-    );
+    const answer = await register.send(credentialToJSON(credential));
     if (answer === undefined) return;
     setSaid(t("passkeyAddedSaid"));
     void list.run();

@@ -6,6 +6,7 @@ import type { FieldErrors } from "../../../hooks/useApiMutation";
 import { issuesToFieldErrors } from "../../../hooks/useApiMutation";
 import { getText } from "../../../../kit/i18n";
 import { RUNNER_SCHEDULE_TEXT } from "./text";
+import { isOneOf } from "../../../oneOf";
 
 /**
  * The schedule editor's pure half: a form value, its prefill from the stored
@@ -21,8 +22,11 @@ export type ScheduleMode = "cron" | "every" | "at" | "none";
 /** The unit an interval is typed in. */
 export type IntervalUnit = "seconds" | "minutes" | "hours";
 
+/** Every {@link ScheduleField}, as an issue path's leaf names it. */
+const SCHEDULE_FIELDS = ["cron", "tz", "every", "anchor", "at"] as const;
+
 /** A form field that can carry an error. */
-export type ScheduleField = "cron" | "tz" | "every" | "anchor" | "at";
+export type ScheduleField = (typeof SCHEDULE_FIELDS)[number];
 
 /** Errors per field. */
 export type ScheduleErrors = Partial<Record<ScheduleField, string>>;
@@ -127,14 +131,12 @@ export function intervalMs(
 
 /** The time zones this browser knows (`Intl.supportedValuesOf`), or `null` when it cannot list them. */
 export function supportedTimeZones(): readonly string[] | null {
-  const intl = Intl as typeof Intl & {
-    supportedValuesOf?: (key: "timeZone") => string[];
-  };
-  if (typeof intl.supportedValuesOf !== "function") {
+  // Missing in browsers from before ES2022's Intl additions.
+  if (!("supportedValuesOf" in Intl)) {
     return null;
   }
   try {
-    return intl.supportedValuesOf("timeZone");
+    return Intl.supportedValuesOf("timeZone");
   } catch {
     return null;
   }
@@ -276,7 +278,7 @@ export function mainField(mode: ScheduleMode): ScheduleField | null {
  * (an older API), which the editor shows as a banner instead.
  */
 export function invalidScheduleErrors(
-  error: unknown,
+  error: Error | null,
   describe: DescribeProblem,
 ): FieldErrors {
   return isApiError(error) && error.code === "INVALID_SCHEDULE"
@@ -297,9 +299,8 @@ export function scheduleFieldErrors(
   const fields: ScheduleServerErrors = {};
   let other: ReactNode;
   for (const [path, message] of Object.entries(fieldErrors)) {
-    const leaf = /^schedule\.(cron|tz|every|anchor|at)\b/.exec(path)?.[1] as
-      ScheduleField | undefined;
-    const field = leaf ?? mainField(mode);
+    const leaf = /^schedule\.(cron|tz|every|anchor|at)\b/.exec(path)?.[1];
+    const field = isOneOf(SCHEDULE_FIELDS, leaf) ? leaf : mainField(mode);
     if (field) {
       fields[field] ??= message;
     } else {

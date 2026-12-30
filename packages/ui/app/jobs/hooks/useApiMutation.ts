@@ -55,12 +55,12 @@ function isFieldIssue(issue: { target: string }): boolean {
 }
 
 /** A `VALIDATION` problem's issues, or `[]` for any other error. */
-function validationIssues(error: unknown): readonly ProblemIssueDto[] {
+function validationIssues(error: Error | null): readonly ProblemIssueDto[] {
   return isApiError(error) && error.code === "VALIDATION" ? error.issues : [];
 }
 
 /** Whether an error is a `VALIDATION` problem whose issues are all shown as field errors (so it is not toasted). */
-function isFieldValidation(error: unknown): boolean {
+function isFieldValidation(error: Error): boolean {
   const issues = validationIssues(error);
   return issues.length > 0 && issues.every(isFieldIssue);
 }
@@ -71,12 +71,8 @@ function issueText(issue: ProblemIssueDto): string {
 }
 
 /** Options of {@link useApiMutation}. */
-export interface UseApiMutationOptions<
-  TData,
-  TVariables,
-  TOnMutateResult = unknown,
-> extends Omit<
-  UseMutationOptions<TData, Error, TVariables, TOnMutateResult>,
+export interface UseApiMutationOptions<TData, TVariables> extends Omit<
+  UseMutationOptions<TData, Error, TVariables>,
   "mutationFn" | "onSuccess" | "onError"
 > {
   /** The request, usually an `ApiClient` call; it rejects with an `ApiError`. */
@@ -94,17 +90,17 @@ export interface UseApiMutationOptions<
   /** Toast failures (other than field validation). Defaults to `true`; turn off when the screen shows the error itself. */
   toastErrors?: boolean;
   /** Runs after a success, after invalidation has started. */
-  onSuccess?: (data: TData, variables: TVariables) => unknown;
+  onSuccess?: (data: TData, variables: TVariables) => void | Promise<void>;
   /** Runs after a failure (including a validation failure). */
-  onError?: (error: Error, variables: TVariables) => unknown;
+  onError?: (error: Error, variables: TVariables) => void | Promise<void>;
 }
 
 /** What {@link useApiMutation} returns: TanStack's mutation, plus the field errors. */
-export type UseApiMutationResult<
+export type UseApiMutationResult<TData, TVariables> = UseMutationResult<
   TData,
-  TVariables,
-  TOnMutateResult = unknown,
-> = UseMutationResult<TData, Error, TVariables, TOnMutateResult> & {
+  Error,
+  TVariables
+> & {
   /** From the last failure's `VALIDATION` issues on the body (see {@link issuesToFieldErrors}); `{}` otherwise. Cleared by the next `mutate` or `reset`. */
   fieldErrors: FieldErrors;
   /**
@@ -124,11 +120,7 @@ export type UseApiMutationResult<
  * beside its inputs. Issues on anything else are `unplacedIssues`, and are
  * listed in the toast.
  */
-export function useApiMutation<
-  TData,
-  TVariables = void,
-  TOnMutateResult = unknown,
->({
+export function useApiMutation<TData, TVariables = void>({
   mutationFn,
   successMessage,
   invalidate,
@@ -137,14 +129,13 @@ export function useApiMutation<
   onSuccess,
   onError,
   ...options
-}: UseApiMutationOptions<
+}: UseApiMutationOptions<TData, TVariables>): UseApiMutationResult<
   TData,
-  TVariables,
-  TOnMutateResult
->): UseApiMutationResult<TData, TVariables, TOnMutateResult> {
+  TVariables
+> {
   const queryClient = useQueryClient();
   const toast = useToast();
-  const mutation = useMutation<TData, Error, TVariables, TOnMutateResult>({
+  const mutation = useMutation<TData, Error, TVariables>({
     ...options,
     mutationFn,
     onSuccess: async (data, variables) => {

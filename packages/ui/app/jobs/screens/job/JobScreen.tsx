@@ -1,3 +1,4 @@
+import type { JsonValue } from "@bunnery/contract";
 import type { ReactNode, SyntheticEvent } from "react";
 import type { ApiError } from "../../api/errors";
 import type { JobDto, JobWorkerDto } from "../../api/types";
@@ -43,7 +44,7 @@ function code(children: ReactNode) {
 }
 
 /** Whether an error means the job (or its queue) does not exist. */
-function isNotFound(error: unknown): boolean {
+function isNotFound(error: unknown): error is ApiError {
   return (
     isApiError(error) &&
     (error.code === "JOB_NOT_FOUND" || error.code === "QUEUE_NOT_FOUND")
@@ -81,7 +82,12 @@ function progressPercent(value: number): number {
  * percentage, shown as a bar with its value; a record is a JSON tree. A store
  * may hold anything, so any other value is shown as text.
  */
-export function ProgressValue({ progress }: { progress: unknown }) {
+export function ProgressValue({
+  progress,
+}: {
+  /** `JobDto["progress"]`, or any other JSON an older API passes through. */
+  progress: JsonValue | undefined;
+}) {
   const t = useText(JOB_TEXT);
   const f = useFormat();
   if (progress === null || progress === undefined) {

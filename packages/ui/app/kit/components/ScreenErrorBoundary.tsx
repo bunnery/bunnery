@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { ErrorInfo, ReactNode } from "react";
 import { QueryClientContext } from "@tanstack/react-query";
+import { readError } from "@bunnery/contract";
 import { Component } from "react";
 import { Button } from "./Button";
 import { useText } from "../i18n/context";
@@ -21,8 +22,8 @@ const SCREEN_ERROR_TEXT = defineMessages("kit.screenError", {
 
 /** Props of {@link ScreenFailed}. */
 interface ScreenFailedProps {
-  /** What the screen threw. */
-  error: unknown;
+  /** What the screen threw, or `null` when it threw `null` or `undefined`. */
+  error: Error | null;
   /** Draws the screen again. */
   onReload: () => void;
 }
@@ -30,8 +31,7 @@ interface ScreenFailedProps {
 /** The boundary's failure view: a function component, so it reads the locale's text. */
 function ScreenFailed({ error, onReload }: ScreenFailedProps) {
   const t = useText(SCREEN_ERROR_TEXT);
-  const message =
-    error instanceof Error ? error.message : String(error ?? t("unknown"));
+  const message = error === null ? t("unknown") : error.message;
   return (
     <div
       className="screen screen-error"
@@ -64,7 +64,7 @@ export interface ScreenErrorBoundaryProps {
   /** When this changes (the location), a failed screen is tried again: navigating away from a crash recovers without a click. */
   resetKey?: string;
   /** Called with each crash, e.g. to log it. Defaults to nothing (React already reports it in development). */
-  onError?: (error: unknown, info: ErrorInfo) => void;
+  onError?: (error: Error, info: ErrorInfo) => void;
 }
 
 /** Props of the kit's {@link ScreenErrorBoundary}: a UI's, plus how it resets a screen's queries. */
@@ -79,9 +79,9 @@ export interface KitScreenErrorBoundaryProps extends ScreenErrorBoundaryProps {
 
 /** State of {@link ScreenErrorBoundary}. */
 interface ScreenErrorBoundaryState {
-  /** What the screen threw while rendering, or `null` while it renders fine. */
-  error: unknown;
-  /** Whether {@link ScreenErrorBoundaryState.error} is set (an error may be any value, `null` included). */
+  /** What the screen threw while rendering (a thrown non-error wrapped in one), or `null` while it renders fine or when it threw `null` or `undefined`. */
+  error: Error | null;
+  /** Whether the screen failed ({@link ScreenErrorBoundaryState.error} is `null` for a thrown `null`). */
   failed: boolean;
   /** Bumped by "Reload this screen", remounting the screen with fresh state. */
   attempt: number;
@@ -119,10 +119,15 @@ export class ScreenErrorBoundary extends Component<
     failedKey: undefined,
   };
 
+  // React passes whatever the screen threw: an `Error` as its types say,
+  // or, from code that throws something else, any value.
   static getDerivedStateFromError(
-    error: unknown,
+    error: Error | null | undefined,
   ): Partial<ScreenErrorBoundaryState> {
-    return { error, failed: true };
+    return {
+      error: error === null || error === undefined ? null : readError(error),
+      failed: true,
+    };
   }
 
   static getDerivedStateFromProps(
@@ -144,8 +149,8 @@ export class ScreenErrorBoundary extends Component<
     return null;
   }
 
-  override componentDidCatch(error: unknown, info: ErrorInfo): void {
-    this.props.onError?.(error, info);
+  override componentDidCatch(error: Error, info: ErrorInfo): void {
+    this.props.onError?.(readError(error), info);
   }
 
   /** Resets the screen's cached answers, then mounts it again. */

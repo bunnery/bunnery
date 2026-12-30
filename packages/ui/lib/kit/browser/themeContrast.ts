@@ -99,9 +99,12 @@ function tokenOfCss(name: string): UiColorToken | undefined {
   const token = name.replace(/-([a-z\d])/g, (_, next: string) =>
     next.toUpperCase(),
   );
-  return Object.hasOwn(DEFAULT_PALETTES.light, token)
-    ? (token as UiColorToken)
-    : undefined;
+  return isPaletteToken(token) ? token : undefined;
+}
+
+/** Whether `token` names a colour of the palettes (each has every token). */
+function isPaletteToken(token: string): token is UiColorToken {
+  return Object.hasOwn(DEFAULT_PALETTES.light, token);
 }
 
 /**

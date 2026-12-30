@@ -51,10 +51,7 @@ function pageOf(path: string): string {
  * A path is answered as a path (`/settings?tab=2`), an absolute URL as
  * written.
  */
-export function safeReturnTo(
-  value: unknown,
-  options: SafeReturnToOptions,
-): string {
+function readReturnTo(value: unknown, options: SafeReturnToOptions): string {
   const { fallback } = options;
   if (typeof value !== "string" || value === "") return fallback;
   if (value.length > MAX_LENGTH || UNSAFE.test(value)) return fallback;
@@ -103,3 +100,7 @@ export function safeReturnTo(
   }
   return path ? `${target.pathname}${target.search}${target.hash}` : value;
 }
+
+// Published as `safeReturnTo`: a reader of any value (a URL's parameter, a
+// stored setting), which it narrows to a target or the fallback.
+export { readReturnTo as safeReturnTo };

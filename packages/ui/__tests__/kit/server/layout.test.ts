@@ -76,7 +76,7 @@ describe("resolveLayout", () => {
 
   it("refuses a value that is not an object, with the caller's error", () => {
     for (const value of [null, "center", 1400, ["center"], true]) {
-      const error = thrown(() => resolveLayout(value, fail));
+      const error = thrown(() => resolveLayout(value as never, fail));
       expect(error).toBeInstanceOf(TestUiError);
       expect((error as Error).message).toBe(
         "layout must be an object of { align?, scope?, maxWidth?, density? }",
@@ -85,17 +85,17 @@ describe("resolveLayout", () => {
   });
 
   it("names unknown keys and the known ones", () => {
-    expect(() => resolveLayout({ width: 1200 }, fail)).toThrow(
+    expect(() => resolveLayout({ width: 1200 } as never, fail)).toThrow(
       'layout: unknown key "width" (known: align, scope, maxWidth, density)',
     );
-    expect(() => resolveLayout({ a: 1, b: 2 }, fail)).toThrow(
+    expect(() => resolveLayout({ a: 1, b: 2 } as never, fail)).toThrow(
       'layout: unknown keys "a", "b" (known: align, scope, maxWidth, density)',
     );
   });
 
   it("refuses an align or scope outside their values", () => {
     for (const align of ["middle", "start", "CENTER", 1, null]) {
-      const error = thrown(() => resolveLayout({ align }, fail));
+      const error = thrown(() => resolveLayout({ align } as never, fail));
       expect(error).toBeInstanceOf(TestUiError);
       expect((error as Error).message).toBe(
         'layout.align must be "left", "center" or "right"',
@@ -103,7 +103,7 @@ describe("resolveLayout", () => {
       expect((error as TestUiError).context).toEqual({ value: align });
     }
     for (const scope of ["all", "nav", 0, null]) {
-      expect(() => resolveLayout({ scope }, fail)).toThrow(
+      expect(() => resolveLayout({ scope } as never, fail)).toThrow(
         'layout.scope must be "content" or "page"',
       );
     }
@@ -116,7 +116,7 @@ describe("resolveLayout", () => {
     });
     expect(resolveLayout({ density: "compact" }, fail).density).toBe("compact");
     for (const density of ["cosy", "COMPACT", 32, null, true]) {
-      const error = thrown(() => resolveLayout({ density }, fail));
+      const error = thrown(() => resolveLayout({ density } as never, fail));
       expect(error).toBeInstanceOf(TestUiError);
       expect((error as Error).message).toBe(
         'layout.density must be "compact" or "comfortable"',
@@ -138,7 +138,7 @@ describe("resolveLayout", () => {
       "1400px",
       null,
     ]) {
-      const error = thrown(() => resolveLayout({ maxWidth }, fail));
+      const error = thrown(() => resolveLayout({ maxWidth } as never, fail));
       expect(error).toBeInstanceOf(TestUiError);
       expect((error as Error).message).toBe(
         "layout.maxWidth must be a whole number of CSS pixels, at least 320",
@@ -148,7 +148,7 @@ describe("resolveLayout", () => {
 
   it("names the option as the caller does", () => {
     expect(() =>
-      resolveLayout({ align: "middle" }, fail, "viewer.layout"),
+      resolveLayout({ align: "middle" } as never, fail, "viewer.layout"),
     ).toThrow('viewer.layout.align must be "left", "center" or "right"');
   });
 });

@@ -29,11 +29,13 @@ const config: DocsUiConfig = {
   unauthorized: null,
 };
 
-// An OpenAPI document: checked for its marker, the rest kept as it is.
-const OpenApi = z.looseObject({
-  openapi: z.string(),
-  info: z.object({ title: z.string() }),
-});
+// An OpenAPI document: checked for its marker, the rest kept as JSON.
+const OpenApi = z
+  .object({
+    openapi: z.string(),
+    info: z.object({ title: z.string() }),
+  })
+  .catchall(z.json());
 
 function Reference() {
   const document = useQuery({

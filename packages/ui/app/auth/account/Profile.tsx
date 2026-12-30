@@ -39,6 +39,11 @@ export function Profile() {
   );
 }
 
+/** What `/update-user` is sent: the name, and the app's own fields. */
+type ProfileBody = { readonly name: string } & Readonly<
+  Record<string, AuthFieldValue>
+>;
+
 /** Props of {@link ProfileForm}. */
 interface ProfileFormProps {
   /** The signed-in user, whose values the form starts from. */
@@ -85,7 +90,7 @@ function ProfileForm({ user, onSaved }: ProfileFormProps) {
   const [saved, setSaved] = useState(false);
   const form = useRef<HTMLFormElement>(null);
 
-  const update = useRequest((signal, body: Record<string, unknown>) =>
+  const update = useRequest((signal, body: ProfileBody) =>
     api.post("/update-user", { body, signal }),
   );
   const wait = useWait(update.problem);

@@ -8,10 +8,7 @@
  * offenders (layout PR 5a), not a table: each decision is its time, its
  * action, its subject and where it happened.
  */
-import type {
-  LiveEventMessageDto,
-  LiveMoreDto,
-} from "@bunnery/security/control/contract";
+import type { LiveEventMessageDto } from "@bunnery/security/control/contract";
 import { useRef, useState } from "react";
 import { Button } from "../../../kit/components/Button";
 import type { BadgeTone } from "../../../kit/components/Badge";
@@ -85,14 +82,13 @@ export function ActivityFeed() {
   const [isPaused, setPaused] = useState(false);
   useLiveTopic("events");
   useLiveMessages(["event", "more", "$gap"], (data) => {
-    const message = data as Partial<LiveEventMessageDto & LiveMoreDto>;
-    if (message.event !== undefined) {
-      const event = message.event;
+    if ("event" in data) {
+      const event = data.event;
       if (paused.current)
         setHeld((current) => [event, ...current].slice(0, FEED_LIMIT));
       else setArrived((current) => [event, ...current].slice(0, FEED_LIMIT));
-    } else if (typeof message.count === "number") {
-      const count = message.count;
+    } else if ("count" in data) {
+      const count = data.count;
       setMore((total) => total + count);
     } else {
       // A gap: the resume point is gone; read the latest again.
@@ -141,11 +137,7 @@ export function ActivityFeed() {
             onMouseLeave={() => pause(false)}
             onFocus={() => pause(true)}
             onBlur={(event) => {
-              if (
-                !event.currentTarget.contains(
-                  event.relatedTarget as Node | null,
-                )
-              )
+              if (!event.currentTarget.contains(event.relatedTarget))
                 pause(false);
             }}
           >

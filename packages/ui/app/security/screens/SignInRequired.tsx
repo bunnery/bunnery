@@ -18,7 +18,7 @@ import { SIGN_IN_TEXT } from "./text";
 /** Props of {@link SignInRequired}. */
 export interface SignInRequiredProps {
   /** Why loading failed. */
-  error: unknown;
+  error: Error;
   /** Loads again. */
   onRetry: () => void;
 }

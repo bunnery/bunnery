@@ -48,7 +48,9 @@ export function sectionsFor<S extends UiSection>(
     const needs: UiSection["needs"] = section.needs;
     if (needs === null) return true;
     const any: readonly string[] = typeof needs === "string" ? [needs] : needs;
-    // Each is one of S's own permissions: `needs` is typed by S.
-    return any.some((permission) => can(permission as SectionPermission<S>));
+    return any.some((permission) =>
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a section's own permission: `needs` is typed by S, read here through UiSection's string form
+      can(permission as SectionPermission<S>),
+    );
   });
 }

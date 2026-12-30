@@ -22,7 +22,7 @@ export function isScope(text: string): boolean {
 export function scopeLabel(scope: string): string {
   const t = getText(SCOPE_TEXT);
   if (scope === "global") return t("global");
-  const [kind, id] = scope.split(":") as [string, string];
+  const [kind, id = ""] = scope.split(":");
   return t(kind === "group" ? "group" : "service", { id });
 }
 

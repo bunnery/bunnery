@@ -1,5 +1,6 @@
 import type { QueryKey } from "@tanstack/react-query";
-import type { ApiClient, QueryParams } from "./client";
+import type { ApiClient } from "./client";
+import type { Routes } from "./routes.gen";
 import type { JobListSort, JobState } from "./contract";
 import type {
   BulkPromoteResultDto,
@@ -28,7 +29,11 @@ import type {
 } from "./types";
 import { segment } from "./client";
 import { queryKeys } from "./queryKeys";
-import { assertShape, hasStrings } from "./shape";
+import { checkShape } from "./shape";
+import { typedModule } from "./typedModule";
+
+/** The query of `GET /queues/:queue/jobs`, as the route map types it. */
+export type JobListQuery = Routes["GET /queues/:queue/jobs"]["query"];
 
 /**
  * The queue screens' calls and query keys.
@@ -218,7 +223,7 @@ function base(queue: string, suffix = ""): string {
 export function jobListQuery(
   filters: JobListFilters,
   options: JobListQueryOptions = {},
-): QueryParams {
+): JobListQuery {
   const attribution =
     options.attribution === true ? filters.attribution : undefined;
   const finished = attribution?.finished ?? null;
@@ -237,16 +242,16 @@ export function jobListQuery(
     limit: filters.limit,
     order: filters.order === "desc" ? "desc" : undefined,
     sort,
-    name: filters.names.length > 0 ? filters.names : undefined,
+    name: filters.names.length > 0 ? [...filters.names] : undefined,
     search: filters.search || undefined,
     total: filters.total ? true : undefined,
     workerKey:
       attribution && attribution.workerKeys.length > 0
-        ? attribution.workerKeys
+        ? [...attribution.workerKeys]
         : undefined,
     workerId:
       attribution && attribution.workerIds.length > 0
-        ? attribution.workerIds
+        ? [...attribution.workerIds]
         : undefined,
     finishedFrom:
       finished === null
@@ -262,19 +267,23 @@ export function jobListQuery(
 }
 
 /** `GET /queues`, one page, with a case-insensitive name `search`. */
-export function listQueuesPage(
+export async function listQueuesPage(
   api: ApiClient,
   query: Required<QueueListQuery>,
   signal?: AbortSignal,
 ): Promise<QueueListDto> {
-  return api.request<QueueListDto>("GET", "/queues", {
-    query: {
-      search: query.search || undefined,
-      offset: query.offset > 0 ? query.offset : undefined,
-      limit: query.limit,
-    },
-    signal,
-  });
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.get("/queues", {
+      query: {
+        search: query.search || undefined,
+        offset: query.offset > 0 ? query.offset : undefined,
+        limit: query.limit,
+      },
+      signal,
+    }),
+    "/queues",
+  );
 }
 
 /**
@@ -287,12 +296,19 @@ export async function getQueue(
   queue: string,
   signal?: AbortSignal,
 ): Promise<QueueDetailDto> {
+  const { dataOf, typedApi } = await typedModule();
   const path = base(queue);
-  const body = await api.request<unknown>("GET", path, { signal });
-  return assertShape<QueueDetailDto>(
-    body,
+  const detail = await dataOf(
+    typedApi(api).client.get("/queues/:queue", {
+      params: { queue },
+      signal,
+    }),
+    path,
+  );
+  return checkShape(
+    detail,
     (fields) =>
-      hasStrings(fields, "name") &&
+      typeof fields.name === "string" &&
       typeof fields.paused === "boolean" &&
       typeof fields.total === "number",
     "a queue",
@@ -301,12 +317,19 @@ export async function getQueue(
 }
 
 /** `GET /queues/:queue/counts`. */
-export function getQueueCounts(
+export async function getQueueCounts(
   api: ApiClient,
   queue: string,
   signal?: AbortSignal,
 ): Promise<JobCountsDto> {
-  return api.request<JobCountsDto>("GET", base(queue, "/counts"), { signal });
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.get("/queues/:queue/counts", {
+      params: { queue },
+      signal,
+    }),
+    base(queue, "/counts"),
+  );
 }
 
 /**
@@ -315,119 +338,187 @@ export function getQueueCounts(
  * `sort=createdAt` only with `options.createdOrder`
  * (`features.addedByState`) true.
  */
-export function listJobs(
+export async function listJobs(
   api: ApiClient,
   queue: string,
   filters: JobListFilters,
   signal?: AbortSignal,
   options: JobListQueryOptions = {},
 ): Promise<JobPageDto> {
-  return api.request<JobPageDto>("GET", base(queue, "/jobs"), {
-    query: jobListQuery(filters, options),
-    signal,
-  });
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.get("/queues/:queue/jobs", {
+      params: { queue },
+      query: jobListQuery(filters, options),
+      signal,
+    }),
+    base(queue, "/jobs"),
+  );
 }
 
 /** `POST /queues/:queue/pause` (bodiless). */
-export function pauseQueue(api: ApiClient, queue: string) {
-  return api.request<QueuePausedDto>("POST", base(queue, "/pause"));
+export async function pauseQueue(
+  api: ApiClient,
+  queue: string,
+): Promise<QueuePausedDto> {
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.post("/queues/:queue/pause", { params: { queue } }),
+    base(queue, "/pause"),
+  );
 }
 
 /** `POST /queues/:queue/resume` (bodiless). */
-export function resumeQueue(api: ApiClient, queue: string) {
-  return api.request<QueuePausedDto>("POST", base(queue, "/resume"));
+export async function resumeQueue(
+  api: ApiClient,
+  queue: string,
+): Promise<QueuePausedDto> {
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.post("/queues/:queue/resume", { params: { queue } }),
+    base(queue, "/resume"),
+  );
 }
 
 /** `POST /queues/:queue/drain`. */
-export function drainQueue(api: ApiClient, queue: string, delayed: boolean) {
-  return api.request<CountResultDto>("POST", base(queue, "/drain"), {
-    body: { delayed },
-  });
+export async function drainQueue(
+  api: ApiClient,
+  queue: string,
+  delayed: boolean,
+): Promise<CountResultDto> {
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.post("/queues/:queue/drain", {
+      params: { queue },
+      body: { delayed },
+    }),
+    base(queue, "/drain"),
+  );
 }
 
 /** `POST /queues/:queue/clean`. */
-export function cleanQueue(
+export async function cleanQueue(
   api: ApiClient,
   queue: string,
   body: CleanQueueBody,
-) {
-  return api.request<CleanResultDto>("POST", base(queue, "/clean"), { body });
+): Promise<CleanResultDto> {
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.post("/queues/:queue/clean", {
+      params: { queue },
+      body,
+    }),
+    base(queue, "/clean"),
+  );
 }
 
 /** `POST /queues/:queue/jobs/retry-all` (synchronous; may be slow). */
-export function retryAllJobs(
+export async function retryAllJobs(
   api: ApiClient,
   queue: string,
   body: RetryAllBody,
-) {
-  return api.request<RetryAllResultDto>(
-    "POST",
-    base(queue, "/jobs/retry-all"),
-    {
+): Promise<RetryAllResultDto> {
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.post("/queues/:queue/jobs/retry-all", {
+      params: { queue },
       body,
-    },
+    }),
+    base(queue, "/jobs/retry-all"),
   );
 }
 
 /** `POST /queues/:queue/jobs/retry`. */
-export function bulkRetry(
+export async function bulkRetry(
   api: ApiClient,
   queue: string,
   ids: readonly string[],
   resetAttempts: boolean,
-) {
-  return api.request<BulkRetryResultDto>("POST", base(queue, "/jobs/retry"), {
-    body: { ids, resetAttempts },
-  });
+): Promise<BulkRetryResultDto> {
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.post("/queues/:queue/jobs/retry", {
+      params: { queue },
+      body: { ids: [...ids], resetAttempts },
+    }),
+    base(queue, "/jobs/retry"),
+  );
 }
 
 /** `POST /queues/:queue/jobs/remove`. */
-export function bulkRemove(
+export async function bulkRemove(
   api: ApiClient,
   queue: string,
   ids: readonly string[],
-) {
-  return api.request<BulkRemoveResultDto>("POST", base(queue, "/jobs/remove"), {
-    body: { ids },
-  });
+): Promise<BulkRemoveResultDto> {
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.post("/queues/:queue/jobs/remove", {
+      params: { queue },
+      body: { ids: [...ids] },
+    }),
+    base(queue, "/jobs/remove"),
+  );
 }
 
 /** `POST /queues/:queue/jobs/promote`. */
-export function bulkPromote(
+export async function bulkPromote(
   api: ApiClient,
   queue: string,
   ids: readonly string[],
-) {
-  return api.request<BulkPromoteResultDto>(
-    "POST",
+): Promise<BulkPromoteResultDto> {
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.post("/queues/:queue/jobs/promote", {
+      params: { queue },
+      body: { ids: [...ids] },
+    }),
     base(queue, "/jobs/promote"),
-    { body: { ids } },
   );
 }
 
 /** `PUT /queues/:queue/limits`. Resolves the stored limits. */
-export function setQueueLimits(
+export async function setQueueLimits(
   api: ApiClient,
   queue: string,
   body: QueueLimitsBody,
-) {
-  return api.request<QueueLimitsDto | null>("PUT", base(queue, "/limits"), {
-    body,
-  });
+): Promise<QueueLimitsDto | null> {
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.put("/queues/:queue/limits", {
+      params: { queue },
+      body,
+    }),
+    base(queue, "/limits"),
+  );
 }
 
 /** `DELETE /queues/:queue/limits`. */
-export function removeQueueLimits(api: ApiClient, queue: string) {
-  return api.request<QueueLimitsDto | null>("DELETE", base(queue, "/limits"));
+export async function removeQueueLimits(
+  api: ApiClient,
+  queue: string,
+): Promise<QueueLimitsDto | null> {
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.delete("/queues/:queue/limits", { params: { queue } }),
+    base(queue, "/limits"),
+  );
 }
 
 /** `GET /queues/:queue/workers`. */
-export function listQueueWorkers(
+export async function listQueueWorkers(
   api: ApiClient,
   queue: string,
   signal?: AbortSignal,
-) {
-  return api.request<WorkerListDto>("GET", base(queue, "/workers"), { signal });
+): Promise<WorkerListDto> {
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.get("/queues/:queue/workers", {
+      params: { queue },
+      signal,
+    }),
+    base(queue, "/workers"),
+  );
 }
 
 /** `GET /queues/:queue/throughput?minutes=`. */
@@ -441,21 +532,33 @@ export function getThroughput(
 }
 
 /** `GET /queues/:queue/repeatables?include=data`. */
-export function listRepeatables(
+export async function listRepeatables(
   api: ApiClient,
   queue: string,
   signal?: AbortSignal,
-) {
-  return api.request<RepeatableListDto>("GET", base(queue, "/repeatables"), {
-    query: { include: ["data"] },
-    signal,
-  });
+): Promise<RepeatableListDto> {
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.get("/queues/:queue/repeatables", {
+      params: { queue },
+      query: { include: ["data"] },
+      signal,
+    }),
+    base(queue, "/repeatables"),
+  );
 }
 
 /** `DELETE /queues/:queue/repeatables/:key`. */
-export function removeRepeatable(api: ApiClient, queue: string, key: string) {
-  return api.request<void>(
-    "DELETE",
+export async function removeRepeatable(
+  api: ApiClient,
+  queue: string,
+  key: string,
+): Promise<void> {
+  const { dataOf, typedApi } = await typedModule();
+  await dataOf(
+    typedApi(api).client.delete("/queues/:queue/repeatables/:key", {
+      params: { queue, key },
+    }),
     base(queue, `/repeatables/${segment(key)}`),
   );
 }
@@ -465,31 +568,48 @@ export function removeRepeatable(api: ApiClient, queue: string, key: string) {
  * of the occurrence it has scheduled; 404 for an unknown series, 400
  * `VALIDATION` for data its name's schema refuses. Answers with the series.
  */
-export function updateRepeatable(
+export async function updateRepeatable(
   api: ApiClient,
   queue: string,
   key: string,
   body: UpdateRepeatableBody,
-) {
-  return api.request<RepeatableDto>(
-    "PATCH",
+): Promise<RepeatableDto> {
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.patch("/queues/:queue/repeatables/:key", {
+      params: { queue, key },
+      body,
+    }),
     base(queue, `/repeatables/${segment(key)}`),
-    { body },
   );
 }
 
 /** `POST /queues/:queue/repeatables/:key/disable`: idempotent; 404 for an unknown series. */
-export function disableRepeatable(api: ApiClient, queue: string, key: string) {
-  return api.request<DisableRepeatableResultDto>(
-    "POST",
+export async function disableRepeatable(
+  api: ApiClient,
+  queue: string,
+  key: string,
+): Promise<DisableRepeatableResultDto> {
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.post("/queues/:queue/repeatables/:key/disable", {
+      params: { queue, key },
+    }),
     base(queue, `/repeatables/${segment(key)}/disable`),
   );
 }
 
 /** `POST /queues/:queue/repeatables/:key/enable`: idempotent; 404 for an unknown series. */
-export function enableRepeatable(api: ApiClient, queue: string, key: string) {
-  return api.request<EnableRepeatableResultDto>(
-    "POST",
+export async function enableRepeatable(
+  api: ApiClient,
+  queue: string,
+  key: string,
+): Promise<EnableRepeatableResultDto> {
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.post("/queues/:queue/repeatables/:key/enable", {
+      params: { queue, key },
+    }),
     base(queue, `/repeatables/${segment(key)}/enable`),
   );
 }

@@ -32,6 +32,7 @@ import { scopeLabel } from "../../scope/scope";
 import type { ApprovalDto, PublishOutcome } from "../lists/PublishDialog";
 import { PublishDialog } from "../lists/PublishDialog";
 import { isConflict, useDiscardDraft, useSaveDraft } from "../lists/policy";
+import type { SecurityPolicy } from "../../api/routes.gen";
 import type { RuleJson } from "./ruleModel";
 import { removeRule } from "./ruleModel";
 import { useRuleHits, useRulesPolicy } from "./rulesPolicy";
@@ -47,7 +48,7 @@ export interface RulesScreenProps {
 const DEFAULT_ACTION = "block";
 
 /** A mode's badge. */
-function Mode({ mode }: { mode: unknown }) {
+function Mode({ mode }: { mode: RuleJson["mode"] }) {
   const t = useText(RULES_TEXT);
   if (mode === "dryRun") return <Badge tone="warning">{t("modeDryRun")}</Badge>;
   if (mode === "off") return <Badge tone="neutral">{t("modeOff")}</Badge>;
@@ -74,14 +75,11 @@ function linkTag(to: string) {
 
 /** The managed probe set's settings, for people. */
 function managedText(
-  managed: unknown,
+  managed: NonNullable<SecurityPolicy["requestRules"]>["managed"],
   t: Text<typeof RULES_TEXT.messages>,
 ): string {
   if (managed === false) return t("managedOff");
-  const settings =
-    typeof managed === "object" && managed !== null
-      ? (managed as { mode?: unknown; exclude?: unknown; weight?: unknown })
-      : {};
+  const settings = typeof managed === "object" ? managed : {};
   const exclude = Array.isArray(settings.exclude)
     ? settings.exclude.map(String)
     : [];
@@ -141,7 +139,7 @@ export function RulesScreen({ scope }: RulesScreenProps) {
       ? null
       : t("changedInDraft");
   };
-  const hitsOf = (id: unknown) => hits.data?.get(`rule:${String(id)}`);
+  const hitsOf = (id: string) => hits.data?.get(`rule:${id}`);
   const onPublished = (outcome: PublishOutcome) => {
     setPublishOpen(false);
     if (outcome.kind === "approval") setApproval(outcome.approval);

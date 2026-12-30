@@ -33,6 +33,7 @@ import { BAN_DETAIL_TEXT } from "./banDetailText";
 import { banKeys, when } from "./banQueries";
 import { actionText } from "../../actionText";
 import { operatorTag } from "../../components/operatorTag";
+import { oneOf } from "../../json";
 
 /** Props of {@link BanDetail}. */
 export interface BanDetailProps {
@@ -117,7 +118,7 @@ export function BanDetail({ scope }: BanDetailProps) {
     permissions.data !== undefined &&
     canPerform(permissions.data, "bans:write");
   /** Runs an action, then reloads the detail and the lists. */
-  const act = async (run: () => Promise<unknown>, done: string) => {
+  const act = async <TResult,>(run: () => Promise<TResult>, done: string) => {
     setBusy(true);
     setMessage(null);
     try {
@@ -202,11 +203,10 @@ export function BanDetail({ scope }: BanDetailProps) {
                             className="input"
                             value={extension}
                             data-testid="ban-extension"
-                            onChange={(e) =>
-                              setExtension(
-                                e.target.value as (typeof EXTENSIONS)[number],
-                              )
-                            }
+                            onChange={(e) => {
+                              const next = oneOf(EXTENSIONS, e.target.value);
+                              if (next !== undefined) setExtension(next);
+                            }}
                           >
                             {EXTENSIONS.map((option) => (
                               <option

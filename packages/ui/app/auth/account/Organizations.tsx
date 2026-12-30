@@ -20,28 +20,6 @@ import { useCall } from "../useCall";
 import { AccountFrame } from "./AccountFrame";
 import { NotFound } from "../pages/NotFound";
 
-/** One organisation as `/organization/list` answers it. */
-interface ListedOrganization {
-  /** Its id. */
-  id: string;
-  /** Its name. */
-  name: string;
-  /** Its slug. */
-  slug: string;
-}
-
-/** One invitation as `/organization/list-user-invitations` answers it. */
-interface ListedInvitation {
-  /** Its id. */
-  id: string;
-  /** The organisation's name. */
-  organizationName: string;
-  /** The role offered. */
-  role: string;
-  /** `pending` until answered. */
-  status: string;
-}
-
 /** The organisations page; see the module comment. */
 export function Organizations() {
   const { config } = useAuth();
@@ -91,11 +69,10 @@ function OrganizationList({ session, onActiveChange }: OrganizationListProps) {
         throw new Error("the organisation lists could not be read");
       }
       return {
-        organizations: (organizations.data ??
-          []) as unknown as ListedOrganization[],
+        organizations: organizations.data ?? [],
         invitations: unverified
           ? []
-          : ((invitations.data ?? []) as unknown as ListedInvitation[]).filter(
+          : (invitations.data ?? []).filter(
               (invitation) => invitation.status === "pending",
             ),
         unverified,

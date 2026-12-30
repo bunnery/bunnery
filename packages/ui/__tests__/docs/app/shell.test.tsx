@@ -167,3 +167,40 @@ describe("parseDocsUiConfig: brand", () => {
     }
   });
 });
+
+describe("parseDocsUiConfig: i18n and unknown fields", () => {
+  /** The language options as the server resolves them. */
+  const i18n = {
+    option: "auto",
+    locale: "fr",
+    dir: "ltr",
+    fallbackLocale: "en",
+    locales: ["en", "fr"],
+    messages: { fr: { "docs.title": "Documentation" } },
+    messagesPath: null,
+  } as const;
+
+  it("keeps resolved language options, and none when absent (the control)", () => {
+    expect(parseDocsUiConfig({ ...viewerConfig(), i18n }).i18n).toEqual(i18n);
+    const { i18n: _none, ...without } = viewerConfig();
+    expect("i18n" in parseDocsUiConfig(without)).toBe(false);
+  });
+
+  for (const bad of [
+    "fr",
+    { ...i18n, dir: "up" },
+    { ...i18n, locales: "en" },
+    { ...i18n, messages: { fr: { "docs.title": 1 } } },
+  ]) {
+    it(`refuses malformed language options (${JSON.stringify(bad)})`, () => {
+      expect(() => parseDocsUiConfig({ ...viewerConfig(), i18n: bad })).toThrow(
+        `The UI configuration's "i18n" must be { option, locale, dir, fallbackLocale, locales, messages, messagesPath }.`,
+      );
+    });
+  }
+
+  it("leaves out a field the configuration does not have", () => {
+    const parsed = parseDocsUiConfig({ ...viewerConfig(), surprise: true });
+    expect("surprise" in parsed).toBe(false);
+  });
+});

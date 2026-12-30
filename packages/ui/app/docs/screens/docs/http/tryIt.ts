@@ -1,3 +1,4 @@
+import type { JsonValue } from "@bunnery/contract";
 import type { HttpMethod, QueryScalar, QueryValue } from "../../../api/client";
 import type { SchemaRoot } from "../schema/resolve";
 import type { DocOperation, DocParameter } from "./model";
@@ -25,13 +26,18 @@ import { TRY_IT_TEXT } from "./text";
 const text = getText(TRY_IT_TEXT);
 
 /** Methods the viewer's client can send. */
-const CLIENT_METHODS: ReadonlySet<string> = new Set([
+const CLIENT_METHODS: readonly HttpMethod[] = [
   "GET",
   "POST",
   "PUT",
   "PATCH",
   "DELETE",
-]);
+];
+
+/** Whether the viewer's client can send `method`. */
+function isClientMethod(method: string): method is HttpMethod {
+  return CLIENT_METHODS.some((known) => known === method);
+}
 
 /** Action verbs whose try-it needs a typed confirmation: they delete, discard or irreversibly end work. */
 const DESTRUCTIVE_VERBS: ReadonlySet<string> = new Set([
@@ -63,7 +69,10 @@ export function paramKey(parameter: Pick<DocParameter, "in" | "name">): string {
 }
 
 /** The scalar item type of a schema (`$ref`s followed). */
-function scalarType(schema: unknown, root: SchemaRoot): string | undefined {
+function scalarType(
+  schema: JsonValue | undefined,
+  root: SchemaRoot,
+): string | undefined {
   const node = deref(schema, root).schema;
   if (!isSchemaObject(node)) {
     return undefined;
@@ -72,14 +81,19 @@ function scalarType(schema: unknown, root: SchemaRoot): string | undefined {
 }
 
 /** The string values of an enum schema, when it is one. */
-function enumOptions(schema: unknown, root: SchemaRoot): string[] | undefined {
+function enumOptions(
+  schema: JsonValue | undefined,
+  root: SchemaRoot,
+): string[] | undefined {
   const node = deref(schema, root).schema;
   if (!isSchemaObject(node) || !Array.isArray(node.enum)) {
     return undefined;
   }
   return node.enum
     .filter((value) => value !== null)
-    .map((value) => String(value));
+    .map((value) =>
+      typeof value === "object" ? JSON.stringify(value) : String(value),
+    );
 }
 
 /** How a parameter is edited, from its schema. */
@@ -127,7 +141,7 @@ export function formParameters(operation: DocOperation): DocParameter[] {
 }
 
 /** The schema of the JSON body, when the operation takes one worth editing. */
-export function bodySchema(operation: DocOperation): unknown {
+export function bodySchema(operation: DocOperation): JsonValue | undefined {
   const json = operation.requestBody?.content.find(
     (media) => media.contentType === "application/json",
   );
@@ -163,7 +177,8 @@ function coerce(
   value: FieldValue | undefined,
 ): { value: QueryValue } | { error: string } {
   if (kind.kind === "enum-list") {
-    const picked = Array.isArray(value) ? value : [];
+    const picked =
+      value === undefined || typeof value === "string" ? [] : value;
     return { value: picked.length > 0 ? [...picked] : undefined };
   }
   const raw = typeof value === "string" ? value.trim() : "";
@@ -232,7 +247,7 @@ export interface TryItRequest {
   /** The query; arrays go as repeated keys. */
   query: Record<string, QueryValue>;
   /** The JSON body, or `undefined` for none. */
-  body: unknown;
+  body: JsonValue | undefined;
 }
 
 /** The outcome of {@link buildRequest}. */
@@ -250,10 +265,11 @@ export function buildRequest(
   operation: DocOperation,
   root: SchemaRoot,
   values: TryItValues,
-  body: unknown,
+  body: JsonValue | undefined,
 ): BuildResult {
   const errors: Record<string, string> = {};
-  if (!CLIENT_METHODS.has(operation.method)) {
+  const method = operation.method;
+  if (!isClientMethod(method)) {
     return {
       ok: false,
       errors: { method: text("methodRefused", { method: operation.method }) },
@@ -288,7 +304,7 @@ export function buildRequest(
   }
   return {
     ok: true,
-    request: { method: operation.method as HttpMethod, path, query, body },
+    request: { method, path, query, body },
   };
 }
 
@@ -420,7 +436,7 @@ export function tryItGate(
   operation: DocOperation,
   inputs: GateInputs,
 ): TryItGate {
-  if (!CLIENT_METHODS.has(operation.method)) {
+  if (!isClientMethod(operation.method)) {
     return {
       enabled: false,
       reason: text("offMethod", { method: operation.method }),

@@ -42,11 +42,13 @@ export interface TopOffendersProps {
   canAllow: boolean;
 }
 
-/** U3's ban form's parameter for a kind it takes (a username's key is not one). */
-const BAN_PARAMS: Partial<Record<Kind, BannableSubject["param"]>> = {
-  ip: "ip",
-  user: "userHash",
-  apiKey: "apiKeyHash",
+/** U3's ban form's kind and parameter for a kind it takes (a username's key is not one). */
+const BAN_PARAMS: Partial<
+  Record<Kind, Pick<BannableSubject, "kind" | "param">>
+> = {
+  ip: { kind: "ip", param: "ip" },
+  user: { kind: "user", param: "userHash" },
+  apiKey: { kind: "apiKey", param: "apiKeyHash" },
 };
 
 /** See the module's description. */
@@ -146,7 +148,7 @@ export function TopOffenders({
             (ban) => `${ban.subject.type}\u0000${ban.subject.value}`,
           ),
         );
-        const param = BAN_PARAMS[kind];
+        const bannable = BAN_PARAMS[kind];
         return (
           <Table label={t("title")}>
             <thead>
@@ -211,12 +213,11 @@ export function TopOffenders({
                       </td>
                     ) : null}
                     <td className="row-actions">
-                      {param !== undefined && canBan ? (
+                      {bannable !== undefined && canBan ? (
                         <Link
                           to={banFormPath(scope, {
-                            kind: kind as BannableSubject["kind"],
+                            ...bannable,
                             value: subject,
-                            param,
                           })}
                         >
                           {t("ban")}

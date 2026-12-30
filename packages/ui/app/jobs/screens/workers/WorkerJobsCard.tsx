@@ -116,10 +116,7 @@ function WorkerJobsList({ queue, workerKey }: WorkerJobsCardProps) {
   const meta = useMeta();
   // The tabs: All, named in the locale shown, then a tab per state.
   const tabs = useMemo(
-    () => [
-      { value: ALL_STATES as StateTab, label: t("jobsAll") },
-      ...stateTabs(ts),
-    ],
+    () => [{ value: ALL_STATES, label: t("jobsAll") }, ...stateTabs(ts)],
     [t, ts],
   );
   // The job screen is routed with the Queues nav entry, which the untargeted

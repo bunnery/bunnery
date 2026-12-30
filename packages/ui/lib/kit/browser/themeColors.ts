@@ -6,7 +6,13 @@
  * only when it is given colours.
  */
 import type { ConfigFail } from "./mountPath";
-import type { UiColorToken, UiTheme, UiThemeColors } from "./shared";
+import type { MountTheme } from "./mount";
+import type {
+  UiColorToken,
+  UiTheme,
+  UiThemeColors,
+  UiThemeInput,
+} from "./shared";
 
 /** Every colour token, in `tokens.css`'s order. */
 export const UI_COLOR_TOKENS: readonly UiColorToken[] = [
@@ -108,8 +114,13 @@ const MOUNT_MODES: readonly (UiTheme | "inherit")[] = [
 ];
 
 /** Whether `value` is a plain object. */
-function isRecord(value: unknown): value is Record<string, unknown> {
+function isRecord(value: unknown): value is object {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Whether `key` is one of {@link UI_COLOR_TOKENS}. */
+function isColorToken(key: string): key is UiColorToken {
+  return UI_COLOR_TOKENS.some((token) => token === key);
 }
 
 /** `"a", "b" or "c"`, or with `and` as the last separator `"a", "b", "c"`. */
@@ -124,7 +135,7 @@ function quoted(modes: readonly string[], last: string): string {
  * page's theme stylesheet sets them; a mount's colours do not).
  */
 function checkTheme<Mode extends string>(
-  value: unknown,
+  value: UiThemeInput | MountTheme | undefined,
   fail: ConfigFail,
   what: string,
   modes: readonly Mode[],
@@ -139,7 +150,7 @@ function checkTheme<Mode extends string>(
     ? ["mode", "light", "dark", "font", "radius"]
     : ["mode", "light", "dark"];
   const isMode = (candidate: unknown): candidate is Mode =>
-    modes.includes(candidate as Mode);
+    modes.some((mode) => mode === candidate);
   if (value === undefined) return { mode: modes[0], colors: undefined };
   if (isMode(value)) return { mode: value, colors: undefined };
   if (!isRecord(value)) {
@@ -155,10 +166,17 @@ function checkTheme<Mode extends string>(
       { keys: unknown },
     );
   }
-  const mode = value.mode ?? modes[0];
+  const given = {
+    mode: "mode" in value ? value.mode : undefined,
+    light: "light" in value ? value.light : undefined,
+    dark: "dark" in value ? value.dark : undefined,
+    font: "font" in value ? value.font : undefined,
+    radius: "radius" in value ? value.radius : undefined,
+  };
+  const mode = given.mode ?? modes[0];
   if (!isMode(mode)) {
     throw fail(`${what}.mode must be ${quoted(modes, " or ")}`, {
-      value: value.mode,
+      value: given.mode,
     });
   }
   const colors: Record<"light" | "dark", UiThemeColors> = {
@@ -166,17 +184,17 @@ function checkTheme<Mode extends string>(
     dark: {},
   };
   for (const scheme of SCHEMES) {
-    const given = value[scheme];
-    if (given === undefined) continue;
-    if (!isRecord(given)) {
+    const tokens = given[scheme];
+    if (tokens === undefined) continue;
+    if (!isRecord(tokens)) {
       throw fail(
         `${what}.${scheme} must be an object of colour tokens (e.g. { accent: "#2957c7" })`,
-        { value: given },
+        { value: tokens },
       );
     }
     const out: Partial<Record<UiColorToken, string>> = {};
-    for (const [key, colour] of Object.entries(given)) {
-      if (!UI_COLOR_TOKENS.includes(key as UiColorToken)) {
+    for (const [key, colour] of Object.entries(tokens)) {
+      if (!isColorToken(key)) {
         throw fail(
           `${what}.${scheme}.${key} is not a colour token (known: ${UI_COLOR_TOKENS.join(", ")})`,
           { key },
@@ -188,7 +206,7 @@ function checkTheme<Mode extends string>(
           { value: colour },
         );
       }
-      out[key as UiColorToken] = colour.toLowerCase();
+      out[key] = colour.toLowerCase();
     }
     colors[scheme] = out;
   }
@@ -201,17 +219,17 @@ function checkTheme<Mode extends string>(
     font?: string;
     radius?: number;
   } = { mode, colors: none ? undefined : colors };
-  if (value.font !== undefined) {
-    if (!isFontFamily(value.font)) {
+  if (given.font !== undefined) {
+    if (!isFontFamily(given.font)) {
       throw fail(
         `${what}.font must be a CSS font-family list: names, quoted or not, separated by commas (e.g. "Inter", system-ui, sans-serif)`,
-        { value: value.font },
+        { value: given.font },
       );
     }
-    resolved.font = value.font.trim();
+    resolved.font = given.font.trim();
   }
-  if (value.radius !== undefined) {
-    const { radius } = value;
+  if (given.radius !== undefined) {
+    const { radius } = given;
     if (
       typeof radius !== "number" ||
       !Number.isInteger(radius) ||
@@ -240,7 +258,7 @@ function checkTheme<Mode extends string>(
  * @param what The option's name in messages. Default: `"theme"`.
  */
 export function resolveThemeInput(
-  value: unknown,
+  value: UiThemeInput | undefined,
   fail: ConfigFail,
   what = "theme",
 ): ResolvedUiTheme {
@@ -261,7 +279,7 @@ export interface ResolvedMountTheme {
  * as the object's `mode`.
  */
 export function resolveMountThemeInput(
-  value: unknown,
+  value: MountTheme | undefined,
   fail: ConfigFail,
   what = "theme",
 ): ResolvedMountTheme {

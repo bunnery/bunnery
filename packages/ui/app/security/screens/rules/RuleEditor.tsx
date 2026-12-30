@@ -19,10 +19,12 @@ import { MatcherBuilder } from "./MatcherBuilder";
 import {
   newRule,
   RULE_ACTIONS,
+  RULE_CRAWLERS,
   RULE_MODES,
   ruleForm,
   ruleJson,
 } from "./ruleModel";
+import { oneOf } from "../../json";
 import { RULE_EDITOR_TEXT } from "./ruleEditorText";
 
 /** What each action does, for people: its message. */
@@ -99,9 +101,10 @@ export function RuleEditor({
             value={form.action}
             disabled={disabled}
             data-testid="rule-action"
-            onChange={(e) =>
-              set("action", e.target.value as RuleForm["action"])
-            }
+            onChange={(e) => {
+              const action = oneOf(RULE_ACTIONS, e.target.value);
+              if (action !== undefined) set("action", action);
+            }}
           >
             {RULE_ACTIONS.map((action) => (
               <option
@@ -121,7 +124,10 @@ export function RuleEditor({
             value={form.mode}
             disabled={disabled}
             data-testid="rule-mode"
-            onChange={(e) => set("mode", e.target.value as RuleForm["mode"])}
+            onChange={(e) => {
+              const mode = oneOf(RULE_MODES, e.target.value);
+              if (mode !== undefined) set("mode", mode);
+            }}
           >
             {RULE_MODES.map((mode) => (
               <option
@@ -210,9 +216,10 @@ export function RuleEditor({
             value={form.crawlers}
             disabled={disabled}
             data-testid="rule-crawlers"
-            onChange={(e) =>
-              set("crawlers", e.target.value as RuleForm["crawlers"])
-            }
+            onChange={(e) => {
+              const crawlers = oneOf(RULE_CRAWLERS, e.target.value);
+              if (crawlers !== undefined) set("crawlers", crawlers);
+            }}
           >
             <option value="">{t("crawlersDefault")}</option>
             <option value="apply">{t("crawlersApply")}</option>

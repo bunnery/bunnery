@@ -96,10 +96,10 @@ export function dedupeSummon(
   if (event.kind !== "queue" || event.type !== "summon") {
     return { duplicate: false, seen };
   }
-  const payload: unknown = event.payload;
+  const payload = event.payload;
   const eventId =
-    typeof payload === "object" && payload !== null
-      ? (payload as { eventId?: unknown }).eventId
+    typeof payload === "object" && payload !== null && "eventId" in payload
+      ? payload.eventId
       : undefined;
   if (typeof eventId !== "string" || eventId === "") {
     return { duplicate: false, seen };
@@ -322,7 +322,8 @@ export function readTypes(
   for (const name of names) {
     const prefixed = /^(queue|runner)\.(.+)$/.exec(name);
     if (prefixed) {
-      const family = FAMILY_TYPES[prefixed[1] as "queue" | "runner"];
+      const family =
+        prefixed[1] === "queue" ? FAMILY_TYPES.queue : FAMILY_TYPES.runner;
       const bare = prefixed[2];
       if (!family.includes(bare)) {
         ignored.push({ name, reason: "unknown" });

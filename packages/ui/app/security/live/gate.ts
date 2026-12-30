@@ -40,23 +40,47 @@ interface Place {
   readonly seq: number;
 }
 
+/** A message's data as the stream decoded it: an object for every message the gate places, anything else applied as it comes. */
+export type LiveMessageData =
+  object | string | number | boolean | null | undefined;
+
 /** The marks, by topic, kept across the provider's streams. */
 export type LiveMarks = Map<string, Place>;
 
 /** `{ epoch, seq }` from a message's data, when it has both. */
-function placeOf(data: unknown): Place | undefined {
-  if (typeof data !== "object" || data === null) return undefined;
-  const { epoch, seq } = data as { epoch?: unknown; seq?: unknown };
-  return typeof epoch === "string" && typeof seq === "number"
-    ? { epoch, seq }
+function placeOf(data: LiveMessageData): Place | undefined {
+  return typeof data === "object" &&
+    data !== null &&
+    "epoch" in data &&
+    typeof data.epoch === "string" &&
+    "seq" in data &&
+    typeof data.seq === "number"
+    ? { epoch: data.epoch, seq: data.seq }
     : undefined;
 }
 
 /** A message's `topic`, when it names one. */
-function topicOf(data: unknown): string | undefined {
-  if (typeof data !== "object" || data === null) return undefined;
-  const { topic } = data as { topic?: unknown };
-  return typeof topic === "string" ? topic : undefined;
+function topicOf(data: LiveMessageData): string | undefined {
+  return typeof data === "object" &&
+    data !== null &&
+    "topic" in data &&
+    typeof data.topic === "string"
+    ? data.topic
+    : undefined;
+}
+
+/** The string members of `value`, when it is an array (a `subscribed` message's `topics`). */
+function readStrings(value: unknown): string[] | undefined {
+  return Array.isArray(value)
+    ? value.filter((item) => typeof item === "string")
+    : undefined;
+}
+
+/** The topics a `subscribed` message names, when it names them. */
+function topicsOf(data: LiveMessageData): string[] | undefined {
+  return typeof data === "object" && data !== null && "topics" in data
+    ? readStrings(data.topics)
+    : undefined;
 }
 
 /** Keeps the marks of `topics` only, as a stream for them opens. */
@@ -70,11 +94,11 @@ export function keepMarks(marks: LiveMarks, topics: readonly string[]): void {
 /** One stream's gate; see the module's description. */
 export interface LiveGate {
   /** A message: `apply` runs now, later (after `subscribed`), or never (a replay already applied). */
-  readonly message: (data: unknown, apply: () => void) => void;
+  readonly message: (data: LiveMessageData, apply: () => void) => void;
   /** The stream's `subscribed` message: marks its new topics, then lets the waiting messages through. */
-  readonly subscribed: (data: unknown) => void;
+  readonly subscribed: (data: LiveMessageData) => void;
   /** The stream's `gap`: everything is refetched, so every topic of the stream is marked at it. */
-  readonly gap: (data: unknown) => void;
+  readonly gap: (data: LiveMessageData) => void;
   /** The cursor the stream reached after `subscribed` (`"<epoch>:<seq>"`), or `""` before it. */
   readonly subscribedAt: () => string;
 }
@@ -86,8 +110,8 @@ export function liveGate(
   resumed: boolean,
 ): LiveGate {
   let at: Place | undefined;
-  const waiting: [data: unknown, apply: () => void][] = [];
-  const message = (data: unknown, apply: () => void): void => {
+  const waiting: [data: LiveMessageData, apply: () => void][] = [];
+  const message = (data: LiveMessageData, apply: () => void): void => {
     const topic = topicOf(data);
     const place = placeOf(data);
     if (topic === undefined || place === undefined) {
@@ -119,9 +143,7 @@ export function liveGate(
       const place = placeOf(data);
       if (place === undefined) return;
       at = place;
-      const subscribedTo = (data as { topics?: unknown }).topics;
-      for (const topic of Array.isArray(subscribedTo) ? subscribedTo : topics) {
-        if (typeof topic !== "string") continue;
+      for (const topic of topicsOf(data) ?? topics) {
         const mark = marks.get(topic);
         if (mark === undefined || mark.epoch !== place.epoch) {
           marks.set(topic, place);

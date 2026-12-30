@@ -4,6 +4,8 @@
  * offending position, because engines disagree on whether (and how) their
  * messages carry one — JavaScriptCore's carry none at all.
  */
+import type { JsonValue } from "@bunnery/contract";
+import { parseJson } from "@bunnery/contract";
 
 /** Where and why a JSON text failed to parse. */
 export interface JsonParseError {
@@ -23,7 +25,7 @@ export type JsonParseResult =
       /** It parsed. */
       ok: true;
       /** The parsed value. */
-      value: unknown;
+      value: JsonValue;
     }
   | {
       /** It did not parse. */
@@ -236,7 +238,7 @@ export function lineColumn(
 /** Parses JSON; on failure, reports the message with its line and column. */
 export function parseJsonText(text: string): JsonParseResult {
   try {
-    return { ok: true, value: JSON.parse(text) as unknown };
+    return { ok: true, value: parseJson(text) };
   } catch (caught) {
     let message = caught instanceof Error ? caught.message : String(caught);
     let offset = 0;
@@ -278,7 +280,7 @@ export interface JsonEditorState {
   /** The raw text. */
   text: string;
   /** The parsed value; `undefined` when the text does not parse (or is empty). */
-  value: unknown;
+  value: JsonValue | undefined;
   /** Whether the text parses (or is empty and `allowEmpty`) and fits `maxBytes`. The one flag a submit button needs. */
   valid: boolean;
   /** The parse error with its line and column, or `null`. */

@@ -1,4 +1,6 @@
 /** The live stream's state, for the header's badge and the screens' safety polling. */
+import type { Jsonify } from "@bunnery/client";
+import type { Routes } from "../api/routes.gen";
 import { createContext, use } from "react";
 
 /** How long invalidations are coalesced, ms (the jobs UI's `LIVE_INVALIDATION_DELAY_MS`). */
@@ -64,15 +66,25 @@ export const LIVE_TOPIC_KINDS: readonly LiveTopicKind[] = [
   "events",
 ];
 
-/** A screen's listener: the message's data, as sent. */
-export type LiveListener = (data: unknown) => void;
+/** The live stream's messages by name, as the API declares them. */
+type LiveEvents = Routes["GET /live"]["events"];
+
+/** The data of the message `N` (`$gap` is the stream's declared `gap`), as the API declares it. */
+export type LiveData<N extends LiveMessageName> = Jsonify<
+  LiveEvents[N extends "$gap" ? "gap" : N]
+>;
+
+/** A screen's listener for the messages `N`: the message's data, as sent. */
+export type LiveListener<N extends LiveMessageName = LiveMessageName> = (
+  data: LiveData<N>,
+) => void;
 
 /** What the live provider offers screens beyond invalidation. */
 export interface LiveFeed {
   /** Listens for a message by name; the unsubscribe. */
-  readonly listen: (
-    name: LiveMessageName,
-    listener: LiveListener,
+  readonly listen: <N extends LiveMessageName>(
+    name: N,
+    listener: LiveListener<N>,
   ) => () => void;
   /** Asks for an extra topic on the scope while it is wanted; the release. */
   readonly want: (kind: LiveTopicKind) => () => void;

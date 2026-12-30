@@ -27,21 +27,41 @@ import { hashKey, notifyManager, QueryClient } from "@tanstack/react-query";
 /** How many views were made, so each has its own prefix. */
 let views = 0;
 
+/** Whether `key` names a member of `object` (its own, or its prototype's). */
+function isMemberOf<T extends object>(
+  object: T,
+  key: string | symbol,
+): key is keyof T & (string | symbol) {
+  return key in object;
+}
+
+/** A function of type `V`, callable as `V` declares. */
+type Callable<V> = V extends (...args: infer A) => infer R
+  ? (...args: A) => R
+  : never;
+
+/** Whether `value` is a function: a method, once read from its object. */
+function isCallable<V>(value: V): value is V & Callable<V> {
+  return typeof value === "function";
+}
+
 /**
  * `target` with `overrides` in place of some members; every other member is
  * the target's own, bound to it (the caches keep private state, which a
  * proxy as `this` could not reach).
  */
-function filtered<T extends object>(target: T, overrides: object): T {
+function filtered<T extends object, O extends object>(
+  target: T,
+  overrides: O,
+): T {
   return new Proxy(target, {
     get(object, key) {
-      if (Object.hasOwn(overrides, key)) {
-        return Reflect.get(overrides, key) as unknown;
+      if (isMemberOf(overrides, key) && Object.hasOwn(overrides, key)) {
+        return overrides[key];
       }
-      const value = Reflect.get(object, key, object) as unknown;
-      return typeof value === "function"
-        ? (value as (...args: unknown[]) => unknown).bind(object)
-        : value;
+      if (!isMemberOf(object, key)) return undefined;
+      const value = object[key];
+      return isCallable(value) ? value.bind(object) : value;
     },
   });
 }
@@ -143,7 +163,11 @@ export function hostQueryClient(
  * Checks an embed's `queryClient` prop, with a `TypeError` naming `fn`:
  * absent, or a TanStack Query client (anything with its caches).
  */
-export function checkHostQueryClient(value: unknown, fn: string): void {
+export function checkHostQueryClient(
+  value: unknown,
+  fn: string,
+): asserts value is
+  Pick<QueryClient, "getQueryCache" | "getMutationCache"> | undefined {
   if (value === undefined) return;
   if (
     typeof value !== "object" ||

@@ -47,7 +47,7 @@ export const INVALID_TEXT = "(invalid)";
  * {@link INVALID_TEXT}. For names drawn from list responses the app does
  * not shape-check.
  */
-export function displayText(value: unknown): string {
+export function displayText<T>(value: T): string {
   if (typeof value === "string") {
     return value;
   }
