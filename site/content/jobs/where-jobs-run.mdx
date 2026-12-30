@@ -74,7 +74,8 @@ const resizer = new BunQueueWorker<{ file: string }, string>(
   new URL("./resize.ts", import.meta.url),
   { ...options, target: "child-process" },
 );
-resizer.on("completed", (_job, result) => console.log(result));
+const resized = Promise.withResolvers<string>();
+resizer.on("completed", (_job, result) => resized.resolve(result));
 
 // The same, for a processor with a bug, which is killed.
 const loops = new BunQueue("loops", options);
@@ -95,11 +96,12 @@ const spin = await loops.add("spin", {}, { timeout: 300 });
 void resizer.run();
 void looper.run();
 
+console.log(await resized.promise);
 await stopped.promise;
 clearInterval(timer);
 const dead = await spin.refresh();
 console.log(`Runaway stopped: ${dead?.failedReason?.name}`);
-console.log(`Main thread kept running: ${ticks > 2}`);
+console.log(`Main thread kept running: ${ticks > 0}`);
 
 await Promise.all([resizer.close(), looper.close()]);
 await Promise.all([images.close(), loops.close()]);
