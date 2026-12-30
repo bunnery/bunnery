@@ -21,8 +21,10 @@
  * `window.__rec`: the address, the method, the content type, whether the
  * encryption's header is there, the body and the reply as text (a live
  * stream's reply is not read), and the status; a request whose `fetch`
- * rejected, the error's name (`failed`) and whether the page aborted it
- * (`cancelled`), as a console does to a screen's reads when it is left. It
+ * rejected, the error's name, or the abort's reason as text (`failed`), and
+ * whether the page aborted it (`cancelled`), as a console does to a screen's
+ * reads when it is left and @bunnery/client's SSE `close()` does to a live
+ * stream it replaces (with a reason of its own, not an `AbortError`). It
  * records every WebSocket
  * the page opens on `window.__rec.sockets` too: the address, the
  * subprotocols, each message sent and received as it was on the wire (text,
@@ -211,7 +213,7 @@ window.fetch = async (input, init) => {
     response = await nativeFetch(request);
   } catch (error) {
     entry.failed = error?.name ?? String(error);
-    entry.cancelled = request.signal.aborted && entry.failed === "AbortError";
+    entry.cancelled = request.signal.aborted;
     throw error;
   }
   entry.status = response.status;

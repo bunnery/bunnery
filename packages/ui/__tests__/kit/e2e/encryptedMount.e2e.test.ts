@@ -331,12 +331,18 @@ describe.skipIf(chromePath === undefined)(
         await waitFor('[data-testid="overview"]');
         await rec();
         // Sent by the page's own fetch, past the console's encryptor: one
-        // aborted at once, as a console aborts a screen's reads, one answered.
+        // aborted at once, as a console aborts a screen's reads, one aborted
+        // with a reason of its own, as an SSE client's close() ends a live
+        // stream, and one answered.
         await view.evaluate(`(async () => {
           const controller = new AbortController();
           const cancelled = window.fetch("/jobs-api/queues?planted=cancelled", { signal: controller.signal });
           controller.abort();
           await cancelled.catch(() => {});
+          const closer = new AbortController();
+          const closed = window.fetch("/jobs-api/queues?planted=closed", { signal: closer.signal });
+          closer.abort(Symbol("closed"));
+          await closed.catch(() => {});
           await window.fetch("/jobs-api/queues?planted=answered").then((r) => r.arrayBuffer(), () => {});
           return true;
         })()`);
@@ -351,17 +357,35 @@ describe.skipIf(chromePath === undefined)(
           failed: "AbortError",
           status: null,
         });
+        expect(
+          recording.requests.find((request) =>
+            request.url.endsWith("planted=closed"),
+          ),
+        ).toMatchObject({
+          cancelled: true,
+          failed: "Symbol(closed)",
+          status: null,
+        });
         const problems = encryptionProblems(recording);
         expect(problems).toContain(
           `GET ${host.origin}/jobs-api/queues?planted=cancelled: sent unencrypted`,
         );
+        expect(problems).toContain(
+          `GET ${host.origin}/jobs-api/queues?planted=closed: sent unencrypted`,
+        );
+        // Cancelled, so not called unanswered.
+        expect(
+          problems.filter((problem) => problem.includes("planted=closed")),
+        ).toEqual([
+          `GET ${host.origin}/jobs-api/queues?planted=closed: sent unencrypted`,
+        ]);
         expect(problems).toContain(
           `GET ${host.origin}/jobs-api/queues?planted=answered: sent unencrypted`,
         );
         expect(problems).toContain(
           `GET ${host.origin}/jobs-api/queues?planted=answered: answered 415`,
         );
-        // Without the planted two, the same recording passes.
+        // Without the planted ones, the same recording passes.
         expect(
           encryptionProblems({
             ...recording,
