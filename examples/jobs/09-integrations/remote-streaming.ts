@@ -390,7 +390,11 @@ try {
         secret,
         binding: "websocket" as "http",
       }),
-    { name: "ConfigError", message: /binding must be "http" or "http-stream"/ },
+    {
+      name: "ConfigError",
+      message:
+        /binding must be "http", "http-stream" or "sse", not "websocket"/,
+    },
   );
 } finally {
   release();
