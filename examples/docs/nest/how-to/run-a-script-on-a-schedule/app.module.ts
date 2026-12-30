@@ -12,8 +12,9 @@ import { ReportsService } from "./reports.service";
       schedule: "0 * * * *",
       // A fresh child process for each run.
       executionMode: "child-process",
-      // A run still going after a second is stopped.
-      timeout: 1000,
+      // A run still going after five seconds is stopped. The time counts
+      // from the start of its process, loading the script included.
+      timeout: 5000,
       closeTimeout: 500,
     }),
   ],

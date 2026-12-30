@@ -157,7 +157,7 @@ GET /api/orders/7 → 200 {"id":"7","from":"the controller"}
 GET /api/orders/7 → 403 {"message":"Forbidden resource","error":"Forbidden","statusCode":403}
 GET /raw/orders/7 → 200 {"id":"7","from":"a raw route"}
 GET /raw/orders?page=2 → 200 {"page":2}
-GET /raw/orders?page=zero → 400 {"error":"Validation failed","issues":[{"target":"query","message":"Invalid input: expected number, received NaN","path":"page"}]}
+GET /raw/orders?page=zero → 400 {"error":"Validation failed","issues":[{"target":"query","message":"Invalid input: expected number, received NaN","path":"page","keyword":"type","params":{"type":"number"}}]}
 GET /health/live → 200 {"live":true}
 ```
 

@@ -116,8 +116,9 @@ import { ReportsService } from "./reports.service";
       schedule: "0 * * * *",
       // A fresh child process for each run.
       executionMode: "child-process",
-      // A run still going after a second is stopped.
-      timeout: 1000,
+      // A run still going after five seconds is stopped. The time counts
+      // from the start of its process, loading the script included.
+      timeout: 5000,
       closeTimeout: 500,
     }),
   ],
@@ -152,7 +153,7 @@ async function ended(count: number) {
 // On demand: a quick run, then one that takes too long.
 await runner.trigger();
 await ended(1);
-await runner.trigger({ args: { workMs: 5000 } });
+await runner.trigger({ args: { workMs: 60_000 } });
 await ended(2);
 for (const line of reports.ended) console.log(line);
 
@@ -176,7 +177,7 @@ timeout, success
 
 - **`schedule`** takes a cron string of five or six fields (with seconds), a number of milliseconds, `{ cron, tz }` for a time zone, or a `Date` for once. Without it, the runner runs only on demand.
 - **`trigger({ args })`** runs it now. A run's `args` reach the script as `ctx.args`; scheduled runs get the `args` option.
-- **`timeout`** stopped the five-second run after one: it is asked to stop, then sent `SIGTERM` after `closeTimeout` and `SIGKILL` after `killTimeout`.
+- **`timeout`** stopped the minute-long run after five seconds: it is asked to stop, then sent `SIGTERM` after `closeTimeout` and `SIGKILL` after `killTimeout`. The time counts from the start of the run's process, so loading the script is part of it: leave room for a slow start.
 - **`history()`** reads the runs, newest first, with their status, times and result.
 - **The runner starts with the app** and stops when it closes; `autoStart: false` on `BunJobsModule.forRoot()` leaves it stopped until you start it.
 

@@ -21,7 +21,7 @@ async function ended(count: number) {
 // On demand: a quick run, then one that takes too long.
 await runner.trigger();
 await ended(1);
-await runner.trigger({ args: { workMs: 5000 } });
+await runner.trigger({ args: { workMs: 60_000 } });
 await ended(2);
 for (const line of reports.ended) console.log(line);
 
