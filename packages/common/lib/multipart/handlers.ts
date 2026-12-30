@@ -31,6 +31,19 @@ const settleAll = async (tasks: Promise<void>[]): Promise<void> => {
 };
 
 /**
+ * Puts `files` back in the order their parts arrived in, as multer answers
+ * them: each is stored as it finishes, so a small file after a large one
+ * would otherwise come first. `position` maps each file to its part's
+ * index in the request.
+ */
+const inRequestOrder = <TFile>(
+  files: TFile[],
+  position: ReadonlyMap<TFile, number>,
+): void => {
+  files.sort((a, b) => (position.get(a) ?? 0) - (position.get(b) ?? 0));
+};
+
+/**
  * Accepts any file on any field — multer's `any()`. Answers the fields in
  * `body` and every kept file, typed by the storage (`TFile`), in `files`.
  *
@@ -45,6 +58,7 @@ export const handleMultipartAnyFiles = async <
   const multiPartResp = await req.getMultiParts(getBusBoyConfig(options));
   let body: Record<string, JsonValue> = {};
   const files: TFile[] = [];
+  const position = new Map<TFile, number>();
 
   const removeFiles = async (error?: boolean) => {
     await removeStorageFiles(options.storage, files, error);
@@ -52,17 +66,19 @@ export const handleMultipartAnyFiles = async <
 
   try {
     await settleAll(
-      Array.from(multiPartResp.files.keys()).map(async (fileRecord) => {
+      Array.from(multiPartResp.files.keys()).map(async (fileRecord, index) => {
         const file = await options.storage.handleFile(fileRecord, req);
 
         if (
           options.filter == null ||
           (await filterUpload(options, req, file))
         ) {
+          position.set(file, index);
           files.push(file);
         }
       }),
     );
+    inRequestOrder(files, position);
 
     body = merge(body, multiPartResp.fields);
   } catch (error) {
@@ -112,6 +128,7 @@ export const handleMultipartFileFields = async <
   const multiPartResp = await req.getMultiParts(getBusBoyConfig(options));
   let body: Record<string, JsonValue> = {};
   const files: Record<string, TFile[]> = {};
+  const position = new Map<TFile, number>();
 
   const removeFiles = async (error?: boolean) => {
     const none: TFile[] = [];
@@ -121,7 +138,7 @@ export const handleMultipartFileFields = async <
 
   try {
     await settleAll(
-      Array.from(multiPartResp.files.keys()).map(async (fileRecord) => {
+      Array.from(multiPartResp.files.keys()).map(async (fileRecord, index) => {
         if (!isArray(files[fileRecord.fieldname])) {
           files[fileRecord.fieldname] = [];
         }
@@ -132,10 +149,12 @@ export const handleMultipartFileFields = async <
           options.filter == null ||
           (await filterUpload(options, req, file))
         ) {
+          position.set(file, index);
           files[fileRecord.fieldname].push(file);
         }
       }),
     );
+    for (const list of Object.values(files)) inRequestOrder(list, position);
 
     // Handle validation checks
     for (const fileFieldName of keys(files)) {
@@ -190,6 +209,7 @@ export const handleMultipartMultipleFiles = async <
   const multiPartResp = await req.getMultiParts(getBusBoyConfig(options));
   let body: Record<string, JsonValue> = {};
   const files: TFile[] = [];
+  const position = new Map<TFile, number>();
 
   const removeFiles = async (error?: boolean) => {
     const none: TFile[] = [];
@@ -201,7 +221,7 @@ export const handleMultipartMultipleFiles = async <
     // The first file that arrived on a field other than `fieldname`.
     let foreignField: string | undefined;
     await settleAll(
-      Array.from(multiPartResp.files.keys()).map(async (fileRecord) => {
+      Array.from(multiPartResp.files.keys()).map(async (fileRecord, index) => {
         if (fileRecord.fieldname !== fieldname || foreignField !== undefined) {
           foreignField ??= fileRecord.fieldname;
           return;
@@ -213,10 +233,12 @@ export const handleMultipartMultipleFiles = async <
           options.filter == null ||
           (await filterUpload(options, req, file))
         ) {
+          position.set(file, index);
           files.push(file);
         }
       }),
     );
+    inRequestOrder(files, position);
 
     // Handle validation checks to see if foreign file was uploaded
     if (foreignField !== undefined) {
