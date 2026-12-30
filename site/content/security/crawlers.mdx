@@ -25,6 +25,8 @@ Every program says what it is in the `User-Agent` header, and anyone can write a
 
 A visitor that claims to be Googlebot and fails both checks is a fake, and is blocked.
 
+The second check waits for DNS, at most `verifyTimeoutMs` (half a second by default). A claim DNS cannot settle in that time, or whose lookup fails, is treated as an ordinary visitor for that request: it is held to your limits and rules like anyone else, and it is never treated as verified. It is not blocked as a fake either, since a real crawler can meet a slow DNS server too.
+
 ## 1. Make a project
 
 ```sh title="Terminal"
@@ -46,7 +48,7 @@ import { withSecurity } from "@bunnery/security/serve";
 
 const policy: SecurityPolicy = {
   limits: [{ id: "visits", limit: 2, window: "1m" }],
-  crawlers: { allow: ["google"] },
+  crawlers: { allow: ["google"], verify: "ranges" },
 };
 
 // Download Google's list of its crawlers' addresses.
@@ -67,6 +69,7 @@ console.log(`Listening on ${server.url}`);
 ```
 
 - **`crawlers: { allow: ["google"] }`** gives Googlebot its pass. Without the line, Google, Bing, Apple and DuckDuckGo all get one.
+- **`verify: "ranges"`** checks a claimant against the published list alone. Google publishes every address Googlebot uses, so a claimant outside the list is a fake at once, with no DNS lookup to wait for. Leave it out to check by DNS as well (`"ranges-then-rdns"`, the default), which a crawler with no published list needs; `"rdns"` checks by DNS alone.
 - **`crawlerFeeds`** lists where each allowed crawler publishes its addresses. **`ipIntel`** holds those lists, and **`intel.refresh()`** downloads them.
 - **`intel`** hands the lists to @bunnery/security.
 
