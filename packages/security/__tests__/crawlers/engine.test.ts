@@ -279,6 +279,65 @@ describe("T-L3-4: a resolver that hangs", () => {
   });
 });
 
+describe("T-L3-4: a claim DNS cannot settle is given nothing", () => {
+  /** An engine whose resolver never answers, or fails, for every address. */
+  const unsettled = (reverse: CrawlerResolver["reverse"]): Security =>
+    createSecurity({
+      policy: {
+        ...HAZARDS,
+        limits: [{ id: "tight", limit: 2, window: "1m", key: "ip" }],
+      },
+      intel: fakeIntel(),
+      resolver: { reverse, lookup: reverse },
+      verifyTimeoutMs: 30,
+      logger: () => {},
+    });
+  const failures: [string, CrawlerResolver["reverse"]][] = [
+    ["hangs", () => new Promise(() => {})],
+    [
+      "fails with a resolver error",
+      () =>
+        Promise.reject(
+          Object.assign(new Error("SERVFAIL"), { code: "ESERVFAIL" }),
+        ),
+    ],
+  ];
+  for (const [how, reverse] of failures) {
+    it(`when the resolver ${how}: the per-address limit and the probe rules hold it as any client`, async () => {
+      const security = unsettled(reverse);
+      const decisions: Decision[] = [];
+      for (let i = 0; i < 3; i++)
+        decisions.push(await visit(security, crawl(`/p${i}`, OUTSIDER)));
+      expect(decisions.map((d) => d.action)).toEqual([
+        "allow",
+        "allow",
+        "block",
+      ]);
+      expect(decisions[2]).toMatchObject({ status: 429 });
+      expect(decisions[2]?.hits[0]?.rule).toBe("limit:tight");
+      expect(decisions[0]?.crawler).toEqual({
+        id: "google",
+        verified: false,
+        spoofed: false,
+      });
+      const probe = await visit(
+        security,
+        crawl("/wp-admin/install.php", "203.0.113.51"),
+        404,
+      );
+      expect(probe.action).toBe("block");
+      expect(probe.hits[0]?.reason).not.toStartWith("crawler.probe:");
+      // Negative control: the same engine lets a claimant its ranges verify
+      // past the limit, and only logs its probe.
+      for (let i = 0; i < 3; i++)
+        expect((await visit(security, crawl(`/v${i}`))).action).toBe("allow");
+      expect(
+        (await visit(security, crawl("/wp-admin/install.php"), 404)).action,
+      ).toBe("log");
+    });
+  }
+});
+
 describe("T-L3-5: the conflict check, and a truncated range file", () => {
   it("names the crawler and the entry: a country block, an ASN block, an IP block, a manual ban", () => {
     const warnings: SecurityWarning[] = [];
