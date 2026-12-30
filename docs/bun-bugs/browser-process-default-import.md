@@ -5,7 +5,7 @@
 | **Bun** | 1.4.2 and 1.5.0 (`9749a871a`), Linux x64 |
 | **Status** | Filed: [oven-sh/bun#51904](https://github.com/oven-sh/bun/issues/51904) (2026-12-30) |
 | **Reproduction** | [`browser-process-default-import.ts`](./browser-process-default-import.ts) (exits 1 while present) |
-| **Worked around in** | @bunnery/ui's `__tests__/security/server/bundle-safety.test.ts` ("negative control: a value import of bun-auth is caught") |
+| **Worked around in** | @bunnery/ui's `__tests__/security/server/bundle-safety.test.ts` (`"negative control: a value import of bun-auth is caught"`) |
 
 ## What happens
 
