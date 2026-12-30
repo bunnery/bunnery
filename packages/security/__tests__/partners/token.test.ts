@@ -143,6 +143,70 @@ describe("client_secret", () => {
     expect(viaBasic.status).toBe(200);
   });
 
+  it("refuses a secret past its notAfter, before its notBefore, or taken off the client", async () => {
+    const now = Date.now();
+    const cases: [string, PartnerClient, number][] = [
+      [
+        "in its window",
+        secretClient({
+          clientAuth: {
+            method: "client_secret",
+            secrets: [
+              {
+                ...ISSUED.credential,
+                notBefore: now - 1_000,
+                notAfter: now + 60_000,
+              },
+            ],
+          },
+        }),
+        200,
+      ],
+      [
+        "expired",
+        secretClient({
+          clientAuth: {
+            method: "client_secret",
+            secrets: [{ ...ISSUED.credential, notAfter: now - 1_000 }],
+          },
+        }),
+        401,
+      ],
+      [
+        "not yet valid",
+        secretClient({
+          clientAuth: {
+            method: "client_secret",
+            secrets: [{ ...ISSUED.credential, notBefore: now + 60_000 }],
+          },
+        }),
+        401,
+      ],
+      [
+        "revoked",
+        secretClient({
+          clientAuth: { method: "client_secret", secrets: [OTHER.credential] },
+        }),
+        401,
+      ],
+    ];
+    for (const [what, entry, status] of cases) {
+      const { router } = app(only(entry), {});
+      const response = await request(router, {
+        client_id: "acme-orders",
+        client_secret: ISSUED.secret,
+      });
+      expect(response.status, what).toBe(status);
+      const answer = await body(response);
+      if (status === 401) {
+        expect(answer.error, what).toBe("invalid_client");
+        expect(Object.keys(answer), what).not.toContain("access_token");
+      } else {
+        expect(answer.access_token, what).toBe("token-for-acme-orders");
+      }
+    }
+  });
+
   it("refuses a wrong secret, with WWW-Authenticate: Basic when Basic was used", async () => {
     const { router } = app(only(secretClient()), {});
     const viaForm = await request(router, {

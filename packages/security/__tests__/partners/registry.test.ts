@@ -440,6 +440,58 @@ describe("partnerRegistry: clients", () => {
     });
   });
 
+  it("gives no token to a client a second process switched off, once the feed's poll has run", async () => {
+    const path = sqlitePath();
+    const store = kept(sqliteStore({ path }));
+    // The default poll, 250 ms on SQLite, as a gateway runs it.
+    const registry = partnerRegistry({ store });
+    closing.push(registry);
+    const issued = issueClientSecret({ keyId: "s1" });
+    const secretClient = client({
+      clientAuth: { method: "client_secret", secrets: [issued.credential] },
+    });
+    expect((await registry.put(secretClient, CHANGE)).ok).toBe(true);
+    const { router } = app(registry.clients, TOKENS);
+    const ask = (): Promise<Response> =>
+      router.fetch(
+        new Request(`${INTERNAL}/oauth/token`, {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            grant_type: "client_credentials",
+            client_id: "acme-orders",
+            client_secret: issued.secret,
+          }).toString(),
+        }),
+        { remoteAddress: PARTNER_IP },
+      );
+    // Read once, so the registry holds the active client.
+    expect((await ask()).status).toBe(200);
+    const child = Bun.spawn({
+      cmd: [
+        process.execPath,
+        new URL("./fixtures/revoke.ts", import.meta.url).pathname,
+        path,
+        "acme-orders",
+        "1",
+      ],
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(await child.exited).toBe(0);
+    const written = Date.now();
+    // A poll later at most (with slack for a loaded machine), every call is refused.
+    await eventually(async () => (await ask()).status === 401);
+    expect(Date.now() - written).toBeLessThan(1_500);
+    for (let i = 0; i < 3; i++) {
+      const refused = await ask();
+      expect(refused.status).toBe(401);
+      const answer = await refused.json();
+      expect(answer).toMatchObject({ error: "invalid_client" });
+      expect(answer).not.toHaveProperty("access_token");
+    }
+  });
+
   it("deletes a client by its revision", async () => {
     const registry = registryOver(kept(memoryStore()));
     await registry.put(client(), CHANGE);

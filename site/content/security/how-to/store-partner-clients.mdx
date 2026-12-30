@@ -258,10 +258,11 @@ Client secret in the file: false
 Signing secret sealed: true
 ```
 
-Now switch the client off, and ask again:
+Now switch the client off, give the gateway a moment to see it, and ask again:
 
 ```sh title="Terminal"
 bun admin.ts off
+sleep 1
 bun try.ts
 ```
 
@@ -272,7 +273,7 @@ Token: 401 invalid_client
 ```
 
 - **Grace's write was refused**, since she wrote over the revision Ada had already replaced. She reads the client again and decides.
-- **The gateway refused the next call** without a restart: the store's change feed told it the client changed.
+- **The gateway refused the call** without a restart: the store's change feed told it the client changed. On SQLite the feed is polled every 250 ms, so a call in that quarter second after the write can still get a token; on Postgres the change is pushed.
 
 ## Next
 
