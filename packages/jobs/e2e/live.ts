@@ -6,6 +6,7 @@
  *
  * ```bash
  * bun e2e/live.ts --dry-run                       # the plan and its cost; calls nothing
+ * bun e2e/live.ts --env-template > ~/bunnery-live.env   # a template of every setting, to fill in
  * bun --no-env-file e2e/live.ts --only ecs,fly    # a run, on what you exported for it
  * ```
  *
@@ -24,6 +25,7 @@ import type { LiveOutput } from "./run";
 import process from "node:process";
 import {
   describePlan,
+  envTemplate,
   LiveUsageError,
   liveRedactor,
   parseArgs,
@@ -67,11 +69,25 @@ export async function main(
     }
     return 0;
   }
+  if (args.envTemplate) {
+    for (const line of envTemplate(args.only)) {
+      out.line(line);
+    }
+    return 0;
+  }
   const plan = planRun(args, env, { noEnvFile: options.noEnvFile });
   if (args.dryRun) {
     out.line("dry run: nothing is called");
     for (const line of describePlan(plan, env)) {
       out.line(line);
+    }
+    if (args.only === undefined || args.only.includes("cloud-run-pool")) {
+      // Fixed for every pool and read without a call, so a dry run can give
+      // them for the deploy, before the pool or its settings exist.
+      const { poolStaticArgs } = await import("./run");
+      out.line(
+        `cloud-run-pool: deploy the pool with these static arguments: ${(await poolStaticArgs()).join(" ")}`,
+      );
     }
   }
   if (plan.refusals.length > 0) {
@@ -87,7 +103,8 @@ export async function main(
   out.line(
     `running ${plan.running.map((one) => one.section.id).join(", ")}, up to $${plan.boundUsd.toFixed(2)}`,
   );
-  // Loaded only now: a dry run and a refusal never build a provider.
+  // Loaded only now: a refusal never builds a provider, and a dry run builds
+  // only the pool's, for its static arguments, calling nothing.
   const { runLive } = await import("./run");
   return await runLive({
     sections: plan.running.map((one) => one.section.id),
