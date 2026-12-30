@@ -9,7 +9,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { RequestMethod, VersioningType } from "@nestjs/common";
-import { AbstractHttpAdapter } from "@nestjs/core";
+import { AbstractHttpAdapter, BaseExceptionFilter } from "@nestjs/core";
 import { ExpressAdapter } from "@nestjs/platform-express";
 import {
   CompatModule,
@@ -1029,7 +1029,9 @@ const EXPRESS_REPLY_KEEPS_PLUS_JSON = /isJsonContentType\(/.test(
  * of its own or not (11.2.8 and 12.2.0: `isObject(body) && !isNil(statusCode)`),
  * as @bunnery/nest does on every version. Asked of its own `reply`, with a stand-in
  * response: does it force a JSON type on such a body? 11's is compiled to
- * CommonJS, so its source does not read as 12's.
+ * CommonJS, so its source does not read as 12's. `reply` runs on a real
+ * adapter, with only its logger silenced, because it calls the adapter's own
+ * helpers (12.8.0's `removeTrailerHeader`), which a bare `this` lacks.
  */
 const EXPRESS_REPLY_CHECKS_REPLY_STATUS = (() => {
   let forced = false;
@@ -1042,29 +1044,58 @@ const EXPRESS_REPLY_CHECKS_REPLY_STATUS = (() => {
     json: () => undefined,
     send: () => undefined,
   };
-  ExpressAdapter.prototype.reply.call(
-    { logger: { warn: () => undefined } },
-    response,
-    { custom: true },
-    404,
-  );
+  const adapter = new ExpressAdapter();
+  Reflect.set(adapter, "logger", { warn: () => undefined });
+  adapter.reply(response, { custom: true }, 404);
   return forced;
 })();
 
 /**
  * Whether the installed `@nestjs/platform-express` sets
  * `text/plain; charset=utf-8` before a failed StreamableFile's
- * `errorHandler` runs (its `handleStreamError`: 11.2.12, not 11.2.7 nor
- * 12.4.2). @bunnery/nest keeps the file's type, as 12 does, so on those
- * releases the two source-fails probes differ in their type. No capability
- * exposes it, so the method is read.
+ * `errorHandler` runs (its `handleStreamError`: 11.2.12 and 12.8.0, not
+ * 11.2.7 nor 12.4.2, which have no such method). @bunnery/nest keeps the
+ * file's type, as 12.4.2 does, so on those releases the two source-fails
+ * probes differ in their type. No capability exposes it, so the method is
+ * called, on a real adapter with a stand-in response: 12.8.0 sets the type in
+ * a helper of its own, which a read of the method's source would miss.
  */
-const EXPRESS_TYPES_STREAM_ERROR = /text\/plain; charset=utf-8/.test(
-  String(Reflect.get(ExpressAdapter.prototype, "handleStreamError") ?? ""),
-);
+const EXPRESS_TYPES_STREAM_ERROR = (() => {
+  const handle = Reflect.get(ExpressAdapter.prototype, "handleStreamError");
+  if (typeof handle !== "function") return false;
+  let type = "";
+  const response = {
+    headersSent: false,
+    writableEnded: true,
+    setHeader: (name: string, value: string) => {
+      if (name.toLowerCase() === "content-type") type = value;
+    },
+    getHeader: () => undefined,
+    removeHeader: () => undefined,
+    destroy: () => undefined,
+  };
+  const adapter = new ExpressAdapter();
+  Reflect.set(adapter, "logger", { error: () => undefined });
+  Reflect.apply(handle, adapter, [
+    { errorHandler: () => undefined },
+    new Error("probe"),
+    response,
+  ]);
+  return type.startsWith("text/plain");
+})();
+
+/**
+ * Whether Nest's exception layer destroys a response whose headers are sent
+ * and that is still open, rather than ending it (`abortResponse`, new on
+ * `BaseExceptionFilter` in 12.8.0): a handler that writes and then throws is
+ * then cut off after what it wrote, on both adapters.
+ */
+const NEST_ABORTS_SENT_RESPONSE =
+  typeof (BaseExceptionFilter.prototype as { abortResponse?: unknown })
+    .abortResponse === "function";
 
 const STREAM_ERROR_TYPE =
-  "this platform-express answers a StreamableFile whose source fails first as text/plain; this adapter keeps the file's type, as platform-express 12 does";
+  "this platform-express answers a StreamableFile whose source fails first as text/plain; this adapter keeps the file's type, as platform-express 12.4.2 does";
 export const TEXT_DEFAULT =
   "a string body defaults to text/plain here, text/html on Express";
 export const BODY_CHANGES = ["body", "content-length", "etag"];
@@ -1296,11 +1327,17 @@ export const KNOWN: Record<string, KnownDifference> = {
         },
       }
     : {}),
-  "compat/write() then throw, sync": {
-    fields: ["content-length"],
-    reason:
-      "a stream ended before its first flush goes out with a Content-Length, not chunked (as an SSE stream that completes at once)",
-  },
+  "compat/write() then throw, sync": NEST_ABORTS_SENT_RESPONSE
+    ? {
+        fields: ["body"],
+        reason:
+          "Nest destroys the response after the write: Express on Bun's node:http loses the write made in the same tick, where on Node it sends it first, as this adapter does",
+      }
+    : {
+        fields: ["content-length"],
+        reason:
+          "a stream ended before its first flush goes out with a Content-Length, not chunked (as an SSE stream that completes at once)",
+      },
   "version-media-params/after another parameter": {
     fields: ["content-type"],
     reason: TEXT_DEFAULT,

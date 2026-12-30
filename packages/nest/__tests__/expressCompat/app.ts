@@ -1051,6 +1051,28 @@ export async function observe(
   );
 }
 
+/**
+ * Ends a recorded body that stopped short: the connection was cut before the
+ * body's end (a response destroyed mid-body), so the bytes that did arrive
+ * are kept and the cut is part of what is compared.
+ */
+export const CONNECTION_CUT = "<connection cut>";
+
+/** The body as far as it arrived, then {@link CONNECTION_CUT} if it was cut. */
+async function readBody(res: Response): Promise<string> {
+  if (res.body === null) return "";
+  const decoder = new TextDecoder();
+  let body = "";
+  try {
+    for await (const chunk of res.body) {
+      body += decoder.decode(chunk, { stream: true });
+    }
+  } catch {
+    return body + CONNECTION_CUT;
+  }
+  return body + decoder.decode();
+}
+
 /** Records a response's status, headers and body, as {@link observe} does. */
 export async function observeResponse(res: Response): Promise<Observed> {
   const headers: Record<string, string> = {};
@@ -1065,7 +1087,7 @@ export async function observeResponse(res: Response): Promise<Observed> {
       .map((c) => c.replace(/Expires=[^;]+/i, "Expires=<date>"))
       .join(" | ");
   }
-  return { status: res.status, headers, body: await res.text() };
+  return { status: res.status, headers, body: await readBody(res) };
 }
 
 /**
