@@ -2266,6 +2266,15 @@ lock; a column or index another added counts as done), the audit's verify
 passes throughout (a row not filled yet is skipped by the column check),
 and the store logs one `info` line when it alters the table.
 
+**On Bun below 1.4.4, a Postgres `syncSchema({ alterColumns: true })` that
+retypes a column** would leave the store's prepared reads stale: Bun keeps
+them, and Postgres refuses each with `cached plan must not change result
+type` ([oven-sh/bun#29484](https://github.com/oven-sh/bun/issues/29484), fixed
+in 1.4.4). So after such a sync the store reads through a fresh client, and
+closes the old one when it closes. Other processes on the database keep
+their stale reads until they reconnect: restart them after such a sync, or run
+Bun 1.4.4 or later.
+
 - **Optimistic concurrency.** Every `put` names the revision it read (`null`:
   it must not exist yet); a stale one answers `{ ok: false, conflict }` with
   the document as it is now. `appendVersion` names the head it was based on

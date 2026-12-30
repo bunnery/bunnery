@@ -569,6 +569,13 @@ The silent ones come first, then the loud ones.
     no value has no `params`; show it as English. The README's "Problems in
     another language" lists each code's names. (`lib/control/problems.ts`)
 
+49. **`cached plan must not change result type` after a Postgres retype.** On
+    Bun below 1.4.4 a `syncSchema({ alterColumns: true })` that retypes a
+    column leaves prepared reads stale (oven-sh/bun#29484). The store reads
+    through a fresh client afterwards; other processes keep the stale reads
+    until they reconnect: restart them, or run Bun 1.4.4 or later.
+    (`lib/store/stalePlans.ts`)
+
 ## Testing
 
 - **Requests:** call `app.fetch()` with `remoteAddress` set to a documentation
