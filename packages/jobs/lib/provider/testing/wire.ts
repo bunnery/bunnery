@@ -294,7 +294,7 @@ function readCapabilities(value: object, what: string): SummonCapabilities {
   return {
     style: oneOf(value, "style", ["launch", "scale", "wake"], what),
     dedupe: readDedupe(child(value, "dedupe", what), what),
-    passes: oneOf(value, "passes", ["argv", "none"], what),
+    passes: oneOf(value, "passes", ["argv", "none", "lookup"], what),
     bootBudgetMs: count(value, "bootBudgetMs", what),
     shutdown: {
       signal: oneOf(shutdown, "signal", ["SIGTERM", "SIGINT", "none"], what),
