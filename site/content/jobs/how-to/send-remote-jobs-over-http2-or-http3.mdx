@@ -6,6 +6,7 @@ related:
   - /jobs/remote-workers/
   - /jobs/how-to/secure-a-remote-executor/
   - /jobs/how-to/send-remote-jobs-over-udp/
+  - /common/how-to/make-test-certificates/
 ---
 
 A remote worker's `http` and `http-stream` bindings send each attempt as a signed HTTPS request, over HTTP/1.1 by default. `httpVersion` changes the HTTP version under them, and nothing else: the requests, their signatures and the answers stay the same. Over `"2"` every request shares one connection, however many attempts run at once. Over `"3"` they go over QUIC, on UDP. Both are **experimental**, as Bun's HTTP/2 and HTTP/3 clients and servers are.
@@ -25,6 +26,8 @@ Make a certificate for `127.0.0.1`, valid for a day:
 ```sh title="Terminal"
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout key.pem -out cert.pem -days 1 -subj /CN=localhost -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
 ```
+
+To test against a certificate authority of your own instead, as in production, `bunx bunnery-tls ca` and `bunx bunnery-tls server` make one and a certificate it signed: [Make test TLS certificates with bunnery-tls](/common/how-to/make-test-certificates/). Give the worker the authority's certificate as its `ca`.
 
 Create `executor.ts`. `serveHttp()` serves HTTP/2 beside HTTP/1.1 with `http2`, and HTTP/3 with `http3`:
 
