@@ -430,6 +430,91 @@ describe("a page that does not", () => {
   });
 });
 
+/** Bun's own warning about a slow install cache, as it prints it with colours off. */
+const SLOW_CACHE =
+  "warn: Slow filesystem detected. If /tmp/reader/home/.bun/install/cache is a network drive, consider setting $BUN_INSTALL_CACHE_DIR to a local folder.";
+
+describe("Bun's slow-cache warning", () => {
+  /** HELLO, printing `extra` after its two lines, in pieces `ms` apart. */
+  const page = (extra: string[], ms = 0) =>
+    HELLO.replace(
+      'console.log("Hello,");\nconsole.log("world");',
+      [
+        'console.log("Hello,");',
+        'console.log("world");',
+        ...extra.map(
+          (part) =>
+            `await Bun.sleep(${ms}); process.stderr.write(${JSON.stringify(part)});`,
+        ),
+      ].join("\n"),
+    );
+
+  test("is not the page's: a program that prints it still matches", async () => {
+    const [result] = await run(page([`${SLOW_CACHE}\n`]));
+    expect(result.failed).toBe(0);
+  });
+
+  test("is judged once its line ends, when it arrives in pieces", async () => {
+    const [result] = await run(
+      page([SLOW_CACHE.slice(0, 20), `${SLOW_CACHE.slice(20)}\n`], 150),
+    );
+    expect(result.failed).toBe(0);
+  });
+
+  test("anything else still fails: a line like it, and more after it (the negative controls)", async () => {
+    const [like] = await run(
+      page([`${SLOW_CACHE.replace("network drive", "network share")}\n`]),
+    );
+    expect(like.failed).toBe(1);
+    expect(like.lines[0]).toContain("it printed more than the page says");
+    const [more] = await run(page([`${SLOW_CACHE}\nand more\n`]));
+    expect(more.failed).toBe(1);
+    const [unfinished] = await run(page(["half a line"], 0));
+    expect(unfinished.failed).toBe(1);
+  });
+});
+
+describe("a process a page leaves running", () => {
+  test("fails the page, and is killed", async () => {
+    const page = [
+      fence(
+        'ts title="leave.ts"',
+        [
+          'const left = Bun.spawn(["sleep", "60"], { stdio: ["ignore", "ignore", "ignore"], detached: true });',
+          "left.unref();",
+          'console.log("Started");',
+        ].join("\n"),
+      ),
+      fence('sh title="Terminal"', "bun leave.ts"),
+      fence('text title="You should see"', "Started"),
+    ].join("\n\n");
+    const [result] = await run(page);
+    expect(result.failed).toBe(1);
+    const line = result.lines.find((text) => text.includes("left running"));
+    expect(line).toContain(
+      "left running in the page's folder after its commands were stopped",
+    );
+    expect(line).toContain("sleep 60");
+    const pid = Number(/pid (\d+): sleep 60/.exec(line ?? "")?.[1]);
+    expect(pid).toBeGreaterThan(0);
+    let alive = true;
+    for (let i = 0; i < 50 && alive; i++) {
+      try {
+        process.kill(pid, 0);
+        await Bun.sleep(20);
+      } catch {
+        alive = false;
+      }
+    }
+    expect(alive, "the left process, after the run").toBe(false);
+  });
+
+  test("a page whose processes all end passes (the negative control)", async () => {
+    const [result] = await run(HELLO);
+    expect(result.failed).toBe(0);
+  });
+});
+
 test("plain drops colours, carriage returns and trailing space", () => {
   expect(plain("\u001B[32mok\u001B[0m  \r\nnext\n\n")).toBe("ok\nnext");
 });

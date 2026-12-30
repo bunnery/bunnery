@@ -39,7 +39,15 @@
  * `bunfig.toml` nor its install cache reach it. Everything a run makes is
  * removed when it ends.
  */
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  readlink,
+  realpath,
+  rm,
+} from "node:fs/promises";
 import { isAbsolute, join, normalize, relative, resolve } from "node:path";
 import process from "node:process";
 import { codeBlocks } from "../../scripts/docsCheck";
@@ -213,6 +221,88 @@ export function plain(text: string): string {
   );
 }
 
+/**
+ * Bun's own warning that its install cache looks slow, which it prints from a
+ * reader's program on a loaded machine and which is not the page's. Matched
+ * whole, once colours are gone, so nothing else a program prints is dropped.
+ */
+const BUN_SLOW_FILESYSTEM =
+  /^warn: Slow filesystem detected\. If \S.* is a network drive, consider setting \$BUN_INSTALL_CACHE_DIR to a local folder\.$/;
+
+/** A command's output as it is compared: {@link plain}, without Bun's slow-cache warning. */
+export function output(text: string): string {
+  return plain(text)
+    .split("\n")
+    .filter((line) => !BUN_SLOW_FILESYSTEM.test(line))
+    .join("\n");
+}
+
+/** Resolves to `undefined` after `ms`. */
+const after = (ms: number) =>
+  new Promise<undefined>((done) => setTimeout(done, Math.max(0, ms)));
+
+/** How long a page's processes have to go once its commands are stopped. */
+const LEFT_RUNNING_MS = 3_000;
+
+/** A process found running in a page's folder. */
+export interface LeftRunning {
+  /** Its process id. */
+  pid: number;
+  /** Its command line, as `/proc` gives it. */
+  command: string;
+}
+
+/**
+ * The processes whose working folder is `dir` or inside it, other than this
+ * one: what a page's commands left running. Read from `/proc`, so empty
+ * where there is none; a process this user cannot read is passed over.
+ */
+export async function runningIn(dir: string): Promise<LeftRunning[]> {
+  let root: string;
+  let entries: string[];
+  try {
+    root = await realpath(dir);
+    entries = await readdir("/proc");
+  } catch {
+    return [];
+  }
+  const found: LeftRunning[] = [];
+  for (const entry of entries) {
+    if (!/^\d+$/.test(entry)) continue;
+    const pid = Number(entry);
+    if (pid === process.pid) continue;
+    try {
+      const cwd = (await readlink(`/proc/${entry}/cwd`)).replace(
+        / \(deleted\)$/,
+        "",
+      );
+      if (cwd !== root && !cwd.startsWith(`${root}/`)) continue;
+      const command = (await readFile(`/proc/${entry}/cmdline`, "utf8"))
+        .split("\0")
+        .join(" ")
+        .trim();
+      found.push({ pid, command });
+    } catch {
+      // Gone meanwhile, or not ours to read.
+    }
+  }
+  return found;
+}
+
+/**
+ * What is still running in `dir` once `ms` have passed, or sooner once
+ * nothing is: a process that ends with its parent takes a moment to go.
+ */
+async function leftIn(dir: string, ms: number): Promise<LeftRunning[]> {
+  const by = Date.now() + ms;
+  let left = await runningIn(dir);
+  while (left.length > 0 && Date.now() < by) {
+    await after(100);
+    left = await runningIn(dir);
+  }
+  return left;
+}
+
 /** A port nothing is listening on. */
 async function freePort(): Promise<number> {
   const probe = Bun.serve({ port: 0, fetch: () => new Response() });
@@ -309,10 +399,6 @@ async function stop(child: Bun.Subprocess) {
   clearTimeout(timer);
 }
 
-/** Resolves to `undefined` after `ms`. */
-const after = (ms: number) =>
-  new Promise<undefined>((done) => setTimeout(done, Math.max(0, ms)));
-
 /** Indents text for a report. */
 const indent = (text: string) =>
   text === "" ? "    (nothing)" : text.replace(/^/gm, "    ");
@@ -331,7 +417,7 @@ async function watch(
   time: Timeouts,
   swap: (text: string) => string,
 ): Promise<{ ok: boolean; text: string; why: string }> {
-  const seen = (output: string) => swap(plain(output));
+  const seen = (text: string) => swap(output(text));
   const reader = child.stdout.getReader();
   const decoder = new TextDecoder();
   let text = before;
@@ -369,6 +455,12 @@ async function watch(
       for (;;) {
         const more = await take(time.settle);
         if (more === "waiting") {
+          if (seen(text) !== want)
+            return {
+              ok: false,
+              text,
+              why: "it printed more than the page says",
+            };
           // Still running, such as a server: keep its pipe empty.
           void (async () => {
             while (!(await pending).done) pending = reader.read();
@@ -381,7 +473,11 @@ async function watch(
             ? { ok: true, text, why: "" }
             : { ok: false, text, why: "it printed more than the page says" };
         }
-        if (seen(text) !== want)
+        // A line still being written is judged once it ends, or settles:
+        // what it is cannot be known from its start.
+        const open = !text.endsWith("\n");
+        const done = text.slice(0, text.lastIndexOf("\n") + 1);
+        if (seen(text) !== want && !(open && seen(done) === want))
           return { ok: false, text, why: "it printed more than the page says" };
       }
     }
@@ -465,7 +561,7 @@ export async function runPath(
         );
         running.push(child);
         if (want === undefined || at < commands.length - 1) {
-          const output = new Response(child.stdout).text();
+          const printedBy = new Response(child.stdout).text();
           const code = await Promise.race([child.exited, after(time.command)]);
           if (code === undefined) {
             fail(
@@ -473,7 +569,7 @@ export async function runPath(
             );
             return result;
           }
-          const text = plain(await output);
+          const text = output(await printedBy);
           if (code !== 0) {
             fail(`${label}: exited with ${code}\n${indent(text)}`);
             return result;
@@ -495,6 +591,22 @@ export async function runPath(
     return result;
   } finally {
     await Promise.all(running.map(stop));
+    // Nothing a page starts may outlive it: a process its commands started,
+    // or one those started, still running in its folder once they are
+    // stopped is a failure, and is killed.
+    const left = await leftIn(options.dir, LEFT_RUNNING_MS);
+    if (left.length > 0) {
+      fail(
+        `left running in the page's folder after its commands were stopped:\n${left.map(({ pid, command }) => `    pid ${pid}: ${command}`).join("\n")}`,
+      );
+      for (const { pid } of left) {
+        try {
+          process.kill(pid, "SIGKILL");
+        } catch {
+          // Already gone.
+        }
+      }
+    }
   }
 }
 
