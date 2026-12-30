@@ -1212,6 +1212,7 @@ describe("heavy-run.sh: adaptive mode (HEAVY_MODE=auto, the default)", () => {
   scenario(
     "CPU: two busy loops record about 2 CPU seconds, a sleep about none [slow, ~2 s]",
     async (box) => {
+      const spawnedAt = Date.now();
       const burn = box.run(["bash", "burn.sh", "burn", "2"]);
       const nap = box.runJob("nap", 1);
       const results = await Promise.all([burn.done, nap.done]);
@@ -1226,12 +1227,25 @@ describe("heavy-run.sh: adaptive mode (HEAVY_MODE=auto, the default)", () => {
       // about 2 s however loaded the machine is: both children counted.
       expect(cpu).toBeGreaterThan(1.9);
       expect(cpu).toBeLessThan(2.6);
-      // Cores is that CPU over the job's wall time: about 2 on a machine with
-      // two cores free. Under load the loops take longer and the figure is
-      // lower, so it is checked against the job's own wall time, not 2.
+      // Cores is that CPU over the wall time the wrapper measured around the
+      // command: about 2 on a machine with two cores free, lower under load,
+      // so it is checked against the windows it must lie between, not 2.
+      // That window, cpu / cores, holds the job's own start and end stamps,
+      // and lies inside the wrapper's whole life as this test saw it. Its
+      // start-up around the command (the memory scope, bash) is inside it,
+      // which a bound on cores against the job's own stamps took for noise:
+      // 0.35 cores apart at a load of 10 to 30. Cores is cut to hundredths,
+      // which can make the window up to cpu * 0.01 / (cores * (cores - 0.01))
+      // seconds longer; the stamps are milliseconds. The wrapper's floor of
+      // 1 s on a window never applies: each loop needs 1 s of CPU.
       const job = box.jobs().get("burn")!;
-      const wall = (job.end! - job.start) / 1000;
-      expect(Math.abs(cores - cpu / wall)).toBeLessThan(0.25);
+      const stamped = (job.end! - job.start) / 1000;
+      const lived = (results[0].endedAt - spawnedAt) / 1000;
+      expect(cores).toBeGreaterThan(0.01);
+      const measured = cpu / cores;
+      const rounding = (cpu * 0.01) / (cores * (cores - 0.01));
+      expect(measured + 0.002).toBeGreaterThanOrEqual(stamped);
+      expect(measured).toBeLessThanOrEqual(lived + rounding + 0.002);
       expect(loadStart).toBeGreaterThanOrEqual(0);
       expect(loadEnd).toBeGreaterThanOrEqual(0);
       expect(burnt.slice(8)).toEqual([job.slot, "auto"]);
