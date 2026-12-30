@@ -637,19 +637,32 @@ type OutputAt<O, K> = OrUnknown<
 /** Maps an object, array or tuple input member by member (homomorphic, so optionality and arrays survive). */
 type WireMembers<I, O> = { [K in keyof I]: DeepWire<I[K], OutputAt<O, K>> };
 
-/** The wire view of input `I` whose output is `O`: see {@link WireInput}. */
+/** `true` when `A` and `B` are the same type. */
+type Same<A, B> =
+  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2
+    ? true
+    : false;
+
+/**
+ * The wire view of input `I` whose output is `O`: see {@link WireInput}.
+ * A member whose input is its output is its own view, with nothing to map:
+ * that also ends the walk through a recursive type such as `JsonValue`,
+ * which mapping member by member would instantiate without end.
+ */
 type DeepWire<I, O> = unknown extends I
   ? O
-  : I extends
-        | WireLeaf
-        | ((...args: never[]) => unknown)
-        | ReadonlyMap<unknown, unknown>
-        | ReadonlySet<unknown>
-        | PromiseLike<unknown>
+  : Same<I, O> extends true
     ? I
-    : I extends object
-      ? WireMembers<I, O>
-      : I;
+    : I extends
+          | WireLeaf
+          | ((...args: never[]) => unknown)
+          | ReadonlyMap<unknown, unknown>
+          | ReadonlySet<unknown>
+          | PromiseLike<unknown>
+      ? I
+      : I extends object
+        ? WireMembers<I, O>
+        : I;
 
 /**
  * What a sender is held to, **field by field**: each
