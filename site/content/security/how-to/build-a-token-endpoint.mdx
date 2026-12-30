@@ -134,7 +134,7 @@ const endpoint = partners.tokenEndpoint((issued) => {
     token_type: issued.tokenType,
     expires_in: 600,
     // Store this beside the token: it is the cnf claim.
-    cnf: issued.confirmation,
+    ...(issued.confirmation === undefined ? {} : { cnf: issued.confirmation }),
   };
 });
 
