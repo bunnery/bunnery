@@ -125,13 +125,16 @@ describe("client_secret", () => {
     expect(viaForm.status).toBe(200);
     expect(viaForm.headers.get("cache-control")).toBe("no-store");
     expect(viaForm.headers.get("pragma")).toBe("no-cache");
-    expect(await body(viaForm)).toEqual({
+    const issued = await body(viaForm);
+    expect(issued).toEqual({
       access_token: "token-for-acme-orders",
       token_type: "Bearer",
       expires_in: 600,
       key_id: "s1",
       method: "client_secret",
     });
+    // An unbound token's `cnf: undefined` is left out of the answer.
+    expect(Object.keys(issued)).not.toContain("cnf");
     const viaBasic = await request(
       router,
       {},

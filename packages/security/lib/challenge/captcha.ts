@@ -151,8 +151,12 @@ export interface CaptchaKind {
   readonly html: (siteKey: string, action: string | undefined) => string;
   /** An inline script the challenge page runs (reCAPTCHA v3's execute), or `undefined`. */
   readonly inline?: (siteKey: string, action: string | undefined) => string;
-  /** What the browser needs beside the site key and field to draw the widget (reCAPTCHA's version, size and host), added to the descriptor's `data`. */
-  readonly data?: Readonly<JsonObject>;
+  /**
+   * What the browser needs beside the site key and field to draw the widget
+   * (reCAPTCHA's version, size and host), added to the descriptor's `data`:
+   * JSON members, a member that is `undefined` left out.
+   */
+  readonly data?: { readonly [member: string]: JsonValue | undefined };
   /** What its answers carry. */
   readonly answers: CaptchaAnswers;
   /** Its published test secrets. */
@@ -561,12 +565,15 @@ export function siteverifyCaptcha(
   };
 
   // What a refusal tells the browser: built once, the same for every request.
-  const issued = Object.freeze({
+  const issued: JsonObject = {
     siteKey: options.siteKey,
     field: kind.field,
     ...(options.action ? { action: options.action } : {}),
-    ...kind.data,
-  });
+  };
+  for (const [member, value] of Object.entries(kind.data ?? {})) {
+    if (value !== undefined) issued[member] = value;
+  }
+  Object.freeze(issued);
 
   const provider: CaptchaProvider = {
     id: kind.id,

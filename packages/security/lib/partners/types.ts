@@ -7,7 +7,7 @@ import type {
 } from "@bunnery/common";
 import type { ForwardedCertificatePreset } from "@bunnery/common/mtls";
 import type { ReplayStore } from "@bunnery/signatures";
-import type { JsonObject } from "@bunnery/contract";
+import type { JsonValue } from "@bunnery/contract";
 import type { Security } from "../engine/security";
 import type { SecurityStoreDriver } from "../store/types";
 
@@ -438,13 +438,16 @@ export interface PartnerVerification {
    * The token endpoint's handler: authenticates the client, answers a
    * refusal as RFC 6749's JSON (`{ error, error_description }`) with
    * `Cache-Control: no-store`, and otherwise answers what `issue` returns,
-   * the token you mint for the client.
+   * the token you mint for the client: JSON members, a member that is
+   * `undefined` (`cnf: confirmation` with no binding) left out.
    */
   readonly tokenEndpoint: (
     issue: (
       client: AuthenticatedClient,
       req: BunRequest,
-    ) => JsonObject | Promise<JsonObject>,
+    ) =>
+      | { readonly [member: string]: JsonValue | undefined }
+      | Promise<{ readonly [member: string]: JsonValue | undefined }>,
   ) => (req: BunRequest, res: BunResponse, next: NextFunction) => Promise<void>;
 }
 
