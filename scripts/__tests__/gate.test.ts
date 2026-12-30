@@ -532,11 +532,21 @@ describe("runGate through a stub wrapper", () => {
   let dir: string;
   const events = () =>
     readFileSync(join(dir, "events.log"), "utf8").trim().split("\n");
-  /** A bun-test-shaped job that logs its start and end. */
-  const job = (name: string, ms: number, code = 0): string[] => [
+  /**
+   * A bun-test-shaped job that logs its start and end. With `meets`, it
+   * first waits (10 s at most) until each of those jobs has started, so a
+   * check that runs beside them is seen to, however slowly a loaded machine
+   * starts processes; run one after another, it waits in vain and ends first.
+   */
+  const job = (
+    name: string,
+    ms: number,
+    code = 0,
+    meets: readonly string[] = [],
+  ): string[] => [
     "bash",
     "-c",
-    `echo "start ${name}" >> "$EVENTS"; sleep ${ms / 1000}; echo "end ${name}" >> "$EVENTS"; printf ' 1 pass\\n 0 fail\\nRan 1 tests across 1 files.\\n'; exit ${code}`,
+    `echo "start ${name}" >> "$EVENTS"; for _ in $(seq 200); do ${meets.map((other) => `grep -qx "start ${other}" "$EVENTS" &&`).join(" ")} break; sleep 0.05; done; sleep ${ms / 1000}; echo "end ${name}" >> "$EVENTS"; printf ' 1 pass\\n 0 fail\\nRan 1 tests across 1 files.\\n'; exit ${code}`,
   ];
   const check = (
     name: string,
@@ -588,9 +598,11 @@ exec "$@"
     delete process.env.DIR;
   });
 
+  /** The latency checks wait for each other and the first CPU check to start. */
+  const meets = ["lat-a", "lat-b", "cpu-1"];
   const checks: Check[] = [
-    check("lat-a", "latency", 600),
-    check("lat-b", "latency", 600),
+    { ...check("lat-a", "latency", 600), command: job("lat-a", 600, 0, meets) },
+    { ...check("lat-b", "latency", 600), command: job("lat-b", 600, 0, meets) },
     check("cpu-1", "cpu", 200),
     check("cpu-2", "cpu", 200),
     check("cpu-after", "cpu", 100, { after: ["lat-*"] }),
