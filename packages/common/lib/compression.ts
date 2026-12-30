@@ -36,7 +36,7 @@ import type {
   BunResponseTransformBody,
   BunResponseTransformContext,
 } from "./BunResponse";
-import type { NextFunction } from "./types/general";
+import type { NextFunction, RouterMiddlewareHandler } from "./types/general";
 import type {
   CompressionDictionaries,
   CompressionDictionaryResolver,
@@ -82,7 +82,7 @@ export type CompressionMiddleware = (
   req: BunRequest,
   res: BunResponse,
   next: NextFunction,
-) => unknown;
+) => ReturnType<RouterMiddlewareHandler>;
 
 /** Options for {@link compression}. */
 export interface CompressionOptions {
@@ -263,6 +263,13 @@ interface WithDictionary {
   dictionary?: Uint8Array;
 }
 
+/** Brotli or zstd options of `dictionary` alone. */
+function withDictionary(
+  dictionary: Uint8Array | undefined,
+): BrotliOptions & ZstdOptions & WithDictionary {
+  return dictionary === undefined ? {} : { dictionary };
+}
+
 /** Whether this runtime compresses `dcb`/`dcz` with a dictionary; probed once. */
 let dictionarySupport: Record<DictionaryContentEncoding, boolean> | undefined;
 
@@ -278,17 +285,17 @@ export function dictionaryCompressionSupported(
   dictionarySupport ??= {
     dcb: roundTripsOnlyWithDictionary(
       (input, dictionary) =>
-        loadZlib().brotliCompressSync(input, { dictionary } as BrotliOptions),
+        loadZlib().brotliCompressSync(input, withDictionary(dictionary)),
       (input, dictionary) =>
-        loadZlib().brotliDecompressSync(input, { dictionary } as BrotliOptions),
+        loadZlib().brotliDecompressSync(input, withDictionary(dictionary)),
     ),
     dcz:
       typeof loadZlib().zstdCompressSync === "function" &&
       roundTripsOnlyWithDictionary(
         (input, dictionary) =>
-          loadZlib().zstdCompressSync(input, { dictionary } as ZstdOptions),
+          loadZlib().zstdCompressSync(input, withDictionary(dictionary)),
         (input, dictionary) =>
-          loadZlib().zstdDecompressSync(input, { dictionary } as ZstdOptions),
+          loadZlib().zstdDecompressSync(input, withDictionary(dictionary)),
       ),
   };
   return dictionarySupport[encoding];
@@ -416,9 +423,9 @@ interface AcceptedEncoding {
 }
 
 /** How well one offered encoding matches the header. */
-interface EncodingPriority {
+interface EncodingPriority<E extends string = string> {
   /** The offered encoding. */
-  encoding: string;
+  encoding: E;
   /** The offered encoding's position in the server's list. */
   i: number;
   /** The position of the header entry that matched it (`-1`: none). */
@@ -457,11 +464,11 @@ function parseEncoding(value: string, index: number): AcceptedEncoding | null {
  * explicit entry is more specific than `*`, which is how RFC 9110 §12.5.3's
  * "`*` matches any coding not explicitly listed" falls out.
  */
-function specify(
-  encoding: string,
+function specify<E extends string>(
+  encoding: E,
   spec: AcceptedEncoding,
   index: number,
-): EncodingPriority | null {
+): EncodingPriority<E> | null {
   let s = 0;
   if (spec.encoding.toLowerCase() === encoding.toLowerCase()) {
     s |= 1;
@@ -505,15 +512,21 @@ function parseAcceptEncoding(accept: string): AcceptedEncoding[] {
  *
  * Include `"identity"` in `provided` to let "no coding" win.
  */
-export function rankEncodings(
+export function rankEncodings<E extends string>(
   accept: string | null | undefined,
-  provided: readonly string[],
+  provided: readonly E[],
   preferred: readonly string[],
-): string[] {
+): E[] {
   const accepted = parseAcceptEncoding(accept ?? "");
 
   const priorities = provided.map((encoding, index) => {
-    let priority: EncodingPriority = { encoding, i: index, o: -1, q: 0, s: 0 };
+    let priority: EncodingPriority<E> = {
+      encoding,
+      i: index,
+      o: -1,
+      q: 0,
+      s: 0,
+    };
     for (const spec of accepted) {
       const candidate = specify(encoding, spec, index);
       if (
@@ -547,6 +560,16 @@ export function rankEncodings(
     .map((priority) => priority.encoding);
 }
 
+/** Whether `entries` is a list (an option a JavaScript caller may have got wrong). */
+function isEntryList(entries: readonly string[]): entries is readonly string[] {
+  return Array.isArray(entries);
+}
+
+/** Whether `entry` is an encoding the middleware knows. */
+function isKnownEncoding(entry: string): entry is CompressionEncoding {
+  return KNOWN_ENCODINGS.has(entry);
+}
+
 /**
  * Expands an {@link CompressionEncodingsOption} against the encodings
  * `available` (in default order): `"*"` entries become every available
@@ -559,7 +582,7 @@ export function resolveEncodingOrder(
   option = "encodings",
 ): CompressionEncoding[] {
   const entries: readonly string[] = value === "*" ? ["*"] : value;
-  if (!Array.isArray(entries)) {
+  if (!isEntryList(entries)) {
     throw new TypeError(`\`${option}\` must be "*" or an array of encodings`);
   }
 
@@ -568,10 +591,10 @@ export function resolveEncodingOrder(
     if (entry === "*") {
       continue;
     }
-    if (!KNOWN_ENCODINGS.has(entry)) {
+    if (!isKnownEncoding(entry)) {
       throw new TypeError(`\`${option}\`: unknown encoding "${String(entry)}"`);
     }
-    if (!available.includes(entry as CompressionEncoding)) {
+    if (!available.includes(entry)) {
       throw new TypeError(
         `\`${option}\`: encoding "${entry}" is not available`,
       );
@@ -584,7 +607,9 @@ export function resolveEncodingOrder(
     const expanded =
       entry === "*"
         ? available.filter((encoding) => !explicit.has(encoding))
-        : [entry as CompressionEncoding];
+        : isKnownEncoding(entry)
+          ? [entry]
+          : [];
     for (const encoding of expanded) {
       if (!resolved.includes(encoding)) {
         resolved.push(encoding);
@@ -685,11 +710,11 @@ function viaCallback(
   });
 }
 
-/** Copies the entries of `source` whose value is not `undefined`. */
-function definedOnly<T extends object>(source: T): Partial<T> {
-  return Object.fromEntries(
-    Object.entries(source).filter(([, value]) => value !== undefined),
-  ) as Partial<T>;
+/** Whether `level` is a level `Bun.gzipSync` takes: an integer from -1 to 9. */
+function isBunGzipLevel(
+  level: number,
+): level is NonNullable<Bun.ZlibCompressionOptions["level"]> {
+  return Number.isInteger(level) && level >= -1 && level <= 9;
 }
 
 /** The option objects each family of compressors is built from. */
@@ -717,13 +742,17 @@ function resolveCodecOptions(options: CompressionOptions): CodecOptions {
   const zstdLevel = zstdParams[levelKey];
 
   return {
-    zlib: definedOnly({
-      level: options.level,
-      chunkSize: options.chunkSize,
-      memLevel: options.memLevel,
-      strategy: options.strategy,
-      windowBits: options.windowBits,
-    }),
+    zlib: {
+      ...(options.level === undefined ? {} : { level: options.level }),
+      ...(options.chunkSize === undefined
+        ? {}
+        : { chunkSize: options.chunkSize }),
+      ...(options.memLevel === undefined ? {} : { memLevel: options.memLevel }),
+      ...(options.strategy === undefined ? {} : { strategy: options.strategy }),
+      ...(options.windowBits === undefined
+        ? {}
+        : { windowBits: options.windowBits }),
+    },
     // Bun.gzipSync (zlib, same bytes as node:zlib) honours `level` alone: on
     // Bun 1.4.3 it silently ignores memLevel and strategy, and its windowBits
     // differs from Node's. Any of those goes through node:zlib instead.
@@ -731,7 +760,11 @@ function resolveCodecOptions(options: CompressionOptions): CodecOptions {
       options.memLevel === undefined &&
       options.strategy === undefined &&
       options.windowBits === undefined
-        ? (definedOnly({ level: options.level }) as Bun.ZlibCompressionOptions)
+        ? options.level === undefined
+          ? {}
+          : isBunGzipLevel(options.level)
+            ? { level: options.level }
+            : undefined
         : undefined,
     brotli: {
       ...options.brotli,
@@ -760,7 +793,8 @@ function createCodec(
       const bunGzip = options.bunGzip;
       return {
         sync: bunGzip
-          ? (input) => Bun.gzipSync(input as Uint8Array<ArrayBuffer>, bunGzip)
+          ? // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- Bun.gzipSync reads any Uint8Array; its type names an ArrayBuffer-backed one
+            (input) => Bun.gzipSync(input as Uint8Array<ArrayBuffer>, bunGzip)
           : (input) => loadZlib().gzipSync(input, options.zlib),
         async: (input) =>
           viaCallback((callback) =>
@@ -819,16 +853,16 @@ function createCodec(
     }
     case "zstd":
     case "dcz": {
-      // Cast rather than intersected: some @types/node releases declare
-      // `dictionary` on ZstdOptions with a wider type of their own.
-      const zstd = (
-        dictionary
-          ? ({
-              ...options.zstd,
-              dictionary: dictionary.bytes,
-            } satisfies ZstdOptions & WithDictionary)
-          : options.zstd
-      ) as ZstdOptions;
+      // Some @types/node releases declare `dictionary` on ZstdOptions with
+      // a wider type of their own, which this narrower one fits.
+      let zstd: ZstdOptions = options.zstd;
+      if (dictionary) {
+        const withBytes: ZstdOptions & WithDictionary = {
+          ...options.zstd,
+          dictionary: dictionary.bytes,
+        };
+        zstd = withBytes;
+      }
       // Bun's own zstd is the fastest, but ignores a dictionary.
       const native = !dictionary && options.bunZstdCapable;
       const bunZstd = options.bunZstd;
@@ -1079,7 +1113,7 @@ interface CompressionConfig {
   /** The offered encodings, in preference order. */
   encodings: readonly CompressionEncoding[];
   /** The offered encodings followed by `identity`, for negotiation. */
-  provided: readonly string[];
+  provided: readonly (CompressionEncoding | "identity")[];
   /** The resolved `enforceEncoding`, or `undefined` when ignored. */
   enforce: CompressionEncoding | "identity" | undefined;
   /** The compressor options. */
@@ -1213,6 +1247,13 @@ function findDictionaries(
   return found.size > 0 ? found : undefined;
 }
 
+/** Whether `encoding` is a dictionary coding (`dcb`, `dcz`). */
+function isDictionaryEncoding(
+  encoding: ProducedEncoding,
+): encoding is DictionaryContentEncoding {
+  return encoding === "dcb" || encoding === "dcz";
+}
+
 /** The compressor for a chosen coding, built once and reused. */
 function codecFor(
   config: CompressionConfig,
@@ -1220,7 +1261,9 @@ function codecFor(
   dictionary: Uint8Array | undefined,
 ): Codec {
   if (encoding === "dcb" || encoding === "dcz") {
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a dictionary coding is negotiated only from the configured dictionaries, with the dictionary the request named
     const lookup = config.dictionaries as DictionaryLookup;
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a dictionary coding is negotiated only from the configured dictionaries, with the dictionary the request named
     const bytes = dictionary as Uint8Array;
     let perDictionary = lookup.codecs.get(bytes);
     if (!perDictionary) {
@@ -1337,7 +1380,7 @@ function chooseEncoding(
   const dictionaries = config.dictionaries
     ? findDictionaries(config.dictionaries, req)
     : undefined;
-  let provided = config.provided;
+  let provided: readonly (ProducedEncoding | "identity")[] = config.provided;
   let preferred: readonly string[] = config.encodings;
   if (dictionaries) {
     const offered = [...dictionaries.keys()];
@@ -1351,8 +1394,10 @@ function chooseEncoding(
   }
   return {
     varied: true,
-    encoding: method as ProducedEncoding,
-    dictionary: dictionaries?.get(method as DictionaryContentEncoding),
+    encoding: method,
+    dictionary: isDictionaryEncoding(method)
+      ? dictionaries?.get(method)
+      : undefined,
   };
 }
 

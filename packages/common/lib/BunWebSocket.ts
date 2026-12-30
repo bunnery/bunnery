@@ -32,15 +32,18 @@ import {
   RequestFailure,
 } from "./requestFailure";
 import { loadEventEmitter } from "./utils/lazyDeps";
-import { get, isArray, isFunction, isObject } from "./utils/native";
+import { isArray, isFunction, isObject } from "./utils/native";
 import { copyParams } from "./utils/params";
 import { serverMode } from "./utils/serverMode";
+import type { Thrown } from "./utils/thrown";
+import type { TrustProxyOption } from "./trustProxy";
 import type { WsChannelDoc } from "./docs/channelDoc";
 import { attachChannelDoc } from "./docs/channelDoc";
 import type { WithLifecycle } from "./utils/wsUpgrade";
 import {
   copyUpgradeData,
   mergeUpgradeHeaders,
+  readUpgradeUser,
   routeUpgradeHook,
   upgradeHookOf,
   customDataHookOf,
@@ -52,7 +55,7 @@ import {
  * package without any runtime footprint.
  */
 export interface TypedEmitter<
-  Events extends Record<string, (...args: any[]) => any>,
+  Events extends Record<string, (...args: never[]) => void>,
 > {
   addListener: <E extends keyof Events>(event: E, listener: Events[E]) => this;
   on: <E extends keyof Events>(event: E, listener: Events[E]) => this;
@@ -82,6 +85,16 @@ export interface TypedEmitter<
   setMaxListeners: (maxListeners: number) => this;
 }
 
+/** The client-address settings a request is read with. */
+interface RequestTrust {
+  /** Which proxies to trust. */
+  trustProxy?: TrustProxyOption;
+  /** The header naming the client's address. */
+  clientIpHeader?: string;
+  /** How many forwarded hops to read. */
+  maxForwardedHops?: number;
+}
+
 /**
  * `opts` with the router's `trustProxy`, `clientIpHeader` and
  * `maxForwardedHops` filled in where `opts` leaves them out, so a dedicated
@@ -89,16 +102,8 @@ export interface TypedEmitter<
  * requests do.
  */
 function withRouterTrust<T extends object>(
-  opts: T & {
-    trustProxy?: unknown;
-    clientIpHeader?: unknown;
-    maxForwardedHops?: unknown;
-  },
-  router: {
-    trustProxy?: unknown;
-    clientIpHeader?: unknown;
-    maxForwardedHops?: unknown;
-  },
+  opts: T & RequestTrust,
+  router: RequestTrust,
 ): T {
   const { trustProxy, clientIpHeader, maxForwardedHops } = router;
   if (
@@ -126,7 +131,10 @@ function withRouterTrust<T extends object>(
  * Per-connection data stored on `ws.data`. The URL fields mirror what
  * `BunRequest.splitRequestUrl()` exposes for the upgrade request.
  */
-export interface WebSocketClientData<TCustom = unknown> {
+export interface WebSocketClientData<
+  TCustom extends object | undefined = object | undefined,
+  TUser extends object = object,
+> {
   /** Authority (`host[:port]`) of the upgrade request. */
   host: string;
   /** Concrete pathname the client connected to, e.g. `/rooms/42`. */
@@ -143,8 +151,11 @@ export interface WebSocketClientData<TCustom = unknown> {
   originalUrl: string;
   /** Headers of the upgrade request. */
   headers: Headers;
-  /** `req.user` at upgrade time, when an auth middleware set one. */
-  user?: Record<string, unknown>;
+  /**
+   * `req.user` at upgrade time, when an auth middleware set one to an
+   * object; absent otherwise. `TUser` names its shape.
+   */
+  user?: TUser;
   /**
    * The client's address at upgrade time: the upgrade request's `req.ip`,
    * so resolved through the adapter's or router's `trustProxy` (and
@@ -183,7 +194,7 @@ export interface WebSocketClientData<TCustom = unknown> {
    * shallow copy. Absent when no validator ran: a `defineChannel` channel's
    * `checks()` is what fills it for a channel's declared `request` side.
    */
-  valid?: Record<string, unknown>;
+  valid?: Record<never, never>;
   /**
    * The port of the server that accepted the upgrade — the real bound port,
    * never `0`, even for a server started on port `0`. Lets a handler tell a
@@ -203,7 +214,9 @@ export interface WebSocketClientData<TCustom = unknown> {
  * upgrade. Every field is optional; returning nothing (or `undefined`)
  * contributes nothing, so the upgrade proceeds with the layers beneath.
  */
-export interface WebSocketUpgradeResult<TCustom = unknown> {
+export interface WebSocketUpgradeResult<
+  TCustom extends object | undefined = object | undefined,
+> {
   /**
    * Becomes `ws.data.custom`, over any `custom` from the router- or
    * response-level `webSocketUpgradeData`, and over `data.custom` when both
@@ -237,7 +250,9 @@ export interface WebSocketUpgradeResult<TCustom = unknown> {
  * the route's params, as a `GET` handler at the pattern would see them (with
  * a `ws()` middleware chain, what the chain left there).
  */
-export type WebSocketUpgradeHook<TCustom = unknown> = (
+export type WebSocketUpgradeHook<
+  TCustom extends object | undefined = object | undefined,
+> = (
   req: BunRequest,
   res: BunResponse,
 ) =>
@@ -256,10 +271,9 @@ export type WebSocketUpgradeHook<TCustom = unknown> = (
  * @deprecated Use a {@link WebSocketUpgradeHook} returning `{ custom }`: the
  * `onUpgrade` option, or `{ onUpgrade }` as a route's third argument.
  */
-export type WebSocketCustomDataFn<TCustom = unknown> = (
-  req: BunRequest,
-  res: BunResponse,
-) => TCustom | Promise<TCustom>;
+export type WebSocketCustomDataFn<
+  TCustom extends object | undefined = object | undefined,
+> = (req: BunRequest, res: BunResponse) => TCustom | Promise<TCustom>;
 
 /**
  * Per-route options: the third argument of `BunRouter.ws()`,
@@ -267,7 +281,9 @@ export type WebSocketCustomDataFn<TCustom = unknown> = (
  * deprecated custom-data function. An object so that more per-route settings
  * can join it later without another positional argument.
  */
-export interface WebSocketRouteOptions<TCustom = unknown> {
+export interface WebSocketRouteOptions<
+  TCustom extends object | undefined = object | undefined,
+> {
   /**
    * The route's {@link WebSocketUpgradeHook}: its `custom` becomes
    * `ws.data.custom`, its `headers` go out on the `101`, and its `data`
@@ -309,9 +325,9 @@ function acceptingPort(req: BunRequest): number | undefined {
  * allocates an empty object on a request no validator touched — so an empty
  * one counts as none.
  */
-function validOf(req: BunRequest): Record<string, unknown> | undefined {
-  const parsed = req.valid as Record<string, unknown> | undefined;
-  if (parsed === undefined || Object.keys(parsed).length === 0) {
+function validOf(req: BunRequest): Record<never, never> | undefined {
+  const parsed = req.valid;
+  if (Object.keys(parsed).length === 0) {
     return undefined;
   }
   return { ...parsed };
@@ -322,25 +338,25 @@ function validOf(req: BunRequest): Record<string, unknown> | undefined {
  * the per-connection `ws.data.custom` type; it defaults to `unknown` because,
  * undeclared, it is whatever the `onUpgrade` hook returned as `custom`.
  */
-export type BunWebSocketServerType<TCustom = unknown> = BunServerType<
-  WebSocketClientData<TCustom>
->;
+export type BunWebSocketServerType<
+  TCustom extends object | undefined = object | undefined,
+> = BunServerType<WebSocketClientData<TCustom>>;
 
 /** A route's WebSocket lifecycle handlers, with `ws.data.custom` as `TCustom`. */
-export type BunWebSocketHandlerType<TCustom = unknown> = WebSocketHandler<
-  WebSocketClientData<TCustom>
->;
+export type BunWebSocketHandlerType<
+  TCustom extends object | undefined = object | undefined,
+> = WebSocketHandler<WebSocketClientData<TCustom>>;
 
 /** One lifecycle method of {@link BunWebSocketHandlerType}, e.g. `"message"`. */
 export type BunWebsocketHandlerFor<
   MethodName extends keyof BunWebSocketHandlerType,
-  TCustom = unknown,
+  TCustom extends object | undefined = object | undefined,
 > = BunWebSocketHandlerType<TCustom>[MethodName];
 
 /** A connected client as the server sees it, with `ws.data.custom` as `TCustom`. */
-export type WebSocketClient<TCustom = unknown> = ServerWebSocket<
-  WebSocketClientData<TCustom>
->;
+export type WebSocketClient<
+  TCustom extends object | undefined = object | undefined,
+> = ServerWebSocket<WebSocketClientData<TCustom>>;
 
 /** The lifecycle events a route's {@link BunWebSocketHandlerType} can handle. */
 export type BunWebSocketRouteEvent =
@@ -352,7 +368,7 @@ export type BunWebSocketRouteEvent =
  * nothing for `open`/`drain`.
  */
 export type BunWebSocketRouteEventRest<
-  TCustom,
+  TCustom extends object | undefined,
   E extends BunWebSocketRouteEvent,
 > =
   Parameters<NonNullable<BunWebSocketHandlerType<TCustom>[E]>> extends [
@@ -362,7 +378,9 @@ export type BunWebSocketRouteEventRest<
     ? Rest
     : never;
 
-export interface BunWebSocketGeneralOptions<TCustom = unknown> {
+export interface BunWebSocketGeneralOptions<
+  TCustom extends object | undefined = object | undefined,
+> {
   /**
    * Bun `WebSocketHandler` config (e.g. `idleTimeout`, `maxPayloadLength`,
    * `perMessageDeflate`). Defaults: `idleTimeout` 30 (seconds),
@@ -408,7 +426,7 @@ export interface BunWebSocketGeneralOptions<TCustom = unknown> {
 }
 
 export interface BunWebSocketCreateServerOptions<
-  TCustom = unknown,
+  TCustom extends object | undefined = object | undefined,
   routesType extends string = never,
 > extends Omit<BunWebSocketGeneralOptions<TCustom>, "server"> {
   /** Discriminant: this adapter creates and owns its own server. */
@@ -449,7 +467,7 @@ export interface BunWebSocketCreateServerOptions<
 }
 
 export interface BunWebSocketNormalOptions<
-  TCustom = unknown,
+  TCustom extends object | undefined = object | undefined,
 > extends BunWebSocketGeneralOptions<TCustom> {
   /** Discriminant: this adapter rides on an existing, externally-owned server. */
   newInstance: false;
@@ -461,7 +479,7 @@ export interface BunWebSocketNormalOptions<
 }
 
 export type BunWebSocketOptions<
-  TCustom = unknown,
+  TCustom extends object | undefined = object | undefined,
   routesType extends string = never,
 > =
   | BunWebSocketNormalOptions<TCustom>
@@ -473,7 +491,9 @@ export type BunWebSocketOptions<
  * — interfaces are open to augmentation and so lack an implicit index sig.
  */
 // eslint-disable-next-line @typescript-eslint/consistent-type-definitions
-export type BunWebSocketEvents<TCustom = unknown> = {
+export type BunWebSocketEvents<
+  TCustom extends object | undefined = object | undefined,
+> = {
   /** A client connected: `(ws)`. Emitted together with, and before, `open`. */
   connect: NonNullable<BunWebSocketHandlerType<TCustom>["open"]>;
   /** A client connected: `(ws)`. */
@@ -493,39 +513,111 @@ export type BunWebSocketEvents<TCustom = unknown> = {
 };
 
 /** The typed emitter surface {@link BunWebSocket} implements. */
-export type BunWebSocketEventHandlersType<TCustom = unknown> = TypedEmitter<
-  BunWebSocketEvents<TCustom>
->;
+export type BunWebSocketEventHandlersType<
+  TCustom extends object | undefined = object | undefined,
+> = TypedEmitter<BunWebSocketEvents<TCustom>>;
+
+/** `value` as a 4xx/5xx status code, or `undefined` when it is not one. */
+function readErrorStatus(value: unknown): number | undefined {
+  return Number.isInteger(value) && Number(value) >= 400 && Number(value) <= 599
+    ? Number(value)
+    : undefined;
+}
 
 /**
  * The status the dedicated server answers an error with: the error's own
  * `status` or `statusCode` when that is a 4xx/5xx code, else `500`.
  */
-function errorStatus(error: ErrorLike): number {
-  for (const key of ["status", "statusCode"]) {
-    // Arbitrary errors: the property may be anything, or absent.
-    const value: unknown = Reflect.get(error, key);
-    if (
-      Number.isInteger(value) &&
-      Number(value) >= 400 &&
-      Number(value) <= 599
-    ) {
-      return Number(value);
+function errorStatus(error: Thrown): number {
+  if (isObject(error)) {
+    for (const key of ["status", "statusCode"]) {
+      // Arbitrary errors: the property may be anything, or absent.
+      const status = readErrorStatus(Reflect.get(error, key));
+      if (status !== undefined) {
+        return status;
+      }
     }
   }
   return 500;
 }
 
+/** An error's `message`, when it is an object with a string one; `""` otherwise. */
+function errorMessage(error: Thrown): string {
+  if (!isObject(error)) {
+    return "";
+  }
+  const message = readErrorMessage(Reflect.get(error, "message"));
+  return message ?? "";
+}
+
+/** `value` when it is a string. */
+function readErrorMessage(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
+/** A route's handler, as {@link BunWebSocket} stores it. */
+type RouteHandler<TCustom extends object | undefined> =
+  BunWebSocketHandlerType<TCustom> & WithLifecycle;
+
+/** One lifecycle event's arguments for a route's handlers: the event, the client, then what Bun passed for it. */
+type RouteEventCall<TCustom extends object | undefined> = {
+  [E in BunWebSocketRouteEvent]: [
+    E,
+    WebSocketClient<TCustom>,
+    ...BunWebSocketRouteEventRest<TCustom, E>,
+  ];
+}[BunWebSocketRouteEvent];
+
+/**
+ * Calls `handler`'s method for the event `call` names, with `server` as its
+ * `this` and the event's arguments; `undefined` when it has none.
+ */
+function callRouteHandler<TCustom extends object | undefined>(
+  handler: BunWebSocketHandlerType<TCustom>,
+  server: BunServerType<WebSocketClientData<TCustom>>,
+  call: RouteEventCall<TCustom>,
+): void | Promise<void> {
+  switch (call[0]) {
+    case "open":
+      return typeof handler.open === "function"
+        ? handler.open.call(server, call[1])
+        : undefined;
+    case "message":
+      return typeof handler.message === "function"
+        ? handler.message.call(server, call[1], call[2])
+        : undefined;
+    case "close":
+      return typeof handler.close === "function"
+        ? handler.close.call(server, call[1], call[2], call[3])
+        : undefined;
+    case "ping":
+      return typeof handler.ping === "function"
+        ? handler.ping.call(server, call[1], call[2])
+        : undefined;
+    case "pong":
+      return typeof handler.pong === "function"
+        ? handler.pong.call(server, call[1], call[2])
+        : undefined;
+    case "drain":
+      return typeof handler.drain === "function"
+        ? handler.drain.call(server, call[1])
+        : undefined;
+  }
+}
+
 /** A {@link BunWebSocket} event name. */
-type WsEventName<T> = keyof BunWebSocketEvents<T>;
+type WsEventName<T extends object | undefined> = keyof BunWebSocketEvents<T>;
 /** The listener signature for a given {@link BunWebSocket} event. */
-type WsListener<T, E extends WsEventName<T>> = BunWebSocketEvents<T>[E];
+type WsListener<
+  T extends object | undefined,
+  E extends WsEventName<T>,
+> = BunWebSocketEvents<T>[E];
 
 /**
  * The upgrade layer {@link BunWebSocket.setRouteHandler} registered for one
  * route pattern, and the per-route settings it reads at upgrade time.
  */
-interface WebSocketUpgradeRoute<TCustom> {
+interface WebSocketUpgradeRoute<TCustom extends object | undefined> {
   /**
    * The router the layer is registered on. A pattern registered again after
    * the instance's `router` was replaced gets a layer on the new router.
@@ -545,7 +637,7 @@ interface WebSocketUpgradeRoute<TCustom> {
 }
 
 export class BunWebSocket<
-  TCustom = unknown,
+  TCustom extends object | undefined = object | undefined,
 > implements BunWebSocketEventHandlersType<TCustom> {
   /** Servers this instance serves on, by port. */
   private _wsServers = new Map<number, BunWebSocketServerType<TCustom>>();
@@ -574,10 +666,7 @@ export class BunWebSocket<
    * pattern with none left (see {@link removeRouteHandler}) has no entry, and
    * its upgrade layer stands aside.
    */
-  private _routeHandlers = new Map<
-    string,
-    BunWebSocketHandlerType<TCustom>[]
-  >();
+  private _routeHandlers = new Map<string, RouteHandler<TCustom>[]>();
 
   /**
    * The upgrade layer {@link setRouteHandler} registered for each route
@@ -704,7 +793,8 @@ export class BunWebSocket<
     event: E,
     listener: WsListener<TCustom, E>,
   ): this {
-    this.events.addListener(event, listener as (...args: any[]) => void);
+    // eslint-disable-next-line @typescript-eslint/no-misused-promises -- the emitter ignores what a listener returns; an async listener handles its own failures
+    this.events.addListener(event, listener);
     return this;
   }
 
@@ -712,7 +802,8 @@ export class BunWebSocket<
     event: E,
     listener: WsListener<TCustom, E>,
   ): this {
-    this.events.on(event, listener as (...args: any[]) => void);
+    // eslint-disable-next-line @typescript-eslint/no-misused-promises -- the emitter ignores what a listener returns; an async listener handles its own failures
+    this.events.on(event, listener);
     return this;
   }
 
@@ -720,7 +811,8 @@ export class BunWebSocket<
     event: E,
     listener: WsListener<TCustom, E>,
   ): this {
-    this.events.once(event, listener as (...args: any[]) => void);
+    // eslint-disable-next-line @typescript-eslint/no-misused-promises -- the emitter ignores what a listener returns; an async listener handles its own failures
+    this.events.once(event, listener);
     return this;
   }
 
@@ -728,7 +820,8 @@ export class BunWebSocket<
     event: E,
     listener: WsListener<TCustom, E>,
   ): this {
-    this.events.prependListener(event, listener as (...args: any[]) => void);
+    // eslint-disable-next-line @typescript-eslint/no-misused-promises -- the emitter ignores what a listener returns; an async listener handles its own failures
+    this.events.prependListener(event, listener);
     return this;
   }
 
@@ -736,10 +829,8 @@ export class BunWebSocket<
     event: E,
     listener: WsListener<TCustom, E>,
   ): this {
-    this.events.prependOnceListener(
-      event,
-      listener as (...args: any[]) => void,
-    );
+    // eslint-disable-next-line @typescript-eslint/no-misused-promises -- the emitter ignores what a listener returns; an async listener handles its own failures
+    this.events.prependOnceListener(event, listener);
     return this;
   }
 
@@ -747,7 +838,8 @@ export class BunWebSocket<
     event: E,
     listener: WsListener<TCustom, E>,
   ): this {
-    this.#emitter?.off(event, listener as (...args: any[]) => void);
+    // eslint-disable-next-line @typescript-eslint/no-misused-promises -- the emitter ignores what a listener returns; an async listener handles its own failures
+    this.#emitter?.off(event, listener);
     return this;
   }
 
@@ -755,7 +847,8 @@ export class BunWebSocket<
     event: E,
     listener: WsListener<TCustom, E>,
   ): this {
-    this.#emitter?.removeListener(event, listener as (...args: any[]) => void);
+    // eslint-disable-next-line @typescript-eslint/no-misused-promises -- the emitter ignores what a listener returns; an async listener handles its own failures
+    this.#emitter?.removeListener(event, listener);
     return this;
   }
 
@@ -783,6 +876,7 @@ export class BunWebSocket<
   public listeners<E extends WsEventName<TCustom>>(
     event: E,
   ): WsListener<TCustom, E>[] {
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- Node's EventEmitter answers a listener list as Function[]; every listener in it was added through this instance's typed on()/once()
     return (this.#emitter?.listeners(event) ?? []) as WsListener<TCustom, E>[];
   }
 
@@ -897,7 +991,6 @@ export class BunWebSocket<
             // alone: `error.req` is all it can know the request by. A
             // pipeline parked past the response timeout reaches it without,
             // as a timed-out response wait always did.
-            // eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows an object unchanged, Error or not
             throw isRequestTimeoutError(e)
               ? e
               : releaseError(failRequest(e, req));
@@ -907,8 +1000,13 @@ export class BunWebSocket<
           const failure = isRequestTimeoutError(e)
             ? new RequestFailure(e, req)
             : failRequest(e, req);
+          // An `Error` goes through `handleServerError`, which a subclass
+          // may replace; any other thrown object is answered the same way.
+          const thrown = failure.error;
           return answerFailure(failure, () =>
-            this.handleServerError(failure.error as ErrorLike),
+            thrown instanceof Error
+              ? this.handleServerError(thrown)
+              : this.#answerThrown(thrown),
           );
         }
 
@@ -974,7 +1072,14 @@ export class BunWebSocket<
    *
    * An arrow property so `Bun.serve` can call it unbound.
    */
-  protected handleServerError = (error: ErrorLike): Response => {
+  protected handleServerError = (error: ErrorLike): Response =>
+    this.#answerThrown(error);
+
+  /**
+   * The dedicated server's answer to `error`, whatever was thrown: logged,
+   * and answered with its own 4xx status and message, else a `500`.
+   */
+  #answerThrown(error: Thrown): Response {
     const status = errorStatus(error);
     const { req } = currentFailure(error);
 
@@ -988,10 +1093,10 @@ export class BunWebSocket<
     // Like Express: a client error's message is safe to show, a server
     // error's is not.
     return new Response(
-      status >= 500 ? "Internal Server Error" : error.message,
+      status >= 500 ? "Internal Server Error" : errorMessage(error),
       { status },
     );
-  };
+  }
 
   /**
    * Force-stops `server` (`stop(true)`, cutting its streams and WebSockets
@@ -1049,10 +1154,12 @@ export class BunWebSocket<
 
   /** The router upgrade routes register on; a private one if none was given. */
   public get router(): BunRouter {
-    if (!this._routerInstance) {
-      this.router = new BunRouterClass();
+    let router = this._routerInstance;
+    if (!router) {
+      router = new BunRouterClass();
+      this.router = router;
     }
-    return this._routerInstance as BunRouter;
+    return router;
   }
 
   set router(router: BunRouter) {
@@ -1065,13 +1172,10 @@ export class BunWebSocket<
    * `event`, with the arguments Bun passed for it. Resolves how many handlers
    * the route has (`0` when none, `undefined` when there is no server).
    */
-  private async processRegisteredRouteHandlerFor<
-    E extends BunWebSocketRouteEvent,
-  >(
-    event: E,
-    ws: WebSocketClient<TCustom>,
-    ...rest: BunWebSocketRouteEventRest<TCustom, E>
+  private async processRegisteredRouteHandlerFor(
+    ...call: RouteEventCall<TCustom>
   ): Promise<number | undefined> {
+    const [event, ws] = call;
     // Handlers are stored under the registered pattern (`/rooms/:id`), so look
     // them up by the pattern the upgrade matched, not the concrete path
     // (`/rooms/42`) — which only coincides for static routes.
@@ -1101,22 +1205,12 @@ export class BunWebSocket<
         // (the normal `router.ws` use) are unaffected.
         .filter((handler) => handler !== this._wsHandler)
         .map((handler) => {
-          const lifecycle = (handler as unknown as WithLifecycle | undefined)?.[
-            WS_LIFECYCLE
-          ];
+          const lifecycle = handler?.[WS_LIFECYCLE];
           if (event === "open") lifecycle?.open(ws);
           else if (event === "close") lifecycle?.close(ws);
-          const handlerToExecute = isObject(handler)
-            ? handler[event]
+          return isObject(handler)
+            ? callRouteHandler(handler, bunServer, call)
             : undefined;
-          if (!isFunction(handlerToExecute)) {
-            return undefined;
-          }
-
-          // `handler[event]` for a generic `E` is a union of every lifecycle
-          // signature, which TypeScript cannot call with `E`'s arguments even
-          // though the signature for `E` is exactly `(ws, ...rest)`.
-          return Reflect.apply(handlerToExecute, bunServer, [ws, ...rest]);
         }),
     );
 
@@ -1256,7 +1350,7 @@ export class BunWebSocket<
             requestUrl: req.originalUrl,
           })
           .find((entry) => entry.callback === wsRouteHandler);
-        const matched = (layer?.matched.params ?? {}) as ParamsDictionary;
+        const matched: ParamsDictionary = layer?.matched.params ?? {};
         const params = copyParams(matched);
 
         // The hook sees the route's params on `req.params`, as a `GET` route
@@ -1282,6 +1376,7 @@ export class BunWebSocket<
         const valid = validOf(req);
 
         const defaults = upgradeRoute.defaultsFrom ?? this.router;
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a socket's data under its route's own custom-data type: the route's upgrade built it, from its onUpgrade or data function
         const responseData = res.webSocketUpgradeData as
           Partial<WebSocketClientData<TCustom>> | undefined;
 
@@ -1309,16 +1404,18 @@ export class BunWebSocket<
             hash: req.hash,
             originalUrl: req.originalUrl,
             headers: req.headersObj,
-            user: get<Record<string, unknown> | undefined>(req, "user"),
+            user: readUpgradeUser(Reflect.get(req, "user")),
             ip: req.ip,
             // `undefined` when nothing supplies one. `TCustom` is only
             // declared by a caller who supplies one, and defaults to `unknown`
             // (which admits `undefined`) otherwise.
+            // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a socket's data under its route's own custom-data type: the route's upgrade built it, from its onUpgrade or data function
             custom: undefined as TCustom,
             // The router-wide base carries no custom type of its own. Both
             // layers are copied for this connection (see copyUpgradeData):
             // the router's is shared by every upgrade.
             ...copyUpgradeData(
+              // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a socket's data under its route's own custom-data type: the route's upgrade built it, from its onUpgrade or data function
               defaults.webSocketUpgradeData as
                 Partial<WebSocketClientData<TCustom>> | undefined,
             ),
@@ -1331,6 +1428,7 @@ export class BunWebSocket<
           };
         }
         if (result && Object.hasOwn(result, "custom")) {
+          // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a socket's data under its route's own custom-data type: the route's upgrade built it, from its onUpgrade or data function
           data.custom = result.custom as TCustom;
         }
 

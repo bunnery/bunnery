@@ -30,7 +30,9 @@ import type {
 } from "../engine/security";
 
 /** What {@link securityWebSocket} takes beside the engine and the handlers. */
-export interface SecurityWebSocketOptions<TCustom = object | undefined> {
+export interface SecurityWebSocketOptions<
+  TCustom extends object | undefined = object | undefined,
+> {
   /**
    * Who is calling on this connection (from `ws.data.user`, `ws.data.custom`),
    * for message limits keyed on a user, session, tenant or API key. Called
@@ -55,7 +57,7 @@ interface Guarded {
 }
 
 /** The facts of a connection's upgrade, from `ws.data`. */
-function socketFacts<TCustom>(
+function socketFacts<TCustom extends object | undefined>(
   ws: WebSocketClient<TCustom>,
   identity: SecurityIdentity | undefined,
 ): RequestFacts {
@@ -91,7 +93,9 @@ function socketFacts<TCustom>(
  * `message`; see the module's description. Its other
  * handlers and settings are kept as they are.
  */
-export function securityWebSocket<TCustom = object | undefined>(
+export function securityWebSocket<
+  TCustom extends object | undefined = object | undefined,
+>(
   security: Pick<Security<never>, "socket">,
   handler: BunWebSocketHandlerType<TCustom>,
   options: SecurityWebSocketOptions<TCustom> = {},

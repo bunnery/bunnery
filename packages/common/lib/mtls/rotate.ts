@@ -3,6 +3,7 @@
  * and CRL once, at listen, and `server.reload()` keeps them, so a rotation
  * needs a new listener.
  */
+import type { TLSOptions } from "bun";
 import { ConfigError } from "../errors";
 import { REBIND_LISTENER } from "./listener";
 import { checkMtlsTls } from "./tls";
@@ -10,7 +11,7 @@ import { checkMtlsTls } from "./tls";
 /** An adapter that can replace its listener; @bunnery/common's `BunHttpAdapter` is one. */
 export interface RotatableAdapter {
   /** The adapter's seam for {@link rotateListener}. */
-  [REBIND_LISTENER]: (tls: unknown) => Promise<void>;
+  [REBIND_LISTENER]: (tls: TLSOptions | TLSOptions[]) => Promise<void>;
 }
 
 /**
@@ -34,13 +35,12 @@ export interface RotatableAdapter {
  */
 export async function rotateListener(
   adapter: RotatableAdapter,
-  tls: unknown,
+  tls: TLSOptions | TLSOptions[],
 ): Promise<void> {
   if (
     typeof adapter !== "object" ||
     adapter === null ||
-    typeof (adapter as Partial<RotatableAdapter>)[REBIND_LISTENER] !==
-      "function"
+    typeof adapter[REBIND_LISTENER] !== "function"
   ) {
     throw new ConfigError(
       "rotateListener(): the adapter cannot replace its listener; use @bunnery/common's or @bunnery/nest's BunHttpAdapter",

@@ -54,6 +54,15 @@ import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 import "reflect-metadata";
 
+declare module "@bunnery/common" {
+  interface BunLocals {
+    /** Who supplied the greeting: a view local. */
+    who?: string;
+    /** The signed-in user. */
+    user?: string;
+  }
+}
+
 title("Views: @Render() and res.render() on BunHttpAdapter");
 
 /** The views directory: one template per lookup this example shows. */

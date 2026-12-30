@@ -141,7 +141,7 @@ function isUpgrade(request: Request): boolean {
  * ```
  */
 export async function installSecurity<
-  customWebsocketDataType,
+  customWebsocketDataType extends object | undefined,
   routesType extends string,
 >(
   app: BunHttpAdapter<customWebsocketDataType, routesType>,

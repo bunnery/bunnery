@@ -138,6 +138,174 @@
     "reason": "typedDataChannel()'s facade: the untyped channel under the contract's types read from this peer's side, which TypeScript cannot check against a parsed frame; the contract's schemas check it at run time"
   },
   {
+    "file": "packages/common/lib/BunHttpAdapter.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "a Node http.Server stand-in for NestJS: it forwards the emitter's methods and the Bun server's members by name"
+  },
+  {
+    "file": "packages/common/lib/BunHttpAdapter.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 4,
+    "reason": "the adapter's own WebSocket data type: it built its server, its responses and its BunWebSocket with it"
+  },
+  {
+    "file": "packages/common/lib/BunHttpAdapter.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "ws()'s arguments by position, as its overloads type them; the router's BunWebSocket serves each route under that route's custom data"
+  },
+  {
+    "file": "packages/common/lib/BunHttpAdapter.ts",
+    "rule": "@typescript-eslint/no-unsafe-return",
+    "count": 1,
+    "reason": "a Node http.Server stand-in for NestJS: it forwards the emitter's methods and the Bun server's members by name"
+  },
+  {
+    "file": "packages/common/lib/BunRequest.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "Body.json answers a JsonValue; its declaration says unknown"
+  },
+  {
+    "file": "packages/common/lib/BunRequest.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 18,
+    "reason": "a request's typed view: the route's validator or path names this type, and BunValidate stored the value it checked"
+  },
+  {
+    "file": "packages/common/lib/BunRouter.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 5,
+    "reason": "routejs's handler() for a server that is not Bun's, kept as routejs had it"
+  },
+  {
+    "file": "packages/common/lib/BunRouter.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "the socket-free stand-in server: fetch() has no socket, so it answers requestIP, upgrade and timeout as a socket-free request can, and nothing else"
+  },
+  {
+    "file": "packages/common/lib/BunRouter.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 3,
+    "reason": "ws()'s arguments by position, as its overloads type them; the router's BunWebSocket serves each route under that route's custom data"
+  },
+  {
+    "file": "packages/common/lib/BunRouter.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "routejs's handler() for a server that is not Bun's, kept as routejs had it"
+  },
+  {
+    "file": "packages/common/lib/BunValidate.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 5,
+    "reason": "a request's typed view: the route's validator or path names this type, and BunValidate stored the value it checked"
+  },
+  {
+    "file": "packages/common/lib/BunValidate.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "the hooks erased for the one loop over targets: each receives only its own target's raw value and its schema's output, as ValidationHooks<S> promised"
+  },
+  {
+    "file": "packages/common/lib/BunValidate.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "the validator's phantom narrowed to the responseOutput literal the caller passed (types only)"
+  },
+  {
+    "file": "packages/common/lib/BunValidate.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "a request's typed view: the route's validator or path names this type, and BunValidate stored the value it checked"
+  },
+  {
+    "file": "packages/common/lib/BunWebSocket.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "Node's EventEmitter answers a listener list as Function[]; every listener in it was added through this instance's typed on()/once()"
+  },
+  {
+    "file": "packages/common/lib/BunWebSocket.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 4,
+    "reason": "a socket's data under its route's own custom-data type: the route's upgrade built it, from its onUpgrade or data function"
+  },
+  {
+    "file": "packages/common/lib/compression.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "Bun.gzipSync reads any Uint8Array; its type names an ArrayBuffer-backed one"
+  },
+  {
+    "file": "packages/common/lib/compression.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "a dictionary coding is negotiated only from the configured dictionaries, with the dictionary the request named"
+  },
+  {
+    "file": "packages/common/lib/defineRoutes.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "one function behind the verb's two call signatures: the router's own verb overloads check each call's callbacks"
+  },
+  {
+    "file": "packages/common/lib/defineRoutes.ts",
+    "rule": "no-restricted-syntax",
+    "count": 5,
+    "reason": "a type-level top: a phantom shape's widest value, which every declared shape is checked against"
+  },
+  {
+    "file": "packages/common/lib/reply.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 3,
+    "reason": "a reply's headers, media type and variant as reply()'s signature typed them from its options: the constructor checked and copied them, the names lower-cased as LowerHeaders says"
+  },
+  {
+    "file": "packages/common/lib/responseChecker.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "a commit's body under its kind: the response that committed it chose the kind from the body it holds"
+  },
+  {
+    "file": "packages/common/lib/responseValidation.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 11,
+    "reason": "a commit's body under its kind: the response that committed it chose the kind from the body it holds"
+  },
+  {
+    "file": "packages/common/lib/types/general.ts",
+    "rule": "@typescript-eslint/no-explicit-any",
+    "count": 1,
+    "reason": "TypeScript requires a mixin base to take ...args: any[] (TS2545)"
+  },
+  {
+    "file": "packages/common/lib/types/general.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "an error handler's input: whatever was thrown or passed to next(x), a caught value it narrows"
+  },
+  {
+    "file": "packages/common/lib/types/routeTyping.ts",
+    "rule": "no-restricted-syntax",
+    "count": 7,
+    "reason": "a type-level top: a phantom shape's widest value, which every declared shape is checked against"
+  },
+  {
+    "file": "packages/common/lib/utils/lazyDeps.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "lazyInstance's stand-in Proxy: a value not loaded yet, whose reads, methods and placeholder pass through to the loaded object"
+  },
+  {
+    "file": "packages/common/lib/utils/lazyDeps.ts",
+    "rule": "no-restricted-syntax",
+    "count": 4,
+    "reason": "lazyInstance's stand-in Proxy: a value not loaded yet, whose reads, methods and placeholder pass through to the loaded object"
+  },
+  {
     "file": "packages/common/lib/utils/native.ts",
     "rule": "@typescript-eslint/consistent-type-assertions",
     "count": 2,
@@ -166,6 +334,42 @@
     "rule": "no-restricted-syntax",
     "count": 2,
     "reason": "merge's walk: each source and target value read as it is, whatever its type"
+  },
+  {
+    "file": "packages/common/lib/utils/nullRecord.ts",
+    "rule": "@typescript-eslint/no-unsafe-return",
+    "count": 2,
+    "reason": "Object.create is declared to return any: a record with no keys of its own, on the prototype given"
+  },
+  {
+    "file": "packages/common/lib/utils/queryString.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "picoquery's parse answers strings (or the valueDeserializer's QueryValue), arrays and records; its declaration says unknown"
+  },
+  {
+    "file": "packages/common/lib/utils/queryString.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 4,
+    "reason": "the port of picoquery's parse descends records and arrays alike by key, as picoquery does, and answers what picoquery answers"
+  },
+  {
+    "file": "packages/common/lib/utils/thrown.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "an error handler's input: whatever was thrown or passed to next(x), a caught value it narrows"
+  },
+  {
+    "file": "packages/common/lib/utils/unchecked.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "a value not yet checked: a declaration's member before its reader checks it, a request's input or a response value before its schema checks it"
+  },
+  {
+    "file": "packages/common/lib/utils/viewLocal.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "a view's local: whatever the app hands its template engine, which the engine reads"
   },
   {
     "file": "packages/common/lib/utils/wsUpgrade.ts",

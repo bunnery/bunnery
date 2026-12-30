@@ -7,7 +7,7 @@ import type {
 import type { SocketAddress, WebSocketHandler } from "bun";
 import type { X509Certificate } from "node:crypto";
 import type { BunRequest } from "./BunRequest";
-import type { BunResponse } from "./BunResponse";
+import type { BunResponse, BunResponseBody } from "./BunResponse";
 import type { ValidatorMiddleware } from "./BunValidate";
 import type { RouteDoc } from "./docs/routeDoc";
 import type {
@@ -33,7 +33,11 @@ import type {
 } from "./types/general";
 import type { ThrottleHandler, ThrottleOptions } from "./throttle";
 import type { ParamsDictionary } from "./types/routeParams";
-import type { EmptyShape, MountedHandler } from "./types/routeTyping";
+import type {
+  AllHandler,
+  EmptyShape,
+  MountedHandler,
+} from "./types/routeTyping";
 import type { PathSyntaxError, RoutePathPlan } from "./utils/expressPath";
 import { Buffer } from "node:buffer";
 import { join } from "node:path";
@@ -58,7 +62,7 @@ import {
   unwrapReturnsHandler,
 } from "./returnValues";
 import { checkMaxForwardedHops, compileTrustProxy } from "./trustProxy";
-import { responseBindingOf, toOutboundDef } from "./responseValidation";
+import { responseBindingOf, readOutboundDef } from "./responseValidation";
 import {
   bindThrottleLogger,
   isSkipThrottleMarker,
@@ -92,10 +96,26 @@ import type { RouteTreeMatches } from "./utils/routeTree";
 import { literalPath, RouteTree } from "./utils/routeTree";
 import { BunViews } from "./views";
 
-import type { matchedRoute } from "./utils/route";
-import { Route } from "./utils/route";
+import type { matchedRoute, RouteCallback } from "./utils/route";
+import { nullRecord } from "./utils/nullRecord";
+import type { Thrown } from "./utils/thrown";
+import { isNativePromise, isPromiseLike } from "./utils/promiseLike";
+import {
+  isErrorCallback,
+  isHandlerCallback,
+  isRouteCallback,
+  Route,
+} from "./utils/route";
 
 export type { matchedRoute } from "./utils/route";
+
+/**
+ * What the pipeline holds in error mode: whatever a layer threw, rejected
+ * with or passed to `next(x)`, as an error handler receives it.
+ */
+
+/** What a layer's callback returns, its promise's value awaited. */
+type LayerResult = BunResponseBody | void;
 
 export interface RouteMatchMethodOptionType {
   /** The request's host, as routes with a `host` pattern match it. */
@@ -232,10 +252,25 @@ export interface MatchedLayerRecord {
   baseUrl: string;
 }
 
-/** A {@link MatchedLayerRecord} resolved against the live callback reference. */
-export interface MatchedLayer extends MatchedLayerRecord {
-  callback: RouterCallback | RouterErrorMiddlewareHandler;
-}
+/**
+ * A {@link MatchedLayerRecord} resolved against the live callback reference:
+ * an error handler (four parameters) or a route handler or middleware.
+ */
+export type MatchedLayer = MatchedLayerRecord &
+  (
+    | {
+        /** An error handler: called with the error first. */
+        isErrorHandler: true;
+        /** The callback. */
+        callback: RouterErrorMiddlewareHandler;
+      }
+    | {
+        /** A route handler or middleware. */
+        isErrorHandler: false;
+        /** The callback. */
+        callback: RouterHandler;
+      }
+  );
 
 export interface RouteConstructorOption {
   path?: string | null;
@@ -322,7 +357,7 @@ function routejsSource(
  * routejs-mode `source` (routejs throws `"<path> invalid regular
  * expression"`), or `undefined` when `error` is about something else.
  */
-function rejectedPath(
+function readRejectedPath(
   error: unknown,
   source: string | null | undefined,
   plan: RoutePathPlan | undefined,
@@ -351,7 +386,7 @@ function routejsPrefix(
   try {
     regexp = new RouteClass({ group, callbacks: [], caseSensitive }).pathRegexp;
   } catch (error) {
-    throw rejectedPath(error, group, plan) ?? error;
+    throw readRejectedPath(error, group, plan) ?? error;
   }
   return withCaseSensitivity(regexp, caseSensitive);
 }
@@ -379,20 +414,23 @@ function applyPlan(
   if (plan.remap === undefined) {
     return;
   }
-  const routejsKeys = route.params as (string | number)[];
+  const routejsKeys = route.params;
   const { names, kinds } = plan.remap(routejsKeys);
-  route.params = names as string[];
+  route.params = names;
   route.paramKinds = kinds;
   const routejsBuild = route.compilePathRegexpToPath;
   if (routejsBuild !== undefined) {
     // routejs's builder knows its own numbered keys; translate the
     // published ones (a wildcard's array joined, raw, as routejs builds).
+    // The values are copied as their descriptors: a param may be any value,
+    // which routejs's builder reads as it reads its own.
     route.compilePathRegexpToPath = (params = {}) => {
-      const given = params as Record<string, unknown>;
-      const mapped: Record<string, unknown> = {};
+      const given = Object.getOwnPropertyDescriptors(params);
+      const mapped: PropertyDescriptorMap = {};
       for (const key of Object.keys(given)) {
-        if (!isNumeric(key)) {
-          mapped[key] = given[key];
+        const descriptor = given[key];
+        if (descriptor.enumerable === true && !isNumeric(key)) {
+          mapped[key] = descriptor;
         }
       }
       for (let i = 0; i < routejsKeys.length; i++) {
@@ -400,12 +438,14 @@ function applyPlan(
         if (typeof key !== "number") {
           continue;
         }
-        const value = given[names[i]];
-        if (value !== undefined) {
-          mapped[key] = Array.isArray(value) ? value.join("/") : value;
+        const descriptor: PropertyDescriptor | undefined = given[names[i]];
+        if (descriptor !== undefined && descriptor.value !== undefined) {
+          mapped[key] = Array.isArray(descriptor.value)
+            ? { value: descriptor.value.join("/"), enumerable: true }
+            : descriptor;
         }
       }
-      return routejsBuild(mapped);
+      return routejsBuild(Object.defineProperties({}, mapped));
     };
   }
 }
@@ -424,7 +464,10 @@ function decodeWildcard(value: string, shared: boolean): string[] {
   for (let i = 0; i < segments.length; i++) {
     segments[i] = decodeParam(segments[i]);
   }
-  return shared ? (Object.freeze(segments) as string[]) : segments;
+  if (shared) {
+    Object.freeze(segments);
+  }
+  return segments;
 }
 
 /**
@@ -482,7 +525,7 @@ function routeCacheEntryBytes(key: string): number {
  */
 function returnsTables(
   route: Route,
-  callbacks: readonly unknown[],
+  callbacks: readonly RouteCallback[],
 ): OutboundDef[] | undefined {
   const tables: OutboundDef[] = [];
   const validators: OutboundDef[] = [];
@@ -518,7 +561,7 @@ function returnsTables(
  * what a caller may pass; this only has to accept every one of them, the
  * typed handlers included, which `RouterCallback` does not.
  */
-type AnyRouteFunction = (...args: never[]) => unknown;
+type AnyRouteFunction = (...args: never[]) => void;
 
 /** A route of this router: every field `BunRouter` records is on `Route`. */
 type RouteWithGroup = Route;
@@ -538,6 +581,11 @@ const UNDECODABLE_BODY_MARK: unique symbol = Symbol.for(
 /** A pass-through middleware tagged by {@link acceptUndecodableBody}. */
 type UndecodableBodyMarker = RouterHandler & {
   [UNDECODABLE_BODY_MARK]?: true;
+};
+
+/** A route's callback, read for an {@link acceptUndecodableBody} marker. */
+type MarkableCallback = RouteCallback & {
+  readonly [UNDECODABLE_BODY_MARK]?: true;
 };
 
 /**
@@ -569,12 +617,13 @@ export function acceptUndecodableBody(): RouterHandler {
 }
 
 /** Whether a route's `callbacks` carry an {@link acceptUndecodableBody} marker. */
-function hasUndecodableBodyMarker(callbacks: unknown): boolean {
-  const list = Array.isArray(callbacks) ? callbacks : [callbacks];
-  for (const callback of list) {
+function hasUndecodableBodyMarker(
+  callbacks: readonly MarkableCallback[],
+): boolean {
+  for (const callback of callbacks) {
     if (
-      isFunction(callback) &&
-      (callback as UndecodableBodyMarker)[UNDECODABLE_BODY_MARK] === true
+      typeof callback === "function" &&
+      callback[UNDECODABLE_BODY_MARK] === true
     ) {
       return true;
     }
@@ -634,27 +683,40 @@ function appendLayers(layers: MatchedLayer[], entry: MatchedEntry): void {
     });
     return;
   }
-  const callbacks = entry.route.callbacks as RouterCallback[];
+  const callbacks = entry.route.callbacks;
   for (
     let callbackIndex = 0;
     callbackIndex < callbacks.length;
     callbackIndex++
   ) {
     const callback = callbacks[callbackIndex];
-    if (!isFunction(callback)) {
+    if (typeof callback !== "function") {
       continue;
     }
-    layers.push({
-      routeIndex: entry.routeIndex,
-      callbackIndex,
-      // Express identifies error handlers purely by arity (4 params).
-      isErrorHandler: callback.length === 4,
-      isRouteHandler: entry.isRouteHandler,
-      routerId: entry.routerId,
-      matched: entry.matched,
-      baseUrl: entry.baseUrl,
-      callback,
-    });
+    // Express identifies error handlers purely by arity (4 params).
+    if (isErrorCallback(callback)) {
+      layers.push({
+        routeIndex: entry.routeIndex,
+        callbackIndex,
+        isErrorHandler: true,
+        isRouteHandler: entry.isRouteHandler,
+        routerId: entry.routerId,
+        matched: entry.matched,
+        baseUrl: entry.baseUrl,
+        callback,
+      });
+    } else if (isHandlerCallback(callback)) {
+      layers.push({
+        routeIndex: entry.routeIndex,
+        callbackIndex,
+        isErrorHandler: false,
+        isRouteHandler: entry.isRouteHandler,
+        routerId: entry.routerId,
+        matched: entry.matched,
+        baseUrl: entry.baseUrl,
+        callback,
+      });
+    }
   }
 }
 
@@ -718,7 +780,7 @@ interface RouteFacts {
 /** {@link RouteFacts} of `route`, the `routeIndex`th of its table. */
 function routeFacts(route: RouteWithGroup, routeIndex: number): RouteFacts {
   let methods = ANY_METHOD;
-  const declared = route.method as string | string[] | null | undefined;
+  const declared = route.method;
   if (declared) {
     methods = 0;
     if (isArray(declared)) {
@@ -730,7 +792,7 @@ function routeFacts(route: RouteWithGroup, routeIndex: number): RouteFacts {
     }
   }
   let layers: MatchedLayer[] | undefined;
-  const params = route.params as unknown[] | undefined;
+  const params: readonly (string | number)[] | undefined = route.params;
   if (
     route.pathRegexp &&
     !route.hostRegexp &&
@@ -767,8 +829,7 @@ function routeFacts(route: RouteWithGroup, routeIndex: number): RouteFacts {
  * middleware has only a `group` prefix.
  */
 function isEndpointRoute(route: RouteRecord): boolean {
-  const tagged = route as Partial<RouteWithGroup>;
-  return tagged.isEndpoint ?? (route.path !== null && route.path !== undefined);
+  return route.isEndpoint ?? (route.path !== null && route.path !== undefined);
 }
 
 /**
@@ -789,6 +850,20 @@ interface RouteRecord {
   name?: string | null;
   /** The route's callbacks: any functions, as `Route.callbacks` types them. */
   callbacks: ((...args: never[]) => void)[];
+  /** Whether a `BunRouter` registered it as a route handler; absent on a plain `@routejs/router` route. */
+  isEndpoint?: boolean;
+  /** What a `BunRouter` decided about an undecodable body (see `Route`). */
+  acceptUndecodableBody?: boolean;
+  /** How many flattens deep the route is (see `Route`). */
+  mountDepth?: number;
+  /** The innermost router's `responseValidation` (see `Route`). */
+  responseValidation?: ResponseValidationMode;
+  /** The innermost router's `responseOutput` (see `Route`). */
+  responseOutput?: ResponseOutputMode;
+  /** The routers' `commonResponses`, innermost last (see `Route`). */
+  commonResponses?: readonly OutboundDef[];
+  /** The logger of the router whose settings win (see `Route`). */
+  responseLogger?: () => Logger;
 }
 
 /** A router another can take in: anything that lists its routes. */
@@ -807,7 +882,8 @@ function isRouteSource(value: unknown): value is RouteSource {
     typeof value === "object" &&
     value !== null &&
     !Array.isArray(value) &&
-    typeof (value as { routes?: unknown }).routes === "function"
+    "routes" in value &&
+    typeof value.routes === "function"
   );
 }
 
@@ -818,8 +894,10 @@ function isRouteRecord(value: unknown): value is RouteRecord {
     (typeof value === "object" &&
       value !== null &&
       !Array.isArray(value) &&
-      Array.isArray((value as { callbacks?: unknown }).callbacks) &&
-      (value as { pathRegexp?: unknown }).pathRegexp instanceof RegExp)
+      "callbacks" in value &&
+      Array.isArray(value.callbacks) &&
+      "pathRegexp" in value &&
+      value.pathRegexp instanceof RegExp)
   );
 }
 
@@ -870,6 +948,30 @@ export type UnmountedRouter = RouteSource & {
  * its router declares, fits; the overloads above it carry the real types.
  */
 type GroupCallback = (router: never) => void;
+
+/**
+ * The callback form as it is run: given a fresh `BunRouter`, whose declared
+ * mount is a compile-time view (at run time every router is the same class).
+ */
+type GroupCallbackForm = (router: BunRouter) => void;
+
+/** What `group()`, `domain()` and a mount take in: callbacks, routers and routes, or lists of them. */
+type MergeItem = RouteCallback | RouteSource | RouteRecord | MergeItem[];
+
+/**
+ * Whether `value` is the callback form of `group()`/`domain()`: the only
+ * argument, a function of at most one parameter, which is given the router.
+ */
+function isGroupCallback(
+  value: RouterCallback | UnmountedRouter | GroupCallback | undefined,
+): value is GroupCallbackForm {
+  return typeof value === "function" && value.length <= 1;
+}
+
+/** Whether every item of `list` is a callback, as a route's callbacks must be. */
+function isCallbackList(list: MergeItem[]): list is RouteCallback[] {
+  return list.every((item) => typeof item === "function");
+}
 
 export type FetchInput =
   string | URL | Request | (FetchInit & { url: string | URL });
@@ -922,6 +1024,7 @@ const fetchStubServer: Pick<BunServer, "requestIP" | "upgrade" | "timeout"> = {
   timeout: () => {},
 };
 
+// eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the socket-free stand-in server: fetch() has no socket, so it answers requestIP, upgrade and timeout as a socket-free request can, and nothing else
 export const FETCH_STUB_SERVER = fetchStubServer as Parameters<
   typeof BunRequestClass.init
 >[1];
@@ -942,11 +1045,13 @@ function isRequestLike(input: unknown): input is Request {
   if (typeof input !== "object" || input === null) {
     return false;
   }
-  const candidate = input as Partial<Record<keyof Request, unknown>>;
   return (
-    typeof candidate.url === "string" &&
-    typeof candidate.method === "string" &&
-    typeof candidate.arrayBuffer === "function"
+    "url" in input &&
+    typeof input.url === "string" &&
+    "method" in input &&
+    typeof input.method === "string" &&
+    "arrayBuffer" in input &&
+    typeof input.arrayBuffer === "function"
   );
 }
 
@@ -991,7 +1096,7 @@ export function toNativeRequest(
     typeof input === "object" && "url" in input && input.url !== undefined
       ? input
       : undefined;
-  const target = initForm ? initForm.url : (input as string | URL);
+  const target = initForm ? initForm.url : input;
   let options: RequestInit | undefined = initForm
     ? { ...initForm, ...init }
     : init;
@@ -1015,7 +1120,7 @@ export function toNativeRequest(
   // A `FormData` is serialised once, here, into the `Blob` the request then
   // carries, so its length is known: the same bytes and boundary Bun's own
   // serialisation gives it, and the same implied `Content-Type`.
-  let sent: unknown = body;
+  let sent: RequestInit["body"] = body;
   if (typeof FormData === "function" && body instanceof FormData) {
     const blob = peekBodyBlob(body);
     if (blob !== undefined) {
@@ -1048,7 +1153,7 @@ export function toNativeRequest(
  * A header the caller set (either of the two) is left alone, as is
  * everything else about the request.
  */
-function frameInProcessBody(request: Request, body: unknown): void {
+function frameInProcessBody(request: Request, body: RequestInit["body"]): void {
   if (body === undefined || body === null) {
     const method = request.method;
     if (method === "GET" || method === "HEAD") {
@@ -1074,7 +1179,7 @@ function frameInProcessBody(request: Request, body: unknown): void {
  * serialising anything but `URLSearchParams` (ASCII once encoded) and,
  * for a kind not named here, Bun's own conversion of it.
  */
-function knownBodyLength(body: unknown): number | undefined {
+function knownBodyLength(body: Bun.BodyInit): number | undefined {
   if (typeof body === "string") {
     return Buffer.byteLength(body, "utf8");
   }
@@ -1096,8 +1201,8 @@ function knownBodyLength(body: unknown): number | undefined {
   if (
     body instanceof ReadableStream ||
     (typeof body === "object" &&
-      typeof (body as Partial<AsyncIterable<unknown>>)[Symbol.asyncIterator] ===
-        "function")
+      Symbol.asyncIterator in body &&
+      typeof body[Symbol.asyncIterator] === "function")
   ) {
     return undefined;
   }
@@ -1111,15 +1216,16 @@ function knownBodyLength(body: unknown): number | undefined {
  * ready synchronously (it is for every kind but a stream); `undefined`
  * otherwise, the conversion's outcome ignored.
  */
-function peekBodyBlob(body: unknown): Blob | undefined {
+function peekBodyBlob(body: Bun.BodyInit): Blob | undefined {
   let pending: Promise<Blob>;
   try {
-    pending = new Response(body as Bun.BodyInit).blob();
+    pending = new Response(body).blob();
   } catch {
     return undefined;
   }
   if (Bun.peek.status(pending) === "fulfilled") {
-    return Bun.peek(pending) as Blob;
+    const blob = Bun.peek(pending);
+    return blob instanceof Blob ? blob : undefined;
   }
   pending.catch(ignoreLate);
   return undefined;
@@ -1161,7 +1267,8 @@ export function openSocketFree(
       certificate instanceof Uint8Array ||
       (typeof certificate === "object" &&
         certificate !== null &&
-        (certificate as { raw?: unknown }).raw instanceof Uint8Array)
+        "raw" in certificate &&
+        certificate.raw instanceof Uint8Array)
     )
   ) {
     throw new TypeError(
@@ -1192,8 +1299,8 @@ export function openSocketFree(
   const caller =
     init !== undefined && "signal" in init
       ? init.signal
-      : typeof input === "object" && "url" in input
-        ? (input as RequestInit).signal
+      : typeof input === "object" && "url" in input && "signal" in input
+        ? input.signal
         : undefined;
   const exchange = new SocketFreeExchange(request, caller, false, peer);
   if (certificate !== undefined) exchange.clientCertificate = certificate;
@@ -1426,9 +1533,9 @@ export interface ServeHooks<R> {
    */
   stream: (options: PipelineOptions, stream: Response) => R | Promise<R>;
   /** The error to throw or reject with for the pipeline's unhandled `error`. */
-  error: (options: PipelineOptions, error: unknown) => unknown;
+  error: (options: PipelineOptions, error: Thrown) => Thrown;
   /** An unhandled error after a stream already settled the result. */
-  lateError: (options: PipelineOptions, error: unknown) => void;
+  lateError: (options: PipelineOptions, error: Thrown) => void;
 }
 
 /**
@@ -1443,14 +1550,14 @@ type CachedPipelines = Record<string, MatchedLayer[]>;
  */
 interface WsMiddlewareChain {
   /** The `BunWebSocket` whose handler map decides the chain's liveness. */
-  socket: BunWebSocket<unknown>;
+  socket: BunWebSocket<object | undefined>;
   /**
    * The chain route's live callbacks array — `[guard, …middleware, terminal]`.
    * A re-registration after `removeRouteHandler` splices the middleware span
    * in place, so the route (which cannot be removed) keeps its place in the
    * table.
    */
-  callbacks: RouterCallback[];
+  callbacks: RouteCallback[];
 }
 
 /** Returned by `#run` when the pipeline parked on an unfinished layer. */
@@ -1475,13 +1582,13 @@ interface ActiveWait {
  * A pipeline that went asynchronous: created the first time a layer parks,
  * then shared by every later wait, so the whole pipeline costs one promise.
  */
-interface AsyncPipeline {
+interface AsyncPipeline<T> {
   /** The pipeline's promise: its outcome, or what its {@link ServeHooks} made of it. */
-  promise: Promise<unknown>;
+  promise: Promise<T>;
   /** Resolves {@link promise}. */
-  resolve: (value: unknown) => void;
+  resolve: (value: T | PromiseLike<T>) => void;
   /** Rejects {@link promise}. */
-  reject: (error: unknown) => void;
+  reject: (error: Thrown) => void;
   /** Whether {@link promise} is settled (early, for a stream). */
   settled: boolean;
   /** The wait in progress; `undefined` while layers run. */
@@ -1495,13 +1602,13 @@ function unsettled(): void {}
  * The {@link AsyncPipeline} a pipeline creates on its first park: every
  * field is set in the constructor, so each one has the same shape.
  */
-class PendingPipeline implements AsyncPipeline {
+class PendingPipeline<T> implements AsyncPipeline<T> {
   /** The pipeline's promise. */
-  promise: Promise<unknown>;
+  promise: Promise<T>;
   /** Resolves {@link promise}; set by its executor, in the constructor. */
-  resolve: (value: unknown) => void = unsettled;
+  resolve: (value: T | PromiseLike<T>) => void = unsettled;
   /** Rejects {@link promise}; set by its executor, in the constructor. */
-  reject: (error: unknown) => void = unsettled;
+  reject: (error: Thrown) => void = unsettled;
   /** Whether {@link promise} is settled (early, for a stream). */
   settled = false;
   /** The wait in progress; `undefined` while layers run. */
@@ -1518,7 +1625,7 @@ class PendingPipeline implements AsyncPipeline {
 }
 
 /** One request's progress through its layers, carried across async layers. */
-interface PipelineState {
+interface PipelineFields {
   /** What the pipeline was started with. */
   options: PipelineOptions;
   /** The matched layers, in run order. */
@@ -1528,30 +1635,51 @@ interface PipelineState {
   /** Whether the pipeline is in error mode. */
   hasError: boolean;
   /** The error being handled, in error mode. */
-  currentError: unknown;
+  currentError: Thrown;
   /** The route handler that ran last, for the result. */
   matchedRoute: matchedRoute | undefined;
   /** Mounted sub-routers left via `next('router')`; allocated on first use. */
   exitedRouters: Set<number> | undefined;
   /** The route whose params are bound to the request; `-1` for none yet. */
   paramsBoundToRoute: number;
-  /** Created the first time a layer parks (see `#park`). */
-  async: AsyncPipeline | undefined;
-  /** Set by {@link BunRouter.serveRequest}: what the pipeline settles with. */
-  serve: ServeHooks<unknown> | undefined;
 }
+
+/**
+ * A pipeline {@link BunRouter.dispatch} runs: its promise settles with the
+ * outcome.
+ */
+interface DispatchState extends PipelineFields {
+  /** No hooks: the promise settles with the outcome. */
+  serve: undefined;
+  /** Created the first time a layer parks (see `#park`). */
+  async: AsyncPipeline<PipelineOutcome> | undefined;
+}
+
+/**
+ * A pipeline {@link BunRouter.serveRequest} runs: its promise settles with
+ * what `serve` made of it.
+ */
+interface ServeState<T> extends PipelineFields {
+  /** What the pipeline settles with. */
+  serve: ServeHooks<T>;
+  /** Created the first time a layer parks (see `#park`). */
+  async: AsyncPipeline<T> | undefined;
+}
+
+/** One request's progress through its layers: dispatched, or served. */
+type PipelineState<T> = DispatchState | ServeState<T>;
 
 /** What one layer did: what it passed to `next()`, and what it returned. */
 interface LayerStep {
   /** Whether `next()` has been called. */
   nextCalled: boolean;
   /** The argument `next()` was called with. */
-  nextArg: Parameters<NextFunction>[0];
+  nextArg: Thrown;
   /**
    * The layer's return value (a promise's, once it settles): for the debug
    * log, and for the return-value hint on a timeout.
    */
-  returned: unknown;
+  returned: LayerResult;
 }
 
 /** Errors {@link BunRouter.handle} raised for a parked pipeline's timeout. */
@@ -1576,7 +1704,7 @@ export function createRequestTimeoutError(): Error {
  * error handling as they handle a timed-out response wait: without the
  * request, so it is answered as `finalhandler` would.
  */
-export function isRequestTimeoutError(error: unknown): boolean {
+export function isRequestTimeoutError(error: unknown): error is Error {
   return (
     typeof error === "object" &&
     error !== null &&
@@ -1590,8 +1718,8 @@ type LayerWait =
   | { kind: "responded" }
   | { kind: "ended" }
   | { kind: "timeout" }
-  | { kind: "settled"; value: unknown }
-  | { kind: "threw"; error: unknown };
+  | { kind: "settled"; value: LayerResult }
+  | { kind: "threw"; error: Thrown };
 
 /** The {@link LayerWait}s with no payload, shared rather than rebuilt. */
 const NEXT_CALLED: LayerWait = { kind: "next" };
@@ -1622,7 +1750,7 @@ function layerFinished(step: LayerStep, response: BunResponse): boolean {
 export function awaitPipelineOrStream(
   pipeline: Promise<matchedRoute | true | undefined>,
   response: BunResponse,
-  onLateError: (error: unknown) => void,
+  onLateError: (error: Thrown) => void,
 ): Promise<
   | { routeUsed: matchedRoute | true | undefined; stream?: undefined }
   | { stream: Response; routeUsed?: undefined }
@@ -1798,7 +1926,7 @@ export class BunRouter<
    * {@link mergeRoute} registers its copy: its `acceptUndecodableBody` and
    * `mountDepth` carry over. Consumed (reset) by {@link setRoute}.
    */
-  #pendingFlattenSource: RouteWithGroup | undefined = undefined;
+  #pendingFlattenSource: RouteRecord | undefined = undefined;
 
   /** The routes, in registration order: what {@link routes} returns. */
   readonly #routes: Route[] = [];
@@ -2073,7 +2201,7 @@ export class BunRouter<
     this.#commonResponses =
       common === undefined
         ? undefined
-        : toOutboundDef(common, "BunRouter: commonResponses");
+        : readOutboundDef(common, "BunRouter: commonResponses");
 
     // Last, so a bad option above fails first; first in the chain, since no
     // route exists yet.
@@ -2321,15 +2449,15 @@ export class BunRouter<
     } catch (error) {
       // routejs's own rejection of a routejs-mode path, as path-to-regexp's.
       throw (
-        rejectedPath(error, routejsPath, pathPlan) ??
-        rejectedPath(error, routejsGroup, groupPlan) ??
+        readRejectedPath(error, routejsPath, pathPlan) ??
+        readRejectedPath(error, routejsGroup, groupPlan) ??
         error
       );
     }
     // The paths as written: what a flatten re-joins, and what `route.path`
     // reads (a comparator, `matched.path`).
-    route.path = (option.path ?? null) as string;
-    route.group = option.group as string;
+    route.path = option.path ?? null;
+    route.group = option.group;
 
     if (option.path) {
       applyPlan(route, pathPlan);
@@ -2401,9 +2529,11 @@ export class BunRouter<
    * its logger. A `skipThrottle()` registered as middleware skips nothing,
    * which is said once.
    */
-  #noteThrottles(callbacks: unknown, isEndpoint: boolean): void {
-    const list: unknown[] = Array.isArray(callbacks) ? callbacks : [callbacks];
-    for (const callback of list) {
+  #noteThrottles(
+    callbacks: readonly RouteCallback[],
+    isEndpoint: boolean,
+  ): void {
+    for (const callback of callbacks) {
       if (!isThrottleCallback(callback)) continue;
       this.#throttled = true;
       bindThrottleLogger(callback, () => this.logger);
@@ -2424,7 +2554,7 @@ export class BunRouter<
    */
   #bindResponseSettings(
     route: RouteWithGroup,
-    flattenSource: RouteWithGroup | undefined,
+    flattenSource: RouteRecord | undefined,
   ): void {
     const mode =
       flattenSource?.responseValidation ??
@@ -2454,19 +2584,19 @@ export class BunRouter<
     if (responseLogger !== undefined) {
       route.responseLogger = responseLogger;
     }
-    const callbacks = route.callbacks as unknown;
+    const callbacks = route.callbacks;
     if (!Array.isArray(callbacks)) {
       return;
     }
-    const tables = returnsTables(route, callbacks as unknown[]);
-    let bound: unknown[] | undefined;
+    const tables = returnsTables(route, callbacks);
+    let bound: RouteCallback[] | undefined;
     for (let i = 0; i < callbacks.length; i++) {
-      const callback: unknown = callbacks[i];
+      const callback = callbacks[i];
       const binding = responseBindingOf(callback);
       if (binding === undefined) {
         continue;
       }
-      bound ??= [...(callbacks as unknown[])];
+      bound ??= [...callbacks];
       if (tables === undefined) {
         bound[i] = binding.bind({
           mode,
@@ -2488,14 +2618,12 @@ export class BunRouter<
       }
     }
     if (bound !== undefined) {
-      route.callbacks = bound as typeof route.callbacks;
+      route.callbacks = bound;
     }
   }
 
   private getFormattedSetRouteOption(
-    option: Pick<RouteConstructorOption, "host" | "method" | "group"> & {
-      callbacks: RouterCallback[] | RouteSource;
-    },
+    option: Pick<RouteConstructorOption, "host" | "method" | "group">,
     route: RouteRecord,
   ) {
     return {
@@ -2515,7 +2643,7 @@ export class BunRouter<
   }
 
   private mergeRoute(option: {
-    callbacks: RouterCallback[] | RouteSource;
+    callbacks: MergeItem[] | RouteSource;
     group?: string | null;
     host?: string | null;
     method?: string | string[] | null;
@@ -2528,7 +2656,7 @@ export class BunRouter<
         // correctly.
         this.#pendingEndpoint = isEndpointRoute(route);
         // …and its undecodable-body setting and mount depth.
-        this.#pendingFlattenSource = route as unknown as RouteWithGroup;
+        this.#pendingFlattenSource = route;
         this.setRoute(opts);
       });
     } else if (Array.isArray(option.callbacks)) {
@@ -2536,7 +2664,7 @@ export class BunRouter<
         if (isRouteRecord(route)) {
           const opts = this.getFormattedSetRouteOption(option, route);
           this.#pendingEndpoint = isEndpointRoute(route);
-          this.#pendingFlattenSource = route as unknown as RouteWithGroup;
+          this.#pendingFlattenSource = route;
           this.setRoute(opts);
         } else if (Array.isArray(route) || isRouteSource(route)) {
           this.mergeRoute({
@@ -2544,12 +2672,23 @@ export class BunRouter<
             callbacks: route,
           });
         } else {
-          this.setRoute(option as RouteConstructorOption);
+          // A route's callbacks: the route refuses a list holding anything
+          // but functions.
+          const callbacks = option.callbacks;
+          if (!isCallbackList(callbacks)) {
+            throw new TypeError(
+              "middleware callback accepts only function as an argument",
+            );
+          }
+          this.setRoute({
+            group: option.group,
+            host: option.host,
+            method: option.method,
+            callbacks,
+          });
           break;
         }
       }
-    } else {
-      this.setRoute(option as RouteConstructorOption);
     }
 
     // As in `@routejs/router`: a merge registers no nameable route, so a
@@ -2613,7 +2752,7 @@ export class BunRouter<
    * @throws TypeError when `handler` is not a handler object, or an argument
    *   fits none of the chain's positions.
    */
-  ws<TCustom = unknown>(
+  ws<TCustom extends object | undefined = object | undefined>(
     path: string,
     handler: WebSocketHandler<WebSocketClientData<TCustom>>,
     options?: WebSocketRouteOptions<TCustom>,
@@ -2627,7 +2766,7 @@ export class BunRouter<
    *
    * @deprecated Pass `{ onUpgrade }` returning `{ custom }` instead.
    */
-  ws<TCustom = unknown>(
+  ws<TCustom extends object | undefined = object | undefined>(
     path: string,
     handler: WebSocketHandler<WebSocketClientData<TCustom>>,
     customDataToWsClientFn: WebSocketCustomDataFn<TCustom>,
@@ -2635,20 +2774,32 @@ export class BunRouter<
   /* --- typed middleware-chain overloads (hand-written, mirroring the
    * generated verb blocks': one shape position, the validator immediately
    * before the typed middleware — see scripts/generate-verb-overloads.ts) --- */
-  ws<TPath extends string, TCustom = unknown, TShape = EmptyShape>(
+  ws<
+    TPath extends string,
+    TCustom extends object | undefined = object | undefined,
+    TShape = EmptyShape,
+  >(
     path: TPath,
     handler: MountedHandler<"", EmptyShape, TPath, TShape>,
     wsHandler: WebSocketHandler<WebSocketClientData<TCustom>>,
     options?: WebSocketRouteOptions<TCustom>,
   ): this;
-  ws<TPath extends string, TCustom = unknown, TShape = EmptyShape>(
+  ws<
+    TPath extends string,
+    TCustom extends object | undefined = object | undefined,
+    TShape = EmptyShape,
+  >(
     path: TPath,
     validator: ValidatorMiddleware<TShape>,
     handler: MountedHandler<"", EmptyShape, TPath, TShape>,
     wsHandler: WebSocketHandler<WebSocketClientData<TCustom>>,
     options?: WebSocketRouteOptions<TCustom>,
   ): this;
-  ws<TPath extends string, TCustom = unknown, TShape = EmptyShape>(
+  ws<
+    TPath extends string,
+    TCustom extends object | undefined = object | undefined,
+    TShape = EmptyShape,
+  >(
     path: TPath,
     handler1: RouterHandler,
     validator: ValidatorMiddleware<TShape>,
@@ -2656,7 +2807,11 @@ export class BunRouter<
     wsHandler: WebSocketHandler<WebSocketClientData<TCustom>>,
     options?: WebSocketRouteOptions<TCustom>,
   ): this;
-  ws<TPath extends string, TCustom = unknown, TShape = EmptyShape>(
+  ws<
+    TPath extends string,
+    TCustom extends object | undefined = object | undefined,
+    TShape = EmptyShape,
+  >(
     path: TPath,
     handler1: RouterHandler,
     handler2: RouterHandler,
@@ -2665,7 +2820,11 @@ export class BunRouter<
     wsHandler: WebSocketHandler<WebSocketClientData<TCustom>>,
     options?: WebSocketRouteOptions<TCustom>,
   ): this;
-  ws<TPath extends string, TCustom = unknown, TShape = EmptyShape>(
+  ws<
+    TPath extends string,
+    TCustom extends object | undefined = object | undefined,
+    TShape = EmptyShape,
+  >(
     path: TPath,
     handler1: RouterHandler,
     handler2: RouterHandler,
@@ -2675,7 +2834,11 @@ export class BunRouter<
     wsHandler: WebSocketHandler<WebSocketClientData<TCustom>>,
     options?: WebSocketRouteOptions<TCustom>,
   ): this;
-  ws<TPath extends string, TCustom = unknown, TShape = EmptyShape>(
+  ws<
+    TPath extends string,
+    TCustom extends object | undefined = object | undefined,
+    TShape = EmptyShape,
+  >(
     path: TPath,
     handler1: RouterHandler,
     handler2: RouterHandler,
@@ -2686,7 +2849,11 @@ export class BunRouter<
     wsHandler: WebSocketHandler<WebSocketClientData<TCustom>>,
     options?: WebSocketRouteOptions<TCustom>,
   ): this;
-  ws<TPath extends string, TCustom = unknown, TShape = EmptyShape>(
+  ws<
+    TPath extends string,
+    TCustom extends object | undefined = object | undefined,
+    TShape = EmptyShape,
+  >(
     path: TPath,
     handler1: RouterHandler,
     handler2: RouterHandler,
@@ -2698,7 +2865,11 @@ export class BunRouter<
     wsHandler: WebSocketHandler<WebSocketClientData<TCustom>>,
     options?: WebSocketRouteOptions<TCustom>,
   ): this;
-  ws<TPath extends string, TCustom = unknown, TShape = EmptyShape>(
+  ws<
+    TPath extends string,
+    TCustom extends object | undefined = object | undefined,
+    TShape = EmptyShape,
+  >(
     path: TPath,
     handler1: RouterHandler,
     handler2: RouterHandler,
@@ -2711,7 +2882,11 @@ export class BunRouter<
     wsHandler: WebSocketHandler<WebSocketClientData<TCustom>>,
     options?: WebSocketRouteOptions<TCustom>,
   ): this;
-  ws<TPath extends string, TCustom = unknown, TShape = EmptyShape>(
+  ws<
+    TPath extends string,
+    TCustom extends object | undefined = object | undefined,
+    TShape = EmptyShape,
+  >(
     path: TPath,
     handler1: RouterHandler,
     handler2: RouterHandler,
@@ -2725,7 +2900,11 @@ export class BunRouter<
     wsHandler: WebSocketHandler<WebSocketClientData<TCustom>>,
     options?: WebSocketRouteOptions<TCustom>,
   ): this;
-  ws<TPath extends string, TCustom = unknown, TShape = EmptyShape>(
+  ws<
+    TPath extends string,
+    TCustom extends object | undefined = object | undefined,
+    TShape = EmptyShape,
+  >(
     path: TPath,
     handler1: RouterHandler,
     handler2: RouterHandler,
@@ -2746,7 +2925,7 @@ export class BunRouter<
    * the deprecated mapping function. (A tuple union rather than one optional
    * trailing element: TypeScript allows no optional element after a rest.)
    */
-  ws<TCustom = unknown>(
+  ws<TCustom extends object | undefined = object | undefined>(
     path: string,
     ...chain:
       | [
@@ -2760,7 +2939,11 @@ export class BunRouter<
             WebSocketRouteOptions<TCustom> | WebSocketCustomDataFn<TCustom>,
         ]
   ): this;
-  ws<TCustom = unknown>(path: string, ...args: unknown[]): this {
+  ws<TCustom extends object | undefined = object | undefined>(
+    path: string,
+    ...args: (RouteCallback | object | undefined)[]
+  ): this {
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- ws()'s arguments by position, as its overloads type them; the router's BunWebSocket serves each route under that route's custom data
     const bunWebSocket = this.getBunWebsocket() as
       BunWebSocket<TCustom> | undefined;
     if (!bunWebSocket) {
@@ -2775,7 +2958,7 @@ export class BunRouter<
     // first object is the handler, and one trailing argument is allowed — an
     // object the route's options, a function the deprecated
     // `customDataToWsClientFn`.
-    const middleware: RouterHandler[] = [];
+    const middleware: RouteCallback[] = [];
     let handler: WebSocketHandler<WebSocketClientData<TCustom>> | undefined;
     let fnOrOptions:
       | WebSocketRouteOptions<TCustom>
@@ -2783,11 +2966,12 @@ export class BunRouter<
       | undefined;
     for (const arg of args) {
       if (handler === undefined) {
-        if (isFunction(arg)) {
-          middleware.push(arg as RouterHandler);
+        if (isRouteCallback(arg)) {
+          middleware.push(arg);
           continue;
         }
         if (isObject(arg)) {
+          // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- ws()'s arguments by position, as its overloads type them; the router's BunWebSocket serves each route under that route's custom data
           handler = arg as WebSocketHandler<WebSocketClientData<TCustom>>;
           continue;
         }
@@ -2803,6 +2987,7 @@ export class BunRouter<
             "allowed.",
         );
       }
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- ws()'s arguments by position, as its overloads type them; the router's BunWebSocket serves each route under that route's custom data
       fnOrOptions = arg as
         WebSocketRouteOptions<TCustom> | WebSocketCustomDataFn<TCustom>;
     }
@@ -2854,8 +3039,8 @@ export class BunRouter<
    */
   #setWsMiddlewareChain(
     path: string,
-    middleware: RouterHandler[],
-    bunWebSocket: BunWebSocket<unknown>,
+    middleware: RouteCallback[],
+    bunWebSocket: BunWebSocket<object | undefined>,
   ): void {
     const existing = this.#wsMiddlewareChains.get(path);
     if (existing !== undefined) {
@@ -2902,8 +3087,7 @@ export class BunRouter<
     // `setRoute` (its response-settings binding) may have re-created the
     // callbacks array; the splice on revival must hit the route's own.
     const routes = this.routes();
-    chain.callbacks = routes[routes.length - 1]
-      .callbacks as unknown as RouterCallback[];
+    chain.callbacks = routes[routes.length - 1].callbacks;
     this.#wsMiddlewareChains.set(path, chain);
   }
 
@@ -2927,6 +3111,26 @@ export class BunRouter<
     }
 
     // A verb route is a route handler — eligible for specificity ordering.
+    this.#pendingEndpoint = true;
+    return this.setRoute({
+      path: isString(path) ? path : undefined,
+      method: method.toUpperCase(),
+      callbacks,
+    });
+  }
+
+  /**
+   * A verb's implementation: `path` is the route's path, or its first
+   * callback when the call has no path.
+   */
+  #addVerbRoute(
+    method: string,
+    path: string | AnyRouteFunction,
+    callbacks: AnyRouteFunction[],
+  ): this {
+    if (typeof path === "function") {
+      callbacks.unshift(path);
+    }
     this.#pendingEndpoint = true;
     return this.setRoute({
       path: isString(path) ? path : undefined,
@@ -3139,16 +3343,7 @@ export class BunRouter<
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
-    const list = callbacks as RouterCallback[];
-    if (isString(path) || isFunction(path)) {
-      if (isString(path)) {
-        return this.addRoute("checkout", path, ...list);
-      }
-
-      list.unshift(path as RouterCallback);
-    }
-
-    return this.addRoute("checkout", ...list);
+    return this.#addVerbRoute("checkout", path, callbacks);
   }
 
   /* --- BEGIN generated typed overloads: copy --- */
@@ -3355,16 +3550,7 @@ export class BunRouter<
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
-    const list = callbacks as RouterCallback[];
-    if (isString(path) || isFunction(path)) {
-      if (isString(path)) {
-        return this.addRoute("copy", path, ...list);
-      }
-
-      list.unshift(path as RouterCallback);
-    }
-
-    return this.addRoute("copy", ...list);
+    return this.#addVerbRoute("copy", path, callbacks);
   }
 
   /* --- BEGIN generated typed overloads: delete --- */
@@ -3571,16 +3757,7 @@ export class BunRouter<
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
-    const list = callbacks as RouterCallback[];
-    if (isString(path) || isFunction(path)) {
-      if (isString(path)) {
-        return this.addRoute("delete", path, ...list);
-      }
-
-      list.unshift(path as RouterCallback);
-    }
-
-    return this.addRoute("delete", ...list);
+    return this.#addVerbRoute("delete", path, callbacks);
   }
 
   /* --- BEGIN generated typed overloads: get --- */
@@ -3784,16 +3961,7 @@ export class BunRouter<
   get(...callbacks: WithoutReturns<RouterCallback>[]): this;
   get(path: string, ...callbacks: WithoutReturns<RouterCallback>[]): this;
   get(path: string | AnyRouteFunction, ...callbacks: AnyRouteFunction[]): this {
-    const list = callbacks as RouterCallback[];
-    if (isString(path) || isFunction(path)) {
-      if (isString(path)) {
-        return this.addRoute("get", path, ...list);
-      }
-
-      list.unshift(path as RouterCallback);
-    }
-
-    return this.addRoute("get", ...list);
+    return this.#addVerbRoute("get", path, callbacks);
   }
 
   /* --- BEGIN generated typed overloads: head --- */
@@ -4000,16 +4168,7 @@ export class BunRouter<
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
-    const list = callbacks as RouterCallback[];
-    if (isString(path) || isFunction(path)) {
-      if (isString(path)) {
-        return this.addRoute("head", path, ...list);
-      }
-
-      list.unshift(path as RouterCallback);
-    }
-
-    return this.addRoute("head", ...list);
+    return this.#addVerbRoute("head", path, callbacks);
   }
 
   /* --- BEGIN generated typed overloads: lock --- */
@@ -4216,16 +4375,7 @@ export class BunRouter<
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
-    const list = callbacks as RouterCallback[];
-    if (isString(path) || isFunction(path)) {
-      if (isString(path)) {
-        return this.addRoute("lock", path, ...list);
-      }
-
-      list.unshift(path as RouterCallback);
-    }
-
-    return this.addRoute("lock", ...list);
+    return this.#addVerbRoute("lock", path, callbacks);
   }
 
   /* --- BEGIN generated typed overloads: merge --- */
@@ -4432,16 +4582,7 @@ export class BunRouter<
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
-    const list = callbacks as RouterCallback[];
-    if (isString(path) || isFunction(path)) {
-      if (isString(path)) {
-        return this.addRoute("merge", path, ...list);
-      }
-
-      list.unshift(path as RouterCallback);
-    }
-
-    return this.addRoute("merge", ...list);
+    return this.#addVerbRoute("merge", path, callbacks);
   }
 
   /* --- BEGIN generated typed overloads: mkactivity --- */
@@ -4653,16 +4794,7 @@ export class BunRouter<
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
-    const list = callbacks as RouterCallback[];
-    if (isString(path) || isFunction(path)) {
-      if (isString(path)) {
-        return this.addRoute("mkactivity", path, ...list);
-      }
-
-      list.unshift(path as RouterCallback);
-    }
-
-    return this.addRoute("mkactivity", ...list);
+    return this.#addVerbRoute("mkactivity", path, callbacks);
   }
 
   /* --- BEGIN generated typed overloads: mkcol --- */
@@ -4869,16 +5001,7 @@ export class BunRouter<
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
-    const list = callbacks as RouterCallback[];
-    if (isString(path) || isFunction(path)) {
-      if (isString(path)) {
-        return this.addRoute("mkcol", path, ...list);
-      }
-
-      list.unshift(path as RouterCallback);
-    }
-
-    return this.addRoute("mkcol", ...list);
+    return this.#addVerbRoute("mkcol", path, callbacks);
   }
 
   /* --- BEGIN generated typed overloads: move --- */
@@ -5085,16 +5208,7 @@ export class BunRouter<
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
-    const list = callbacks as RouterCallback[];
-    if (isString(path) || isFunction(path)) {
-      if (isString(path)) {
-        return this.addRoute("move", path, ...list);
-      }
-
-      list.unshift(path as RouterCallback);
-    }
-
-    return this.addRoute("move", ...list);
+    return this.#addVerbRoute("move", path, callbacks);
   }
 
   /* --- BEGIN generated typed overloads: notify --- */
@@ -5301,16 +5415,7 @@ export class BunRouter<
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
-    const list = callbacks as RouterCallback[];
-    if (isString(path) || isFunction(path)) {
-      if (isString(path)) {
-        return this.addRoute("notify", path, ...list);
-      }
-
-      list.unshift(path as RouterCallback);
-    }
-
-    return this.addRoute("notify", ...list);
+    return this.#addVerbRoute("notify", path, callbacks);
   }
 
   /* --- BEGIN generated typed overloads: options --- */
@@ -5517,16 +5622,7 @@ export class BunRouter<
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
-    const list = callbacks as RouterCallback[];
-    if (isString(path) || isFunction(path)) {
-      if (isString(path)) {
-        return this.addRoute("options", path, ...list);
-      }
-
-      list.unshift(path as RouterCallback);
-    }
-
-    return this.addRoute("options", ...list);
+    return this.#addVerbRoute("options", path, callbacks);
   }
 
   /* --- BEGIN generated typed overloads: patch --- */
@@ -5733,16 +5829,7 @@ export class BunRouter<
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
-    const list = callbacks as RouterCallback[];
-    if (isString(path) || isFunction(path)) {
-      if (isString(path)) {
-        return this.addRoute("patch", path, ...list);
-      }
-
-      list.unshift(path as RouterCallback);
-    }
-
-    return this.addRoute("patch", ...list);
+    return this.#addVerbRoute("patch", path, callbacks);
   }
 
   /* --- BEGIN generated typed overloads: post --- */
@@ -5949,16 +6036,7 @@ export class BunRouter<
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
-    const list = callbacks as RouterCallback[];
-    if (isString(path) || isFunction(path)) {
-      if (isString(path)) {
-        return this.addRoute("post", path, ...list);
-      }
-
-      list.unshift(path as RouterCallback);
-    }
-
-    return this.addRoute("post", ...list);
+    return this.#addVerbRoute("post", path, callbacks);
   }
 
   /* --- BEGIN generated typed overloads: propfind --- */
@@ -6165,16 +6243,7 @@ export class BunRouter<
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
-    const list = callbacks as RouterCallback[];
-    if (isString(path) || isFunction(path)) {
-      if (isString(path)) {
-        return this.addRoute("propfind", path, ...list);
-      }
-
-      list.unshift(path as RouterCallback);
-    }
-
-    return this.addRoute("propfind", ...list);
+    return this.#addVerbRoute("propfind", path, callbacks);
   }
 
   /**
@@ -6385,16 +6454,7 @@ export class BunRouter<
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
-    const list = callbacks as RouterCallback[];
-    if (isString(path) || isFunction(path)) {
-      if (isString(path)) {
-        return this.addRoute("proppatch", path, ...list);
-      }
-
-      list.unshift(path as RouterCallback);
-    }
-
-    return this.addRoute("proppatch", ...list);
+    return this.#addVerbRoute("proppatch", path, callbacks);
   }
 
   /* --- BEGIN generated typed overloads: purge --- */
@@ -6601,16 +6661,7 @@ export class BunRouter<
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
-    const list = callbacks as RouterCallback[];
-    if (isString(path) || isFunction(path)) {
-      if (isString(path)) {
-        return this.addRoute("purge", path, ...list);
-      }
-
-      list.unshift(path as RouterCallback);
-    }
-
-    return this.addRoute("purge", ...list);
+    return this.#addVerbRoute("purge", path, callbacks);
   }
 
   /* --- BEGIN generated typed overloads: put --- */
@@ -6814,16 +6865,7 @@ export class BunRouter<
   put(...callbacks: WithoutReturns<RouterCallback>[]): this;
   put(path: string, ...callbacks: WithoutReturns<RouterCallback>[]): this;
   put(path: string | AnyRouteFunction, ...callbacks: AnyRouteFunction[]): this {
-    const list = callbacks as RouterCallback[];
-    if (isString(path) || isFunction(path)) {
-      if (isString(path)) {
-        return this.addRoute("put", path, ...list);
-      }
-
-      list.unshift(path as RouterCallback);
-    }
-
-    return this.addRoute("put", ...list);
+    return this.#addVerbRoute("put", path, callbacks);
   }
 
   /**
@@ -7043,16 +7085,7 @@ export class BunRouter<
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
-    const list = callbacks as RouterCallback[];
-    if (isString(path) || isFunction(path)) {
-      if (isString(path)) {
-        return this.addRoute("query", path, ...list);
-      }
-
-      list.unshift(path as RouterCallback);
-    }
-
-    return this.addRoute("query", ...list);
+    return this.#addVerbRoute("query", path, callbacks);
   }
 
   /* --- BEGIN generated typed overloads: report --- */
@@ -7259,16 +7292,7 @@ export class BunRouter<
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
-    const list = callbacks as RouterCallback[];
-    if (isString(path) || isFunction(path)) {
-      if (isString(path)) {
-        return this.addRoute("report", path, ...list);
-      }
-
-      list.unshift(path as RouterCallback);
-    }
-
-    return this.addRoute("report", ...list);
+    return this.#addVerbRoute("report", path, callbacks);
   }
 
   /* --- BEGIN generated typed overloads: search --- */
@@ -7475,16 +7499,7 @@ export class BunRouter<
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
-    const list = callbacks as RouterCallback[];
-    if (isString(path) || isFunction(path)) {
-      if (isString(path)) {
-        return this.addRoute("search", path, ...list);
-      }
-
-      list.unshift(path as RouterCallback);
-    }
-
-    return this.addRoute("search", ...list);
+    return this.#addVerbRoute("search", path, callbacks);
   }
 
   /* --- BEGIN generated typed overloads: subscribe --- */
@@ -7691,16 +7706,7 @@ export class BunRouter<
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
-    const list = callbacks as RouterCallback[];
-    if (isString(path) || isFunction(path)) {
-      if (isString(path)) {
-        return this.addRoute("subscribe", path, ...list);
-      }
-
-      list.unshift(path as RouterCallback);
-    }
-
-    return this.addRoute("subscribe", ...list);
+    return this.#addVerbRoute("subscribe", path, callbacks);
   }
 
   /* --- BEGIN generated typed overloads: trace --- */
@@ -7907,16 +7913,7 @@ export class BunRouter<
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
-    const list = callbacks as RouterCallback[];
-    if (isString(path) || isFunction(path)) {
-      if (isString(path)) {
-        return this.addRoute("trace", path, ...list);
-      }
-
-      list.unshift(path as RouterCallback);
-    }
-
-    return this.addRoute("trace", ...list);
+    return this.#addVerbRoute("trace", path, callbacks);
   }
 
   /* --- BEGIN generated typed overloads: unlock --- */
@@ -8123,16 +8120,7 @@ export class BunRouter<
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
-    const list = callbacks as RouterCallback[];
-    if (isString(path) || isFunction(path)) {
-      if (isString(path)) {
-        return this.addRoute("unlock", path, ...list);
-      }
-
-      list.unshift(path as RouterCallback);
-    }
-
-    return this.addRoute("unlock", ...list);
+    return this.#addVerbRoute("unlock", path, callbacks);
   }
 
   /* --- BEGIN generated typed overloads: unsubscribe --- */
@@ -8347,16 +8335,7 @@ export class BunRouter<
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
-    const list = callbacks as RouterCallback[];
-    if (isString(path) || isFunction(path)) {
-      if (isString(path)) {
-        return this.addRoute("unsubscribe", path, ...list);
-      }
-
-      list.unshift(path as RouterCallback);
-    }
-
-    return this.addRoute("unsubscribe", ...list);
+    return this.#addVerbRoute("unsubscribe", path, callbacks);
   }
 
   /* --- BEGIN generated typed overloads: view --- */
@@ -8563,16 +8542,7 @@ export class BunRouter<
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
-    const list = callbacks as RouterCallback[];
-    if (isString(path) || isFunction(path)) {
-      if (isString(path)) {
-        return this.addRoute("view", path, ...list);
-      }
-
-      list.unshift(path as RouterCallback);
-    }
-
-    return this.addRoute("view", ...list);
+    return this.#addVerbRoute("view", path, callbacks);
   }
 
   any(
@@ -8605,19 +8575,24 @@ export class BunRouter<
       if (pathHandler) {
         callbacks.unshift(pathHandler);
       }
-    } else {
+    } else if (typeof methods === "function") {
       if (pathHandler) {
-        callbacks.unshift(methods as RouterCallback, pathHandler);
+        callbacks.unshift(methods, pathHandler);
       } else {
-        callbacks.unshift(methods as RouterCallback);
+        callbacks.unshift(methods);
       }
+    } else {
+      // What the route would refuse it with, as its first callback.
+      throw new TypeError(
+        `${!pathHandler && path ? "route" : "middleware"} callback accepts only function as an argument`,
+      );
     }
 
     // `any` registers a route handler for the given verbs.
     this.#pendingEndpoint = true;
     return this.setRoute({
       method: validatedMethods,
-      path: pathHandler ? undefined : (path as string),
+      path: pathHandler || !isString(path) ? undefined : path,
       callbacks,
     });
   }
@@ -8626,11 +8601,11 @@ export class BunRouter<
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
   all<TPath extends string>(
     path: TPath,
-    handler: MountedHandler<TMountPath, TMountShape, TPath, EmptyShape, THost>,
+    handler: AllHandler<TMountPath, TMountShape, TPath, EmptyShape, THost>,
   ): this;
   all<TPath extends string, TShape = EmptyShape>(
     path: TPath,
-    handler: MountedHandler<TMountPath, TMountShape, TPath, TShape, THost>,
+    handler: AllHandler<TMountPath, TMountShape, TPath, TShape, THost>,
   ): this;
   all<
     TPath extends string,
@@ -8641,11 +8616,11 @@ export class BunRouter<
     path: TPath,
     validator: ValidatorMiddleware<TShape>,
     handler: [TShape] extends [never]
-      ? MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
+      ? AllHandler<TMountPath, TMountShape, TPath, TShape, THost> &
           ReturnsChecked<EmptyShape, TReturns, TTable>
       : [TShape] extends [NoValidator]
         ? RouterHandler & ReturnsChecked<EmptyShape, TReturns, TTable>
-        : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
+        : AllHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   all<
@@ -8658,11 +8633,11 @@ export class BunRouter<
     handler1: RouterHandler,
     validator: ValidatorMiddleware<TShape>,
     handler: [TShape] extends [never]
-      ? MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
+      ? AllHandler<TMountPath, TMountShape, TPath, TShape, THost> &
           ReturnsChecked<EmptyShape, TReturns, TTable>
       : [TShape] extends [NoValidator]
         ? RouterHandler & ReturnsChecked<EmptyShape, TReturns, TTable>
-        : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
+        : AllHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   all<
@@ -8676,11 +8651,11 @@ export class BunRouter<
     handler2: RouterHandler,
     validator: ValidatorMiddleware<TShape>,
     handler: [TShape] extends [never]
-      ? MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
+      ? AllHandler<TMountPath, TMountShape, TPath, TShape, THost> &
           ReturnsChecked<EmptyShape, TReturns, TTable>
       : [TShape] extends [NoValidator]
         ? RouterHandler & ReturnsChecked<EmptyShape, TReturns, TTable>
-        : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
+        : AllHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   all<
@@ -8695,11 +8670,11 @@ export class BunRouter<
     handler3: RouterHandler,
     validator: ValidatorMiddleware<TShape>,
     handler: [TShape] extends [never]
-      ? MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
+      ? AllHandler<TMountPath, TMountShape, TPath, TShape, THost> &
           ReturnsChecked<EmptyShape, TReturns, TTable>
       : [TShape] extends [NoValidator]
         ? RouterHandler & ReturnsChecked<EmptyShape, TReturns, TTable>
-        : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
+        : AllHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   all<
@@ -8715,11 +8690,11 @@ export class BunRouter<
     handler4: RouterHandler,
     validator: ValidatorMiddleware<TShape>,
     handler: [TShape] extends [never]
-      ? MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
+      ? AllHandler<TMountPath, TMountShape, TPath, TShape, THost> &
           ReturnsChecked<EmptyShape, TReturns, TTable>
       : [TShape] extends [NoValidator]
         ? RouterHandler & ReturnsChecked<EmptyShape, TReturns, TTable>
-        : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
+        : AllHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   all<
@@ -8736,11 +8711,11 @@ export class BunRouter<
     handler5: RouterHandler,
     validator: ValidatorMiddleware<TShape>,
     handler: [TShape] extends [never]
-      ? MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
+      ? AllHandler<TMountPath, TMountShape, TPath, TShape, THost> &
           ReturnsChecked<EmptyShape, TReturns, TTable>
       : [TShape] extends [NoValidator]
         ? RouterHandler & ReturnsChecked<EmptyShape, TReturns, TTable>
-        : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
+        : AllHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   all<
@@ -8758,11 +8733,11 @@ export class BunRouter<
     handler6: RouterHandler,
     validator: ValidatorMiddleware<TShape>,
     handler: [TShape] extends [never]
-      ? MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
+      ? AllHandler<TMountPath, TMountShape, TPath, TShape, THost> &
           ReturnsChecked<EmptyShape, TReturns, TTable>
       : [TShape] extends [NoValidator]
         ? RouterHandler & ReturnsChecked<EmptyShape, TReturns, TTable>
-        : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
+        : AllHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   all<
@@ -8781,11 +8756,11 @@ export class BunRouter<
     handler7: RouterHandler,
     validator: ValidatorMiddleware<TShape>,
     handler: [TShape] extends [never]
-      ? MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
+      ? AllHandler<TMountPath, TMountShape, TPath, TShape, THost> &
           ReturnsChecked<EmptyShape, TReturns, TTable>
       : [TShape] extends [NoValidator]
         ? RouterHandler & ReturnsChecked<EmptyShape, TReturns, TTable>
-        : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
+        : AllHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   all<
@@ -8805,11 +8780,11 @@ export class BunRouter<
     handler8: RouterHandler,
     validator: ValidatorMiddleware<TShape>,
     handler: [TShape] extends [never]
-      ? MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
+      ? AllHandler<TMountPath, TMountShape, TPath, TShape, THost> &
           ReturnsChecked<EmptyShape, TReturns, TTable>
       : [TShape] extends [NoValidator]
         ? RouterHandler & ReturnsChecked<EmptyShape, TReturns, TTable>
-        : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
+        : AllHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   /* --- END generated typed overloads: all --- */
@@ -8826,9 +8801,9 @@ export class BunRouter<
     path: string | AnyRouteFunction,
     ...routeCallbacks: AnyRouteFunction[]
   ): this {
-    const callbacks = routeCallbacks as RouterCallback[];
-    if (!isString(path) && path) {
-      callbacks.unshift(path as RouterCallback);
+    const callbacks = routeCallbacks;
+    if (typeof path === "function") {
+      callbacks.unshift(path);
     }
 
     // `all` is a method-agnostic route handler — it is specificity-sortable
@@ -9118,22 +9093,22 @@ export class BunRouter<
    */
   private resolveGroupCallbacks(
     callbacks: RouterCallback[] | [UnmountedRouter] | [GroupCallback],
-  ): RouterCallback[] | RouteSource {
+  ): MergeItem[] | RouteSource {
     const [first] = callbacks;
     if (isRouteSource(first)) {
       return first;
     }
 
-    if (callbacks.length === 1 && isFunction(first) && first.length <= 1) {
+    if (callbacks.length === 1 && isGroupCallback(first)) {
       // A `BunRouter`, not a plain routejs `Router`, so the routes it collects
       // are tagged as route handlers and bind their params. Its declared mount
       // is a compile-time view; at runtime every router is the same class.
       const router = new BunRouter();
-      (first as (router: BunRouter) => void)(router);
+      first(router);
       return router;
     }
 
-    return callbacks as RouterCallback[];
+    return callbacks;
   }
 
   /**
@@ -9195,7 +9170,7 @@ export class BunRouter<
     if (typeof doc !== "object" || doc === null || isArray(doc)) {
       throw new TypeError("describe(): expected a RouteDoc object");
     }
-    const terminal: unknown = route.callbacks.at(-1);
+    const terminal = route.callbacks.at(-1);
     if (
       typeof terminal !== "function" &&
       (typeof terminal !== "object" || terminal === null)
@@ -9261,9 +9236,13 @@ export class BunRouter<
         requestUrl = request.getUrl();
       }
       void this.handle({
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- routejs's handler() for a server that is not Bun's, kept as routejs had it
         requestHost: requestHost as string,
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- routejs's handler() for a server that is not Bun's, kept as routejs had it
         requestMethod: requestMethod as string,
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- routejs's handler() for a server that is not Bun's, kept as routejs had it
         requestUrl: requestUrl as string,
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions, no-restricted-syntax -- routejs's handler() for a server that is not Bun's, kept as routejs had it
         request: request as unknown as BunRequest,
         response,
       });
@@ -9396,7 +9375,7 @@ export class BunRouter<
       request,
       response,
     };
-    const onLateError = (error: unknown) => {
+    const onLateError = (error: Thrown) => {
       this.logger.error("Error after a streamed response started", {
         error: readError(error),
       });
@@ -9528,7 +9507,7 @@ export class BunRouter<
     // Made only when the match captures something: most do not, and share
     // the frozen empties instead (NO_PARAMS, NO_SUBDOMAINS).
     let subdomains: Record<string, string> | undefined;
-    let params: Record<string, string | string[]> | undefined;
+    let params: ParamsDictionary | undefined;
     const hostRegexp = route.hostRegexp;
     if (hostRegexp) {
       const hostMatch = hostRegexp.exec(hostSource.requestHost);
@@ -9554,7 +9533,7 @@ export class BunRouter<
     }
 
     const paramNames = route.params;
-    const kinds = (route as RouteWithGroup).paramKinds;
+    const kinds = route.paramKinds;
     if (
       params === undefined &&
       pathMatch.length === 2 &&
@@ -9580,8 +9559,9 @@ export class BunRouter<
         if (kind === CAPTURE_PARAM) {
           (params ??= {})[name] = decodeParam(value);
         } else if (kind !== CAPTURE_OPTIONAL_WILDCARD || value !== "") {
-          (params ??= {})[name] = decodeWildcard(value, shared);
-          (wildcards ??= []).push(name);
+          const key = String(name);
+          (params ??= {})[key] = decodeWildcard(value, shared);
+          (wildcards ??= []).push(key);
         }
       }
       if (shared && wildcards !== undefined && params !== undefined) {
@@ -9638,8 +9618,7 @@ export class BunRouter<
             ? 0
             : 1,
         // Fewer path params means a more specific (more static) path.
-        ({ route }) =>
-          (route as RouteWithGroup).paramCount ?? (route.params || []).length,
+        ({ route }) => route.paramCount ?? (route.params || []).length,
         // More named params wins over numeric/anonymous ones.
         ({ matched }) =>
           keys(matched.params || {}).filter((key) => !isNumeric(key)).length,
@@ -9688,7 +9667,7 @@ export class BunRouter<
     if (!this.#anyUndecodableBodyOptIn) {
       return false;
     }
-    const routes = this.routes() as RouteWithGroup[];
+    const routes = this.routes();
     let deepest: RouteWithGroup | undefined;
     const layers = this.getMatchedLayers({
       requestHost: req.host,
@@ -9759,7 +9738,7 @@ export class BunRouter<
     this.#staticLength = routes.length;
     const facts: RouteFacts[] = [];
     for (let index = 0; index < routes.length; index++) {
-      facts.push(routeFacts(routes[index] as RouteWithGroup, index));
+      facts.push(routeFacts(routes[index], index));
     }
     this.#routeFacts = facts;
     for (const route of routes) {
@@ -9977,7 +9956,7 @@ export class BunRouter<
       } else if (cache.admits()) {
         // The lookup above missed, so the key is new: no entry is built for
         // one the cache would not store.
-        const created: CachedPipelines = Object.create(null);
+        const created: CachedPipelines = nullRecord();
         created[method] = layers;
         cache.add(cacheKey, created);
       }
@@ -10032,11 +10011,9 @@ export class BunRouter<
     options: PipelineOptions,
   ):
     matchedRoute | true | undefined | Promise<matchedRoute | true | undefined> {
-    const state = this.#startPipeline(options, undefined);
+    const state = this.#startPipeline(options);
     const result = this.#run(state);
-    return result === PARKED
-      ? (state.async!.promise as Promise<PipelineOutcome>)
-      : result;
+    return result === PARKED ? state.async!.promise : result;
   }
 
   /**
@@ -10056,7 +10033,7 @@ export class BunRouter<
     options: PipelineOptions,
     hooks: ServeHooks<R>,
   ): R | Promise<R> {
-    const state = this.#startPipeline(options, hooks);
+    const state = this.#startServing(options, hooks);
     let result: RunResult;
     try {
       result = this.#run(state);
@@ -10064,25 +10041,34 @@ export class BunRouter<
       throw hooks.error(options, error);
     }
     return result === PARKED
-      ? (state.async!.promise as Promise<R>)
+      ? state.async!.promise
       : hooks.respond(options, result);
   }
 
   /** A fresh pipeline for `options`, over its matched layers. */
-  #startPipeline(
-    options: PipelineOptions,
-    serve: ServeHooks<unknown> | undefined,
-  ): PipelineState {
-    const layers = this.getMatchedLayers(options);
-    if (this.#throttled && THROTTLED_PIPELINES.has(layers)) {
-      recordThrottlePipeline(options.request, layers);
-    }
-    // Where a bare `res.upgradeToWebsocket()` reads router-wide upgrade
-    // defaults: the outermost router running the request.
-    options.response.webSocketUpgradeDefaults ??= this;
+  #startPipeline(options: PipelineOptions): DispatchState {
     return {
       options,
-      layers,
+      layers: this.#pipelineLayers(options),
+      index: 0,
+      hasError: false,
+      currentError: undefined,
+      matchedRoute: undefined,
+      exitedRouters: undefined,
+      paramsBoundToRoute: -1,
+      async: undefined,
+      serve: undefined,
+    };
+  }
+
+  /** {@link #startPipeline}, settling through `serve`. */
+  #startServing<T>(
+    options: PipelineOptions,
+    serve: ServeHooks<T>,
+  ): ServeState<T> {
+    return {
+      options,
+      layers: this.#pipelineLayers(options),
       index: 0,
       hasError: false,
       currentError: undefined,
@@ -10094,6 +10080,18 @@ export class BunRouter<
     };
   }
 
+  /** A fresh pipeline's matched layers, the request prepared for them. */
+  #pipelineLayers(options: PipelineOptions): MatchedLayer[] {
+    const layers = this.getMatchedLayers(options);
+    if (this.#throttled && THROTTLED_PIPELINES.has(layers)) {
+      recordThrottlePipeline(options.request, layers);
+    }
+    // Where a bare `res.upgradeToWebsocket()` reads router-wide upgrade
+    // defaults: the outermost router running the request.
+    options.response.webSocketUpgradeDefaults ??= this;
+    return layers;
+  }
+
   /**
    * Runs layers from `state.index` until the pipeline ends — returning its
    * outcome, or throwing its unhandled error — or until a layer has not
@@ -10101,7 +10099,7 @@ export class BunRouter<
    * and this returns {@link PARKED}; the rest runs when the layer finishes,
    * and settles the pipeline's promise.
    */
-  #run(state: PipelineState): RunResult {
+  #run<T>(state: PipelineState<T>): RunResult {
     const { layers } = state;
     const { request, response } = state.options;
 
@@ -10170,7 +10168,7 @@ export class BunRouter<
           // A match made for this request alone (the cache off) is bound as
           // it is, except the shared empty params. A flag rather than
           // `Object.isFrozen`, which measured slower on every request.
-          const params = layer.matched.params as ParamsDictionary;
+          const params = layer.matched.params;
           request.params =
             this.routeCacheLayers !== undefined || params === NO_PARAMS
               ? copyParams(params)
@@ -10213,7 +10211,7 @@ export class BunRouter<
       request.baseUrl = layer.baseUrl;
       request.next = next;
 
-      let invoked: unknown;
+      let invoked: LayerResult | PromiseLike<LayerResult>;
       try {
         if (layer.isErrorHandler) {
           // An error handler's response is checked against a declared
@@ -10222,14 +10220,14 @@ export class BunRouter<
           // Inside it, `err.req` is this request, whoever else the same
           // error object reaches (a constant error, a shared rejection).
           invoked = callErrorHandler(
-            layer.callback as RouterErrorMiddlewareHandler,
+            layer.callback,
             state.currentError,
             request,
             response,
             next,
           );
         } else {
-          invoked = (layer.callback as RouterHandler)(request, response, next);
+          invoked = layer.callback(request, response, next);
         }
       } catch (error) {
         if (this.#settleLayer(state, step, true, error)) {
@@ -10242,11 +10240,8 @@ export class BunRouter<
       // or sent a complete response before returning its promise), the rest
       // of the pipeline waits for it — or for its next(), or a response,
       // whichever comes first, as Express does not wait on the promise.
-      if (
-        invoked != null &&
-        typeof (invoked as { then?: unknown }).then === "function"
-      ) {
-        const pending = invoked as PromiseLike<unknown>;
+      if (isPromiseLike(invoked)) {
+        const pending = invoked;
         if (layerFinished(step, response)) {
           this.#watchLateRejection(state, pending);
           if (returnsValue(layer.callback)) {
@@ -10298,27 +10293,35 @@ export class BunRouter<
    * {@link dispatchOrStream}) settles the promise with the stream the moment
    * one opens.
    */
-  #ensureAsync(state: PipelineState): AsyncPipeline {
+  #ensureAsync<T>(
+    state: PipelineState<T>,
+  ): AsyncPipeline<PipelineOutcome> | AsyncPipeline<T> {
     if (state.async !== undefined) {
       return state.async;
     }
-    const pipeline = new PendingPipeline();
-    state.async = pipeline;
+    let pipeline: AsyncPipeline<PipelineOutcome> | AsyncPipeline<T>;
+    if (state.serve === undefined) {
+      pipeline = state.async = new PendingPipeline<PipelineOutcome>();
+    } else {
+      pipeline = state.async = new PendingPipeline<T>();
+    }
     // A socket-free `fetch()`'s exchange learns of it, so that the caller
     // leaving rejects it (see `SocketFreeExchange.park`). A served request
-    // pays this property read, only when its pipeline waits.
-    const exchange = (
-      state.options.request.request as Request & { [SOCKET_FREE]?: unknown }
-    )[SOCKET_FREE];
+    // pays this check, only when its pipeline waits.
+    const native = state.options.request.request;
+    const exchange = SOCKET_FREE in native ? native[SOCKET_FREE] : undefined;
     if (exchange instanceof SocketFreeExchange) {
       exchange.park(pipeline);
     }
     const { response } = state.options;
-    response.whenResponded((native) => {
-      const serve = state.serve;
-      if (serve !== undefined && !pipeline.settled && response.isStreamOpen) {
+    response.whenResponded((streamed) => {
+      if (
+        state.serve !== undefined &&
+        !pipeline.settled &&
+        response.isStreamOpen
+      ) {
         pipeline.settled = true;
-        pipeline.resolve(serve.stream(state.options, native));
+        state.async!.resolve(state.serve.stream(state.options, streamed));
       }
       const wait = pipeline.wait;
       if (wait !== undefined) {
@@ -10337,10 +10340,10 @@ export class BunRouter<
    * `pending` after the pipeline moved on is stale: a rejection is logged
    * (see {@link #lateRejection}), anything else ignored.
    */
-  #park(
-    state: PipelineState,
+  #park<T>(
+    state: PipelineState<T>,
     step: LayerStep,
-    pending: PromiseLike<unknown> | undefined,
+    pending: PromiseLike<LayerResult> | undefined,
   ): typeof PARKED {
     const pipeline = this.#ensureAsync(state);
     const { response, timeout } = state.options;
@@ -10393,7 +10396,7 @@ export class BunRouter<
   }
 
   /** A response arrived while parked: a complete one ends the wait. */
-  #onResponded(state: PipelineState, wait: ActiveWait): void {
+  #onResponded<T>(state: PipelineState<T>, wait: ActiveWait): void {
     if (wait.timer !== undefined) {
       clearTimeout(wait.timer);
       wait.timer = undefined;
@@ -10406,7 +10409,7 @@ export class BunRouter<
   }
 
   /** Waits for the open stream to end (at once, if it already has). */
-  #watchStream(state: PipelineState, wait: ActiveWait): void {
+  #watchStream<T>(state: PipelineState<T>, wait: ActiveWait): void {
     wait.stopStreamWatch = state.options.response.onceStreamEnded(() =>
       this.#wake(state, wait, STREAM_ENDED),
     );
@@ -10416,7 +10419,7 @@ export class BunRouter<
    * Ends `wait` if it is still the one in progress, clearing what it set up;
    * `false` when something else ended it first.
    */
-  #claim(state: PipelineState, wait: ActiveWait): boolean {
+  #claim<T>(state: PipelineState<T>, wait: ActiveWait): boolean {
     const pipeline = state.async!;
     if (pipeline.wait !== wait) {
       return false;
@@ -10439,7 +10442,11 @@ export class BunRouter<
    * that tick is over. The timer has no handler on the stack, and fails the
    * pipeline at once.
    */
-  #wake(state: PipelineState, wait: ActiveWait, outcome: LayerWait): void {
+  #wake<T>(
+    state: PipelineState<T>,
+    wait: ActiveWait,
+    outcome: LayerWait,
+  ): void {
     if (!this.#claim(state, wait)) {
       return;
     }
@@ -10451,7 +10458,11 @@ export class BunRouter<
   }
 
   /** Moves on from an ended wait as if its layer had finished then. */
-  #resume(state: PipelineState, wait: ActiveWait, outcome: LayerWait): void {
+  #resume<T>(
+    state: PipelineState<T>,
+    wait: ActiveWait,
+    outcome: LayerWait,
+  ): void {
     const { step } = wait;
     const { response } = state.options;
     let result: RunResult;
@@ -10516,7 +10527,7 @@ export class BunRouter<
    * handler, a handler that returned `undefined` and a `returns()` handler
    * (whose value was sent, or is one it does not send) log nothing.
    */
-  #hintReturnValue(state: PipelineState, step: LayerStep): void {
+  #hintReturnValue<T>(state: PipelineState<T>, step: LayerStep): void {
     const layer = state.layers[state.index];
     if (
       step.returned === undefined ||
@@ -10549,11 +10560,11 @@ export class BunRouter<
    * returned `reply()`, or sending failed), and `undefined` otherwise: sent, nothing to send, or an open
    * stream. Middleware is never converted, only route and error handlers.
    */
-  #sendReturned(
-    state: PipelineState,
+  #sendReturned<T>(
+    state: PipelineState<T>,
     layer: MatchedLayer,
-    value: unknown,
-  ): { error: unknown } | undefined {
+    value: LayerResult,
+  ): { error: Thrown } | undefined {
     const { response } = state.options;
     if (
       response.headersSent ||
@@ -10587,22 +10598,25 @@ export class BunRouter<
    * Watches an async `returns()` handler that responded before its promise
    * settled: a value it then resolves to is not sent, and warns.
    */
-  #watchStrayReturn(
-    state: PipelineState,
+  #watchStrayReturn<T>(
+    state: PipelineState<T>,
     layer: MatchedLayer,
     step: LayerStep,
-    pending: PromiseLike<unknown>,
+    pending: PromiseLike<LayerResult>,
   ): void {
     const { response } = state.options;
-    const check = (value: unknown): void => {
+    const check = (value: LayerResult): void => {
       if (isStrayReturn(value, response, step.nextCalled)) {
         this.#warnReturn(state, layer, value, "after-send");
       }
     };
-    if (pending instanceof Promise) {
+    if (isNativePromise(pending)) {
       const status = Bun.peek.status(pending);
       if (status === "fulfilled") {
-        check(Bun.peek(pending));
+        // A settled promise's value is never a thenable: resolving one
+        // adopts it.
+        const value = Bun.peek(pending);
+        if (!isPromiseLike(value)) check(value);
         return;
       }
       if (status === "rejected") {
@@ -10613,10 +10627,10 @@ export class BunRouter<
   }
 
   /** Logs a `returns()` warning, once per route. */
-  #warnReturn(
-    state: PipelineState,
+  #warnReturn<T>(
+    state: PipelineState<T>,
     layer: MatchedLayer,
-    value: unknown,
+    value: LayerResult,
     reason: "unsendable" | "after-send",
   ): void {
     const route = `${state.options.request.method} ${layer.matched.path}`;
@@ -10632,7 +10646,7 @@ export class BunRouter<
   }
 
   /** Applies a finished layer and runs the rest of the pipeline. */
-  #advance(state: PipelineState, step: LayerStep): RunResult {
+  #advance<T>(state: PipelineState<T>, step: LayerStep): RunResult {
     if (this.#settleLayer(state, step, false, undefined)) {
       return this.#finishPipeline(state);
     }
@@ -10641,7 +10655,7 @@ export class BunRouter<
   }
 
   /** Runs the rest of a parked pipeline from `state.index`, and settles it. */
-  #continue(state: PipelineState): void {
+  #continue<T>(state: PipelineState<T>): void {
     let result: RunResult;
     try {
       result = this.#run(state);
@@ -10658,19 +10672,23 @@ export class BunRouter<
    * Resolves the pipeline's promise — through `hooks.respond` when serving —
    * unless a stream already did.
    */
-  #complete(state: PipelineState, outcome: PipelineOutcome): void {
+  #complete<T>(state: PipelineState<T>, outcome: PipelineOutcome): void {
+    if (state.serve === undefined) {
+      const dispatched = state.async!;
+      if (dispatched.settled) {
+        return;
+      }
+      dispatched.settled = true;
+      dispatched.resolve(outcome);
+      return;
+    }
     const pipeline = state.async!;
     if (pipeline.settled) {
       return;
     }
     pipeline.settled = true;
-    const serve = state.serve;
-    if (serve === undefined) {
-      pipeline.resolve(outcome);
-      return;
-    }
     try {
-      pipeline.resolve(serve.respond(state.options, outcome));
+      pipeline.resolve(state.serve.respond(state.options, outcome));
     } catch (error) {
       pipeline.reject(error);
     }
@@ -10680,7 +10698,7 @@ export class BunRouter<
    * Rejects the pipeline's promise (with `hooks.error`'s error when serving)
    * — or, once a stream settled it, hands the error to `hooks.lateError`.
    */
-  #fail(state: PipelineState, error: unknown): void {
+  #fail<T>(state: PipelineState<T>, error: Thrown): void {
     const pipeline = state.async!;
     const serve = state.serve;
     if (!pipeline.settled) {
@@ -10699,9 +10717,9 @@ export class BunRouter<
    * pipeline any more, so it is logged, and an open stream is cut off as for
    * any error after the response started.
    */
-  #watchLateRejection(
-    state: PipelineState,
-    pending: PromiseLike<unknown>,
+  #watchLateRejection<T>(
+    state: PipelineState<T>,
+    pending: PromiseLike<LayerResult>,
   ): void {
     // An async handler that finished before returning — the common case —
     // returns a promise already fulfilled: nothing can come of it.
@@ -10717,7 +10735,7 @@ export class BunRouter<
   }
 
   /** Logs a layer's rejection after the pipeline moved on, cutting a stream off. */
-  #lateRejection(state: PipelineState, error: unknown): void {
+  #lateRejection<T>(state: PipelineState<T>, error: Thrown): void {
     this.logger.error("Error from a handler after it had moved on", {
       error: readError(error),
     });
@@ -10733,11 +10751,11 @@ export class BunRouter<
    * On `false` the caller moves to the layer after `state.index` (which
    * `next('route')` may already have advanced).
    */
-  #settleLayer(
-    state: PipelineState,
+  #settleLayer<T>(
+    state: PipelineState<T>,
     step: LayerStep,
     threw: boolean,
-    thrownError: unknown,
+    thrownError: Thrown,
   ): boolean {
     const { response } = state.options;
     const layer = state.layers[state.index];
@@ -10837,7 +10855,7 @@ export class BunRouter<
   }
 
   /** The pipeline's result once no layer is left to run (or one ended it). */
-  #finishPipeline(state: PipelineState): matchedRoute | true | undefined {
+  #finishPipeline<T>(state: PipelineState<T>): matchedRoute | true | undefined {
     const { response } = state.options;
     if (response.headersSent) {
       if (state.hasError) {
@@ -10862,7 +10880,7 @@ export class BunRouter<
   }
 
   /** Re-throws a pipeline error, wrapping a primitive in an `Error`. */
-  private throwError(errorThrown: unknown): never {
+  private throwError(errorThrown: Thrown): never {
     if (errorThrown instanceof Error || isObject(errorThrown)) {
       // eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows an object unchanged, Error or not; error handlers and the adapter match on its class and fields
       throw errorThrown;

@@ -105,7 +105,7 @@ function copyPlainData(value: unknown, seen: Map<object, unknown>): unknown {
  * An `onUpgrade` option as a {@link WebSocketUpgradeHook}: the function as
  * it is, and `undefined` for anything that is not a function.
  */
-export function upgradeHookOf<TCustom>(
+export function upgradeHookOf<TCustom extends object | undefined>(
   fn: WebSocketUpgradeHook<TCustom> | undefined,
 ): WebSocketUpgradeHook<TCustom> | undefined {
   return isFunction(fn) ? fn : undefined;
@@ -117,7 +117,7 @@ export function upgradeHookOf<TCustom>(
  * its shape, as `(req, res) => ({ custom: await fn(req, res) })`.
  * `undefined` for anything that is not a function.
  */
-export function customDataHookOf<TCustom>(
+export function customDataHookOf<TCustom extends object | undefined>(
   fn: WebSocketCustomDataFn<TCustom> | undefined,
 ): WebSocketUpgradeHook<TCustom> | undefined {
   if (!isFunction(fn)) {
@@ -133,7 +133,7 @@ export function customDataHookOf<TCustom>(
  * contributes its `onUpgrade`. `undefined` for anything else, so the route
  * falls back to the instance-wide hook.
  */
-export function routeUpgradeHook<TCustom>(
+export function routeUpgradeHook<TCustom extends object | undefined>(
   fnOrOptions:
     WebSocketRouteOptions<TCustom> | WebSocketCustomDataFn<TCustom> | undefined,
 ): WebSocketUpgradeHook<TCustom> | undefined {
@@ -160,4 +160,12 @@ export interface WithLifecycle {
     "open" | "close",
     (ws: ServerWebSocket<WebSocketClientData>) => void
   >;
+}
+
+/**
+ * `req.user` as an upgrade records it: the object an auth middleware set,
+ * else `undefined`.
+ */
+export function readUpgradeUser(user: unknown): object | undefined {
+  return isObject(user) ? user : undefined;
 }

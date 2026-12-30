@@ -141,7 +141,7 @@ export function compileTrustProxy(
     return compiled;
   }
   if (Array.isArray(value)) {
-    const list = value as readonly string[];
+    const list: readonly string[] = value;
     const cached = compiledByList.get(list);
     if (cached) {
       return cached;
@@ -151,6 +151,45 @@ export function compileTrustProxy(
     return compiled;
   }
   throw new TypeError("unsupported trust argument");
+}
+
+/**
+ * `value` as a {@link TrustProxyOption}, for a setting given any value
+ * (`app.set("trust proxy", value)`); `undefined` for none. Throws the
+ * `TypeError` {@link compileTrustProxy} throws for anything else.
+ *
+ * @internal
+ */
+export function readTrustProxyOption(
+  value: unknown,
+): TrustProxyOption | undefined {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+  if (
+    typeof value === "boolean" ||
+    typeof value === "number" ||
+    typeof value === "string" ||
+    isTrustProxyFn(value)
+  ) {
+    return value;
+  }
+  if (isAddressList(value)) {
+    return value;
+  }
+  throw new TypeError("unsupported trust argument");
+}
+
+/** Whether `value` is an array of strings. */
+function isAddressList(value: unknown): value is readonly string[] {
+  return (
+    Array.isArray(value) && value.every((entry) => typeof entry === "string")
+  );
+}
+
+/** Whether `value` is a function, which a trust callback is: it is called with an address and a hop. */
+function isTrustProxyFn(value: unknown): value is TrustProxyFn {
+  return typeof value === "function";
 }
 
 /** proxy-addr's `compile` for a list: an address matcher, by hop. */
@@ -551,36 +590,50 @@ export async function fetchCloudflareIpRanges(
       `Cloudflare IP ranges: ${response.status} ${response.statusText}`,
     );
   }
-  const body: unknown = await response.json();
-  const result =
-    typeof body === "object" && body !== null && "result" in body
-      ? (body as { result: unknown }).result
-      : undefined;
-  const v4 = rangeList(result, "ipv4_cidrs");
-  const v6 = rangeList(result, "ipv6_cidrs");
-  if (
-    (body as { success?: unknown }).success !== true ||
-    v4 === undefined ||
-    v6 === undefined ||
-    v4.length + v6.length === 0
-  ) {
+  const ranges = readCloudflareRanges(await response.json());
+  if (ranges === undefined) {
     throw new Error("Cloudflare IP ranges: unexpected answer");
   }
-  const ranges = [...v4, ...v6];
   // Throws for an entry trustProxy would refuse.
   compileIpMatcher(ranges);
   return ranges;
 }
 
+/**
+ * The ranges of Cloudflare's `/ips` answer (`{ success: true, result: {
+ * ipv4_cidrs, ipv6_cidrs } }`), IPv4 first; `undefined` for any other
+ * answer, or one with no range.
+ */
+function readCloudflareRanges(body: unknown): string[] | undefined {
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    !("success" in body) ||
+    body.success !== true ||
+    !("result" in body)
+  ) {
+    return undefined;
+  }
+  const v4 = readRangeList(body.result, "ipv4_cidrs");
+  const v6 = readRangeList(body.result, "ipv6_cidrs");
+  if (v4 === undefined || v6 === undefined || v4.length + v6.length === 0) {
+    return undefined;
+  }
+  return [...v4, ...v6];
+}
+
 /** `result[key]` when it is an array of strings. */
-function rangeList(result: unknown, key: string): string[] | undefined {
+function readRangeList(result: unknown, key: string): string[] | undefined {
   if (typeof result !== "object" || result === null) {
     return undefined;
   }
-  const value: unknown = (result as Record<string, unknown>)[key];
-  return Array.isArray(value) && value.every((v) => typeof v === "string")
-    ? (value as string[])
-    : undefined;
+  const value = readStringList(Reflect.get(result, key));
+  return value === undefined ? undefined : [...value];
+}
+
+/** `value` when it is an array of strings, else `undefined`. */
+function readStringList(value: unknown): readonly string[] | undefined {
+  return isAddressList(value) ? value : undefined;
 }
 
 /** Options for {@link behindCloudflare}. */

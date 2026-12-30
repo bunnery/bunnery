@@ -75,7 +75,8 @@ function membershipOf(ws: WebSocketClient<Membership>): Membership {
 
 /** A connection's user name, from `ws.data.user`. */
 function nameOf(ws: WebSocketClient): string {
-  return String(ws.data.user?.name ?? "someone");
+  const user = ws.data.user;
+  return user !== undefined && "name" in user ? String(user.name) : "someone";
 }
 
 /** Parses a client's message into a {@link Command}, or `undefined`. */

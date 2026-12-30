@@ -6,6 +6,7 @@
  * overloads existed still resolve the same way. Checked by `bun check`, not
  * `bun test` — run `bun run check` in the package.
  */
+import type { ParsedQuery } from "../lib/utils/queryString";
 import type { ValidatorMiddleware } from "../lib/BunValidate";
 import type { RouterErrorMiddlewareHandler } from "../lib/types/general";
 import type { ParamsDictionary } from "../lib/types/routeParams";
@@ -36,7 +37,7 @@ router.get("/home/:name/:id?", (_req) => {
 
 adapter.get("/user/:id", (_req) => {
   type _p = Expect<Equal<typeof _req.params, { id: string }>>;
-  type _q = Expect<Equal<typeof _req.query, Record<string, unknown>>>;
+  type _q = Expect<Equal<typeof _req.query, ParsedQuery>>;
 });
 
 adapter.get("/assets/*splat", (_req) => {

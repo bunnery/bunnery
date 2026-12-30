@@ -22,6 +22,16 @@ export type I18nRequest = BunRequest & {
   text?: LocaleText;
 };
 
+declare module "@bunnery/common" {
+  /** What {@link i18nMiddleware} puts on `res.locals`, for views. */
+  interface BunLocals {
+    /** The locale the response is in; `undefined` until {@link i18nMiddleware} has run. */
+    locale?: string;
+    /** Its messages' text, bound; `undefined` until {@link i18nMiddleware} has run. */
+    t?: LocaleText["t"];
+  }
+}
+
 /** Who the errors are from. */
 const FN = "i18nMiddleware";
 

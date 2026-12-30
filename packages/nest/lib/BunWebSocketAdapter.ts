@@ -296,7 +296,7 @@ export type WsEmitFunction<TEvents extends WsEventMap = WsEventMap> = <
  * the `onUpgrade` hook returned as `custom`); `TEvents` optionally types `emit`.
  */
 export type BunNestWebSocketClient<
-  customWebsocketDataType = unknown,
+  customWebsocketDataType extends object | undefined = object | undefined,
   TEvents extends WsEventMap = WsEventMap,
 > = WebSocketClient<customWebsocketDataType> & {
   /** Sends `[event, ...args]` to this client as an `EVENT`/`BINARY_EVENT` packet. */
@@ -455,7 +455,7 @@ export type MessagePacket<
 export type MessageFormat = MessagePacket<MessageEventTypes>;
 
 export type BunWebsocketHttpAdapter<
-  customWebsocketDataType = unknown,
+  customWebsocketDataType extends object | undefined = object | undefined,
   routesType extends string = never,
 > = Pick<
   InstanceType<typeof BunHttpAdapter<customWebsocketDataType, routesType>>,
@@ -505,7 +505,7 @@ export interface BunWebSocketAdapterFlowOptions {
 }
 
 export interface BunWebSocketAdapterOptionsFromHttpAdapter<
-  customWebsocketDataType = unknown,
+  customWebsocketDataType extends object | undefined = object | undefined,
   routesType extends string = never,
 > extends BunWebSocketAdapterFlowOptions {
   /**
@@ -527,7 +527,7 @@ export interface BunWebSocketAdapterOptionsFromHttpAdapter<
 }
 
 export type BunWebSocketAdapterNormalOptions<
-  customWebsocketDataType = unknown,
+  customWebsocketDataType extends object | undefined = object | undefined,
   routesType extends string = never,
 > = BunWebSocketOptions<customWebsocketDataType, routesType> &
   BunWebSocketAdapterFlowOptions & {
@@ -542,7 +542,7 @@ export type BunWebSocketAdapterNormalOptions<
   };
 
 export type BunWebSocketAdapterOptions<
-  customWebsocketDataType = unknown,
+  customWebsocketDataType extends object | undefined = object | undefined,
   routesType extends string = never,
 > =
   | BunWebSocketAdapterOptionsFromHttpAdapter<
@@ -556,7 +556,9 @@ export type BunWebSocketAdapterOptions<
  * `@WebSocketGateway()` metadata, plus the `server` it adds when creating a
  * namespace on an existing one.
  */
-export interface BunWebSocketGatewayOptions<customWebsocketDataType = unknown> {
+export interface BunWebSocketGatewayOptions<
+  customWebsocketDataType extends object | undefined = object | undefined,
+> {
   /** Gateway namespace, served as a URL path below {@link path}. */
   namespace?: string;
   /** Gateway URL path (default `"/"`). */
@@ -571,7 +573,7 @@ export interface BunWebSocketGatewayOptions<customWebsocketDataType = unknown> {
 }
 
 /** One `bindClientConnect` registration, kept so `close()` can detach it. */
-interface ConnectBinding<customWebsocketDataType> {
+interface ConnectBinding<customWebsocketDataType extends object | undefined> {
   /** The server NestJS passed (what `create()` returned for the gateway). */
   server: BunWebSocketServerType<customWebsocketDataType> | undefined;
   /** The `connect` listener registered for the gateway. */
@@ -579,7 +581,7 @@ interface ConnectBinding<customWebsocketDataType> {
 }
 
 /** The route a server-creating `create()` call registered, per server. */
-interface ServerRoute<customWebsocketDataType> {
+interface ServerRoute<customWebsocketDataType extends object | undefined> {
   /** What `create()` returned. */
   server: BunWebSocketServerType<customWebsocketDataType> | undefined;
   /** The URL path the gateway serves, from its `path` option (default `"/"`). */
@@ -595,7 +597,7 @@ interface ServerRoute<customWebsocketDataType> {
  * `dispose()` can unregister it, as `@nestjs/platform-ws` removes its
  * `upgrade` listener on dispose (Nest 12.0.2, 9847b5443).
  */
-interface GatewayRoute<customWebsocketDataType> {
+interface GatewayRoute<customWebsocketDataType extends object | undefined> {
   /** What `create()` returned: the server the gateway was created for. */
   server: BunWebSocketServerType<customWebsocketDataType> | undefined;
   /** The route pattern `create()` passed to `router.ws()`. */
@@ -882,7 +884,7 @@ function bufferedAmount(client: FlowControlledSocket): number {
  *   is never seen. Whatever is then written to it is encrypted, or refused.
  */
 export class BunWebSocketAdapter<
-  customWebsocketDataType = unknown,
+  customWebsocketDataType extends object | undefined = object | undefined,
   routesType extends string = never,
 >
   extends BunWebSocket<customWebsocketDataType>
@@ -2185,7 +2187,7 @@ export class BunWebSocketAdapter<
  * true` + `listen`, `newInstance: false` + `getServer`, or `httpAdapter`.
  */
 function resolveAdapterOptions<
-  customWebsocketDataType,
+  customWebsocketDataType extends object | undefined,
   routesType extends string,
 >(
   options: BunWebSocketAdapterOptions<customWebsocketDataType, routesType>,
@@ -2251,7 +2253,7 @@ function resolveAdapterOptions<
 }
 
 export class BunNestWebsocketAdapter<
-  customWebsocketDataType = unknown,
+  customWebsocketDataType extends object | undefined = object | undefined,
   routesType extends string = never,
 > extends BunWebSocketAdapter<customWebsocketDataType, routesType> {}
 

@@ -163,20 +163,23 @@ export function hasBody(request: {
  * instance's private fields keep working through it and `instanceof` its
  * class holds.
  */
-// strict-types decision pending: D7, a stand-in proxy for a value not loaded yet (its placeholder and pass-through reads)
 export function lazyInstance<T extends object>(load: () => T): T {
+  // eslint-disable-next-line no-restricted-syntax -- lazyInstance's stand-in Proxy: a value not loaded yet, whose reads, methods and placeholder pass through to the loaded object
   const bound = new Map<PropertyKey, unknown>();
   let loaded: T | undefined;
   const target = (): T => (loaded ??= load());
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- lazyInstance's stand-in Proxy: a value not loaded yet, whose reads, methods and placeholder pass through to the loaded object
   return new Proxy({} as T, {
     get(_target, key) {
       const instance = target();
+      // eslint-disable-next-line no-restricted-syntax -- lazyInstance's stand-in Proxy: a value not loaded yet, whose reads, methods and placeholder pass through to the loaded object
       const value: unknown = Reflect.get(instance, key, instance);
       if (typeof value !== "function") {
         return value;
       }
       let method = bound.get(key);
       if (method === undefined) {
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions, no-restricted-syntax -- lazyInstance's stand-in Proxy: a value not loaded yet, whose reads, methods and placeholder pass through to the loaded object
         method = (value as (...args: unknown[]) => unknown).bind(instance);
         bound.set(key, method);
       }

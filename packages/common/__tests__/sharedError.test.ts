@@ -90,7 +90,7 @@ function echo(
     ? answer
     : async (error, req, res, next) => {
         await wait();
-        answer(error, req, res, next);
+        void answer(error, req, res, next);
       };
 }
 
@@ -409,7 +409,7 @@ describe("one error object raised for one request after another", () => {
         const app = new BunHttpAdapter();
         const late: (string | undefined)[] = [];
         app.setErrorHandler(((raised, req, res, _next) => {
-          echo(error)(raised, req, res, _next);
+          void echo(error)(raised, req, res, _next);
           // An audit written after the answer, once the next request failed.
           setTimeout(() => {
             const carried = (raised as { req?: BunRequest }).req;

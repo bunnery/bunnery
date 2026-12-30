@@ -33,6 +33,7 @@
 import type {
   JsonValue,
   NextFunction,
+  ParsedQuery,
   ResolveBody,
   ResolveParams,
   ResolveQuery,
@@ -803,7 +804,7 @@ type Expect<T extends true> = T;
 const typed = new BunRouter();
 typed.get("/raw", validate({ query: Page }, { replace: false }), (req, res) => {
   // Nothing was written, so the handler keeps the request's own type.
-  type _raw = Expect<Equal<typeof req.query, Record<string, unknown>>>;
+  type _raw = Expect<Equal<typeof req.query, ParsedQuery>>;
   res.json({ page: req.query.page, type: typeof req.query.page });
 });
 typed.get("/parsed", validate({ query: Page }), (req, res) => {

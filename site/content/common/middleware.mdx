@@ -46,6 +46,13 @@ Create `server.ts`:
 ```ts title="server.ts" from="examples/docs/common/middleware/server.ts"
 import { BunHttpAdapter } from "@bunnery/common";
 
+declare module "@bunnery/common" {
+  interface BunLocals {
+    /** The signed-in user, set by the authentication middleware. */
+    user?: string;
+  }
+}
+
 const app = new BunHttpAdapter();
 let count = 0;
 
@@ -128,7 +135,7 @@ Every answer carries the number the first middleware gave it. The second request
 - **`app.use(fn)`** runs `fn` for every request.
 - **`app.use("/admin", fn)`** runs it for every path that starts with `/admin`: `/admin`, `/admin/stats`, `/admin/users/7`. A route such as `app.get("/admin", …)` matches `/admin` only.
 - **`req.get("authorization")`** reads a header, a named line of extra information sent with the request. The `Authorization` header is where a caller usually sends a password or token.
-- **`res.locals`** is a place to leave values for later code. The check stores who signed in, and the route reads it. It is new for every request.
+- **`res.locals`** is a place to leave values for later code. The check stores who signed in, and the route reads it. It is new for every request. The `declare module` block at the top names what it may hold, so TypeScript knows `res.locals.user` is a string, or `undefined` before the check has run.
 
 ## Two traps
 

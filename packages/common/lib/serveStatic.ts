@@ -721,7 +721,7 @@ export function createServeStaticHandler(
       (precompressed === undefined || precompressed.fallback === "compress")
     ) {
       // Registers the transform that compresses the file as it is sent.
-      onTheFly(req, res, ignoreNext);
+      void onTheFly(req, res, ignoreNext);
     }
 
     // `send` turns this into a 304 by itself when the request's validators

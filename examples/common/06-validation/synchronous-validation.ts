@@ -107,7 +107,9 @@ checkEqual(
   passed.nextBeforeReturn,
   [[]],
 );
-checkEqual("…and req.query was already parsed", passed.req.query, { page: 2 });
+checkEqual<object>("…and req.query was already parsed", passed.req.query, {
+  page: 2,
+});
 
 const failed = await call(zodQuery, "/posts?page=0");
 check(

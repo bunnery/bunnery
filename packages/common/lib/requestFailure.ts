@@ -6,6 +6,7 @@ import type {
 import { AsyncLocalStorage } from "node:async_hooks";
 import { BunRequest } from "./BunRequest";
 import { isObject } from "./utils/native";
+import type { Thrown } from "./utils/thrown";
 
 /**
  * How an adapter carries a failed request to its error handling. Shared by
@@ -20,7 +21,7 @@ export class RequestFailure {
   constructor(
     /** What was thrown, unchanged; a primitive wrapped in an `Error` (see {@link failRequest}). */
     // eslint-disable-next-line n/handle-callback-err -- `error` is what this carries, not a callback's
-    readonly error: unknown,
+    readonly error: Thrown,
     /** The request it was raised for; `undefined` when none had been built, or for a request timeout. */
     readonly req: BunRequest | undefined,
     /** The response the error handlers answer on, when the request already had one. */
@@ -53,7 +54,7 @@ const raised = new WeakMap<object, RequestFailure | undefined>();
  * only its own assignment; under the error itself, one made outside any
  * request's error handling.
  */
-const assigned = new WeakMap<object, WeakMap<object, unknown>>();
+const assigned = new WeakMap<object, WeakMap<object, Thrown>>();
 
 /** The failure of `error` being handled where this runs, if any. */
 function scopeOf(error: object): RequestFailure | undefined {
@@ -82,7 +83,7 @@ function assignmentKey(error: object): object {
  * never another request. A value assigned to it is read back where it was
  * assigned (the same request's handling), and nowhere else.
  */
-function requestOf(error: object): unknown {
+function requestOf(error: object): Thrown {
   const values = assigned.get(error);
   const key = assignmentKey(error);
   if (values !== undefined && values.has(key)) {
@@ -92,7 +93,7 @@ function requestOf(error: object): unknown {
 }
 
 /** Records `value`, assigned to `error.req`, for where it was assigned; see {@link requestOf}. */
-function assignRequest(error: object, value: unknown): void {
+function assignRequest(error: object, value: Thrown): void {
   let values = assigned.get(error);
   if (values === undefined) {
     values = new WeakMap();
@@ -111,7 +112,7 @@ function assignRequest(error: object, value: unknown): void {
  * ({@link assignRequest}), never on the error, which other requests may share.
  */
 export function failRequest(
-  error: unknown,
+  error: Thrown,
   req: BunRequest,
   res?: BunResponse,
 ): RequestFailure {
@@ -119,7 +120,7 @@ export function failRequest(
   try {
     Object.defineProperty(thrown, "req", {
       get: () => requestOf(thrown),
-      set: (value: unknown) => assignRequest(thrown, value),
+      set: (value: Thrown) => assignRequest(thrown, value),
       enumerable: false,
       configurable: true,
     });
@@ -138,7 +139,7 @@ export function failRequest(
  * request was built, or by response finalisation), one with no request,
  * whatever the error itself says.
  */
-export function toFailure(thrown: unknown): RequestFailure {
+export function toFailure(thrown: Thrown): RequestFailure {
   return thrown instanceof RequestFailure
     ? thrown
     : new RequestFailure(thrown, undefined);
@@ -149,7 +150,7 @@ export function toFailure(thrown: unknown): RequestFailure {
  * {@link RequestFailure}: an application's override of the request handler, or
  * a server it runs itself around one.
  */
-export function releaseError(thrown: unknown): unknown {
+export function releaseError(thrown: Thrown): Thrown {
   if (!(thrown instanceof RequestFailure)) {
     return thrown;
   }
@@ -166,8 +167,7 @@ export function releaseError(thrown: unknown): unknown {
  */
 export function trackFailure<T>(handle: () => T | Promise<T>): T | Promise<T> {
   const slot: FailureSlot = {};
-  const rethrow = (error: unknown): never => {
-    // eslint-disable-next-line @typescript-eslint/only-throw-error -- passes on whatever was thrown, for `toFailure` to read
+  const rethrow = (error: Thrown): never => {
     throw slot.failure?.error === error ? slot.failure : error;
   };
   let handled: T | Promise<T>;
@@ -196,11 +196,11 @@ export function answerFailure<T>(failure: RequestFailure, answer: () => T): T {
  */
 export function callErrorHandler(
   handler: RouterErrorMiddlewareHandler,
-  error: unknown,
+  error: Thrown,
   req: BunRequest,
   res: BunResponse,
   next: NextFunction,
-): unknown {
+): ReturnType<RouterErrorMiddlewareHandler> {
   if (!isObject(error)) {
     return handler(error, req, res, next);
   }
@@ -219,15 +219,18 @@ export function callErrorHandler(
  * handling (an application calling `handleRequestError` itself), it is what
  * `error.req` says.
  */
-export function currentFailure(error: unknown): RequestFailure {
+export function currentFailure(error: Thrown): RequestFailure {
   const failure = answering.getStore();
   if (failure !== undefined && failure.error === error) {
     return failure;
   }
-  const req: unknown = isObject(error) ? Reflect.get(error, "req") : undefined;
+  if (!isObject(error)) {
+    return new RequestFailure(error, undefined);
+  }
+  const req: Thrown = Reflect.get(error, "req");
   if (!(req instanceof BunRequest)) {
     return new RequestFailure(error, undefined);
   }
-  const known = raised.get(error as object);
+  const known = raised.get(error);
   return known?.req === req ? known : new RequestFailure(error, req);
 }

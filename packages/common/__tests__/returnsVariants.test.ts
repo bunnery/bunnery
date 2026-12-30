@@ -1,5 +1,8 @@
 import type { BunRouterOptions } from "../lib/BunHttpAdapter";
-import type { RouterErrorMiddlewareHandler } from "../lib/types/general";
+import type {
+  RouterHandler as HandlerFn,
+  RouterErrorMiddlewareHandler,
+} from "../lib/types/general";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { z } from "zod";
 import { BunHttpAdapter } from "../lib/BunHttpAdapter";
@@ -9,6 +12,9 @@ import { Reply, reply } from "../lib/reply";
 import { variants } from "../lib/responseBodies";
 import { ResponseValidationError } from "../lib/responseValidation";
 import { returns } from "../lib/returnValues";
+
+/** What a route handler may return. */
+type HandlerResult = ReturnType<HandlerFn>;
 
 /**
  * The rest of a returned answer: `reply()`'s options (`headers`, `type`,
@@ -45,7 +51,7 @@ async function read(
 
 /** One route: its handler, the headers to compare, and what it must send. */
 interface Case {
-  handler: () => unknown;
+  handler: () => HandlerResult;
   names: readonly string[];
   sends: Answer;
 }

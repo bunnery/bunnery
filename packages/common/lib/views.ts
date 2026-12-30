@@ -23,6 +23,8 @@ import { statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import process from "node:process";
+import { nullRecord } from "./utils/nullRecord";
+import type { ViewLocal } from "./utils/viewLocal";
 
 /** What an engine calls back with: an error, or the rendered string. */
 export type RenderCallback = (err: Error | null, rendered?: string) => void;
@@ -34,7 +36,7 @@ export type RenderCallback = (err: Error | null, rendered?: string) => void;
  */
 export type ViewEngine = (
   path: string,
-  options: Record<string, unknown>,
+  options: Record<string, ViewLocal>,
   callback: RenderCallback,
 ) => void;
 
@@ -47,9 +49,9 @@ export interface RenderLocals {
    * Express's `res.render` fills. Like Express, the engine's options still
    * carry `_locals` itself, beside the merged locals.
    */
-  _locals?: Record<string, unknown>;
+  _locals?: object;
   /** Any other local the template reads. */
-  [local: string]: unknown;
+  [local: string]: ViewLocal;
 }
 
 /**
@@ -83,7 +85,7 @@ class View {
     readonly root: string | string[],
     defaultEngine: string | undefined,
     engines: Record<string, ViewEngine>,
-    load: (module: string) => unknown,
+    load: (module: string) => ViewEngine | undefined,
   ) {
     let ext = extname(name);
     if (!ext && !defaultEngine) {
@@ -112,14 +114,13 @@ class View {
           `No view engine registered for "${ext}": register one with engine("${module}", fn).`,
         );
       }
-      const fn = (load(module) as { __express?: unknown } | undefined)
-        ?.__express;
-      if (typeof fn !== "function") {
+      const fn = load(module);
+      if (fn === undefined) {
         throw new TypeError(
           `Module "${module}" does not provide a view engine.`,
         );
       }
-      engines[ext] = fn as ViewEngine;
+      engines[ext] = fn;
     }
     this.engine = engines[ext];
     this.path = this.#lookup(fileName);
@@ -127,7 +128,7 @@ class View {
 
   /** The first `views` directory holding the file, as Express's `View.lookup`. */
   #lookup(fileName: string): string | undefined {
-    for (const root of ([] as string[]).concat(this.root)) {
+    for (const root of rootList(this.root)) {
       const loc = resolve(root, fileName);
       const found = this.#resolve(dirname(loc), basename(loc));
       if (found) {
@@ -151,7 +152,7 @@ class View {
   }
 
   /** Renders, deferring a callback the engine calls synchronously. */
-  render(options: Record<string, unknown>, callback: RenderCallback): void {
+  render(options: Record<string, ViewLocal>, callback: RenderCallback): void {
     let sync = true;
     this.engine(this.path!, options, (err, rendered) => {
       if (!sync) {
@@ -173,22 +174,91 @@ function statFile(path: string): Stats | undefined {
   }
 }
 
+/** `root` as a list of directories. */
+function rootList(root: string | string[]): string[] {
+  return typeof root === "string" ? [root] : root;
+}
+
 /**
- * Loads an engine module by name: from the application (the working
- * directory) first, then from this package — so an engine the app installed
- * is found even when this package's own `node_modules` cannot see it (where
- * Express, resolving from itself, would need `app.engine()`).
+ * Loads an engine module by name and answers its `__express` export: from
+ * the application (the working directory) first, then from this package —
+ * so an engine the app installed is found even when this package's own
+ * `node_modules` cannot see it (where Express, resolving from itself, would
+ * need `app.engine()`). `undefined` when the module exports no such
+ * function.
  */
-function loadEngineModule(module: string): unknown {
+function loadEngineModule(module: string): ViewEngine | undefined {
   try {
-    return createRequire(join(process.cwd(), "noop.js"))(module);
+    return readExpressEngine(
+      createRequire(join(process.cwd(), "noop.js"))(module),
+    );
   } catch (error) {
     try {
-      return createRequire(import.meta.url)(module);
+      return readExpressEngine(createRequire(import.meta.url)(module));
     } catch {
       throw error;
     }
   }
+}
+
+/** A module's `__express` export when it is a function, as Express reads it. */
+function readExpressEngine(exports: unknown): ViewEngine | undefined {
+  if (
+    (typeof exports !== "object" && typeof exports !== "function") ||
+    exports === null ||
+    !("__express" in exports)
+  ) {
+    return undefined;
+  }
+  const engine = exports.__express;
+  return isViewEngine(engine) ? engine : undefined;
+}
+
+/** Whether `value` is a function, which an engine is: it is called with a path, the locals and a callback. */
+function isViewEngine(value: unknown): value is ViewEngine {
+  return typeof value === "function";
+}
+
+/** Whether `value` is an array of strings. */
+function isStringList(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) && value.every((entry) => typeof entry === "string")
+  );
+}
+
+/** Whether `value` is an object of locals (any non-null object). */
+function isLocals(value: unknown): value is Record<string, ViewLocal> {
+  return typeof value === "object" && value !== null;
+}
+
+/** The `views` setting's value: a directory or a list of directories. */
+function readViewRoot(value: unknown): string | string[] {
+  if (typeof value === "string" || isStringList(value)) {
+    return value;
+  }
+  throw new TypeError(
+    'The "views" setting is a directory or a list of directories.',
+  );
+}
+
+/** The `view engine` setting's value: an extension, or `undefined` for none. */
+function readViewEngineName(value: unknown): string | undefined {
+  if (value === undefined || typeof value === "string") {
+    return value;
+  }
+  throw new TypeError(
+    'The "view engine" setting is an extension, such as "ejs".',
+  );
+}
+
+/** The `view options` setting's value: an object, or `undefined` for none. */
+function readViewOptions(
+  value: unknown,
+): Record<string, ViewLocal> | undefined {
+  if (value === undefined || isLocals(value)) {
+    return value;
+  }
+  throw new TypeError('The "view options" setting is an object.');
 }
 
 /**
@@ -231,10 +301,7 @@ export class BunViews {
    * Locals every render sees, under `res.locals` and the render's own
    * options — Express's `app.locals`. A null-prototype object.
    */
-  locals: Record<string, unknown> = Object.create(null) as Record<
-    string,
-    unknown
-  >;
+  locals: Record<string, ViewLocal> = nullRecord();
 
   /**
    * Express's view settings as engines read them from the locals'
@@ -242,7 +309,7 @@ export class BunViews {
    * `view options` once assigned here. Built on each read from the fields
    * above.
    */
-  get settings(): Record<string, unknown> {
+  get settings(): Record<string, ViewLocal> {
     return {
       env: process.env.NODE_ENV || "development",
       views: this.root,
@@ -258,7 +325,7 @@ export class BunViews {
    * Options passed to every engine through `settings["view options"]` —
    * Express's `view options` setting, which ejs reads. Unset by default.
    */
-  viewOptions: Record<string, unknown> | undefined = undefined;
+  viewOptions: Record<string, ViewLocal> | undefined = undefined;
 
   /**
    * The Express settings {@link set} applies: `views`, `view engine`,
@@ -283,14 +350,14 @@ export class BunViews {
    * other setting changes nothing and returns `false`. Both HTTP adapters'
    * `set`, `enable` and `disable` go through it.
    */
-  set(setting: string, value: unknown): boolean {
+  set(setting: string, value: ViewLocal): boolean {
     switch (setting) {
       case "views": {
-        this.root = value as string | string[];
+        this.root = readViewRoot(value);
         return true;
       }
       case "view engine": {
-        this.defaultEngine = value as string | undefined;
+        this.defaultEngine = readViewEngineName(value);
         return true;
       }
       case "view cache": {
@@ -298,7 +365,7 @@ export class BunViews {
         return true;
       }
       case "view options": {
-        this.viewOptions = value as Record<string, unknown> | undefined;
+        this.viewOptions = readViewOptions(value);
         return true;
       }
       default: {
@@ -340,7 +407,7 @@ export class BunViews {
     }
     const finish: RenderCallback = done ?? (() => undefined);
 
-    const renderOptions: Record<string, unknown> = {
+    const renderOptions: Record<string, ViewLocal> = {
       // Express's `app.locals.settings`: engines read `settings.views` (ejs
       // resolves includes against it) and `settings["view options"]`.
       settings: this.settings,
@@ -361,7 +428,7 @@ export class BunViews {
         loadEngineModule,
       );
       if (!view.path) {
-        const roots = ([] as string[]).concat(view.root);
+        const roots = rootList(view.root);
         const dirs =
           roots.length > 1
             ? `directories "${roots.slice(0, -1).join('", "')}" or "${roots.at(-1)}"`

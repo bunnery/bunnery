@@ -11,6 +11,7 @@
  * Runtime behaviour lives in `cors.test.ts`, `serveStatic.test.ts` and
  * `multipart.test.ts`.
  */
+import type { JsonValue } from "../lib/utils/native";
 import type { BunRequest } from "../lib/BunRequest";
 import type {
   CorsMiddleware,
@@ -156,7 +157,7 @@ async function _handlers(): Promise<void> {
   type _anyDiskFiles = Expect<Equal<(typeof _anyDisk)["files"], DiskFile[]>>;
   type _diskIsDiskFile = Expect<Extends<DiskFile, DiskStorageFile>>;
   type _body = Expect<
-    Equal<(typeof _anyDisk)["body"], Record<string, unknown>>
+    Equal<(typeof _anyDisk)["body"], Record<string, JsonValue>>
   >;
 
   const single = await handleMultipartSingleFile(req, "avatar", memory);

@@ -5,6 +5,7 @@
  * Every case sends a request first, so that the options are already resolved,
  * then changes one field and sends the same request again.
  */
+import type { JsonReviver } from "../lib/utils/native";
 import type {
   ContentParserType,
   ParseBodyConfig,
@@ -141,7 +142,7 @@ describe("body options changed in place reach the next request", () => {
     // The parser reads this object by reference, so no comparison of the
     // options around it can notice the change.
     const opts: {
-      reviver?: (key: string, value: unknown) => unknown;
+      reviver?: JsonReviver;
       strict?: boolean;
     } = {};
     await withApp({ contentTypes: { json: { opts } } }, async (app) => {

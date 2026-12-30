@@ -151,10 +151,10 @@ type ChannelValid<S extends ChannelSpec> = S extends {
   : Record<string, unknown> | undefined;
 
 /** A channel socket's `ws.data`: the route's data, its params and parsed upgrade typed by the channel. */
-type ChannelSocketData<S extends ChannelSpec, TCustom> = Omit<
-  WebSocketClientData<TCustom>,
-  "params" | "valid"
-> & {
+type ChannelSocketData<
+  S extends ChannelSpec,
+  TCustom extends object | undefined,
+> = Omit<WebSocketClientData<TCustom>, "params" | "valid"> & {
   /** The route params, from the channel's path literal (the raw match, as a verb's `req.params` without a validator). */
   params: ResolveParams<S["path"], EmptyShape>;
   /** What the upgrade's `request` schemas parsed (`checks()` fills it). */
@@ -169,7 +169,7 @@ type ChannelSocketData<S extends ChannelSpec, TCustom> = Omit<
  */
 export type ChannelSocket<
   S extends ChannelSpec = ChannelSpec,
-  TCustom = unknown,
+  TCustom extends object | undefined = object | undefined,
 > = ServerWebSocket<ChannelSocketData<S, TCustom>>;
 
 /** The frame a handler is given beside its data: the message type, and the correlation id it carried (the envelope's `idField`). */
@@ -213,7 +213,7 @@ type HandlerResult<S extends ChannelSpec, T> = [ReplyType<S, T>] extends [never]
 export type ChannelHandlers<
   M extends Readonly<Record<string, unknown>> = Record<string, never>,
   S extends ChannelSpec = ChannelSpec,
-  TCustom = unknown,
+  TCustom extends object | undefined = object | undefined,
 > = {
   [T in keyof M]?: M[T] extends StandardSchemaV1
     ? (
@@ -273,7 +273,7 @@ export interface Channel<S extends ChannelSpec = ChannelSpec> {
    * subprotocol, when one is declared. `TCustom` is the hook's `custom` type;
    * the channel itself does not read it.
    */
-  options: <TCustom = never>(
+  options: <TCustom extends object | undefined = never>(
     hook?: WebSocketUpgradeHook<TCustom>,
   ) => WebSocketRouteOptions<TCustom>;
   /**
@@ -284,7 +284,7 @@ export interface Channel<S extends ChannelSpec = ChannelSpec> {
    * takes its `{ decryptor }` here; a `ConfigError` is thrown for one without
    * it, and for a decryptor on a channel that is not encrypted.
    */
-  handler: <TCustom = unknown>(
+  handler: <TCustom extends object | undefined = object | undefined>(
     handlers: ChannelHandlers<S["receives"], S, TCustom>,
     options?: ChannelHandlerOptions,
   ) => WebSocketHandler<never>;
@@ -701,7 +701,7 @@ export function defineChannel(
             typeof upgrade === "string" &&
             upgrade.toLowerCase() === "websocket"
           ) {
-            middleware(req, res, next);
+            void middleware(req, res, next);
             return;
           }
           next();
@@ -709,7 +709,9 @@ export function defineChannel(
         contract,
       );
     },
-    options<TCustom = never>(hook?: WebSocketUpgradeHook<TCustom>) {
+    options<TCustom extends object | undefined = never>(
+      hook?: WebSocketUpgradeHook<TCustom>,
+    ) {
       const headers =
         meta.subprotocol === undefined
           ? undefined

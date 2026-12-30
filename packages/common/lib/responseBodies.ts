@@ -29,6 +29,7 @@
 import type { BunRequest } from "./BunRequest";
 import type { ResponseSpecObject, SetCookieView } from "./responseValidation";
 import type { StandardSchemaV1 } from "./types/standardSchema";
+import type { Unchecked } from "./utils/unchecked";
 import { parseMediaKey } from "./contract/media";
 import type { SseEvents, UntypedValid } from "./sse/declaration";
 import { markKind } from "./contract/schemas";
@@ -76,7 +77,7 @@ export interface ChunksOptions<F extends ChunkFraming = ChunkFraming> {
 export interface StreamChunks<
   S extends StandardSchemaV1 = StandardSchemaV1,
   F extends ChunkFraming = ChunkFraming,
-> extends StandardSchemaV1<unknown, unknown> {
+> extends StandardSchemaV1<Unchecked, Unchecked> {
   /** Always `"chunks"`. */
   readonly kind: "chunks";
   /** The schema each chunk (or each NDJSON line) must pass. */
@@ -92,7 +93,7 @@ export interface StreamChunks<
  */
 export interface OpaqueBody<
   M extends string | undefined = string | undefined,
-> extends StandardSchemaV1<unknown, unknown> {
+> extends StandardSchemaV1<Unchecked, Unchecked> {
   /** Always `"opaque"`. */
   readonly kind: "opaque";
   /**
@@ -107,9 +108,9 @@ export interface OpaqueBody<
 export type BodyDeclaration = StreamChunks | SseEvents | OpaqueBody;
 
 /** Whether `value` is a plain object (a literal, or one with a null prototype). */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+function isPlainObject(value: unknown): value is Record<string, Unchecked> {
   if (typeof value !== "object" || value === null) return false;
-  const proto = Object.getPrototypeOf(value) as unknown;
+  const proto = Reflect.getPrototypeOf(value);
   return proto === Object.prototype || proto === null;
 }
 
@@ -129,18 +130,25 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  * @param chunk   The schema each chunk (or line) must pass.
  * @param options `framing` ({@link ChunkFraming}); default `"raw"`.
  */
+export function chunks<S extends StandardSchemaV1>(
+  chunk: S,
+): StreamChunks<S, "raw">;
 export function chunks<
   S extends StandardSchemaV1,
   const F extends ChunkFraming = "raw",
->(chunk: S, options?: ChunksOptions<F>): StreamChunks<S, F> {
+>(chunk: S, options: ChunksOptions<F>): StreamChunks<S, F>;
+export function chunks<S extends StandardSchemaV1>(
+  chunk: S,
+  options?: ChunksOptions,
+): StreamChunks<S> {
   if (!isSchema(chunk)) {
     throw new TypeError("chunks(): expected a Standard Schema");
   }
-  const framing = (options?.framing ?? "raw") as F;
+  const framing = options?.framing ?? "raw";
   if (framing !== "raw" && framing !== "ndjson") {
     throw new TypeError('chunks(): framing must be "raw" or "ndjson"');
   }
-  const out: StreamChunks<S, F> = {
+  const out: StreamChunks<S> = {
     kind: "chunks",
     chunk,
     framing,
@@ -174,9 +182,13 @@ export function chunks<
  * @param mediaType The media type, for the status-level shorthand; omit it
  *                  inside a `content` map.
  */
-export function opaque<
-  const M extends `${string}/${string}` | undefined = undefined,
->(mediaType?: M): OpaqueBody<M> {
+export function opaque(): OpaqueBody<undefined>;
+export function opaque<const M extends `${string}/${string}` | undefined>(
+  mediaType: M,
+): OpaqueBody<M>;
+export function opaque<const M extends `${string}/${string}` | undefined>(
+  mediaType?: M,
+): OpaqueBody<M | undefined> {
   if (mediaType !== undefined) {
     if (
       typeof mediaType !== "string" ||
@@ -187,13 +199,13 @@ export function opaque<
       );
     }
   }
-  const out: OpaqueBody<M> = {
+  const out: OpaqueBody<M | undefined> = {
     kind: "opaque",
-    mediaType: mediaType as M,
+    mediaType,
     "~standard": {
       version: 1,
       vendor: "bun-common/opaque",
-      validate: (value: unknown) => ({ value }),
+      validate: (value: Unchecked) => ({ value }),
     },
   };
   return markKind(out, "opaque");
@@ -242,7 +254,7 @@ export interface RefineResponse {
   /** The bare media type sent; `undefined` with no `Content-Type`. */
   readonly mediaType: string | undefined;
   /** The body as the schema saw it (parsed JSON, text or bytes); `undefined` for a stream or no body. */
-  readonly body: unknown;
+  readonly body: Unchecked;
   /** The variant the parts matched; `undefined` on a status with no variants. */
   readonly variant: string | undefined;
 }
@@ -318,7 +330,7 @@ export interface ResponseVariants<
   /** Variant name to its spec. */
   readonly table: T;
   /** The discriminant; `undefined` when none was given. */
-  readonly by: B;
+  readonly by: B | undefined;
   /** A whole-response check for every variant of the status; `undefined` when none was given. */
   readonly refine: Refine | undefined;
   /** Phantom: the request view `when` takes; never present at runtime. */
@@ -409,7 +421,7 @@ export function variants<
   const out: ResponseVariants<T, B, V> = {
     kind: "variants",
     table,
-    by: options?.by as B,
+    by: options?.by,
     refine: options?.refine,
   };
   Object.defineProperty(out, VARIANTS_DECL, { value: true, enumerable: false });
@@ -425,7 +437,8 @@ export function isResponseVariants(value: unknown): value is ResponseVariants {
   return (
     typeof value === "object" &&
     value !== null &&
-    (value as { [VARIANTS_DECL]?: unknown })[VARIANTS_DECL] === true
+    VARIANTS_DECL in value &&
+    value[VARIANTS_DECL] === true
   );
 }
 

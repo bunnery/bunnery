@@ -6,14 +6,17 @@ import {
   isString,
 } from "./utils/native";
 
-/** What {@link iterableBodyStream} turns into a stream. */
-export type IterableBody =
-  AsyncIterable<unknown> | (() => AsyncIterable<unknown>);
+/**
+ * What {@link iterableBodyStream} turns into a stream.
+ *
+ * @typeParam T What the iterable yields.
+ */
+export type IterableBody<T> = AsyncIterable<T> | (() => AsyncIterable<T>);
 
 const encoder = new TextEncoder();
 
 /** `chunk` as bytes; what is neither text nor binary is left for Bun to refuse. */
-function toBytes(chunk: unknown): unknown {
+function toBytes<T>(chunk: T): Uint8Array | T {
   if (isString(chunk)) {
     return encoder.encode(chunk);
   }
@@ -40,17 +43,19 @@ function toBytes(chunk: unknown): unknown {
  * As Bun does with the iterable, `null` and `undefined` are left out, and a
  * reader gets strings and binary chunks as `Uint8Array`s.
  */
-export function iterableBodyStream(body: IterableBody): ReadableStream {
+export function iterableBodyStream<T>(
+  body: IterableBody<T>,
+): ReadableStream<Uint8Array | T> {
   // The bug in Bun: docs/bun-bugs/async-iterable-body-no-backpressure.md.
-  let iterator: AsyncIterator<unknown> | undefined;
+  let iterator: AsyncIterator<T> | undefined;
   /** Whether a chunk has been handed over. */
   let started = false;
-  const open = (): AsyncIterator<unknown> =>
+  const open = (): AsyncIterator<T> =>
     (iterator ??= (isFunction(body) ? body() : body)[Symbol.asyncIterator]());
-  return new ReadableStream<unknown>(
+  return new ReadableStream<Uint8Array | T>(
     {
       async pull(controller) {
-        let next: IteratorResult<unknown>;
+        let next: IteratorResult<T>;
         try {
           do {
             next = await open().next();

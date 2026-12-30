@@ -295,7 +295,7 @@ export function signallingRelay<const O extends SignallingOptions>(
     authorize === undefined
       ? checks
       : (req: BunRequest, res: BunResponse, next: NextFunction): void => {
-          void authorize(req, res, (error?: string | Error) =>
+          void authorize(req, res, (error) =>
             error === undefined ? checks(req, res, next) : next(error),
           );
         };

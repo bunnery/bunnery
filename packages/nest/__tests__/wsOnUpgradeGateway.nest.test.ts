@@ -50,7 +50,7 @@ beforeAll(async () => {
       "Sec-WebSocket-Protocol": "other",
       "X-Trace": "trace-1",
     })
-    .setWebSocketUpgradeData({ hash: "#router", custom: "router" });
+    .setWebSocketUpgradeData({ hash: "#router", custom: { from: "router" } });
   app = await NestFactory.create(AppModule, httpAdapter, {
     logger: false,
   });

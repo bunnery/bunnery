@@ -73,7 +73,7 @@ describe("a BunWebSocket replaced after listen()", () => {
     const original = adapter.webSocketAdapter;
     const seenByOriginal: string[] = [];
     const seenBySwapped: string[] = [];
-    original.on("connect", (client: WebSocketClient<unknown>) => {
+    original.on("connect", (client: WebSocketClient<object | undefined>) => {
       seenByOriginal.push(String(client?.data?.path));
     });
 
@@ -87,7 +87,7 @@ describe("a BunWebSocket replaced after listen()", () => {
 
     // The swap, after `listen()`: constructing it registers it on the router.
     const swapped = new BunWebSocketAdapter({ httpAdapter: adapter });
-    swapped.on("connect", (client: WebSocketClient<unknown>) => {
+    swapped.on("connect", (client: WebSocketClient<object | undefined>) => {
       seenBySwapped.push(String(client?.data?.path));
     });
     expect(adapter.getInstance().getBunWebsocket()).toBe(swapped);

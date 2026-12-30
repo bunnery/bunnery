@@ -6,6 +6,13 @@ import { compression, etag } from "../lib";
 import { BunHttpAdapter } from "../lib/BunHttpAdapter";
 import { makeResponse } from "./helpers";
 
+declare module "../lib/BunResponse" {
+  interface BunLocals {
+    /** Set by a test layer. */
+    user?: string;
+  }
+}
+
 /**
  * A text or JSON body sent when no header was set goes out with no `Headers`
  * object (the cheapest `Response` Bun can build). The defaults are the types
@@ -301,8 +308,8 @@ describe("BunResponse: res.locals, as Express", () => {
 
   it("can be replaced", async () => {
     const res = await makeResponse();
-    res.locals = { a: 1 };
-    expect(res.locals).toEqual({ a: 1 });
+    res.locals = { user: "grace" };
+    expect(res.locals).toEqual({ user: "grace" });
   });
 });
 

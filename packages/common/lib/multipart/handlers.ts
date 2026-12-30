@@ -7,6 +7,7 @@ import type {
 } from ".";
 import type { BunRequest } from "../BunRequest";
 import type { MultiPartFileRecord } from "../types/general";
+import type { JsonValue } from "../utils/native";
 import { filterUpload, getBusBoyConfig, removeStorageFiles } from ".";
 import { each, isArray, keys, merge, unset } from "../utils/native";
 import { UploadError } from "./errors";
@@ -41,7 +42,7 @@ export const handleMultipartAnyFiles = async <
   options: TransFormedUploadOptions<TFile>,
 ) => {
   const multiPartResp = await req.getMultiParts(getBusBoyConfig(options));
-  let body: Record<string, unknown> = {};
+  let body: Record<string, JsonValue> = {};
   const files: TFile[] = [];
 
   const removeFiles = async (error?: boolean) => {
@@ -108,7 +109,7 @@ export const handleMultipartFileFields = async <
   options: TransFormedUploadOptions<TFile>,
 ) => {
   const multiPartResp = await req.getMultiParts(getBusBoyConfig(options));
-  let body: Record<string, unknown> = {};
+  let body: Record<string, JsonValue> = {};
   const files: Record<string, TFile[]> = {};
 
   const removeFiles = async (error?: boolean) => {
@@ -185,7 +186,7 @@ export const handleMultipartMultipleFiles = async <
   options: TransFormedUploadOptions<TFile>,
 ) => {
   const multiPartResp = await req.getMultiParts(getBusBoyConfig(options));
-  let body: Record<string, unknown> = {};
+  let body: Record<string, JsonValue> = {};
   const files: TFile[] = [];
 
   const removeFiles = async (error?: boolean) => {
@@ -261,7 +262,7 @@ export const handleMultipartSingleFile = async <
   options: TransFormedUploadOptions<TFile>,
 ) => {
   const multiPartResp = await req.getMultiParts(getBusBoyConfig(options));
-  let body: Record<string, unknown> = {};
+  let body: Record<string, JsonValue> = {};
   let file: TFile | undefined;
 
   const removeFiles = async (error?: boolean) => {
@@ -328,7 +329,7 @@ export const handleNoFiles = async <TFile extends StorageFile = StorageFile>(
   options: TransFormedUploadOptions<TFile>,
 ) => {
   const multiPartResp = await req.getMultiParts(getBusBoyConfig(options));
-  let body: Record<string, unknown> = {};
+  let body: Record<string, JsonValue> = {};
   const files: TFile[] = [];
   const expandedFiles: StorageExpandedFile<TFile> | undefined = undefined;
 

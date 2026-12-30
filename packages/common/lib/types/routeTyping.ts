@@ -1,6 +1,8 @@
 import type { BunRequest } from "../BunRequest";
-import type { BunResponse } from "../BunResponse";
+import type { BunResponse, BunResponseBody } from "../BunResponse";
 import type { JsonValue } from "../utils/native";
+import type { ParsedQuery } from "../utils/queryString";
+import type { matchedRoute, RouteMethod } from "../utils/route";
 import type {
   DefaultRequestBody,
   RouterHandler,
@@ -90,24 +92,30 @@ export type RouterVerbMethod<TRouter> = (
  */
 
 /** What a validator can advertise having parsed. */
-// strict-types decision pending: D17, a top type that phantom shapes and specs are checked against
 export interface ValidationShape {
   /** Parsed `req.params`, when the validator declared a params schema. */
+  // eslint-disable-next-line no-restricted-syntax -- a type-level top: a phantom shape's widest value, which every declared shape is checked against
   params?: unknown;
   /** Parsed `req.query`, when the validator declared a query schema. */
+  // eslint-disable-next-line no-restricted-syntax -- a type-level top: a phantom shape's widest value, which every declared shape is checked against
   query?: unknown;
   /** Parsed `req.body`, when the validator declared a body schema. */
+  // eslint-disable-next-line no-restricted-syntax -- a type-level top: a phantom shape's widest value, which every declared shape is checked against
   body?: unknown;
   /** Parsed headers, read through `req.valid.headers` only (never written back). */
+  // eslint-disable-next-line no-restricted-syntax -- a type-level top: a phantom shape's widest value, which every declared shape is checked against
   headers?: unknown;
   /** Parsed `req.cookies`, when the validator declared a cookies schema. */
+  // eslint-disable-next-line no-restricted-syntax -- a type-level top: a phantom shape's widest value, which every declared shape is checked against
   cookies?: unknown;
   /** Parsed `req.signedCookies`, when the validator declared a signedCookies schema. */
+  // eslint-disable-next-line no-restricted-syntax -- a type-level top: a phantom shape's widest value, which every declared shape is checked against
   signedCookies?: unknown;
   /**
    * The declared responses, status to what a handler may send for it (types
    * the handler's `res`); never on `req.valid`.
    */
+  // eslint-disable-next-line no-restricted-syntax -- a type-level top: a phantom shape's widest value, which every declared shape is checked against
   responses?: unknown;
 }
 
@@ -125,9 +133,7 @@ export type ResolveParams<TPath extends string, S> = S extends {
   : ExtractRouteParams<TPath>;
 
 /** `req.query`: whatever a validator parsed, else the untyped parser output. */
-export type ResolveQuery<S> = S extends { query: infer Q }
-  ? Q
-  : Record<string, unknown>;
+export type ResolveQuery<S> = S extends { query: infer Q } ? Q : ParsedQuery;
 
 /** `req.body`: whatever a validator parsed, else the body-parser union. */
 export type ResolveBody<S> = S extends { body: infer B }
@@ -184,14 +190,21 @@ export type ResolveResponses<S> = S extends { responses: infer M }
  *
  * @internal
  */
-type ResolvedRequest<TParams, S> = BunRequest<
+type ResolvedRequest<
+  TParams,
+  S,
+  TMethod extends RouteMethod = string,
+> = BunRequest<
   TParams,
   ResolveQuery<S>,
   ResolveBody<S>,
   ResolveCookies<S>,
   ResolveSignedCookies<S>,
   ResolveValid<S>
->;
+> & {
+  /** The route being run: a verb's (its method a string) or `all()`'s (none). */
+  route: matchedRoute<TMethod>;
+};
 
 /**
  * The final handler of a chain, with its request narrowed by the path and the
@@ -219,13 +232,18 @@ type ResolvedRequest<TParams, S> = BunRequest<
  * );
  * ```
  */
-export type ResolvedHandler<TPath extends string, S> = TypedRouteHandler<
+export type ResolvedHandler<
+  TPath extends string,
+  S,
+  /** What `req.route.method` holds: a verb's method (`string`), or `undefined` for `all()`. */
+  TMethod extends RouteMethod = string,
+> = TypedRouteHandler<
   ResolveParams<TPath, S>,
   ResolveQuery<S>,
   ResolveBody<S>,
-  unknown,
-  BunResponse<unknown, ResolveResponses<S>>,
-  ResolvedRequest<ResolveParams<TPath, S>, S>
+  BunResponseBody | void,
+  BunResponse<object | undefined, ResolveResponses<S>>,
+  ResolvedRequest<ResolveParams<TPath, S>, S, TMethod>
 >;
 
 /**
@@ -276,14 +294,32 @@ export type MountedHandler<
   TPath extends string,
   TShape,
   THost extends string = "",
+  /** What `req.route.method` holds: a verb's method (`string`), or `undefined` for `all()`. */
+  TMethod extends RouteMethod = string,
 > = TypedRouteHandler<
   ResolveHostedParams<`${TMountPath}${TPath}`, TShape, THost>,
   ResolveQuery<MergeShape<TMountShape, TShape>>,
   ResolveBody<MergeShape<TMountShape, TShape>>,
-  unknown,
-  BunResponse<unknown, ResolveResponses<MergeShape<TMountShape, TShape>>>,
+  BunResponseBody | void,
+  BunResponse<
+    object | undefined,
+    ResolveResponses<MergeShape<TMountShape, TShape>>
+  >,
   ResolvedRequest<
     ResolveHostedParams<`${TMountPath}${TPath}`, TShape, THost>,
-    MergeShape<TMountShape, TShape>
+    MergeShape<TMountShape, TShape>,
+    TMethod
   >
 >;
+
+/**
+ * {@link MountedHandler} for an `all()` route, which stores no method: its
+ * handler's `req.route.method` is `undefined`.
+ */
+export type AllHandler<
+  TMountPath extends string,
+  TMountShape,
+  TPath extends string,
+  TShape,
+  THost extends string = "",
+> = MountedHandler<TMountPath, TMountShape, TPath, TShape, THost, undefined>;

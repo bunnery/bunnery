@@ -217,7 +217,7 @@ export function deferFailure(
     }
     let outcome: { error?: unknown } | undefined;
     try {
-      await handler(req, res, (value?: string | Error) => {
+      await handler(req, res, (value) => {
         outcome = value === undefined ? {} : { error: value };
         return undefined;
       });

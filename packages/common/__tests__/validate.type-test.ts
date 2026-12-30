@@ -6,6 +6,7 @@
  * then reads, because that value is what gets written onto the request.
  * Runtime behaviour is covered in `bunValidate.test.ts`.
  */
+import type { ParsedQuery } from "../lib/utils/queryString";
 import type {
   BunValidateOptions,
   InferValidatedShape,
@@ -46,6 +47,52 @@ type _shape = Expect<
   >
 >;
 
+// The hooks parameter defaults to `undefined`, what an absent `hooks`
+// option is: the default, an explicit `undefined` and the former `unknown`
+// give the same shape, and only a hooks object with a `transform` changes it.
+interface NoHooksSchemas {
+  query: typeof PageQuery;
+  body: typeof TitleBody;
+}
+type _noHooksDefault = Expect<
+  Equal<
+    InferValidatedShape<NoHooksSchemas>,
+    InferValidatedShape<NoHooksSchemas, undefined>
+  >
+>;
+type _noHooksUnknown = Expect<
+  Equal<
+    InferValidatedShape<NoHooksSchemas, undefined>,
+    InferValidatedShape<NoHooksSchemas, unknown>
+  >
+>;
+type _forDefault = Expect<
+  Equal<
+    ValidatedShapeFor<NoHooksSchemas>,
+    ValidatedShapeFor<NoHooksSchemas, undefined, true, undefined>
+  >
+>;
+type _forUnknown = Expect<
+  Equal<
+    ValidatedShapeFor<NoHooksSchemas, undefined>,
+    ValidatedShapeFor<NoHooksSchemas, unknown>
+  >
+>;
+// The control: a transform hook does change the shape, so the assertions
+// above can fail.
+type _withTransform = Expect<
+  Equal<
+    Equal<
+      InferValidatedShape<
+        NoHooksSchemas,
+        { query: { transform: () => string } }
+      >,
+      InferValidatedShape<NoHooksSchemas>
+    >,
+    false
+  >
+>;
+
 /* --- normalize receives each target's raw request value -------------- */
 
 validate(
@@ -65,7 +112,7 @@ validate(
       },
       query: {
         normalize: (value) => {
-          type _v = Expect<Equal<typeof value, Record<string, unknown>>>;
+          type _v = Expect<Equal<typeof value, ParsedQuery>>;
           return value;
         },
       },
@@ -212,7 +259,7 @@ router.get(
   validate({ query: PageQuery }, { replace: false }),
   (_req) => {
     // The request's own query type, not the schema's output.
-    type _q = Expect<Equal<typeof _req.query, Record<string, unknown>>>;
+    type _q = Expect<Equal<typeof _req.query, ParsedQuery>>;
   },
 );
 

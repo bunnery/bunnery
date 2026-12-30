@@ -33,6 +33,7 @@ import type {
   ValidatorMiddleware,
   ViewEngine,
 } from "@bunnery/common";
+import type { AllHandler } from "@bunnery/common/lib/types/routeTyping";
 import type {
   NoValidator,
   ReturnsChecked,
@@ -143,7 +144,7 @@ export type VersionedRoute = (
 ) => Function;
 
 export type WebsocketOptions<
-  customWebsocketDataType = unknown,
+  customWebsocketDataType extends object | undefined = object | undefined,
   routesType extends string = never,
 > = BunWebSocketAdapterOptions<customWebsocketDataType, routesType>;
 
@@ -151,9 +152,9 @@ export type WebsocketOptions<
  * `listen()`'s callback: called with the listening server once it is bound
  * (NestJS passes a no-argument callback, which fits too).
  */
-export type ListenCallback<customWebsocketDataType = unknown> = (
-  server: BunWebSocketServerType<customWebsocketDataType>,
-) => void;
+export type ListenCallback<
+  customWebsocketDataType extends object | undefined = object | undefined,
+> = (server: BunWebSocketServerType<customWebsocketDataType>) => void;
 
 /**
  * What {@link BunHttpAdapter.createMiddlewareFactory} returns: registers
@@ -990,7 +991,9 @@ export type BunBeforeWriteHook = (
  * promise of either to hold it. A throw or rejection goes to the error
  * handling without a request.
  */
-export type BunBeforeReadHook<customWebsocketDataType = unknown> = (
+export type BunBeforeReadHook<
+  customWebsocketDataType extends object | undefined = object | undefined,
+> = (
   request: Request,
   server: BunWebSocketServerType<customWebsocketDataType>,
 ) => Response | void | PromiseLike<Response | void>;
@@ -1274,8 +1277,15 @@ function destroyWhenClientLeaves(signal: AbortSignal, stream: Readable): void {
   stream.once("close", () => signal.removeEventListener("abort", onAbort));
 }
 
+/**
+ * What a verb's implementation takes: any function. Its overloads decide
+ * what a caller may pass; this only has to accept every one of them, the
+ * typed handlers included, whose request is narrower than `RouterHandler`'s.
+ */
+type AnyRouteFunction = (...args: never[]) => unknown;
+
 export class BunHttpAdapter<
-  customWebsocketDataType = unknown,
+  customWebsocketDataType extends object | undefined = object | undefined,
   routesType extends string = never,
 > extends AbstractHttpAdapter<
   BunWebSocketServerType<customWebsocketDataType>,
@@ -4553,14 +4563,14 @@ export class BunHttpAdapter<
       | "search"
       | "options"
       | "query",
-    path: string | RouterHandler | undefined,
-    callbacks: RouterHandler[],
+    path: string | AnyRouteFunction | undefined,
+    callbacks: AnyRouteFunction[],
   ): this {
-    const args: (string | RouterHandler)[] =
+    const args: (string | AnyRouteFunction)[] =
       path == null ? callbacks : [path, ...callbacks];
-    (this.instance[verb] as (...a: (string | RouterHandler)[]) => void)(
-      ...args,
-    );
+    // The router's verb takes what its overloads list; these arguments came
+    // through this adapter's own overloads, the same list.
+    Reflect.apply(this.instance[verb].bind(this.instance), undefined, args);
     return this;
   }
 
@@ -4831,7 +4841,7 @@ export class BunHttpAdapter<
     path: string,
     ...callbacks: WithoutReturns<RouterHandler>[]
   ): this;
-  override get(p?: string | RouterHandler, ...c: RouterHandler[]): this {
+  override get(p?: string | AnyRouteFunction, ...c: AnyRouteFunction[]): this {
     return this.registerVerb("get", p, c);
   }
 
@@ -5031,7 +5041,7 @@ export class BunHttpAdapter<
     path: string,
     ...callbacks: WithoutReturns<RouterHandler>[]
   ): this;
-  override post(p?: string | RouterHandler, ...c: RouterHandler[]): this {
+  override post(p?: string | AnyRouteFunction, ...c: AnyRouteFunction[]): this {
     return this.registerVerb("post", p, c);
   }
 
@@ -5231,7 +5241,7 @@ export class BunHttpAdapter<
     path: string,
     ...callbacks: WithoutReturns<RouterHandler>[]
   ): this;
-  override head(p?: string | RouterHandler, ...c: RouterHandler[]): this {
+  override head(p?: string | AnyRouteFunction, ...c: AnyRouteFunction[]): this {
     return this.registerVerb("head", p, c);
   }
 
@@ -5431,7 +5441,10 @@ export class BunHttpAdapter<
     path: string,
     ...callbacks: WithoutReturns<RouterHandler>[]
   ): this;
-  override delete(p?: string | RouterHandler, ...c: RouterHandler[]): this {
+  override delete(
+    p?: string | AnyRouteFunction,
+    ...c: AnyRouteFunction[]
+  ): this {
     return this.registerVerb("delete", p, c);
   }
 
@@ -5631,7 +5644,7 @@ export class BunHttpAdapter<
     path: string,
     ...callbacks: WithoutReturns<RouterHandler>[]
   ): this;
-  override put(p?: string | RouterHandler, ...c: RouterHandler[]): this {
+  override put(p?: string | AnyRouteFunction, ...c: AnyRouteFunction[]): this {
     return this.registerVerb("put", p, c);
   }
 
@@ -5831,7 +5844,10 @@ export class BunHttpAdapter<
     path: string,
     ...callbacks: WithoutReturns<RouterHandler>[]
   ): this;
-  override patch(p?: string | RouterHandler, ...c: RouterHandler[]): this {
+  override patch(
+    p?: string | AnyRouteFunction,
+    ...c: AnyRouteFunction[]
+  ): this {
     return this.registerVerb("patch", p, c);
   }
 
@@ -6031,7 +6047,10 @@ export class BunHttpAdapter<
     path: string,
     ...callbacks: WithoutReturns<RouterHandler>[]
   ): this;
-  override propfind(p?: string | RouterHandler, ...c: RouterHandler[]): this {
+  override propfind(
+    p?: string | AnyRouteFunction,
+    ...c: AnyRouteFunction[]
+  ): this {
     return this.registerVerb("propfind", p, c);
   }
 
@@ -6231,7 +6250,10 @@ export class BunHttpAdapter<
     path: string,
     ...callbacks: WithoutReturns<RouterHandler>[]
   ): this;
-  override proppatch(p?: string | RouterHandler, ...c: RouterHandler[]): this {
+  override proppatch(
+    p?: string | AnyRouteFunction,
+    ...c: AnyRouteFunction[]
+  ): this {
     return this.registerVerb("proppatch", p, c);
   }
 
@@ -6431,7 +6453,10 @@ export class BunHttpAdapter<
     path: string,
     ...callbacks: WithoutReturns<RouterHandler>[]
   ): this;
-  override mkcol(p?: string | RouterHandler, ...c: RouterHandler[]): this {
+  override mkcol(
+    p?: string | AnyRouteFunction,
+    ...c: AnyRouteFunction[]
+  ): this {
     return this.registerVerb("mkcol", p, c);
   }
 
@@ -6631,7 +6656,7 @@ export class BunHttpAdapter<
     path: string,
     ...callbacks: WithoutReturns<RouterHandler>[]
   ): this;
-  override copy(p?: string | RouterHandler, ...c: RouterHandler[]): this {
+  override copy(p?: string | AnyRouteFunction, ...c: AnyRouteFunction[]): this {
     return this.registerVerb("copy", p, c);
   }
 
@@ -6831,7 +6856,7 @@ export class BunHttpAdapter<
     path: string,
     ...callbacks: WithoutReturns<RouterHandler>[]
   ): this;
-  override move(p?: string | RouterHandler, ...c: RouterHandler[]): this {
+  override move(p?: string | AnyRouteFunction, ...c: AnyRouteFunction[]): this {
     return this.registerVerb("move", p, c);
   }
 
@@ -7031,7 +7056,7 @@ export class BunHttpAdapter<
     path: string,
     ...callbacks: WithoutReturns<RouterHandler>[]
   ): this;
-  override lock(p?: string | RouterHandler, ...c: RouterHandler[]): this {
+  override lock(p?: string | AnyRouteFunction, ...c: AnyRouteFunction[]): this {
     return this.registerVerb("lock", p, c);
   }
 
@@ -7231,7 +7256,10 @@ export class BunHttpAdapter<
     path: string,
     ...callbacks: WithoutReturns<RouterHandler>[]
   ): this;
-  override unlock(p?: string | RouterHandler, ...c: RouterHandler[]): this {
+  override unlock(
+    p?: string | AnyRouteFunction,
+    ...c: AnyRouteFunction[]
+  ): this {
     return this.registerVerb("unlock", p, c);
   }
 
@@ -7240,11 +7268,11 @@ export class BunHttpAdapter<
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
   override all<TPath extends string>(
     path: TPath,
-    handler: MountedHandler<"", EmptyShape, TPath, EmptyShape>,
+    handler: AllHandler<"", EmptyShape, TPath, EmptyShape>,
   ): this;
   override all<TPath extends string, TShape = EmptyShape>(
     path: TPath,
-    handler: MountedHandler<"", EmptyShape, TPath, TShape>,
+    handler: AllHandler<"", EmptyShape, TPath, TShape>,
   ): this;
   override all<
     TPath extends string,
@@ -7255,11 +7283,11 @@ export class BunHttpAdapter<
     path: TPath,
     validator: ValidatorMiddleware<TShape>,
     handler: [TShape] extends [never]
-      ? MountedHandler<"", EmptyShape, TPath, TShape> &
+      ? AllHandler<"", EmptyShape, TPath, TShape> &
           ReturnsChecked<EmptyShape, TReturns, TTable>
       : [TShape] extends [NoValidator]
         ? RouterHandler & ReturnsChecked<EmptyShape, TReturns, TTable>
-        : MountedHandler<"", EmptyShape, TPath, TShape> &
+        : AllHandler<"", EmptyShape, TPath, TShape> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   override all<
@@ -7272,11 +7300,11 @@ export class BunHttpAdapter<
     handler1: RouterHandler,
     validator: ValidatorMiddleware<TShape>,
     handler: [TShape] extends [never]
-      ? MountedHandler<"", EmptyShape, TPath, TShape> &
+      ? AllHandler<"", EmptyShape, TPath, TShape> &
           ReturnsChecked<EmptyShape, TReturns, TTable>
       : [TShape] extends [NoValidator]
         ? RouterHandler & ReturnsChecked<EmptyShape, TReturns, TTable>
-        : MountedHandler<"", EmptyShape, TPath, TShape> &
+        : AllHandler<"", EmptyShape, TPath, TShape> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   override all<
@@ -7290,11 +7318,11 @@ export class BunHttpAdapter<
     handler2: RouterHandler,
     validator: ValidatorMiddleware<TShape>,
     handler: [TShape] extends [never]
-      ? MountedHandler<"", EmptyShape, TPath, TShape> &
+      ? AllHandler<"", EmptyShape, TPath, TShape> &
           ReturnsChecked<EmptyShape, TReturns, TTable>
       : [TShape] extends [NoValidator]
         ? RouterHandler & ReturnsChecked<EmptyShape, TReturns, TTable>
-        : MountedHandler<"", EmptyShape, TPath, TShape> &
+        : AllHandler<"", EmptyShape, TPath, TShape> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   override all<
@@ -7309,11 +7337,11 @@ export class BunHttpAdapter<
     handler3: RouterHandler,
     validator: ValidatorMiddleware<TShape>,
     handler: [TShape] extends [never]
-      ? MountedHandler<"", EmptyShape, TPath, TShape> &
+      ? AllHandler<"", EmptyShape, TPath, TShape> &
           ReturnsChecked<EmptyShape, TReturns, TTable>
       : [TShape] extends [NoValidator]
         ? RouterHandler & ReturnsChecked<EmptyShape, TReturns, TTable>
-        : MountedHandler<"", EmptyShape, TPath, TShape> &
+        : AllHandler<"", EmptyShape, TPath, TShape> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   override all<
@@ -7329,11 +7357,11 @@ export class BunHttpAdapter<
     handler4: RouterHandler,
     validator: ValidatorMiddleware<TShape>,
     handler: [TShape] extends [never]
-      ? MountedHandler<"", EmptyShape, TPath, TShape> &
+      ? AllHandler<"", EmptyShape, TPath, TShape> &
           ReturnsChecked<EmptyShape, TReturns, TTable>
       : [TShape] extends [NoValidator]
         ? RouterHandler & ReturnsChecked<EmptyShape, TReturns, TTable>
-        : MountedHandler<"", EmptyShape, TPath, TShape> &
+        : AllHandler<"", EmptyShape, TPath, TShape> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   override all<
@@ -7350,11 +7378,11 @@ export class BunHttpAdapter<
     handler5: RouterHandler,
     validator: ValidatorMiddleware<TShape>,
     handler: [TShape] extends [never]
-      ? MountedHandler<"", EmptyShape, TPath, TShape> &
+      ? AllHandler<"", EmptyShape, TPath, TShape> &
           ReturnsChecked<EmptyShape, TReturns, TTable>
       : [TShape] extends [NoValidator]
         ? RouterHandler & ReturnsChecked<EmptyShape, TReturns, TTable>
-        : MountedHandler<"", EmptyShape, TPath, TShape> &
+        : AllHandler<"", EmptyShape, TPath, TShape> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   override all<
@@ -7372,11 +7400,11 @@ export class BunHttpAdapter<
     handler6: RouterHandler,
     validator: ValidatorMiddleware<TShape>,
     handler: [TShape] extends [never]
-      ? MountedHandler<"", EmptyShape, TPath, TShape> &
+      ? AllHandler<"", EmptyShape, TPath, TShape> &
           ReturnsChecked<EmptyShape, TReturns, TTable>
       : [TShape] extends [NoValidator]
         ? RouterHandler & ReturnsChecked<EmptyShape, TReturns, TTable>
-        : MountedHandler<"", EmptyShape, TPath, TShape> &
+        : AllHandler<"", EmptyShape, TPath, TShape> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   override all<
@@ -7395,11 +7423,11 @@ export class BunHttpAdapter<
     handler7: RouterHandler,
     validator: ValidatorMiddleware<TShape>,
     handler: [TShape] extends [never]
-      ? MountedHandler<"", EmptyShape, TPath, TShape> &
+      ? AllHandler<"", EmptyShape, TPath, TShape> &
           ReturnsChecked<EmptyShape, TReturns, TTable>
       : [TShape] extends [NoValidator]
         ? RouterHandler & ReturnsChecked<EmptyShape, TReturns, TTable>
-        : MountedHandler<"", EmptyShape, TPath, TShape> &
+        : AllHandler<"", EmptyShape, TPath, TShape> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   override all<
@@ -7419,11 +7447,11 @@ export class BunHttpAdapter<
     handler8: RouterHandler,
     validator: ValidatorMiddleware<TShape>,
     handler: [TShape] extends [never]
-      ? MountedHandler<"", EmptyShape, TPath, TShape> &
+      ? AllHandler<"", EmptyShape, TPath, TShape> &
           ReturnsChecked<EmptyShape, TReturns, TTable>
       : [TShape] extends [NoValidator]
         ? RouterHandler & ReturnsChecked<EmptyShape, TReturns, TTable>
-        : MountedHandler<"", EmptyShape, TPath, TShape> &
+        : AllHandler<"", EmptyShape, TPath, TShape> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   /* --- END generated typed overloads: all --- */
@@ -7431,7 +7459,7 @@ export class BunHttpAdapter<
     path: string,
     ...callbacks: WithoutReturns<RouterHandler>[]
   ): this;
-  override all(p?: string | RouterHandler, ...c: RouterHandler[]): this {
+  override all(p?: string | AnyRouteFunction, ...c: AnyRouteFunction[]): this {
     return this.registerVerb("all", p, c);
   }
 
@@ -7631,7 +7659,10 @@ export class BunHttpAdapter<
     path: string,
     ...callbacks: WithoutReturns<RouterHandler>[]
   ): this;
-  override search(p?: string | RouterHandler, ...c: RouterHandler[]): this {
+  override search(
+    p?: string | AnyRouteFunction,
+    ...c: AnyRouteFunction[]
+  ): this {
     return this.registerVerb("search", p, c);
   }
 
@@ -7831,7 +7862,7 @@ export class BunHttpAdapter<
   ): this;
   /* --- END generated typed overloads: query --- */
   query(path: string, ...callbacks: WithoutReturns<RouterHandler>[]): this;
-  query(p?: string | RouterHandler, ...c: RouterHandler[]): this {
+  query(p?: string | AnyRouteFunction, ...c: AnyRouteFunction[]): this {
     return this.registerVerb("query", p, c);
   }
 
@@ -8031,7 +8062,10 @@ export class BunHttpAdapter<
     path: string,
     ...callbacks: WithoutReturns<RouterHandler>[]
   ): this;
-  override options(p?: string | RouterHandler, ...c: RouterHandler[]): this {
+  override options(
+    p?: string | AnyRouteFunction,
+    ...c: AnyRouteFunction[]
+  ): this {
     return this.registerVerb("options", p, c);
   }
 
@@ -8324,9 +8358,11 @@ export class BunHttpAdapter<
         );
       }
 
-      // `AbstractHttpAdapter` declares the route returns `Function`; what it
-      // really returns is `next()`'s result, which NestJS ignores.
-      return next() as Function;
+      next();
+      // `AbstractHttpAdapter` declares the route returns a `Function`;
+      // nothing reads it (the router ignores a handler's result unless
+      // `returns()` marked it), so it answers `next` itself.
+      return next;
     };
 
     if (
@@ -8498,6 +8534,6 @@ export class BunHttpAdapter<
 }
 
 export class BunNestHttpAdapter<
-  customWebsocketDataType = unknown,
+  customWebsocketDataType extends object | undefined = object | undefined,
   routesType extends string = never,
 > extends BunHttpAdapter<customWebsocketDataType, routesType> {}

@@ -71,6 +71,13 @@ import {
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 
+declare module "@bunnery/common" {
+  interface BunLocals {
+    /** Who supplied the greeting: a view local. */
+    who?: string;
+  }
+}
+
 title("Views: res.render() and BunViews");
 
 const ROOT = join(import.meta.dir, "fixtures", "views");

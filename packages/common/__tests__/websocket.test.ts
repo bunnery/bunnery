@@ -501,6 +501,36 @@ describe("BunWebSocket: standalone server errors", () => {
     }
   });
 
+  it("answers a thrown primitive with a 500 and a thrown plain object with its own status and message", async () => {
+    const { logger } = createTestLogger();
+    const router = new BunRouter();
+    router.setLogger(logger);
+    router.get("/primitive", () => {
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- the case under test: a thrown string
+      throw "boom";
+    });
+    router.get("/plain", () => {
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- the case under test: a thrown plain object
+      throw { status: 400, message: "bad request body" };
+    });
+    const ws = new BunWebSocket({
+      newInstance: true,
+      router,
+      listen: { port: 0 },
+    });
+    try {
+      const primitive = await fetch(`http://127.0.0.1:${ws.port}/primitive`);
+      expect(primitive.status).toBe(500);
+      expect(await primitive.text()).toBe("Internal Server Error");
+
+      const plain = await fetch(`http://127.0.0.1:${ws.port}/plain`);
+      expect(plain.status).toBe(400);
+      expect(await plain.text()).toBe("bad request body");
+    } finally {
+      ws.killServer(ws.getServer());
+    }
+  });
+
   it("lets serverOptions.error replace the default answer", async () => {
     const { logger, events } = createTestLogger();
     const router = new BunRouter();
@@ -980,7 +1010,7 @@ describe("BunWebSocket: removeRouteHandler", () => {
       }).length;
 
     await ws.setRouteHandler("/again", handler, {
-      onUpgrade: () => ({ custom: "before" }),
+      onUpgrade: () => ({ custom: { from: "before" } }),
     });
     const layers = layerCount();
     try {
@@ -989,7 +1019,7 @@ describe("BunWebSocket: removeRouteHandler", () => {
       expect((await rawUpgrade(port, "/again")).status).toBe(404);
 
       await ws.setRouteHandler("/again", handler, {
-        onUpgrade: () => ({ custom: "after" }),
+        onUpgrade: () => ({ custom: { from: "after" } }),
       });
       // The route is revived, not stacked.
       expect(layerCount()).toBe(layers);
@@ -1004,7 +1034,7 @@ describe("BunWebSocket: removeRouteHandler", () => {
 
       // One invocation per event, and the re-registration's hook.
       expect(calls).toEqual(["open", "message hi", "close"]);
-      expect(customs).toEqual(["after"]);
+      expect(customs).toEqual([{ from: "after" }]);
     } finally {
       ws.killServer(ws.getServer());
     }
@@ -1025,20 +1055,20 @@ describe("BunWebSocket: removeRouteHandler", () => {
       message: () => {},
     };
     await ws.setRouteHandler("/kept", record, {
-      onUpgrade: () => ({ custom: "first" }),
+      onUpgrade: () => ({ custom: { from: "first" } }),
     });
     await ws.setRouteHandler(
       "/kept",
       { message: () => {} },
       {
-        onUpgrade: () => ({ custom: "second" }),
+        onUpgrade: () => ({ custom: { from: "second" } }),
       },
     );
     try {
       const { client } = await openClient(`ws://127.0.0.1:${ws.port}/kept`);
       await until(() => customs.length > 0);
       client.close();
-      expect(customs).toEqual(["first"]);
+      expect(customs).toEqual([{ from: "first" }]);
     } finally {
       ws.killServer(ws.getServer());
     }

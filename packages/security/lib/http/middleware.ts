@@ -300,7 +300,7 @@ export function createRouteStage(
     decision: Decision,
     request: Request,
     facts?: RequestFacts,
-  ): unknown => {
+  ): ReturnType<RouterMiddlewareHandler> => {
     const state = stateOf(request);
     if (state !== undefined) state.answered = true;
     return then(
@@ -318,7 +318,7 @@ export function createRouteStage(
     next: NextFunction,
     state: RequestState,
     check: CaptchaCheck,
-  ): unknown => {
+  ): ReturnType<RouterMiddlewareHandler> => {
     state.captcha = check;
     if (check.problem !== undefined) {
       state.answered = true;
@@ -334,7 +334,7 @@ export function createRouteStage(
     res: BunResponse,
     next: NextFunction,
     state: RequestState,
-  ): unknown => {
+  ): ReturnType<RouterMiddlewareHandler> => {
     const refusal = guard?.check(req, state.profile?.crossSite === true);
     if (refusal !== undefined) {
       return refuse(res, csrfDecision(refusal), req.request);
@@ -370,7 +370,7 @@ export function createRouteStage(
     next: NextFunction,
     state: RequestState,
     decision: Decision,
-  ): unknown => {
+  ): ReturnType<RouterMiddlewareHandler> => {
     const facts = state.routeFacts;
     // Without the early hook (securityMiddleware alone), the answer to a
     // challenge is taken here; under installSecurity the early hook took it.
@@ -414,7 +414,7 @@ export function createRouteStage(
     next: NextFunction,
     state: RequestState,
     error: Error,
-  ): unknown => {
+  ): ReturnType<RouterMiddlewareHandler> => {
     logger.error(
       "@bunnery/security: the engine threw; the request was not checked",
       {

@@ -93,7 +93,7 @@ export type EmitsEventMap<M extends EmitsSchemas = EmitsSchemas> = {
  */
 export type TypedSocket<
   M extends EmitsSchemas = EmitsSchemas,
-  TCustom = unknown,
+  TCustom extends object | undefined = object | undefined,
 > = BunNestWebSocketClient<TCustom, EmitsEventMap<M>>;
 
 /** Whether `value` is a Standard Schema (has a `~standard.validate`). */

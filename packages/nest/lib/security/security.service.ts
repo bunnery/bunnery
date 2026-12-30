@@ -577,7 +577,7 @@ export class SecurityService {
       profile,
       skip,
       route
-        ? `${(route.method || req.method).toUpperCase()} ${route.path}`
+        ? `${(typeof route.method === "string" && route.method !== "" ? route.method : req.method).toUpperCase()} ${route.path}`
         : undefined,
     );
   }

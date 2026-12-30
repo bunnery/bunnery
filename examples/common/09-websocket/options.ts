@@ -48,7 +48,9 @@ interface Origin {
 }
 
 /** The `WebSocketHandler` settings of a `BunWebSocket`, without its callbacks. */
-function settingsOf<T>(handler: BunWebSocketHandlerType<T>) {
+function settingsOf<T extends object | undefined>(
+  handler: BunWebSocketHandlerType<T>,
+) {
   return {
     perMessageDeflate: handler.perMessageDeflate,
     idleTimeout: handler.idleTimeout,

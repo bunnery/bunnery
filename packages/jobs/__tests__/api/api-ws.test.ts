@@ -1833,7 +1833,7 @@ describe("sharing a router with other WebSocket routes", () => {
     ws.close();
 
     /** The route table of a `BunWebSocket`, by registered pattern. */
-    const keysOf = (socket: BunWebSocket<unknown>) => [
+    const keysOf = (socket: BunWebSocket<object | undefined>) => [
       ...(
         socket as unknown as { _routeHandlers: Map<string, unknown[]> }
       )._routeHandlers.keys(),

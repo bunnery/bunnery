@@ -21,15 +21,58 @@
  * fuzzed inputs.
  */
 import { defaultOptions, parse as picoqueryParse } from "picoquery";
+import { nullRecord } from "./nullRecord";
 
-/** picoquery's parse options. */
-export type QueryParseOptions = NonNullable<
-  Parameters<typeof picoqueryParse>[1]
->;
+/**
+ * A value of a parsed query string or urlencoded body: a scalar, a list of
+ * values (`a=1&a=2`, `a[]=1`), or an object of them (`a[b]=1`, `a.b=1`).
+ * The default parser produces strings only; a custom `valueDeserializer` may
+ * answer the JSON scalars too (`"5"` read as `5`).
+ *
+ * This is the reading side. @bunnery/client's `QueryValue` is the writing
+ * side, what a client may put into a query string (a `Date`, a `bigint`,
+ * `undefined`), and is a different type.
+ */
+export type QueryValue =
+  | string
+  | number
+  | boolean
+  | null
+  | QueryValue[]
+  | { [key: string]: QueryValue };
 
-// strict-types decision pending: D8, the parsed values are what a value deserializer returns (picoquery types it unknown); records come from Object.create
-/** What the parser answers: picoquery's null-prototype record. */
-export type ParsedQuery = Record<PropertyKey, unknown>;
+/**
+ * What the query parser answers: an object of {@link QueryValue}s, on
+ * picoquery's null prototype, so `constructor` or `__proto__` is plain data.
+ */
+export type ParsedQuery = Record<string, QueryValue>;
+
+/**
+ * picoquery's parse options, with `valueDeserializer` answering a
+ * {@link QueryValue}.
+ */
+export type QueryParseOptions = Omit<
+  NonNullable<Parameters<typeof picoqueryParse>[1]>,
+  "valueDeserializer"
+> & {
+  /**
+   * Turns each value's text into the value stored. picoquery's default keeps
+   * the text as it is.
+   */
+  valueDeserializer?: (value: string, key: PropertyKey) => QueryValue;
+};
+
+/** picoquery's default `valueDeserializer`: the value's text as it is. */
+const keepValueText = (value: string): QueryValue => value;
+
+/** picoquery's parse, typed by what it answers. */
+export function picoquery(
+  input: string,
+  options?: QueryParseOptions,
+): ParsedQuery {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- picoquery's parse answers strings (or the valueDeserializer's QueryValue), arrays and records; its declaration says unknown
+  return picoqueryParse(input, options) as ParsedQuery;
+}
 
 /**
  * Where array indices stop: an index of `base` or more is an object key.
@@ -198,7 +241,7 @@ export function parseFlatQuery(input: string): ParsedQuery | undefined {
           value = decodeComponent(value);
         }
       }
-      out ??= Object.create(QUERY_PROTOTYPE) as ParsedQuery;
+      out ??= nullRecord<QueryValue>(QUERY_PROTOTYPE);
       const current = out[key];
       if (current === undefined) {
         out[key] = value;
@@ -210,7 +253,7 @@ export function parseFlatQuery(input: string): ParsedQuery | undefined {
     }
     start = end + 1;
   }
-  return out ?? (Object.create(QUERY_PROTOTYPE) as ParsedQuery);
+  return out ?? nullRecord<QueryValue>(QUERY_PROTOTYPE);
 }
 
 /** The delimiter's character code, as picoquery reads the option. */
@@ -374,7 +417,7 @@ export function parseNestedQuery(
 ): ParsedQuery {
   if (options.nesting === false) {
     // No nesting: no array is ever built from a key.
-    return picoqueryParse(input, options);
+    return picoquery(input, options);
   }
   if (defaultNestedParseApplies(options)) {
     return parseDefaultNestedQuery(
@@ -382,7 +425,7 @@ export function parseNestedQuery(
       options.arrayRepeatSyntax === "bracket",
       limit,
       false,
-    ) as ParsedQuery;
+    );
   }
   const delimiter = delimiterCode(options);
   // A custom key deserializer can turn any key into a number, so the string
@@ -391,7 +434,7 @@ export function parseNestedQuery(
     options.keyDeserializer === undefined &&
     !mayHoldCappedKey(input, delimiter, limit.base)
   ) {
-    return picoqueryParse(input, options);
+    return picoquery(input, options);
   }
   const max = limit.perPair
     ? Math.max(limit.base, countPairs(input, delimiter))
@@ -452,16 +495,30 @@ function isCappedKey(key: PropertyKey, limit: number): boolean {
 }
 
 /** An array's entries as an object: its indices, then any other keys. */
-function arrayToObject(array: unknown[]): Record<PropertyKey, unknown> {
-  const record: Record<PropertyKey, unknown> = {};
-  for (const key of Object.keys(array)) {
-    record[key] = (array as unknown as Record<string, unknown>)[key];
+function arrayToObject(array: QueryValue[]): Container {
+  const record: Container = {};
+  for (const [key, value] of Object.entries(array)) {
+    record[key] = value;
   }
   return record;
 }
 
+/**
+ * picoquery's test for a list it appends a repeated key to: a value with a
+ * truthy `pop`. A record holding a `pop` key passes too, as in picoquery,
+ * whose `push` then throws.
+ */
+function isPicoqueryList(value: QueryValue): value is QueryValue[] {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "pop" in value &&
+    Boolean(Reflect.get(value, "pop"))
+  );
+}
+
 /** A container picoquery's parse descends into: a record or an array. */
-type Container = Record<PropertyKey, unknown>;
+type Container = Record<PropertyKey, QueryValue>;
 
 /**
  * picoquery's `getDeepObject` with the limit: the container `obj[key]`
@@ -484,9 +541,11 @@ function getDeepContainer(
     if (Array.isArray(current) && isCappedKey(nextKey, limit)) {
       return (obj[key] = arrayToObject(current));
     }
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the port of picoquery's parse descends records and arrays alike by key, as picoquery does, and answers what picoquery answers
     return current as Container;
   }
   if (!forceObject && isNumericKey(nextKey)) {
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the port of picoquery's parse descends records and arrays alike by key, as picoquery does, and answers what picoquery answers
     return (obj[key] = isCappedKey(nextKey, limit) ? {} : []) as Container;
   }
   return (obj[key] = {});
@@ -505,7 +564,7 @@ export function parseCappedQuery(
   limit: number,
 ): ParsedQuery {
   const {
-    valueDeserializer = defaultOptions.valueDeserializer,
+    valueDeserializer = keepValueText,
     keyDeserializer = defaultOptions.keyDeserializer,
     arrayRepeatSyntax = defaultOptions.arrayRepeatSyntax,
     nesting = defaultOptions.nesting,
@@ -516,7 +575,7 @@ export function parseCappedQuery(
   const charDelimiter =
     typeof delimiter === "string" ? delimiter.charCodeAt(0) : delimiter;
   const isJsNestingSyntax = nestingSyntax === "js";
-  const result = Object.create(QUERY_PROTOTYPE) as ParsedQuery;
+  const result = nullRecord<QueryValue>(QUERY_PROTOTYPE);
   const inputLength = input.length;
   let value = "";
   let startingIndex = -1;
@@ -606,12 +665,11 @@ export function parseCappedQuery(
         fitKey(currentKey);
         const newValue = valueDeserializer(value, currentKey);
         if (arrayRepeat) {
-          const currentValue = currentObj[currentKey] as
-            { pop?: unknown; push: (item: unknown) => void } | undefined;
+          const currentValue = currentObj[currentKey];
           if (currentValue === undefined) {
             currentObj[currentKey] =
               arrayRepeatBracketIndex > -1 ? [newValue] : newValue;
-          } else if (currentValue.pop) {
+          } else if (isPicoqueryList(currentValue)) {
             currentValue.push(newValue);
           } else {
             currentObj[currentKey] = [currentValue, newValue];
@@ -772,11 +830,27 @@ export function parseDefaultNestedQuery(
   input: string,
   bracketRepeat: boolean,
   limit: ArrayIndexLimit,
+  stopAtEncodedBracket: false,
+  from?: number,
+  into?: ParsedQuery,
+): ParsedQuery;
+export function parseDefaultNestedQuery(
+  input: string,
+  bracketRepeat: boolean,
+  limit: ArrayIndexLimit,
+  stopAtEncodedBracket: boolean,
+  from?: number,
+  into?: ParsedQuery,
+): ParsedQuery | undefined;
+export function parseDefaultNestedQuery(
+  input: string,
+  bracketRepeat: boolean,
+  limit: ArrayIndexLimit,
   stopAtEncodedBracket: boolean,
   from = 0,
   into?: ParsedQuery,
 ): ParsedQuery | undefined {
-  const result = into ?? (Object.create(QUERY_PROTOTYPE) as ParsedQuery);
+  const result = into ?? nullRecord<QueryValue>(QUERY_PROTOTYPE);
   const inputLength = input.length;
   let value = "";
   // At `from`, the state just after the `&` before it (or at the start).
@@ -859,12 +933,11 @@ export function parseDefaultNestedQuery(
         ) {
           currentObj = parentObj[parentKey] = arrayToObject(currentObj);
         }
-        const currentValue = currentObj[currentKey] as
-          { pop?: unknown; push: (item: unknown) => void } | undefined;
+        const currentValue = currentObj[currentKey];
         if (currentValue === undefined) {
           currentObj[currentKey] =
             arrayRepeatBracketIndex > -1 ? [value] : value;
-        } else if (currentValue.pop) {
+        } else if (isPicoqueryList(currentValue)) {
           currentValue.push(value);
         } else {
           currentObj[currentKey] = [currentValue, value];
@@ -982,15 +1055,13 @@ function getDeepNested(
     if (Array.isArray(current) && isCappedUnder(nextKey, input, limit)) {
       return (obj[key] = arrayToObject(current));
     }
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the port of picoquery's parse descends records and arrays alike by key, as picoquery does, and answers what picoquery answers
     return current as Container;
   }
   // picoquery's test for a key that makes an array (`key * 0` is
   // `Number(key) * 0`).
-  if (
-    !forceObject &&
-    (nextKey as unknown as number) * 0 === 0 &&
-    !nextKey.includes(".")
-  ) {
+  if (!forceObject && Number(nextKey) * 0 === 0 && !nextKey.includes(".")) {
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the port of picoquery's parse descends records and arrays alike by key, as picoquery does, and answers what picoquery answers
     return (obj[key] = isCappedUnder(nextKey, input, limit)
       ? {}
       : []) as Container;

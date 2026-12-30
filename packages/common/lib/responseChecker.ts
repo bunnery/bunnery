@@ -36,8 +36,9 @@ import type {
   ResponseValidationError,
   ResponseValidationMode,
 } from "./responseValidation";
-import { ResponseContractGate, toOutboundDef } from "./responseValidation";
+import { ResponseContractGate, readOutboundDef } from "./responseValidation";
 import { noopLogger, resolveLogger } from "./logging";
+import type { Unchecked } from "./utils/unchecked";
 
 /** The options of {@link createResponseChecker}. */
 export interface ResponseCheckerOptions {
@@ -110,7 +111,7 @@ export interface ResponseCheckView {
    * `"bytes"`, the `Blob` for `"blob"`, and the body's stream or bytes for
    * `"native"` (read only under a whole-body schema).
    */
-  readonly body?: unknown;
+  readonly body?: Unchecked;
   /**
    * The `Content-Type` in force; read from the headers when unset, and
    * `"application/json"` for a `"json"` body without one.
@@ -185,7 +186,7 @@ export function createResponseChecker(
         };
   const build = (output: ResponseOutputMode): ResponseContractGate =>
     new ResponseContractGate(
-      toOutboundDef(responses, "createResponseChecker()"),
+      readOutboundDef(responses, "createResponseChecker()"),
       mode,
       () => logger,
       format,
@@ -212,7 +213,8 @@ export function createResponseChecker(
         (view.kind === "json" ? "application/json" : undefined);
       const response = new Response(
         view.kind === "native"
-          ? ((view.body ?? null) as ConstructorParameters<typeof Response>[0])
+          ? // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a commit's body under its kind: the response that committed it chose the kind from the body it holds
+            ((view.body ?? null) as ConstructorParameters<typeof Response>[0])
           : null,
         { status: view.status, headers: view.headers },
       );

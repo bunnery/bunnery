@@ -18,7 +18,7 @@
  * It lives at the package root, not the browser-safe `/contract` entry,
  * because it reads the router.
  */
-import type { Route } from "./utils/route";
+import type { Route, RouteCallback } from "./utils/route";
 import type { ContractDescription, ContractEntry } from "./contract/describe";
 import { describeContract, mergeContracts } from "./contract/describe";
 import { httpTransport } from "./contract/http";
@@ -33,43 +33,13 @@ import type {
   ResponseSchemas,
   ResponseValidationMode,
 } from "./responseValidation";
-import { mergeOutboundDefs, toOutboundDef } from "./responseValidation";
+import { mergeOutboundDefs, readOutboundDef } from "./responseValidation";
 import type { ThrottlePolicy } from "./throttle";
 import { throttlePoliciesFor } from "./throttle";
 import type { Jsonify } from "./utils/native";
+import type { Unchecked } from "./utils/unchecked";
 import { CAPTURE_PARAM } from "./utils/expressPath";
 import type { BunRouter } from "./BunRouter";
-
-/**
- * The fields of a BunRouter route record the listing reads: a routejs `Route`
- * plus BunRouter's tags (`RouteWithGroup`, `lib/BunRouter.ts`). Structural,
- * so a route from a plain `@routejs/router` `Router` (no tags) reads as an
- * endpoint when it has a `path` — the router's own flatten rule.
- */
-interface RouteRecord {
-  /** The route's host pattern; set on host-scoped routes (`domain()`). */
-  readonly host: string | null;
-  /** The route's method (upper-case), an array of them (`any()`), or null (`all()`, `use()`). */
-  readonly method: string | string[] | null;
-  /** The path as written; `null` on middleware and pathless `all()` handlers. */
-  readonly path: string | null;
-  /** The capture names (a name repeats across an alternation's alternatives). */
-  readonly params: string[] | null;
-  /** BunRouter's endpoint tag: `true` for verb/`all` route handlers. */
-  readonly isEndpoint?: boolean;
-  /** What the matcher does with each capture, by index (wildcards take an array). */
-  readonly paramKinds?: readonly number[];
-  /** Builds a concrete path from params (`route(name, params)`'s builder). */
-  readonly compilePathRegexpToPath?: (params?: object) => string;
-  /** The innermost router's `responseValidation` that set one, carried per route. */
-  readonly responseValidation?: ResponseValidationMode;
-  /** The innermost router's `responseOutput` that set one, carried per route. */
-  readonly responseOutput?: ResponseOutputMode;
-  /** Every enclosing router's `commonResponses`, outermost first (compiled). */
-  readonly commonResponses?: readonly OutboundDef[];
-  /** The route's callbacks, in registration order. */
-  readonly callbacks: readonly unknown[];
-}
 
 /** The origin the router-level `commonResponses` merge records on the rows it wins. */
 const COMMON_RESPONSES_ORIGIN = "router commonResponses";
@@ -80,23 +50,24 @@ const COMMON_RESPONSES_ORIGIN = "router commonResponses";
  * the mount path they run under (`req.baseUrl`, e.g. `"/users"`), and the
  * route's own callbacks by its key (`"GET /users/:id"`).
  */
-function defaultOrigin(callback: unknown, index: number): string {
-  const name =
-    typeof callback === "function"
-      ? (callback as { name?: string }).name
-      : undefined;
+function defaultOrigin<L>(callback: L, index: number): string {
+  const name = typeof callback === "function" ? callback.name : undefined;
   return typeof name === "string" && name !== "" ? name : `layer #${index}`;
 }
 
-/** What {@link effectiveContract} takes. */
-export interface EffectiveContractOptions {
+/**
+ * What {@link effectiveContract} takes.
+ *
+ * @typeParam L The layers' type: a route's callbacks by default.
+ */
+export interface EffectiveContractOptions<L = RouteCallback> {
   /** Receives the merge's warnings (a part refined by an inner layer). */
   readonly logger?: LoggerLike;
   /**
    * Names a layer (what its won rows record as `origin`), by its position in
    * `layers`. Default: the callback's function name, else `layer #i`.
    */
-  readonly origins?: (callback: unknown, index: number) => string;
+  readonly origins?: (callback: L, index: number) => string;
   /**
    * A router-level response table merged **under** the layers' outbound side
    * (the innermost wins), as a route record carries it: either
@@ -126,9 +97,9 @@ export interface EffectiveContractOptions {
  * @param layers  The callbacks that run for the route, outermost first (the pipeline's order).
  * @param options See {@link EffectiveContractOptions}.
  */
-export function effectiveContract(
-  layers: readonly unknown[],
-  options: EffectiveContractOptions = {},
+export function effectiveContract<L>(
+  layers: readonly L[],
+  options: EffectiveContractOptions<L> = {},
 ): AnyContract | undefined {
   const carried: { contract: AnyContract; origin: string }[] = [];
   layers.forEach((callback, index) => {
@@ -158,7 +129,7 @@ export function effectiveContract(
   if (http !== undefined && options.commonResponses !== undefined) {
     const def = Array.isArray(options.commonResponses)
       ? mergeOutboundDefs(options.commonResponses)
-      : toOutboundDef(
+      : readOutboundDef(
           options.commonResponses,
           "effectiveContract(): commonResponses",
         );
@@ -232,7 +203,7 @@ export interface ListedRoute {
    * operation. @bunnery/nest's `@Encrypted()` documents a controller's route
    * the same way.
    */
-  readonly extensions?: Readonly<Record<string, unknown>>;
+  readonly extensions?: Readonly<Record<string, Unchecked>>;
 }
 
 /**
@@ -249,23 +220,36 @@ const EXTENSIONS: unique symbol = Symbol.for(
   "@bunnery/common.operationExtensions",
 );
 
-/** The reflect-metadata polyfill's reader, when it is loaded (a Nest application's always is); read structurally. */
-const reflectMeta = Reflect as unknown as {
-  getMetadata?: (key: unknown, target: object) => unknown;
-};
+/** The global `Reflect`, read structurally for the reflect-metadata polyfill's reader. */
+const reflect: object = Reflect;
+
+/** Whether `holder` has the reflect-metadata polyfill's reader (a Nest application's `Reflect` always does). */
+function hasMetadataReader(holder: object): holder is {
+  getMetadata: (key: symbol, target: object) => Unchecked;
+} {
+  return "getMetadata" in holder && typeof holder.getMetadata === "function";
+}
+
+/** `value` when it is an object of extensions (any non-null object), else `undefined`. */
+function readExtensions(
+  value: unknown,
+): Readonly<Record<string, Unchecked>> | undefined {
+  return typeof value === "object" && value !== null
+    ? Object.fromEntries(Object.entries(value))
+    : undefined;
+}
 
 /** The extensions `callbacks` document their route with, the innermost winning a name. */
 function extensionsOf(
-  callbacks: readonly unknown[],
-): Record<string, unknown> | undefined {
-  let found: Record<string, unknown> | undefined;
+  callbacks: readonly RouteCallback[],
+): Record<string, Unchecked> | undefined {
+  let found: Record<string, Unchecked> | undefined;
   for (const callback of callbacks) {
-    if (typeof callback !== "function") continue;
-    const own = (callback as { [EXTENSIONS]?: Record<string, unknown> })[
-      EXTENSIONS
-    ];
-    const recorded = reflectMeta.getMetadata?.(EXTENSIONS, callback) as
-      Record<string, unknown> | undefined;
+    const own =
+      EXTENSIONS in callback ? readExtensions(callback[EXTENSIONS]) : undefined;
+    const recorded = hasMetadataReader(reflect)
+      ? readExtensions(reflect.getMetadata(EXTENSIONS, callback))
+      : undefined;
     if (own !== undefined || recorded !== undefined)
       found = { ...found, ...recorded, ...own };
   }
@@ -282,13 +266,14 @@ export interface ListRoutesOptions {
    * for middleware, the route's key (`"GET /users/:id"`) for its own
    * callbacks, `layer #i` where neither applies.
    */
-  readonly origins?: (callback: unknown, index: number) => string;
+  readonly origins?: (callback: RouteCallback, index: number) => string;
 }
 
 /** The representative value a synthesized path fills a capture with. */
-function captureValues(route: RouteRecord): Record<string, string | string[]> {
+function captureValues(route: Route): Record<string, string | string[]> {
   const values: Record<string, string | string[]> = {};
-  (route.params ?? []).forEach((name, index) => {
+  route.params.forEach((param, index) => {
+    const name = String(param);
     const kind = route.paramKinds?.[index];
     values[name] = kind === undefined || kind === CAPTURE_PARAM ? name : [name];
   });
@@ -303,7 +288,7 @@ function captureValues(route: RouteRecord): Record<string, string | string[]> {
  * (`/re/:id(\d+)` — nothing says which value matches), a host-scoped route
  * (its host pattern is part of the match), or a pathless `all()` handler.
  */
-function synthesizePath(route: RouteRecord): string | undefined {
+function synthesizePath(route: Route): string | undefined {
   if (route.host != null) return undefined;
   const path = route.path;
   if (path == null || path.includes("(")) return undefined;
@@ -320,8 +305,8 @@ function synthesizePath(route: RouteRecord): string | undefined {
 }
 
 /** Whether a replayed layer is an error handler (Express's arity rule): those carry no contract. */
-function isErrorCallback(callback: unknown): boolean {
-  return typeof callback === "function" && callback.length === 4;
+function isErrorCallback(callback: RouteCallback): boolean {
+  return callback.length === 4;
 }
 
 /**
@@ -349,7 +334,7 @@ export function listRoutes(
   router: BunRouter,
   options: ListRoutesOptions = {},
 ): ListedRoute[] {
-  const routes = router.routes() as Route[] as RouteRecord[];
+  const routes = router.routes();
   const listed: ListedRoute[] = [];
   routes.forEach((route, routeIndex) => {
     if (!(route.isEndpoint ?? route.path != null)) return;
@@ -358,10 +343,10 @@ export function listRoutes(
     const own = `${method} ${path}`;
 
     const synthesized = synthesizePath(route);
-    let callbacks: unknown[] | undefined;
+    let callbacks: RouteCallback[] | undefined;
     let originNames: string[] | undefined;
     /** The callbacks of other routes (middleware) that run before this one. */
-    const outer: unknown[] = [];
+    const outer: RouteCallback[] = [];
     if (synthesized !== undefined) {
       const layers = router.getMatchedLayers({
         requestHost: "localhost",
@@ -398,7 +383,7 @@ export function listRoutes(
     // not (or none could be synthesized), fall back to the route's own
     // callbacks, marked partial.
     const partial = callbacks === undefined;
-    const routeCallbacks: unknown[] = callbacks ?? [];
+    const routeCallbacks: RouteCallback[] = callbacks ?? [];
     const routeOriginNames: string[] = originNames ?? [];
     if (partial) {
       for (const callback of route.callbacks) {
@@ -408,7 +393,7 @@ export function listRoutes(
       }
     }
 
-    const byCallback = new Map<unknown, string>();
+    const byCallback = new Map<RouteCallback, string>();
     routeCallbacks.forEach((callback, index) => {
       if (!byCallback.has(callback)) {
         byCallback.set(callback, routeOriginNames[index]);
@@ -432,7 +417,8 @@ export function listRoutes(
       key: own,
       method,
       path,
-      params: route.params ?? [],
+      // An unnamed capture's key is its number; listed as a string.
+      params: route.params.map(String),
       routeIndex,
       contract: contract === undefined ? undefined : describeContract(contract),
       ...(route.responseValidation === undefined
@@ -481,7 +467,9 @@ const ANNOTATION_KEYS = new Set([
  * annotations) decides "accepts `undefined`" here; anything else falls to the
  * schema itself.
  */
-function constrainsValue(document: Record<string, unknown>): boolean {
+function constrainsValue(
+  document: Readonly<Record<string, Unchecked>>,
+): boolean {
   return Object.keys(document).some((key) => !ANNOTATION_KEYS.has(key));
 }
 
@@ -514,7 +502,7 @@ export function bodyPlacement(row: ContractEntry): BodyPlacement {
   if (schema === null) return { mediaType, required: false };
   const converter = jsonSchemaOf(schema);
   if (converter !== undefined) {
-    let document: Record<string, unknown> | undefined;
+    let document: Readonly<Record<string, Unchecked>> | undefined;
     try {
       document = converter.input({ target: "draft-2020-12" });
     } catch {
@@ -525,14 +513,14 @@ export function bodyPlacement(row: ContractEntry): BodyPlacement {
     }
     if (isDocumented(schema)) return { mediaType, required: true };
   }
-  let verdict: unknown;
+  let verdict: ReturnType<(typeof schema)["~standard"]["validate"]>;
   try {
     verdict = schema["~standard"].validate(undefined);
   } catch {
     return { mediaType, required: true };
   }
   if (isPromiseLike(verdict)) return { mediaType, required: true };
-  const failed = (verdict as { issues?: unknown }).issues !== undefined;
+  const failed = verdict.issues !== undefined;
   return { mediaType, required: failed };
 }
 

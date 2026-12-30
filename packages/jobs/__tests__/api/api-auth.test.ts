@@ -872,7 +872,7 @@ describe("CSRF guard through router.fetch", () => {
     const r = new BunRouter();
     const ok = (
       _req: BunRequest,
-      res: { json: (body: Record<string, unknown>) => unknown },
+      res: { json: (body: Record<string, unknown>) => void },
     ) => res.json({ ok: true });
     r.post("/m", csrfGuard(config.csrf), ok);
     r.patch("/m", csrfGuard(config.csrf), ok);
