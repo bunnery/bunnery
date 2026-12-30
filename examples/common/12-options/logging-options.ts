@@ -688,11 +688,23 @@ step("fromWinston");
   logger.fatal("the end", { code: 9 });
   logger.error("failed", { error: failure });
   checkEqual(
-    "winston: (level, message, meta); fatal flagged, the Error in meta.error",
+    "winston: (level, message, meta); fatal flagged, the Error in meta.error as plain data",
     calls.map((call) => call.args),
     [
       ["error", "the end", { code: 9, fatal: true }],
-      ["error", "failed", { error: failure }],
+      // Plain data, which winston's json format prints: an Error's name,
+      // message and stack are not enumerable, so the Error itself printed {}.
+      [
+        "error",
+        "failed",
+        {
+          error: {
+            name: failure.name,
+            message: failure.message,
+            stack: failure.stack,
+          },
+        },
+      ],
     ],
   );
 }
