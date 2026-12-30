@@ -350,7 +350,8 @@ consumer type check.
 
 | Nest | Express | |
 |---|---|---|
-| 12.4.2 | 5.3.0 | the latest 12 |
+| 12.8.0 | 5.3.0 | the latest 12, what `^12.0.0` installs today |
+| 12.4.2 | 5.3.0 | the release it is developed against |
 | 12.0.0 | 5.2.1 | Nest 12's floor |
 | 12.1.3, 12.2.0, 12.3.0, 12.3.3, 12.4.0, 12.4.1 | 5.2.1 (12.1.3), 5.3.0 | |
 | 11.2.12 | 5.2.1 | the latest 11 |
