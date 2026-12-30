@@ -224,6 +224,30 @@ describe("the udp-reverse binding", () => {
     ).toEqual([]);
   });
 
+  it("tells each dialer once that the binding is experimental, however many sessions it opens", async () => {
+    const port = await freePort();
+    const jobs = context();
+    listening(jobs, { listen: `udp://127.0.0.1:${port}` });
+    const experimental = (logs: { message: string }[]) =>
+      logs.filter((line) => line.message.includes("experimental"));
+    const first = executor();
+    const second = executor();
+    const one = await dialing(first.executor, {
+      url: `udp://127.0.0.1:${port}`,
+      sessions: 2,
+    });
+    const two = await dialing(second.executor, {
+      url: `udp://127.0.0.1:${port}`,
+    });
+    await waitFor(() => one.sessions === 2 && two.connected, {
+      timeout: 10_000,
+    });
+    // A second dialer in the same process is told too: it is its own line.
+    expect(experimental(first.logs)).toHaveLength(1);
+    expect(experimental(second.logs)).toHaveLength(1);
+    expect(experimental(second.logs)[0]).toMatchObject({ level: "info" });
+  });
+
   it("carries jobs on several sessions of one executor, each its own connection id", async () => {
     const port = await freePort();
     const jobs = context();
