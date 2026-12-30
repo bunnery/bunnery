@@ -14,7 +14,6 @@ import type {
   IdentifierPolicy,
   LoginProfilePolicy,
   PresetSetting,
-  ProfilesPolicy,
 } from "../policy/types";
 import { DETECTOR_PRESETS } from "../policy/presets";
 import { compileGlob } from "../rules/glob";
@@ -292,11 +291,7 @@ const COMPILED = new WeakMap<CompiledPolicy, CompiledSensitive>();
 export function sensitiveOf(policy: CompiledPolicy): CompiledSensitive {
   let compiled = COMPILED.get(policy);
   if (compiled === undefined) {
-    const source = policy.source as {
-      profiles?: ProfilesPolicy;
-      identifiers?: IdentifierPolicy;
-      presets?: Readonly<Record<string, PresetSetting>>;
-    };
+    const source = policy.source;
     const login = compileLogin(source.profiles?.login, source.presets);
     compiled = Object.freeze({
       login: policy.mode === "off" ? undefined : login,

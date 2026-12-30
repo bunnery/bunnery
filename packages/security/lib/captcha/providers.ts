@@ -99,10 +99,14 @@ function isCaptchaProvider(value: unknown): value is CaptchaProvider {
   return (
     typeof value === "object" &&
     value !== null &&
-    typeof (value as CaptchaProvider).assess === "function" &&
-    typeof (value as CaptchaProvider).issue === "function" &&
-    typeof (value as CaptchaProvider).field === "string" &&
-    typeof (value as CaptchaProvider).answers === "object"
+    "assess" in value &&
+    typeof value.assess === "function" &&
+    "issue" in value &&
+    typeof value.issue === "function" &&
+    "field" in value &&
+    typeof value.field === "string" &&
+    "answers" in value &&
+    typeof value.answers === "object"
   );
 }
 

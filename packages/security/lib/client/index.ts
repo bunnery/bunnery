@@ -61,7 +61,7 @@ async function problemOf(
   if (response.status !== 403) return undefined;
   if (!(response.headers.get("content-type") ?? "").includes("json"))
     return undefined;
-  const body: unknown = await response
+  const body = await response
     .clone()
     .json()
     .catch(() => undefined);

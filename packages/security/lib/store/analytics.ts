@@ -20,9 +20,8 @@ import type {
   Tier,
   TopKQuery,
 } from "./types";
-import { ConfigError } from "@bunnery/common";
+import { ConfigError, isArray, jsonClone } from "@bunnery/common";
 import { decodePageCursor, encodePageCursor } from "@bunnery/sql/cursor";
-import { jsonBody } from "./shared";
 import {
   MAX_BATCH_COUNTERS,
   MAX_BATCH_EVENTS,
@@ -127,7 +126,10 @@ export function dimsMatch(key: string, needles: readonly string[]): boolean {
 }
 
 /** Throws a `ConfigError` unless `value` is a usable dimension map. */
-function checkDims(dims: unknown, what: string): void {
+function checkDims(
+  dims: Readonly<Record<string, string>> | undefined,
+  what: string,
+): void {
   if (dims === undefined) return;
   if (typeof dims !== "object" || dims === null || Array.isArray(dims)) {
     throw new ConfigError(
@@ -155,8 +157,8 @@ function checkDims(dims: unknown, what: string): void {
 }
 
 /** Throws a `ConfigError` unless `value` is epoch milliseconds. */
-function checkTime(value: unknown, what: string): asserts value is number {
-  if (!Number.isSafeInteger(value) || (value as number) < 0) {
+function checkTime(value: number, what: string): void {
+  if (!Number.isSafeInteger(value) || value < 0) {
     throw new ConfigError(
       `security store: ${what} must be epoch milliseconds`,
       {
@@ -184,7 +186,7 @@ export function checkTier(
   tier: unknown,
   what = "a tier",
 ): asserts tier is Tier {
-  if (!TIERS.includes(tier as Tier)) {
+  if (tier !== "minute" && tier !== "hour" && tier !== "day") {
     throw new ConfigError(
       `security store: ${what} is "minute", "hour" or "day", not "${String(tier)}"`,
     );
@@ -223,8 +225,10 @@ export function counterKey(row: Omit<ResolvedCounter, "value">): string {
  * never upserts a row twice); throws a `ConfigError` naming the first bad
  * row.
  */
-export function resolveCounters(rows: unknown): ResolvedCounter[] {
-  if (!Array.isArray(rows)) {
+export function resolveCounters(
+  rows: readonly CounterRow[],
+): ResolvedCounter[] {
+  if (!isArray(rows)) {
     throw new ConfigError("security store: counters must be a list of rows");
   }
   if (rows.length > MAX_BATCH_COUNTERS) {
@@ -233,12 +237,11 @@ export function resolveCounters(rows: unknown): ResolvedCounter[] {
     );
   }
   const merged = new Map<string, ResolvedCounter>();
-  for (const [index, item] of (rows as unknown[]).entries()) {
+  for (const [index, row] of rows.entries()) {
     const what = `counter row ${index}`;
-    if (typeof item !== "object" || item === null) {
+    if (typeof row !== "object" || row === null) {
       throw new ConfigError(`security store: ${what} must be an object`);
     }
-    const row = item as Partial<CounterRow>;
     checkText(row.service, `${what}'s service`, MAX_EVENT_ID);
     const tier = row.tier ?? "minute";
     checkTier(tier, `${what}'s tier`);
@@ -249,7 +252,7 @@ export function resolveCounters(rows: unknown): ResolvedCounter[] {
       );
     }
     checkDims(row.dims, what);
-    if (!Number.isSafeInteger(row.value) || (row.value as number) < 0) {
+    if (!Number.isSafeInteger(row.value) || row.value < 0) {
       throw new ConfigError(
         `security store: ${what}'s value must be a non-negative whole number`,
       );
@@ -260,7 +263,7 @@ export function resolveCounters(rows: unknown): ResolvedCounter[] {
       bucket: bucketOf(row.at, tier),
       metric: row.metric,
       dims: dimsKey(row.dims),
-      value: row.value as number,
+      value: row.value,
     };
     const key = counterKey(resolved);
     const before = merged.get(key);
@@ -308,11 +311,11 @@ export function carryUp(
 
 /** Checks a batch id and its events; throws a `ConfigError` naming the first bad one. */
 export function resolveEvents(
-  batchId: unknown,
-  events: unknown,
+  batchId: string,
+  events: readonly SecurityEvent[],
 ): SecurityEvent[] {
   checkText(batchId, "a batch id", MAX_FIELD);
-  if (!Array.isArray(events)) {
+  if (!isArray(events)) {
     throw new ConfigError("security store: events must be a list");
   }
   if (events.length > MAX_BATCH_EVENTS) {
@@ -320,12 +323,11 @@ export function resolveEvents(
       `security store: at most ${MAX_BATCH_EVENTS} events a batch, not ${events.length}`,
     );
   }
-  return (events as unknown[]).map((item, index) => {
+  return events.map((event, index) => {
     const what = `event ${index}`;
-    if (typeof item !== "object" || item === null) {
+    if (typeof event !== "object" || event === null) {
       throw new ConfigError(`security store: ${what} must be an object`);
     }
-    const event = item as Partial<SecurityEvent>;
     checkText(event.id, `${what}'s id`, MAX_EVENT_ID);
     checkTime(event.at, `${what}'s at`);
     checkText(event.service, `${what}'s service`, MAX_EVENT_ID);
@@ -335,7 +337,7 @@ export function resolveEvents(
         checkText(event[field], `${what}'s ${field}`);
     }
     if (event.rules !== undefined) {
-      if (!Array.isArray(event.rules) || event.rules.length > MAX_EVENT_RULES) {
+      if (!isArray(event.rules) || event.rules.length > MAX_EVENT_RULES) {
         throw new ConfigError(
           `security store: ${what}'s rules must be a list of at most ${MAX_EVENT_RULES}`,
         );
@@ -411,7 +413,14 @@ export function resolveEvents(
         `security store: ${what}'s dryRun must be a boolean`,
       );
     }
-    const body = jsonBody(item, what) as SecurityEvent;
+    let body: SecurityEvent;
+    try {
+      body = jsonClone<SecurityEvent, SecurityEvent>(event);
+    } catch (error) {
+      throw new ConfigError(`security store: ${what} is not JSON`, {
+        cause: String(error),
+      });
+    }
     if (JSON.stringify(body).length > MAX_EVENT_BYTES) {
       throw new ConfigError(
         `security store: ${what} is over ${MAX_EVENT_BYTES} bytes of JSON`,
@@ -453,15 +462,17 @@ const FILTER_FIELDS = [
 ] as const satisfies readonly (keyof EventFilter)[];
 
 /** Checks a `services` list: strings, at most {@link MAX_FILTER_SERVICES}; answers a sorted, deduplicated copy. */
-function checkServices(value: unknown, what: string): readonly string[] {
-  if (!Array.isArray(value) || value.length > MAX_FILTER_SERVICES) {
+function checkServices(
+  value: readonly string[],
+  what: string,
+): readonly string[] {
+  if (!isArray(value) || value.length > MAX_FILTER_SERVICES) {
     throw new ConfigError(
       `security store: ${what} must be a list of at most ${MAX_FILTER_SERVICES} services`,
     );
   }
-  for (const service of value as unknown[])
-    checkText(service, what, MAX_EVENT_ID);
-  return Object.freeze([...new Set(value as string[])].sort());
+  for (const service of value) checkText(service, what, MAX_EVENT_ID);
+  return Object.freeze([...new Set(value)].sort());
 }
 
 /** Checks an {@link EventListQuery}. */
@@ -483,29 +494,51 @@ export function resolveEventQuery(query: EventListQuery): ResolvedEventQuery {
     );
   }
   const filter: { -readonly [K in keyof EventFilter]: EventFilter[K] } = {};
-  const writable = filter as Record<string, unknown>;
   for (const field of FILTER_FIELDS) {
-    const value = query[field];
-    if (value === undefined) continue;
-    if (field === "from" || field === "to")
-      checkTime(value, `the filter's ${field}`);
-    else if (field === "asn") {
-      if (!Number.isSafeInteger(value) || (value as number) < 0) {
-        throw new ConfigError(
-          "security store: the filter's asn must be a whole number",
-        );
+    switch (field) {
+      case "from":
+      case "to": {
+        const value = query[field];
+        if (value === undefined) continue;
+        checkTime(value, `the filter's ${field}`);
+        filter[field] = value;
+        continue;
       }
-    } else if (field === "dryRun") {
-      if (typeof value !== "boolean") {
-        throw new ConfigError(
-          "security store: the filter's dryRun must be a boolean",
-        );
+      case "asn": {
+        const value = query[field];
+        if (value === undefined) continue;
+        if (!Number.isSafeInteger(value) || value < 0) {
+          throw new ConfigError(
+            "security store: the filter's asn must be a whole number",
+          );
+        }
+        filter[field] = value;
+        continue;
       }
-    } else if (field === "services") {
-      writable[field] = checkServices(value, "the filter's services");
-      continue;
-    } else checkText(value, `the filter's ${field}`);
-    writable[field] = value;
+      case "dryRun": {
+        const value = query[field];
+        if (value === undefined) continue;
+        if (typeof value !== "boolean") {
+          throw new ConfigError(
+            "security store: the filter's dryRun must be a boolean",
+          );
+        }
+        filter[field] = value;
+        continue;
+      }
+      case "services": {
+        const value = query[field];
+        if (value === undefined) continue;
+        filter[field] = checkServices(value, "the filter's services");
+        continue;
+      }
+      default: {
+        const value = query[field];
+        if (value === undefined) continue;
+        checkText(value, `the filter's ${field}`);
+        filter[field] = value;
+      }
+    }
   }
   return {
     limit,
@@ -558,7 +591,10 @@ export function eventPosition(
     eventWalk(query),
     ["number", "string"],
   );
-  return { at: at as number, id: id as string };
+  if (typeof at !== "number" || typeof id !== "string") {
+    throw new ConfigError("security store: cursor is not one this walk issued");
+  }
+  return { at, id };
 }
 
 /** Whether an event matches a filter (the memory store's test; the SQL stores' `WHERE`). */
@@ -673,37 +709,29 @@ export function checkTopKLimit(query: TopKQuery): number {
 }
 
 /** Checks a rollup's arguments; answers `until` aligned down to the target tier. */
-export function checkRollup(
-  from: unknown,
-  to: unknown,
-  until: unknown,
-): number {
+export function checkRollup(from: Tier, to: Tier, until: number): number {
   if (!ROLLUPS.some(([a, b]) => a === from && b === to)) {
     throw new ConfigError(
       `security store: a rollup is minute to hour or hour to day, not ${String(from)} to ${String(to)}`,
     );
   }
   checkTime(until, "a rollup's until");
-  return bucketOf(until, to as Tier);
+  return bucketOf(until, to);
 }
 
 /** Checks a retention delete's arguments. */
 export function checkDeleteBefore(
-  table: unknown,
-  before: unknown,
-  limit: unknown,
+  table: RetainedTable,
+  before: number,
+  limit: number,
 ): void {
-  if (!RETAINED_TABLES.includes(table as RetainedTable)) {
+  if (!RETAINED_TABLES.includes(table)) {
     throw new ConfigError(
       `security store: retention deletes from ${RETAINED_TABLES.join(", ")}, not "${String(table)}"`,
     );
   }
   checkTime(before, "deleteBefore()'s before");
-  if (
-    !Number.isSafeInteger(limit) ||
-    (limit as number) < 1 ||
-    (limit as number) > 10_000
-  ) {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 10_000) {
     throw new ConfigError(
       "security store: deleteBefore()'s limit must be a whole number from 1 to 10,000",
     );

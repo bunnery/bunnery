@@ -41,9 +41,6 @@ export interface UniformMark {
 /** Where a marker carries its settings. */
 const UNIFORM: unique symbol = Symbol("bun-security.uniform");
 
-/** A marker callback. */
-type Marker = RouterMiddlewareHandler & { readonly [UNIFORM]?: UniformMark };
-
 /** The default failure statuses. */
 const STATUSES = [400, 401, 403, 404, 409, 422];
 
@@ -102,15 +99,22 @@ export function uniformAuthResponse(
   return marker;
 }
 
+/**
+ * Whether `callback` is a marker: only {@link uniformAuthResponse} defines the
+ * module's own symbol, always with the mark.
+ */
+function isMarker<TCallback>(
+  callback: TCallback,
+): callback is TCallback & { readonly [UNIFORM]: UniformMark } {
+  return typeof callback === "function" && UNIFORM in callback;
+}
+
 /** The first uniform marker among a route's callbacks, if any. */
-export function uniformOf(
-  callbacks: readonly unknown[],
+export function uniformOf<TCallback>(
+  callbacks: readonly TCallback[],
 ): UniformMark | undefined {
   for (const callback of callbacks) {
-    if (typeof callback === "function") {
-      const mark = (callback as Marker)[UNIFORM];
-      if (mark !== undefined) return mark;
-    }
+    if (isMarker(callback)) return callback[UNIFORM];
   }
   return undefined;
 }

@@ -31,6 +31,7 @@
  * every 10 s otherwise, each refresh one read per slot.
  */
 import type { Logger, ThrottleStore } from "@bunnery/common";
+import { readError } from "@bunnery/contract";
 import type { MaybePromise } from "../engine/maybe";
 import type { CompiledFailureRate } from "./compile";
 import { all, then } from "../engine/maybe";
@@ -121,7 +122,7 @@ export class FailureRateWatch {
   ): MaybePromise<T> {
     const shared = this.deps.shared;
     if (shared === undefined) return op(this.deps.local);
-    const fallback = (error: unknown): MaybePromise<T> => {
+    const fallback = (error: Error): MaybePromise<T> => {
       if (now - this.#lastWarn >= 10_000) {
         this.#lastWarn = now;
         this.deps.logger.warn(
@@ -133,9 +134,11 @@ export class FailureRateWatch {
     };
     try {
       const result = op(shared);
-      return result instanceof Promise ? result.catch(fallback) : result;
+      return result instanceof Promise
+        ? result.catch((error) => fallback(readError(error)))
+        : result;
     } catch (error) {
-      return fallback(error);
+      return fallback(readError(error));
     }
   }
 

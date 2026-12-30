@@ -120,7 +120,9 @@ export const CRAWLERS: Readonly<Record<CrawlerId, CrawlerDefinition>> =
 
 /** Every registry id. */
 export const CRAWLER_IDS: readonly CrawlerId[] = Object.freeze(
-  Object.keys(CRAWLERS) as CrawlerId[],
+  Object.keys(CRAWLERS).filter((id): id is CrawlerId =>
+    Object.hasOwn(CRAWLERS, id),
+  ),
 );
 
 /** The crawlers allowed by default. */

@@ -26,6 +26,7 @@
  * the store, is not offered.
  */
 import { createLogger, resolveLogger, toDurationMs } from "@bunnery/common";
+import { readError } from "@bunnery/contract";
 import type {
   Duration,
   Logger,
@@ -165,7 +166,7 @@ export function hybridThrottleStore(
     return undefined;
   };
 
-  const failed = (error: unknown): void => {
+  const failed = (error: Error): void => {
     healthy = false;
     const at = now();
     if (at - lastWarn < 10_000) return;
@@ -197,7 +198,7 @@ export function hybridThrottleStore(
         await shared.increment(PROBE_KEY, 0, 1000);
         healthy = true;
       } catch (error) {
-        failed(error);
+        failed(readError(error));
       }
       return;
     }
@@ -221,7 +222,7 @@ export function hybridThrottleStore(
         const [key, entry, whole] = item;
         if (result.status === "rejected") {
           ok = false;
-          failed(result.reason);
+          failed(readError(result.reason));
           return;
         }
         entry.pending -= whole;
@@ -237,7 +238,7 @@ export function hybridThrottleStore(
   /** One sync at a time: the timer's tick joins one in progress. */
   const tick = (): Promise<void> => {
     syncing ??= sync()
-      .catch(failed)
+      .catch((error) => failed(readError(error)))
       .finally(() => {
         syncing = undefined;
       });
@@ -295,7 +296,7 @@ export function hybridThrottleStore(
       if (remove !== undefined) {
         Promise.resolve()
           .then(() => remove(key))
-          .catch(failed);
+          .catch((error) => failed(readError(error)));
       }
     },
     clear(): void {

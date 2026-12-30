@@ -25,6 +25,7 @@
  * across processes; a failing store falls back to this process's.
  */
 import type { Logger, ThrottleStore } from "@bunnery/common";
+import { readError } from "@bunnery/contract";
 import type { BanWrite } from "../engine/bans";
 import type { RuleHit } from "../engine/decision";
 import type { DistinctCounts } from "../engine/distinct";
@@ -115,7 +116,7 @@ export class LoginDefences {
   ): MaybePromise<T> {
     const shared = this.deps.shared;
     if (shared === undefined) return op(this.deps.local);
-    const fallback = (error: unknown): MaybePromise<T> => {
+    const fallback = (error: Error): MaybePromise<T> => {
       if (now - this.#lastWarn >= 10_000) {
         this.#lastWarn = now;
         this.deps.logger.warn(
@@ -129,9 +130,11 @@ export class LoginDefences {
     try {
       result = op(shared);
     } catch (error) {
-      return fallback(error);
+      return fallback(readError(error));
     }
-    return result instanceof Promise ? result.catch(fallback) : result;
+    return result instanceof Promise
+      ? result.catch((error) => fallback(readError(error)))
+      : result;
   }
 
   /** The failures counter of an attempt: per username and device, or per username. */

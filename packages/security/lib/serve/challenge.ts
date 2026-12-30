@@ -6,6 +6,7 @@
  * events a counted rule or the ladder's weights can name).
  */
 import type { Logger } from "@bunnery/common";
+import { readError } from "@bunnery/contract";
 import type { ChallengeFlow } from "../challenge/flow";
 import { refuses } from "../engine/actions";
 import type { Decision } from "../engine/decision";
@@ -49,7 +50,7 @@ export function challengeResponse(
   logger: Logger,
 ): Promise<Response> | undefined {
   if (flow === undefined || decision.action !== "challenge") return undefined;
-  const fallback = (error: unknown): Response => {
+  const fallback = (error: Error): Response => {
     logger.error(
       "@bunnery/security: the challenge flow failed; sent the default refusal",
       { error },
@@ -57,9 +58,11 @@ export function challengeResponse(
     return refusalResponse(decision, request);
   };
   try {
-    return flow.respond(decision, request, facts).catch(fallback);
+    return flow
+      .respond(decision, request, facts)
+      .catch((error: unknown) => fallback(readError(error)));
   } catch (error) {
-    return Promise.resolve(fallback(error));
+    return Promise.resolve(fallback(readError(error)));
   }
 }
 
@@ -74,14 +77,16 @@ export function completeQuietly<TRequest>(
   status: number,
   logger: Logger,
 ): void {
-  const failed = (error: unknown) => {
+  const failed = (error: Error) => {
     logger.error("@bunnery/security: complete() failed", { error });
   };
   try {
     const hits = security.complete(facts, decision, { status });
-    if (hits instanceof Promise) hits.catch(failed);
+    if (hits instanceof Promise) {
+      hits.catch((error: unknown) => failed(readError(error)));
+    }
   } catch (error) {
-    failed(error);
+    failed(readError(error));
   }
 }
 

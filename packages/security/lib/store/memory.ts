@@ -20,7 +20,6 @@ import type {
   AuditCheckpoint,
   AuditHead,
   AuditRecord,
-  BundleInput,
   Change,
   ChangeKind,
   CounterRow,
@@ -28,7 +27,6 @@ import type {
   EventListQuery,
   ListQuery,
   Page,
-  PolicyVersionInput,
   PolicyVersionRecord,
   PutBundleResult,
   PutResult,
@@ -102,6 +100,7 @@ import {
   docCursor,
   docPosition,
   jsonBody,
+  readPolicyHead,
   refuseClosed,
   refusePolicyWrite,
   resolveAuditQuery,
@@ -354,7 +353,7 @@ export function memoryStore(
     },
     appendVersion: async (
       policyId,
-      version: PolicyVersionInput,
+      version,
       expectedHead,
     ): Promise<AppendResult> => {
       refuseClosed(name, closed);
@@ -364,7 +363,7 @@ export function memoryStore(
       const heads = of("policy");
       const current = heads.get(policyId);
       const head =
-        current === undefined ? null : (current.doc as { head: string }).head;
+        current === undefined ? null : readPolicyHead(current.doc).head;
       const list = versions.get(policyId) ?? [];
       if (head !== expectedHead || list.some((v) => v.id === input.id)) {
         return Object.freeze({ ok: false, head });
@@ -430,7 +429,7 @@ export function memoryStore(
     },
     putBundle: async (
       serviceId,
-      bundle: BundleInput,
+      bundle,
       expectedVersion,
     ): Promise<PutBundleResult> => {
       refuseClosed(name, closed);

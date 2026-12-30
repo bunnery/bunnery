@@ -56,7 +56,8 @@ bun add @bunnery/security
 ```
 
 Bun 1.4.2 or later. Its runtime dependencies are `@bunnery/common`,
-`@bunnery/sql` (the store's SQL layer) and `@bunnery/signatures` (which
+`@bunnery/contract` (which `@bunnery/common` depends on too; it has no
+dependency of its own), `@bunnery/sql` (the store's SQL layer) and `@bunnery/signatures` (which
 `./partners` verifies signatures and DPoP proofs with; it has no dependency
 of its own); `./stores` and `./sealing` need `@bunnery/cache`, and `./client`
 needs `@bunnery/client` (optional peers).
@@ -687,6 +688,10 @@ const security = createSecurity({ policy, store, secret: process.env.SECURITY_SE
 await security.ready(); // the fleet's bans loaded before the first request
 ```
 
+- **A store of your own** implements `SharedStateStore` (exported by the
+  package root). Its values are JSON data: `get` and `getMany` answer a
+  `JsonValue`, or `undefined` for a miss, and `set` is given the JSON-shaped
+  records the engine writes.
 - **Where a limit counts** is its `state`: `shared` (the default with a
   store: one round trip, exact across processes), `local` (this process
   only), or `hybrid` (counted here at once and synced every `syncInterval`,

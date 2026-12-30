@@ -276,6 +276,12 @@
     "reason": "Nest's factory contract"
   },
   {
+    "file": "packages/security/lib/stores/cache.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "the security namespace holds only what set() wrote: JSON data"
+  },
+  {
     "file": "packages/ui/app/security/screens/policies/PolicyEditor.tsx",
     "rule": "@typescript-eslint/consistent-type-assertions",
     "count": 1,

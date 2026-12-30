@@ -13,9 +13,15 @@
 import type { Ban, BanWrite } from "../engine/bans";
 import type { AgentBanReport } from "./protocol";
 import { BAN_REPORT_LIMITS, MAX_BAN_REPORTS } from "./protocol";
+import { isOneOf } from "../policy/unchecked";
 
 /** The subject kinds a report carries (a composite counted key has no place in the control plane's store). */
-const REPORTED_KINDS = new Set(["ip", "cidr", "user", "apiKey"]);
+const REPORTED_KINDS: readonly AgentBanReport["subject"]["type"][] = [
+  "ip",
+  "cidr",
+  "user",
+  "apiKey",
+];
 
 /** The limits a reporter keeps (see {@link BAN_REPORT_LIMITS}). */
 export type BanReportLimits = {
@@ -82,9 +88,8 @@ export class BanReporter {
 
   /** Offers one write the engine made: reported when automatic, reportable, and new or escalating. */
   offer(ban: Ban, write: BanWrite): void {
-    if (write.source !== "auto" || !REPORTED_KINDS.has(ban.subject.type)) {
-      return;
-    }
+    const type = ban.subject.type;
+    if (write.source !== "auto" || !isOneOf(type, REPORTED_KINDS)) return;
     const now = this.#now();
     const key = ban.id;
     const step = write.step ?? ban.step ?? 0;
@@ -124,7 +129,7 @@ export class BanReporter {
     }
     this.#queue(key, {
       subject: {
-        type: ban.subject.type as AgentBanReport["subject"]["type"],
+        type,
         value: ban.subject.value,
       },
       action: ban.action,

@@ -10,11 +10,6 @@ import { captchaRequirement } from "../captcha/requirement";
 /** Where a marker carries its requirement. */
 const REQUIRED: unique symbol = Symbol("bun-security.captcha");
 
-/** A marker callback. */
-type Marker = RouterMiddlewareHandler & {
-  readonly [REQUIRED]?: CaptchaRequirement;
-};
-
 /**
  * Requires a CAPTCHA token on a route: put it among the route's callbacks.
  * With no argument, the first provider `captchaProviders()` registered
@@ -44,15 +39,22 @@ export function requireCaptcha(
   return marker;
 }
 
+/**
+ * Whether `callback` is a marker: only {@link requireCaptcha} defines the
+ * module's own symbol, always with the mark.
+ */
+function isMarker<TCallback>(
+  callback: TCallback,
+): callback is TCallback & { readonly [REQUIRED]: CaptchaRequirement } {
+  return typeof callback === "function" && REQUIRED in callback;
+}
+
 /** The first CAPTCHA requirement among a route's callbacks, if any. */
-export function requiredCaptchaOf(
-  callbacks: readonly unknown[],
+export function requiredCaptchaOf<TCallback>(
+  callbacks: readonly TCallback[],
 ): CaptchaRequirement | undefined {
   for (const callback of callbacks) {
-    if (typeof callback === "function") {
-      const required = (callback as Marker)[REQUIRED];
-      if (required !== undefined) return required;
-    }
+    if (isMarker(callback)) return callback[REQUIRED];
   }
   return undefined;
 }

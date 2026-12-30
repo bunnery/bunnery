@@ -22,6 +22,7 @@
  */
 import { createLogger, resolveLogger, toDurationMs } from "@bunnery/common";
 import type { Duration, LoggerLike, ThrottleStore } from "@bunnery/common";
+import type { JsonValue } from "@bunnery/contract";
 import { cacheBusOf } from "@bunnery/cache";
 import type { BusMessage, Cache, CacheBus } from "@bunnery/cache";
 import { cacheThrottleStore } from "@bunnery/cache/throttle";
@@ -173,18 +174,12 @@ export function cacheStore(
   }
   const given =
     options.bus === undefined ? cacheBusOf(cache) : options.bus || undefined;
-  if (
-    given !== undefined &&
-    (typeof given !== "object" ||
-      given === null ||
-      typeof given.publish !== "function" ||
-      typeof given.subscribe !== "function")
-  ) {
+  if (given !== undefined && !hasBusMethods(given)) {
     throw new TypeError(
       "cacheStore(): bus must have publish and subscribe (a CacheBus, or a cache driver that has a bus)",
     );
   }
-  const bus = given as Pick<CacheBus, "publish" | "subscribe"> | undefined;
+  const bus = given;
   const failures = options.circuit?.failures ?? 5;
   if (!Number.isSafeInteger(failures) || failures < 1) {
     throw new TypeError(
@@ -230,6 +225,8 @@ export function cacheStore(
     ),
   });
   const view = cache.namespace(namespace);
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the security namespace holds only what set() wrote: JSON data
+  const reads = view as JsonReads;
 
   // A miss is a failure when the cache's driver failed meanwhile (@bunnery/cache's
   // default policy answers a failed read with a miss) or its circuit is open.
@@ -306,10 +303,10 @@ export function cacheStore(
     hybrid,
     intervals,
     get: (key) =>
-      guard.run("get", () => checked(() => view.get(key, { tier: "l2" }))),
+      guard.run("get", () => checked(() => reads.get(key, { tier: "l2" }))),
     getMany: (keys) =>
       guard.run("getMany", () =>
-        checked(() => view.getMany(keys, { tier: "l2" })),
+        checked(() => reads.getMany(keys, { tier: "l2" })),
       ),
     set: (key, value, ttl) =>
       guard.run("set", async () => {
@@ -365,10 +362,40 @@ export function cacheStore(
   };
 }
 
+/** The security namespace's reads, answering the JSON data its writes stored. */
+interface JsonReads {
+  /** One value; `undefined` for a miss. */
+  readonly get: (
+    key: string,
+    options: { readonly tier: "l2" },
+  ) => Promise<JsonValue | undefined>;
+  /** Several values, in order, `undefined` per miss. */
+  readonly getMany: (
+    keys: readonly string[],
+    options: { readonly tier: "l2" },
+  ) => Promise<(JsonValue | undefined)[]>;
+}
+
 /** `{ [name]: value }`, or nothing when `value` is undefined (an optional store method). */
 function optional<K extends string, V>(
   name: K,
   value: V | undefined,
 ): Partial<Record<K, V>> {
-  return value === undefined ? {} : ({ [name]: value } as Record<K, V>);
+  const out: Partial<Record<K, V>> = {};
+  if (value !== undefined) out[name] = value;
+  return out;
+}
+
+/** Whether `bus` has the two methods the store calls (checked once, when the store is made). */
+function hasBusMethods<TBus extends object>(
+  bus: TBus,
+): bus is TBus & Pick<CacheBus, "publish" | "subscribe"> {
+  return (
+    typeof bus === "object" &&
+    bus !== null &&
+    "publish" in bus &&
+    typeof bus.publish === "function" &&
+    "subscribe" in bus &&
+    typeof bus.subscribe === "function"
+  );
 }

@@ -15,12 +15,14 @@
  * renamed over it, mode `0600`), and read first at start, so a restart
  * during a store outage enforces what was enforced before it.
  */
-import type { Logger } from "@bunnery/common";
-import type { PolicyHead, SecurityStoreDriver } from "./types";
+import type { JsonValue, Logger } from "@bunnery/common";
+import type { SecurityStoreDriver } from "./types";
 import { ConfigError } from "@bunnery/common";
+import { parseJson, readError } from "@bunnery/contract";
 import { randomBytes } from "node:crypto";
 import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { readPolicyHead } from "./shared";
 
 /** A policy kept in a security store, as `createSecurity`'s `policy` takes one. */
 export interface PolicyFromStore {
@@ -81,12 +83,14 @@ export function isPolicyFromStore(value: unknown): value is PolicyFromStore {
   if (typeof value !== "object" || value === null || !("store" in value)) {
     return false;
   }
-  const store = (value as { store: unknown }).store;
+  const { store } = value;
   return (
     typeof store === "object" &&
     store !== null &&
-    typeof (store as SecurityStoreDriver).get === "function" &&
-    typeof (store as SecurityStoreDriver).changesSince === "function"
+    "get" in store &&
+    typeof store.get === "function" &&
+    "changesSince" in store &&
+    typeof store.changesSince === "function"
   );
 }
 
@@ -94,15 +98,15 @@ export function isPolicyFromStore(value: unknown): value is PolicyFromStore {
 export function readLastKnownGood(
   path: string,
   id: string,
-): { readonly version: string; readonly policy: unknown } | undefined {
+):
+  | { readonly version: string; readonly policy: JsonValue | undefined }
+  | undefined {
   try {
-    const record = JSON.parse(readFileSync(path, "utf8")) as {
-      format?: unknown;
-      policyId?: unknown;
-      version?: unknown;
-      policy?: unknown;
-    };
+    const record = parseJson(readFileSync(path, "utf8"));
     if (
+      typeof record !== "object" ||
+      record === null ||
+      Array.isArray(record) ||
       record.format !== LKG_FORMAT ||
       record.policyId !== id ||
       typeof record.version !== "string"
@@ -116,9 +120,9 @@ export function readLastKnownGood(
 }
 
 /** Writes the last-known-good record atomically, mode `0600`. */
-export function writeLastKnownGood(
+export function writeLastKnownGood<TPolicy>(
   path: string,
-  record: { id: string; version: string; policy: unknown; now: number },
+  record: { id: string; version: string; policy: TPolicy; now: number },
 ): void {
   const temporary = join(
     dirname(path),
@@ -146,7 +150,7 @@ export function writeLastKnownGood(
 /** What the follower asks of the engine. */
 export interface PolicyFollowerHooks {
   /** Compiles and swaps in a policy; throws, keeping the old one, when it is refused. */
-  readonly load: (policy: unknown) => void;
+  readonly load: <TPolicy>(policy: TPolicy) => void;
   /** Raises a warning. */
   readonly warn: (
     kind: "policy.refused" | "policy.unavailable",
@@ -224,7 +228,7 @@ export class PolicyFollower {
    * The policy to start on: the last-known-good file's, when it holds this
    * policy; else `undefined` (the engine starts empty).
    */
-  initial(): unknown {
+  initial(): JsonValue | undefined {
     if (this.#source.lastKnownGood === undefined) return undefined;
     const record = readLastKnownGood(this.#source.lastKnownGood, this.#id);
     if (record === undefined) return undefined;
@@ -248,7 +252,7 @@ export class PolicyFollower {
       await store.connect();
       this.#cursor = (await store.changesSince(0n, 1)).head;
     } catch (error) {
-      this.#failed(error);
+      this.#failed(readError(error));
     }
     await this.#sync();
     if (this.#stopped) return;
@@ -262,7 +266,7 @@ export class PolicyFollower {
           () => this.#enqueue(() => this.#reload()),
         );
       } catch (error) {
-        this.#failed(error);
+        this.#failed(readError(error));
       }
     } else {
       this.#every(this.#pollMs, () => this.#feed());
@@ -329,7 +333,7 @@ export class PolicyFollower {
       this.#recovered();
       if (changed) await this.#sync();
     } catch (error) {
-      this.#failed(error);
+      this.#failed(readError(error));
     }
   }
 
@@ -348,7 +352,7 @@ export class PolicyFollower {
         this.#recovered();
         return;
       }
-      const { head: versionId } = head.doc as PolicyHead;
+      const { head: versionId } = readPolicyHead(head.doc);
       if (versionId === this.#version || versionId === this.#refused?.version) {
         this.#recovered();
         return;
@@ -389,12 +393,12 @@ export class PolicyFollower {
         }
       }
     } catch (error) {
-      this.#failed(error);
+      this.#failed(readError(error));
     }
   }
 
   /** Notes a store failure; warns once per outage. */
-  #failed(error: unknown): void {
+  #failed(error: Error): void {
     const now = this.#hooks.now();
     this.#failingSince ??= now;
     this.#hooks.logger.warn(

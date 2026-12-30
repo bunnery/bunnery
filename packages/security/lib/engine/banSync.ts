@@ -27,7 +27,10 @@
  *   counter behind this process's cursor: a flush, a new server) is
  *   refilled from this process's table.
  */
+import { isArray } from "@bunnery/common";
 import type { Logger } from "@bunnery/common";
+import { readError } from "@bunnery/contract";
+import { isRecord } from "../policy/unchecked";
 import { isBanProfiles, normalBanProfiles } from "./banProfiles";
 import { mergeBans, readBanAction } from "./bans";
 import type { Ban } from "./bans";
@@ -139,13 +142,8 @@ function partKey(gen: string, i: number): string {
   return `bans:snap:${gen}:${i}`;
 }
 
-/** Whether `value` is a plain object. */
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** An optional short string. */
-function optionalText(value: unknown, max = 1024): boolean {
+function optionalText(value: unknown, max = 1024): value is string | undefined {
   return (
     value === undefined || (typeof value === "string" && value.length <= max)
   );
@@ -156,9 +154,9 @@ function optionalText(value: unknown, max = 1024): boolean {
  * so what comes out of it is checked before it can refuse anyone.
  */
 export function readBan(value: unknown): Ban | undefined {
-  if (!isObject(value)) return undefined;
+  if (!isRecord(value)) return undefined;
   const subject = value.subject;
-  if (!isObject(subject)) return undefined;
+  if (!isRecord(subject)) return undefined;
   const { type, value: subjectValue } = subject;
   if (
     typeof type !== "string" ||
@@ -190,27 +188,21 @@ export function readBan(value: unknown): Ban | undefined {
   ) {
     return undefined;
   }
-  const profiles = normalBanProfiles(
-    value.profiles as readonly string[] | undefined,
-  );
+  const profiles = normalBanProfiles(value.profiles);
   return Object.freeze({
     id: value.id,
     subject: Object.freeze({ type, value: subjectValue }),
     // A later version's action reads as `challenge`, the closest safe answer.
     action: readBanAction(value.action) ?? "challenge",
     reason: value.reason,
-    ...(value.rule === undefined ? {} : { rule: value.rule as string }),
+    ...(value.rule === undefined ? {} : { rule: value.rule }),
     source: value.source,
     createdAt: value.createdAt,
     expiresAt: value.expiresAt,
-    ...(value.createdBy === undefined
-      ? {}
-      : { createdBy: value.createdBy as string }),
+    ...(value.createdBy === undefined ? {} : { createdBy: value.createdBy }),
     count: value.count,
-    ...(value.code === undefined ? {} : { code: value.code as string }),
-    ...(value.service === undefined
-      ? {}
-      : { service: value.service as string }),
+    ...(value.code === undefined ? {} : { code: value.code }),
+    ...(value.service === undefined ? {} : { service: value.service }),
     ...(value.scope === "service" ? { scope: "service" as const } : {}),
     ...(profiles === undefined ? {} : { profiles }),
   });
@@ -218,7 +210,7 @@ export function readBan(value: unknown): Ban | undefined {
 
 /** `value` as a log record, or `undefined`. */
 function readRecord(value: unknown): BanLogRecord | undefined {
-  if (!isObject(value)) return undefined;
+  if (!isRecord(value)) return undefined;
   if (value.op === "ban") {
     const ban = readBan(value.ban);
     return ban === undefined ? undefined : { op: "ban", ban };
@@ -243,7 +235,7 @@ function readRecord(value: unknown): BanLogRecord | undefined {
 /** `value` as a snapshot head, or `undefined`. */
 function readHead(value: unknown): SnapshotHead | undefined {
   if (
-    !isObject(value) ||
+    !isRecord(value) ||
     typeof value.seq !== "number" ||
     !Number.isSafeInteger(value.seq) ||
     value.seq < 0 ||
@@ -340,7 +332,7 @@ export class BanSync {
   }
 
   /** Logs a store failure, at most once every 10 s. */
-  #failed(what: string, error: unknown): void {
+  #failed(what: string, error: Error): void {
     const now = this.now();
     if (now - this.#lastWarn < 10_000) return;
     this.#lastWarn = now;
@@ -389,13 +381,13 @@ export class BanSync {
         }
       } catch (error) {
         failed = true;
-        this.#failed("writing a ban", error);
+        this.#failed("writing a ban", readError(error));
       }
       if (wrote) {
         try {
           await this.store.notify?.();
         } catch (error) {
-          this.#failed("announcing a ban", error);
+          this.#failed("announcing a ban", readError(error));
         }
       }
       // A failure leaves the rest for the next call.
@@ -415,7 +407,7 @@ export class BanSync {
         try {
           await this.#delta();
         } catch (error) {
-          this.#failed("reading the ban log", error);
+          this.#failed("reading the ban log", readError(error));
         }
       } while (this.#again);
     })().finally(() => {
@@ -547,11 +539,11 @@ export class BanSync {
         for (let i = 0; i < keys.length; i += READ_BATCH) {
           const parts = await this.store.getMany(keys.slice(i, i + READ_BATCH));
           for (const part of parts) {
-            if (!Array.isArray(part)) {
+            if (!isArray(part)) {
               whole = false;
               continue;
             }
-            for (const item of part as unknown[]) {
+            for (const item of part) {
               const ban = readBan(item);
               if (ban === undefined) continue;
               if (ban.expiresAt !== null && ban.expiresAt <= now) continue;

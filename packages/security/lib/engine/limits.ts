@@ -22,6 +22,7 @@
  * are unchanged, through `ThrottleHandler.update()`, so its counts carry
  * over while its window stays the same.
  */
+import { readError } from "@bunnery/contract";
 import { ConfigError, throttle } from "@bunnery/common";
 import type {
   Logger,
@@ -225,7 +226,7 @@ export class Limiter {
   }
 
   /** Logs a store failure, at most once every 10 s. */
-  #warn(limit: CompiledLimit, error: unknown): void {
+  #warn(limit: CompiledLimit, error: Error): void {
     const now = this.now();
     if (now - this.#lastWarn < WARN_EVERY_MS) return;
     this.#lastWarn = now;
@@ -255,7 +256,7 @@ export class Limiter {
         ? UNCOUNTED
         : { kind: "counted", result, via: "store" };
     };
-    const failed = (error: unknown): MaybePromise<LimitCount> => {
+    const failed = (error: Error): MaybePromise<LimitCount> => {
       if (built.state === "local") return UNCOUNTED;
       if (!peek) this.#warn(limit, error);
       if (limit.onStoreError !== "local") {
@@ -286,10 +287,10 @@ export class Limiter {
         ? built.handler.peekCount(keys)
         : built.handler.count(keys, options);
     } catch (error) {
-      return failed(error);
+      return failed(readError(error));
     }
     return isThenable(counted)
-      ? Promise.resolve(counted).then(read, failed)
+      ? Promise.resolve(counted).then(read, (error) => failed(readError(error)))
       : read(counted);
   }
 }

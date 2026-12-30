@@ -37,7 +37,10 @@ import {
   resolveLogger,
   toDurationMs,
 } from "@bunnery/common";
-import type { BanBatch } from "../bundle/bans";
+import { parseJson } from "@bunnery/contract";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
+import type { SecurityPolicy } from "../policy/types";
+import { isJsonObject } from "../policy/unchecked";
 import type { BundlePublicKey, SecurityBundle } from "../bundle/bundle";
 import type { BanRecord } from "../store/types";
 import type { AgentEventBatch, AgentEventSource } from "./events";
@@ -51,8 +54,6 @@ import type {
   AgentHeartbeat,
   AgentFeedStatus,
   AgentWarning,
-  AgentNudge,
-  AgentNudgeEvent,
   AgentRoute,
 } from "./protocol";
 import type { AgentState } from "./state";
@@ -82,7 +83,7 @@ import { EMPTY_STATE, readState, writeState } from "./state";
 /** The engine calls the agent makes: `createSecurity()`'s, structurally. */
 export interface AgentEngine {
   /** Loads a policy (the bundle's effective policy); throws for one it refuses. */
-  readonly load: (policy: never) => unknown;
+  readonly load: (policy: SecurityPolicy) => void;
   /** Bans a subject; the ban, with its id. */
   readonly ban: (input: {
     readonly ip?: string;
@@ -96,7 +97,7 @@ export interface AgentEngine {
     readonly profiles?: readonly string[];
   }) => { readonly id: string };
   /** Lifts a ban by id. */
-  readonly unban: (id: string, options?: { readonly by?: string }) => unknown;
+  readonly unban: (id: string, options?: { readonly by?: string }) => void;
   /**
    * Listens to the bans the engine writes itself (`createSecurity`'s
    * `watchBans`); the agent reports the automatic ones to the control
@@ -167,7 +168,7 @@ export interface AgentAlert {
   /** When, epoch ms. */
   readonly at: number;
   /** The facts. */
-  readonly detail: Readonly<Record<string, unknown>>;
+  readonly detail: Readonly<JsonObject>;
 }
 
 /** An artefact the loaded bundle needs, on disk. */
@@ -418,10 +419,15 @@ function warningsOf(engine: AgentEngine): { warnings?: AgentWarning[] } {
 export const AGENT_PROTOCOL_VERSION = "bun-security-agent/1";
 
 /** A received document's signature value, for telling refusals apart. */
-function signatureText(value: unknown): string {
-  const signature = (value as { signature?: { value?: unknown } } | null)
-    ?.signature?.value;
-  return typeof signature === "string" ? signature : "";
+function signatureText(value: JsonValue): string {
+  const signature = isJsonObject(value) ? value.signature : undefined;
+  const text = isJsonObject(signature) ? signature.value : undefined;
+  return typeof text === "string" ? text : "";
+}
+
+/** The version a received bundle says it is, as sent; `null` for none. */
+function offeredVersion(value: JsonValue): JsonValue {
+  return isJsonObject(value) ? (value.version ?? null) : null;
 }
 
 /** A refusal of a signed answer. */
@@ -630,8 +636,8 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
   };
 
   /** JSON from bytes. */
-  const json = (bytes: Uint8Array): unknown =>
-    JSON.parse(new TextDecoder().decode(bytes));
+  const json = (bytes: Uint8Array): JsonValue =>
+    parseJson(new TextDecoder().decode(bytes));
 
   /** Saves the state, logging a failure. */
   const save = async () => {
@@ -719,7 +725,7 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
     if (files === undefined) return false;
     try {
       await options.onArtefacts?.(files);
-      options.security.load(bundle.effective as never);
+      options.security.load(bundle.effective);
     } catch (error) {
       alert(
         {
@@ -826,35 +832,44 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
       return;
     }
     if (read.kind === "missing") return;
-    state = read.state;
-    if (state.bundle !== null) {
-      const verdict = verifyBundle(state.bundle, options.publicKeys, {
+    const stored = read.state;
+    // Each is held once it verifies again.
+    state = { ...stored, bundle: null, bans: null };
+    if (stored.bundle !== null) {
+      const verdict = verifyBundle(stored.bundle, options.publicKeys, {
         service: options.service,
         now,
       });
-      if (!verdict.ok || state.bundle.version > state.floor) {
+      if (!verdict.ok || verdict.bundle.version > stored.floor) {
         alert({
           kind: "state.invalid",
           severity: "critical",
           message: `the last known good bundle fails verification (${verdict.ok ? "above the floor" : verdict.reason}); it is ignored and the host's own policy stays in force`,
           detail: { reason: verdict.ok ? "floor" : verdict.reason },
         });
-        state = { ...state, bundle: null, etag: null };
-      } else if (!(await load(verdict.bundle, verdict.expired))) {
-        state = { ...state, bundle: null, etag: null };
+        state = { ...state, etag: null };
+      } else if (await load(verdict.bundle, verdict.expired)) {
+        state = { ...state, bundle: verdict.bundle };
+      } else {
+        state = { ...state, etag: null };
       }
     }
-    if (state.bans !== null) {
-      const batch = state.bans;
+    if (stored.bans !== null) {
+      const batch: JsonObject = isJsonObject(stored.bans) ? stored.bans : {};
       // Its request binding was checked when it arrived; the signature and service are checked again.
-      const verdict = verifyBanBatch(batch, options.publicKeys, {
+      const verdict = verifyBanBatch(stored.bans, options.publicKeys, {
         service: options.service,
-        since: BigInt(/^\d{1,30}$/.test(batch.since) ? batch.since : "0"),
-        request: batch.request,
+        since: BigInt(
+          typeof batch.since === "string" && /^\d{1,30}$/.test(batch.since)
+            ? batch.since
+            : "0",
+        ),
+        request: typeof batch.request === "string" ? batch.request : "",
       });
-      if (verdict.ok && batch.full) {
-        applyFull(batch.bans);
+      if (verdict.ok && verdict.batch.full) {
+        applyFull(verdict.batch.bans);
         banSeq = verdict.seq;
+        state = { ...state, bans: verdict.batch };
       } else {
         alert({
           kind: "state.invalid",
@@ -863,7 +878,6 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
             "the last known good ban set fails verification; it is ignored",
           detail: { reason: verdict.ok ? "not a full set" : verdict.reason },
         });
-        state = { ...state, bans: null };
       }
     }
   };
@@ -893,10 +907,10 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
       return;
     }
     const etag = answer.headers.get("etag");
-    const value = json(answer.bytes) as SecurityBundle;
+    const value = json(answer.bytes);
     if (
       current !== null &&
-      value?.signature?.value === current.bundle.signature.value
+      signatureText(value) === current.bundle.signature.value
     ) {
       signatures("bundle", true);
       return;
@@ -907,16 +921,21 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
       now,
     });
     if (!verdict.ok) {
-      const key = `${verdict.reason}:${String((value as { version?: unknown })?.version)}:${etag ?? ""}`;
+      const offered = offeredVersion(value);
+      const shown =
+        typeof offered === "object" && offered !== null
+          ? JSON.stringify(offered)
+          : String(offered);
+      const key = `${verdict.reason}:${shown}:${etag ?? ""}`;
       signatures("bundle", false, `bundle refused: ${verdict.reason}`);
       alert(
         verdict.reason === "replayed"
           ? {
               kind: "bundle.replayed",
               severity: "critical",
-              message: `a validly signed bundle older than the one in force was offered (version ${String((value as { version?: unknown })?.version)}, in force ${state.floor}): someone may be replaying; refused`,
+              message: `a validly signed bundle older than the one in force was offered (version ${shown}, in force ${state.floor}): someone may be replaying; refused`,
               detail: {
-                version: (value as { version?: unknown })?.version ?? null,
+                version: offered,
                 floor: state.floor,
               },
             }
@@ -955,7 +974,7 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
       lastError = `GET /agent/bans answered ${answer.status}`;
       return;
     }
-    const value = json(answer.bytes) as BanBatch;
+    const value = json(answer.bytes);
     const verdict = verifyBanBatch(value, options.publicKeys, {
       service: options.service,
       since,
@@ -1107,17 +1126,21 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
       // The drops it carried are reported: the control plane alerts on them.
       if (reporter !== undefined && beat.bansDropped !== undefined)
         reporter.acknowledge(beat.bansDropped);
-      const interval = (json(answer.bytes) as { intervalMs?: unknown })
-        .intervalMs;
-      if (Number.isSafeInteger(interval) && (interval as number) >= 1_000)
-        heartbeatMs = interval as number;
+      const answered = json(answer.bytes);
+      const interval = isJsonObject(answered) ? answered.intervalMs : undefined;
+      if (
+        typeof interval === "number" &&
+        Number.isSafeInteger(interval) &&
+        interval >= 1_000
+      )
+        heartbeatMs = interval;
     }
   };
 
   /** Work in flight (a pull, a save, a heartbeat): `close()` waits for it. */
-  const inflight = new Set<Promise<unknown>>();
+  const inflight = new Set<Promise<void>>();
   /** Tracks `work` until it settles. */
-  const track = <T>(work: Promise<T>): Promise<T> => {
+  const track = (work: Promise<void>): Promise<void> => {
     inflight.add(work);
     void work.then(
       () => inflight.delete(work),
@@ -1148,7 +1171,7 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
       await task();
       if (closed) return;
       const timer = setTimeout(() => void tick(), ms());
-      (timer as { unref?: () => void }).unref?.();
+      timer.unref();
       timers.push(timer);
       if (timers.length > 16) timers.splice(0, timers.length - 16);
     };
@@ -1162,22 +1185,25 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
 
   /** A nudge's event: its signature checked, then a pull. */
   const onNudge = async (data: string) => {
-    let event: AgentNudgeEvent;
+    let event: JsonValue;
     try {
-      event = JSON.parse(data) as AgentNudgeEvent;
+      event = parseJson(data);
     } catch {
       return;
     }
-    const verdict = await agentEnvelope.verifyEnvelope(
-      event.body,
-      event.signature,
-      {
-        direction: "response",
-        secret: secrets,
-        now: now(),
-        windowMs: AGENT_SIGNATURE_WINDOW_MS,
-      },
-    );
+    // A member that is not text verifies as no signature at all.
+    const body =
+      isJsonObject(event) && typeof event.body === "string" ? event.body : "";
+    const signature =
+      isJsonObject(event) && typeof event.signature === "string"
+        ? event.signature
+        : "";
+    const verdict = await agentEnvelope.verifyEnvelope(body, signature, {
+      direction: "response",
+      secret: secrets,
+      now: now(),
+      windowMs: AGENT_SIGNATURE_WINDOW_MS,
+    });
     if (!verdict.ok) {
       logger.warn(
         "@bunnery/security agent: a nudge with a bad signature was ignored",
@@ -1185,8 +1211,8 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
       );
       return;
     }
-    const nudge = JSON.parse(event.body) as AgentNudge;
-    if (nudge.reason === "bundle")
+    const nudge = parseJson(body);
+    if (isJsonObject(nudge) && nudge.reason === "bundle")
       await guard("pulling the bundle", pullBundle);
     else await guard("pulling bans", () => pullBans(false));
   };
@@ -1252,7 +1278,7 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
       if (closed) return;
       await new Promise((resolve) => {
         const timer = setTimeout(resolve, backoff);
-        (timer as { unref?: () => void }).unref?.();
+        timer.unref();
       });
       backoff = Math.min(backoff * 2, 60_000);
     }
@@ -1305,7 +1331,7 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
       () => guard("reconciling bans", () => pullBans(true)),
     );
     const first = setTimeout(() => void reconcile(), reconcileMs);
-    (first as { unref?: () => void }).unref?.();
+    first.unref();
     timers.push(first);
     void every(
       () => heartbeatMs,

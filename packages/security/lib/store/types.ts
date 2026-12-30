@@ -15,6 +15,7 @@
  * analytics) join this interface with the PRs that define
  * them; a driver built now gains them then.
  */
+import type { JsonValue } from "@bunnery/common";
 import type { SchemaChange, SchemaSyncOptions } from "@bunnery/sql";
 
 /**
@@ -520,9 +521,9 @@ export interface StoreCodecContext {
  */
 export interface StoreCodec {
   /** Encodes a body for storage. */
-  readonly seal: (body: unknown, context: StoreCodecContext) => unknown;
+  readonly seal: (body: JsonValue, context: StoreCodecContext) => JsonValue;
   /** Decodes a stored body. */
-  readonly open: (stored: unknown, context: StoreCodecContext) => unknown;
+  readonly open: (stored: JsonValue, context: StoreCodecContext) => JsonValue;
 }
 
 /** The largest {@link ListQuery.limit}. */

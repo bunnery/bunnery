@@ -7,6 +7,8 @@
  * `maxPendingVerifications` lookups; one address's lookup is shared.
  */
 import { describe, expect, it } from "bun:test";
+import { parseJson } from "@bunnery/contract";
+import type { JsonValue } from "@bunnery/contract";
 import { CRAWLERS } from "../../lib/crawlers/registry";
 import { CrawlerVerifier } from "../../lib/crawlers/verify";
 import type { CrawlerResolver } from "../../lib/crawlers/verify";
@@ -171,11 +173,11 @@ describe("verification by forward-confirmed reverse DNS", () => {
   });
 
   it("shares a verdict through a shared store, so a second process resolves nothing", async () => {
-    const kept = new Map<string, unknown>();
+    const kept = new Map<string, JsonValue>();
     const store = {
       get: (key: string) => Promise.resolve(kept.get(key)),
-      set: (key: string, value: unknown) => {
-        kept.set(key, value);
+      set: <TValue>(key: string, value: TValue) => {
+        kept.set(key, parseJson(JSON.stringify(value)));
         return Promise.resolve();
       },
     };

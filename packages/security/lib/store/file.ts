@@ -16,17 +16,15 @@
  * refuses it when it compiles it, and keeps the policy it has.
  */
 import type { FSWatcher } from "node:fs";
-import type {
-  PolicyHead,
-  SecurityStoreCapabilities,
-  SecurityStoreDriver,
-} from "./types";
+import type { JsonValue } from "@bunnery/common";
+import { parseJson } from "@bunnery/contract";
+import type { SecurityStoreCapabilities, SecurityStoreDriver } from "./types";
 import { ConfigError } from "@bunnery/common";
 import { createHash } from "node:crypto";
 import { readFileSync, watch } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { memoryStore } from "./memory";
-import { refuseReadOnly } from "./shared";
+import { readPolicyHead, refuseReadOnly } from "./shared";
 
 /** Options for {@link policyFile}. */
 export interface PolicyFileOptions {
@@ -84,10 +82,9 @@ export function policyFile(
   let closed = false;
 
   /** Hears a failed read. */
-  const fail = (error: unknown): void => {
-    const err = error instanceof Error ? error : new Error(String(error));
+  const fail = (error: Error): void => {
     try {
-      options.onError?.(err);
+      options.onError?.(error);
     } catch {
       // The hook's own failure changes nothing.
     }
@@ -97,10 +94,10 @@ export function policyFile(
   const reload = async (): Promise<void> => {
     if (closed) return;
     let bytes: Uint8Array;
-    let policy: unknown;
+    let policy: JsonValue;
     try {
       bytes = readFileSync(file);
-      policy = JSON.parse(new TextDecoder().decode(bytes)) as unknown;
+      policy = parseJson(new TextDecoder().decode(bytes));
     } catch (error) {
       fail(
         new Error(`policyFile(): ${file} could not be read as JSON`, {
@@ -111,7 +108,7 @@ export function policyFile(
     }
     const version = versionId(bytes);
     const head = await inner.get("policy", id);
-    const current = head === undefined ? undefined : (head.doc as PolicyHead);
+    const current = head === undefined ? undefined : readPolicyHead(head.doc);
     // A head appended for a revert is `<hash>@<number>`: the same content.
     if (current !== undefined && current.head.split("@")[0] === version) {
       return;

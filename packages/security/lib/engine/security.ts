@@ -60,7 +60,10 @@ import {
   WHOLE_FAMILY_RANGE,
 } from "../ip/address";
 import type { ParsedAddress } from "../ip/address";
-import { compilePolicy, policyInternals } from "../policy/compile";
+import { readError } from "@bunnery/contract";
+import { isOneOf } from "../policy/unchecked";
+import { SUBJECT_KEY_PARTS } from "../policy/schema";
+import { compilePolicy, readPolicy, policyInternals } from "../policy/compile";
 import { matchRequestRules, requestRulesOf } from "../rules/compile";
 import type { CompiledRequestRule } from "../rules/compile";
 import type {
@@ -161,6 +164,21 @@ import { isPolicyFromStore, PolicyFollower } from "../store/follow";
 import type { SecurityWarning, TrustStatus } from "./trust";
 import type { InternalFacts } from "./internal";
 import { internalOf, SHARED_STATE, THROWAWAY_ENGINE } from "./internal";
+
+/** Intelligence that reports its feeds, as `createIntel()`'s does. */
+type IntelWithFeeds = IntelLookup & {
+  /** Its feeds' state. */
+  readonly status: () => { readonly feeds?: readonly IntelFeedStatus[] };
+};
+
+/** Whether `intel` reports its feeds (a `status()` method, as `createIntel()`'s has). */
+function reportsFeeds(intel: IntelLookup | undefined): intel is IntelWithFeeds {
+  return (
+    intel !== undefined &&
+    "status" in intel &&
+    typeof intel.status === "function"
+  );
+}
 
 /** Options for {@link createSecurity}. */
 /** One IP feed's state, as `ipIntel()`'s `status()` reports it. */
@@ -1048,18 +1066,28 @@ const SHARED_EVENTS: ReadonlySet<string> = new Set([
   "server.error",
 ]);
 
-/** A ban type (`ip`, `ip|user`) as a key to look the request up with. */
-const TYPE_KEYS = new Map<string, CompiledKey>();
+/**
+ * A ban type (`ip`, `ip|user`) as a key to look the request up with;
+ * `null` for a type naming a part this version does not know, which no
+ * request has.
+ */
+const TYPE_KEYS = new Map<string, CompiledKey | null>();
 
-/** The key of a ban type, cached. */
-function keyOfType(type: string): CompiledKey {
+/** The key of parts. */
+function keyOfParts(parts: readonly SubjectKeyPart[]): CompiledKey {
+  return {
+    parts,
+    addressOnly: parts.every((part) => part === "ip" || part === "route"),
+  };
+}
+
+/** The key of a ban type, cached; `null` when it names a part this version does not know (no request has it). */
+function keyOfType(type: string): CompiledKey | null {
   let key = TYPE_KEYS.get(type);
   if (key === undefined) {
-    const parts = (type === "cidr" ? [] : type.split("|")) as SubjectKeyPart[];
-    key = {
-      parts,
-      addressOnly: parts.every((part) => part === "ip" || part === "route"),
-    };
+    const named = type === "cidr" ? [] : type.split("|");
+    const parts = named.filter((part) => isOneOf(part, SUBJECT_KEY_PARTS));
+    key = parts.length === named.length ? keyOfParts(parts) : null;
     if (TYPE_KEYS.size < 256) TYPE_KEYS.set(type, key);
   }
   return key;
@@ -1480,9 +1508,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
   constructor(options: CreateSecurityOptions<TRequest>) {
     this.#options = options;
     this.#throwaway =
-      (options as { readonly [THROWAWAY_ENGINE]?: unknown })[
-        THROWAWAY_ENGINE
-      ] === true;
+      THROWAWAY_ENGINE in options && options[THROWAWAY_ENGINE] === true;
     const maxKeys = options.maxKeys ?? DEFAULT_MAX_KEYS;
     if (!Number.isSafeInteger(maxKeys) || maxKeys < 1) {
       throw new ConfigError(
@@ -1757,7 +1783,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     const logger = (): Logger => this.#logger;
     return new PolicyFollower(source, {
       load: (policy) => {
-        this.load(policy as SecurityPolicy);
+        this.load(readPolicy(policy));
       },
       warn: (kind, message, since) => {
         this.#warn(
@@ -1785,16 +1811,14 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
   #initialPolicy(
     policy: SecurityPolicy | CompiledPolicy | PolicyFromStore,
   ): CompiledPolicy {
+    if (!isPolicyFromStore(policy)) return compilePolicy(policy);
     const follower = this.#follower;
-    if (follower === undefined) {
-      return compilePolicy(policy as SecurityPolicy | CompiledPolicy);
-    }
-    const initial = follower.initial();
+    const initial = follower?.initial();
     if (initial !== undefined) {
       try {
-        return compilePolicy(initial as SecurityPolicy);
+        return readPolicy(initial);
       } catch {
-        follower.initialRefused();
+        follower?.initialRefused();
       }
     }
     return compilePolicy({});
@@ -1805,7 +1829,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     const banSync = this.#banSync;
     const scoreSync = this.#scoreSync;
     if (banSync === undefined || scoreSync === undefined) return;
-    const every = (ms: number, run: () => Promise<unknown>): void => {
+    const every = <TResult>(ms: number, run: () => Promise<TResult>): void => {
       const timer = setInterval(() => {
         if (this.#closed) return;
         run().catch((error: unknown) => {
@@ -1984,7 +2008,8 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     message: string,
     since?: number,
   ): void => {
-    if ((kind as string) !== "partners.sealed-unreadable")
+    const named: string = kind;
+    if (named !== "partners.sealed-unreadable")
       throw new TypeError(
         `reportWarning(): kind must be "partners.sealed-unreadable", not ${JSON.stringify(kind)}`,
       );
@@ -2045,7 +2070,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     try {
       hook(event);
     } catch (error) {
-      this.#hookError("onKeyCompromised", error);
+      this.#hookError("onKeyCompromised", readError(error));
     }
   }
 
@@ -2370,18 +2395,9 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
         }),
       );
     }
-    const intel = this.#options.intel as
-      | {
-          readonly status?: () => {
-            readonly feeds?: readonly {
-              readonly id: string;
-              readonly error: string | undefined;
-              readonly attemptedAt: number | undefined;
-            }[];
-          };
-        }
-      | undefined;
-    for (const feed of intel?.status?.().feeds ?? []) {
+    const intel = this.#options.intel;
+    const feeds = reportsFeeds(intel) ? intel.status().feeds : undefined;
+    for (const feed of feeds ?? []) {
       if (feed.error === undefined) continue;
       out.push(
         Object.freeze({
@@ -2475,14 +2491,8 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
 
   /** The intel's feeds, when it reports them. */
   #intelStatus(): { intel?: { feeds: readonly IntelFeedStatus[] } } {
-    const intel = this.#options.intel as
-      | {
-          readonly status?: () => {
-            readonly feeds?: readonly IntelFeedStatus[];
-          };
-        }
-      | undefined;
-    if (typeof intel?.status !== "function") return {};
+    const intel = this.#options.intel;
+    if (!reportsFeeds(intel)) return {};
     try {
       const feeds = intel.status().feeds;
       return feeds === undefined ? {} : { intel: Object.freeze({ feeds }) };
@@ -2503,12 +2513,12 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     try {
       this.#options.onWarning?.(warning);
     } catch (error) {
-      this.#hookError("onWarning", error);
+      this.#hookError("onWarning", readError(error));
     }
   }
 
   /** Logs a hook's error, at most once per {@link ERROR_LOG_INTERVAL}. */
-  #hookError(hook: string, error: unknown): void {
+  #hookError(hook: string, error: Error): void {
     const now = this.#now();
     if (now - this.#lastHookError < ERROR_LOG_INTERVAL) return;
     this.#lastHookError = now;
@@ -2548,7 +2558,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
           try {
             this.#options.onDecision(decision, facts);
           } catch (error) {
-            this.#hookError("onDecision", error);
+            this.#hookError("onDecision", readError(error));
           }
         }
         return decision;
@@ -2634,7 +2644,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
           crawler: decision.crawler.id,
         });
       } catch (error) {
-        this.#hookError("onSignal", error);
+        this.#hookError("onSignal", readError(error));
       }
     }
     const events: string[] = [];
@@ -2724,7 +2734,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
           pattern !== undefined ? { pattern } : captcha,
         );
       } catch (error) {
-        this.#hookError("onSignal", error);
+        this.#hookError("onSignal", readError(error));
       }
     }
     const lists = resolved.service?.exempt.has("lists")
@@ -3085,12 +3095,12 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       try {
         answer = hook(value);
       } catch (error) {
-        this.#hookError("breachedPassword", error);
+        this.#hookError("breachedPassword", readError(error));
         return undefined;
       }
       return answer instanceof Promise
         ? answer.then(refuse, (error: unknown) => {
-            this.#hookError("breachedPassword", error);
+            this.#hookError("breachedPassword", readError(error));
           })
         : refuse(answer === true);
     }
@@ -3226,7 +3236,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
         type,
         value:
           keyOf(
-            keyOfType(type),
+            keyOfParts([type]),
             { [type]: value },
             {
               method: "",
@@ -3259,7 +3269,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
         type: only,
         value:
           keyOf(
-            keyOfType(only),
+            keyOfParts([only]),
             {
               // A user and an API key are banned under their HMAC, as
               // requests key them.
@@ -4164,6 +4174,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     const routeStage = pass.stage === "route";
     for (const type of this.#bans.types()) {
       const key = keyOfType(type);
+      if (key === null) continue;
       // A ban is enforced in the stage its key can be read in, except a
       // profile-scoped one, enforced where the route's profile is known.
       const late = pass.stage !== undefined && keyStage(key) !== pass.stage;
@@ -5700,20 +5711,20 @@ function prefixOf(policy: CompiledPolicy): string {
  * ```
  */
 export function createSecurity(
-  options: CreateSecurityOptions<unknown> & {
+  options: CreateSecurityOptions<object> & {
     /** None: the engine reads no request, so it fits every integration. */
     readonly identify?: undefined;
   },
-): Security<unknown>;
+): Security<object>;
 /**
  * Creates the engine from a policy, with an `identify` hook. The hook's
  * request is `Request` (a plain `Bun.serve`) unless its parameter says
  * otherwise: with @bunnery/common's adapter, `identify: (req: BunRequest) => …`.
  */
-export function createSecurity<TRequest = Request>(
+export function createSecurity<TRequest extends object = Request>(
   options: CreateSecurityOptions<TRequest>,
 ): Security<TRequest>;
-export function createSecurity<TRequest>(
+export function createSecurity<TRequest extends object>(
   options: CreateSecurityOptions<TRequest>,
 ): Security<TRequest> {
   return new SecurityEngine(options);

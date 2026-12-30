@@ -12,6 +12,7 @@
  */
 import { ConfigError, serializeCookie, toDurationMs } from "@bunnery/common";
 import type { Logger } from "@bunnery/common";
+import { readError } from "@bunnery/contract";
 import {
   clearanceRefusal,
   clearanceToken,
@@ -25,6 +26,7 @@ import type {
   ChallengeDescriptor,
 } from "../challenge/types";
 import type { Decision } from "../engine/decision";
+import { isThenable, noneThenable } from "../engine/maybe";
 import type { RequestFacts } from "../engine/facts";
 import type { CompiledPolicy } from "../policy/compile";
 import { compileRuleCondition, RuleInput } from "../rules/compile";
@@ -95,7 +97,7 @@ export interface CaptchaProblemProvider {
   /** The action the token must be made for, when the rule names one. */
   readonly action?: string;
   /** What the client needs to render or solve it: a site key, or the proof of work's challenge; `null` when it could not be issued. */
-  readonly data: unknown;
+  readonly data: ChallengeDescriptor["data"] | null;
 }
 
 /** The `application/problem+json` body of a CAPTCHA refusal. */
@@ -141,9 +143,12 @@ export interface CaptchaCheck {
 export interface CaptchaTokenReader {
   /** A request header, by lower-case name. */
   readonly header: (name: string) => string | null | undefined;
-  /** A field of the parsed body (a form's or a JSON object's); `undefined` when there is none. */
-  readonly field: (name: string) => unknown;
+  /** A text field of the parsed body (a form's or a JSON object's); `undefined` when there is none or it is not text. */
+  readonly field: (name: string) => string | undefined;
 }
+
+/** What a refusal tells the client of one provider: its descriptor's data, or `null`. */
+type IssuedData = ChallengeDescriptor["data"] | null;
 
 /** One provider a rule accepts a token from, compiled. */
 interface Choice {
@@ -264,7 +269,7 @@ export interface CaptchaGateOptions {
 
 /** The section of a compiled policy. */
 function sectionOf(policy: CompiledPolicy): CaptchaPolicy | undefined {
-  return (policy.source as { captcha?: CaptchaPolicy }).captcha;
+  return policy.source.captcha;
 }
 
 /** Whether a compiled policy has a CAPTCHA rule that is on. */
@@ -286,15 +291,6 @@ function contextOf(request: Request, facts: RequestFacts): ChallengeContext {
     hostname,
     userAgent: facts.headers["user-agent"] ?? "",
   };
-}
-
-/** Whether `value` is a promise-like. */
-function isThenable<T>(value: T | PromiseLike<T>): value is PromiseLike<T> {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    typeof (value as { then?: unknown }).then === "function"
-  );
 }
 
 /**
@@ -841,21 +837,21 @@ export class CaptchaGate {
     if (compiled.field) {
       for (const choice of rule.choices) {
         const value = tokens.field(choice.field);
-        if (typeof value === "string" && value !== "") {
+        if (value !== undefined && value !== "") {
           return { token: value, choice };
         }
       }
       for (const choice of [rule.escalateTo, rule.fallback]) {
         if (choice === undefined) continue;
         const value = tokens.field(choice.field);
-        if (typeof value === "string" && value !== "") {
+        if (value !== undefined && value !== "") {
           return { token: value, choice };
         }
       }
     }
     if (compiled.jsonField !== undefined) {
       const value = tokens.field(compiled.jsonField);
-      if (typeof value === "string" && value !== "") {
+      if (value !== undefined && value !== "") {
         return { token: value, choice: undefined };
       }
     }
@@ -1042,7 +1038,7 @@ export class CaptchaGate {
           : "captcha_required");
     const status = code === "captcha_unavailable" ? 503 : 403;
     const offer = refusal.offer.length > 0 ? refusal.offer : rule.choices;
-    const build = (data: readonly unknown[]): CaptchaCheck =>
+    const build = (data: readonly IssuedData[]): CaptchaCheck =>
       this.#result(rule, choice, outcome, reason, score, {
         type: "about:blank",
         title: status === 503 ? "Service Unavailable" : "Forbidden",
@@ -1059,27 +1055,29 @@ export class CaptchaGate {
         },
       });
     const context = contextOf(request, facts);
-    const issued: unknown[] = offer.map((c) => this.#issue(c, context));
-    if (issued.some((data) => isThenable(data))) {
-      return Promise.all(issued).then(build);
-    }
-    return build(issued);
+    const issued = offer.map((c) => this.#issue(c, context));
+    return noneThenable(issued)
+      ? build(issued)
+      : Promise.all(issued).then(build);
   }
 
   /** What a refusal tells the client of `choice`: its descriptor's data, or `null` when it could not be issued. */
-  #issue(choice: Choice, context: ChallengeContext): unknown {
+  #issue(
+    choice: Choice,
+    context: ChallengeContext,
+  ): IssuedData | Promise<IssuedData> {
     let descriptor: ChallengeDescriptor | Promise<ChallengeDescriptor>;
     try {
       descriptor = choice.provider.issue(context);
     } catch (error) {
-      this.#issueFailed(choice, error);
+      this.#issueFailed(choice, readError(error));
       return null;
     }
     if (isThenable(descriptor)) {
       return Promise.resolve(descriptor).then(
         (d) => d.data ?? null,
         (error: unknown) => {
-          this.#issueFailed(choice, error);
+          this.#issueFailed(choice, readError(error));
           return null;
         },
       );
@@ -1088,7 +1086,7 @@ export class CaptchaGate {
   }
 
   /** Logs a provider whose `issue()` failed. */
-  #issueFailed(choice: Choice, error: unknown): void {
+  #issueFailed(choice: Choice, error: Error): void {
     this.options.logger.error(
       `@bunnery/security: the CAPTCHA provider ${choice.name} could not issue a challenge; the refusal names it without one`,
       { error },

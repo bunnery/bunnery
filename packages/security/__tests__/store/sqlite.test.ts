@@ -12,6 +12,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { afterAll, describe, expect, it, spyOn } from "bun:test";
 import { ConfigError } from "@bunnery/common";
+import type { JsonValue } from "@bunnery/common";
 import {
   AUDIT_GENESIS_HASH,
   DEFAULT_STORE_PREFIX,
@@ -45,7 +46,7 @@ const sealing: StoreCodec = {
       [...Buffer.from(text.slice(prefix.length), "base64").toString()]
         .reverse()
         .join(""),
-    ) as unknown;
+    ) as JsonValue;
   },
 };
 

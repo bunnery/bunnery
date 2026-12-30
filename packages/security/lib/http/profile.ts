@@ -29,11 +29,6 @@ export interface SecurityProfileMark {
 /** Where a marker carries its profile. */
 const PROFILE: unique symbol = Symbol("bun-security.profile");
 
-/** A marker callback. */
-type Marker = RouterMiddlewareHandler & {
-  readonly [PROFILE]?: SecurityProfileMark;
-};
-
 /** A profile name: a letter, then letters, digits, `_`, `.` and `-`, at most 64. */
 const NAME_RE = /^[a-z][\w.-]{0,63}$/i;
 
@@ -67,15 +62,22 @@ export function securityProfile(
   return marker;
 }
 
+/**
+ * Whether `callback` is a marker: only {@link securityProfile} defines the
+ * module's own symbol, always with the mark.
+ */
+function isMarker<TCallback>(
+  callback: TCallback,
+): callback is TCallback & { readonly [PROFILE]: SecurityProfileMark } {
+  return typeof callback === "function" && PROFILE in callback;
+}
+
 /** The first profile among a route's callbacks, if any. */
-export function profileOf(
-  callbacks: readonly unknown[],
+export function profileOf<TCallback>(
+  callbacks: readonly TCallback[],
 ): SecurityProfileMark | undefined {
   for (const callback of callbacks) {
-    if (typeof callback === "function") {
-      const mark = (callback as Marker)[PROFILE];
-      if (mark !== undefined) return mark;
-    }
+    if (isMarker(callback)) return callback[PROFILE];
   }
   return undefined;
 }

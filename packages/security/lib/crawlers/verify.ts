@@ -21,6 +21,7 @@
  * An unknown claimant is an ordinary client: no allowance, and not spoofed.
  */
 import dns from "node:dns/promises";
+import { isRecord } from "../policy/unchecked";
 import type { SharedStateStore } from "../engine/shared";
 import type { IntelLookup } from "../intel/types";
 import { parseAddress } from "../ip/address";
@@ -75,8 +76,13 @@ const POSITIVE_MS = 24 * 3_600_000;
 const NEGATIVE_MS = 3_600_000;
 
 /** A DNS error that means "no such record", a definite answer. */
-function definite(error: unknown): boolean {
-  const code = (error as { code?: unknown } | null)?.code;
+function definite(
+  error: unknown,
+): error is { readonly code: "ENOTFOUND" | "ENODATA" | "NXDOMAIN" } {
+  if (typeof error !== "object" || error === null || !("code" in error)) {
+    return false;
+  }
+  const code = error.code;
   return code === "ENOTFOUND" || code === "ENODATA" || code === "NXDOMAIN";
 }
 
@@ -237,9 +243,11 @@ export class CrawlerVerifier {
   async #fromStore(key: string): Promise<CrawlerVerdict | undefined> {
     if (this.#store === undefined) return undefined;
     try {
-      const value = (await this.#store.get(`crawler:verdict:${key}`)) as
-        { status?: unknown; reason?: unknown } | undefined;
-      if (value?.status === "verified" || value?.status === "spoofed") {
+      const value = await this.#store.get(`crawler:verdict:${key}`);
+      if (
+        isRecord(value) &&
+        (value.status === "verified" || value.status === "spoofed")
+      ) {
         return {
           status: value.status,
           by: "cache",

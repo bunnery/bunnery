@@ -203,7 +203,7 @@ export function createEventBatcher(options: EventBatcherOptions): EventBatcher {
   const timer = setInterval(() => {
     void pass();
   }, intervalMs);
-  (timer as { unref?: () => void }).unref?.();
+  timer.unref();
   /** A full ring sends at once rather than at the next tick. */
   const eager = setInterval(
     () => {
@@ -211,7 +211,7 @@ export function createEventBatcher(options: EventBatcherOptions): EventBatcher {
     },
     Math.max(50, Math.floor(intervalMs / 10)),
   );
-  (eager as { unref?: () => void }).unref?.();
+  eager.unref();
 
   return Object.freeze({
     flush,

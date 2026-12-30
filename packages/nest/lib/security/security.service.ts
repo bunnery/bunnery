@@ -548,13 +548,13 @@ export class SecurityService {
         return explained.then(
           () => undefined,
           (error: unknown) => {
-            trace.error = error;
+            trace.error = readThrown(error);
             return undefined;
           },
         );
       }
     } catch (error) {
-      trace.error = error;
+      trace.error = readThrown(error);
     }
     return undefined;
   }
@@ -810,4 +810,9 @@ function skipped(
   return (
     refusing.length > 0 && refusing.every((hit) => skip.includes(hit.rule))
   );
+}
+
+/** A thrown value as an `Error`: itself, or an `Error` with its text. */
+function readThrown(error: unknown): Error {
+  return error instanceof Error ? error : new Error(String(error));
 }

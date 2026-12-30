@@ -4,10 +4,12 @@
  * register, `minScore` on a provider with no score) is checked when the
  * engine takes the policy, in `./gate.ts`.
  */
-import { toDurationMs } from "@bunnery/common";
-import type { Duration } from "@bunnery/common";
+import { isArray, toDurationMs } from "@bunnery/common";
 import { validateRuleCondition } from "../rules/schema";
 import type { RuleIssue } from "../rules/schema";
+import { isOneOf, isRecord } from "../policy/unchecked";
+import type { Unchecked } from "../policy/unchecked";
+import type { CaptchaRulePolicy, CaptchaTokenPolicy } from "./types";
 
 /** The most rules the section holds. */
 export const MAX_CAPTCHA_RULES = 100;
@@ -43,25 +45,33 @@ const RULE_KEYS = [
   "locked",
 ];
 
-/** Whether `value` is a plain object. */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** A short description of a value, for messages. */
-function describe(value: unknown): string {
+function describe<TValue>(value: TValue): string {
   if (value === null) return "null";
-  if (Array.isArray(value)) return "an array";
-  if (typeof value === "string") return JSON.stringify(value.slice(0, 40));
-  if (typeof value === "object") return "an object";
-  return `${typeof value} ${String(value as string | number | boolean | bigint | symbol | undefined)}`;
+  if (isArray(value)) return "an array";
+  switch (typeof value) {
+    case "string":
+      return JSON.stringify(value.slice(0, 40));
+    case "object":
+      return "an object";
+    case "number":
+    case "boolean":
+    case "bigint":
+      return `${typeof value} ${String(value)}`;
+    case "symbol":
+      return `symbol ${value.toString()}`;
+    case "undefined":
+      return "undefined undefined";
+    default:
+      return `${typeof value} ${String(value)}`;
+  }
 }
 
 /** Reports keys outside `known`; `$`-keys are comments. */
 function unknownKeys(
   issues: RuleIssue[],
   path: readonly (string | number)[],
-  value: Record<string, unknown>,
+  value: object,
   known: readonly string[],
 ): void {
   for (const key of Object.keys(value)) {
@@ -81,7 +91,8 @@ function checkRule(
   value: unknown,
   ids: Map<string, number>,
   index: number,
-): void {
+): value is CaptchaRulePolicy {
+  const mark = issues.length;
   const add = (key: string, message: string) =>
     issues.push({ path: [...path, key], message });
   if (!isRecord(value)) {
@@ -89,7 +100,7 @@ function checkRule(
       path,
       message: `must be a rule object; got ${describe(value)}`,
     });
-    return;
+    return issues.length === mark;
   }
   unknownKeys(issues, path, value, RULE_KEYS);
   const id = value.id;
@@ -126,8 +137,8 @@ function checkRule(
     );
   }
   const providerName = `must name a provider of captchaProviders() (1 to 64 letters, digits, "_", "." and "-")`;
-  if (Array.isArray(value.provider)) {
-    const names: unknown[] = value.provider;
+  if (isArray(value.provider)) {
+    const names = value.provider;
     if (names.length === 0 || names.length > MAX_ALTERNATIVES) {
       add(
         "provider",
@@ -242,7 +253,14 @@ function checkRule(
       );
     } else {
       try {
-        const ms = toDurationMs(value.remember as Duration, "remember");
+        const remember = value.remember;
+        if (
+          typeof remember !== "string" &&
+          (typeof remember !== "object" || remember === null)
+        ) {
+          throw new TypeError("not a duration");
+        }
+        const ms = toDurationMs(remember, "remember");
         if (ms < 1000 || ms > 30 * 86_400_000) {
           add("remember", "must be from a second to 30 days");
         }
@@ -256,22 +274,29 @@ function checkRule(
   }
   if (
     value.mode !== undefined &&
-    !["enforce", "dryRun", "off"].includes(value.mode as string)
+    !isOneOf(value.mode, ["enforce", "dryRun", "off"])
   ) {
     add("mode", `must be enforce, dryRun or off; got ${describe(value.mode)}`);
   }
   if (value.locked !== undefined && typeof value.locked !== "boolean") {
     add("locked", `must be true or false; got ${describe(value.locked)}`);
   }
+  return issues.length === mark;
 }
 
 /** A duration between a second and 30 days, or the problem with it. */
-function durationProblem(value: unknown, what: string): string | undefined {
+function checkDuration(value: unknown, what: string): string | undefined {
   if (typeof value === "number") {
     return `a bare number is ambiguous (milliseconds or seconds?); write the unit: "${value}s"`;
   }
   try {
-    const ms = toDurationMs(value as Duration, what);
+    if (
+      typeof value !== "string" &&
+      (typeof value !== "object" || value === null)
+    ) {
+      throw new TypeError("not a duration");
+    }
+    const ms = toDurationMs(value, what);
     if (ms < 1000 || ms > 30 * 86_400_000) {
       return "must be from a second to 30 days";
     }
@@ -285,7 +310,7 @@ function durationProblem(value: unknown, what: string): string | undefined {
 function checkRequire(
   issues: RuleIssue[],
   path: readonly (string | number)[],
-  value: Record<string, unknown>,
+  value: Unchecked<"require" | "riskAt">,
 ): void {
   const require = value.require;
   const at = (...keys: (string | number)[]) => [...path, ...keys];
@@ -312,15 +337,14 @@ function checkRequire(
       const problem =
         require[key] === undefined
           ? `is required: a duration such as "15m"`
-          : durationProblem(require[key], key);
+          : checkDuration(require[key], key);
       if (problem !== undefined) {
         issues.push({ path: at("require", key), message: problem });
       }
     }
     const by = require.by;
-    const keys: unknown[] =
-      by === undefined ? [] : Array.isArray(by) ? by : [by];
-    if (Array.isArray(by) && (by.length === 0 || by.length > 2)) {
+    const keys = by === undefined ? [] : isArray(by) ? by : [by];
+    if (isArray(by) && (by.length === 0 || by.length > 2)) {
       issues.push({
         path: at("require", "by"),
         message: `must list 1 or 2 keys; got ${by.length}`,
@@ -329,9 +353,7 @@ function checkRequire(
     keys.forEach((key, i) => {
       if (key !== "username" && key !== "address") {
         issues.push({
-          path: Array.isArray(by)
-            ? at("require", "by", i)
-            : at("require", "by"),
+          path: isArray(by) ? at("require", "by", i) : at("require", "by"),
           message: `must be "username" or "address"; got ${describe(key)}`,
         });
       } else if (keys.indexOf(key) !== i) {
@@ -374,14 +396,18 @@ function checkRequire(
 }
 
 /** Checks the `token` settings. */
-function checkToken(issues: RuleIssue[], value: unknown): void {
+function checkToken(
+  issues: RuleIssue[],
+  value: unknown,
+): value is CaptchaTokenPolicy {
+  const mark = issues.length;
   const root = ["captcha", "token"];
   if (!isRecord(value)) {
     issues.push({
       path: root,
       message: `must be an object; got ${describe(value)}`,
     });
-    return;
+    return issues.length === mark;
   }
   unknownKeys(issues, root, value, ["header", "field", "jsonField"]);
   const header = value.header;
@@ -412,6 +438,7 @@ function checkToken(issues: RuleIssue[], value: unknown): void {
       message: `must be a field name (letters, digits, "_", "." and "-"), or false; got ${describe(json)}`,
     });
   }
+  return issues.length === mark;
 }
 
 /** Validates the policy's `captcha` section; `[]` when it is absent or sound. */
@@ -428,7 +455,7 @@ export function validateCaptcha(value: unknown): readonly RuleIssue[] {
   }
   unknownKeys(issues, root, value, ["rules", "token"]);
   if (value.rules !== undefined) {
-    if (!Array.isArray(value.rules)) {
+    if (!isArray(value.rules)) {
       issues.push({
         path: [...root, "rules"],
         message: `must be a list of rules; got ${describe(value.rules)}`,
@@ -441,7 +468,7 @@ export function validateCaptcha(value: unknown): readonly RuleIssue[] {
         });
       }
       const ids = new Map<string, number>();
-      value.rules.forEach((rule: unknown, i: number) =>
+      value.rules.forEach((rule, i) =>
         checkRule(issues, [...root, "rules", i], rule, ids, i),
       );
     }

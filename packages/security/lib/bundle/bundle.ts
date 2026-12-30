@@ -11,6 +11,8 @@ import { Buffer } from "node:buffer";
 import { createPublicKey, verify } from "node:crypto";
 import type { SecurityPolicy } from "../policy/types";
 import { BUNDLE_FORMAT } from "../control/contract/constants";
+import { isArray } from "@bunnery/common";
+import { isRecord } from "../policy/unchecked";
 
 /** A bundle's signature. */
 export interface BundleSignature {
@@ -61,9 +63,9 @@ export interface SecurityBundle {
  * insignificant whitespace. Throws a `TypeError`
  * for what JSON cannot carry (a non-finite number, a function, a cycle).
  */
-export function canonicalJson(value: unknown): string {
+export function canonicalJson<TValue>(value: TValue): string {
   const seen = new Set<object>();
-  const walk = (node: unknown): string => {
+  const walk = <TNode>(node: TNode): string => {
     if (
       node === null ||
       typeof node === "boolean" ||
@@ -76,21 +78,22 @@ export function canonicalJson(value: unknown): string {
         throw new TypeError("canonicalJson(): a non-finite number");
       return JSON.stringify(node);
     }
-    if (typeof node !== "object") {
+    let out: string;
+    if (isArray(node)) {
+      if (seen.has(node)) throw new TypeError("canonicalJson(): a cycle");
+      seen.add(node);
+      out = `[${node.map((item) => walk(item === undefined ? null : item)).join(",")}]`;
+    } else if (isRecord(node)) {
+      if (seen.has(node)) throw new TypeError("canonicalJson(): a cycle");
+      seen.add(node);
+      out = `{${Object.keys(node)
+        .filter((key) => node[key] !== undefined)
+        .sort()
+        .map((key) => `${JSON.stringify(key)}:${walk(node[key])}`)
+        .join(",")}}`;
+    } else {
       throw new TypeError(`canonicalJson(): ${typeof node} is not JSON`);
     }
-    if (seen.has(node)) throw new TypeError("canonicalJson(): a cycle");
-    seen.add(node);
-    const out = Array.isArray(node)
-      ? `[${node.map((item) => walk(item === undefined ? null : item)).join(",")}]`
-      : `{${Object.keys(node)
-          .filter((key) => (node as Record<string, unknown>)[key] !== undefined)
-          .sort()
-          .map(
-            (key) =>
-              `${JSON.stringify(key)}:${walk((node as Record<string, unknown>)[key])}`,
-          )
-          .join(",")}}`;
     seen.delete(node);
     return out;
   };
@@ -99,9 +102,11 @@ export function canonicalJson(value: unknown): string {
 
 /** The bytes a bundle's signature covers: the canonical JSON of all but `signature`. */
 export function bundleSigningBytes(
-  bundle: Omit<SecurityBundle, "signature"> | SecurityBundle,
+  bundle: Omit<SecurityBundle, "signature"> & {
+    readonly signature?: BundleSignature;
+  },
 ): Uint8Array {
-  const { signature: _signature, ...rest } = bundle as SecurityBundle;
+  const { signature: _signature, ...rest } = bundle;
   return new TextEncoder().encode(canonicalJson(rest));
 }
 
@@ -175,10 +180,10 @@ function signatureHolds(bundle: SecurityBundle, key: BundlePublicKey): boolean {
 }
 
 /** Whether `value` has a bundle's shape. */
-function isBundle(value: unknown): value is SecurityBundle {
-  if (typeof value !== "object" || value === null) return false;
-  const bundle = value as Record<string, unknown>;
-  const signature = bundle.signature as Record<string, unknown> | undefined;
+export function isBundle(value: unknown): value is SecurityBundle {
+  if (!isRecord(value)) return false;
+  const bundle = value;
+  const signature = bundle.signature;
   return (
     typeof bundle.service === "string" &&
     Number.isSafeInteger(bundle.version) &&
@@ -188,8 +193,7 @@ function isBundle(value: unknown): value is SecurityBundle {
     typeof bundle.effective === "object" &&
     bundle.effective !== null &&
     Array.isArray(bundle.artefacts) &&
-    typeof signature === "object" &&
-    signature !== null &&
+    isRecord(signature) &&
     signature.alg === "Ed25519" &&
     typeof signature.keyId === "string" &&
     typeof signature.value === "string"
@@ -204,8 +208,8 @@ function isBundle(value: unknown): value is SecurityBundle {
  * replay). Past `expiresAt` it still verifies,
  * marked `expired`. It never throws for a bad bundle.
  */
-export function verifyBundle(
-  value: unknown,
+export function verifyBundle<TValue>(
+  value: TValue,
   keys: Readonly<Record<string, BundlePublicKey>>,
   options: VerifyBundleOptions = {},
 ): BundleVerdict {

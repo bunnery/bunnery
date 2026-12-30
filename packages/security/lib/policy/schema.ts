@@ -12,7 +12,7 @@
  * as typos.
  */
 import { validateCaptcha } from "../captcha/schema";
-import { toDurationMs } from "@bunnery/common";
+import { isArray, toDurationMs } from "@bunnery/common";
 import { normalizeThumbprint } from "@bunnery/common/lib/mtls/thumbprint";
 import type { Duration, StandardSchemaV1 } from "@bunnery/common";
 import {
@@ -21,6 +21,8 @@ import {
   WHOLE_FAMILY_RANGE,
 } from "../ip/address";
 import type { ParsedCidr } from "../ip/address";
+import { isRecord } from "./unchecked";
+import type { Unchecked } from "./unchecked";
 import { CidrTrie } from "../ip/trie";
 import { validateApiKeys } from "../apikeys/policy";
 import { validateCrawlers } from "../crawlers/policy";
@@ -32,9 +34,21 @@ import type { PolicyIssue } from "./errors";
 import { INTERNAL_RANGES } from "./internal";
 import { parseRoutePattern } from "./routes";
 import type {
+  BanPolicy,
+  CountedRule,
+  DeceptionPolicy,
+  HoneypotPolicy,
+  LadderPolicy,
+  LadderStep,
+  LimitRule,
   ListEntry,
+  MessagePolicy,
   SecurityPolicy,
   ServiceExemption,
+  ServiceIdentity,
+  ShapePolicy,
+  ShapeRoute,
+  StatePolicy,
   SubjectKeyPart,
 } from "./types";
 
@@ -81,15 +95,15 @@ const LIST_ACTIONS = new Set([
 /** The scopes. */
 const SCOPES = new Set(["global", "group", "service"]);
 /** The exemptions. */
-const EXEMPTIONS: ReadonlySet<ServiceExemption> = new Set([
+const EXEMPTIONS: ReadonlySet<string> = new Set<ServiceExemption>([
   "lists",
   "bans",
   "countedRules",
   "globalLimits",
 ]);
 
-/** The key parts of a limit or counted rule. */
-const KEY_PARTS: ReadonlySet<SubjectKeyPart> = new Set([
+/** The key parts of a limit or counted rule, in a list (for the package's own modules). */
+export const SUBJECT_KEY_PARTS: readonly SubjectKeyPart[] = Object.freeze([
   "ip",
   "user",
   "session",
@@ -102,6 +116,11 @@ const KEY_PARTS: ReadonlySet<SubjectKeyPart> = new Set([
   "device",
   "crawler",
 ]);
+
+/** The key parts of a limit or counted rule. */
+const KEY_PARTS: ReadonlySet<string> = new Set<SubjectKeyPart>(
+  SUBJECT_KEY_PARTS,
+);
 /** The limit algorithms. */
 const ALGORITHMS = new Set(["sliding-window", "fixed-window", "gcra"]);
 /** The counted-rule actions. */
@@ -162,29 +181,34 @@ class Issues {
   add(path: readonly (string | number)[], message: string): void {
     this.list.push({ message, path: [...path] });
   }
-}
 
-/** Whether `value` is a plain object (not an array, not null). */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  /** Where the list stands now, for {@link Issues.clean}. */
+  mark(): number {
+    return this.list.length;
+  }
+
+  /** Whether nothing was recorded since `mark`. */
+  clean(mark: number): boolean {
+    return this.list.length === mark;
+  }
 }
 
 /**
  * Checks `value` is an object whose keys are all in `known` (or start with
  * `$`); records an issue for each other key. `false` when not an object.
  */
-function checkObject(
+function checkObject<const K extends string>(
   issues: Issues,
   path: readonly (string | number)[],
   value: unknown,
-  known: readonly string[],
-): value is Record<string, unknown> {
+  known: readonly K[],
+): value is Unchecked<K> {
   if (!isRecord(value)) {
     issues.add(path, `must be an object; got ${describe(value)}`);
     return false;
   }
   for (const key of Object.keys(value)) {
-    if (!key.startsWith("$") && !known.includes(key)) {
+    if (!key.startsWith("$") && !known.some((each) => each === key)) {
       issues.add([...path, key], `unknown key (known: ${known.join(", ")})`);
     }
   }
@@ -192,9 +216,9 @@ function checkObject(
 }
 
 /** A short description of a value's type, for messages. */
-function describe(value: unknown): string {
+function describe<TValue>(value: TValue): string {
   if (value === null) return "null";
-  if (Array.isArray(value)) return "an array";
+  if (isArray(value)) return "an array";
   switch (typeof value) {
     case "string":
       return JSON.stringify(value.slice(0, 40));
@@ -216,13 +240,15 @@ function optionalString(
   value: unknown,
   pattern: RegExp | undefined,
   what: string,
-): void {
-  if (value === undefined) return;
+): value is string | undefined {
+  const mark = issues.mark();
+  if (value === undefined) return issues.clean(mark);
   if (typeof value !== "string") {
     issues.add(path, `must be a string; got ${describe(value)}`);
   } else if (pattern ? !pattern.test(value) : value.length > 1024) {
     issues.add(path, `is not ${what}: ${describe(value)}`);
   }
+  return issues.clean(mark);
 }
 
 /** Checks an optional boolean. */
@@ -230,10 +256,12 @@ function optionalBoolean(
   issues: Issues,
   path: readonly (string | number)[],
   value: unknown,
-): void {
+): value is boolean | undefined {
+  const mark = issues.mark();
   if (value !== undefined && typeof value !== "boolean") {
     issues.add(path, `must be true or false; got ${describe(value)}`);
   }
+  return issues.clean(mark);
 }
 
 /** Checks an optional member of `allowed`. */
@@ -242,7 +270,8 @@ function optionalOneOf(
   path: readonly (string | number)[],
   value: unknown,
   allowed: ReadonlySet<string>,
-): void {
+): value is string | undefined {
+  const mark = issues.mark();
   if (
     value !== undefined &&
     !(typeof value === "string" && allowed.has(value))
@@ -252,13 +281,14 @@ function optionalOneOf(
       `must be one of ${[...allowed].join(", ")}; got ${describe(value)}`,
     );
   }
+  return issues.clean(mark);
 }
 
 /**
  * Reads a duration with its unit written, at least `minMs`: an issue (and
  * `undefined`) for a bare number, a sub-`minMs` value or anything else.
  */
-function policyDuration(
+function readDuration(
   issues: Issues,
   path: readonly (string | number)[],
   value: unknown,
@@ -273,7 +303,13 @@ function policyDuration(
   }
   let ms: number;
   try {
-    ms = toDurationMs(value as Duration, formatPath(path));
+    if (
+      typeof value !== "string" &&
+      (typeof value !== "object" || value === null)
+    ) {
+      throw new TypeError("not a duration");
+    }
+    ms = toDurationMs(value, formatPath(path));
   } catch {
     issues.add(
       path,
@@ -294,7 +330,7 @@ function formatPath(path: readonly (string | number)[]): string {
 }
 
 /** Reads a timestamp with its time zone, as epoch milliseconds. */
-function policyTimestamp(
+function readTimestamp(
   issues: Issues,
   path: readonly (string | number)[],
   value: unknown,
@@ -378,14 +414,42 @@ const ENTRY_KEYS = [
  * keyed one for the same account share an id after keying.
  */
 export function defaultEntryId(entry: ListEntry, cidr?: ParsedCidr): string {
-  if (entry.ip !== undefined) return `ip:${cidr?.text ?? entry.ip}`;
-  if (entry.user !== undefined) return `user:${entry.user}`;
-  if (entry.userHash !== undefined) return `user:${entry.userHash}`;
-  if (entry.country !== undefined) return `country:${entry.country}`;
-  if (entry.asn !== undefined) return `asn:${entry.asn}`;
-  if (entry.apiKeyHash !== undefined) return `apiKey:${entry.apiKeyHash}`;
-  return `apiKey:${entry.apiKey ?? ""}`;
+  return entryIdOf(entry, cidr);
 }
+
+/** {@link defaultEntryId} of an entry still being checked. */
+function entryIdOf(
+  entry: Unchecked<(typeof ENTRY_SUBJECTS)[number]>,
+  cidr?: ParsedCidr,
+): string {
+  if (entry.ip !== undefined) return `ip:${cidr?.text ?? idText(entry.ip)}`;
+  if (entry.user !== undefined) return `user:${idText(entry.user)}`;
+  if (entry.userHash !== undefined) return `user:${idText(entry.userHash)}`;
+  if (entry.country !== undefined) return `country:${idText(entry.country)}`;
+  if (entry.asn !== undefined) return `asn:${idText(entry.asn)}`;
+  if (entry.apiKeyHash !== undefined) {
+    return `apiKey:${idText(entry.apiKeyHash)}`;
+  }
+  return `apiKey:${entry.apiKey === undefined ? "" : idText(entry.apiKey)}`;
+}
+
+/** A subject's value as id text: itself when it is a string or a number (a checked entry's), else its description. */
+function idText<TValue>(value: TValue): string {
+  return typeof value === "string" || typeof value === "number"
+    ? String(value)
+    : describe(value);
+}
+
+/** The members that name a list entry's subject: exactly one is set. */
+const ENTRY_SUBJECTS = [
+  "ip",
+  "user",
+  "userHash",
+  "apiKey",
+  "apiKeyHash",
+  "country",
+  "asn",
+] as const;
 
 /** Checks one list entry; records its id in `ids`. */
 function checkEntry(
@@ -394,19 +458,10 @@ function checkEntry(
   value: unknown,
   ids: Map<string, number>,
   index: number,
-): void {
-  if (!checkObject(issues, path, value, ENTRY_KEYS)) return;
-  const subjects = (
-    [
-      "ip",
-      "user",
-      "userHash",
-      "apiKey",
-      "apiKeyHash",
-      "country",
-      "asn",
-    ] as const
-  ).filter((key) => value[key] !== undefined);
+): value is ListEntry {
+  const mark = issues.mark();
+  if (!checkObject(issues, path, value, ENTRY_KEYS)) return issues.clean(mark);
+  const subjects = ENTRY_SUBJECTS.filter((key) => value[key] !== undefined);
   if (subjects.length !== 1) {
     issues.add(
       path,
@@ -515,7 +570,7 @@ function checkEntry(
   );
   if (value.paths !== undefined) {
     if (
-      !Array.isArray(value.paths) ||
+      !isArray(value.paths) ||
       value.paths.length === 0 ||
       value.paths.length > 64
     ) {
@@ -524,7 +579,7 @@ function checkEntry(
         "must be a list of 1 to 64 route prefixes",
       );
     } else {
-      value.paths.forEach((prefix: unknown, i: number) => {
+      value.paths.forEach((prefix, i) => {
         if (
           typeof prefix !== "string" ||
           !prefix.startsWith("/") ||
@@ -539,7 +594,7 @@ function checkEntry(
     }
   }
   if (value.expiresAt !== undefined) {
-    policyTimestamp(issues, [...path, "expiresAt"], value.expiresAt);
+    readTimestamp(issues, [...path, "expiresAt"], value.expiresAt);
   }
   if (value.override === true && value.action !== "allow") {
     issues.add([...path, "override"], "only an allow entry can override");
@@ -564,7 +619,7 @@ function checkEntry(
     const id =
       typeof value.id === "string"
         ? value.id
-        : defaultEntryId(value as unknown as ListEntry, cidr ?? undefined);
+        : entryIdOf(value, cidr ?? undefined);
     const first = ids.get(id);
     if (first !== undefined) {
       issues.add(
@@ -582,6 +637,7 @@ function checkEntry(
       ids.set(id, index);
     }
   }
+  return issues.clean(mark);
 }
 
 /** Checks an optional key: one part, or a list of 1 to 6 distinct parts. */
@@ -589,26 +645,29 @@ function checkKey(
   issues: Issues,
   path: readonly (string | number)[],
   value: unknown,
-): void {
-  if (value === undefined) return;
-  const parts = Array.isArray(value) ? value : [value];
+): value is SubjectKeyPart | readonly SubjectKeyPart[] | undefined {
+  const mark = issues.mark();
+  if (value === undefined) return issues.clean(mark);
+  const parts = isArray(value) ? value : [value];
   if (parts.length === 0 || parts.length > KEY_PARTS.size) {
     issues.add(path, `must be a key part, or a list of 1 to ${KEY_PARTS.size}`);
-    return;
+    return issues.clean(mark);
   }
-  const seen = new Set<unknown>();
-  parts.forEach((part: unknown, i: number) => {
-    const at = Array.isArray(value) ? [...path, i] : [...path];
-    if (!(typeof part === "string" && KEY_PARTS.has(part as SubjectKeyPart))) {
+  const seen = new Set<string>();
+  parts.forEach((part, i) => {
+    const at = isArray(value) ? [...path, i] : [...path];
+    if (!(typeof part === "string" && KEY_PARTS.has(part))) {
       issues.add(
         at,
         `must be one of ${[...KEY_PARTS].join(", ")}; got ${describe(part)}`,
       );
     } else if (seen.has(part)) {
       issues.add(at, `repeats ${JSON.stringify(part)}`);
+    } else {
+      seen.add(part);
     }
-    seen.add(part);
   });
+  return issues.clean(mark);
 }
 
 /** Checks optional route patterns: 1 to 64 of them. */
@@ -616,13 +675,14 @@ function checkRoutes(
   issues: Issues,
   path: readonly (string | number)[],
   value: unknown,
-): void {
-  if (value === undefined) return;
-  if (!Array.isArray(value) || value.length === 0 || value.length > 64) {
+): value is readonly string[] | undefined {
+  const mark = issues.mark();
+  if (value === undefined) return issues.clean(mark);
+  if (!isArray(value) || value.length === 0 || value.length > 64) {
     issues.add(path, "must be a list of 1 to 64 route patterns");
-    return;
+    return issues.clean(mark);
   }
-  value.forEach((pattern: unknown, i: number) => {
+  value.forEach((pattern, i) => {
     if (parseRoutePattern(pattern) === null) {
       issues.add(
         [...path, i],
@@ -630,6 +690,7 @@ function checkRoutes(
       );
     }
   });
+  return issues.clean(mark);
 }
 
 /** Checks a rule's id and records it in `ids` (`what` names the list, for duplicates). */
@@ -640,13 +701,14 @@ function checkRuleId(
   ids: Map<string, number>,
   index: number,
   what: string,
-): void {
+): value is string {
+  const mark = issues.mark();
   if (typeof value !== "string" || !RULE_ID_RE.test(value)) {
     issues.add(
       [...path, "id"],
       `must be an id of 1 to 64 letters, digits, "_", "." and "-", starting with a letter or digit; got ${describe(value)}`,
     );
-    return;
+    return issues.clean(mark);
   }
   const first = ids.get(value);
   if (first !== undefined) {
@@ -657,6 +719,7 @@ function checkRuleId(
   } else {
     ids.set(value, index);
   }
+  return issues.clean(mark);
 }
 
 /** Checks a positive whole number. */
@@ -664,7 +727,8 @@ function positiveInteger(
   issues: Issues,
   path: readonly (string | number)[],
   value: unknown,
-): void {
+): value is number {
+  const mark = issues.mark();
   if (!(
     typeof value === "number" &&
     Number.isSafeInteger(value) &&
@@ -672,6 +736,7 @@ function positiveInteger(
   )) {
     issues.add(path, `must be a positive whole number; got ${describe(value)}`);
   }
+  return issues.clean(mark);
 }
 
 /**
@@ -681,16 +746,18 @@ function positiveInteger(
 function checkWindow(
   issues: Issues,
   path: readonly (string | number)[],
-  rule: Record<string, unknown>,
-): void {
-  optionalBoolean(issues, [...path, "subSecond"], rule.subSecond);
-  if (rule.window === undefined) {
+  window: unknown,
+  subSecond: unknown,
+): window is Duration {
+  const mark = issues.mark();
+  optionalBoolean(issues, [...path, "subSecond"], subSecond);
+  if (window === undefined) {
     issues.add([...path, "window"], 'is required: a duration such as "1m"');
-    return;
+    return issues.clean(mark);
   }
-  const ms = policyDuration(issues, [...path, "window"], rule.window, 1);
-  if (ms === undefined) return;
-  if (ms < 1000 && rule.subSecond !== true) {
+  const ms = readDuration(issues, [...path, "window"], window, 1);
+  if (ms === undefined) return issues.clean(mark);
+  if (ms < 1000 && subSecond !== true) {
     issues.add(
       [...path, "window"],
       `is ${ms} ms, under a second; that is usually a unit mistake. Set subSecond: true if it is meant`,
@@ -698,6 +765,7 @@ function checkWindow(
   } else if (ms > 366 * 24 * 60 * 60_000) {
     issues.add([...path, "window"], "must be at most 366 days");
   }
+  return issues.clean(mark);
 }
 
 /** The keys a limit may have. */
@@ -726,7 +794,8 @@ function checkProfile(
   issues: Issues,
   path: readonly (string | number)[],
   value: unknown,
-): void {
+): value is string | undefined {
+  const mark = issues.mark();
   optionalString(
     issues,
     path,
@@ -734,6 +803,7 @@ function checkProfile(
     /^[a-z][\w.-]{0,63}$/i,
     "a profile name (a letter, then letters, digits, _, . and -, at most 64)",
   );
+  return issues.clean(mark);
 }
 
 /** Checks one limit. */
@@ -743,8 +813,9 @@ function checkLimit(
   value: unknown,
   ids: Map<string, number>,
   index: number,
-): void {
-  if (!checkObject(issues, path, value, LIMIT_KEYS)) return;
+): value is LimitRule {
+  const mark = issues.mark();
+  if (!checkObject(issues, path, value, LIMIT_KEYS)) return issues.clean(mark);
   checkRuleId(issues, path, value.id, ids, index, "limits");
   checkProfile(issues, [...path, "profile"], value.profile);
   optionalString(
@@ -755,7 +826,7 @@ function checkLimit(
     "a plan name (1-64 letters, digits, _, ., : and -)",
   );
   positiveInteger(issues, [...path, "limit"], value.limit);
-  checkWindow(issues, path, value);
+  checkWindow(issues, path, value.window, value.subSecond);
   checkKey(issues, [...path, "key"], value.key);
   checkRoutes(issues, [...path, "routes"], value.routes);
   optionalOneOf(issues, [...path, "algorithm"], value.algorithm, ALGORITHMS);
@@ -800,6 +871,7 @@ function checkLimit(
       'is "gcra", which needs a compare-and-set on the store, but state "hybrid" counts in this process first; use state "shared" or another algorithm',
     );
   }
+  return issues.clean(mark);
 }
 
 /** The keys a counted rule may have. */
@@ -830,8 +902,10 @@ function checkCountedRule(
   value: unknown,
   ids: Map<string, number>,
   index: number,
-): void {
-  if (!checkObject(issues, path, value, COUNTED_KEYS)) return;
+): value is CountedRule {
+  const mark = issues.mark();
+  if (!checkObject(issues, path, value, COUNTED_KEYS))
+    return issues.clean(mark);
   checkRuleId(issues, path, value.id, ids, index, "countedRules");
   checkProfile(issues, [...path, "profile"], value.profile);
   if (typeof value.event !== "string" || !EVENT_RE.test(value.event)) {
@@ -841,7 +915,7 @@ function checkCountedRule(
     );
   }
   positiveInteger(issues, [...path, "threshold"], value.threshold);
-  checkWindow(issues, path, value);
+  checkWindow(issues, path, value.window, value.subSecond);
   checkKey(issues, [...path, "key"], value.key);
   checkRoutes(issues, [...path, "routes"], value.routes);
   optionalOneOf(issues, [...path, "action"], value.action, COUNTED_ACTIONS);
@@ -858,7 +932,7 @@ function checkCountedRule(
       'is required: a duration such as "1h", or null for until the ban is lifted',
     );
   } else if (value.duration !== null) {
-    policyDuration(issues, [...path, "duration"], value.duration, 1000);
+    readDuration(issues, [...path, "duration"], value.duration, 1000);
   }
   nonNegative(issues, [...path, "weight"], value.weight);
   optionalOneOf(issues, [...path, "mode"], value.mode, MODES);
@@ -882,6 +956,7 @@ function checkCountedRule(
     value.onStoreError,
     COUNTED_STORE_ERRORS,
   );
+  return issues.clean(mark);
 }
 
 /** Checks `perIp` or `total`: a positive whole number or `false`. */
@@ -889,33 +964,48 @@ function optionalCap(
   issues: Issues,
   path: readonly (string | number)[],
   value: unknown,
-): void {
-  if (value === undefined || value === false) return;
+): value is number | false | undefined {
+  const mark = issues.mark();
+  if (value === undefined || value === false) return issues.clean(mark);
   positiveInteger(issues, path, value);
+  return issues.clean(mark);
 }
 
 /** Checks a list of rules with `check`, within {@link MAX_RULES}. */
-function checkRules(
+function checkRules<TRule>(
   issues: Issues,
   path: readonly (string | number)[],
   value: unknown,
-  check: typeof checkLimit,
-): void {
-  if (value === undefined) return;
-  if (!Array.isArray(value)) {
+  check: (
+    issues: Issues,
+    path: readonly (string | number)[],
+    value: unknown,
+    ids: Map<string, number>,
+    index: number,
+  ) => value is TRule,
+): value is readonly TRule[] | undefined {
+  const mark = issues.mark();
+  if (value === undefined) return true;
+  if (!isArray(value)) {
     issues.add(path, "must be a list");
   } else if (value.length > MAX_RULES) {
     issues.add(path, `holds ${value.length}; the bound is ${MAX_RULES}`);
   } else {
     const ids = new Map<string, number>();
-    value.forEach((rule: unknown, i: number) => {
+    value.forEach((rule, i) => {
       check(issues, [...path, i], rule, ids, i);
     });
   }
+  return issues.clean(mark);
 }
 
 /** Checks the `state` section; `service` is the policy's. */
-function checkState(issues: Issues, value: unknown, service: unknown): void {
+function checkState(
+  issues: Issues,
+  value: unknown,
+  service: unknown,
+): value is StatePolicy | undefined {
+  const mark = issues.mark();
   if (
     value === undefined ||
     !checkObject(issues, ["state"], value, [
@@ -925,7 +1015,7 @@ function checkState(issues: Issues, value: unknown, service: unknown): void {
       "scope",
     ])
   ) {
-    return;
+    return issues.clean(mark);
   }
   optionalOneOf(issues, ["state", "mode"], value.mode, STATE_MODES);
   optionalOneOf(issues, ["state", "scope"], value.scope, STATE_SCOPES);
@@ -947,10 +1037,11 @@ function checkState(issues: Issues, value: unknown, service: unknown): void {
       issues.add(["state", "nodes"], "must be at most 100000");
     }
   }
+  return issues.clean(mark);
 }
 
 /** The close codes a message limit may close with. */
-function closeCodeOk(code: unknown): boolean {
+function closeCodeOk(code: unknown): code is number {
   return (
     typeof code === "number" &&
     Number.isSafeInteger(code) &&
@@ -959,7 +1050,11 @@ function closeCodeOk(code: unknown): boolean {
 }
 
 /** Checks the `messages` section (layers.md L9.5). */
-function checkMessages(issues: Issues, value: unknown): void {
+function checkMessages(
+  issues: Issues,
+  value: unknown,
+): value is MessagePolicy | undefined {
+  const mark = issues.mark();
   if (
     value === undefined ||
     !checkObject(issues, ["messages"], value, [
@@ -971,7 +1066,7 @@ function checkMessages(issues: Issues, value: unknown): void {
       "mode",
     ])
   ) {
-    return;
+    return issues.clean(mark);
   }
   const per = value.perConnection;
   if (
@@ -984,7 +1079,12 @@ function checkMessages(issues: Issues, value: unknown): void {
     ])
   ) {
     positiveInteger(issues, ["messages", "perConnection", "limit"], per.limit);
-    checkWindow(issues, ["messages", "perConnection"], per);
+    checkWindow(
+      issues,
+      ["messages", "perConnection"],
+      per.window,
+      per.subSecond,
+    );
   }
   if (
     value.burst !== undefined &&
@@ -1001,7 +1101,7 @@ function checkMessages(issues: Issues, value: unknown): void {
     );
   }
   if (value.breach !== undefined) {
-    policyDuration(issues, ["messages", "breach"], value.breach, 1000);
+    readDuration(issues, ["messages", "breach"], value.breach, 1000);
   }
   if (value.closeCode !== undefined && !closeCodeOk(value.closeCode)) {
     issues.add(
@@ -1011,6 +1111,7 @@ function checkMessages(issues: Issues, value: unknown): void {
   }
   checkRules(issues, ["messages", "limits"], value.limits, checkLimit);
   optionalOneOf(issues, ["messages", "mode"], value.mode, MODES);
+  return issues.clean(mark);
 }
 
 /** Checks an optional non-negative finite number. */
@@ -1018,13 +1119,15 @@ function nonNegative(
   issues: Issues,
   path: readonly (string | number)[],
   value: unknown,
-): void {
+): value is number | undefined {
+  const mark = issues.mark();
   if (
     value !== undefined &&
     !(typeof value === "number" && Number.isFinite(value) && value >= 0)
   ) {
     issues.add(path, `must be a non-negative number; got ${describe(value)}`);
   }
+  return issues.clean(mark);
 }
 
 /** Checks an optional positive whole number. */
@@ -1032,8 +1135,10 @@ function optionalPositive(
   issues: Issues,
   path: readonly (string | number)[],
   value: unknown,
-): void {
+): value is number | undefined {
+  const mark = issues.mark();
   if (value !== undefined) positiveInteger(issues, path, value);
+  return issues.clean(mark);
 }
 
 /** Checks an optional list of 1 to `max` strings matching `pattern`. */
@@ -1044,17 +1149,19 @@ function optionalStrings(
   pattern: RegExp,
   what: string,
   max = 64,
-): void {
-  if (value === undefined) return;
-  if (!Array.isArray(value) || value.length === 0 || value.length > max) {
+): value is readonly string[] | undefined {
+  const mark = issues.mark();
+  if (value === undefined) return issues.clean(mark);
+  if (!isArray(value) || value.length === 0 || value.length > max) {
     issues.add(path, `must be a list of 1 to ${max} entries`);
-    return;
+    return issues.clean(mark);
   }
-  value.forEach((item: unknown, i: number) => {
+  value.forEach((item, i) => {
     if (typeof item !== "string" || !pattern.test(item)) {
       issues.add([...path, i], `is not ${what}: ${describe(item)}`);
     }
   });
+  return issues.clean(mark);
 }
 
 /** An HTTP method token, upper case. */
@@ -1065,7 +1172,11 @@ const HOST_RE = /^(?:[a-z0-9.-]{1,253}|\[[0-9a-f:.]{2,45}\])(?::\d{1,5})?$/;
 const MEDIA_RE = /^[a-z0-9!#$&^_.+-]{1,64}\/(?:\*|[a-z0-9!#$&^_.+-]{1,64})$/;
 
 /** Checks the bans section. */
-function checkBans(issues: Issues, value: unknown): void {
+function checkBans(
+  issues: Issues,
+  value: unknown,
+): value is BanPolicy | undefined {
+  const mark = issues.mark();
   if (
     value === undefined ||
     !checkObject(issues, ["bans"], value, [
@@ -1075,7 +1186,7 @@ function checkBans(issues: Issues, value: unknown): void {
       "mode",
     ])
   ) {
-    return;
+    return issues.clean(mark);
   }
   optionalString(
     issues,
@@ -1087,6 +1198,7 @@ function checkBans(issues: Issues, value: unknown): void {
   optionalBoolean(issues, ["bans", "retryAfter"], value.retryAfter);
   optionalPositive(issues, ["bans", "maxActive"], value.maxActive);
   optionalOneOf(issues, ["bans", "mode"], value.mode, MODES);
+  return issues.clean(mark);
 }
 
 /** Checks one ladder step; records its score in `scores`. */
@@ -1095,8 +1207,10 @@ function checkStep(
   at: readonly (string | number)[],
   step: unknown,
   scores: Set<number>,
-): void {
-  if (!checkObject(issues, at, step, ["score", "action", "duration"])) return;
+): step is LadderStep {
+  const mark = issues.mark();
+  if (!checkObject(issues, at, step, ["score", "action", "duration"]))
+    return issues.clean(mark);
   if (!(
     typeof step.score === "number" &&
     Number.isFinite(step.score) &&
@@ -1118,12 +1232,17 @@ function checkStep(
     );
   }
   if (step.duration !== undefined) {
-    policyDuration(issues, [...at, "duration"], step.duration, 1000);
+    readDuration(issues, [...at, "duration"], step.duration, 1000);
   }
+  return issues.clean(mark);
 }
 
 /** Checks the ladder section. */
-function checkLadder(issues: Issues, value: unknown): void {
+function checkLadder(
+  issues: Issues,
+  value: unknown,
+): value is LadderPolicy | false | undefined {
+  const mark = issues.mark();
   if (
     value === undefined ||
     value === false ||
@@ -1138,11 +1257,11 @@ function checkLadder(issues: Issues, value: unknown): void {
       "mode",
     ])
   ) {
-    return;
+    return issues.clean(mark);
   }
   for (const key of ["halfLife", "base", "maxBan", "memory"] as const) {
     if (value[key] !== undefined) {
-      policyDuration(issues, ["ladder", key], value[key], 1000);
+      readDuration(issues, ["ladder", key], value[key], 1000);
     }
   }
   if (
@@ -1160,14 +1279,14 @@ function checkLadder(issues: Issues, value: unknown): void {
   }
   if (value.steps !== undefined) {
     if (
-      !Array.isArray(value.steps) ||
+      !isArray(value.steps) ||
       value.steps.length === 0 ||
       value.steps.length > 16
     ) {
       issues.add(["ladder", "steps"], "must be a list of 1 to 16 steps");
     } else {
       const scores = new Set<number>();
-      value.steps.forEach((step: unknown, i: number) => {
+      value.steps.forEach((step, i) => {
         checkStep(issues, ["ladder", "steps", i], step, scores);
       });
     }
@@ -1189,6 +1308,7 @@ function checkLadder(issues: Issues, value: unknown): void {
     }
   }
   optionalOneOf(issues, ["ladder", "mode"], value.mode, MODES);
+  return issues.clean(mark);
 }
 
 /** The whole-number sizes of the shape section. */
@@ -1206,7 +1326,8 @@ function checkShapeRoute(
   issues: Issues,
   at: readonly (string | number)[],
   route: unknown,
-): void {
+): route is ShapeRoute {
+  const mark = issues.mark();
   if (
     !checkObject(issues, at, route, [
       "routes",
@@ -1215,7 +1336,7 @@ function checkShapeRoute(
       "allowEncodedSlash",
     ])
   ) {
-    return;
+    return issues.clean(mark);
   }
   if (route.routes === undefined) {
     issues.add([...at, "routes"], "is required");
@@ -1234,10 +1355,15 @@ function checkShapeRoute(
     [...at, "allowEncodedSlash"],
     route.allowEncodedSlash,
   );
+  return issues.clean(mark);
 }
 
 /** Checks the shape section. */
-function checkShape(issues: Issues, value: unknown): void {
+function checkShape(
+  issues: Issues,
+  value: unknown,
+): value is ShapePolicy | false | undefined {
+  const mark = issues.mark();
   if (
     value === undefined ||
     value === false ||
@@ -1252,7 +1378,7 @@ function checkShape(issues: Issues, value: unknown): void {
       "mode",
     ])
   ) {
-    return;
+    return issues.clean(mark);
   }
   optionalBoolean(issues, ["shape", "caseSensitive"], value.caseSensitive);
   for (const key of SHAPE_SIZES) {
@@ -1293,7 +1419,7 @@ function checkShape(issues: Issues, value: unknown): void {
   }
   if (value.routes !== undefined) {
     if (
-      !Array.isArray(value.routes) ||
+      !isArray(value.routes) ||
       value.routes.length === 0 ||
       value.routes.length > MAX_RULES
     ) {
@@ -1302,16 +1428,21 @@ function checkShape(issues: Issues, value: unknown): void {
         `must be a list of 1 to ${MAX_RULES} entries`,
       );
     } else {
-      value.routes.forEach((route: unknown, i: number) => {
+      value.routes.forEach((route, i) => {
         checkShapeRoute(issues, ["shape", "routes", i], route);
       });
     }
   }
   optionalOneOf(issues, ["shape", "mode"], value.mode, MODES);
+  return issues.clean(mark);
 }
 
 /** Checks the honeypots of the deception section. */
-function checkHoneypots(issues: Issues, honeypots: unknown): void {
+function checkHoneypots(
+  issues: Issues,
+  honeypots: unknown,
+): honeypots is boolean | HoneypotPolicy | undefined {
+  const mark = issues.mark();
   if (
     honeypots === undefined ||
     typeof honeypots === "boolean" ||
@@ -1321,7 +1452,7 @@ function checkHoneypots(issues: Issues, honeypots: unknown): void {
       "mode",
     ])
   ) {
-    return;
+    return issues.clean(mark);
   }
   checkRoutes(issues, ["deception", "honeypots", "paths"], honeypots.paths);
   optionalOneOf(
@@ -1336,27 +1467,32 @@ function checkHoneypots(issues: Issues, honeypots: unknown): void {
     honeypots.mode,
     MODES,
   );
+  return issues.clean(mark);
 }
 
 /** Checks the deception section. */
-function checkDeception(issues: Issues, value: unknown): void {
+function checkDeception(
+  issues: Issues,
+  value: unknown,
+): value is DeceptionPolicy | undefined {
+  const mark = issues.mark();
   if (
     value === undefined ||
     !checkObject(issues, ["deception"], value, ["honeypots", "canaries"])
   ) {
-    return;
+    return issues.clean(mark);
   }
   checkHoneypots(issues, value.honeypots);
-  if (value.canaries === undefined) return;
-  if (!Array.isArray(value.canaries) || value.canaries.length > MAX_RULES) {
+  if (value.canaries === undefined) return issues.clean(mark);
+  if (!isArray(value.canaries) || value.canaries.length > MAX_RULES) {
     issues.add(
       ["deception", "canaries"],
       `must be a list of at most ${MAX_RULES} canaries`,
     );
-    return;
+    return issues.clean(mark);
   }
   const ids = new Map<string, number>();
-  value.canaries.forEach((canary: unknown, i: number) => {
+  value.canaries.forEach((canary, i) => {
     const at = ["deception", "canaries", i];
     if (
       !checkObject(issues, at, canary, [
@@ -1399,6 +1535,7 @@ function checkDeception(issues: Issues, value: unknown): void {
       );
     }
   });
+  return issues.clean(mark);
 }
 
 /** Checks one service identity. */
@@ -1407,7 +1544,8 @@ function checkService(
   path: readonly (string | number)[],
   value: unknown,
   ids: Set<string>,
-): void {
+): value is ServiceIdentity {
+  const mark = issues.mark();
   if (
     !checkObject(issues, path, value, [
       "id",
@@ -1417,7 +1555,7 @@ function checkService(
       "exempt",
     ])
   ) {
-    return;
+    return issues.clean(mark);
   }
   if (typeof value.id !== "string" || !ID_RE.test(value.id)) {
     issues.add(
@@ -1440,35 +1578,37 @@ function checkService(
       "must be set, or certificate: a service is recognised by its token, its client certificate, or either",
     );
   }
-  if (value.verifier !== undefined) checkVerifiers(issues, path, value);
-  checkServiceRest(issues, path, value);
+  if (value.verifier !== undefined) {
+    checkVerifiers(issues, path, value.verifier);
+  }
+  checkServiceRest(issues, path, value.forwardsClientIp, value.exempt);
+  return issues.clean(mark);
 }
 
 /** Checks a service identity's `verifier`. */
 function checkVerifiers(
   issues: Issues,
   path: readonly (string | number)[],
-  value: Record<string, unknown>,
-): void {
-  const verifiers = Array.isArray(value.verifier)
-    ? value.verifier
-    : [value.verifier];
+  verifier: unknown,
+): verifier is string | readonly string[] {
+  const mark = issues.mark();
+  const listed = isArray(verifier);
+  const verifiers = isArray(verifier) ? verifier : [verifier];
   if (verifiers.length === 0 || verifiers.length > 4) {
     issues.add(
       [...path, "verifier"],
       "must be one verifier, or a list of 1 to 4 during a rotation",
     );
   }
-  verifiers.forEach((verifier: unknown, i: number) => {
-    if (typeof verifier !== "string" || !VERIFIER_RE.test(verifier)) {
+  verifiers.forEach((each, i) => {
+    if (typeof each !== "string" || !VERIFIER_RE.test(each)) {
       issues.add(
-        Array.isArray(value.verifier)
-          ? [...path, "verifier", i]
-          : [...path, "verifier"],
-        `must be "sha256:" and the token's SHA-256 in 64 lower-case hex digits (never the token); got ${describe(verifier)}`,
+        listed ? [...path, "verifier", i] : [...path, "verifier"],
+        `must be "sha256:" and the token's SHA-256 in 64 lower-case hex digits (never the token); got ${describe(each)}`,
       );
     }
   });
+  return issues.clean(mark);
 }
 
 /** Checks a service identity's `certificate` list. */
@@ -1476,10 +1616,11 @@ function checkCertificates(
   issues: Issues,
   path: readonly (string | number)[],
   value: unknown,
-): void {
-  if (!Array.isArray(value)) {
+): value is readonly string[] {
+  const mark = issues.mark();
+  if (!isArray(value)) {
     issues.add(path, "must be a list of certificate thumbprints");
-    return;
+    return issues.clean(mark);
   }
   if (value.length === 0 || value.length > 4) {
     issues.add(
@@ -1487,7 +1628,7 @@ function checkCertificates(
       "must hold 1 to 4 certificate thumbprints (two during a rotation)",
     );
   }
-  value.forEach((thumbprint: unknown, i: number) => {
+  value.forEach((thumbprint, i) => {
     if (typeof thumbprint === "string" && CERTIFICATE_RE.test(thumbprint)) {
       return;
     }
@@ -1504,28 +1645,24 @@ function checkCertificates(
       `must be "x5t#S256:" and the certificate's SHA-256 in 43 base64url characters; got ${describe(thumbprint)}${hint}`,
     );
   });
+  return issues.clean(mark);
 }
 
 /** Checks the members of a service identity other than its id and credentials. */
 function checkServiceRest(
   issues: Issues,
   path: readonly (string | number)[],
-  value: Record<string, unknown>,
-): void {
-  optionalBoolean(
-    issues,
-    [...path, "forwardsClientIp"],
-    value.forwardsClientIp,
-  );
-  if (value.exempt !== undefined) {
-    if (!Array.isArray(value.exempt)) {
+  forwardsClientIp: unknown,
+  exempt: unknown,
+): exempt is readonly ServiceExemption[] | undefined {
+  const mark = issues.mark();
+  optionalBoolean(issues, [...path, "forwardsClientIp"], forwardsClientIp);
+  if (exempt !== undefined) {
+    if (!isArray(exempt)) {
       issues.add([...path, "exempt"], "must be a list");
     } else {
-      value.exempt.forEach((exemption: unknown, i: number) => {
-        if (!(
-          typeof exemption === "string" &&
-          EXEMPTIONS.has(exemption as ServiceExemption)
-        )) {
+      exempt.forEach((exemption, i) => {
+        if (!(typeof exemption === "string" && EXEMPTIONS.has(exemption))) {
           issues.add(
             [...path, "exempt", i],
             `must be one of ${[...EXEMPTIONS].join(", ")}; got ${describe(exemption)}`,
@@ -1534,6 +1671,7 @@ function checkServiceRest(
       });
     }
   }
+  return issues.clean(mark);
 }
 
 /** The keys a policy may have. */
@@ -1572,7 +1710,7 @@ const POLICY_KEYS = [
  * reads, or `undefined`: refused for that alone, before its other keys are
  * read as typos.
  */
-function newerVersion(input: unknown): PolicyIssue | undefined {
+function checkVersion(input: unknown): PolicyIssue | undefined {
   if (!isRecord(input)) return undefined;
   const version = input.version;
   if (
@@ -1597,7 +1735,7 @@ export function validatePolicy(
   input: unknown,
   bounds: PolicyBounds = {},
 ): readonly PolicyIssue[] {
-  const newer = newerVersion(input);
+  const newer = checkVersion(input);
   if (newer) {
     return [newer];
   }
@@ -1649,10 +1787,10 @@ export function validatePolicy(
   if (input.internal !== undefined && typeof input.internal !== "boolean") {
     if (checkObject(issues, ["internal"], input.internal, ["ranges"])) {
       const ranges = input.internal.ranges;
-      if (!Array.isArray(ranges)) {
+      if (!isArray(ranges)) {
         issues.add(["internal", "ranges"], "must be a list of ranges");
       } else {
-        ranges.forEach((range: unknown, i: number) => {
+        ranges.forEach((range, i) => {
           const cidr = parseCidr(range);
           if (!cidr) {
             issues.add(
@@ -1673,7 +1811,7 @@ export function validatePolicy(
   }
 
   if (input.lists !== undefined) {
-    if (!Array.isArray(input.lists)) {
+    if (!isArray(input.lists)) {
       issues.add(["lists"], "must be a list of entries");
     } else {
       const max = bounds.maxListEntries ?? DEFAULT_MAX_LIST_ENTRIES;
@@ -1684,7 +1822,7 @@ export function validatePolicy(
         );
       } else {
         const ids = new Map<string, number>();
-        input.lists.forEach((entry: unknown, i: number) => {
+        input.lists.forEach((entry, i) => {
           checkEntry(issues, ["lists", i], entry, ids, i);
         });
       }
@@ -1714,7 +1852,7 @@ export function validatePolicy(
       HEADER_RE,
       "a lower-case header name",
     );
-    if (!Array.isArray(settings.services)) {
+    if (!isArray(settings.services)) {
       issues.add(["serviceIdentity", "services"], "must be a list of services");
     } else if (settings.services.length > MAX_SERVICE_IDENTITIES) {
       issues.add(
@@ -1724,19 +1862,19 @@ export function validatePolicy(
     } else {
       const ids = new Set<string>();
       /** Each certificate's first service, by thumbprint. */
-      const certificates = new Map<string, unknown>();
-      settings.services.forEach((service: unknown, i: number) => {
+      const certificates = new Map<string, Unchecked<string>>();
+      settings.services.forEach((service, i) => {
         checkService(issues, ["serviceIdentity", "services", i], service, ids);
-        if (!isRecord(service) || !Array.isArray(service.certificate)) return;
-        service.certificate.forEach((thumbprint: unknown, j: number) => {
+        if (!isRecord(service) || !isArray(service.certificate)) return;
+        service.certificate.forEach((thumbprint, j) => {
           if (typeof thumbprint !== "string") return;
           const owner = certificates.get(thumbprint);
-          if (owner === undefined) {
-            certificates.set(thumbprint, service.id);
-          } else if (owner !== service.id) {
+          if (owner?.id === undefined) {
+            certificates.set(thumbprint, service);
+          } else if (owner.id !== service.id) {
             issues.add(
               ["serviceIdentity", "services", i, "certificate", j],
-              `is already service ${JSON.stringify(owner)}'s certificate: one certificate identifies one service`,
+              `is already service ${JSON.stringify(owner.id)}'s certificate: one certificate identifies one service`,
             );
           }
         });
@@ -1777,7 +1915,7 @@ export function validatePolicy(
       );
     }
     if (check.window !== undefined) {
-      const ms = policyDuration(
+      const ms = readDuration(
         issues,
         ["trustCheck", "window"],
         check.window,
@@ -1821,7 +1959,7 @@ export function validatePolicy(
     optionalCap(issues, ["concurrency", "perIp"], concurrency.perIp);
     optionalCap(issues, ["concurrency", "total"], concurrency.total);
     if (concurrency.releaseAfter !== undefined) {
-      policyDuration(
+      readDuration(
         issues,
         ["concurrency", "releaseAfter"],
         concurrency.releaseAfter,
@@ -1835,8 +1973,8 @@ export function validatePolicy(
   checkRules(issues, ["countedRules"], input.countedRules, checkCountedRule);
   checkState(issues, input.state, input.service);
   checkMessages(issues, input.messages);
-  if (input.ladder === false && Array.isArray(input.countedRules)) {
-    input.countedRules.forEach((rule: unknown, i: number) => {
+  if (input.ladder === false && isArray(input.countedRules)) {
+    input.countedRules.forEach((rule, i) => {
       if (isRecord(rule) && rule.action === "ladder") {
         issues.add(
           ["countedRules", i, "action"],
@@ -1876,14 +2014,14 @@ export function validatePolicy(
  * plane's save, a form, or any validator that takes one. The output is the
  * input, unchanged, typed.
  */
-export const securityPolicySchema: StandardSchemaV1<unknown, SecurityPolicy> = {
+export const securityPolicySchema: StandardSchemaV1<SecurityPolicy> = {
   "~standard": {
     version: 1,
     vendor: "bun-security",
-    validate(value: unknown) {
+    validate(value: unknown): StandardSchemaV1.Result<SecurityPolicy> {
       const issues = validatePolicy(value);
-      return issues.length === 0
-        ? { value: value as SecurityPolicy }
+      return checksOut(value, issues)
+        ? { value }
         : {
             issues: issues.map((issue) => ({
               message: issue.message,
@@ -1893,3 +2031,11 @@ export const securityPolicySchema: StandardSchemaV1<unknown, SecurityPolicy> = {
     },
   },
 };
+
+/** Whether `value` checked out as a policy: `issues` are {@link validatePolicy}'s for it. */
+export function checksOut(
+  value: unknown,
+  issues: readonly PolicyIssue[],
+): value is SecurityPolicy {
+  return issues.length === 0;
+}

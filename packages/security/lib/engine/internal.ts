@@ -48,7 +48,12 @@ export type WithInternal = RequestFacts & {
 
 /** The internal facts of `facts`, if any. */
 export function internalOf(facts: RequestFacts): InternalFacts | undefined {
-  return (facts as WithInternal)[INTERNAL_FACTS];
+  return carriesInternal(facts) ? facts[INTERNAL_FACTS] : undefined;
+}
+
+/** Whether `facts` carry internal facts (only {@link withInternal} puts them there). */
+function carriesInternal(facts: RequestFacts): facts is WithInternal {
+  return INTERNAL_FACTS in facts;
 }
 
 /** `facts` with internal facts added. */

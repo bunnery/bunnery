@@ -7,6 +7,8 @@
  *
  * Honeypot routes and canary credentials are evaluated by the engine.
  */
+import { isArray } from "@bunnery/common";
+import type { JsonValue } from "@bunnery/contract";
 
 /** The default trap field's name: one a form-filling bot fills. */
 export const DEFAULT_TRAP_FIELD = "website";
@@ -77,7 +79,12 @@ export type TrapSubmission =
   // they agree on the users' minimum @types/bun.
   | Awaited<ReturnType<Request["formData"]>>
   | URLSearchParams
-  | Readonly<Record<string, unknown>>;
+  | Readonly<
+      Record<
+        string,
+        JsonValue | Blob | readonly (JsonValue | Blob)[] | undefined
+      >
+    >;
 
 /**
  * Whether a submission is a `FormData` or a `URLSearchParams`. Both
@@ -101,13 +108,13 @@ export function isTrapFilled(
   submission: TrapSubmission,
   name: string = DEFAULT_TRAP_FIELD,
 ): boolean {
-  const values: unknown[] = isForm(submission)
-    ? submission.getAll(name)
-    : [submission[name]];
+  const values: readonly (
+    JsonValue | Blob | readonly (JsonValue | Blob)[] | undefined
+  )[] = isForm(submission) ? submission.getAll(name) : [submission[name]];
   return values.some((value) =>
     typeof value === "string"
       ? value.trim() !== ""
-      : Array.isArray(value)
+      : isArray(value)
         ? value.some((item) => typeof item === "string" && item.trim() !== "")
         : value !== undefined &&
           value !== null &&

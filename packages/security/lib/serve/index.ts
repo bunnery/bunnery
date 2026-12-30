@@ -16,8 +16,11 @@
 import process from "node:process";
 import { ConfigError, createLogger, resolveLogger } from "@bunnery/common";
 import type { Logger, LoggerLike, TrustProxyOption } from "@bunnery/common";
+import { readError } from "@bunnery/contract";
 import { refuses } from "../engine/actions";
 import type { Decision } from "../engine/decision";
+import type { Unchecked } from "../policy/unchecked";
+import { isThenable } from "../engine/maybe";
 import { requestFacts } from "../engine/facts";
 import type { RequestFacts, SecurityIdentity } from "../engine/facts";
 import type { Security } from "../engine/security";
@@ -105,15 +108,6 @@ export interface WithSecurityOptions {
 /** The longest a `delay` decision holds a request, in milliseconds. */
 const MAX_DELAY_MS = 2_000;
 
-/** Whether `value` is a promise-like. */
-function isThenable<T>(value: T | PromiseLike<T>): value is PromiseLike<T> {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    typeof (value as { then?: unknown }).then === "function"
-  );
-}
-
 /**
  * Wraps a `Bun.serve` `fetch` handler with the engine: every request is
  * decided before the handler sees it. A refusal is answered here
@@ -176,7 +170,7 @@ export function withSecurity<
 
   /** The engine failed: let the request through, or refuse it with `503`. */
   const engineFailed = (
-    error: unknown,
+    error: Error,
     request: Request,
     server: TServer,
   ): Response | TResult | Promise<Response | TResult> => {
@@ -249,7 +243,7 @@ export function withSecurity<
     request: Request,
     server: TServer,
     check?: CaptchaCheck,
-  ): TResult | Promise<TResult> => {
+  ): Response | TResult | Promise<Response | TResult> => {
     const state = createState(request, security);
     state.facts = facts;
     state.early = decision;
@@ -259,7 +253,7 @@ export function withSecurity<
       // cross-site requests on purpose (there is no CSRF check to waive).
       state.profile = { name: facts.profile, crossSite: false };
     }
-    const done = (status: number, answer?: unknown): void => {
+    const done = <TAnswer>(status: number, answer?: TAnswer): void => {
       // Asked before the state goes, so requestSecurity() answers inside it.
       const routeNotFound =
         status === 404 && answer instanceof Response
@@ -288,7 +282,7 @@ export function withSecurity<
       throw error;
     }
     // A login's success (signalled, or inferred by done()) issues a device cookie.
-    const withDevice = (answer: TResult): TResult => {
+    const withDevice = (answer: TResult): TResult | Response => {
       const cookie = security.deviceCookie(facts);
       if (cookie === undefined || !(answer instanceof Response)) return answer;
       try {
@@ -298,7 +292,7 @@ export function withSecurity<
         // Immutable headers (a fetched response): a copy carries the cookie.
         const copy = new Response(answer.body, answer);
         copy.headers.append("set-cookie", cookie);
-        return copy as TResult;
+        return copy;
       }
     };
     if (isThenable(result)) {
@@ -347,7 +341,7 @@ export function withSecurity<
   ): Response | TResult | Promise<Response | TResult> => {
     if (security.captcha === undefined)
       return serve(facts, decision, request, server);
-    const run = (fields: unknown) => {
+    const run = (fields: Unchecked<string> | undefined) => {
       const check = security.checkCaptcha(
         facts,
         request,
@@ -435,12 +429,12 @@ export function withSecurity<
           )
         : decide(factsOf(request, server, identity));
     } catch (error) {
-      return engineFailed(error, request, server);
+      return engineFailed(readError(error), request, server);
     }
     if (isThenable(outcome)) {
       return Promise.resolve(outcome).then(
         ([facts, decision]) => act(facts, decision, request, server),
-        (error: unknown) => engineFailed(error, request, server),
+        (error: unknown) => engineFailed(readError(error), request, server),
       );
     }
     return act(outcome[0], outcome[1], request, server);
@@ -448,7 +442,7 @@ export function withSecurity<
 }
 
 /** The status of a handler's answer; `0` for none (an upgrade). */
-function statusOf(answer: unknown): number {
+function statusOf<TAnswer>(answer: TAnswer): number {
   return answer instanceof Response ? answer.status : 0;
 }
 
@@ -473,8 +467,8 @@ export interface HardenableServeOptions {
   idleTimeout?: number;
   /** The largest request body Bun reads, in bytes. */
   maxRequestBodySize?: number;
-  /** Bun's development mode (detailed error pages). */
-  development?: unknown;
+  /** Bun's development mode (detailed error pages): `true`, `false` or its settings object. */
+  development?: boolean | object;
 }
 
 /**

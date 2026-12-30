@@ -51,7 +51,7 @@ function sentText(context: BeforeWriteContext): string | undefined {
   const res = context.res;
   if (res === undefined || res.settledResponse !== context.response)
     return undefined;
-  const sent: unknown = res.getBody();
+  const sent = res.getBody();
   if (typeof sent === "string") return sent;
   if (
     typeof sent === "object" &&

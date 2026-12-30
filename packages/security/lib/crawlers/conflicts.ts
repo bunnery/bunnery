@@ -13,7 +13,7 @@ import type { IntelLookup } from "../intel/types";
 import { cidrContains, parseCidr } from "../ip/address";
 import type { ParsedCidr } from "../ip/address";
 import type { CompiledPolicy } from "../policy/compile";
-import type { ListEntry, SecurityPolicy } from "../policy/types";
+import type { ListEntry } from "../policy/types";
 import { crawlersOf } from "./policy";
 
 /** One conflict. */
@@ -81,7 +81,7 @@ export function crawlerConflicts(
 ): CrawlerConflict[] {
   const compiled = crawlersOf(policy);
   if (compiled.mode === "off" || intel?.ranges === undefined) return [];
-  const entries = ((policy.source as SecurityPolicy).lists ?? [])
+  const entries = (policy.source.lists ?? [])
     .map((entry, index) => ({ entry, index }))
     .filter(({ entry }) => refusing(entry));
   const manual = bans.filter(

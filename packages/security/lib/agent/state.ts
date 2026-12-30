@@ -18,8 +18,11 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname } from "node:path";
+import { parseJson } from "@bunnery/contract";
+import type { JsonValue } from "@bunnery/contract";
 import type { BanBatch } from "../bundle/bans";
 import type { SecurityBundle } from "../bundle/bundle";
+import { isJsonObject } from "../policy/unchecked";
 
 /** The state file's format id. */
 export const AGENT_STATE_FORMAT = "bun-security.agent-state/1";
@@ -51,7 +54,28 @@ export const EMPTY_STATE: AgentState = Object.freeze({
 export type StateRead =
   | { readonly kind: "missing" }
   | { readonly kind: "unreadable"; readonly error: string }
-  | { readonly kind: "read"; readonly state: AgentState };
+  | { readonly kind: "read"; readonly state: StoredAgentState };
+
+/**
+ * A state file as read, before its bundle and ban set are verified again:
+ * they are held as the JSON the file had.
+ */
+export interface StoredAgentState extends Omit<AgentState, "bundle" | "bans"> {
+  /** The bundle the file holds, still to verify; `null` for none. */
+  readonly bundle: JsonValue;
+  /** The ban set the file holds, still to verify; `null` for none. */
+  readonly bans: JsonValue;
+}
+
+/** Whether a file error says the file does not exist. */
+function isMissing(error: unknown): error is { readonly code: "ENOENT" } {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "ENOENT"
+  );
+}
 
 /** Reads the state file. */
 export async function readState(path: string): Promise<StateRead> {
@@ -59,19 +83,20 @@ export async function readState(path: string): Promise<StateRead> {
   try {
     text = await readFile(path, "utf8");
   } catch (error) {
-    if ((error as { code?: string }).code === "ENOENT")
-      return { kind: "missing" };
+    if (isMissing(error)) return { kind: "missing" };
     return {
       kind: "unreadable",
       error: error instanceof Error ? error.message : String(error),
     };
   }
   try {
-    const value = JSON.parse(text) as Partial<AgentState>;
+    const value = parseJson(text);
     if (
+      !isJsonObject(value) ||
       value.format !== AGENT_STATE_FORMAT ||
+      typeof value.floor !== "number" ||
       !Number.isSafeInteger(value.floor) ||
-      (value.floor as number) < 0
+      value.floor < 0
     ) {
       return { kind: "unreadable", error: "not an agent state file" };
     }
@@ -81,7 +106,7 @@ export async function readState(path: string): Promise<StateRead> {
         format: AGENT_STATE_FORMAT,
         bundle: value.bundle ?? null,
         etag: typeof value.etag === "string" ? value.etag : null,
-        floor: value.floor as number,
+        floor: value.floor,
         bans: value.bans ?? null,
       },
     };

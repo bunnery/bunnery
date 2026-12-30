@@ -3,8 +3,7 @@
  * problem, with its path, so a pattern the regex validator refuses is
  * refused when the policy is saved, with the reason (plan D12).
  */
-import { toDurationMs } from "@bunnery/common";
-import type { Duration } from "@bunnery/common";
+import { isArray, toDurationMs } from "@bunnery/common";
 import {
   isWholeFamilyRange,
   parseCidr,
@@ -13,6 +12,14 @@ import {
 import { globRefusal } from "./glob";
 import { MANAGED_RULE_IDS } from "./managed";
 import { regexRefusal } from "./regex";
+import { isOneOf, isRecord } from "../policy/unchecked";
+import type { Unchecked } from "../policy/unchecked";
+import type {
+  AsnMatcher,
+  NumberMatcher,
+  RequestRule,
+  RuleCondition,
+} from "./types";
 
 /** One problem: where, and what. */
 export interface RuleIssue {
@@ -95,17 +102,22 @@ class Issues {
   add(path: readonly (string | number)[], message: string): void {
     this.list.push({ path: [...path], message });
   }
-}
 
-/** Whether `value` is a plain object. */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  /** Where the list stands now, for {@link Issues.clean}. */
+  mark(): number {
+    return this.list.length;
+  }
+
+  /** Whether nothing was recorded since `mark`. */
+  clean(mark: number): boolean {
+    return this.list.length === mark;
+  }
 }
 
 /** A short description of a value, for messages. */
-function describe(value: unknown): string {
+function describe<TValue>(value: TValue): string {
   if (value === null) return "null";
-  if (Array.isArray(value)) return "an array";
+  if (isArray(value)) return "an array";
   if (typeof value === "string") return JSON.stringify(value.slice(0, 40));
   return typeof value === "object"
     ? "an object"
@@ -117,24 +129,22 @@ function checkNumberMatcher(
   issues: Issues,
   path: readonly (string | number)[],
   value: unknown,
-): void {
+): value is NumberMatcher {
+  const mark = issues.mark();
   if (!isRecord(value)) {
     issues.add(
       path,
       `must be an object with one of ${NUMBER_OPS.join(", ")}; got ${describe(value)}`,
     );
-    return;
+    return issues.clean(mark);
   }
   const ops = Object.keys(value).filter((key) => !key.startsWith("$"));
-  if (
-    ops.length !== 1 ||
-    !(NUMBER_OPS as readonly string[]).includes(ops[0] ?? "")
-  ) {
+  if (ops.length !== 1 || !isOneOf(ops[0], NUMBER_OPS)) {
     issues.add(
       path,
       `must hold exactly one of ${NUMBER_OPS.join(", ")}; got ${ops.join(", ") || "none"}`,
     );
-    return;
+    return issues.clean(mark);
   }
   const operand = value[ops[0] ?? ""];
   if (typeof operand !== "number" || !Number.isFinite(operand)) {
@@ -143,13 +153,14 @@ function checkNumberMatcher(
       `must be a finite number; got ${describe(operand)}`,
     );
   }
+  return issues.clean(mark);
 }
 
 /** Checks a string matcher's keys (everything but the target, for a named one). */
 function checkStringMatcher(
   issues: Issues,
   path: readonly (string | number)[],
-  value: Record<string, unknown>,
+  value: Unchecked<string>,
   skip: string | undefined,
 ): void {
   const known = new Set<string>([...STRING_OPS, "ignoreCase"]);
@@ -200,7 +211,7 @@ function checkStringMatcher(
       break;
     case "in":
       if (
-        !Array.isArray(operand) ||
+        !isArray(operand) ||
         operand.length === 0 ||
         operand.length > MAX_IN ||
         operand.some(
@@ -238,7 +249,7 @@ function checkStringMatcher(
 }
 
 /** Whether `value` is an autonomous system number. */
-function isAsn(value: unknown): boolean {
+function isAsn(value: unknown): value is number {
   return (
     typeof value === "number" &&
     Number.isSafeInteger(value) &&
@@ -252,13 +263,14 @@ function checkAsnMatcher(
   issues: Issues,
   path: readonly (string | number)[],
   value: unknown,
-): void {
+): value is AsnMatcher {
+  const mark = issues.mark();
   if (!isRecord(value) || Object.keys(value).length !== 1) {
     issues.add(
       path,
       "must be { equals: n }, { in: [n, …] } or { exists: true | false }",
     );
-    return;
+    return issues.clean(mark);
   }
   if ("equals" in value) {
     if (!isAsn(value.equals)) {
@@ -269,13 +281,13 @@ function checkAsnMatcher(
     }
   } else if ("in" in value) {
     const list = value.in;
-    if (!Array.isArray(list) || list.length === 0 || list.length > MAX_IN) {
+    if (!isArray(list) || list.length === 0 || list.length > MAX_IN) {
       issues.add(
         [...path, "in"],
         `must hold 1 to ${MAX_IN} autonomous system numbers`,
       );
     } else {
-      list.forEach((item: unknown, i: number) => {
+      list.forEach((item, i) => {
         if (!isAsn(item)) {
           issues.add(
             [...path, "in", i],
@@ -294,13 +306,14 @@ function checkAsnMatcher(
       "must be { equals: n }, { in: [n, …] } or { exists: true | false }",
     );
   }
+  return issues.clean(mark);
 }
 
 /** Checks one test. */
 function checkMatch(
   issues: Issues,
   path: readonly (string | number)[],
-  value: Record<string, unknown>,
+  value: Unchecked<string>,
 ): void {
   issues.matches++;
   const keys = Object.keys(value).filter((key) => !key.startsWith("$"));
@@ -376,7 +389,7 @@ function checkMatch(
       isRecord(matcher) && Object.keys(matcher).length === 1
         ? "equals" in matcher
           ? [matcher.equals]
-          : "in" in matcher && Array.isArray(matcher.in)
+          : "in" in matcher && isArray(matcher.in)
             ? matcher.in
             : undefined
         : undefined;
@@ -402,14 +415,14 @@ function checkMatch(
       issues.add(at, "must be { cidr: a range or a list of ranges }");
       return;
     }
-    const ranges = Array.isArray(matcher.cidr) ? matcher.cidr : [matcher.cidr];
+    const ranges = isArray(matcher.cidr) ? matcher.cidr : [matcher.cidr];
     if (ranges.length === 0 || ranges.length > MAX_IN) {
       issues.add([...at, "cidr"], `must hold 1 to ${MAX_IN} ranges`);
     }
-    ranges.forEach((range: unknown, i: number) => {
+    ranges.forEach((range, i) => {
       if (parseCidr(range) === null) {
         issues.add(
-          [...at, "cidr", ...(Array.isArray(matcher.cidr) ? [i] : [])],
+          [...at, "cidr", ...(isArray(matcher.cidr) ? [i] : [])],
           isWholeFamilyRange(range)
             ? `${WHOLE_FAMILY_RANGE}; leave the cidr matcher out to match every client`
             : `must be an address or a range ("203.0.113.0/24"); got ${describe(range)}`,
@@ -431,14 +444,15 @@ function checkCondition(
   path: readonly (string | number)[],
   value: unknown,
   depth: number,
-): void {
+): value is RuleCondition {
+  const mark = issues.mark();
   if (depth > MAX_DEPTH) {
     issues.add(path, `nests deeper than ${MAX_DEPTH} levels`);
-    return;
+    return issues.clean(mark);
   }
   if (!isRecord(value)) {
     issues.add(path, `must be a condition object; got ${describe(value)}`);
-    return;
+    return issues.clean(mark);
   }
   for (const combinator of ["all", "any"] as const) {
     if (combinator in value) {
@@ -446,31 +460,32 @@ function checkCondition(
         Object.keys(value).filter((key) => !key.startsWith("$")).length !== 1
       ) {
         issues.add(path, `${combinator} stands alone in its object`);
-        return;
+        return issues.clean(mark);
       }
       const list = value[combinator];
-      if (!Array.isArray(list) || list.length === 0) {
+      if (!isArray(list) || list.length === 0) {
         issues.add(
           [...path, combinator],
           "must be a non-empty list of conditions",
         );
-        return;
+        return issues.clean(mark);
       }
-      list.forEach((item: unknown, i: number) =>
+      list.forEach((item, i) =>
         checkCondition(issues, [...path, combinator, i], item, depth + 1),
       );
-      return;
+      return issues.clean(mark);
     }
   }
   if ("not" in value) {
     if (Object.keys(value).filter((key) => !key.startsWith("$")).length !== 1) {
       issues.add(path, "not stands alone in its object");
-      return;
+      return issues.clean(mark);
     }
     checkCondition(issues, [...path, "not"], value.not, depth + 1);
-    return;
+    return issues.clean(mark);
   }
   checkMatch(issues, path, value);
+  return issues.clean(mark);
 }
 
 /** The keys of a rule. */
@@ -494,10 +509,11 @@ function checkRule(
   value: unknown,
   ids: Map<string, number>,
   index: number,
-): void {
+): value is RequestRule {
+  const mark = issues.mark();
   if (!isRecord(value)) {
     issues.add(path, `must be a rule object; got ${describe(value)}`);
-    return;
+    return issues.clean(mark);
   }
   for (const key of Object.keys(value)) {
     if (!key.startsWith("$") && !RULE_KEYS.includes(key)) {
@@ -532,9 +548,7 @@ function checkRule(
   const action = value.action;
   if (
     action !== undefined &&
-    !["log", "block", "challenge", "captcha", "ban", "drop"].includes(
-      action as string,
-    )
+    !isOneOf(action, ["log", "block", "challenge", "captcha", "ban", "drop"])
   ) {
     issues.add(
       [...path, "action"],
@@ -562,7 +576,7 @@ function checkRule(
   }
   if (
     value.mode !== undefined &&
-    !["enforce", "dryRun", "off"].includes(value.mode as string)
+    !isOneOf(value.mode, ["enforce", "dryRun", "off"])
   ) {
     issues.add(
       [...path, "mode"],
@@ -601,7 +615,14 @@ function checkRule(
       );
     } else {
       try {
-        if (toDurationMs(value.duration as Duration, "duration") < 1000) {
+        const duration = value.duration;
+        if (
+          typeof duration !== "string" &&
+          (typeof duration !== "object" || duration === null)
+        ) {
+          throw new TypeError("not a duration");
+        }
+        if (toDurationMs(duration, "duration") < 1000) {
           issues.add([...path, "duration"], "must be at least a second");
         }
       } catch {
@@ -622,6 +643,7 @@ function checkRule(
       `must be apply or skip; got ${describe(value.crawlers)}`,
     );
   }
+  return issues.clean(mark);
 }
 
 /** Validates the policy's `requestRules` section; `[]` when it is absent or sound. */
@@ -645,7 +667,7 @@ export function validateRequestRules(value: unknown): readonly RuleIssue[] {
     }
   }
   if (value.rules !== undefined) {
-    if (!Array.isArray(value.rules)) {
+    if (!isArray(value.rules)) {
       issues.add(
         [...root, "rules"],
         `must be a list of rules; got ${describe(value.rules)}`,
@@ -658,7 +680,7 @@ export function validateRequestRules(value: unknown): readonly RuleIssue[] {
         );
       }
       const ids = new Map<string, number>();
-      value.rules.forEach((rule: unknown, i: number) =>
+      value.rules.forEach((rule, i) =>
         checkRule(issues, [...root, "rules", i], rule, ids, i),
       );
     }
@@ -693,14 +715,14 @@ export function validateRequestRules(value: unknown): readonly RuleIssue[] {
         );
       }
       if (managed.exclude !== undefined) {
-        if (!Array.isArray(managed.exclude)) {
+        if (!isArray(managed.exclude)) {
           issues.add(
             [...root, "managed", "exclude"],
             "must be a list of managed rule ids",
           );
         } else {
-          managed.exclude.forEach((id: unknown, i: number) => {
-            if (!(MANAGED_RULE_IDS as readonly unknown[]).includes(id)) {
+          managed.exclude.forEach((id, i) => {
+            if (!isOneOf(id, MANAGED_RULE_IDS)) {
               issues.add(
                 [...root, "managed", "exclude", i],
                 `must be one of ${MANAGED_RULE_IDS.join(", ")}; got ${describe(id)}`,

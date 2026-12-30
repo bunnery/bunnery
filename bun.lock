@@ -454,6 +454,7 @@
       "version": "4.3.0",
       "dependencies": {
         "@bunnery/common": "workspace:^",
+        "@bunnery/contract": "workspace:^",
         "@bunnery/signatures": "workspace:^",
         "@bunnery/sql": "workspace:^",
       },

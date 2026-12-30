@@ -16,6 +16,7 @@
  * store against the threshold's local share (÷ `state.nodes`, at least 1),
  * and `"open"` does not count it.
  */
+import { readError } from "@bunnery/contract";
 import type { Logger, ThrottleStore } from "@bunnery/common";
 import type { CompiledCountedRule } from "../policy/compile";
 import { then } from "./maybe";
@@ -60,7 +61,7 @@ export class CountedState {
   }
 
   /** Logs a store failure, at most once every 10 s. */
-  #warn(store: ThrottleStore, error: unknown, now: number, then: string): void {
+  #warn(store: ThrottleStore, error: Error, now: number, then: string): void {
     if (now - this.#lastWarn < WARN_EVERY_MS) return;
     this.#lastWarn = now;
     this.logger.warn(
@@ -139,7 +140,7 @@ export class CountedState {
     key: string,
     threshold: number,
     writes: boolean,
-    failed: (error: unknown) => MaybePromise<CountOutcome>,
+    failed: (error: Error) => MaybePromise<CountOutcome>,
   ): MaybePromise<CountOutcome> {
     const counter = this.#counter(prefix, rule, key);
     let counted: MaybePromise<number | undefined>;
@@ -148,13 +149,13 @@ export class CountedState {
         ? store.increment(counter, 1, rule.window)
         : then(store.get(counter), (value) => Number(value ?? 0) + 1);
     } catch (error) {
-      return failed(error);
+      return failed(readError(error));
     }
     const settle = (value: number | undefined): MaybePromise<CountOutcome> => {
       const count = Number(value ?? 0);
       if (count < threshold) return { count, tripped: false, threshold };
       if (!writes) return { count, tripped: true, threshold };
-      let cleared: MaybePromise<unknown>;
+      let cleared: MaybePromise<number | boolean | void>;
       try {
         cleared =
           store.delete === undefined
@@ -166,7 +167,8 @@ export class CountedState {
       const done = (): CountOutcome => ({ count, tripped: true, threshold });
       return cleared instanceof Promise ? cleared.then(done, done) : done();
     };
-    if (counted instanceof Promise) return counted.then(settle, failed);
+    if (counted instanceof Promise)
+      return counted.then(settle, (error) => failed(readError(error)));
     return settle(counted);
   }
 }

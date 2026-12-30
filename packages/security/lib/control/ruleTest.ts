@@ -21,6 +21,8 @@ import type { PolicyScopeId } from "./contract/types";
 import type { ControlPlane } from "./plane";
 import type { SharedStateStore } from "../engine/shared";
 import { ConfigError, memoryThrottleStore } from "@bunnery/common";
+import { parseJson } from "@bunnery/contract";
+import type { JsonValue } from "@bunnery/contract";
 import { requestFacts } from "../engine/facts";
 import { THROWAWAY_ENGINE, withInternal } from "../engine/internal";
 import { cidrContains, parseAddress, parseCidr } from "../ip/address";
@@ -75,7 +77,7 @@ const NO_DNS = Object.freeze({
  * within a test.
  */
 function throwawaySharedState(now: () => number): SharedStateStore {
-  const values = new Map<string, unknown>();
+  const values = new Map<string, JsonValue>();
   const throttle = memoryThrottleStore({ now });
   return {
     name: "rule-test",
@@ -85,7 +87,8 @@ function throwawaySharedState(now: () => number): SharedStateStore {
     get: async (key) => values.get(key),
     getMany: async (keys) => keys.map((key) => values.get(key)),
     set: async (key, value) => {
-      values.set(key, value);
+      // Stored as JSON, as every shared store keeps its values.
+      values.set(key, parseJson(JSON.stringify(value)));
     },
     increment: async (key, by) => {
       const next = (Number(values.get(key)) || 0) + by;
