@@ -193,6 +193,7 @@ export const sections: Section[] = [
           "how-to/connect-agents-with-certificates",
           "how-to/expose-the-security-admin",
           "how-to/set-up-a-break-glass-account",
+          "how-to/tell-a-break-glass-session-apart",
         ],
       },
       {
