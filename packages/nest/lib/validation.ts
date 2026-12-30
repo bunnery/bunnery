@@ -28,7 +28,7 @@
  */
 import type {
   GuardOptions,
-  StandardOutcome,
+  LogValue,
   StandardSchemaV1,
   ValidationIssue,
 } from "@bunnery/common";
@@ -59,6 +59,15 @@ import {
 } from "@nestjs/common";
 import { APP_FILTER, APP_PIPE, HttpAdapterHost } from "@nestjs/core";
 import { throwError } from "rxjs";
+import { loadNestWebSockets } from "./nestPeers";
+import {
+  fieldOf,
+  hasMethods,
+  isObjectLike,
+  isStandardSchema,
+  methodOf,
+  readObject,
+} from "./reflection";
 import { withAckIdOf } from "./wsAckId";
 
 /* ------------------------------------------------------------------ *
@@ -160,19 +169,14 @@ function issueFormat(
   };
 }
 
-/** Whether `value` is a Standard Schema (has a `~standard.validate`). */
-function isStandardSchema(value: unknown): value is StandardSchemaV1 {
-  if (
-    (typeof value !== "object" && typeof value !== "function") ||
-    value === null
-  ) {
-    return false;
-  }
-  const props = (value as { "~standard"?: { validate?: unknown } })[
-    "~standard"
-  ];
-  return typeof props?.validate === "function";
-}
+/** A Standard Schema whose output is an object: what a class's instances can be. */
+type ObjectSchema = StandardSchemaV1 & {
+  /** The spec's members, whose phantom output type is an object. */
+  readonly "~standard": {
+    /** The phantom input/output carrier, with an object output. */
+    readonly types?: { readonly output: object } | undefined;
+  };
+};
 
 /** The issue target for a parameter of Nest's `type`. */
 function targetOf(metadata: ArgumentMetadata | undefined): PipeTarget {
@@ -238,15 +242,26 @@ export class StandardValidationException<
 }
 
 /**
+ * The output of a pipe's own schema `S`, as `S` types it.
+ */
+function pipeOutput<S extends StandardSchemaV1>(
+  // eslint-disable-next-line no-restricted-syntax -- the output of the pipe's own schema S, which validateStandard ran: TypeScript reads a generic schema's validate() through its constraint, so it cannot see InferOutput<S>
+  output: unknown,
+): StandardSchemaV1.InferOutput<S> {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the output of the pipe's own schema S, which validateStandard ran: TypeScript reads a generic schema's validate() through its constraint, so it cannot see InferOutput<S>
+  return output as StandardSchemaV1.InferOutput<S>;
+}
+
+/**
  * Runs `schema` on one parameter's value: the schema's output, or a
  * {@link StandardValidationException}. Synchronous when the vendor is.
  */
-function checkParameter<T>(
-  schema: StandardSchemaV1,
-  value: unknown,
+function checkParameter<S extends StandardSchemaV1>(
+  schema: S,
+  value: LogValue,
   metadata: ArgumentMetadata | undefined,
   format: IssueFormat | undefined,
-): T | Promise<T> {
+): StandardSchemaV1.InferOutput<S> | Promise<StandardSchemaV1.InferOutput<S>> {
   const target = targetOf(metadata);
   // The parameter's key (`@Query('page')`) is a name the code chose, never
   // the client's: it prefixes the path, so the issue reads as `validate()`'s
@@ -257,8 +272,18 @@ function checkParameter<T>(
     format?.redactPaths !== true
       ? metadata.data
       : undefined;
-  const settle = (outcome: StandardOutcome<unknown, PipeTarget>): T => {
-    if (outcome.ok) return outcome.value as T;
+  const checked = validateStandard(
+    schema,
+    value,
+    target,
+    undefined,
+    undefined,
+    format,
+  );
+  const settle = (
+    outcome: Awaited<typeof checked>,
+  ): StandardSchemaV1.InferOutput<S> => {
+    if (outcome.ok) return pipeOutput<S>(outcome.value);
     const issues =
       key === undefined
         ? outcome.issues
@@ -268,15 +293,7 @@ function checkParameter<T>(
           }));
     throw new StandardValidationException(issues);
   };
-  const outcome = validateStandard(
-    schema,
-    value,
-    target,
-    undefined,
-    undefined,
-    format,
-  );
-  return outcome instanceof Promise ? outcome.then(settle) : settle(outcome);
+  return checked instanceof Promise ? checked.then(settle) : settle(checked);
 }
 
 /* ------------------------------------------------------------------ *
@@ -311,7 +328,7 @@ function checkParameter<T>(
 export class StandardSchemaPipe<
   S extends StandardSchemaV1 = StandardSchemaV1,
 > implements PipeTransform<
-  unknown,
+  LogValue,
   StandardSchemaV1.InferOutput<S> | Promise<StandardSchemaV1.InferOutput<S>>
 > {
   /** The schema every value is checked against. */
@@ -342,7 +359,7 @@ export class StandardSchemaPipe<
    *   direct call (its issues then name the part `"custom"`).
    */
   transform(
-    value: unknown,
+    value: LogValue,
     metadata?: ArgumentMetadata,
   ):
     StandardSchemaV1.InferOutput<S> | Promise<StandardSchemaV1.InferOutput<S>> {
@@ -391,7 +408,7 @@ type SchemaDtoClass<S extends StandardSchemaV1> =
  * @param schema Any Standard Schema with an object output; anything that is
  *   not a Standard Schema throws a `TypeError`.
  */
-export function SchemaDto<S extends StandardSchemaV1<unknown, object>>(
+export function SchemaDto<S extends ObjectSchema>(
   schema: S,
 ): SchemaDtoClass<S> {
   if (!isStandardSchema(schema)) {
@@ -414,16 +431,20 @@ export function SchemaDto<S extends StandardSchemaV1<unknown, object>>(
  * for any other type. A marked class whose `schema` is not a Standard Schema
  * (overridden by hand) throws a `TypeError`: it is a declaration error.
  */
-function schemaOfDto(metatype: unknown): StandardSchemaV1 | undefined {
+function readDtoSchema(
+  metatype: unknown,
+): StandardSchemaV1<LogValue, LogValue> | undefined {
   if (typeof metatype !== "function") return undefined;
-  const marked = metatype as { [SCHEMA_DTO]?: unknown; schema?: unknown };
-  if (marked[SCHEMA_DTO] !== true) return undefined;
-  if (!isStandardSchema(marked.schema)) {
+  if (Reflect.get(metatype, SCHEMA_DTO) !== true) return undefined;
+  const schema = fieldOf(metatype, "schema", (value) =>
+    isStandardSchema(value) ? value : undefined,
+  );
+  if (schema === undefined) {
     throw new TypeError(
       `${metatype.name || "A SchemaDto class"}: its static \`schema\` is not a Standard Schema`,
     );
   }
-  return marked.schema;
+  return schema;
 }
 
 /* ------------------------------------------------------------------ *
@@ -469,9 +490,12 @@ export class StandardValidationPipe implements PipeTransform {
    * @param value    The parameter's value, as Nest extracted it.
    * @param metadata Nest's description of the parameter, `metatype` included.
    */
-  transform(value: unknown, metadata: ArgumentMetadata): unknown {
+  transform(
+    value: LogValue,
+    metadata: ArgumentMetadata,
+  ): LogValue | Promise<LogValue> {
     if (metadata.type === "custom") return value;
-    const schema = schemaOfDto(metadata.metatype);
+    const schema = readDtoSchema(metadata.metatype);
     if (schema === undefined) return value;
     return checkParameter(schema, value, metadata, this.#format);
   }
@@ -496,11 +520,11 @@ Inject(MODULE_OPTIONS)(StandardValidationPipe, undefined, 0);
 /** The slice of Nest's `HttpServer` the filter answers through. */
 interface ReplyAdapter {
   /** Writes `body` with `statusCode`, as the platform does for a handler's return. */
-  reply: (response: unknown, body: unknown, statusCode?: number) => unknown;
+  reply: (response: object, body: Answer["body"], statusCode?: number) => void;
   /** Whether the response has started. */
-  isHeadersSent?: (response: unknown) => boolean;
+  isHeadersSent?: (response: object) => boolean;
   /** Ends a started response. */
-  end?: (response: unknown, message?: string) => unknown;
+  end?: (response: object, message?: string) => void;
 }
 
 /** An `HttpAdapterHost`, read when an error is caught: its adapter is set after the filter is built. */
@@ -516,20 +540,28 @@ interface ExpressLikeResponse {
   /** Sets the status, chaining. */
   status?: (code: number) => ExpressLikeResponse;
   /** Sends a JSON body. */
-  json?: (body: unknown) => unknown;
+  json?: (body: Answer["body"]) => void;
   /** Ends the response. */
-  end?: () => unknown;
+  end?: () => void;
 }
 
-/** The slice of `@nestjs/websockets` the filter answers a gateway through. */
-interface NestWebSockets {
-  /** Nest's `WsException`: built with an object, emitted verbatim. */
-  WsException: new (error: object) => Error;
-  /** Nest's base filter, whose `handleError` emits the `exception` event. */
-  BaseWsExceptionFilter: new () => {
-    /** Emits `exception` to `client`, as Nest does for a thrown `WsException`. */
-    handleError: (client: unknown, exception: Error) => void;
-  };
+/** Whether `value` has an Express-style response's members, each of its type where present. */
+function isExpressLikeResponse(value: unknown): value is ExpressLikeResponse {
+  if (!isObjectLike(value)) return false;
+  return (
+    fieldOf(
+      value,
+      "headersSent",
+      (sent) => sent === undefined || typeof sent === "boolean",
+    ) &&
+    ["status", "json", "end"].every((name) =>
+      fieldOf(
+        value,
+        name,
+        (member) => member === undefined || typeof member === "function",
+      ),
+    )
+  );
 }
 
 /**
@@ -541,19 +573,7 @@ interface NestMicroservices {
   /** Nest's base rpc filter: what a microservice answers with no filter of the app's. */
   BaseRpcExceptionFilter: new () => {
     /** Nest's answer to `exception`: an Observable that errors with `{ status: "error", message }`. */
-    catch: (exception: unknown, host: ArgumentsHost) => Observable<never>;
-  };
-}
-
-/** The slice of `@nestjs/websockets`' `SocketModule` whose parameters tell the majors apart. */
-interface NestSocketModule {
-  /** `SocketModule`, whose `getContextCreator` arity is the capability. */
-  SocketModule: {
-    /** The prototype, whose `getContextCreator` is read. */
-    prototype: {
-      /** `(container)` on Nest 11; `(container, config, filters)` on Nest 12. */
-      getContextCreator: (...args: never[]) => unknown;
-    };
+    catch: (exception: Error, host: ArgumentsHost) => Observable<never>;
   };
 }
 
@@ -563,6 +583,13 @@ interface Answer {
   status: number;
   /** `{ error, issues }`. */
   body: { error: string; issues: readonly ValidationIssue[] };
+}
+
+/** Whether `exception` is a pipe's (or `@Validate`'s) {@link StandardValidationException}. */
+function isPipeException(
+  exception: Error,
+): exception is StandardValidationException<string> {
+  return exception instanceof StandardValidationException;
 }
 
 /** The answer for one of the errors the filter catches. */
@@ -579,11 +606,14 @@ function answerFor(exception: Error): Answer {
       body: { error: "Validation failed", issues: exception.issues },
     };
   }
-  const piped = exception as StandardValidationException;
-  return {
-    status: piped.getStatus(),
-    body: { error: "Validation failed", issues: piped.issues },
-  };
+  if (isPipeException(exception)) {
+    return {
+      status: exception.getStatus(),
+      body: { error: "Validation failed", issues: exception.issues },
+    };
+  }
+  // Not one the filter is scoped to (a direct call): on to the next.
+  throw exception;
 }
 
 /**
@@ -605,6 +635,13 @@ interface RpcValidationAnswer {
   issues: readonly ValidationIssue[];
 }
 
+/** `@nestjs/microservices` as the slice the filter uses, or `undefined` for a module without it. */
+function readMicroservices(module: unknown): NestMicroservices | undefined {
+  return hasMethods<NestMicroservices>(module, ["BaseRpcExceptionFilter"])
+    ? module
+    : undefined;
+}
+
 /** The logger of {@link rpcUnknownError}'s fallback, Nest's rpc handler's context. */
 const RPC_LOGGER = new Logger("RpcExceptionsHandler");
 
@@ -624,7 +661,7 @@ function rpcUnknownError(
   let microservices: NestMicroservices | undefined;
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    microservices = require("@nestjs/microservices") as NestMicroservices;
+    microservices = readMicroservices(require("@nestjs/microservices"));
   } catch {
     microservices = undefined;
   }
@@ -699,14 +736,14 @@ export class ValidationExceptionFilter implements ExceptionFilter<Error> {
       if (answer.status >= 500) {
         this.#logger.error(exception.message, exception.stack);
       }
-      this.#reply(host.switchToHttp().getResponse<unknown>(), answer);
+      this.#reply(host.switchToHttp().getResponse<object>(), answer);
       return undefined;
     }
     if (type === "ws") {
       // The frame carries the event's ack id (`ackId`), so a waiting
       // `request()` fails at once.
       withAckIdOf(host.getArgs(), () =>
-        emitWsException(host.switchToWs().getClient<unknown>(), {
+        emitWsException(host.switchToWs().getClient<object>(), {
           status: answer.status,
           code: "VALIDATION",
           issues: answer.body.issues,
@@ -734,14 +771,12 @@ export class ValidationExceptionFilter implements ExceptionFilter<Error> {
   #replyAdapter(): ReplyAdapter | undefined {
     const given = this.#adapter;
     if (given === undefined) return undefined;
-    if (typeof (given as ReplyAdapter).reply === "function") {
-      return given as ReplyAdapter;
-    }
-    return (given as ReplyAdapterHost).httpAdapter;
+    if (hasMethods<ReplyAdapter>(given, ["reply"])) return given;
+    return given.httpAdapter;
   }
 
   /** Writes `answer` on `response`, or ends it when it has started. */
-  #reply(response: unknown, answer: Answer): void {
+  #reply(response: object, answer: Answer): void {
     const adapter = this.#replyAdapter();
     if (adapter !== undefined) {
       if (adapter.isHeadersSent?.(response) === true) {
@@ -751,7 +786,7 @@ export class ValidationExceptionFilter implements ExceptionFilter<Error> {
       adapter.reply(response, answer.body, answer.status);
       return;
     }
-    const res = response as ExpressLikeResponse;
+    const res = isExpressLikeResponse(response) ? response : {};
     if (res.headersSent === true) {
       res.end?.();
       return;
@@ -773,19 +808,8 @@ export class ValidationExceptionFilter implements ExceptionFilter<Error> {
  * `@nestjs/websockets` is an optional peer, required here only, where a
  * gateway is running and it is therefore installed.
  */
-function emitWsException(client: unknown, payload: object): void {
-  let websockets: NestWebSockets;
-  // A constant `require` in a `try`: `bun build` bundles it where the package
-  // is installed and still builds an app without it, which a `require`
-  // outside a `try` fails. The catch only rethrows, on purpose.
-  // eslint-disable-next-line no-useless-catch
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    websockets = require("@nestjs/websockets") as NestWebSockets;
-  } catch (error) {
-    throw error;
-  }
-  const { BaseWsExceptionFilter, WsException } = websockets;
+function emitWsException(client: object, payload: object): void {
+  const { BaseWsExceptionFilter, WsException } = loadNestWebSockets();
   new BaseWsExceptionFilter().handleError(client, new WsException(payload));
 }
 
@@ -813,21 +837,33 @@ Inject(HttpAdapterHost)(ValidationExceptionFilter, undefined, 0);
  */
 let globalPipesReachGateways: boolean | undefined;
 
+/**
+ * The parameter count of `SocketModule.prototype.getContextCreator` in
+ * `@nestjs/websockets/socket-module.js`: `(container)` on Nest 11,
+ * `(container, config, filters)` on Nest 12; `0` for a module without it.
+ */
+function readContextCreatorArity(module: unknown): number {
+  if (!isObjectLike(module)) return 0;
+  const socketModule = fieldOf(module, "SocketModule", readObject);
+  const prototype =
+    socketModule && fieldOf(socketModule, "prototype", readObject);
+  return (prototype && methodOf(prototype, "getContextCreator"))?.length ?? 0;
+}
+
 /** Reads (once) {@link globalPipesReachGateways}. */
 function readGlobalPipesReachGateways(): boolean {
   if (globalPipesReachGateways === undefined) {
-    let socket: NestSocketModule | undefined;
+    let arity = 0;
     try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const loaded: unknown = require("@nestjs/websockets/socket-module.js");
-      socket = loaded as NestSocketModule;
+      arity = readContextCreatorArity(
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        require("@nestjs/websockets/socket-module.js"),
+      );
     } catch {
-      socket = undefined;
+      arity = 0;
     }
     // Without `@nestjs/websockets` no gateway runs; the pipe is harmless.
-    globalPipesReachGateways =
-      socket !== undefined &&
-      socket.SocketModule.prototype.getContextCreator.length >= 2;
+    globalPipesReachGateways = arity >= 2;
   }
   return globalPipesReachGateways;
 }

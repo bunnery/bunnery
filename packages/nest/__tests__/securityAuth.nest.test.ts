@@ -13,7 +13,11 @@
  */
 import type { BunRequest, NextFunction, RouterHandler } from "@bunnery/common";
 import type { SecurityIdentity, SecurityPolicy } from "@bunnery/security";
-import type { DynamicModule, INestApplication } from "@nestjs/common";
+import type {
+  ArgumentsHost,
+  DynamicModule,
+  INestApplication,
+} from "@nestjs/common";
 import type { SecurityModuleOptions } from "../lib/security";
 import { authSignInProfiles } from "@bunnery/auth/security";
 import { createEncryptor, encryptedFetch } from "@bunnery/encryption";
@@ -25,7 +29,7 @@ import {
 } from "@bunnery/security/challenge";
 import { fakeCaptchaVerifier } from "@bunnery/security/testing";
 import { Controller, Module, Post } from "@nestjs/common";
-import { NestFactory } from "@nestjs/core";
+import { BaseExceptionFilter, NestFactory } from "@nestjs/core";
 import {
   afterAll,
   afterEach,
@@ -33,6 +37,7 @@ import {
   expect,
   it,
   setDefaultTimeout,
+  spyOn,
 } from "bun:test";
 import { BunHttpAdapter } from "../lib";
 import { AuthModule } from "../lib/auth";
@@ -448,6 +453,59 @@ describe("SecurityModule's route stage on AuthModule's routes", () => {
       statuses.push(response.status);
     }
     expect(statuses).toEqual([201, 201, 429]);
+  });
+
+  it("hands Nest's filter an http host that refuses to be read as rpc or ws", async () => {
+    const { auth, signIn } = signInSetup();
+    const identify = async () => await Promise.resolve({ user: "ada" });
+    const adapter = new BunHttpAdapter(0);
+    adapter.use(signIn.router);
+    @Module({
+      imports: [
+        SecurityModule.forRoot(
+          securityOptions(
+            {
+              limits: [
+                { id: "test.host", limit: 1, window: "1m", key: ["user"] },
+              ],
+            },
+            identify,
+          ),
+        ),
+        AuthModule.forRoot({ auth, warn: false }),
+      ],
+      controllers: [LoginController],
+    })
+    class AppModule {}
+    const app = await NestFactory.create(AppModule, adapter, {
+      logger: false,
+      abortOnError: false,
+    });
+    apps.push(app);
+    adapter.use("/login", app.get<RouterHandler>(SECURITY_ROUTE_STAGE));
+    await app.init();
+    // Calls through: the spy only records the host Nest's filter is given.
+    const spy = spyOn(BaseExceptionFilter.prototype, "catch");
+    let host: ArgumentsHost | undefined;
+    try {
+      const statuses: number[] = [];
+      for (let i = 0; i < 2; i++) {
+        const response = await adapter.fetch(`${ORIGIN}/login`, {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: ORIGIN },
+          body: "{}",
+          remoteAddress: "192.0.2.51",
+        });
+        statuses.push(response.status);
+      }
+      expect(statuses).toEqual([201, 429]);
+      host = spy.mock.calls[0]?.[1];
+    } finally {
+      spy.mockRestore();
+    }
+    expect(host?.getType()).toBe("http");
+    expect(() => host?.switchToRpc()).toThrow("not an RPC context");
+    expect(() => host?.switchToWs()).toThrow("not a WebSocket context");
   });
 
   it("answers a route-stage challenge with the flow's problem, or its page for a browser", async () => {

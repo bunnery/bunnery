@@ -49,7 +49,7 @@ export interface RunSummonedApplicationOptions extends RunSummonedOptions {
  * here consumes.
  */
 export async function runSummonedApplication(
-  module: Type<unknown> | DynamicModule,
+  module: Type<object> | DynamicModule,
   options: RunSummonedApplicationOptions = {},
 ): Promise<SummonedExit> {
   const summon = summonedFromArgs();

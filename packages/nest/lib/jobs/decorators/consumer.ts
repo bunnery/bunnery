@@ -26,7 +26,7 @@ import {
   isOptionalString,
   isString,
   readMetadata,
-} from "../reflection";
+} from "../../reflection";
 
 /**
  * What `jobs.worker()` takes, without what the module owns (`autorun`: it

@@ -3,7 +3,7 @@ import type { StandardSchemaV1 } from "@bunnery/common";
 import type { PipeTransform, Type } from "@nestjs/common";
 import { NEST_BODY_PARAMTYPE, NEST_ROUTE_ARGS_METADATA } from "../metadata";
 import { StandardSchemaPipe } from "../../validation";
-import { fieldOf, isMethod, readMetadataObject } from "../reflection";
+import { fieldOf, isMethod, readMetadataObject } from "../../reflection";
 
 /**
  * The parameter types recorded under Nest's `ROUTE_ARGS_METADATA`. Above Nest's

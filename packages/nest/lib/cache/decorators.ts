@@ -18,9 +18,15 @@
  *   original function is copied to the wrapper, so Nest decorators applied
  *   before this one (below it) are not lost.
  */
-import type { Cache, GetOrSetOptions, SetOptions } from "@bunnery/cache";
-import type { KeyTemplate } from "./keys";
+import type {
+  Cache,
+  CacheLoaderContext,
+  GetOrSetOptions,
+  SetOptions,
+} from "@bunnery/cache";
+import type { LogValue } from "@bunnery/common";
 import { compileKeyTemplate, defaultKey } from "./keys";
+import { fieldOf, isMethod } from "../reflection";
 import { resolveCache } from "./registry";
 import { CACHE_WRAPPED_METADATA } from "./tokens";
 
@@ -61,7 +67,7 @@ interface CacheDecoratorOptions<A extends unknown[]> {
 /** What `@Cacheable` accepts: the key, the cache, and `getOrSet`'s options. */
 export interface CacheableOptions<
   A extends unknown[] = never[],
-  R = unknown,
+  R = LogValue | void,
   Tag extends string = string,
 >
   extends
@@ -80,7 +86,7 @@ export interface CacheableOptions<
 /** What `@CachePut` accepts: the key, the cache, and `set`'s options. */
 export interface CachePutOptions<
   A extends unknown[] = never[],
-  R = unknown,
+  R = LogValue | void,
   Tag extends string = string,
 >
   extends CacheDecoratorOptions<A>, Omit<SetOptions<Tag>, "tags"> {
@@ -148,7 +154,7 @@ type CacheMethodDecorator<A extends unknown[], R> = <
  */
 export function Cacheable<
   A extends unknown[] = never[],
-  R = unknown,
+  R = LogValue | void,
   Tag extends string = string,
 >(options: CacheableOptions<A, R, Tag> = {}): CacheMethodDecorator<A, R> {
   const {
@@ -159,32 +165,31 @@ export function Cacheable<
     unless,
     ...getOrSetOptions
   } = options;
-  return wrapMethod(
+  return wrapMethod<A, R>(
     "Cacheable",
     key,
-    (original, method, keyOf) =>
-      async function cacheable(this: unknown, ...args: unknown[]) {
-        const typed = args as A;
-        if (condition !== undefined && !condition(...typed)) {
-          return await original.apply(this, args);
-        }
-        const cache = resolveCache(this, cacheName, method);
-        const cacheKey = keyOf(args, method);
-        const entryTags = typeof tags === "function" ? tags(...typed) : tags;
-        return await cache.getOrSet(
-          cacheKey,
-          async (context) => {
-            const result = (await original.apply(this, args)) as R;
-            if (unless?.(result, ...typed) === true) {
-              context.noStore();
-            }
-            return result;
-          },
-          entryTags === undefined
-            ? getOrSetOptions
-            : { ...getOrSetOptions, tags: entryTags },
-        );
-      },
+    (method, keyOf) => async (original, self, args, typed) => {
+      if (condition !== undefined && !condition(...typed)) {
+        return await original.apply(self, args);
+      }
+      const cache = resolveCache(self, cacheName, method);
+      const cacheKey = keyOf(args, method);
+      const entryTags = typeof tags === "function" ? tags(...typed) : tags;
+      return await getOrSetResult(
+        cache,
+        cacheKey,
+        async (context) => {
+          const result = await original.apply(self, args);
+          if (unless?.(result, ...typed) === true) {
+            context.noStore();
+          }
+          return result;
+        },
+        entryTags === undefined
+          ? getOrSetOptions
+          : { ...getOrSetOptions, tags: entryTags },
+      );
+    },
   );
 }
 
@@ -200,7 +205,7 @@ export function Cacheable<
  */
 export function CachePut<
   A extends unknown[] = never[],
-  R = unknown,
+  R = LogValue | void,
   Tag extends string = string,
 >(options: CachePutOptions<A, R, Tag> = {}): CacheMethodDecorator<A, R> {
   const {
@@ -211,37 +216,35 @@ export function CachePut<
     unless,
     ...setOptions
   } = options;
-  return wrapMethod(
+  return wrapMethod<A, R>(
     "CachePut",
     key,
-    (original, method, keyOf) =>
-      async function cachePut(this: unknown, ...args: unknown[]) {
-        const typed = args as A;
-        if (condition !== undefined && !condition(...typed)) {
-          return await original.apply(this, args);
-        }
-        // Resolved first, so a cache that cannot be found fails the call
-        // before the method's side effects, not after.
-        const cache = resolveCache(this, cacheName, method);
-        const result = (await original.apply(this, args)) as R;
-        if (unless?.(result, ...typed) === true) {
-          return result;
-        }
-        const cacheKey = keyOf(args, method);
-        if (result === undefined) {
-          await cache.delete(cacheKey);
-          return result;
-        }
-        const entryTags = typeof tags === "function" ? tags(...typed) : tags;
-        await cache.set(
-          cacheKey,
-          result,
-          entryTags === undefined
-            ? setOptions
-            : { ...setOptions, tags: entryTags },
-        );
+    (method, keyOf) => async (original, self, args, typed) => {
+      if (condition !== undefined && !condition(...typed)) {
+        return await original.apply(self, args);
+      }
+      // Resolved first, so a cache that cannot be found fails the call
+      // before the method's side effects, not after.
+      const cache = resolveCache(self, cacheName, method);
+      const result = await original.apply(self, args);
+      if (unless?.(result, ...typed) === true) {
         return result;
-      },
+      }
+      const cacheKey = keyOf(args, method);
+      if (result === undefined) {
+        await cache.delete(cacheKey);
+        return result;
+      }
+      const entryTags = typeof tags === "function" ? tags(...typed) : tags;
+      await cache.set(
+        cacheKey,
+        result,
+        entryTags === undefined
+          ? setOptions
+          : { ...setOptions, tags: entryTags },
+      );
+      return result;
+    },
   );
 }
 
@@ -258,7 +261,9 @@ export function CachePut<
 export function CacheEvict<
   A extends unknown[] = never[],
   Tag extends string = string,
->(options: CacheEvictOptions<A, Tag>): CacheMethodDecorator<A, unknown> {
+>(
+  options: CacheEvictOptions<A, Tag>,
+): CacheMethodDecorator<A, LogValue | void> {
   const {
     key,
     cache: cacheName,
@@ -272,10 +277,13 @@ export function CacheEvict<
       "@CacheEvict needs `key`, `tags` or `all: true`: the default key names the evicting method itself, so it would never match an entry another method cached",
     );
   }
-  return wrapMethod("CacheEvict", key, (original, method, keyOf) => {
+  return wrapMethod<A, LogValue | void>("CacheEvict", key, (method, keyOf) => {
     /** Evicts what the options name, for one call's arguments. */
-    const evict = async (cache: Cache, args: unknown[]): Promise<void> => {
-      const typed = args as A;
+    const evict = async (
+      cache: Cache,
+      args: [...A, ...never[]],
+      typed: A,
+    ): Promise<void> => {
       if (all) {
         await cache.clear();
       } else if (key !== undefined) {
@@ -286,17 +294,17 @@ export function CacheEvict<
         await cache.invalidateTags(evictTags);
       }
     };
-    return async function cacheEvict(this: unknown, ...args: unknown[]) {
-      if (condition !== undefined && !condition(...(args as A))) {
-        return await original.apply(this, args);
+    return async (original, self, args, typed) => {
+      if (condition !== undefined && !condition(...typed)) {
+        return await original.apply(self, args);
       }
-      const cache = resolveCache(this, cacheName, method);
+      const cache = resolveCache(self, cacheName, method);
       if (beforeInvocation) {
-        await evict(cache, args);
-        return await original.apply(this, args);
+        await evict(cache, args, typed);
+        return await original.apply(self, args);
       }
-      const result: unknown = await original.apply(this, args);
-      await evict(cache, args);
+      const result = await original.apply(self, args);
+      await evict(cache, args, typed);
       return result;
     };
   });
@@ -306,30 +314,65 @@ export function CacheEvict<
  * The wrapping
  * ------------------------------------------------------------------ */
 
-/** Any method, as the wrapper calls it. */
-type AnyMethod = (this: unknown, ...args: unknown[]) => unknown;
+/** A method a cache decorator may wrap: its parameters start with `A`, and it answers a `Promise` of `R`. */
+type CachedMethod<A extends unknown[], R> = (
+  ...args: [...A, ...never[]]
+) => Promise<R>;
 
-/** The `reflect-metadata` calls the copy uses, read structurally: they exist once Nest is loaded. */
-interface MetadataReflect {
-  getOwnMetadataKeys?: (target: object) => unknown[];
-  getOwnMetadata?: (key: unknown, target: object) => unknown;
-  defineMetadata?: (key: unknown, value: unknown, target: object) => void;
+/**
+ * What a cache decorator does on each call of `original`: `self` and `args`
+ * are the call's `this` and arguments, which it calls `original` with, and
+ * `typed` the same arguments as the decorator's `A`.
+ */
+type CallWrapper<A extends unknown[], R> = (
+  original: CachedMethod<A, R>,
+  self: object | undefined,
+  args: [...A, ...never[]],
+  typed: A,
+) => Promise<R>;
+
+/** A key built from one call's arguments (a compiled template, a key function or the default key). */
+type KeyOf<A extends unknown[]> = (
+  args: [...A, ...never[]],
+  method: string,
+) => string;
+
+/**
+ * `cache.getOrSet(key, loader, options)` for a decorator's own key: what it
+ * answers is the method's result, from this run or the one that stored it.
+ */
+async function getOrSetResult<R>(
+  cache: Cache,
+  key: string,
+  loader: (context: CacheLoaderContext) => Promise<R>,
+  options: GetOrSetOptions,
+): Promise<R> {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a cache decorator's own key: getOrSet answers what the method's run answered, now or when it was stored, which the application's untyped cache cannot say
+  return (await cache.getOrSet(key, loader, options)) as R;
+}
+
+/**
+ * A call's arguments as the decorator's `A`: the decorated method's
+ * parameters start with `A`, as its type parameter's constraint says.
+ */
+function readLeadingArgs<A extends unknown[]>(
+  // eslint-disable-next-line no-restricted-syntax -- a decorated method's arguments as the decorator's A: the method's own type says its parameters start with A, which TypeScript cannot slice from them
+  args: unknown[],
+): A {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a decorated method's arguments as the decorator's A: the method's own type says its parameters start with A, which TypeScript cannot slice from them
+  return args as A;
 }
 
 /** Copies every `reflect-metadata` entry of `from` onto `to`. */
 function copyMetadata(from: object, to: object): void {
-  const reflect = Reflect as unknown as MetadataReflect;
-  if (
-    reflect.getOwnMetadataKeys === undefined ||
-    reflect.getOwnMetadata === undefined ||
-    reflect.defineMetadata === undefined
-  ) {
+  // `reflect-metadata` is loaded with Nest; a copy without it has nothing to copy.
+  if (typeof Reflect.getOwnMetadataKeys !== "function") {
     return;
   }
-  for (const metadataKey of reflect.getOwnMetadataKeys(from)) {
-    reflect.defineMetadata(
+  for (const metadataKey of Reflect.getOwnMetadataKeys(from)) {
+    Reflect.defineMetadata(
       metadataKey,
-      reflect.getOwnMetadata(metadataKey, from),
+      Reflect.getOwnMetadata(metadataKey, from),
       to,
     );
   }
@@ -342,34 +385,46 @@ function copyMetadata(from: object, to: object): void {
 function wrapMethod<A extends unknown[], R>(
   decorator: string,
   key: string | ((...args: A) => string) | undefined,
-  build: (original: AnyMethod, method: string, keyOf: KeyTemplate) => AnyMethod,
+  build: (method: string, keyOf: KeyOf<A>) => CallWrapper<A, R>,
 ): CacheMethodDecorator<A, R> {
-  return (target, propertyKey, descriptor) => {
+  return <T extends CachedMethod<A, R>>(
+    target: object,
+    propertyKey: string | symbol,
+    descriptor: TypedPropertyDescriptor<T>,
+  ) => {
     const owner =
       typeof target === "function"
         ? target.name
-        : (target.constructor as { name?: string } | undefined)?.name;
+        : fieldOf(target, "constructor", (constructor) =>
+            isMethod(constructor) ? constructor.name : undefined,
+          );
     const method = `${owner ?? "<anonymous>"}.${String(propertyKey)}`;
     if (typeof target === "function") {
       throw new TypeError(
         `@${decorator} on ${method}: only instance methods can be cached; a static method has no application to find its cache through`,
       );
     }
-    const original = descriptor.value as AnyMethod | undefined;
+    const original = descriptor.value;
     if (typeof original !== "function") {
       throw new TypeError(
         `@${decorator} on ${method}: only methods can be cached, not accessors or fields`,
       );
     }
-    let keyOf: KeyTemplate;
+    let keyOf: KeyOf<A>;
     if (typeof key === "string") {
       keyOf = compileKeyTemplate(key, `@${decorator} on ${method}`);
     } else if (typeof key === "function") {
-      keyOf = (args) => key(...(args as A));
+      keyOf = (args) => key(...readLeadingArgs<A>(args));
     } else {
       keyOf = (args) => defaultKey(method, args);
     }
-    const wrapped = build(original, method, keyOf);
+    const run = build(method, keyOf);
+    const wrapped = async function (
+      this: object | undefined,
+      ...args: Parameters<T>
+    ): Promise<R> {
+      return await run(original, this, args, readLeadingArgs(args));
+    };
     Object.defineProperty(wrapped, "name", {
       value: original.name,
       configurable: true,
@@ -379,11 +434,8 @@ function wrapMethod<A extends unknown[], R>(
       configurable: true,
     });
     copyMetadata(original, wrapped);
-    (Reflect as unknown as MetadataReflect).defineMetadata?.(
-      CACHE_WRAPPED_METADATA,
-      decorator,
-      wrapped,
-    );
-    descriptor.value = wrapped as unknown as typeof descriptor.value;
+    Reflect.defineMetadata(CACHE_WRAPPED_METADATA, decorator, wrapped);
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a method decorator's wrapper: it calls the decorated method with the same this and arguments and answers what it answers, which TypeScript cannot see of a new function
+    descriptor.value = wrapped as T;
   };
 }

@@ -7,7 +7,7 @@ import {
   isObjectLike,
   isOptionalString,
   readMetadataList,
-} from "../reflection";
+} from "../../reflection";
 
 /** What {@link Cron} and {@link Every} share. */
 export interface ScheduleOptions

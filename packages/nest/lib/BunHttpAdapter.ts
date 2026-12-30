@@ -15,7 +15,9 @@ import type {
   EmptyShape,
   EtagOption,
   FetchInit,
+  BunResponseSentBody,
   FetchInput,
+  LogValue,
   matchedRoute,
   MountedHandler,
   NextFunction,
@@ -49,9 +51,14 @@ import type {
   CorsOptions,
   CorsOptionsDelegate,
 } from "@nestjs/common/interfaces/external/cors-options.interface.js";
+import type { Thrown } from "@bunnery/common/lib/utils/thrown";
+import type { ViewLocal } from "@bunnery/common/lib/utils/viewLocal";
+import { readTrustProxyOption } from "@bunnery/common/lib/trustProxy";
+import type { TLSOptions } from "bun";
 import type { AddressInfo } from "node:net";
 import type { Readable } from "node:stream";
 import type {
+  BunWebSocketAdapterFlowOptions,
   BunWebSocketAdapterOptions,
   WebSocketClientData,
 } from "./BunWebSocketAdapter";
@@ -76,7 +83,6 @@ import {
   encodeUrl,
   FETCH_STUB_SERVER,
   finalErrorResponse,
-  get,
   isAsyncIterable,
   isBinaryBody,
   isFunction,
@@ -136,6 +142,17 @@ import { isProblemBody } from "./problemBody";
 import { withDefaultCharset } from "./defaultCharset";
 import { readHttpsOptions } from "./httpsOptions";
 import { RAW_BODY_ON } from "./rawBody";
+import type { ReflectedMethod } from "./reflection";
+import { readError } from "@bunnery/common/contract";
+import {
+  fieldOf,
+  hasMethods,
+  isObjectLike,
+  methodOf,
+  propertyOf,
+  readObject,
+  readValue,
+} from "./reflection";
 
 export type VersionedRoute = (
   req: BunRequest,
@@ -174,7 +191,7 @@ export type MiddlewareFactoryRespType<
  */
 export interface RenderOptions {
   /** A view local: whatever the handler returned. */
-  [local: string]: unknown;
+  [local: string]: LogValue;
 }
 
 type ApplyVersionFilterParameters = Parameters<
@@ -190,10 +207,7 @@ type ApplyVersionFilterParameters = Parameters<
  * only from 12.1.3.
  */
 function coreScopesNotFoundToPrefix(): boolean {
-  return (
-    typeof (AbstractHttpAdapter.prototype as { mapException?: unknown })
-      .mapException === "function"
-  );
+  return methodOf(AbstractHttpAdapter.prototype, "mapException") !== undefined;
 }
 
 /**
@@ -209,8 +223,7 @@ function coreScopesNotFoundToPrefix(): boolean {
 function coreIsAtLeast12_3(): boolean {
   return (
     coreScopesNotFoundToPrefix() &&
-    typeof (BaseExceptionFilter.prototype as { getHttpErrorMessage?: unknown })
-      .getHttpErrorMessage === "function"
+    methodOf(BaseExceptionFilter.prototype, "getHttpErrorMessage") !== undefined
   );
 }
 
@@ -231,11 +244,11 @@ function coreIsAtLeast12_5(): boolean {
     return false;
   }
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const helpers = require("@nestjs/core/helpers/assert-enhancer.js") as {
-      assertEnhancer?: unknown;
-    };
-    return typeof helpers.assertEnhancer === "function";
+    return hasMethods<{ assertEnhancer: ReflectedMethod }>(
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require("@nestjs/core/helpers/assert-enhancer.js"),
+      ["assertEnhancer"],
+    );
   } catch {
     return false;
   }
@@ -255,30 +268,26 @@ function coreIsAtLeast12_5(): boolean {
  * ask (the module or the method missing, or a throw) reads as `false`.
  */
 function core11HidesRepliedErrors(): boolean {
-  let routesResolver: { RoutesResolver?: { prototype?: object } };
+  let routesResolver: object | undefined;
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const loaded: unknown = require("@nestjs/core/router/routes-resolver.js");
-    routesResolver = loaded as typeof routesResolver;
+    routesResolver = readObject(
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require("@nestjs/core/router/routes-resolver.js"),
+    );
   } catch {
     return false;
   }
-  const map = (
-    routesResolver.RoutesResolver?.prototype as
-      { mapExternalException?: unknown } | undefined
-  )?.mapExternalException;
-  if (typeof map !== "function") {
+  const exported =
+    routesResolver && fieldOf(routesResolver, "RoutesResolver", readObject);
+  const prototype = exported && fieldOf(exported, "prototype", readObject);
+  const map = prototype && methodOf(prototype, "mapExternalException");
+  if (map === undefined) {
     return false;
   }
   const probe = new SyntaxError("probe");
   try {
     // Its other case reads `this.isHttpFastifyError`; a stand-in answers it.
-    return (
-      (map as (this: object, error: unknown) => unknown).call(
-        { isHttpFastifyError: () => false },
-        probe,
-      ) === probe
-    );
+    return map.call({ isHttpFastifyError: () => false }, probe) === probe;
   } catch {
     return false;
   }
@@ -310,22 +319,24 @@ let coreRunsMiddlewareOnce = false;
 
 /** Asks the core the question behind {@link coreRunsMiddlewareOnce}. */
 async function askCoreRunsMiddlewareOnce(): Promise<boolean> {
-  const registerHandler = (
-    MiddlewareModule.prototype as unknown as Record<
-      string,
-      (...args: unknown[]) => Promise<void>
-    >
-  ).registerHandler;
-  const registered: RouterHandler[] = [];
+  // Private in Nest's declarations (`private registerHandler;`).
+  const registerHandler = methodOf(
+    MiddlewareModule.prototype,
+    "registerHandler",
+  );
+  if (registerHandler === undefined) {
+    return true;
+  }
+  const registered: ReflectedMethod[] = [];
   let runs = 0;
   await registerHandler.call(
     { routeInfoPathExtractor: { extractPathsFrom: () => ["/a", "/b"] } },
     {
-      createMiddlewareFactory: () => (_path: string, h: RouterHandler) =>
+      createMiddlewareFactory: () => (_path: string, h: ReflectedMethod) =>
         registered.push(h),
     },
     { path: "a", method: RequestMethod.ALL },
-    (_req: unknown, _res: unknown, next: () => void) => {
+    (_req: object, _res: object, next: () => void) => {
       runs++;
       next();
     },
@@ -335,7 +346,7 @@ async function askCoreRunsMiddlewareOnce(): Promise<boolean> {
   );
   const req = {};
   for (const h of registered) {
-    await h(req as never, {} as never, () => {});
+    await h(req, {}, () => {});
   }
   return registered.length === 2 && runs === 1;
 }
@@ -355,8 +366,17 @@ askCoreRunsMiddlewareOnce().then(
  * string, and never named in a type, which Nest 11.1's declarations lack.
  */
 function queryRequestMethod(): RequestMethod | undefined {
-  return (RequestMethod as unknown as Record<string, RequestMethod | undefined>)
-    .QUERY;
+  return fieldOf(RequestMethod, "QUERY", (value) =>
+    isRequestMethod(value) ? value : undefined,
+  );
+}
+
+/** Whether `value` is one of the installed `RequestMethod`'s values. */
+function isRequestMethod(value: unknown): value is RequestMethod {
+  return (
+    typeof value === "number" &&
+    typeof Reflect.get(RequestMethod, value) === "string"
+  );
 }
 
 /** One not-found handler Nest registered, with the prefix it is scoped to. */
@@ -387,7 +407,7 @@ interface NotFoundEntry {
  * form is in v12.1.0's release notes but was reverted before any release),
  * and Express's `addLeadingSlash` reads a non-string as `""`.
  */
-function normalizePrefix(prefix: unknown): string | undefined {
+function normalizePrefix(prefix: LogValue): string | undefined {
   if (!prefix || typeof prefix !== "string") {
     return undefined;
   }
@@ -648,11 +668,6 @@ function withResponseHeaders(
   );
 }
 
-/** `value` as an `Error`: itself when it is one, else wrapped. */
-function asError(value: unknown): Error {
-  return value instanceof Error ? value : new Error(String(value));
-}
-
 /**
  * The body {@link BunHttpAdapter.reply} streams for a `StreamableFile` whose
  * first chunk (`first`) has been read: that chunk, then the rest of `chunks`.
@@ -669,23 +684,23 @@ function asError(value: unknown): Error {
  * `#pullDestroyed`, which waits for the same reason).
  */
 async function* streamFileFrom(
-  first: IteratorResult<unknown>,
-  chunks: AsyncIterator<unknown>,
+  first: IteratorResult<LogValue>,
+  chunks: AsyncIterator<LogValue>,
   file: StreamableFile,
   response: BunResponse,
-): AsyncGenerator<unknown, void, undefined> {
+): AsyncGenerator<LogValue, void, undefined> {
   let finished = first.done === true;
   try {
     if (!finished) {
       yield first.value;
     }
     while (!finished) {
-      let next: IteratorResult<unknown>;
+      let next: IteratorResult<LogValue>;
       try {
         next = await chunks.next();
       } catch (error) {
         finished = true;
-        const failure = asError(error);
+        const failure = readError(error);
         file.errorHandler(failure, response);
         if (response.destroyed) {
           await new Promise<void>((resolve) => setTimeout(resolve, 1));
@@ -704,6 +719,59 @@ async function* streamFileFrom(
       await chunks.return?.();
     }
   }
+}
+
+/** The chunks of a `StreamableFile`'s source, as `for await` reads them. */
+function chunksOf(stream: AsyncIterable<LogValue>): AsyncIterator<LogValue> {
+  return stream[Symbol.asyncIterator]();
+}
+
+/**
+ * Whether `fn`, which Nest's adapter declarations type as `Function`
+ * (`createMiddlewareFactory()`'s `callback`, `applyVersionFilter()`'s
+ * `handler`), is a function, as `T`: what the core passes there is its
+ * `(req, res, next)` proxy. The check cannot see the signature; that rests on
+ * the core being one this package supports.
+ */
+function isNestFunction<T extends (...args: never[]) => LogValue | void>(
+  fn: Function,
+): fn is T {
+  return typeof fn === "function";
+}
+
+/** The settings {@link BunHttpAdapter.set} applies, each with a value type of its own. */
+type AdapterSetting =
+  "trust proxy" | "views" | "view engine" | "view cache" | "view options";
+
+/** The `EventEmitter` methods the Node `http.Server` stand-in forwards to the adapter's emitter. */
+const FORWARDED_EMITTER_METHODS = [
+  "emit",
+  "on",
+  "once",
+  "addListener",
+  "off",
+  "removeListener",
+  "eventNames",
+  "listeners",
+  "listenerCount",
+  "removeAllListeners",
+] as const;
+
+/** Whether `prop` names one of {@link FORWARDED_EMITTER_METHODS}. */
+function isForwardedEmitterMethod(
+  prop: string | symbol,
+): prop is (typeof FORWARDED_EMITTER_METHODS)[number] {
+  return FORWARDED_EMITTER_METHODS.some((name) => name === prop);
+}
+
+/** Whether `value` is a TCP address as `node:net` reports one: `{ address, family, port }`. */
+function isAddressInfo(value: unknown): value is AddressInfo {
+  return (
+    isObjectLike(value) &&
+    fieldOf(value, "address", (field) => typeof field === "string") &&
+    fieldOf(value, "family", (field) => typeof field === "string") &&
+    fieldOf(value, "port", (field) => typeof field === "number")
+  );
 }
 
 /** A body with nothing in it that Bun cannot tell is empty before it is read. */
@@ -748,11 +816,11 @@ function isJsonContentType(contentType: string): boolean {
  * Whether `body` carries a `statusCode` of 400 or more, as Nest's errors do:
  * Nest's `body?.statusCode >= 400`, a numeric string counting as its number.
  */
-function isErrorShapedBody(body: unknown): boolean {
+function isErrorShapedBody(body: LogValue): boolean {
   if (typeof body !== "object" || body === null) {
     return false;
   }
-  const { statusCode } = body as { statusCode?: unknown };
+  const statusCode = propertyOf(body, "statusCode");
   return (
     (typeof statusCode === "number" || typeof statusCode === "string") &&
     Number(statusCode) >= 400
@@ -772,14 +840,10 @@ function isHttpErrorShaped(error: unknown): error is Error & {
   if (!(error instanceof Error)) {
     return false;
   }
-  const { expose, statusCode, status } = error as Error & {
-    /** Whether the message may reach the client. */
-    expose?: unknown;
-    /** The HTTP status. */
-    statusCode?: unknown;
-    /** The HTTP status again; `http-errors` sets both. */
-    status?: unknown;
-  };
+  const expose = propertyOf(error, "expose");
+  const statusCode = propertyOf(error, "statusCode");
+  // The HTTP status again; `http-errors` sets both.
+  const status = propertyOf(error, "status");
   return (
     typeof expose === "boolean" &&
     typeof statusCode === "number" &&
@@ -799,7 +863,7 @@ const timedOutRequests = new WeakMap<
 
 /** Records `method` and `path` as the request `error` timed out, once. */
 function noteTimedOutRequest(
-  error: unknown,
+  error: Thrown,
   method: string,
   path: string,
 ): void {
@@ -824,12 +888,12 @@ function noteTimedOutRequest(
  * security hook's or CORS's, reach the error's answer).
  */
 function pipelineError(
-  error: unknown,
+  error: Thrown,
   req: BunRequest,
   res: BunResponse | undefined,
   /** Whether an error handler (Nest's exception layer) is registered. */
   handled: boolean,
-): unknown {
+): Thrown {
   if (isRequestTimeoutError(error)) {
     noteTimedOutRequest(error, req.method, req.path);
     if (!handled) {
@@ -860,15 +924,15 @@ function pipelineError(
 export type BunRequestHook = (
   req: BunRequest,
   res: BunResponse,
-  done: (error?: unknown) => void,
-) => unknown;
+  done: (error?: Thrown) => void,
+) => LogValue;
 
 /**
  * A response hook for {@link BunHttpAdapter.setOnResponseHook}: `(req, res)`,
  * with the adapter as `this`, run after the response is sent. Its return
  * value is ignored, except that a rejected promise is logged.
  */
-export type BunResponseHook = (req: BunRequest, res: BunResponse) => unknown;
+export type BunResponseHook = (req: BunRequest, res: BunResponse) => LogValue;
 
 /**
  * The body of a response a {@link BunBeforeWriteHook} is checking, by kind
@@ -881,7 +945,7 @@ export type BunBeforeWriteBody =
   /** No body: `null`/`undefined`, a 204/205/304 (a freshness 304 too), a failed `sendFile`. */
   | { kind: "empty" }
   /** `json(value)` or `send(object | array)`: the raw value, not its text. */
-  | { kind: "json"; value: unknown }
+  | { kind: "json"; value: LogValue }
   /** `send(string)` (a number or boolean as its string), a redirect's generated text, a rendered view. */
   | { kind: "text"; value: string }
   /** `Buffer`, a typed array, `DataView`, `ArrayBuffer`. */
@@ -1002,7 +1066,7 @@ export type BunBeforeReadHook<
  * The error a before-write hook's result that is neither a `Response` nor
  * nothing (nor a promise of either) becomes: @bunnery/common's message (#801).
  */
-function badBeforeWriteResult(value: unknown): TypeError {
+function badBeforeWriteResult(value: LogValue): TypeError {
   return new TypeError(
     `A before-write hook must return a Response or nothing, or a promise of either; got ${typeof value}`,
   );
@@ -1024,7 +1088,10 @@ const EMPTY_BODY: BunBeforeWriteBody = Object.freeze({ kind: "empty" });
 const STREAM_BODY: BunBeforeWriteBody = Object.freeze({ kind: "stream" });
 
 /** The kind of `sent`, a body passed to `send`/`json`/`end` (see `BunResponse.getBody`). */
-function bodyOfSent(sent: unknown, native: Response): BunBeforeWriteBody {
+function bodyOfSent(
+  sent: BunResponseSentBody,
+  native: Response,
+): BunBeforeWriteBody {
   if (typeof sent === "string") {
     return { kind: "text", value: sent };
   }
@@ -1049,7 +1116,7 @@ function bodyOfSent(sent: unknown, native: Response): BunBeforeWriteBody {
     typeof sent === "function" ||
     sent instanceof ReadableStream ||
     isAsyncIterable(sent) ||
-    typeof (sent as { pipe?: unknown }).pipe === "function"
+    (isObjectLike(sent) && methodOf(sent, "pipe") !== undefined)
   ) {
     return STREAM_BODY;
   }
@@ -1057,19 +1124,30 @@ function bodyOfSent(sent: unknown, native: Response): BunBeforeWriteBody {
 }
 
 /** One check of one native response; see `addBeforeWriteHook`. */
-class BeforeWriteContext {
+/** The Nest-facing response of a context in phase `P`: none in phase `"error"`. */
+type PhaseResponse<P extends "response" | "error"> = P extends "response"
+  ? BunResponse
+  : undefined;
+
+/** A context of either phase, as the hooks see it: {@link BunBeforeWriteContext}. */
+type AnyBeforeWriteContext =
+  BeforeWriteContext<"response"> | BeforeWriteContext<"error">;
+
+class BeforeWriteContext<P extends "response" | "error"> {
   /** The body kind, once read; dropped when a hook replaces the response. */
   #body: BunBeforeWriteBody | undefined = undefined;
   /** The response to write: {@link produced}, or the last replacement. */
   #native: Response;
+  /** {@link response}, read whatever the phase. */
+  readonly #response: BunResponse | undefined;
 
   constructor(
     /** The request being answered. */
     readonly request: BunRequest,
     /** The Nest-facing response, in phase `"response"`. */
-    readonly response: BunResponse | undefined,
+    readonly response: PhaseResponse<P>,
     /** Whose response it is; see {@link BunBeforeWriteContext}. */
-    readonly phase: "response" | "error",
+    readonly phase: P,
     /** The native response that was produced, kept to discard it on a refusal. */
     readonly produced: Response,
     /** Whether it is a stream opened with `write()`/`flushHeaders()`. */
@@ -1078,6 +1156,7 @@ class BeforeWriteContext {
     readonly state: BeforeWriteState,
   ) {
     this.#native = produced;
+    this.#response = response;
   }
 
   /** The native response that will be written. */
@@ -1107,7 +1186,8 @@ class BeforeWriteContext {
   }
 
   #bodyKind(): BunBeforeWriteBody {
-    const { response: res, native } = this;
+    const res = this.#response;
+    const native = this.native;
     if (res === undefined || res.settledResponse !== native) {
       // A response the adapter built itself (a not-found page, an error).
       return native.body === null
@@ -1135,18 +1215,18 @@ class BeforeWriteContext {
 }
 
 /** The error a before-read hook's result that is neither a `Response` nor nothing becomes. */
-function beforeReadResultError(value: unknown): TypeError {
+function beforeReadResultError(value: LogValue): TypeError {
   return new TypeError(
     `A before-read hook must return a Response or nothing, or a promise of either; got ${typeof value}`,
   );
 }
 
 /** Whether `value` is a promise or another thenable. */
-function isThenable(value: unknown): value is PromiseLike<unknown> {
+function isThenable<T>(value: T | PromiseLike<T>): value is PromiseLike<T> {
   return (
     typeof value === "object" &&
     value !== null &&
-    typeof (value as { then?: unknown }).then === "function"
+    methodOf(value, "then") !== undefined
   );
 }
 
@@ -1159,11 +1239,11 @@ function isThenable(value: unknown): value is PromiseLike<unknown> {
  */
 function coreUnquotesMediaTypeVersion(): boolean {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const internal = require("@nestjs/core/internal") as {
-      isRejectedByPipes?: unknown;
-    };
-    return typeof internal.isRejectedByPipes === "function";
+    return hasMethods<{ isRejectedByPipes: ReflectedMethod }>(
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require("@nestjs/core/internal"),
+      ["isRejectedByPipes"],
+    );
   } catch {
     return false;
   }
@@ -1282,7 +1362,7 @@ function destroyWhenClientLeaves(signal: AbortSignal, stream: Readable): void {
  * what a caller may pass; this only has to accept every one of them, the
  * typed handlers included, whose request is narrower than `RouterHandler`'s.
  */
-type AnyRouteFunction = (...args: never[]) => unknown;
+type AnyRouteFunction = (...args: never[]) => LogValue | void;
 
 export class BunHttpAdapter<
   customWebsocketDataType extends object | undefined = object | undefined,
@@ -1667,9 +1747,7 @@ export class BunHttpAdapter<
     const httpAdapter = given.httpAdapter ?? this;
     // Either shape's fields, all optional: `getServer` from the riding shape,
     // `listen` and friends from the dedicated-server shape.
-    const local = (("localOptions" in given
-      ? given.localOptions
-      : omit(given, ["httpAdapter"])) ?? {}) as Partial<
+    const local: Partial<
       Omit<BunWebSocketNormalOptions<customWebsocketDataType>, "newInstance">
     > &
       Partial<
@@ -1677,10 +1755,14 @@ export class BunHttpAdapter<
           BunWebSocketCreateServerOptions<customWebsocketDataType, routesType>,
           "newInstance"
         >
-      > & {
+      > &
+      BunWebSocketAdapterFlowOptions & {
         /** Whether to bind a dedicated server (`true`) or ride one (`false`). */
         newInstance?: boolean;
-      };
+      } =
+      ("localOptions" in given
+        ? given.localOptions
+        : omit(given, ["httpAdapter"])) ?? {};
 
     if (local.newInstance === true) {
       // `listen` is required for a dedicated server; a missing port is
@@ -1739,7 +1821,6 @@ export class BunHttpAdapter<
     const served = this.#serve(nativeRequest, server);
     return served instanceof Promise
       ? served.catch((error: unknown) => {
-          // eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows what the pipeline threw, unchanged
           throw releaseError(error);
         })
       : served;
@@ -2013,7 +2094,7 @@ export class BunHttpAdapter<
   ): Response | undefined | Promise<Response | undefined> {
     const router = this.instance;
     const req = options.request;
-    const res = options.response as BunResponse<customWebsocketDataType>;
+    const res = options.response;
 
     // A handler that opens a long-lived stream and awaits its end — NestJS's
     // `@Sse()` resolves only once the observable completes or the client
@@ -2056,13 +2137,13 @@ export class BunHttpAdapter<
   readonly #serveHooks: ServeHooks<Response | undefined> = {
     respond: (options, routeUsed) => {
       const req = options.request;
-      const res = options.response as BunResponse<customWebsocketDataType>;
+      const res = options.response;
       const produced = this.#respond(
         req,
         res,
         routeUsed,
         req.request,
-        req.server as BunWebSocketServerType<customWebsocketDataType>,
+        req.server,
       );
       return this.#beforeWriteHooks === undefined
         ? produced
@@ -2073,11 +2154,7 @@ export class BunHttpAdapter<
     stream: (options, stream) =>
       this.#beforeWriteHooks === undefined
         ? stream
-        : (this.#checkBeforeWrite(
-            options.response,
-            stream,
-            true,
-          ) as unknown as Response),
+        : this.#checkBeforeWrite(options.response, stream, true),
     error: (options, error) =>
       pipelineError(
         error,
@@ -2100,10 +2177,10 @@ export class BunHttpAdapter<
   /** Produces the response once the router is done with the request. */
   #respond(
     req: BunRequest,
-    res: BunResponse<customWebsocketDataType>,
+    res: BunResponse,
     routeUsed: matchedRoute | true | undefined,
     nativeRequest: Request,
-    server: BunWebSocketServerType<customWebsocketDataType>,
+    server: BunRequest["server"],
   ): Response | undefined | Promise<Response | undefined> {
     if (!routeUsed) {
       if (!this._notFoundHandlers.length) {
@@ -2188,7 +2265,7 @@ export class BunHttpAdapter<
   /** Runs the not-found handlers, as when no route answered the request. */
   async #runNotFoundHandlers(
     req: BunRequest,
-    res: BunResponse<customWebsocketDataType>,
+    res: BunResponse,
     handlers: RouterMiddlewareHandler[],
   ): Promise<void> {
     let continueProcessingHandlers = true;
@@ -2210,20 +2287,26 @@ export class BunHttpAdapter<
 
   /** The native response the handlers produced, or the WebSocket upgrade. */
   #produceResponse(
-    res: BunResponse<customWebsocketDataType>,
+    res: BunResponse,
     nativeRequest: Request,
-    server: BunWebSocketServerType<customWebsocketDataType>,
+    server: BunRequest["server"],
   ): Response | undefined | Promise<Response | undefined> {
     const upgradeData = res.upgradeToWsData;
     if (upgradeData) {
-      const success = server.upgrade(nativeRequest, {
-        // The accepting server's port, unless the handler recorded one, so
-        // a gateway can tell which server a client arrived on.
-        data: { ...upgradeData, port: upgradeData.port ?? server.port },
-        // Only headers the upgrade was explicitly given; the key is left out
-        // otherwise so the 101 is exactly Bun's default.
-        ...(res.upgradeToWsHeaders ? { headers: res.upgradeToWsHeaders } : {}),
-      });
+      // A request built without a server (never one this adapter serves)
+      // cannot be upgraded.
+      const success =
+        server !== undefined &&
+        server.upgrade(nativeRequest, {
+          // The accepting server's port, unless the handler recorded one, so
+          // a gateway can tell which server a client arrived on.
+          data: { ...upgradeData, port: upgradeData.port ?? server.port },
+          // Only headers the upgrade was explicitly given; the key is left out
+          // otherwise so the 101 is exactly Bun's default.
+          ...(res.upgradeToWsHeaders
+            ? { headers: res.upgradeToWsHeaders }
+            : {}),
+        });
 
       if (success) {
         return undefined;
@@ -2449,9 +2532,9 @@ export class BunHttpAdapter<
    */
   #runBeforeWrite(
     hooks: BunBeforeWriteHook[],
-    context: BeforeWriteContext,
+    context: AnyBeforeWriteContext,
   ): Promise<Response> | undefined {
-    const view = context as unknown as BunBeforeWriteContext;
+    const view: BunBeforeWriteContext = context;
     for (let i = 0; i < hooks.length; i++) {
       const verdict = hooks[i](view);
       if (verdict instanceof Response) {
@@ -2477,9 +2560,9 @@ export class BunHttpAdapter<
     hooks: BunBeforeWriteHook[],
     index: number,
     verdict: PromiseLike<Response | void>,
-    context: BeforeWriteContext,
+    context: AnyBeforeWriteContext,
   ): Promise<void> {
-    const view = context as unknown as BunBeforeWriteContext;
+    const view: BunBeforeWriteContext = context;
     const rest = async () => {
       const settled = await verdict;
       if (settled instanceof Response) {
@@ -2516,8 +2599,8 @@ export class BunHttpAdapter<
    */
   #refuseBeforeWrite(
     res: BunResponse,
-    context: BeforeWriteContext,
-    error: unknown,
+    context: AnyBeforeWriteContext,
+    error: Thrown,
   ): Promise<never> {
     context.produced.body?.cancel().catch(() => undefined);
     if (context.native !== context.produced) {
@@ -2555,7 +2638,7 @@ export class BunHttpAdapter<
    * request it was raised for. The error itself is never asked, since the same
    * one may have been raised for others.
    */
-  async #answerError(thrown: unknown): Promise<Response> {
+  async #answerError(thrown: Thrown): Promise<Response> {
     const failure = toFailure(thrown);
     const { req } = failure;
     if (this.#onResponseHook !== undefined) {
@@ -2603,7 +2686,7 @@ export class BunHttpAdapter<
       false,
       state,
     );
-    const refused = (refusal: unknown): Response => {
+    const refused = (refusal: Thrown): Response => {
       this.logger.error(
         "A before-write hook refused an error response; it is sent as the hooks before it left it",
         refusal instanceof Error ? refusal.stack : String(refusal),
@@ -2632,7 +2715,7 @@ export class BunHttpAdapter<
   ): Promise<boolean> {
     return new Promise<boolean>((resolve, reject) => {
       let completed = false;
-      const done = (error?: unknown) => {
+      const done = (error?: Thrown) => {
         if (completed) {
           if (error !== undefined && error !== null) {
             this.logger.error(
@@ -2691,11 +2774,7 @@ export class BunHttpAdapter<
       });
       failure.res = res;
     }
-    this.#runResponseHookOnFinish(
-      hook,
-      req,
-      res as BunResponse<customWebsocketDataType>,
-    );
+    this.#runResponseHookOnFinish(hook, req, res);
   }
 
   /**
@@ -2706,9 +2785,9 @@ export class BunHttpAdapter<
   #runResponseHookOnFinish(
     hook: BunResponseHook,
     req: BunRequest,
-    res: BunResponse<customWebsocketDataType>,
+    res: BunResponse,
   ): void {
-    const fail = (error: unknown) => {
+    const fail = (error: Thrown) => {
       this.logger.error(
         "Response hook failed",
         error instanceof Error ? error.stack : String(error),
@@ -2807,7 +2886,6 @@ export class BunHttpAdapter<
           : handled;
     } catch (error) {
       if (exchange.callerGone) {
-        // eslint-disable-next-line @typescript-eslint/only-throw-error -- rejects with the caller's own abort reason
         throw releaseError(error);
       }
       // The same final error handling `Bun.serve`'s `error` callback runs.
@@ -2980,8 +3058,10 @@ export class BunHttpAdapter<
     if (this.isServerListening && this._serverInstance) {
       hostname = this._serverInstance.hostname ?? hostname;
       port = Number(this._serverInstance.port);
-      address = get(this._serverInstance, "address", undefined) as
-        AddressInfo | undefined;
+      // Bun's server has an `address` its declarations leave out.
+      address = fieldOf(this._serverInstance, "address", (value) =>
+        isAddressInfo(value) ? value : undefined,
+      );
     }
 
     // On a unix socket Bun's `address` is the path, a string: see `address()`.
@@ -3425,6 +3505,7 @@ export class BunHttpAdapter<
       // `Bun.serve` refuses a hostname beside `unix`. Typed as the TCP
       // shape: the `server` option's type is, and `unix` is the one key
       // this adds to it.
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- Bun.serve's options at a unix socket: the adapter's server option is Bun's TCP shape, and unix is the one key the adapter adds to it; Bun's options type refuses the TCP shape's keys beside unix
       ...(address as { port: number; hostname: string }),
       ...serverMode(this.serverOptions),
       fetch: (nativeRequest: Request, served) =>
@@ -3448,7 +3529,7 @@ export class BunHttpAdapter<
    *
    * @internal
    */
-  async [REBIND_LISTENER](tls: unknown): Promise<void> {
+  async [REBIND_LISTENER](tls: TLSOptions | TLSOptions[]): Promise<void> {
     const old = this._serverInstance;
     if (old === undefined || !this.isServerListening) {
       throw new ConfigError(
@@ -3467,7 +3548,7 @@ export class BunHttpAdapter<
       );
     }
     const previous = options.tls;
-    options.tls = tls as typeof previous;
+    options.tls = tls;
     this.serverOptions = options;
     let next: BunWebSocketServerType<customWebsocketDataType>;
     try {
@@ -3489,7 +3570,7 @@ export class BunHttpAdapter<
    * attaches one and rejects with what it receives, as `node:http` reports a
    * bind failure only through `error`); otherwise as `listen()`'s rejection.
    */
-  #reportListenError(error: unknown): undefined {
+  #reportListenError(error: Thrown): undefined {
     if (this.eventEmitter.listenerCount("error") > 0) {
       this.eventEmitter.emit("error", error);
       return undefined;
@@ -3529,7 +3610,7 @@ export class BunHttpAdapter<
    * handler that throws is answered the same way, for the error it threw. It
    * therefore always resolves. Mirrors @bunnery/common's `handleRequestError`.
    */
-  protected async handleRequestError(error: unknown): Promise<Response> {
+  protected async handleRequestError(error: Thrown): Promise<Response> {
     const { req, res: carried } = currentFailure(error);
     // One already sent is past answering on: its error handlers ran in the
     // pipeline. A fresh response then, as before one existed.
@@ -3538,7 +3619,7 @@ export class BunHttpAdapter<
       return this.finalErrorResponse(error, req, usable);
     }
 
-    let currentError: unknown = error;
+    let currentError: Thrown = error;
     try {
       let response = usable;
       if (response === undefined) {
@@ -3626,7 +3707,7 @@ export class BunHttpAdapter<
    * headers set over them.
    */
   protected finalErrorResponse(
-    error: unknown,
+    error: Thrown,
     req?: BunRequest,
     res?: BunResponse,
   ): Response {
@@ -3635,7 +3716,7 @@ export class BunHttpAdapter<
   }
 
   /** @bunnery/common's `finalErrorResponse` for `error`, logged; see {@link finalErrorResponse}. */
-  #finalErrorPage(error: unknown, req: BunRequest | undefined): Response {
+  #finalErrorPage(error: Thrown, req: BunRequest | undefined): Response {
     // A request timeout carries no request: the one it was raised for.
     const target =
       req ?? (isObject(error) ? timedOutRequests.get(error) : undefined);
@@ -3760,7 +3841,7 @@ export class BunHttpAdapter<
     // As @nestjs/platform-express: what is not an object is sent as its string.
     // `send` covers the rest, but a symbol would throw. A function stays what
     // `send` makes of it, nothing: Express sends its source, which helps no one.
-    const value: unknown = body;
+    const value: LogValue = body;
     if (typeof value === "symbol") {
       return response.send(String(value));
     }
@@ -3790,9 +3871,9 @@ export class BunHttpAdapter<
     file: StreamableFile,
   ): BunResponse | Promise<BunResponse | void> | void {
     const stream = file.getStream();
-    const failed: unknown = stream.errored;
+    const failed = stream.errored;
     if (failed) {
-      return file.errorHandler(asError(failed), response);
+      return file.errorHandler(failed, response);
     }
     destroyWhenClientLeaves(response.req.request.signal, stream);
     const beforeWrite = this.#beforeWriteState;
@@ -3815,13 +3896,13 @@ export class BunHttpAdapter<
       response.setHeader("Content-Length", String(length));
     }
 
-    const chunks = stream[Symbol.asyncIterator]() as AsyncIterator<unknown>;
+    const chunks = chunksOf(stream);
     return chunks.next().then(
       (first) =>
         response.req.method === "HEAD"
           ? this.#answerStreamHead(response, chunks)
           : response.send(streamFileFrom(first, chunks, file, response)),
-      (error: unknown) => file.errorHandler(asError(error), response),
+      (error: unknown) => file.errorHandler(readError(error), response),
     );
   }
 
@@ -3841,7 +3922,7 @@ export class BunHttpAdapter<
    */
   #answerStreamHead(
     response: BunResponse,
-    chunks: AsyncIterator<unknown>,
+    chunks: AsyncIterator<LogValue>,
   ): BunResponse {
     void chunks.return?.()?.catch(() => undefined);
     return response.getHeader("Content-Length")
@@ -3950,12 +4031,12 @@ export class BunHttpAdapter<
    * two errors itself. Declared without `override`, since Nest 11's
    * `AbstractHttpAdapter` has no such member.
    */
-  public mapException(error: unknown): unknown {
+  public mapException(error: Thrown): Thrown {
     if (
       (error instanceof SyntaxError || error instanceof URIError) &&
       // From Nest 12.5.0, only a parser's (status 400): one from server code
       // stays unmapped, a generic 500 that keeps its message (#895).
-      (!this.#atLeast12_5 || (error as { status?: unknown }).status === 400)
+      (!this.#atLeast12_5 || propertyOf(error, "status") === 400)
     ) {
       // The description, spelled out: Nest 11 loses its default to any options.
       return new BadRequestException(error.message, {
@@ -4048,8 +4129,8 @@ export class BunHttpAdapter<
     hook: (
       request: BunRequest,
       response: {
-        setHeader: (name: string, value: string) => unknown;
-        removeHeader: (name: string) => unknown;
+        setHeader: (name: string, value: string) => void;
+        removeHeader: (name: string) => void;
       },
     ) => Error | undefined,
   ): this {
@@ -4370,6 +4451,7 @@ export class BunHttpAdapter<
    */
   private buildServerWebSocketHandler(): BunWebSocketHandlerType<customWebsocketDataType> {
     const base = this.resolveWebSocketAdapter().wsHandler;
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the adapter's own WebSocket data type: it built its server, its responses and its BunWebSocket with it
     const handler = {
       ...base,
     } as BunWebSocketHandlerType<customWebsocketDataType>;
@@ -4396,6 +4478,7 @@ export class BunHttpAdapter<
     // Bypass event handlers added to httpServer and call of address
     // Only a proxy target: every property read is answered by the handler.
     this.httpServer = new Proxy(
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a Node http.Server stand-in for NestJS: it forwards the emitter's methods and the Bun server's members by name
       {} as BunWebSocketServerType<customWebsocketDataType>,
       {
         // Nest 12.3 and later decide `app.getUrl()`'s scheme with
@@ -4408,27 +4491,8 @@ export class BunHttpAdapter<
             : TlsServer.prototype,
         get: (_, prop) => {
           switch (true) {
-            case [
-              "emit",
-              "on",
-              "once",
-              "addListener",
-              "off",
-              "removeListener",
-              "eventNames",
-              "listeners",
-              "listenerCount",
-              "removeAllListeners",
-            ].includes(prop as string): {
-              let method = get(this.eventEmitter, prop as string) as
-                CallableFunction | undefined;
-
-              if (method) {
-                method = method.bind(this.eventEmitter);
-                return method;
-              }
-
-              return () => null;
+            case isForwardedEmitterMethod(prop): {
+              return this.eventEmitter[prop].bind(this.eventEmitter);
             }
 
             case prop === "then": {
@@ -4441,17 +4505,15 @@ export class BunHttpAdapter<
 
             default: {
               if (Reflect.has(this, prop)) {
-                return Reflect.get(this, prop, this);
+                return readValue(Reflect.get(this, prop, this));
               }
 
               if (
                 this._serverInstance &&
                 Reflect.has(this._serverInstance, prop)
               ) {
-                return Reflect.get(
-                  this._serverInstance,
-                  prop,
-                  this._serverInstance,
+                return readValue(
+                  Reflect.get(this._serverInstance, prop, this._serverInstance),
                 );
               }
 
@@ -4473,6 +4535,7 @@ export class BunHttpAdapter<
    * the router; pass `T` to assert another type, as before.
    */
   public override getInstance<T = BunRouter>(): T {
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- Nest's AbstractHttpAdapter declares getInstance<T = any>(): T, so the caller names the instance's type
     return this.instance as T;
   }
 
@@ -4634,14 +4697,13 @@ export class BunHttpAdapter<
     p?: string | RouterHandler | UnmountedRouter,
     ...c: (RouterHandler | UnmountedRouter)[]
   ): this {
-    const args = p === undefined ? c : [p, ...c];
-    // `BunRouter.use`'s implementation signature is not callable from outside;
-    // its widest public overloads take exactly these arguments.
-    (
-      this.instance.use as (
-        ...a: (string | RouterHandler | UnmountedRouter)[]
-      ) => BunRouter
-    ).apply(this.instance, args);
+    if (typeof p === "string") {
+      this.instance.use(p, ...c);
+    } else if (p === undefined) {
+      this.instance.use(...c);
+    } else {
+      this.instance.use(p, ...c);
+    }
     return this;
   }
 
@@ -8104,7 +8166,7 @@ export class BunHttpAdapter<
    * Sets an application-wide view local — Express's `app.locals[key] =
    * value`, which `app.setLocal()` does on `@nestjs/platform-express`.
    */
-  public setLocal(key: string, value: unknown) {
+  public setLocal(key: string, value: ViewLocal) {
     this.views.locals[key] = value;
     return this;
   }
@@ -8121,12 +8183,29 @@ export class BunHttpAdapter<
    * on, is accepted and has no effect on this adapter, which logs a warning
    * naming it once.
    */
-  public set(setting: string, value: unknown) {
+  public set(setting: "trust proxy", value: TrustProxyOption): this;
+  /** `views`: the directory, or directories, views are looked up in. */
+  public set(setting: "views", value: string | string[]): this;
+  /** `view engine`: the extension a view named without one is given. */
+  public set(setting: "view engine", value: string | undefined): this;
+  /** `view cache`: whether resolved views are cached. */
+  public set(setting: "view cache", value: boolean): this;
+  /** `view options`: passed to every engine as `settings["view options"]`. */
+  public set(
+    setting: "view options",
+    value: Readonly<Record<string, ViewLocal>> | undefined,
+  ): this;
+  /** Any other setting: accepted, with no effect on this adapter (warned about once, but `x-powered-by` off). */
+  public set<S extends string>(
+    setting: S & (S extends AdapterSetting ? never : S),
+    value: ViewLocal,
+  ): this;
+  public set(setting: string, value: ViewLocal): this {
     if (setting === "x-powered-by" && !value) {
       return this;
     }
     if (setting === "trust proxy") {
-      this.trustProxy = value as TrustProxyOption;
+      this.trustProxy = readTrustProxyOption(value);
       return this;
     }
     // `BunViews.set` holds the view settings, shared with @bunnery/common's
@@ -8292,7 +8371,10 @@ export class BunHttpAdapter<
       // ordering.
       const method = this.getRequestMethodStr(requestMethod);
       // NestJS's `Function` is its `(req, res, next)` middleware.
-      const middleware = callback as RouterHandler;
+      if (!isNestFunction<RouterHandler>(callback)) {
+        throw new TypeError("A Nest middleware must be a function");
+      }
+      const middleware = callback;
       // As `@nestjs/platform-express`, whose `RouterMethodFactory` turns a
       // request method into `app.get(path, …)`, `app.all(path, …)` and so on,
       // and only the core's "no method" (`-1`, `forRoutes("path")`) into
@@ -8347,10 +8429,16 @@ export class BunHttpAdapter<
   }
 
   public applyVersionFilter(
-    handler: ApplyVersionFilterParameters[0],
+    route: ApplyVersionFilterParameters[0],
     version: ApplyVersionFilterParameters[1],
     versioningOptions: ApplyVersionFilterParameters[2],
   ): VersionedRoute {
+    if (!isNestFunction<VersionedRoute>(route)) {
+      throw new TypeError(
+        "applyVersionFilter(): the route handler must be a function",
+      );
+    }
+    const handler = route;
     const callNextHandler: VersionedRoute = (_, __, next) => {
       if (!next) {
         throw new InternalServerErrorException(
@@ -8383,7 +8471,9 @@ export class BunHttpAdapter<
         if (Array.isArray(version)) {
           if (
             Array.isArray(extractedVersion) &&
-            version.filter((v) => extractedVersion.includes(v as string)).length
+            version.filter(
+              (v) => typeof v === "string" && extractedVersion.includes(v),
+            ).length
           ) {
             return handler(req, res, next);
           }

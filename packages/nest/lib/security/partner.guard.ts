@@ -6,6 +6,7 @@ import type { PartnerVerification } from "@bunnery/security/partners";
 import type { CanActivate, ExecutionContext } from "@nestjs/common";
 import type { PartnerRouteMetadata } from "./partner.interface";
 import { ConfigError } from "@bunnery/common";
+import { readError } from "@bunnery/common/contract";
 import { Inject, Injectable, Optional } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { BUN_PARTNERS, PARTNER_ROUTE_METADATA } from "./security.constants";
@@ -63,17 +64,20 @@ export class PartnerGuard implements CanActivate {
     const req = http.getRequest<BunRequest>();
     const res = http.getResponse<BunResponse>();
     return new Promise((resolve, reject) => {
-      const fail = (error: unknown) =>
-        reject(error instanceof Error ? error : new Error(String(error)));
-      middleware(req, res, (error?: unknown) => {
+      middleware(req, res, (error) => {
         if (error === undefined || error === null) resolve(true);
-        else fail(error);
-      }).catch(fail);
+        else reject(readError(error));
+      }).catch((error: unknown) => {
+        reject(readError(error));
+      });
     });
   }
 
   /** The middleware of `controller.handler`, made once, with its `@PartnerRoute()` components. */
-  #middlewareOf(controller: object, handler: object): PartnerMiddleware {
+  #middlewareOf(
+    controller: ReturnType<ExecutionContext["getClass"]>,
+    handler: ReturnType<ExecutionContext["getHandler"]>,
+  ): PartnerMiddleware {
     let ofClass = this.#middleware.get(controller);
     if (ofClass === undefined)
       this.#middleware.set(controller, (ofClass = new WeakMap()));
@@ -87,7 +91,7 @@ export class PartnerGuard implements CanActivate {
       }
       const route = this.reflector.getAllAndOverride<
         PartnerRouteMetadata | undefined
-      >(PARTNER_ROUTE_METADATA, [handler as never, controller as never]);
+      >(PARTNER_ROUTE_METADATA, [handler, controller]);
       middleware =
         route === undefined || route.components.length === 0
           ? partners.requests()

@@ -17,17 +17,29 @@ export const ACK_ID = Symbol.for("@bunnery/nest/ws-ack-id");
 let ambient: string | number | undefined;
 
 /** The ack id an exception host's arguments carry (the marked callback), if any. */
-export function ackIdOf(args: readonly unknown[]): string | number | undefined {
+export function ackIdOf<TArgs extends readonly unknown[]>(
+  args: TArgs,
+): string | number | undefined {
   for (const arg of args) {
     if (typeof arg !== "function") continue;
-    const id = (arg as { [ACK_ID]?: unknown })[ACK_ID];
-    if (typeof id === "string" || typeof id === "number") return id;
+    const id: string | number | undefined = readAckId(Reflect.get(arg, ACK_ID));
+    if (id !== undefined) return id;
   }
   return undefined;
 }
 
+/** An ack callback's mark: its packet's id, or `undefined` for anything else. */
+function readAckId(mark: unknown): string | number | undefined {
+  return typeof mark === "string" || typeof mark === "number"
+    ? mark
+    : undefined;
+}
+
 /** Runs `run` with the ack id of `args` in force, restoring the previous one after. */
-export function withAckIdOf<T>(args: readonly unknown[], run: () => T): T {
+export function withAckIdOf<T, TArgs extends readonly unknown[]>(
+  args: TArgs,
+  run: () => T,
+): T {
   const previous = ambient;
   ambient = ackIdOf(args);
   try {
@@ -42,7 +54,7 @@ export function withAckIdOf<T>(args: readonly unknown[], run: () => T): T {
  * `exception`, an id is in force and the payload is a plain object that does
  * not carry an `ackId` of its own; otherwise `payload` itself.
  */
-export function withAckId(event: string, payload: unknown): unknown {
+export function withAckId<T>(event: string, payload: T): T {
   if (
     event !== "exception" ||
     ambient === undefined ||

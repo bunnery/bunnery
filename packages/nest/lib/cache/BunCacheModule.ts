@@ -63,12 +63,20 @@ export interface BunCacheModuleAsyncOptions extends Pick<
   /** Providers injected into {@link useFactory}. */
   inject?: (InjectionToken | OptionalFactoryDependency)[];
   /** Builds the cache's options — or returns `{ cache }`, a cache made elsewhere — with whatever {@link inject} resolved. */
-  useFactory: (...args: any[]) => CacheSource | Promise<CacheSource>;
+  useFactory: (...args: never[]) => CacheSource | Promise<CacheSource>;
 }
 
 /** Injects a cache: the default one, or the one registered under `name`. */
 export const InjectCache = (name?: string): ReturnType<typeof Inject> =>
   Inject(getCacheToken(name));
+
+/** The options `forRoot` takes beside createCache's, which createCache is not given. */
+interface ModuleOwnOptions {
+  /** The cache's name. */
+  name?: string;
+  /** Whether the module is global. */
+  isGlobal?: boolean;
+}
 
 /** What each module instance holds about its cache (internal). */
 interface ModuleEntry {
@@ -135,11 +143,8 @@ function fromSource(
     );
   }
   // `name` and `isGlobal` are the module's, not createCache's.
-  const {
-    name: _name,
-    isGlobal: _isGlobal,
-    ...cacheOptions
-  } = source as CreateCacheOptions & { name?: unknown; isGlobal?: unknown };
+  const options: CreateCacheOptions & ModuleOwnOptions = source;
+  const { name: _name, isGlobal: _isGlobal, ...cacheOptions } = options;
   return { name, cache: createCache(cacheOptions), owned: true };
 }
 

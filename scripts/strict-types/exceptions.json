@@ -468,12 +468,6 @@
     "reason": "the defaults of a bare `I18nStore`: any store's results, which the instance reads through a checking reader (get) or not at all (set); an instance takes them from the store it is given"
   },
   {
-    "file": "packages/nest/lib/MulterModule.ts",
-    "rule": "@typescript-eslint/no-explicit-any",
-    "count": 1,
-    "reason": "Nest's factory contract"
-  },
-  {
     "file": "packages/security/lib/analytics/batch.ts",
     "rule": "@typescript-eslint/consistent-type-assertions",
     "count": 1,
@@ -640,5 +634,119 @@
     "rule": "@typescript-eslint/consistent-type-assertions",
     "count": 1,
     "reason": "a logger option the config schema passes through: resolveLogger checks its shape and refuses one it can't wrap"
+  },
+  {
+    "file": "packages/nest/lib/BunHttpAdapter.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "Bun.serve's options at a unix socket: the adapter's server option is Bun's TCP shape, and unix is the one key the adapter adds to it; Bun's options type refuses the TCP shape's keys beside unix"
+  },
+  {
+    "file": "packages/nest/lib/BunHttpAdapter.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "the adapter's own WebSocket data type: it built its server, its responses and its BunWebSocket with it"
+  },
+  {
+    "file": "packages/nest/lib/BunHttpAdapter.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "a Node http.Server stand-in for NestJS: it forwards the emitter's methods and the Bun server's members by name"
+  },
+  {
+    "file": "packages/nest/lib/BunHttpAdapter.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "Nest's AbstractHttpAdapter declares getInstance<T = any>(): T, so the caller names the instance's type"
+  },
+  {
+    "file": "packages/nest/lib/BunWebSocketAdapter.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "a value a gateway hands the adapter, or one the client sent, which the adapter only JSON-encodes"
+  },
+  {
+    "file": "packages/nest/lib/BunWebSocketAdapter.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "the `message` event's second argument: the frame Bun handed over"
+  },
+  {
+    "file": "packages/nest/lib/cache/decorators.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "a cache decorator's own key: getOrSet answers what the method's run answered, now or when it was stored, which the application's untyped cache cannot say"
+  },
+  {
+    "file": "packages/nest/lib/cache/decorators.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "a decorated method's arguments as the decorator's A: the method's own type says its parameters start with A, which TypeScript cannot slice from them"
+  },
+  {
+    "file": "packages/nest/lib/cache/decorators.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "a decorated method's arguments as the decorator's A: the method's own type says its parameters start with A, which TypeScript cannot slice from them"
+  },
+  {
+    "file": "packages/nest/lib/cache/decorators.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "a method decorator's wrapper: it calls the decorated method with the same this and arguments and answers what it answers, which TypeScript cannot see of a new function"
+  },
+  {
+    "file": "packages/nest/lib/cache/interceptor.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "a stand-in for a cache that does not exist yet, which throws on any read: cacheResponse() checks its options without reading its cache"
+  },
+  {
+    "file": "packages/nest/lib/gatewayEncryption.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "Bun declares a `message` handler's frame a `Buffer` whatever the socket's `binaryType`, and hands it over in that type: this is the frame in the type the application chose"
+  },
+  {
+    "file": "packages/nest/lib/jobs/JobsHost.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "a queue's worker under the job types its class declares: the registry holds each queue's worker by name, whatever its job types"
+  },
+  {
+    "file": "packages/nest/lib/jobs/guardsAuthorize.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "what authorize was told, in the type the caller names: the API's context by default, the jobs UI's { asset, path } when its guard says so"
+  },
+  {
+    "file": "packages/nest/lib/jobs/lifecycle.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "a queue's worker under the job types @InjectWorker's caller declares: the registry holds each queue's worker by name, whatever its job types"
+  },
+  {
+    "file": "packages/nest/lib/sseChannel.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "a comment-only SSE event, which Nest 11.2 and later write; Nest 11.1's MessageEvent declares neither comment nor an optional data"
+  },
+  {
+    "file": "packages/nest/lib/sseChannel.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "a comment-only SSE event, which Nest 11.2 and later write; Nest 11.1's MessageEvent declares neither comment nor an optional data"
+  },
+  {
+    "file": "packages/nest/lib/validation.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "the output of the pipe's own schema S, which validateStandard ran: TypeScript reads a generic schema's validate() through its constraint, so it cannot see InferOutput<S>"
+  },
+  {
+    "file": "packages/nest/lib/validation.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "the output of the pipe's own schema S, which validateStandard ran: TypeScript reads a generic schema's validate() through its constraint, so it cannot see InferOutput<S>"
   }
 ]

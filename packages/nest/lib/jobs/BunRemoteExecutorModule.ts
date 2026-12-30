@@ -1,4 +1,4 @@
-import type { BunRequest, BunResponse } from "@bunnery/common";
+import type { BunRequest, BunResponse, LogValue } from "@bunnery/common";
 import type {
   RemoteContext,
   RemoteExecutor,
@@ -42,7 +42,7 @@ import {
   isString,
   methodOf,
   readMetadata,
-} from "./reflection";
+} from "../reflection";
 
 /** What {@link RemoteHandler} takes. */
 export interface RemoteHandlerOptions {
@@ -147,8 +147,8 @@ interface MountAdapter {
       req: BunRequest,
       res: BunResponse,
       next: () => void,
-    ) => Promise<unknown>,
-  ) => unknown;
+    ) => Promise<void>,
+  ) => LogValue;
 }
 
 /**
@@ -269,7 +269,7 @@ export class BunRemoteExecutorHost
 
   /** Mounts the route ahead of the host's catch-alls, as `BunJobsApiModule` does. */
   onModuleInit(): void {
-    const adapter: unknown = this.adapterHost?.httpAdapter;
+    const adapter: LogValue = this.adapterHost?.httpAdapter;
     if (!isMountAdapter(adapter)) {
       throw new ConfigError(
         "BunRemoteExecutorModule needs an HTTP adapter to mount on. Create the application with NestFactory.create(AppModule, new BunHttpAdapter())",

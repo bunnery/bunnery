@@ -35,17 +35,25 @@ import { idempotency } from "@bunnery/cache/http";
 import { Inject, Injectable } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
 import { of } from "rxjs";
+import { readError } from "@bunnery/common/contract";
+import { isObjectLike, methodOf, readMetadata } from "../reflection";
 import { CacheNotReadyError } from "./errors";
 import { IDEMPOTENT_METADATA } from "./idempotent.decorator";
 import { getCacheToken } from "./tokens";
 
 /** Whether `res` is @bunnery/common's `BunResponse` (@bunnery/nest's adapter's response), structurally. */
-function isBunResponse(res: unknown): res is BunResponse {
+function isBunResponse(res: object | undefined): res is BunResponse {
   return (
-    typeof res === "object" &&
-    res !== null &&
-    typeof (res as { addResponseTransform?: unknown }).addResponseTransform ===
-      "function"
+    res !== undefined && methodOf(res, "addResponseTransform") !== undefined
+  );
+}
+
+/** Whether `value` is what `@Idempotent()` records (it checked the options it froze). */
+function isIdempotentMetadata(value: unknown): value is IdempotentMetadata {
+  return (
+    isObjectLike(value) &&
+    "scope" in value &&
+    (typeof value.scope === "function" || value.scope === "global")
   );
 }
 
@@ -81,24 +89,30 @@ export class BunIdempotencyInterceptor implements NestInterceptor {
     private readonly moduleRef: ModuleRef,
   ) {}
 
-  async intercept(
+  async intercept<T>(
     context: ExecutionContext,
-    next: CallHandler,
-  ): Promise<Observable<unknown>> {
+    next: CallHandler<T>,
+  ): Promise<Observable<T | undefined>> {
     if (context.getType() !== "http") {
       return next.handle();
     }
-    const options = (Reflect.getMetadata(
-      IDEMPOTENT_METADATA,
-      context.getHandler(),
-    ) ?? Reflect.getMetadata(IDEMPOTENT_METADATA, context.getClass())) as
-      IdempotentMetadata | undefined;
+    const options =
+      readMetadata(
+        isIdempotentMetadata,
+        IDEMPOTENT_METADATA,
+        context.getHandler(),
+      ) ??
+      readMetadata(
+        isIdempotentMetadata,
+        IDEMPOTENT_METADATA,
+        context.getClass(),
+      );
     if (options === undefined) {
       return next.handle();
     }
     const http = context.switchToHttp();
     const req = http.getRequest<BunRequest>();
-    const res = http.getResponse<unknown>();
+    const res = http.getResponse<object | undefined>();
     if (!isBunResponse(res)) {
       throw new TypeError(
         `BunIdempotencyInterceptor (${routeName(context)}) needs @bunnery/nest's BunHttpAdapter: the response is not a BunResponse`,
@@ -107,8 +121,8 @@ export class BunIdempotencyInterceptor implements NestInterceptor {
     const middleware = this.#middleware(context, options);
     const outcome = await new Promise<"next" | "answered">(
       (resolve, reject) => {
-        const done = middleware(req, res, (error?: unknown) => {
-          if (error !== undefined && error !== null) reject(error as Error);
+        const done = middleware(req, res, (error) => {
+          if (error !== undefined && error !== null) reject(readError(error));
           else resolve("next");
         });
         void Promise.resolve(done).then(() => {

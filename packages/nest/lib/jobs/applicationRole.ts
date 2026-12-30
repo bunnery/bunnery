@@ -25,7 +25,7 @@ Module({})(BunJobsRoleRoot);
 /** An application's module, with a role every module can see. */
 export function withApplicationRole(
   /** The application's module. */
-  module: Type<unknown> | DynamicModule,
+  module: Type<object> | DynamicModule,
   /** What it is for. */
   role: BunJobsApplicationRole,
 ): DynamicModule {

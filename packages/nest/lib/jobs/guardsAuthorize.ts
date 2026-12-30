@@ -5,11 +5,19 @@ import type {
 } from "@bunnery/jobs";
 import type { CanActivate, ExecutionContext, Type } from "@nestjs/common";
 import type { ModuleRef } from "@nestjs/core";
+import type { Thrown } from "@bunnery/common/lib/utils/thrown";
 import { ConfigError, resolveLogger } from "@bunnery/common";
 import { Logger, Scope } from "@nestjs/common";
 import { ContextIdFactory } from "@nestjs/core";
 import { isObservable, lastValueFrom } from "rxjs";
-import { fieldOf, isObjectLike, methodOf } from "./reflection";
+import { ExecutionContextHost } from "@nestjs/core/helpers/execution-context-host.js";
+import {
+  fieldOf,
+  isObjectLike,
+  methodOf,
+  readObject,
+  requireMethod,
+} from "../reflection";
 
 /** A guard, as `@UseGuards` takes one: a class, or an instance. */
 export type GuardsAuthorizeGuard = Type<CanActivate> | CanActivate;
@@ -21,9 +29,9 @@ export type GuardsAuthorizeGuard = Type<CanActivate> | CanActivate;
  */
 export type GuardsAuthorizePolicy = Type<{
   /** Stands for an action that changes nothing. Never called. */
-  read: () => unknown;
+  read: () => void;
   /** Stands for an action that changes state. Never called. */
-  mutate: () => unknown;
+  mutate: () => void;
 }>;
 
 /** What {@link guardsAuthorize} accepts. */
@@ -73,38 +81,42 @@ const AUTHORIZE_CONTEXTS = new WeakMap<ExecutionContext, object>();
 export function jobsApiContextOf<T = JobsApiAuthorizeContext>(
   context: ExecutionContext,
 ): T | undefined {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- what authorize was told, in the type the caller names: the API's context by default, the jobs UI's { asset, path } when its guard says so
   return AUTHORIZE_CONTEXTS.get(context) as T | undefined;
 }
 
-/** A context of type `"http"`, built from Nest's public interface alone. */
+/**
+ * A context of type `"http"`: Nest's own `ExecutionContextHost` over `[req]`, which
+ * refuses to be read as an rpc or ws context, so a guard written for one fails closed.
+ */
+class AuthorizeContext extends ExecutionContextHost {
+  /** Throws: this context is http. */
+  override switchToRpc(): never {
+    throw new Error("guardsAuthorize: this context is http, not rpc");
+  }
+
+  /** Throws: this context is http. */
+  override switchToWs(): never {
+    throw new Error("guardsAuthorize: this context is http, not ws");
+  }
+}
+
+/** The context a guard is given, with what it decides on. */
 function executionContextFor(
   req: BunRequest,
   told: object,
   policy: GuardsAuthorizePolicy,
 ): ExecutionContext {
-  const handler =
-    policy.prototype[
-      fieldOf(told, "mutation", (field) => field === true) ? "mutate" : "read"
-    ];
-  const args = [req, undefined, undefined];
-  const context: ExecutionContext = {
-    getType: <T extends string>() => "http" as T,
-    getClass: <T>() => policy as Type<T>,
-    getHandler: () => handler,
-    getArgs: <T extends unknown[]>() => args as T,
-    getArgByIndex: <T>(index: number) => args[index] as T,
-    switchToHttp: () => ({
-      getRequest: <T>() => req as T,
-      getResponse: <T>() => undefined as T,
-      getNext: <T>() => undefined as T,
-    }),
-    switchToRpc: () => {
-      throw new Error("guardsAuthorize: this context is http, not rpc");
-    },
-    switchToWs: () => {
-      throw new Error("guardsAuthorize: this context is http, not ws");
-    },
-  };
+  const prototype = fieldOf(policy, "prototype", readObject) ?? {};
+  const name = fieldOf(told, "mutation", (field) => field === true)
+    ? "mutate"
+    : "read";
+  const handler = requireMethod(prototype, name, `${policy.name}.${name}`);
+  const context = new AuthorizeContext(
+    [req, undefined, undefined],
+    policy,
+    handler,
+  );
   AUTHORIZE_CONTEXTS.set(context, told);
   return context;
 }
@@ -151,13 +163,13 @@ function reasonOf(exception: object | undefined): string | undefined {
 
 /** A failed guard as a denial. Nothing thrown can get past this as an allow, or a 500. */
 function denialOf(
-  error: unknown,
+  error: Thrown,
   logger: ReturnType<typeof resolveLogger>,
 ): JobsApiAuthorizeResult {
   const exception = isObjectLike(error) ? error : undefined;
   const getStatus =
     exception === undefined ? undefined : methodOf(exception, "getStatus");
-  const status: unknown = getStatus?.call(exception);
+  const status = getStatus?.call(exception);
   if (typeof status !== "number" || status >= 500) {
     // Not a refusal but a failure, whose message may hold anything: the caller is not told.
     logger.error("A guard failed while deciding jobs API access: denied", {
@@ -221,9 +233,11 @@ export function guardsAuthorize(
     );
   }
   const policy: GuardsAuthorizePolicy = options.policy ?? JobsApiPolicy;
+  const prototype = fieldOf(policy, "prototype", readObject);
   if (
-    typeof policy.prototype?.read !== "function" ||
-    typeof policy.prototype.mutate !== "function"
+    prototype === undefined ||
+    methodOf(prototype, "read") === undefined ||
+    methodOf(prototype, "mutate") === undefined
   ) {
     throw new ConfigError(
       "guardsAuthorize: a policy is a class with the methods read and mutate",

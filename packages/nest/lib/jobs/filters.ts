@@ -1,3 +1,4 @@
+import type { Thrown } from "@bunnery/common/lib/utils/thrown";
 import type { ArgumentsHost, ExceptionFilter, Type } from "@nestjs/common";
 import { UnrecoverableJobError } from "@bunnery/jobs";
 import { Catch } from "@nestjs/common";
@@ -12,16 +13,21 @@ import { isBunJobsContext } from "./executionContext";
  * to say "still a failure".
  *
  * @typeParam T What the filter catches.
+ * @typeParam TResult What a subclass completes the job with, when it recovers.
  */
-export class BaseJobExceptionFilter<T = unknown> implements ExceptionFilter<T> {
+export class BaseJobExceptionFilter<
+  T = Thrown,
+  TResult = unknown,
+> implements ExceptionFilter<T> {
   /**
    * Rethrows, so the job fails with this error.
    *
    * @param exception What was thrown.
    * @param _host The job, through `BunJobsExecutionContext.create(host)`.
    */
-  catch(exception: T, _host: ArgumentsHost): unknown {
-    throw exception as unknown;
+  catch(exception: T, _host: ArgumentsHost): TResult {
+    // eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows what was thrown, unchanged
+    throw exception;
   }
 }
 
@@ -42,11 +48,11 @@ export class BaseJobExceptionFilter<T = unknown> implements ExceptionFilter<T> {
  * @returns The filter, for `@UseFilters`.
  */
 export function UnrecoverableOn(
-  ...types: Type<unknown>[]
-): ExceptionFilter<unknown> {
-  class UnrecoverableOnFilter implements ExceptionFilter<unknown> {
+  ...types: Type<object>[]
+): ExceptionFilter<Thrown> {
+  class UnrecoverableOnFilter implements ExceptionFilter<Thrown> {
     /** Rethrows as unrecoverable, around a job. */
-    catch(exception: unknown, host: ArgumentsHost): never {
+    catch(exception: Thrown, host: ArgumentsHost): never {
       if (
         !isBunJobsContext(host) ||
         exception instanceof UnrecoverableJobError

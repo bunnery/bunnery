@@ -26,7 +26,7 @@ export class JobForbiddenError extends UnrecoverableJobError {
     /** Extra detail, safe to log. */
     context?: ErrorContext,
     /** Standard error options: `cause` is the denial. */
-    options?: { cause?: unknown },
+    options?: ConstructorParameters<typeof UnrecoverableJobError>[2],
   ) {
     super(message, context, options);
     this.name = "UnrecoverableJobError";

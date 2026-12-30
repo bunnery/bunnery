@@ -1,3 +1,4 @@
+import type { LogValue } from "@bunnery/common";
 import type { ModulesContainer } from "@nestjs/core";
 import process from "node:process";
 import { Inject, Logger } from "@nestjs/common";
@@ -28,9 +29,9 @@ class DecoratorProbe {
 /** The parts of a Nest class wrapper the check reads. */
 interface WrapperView {
   /** The class, or a factory; `null` for a value. */
-  readonly metatype?: unknown;
+  readonly metatype?: LogValue;
   /** A factory's dependencies; unset for a class. */
-  readonly inject?: unknown;
+  readonly inject?: LogValue;
 }
 
 /** The names of the classes Nest will build with `undefined` for their parameters. */

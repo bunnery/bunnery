@@ -5,7 +5,9 @@
  *
  * Imports nothing from `@bunnery/cache`.
  */
+import type { LogValue } from "@bunnery/common";
 import { Buffer } from "node:buffer";
+import { propertyOf, readValue } from "../reflection";
 
 /** One piece of a parsed template: literal text, or an argument path. */
 type TemplatePart =
@@ -21,7 +23,10 @@ type TemplatePart =
     };
 
 /** A template compiled once, at decoration: builds the key from a call's arguments. */
-export type KeyTemplate = (args: readonly unknown[], method: string) => string;
+export type KeyTemplate = <TArgs extends readonly unknown[]>(
+  args: TArgs,
+  method: string,
+) => string;
 
 const PLACEHOLDER = /^(\d+)((?:\.[\w$]+)*)$/;
 
@@ -100,12 +105,12 @@ export function compileKeyTemplate(
           `${at}: the key template "${template}" reads ${part.source}, but the call passed ${args.length} argument${args.length === 1 ? "" : "s"}`,
         );
       }
-      let value: unknown = args[part.index];
+      let value = readValue(args[part.index]);
       for (const name of part.path) {
         if (value === null || value === undefined) {
           break;
         }
-        value = (value as Record<string, unknown>)[name];
+        value = propertyOf(value, name);
       }
       key += placeholderText(value, template, part.source, at);
     }
@@ -121,7 +126,7 @@ export function compileKeyTemplate(
  * functions and symbols (`"[object Object]"` would do the same).
  */
 function placeholderText(
-  value: unknown,
+  value: LogValue,
   template: string,
   source: string,
   at: string,
@@ -159,7 +164,10 @@ function placeholderText(
  * **not** stable: two equal maps built in different orders get different
  * keys (pass `key` when arguments are objects). A cycle throws.
  */
-export function defaultKey(prefix: string, args: readonly unknown[]): string {
+export function defaultKey<TArgs extends readonly unknown[]>(
+  prefix: string,
+  args: TArgs,
+): string {
   const hasher = new Bun.CryptoHasher("sha256");
   hasher.update(stableSerialize(args, new Set()));
   return `${prefix}:${hasher.digest("base64url")}`;
@@ -169,7 +177,7 @@ export function defaultKey(prefix: string, args: readonly unknown[]): string {
  * A deterministic text for a value, tagging each kind so `1`, `"1"` and
  * `1n` stay distinct.
  */
-export function stableSerialize(value: unknown, seen: Set<object>): string {
+export function stableSerialize(value: LogValue, seen: Set<object>): string {
   switch (typeof value) {
     case "string":
       return JSON.stringify(value);
@@ -189,10 +197,10 @@ export function stableSerialize(value: unknown, seen: Set<object>): string {
     default:
       break;
   }
-  if (value === null) {
+  if (value === null || typeof value !== "object") {
     return "null";
   }
-  const object = value as object;
+  const object = value;
   if (seen.has(object)) {
     throw new TypeError(
       "the default cache key cannot serialise a cyclic argument; pass a key",
@@ -207,13 +215,13 @@ export function stableSerialize(value: unknown, seen: Set<object>): string {
       return `RegExp(${object.toString()})`;
     }
     if (Array.isArray(object)) {
-      return `[${object.map((item: unknown) => stableSerialize(item, seen)).join(",")}]`;
+      return `[${object.map((item) => stableSerialize(readValue(item), seen)).join(",")}]`;
     }
     if (object instanceof Map) {
       const entries: string[] = [];
       for (const [k, v] of object) {
         entries.push(
-          `${stableSerialize(k, seen)}=>${stableSerialize(v, seen)}`,
+          `${stableSerialize(readValue(k), seen)}=>${stableSerialize(readValue(v), seen)}`,
         );
       }
       return `Map{${entries.join(",")}}`;
@@ -221,7 +229,7 @@ export function stableSerialize(value: unknown, seen: Set<object>): string {
     if (object instanceof Set) {
       const items: string[] = [];
       for (const item of object) {
-        items.push(stableSerialize(item, seen));
+        items.push(stableSerialize(readValue(item), seen));
       }
       return `Set{${items.join(",")}}`;
     }
@@ -233,10 +241,12 @@ export function stableSerialize(value: unknown, seen: Set<object>): string {
       );
       return `${object.constructor.name}(${Buffer.from(bytes).toString("base64")})`;
     }
-    const record = object as Record<string, unknown>;
-    const body = Object.keys(record)
+    const body = Object.keys(object)
       .sort()
-      .map((k) => `${JSON.stringify(k)}:${stableSerialize(record[k], seen)}`)
+      .map(
+        (k) =>
+          `${JSON.stringify(k)}:${stableSerialize(propertyOf(object, k), seen)}`,
+      )
       .join(",");
     return `{${body}}`;
   } finally {

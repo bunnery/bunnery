@@ -58,6 +58,7 @@ export abstract class JobsHost<TData = unknown, TResult = unknown> {
         `${this.constructor.name}.worker: no worker yet. Workers are built at onApplicationBootstrap, for a class with @Processor`,
       );
     }
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a queue's worker under the job types its class declares: the registry holds each queue's worker by name, whatever its job types
     return binding.worker() as BunQueueWorker<TData, TResult>;
   }
 

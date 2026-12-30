@@ -713,7 +713,7 @@ app.setLocal("siteName", "Acme");                    // `app.locals.siteName`
 | `setViewEngine(ext)` | `app.set("view engine", ext)`; its module is loaded on first render and its `__express` used |
 | `engine(ext, fn)` | `app.engine(ext, fn)` |
 | `setLocal(key, value)` | `app.locals[key] = value` |
-| `set(setting, value)`, `enable()`, `disable()` | `app.set()`; only `views`, `view engine`, `view cache` and `view options` apply, any other is ignored with a warning |
+| `set(setting, value)`, `enable()`, `disable()` | `app.set()`; only `trust proxy`, `views`, `view engine`, `view cache` and `view options` apply, any other is ignored with a warning. Each of those five takes its own value type, and a value of the wrong kind throws a `TypeError` at `set()` |
 
 The locals are `app.locals`, then `res.locals`, then the handler's return
 value (or `res.render(view, locals)`'s). A name without an extension takes
@@ -1400,6 +1400,9 @@ client's real address is `client.data.ip`, where `client.remoteAddress` is
 always the proxy. `adapter.trustProxy` reads and sets it. `ip`, `ips`,
 `protocol`, `secure`, `host` and `hostname` answer as on
 `@nestjs/platform-express` for the same `trust proxy` value.
+`app.set("trust proxy", null)` is the same as leaving it unset, and a value
+the router cannot read throws a `TypeError` at `set()`, not on the first
+request.
 
 `@Ip()` is therefore Express's `req.ip`: an IPv4-mapped peer stays mapped,
 and a malformed `X-Forwarded-For` entry can be it. To key a rate limit, a
@@ -1739,6 +1742,8 @@ export class AvatarsController {
 | `FileFieldsInterceptor(fields, options?)` | `fields()` | files on the listed fields, each up to its `maxCount` (default `1`); `fields` is `{ name, maxCount? }[]` | `@UploadedFiles()`, a record of arrays by field |
 | `AnyFilesInterceptor(options?)` | `any()` | any files on any field | `@UploadedFiles()`, an array |
 | `NoFilesInterceptor(options?)` | `none()` | fields only; any file is rejected | `@Body()` |
+
+Each factory returns a class, `Type<UploadInterceptor>`, for `@UseInterceptors()`.
 
 - Every interceptor puts the text fields on `req.body`.
 - A request that is not `multipart/form-data` is rejected with
@@ -2092,7 +2097,11 @@ whose URL path is `path` followed by `namespace`:
 - A connection to a path no gateway serves has its upgrade refused with a
   `404`.
 - Each gateway hears only its own connections. The `namespace` field inside a
-  packet is echoed back but does not route.
+  packet is echoed back but does not route; a packet whose `namespace` is not
+  a non-empty string is answered in `"/"`.
+- A frame whose JSON is not an object (`null`, an array, a number, a string)
+  is not a packet: it reaches a catch-all handler as a message with no packet,
+  and no error packet is sent.
 - Gateways with the same `path` and no `namespace` share their connections: each
   of them hears every client of that path.
 
@@ -3595,8 +3604,9 @@ Nest's own denial is told apart by its message, `"Forbidden resource"`, so a gua
 
 `UnrecoverableOn(...types)` is a filter that rethrows those errors as
 `UnrecoverableJobError`, with the original as `cause`, and leaves a route's error alone.
-`BaseJobExceptionFilter` is a base whose `catch` rethrows: a subclass decides, and
-`super.catch` says "still a failure".
+`BaseJobExceptionFilter<T, TResult>` is a base whose `catch` rethrows: a subclass decides, and
+`super.catch` says "still a failure". `T` is what it catches (anything thrown, by default) and
+`TResult` what its `catch` answers.
 
 **Nest logs every unfiltered job error**, at `error` with its stack, once per attempt, as
 it does for microservices. For less noise, put a catch-all `@Catch()` filter on the class
@@ -4226,6 +4236,7 @@ stopped, and answers once the job settles, through the real pipeline: guards, pi
 - A job that fails is an outcome, not a rejection: `state: "dead"`, with `error` and `attempts`.
 - A completed job's `result` is what its handler returned, as the queue stored it: `null` when it
   returned nothing, so it is typed `TResult | null`.
+- `runJob<TResult, TData>(…)` types the result and the job's data; both default to `unknown`.
 - Backoff is `0` unless `options.backoff` says otherwise.
 - `options` is what `add()` takes, plus `context` for a named context and `settleWithin` (4 s), past
   which it rejects with the job's state. `add()`'s own `timeout` is per attempt.
@@ -4452,6 +4463,7 @@ never connects, and a denied channel comes back in the `ack`'s `rejected`. An em
 is a `ConfigError`, since it would allow everyone.
 
 - **Each guard gets a context of type `"http"`**, even on the socket, whose request is the upgrade's:
+  Nest's own `ExecutionContextHost` over `[request, undefined, undefined]`.
   `switchToHttp().getRequest()` is the `BunRequest`, with `req.ip` following the adapter's
   `trustProxy`. There is no response: `getResponse()` is `undefined`, and `switchToWs()` and
   `switchToRpc()` throw, so denying.
@@ -6107,7 +6119,7 @@ Any `lib/` module is importable by path too (`@bunnery/nest/lib/<module>`).
 | WebSocket adapter | `BunWebSocketAdapter`, `BunNestWebsocketAdapter`, `MessageEventTypes`; types `BunWebSocketAdapterOptions`, `BunWebSocketAdapterOptionsFromHttpAdapter`, `BunWebSocketAdapterNormalOptions`, `BunWebSocketGatewayOptions`, `BunWebsocketHttpAdapter`, `BunNestWebSocketClient`, `WsResponse`, `WsResponseTransform`, `WsAckFunction`, `WsEmitFunction`, `WsEventMap`, `WsEncodedArg`, `WsEncodedArgs` |
 | Packets | types `MessageFormat`, `MessagePacket`, `MessagePacketMap`, `MessageConnectType`, `MessageDisConnectType`, `MessageEventType`, `MessageAckType`, `MessageErrorType`, `MessageBinaryEventType`, `MessageBinaryAckType` |
 | Re-exported from @bunnery/common | `requestParsing` (type `RequestParsingOptions`); types `BunRequest`, `BunResponse`, `StorageFile`, `DiskStorageFile`, `MemoryStorageFile`, `UploadFilterHandler`, `UploadOptions`, `BunWebSocketOptions`, `BunWebSocketServerType`, `BunWebsocketHandlerFor`, `WebSocketClient`, `WebSocketClientData` |
-| Uploads | `FileInterceptor`, `FilesInterceptor`, `FileFieldsInterceptor`, `AnyFilesInterceptor`, `NoFilesInterceptor`, `getMultipartRequest`, `transformUploadException`, `mergeUploadOptions`, `MulterModule`, `MULTER_MODULE_OPTIONS`; types `UploadExceptionBody`, `MulterModuleOptions`, `MulterModuleAsyncOptions`, `MulterOptionsFactory` |
+| Uploads | `FileInterceptor`, `FilesInterceptor`, `FileFieldsInterceptor`, `AnyFilesInterceptor`, `NoFilesInterceptor`, `getMultipartRequest`, `transformUploadException`, `mergeUploadOptions`, `MulterModule`, `MULTER_MODULE_OPTIONS`; types `UploadInterceptor`, `UploadExceptionBody`, `MulterModuleOptions`, `MulterModuleAsyncOptions`, `MulterOptionsFactory` |
 | Decorators | `UploadedFile`, `UploadedFiles` (Nest's own) |
 | [Typed clients](#typed-clients-documents-from-controllers) | `Describe`, `DevTypesModule`, `Invalidates`, `gatewayAsyncApi`; types `DevTypesModuleOptions`, `GatewayAsyncApiOptions` |
 | [Request defence](#request-defence-securitymodule) (subpath only) | `SecurityModule`, `SecurityGuard`, `SecurityService`, `SecurityProfile`, `SkipSecurity`, `InjectSecurity`, `SecurityRefusalException`, `BUN_SECURITY`, `BUN_SECURITY_OPTIONS`, `SECURITY_PROFILE_METADATA`, `SKIP_SECURITY_METADATA`, `SECURITY_SELF_TEST_PATH`; types `SecurityModuleOptions`, `SecurityModuleAsyncOptions`, `SecurityModuleSettings`, `SecuritySource`, `SecurityProfileMetadata` |

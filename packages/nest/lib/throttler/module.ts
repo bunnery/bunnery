@@ -6,7 +6,6 @@ import type {
 import type {
   BunThrottlerModuleAsyncOptions,
   BunThrottlerModuleConfig,
-  BunThrottlerModuleOptions,
   BunThrottlerOptionsFactory,
 } from "./options";
 import { ConfigError } from "@bunnery/common";
@@ -18,7 +17,16 @@ import {
   ModuleRef,
 } from "@nestjs/core";
 import { BunThrottlerGuard, throttlePlanFor } from "./guard";
-import { BunThrottlerService } from "./options";
+import {
+  fieldOf,
+  guardsOf,
+  isPresent,
+  readContainer,
+  readGlobalGuards,
+  readMetadata,
+  readObject,
+} from "../reflection";
+import { BunThrottlerService, isThrottlerList } from "./options";
 
 /**
  * Provides the options `BunThrottlerModule.forRoot()` was given (or
@@ -31,29 +39,19 @@ export const BUN_THROTTLER_OPTIONS: unique symbol = Symbol.for(
 
 /** Nest's `METHOD_METADATA` (`@nestjs/common/constants`), by value: what marks a method as a route. */
 const NEST_METHOD_METADATA = "method";
-/** Nest's `GUARDS_METADATA` (`@nestjs/common/constants`), by value: where `@UseGuards()` writes. */
-const NEST_GUARDS_METADATA = "__guards__";
 
 /** Whether `value` is a `BunThrottlerGuard` (or a subclass), as an instance or a class. */
-function isThrottlerGuard(value: unknown): boolean {
+function isThrottlerGuard(value: object | null): boolean {
   if (value instanceof BunThrottlerGuard) return true;
   return (
     typeof value === "function" &&
     (value === BunThrottlerGuard ||
-      (value as { prototype?: unknown }).prototype instanceof BunThrottlerGuard)
+      fieldOf(
+        value,
+        "prototype",
+        (prototype) => prototype instanceof BunThrottlerGuard,
+      ))
   );
-}
-
-/** The parts of Nest's (internal) `NestContainer` the boot check reads. */
-interface ContainerView {
-  readonly applicationConfig?: {
-    getGlobalGuards?: () => readonly unknown[];
-    getGlobalRequestGuards?: () => readonly { metatype?: unknown }[];
-  };
-  getModules?: () => Map<
-    string,
-    { controllers: Map<unknown, { metatype?: unknown }> }
-  >;
 }
 
 /**
@@ -91,9 +89,8 @@ export class BunThrottlerBootCheck implements OnApplicationBootstrap {
 
   /** Runs both checks; see the class. */
   onApplicationBootstrap(): void {
-    const container = Reflect.get(this.moduleRef, "container") as
-      ContainerView | undefined;
-    const modules = container?.getModules?.();
+    const container = readContainer(this.moduleRef);
+    const modules = container?.getModules();
     const scanner = new MetadataScanner();
     let onRoutes = false;
     const problems: string[] = [];
@@ -101,18 +98,18 @@ export class BunThrottlerBootCheck implements OnApplicationBootstrap {
       for (const wrapper of module.controllers.values()) {
         const controller = wrapper.metatype;
         if (typeof controller !== "function") continue;
-        const prototype = (controller as { prototype: object }).prototype;
-        const guarded = (target: object) =>
-          (
-            (Reflect.getMetadata(NEST_GUARDS_METADATA, target) ??
-              []) as unknown[]
-          ).some(isThrottlerGuard);
+        const prototype = fieldOf(controller, "prototype", readObject);
+        if (prototype === undefined) continue;
+        const guarded = (target: object): boolean =>
+          guardsOf(target).some(isThrottlerGuard);
         if (guarded(controller)) onRoutes = true;
         for (const methodName of scanner.getAllMethodNames(prototype)) {
-          const handler = (prototype as Record<string, unknown>)[methodName];
+          const handler = fieldOf(prototype, methodName, readObject);
           if (
             typeof handler !== "function" ||
-            Reflect.getMetadata(NEST_METHOD_METADATA, handler) === undefined
+            readMetadata(isPresent, NEST_METHOD_METADATA, handler, {
+              mismatch: "ignore",
+            }) === undefined
           ) {
             continue;
           }
@@ -120,7 +117,9 @@ export class BunThrottlerBootCheck implements OnApplicationBootstrap {
           try {
             throttlePlanFor(this.service, controller, handler);
           } catch (error) {
-            problems.push((error as Error).message);
+            problems.push(
+              error instanceof Error ? error.message : String(error),
+            );
           }
         }
       }
@@ -133,11 +132,9 @@ export class BunThrottlerBootCheck implements OnApplicationBootstrap {
     const mode = this.service.options.guardCheck;
     if (mode === false || this.adapterHost.httpAdapter === undefined) return;
     if (onRoutes) return;
-    const config = container?.applicationConfig;
-    if (
-      config?.getGlobalGuards === undefined ||
-      config.getGlobalRequestGuards === undefined
-    ) {
+    const config =
+      container === undefined ? undefined : readGlobalGuards(container);
+    if (config === undefined) {
       this.#logger.debug(
         "cannot read this Nest's global guards; skipping the check that BunThrottlerGuard is installed",
       );
@@ -231,8 +228,7 @@ export class BunThrottlerModule {
    */
   static forRoot(options: BunThrottlerModuleConfig = []): DynamicModule {
     const globalGuard =
-      !Array.isArray(options) &&
-      (options as BunThrottlerModuleOptions).globalGuard === true;
+      !isThrottlerList(options) && options.globalGuard === true;
     return moduleOf(
       [{ provide: BUN_THROTTLER_OPTIONS, useValue: options }],
       [],
@@ -253,10 +249,8 @@ export class BunThrottlerModule {
     if (options.useFactory !== undefined) {
       providers.push({
         provide: BUN_THROTTLER_OPTIONS,
-        useFactory: options.useFactory as (
-          ...args: unknown[]
-        ) => BunThrottlerModuleConfig | Promise<BunThrottlerModuleConfig>,
-        inject: [...(options.inject ?? [])] as never[],
+        useFactory: options.useFactory,
+        inject: [...(options.inject ?? [])],
       });
     } else {
       const factory = options.useExisting ?? options.useClass;

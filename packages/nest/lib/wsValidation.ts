@@ -51,12 +51,25 @@ import type {
   ExecutionContext,
   NestInterceptor,
 } from "@nestjs/common";
-import type { StandardSchemaV1, WireInput } from "@bunnery/common";
-import type { BunNestWebSocketClient } from "./BunWebSocketAdapter";
+import type { LogValue, StandardSchemaV1, WireInput } from "@bunnery/common";
+import type {
+  BunNestWebSocketClient,
+  WsEmitFunction,
+} from "./BunWebSocketAdapter";
 import { Logger, SetMetadata, UseInterceptors } from "@nestjs/common";
 import { concatMap } from "rxjs";
 import type { Observable } from "rxjs";
 import { validateStandard } from "@bunnery/common";
+import {
+  fieldOf,
+  hasMethods,
+  isObjectLike,
+  isStandardSchema,
+  isString,
+  methodOf,
+  readObject,
+  readValue,
+} from "./reflection";
 import { StandardValidationException } from "./validation";
 
 /* ------------------------------------------------------------------ *
@@ -96,29 +109,6 @@ export type TypedSocket<
   TCustom extends object | undefined = object | undefined,
 > = BunNestWebSocketClient<TCustom, EmitsEventMap<M>>;
 
-/** Whether `value` is a Standard Schema (has a `~standard.validate`). */
-function isStandardSchema(value: unknown): value is StandardSchemaV1 {
-  if (
-    (typeof value !== "object" && typeof value !== "function") ||
-    value === null
-  ) {
-    return false;
-  }
-  const props = (value as { "~standard"?: { validate?: unknown } })[
-    "~standard"
-  ];
-  return typeof props?.validate === "function";
-}
-
-/** Whether `value` is a promise. */
-function isPromise(value: unknown): value is Promise<unknown> {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    typeof (value as { then?: unknown }).then === "function"
-  );
-}
-
 /* ------------------------------------------------------------------ *
  * @Emits
  * ------------------------------------------------------------------ */
@@ -142,21 +132,16 @@ const emitsLogger = new Logger("Emits");
  * client's pending writes, logging and skipping it on a mismatch). An
  * undeclared event passes through unchecked.
  */
-function installCheckedEmit(client: unknown, schemas: EmitsSchemas): void {
-  const socket = client as Partial<BunNestWebSocketClient>;
+function installCheckedEmit(client: LogValue, schemas: EmitsSchemas): void {
+  if (!hasMethods<Pick<BunNestWebSocketClient, "emit">>(client, ["emit"])) {
+    return;
+  }
+  const socket = client;
   const emit = socket.emit;
-  if (typeof emit !== "function") {
+  if (fieldOf(emit, CHECKED_EMIT, (mark) => mark === true)) {
     return;
   }
-  const marked = emit as unknown as { [CHECKED_EMIT]?: true };
-  if (marked[CHECKED_EMIT] === true) {
-    return;
-  }
-  const checked = function (
-    this: unknown,
-    event: string,
-    ...args: unknown[]
-  ): boolean {
+  const checked: WsEmitFunction = function (this: object, event, ...args) {
     const schema = Object.hasOwn(schemas, event) ? schemas[event] : undefined;
     if (schema === undefined) {
       return emit.call(this, event, ...args);
@@ -172,7 +157,10 @@ function installCheckedEmit(client: unknown, schemas: EmitsSchemas): void {
       return emit.call(this, event, ...args);
     }
     const verdict = validateStandard(schema, data, "payload", event);
-    if (!isPromise(verdict) && EMIT_CHAINS.get(socket) === undefined) {
+    if (
+      !(verdict instanceof Promise) &&
+      EMIT_CHAINS.get(socket) === undefined
+    ) {
       if (!verdict.ok) {
         throw new StandardValidationException<string>(verdict.issues);
       }
@@ -204,22 +192,22 @@ function installCheckedEmit(client: unknown, schemas: EmitsSchemas): void {
     EMIT_CHAINS.set(socket, chain);
     return true;
   };
-  (checked as unknown as { [CHECKED_EMIT]?: true })[CHECKED_EMIT] = true;
+  Reflect.set(checked, CHECKED_EMIT, true);
   // The adapter's own hidden markers (ADAPTER_EMIT and friends) must survive
   // the wrap: Nest 12's exception routing reads them off the client's `emit`.
   for (const key of Object.getOwnPropertyNames(emit)) {
     if (!(key in checked)) {
       Object.defineProperty(checked, key, {
-        value: (emit as unknown as Record<string, unknown>)[key],
+        value: fieldOf(emit, key, readValue),
       });
     }
   }
   for (const key of Object.getOwnPropertySymbols(emit)) {
     Object.defineProperty(checked, key, {
-      value: (emit as unknown as Record<symbol, unknown>)[key],
+      value: fieldOf(emit, key, readValue),
     });
   }
-  socket.emit = checked as BunNestWebSocketClient["emit"];
+  socket.emit = checked;
 }
 
 /**
@@ -257,18 +245,17 @@ export function Emits<const M extends EmitsSchemas>(
     // The client first reaches the gateway at `handleConnection` — after the
     // adapter installed its `emit` (the connection callback's client has it),
     // before any handler runs.
-    const proto = target.prototype as {
-      handleConnection?: (client: unknown, ...args: unknown[]) => unknown;
-    };
-    const original = proto.handleConnection;
-    proto.handleConnection = function (
-      this: unknown,
-      client: unknown,
-      ...args: unknown[]
-    ): unknown {
-      installCheckedEmit(client, schemas);
-      return original?.call(this, client, ...args);
-    };
+    const proto = fieldOf(target, "prototype", readObject);
+    if (proto === undefined) return;
+    const original = methodOf(proto, "handleConnection");
+    Reflect.set(
+      proto,
+      "handleConnection",
+      function (this: object, client: LogValue, ...args: LogValue[]) {
+        installCheckedEmit(client, schemas);
+        return original?.call(this, client, ...args);
+      },
+    );
   };
 }
 
@@ -289,19 +276,13 @@ type AckReturn<A extends StandardSchemaV1> =
   | WireInput<A>
   | Promise<WireInput<A>>
   | Observable<WireInput<A>>
-  | { event: string; data: unknown }
+  | { readonly event: string }
   | void
   | null;
 
 /** Whether `value` is a `WsResponse` (`{ event, data }`) — an event to emit, not an ack. */
-function isWsResponse(
-  value: unknown,
-): value is { event: string; data: unknown } {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    typeof (value as { event?: unknown }).event === "string"
-  );
+function isWsResponse(value: unknown): value is { readonly event: string } {
+  return isObjectLike(value) && fieldOf(value, "event", isString);
 }
 
 /**
@@ -312,15 +293,15 @@ function isWsResponse(
  */
 class ValidateMessageInterceptor implements NestInterceptor {
   constructor(
-    private readonly schema: StandardSchemaV1,
-    private readonly ack: StandardSchemaV1 | undefined,
+    private readonly schema: StandardSchemaV1<LogValue, LogValue>,
+    private readonly ack: StandardSchemaV1<LogValue, LogValue> | undefined,
   ) {}
 
-  async intercept(
+  async intercept<T extends LogValue>(
     context: ExecutionContext,
-    next: CallHandler,
-  ): Promise<Observable<unknown>> {
-    const data = context.switchToWs().getData();
+    next: CallHandler<T>,
+  ): Promise<Observable<T>> {
+    const data = context.switchToWs().getData<LogValue>();
     const verdict = await validateStandard(
       this.schema,
       data,
@@ -332,7 +313,7 @@ class ValidateMessageInterceptor implements NestInterceptor {
     }
     // Write the parsed value back: the ws arguments are [client, data, …]
     // (the client is pre-bound), so a coercion reaches @MessageBody().
-    const args = context.getArgs();
+    const args = context.getArgs<LogValue[]>();
     if (args.length > 1 && args[1] === data) {
       args[1] = verdict.value;
     }
@@ -343,7 +324,7 @@ class ValidateMessageInterceptor implements NestInterceptor {
     }
     return next.handle().pipe(
       // concatMap: a synchronous burst of results must each wait its check.
-      concatMap(async (value: unknown) => {
+      concatMap(async (value) => {
         // No ack is sent for a nullish return, and a WsResponse is emitted.
         if (value === undefined || value === null || isWsResponse(value)) {
           return value;
@@ -405,17 +386,18 @@ export function ValidateMessage(
       "@ValidateMessage: the schema must be a Standard Schema",
     );
   }
-  if (options?.ack !== undefined && !isStandardSchema(options.ack)) {
+  const ack = options?.ack;
+  if (ack !== undefined && !isStandardSchema(ack)) {
     throw new TypeError("@ValidateMessage: the ack must be a Standard Schema");
   }
   return (target, key, descriptor) => {
-    UseInterceptors(new ValidateMessageInterceptor(schema, options?.ack))(
+    UseInterceptors(new ValidateMessageInterceptor(schema, ack))(
       target,
       key,
       descriptor,
     );
     // Recorded for documents (gatewayAsyncApi reads the payload/ack schemas).
-    SetMetadata(MESSAGE_VALIDATE_METADATA, { schema, ack: options?.ack })(
+    SetMetadata(MESSAGE_VALIDATE_METADATA, { schema, ack })(
       target,
       key,
       descriptor,

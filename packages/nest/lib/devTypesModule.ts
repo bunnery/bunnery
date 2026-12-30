@@ -38,6 +38,7 @@ import { ConfigError } from "@bunnery/common";
 import { devTypes, generateOpenApi } from "@bunnery/common/lib/docs";
 import { BunHttpAdapter } from "./BunHttpAdapter";
 import { gatewayAsyncApiOf } from "./gateway-docs";
+import { constructorName, fieldOf, hasMethods, readObject } from "./reflection";
 
 /** One named document of {@link DevTypesModuleOptions.documents}. */
 export interface DevTypesModuleDocument {
@@ -143,25 +144,33 @@ export interface DevTypesModuleOptions {
 const DEV_TYPES_OPTIONS = Symbol("@bunnery/nest:devTypesOptions");
 
 /**
+ * Whether `value` is this package's adapter: `instanceof`, or a copy of the
+ * class from a second load of the package, recognised by what it has.
+ */
+function isBunAdapter(value: unknown): value is BunHttpAdapter {
+  return (
+    value instanceof BunHttpAdapter ||
+    (hasMethods<Pick<BunHttpAdapter, "use" | "getInstance">>(value, [
+      "use",
+      "getInstance",
+    ]) &&
+      fieldOf(value, "webSocketAdapter", (field) => field !== undefined))
+  );
+}
+
+/**
  * The adapter, which must be this package's. `instanceof` first, then a
  * capability probe: a package shipping raw `.ts` can be loaded twice, and two
  * copies of one class fail `instanceof` while being the same adapter.
  */
 function requireBunAdapter(host: HttpAdapterHost): BunHttpAdapter {
-  const adapter: unknown = host.httpAdapter;
-  const candidate = adapter as Partial<BunHttpAdapter> | undefined;
-  if (
-    adapter instanceof BunHttpAdapter ||
-    (typeof candidate?.use === "function" &&
-      typeof candidate.getInstance === "function" &&
-      candidate.webSocketAdapter !== undefined)
-  ) {
-    return adapter as BunHttpAdapter;
-  }
+  // `undefined` at run time for an application created without one.
+  const adapter = readObject(host.httpAdapter);
+  if (isBunAdapter(adapter)) return adapter;
   const got =
-    adapter === undefined || adapter === null
+    adapter === undefined
       ? "no HTTP adapter (the application was not created with one)"
-      : (adapter.constructor?.name ?? typeof adapter);
+      : (constructorName(adapter) ?? typeof adapter);
   throw new TypeError(
     `DevTypesModule requires @bunnery/nest's BunHttpAdapter: expected BunHttpAdapter, got ${got}. Create the application with \`NestFactory.create(AppModule, new BunHttpAdapter())\`.`,
   );
@@ -255,8 +264,10 @@ class DevTypesMount implements OnApplicationBootstrap, OnApplicationShutdown {
 
     // The adapter's router is not the adapter: follow the Nest adapter's own
     // server, which is what `app.listen()` binds.
-    const onListening = (server: unknown): void => {
-      dev.listening(server as Parameters<DevTypesRouter["listening"]>[0]);
+    const onListening = (
+      server: Parameters<DevTypesRouter["listening"]>[0],
+    ): void => {
+      dev.listening(server);
     };
     const onClose = (): void => {
       dev.close();

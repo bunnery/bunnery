@@ -12,6 +12,7 @@ import type { I18nRequest } from "@bunnery/i18n/http";
 import type { AbstractHttpAdapter } from "@nestjs/core";
 import type { I18nModuleSettings } from "./i18n.interface";
 import { ConfigError } from "@bunnery/common";
+import { readError } from "@bunnery/common/contract";
 import { i18nMiddleware, translateProblems } from "@bunnery/i18n/http";
 import { BunHttpAdapter } from "../BunHttpAdapter";
 
@@ -51,7 +52,7 @@ export class I18nService {
           ? undefined
           : translateProblems(options.i18n, options.problems);
     } catch (error) {
-      throw new ConfigError(`${where}: ${(error as Error).message}`, {
+      throw new ConfigError(`${where}: ${readError(error).message}`, {
         cause: error,
       });
     }
@@ -79,14 +80,16 @@ export class I18nService {
 
 /** The request's language, set by the module's middleware. @throws A `TypeError` when it has none. */
 export function localeOf(req: BunRequest, where: string): string {
-  const locale = (req as I18nRequest).locale;
+  const view: I18nRequest = req;
+  const locale = view.locale;
   if (typeof locale !== "string") throw missing(where);
   return locale;
 }
 
 /** The request's text, set by the module's middleware. @throws A `TypeError` when it has none. */
 export function textOf(req: BunRequest, where: string): LocaleText {
-  const text = (req as I18nRequest).text;
+  const view: I18nRequest = req;
+  const text = view.text;
   if (text === undefined) throw missing(where);
   return text;
 }

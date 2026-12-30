@@ -18,22 +18,12 @@ import {
   ALLOW_ANONYMOUS_METADATA,
   REQUIRE_ROLES_METADATA,
 } from "./auth.constants";
+import { loadNestWebSockets } from "../nestPeers";
 import { AuthService } from "./auth.service";
 
 /** The refusal of a gateway's message: `@nestjs/websockets`' `WsException`, loaded once a gateway runs. */
 function wsRefusal(refusal: SessionRefusal): Error {
-  let websockets: { WsException: new (error: object) => Error };
-  // A constant `require` in a `try`: `bun build` bundles it where the package
-  // is installed and still builds an app without it, which a `require`
-  // outside a `try` fails. The catch only rethrows, on purpose.
-  // eslint-disable-next-line no-useless-catch
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    websockets = require("@nestjs/websockets") as typeof websockets;
-  } catch (error) {
-    throw error;
-  }
-  const { WsException } = websockets;
+  const { WsException } = loadNestWebSockets();
   return new WsException({
     status: refusal.status,
     code: refusal.code,

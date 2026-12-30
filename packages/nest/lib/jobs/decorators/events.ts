@@ -15,7 +15,7 @@ import {
   isOptionalString,
   isString,
   readMetadataList,
-} from "../reflection";
+} from "../../reflection";
 
 /** Which subsystem a published event came from. */
 export type JobsEventKind = DriverEvent["kind"];
@@ -304,7 +304,7 @@ export function OnJobsEvent<
   TType extends string = string,
 >(
   options: OnJobsEventOptions<TKind, TType> = {},
-): TypedListenerDecorator<(event: JobsEventOf<TKind, TType>) => unknown> {
+): TypedListenerDecorator<(event: JobsEventOf<TKind, TType>) => void> {
   return recordListener({ source: "jobs", options });
 }
 

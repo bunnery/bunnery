@@ -18,6 +18,7 @@ import {
   BadRequestException,
   Logger,
   RequestMethod,
+  VersioningType,
   StreamableFile,
 } from "@nestjs/common";
 import { AbstractHttpAdapter } from "@nestjs/core/adapters/http-adapter.js";
@@ -1495,6 +1496,45 @@ describe("BunHttpAdapter.set: x-powered-by", () => {
       expect.stringContaining('app.set("x-powered-by")'),
       expect.stringContaining('app.set("subdomain offset")'),
     ]);
+  });
+});
+
+describe("BunHttpAdapter.set: trust proxy is read as common's adapter reads it", () => {
+  it("null clears it, as no setting", () => {
+    const adapter = new BunHttpAdapter();
+    adapter.set("trust proxy", true);
+    // @ts-expect-error -- null is not a TrustProxyOption; an untyped caller may still pass it
+    adapter.set("trust proxy", null);
+    expect(adapter.trustProxy).toBeUndefined();
+  });
+
+  it("refuses a value of no trust-proxy kind at set(), with a TypeError", () => {
+    const adapter = new BunHttpAdapter();
+    // @ts-expect-error -- an object is not a TrustProxyOption
+    expect(() => adapter.set("trust proxy", { hops: 1 })).toThrow(TypeError);
+  });
+});
+
+describe("BunHttpAdapter: what Nest hands over as `Function`", () => {
+  it("createMiddlewareFactory refuses a middleware that is not a function", () => {
+    const adapter = new BunHttpAdapter();
+    const register = adapter.createMiddlewareFactory(RequestMethod.GET);
+    expect(() =>
+      // @ts-expect-error -- Nest declares `Function`; a stand-in core may pass anything
+      register("/x", "not a function"),
+    ).toThrow("A Nest middleware must be a function");
+  });
+
+  it("applyVersionFilter refuses a route handler that is not a function", () => {
+    const adapter = new BunHttpAdapter();
+    expect(() =>
+      adapter.applyVersionFilter(
+        // @ts-expect-error -- Nest declares `Function`; a stand-in core may pass anything
+        "not a function",
+        "1",
+        { type: VersioningType.HEADER, header: "x-version" },
+      ),
+    ).toThrow("applyVersionFilter(): the route handler must be a function");
   });
 });
 

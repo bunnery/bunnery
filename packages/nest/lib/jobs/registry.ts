@@ -8,6 +8,8 @@ import type {
 } from "@bunnery/jobs";
 import type { ModulesContainer as Modules } from "@nestjs/core";
 import type { StartableWorkers } from "./lifecycle";
+import type { LogValue } from "@bunnery/common";
+import type { InjectionToken } from "@nestjs/common";
 import { ConfigError } from "@bunnery/common";
 import { Inject, Injectable, Module } from "@nestjs/common";
 import { ModulesContainer } from "@nestjs/core";
@@ -18,7 +20,7 @@ import {
 } from "./metadata";
 import { BunJobsLifecycle, WorkerRef } from "./lifecycle";
 import type { BunJobsModuleContext } from "./moduleContext";
-import { fieldOf, isList, isObjectLike, readMetadataList } from "./reflection";
+import { fieldOf, isList, isObjectLike, readMetadataList } from "../reflection";
 
 /**
  * The options a queue is created with: `jobs.queue()`'s, which are the queue's
@@ -116,7 +118,7 @@ export function differingOptions(
  */
 export function bareSchemaProblem(
   /** The `schema` option. */
-  schema: unknown,
+  schema: LogValue,
   /** Who was given it, for the message. */
   where: string,
 ): string | undefined {
@@ -165,7 +167,7 @@ type HeldRunner = Pick<BunRunner, "id" | "start" | "stop">;
  */
 export class BunJobsRegistry {
   /** The workers built so far, by context and queue. */
-  readonly #workers = new Map<string, BunQueueWorker<unknown, unknown>>();
+  readonly #workers = new Map<string, BunQueueWorker>();
   /** The controllers `registerQueue()` built, by context. */
   readonly #controllers = new Map<string | undefined, Set<SummonController>>();
   /** The summon policies `registerQueue()` was given, by context and queue. */
@@ -206,7 +208,7 @@ export class BunJobsRegistry {
    */
   isRequested(
     /** The token. */
-    token: unknown,
+    token: InjectionToken,
   ): boolean {
     for (const module of this.modules.values()) {
       for (const { metatype, inject } of [
@@ -351,7 +353,7 @@ export class BunJobsRegistry {
   summonedWorkers(
     /** This process's summon. */
     summon: SummonedArgs,
-  ): BunQueueWorker<unknown, unknown>[] {
+  ): BunQueueWorker[] {
     const contexts = [...this.#startable]
       .filter(
         ({ namespace }) =>
@@ -421,7 +423,7 @@ export class BunJobsRegistry {
     /** The queue. */
     queue: string,
     /** The worker. */
-    worker: BunQueueWorker<unknown, unknown>,
+    worker: BunQueueWorker,
   ): void {
     this.#workers.set(`${context ?? ""}\0${queue}`, worker);
   }
@@ -449,7 +451,7 @@ export class BunJobsRegistry {
     jobs: BunJobsModuleContext,
     /** An async entry's options, from its factory. */
     resolved?: BunJobsQueueOptions,
-  ): BunQueue<unknown, unknown> {
+  ): BunQueue {
     this.#scan();
     const state = this.#state(declaration.queue, declaration.context);
     if (declaration.async) {
@@ -460,7 +462,7 @@ export class BunJobsRegistry {
       );
     }
     if (state.created) {
-      return jobs.queue<unknown, unknown>(declaration.queue);
+      return jobs.queue(declaration.queue);
     }
     state.created = true;
     const options = state.registrations[0]?.options;
@@ -473,7 +475,7 @@ export class BunJobsRegistry {
     if (bare !== undefined) {
       throw new ConfigError(bare);
     }
-    return jobs.queue<unknown, unknown>(declaration.queue, options);
+    return jobs.queue(declaration.queue, options);
   }
 
   /** Everything wrong that the application's registrations show, one line each. */

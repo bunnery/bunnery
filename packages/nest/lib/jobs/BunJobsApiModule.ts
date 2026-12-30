@@ -1,3 +1,4 @@
+import type { LogValue } from "@bunnery/common";
 import type { JobsApi, JobsApiConfig, JobsApiContext } from "@bunnery/jobs";
 import type {
   BeforeApplicationShutdown,
@@ -14,7 +15,7 @@ import { Inject, Module } from "@nestjs/common";
 import { HttpAdapterHost } from "@nestjs/core";
 import { BunHttpAdapter } from "../BunHttpAdapter";
 import { BUN_JOBS_API, BUN_JOBS_API_OPTIONS, getBunJobsToken } from "./tokens";
-import { fieldOf, isMethod, isObjectLike } from "./reflection";
+import { fieldOf, isMethod, isObjectLike } from "../reflection";
 
 /**
  * The @bunnery/jobs management API as a NestJS module.
@@ -103,7 +104,7 @@ function looksLikeBunAdapter(value: unknown): value is BunHttpAdapter {
  * copies of one class fail `instanceof` while being the same adapter.
  */
 function requireBunAdapter(host: HttpAdapterHost | undefined): BunHttpAdapter {
-  const adapter: unknown = host?.httpAdapter;
+  const adapter: LogValue = host?.httpAdapter;
   if (adapter instanceof BunHttpAdapter || looksLikeBunAdapter(adapter)) {
     return adapter;
   }
