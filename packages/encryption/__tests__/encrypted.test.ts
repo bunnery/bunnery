@@ -451,15 +451,18 @@ describe("its types", () => {
   });
 
   it("refuse a path the schema does not have", () => {
+    // Named first, so each refused call fits on the line its directive
+    // covers: TypeScript 6 reports a refused call at the call, 7 at the
+    // argument.
+    const Cards = z.object({ cards: z.array(z.string()) });
+    const Dotted = z.object({ "a.b": z.string() });
     const made = [
       // @ts-expect-error misspelt
       encrypted(decryptor, Profile, { fields: { crad: "card" } }),
       // @ts-expect-error misspelt, inside an object
       encrypted(decryptor, Profile, { fields: { "address.stret": "s" } }),
-      encrypted(decryptor, z.object({ cards: z.array(z.string()) }), {
-        // @ts-expect-error into a list
-        fields: { "cards.0": "card" },
-      }),
+      // @ts-expect-error into a list
+      encrypted(decryptor, Cards, { fields: { "cards.0": "card" } }),
       // A schema whose input is unknown takes any path.
       encrypted(decryptor, z.any(), { fields: { card: "card" } }),
       encrypted(
@@ -467,10 +470,8 @@ describe("its types", () => {
         z.union([z.object({ a: z.string() }), z.object({ b: z.string() })]),
         { fields: { a: "a", b: "b" } },
       ),
-      encrypted(decryptor, z.object({ "a.b": z.string() }), {
-        // @ts-expect-error a key with a dot in its own name has no path
-        fields: { "a.b": "x" },
-      }),
+      // @ts-expect-error a key with a dot in its own name has no path
+      encrypted(decryptor, Dotted, { fields: { "a.b": "x" } }),
     ];
     expect(made).toHaveLength(6);
   });
