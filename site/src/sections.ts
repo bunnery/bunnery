@@ -929,6 +929,7 @@ export const sections: Section[] = [
           "how-to/add-sign-in-pages",
           "how-to/protect-forms-from-csrf",
           "how-to/require-a-role",
+          "how-to/answer-auth-refusals-as-problems",
           "how-to/verify-a-webhook",
           "how-to/verify-partner-calls",
           "how-to/verify-signed-requests",

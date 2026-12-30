@@ -1,0 +1,211 @@
+---
+title: Answer NestJS auth refusals as problem+json
+navTitle: Refusals as problem+json
+description: "Make @bunnery/nest's AuthGuard answer 401 and 403 as application/problem+json with a code, the body @bunnery/auth's requireSession() sends, not Nest's."
+related:
+  - /nest/auth/
+  - /nest/how-to/require-a-role/
+  - /nest/how-to/handle-errors/
+  - /auth/sessions/
+---
+
+By default, @bunnery/nest's `AuthGuard` refuses a request the NestJS way: a `401` or `403` with Nest's `{ message, error, statusCode }` body. That suits a Nest app on its own. When a client also talks to a @bunnery/common app, whose `requireSession()` answers a Problem Details body (RFC 9457) with a `code` the client acts on, the same client has to read two shapes. `AuthModule.forRoot({ auth, refusals: "problem" })` makes the guard answer the Problem body instead, so both kinds of app refuse alike. This page turns it on and reads a refusal as a client would.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir nest-refusals
+cd nest-refusals
+bun init -y
+bun add better-auth @bunnery/auth
+bun add @bunnery/nest @bunnery/sql
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs zod
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+## 2. Set up sign-in and a guarded route
+
+`auth.ts` sets up better-auth with the admin plugin, and makes the address in `ADMIN_EMAIL` an admin as it signs up, as [Allow only admins on a NestJS route on Bun](/nest/how-to/require-a-role/) explains:
+
+```ts title="auth.ts" from="examples/docs/nest/how-to/answer-auth-refusals-as-problems/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { betterAuth } from "better-auth";
+import { admin } from "better-auth/plugins";
+
+/** Who becomes an admin on signing up: one address, from the environment. */
+const adminEmail = Bun.env.ADMIN_EMAIL ?? "admin@example.com";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({ url: "sqlite://:memory:", syncSchema: true }),
+  emailAndPassword: { enabled: true },
+  plugins: [admin()],
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: { ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER] },
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        before: (user) => {
+          const role = user.email === adminEmail ? "admin" : "user";
+          return Promise.resolve({ data: { ...user, role } });
+        },
+      },
+    },
+  },
+});
+```
+
+A controller only admins may reach:
+
+```ts title="admin.controller.ts" from="examples/docs/nest/how-to/answer-auth-refusals-as-problems/admin.controller.ts"
+import { RequireRoles } from "@bunnery/nest/auth";
+import { Controller, Get } from "@nestjs/common";
+
+@Controller("admin")
+@RequireRoles("admin")
+export class AdminController {
+  @Get("stats")
+  stats() {
+    return { signups: 2 };
+  }
+}
+```
+
+## 3. Refuse as problems
+
+The module mounts better-auth, puts `AuthGuard` on every route, and asks for Problem bodies:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/answer-auth-refusals-as-problems/app.module.ts"
+import { AuthGuard, AuthModule } from "@bunnery/nest/auth";
+import { Module } from "@nestjs/common";
+import { APP_GUARD } from "@nestjs/core";
+import { AdminController } from "./admin.controller";
+import { auth } from "./auth";
+
+@Module({
+  // "problem": refuse as @bunnery/auth's requireSession() does.
+  imports: [AuthModule.forRoot({ auth, refusals: "problem" })],
+  controllers: [AdminController],
+  providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
+})
+export class AppModule {}
+```
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## 4. Read a refusal
+
+Create `try.ts`. It asks for the numbers with no session, then as a customer and as the admin, and reads each refusal's `code`:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/answer-auth-refusals-as-problems/try.ts"
+import { z } from "zod";
+
+const base = "http://localhost:3000";
+const password = "correct horse battery staple";
+
+// The part of a Problem Details body a client acts on.
+const Problem = z.object({ code: z.string(), detail: z.string() });
+
+/** Signs up, and returns the session cookie. */
+async function signUp(name: string, email: string) {
+  const answer = await fetch(`${base}/api/auth/sign-up/email`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name, email, password }),
+  });
+  return answer.headers
+    .getSetCookie()
+    .map((line) => line.split(";")[0])
+    .join("; ");
+}
+
+async function stats(who: string, cookie = "") {
+  const answer = await fetch(`${base}/admin/stats`, { headers: { cookie } });
+  const type = answer.headers.get("content-type");
+  if (answer.ok) {
+    console.log(`${who}: ${answer.status} ${await answer.text()}`);
+    return;
+  }
+  const { code, detail } = Problem.parse(await answer.json());
+  console.log(`${who}: ${answer.status} ${type}`);
+  console.log(`  code ${code}: ${detail}`);
+  console.log(`  cache-control ${answer.headers.get("cache-control")}`);
+}
+
+await stats("nobody");
+await stats("customer", await signUp("Customer", "customer@example.com"));
+await stats("admin", await signUp("Admin", "admin@example.com"));
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+nobody: 401 application/problem+json; charset=utf-8
+  code UNAUTHORIZED: A session is required.
+  cache-control no-store
+customer: 403 application/problem+json; charset=utf-8
+  code FORBIDDEN: The signed-in user does not have a role this route requires.
+  cache-control no-store
+admin: 200 {"signups":2}
+```
+
+- **`refusals: "problem"`** answers the body `requireSession()` answers on a @bunnery/common app: `type`, `title`, `status`, `code` and `detail`, as `application/problem+json` with `Cache-Control: no-store`. The statuses stay `401` and `403`.
+- **`code`** is what a client acts on: `UNAUTHORIZED` sends the person to sign in, `FORBIDDEN` shows a message.
+- **`"nest"`**, the default, keeps Nest's own body. Any other value stops the app at start-up with a `ConfigError`.
+- **`AuthModule.forRootAsync()`** takes it too, from the object its factory returns.
+
+## Your own exception filter
+
+The guard still throws an `UnauthorizedException` or a `ForbiddenException`, so an exception filter of your own still catches the refusal. With `"problem"`, the exception's `getResponse()` is the Problem body, and Nest's default filter sends it as `application/problem+json`. [Handle errors in a NestJS app on Bun](/nest/how-to/handle-errors/) shows a filter of your own.
+
+## Next
+
+[Allow only admins on a NestJS route on Bun](/nest/how-to/require-a-role/) shows `@RequireRoles` and its other forms.
