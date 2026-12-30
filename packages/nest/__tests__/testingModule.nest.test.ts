@@ -114,7 +114,7 @@ function layers(adapter: BunHttpAdapter): string[] {
     .routes()
     .map(
       (route: Route) =>
-        `${route.method ?? "*"} ${route.path ?? route.group ?? ""} ${route.callbacks
+        `${String(route.method ?? "*")} ${route.path ?? route.group ?? ""} ${route.callbacks
           .map((callback) => callback.name)
           .join(",")}`,
     );
