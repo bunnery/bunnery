@@ -165,15 +165,15 @@ test("a stop drains it, and exits 0", async () => {
 }, 30_000);
 ```
 
-Run it:
+Run it. `bun test` prints its report on stderr, so `2>&1 | grep` keeps only the two count lines at its end; run plain `bun test` to see each test by name:
 
 ```sh title="Terminal"
-bun test
+bun test 2>&1 | grep -E "^ [0-9]+ (pass|fail)$"
 ```
 
-It takes a few seconds once the image is pulled. Among what it prints, you should see these lines:
+It takes a few seconds once the image is pulled.
 
-```text
+```text title="You should see"
  3 pass
  0 fail
 ```
