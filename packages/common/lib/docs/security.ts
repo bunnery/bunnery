@@ -1,10 +1,10 @@
 /**
- * Security declarations for the generated documents, moved from @bunnery/jobs
- * (`lib/api/spec/security.ts`) in AD (a): the mapping is generic — how a host
- * authenticates stays opaque to the generator, so these are documentation the
- * host supplies through `securitySchemes` and `security`. @bunnery/jobs' own
- * `spec/security.ts` is now a shim that translates this module's
- * {@link ConfigError} into @bunnery/jobs' own (a `JobsError`).
+ * Security declarations for the generated documents, moved from @bunnery/jobs:
+ * the mapping is generic — how a host authenticates stays opaque to the
+ * generator, so these are documentation the host supplies through
+ * `securitySchemes` and `security`. @bunnery/jobs' own `spec/security.ts` is
+ * a shim that translates this module's {@link ConfigError} into
+ * @bunnery/jobs' own (a `JobsError`).
  */
 import type { JsonObject } from "@bunnery/contract/lib/json";
 import { ConfigError } from "../errors";
