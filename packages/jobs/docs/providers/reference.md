@@ -996,9 +996,11 @@ package root: the allowlist both `localCompute`'s units and the
 
 ## `@bunnery/jobs/provider/testing`
 
-The conformance kit: tests a provider's summon facet with no credentials,
-against a fake of its platform. It imports no test runner. Passing means the
-provider behaves correctly against its own fake: not that the platform
+The conformance kits: they test a provider's summon facet
+(`runProviderConformance` over `fakePlatform`) and its execute facet
+(`runExecuteConformance` over `fakeExecutePlatform`) with no credentials,
+against a fake of its platform. They import no test runner. Passing means
+the provider behaves correctly against its own fake: not that the platform
 behaves as the fake does.
 
 ### `runProviderConformance`
@@ -1301,6 +1303,157 @@ The faults a fake reproduces, for `inject` and `FakePlatformOptions.faults`:
 - `conflict`: a token reused with other parameters.
 - `capacity-200`: "no capacity", answered with a 200.
 - `slow`: no answer until the caller aborts.
+
+### `runExecuteConformance`
+
+`runExecuteConformance(provider, options)`: the kit for an execute facet.
+It runs the facet against a [`fakeExecutePlatform`](#fakeexecuteplatform),
+whose far side is a real remote executor, and answers a
+[`ConformanceReport`](#conformancereport). The facet only carries bytes:
+every request the kit hands it is already signed, and every answer is
+verified. So the checks ask four things:
+
+- do the bytes arrive unchanged both ways (a tampered answer must be caught)?
+- do the executor's non-2xx answers come back as responses, while the
+  platform's own failures become `ProviderError`s of the right kind?
+- is what the facet declares true of the platform?
+- does an abort stop the call, does a `streaming: true` facet stream, and
+  do calls run side by side under `maxConcurrency`?
+
+Its checks, in report order, all `must` but the last:
+
+- config: `execute.config.accepts`;
+- shape: `execute.shape.members`;
+- locate: `execute.locate.answers`;
+- bytes: `execute.bytes.unchanged` and `execute.bytes.near-limit`;
+- response: `execute.response.unchanged` and
+  `execute.response.tamper-visible`;
+- statuses: `execute.statuses.executor-answers` and
+  `execute.statuses.platform-failures`;
+- limits: `execute.limits.declared` and `execute.limits.abort`;
+- streaming: `execute.streaming.live`;
+- concurrency: `execute.concurrency.in-flight`;
+- probe: `execute.probe.answers`, a `should`.
+
+Some checks skip, each with its reason:
+
+- the config check, for a provider already configured;
+- the locate check, for a facet with no `locate`;
+- the probe check, for one with no `probe`;
+- the exchange checks, for a session-shaped facet;
+- the platform-failure check, for a `passThrough` platform;
+- the declared-limits check, for a fake given no `limits`.
+
+`provider` is a `ComputeProvider`, configured here with `options.config`,
+or a configured provider. It never throws for a failing provider; pass the
+report to `assertConformance`. It throws a `ConfigError` when `platform` is
+missing, or when `provider` is neither of those.
+
+### `ExecuteConformanceOptions`
+
+What `runExecuteConformance` takes beside the provider.
+
+- `config`: optional. The config to configure the provider with, pointing
+  at the fake's `url`. Ignored for a configured provider.
+- `platform`: the fake, from `fakeExecutePlatform()`; give each run a fresh
+  one, and close it after.
+- `skip`: optional. Checks to skip, each `{ id, reason }`; the reason is
+  printed in the report.
+- `timeoutMs`: optional. The longest one call may take, in ms. Defaults to
+  `10_000`.
+
+### `fakeExecutePlatform`
+
+`fakeExecutePlatform(options?)`: starts a stand-in for the platform an
+execute provider carries requests through, an HTTP server on a loopback
+port in front of a real remote executor. The executor runs three job
+names:
+
+- an `echo` job answers its data;
+- a `slow` job waits `data.ms` (200 by default) and stops on the
+  attempt's signal;
+- a `stream` job logs a line, then waits `data.ms` (400) before it
+  answers.
+
+Close it after the test.
+
+### `FakeExecutePlatformOptions`
+
+What `fakeExecutePlatform` takes.
+
+- `unwrap`: optional. `(request) => Request | Promise<Request>`: turns a
+  request as the platform receives it into the request the executor gets,
+  the inverse of the provider's wrapping (an invoke API's payload unpacked
+  into a `Request`, say). Defaults to the request as it came, for a
+  platform that forwards HTTP.
+- `wrap`: optional. `(response, request) => Response | Promise<Response>`:
+  turns the executor's response into what the platform sends back.
+  Defaults to the response as it is.
+- `limits`: optional. The platform's real `maxDurationMs`,
+  `maxMessageBytes` and `maxConcurrency`, which the facet's declared limits
+  must not exceed. Without them, `execute.limits.declared` is skipped.
+- `faults`: optional. How the platform answers each of its own failures, by
+  [`ExecuteFault`](#executefault): a function of the request answering the
+  platform's own status, headers and body. A fault without one gets a
+  generic rendering: `auth` 403, `throttled` 429 with `Retry-After: 1`,
+  `misconfigured` 404 and `transient` 503, each with a JSON body
+  `{ "error": { "code", "message" } }`.
+- `executorMaxBodyBytes`: optional. The executor's own body cap, in bytes.
+  Defaults to 1 MiB.
+- `passThrough`: optional. `true` when the platform is the executor's own
+  HTTP endpoint, reached directly: it then has no failures of its own, and
+  `execute.statuses.platform-failures` is skipped. Defaults to `false`.
+
+### `FakeExecutePlatform`
+
+A running fake execute platform.
+
+- `url`: where it listens: give it to the provider's config as the
+  platform's address.
+- `secret`: the secret the executor behind it verifies with.
+- `limits`: the platform's limits, as given (`{}` when none were).
+- `executorMaxBodyBytes`: the executor's body cap, in bytes.
+- `passThrough`: whether the platform is the executor's own endpoint.
+- `inject`: `(fault, times?) => void`: makes the next call(s) fail the way
+  the platform itself fails. `times` defaults to `1`.
+- `answer`: `(status, times?) => void`: makes the next call(s) answer with
+  this status as the executor would, with a problem body.
+- `tamper`: `(times?) => void`: flips one byte of the next answer's body on
+  its way back.
+- `requests`: `() => ExecuteRequestRecord[]`: every request received, in
+  order.
+- `responses`: `() => ExecuteResponseRecord[]`: every answer the executor
+  gave, in order.
+- `peakInFlight`: `() => number`: the most requests the executor held at
+  once.
+- `close`: `() => Promise<void>`: stops the server.
+
+### `ExecuteRequestRecord`
+
+One request the fake received.
+
+- `url`: the URL it was sent to.
+- `headers`: its headers, as the executor received them.
+- `body`: its body, as the executor received it.
+- `faulted`: whether a fault answered it, rather than the executor.
+
+### `ExecuteResponseRecord`
+
+One answer the executor gave, before the platform wrapped it.
+
+- `status`: its status.
+- `body`: optional. Its body, when it was read whole (not a stream).
+
+### `ExecuteFault`
+
+The platform's own failures a fake execute platform answers with, for
+`inject` and `FakeExecutePlatformOptions.faults`, and the `ProviderError`
+kind each must become:
+
+- `auth`: credentials rejected.
+- `throttled`: a rate limit, with a wait.
+- `misconfigured`: something the config names is not there.
+- `transient`: a failure worth retrying.
 
 ### `CONFORMANCE_WORKER`
 
