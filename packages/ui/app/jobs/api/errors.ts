@@ -1,6 +1,7 @@
 import type { JsonObject, JsonValue } from "@bunnery/contract";
 import type { ApiErrorCode, ProblemDto, ProblemIssueDto } from "./types";
 import { parseJson } from "@bunnery/contract";
+import { requestFailedTitle } from "./text";
 
 /**
  * A problem's whitelisted context: JSON, as the problem arrived (the
@@ -184,10 +185,9 @@ export function errorFromResponse(
     kind: "http",
     status: response.status,
     code: `HTTP_${response.status}`,
-    // No status text (an HTTP/2 answer has none): the status alone, as the
-    // security UI titles one; in another language the screen words every
-    // `HTTP_<status>` by its code.
-    title: response.statusText || `HTTP ${response.status}`,
+    // No status text (an HTTP/2 answer has none): "Request failed (502)";
+    // in another language the screen words every `HTTP_<status>` by its code.
+    title: response.statusText || requestFailedTitle(response.status),
     detail: snippet || undefined,
     instance: path,
   });

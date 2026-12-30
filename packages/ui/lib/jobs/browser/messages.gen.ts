@@ -374,6 +374,7 @@ export type JobsUiMessageKey =
   | "jobs.analytics.notRetainedDetailFrom"
   | "jobs.analytics.notRetainedTitle"
   | "jobs.analytics.shownIn"
+  | "jobs.api.requestFailed"
   | "jobs.applyDefaults.apply"
   | "jobs.applyDefaults.cancel"
   | "jobs.applyDefaults.cancelled"
@@ -2816,6 +2817,7 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.analytics.notRetainedDetailFrom": { args: ["from"], tags: ["time"] },
   "jobs.analytics.notRetainedTitle": { args: [], tags: [] },
   "jobs.analytics.shownIn": { args: ["resolution"], tags: [] },
+  "jobs.api.requestFailed": { args: ["status"], tags: [] },
   "jobs.applyDefaults.apply": { args: ["count"], tags: [] },
   "jobs.applyDefaults.cancel": { args: [], tags: [] },
   "jobs.applyDefaults.cancelled": { args: ["batches"], tags: [] },
