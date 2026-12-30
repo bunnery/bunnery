@@ -344,6 +344,25 @@ describe("failedTests", () => {
       "__tests__/leak-b.test.ts > another one",
     ]);
   });
+
+  test("reads the recap at the end as nothing new, not as the last file's", () => {
+    const output = [
+      "__tests__/leak-b.test.ts:",
+      "(fail) finds no leaked global [0.17ms]",
+      "",
+      "__tests__/last.test.ts:",
+      "(pass) runs [0.10ms]",
+      "",
+      "1 tests failed:",
+      "(fail) finds no leaked global [0.17ms]",
+      "",
+      " 1 pass",
+      " 1 fail",
+    ].join("\n");
+    expect(failedTests(output)).toEqual([
+      "__tests__/leak-b.test.ts > finds no leaked global",
+    ]);
+  });
 });
 
 describe("discoverTestFiles", () => {

@@ -320,11 +320,15 @@ export function parseCounts(output: string): TestCounts {
 /**
  * The tests a `bun test` run reports as failed, each as `file > name`: the
  * `(fail)` lines, under the file heading bun prints before a file's failures.
+ * The recap bun prints at the end (`N tests failed:`, the same `(fail)` lines
+ * again with no heading) is not read: under the last file's heading, it
+ * named every failure a second time, as that file's.
  */
 export function failedTests(output: string): string[] {
   const failed: string[] = [];
   let file = "";
   for (const line of output.split("\n")) {
+    if (/^\d+ tests? failed:$/.test(line)) break;
     const heading = /^(\S.*):$/.exec(line);
     if (heading && TEST_FILE_PATTERN.test(heading[1])) file = heading[1]!;
     const fail = /^\(fail\) (.*?)(?: \[[\d.]+m?s\])?$/.exec(line);
