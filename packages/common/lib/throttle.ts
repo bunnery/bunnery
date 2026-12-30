@@ -2048,7 +2048,10 @@ export function skipThrottle(...names: string[]): RouterHandler {
       );
     }
   }
-  const marker = (
+  // Typed with its tag, which is assigned and then fixed. Unannotated, the
+  // tag's assignment made the arrow's type circular to TypeScript 6, which
+  // then read it as `any` (TS7022).
+  const marker: RouterHandler & { [SKIP]?: ReadonlySet<string> | null } = (
     _req: BunRequest,
     _res: BunResponse,
     next: NextFunction,
