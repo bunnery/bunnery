@@ -1,5 +1,5 @@
 import type { ExecutionMode } from "../../drivers/index";
-import type { ChildToParent, ParentToChild } from "../protocol";
+import type { ParentToChild } from "../protocol";
 import type { WorkerOptions } from "../types";
 import type {
   Executor,
@@ -14,7 +14,7 @@ import {
   JobTimeoutError,
   RunKilledError,
 } from "../../shared/errors";
-import { CHILD_ENV } from "../protocol";
+import { CHILD_ENV, readChildToParent } from "../protocol";
 import { toSerializable } from "./spawn";
 
 /**
@@ -167,7 +167,10 @@ export class WorkerExecutor implements Executor {
     };
 
     worker.addEventListener("message", (event: MessageEvent) => {
-      const message = event.data as ChildToParent;
+      const message = readChildToParent(event.data);
+      if (!message) {
+        return;
+      }
 
       switch (message.t) {
         case "ready":

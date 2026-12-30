@@ -15,7 +15,9 @@ import { SUMMON_ARGS } from "../../summon/args";
 import { wireRequest } from "../../summon/controller";
 import { attemptId, dedupeKeyFor } from "../../summon/marker";
 import { providerCallContext } from "../context";
-import { redactingLogger, textRedactor } from "../redact";
+import { readLogValue, redactingLogger, textRedactor } from "../redact";
+import { readErrorCode } from "../../shared/errors";
+import type { LogValue } from "../../shared/logger";
 
 /**
  * The state one conformance run shares between its check groups: the
@@ -50,7 +52,7 @@ export type CallOutcome<T> =
       /** It threw, or outlived its deadline. */
       ok: false;
       /** What it threw. */
-      error: unknown;
+      error: LogValue;
     };
 
 /** The kit's timeout: a provider call outlived {@link CALL_DEADLINE_MS}. */
@@ -105,7 +107,7 @@ export interface KitRun {
   /** The secret values (canaries) the scan looks for. */
   readonly secrets: string[];
   /** Everything @bunnery/jobs would write, collected for the secrets scan. */
-  readonly scanned: unknown[];
+  readonly scanned: LogValue[];
   /** Every log line the provider and the kit's controllers wrote. */
   readonly logs: LogEvent[];
   /** The `ctx.fetch` the kit hands the provider: tags requests to the fake. */
@@ -157,7 +159,7 @@ export interface KitRun {
    * A host-side failure (a controller, a driver, the kit itself) for a
    * report: its name, code and message, with the run's secrets redacted.
    */
-  explain: (error: unknown) => string;
+  explain: <TError>(error: TError) => string;
   /**
    * Under `passes: "lookup"`, deploys the fake for the policy of a request
    * (`argv` with or without its id, or a controller's static arguments):
@@ -240,7 +242,7 @@ export function createRun(input: {
   const { logger, events } = createTestLogger();
   const facet = input.summoner.summon;
   const capabilities = facet.capabilities;
-  const scanned: unknown[] = [];
+  const scanned: LogValue[] = [];
   const handles = new Set<string>();
   const origin =
     input.platform === undefined
@@ -253,7 +255,7 @@ export function createRun(input: {
   let version = 0;
 
   let fetchCalls = 0;
-  const kitFetch = Object.assign(
+  const kitFetch: typeof fetch = Object.assign(
     async (
       target: Parameters<typeof fetch>[0],
       init?: Parameters<typeof fetch>[1],
@@ -271,7 +273,7 @@ export function createRun(input: {
       return await fetch(request);
     },
     { preconnect: fetch.preconnect },
-  ) as typeof fetch;
+  );
 
   const context = (signal: AbortSignal): ProviderCallContext =>
     providerCallContext(
@@ -311,14 +313,15 @@ export function createRun(input: {
       });
       try {
         const value = await Promise.race([fn(context(abort.signal)), deadline]);
-        scanned.push(value);
+        scanned.push(readLogValue(value));
         for (const handle of answeredHandles(value)) {
           handles.add(handle);
         }
         return { ok: true, value };
       } catch (error) {
-        scanned.push(error);
-        return { ok: false, error };
+        const thrown = readLogValue(error);
+        scanned.push(thrown);
+        return { ok: false, error: thrown };
       } finally {
         KIT_TIMERS.clearTimeout(timer);
       }
@@ -390,21 +393,21 @@ export function fakeOf(run: KitRun): {
 }
 
 /** The handles a call's value carries, when it is a `SummonResult` with some. */
-function answeredHandles(value: unknown): string[] {
+function answeredHandles<TValue>(value: TValue): string[] {
   if (typeof value !== "object" || value === null || !("status" in value)) {
     return [];
   }
-  const handles = (value as { handles?: unknown }).handles;
+  const handles = readLogValue(Reflect.get(value, "handles"));
   return Array.isArray(handles)
     ? handles.filter((handle): handle is string => typeof handle === "string")
     : [];
 }
 
 /** A short, secret-free name for what a call threw. */
-export function describeThrown(error: unknown): string {
+export function describeThrown<TError>(error: TError): string {
   if (error instanceof Error) {
-    const code = (error as { code?: unknown }).code;
-    return typeof code === "string" && code.length > 0
+    const code = readErrorCode(error);
+    return code !== undefined && code.length > 0
       ? `${error.name} (${code})`
       : error.name;
   }

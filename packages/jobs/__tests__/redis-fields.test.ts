@@ -7,6 +7,7 @@ import {
 } from "../lib/drivers/redis/scripts";
 import { RedisDriver, RedisKeys } from "../lib/index";
 import { makeJob, testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
+import { DEFAULT_JOB_OPTIONS } from "../lib/queue/options";
 
 // Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
 setDefaultTimeout(UNDER_LOAD_TIMEOUT);
@@ -236,7 +237,8 @@ describe("Redis add scripts: the positional wire format", () => {
       expect(stored?.name).toBe("from-before");
       expect(stored?.maxAttempts).toBe(7);
       expect(stored?.data).toEqual({ which: "data" });
-      expect(stored?.opts).toEqual({ attempts: 7 } as never);
+      // The options it lacks read as the defaults.
+      expect(stored?.opts).toEqual({ ...DEFAULT_JOB_OPTIONS, attempts: 7 });
       expect(stored?.priority).toBe(3);
     } finally {
       client.close();

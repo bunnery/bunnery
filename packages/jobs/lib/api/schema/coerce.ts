@@ -49,7 +49,7 @@ export function coerceBoolean(value: string): boolean | undefined {
  * - An empty value is an empty list.
  * - Anything else (a number, an object) is left for validation to reject.
  */
-export function coerceArray(value: unknown): unknown {
+export function coerceArray<T>(value: T): T | string[] {
   if (typeof value !== "string") {
     return value;
   }
@@ -60,10 +60,10 @@ export function coerceArray(value: unknown): unknown {
  * Coerces a value towards the first of `types` it can become. A value that
  * cannot be coerced is returned unchanged, so validation reports the original.
  */
-export function coerceForTypes(
-  value: unknown,
+export function coerceForTypes<T>(
+  value: T,
   types: readonly JsonSchemaType[],
-): unknown {
+): T | string | string[] | number | boolean {
   if (types.includes("array")) {
     return coerceArray(value);
   }

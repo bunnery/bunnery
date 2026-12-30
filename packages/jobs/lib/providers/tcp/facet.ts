@@ -17,6 +17,7 @@ import {
   TCP_MAX_BUFFERED_BYTES,
   TCP_MAX_FRAME_BYTES,
 } from "./socket";
+import { readAbortReason } from "./read";
 
 /**
  * The `tcp` execute facet: one session per connection, over TCP, TLS or a
@@ -64,7 +65,7 @@ export interface TcpFacetOptions {
 }
 
 /** A transport error made to read as a sentence. */
-function messageOf(error: unknown): string {
+function messageOf<TError>(error: TError): string {
   return error instanceof Error ? error.message : String(error);
 }
 
@@ -191,10 +192,7 @@ export function dialTcpChannel(
   };
   if (context.signal.aborted) {
     clearTimeout(timer);
-    const reason: unknown = context.signal.reason;
-    return Promise.reject(
-      reason instanceof Error ? reason : new Error(String(reason)),
-    );
+    return Promise.reject(readAbortReason(context.signal.reason));
   }
   context.signal.addEventListener("abort", onAbort, { once: true });
   void ready.promise
@@ -254,10 +252,6 @@ export function dialTcpChannel(
     },
   };
 
-  const target =
-    endpoint.scheme === "unix"
-      ? { unix: endpoint.path! }
-      : { hostname: endpoint.hostname!, port: endpoint.port! };
   const tlsOptions = secure
     ? {
         tls: {
@@ -272,15 +266,19 @@ export function dialTcpChannel(
         },
       }
     : {};
-  const connect = Bun.connect as unknown as (
-    options: object,
-  ) => Promise<unknown>;
-  connect({ ...target, ...tlsOptions, socket: handlers }).catch(
-    (error: unknown) => {
-      failure ??= `could not connect: ${messageOf(error)}`;
-      finish({ clean: false, reason: failure });
-    },
-  );
+  const connecting =
+    endpoint.scheme === "unix"
+      ? Bun.connect({ unix: endpoint.path!, socket: handlers })
+      : Bun.connect({
+          hostname: endpoint.hostname!,
+          port: endpoint.port!,
+          ...tlsOptions,
+          socket: handlers,
+        });
+  connecting.catch((error: unknown) => {
+    failure ??= `could not connect: ${messageOf(error)}`;
+    finish({ clean: false, reason: failure });
+  });
   return ready.promise;
 }
 

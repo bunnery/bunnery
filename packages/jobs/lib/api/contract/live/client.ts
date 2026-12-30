@@ -1,4 +1,5 @@
-import type { EventName } from "../constants";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
+import type { EventName, JobsApiMode } from "../constants";
 import type {
   EventWire,
   JobsApiAckMessage,
@@ -7,9 +8,14 @@ import type {
   JobsApiErrorMessage,
   JobsApiEventMessage,
   JobsApiGapMessage,
+  JobsApiGapReason,
+  JobsApiHeartbeatMessage,
   JobsApiHelloMessage,
+  JobsApiPongMessage,
   JobsApiServerMessage,
+  JobsApiWsErrorCode,
 } from "../ws";
+import { parseJson } from "@bunnery/contract";
 import type { JobsLiveEncryptor } from "./encrypted";
 import {
   JOBS_API_WS_CLOSE,
@@ -113,7 +119,7 @@ export interface JobsLiveSnapshot {
 export type SocketHandler<E> = {
   /** The handler. */
   // eslint-disable-next-line @typescript-eslint/method-signature-style -- a method's parameter is bivariant, which lets a WebSocket's MessageEvent handler fit
-  handle(event: E): unknown;
+  handle(event: E): void;
 }["handle"];
 
 /**
@@ -132,13 +138,15 @@ export interface JobsLiveSocket {
   /** Closes the connection. */
   readonly close: (code?: number, reason?: string) => void;
   /** Called once open. */
-  onopen: SocketHandler<unknown> | null;
-  /** Called per frame. */
-  onmessage: SocketHandler<{ data: unknown }> | null;
+  onopen: SocketHandler<object> | null;
+  /** Called per frame: text, or bytes on an encrypted connection. */
+  onmessage: SocketHandler<{
+    data: string | ArrayBuffer | ArrayBufferView | Blob;
+  }> | null;
   /** Called once closed, with the code (`1006` when no close frame arrived). */
   onclose: SocketHandler<{ code: number; reason?: string }> | null;
   /** Called on an error; a close follows. */
-  onerror: SocketHandler<unknown> | null;
+  onerror: SocketHandler<object> | null;
 }
 
 /** Makes a socket, as `new WebSocket(url, protocols)` does. */
@@ -150,8 +158,10 @@ export type JobsLiveSocketFactory = (
 /** Timers and clock, injectable for tests. */
 export interface LiveTimers {
   /** Schedules a callback. */
+  // eslint-disable-next-line no-restricted-syntax -- an injected timer's handle: the client never reads it, only hands it back to the clearTimeout that made it
   setTimeout: (callback: () => void, ms: number) => unknown;
   /** Cancels one. */
+  // eslint-disable-next-line no-restricted-syntax -- an injected timer's handle: the client never reads it, only hands it back to the clearTimeout that made it
   clearTimeout: (handle: unknown) => void;
   /** Epoch ms. */
   now: () => number;
@@ -264,7 +274,7 @@ interface Holder {
   /** Its current spec. */
   spec: LiveHolderSpec;
   /** Its event filter as a set, or `undefined` for every type. */
-  filter: ReadonlySet<string> | undefined;
+  filter: ReadonlySet<EventName> | undefined;
   /** The rejections last reported to it, by channel. */
   rejected: JobsApiAckRejection[];
   /** Its `ready` for its current channels and filter. */
@@ -376,9 +386,17 @@ export function socketUrl(url: string): string {
 const DEFAULT_TIMERS: LiveTimers = {
   setTimeout: (callback, ms) => globalThis.setTimeout(callback, ms),
   clearTimeout: (handle) =>
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- an injected timer's handle: the client never reads it, only hands it back to the clearTimeout that made it
     globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>),
   now: () => Date.now(),
 };
+
+/** Whether this runtime has a `WebSocket` constructor. */
+function hasWebSocket(): boolean {
+  return (
+    "WebSocket" in globalThis && typeof globalThis.WebSocket === "function"
+  );
+}
 
 /** The filter key of a holder filter. */
 function filterKey(filter: ReadonlySet<string> | undefined): string {
@@ -470,9 +488,9 @@ export class LiveClient {
   /** Policy closes (1003/1008/1009) since the last stable connection. */
   #policyCloses = 0;
   /** The reconnect timer. */
-  #reconnectTimer: unknown;
+  #reconnectTimer: (() => void) | undefined;
   /** The heartbeat watchdog. */
-  #watchdog: unknown;
+  #watchdog: (() => void) | undefined;
   /** Heartbeat interval in effect. */
   #heartbeatMs: number;
 
@@ -518,13 +536,15 @@ export class LiveClient {
   /** No frame is sent before this. */
   #pausedUntil = 0;
   /** The pump timer. */
-  #pumpTimer: unknown;
+  #pumpTimer: (() => void) | undefined;
   /** Whether a reconcile is scheduled. */
   #flushScheduled = false;
   /** Retry timer after an `EVENTS_UNAVAILABLE`. */
-  #retryFlushTimer: unknown;
+  #retryFlushTimer: (() => void) | undefined;
   /** Frame id counter. */
   #nextId = 0;
+  /** The event types of each filter key the last {@link #desired} produced. */
+  readonly #filterEvents = new Map<string, readonly EventName[]>();
 
   constructor(
     /** See {@link LiveClientOptions}. */
@@ -668,7 +688,7 @@ export class LiveClient {
       return;
     }
     this.#running = false;
-    this.#timers.clearTimeout(this.#reconnectTimer);
+    this.#reconnectTimer?.();
     this.#reconnectTimer = undefined;
     this.#teardown(JOBS_API_WS_CLOSE.NORMAL, "client stopped");
     this.#setSnapshot({ state: "closed", reason: "closed", detail: null });
@@ -679,6 +699,13 @@ export class LiveClient {
     return this.#options.timers;
   }
 
+  /** Schedules `callback` after `ms` on the timers; returns what cancels it. */
+  #schedule(callback: () => void, ms: number): () => void {
+    const timers = this.#timers;
+    const handle = timers.setTimeout(callback, ms);
+    return () => timers.clearTimeout(handle);
+  }
+
   /** Opens a socket. */
   #connect(): void {
     this.#reconnectTimer = undefined;
@@ -687,10 +714,7 @@ export class LiveClient {
     }
     // With an encryptor, its socket only: a plain one is never made.
     const make = this.#encrypted ?? this.#options.createSocket ?? plainSocket;
-    if (
-      make === plainSocket &&
-      typeof (globalThis as { WebSocket?: unknown }).WebSocket !== "function"
-    ) {
+    if (make === plainSocket && !hasWebSocket()) {
       this.#refuse("This browser has no WebSocket support", "no-websocket");
       return;
     }
@@ -744,11 +768,11 @@ export class LiveClient {
     this.#socket = undefined;
     this.sessionId = undefined;
     this.#liveSince = undefined;
-    this.#timers.clearTimeout(this.#watchdog);
+    this.#watchdog?.();
     this.#watchdog = undefined;
-    this.#timers.clearTimeout(this.#pumpTimer);
+    this.#pumpTimer?.();
     this.#pumpTimer = undefined;
-    this.#timers.clearTimeout(this.#retryFlushTimer);
+    this.#retryFlushTimer?.();
     this.#retryFlushTimer = undefined;
     this.#sent.clear();
     this.#pending.clear();
@@ -928,28 +952,25 @@ export class LiveClient {
       reason,
       detail,
     });
-    this.#timers.clearTimeout(this.#reconnectTimer);
-    this.#reconnectTimer = this.#timers.setTimeout(
-      () => this.#connect(),
-      delay,
-    );
+    this.#reconnectTimer?.();
+    this.#reconnectTimer = this.#schedule(() => this.#connect(), delay);
   }
 
   /** (Re)arms the silence watchdog: any frame proves the connection. */
   #armWatchdog(): void {
-    this.#timers.clearTimeout(this.#watchdog);
+    this.#watchdog?.();
     const { heartbeatSlackMs, pingIntervalMs } = this.#options;
     if (this.#heartbeatMs > 0) {
-      this.#watchdog = this.#timers.setTimeout(
+      this.#watchdog = this.#schedule(
         () => this.#lost(),
         this.#heartbeatMs * 2 + heartbeatSlackMs,
       );
       return;
     }
     // No heartbeats: ping when idle, and give up if even that goes unanswered.
-    this.#watchdog = this.#timers.setTimeout(() => {
+    this.#watchdog = this.#schedule(() => {
       this.#send({ op: "ping", id: this.#id() });
-      this.#watchdog = this.#timers.setTimeout(
+      this.#watchdog = this.#schedule(
         () => this.#lost(),
         pingIntervalMs + heartbeatSlackMs,
       );
@@ -1028,7 +1049,7 @@ export class LiveClient {
 
   /** The merged filter each held channel needs (`*` = every type). */
   #desired(): Map<string, string> {
-    const merged = new Map<string, Set<string> | undefined>();
+    const merged = new Map<string, Set<EventName> | undefined>();
     for (const holder of this.#holders) {
       for (const channel of holder.spec.channels) {
         if (!merged.has(channel)) {
@@ -1052,8 +1073,13 @@ export class LiveClient {
       }
     }
     const desired = new Map<string, string>();
+    this.#filterEvents.clear();
     for (const [channel, filter] of merged) {
-      desired.set(channel, filterKey(filter));
+      const key = filterKey(filter);
+      desired.set(channel, key);
+      if (filter !== undefined && !this.#filterEvents.has(key)) {
+        this.#filterEvents.set(key, [...filter].sort());
+      }
     }
     return desired;
   }
@@ -1125,7 +1151,7 @@ export class LiveClient {
           channels: chunk,
           ...(filter === ALL
             ? {}
-            : { events: filter.split(",") as EventName[] }),
+            : { events: [...(this.#filterEvents.get(filter) ?? [])] }),
           ...(resume ? { resume } : {}),
         });
       }
@@ -1339,7 +1365,7 @@ export class LiveClient {
         Math.ceil(((1 - this.#tokens) * 1000) / messagesPerSecond),
         1,
       );
-      this.#pumpTimer = this.#timers.setTimeout(() => {
+      this.#pumpTimer = this.#schedule(() => {
         this.#pumpTimer = undefined;
         this.#pump();
       }, wait);
@@ -1351,12 +1377,20 @@ export class LiveClient {
    * ---------------------------------------------------------------- */
 
   /** One frame from the server. */
-  #onMessage(data: unknown): void {
+  #onMessage(data: string | ArrayBuffer | ArrayBufferView | Blob): void {
     this.#armWatchdog();
-    let frame: JobsApiServerMessage;
+    // Frames are text: bytes never parse to a frame.
+    if (typeof data !== "string") {
+      return;
+    }
+    let parsed: JsonValue;
     try {
-      frame = JSON.parse(String(data)) as JobsApiServerMessage;
+      parsed = parseJson(data);
     } catch {
+      return;
+    }
+    const frame = readServerFrame(parsed);
+    if (frame === undefined) {
       return;
     }
     const swallow = this.#swallowGap;
@@ -1439,7 +1473,7 @@ export class LiveClient {
         reason,
       });
     }
-    this.#timers.clearTimeout(this.#reconnectTimer);
+    this.#reconnectTimer?.();
     this.#flush();
   }
 
@@ -1624,8 +1658,8 @@ export class LiveClient {
           error.code === "RATE_LIMITED"
             ? this.#options.rateLimitPauseMs
             : this.backoffDelay(Math.min(this.#attempt + 3, 10));
-        this.#timers.clearTimeout(this.#retryFlushTimer);
-        this.#retryFlushTimer = this.#timers.setTimeout(() => {
+        this.#retryFlushTimer?.();
+        this.#retryFlushTimer = this.#schedule(() => {
           this.#retryFlushTimer = undefined;
           this.#flush();
         }, delay);
@@ -1660,4 +1694,323 @@ export class LiveClient {
       this.#options.onAuthFailure(status);
     }
   }
+}
+
+/* ------------------------------------------------------------------ *
+ * Reading a server frame
+ * ------------------------------------------------------------------ */
+
+/** The socket's error codes, as a table the reader checks a code against. */
+const WS_ERROR_CODES: Readonly<Record<JobsApiWsErrorCode, true>> = {
+  VALIDATION: true,
+  RATE_LIMITED: true,
+  MESSAGE_TOO_LARGE: true,
+  UNSUPPORTED_DATA: true,
+  INVALID_CHANNEL: true,
+  CHANNEL_NOT_AVAILABLE: true,
+  QUEUE_NOT_FOUND: true,
+  RUNNER_NOT_FOUND: true,
+  SUBSCRIPTION_LIMIT: true,
+  UNAUTHORIZED: true,
+  FORBIDDEN: true,
+  EVENTS_UNAVAILABLE: true,
+  INTERNAL: true,
+};
+
+/** The modes a `hello` may name. */
+const MODES: Readonly<Record<JobsApiMode, true>> = {
+  jobs: true,
+  runner: true,
+  both: true,
+};
+
+/** How a `hello` says events reach the server. */
+const EVENT_SOURCES: Readonly<Record<JobsApiHelloMessage["events"], true>> = {
+  push: true,
+  poll: true,
+  local: true,
+};
+
+/** Why a `gap` was sent. */
+const GAP_REASONS: Readonly<Record<JobsApiGapReason, true>> = {
+  "resume-expired": true,
+  "epoch-changed": true,
+  "slow-consumer": true,
+  coalesced: true,
+  "queue-discovered": true,
+};
+
+/**
+ * What an error code this client does not know is read as: `INTERNAL`, a
+ * failure on the server's side, which a request answered with it asks again
+ * after a backoff and an `ack` records as a refusal.
+ */
+const UNKNOWN_ERROR_CODE: JobsApiWsErrorCode = "INTERNAL";
+
+/**
+ * What a gap reason this client does not know is read as:
+ * `resume-expired`, after which every holder of the gap's channels (all of
+ * them, when it names none) refetches over HTTP.
+ */
+const UNKNOWN_GAP_REASON: JobsApiGapReason = "resume-expired";
+
+/** What a mode this client does not know is read as: `both`, every channel. */
+const UNKNOWN_MODE: JobsApiMode = "both";
+
+/**
+ * What an event source this client does not know is read as: `local`, the
+ * narrowest claim (only the server's own process's events).
+ */
+const UNKNOWN_EVENT_SOURCE: JobsApiHelloMessage["events"] = "local";
+
+/** The subsystems an event comes from. */
+const EVENT_KINDS: Readonly<Record<EventWire["kind"], true>> = {
+  queue: true,
+  runner: true,
+  worker: true,
+};
+
+/** Whether `value` is one of a table's keys. */
+function isKeyOf<TKey extends string>(
+  table: Readonly<Record<TKey, true>>,
+  value: JsonValue | undefined,
+): value is TKey {
+  return typeof value === "string" && Object.hasOwn(table, value);
+}
+
+/**
+ * A frame member that names one of a table's values, read leniently: a
+ * string this client does not know (a newer server's value) is read as
+ * `fallback`, the known value that asks the least of it, so the frame still
+ * settles what it answers. `undefined` when the member is not a string.
+ */
+function readKey<TKey extends string>(
+  table: Readonly<Record<TKey, true>>,
+  value: JsonValue | undefined,
+  fallback: TKey,
+): TKey | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+  return isKeyOf(table, value) ? value : fallback;
+}
+
+/** Whether a frame member is a JSON object (not an array). */
+function isObject(value: JsonValue | undefined): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Whether a frame member is a string. */
+function isText(value: JsonValue | undefined): value is string {
+  return typeof value === "string";
+}
+
+/** Whether a frame member is a finite number. */
+function isCount(value: JsonValue | undefined): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+/** Whether a frame member is a list of strings. */
+function isTexts(value: JsonValue | undefined): value is string[] {
+  return Array.isArray(value) && value.every(isText);
+}
+
+/**
+ * A parsed frame as the server message it is, or `undefined` for anything
+ * else: an unknown type, or a member missing or of the wrong type. A frame
+ * this client cannot read is dropped, as one that does not parse is.
+ */
+function readServerFrame(value: JsonValue): JobsApiServerMessage | undefined {
+  if (!isObject(value)) {
+    return undefined;
+  }
+  switch (value.type) {
+    case "hello":
+      return readHello(value);
+    case "ack":
+      return readAck(value);
+    case "event":
+      return readEventFrame(value);
+    case "gap":
+      return readGap(value);
+    case "heartbeat":
+      return readHeartbeat(value);
+    case "pong":
+      return readPong(value);
+    case "error":
+      return readErrorFrame(value);
+    default:
+      return undefined;
+  }
+}
+
+/** A `hello` frame. */
+function readHello(frame: JsonObject): JobsApiHelloMessage | undefined {
+  const { protocol, sessionId, epoch, seq, heartbeatMs } = frame;
+  const { maxSubscriptions } = frame;
+  const mode = readKey(MODES, frame.mode, UNKNOWN_MODE);
+  const events = readKey(EVENT_SOURCES, frame.events, UNKNOWN_EVENT_SOURCE);
+  return protocol === 1 &&
+    isText(sessionId) &&
+    isText(epoch) &&
+    isCount(seq) &&
+    mode !== undefined &&
+    isCount(heartbeatMs) &&
+    isCount(maxSubscriptions) &&
+    events !== undefined
+    ? {
+        type: "hello",
+        protocol,
+        sessionId,
+        epoch,
+        seq,
+        mode,
+        heartbeatMs,
+        maxSubscriptions,
+        events,
+      }
+    : undefined;
+}
+
+/** One refused channel of an `ack`. */
+function readRejection(
+  value: JsonValue | undefined,
+): JobsApiAckRejection | undefined {
+  if (!isObject(value)) {
+    return undefined;
+  }
+  const { channel, status, detail } = value;
+  const code = readKey(WS_ERROR_CODES, value.code, UNKNOWN_ERROR_CODE);
+  return isText(channel) &&
+    code !== undefined &&
+    isCount(status) &&
+    (detail === undefined || isText(detail))
+    ? {
+        channel,
+        code,
+        status,
+        ...(detail === undefined ? {} : { detail }),
+      }
+    : undefined;
+}
+
+/** An `ack` frame. */
+function readAck(frame: JsonObject): JobsApiAckMessage | undefined {
+  const { id, op, channels, rejected, resumed, seq } = frame;
+  if (
+    !isText(id) ||
+    (op !== "subscribe" && op !== "unsubscribe") ||
+    !isTexts(channels) ||
+    !isCount(seq) ||
+    (resumed !== undefined && typeof resumed !== "boolean")
+  ) {
+    return undefined;
+  }
+  let refused: JobsApiAckRejection[] | undefined;
+  if (rejected !== undefined) {
+    if (!Array.isArray(rejected)) {
+      return undefined;
+    }
+    refused = [];
+    for (const entry of rejected) {
+      const rejection = readRejection(entry);
+      if (rejection === undefined) {
+        return undefined;
+      }
+      refused.push(rejection);
+    }
+  }
+  return {
+    type: "ack",
+    id,
+    op,
+    channels,
+    seq,
+    ...(refused === undefined ? {} : { rejected: refused }),
+    ...(resumed === undefined ? {} : { resumed }),
+  };
+}
+
+/** An `event` frame. */
+function readEventFrame(frame: JsonObject): JobsApiEventMessage | undefined {
+  const { seq, epoch, subscriptions, event } = frame;
+  if (
+    !isCount(seq) ||
+    !isText(epoch) ||
+    !isTexts(subscriptions) ||
+    !isObject(event)
+  ) {
+    return undefined;
+  }
+  const { v, target, at, kind, type, id, payload } = event;
+  return v === 1 &&
+    isText(target) &&
+    isCount(at) &&
+    isKeyOf(EVENT_KINDS, kind) &&
+    isText(type) &&
+    (id === undefined || isText(id)) &&
+    isObject(payload)
+    ? { type: "event", seq, epoch, subscriptions, event: asEventWire(event) }
+    : undefined;
+}
+
+/**
+ * An event whose envelope was checked as an event's: version, target, time,
+ * kind, type, id and a payload object.
+ */
+function asEventWire(event: JsonObject): EventWire {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- an event whose envelope the reader checked: its payload's members are the server's for its type, which this client does not check
+  return event as EventWire;
+}
+
+/** A `gap` frame. */
+function readGap(frame: JsonObject): JobsApiGapMessage | undefined {
+  const { epoch, fromSeq, toSeq, channels } = frame;
+  const reason = readKey(GAP_REASONS, frame.reason, UNKNOWN_GAP_REASON);
+  return isText(epoch) &&
+    isCount(fromSeq) &&
+    isCount(toSeq) &&
+    reason !== undefined &&
+    (channels === undefined || isTexts(channels))
+    ? {
+        type: "gap",
+        epoch,
+        fromSeq,
+        toSeq,
+        reason,
+        ...(channels === undefined ? {} : { channels }),
+      }
+    : undefined;
+}
+
+/** A `heartbeat` frame. */
+function readHeartbeat(frame: JsonObject): JobsApiHeartbeatMessage | undefined {
+  const { seq, at } = frame;
+  return isCount(seq) && isCount(at)
+    ? { type: "heartbeat", seq, at }
+    : undefined;
+}
+
+/** A `pong` frame. */
+function readPong(frame: JsonObject): JobsApiPongMessage | undefined {
+  const { id, at } = frame;
+  return isText(id) && isCount(at) ? { type: "pong", id, at } : undefined;
+}
+
+/** An `error` frame. */
+function readErrorFrame(frame: JsonObject): JobsApiErrorMessage | undefined {
+  const { id, status, detail } = frame;
+  const code = readKey(WS_ERROR_CODES, frame.code, UNKNOWN_ERROR_CODE);
+  return (id === undefined || isText(id)) &&
+    code !== undefined &&
+    isCount(status) &&
+    isText(detail)
+    ? {
+        type: "error",
+        ...(id === undefined ? {} : { id }),
+        code,
+        status,
+        detail,
+      }
+    : undefined;
 }

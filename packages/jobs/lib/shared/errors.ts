@@ -19,23 +19,59 @@
 // browser-safe entry of this package and reaches this module, so nothing here
 // may pull in @bunnery/common's server types.
 import type { ValidationIssue } from "@bunnery/common/contract";
+import type { LogValue } from "@bunnery/common/lib/logging";
 
 /**
  * Extra detail a caller adds to an error's `context`: open, but never one of
  * the `TReserved` fields the error sets itself. At runtime the error's own
  * value wins regardless; the type makes the mistake visible where it is made.
+ * Each value is anything a logger can write (@bunnery/common's `LogValue`).
  */
 export type ErrorContext<TReserved extends string = never> = Record<
   string,
-  unknown
+  LogValue
 > & { [Key in TReserved]?: never };
+
+/**
+ * Reads a value from outside the program (an option as given, a field of a
+ * message) into an error's `context` as it is: every value is one of
+ * {@link LogValue}'s members, so this narrows and keeps it.
+ */
+export function readContextValue(value: unknown): LogValue {
+  switch (typeof value) {
+    case "string":
+    case "number":
+    case "boolean":
+    case "bigint":
+    case "symbol":
+    case "undefined":
+    case "object":
+    case "function":
+      return value;
+  }
+}
+
+/**
+ * Reads another package's error details (an object of values from outside
+ * the program) into an error's `context`, each member as it is.
+ */
+export function readContext<TValue>(
+  details: Readonly<Record<string, TValue>> | undefined,
+): ErrorContext | undefined {
+  if (details === undefined) return undefined;
+  const context: ErrorContext = {};
+  for (const [key, value] of Object.entries(details)) {
+    context[key] = readContextValue(value);
+  }
+  return context;
+}
 
 /** Base class: everything thrown by this package is one of these. */
 export class JobsError extends Error {
   /** Stable identifier for the failure, e.g. `"LOCK_LOST"`. */
   readonly code: string;
   /** Extra detail about the failure, safe to log. */
-  readonly context?: Record<string, unknown>;
+  readonly context?: ErrorContext;
 
   constructor(
     /** The human-readable description. */
@@ -43,9 +79,9 @@ export class JobsError extends Error {
     /** Stable identifier for the failure, e.g. `"LOCK_LOST"`. */
     code: string,
     /** Extra detail about the failure, safe to log. */
-    context?: Record<string, unknown>,
-    /** Standard error options. `cause` is whatever was caught, so it stays `unknown`. */
-    options?: { cause?: unknown },
+    context?: ErrorContext,
+    /** Standard error options: `cause` is the error behind this one, if any. */
+    options?: ErrorOptions,
   ) {
     super(message, options);
     this.name = new.target.name;
@@ -66,10 +102,10 @@ export class DriverError extends JobsError {
     driver: string,
     /** The contract method that failed, e.g. `"claimJob"`. */
     operation: string,
-    /** The backend's own error, as caught — anything a client library throws. */
-    cause: unknown,
+    /** The backend's own error: what a client library threw, read with `readError()` (a thrown non-Error arrives wrapped, the original as its `cause`). */
+    cause: Error | undefined,
     /** Extra detail about the failure, safe to log. */
-    context?: Record<string, unknown>,
+    context?: ErrorContext,
   ) {
     super(
       `${driver} driver failed during ${operation}`,
@@ -85,7 +121,7 @@ export class DriverError extends JobsError {
 /** A lock is held elsewhere, so the caller may not proceed. */
 export class LockUnavailableError extends JobsError {
   /** The lock's key, plus any detail the throwing site added. */
-  declare readonly context: { key: string } & Record<string, unknown>;
+  declare readonly context: { key: string } & ErrorContext;
 
   constructor(
     /** The lock's key. */
@@ -106,7 +142,7 @@ export class LockUnavailableError extends JobsError {
  */
 export class LockLostError extends JobsError {
   /** The lock's key, plus any detail the throwing site added. */
-  declare readonly context: { key: string } & Record<string, unknown>;
+  declare readonly context: { key: string } & ErrorContext;
 
   constructor(
     /** The lock's key. */
@@ -123,7 +159,7 @@ export class JobTimeoutError extends JobsError {
   /** The budget that elapsed, in milliseconds. */
   readonly ms: number;
   /** The budget, plus any detail the throwing site added. */
-  declare readonly context: { ms: number } & Record<string, unknown>;
+  declare readonly context: { ms: number } & ErrorContext;
 
   constructor(
     /** The budget that elapsed, in milliseconds. */
@@ -145,9 +181,9 @@ export class UnrecoverableJobError extends JobsError {
     /** Why the job can never succeed. */
     message: string,
     /** Extra detail, safe to log. */
-    context?: Record<string, unknown>,
+    context?: ErrorContext,
     /** Standard error options: `cause` is the error that decided it, if any. */
-    options?: { cause?: unknown },
+    options?: ErrorOptions,
   ) {
     super(message, "UNRECOVERABLE_JOB", context, options);
   }
@@ -176,7 +212,7 @@ export class JobDataValidationError extends JobsError {
     queue: string;
     target: "data" | "result";
     issues: { target: string; path: string; message: string }[];
-  } & Record<string, unknown>;
+  } & ErrorContext;
 
   constructor(
     /** The job's name. */
@@ -226,7 +262,7 @@ export class ChildExitError extends JobsError {
   declare readonly context: {
     exitCode: number | null;
     signalCode: string | null;
-  } & Record<string, unknown>;
+  } & ErrorContext;
 
   constructor(
     /** The child's exit code, or `null` when a signal ended it. */
@@ -260,7 +296,7 @@ export class OutputLimitError extends JobsError {
     maxBuffer: number;
     bytes: number;
     killed: boolean;
-  } & Record<string, unknown>;
+  } & ErrorContext;
 
   constructor(
     /** The limit, in bytes. */
@@ -291,10 +327,7 @@ export class ChildFailedError extends JobsError {
   /** The child that failed, as `queue:id`. */
   readonly child: string;
   /** The child as `queue:id` and its failure message, plus any added detail. */
-  declare readonly context: { child: string; cause: string } & Record<
-    string,
-    unknown
-  >;
+  declare readonly context: { child: string; cause: string } & ErrorContext;
 
   constructor(
     /** The child that failed: its queue, in the parent's namespace, and id. */
@@ -330,7 +363,7 @@ export class RunKilledError extends JobsError {
   /** Why it was stopped, as the caller gave it. */
   readonly reason: string;
   /** The reason, plus any detail the throwing site added. */
-  declare readonly context: { reason: string } & Record<string, unknown>;
+  declare readonly context: { reason: string } & ErrorContext;
 
   constructor(
     /** Why it was stopped. */
@@ -382,10 +415,7 @@ export class RunnerStoppedError extends JobsError {
  */
 export class RunnerNotFoundError extends JobsError {
   /** The runner id that was asked for, and the namespace it was looked up in. */
-  declare readonly context: { id: string; namespace: string } & Record<
-    string,
-    unknown
-  >;
+  declare readonly context: { id: string; namespace: string } & ErrorContext;
 
   constructor(
     /** The runner id that was asked for. */
@@ -460,8 +490,8 @@ export class SerializationError extends JobsError {
   constructor(
     /** What could not be serialised, e.g. `"job.data"`. */
     what: string,
-    /** What `JSON.stringify` threw, as caught. */
-    cause?: unknown,
+    /** What `JSON.stringify` threw, read with `readError()`. */
+    cause?: Error,
   ) {
     super(
       `${what} is not JSON-serialisable`,
@@ -480,7 +510,7 @@ export class ConfigError extends JobsError {
     /** What is wrong, and ideally how to fix it. */
     message: string,
     /** The offending values, safe to log. */
-    context?: Record<string, unknown>,
+    context?: ErrorContext,
     /** The stable code. Defaults to `"CONFIG"`; a subclass with a failure worth branching on names its own. */
     code = "CONFIG",
   ) {
@@ -499,7 +529,7 @@ export class ConfigError extends JobsError {
  */
 export class RepeatExhaustedError extends ConfigError {
   /** The series' key, plus any detail the throwing site added. */
-  declare readonly context: { key: string } & Record<string, unknown>;
+  declare readonly context: { key: string } & ErrorContext;
 
   constructor(
     /** The series' key. */
@@ -531,7 +561,7 @@ export class IsolationUnavailableError extends ConfigError {
   declare readonly context: {
     step: "engine" | "runtime" | "image" | "network" | "probe";
     stderr: string;
-  } & Record<string, unknown>;
+  } & ErrorContext;
 
   constructor(
     /** The step that failed: `"engine"`, `"runtime"`, `"image"`, `"network"` or `"probe"`. */
@@ -560,10 +590,7 @@ export class IsolationUnavailableError extends ConfigError {
  */
 export class NotSupportedError extends ConfigError {
   /** The driver and the method it lacks, plus any detail the throwing site added. */
-  declare readonly context: { driver: string; method: string } & Record<
-    string,
-    unknown
-  >;
+  declare readonly context: { driver: string; method: string } & ErrorContext;
 
   constructor(
     /** The driver's type, e.g. `"memory"`. */
@@ -606,10 +633,10 @@ export class QueueFullError extends JobsError {
  */
 export class ProtocolError extends JobsError {
   /** What was being exchanged and what was wrong with it, plus any added detail. */
-  declare readonly context: { operation: string; problem: string } & Record<
-    string,
-    unknown
-  >;
+  declare readonly context: {
+    operation: string;
+    problem: string;
+  } & ErrorContext;
 
   constructor(
     /** The exchange that went wrong, e.g. `job channel "log"`. */
@@ -642,10 +669,10 @@ export class RemoteMessageTooLargeError extends JobsError {
   /** The cap it exceeded, in bytes. */
   readonly max: number;
   /** The size and the cap, plus any detail the throwing site added. */
-  declare readonly context: { bytes: number | null; max: number } & Record<
-    string,
-    unknown
-  >;
+  declare readonly context: {
+    bytes: number | null;
+    max: number;
+  } & ErrorContext;
 
   constructor(
     /** The message's size in bytes, or `null` when only "more than `max`" is known. */
@@ -687,7 +714,7 @@ export class HandlerNotFoundError extends UnrecoverableJobError {
     /** Why there is none, as a sentence. */
     message: string,
     /** Extra detail, safe to log. */
-    context?: Record<string, unknown>,
+    context?: ErrorContext,
   ) {
     super(message, { ...context, name: jobName });
     this.jobName = jobName;
@@ -715,7 +742,7 @@ export class RemoteEndpointError extends JobsError {
   declare readonly context: {
     status: number | null;
     problem?: string;
-  } & Record<string, unknown>;
+  } & ErrorContext;
 
   constructor(
     /** What went wrong, as a sentence. */
@@ -725,7 +752,7 @@ export class RemoteEndpointError extends JobsError {
     /** Extra detail, safe to log. May not set `status` or `problem`. */
     context?: ErrorContext<"status" | "problem">,
     /** Standard error options: `cause` is the last transport error, if any. */
-    options?: { cause?: unknown },
+    options?: ErrorOptions,
   ) {
     super(
       message,
@@ -761,7 +788,7 @@ export class RemoteAttemptLostError extends JobsError {
     endpoint: string;
     job: string;
     attempt: number;
-  } & Record<string, unknown>;
+  } & ErrorContext;
 
   constructor(
     /** What happened, as a sentence. */
@@ -773,4 +800,17 @@ export class RemoteAttemptLostError extends JobsError {
   ) {
     super(message, "REMOTE_ATTEMPT_LOST", { ...context, ...lost });
   }
+}
+
+/**
+ * Reads a thrown value's `code` (`"ENOENT"`, a backend's error code): the
+ * string under `code` when it has one, otherwise `undefined`.
+ */
+export function readErrorCode(error: unknown): string | undefined {
+  return typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    typeof error.code === "string"
+    ? error.code
+    : undefined;
 }

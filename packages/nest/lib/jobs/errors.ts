@@ -1,3 +1,4 @@
+import type { ErrorContext } from "@bunnery/jobs";
 import { UnrecoverableJobError } from "@bunnery/jobs";
 
 /**
@@ -23,7 +24,7 @@ export class JobForbiddenError extends UnrecoverableJobError {
     /** Why, with the handler named. */
     message: string,
     /** Extra detail, safe to log. */
-    context?: Record<string, unknown>,
+    context?: ErrorContext,
     /** Standard error options: `cause` is the denial. */
     options?: { cause?: unknown },
   ) {

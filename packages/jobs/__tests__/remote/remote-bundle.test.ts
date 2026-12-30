@@ -30,6 +30,7 @@ const ALLOWED = new Set(
     "remote/aead.ts",
     "remote/adapter.ts",
     "remote/constants.ts",
+    "remote/json.ts",
     "remote/mac.ts",
     "remote/nonce.ts",
     "remote/signing.ts",
@@ -83,11 +84,19 @@ function specifiersOf(source: string): string[] {
 const ENVELOPE_ENTRIES = [
   "@bunnery/common/envelope",
   "@bunnery/common/lib/envelope/mac",
+  // @bunnery/contract's root: the JSON reader and the JSON types.
+  "@bunnery/contract",
 ];
 
 /** @bunnery/common's package directory. */
 const COMMON = join(
   dirname(Bun.resolveSync("@bunnery/common/package.json", LIB)),
+  "/",
+);
+
+/** @bunnery/contract's package directory, which @bunnery/common's envelope also reaches. */
+const CONTRACT = join(
+  dirname(Bun.resolveSync("@bunnery/contract/package.json", COMMON)),
   "/",
 );
 
@@ -104,7 +113,10 @@ function confine(resolved: string[]): BunPlugin {
         if (args.kind === "entry-point-build") {
           return undefined;
         }
-        if (args.importer.startsWith(COMMON)) {
+        if (
+          args.importer.startsWith(COMMON) ||
+          args.importer.startsWith(CONTRACT)
+        ) {
           if (/^(?:node:|bun(?::|$))/.test(args.path)) {
             throw new Error(`the envelope's graph reaches ${args.path}`);
           }
@@ -135,6 +147,7 @@ describe("the remote entry's import graph", () => {
       "aead.ts",
       "constants.ts",
       "index.ts",
+      "json.ts",
       "mac.ts",
       "nonce.ts",
       "schemas.ts",
@@ -145,6 +158,7 @@ describe("the remote entry's import graph", () => {
       "./adapter",
       "./constants",
       "./aead",
+      "./json",
       "./mac",
       "./nonce",
       "./schemas",
@@ -200,6 +214,7 @@ describe("the remote entry's import graph", () => {
       "./types",
       "./upgrade",
       "../constants",
+      "../json",
       "../protocol/datagram",
       "../protocol/frame",
       "../protocol/http-stream",
@@ -213,6 +228,7 @@ describe("the remote entry's import graph", () => {
       "../../api/contract/constants",
       "../../api/contract/types",
       "../../shared/errors",
+      "@bunnery/contract",
     ]);
     for (const file of files) {
       const source = await Bun.file(join(dir, file)).text();

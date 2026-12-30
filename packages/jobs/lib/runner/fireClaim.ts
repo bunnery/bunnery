@@ -133,7 +133,9 @@ export function readFireClaim(value: unknown): FireClaim | undefined {
   if (!value || typeof value !== "object") {
     return undefined;
   }
-  const { until, at, by } = value as Partial<FireClaim>;
+  const until = "until" in value ? value.until : undefined;
+  const at = "at" in value ? value.at : undefined;
+  const by = "by" in value ? value.by : undefined;
   return typeof until === "number" && Number.isFinite(until)
     ? {
         until,

@@ -787,6 +787,7 @@ export {
   type ResolvedRunnerConfig,
   RemoteRunner,
   type RemoteRunnerEndpoint,
+  type RemoteRunnerEndpointCarrier,
   type RemoteRunnerOptions,
   type ResolvedRunnerOptions,
   resolveRunnerConfig,
@@ -911,7 +912,19 @@ export {
   ProtocolError,
 } from "./shared/errors";
 export { RunnerNotFoundError } from "./shared/errors";
-export { runnerEvent, workerEvent } from "./shared/events";
+export {
+  queueEventFrom,
+  runnerEvent,
+  runnerEventFrom,
+  workerEvent,
+  workerEventFrom,
+} from "./shared/events";
+export type {
+  QueueEventMessage,
+  QueueEventPayloads,
+  RunnerEventMessage,
+  WorkerEventMessage,
+} from "./shared/events";
 export type { WorkerDriverEvent, WorkerEventPayloads } from "./shared/events";
 export type { RunnerControlAction } from "./shared/events";
 

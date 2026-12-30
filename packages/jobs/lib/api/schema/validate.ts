@@ -1,4 +1,4 @@
-import type { StandardSchemaV1 } from "@bunnery/common";
+import type { JsonValue, StandardSchemaV1 } from "@bunnery/common";
 import { coerceForTypes } from "./coerce";
 
 /**
@@ -13,6 +13,33 @@ import { coerceForTypes } from "./coerce";
  * API's validation problems read the same as any other library's.
  */
 
+/**
+ * A value the validator walks: any value at all, spelled by its kinds. Input
+ * from a request is JSON, but a schema may be handed anything, and a value
+ * the schema does not constrain (`additionalProperties: true`, `s.unknown()`)
+ * passes through as it came.
+ */
+type InputValue =
+  string | number | boolean | bigint | symbol | null | undefined | object;
+
+/** What a step of the walk produces: the output value, or {@link FAIL}. */
+type Walked = InputValue | typeof FAIL;
+
+/** Reads a value given to {@link validateJson} as the walker's {@link InputValue}: every value is one. */
+function readInput(value: unknown): InputValue {
+  switch (typeof value) {
+    case "string":
+    case "number":
+    case "boolean":
+    case "bigint":
+    case "symbol":
+    case "undefined":
+    case "object":
+    case "function":
+      return value;
+  }
+}
+
 /** The JSON types a node may name. */
 export type JsonSchemaType =
   "string" | "integer" | "number" | "boolean" | "object" | "array" | "null";
@@ -20,14 +47,20 @@ export type JsonSchemaType =
 /** A JSON primitive, as `const` and `enum` hold. */
 export type JsonPrimitive = string | number | boolean | null;
 
-/** One JSON Schema node, restricted to the keywords the builder emits. */
-export interface JsonSchema {
+/**
+ * One JSON Schema node, restricted to the keywords the builder emits (and,
+ * in an emitted document, `$ref` and `deprecated`). An object type rather
+ * than an interface, so a node is a `Record<string, unknown>`, which is what
+ * the Standard JSON Schema converter returns (spelled through `Readonly`,
+ * which every keyword is anyway).
+ */
+export type JsonSchema = Readonly<{
   /** The JSON type(s) the value must have. */
   readonly type?: JsonSchemaType | readonly JsonSchemaType[];
   /** Human description; ignored by validation. */
   readonly description?: string;
   /** Value used when the input is absent; applied before any other check. */
-  readonly default?: unknown;
+  readonly default?: JsonValue;
   /** Exactly this value. */
   readonly const?: JsonPrimitive;
   /** One of these values. */
@@ -60,7 +93,9 @@ export interface JsonSchema {
   readonly anyOf?: readonly JsonSchema[];
   /** A reference to a component; only present in emitted documents, never validated. */
   readonly $ref?: string;
-}
+  /** Marks the property deprecated; only present in emitted documents (`s.documented`), never validated. */
+  readonly deprecated?: boolean;
+}>;
 
 /**
  * Per enum node, text appended to the "Expected one of" message when the
@@ -81,7 +116,7 @@ export function registerEnumHints(
 }
 
 /** The hint registered for `value` on `node`, or `""`. */
-function enumHint(node: JsonSchema, value: unknown): string {
+function enumHint(node: JsonSchema, value: InputValue): string {
   const hints = ENUM_HINTS.get(node);
   return hints && typeof value === "string" && Object.hasOwn(hints, value)
     ? (hints[value] ?? "")
@@ -145,9 +180,9 @@ export function isDateTime(value: string): boolean {
   if (!match) {
     return false;
   }
-  const [year, month, day, hour, minute, second] = match
+  const [year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0] = match
     .slice(1, 7)
-    .map(Number) as [number, number, number, number, number, number];
+    .map(Number);
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
   if (month < 1 || month > 12 || day < 1 || day > daysInMonth) {
     return false;
@@ -176,7 +211,7 @@ function codePoints(value: string): number {
 }
 
 /** A value's JSON type, for messages. */
-function typeOf(value: unknown): string {
+function typeOf(value: InputValue): string {
   if (value === null) {
     return "null";
   }
@@ -193,13 +228,40 @@ function typeOf(value: unknown): string {
   return typeof value;
 }
 
-/** Whether a value is a plain JSON object. */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+/**
+ * Whether a value is a plain JSON object. Each of its members is an
+ * {@link InputValue}, as every value is.
+ */
+function isPlainObject(
+  value: InputValue,
+): value is Readonly<Record<string, InputValue>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** Whether a value is an array; each item is an {@link InputValue}, as every value is. */
+function isList(value: InputValue): value is readonly InputValue[] {
+  return Array.isArray(value);
+}
+
+/** Whether a value is a JSON primitive, as `const` and `enum` hold. */
+function isJsonPrimitive(value: InputValue): value is JsonPrimitive {
+  return (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+  );
+}
+
+/** A node's `type` as a list. */
+function typesOf(
+  type: JsonSchemaType | readonly JsonSchemaType[],
+): readonly JsonSchemaType[] {
+  return typeof type === "string" ? [type] : type;
+}
+
 /** Whether a value has one JSON type. */
-function hasType(type: JsonSchemaType, value: unknown): boolean {
+function hasType(type: JsonSchemaType, value: InputValue): boolean {
   switch (type) {
     case "string":
       return typeof value === "string";
@@ -214,14 +276,14 @@ function hasType(type: JsonSchemaType, value: unknown): boolean {
     case "null":
       return value === null;
     case "array":
-      return Array.isArray(value);
+      return isList(value);
     default:
       return isPlainObject(value);
   }
 }
 
 /** A default, copied so no caller can mutate the frozen schema's value. */
-function cloneDefault(value: unknown): unknown {
+function cloneDefault(value: JsonValue): JsonValue {
   return value !== null && typeof value === "object"
     ? structuredClone(value)
     : value;
@@ -231,7 +293,11 @@ function cloneDefault(value: unknown): unknown {
  * Sets an own property. `__proto__` is defined rather than assigned: assigning
  * it would replace the output's prototype with whatever the request sent.
  */
-function define(target: Record<string, unknown>, key: string, value: unknown) {
+function define(
+  target: Record<string, InputValue>,
+  key: string,
+  value: InputValue,
+): void {
   if (key === "__proto__") {
     Object.defineProperty(target, key, {
       value,
@@ -258,7 +324,7 @@ function describe(node: JsonSchema): string {
   if (node.type === undefined) {
     return "any value";
   }
-  return (Array.isArray(node.type) ? node.type : [node.type]).join(" or ");
+  return typesOf(node.type).join(" or ");
 }
 
 /** Records an issue. */
@@ -276,10 +342,10 @@ function fail(
 function walkAnyOf(
   members: readonly JsonSchema[],
   node: JsonSchema,
-  value: unknown,
+  value: InputValue,
   path: PropertyKey[],
   ctx: WalkContext,
-): unknown {
+): Walked {
   let best: InternalIssue[] | undefined;
 
   for (const member of members) {
@@ -359,10 +425,10 @@ function checkString(
 /** Validates an array and its items, producing a new array. */
 function walkArray(
   node: JsonSchema,
-  value: unknown[],
+  value: readonly InputValue[],
   path: PropertyKey[],
   ctx: WalkContext,
-): unknown {
+): Walked {
   if (node.minItems !== undefined && value.length < node.minItems) {
     return fail(ctx, path, `Expected at least ${node.minItems} items`);
   }
@@ -373,7 +439,7 @@ function walkArray(
   if (!node.items) {
     return [...value];
   }
-  const out: unknown[] = [];
+  const out: InputValue[] = [];
   let failed = false;
   for (let index = 0; index < value.length; index++) {
     const item = walk(node.items, value[index], [...path, index], ctx);
@@ -389,13 +455,13 @@ function walkArray(
 /** Validates an object's properties, producing a new object. */
 function walkObject(
   node: JsonSchema,
-  value: Record<string, unknown>,
+  value: Readonly<Record<string, InputValue>>,
   path: PropertyKey[],
   ctx: WalkContext,
-): unknown {
+): Walked {
   const properties = node.properties ?? {};
   const required = node.required ?? [];
-  const out: Record<string, unknown> = {};
+  const out: Record<string, InputValue> = {};
   let failed = false;
 
   for (const key of Object.keys(properties)) {
@@ -452,10 +518,10 @@ function walkObject(
 /** Validates one value against one node. */
 function walk(
   node: JsonSchema,
-  input: unknown,
+  input: InputValue,
   path: PropertyKey[],
   ctx: WalkContext,
-): unknown {
+): Walked {
   if (input === undefined && node.default !== undefined) {
     return cloneDefault(node.default);
   }
@@ -466,9 +532,7 @@ function walk(
 
   let value = input;
   if (node.type !== undefined) {
-    const types: readonly JsonSchemaType[] = Array.isArray(node.type)
-      ? node.type
-      : [node.type as JsonSchemaType];
+    const types = typesOf(node.type);
     if (ctx.coerce) {
       value = coerceForTypes(value, types);
     }
@@ -477,7 +541,7 @@ function walk(
         return fail(ctx, path, "Required", "required");
       }
       const message =
-        ctx.coerce && Array.isArray(value)
+        ctx.coerce && isList(value)
           ? "Expected a single value, received several"
           : `Expected ${types.join(" or ")}, received ${typeOf(value)}`;
       return fail(ctx, path, message, "type");
@@ -492,7 +556,7 @@ function walk(
       "discriminator",
     );
   }
-  if (node.enum && !node.enum.includes(value as JsonPrimitive)) {
+  if (node.enum && !(isJsonPrimitive(value) && node.enum.includes(value))) {
     return fail(
       ctx,
       path,
@@ -513,7 +577,7 @@ function walk(
     }
     return value;
   }
-  if (Array.isArray(value)) {
+  if (isList(value)) {
     return walkArray(node, value, path, ctx);
   }
   if (
@@ -534,9 +598,9 @@ export function validateJson(
   schema: JsonSchema,
   value: unknown,
   options?: ValidateJsonOptions,
-): StandardSchemaV1.Result<unknown> {
+): StandardSchemaV1.Result<InputValue> {
   const ctx: WalkContext = { coerce: options?.coerce ?? false, issues: [] };
-  const result = walk(schema, value, [], ctx);
+  const result = walk(schema, readInput(value), [], ctx);
   if (result === FAIL) {
     return {
       issues: ctx.issues.map((issue) =>

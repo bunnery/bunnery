@@ -1,6 +1,7 @@
 import type { RemoteJobHandler } from "../../remote/executor/types";
 import { createRemoteExecutor } from "../../remote/executor/executor";
 import { randomHex } from "./run";
+import { readLogValue } from "../redact";
 
 /**
  * A local stand-in for the platform an execute provider carries requests
@@ -140,8 +141,11 @@ async function pause(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 /** A whole-number wait from a job's data, or `fallback`. */
-function msOf(data: unknown, fallback: number): number {
-  const ms = (data as { ms?: unknown } | null)?.ms;
+function msOf<TData>(data: TData, fallback: number): number {
+  const ms =
+    typeof data === "object" && data !== null
+      ? readLogValue(Reflect.get(data, "ms"))
+      : undefined;
   return typeof ms === "number" && Number.isFinite(ms) && ms >= 0
     ? ms
     : fallback;

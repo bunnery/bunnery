@@ -33,7 +33,7 @@ export type AwsCredentialSource =
 /** The role an `{ assumeRole }` source names. */
 type AssumeRole = Extract<
   AwsCredentialSource,
-  { assumeRole: unknown }
+  { assumeRole: object }
 >["assumeRole"];
 
 /** What the chain reads from the world, replaced in tests. */
@@ -94,6 +94,33 @@ function fromEnv(env: CredentialWorld["env"]): AwsCredentials | undefined {
   };
 }
 
+/** A string, or `undefined` for anything else. */
+function readStringValue(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
+/** A string member of a parsed JSON answer, or `undefined`. */
+function readString(
+  body: object,
+  key: keyof MetadataCredentials,
+): string | undefined {
+  return readStringValue(Reflect.get(body, key));
+}
+
+/** Reads what the container endpoint or IMDS answered as JSON. */
+function readMetadataCredentials(body: unknown): MetadataCredentials {
+  if (typeof body !== "object" || body === null) {
+    return {};
+  }
+  return {
+    AccessKeyId: readString(body, "AccessKeyId"),
+    SecretAccessKey: readString(body, "SecretAccessKey"),
+    Token: readString(body, "Token"),
+    Expiration: readString(body, "Expiration"),
+    Code: readString(body, "Code"),
+  };
+}
+
 /** Reads metadata credentials, refusing an answer without keys. */
 function fromMetadata(
   body: MetadataCredentials,
@@ -147,7 +174,7 @@ async function fromContainer(
     );
   }
   return fromMetadata(
-    (await response.json()) as MetadataCredentials,
+    readMetadataCredentials(await response.json()),
     "the container credentials endpoint",
   );
 }
@@ -288,7 +315,7 @@ async function fromImds(
     );
   }
   return fromMetadata(
-    (await answer.json()) as MetadataCredentials,
+    readMetadataCredentials(await answer.json()),
     "instance metadata",
   );
 }

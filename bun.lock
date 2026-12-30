@@ -347,6 +347,7 @@
       },
       "dependencies": {
         "@bunnery/common": "workspace:^",
+        "@bunnery/contract": "workspace:^",
         "@bunnery/sql": "workspace:^",
       },
       "devDependencies": {

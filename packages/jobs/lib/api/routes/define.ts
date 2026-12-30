@@ -8,7 +8,7 @@ import type {
   ValidationIssue,
   ValidationSchemas,
 } from "@bunnery/common";
-import type { AuthorizeTarget } from "../auth";
+import type { AuthorizeTarget, DeferredFailure } from "../auth";
 import type {
   JobsApiAction,
   JobsApiRouteInfo,
@@ -16,7 +16,8 @@ import type {
   ResolvedJobsApiConfig,
 } from "../config";
 import type { ApiOwnErrorCode } from "../errors";
-import type { Infer, Schema } from "../schema/builder";
+import type { JsonValue } from "@bunnery/common/contract";
+import type { AnySchema, Infer, Schema } from "../schema/builder";
 import type { QueueSource, RunnerSource } from "../sources";
 import {
   forwardContract,
@@ -57,11 +58,11 @@ export type RouteMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 export type RouteMode = "jobs" | "runner" | "any";
 
 /** Declared responses by status. `null` means the status carries no body (e.g. 204). */
-export type RouteResponses = Readonly<Record<number, Schema<any, any> | null>>;
+export type RouteResponses = Readonly<Record<number, AnySchema | null>>;
 
 /** The body types a route's responses allow: a union over every declared status. */
 export type ResponseBody<R extends RouteResponses> = {
-  [K in keyof R]: R[K] extends Schema<any, any> ? Infer<R[K]> : undefined;
+  [K in keyof R]: R[K] extends AnySchema ? Infer<R[K]> : undefined;
 }[keyof R];
 
 /** What handlers are given besides the request: the API's resolved pieces. */
@@ -110,8 +111,20 @@ export interface RouteResult<TBody> {
   headers?: Record<string, string>;
 }
 
-/** A route: its place in the router, its contract, and its handler. */
-export interface RouteDef<P, Q, B, R extends RouteResponses> {
+/**
+ * A route: its place in the router, its contract, and its handler. `P`, `Q`
+ * and `B` are what its `params`, `query` and `body` schemas produce, and
+ * `PIn`, `QIn` and `BIn` what they accept.
+ */
+export interface RouteDef<
+  P,
+  Q,
+  B,
+  R extends RouteResponses,
+  PIn = P,
+  QIn = Q,
+  BIn = B,
+> {
   /** The HTTP method. */
   method: RouteMethod;
   /** Express-syntax path under `basePath`, e.g. `"/queues/:queue/jobs/:id"`. */
@@ -147,11 +160,11 @@ export interface RouteDef<P, Q, B, R extends RouteResponses> {
   /** Docs tags. */
   tags: readonly string[];
   /** Validates and types `req.params`. Wrap in `s.query` to coerce. */
-  params?: Schema<P, any>;
+  params?: Schema<P, PIn>;
   /** Validates and types `req.query`. Wrap in `s.query` to coerce. */
-  query?: Schema<Q, any>;
+  query?: Schema<Q, QIn>;
   /** Validates and types `req.body`. */
-  body?: Schema<B, any>;
+  body?: Schema<B, BIn>;
   /** Declared responses by status. */
   responses: R;
   /**
@@ -205,12 +218,40 @@ export interface RouteDef<P, Q, B, R extends RouteResponses> {
   ) => RouteResult<ResponseBody<R>> | Promise<RouteResult<ResponseBody<R>>>;
 }
 
+/** The key under which a defined route opens itself with its own types. */
+const OPEN_ROUTE = Symbol("bun-jobs.route.open");
+
 /**
- * A route of any shape, as the registrar and the spec generator hold them.
- * `R` is `any` too: `ResponseBody<RouteResponses>` would collapse to
- * `undefined` and refuse every concrete route.
+ * Hands a route to `visit` with its own input and response types: how the
+ * registrar calls a handler of any shape.
  */
-export type AnyRouteDef = RouteDef<any, any, any, any>;
+export type RouteOpener = <T>(
+  visit: <P, Q, B, R extends RouteResponses, PIn, QIn, BIn>(
+    def: RouteDef<P, Q, B, R, PIn, QIn, BIn>,
+  ) => T,
+) => T;
+
+/**
+ * A route of any shape, as the registrar and the spec generator hold them:
+ * everything a route declares, its schemas as schemas of any type, and its
+ * typed handler reached through {@link RouteOpener}. Made by
+ * {@link defineRoute}.
+ */
+export interface AnyRouteDef extends Omit<
+  RouteDef<never, never, never, RouteResponses>,
+  "params" | "query" | "body" | "target" | "pathTarget" | "handler"
+> {
+  /** Validates and types `req.params`. */
+  readonly params?: AnySchema;
+  /** Validates and types `req.query`. */
+  readonly query?: AnySchema;
+  /** Validates and types `req.body`. */
+  readonly body?: AnySchema;
+  /** Reads the authorization target from the validated inputs, when set. */
+  readonly target?: object;
+  /** Opens the route with its own types. */
+  readonly [OPEN_ROUTE]: RouteOpener;
+}
 
 /**
  * Declares a route, inferring the handler's `params`, `query` and `body` from
@@ -218,13 +259,34 @@ export type AnyRouteDef = RouteDef<any, any, any, any>;
  */
 export function defineRoute<
   P = Record<string, string>,
-  Q = Record<string, unknown>,
-  // `unknown`, not `undefined`: without a body schema a JSON mutation still
-  // carries whatever body was sent (often `{}`), unvalidated.
-  B = unknown,
+  Q = Record<string, JsonValue>,
+  // Not `undefined`: without a body schema a JSON mutation still carries
+  // whatever body was sent (often `{}`), unvalidated.
+  B = JsonValue | undefined,
   const R extends RouteResponses = RouteResponses,
->(def: RouteDef<P, Q, B, R>): RouteDef<P, Q, B, R> {
-  return def;
+  PIn = P,
+  QIn = Q,
+  BIn = B,
+>(
+  def: RouteDef<P, Q, B, R, PIn, QIn, BIn>,
+): RouteDef<P, Q, B, R, PIn, QIn, BIn> & AnyRouteDef {
+  return { ...def, [OPEN_ROUTE]: (visit) => visit(def) };
+}
+
+/**
+ * What a route's handler is given as its inputs: `req.params`, `req.query`
+ * and `req.body`, which the validator registered ahead of the handler
+ * replaced with what the route's own schemas produced.
+ */
+function validatedInputs<P, Q, B>(
+  req: BunRequest,
+): { params: P; query: Q; body: B } {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- validatedInputs: the validator registered ahead of this layer (registerRoutes, step 4) replaced req.params, req.query and req.body with the outputs of this route's own schemas, which are P, Q and B; the request's types cannot carry that
+  return { params: req.params, query: req.query, body: req.body } as {
+    params: P;
+    query: Q;
+    body: B;
+  };
 }
 
 /**
@@ -239,7 +301,10 @@ export function defineRoute<
  * - its own `enabledWhen` holds.
  */
 export function isRouteEnabled(
-  def: AnyRouteDef,
+  def: Pick<
+    AnyRouteDef,
+    "mode" | "action" | "requires" | "needsJobsSource" | "enabledWhen"
+  >,
   config: ResolvedJobsApiConfig,
 ): boolean {
   if (
@@ -255,10 +320,11 @@ export function isRouteEnabled(
   if (!config.enabledActions.has(def.action)) {
     return false;
   }
-  const driver = config.driver as unknown as Record<string, unknown>;
+  const { driver } = config;
   if (
     !(def.requires ?? []).every(
-      (method) => typeof driver[method] === "function",
+      (method) =>
+        method in driver && typeof Reflect.get(driver, method) === "function",
     )
   ) {
     return false;
@@ -270,8 +336,13 @@ export function isRouteEnabled(
 }
 
 /** The first 2xx status a route declares, or 200. */
-export function defaultStatus(def: AnyRouteDef): number {
-  const statuses = Object.keys(def.responses)
+export function defaultStatus(def: Pick<AnyRouteDef, "responses">): number {
+  return defaultStatusOf(def.responses);
+}
+
+/** The first 2xx status of a response table, or 200. */
+function defaultStatusOf(responses: RouteResponses): number {
+  const statuses = Object.keys(responses)
     .map(Number)
     .sort((a, b) => a - b);
   return statuses.find((status) => status >= 200 && status < 300) ?? 200;
@@ -305,9 +376,14 @@ export function routeErrorCodes(
   return [...codes].sort();
 }
 
+/** Whether a code is one {@link API_ERROR_STATUS} answers with a status. */
+function isStatusCode(code: string): code is keyof typeof API_ERROR_STATUS {
+  return Object.hasOwn(API_ERROR_STATUS, code);
+}
+
 /** The status a documented code is answered with; `ConfigError` for a code with none. */
 function problemStatusOf(code: string, operationId: string): number {
-  const status = (API_ERROR_STATUS as Record<string, number>)[code];
+  const status = isStatusCode(code) ? API_ERROR_STATUS[code] : undefined;
   if (status === undefined) {
     throw new ConfigError(
       `Route "${operationId}" documents "${code}", which has no known status`,
@@ -355,7 +431,7 @@ export function routeResponseTable(
 ): ResponseSchemas {
   const table: Record<number, ResponseSpec> = {};
   const alternateStatus = defaultStatus(def);
-  for (const [key, schema] of Object.entries(def.responses as RouteResponses)) {
+  for (const [key, schema] of Object.entries(def.responses)) {
     const status = Number(key);
     const alternates =
       status === alternateStatus ? def.alternateContent : undefined;
@@ -393,16 +469,17 @@ const RESPONSE_MISMATCH = "jobs api response did not match its schema";
  * under `validateResponses` (`"warn"` logs a mismatch, `"error"` logs it and
  * refuses the response before anything is written).
  */
-function respond(def: AnyRouteDef, services: RouteServices): RouterHandler {
-  const fallback = defaultStatus(def);
+function respond<P, Q, B, R extends RouteResponses, PIn, QIn, BIn>(
+  def: RouteDef<P, Q, B, R, PIn, QIn, BIn>,
+  services: RouteServices,
+): RouterHandler {
+  const fallback = defaultStatusOf(def.responses);
   const mode = services.config.validateResponses;
   return async (req, res, next) => {
     const result = await def.handler({
       req,
       res,
-      params: req.params,
-      query: req.query,
-      body: req.body,
+      ...validatedInputs<P, Q, B>(req),
       services,
     });
     if (res.headersSent) {
@@ -410,7 +487,7 @@ function respond(def: AnyRouteDef, services: RouteServices): RouterHandler {
     }
 
     const status = result.status ?? fallback;
-    const schema = def.responses[status];
+    const schema: AnySchema | null | undefined = def.responses[status];
 
     if (mode !== "off") {
       const issues = await responseIssues(schema, status, result.body);
@@ -443,10 +520,10 @@ function respond(def: AnyRouteDef, services: RouteServices): RouterHandler {
  * issues (target `status` or `body`, `key` the status): none when it matches.
  * Issues come from @bunnery/common's runner, so no message quotes the body.
  */
-async function responseIssues(
-  schema: Schema<any, any> | null | undefined,
+async function responseIssues<TBody>(
+  schema: AnySchema | null | undefined,
   status: number,
-  body: unknown,
+  body: TBody,
 ): Promise<ValidationIssue<"status" | "body">[]> {
   const key = String(status);
   if (schema === undefined) {
@@ -508,27 +585,60 @@ function pathOnlyInput<P>(params: P): {
  * when the params are invalid or the route has no target — `authorize` is then
  * asked without one.
  */
-function targetFromPath(
-  def: AnyRouteDef,
+function targetFromPath<P, Q, B, R extends RouteResponses, PIn, QIn, BIn>(
+  def: RouteDef<P, Q, B, R, PIn, QIn, BIn>,
 ): ((req: BunRequest) => Promise<AuthorizeTarget | undefined>) | undefined {
   const { target, pathTarget } = def;
   const read =
     pathTarget ??
-    (target ? (params: unknown) => target(pathOnlyInput(params)) : undefined);
+    (target ? (params: P) => target(pathOnlyInput(params)) : undefined);
   if (!read) {
     return undefined;
   }
+  const schema = def.params;
   return async (req) => {
-    let params: unknown = req.params;
-    if (def.params) {
-      const result = await def.params["~standard"].validate(req.params);
-      if (result.issues) {
-        return undefined;
-      }
-      params = result.value;
+    if (!schema) {
+      // No params schema: the path's params are what the route reads.
+      return read(validatedInputs<P, Q, B>(req).params);
     }
-    return read(params);
+    const result = await schema["~standard"].validate(req.params);
+    return result.issues ? undefined : read(result.value);
   };
+}
+
+/** The authorize step's `target` reader, over the validated inputs. */
+function targetReader<P, Q, B, R extends RouteResponses, PIn, QIn, BIn>(
+  def: RouteDef<P, Q, B, R, PIn, QIn, BIn>,
+): ((req: BunRequest) => AuthorizeTarget) | undefined {
+  const { target } = def;
+  return target
+    ? (req: BunRequest) => target(validatedInputs<P, Q, B>(req))
+    : undefined;
+}
+
+/** Registers `handlers` on `router` for one method and path. */
+function registerVerb(
+  router: BunRouter,
+  method: RouteMethod,
+  path: string,
+  handlers: readonly RouterHandler[],
+): void {
+  switch (method) {
+    case "GET":
+      router.get(path, ...handlers);
+      return;
+    case "POST":
+      router.post(path, ...handlers);
+      return;
+    case "PUT":
+      router.put(path, ...handlers);
+      return;
+    case "PATCH":
+      router.patch(path, ...handlers);
+      return;
+    case "DELETE":
+      router.delete(path, ...handlers);
+  }
 }
 
 /** Joins `basePath` and a route path. */
@@ -546,7 +656,7 @@ export function joinPath(basePath: string, path: string): string {
 function selfAuthorizedGate(
   def: AnyRouteDef,
   config: ResolvedJobsApiConfig,
-  failures: WeakMap<BunRequest, unknown>,
+  failures: WeakMap<BunRequest, DeferredFailure>,
 ): RouterHandler {
   return async (req, _res, next) => {
     tagRequestAction(req, def.action);
@@ -561,7 +671,7 @@ function selfAuthorizedGate(
     if (!decision.allow) {
       return next(denialError(decision));
     }
-    return next(failures.get(req) as Error);
+    return next(failures.get(req));
   };
 }
 
@@ -624,7 +734,7 @@ export function registerRoutes(
     // Checks whose failure must not be answered before `authorize`: each
     // records the first failure instead of answering it, and the authorize
     // step decides what the client is told.
-    const failures = new WeakMap<BunRequest, unknown>();
+    const failures = new WeakMap<BunRequest, DeferredFailure>();
     const deferred = (handler: RouterHandler) =>
       deferFailure(handler, failures);
     const handlers: RouterHandler[] = [];
@@ -667,8 +777,8 @@ export function registerRoutes(
     if (Object.keys(schemas).length > 0) {
       handlers.push(deferred(validator));
     }
-    const target = def.target;
-    const pathTarget = targetFromPath(def);
+    const target = def[OPEN_ROUTE](targetReader);
+    const pathTarget = def[OPEN_ROUTE](targetFromPath);
     if (def.authorizesItself === true) {
       handlers.push(selfAuthorizedGate(def, config, failures));
     } else {
@@ -677,31 +787,16 @@ export function registerRoutes(
           route: { method: def.method, path: def.path },
           pending: (req) => failures.get(req),
           ...(pathTarget ? { pathTarget } : {}),
-          ...(target
-            ? {
-                target: (req: BunRequest) =>
-                  target({
-                    params: req.params,
-                    query: req.query,
-                    body: req.body,
-                  }),
-              }
-            : {}),
+          ...(target ? { target } : {}),
         }),
       );
     }
     // The terminal layer carries the route's contract, so a route listing
     // (`getContract(layer)`, `describeContract`) finds params, query, body
     // and responses on it, though the validator layer is wrapped.
-    handlers.push(forwardContract(respond(def, services), validator));
-
-    const verb = def.method.toLowerCase() as Lowercase<RouteMethod>;
-    // eslint-disable-next-line @typescript-eslint/unbound-method -- oven-sh/bun#45784: a union-keyed method, bound by .call below
-    const register = router[verb] as unknown as (
-      path: string,
-      ...callbacks: RouterHandler[]
-    ) => unknown;
-    register.call(router, def.path, ...handlers);
+    const handler = def[OPEN_ROUTE]((typed) => respond(typed, services));
+    handlers.push(forwardContract(handler, validator));
+    registerVerb(router, def.method, def.path, handlers);
 
     registered.push({
       method: def.method,

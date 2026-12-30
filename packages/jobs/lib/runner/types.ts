@@ -535,13 +535,14 @@ export interface RunHandle {
   /** Aborts the run; `force` skips to the end of the kill escalation. */
   abort: (reason: string, options?: { force?: boolean }) => void;
   /**
-   * Sends a message to the running handler. `unknown` on purpose: this is the
+   * Sends a message to the running handler, whatever its type: this is the
    * transport-level handle, like `ExecutorHandle`. `BunRunner.send()` is the
-   * typed entry point. A generic parameter here would make every `BunRunner`
-   * invariant in its message type, so typed runners could no longer share a
-   * registry such as `BunRunnerManager`.
+   * typed entry point. A type parameter on the handle would make every
+   * `BunRunner` invariant in its message type, so typed runners could no
+   * longer share a registry such as `BunRunnerManager`; one on the method
+   * does not.
    */
-  send: (message: unknown) => boolean;
+  send: <TMessage>(message: TMessage) => boolean;
   /**
    * Resolves when the run settles and its outcome is recorded. For a
    * `worker-thread` run the runner ended (`timeout` or `killed`), that is once

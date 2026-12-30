@@ -349,9 +349,9 @@ for (const engine of ENGINES) {
         expect((await driver.getJob(q, "masked"))?.opts.explicit).toBe(
           JOB_OPTION_BITS.timeout | JOB_OPTION_BITS.priority,
         );
-        expect((await driver.getJob(q, "odd"))?.opts.explicit).toBe(
-          "4" as unknown as number,
-        );
+        // Left alone in the row; read back as no mask, which is how every
+        // reader of the mask (the planner, the other drivers) treats it.
+        expect((await driver.getJob(q, "odd"))?.opts.explicit).toBeUndefined();
         const legacy = (await driver.getJob(q, "legacy"))!;
         expect(legacy.opts.explicit).toBeUndefined();
         expect(legacy.opts.priority).toBe(1);

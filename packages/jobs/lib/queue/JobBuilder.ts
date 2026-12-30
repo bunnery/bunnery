@@ -13,6 +13,7 @@ import {
 import { addDefinedJob, splitDefinitionDefaults } from "./BunQueue";
 import { JOB_ROUTER } from "./jobRouter";
 import { assertTimeZone } from "./repeat";
+import { typedJob, typedMaker } from "./Job";
 
 /**
  * Where a builder's job goes for one queue name, and what that queue applies.
@@ -22,7 +23,7 @@ import { assertTimeZone } from "./repeat";
  */
 export interface JobRoute {
   /** The queue the job is added to. */
-  queue: BunQueue<unknown, unknown, string>;
+  queue: BunQueue;
   /**
    * A `define()` definition's options, applied under the builder's own: the
    * registry queue's, for a defined name; nothing on any other queue.
@@ -158,7 +159,7 @@ export type RepeatEveryOptions = Omit<RepeatOptions, "cron" | "every">;
 export class JobBuilder<
   TData = unknown,
   TResult = unknown,
-  TJob extends Job<unknown, unknown> = Job<TData, TResult>,
+  TJob extends Job = Job<TData, TResult>,
 > {
   /** The queue the job will be added to; `toQueue()` changes it. */
   #queue: BunQueue<TData, TResult, string>;
@@ -241,6 +242,7 @@ export class JobBuilder<
 
   /** Makes a route this builder's: its queue and its defaults. */
   #apply(route: JobRoute): void {
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a typed view of a stored job: the queue, builder or registry that made it declares its data, result and children types, which its schemas check when given
     this.#queue = route.queue as BunQueue<TData, TResult, string>;
     this.#defaults = route.defaults;
   }
@@ -303,7 +305,7 @@ export class JobBuilder<
     }
 
     // The same object: only the types change, to the named queue's.
-    return this as unknown as JobBuilder<TQueueData, TQueueResult>;
+    return typedMaker<JobBuilder<TQueueData, TQueueResult>>(this);
   }
 
   /**
@@ -760,22 +762,22 @@ export class JobBuilder<
     const job = await addDefinedJob(
       this.#queue,
       this.#name,
-      this.#data as TData,
+      this.#data,
       options,
       definition,
     );
 
     // The job the queue built; `TJob` only says, where a typed context made
     // this builder, which name that job was added under.
-    return job as TJob;
+    return typedJob<TJob>(job);
   }
 }
 
 /** Refuses an options object that says one thing under both of its names. */
-function rejectBoth(
-  options: JobBuilderOptions<unknown>,
-  builderName: keyof JobBuilderOptions<unknown>,
-  rawName: keyof JobBuilderOptions<unknown>,
+function rejectBoth<TData>(
+  options: JobBuilderOptions<TData>,
+  builderName: keyof JobBuilderOptions<TData>,
+  rawName: keyof JobBuilderOptions<TData>,
 ): void {
   if (options[builderName] !== undefined && options[rawName] !== undefined) {
     throw new ConfigError(

@@ -8,8 +8,9 @@ import type {
   WorkerEventName,
   WorkerEventPayloads,
 } from "../../shared/events";
+import type { JsonValue } from "@bunnery/contract";
 import type { ErrorWire, EventWire } from "../contract/ws";
-import type { Infer, Schema } from "../schema/builder";
+import type { AnySchema, Infer, Schema } from "../schema/builder";
 import {
   WORKER_CONFIG_KEYS,
   WORKER_CONTROL_ACTIONS,
@@ -18,6 +19,15 @@ import {
 import { SUMMON_OUTCOMES, SUMMON_REASONS } from "../contract/constants";
 import { s } from "../schema/builder";
 import { ErrorDtoSchema, JOB_STATES } from "../schemas/common";
+
+/** A schema of any input whose output is `TOut`: what a payload table states. */
+type OutputSchema<TOut> = AnySchema & {
+  /** The Standard Schema properties, read for the output type alone. */
+  readonly "~standard": {
+    /** The output type it validates into. */
+    readonly types?: { readonly output: TOut } | undefined;
+  };
+};
 
 /**
  * The schema of every event the socket carries, by name.
@@ -128,6 +138,8 @@ export const QUEUE_EVENT_PAYLOADS = {
   }),
   completed: s.object({
     id: JobId,
+    // A return value crosses the socket as JSON, whatever the processor
+    // returned in process.
     returnValue: s.unknown({ description: "The processor's return value." }),
   }),
   failed: s.object({ id: JobId, error: ErrorDtoSchema }),
@@ -211,7 +223,9 @@ export const QUEUE_EVENT_PAYLOADS = {
     ),
   }),
 } satisfies {
-  [K in QueueEventName]: Schema<WirePayload<QueueEventPayloads[K]>, any>;
+  [K in QueueEventName]: OutputSchema<
+    WirePayload<QueueEventPayloads<JsonValue>[K]>
+  >;
 };
 
 /** What each runner event carries on the wire. */
@@ -247,7 +261,7 @@ export const RUNNER_EVENT_PAYLOADS = {
     }),
   }),
 } satisfies {
-  [K in RunnerEventName]: Schema<WirePayload<RunnerEventPayloads[K]>, any>;
+  [K in RunnerEventName]: OutputSchema<WirePayload<RunnerEventPayloads[K]>>;
 };
 
 /** A worker's incarnation id. */
@@ -315,14 +329,14 @@ export const WORKER_EVENT_PAYLOADS = {
     ),
   }),
 } satisfies {
-  [K in WorkerEventName]: Schema<WirePayload<WorkerEventPayloads[K]>, any>;
+  [K in WorkerEventName]: OutputSchema<WirePayload<WorkerEventPayloads[K]>>;
 };
 
 /** Queue events whose schema is looser or stricter than the payload type. */
 type QueueMismatch = {
   [K in QueueEventName]: Equivalent<
     Infer<(typeof QUEUE_EVENT_PAYLOADS)[K]>,
-    WirePayload<QueueEventPayloads[K]>
+    WirePayload<QueueEventPayloads<JsonValue>[K]>
   > extends true
     ? never
     : K;
@@ -411,19 +425,25 @@ const WORKER_EVENT_SUMMARIES: Record<WorkerEventName, string> = {
 };
 
 /** Every queue event name, in declaration order. */
-export const QUEUE_EVENT_NAMES = Object.keys(
+export const QUEUE_EVENT_NAMES: readonly QueueEventName[] = Object.keys(
   QUEUE_EVENT_PAYLOADS,
-) as QueueEventName[];
+).filter((name): name is QueueEventName =>
+  Object.hasOwn(QUEUE_EVENT_PAYLOADS, name),
+);
 
 /** Every runner event name, in declaration order. */
-export const RUNNER_EVENT_NAMES = Object.keys(
+export const RUNNER_EVENT_NAMES: readonly RunnerEventName[] = Object.keys(
   RUNNER_EVENT_PAYLOADS,
-) as RunnerEventName[];
+).filter((name): name is RunnerEventName =>
+  Object.hasOwn(RUNNER_EVENT_PAYLOADS, name),
+);
 
 /** Every worker event name, in declaration order. */
-export const WORKER_EVENT_NAMES = Object.keys(
+export const WORKER_EVENT_NAMES: readonly WorkerEventName[] = Object.keys(
   WORKER_EVENT_PAYLOADS,
-) as WorkerEventName[];
+).filter((name): name is WorkerEventName =>
+  Object.hasOwn(WORKER_EVENT_PAYLOADS, name),
+);
 
 /**
  * The error and event types an `event` frame carries: defined once, in the
@@ -448,9 +468,36 @@ export interface EventDescriptor {
   /** One-line summary. */
   summary: string;
   /** The payload schema, named `<Kind><Type>Payload`. */
-  payload: Schema<unknown>;
+  payload: AnySchema;
   /** The event DTO schema (`EventDto` for this event), named `<Kind><Type>Event`. */
-  event: Schema<unknown>;
+  event: Schema<EventEnvelope>;
+}
+
+/** What any event carries: one of the payload schemas' outputs. */
+export type EventPayloadDto =
+  | Infer<(typeof QUEUE_EVENT_PAYLOADS)[QueueEventName]>
+  | Infer<(typeof RUNNER_EVENT_PAYLOADS)[RunnerEventName]>
+  | Infer<(typeof WORKER_EVENT_PAYLOADS)[WorkerEventName]>;
+
+/**
+ * Any event as its DTO schema describes it: the envelope, with a payload that
+ * is one of the payload schemas' outputs.
+ */
+export interface EventEnvelope {
+  /** Envelope version. */
+  v: 1;
+  /** Which subsystem emitted it. */
+  kind: EventDescriptor["kind"];
+  /** The event name. */
+  type: string;
+  /** The queue, runner or worker it is about. */
+  target: string;
+  /** The job, run or worker it is about, where it is about one. */
+  id?: string;
+  /** When it was emitted, epoch ms. */
+  at: number;
+  /** What it carries. */
+  payload: EventPayloadDto;
 }
 
 /** What a kind's `target` names, for the documents. */
@@ -471,7 +518,7 @@ const ID_DESCRIPTIONS: Record<EventDescriptor["kind"], string> = {
 function describe(
   kind: EventDescriptor["kind"],
   type: string,
-  payload: Schema<any>,
+  payload: Schema<EventPayloadDto>,
   summary: string,
 ): EventDescriptor {
   const base = `${pascal(kind)}${pascal(type)}`;
@@ -534,8 +581,9 @@ export const WORKER_EVENTS: readonly EventDescriptor[] = WORKER_EVENT_NAMES.map(
 );
 
 /** Any event as a client receives it: one of the event DTO schemas. */
-export const EventDtoSchema = s.union(
-  ...([...QUEUE_EVENTS, ...RUNNER_EVENTS, ...WORKER_EVENTS].map(
-    (event) => event.event,
-  ) as [Schema<unknown>, ...Schema<unknown>[]]),
-);
+const [FIRST_EVENT, ...OTHER_EVENTS] = [
+  ...QUEUE_EVENTS,
+  ...RUNNER_EVENTS,
+  ...WORKER_EVENTS,
+].map((event) => event.event);
+export const EventDtoSchema = s.union(FIRST_EVENT!, ...OTHER_EVENTS);

@@ -9,7 +9,7 @@ import type {
 import type { FacetReadiness } from "../provider/configure";
 import type { ProviderErrorKind } from "../provider/errors";
 import type { LocalAddedJob } from "../queue/BunQueue";
-import type { LogFields, Logger } from "../shared/logger";
+import type { LogFields, Logger, LogValue } from "../shared/logger";
 import type { SummonClaim } from "./claim";
 import type {
   GroupCircuitNote,
@@ -72,13 +72,18 @@ import { MAX_TIMER_MS } from "../queue/BunQueueWorker";
 import { setReservedState } from "../queue/windows";
 import { CHILD_ENV } from "../runner/protocol";
 import { TypedEmitterBase } from "../shared/emitter";
-import { ConfigError, JobsError } from "../shared/errors";
+import {
+  ConfigError,
+  JobsError,
+  readContextValue,
+  readErrorCode,
+} from "../shared/errors";
 import {
   isolationShortfall,
   NO_ISOLATION,
   readIsolationRequirement,
 } from "./isolation";
-import { queueEvent } from "../shared/events";
+import { queueEventFrom } from "../shared/events";
 import { newId, newToken } from "../shared/ids";
 import { assertNamespace, assertSegment } from "../shared/keys";
 import { createJobsLogger } from "../shared/logger";
@@ -398,7 +403,7 @@ function nonNegativeInt(name: string, value: number): number {
 export const CODE_SHAPED = /^[\w.:-]{1,64}$/;
 
 /** `value` if it is a code-shaped string, else `undefined`. */
-function codeShaped(value: unknown): string | undefined {
+function readCodeShaped(value: unknown): string | undefined {
   return typeof value === "string" && CODE_SHAPED.test(value)
     ? value
     : undefined;
@@ -414,7 +419,7 @@ function codeShaped(value: unknown): string | undefined {
  * redaction pattern either: only a declared secret is redacted from it, and
  * the detail is served to API clients.
  */
-function errorDetail(error: unknown): string {
+function errorDetail<TError>(error: TError): string {
   if (error instanceof SummonTimeoutError) {
     return "timeout";
   }
@@ -423,12 +428,12 @@ function errorDetail(error: unknown): string {
   }
   const provider = providerErrorFacts(error);
   if (provider !== undefined) {
-    return codeShaped(provider.platformCode) ?? provider.code;
+    return readCodeShaped(provider.platformCode) ?? provider.code;
   }
   if (error instanceof Error) {
     return (
-      codeShaped((error as { code?: unknown }).code) ??
-      codeShaped(error.name) ??
+      readCodeShaped(readErrorCode(error)) ??
+      readCodeShaped(error.name) ??
       "error"
     );
   }
@@ -456,7 +461,7 @@ class ProviderNotReadyError extends Error {
     /** The attempt's detail: `"ready timed out"`, or the failure's code or name. */
     readonly detail: string,
     /** What validation threw, when it threw. */
-    cause?: unknown,
+    cause?: Error,
   ) {
     super(
       detail === READY_TIMED_OUT
@@ -474,7 +479,7 @@ class ProviderNotReadyError extends Error {
  * wait the platform asked for, and whether it was one at all. Anything else is
  * `transient`, as every failure was before provider errors existed.
  */
-function classify(failure: unknown): {
+function classify<TFailure>(failure: TFailure): {
   /** How it is treated. */
   kind: ProviderErrorKind;
   /** The platform's requested wait, for `throttled` and `quota`. */
@@ -620,17 +625,34 @@ const OVERRIDE_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * A shared unit's marker seen with the group members it may also hold: the
+ * entry it is read from carries them beside the marker's own.
+ */
+function sharedView(marker: SummonMarker): SharedSummonMarker {
+  return marker;
+}
+
+/**
+ * The same record with no prototype, so a key such as `__proto__` reads as
+ * the entry it is. `Object.fromEntries` makes every key an own property.
+ */
+function nullPrototype<TRecord extends object>(record: TRecord): TRecord {
+  Object.setPrototypeOf(record, null);
+  return record;
+}
+
+/**
  * The value `options` gives at a dotted policy path (`backoff.initial`), or
  * `undefined` when it gives none: a step through anything but an object
  * (`budget: false`, `group.circuit: true`) gives none.
  */
-function policyValueAt(options: object, path: string): unknown {
-  let value: unknown = options;
+function policyValueAt(options: object, path: string): LogValue {
+  let value: LogValue = options;
   for (const segment of path.split(".")) {
     if (typeof value !== "object" || value === null) {
       return undefined;
     }
-    value = (value as Record<string, unknown>)[segment];
+    value = readContextValue(Reflect.get(value, segment));
   }
   return value;
 }
@@ -917,6 +939,14 @@ export function speaksLookup(
  *   is not a valid segment (or is the reserved `__bunjobs`), a queue named
  *   twice, and `overrides` without `queues`.
  */
+/**
+ * Whether `queues` is a list, as a caller without types may pass anything:
+ * a plain boolean, so the typed list stays typed.
+ */
+function isQueueList(queues: readonly string[]): boolean {
+  return Array.isArray(queues);
+}
+
 function controllerQueues(
   options: SummonControllerOptions,
   group: ResolvedSummonGroup | undefined,
@@ -952,17 +982,17 @@ function controllerQueues(
   if (!shared) {
     throw new ConfigError(
       'queues is for a shared unit: set group: { name, unit: "shared" }, or build one controller per queue',
-      { queues: Array.isArray(queues) ? [...queues] : String(queues) },
+      { queues: isQueueList(queues) ? [...queues] : String(queues) },
     );
   }
-  if (!Array.isArray(queues) || queues.length === 0) {
+  if (!isQueueList(queues) || queues.length === 0) {
     throw new ConfigError("queues must name at least one queue", {
       group: group.name,
     });
   }
   const seen = new Set<string>();
-  return queues.map((name: unknown, index) => {
-    const checked = assertSegment(name as string, `queues[${index}]`);
+  return queues.map((name, index) => {
+    const checked = assertSegment(name, `queues[${index}]`);
     if (seen.has(checked)) {
       throw new ConfigError(
         `queues names "${checked}" twice: a shared unit runs one worker per queue`,
@@ -1090,7 +1120,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
    * style without `release`, a lifetime over the platform's cap, …): as
    * permanent as at construction, so every check throws it.
    */
-  #adoptError: unknown;
+  #adoptError: LogValue;
   /** Whether the current run of not-ready attempts has been warned about. */
   #warnedNotReady = false;
   /** Whether `#adoptError` has been logged by a triggered check; every check still throws it. */
@@ -1146,7 +1176,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
   /** The poll timer, while armed. */
   #pollTimer: ReturnType<typeof setInterval> | undefined;
   /** Every check, chained, so two never interleave in one controller. */
-  #chain: Promise<unknown> = Promise.resolve();
+  #chain: Promise<void> = Promise.resolve();
   /** Whether a triggered check is queued and not yet started, so triggers coalesce. */
   #triggerQueued = false;
   /** Whether `close()` was called. */
@@ -1744,7 +1774,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
     /** The policy's `jobsPerWorker`. */
     jobsPerWorker: number,
   ): Map<string, QueueCapacity> {
-    const overrides: unknown = options.overrides;
+    const overrides = options.overrides;
     if (
       overrides !== undefined &&
       (typeof overrides !== "object" ||
@@ -1756,7 +1786,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         { overrides: String(overrides) },
       );
     }
-    const given = (overrides ?? {}) as Record<string, unknown>;
+    const given = overrides ?? {};
     for (const [queue, override] of Object.entries(given)) {
       if (!this.queues.includes(queue)) {
         throw new ConfigError(
@@ -1785,11 +1815,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
     }
     const capacities = new Map<string, QueueCapacity>();
     for (const queue of this.queues) {
-      const override = (
-        Object.hasOwn(given, queue) ? given[queue] : undefined
-      ) as
-        | Pick<SummonControllerOptions, "jobsPerWorker" | "maxWorkers">
-        | undefined;
+      const override = Object.hasOwn(given, queue) ? given[queue] : undefined;
       let max = clamped;
       if (override?.maxWorkers !== undefined) {
         const own = positiveInt(
@@ -2743,7 +2769,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
       // The group entry's conventions: limits absent while off, and each
       // queue's share of the day's attempts — one for every member (Q8),
       // since one unit serves them all.
-      const shared = marker as SharedSummonMarker;
+      const shared: SharedSummonMarker = marker;
       // The group's own limits, `group.budget`, as every writer of the entry
       // records them: a reader with no controller shows them as the group's.
       // The limits this unit holds the count to (Q2: the stricter of these
@@ -2836,7 +2862,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
     // Step 7: call — unless the provider was not ready, which fails the
     // attempt without one.
     let result: SummonResult | undefined;
-    let failure: unknown = notReady;
+    let failure: LogValue = notReady;
     let called = false;
     if (notReady === undefined) {
       [result, failure, called] = await this.#summon(
@@ -2890,7 +2916,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
     reason: SummonReason,
     /** Every queue's reading, for a shared unit's `demands`. */
     readings: readonly QueueReading[],
-  ): Promise<[SummonResult | undefined, unknown, boolean]> {
+  ): Promise<[SummonResult | undefined, LogValue, boolean]> {
     const capabilities = this.#capabilities;
     const facet = this.#facet;
     let called = false;
@@ -2918,8 +2944,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         ...(this.#shared
           ? {
               demands: Object.freeze(
-                Object.assign(
-                  Object.create(null) as Record<string, QueueDemand>,
+                nullPrototype(
                   Object.fromEntries(
                     readings.map((reading) => [reading.queue, reading.demand]),
                   ),
@@ -2935,7 +2960,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
       }, id);
       return [result, undefined, called];
     } catch (error) {
-      return [undefined, error, called];
+      return [undefined, readContextValue(error), called];
     }
   }
 
@@ -2969,7 +2994,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
       const failure =
         error instanceof ProviderNotReadyError
           ? error
-          : new ProviderNotReadyError(errorDetail(error), error);
+          : new ProviderNotReadyError(errorDetail(error), readError(error));
       if (failure.detail === READY_TIMED_OUT) {
         // Not memoized: the next attempt starts a fresh validation. Only the
         // one this wait joined: another controller's newer one is left alone.
@@ -3036,7 +3061,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
           const failure =
             error instanceof ProviderNotReadyError
               ? error
-              : new ProviderNotReadyError(errorDetail(error), error);
+              : new ProviderNotReadyError(errorDetail(error), readError(error));
           if (failure.detail === READY_TIMED_OUT) {
             pending.abandon(settling);
           }
@@ -3081,7 +3106,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
     try {
       this.#bind(facet, facet.capabilities);
     } catch (error) {
-      this.#adoptError = error;
+      this.#adoptError = readContextValue(error);
       throw error;
     }
     this.#warnShortGrace();
@@ -3641,21 +3666,23 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
     hook: (failure: SummonFailure) => void | Promise<void>,
     failure: SummonFailure,
   ): void {
-    const warn = (error: unknown): void => {
+    const warn = <TError>(error: TError): void => {
       this.#logger.warn("onSummonFailed threw; summoning goes on", {
-        error,
+        error: readContextValue(error),
         outcome: failure.outcome,
         ...(failure.id === undefined ? {} : { id: failure.id }),
       });
     };
     try {
-      const answered: unknown = hook(failure);
+      // Read as answered: a hook without types may return any thenable.
+      const answered = readContextValue(hook(failure));
       if (
         typeof answered === "object" &&
         answered !== null &&
-        typeof (answered as PromiseLike<unknown>).then === "function"
+        "then" in answered &&
+        typeof answered.then === "function"
       ) {
-        Promise.resolve(answered as PromiseLike<unknown>).then(undefined, warn);
+        Reflect.apply(answered.then, answered, [undefined, warn]);
       }
     } catch (error) {
       warn(error);
@@ -3770,14 +3797,9 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
     // A shared unit's event goes to every queue it serves, so each queue's
     // listeners hear it once (§4.6): N publishes, and events are rare.
     const envelopes = this.queues.map((target) =>
-      queueEvent(
-        {
-          ns: this.namespace,
-          target,
-          type: "summon",
-          origin: this.#origin,
-        },
-        event,
+      queueEventFrom(
+        { ns: this.namespace, target, origin: this.#origin },
+        { type: "summon", payload: event },
       ),
     );
     this.#publishing = this.#publishing.then(async () => {
@@ -4067,7 +4089,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
     count: number,
     reason: SummonReason,
     result: SummonResult | undefined,
-    failure: unknown,
+    failure: LogValue,
     /** When the attempt was claimed, epoch ms, when the provider was never called or answered `at-capacity`; else `undefined`. */
     claimedAt: number | undefined,
   ): Promise<{
@@ -4134,9 +4156,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
       // cleared it with the counts.
       const dayBefore = marker.budget.day;
       refundBudget(marker, id, claimedAt);
-      const shares = this.#shared
-        ? (marker as SharedSummonMarker).queues
-        : undefined;
+      const shares = this.#shared ? sharedView(marker).queues : undefined;
       if (marker.budget.day < dayBefore && shares !== undefined) {
         // A shared unit's refund gives back every member's share too.
         for (const queue of this.queues) {
@@ -4863,10 +4883,8 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
     const circuitOpenUntil = Math.max(
       marker.circuitOpenUntil ?? 0,
       this.#shared
-        ? (ownValue(
-            (marker as SharedSummonMarker).circuits,
-            this.#summoner.provider.kind,
-          )?.openUntil ?? 0)
+        ? (ownValue(sharedView(marker).circuits, this.#summoner.provider.kind)
+            ?.openUntil ?? 0)
         : 0,
     );
     const overlaps = [...new Set([...this.#overlaps.values()].flat())].sort();
@@ -5117,7 +5135,9 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
       return this.#summoner.describe();
     } catch (error) {
       const code =
-        error instanceof Error ? (error as { code?: unknown }).code : undefined;
+        error instanceof Error
+          ? readContextValue(Reflect.get(error, "code"))
+          : undefined;
       this.#providerLogger().error(
         "the summoner's describe() threw; its facts are left out of the status",
         {
@@ -5232,7 +5252,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         // controllers of the group opened for this kind holds the unit back
         // as its own does, so a reset closes it too, whatever `group.circuit`
         // says.
-        const shared = marker as SharedSummonMarker;
+        const shared: SharedSummonMarker = marker;
         const kind = this.#summoner.provider.kind;
         if (
           shared.circuits !== undefined &&

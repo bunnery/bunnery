@@ -23,7 +23,7 @@
 import { ConfigError as BunCommonConfigError } from "@bunnery/common";
 import { resolveDocsCdn as resolveDocsCdnBase } from "@bunnery/common/lib/docs/viewer";
 import type { JobsApiDocsOptions } from "../config";
-import { ConfigError } from "../../shared/errors";
+import { ConfigError, readContext } from "../../shared/errors";
 
 export { assetUrl } from "@bunnery/common/lib/docs/viewer";
 
@@ -120,7 +120,7 @@ export function resolveDocsCdn(
     return resolveDocsCdnBase(DOCS_CDN, docs === false ? undefined : docs?.cdn);
   } catch (error) {
     if (error instanceof BunCommonConfigError) {
-      throw new ConfigError(error.message, error.details);
+      throw new ConfigError(error.message, readContext(error.details));
     }
     throw error;
   }

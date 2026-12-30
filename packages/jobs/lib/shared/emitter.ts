@@ -2,6 +2,12 @@ import type { TypedEmitter } from "@bunnery/common";
 import { EventEmitter } from "node:events";
 
 /**
+ * A listener as `node:events` declares the ones it holds: what every event
+ * map's entries must be.
+ */
+export type EmitterListener = Parameters<EventEmitter["on"]>[1];
+
+/**
  * A typed event surface backed by a lazily-created `node:events` emitter.
  *
  * `BunRunner`, `BunQueue` and `BunQueueWorker` all emit events, and all of
@@ -20,8 +26,8 @@ import { EventEmitter } from "node:events";
  * free of casts: it never has to prove, generically, what only the map says.
  */
 export abstract class TypedEmitterBase<
-  Events extends Record<string, (...args: any[]) => any>,
-  EmitEvents extends Record<string, (...args: any[]) => any> = Events,
+  Events extends Record<string, EmitterListener>,
+  EmitEvents extends Record<string, EmitterListener> = Events,
 > implements TypedEmitter<Events> {
   /** The emitter, absent until something listens. */
   #emitter: EventEmitter | undefined = undefined;
@@ -49,8 +55,8 @@ export abstract class TypedEmitterBase<
   }
 
   /** The event name as `node:events` wants it. */
-  #name(event: keyof Events): string | symbol {
-    return event as string | symbol;
+  #name(event: PropertyKey): string | symbol {
+    return typeof event === "number" ? String(event) : event;
   }
 
   /** Notes a listener added for `event`. */
@@ -142,6 +148,7 @@ export abstract class TypedEmitterBase<
   }
 
   listeners<E extends keyof Events>(event: E): Events[E][] {
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the emitter holds only the listeners on() registered under this event's typed name
     return (this.#emitter?.listeners(this.#name(event)) ?? []) as Events[E][];
   }
 
@@ -171,7 +178,7 @@ export abstract class TypedEmitterBase<
       // The raw emitter rather than `emit`, which is typed for listeners and
       // may describe these arguments more narrowly than this class can.
       return this.#emitter
-        ? this.#emitter.emit(event as string | symbol, ...args)
+        ? this.#emitter.emit(this.#name(event), ...args)
         : false;
     } catch {
       return true;
@@ -210,6 +217,12 @@ export abstract class TypedEmitterBase<
       return heard;
     }
 
-    return this.safeEmit(scoped, ...(args as never)) || heard;
+    try {
+      // The raw emitter, as in `safeEmit`: the scoped name is not a key of
+      // the event map, and carries the same arguments as `event`.
+      return this.#emitter!.emit(scoped, ...args) || heard;
+    } catch {
+      return true;
+    }
   }
 }

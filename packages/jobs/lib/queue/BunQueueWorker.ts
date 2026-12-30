@@ -14,17 +14,12 @@ import type {
   WorkerConfigInfo,
   WorkerControlInfo,
 } from "../drivers/index";
-import type {
-  QueueEventName,
-  QueueEventPayloads,
-  WorkerEventPayloads,
-} from "../shared/events";
+import type { QueueEventMessage, WorkerEventMessage } from "../shared/events";
 import type { Logger } from "../shared/logger";
 import type {
   WorkerConfigKey,
   WorkerConfigPatch,
   WorkerConfigValues,
-  WorkerEventName,
   WorkerState,
   WorkerStopPersistence,
   WorkerSummonInfo,
@@ -57,7 +52,6 @@ import process from "node:process";
 import {
   createDeferred,
   deserializeError,
-  jsonClone,
   serializeError,
   sleep,
   withTimeout,
@@ -92,7 +86,7 @@ import {
   LockLostError,
   UnrecoverableJobError,
 } from "../shared/errors";
-import { queueEvent, workerEvent } from "../shared/events";
+import { queueEventFrom, workerEventFrom } from "../shared/events";
 import { HOST, newClaimToken, newId, newToken } from "../shared/ids";
 import { assertNamespace, assertSegment } from "../shared/keys";
 import { createJobsLogger } from "../shared/logger";
@@ -115,7 +109,7 @@ import { BunQueue } from "./BunQueue";
 import { claimGateOf } from "./claimGate";
 import { addDeadLetter, selfLetterError } from "./deadLetter";
 import { noteScheduled, scheduleEpoch } from "./delayedHints";
-import { Job } from "./Job";
+import { Job, readDeclaredData, typedJob } from "./Job";
 import { JobDefaultsCache, overlayJobDefaults } from "./jobDefaults";
 import {
   checkJobDataWrite,
@@ -159,6 +153,9 @@ import {
   FileTargetExecutor,
   resolveWorkerTarget,
 } from "./workerTarget";
+import { toJson } from "../shared/json";
+import type { JsonValue } from "@bunnery/common/contract";
+import { readError } from "@bunnery/common/contract";
 
 /**
  * The names of the errors that end a job's retries. By name as well as by
@@ -198,9 +195,9 @@ const MINUTE_SWEEP_LEASE = `${RESERVED_STATE_PREFIX}msweep`;
  */
 interface SweepLease {
   /** The id of the worker that holds the lease. */
-  holder?: unknown;
+  holder?: string;
   /** The epoch millisecond the lease lapses at, if nobody renews it. */
-  until?: unknown;
+  until?: number;
   /**
    * The holder's cadence for this sweep, in milliseconds — what the queue is
    * actually swept at while this worker holds the lease, and what a faster
@@ -208,7 +205,29 @@ interface SweepLease {
    * written before this was recorded; see
    * {@link SWEEP_LEASE_TAKEOVER_FACTOR}.
    */
-  cadence?: unknown;
+  cadence?: number;
+}
+
+/**
+ * A stored sweep lease, read: `null` for anything that is not an object, and
+ * each field kept only when it has its type, so a malformed one reads as
+ * absent — a lease with no holder or no time left, which a worker may take.
+ */
+function readSweepLease(value: unknown): SweepLease | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return null;
+  }
+  const lease: SweepLease = {};
+  if ("holder" in value && typeof value.holder === "string") {
+    lease.holder = value.holder;
+  }
+  if ("until" in value && typeof value.until === "number") {
+    lease.until = value.until;
+  }
+  if ("cadence" in value && typeof value.cadence === "number") {
+    lease.cadence = value.cadence;
+  }
+  return lease;
 }
 
 /**
@@ -357,7 +376,7 @@ type SettledOutcome =
       /** It completed. */
       completed: true;
       /** What its processor returned, as stored. */
-      value: unknown;
+      value: JsonValue;
     }
   | {
       /** It failed for good. */
@@ -644,11 +663,11 @@ function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   if (signal.aborted) {
     // A late settlement of `work` is not this caller's to hear.
     work.catch(() => undefined);
-    return Promise.reject(signal.reason as Error);
+    return Promise.reject(readError(signal.reason));
   }
   return new Promise<T>((resolve, reject) => {
     const onAbort = (): void => {
-      reject(signal.reason as Error);
+      reject(readError(signal.reason));
     };
     signal.addEventListener("abort", onAbort, { once: true });
     work.then(
@@ -665,6 +684,18 @@ function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
+/**
+ * A claimed record prepared for its attempt: the one its processor's job is
+ * built from (the data schema's output in place of the stored data), and the
+ * one an isolated target is sent (that output as JSON, or the stored record).
+ */
+interface PreparedRecord<TData> {
+  /** What the processor's job view is built from. */
+  record: JobRecord<TData, JsonValue> | JobRecord;
+  /** What an isolated target is sent. */
+  sent: JobRecord;
+}
+
 /** A publish that does nothing: already settled, and shared, so it costs nothing. */
 const SETTLED: Promise<void> = Promise.resolve();
 
@@ -675,7 +706,7 @@ const SETTLED: Promise<void> = Promise.resolve();
  * `NaN` and the infinities become `null`, as JSON makes them; anything else is
  * cloned, so a result mutated after it was returned is stored as it was.
  */
-function storedResult(result: unknown): unknown {
+function storedResult<TValue>(result: TValue): JsonValue {
   if (result === undefined || result === null) {
     return null;
   }
@@ -687,7 +718,7 @@ function storedResult(result: unknown): unknown {
     case "number":
       return Number.isFinite(result) ? result : null;
     default:
-      return jsonClone(result);
+      return toJson(result) ?? null;
   }
 }
 
@@ -969,10 +1000,7 @@ export class BunQueueWorker<
   /** When each series was last read as enabled; see `#repeatDisabled`. */
   readonly #enabledRepeats = new Map<string, number>();
   /** Dead-letter queues opened so far, by name, closed with the worker. */
-  readonly #deadLetters = new Map<
-    string,
-    BunQueue<DeadLetter, unknown, string>
-  >();
+  readonly #deadLetters = new Map<string, BunQueue<DeadLetter>>();
 
   /** Whether this worker announces its job events to other processes. */
   readonly #publishes: boolean;
@@ -2055,13 +2083,16 @@ export class BunQueueWorker<
 
     const previous = this.#announcedState;
     this.#announcedState = state;
-    this.#publishWorker("state", {
-      worker: this.id,
-      key: this.key,
-      state,
-      ...(previous === undefined ? {} : { previous }),
-      ...(reason === undefined ? {} : { reason }),
-      at: Date.now(),
+    this.#publishWorker({
+      type: "state",
+      payload: {
+        worker: this.id,
+        key: this.key,
+        state,
+        ...(previous === undefined ? {} : { previous }),
+        ...(reason === undefined ? {} : { reason }),
+        at: Date.now(),
+      },
     });
   }
 
@@ -2076,13 +2107,16 @@ export class BunQueueWorker<
       return;
     }
     const state = this.state;
-    this.#publishWorker("state", {
-      worker: this.id,
-      key: this.key,
-      state,
-      previous: state,
-      reason: `remote ${health.state}${health.reason === undefined ? "" : ` (${health.reason})`}`,
-      at: Date.now(),
+    this.#publishWorker({
+      type: "state",
+      payload: {
+        worker: this.id,
+        key: this.key,
+        state,
+        previous: state,
+        reason: `remote ${health.state}${health.reason === undefined ? "" : ` (${health.reason})`}`,
+        at: Date.now(),
+      },
     });
   }
 
@@ -2224,7 +2258,7 @@ export class BunQueueWorker<
    * is swallowed. A step that rejects on its own, before any escalation,
    * still rejects.
    */
-  async #untilEscalated(step: Promise<unknown>): Promise<void> {
+  async #untilEscalated<TValue>(step: Promise<TValue>): Promise<void> {
     step.catch(() => undefined);
     if (this.#closeForced) {
       return;
@@ -2678,9 +2712,8 @@ export class BunQueueWorker<
    * completion was lost, and on MongoDB, whose publish takes two round trips,
    * reliably.
    */
-  #publish<Name extends QueueEventName>(
-    type: Name,
-    payload: QueueEventPayloads[Name],
+  #publish(
+    message: QueueEventMessage,
     target: string = this.queueName,
   ): Promise<void> {
     // Nothing to track, and nothing to allocate, for a worker that does not
@@ -2689,7 +2722,7 @@ export class BunQueueWorker<
       return SETTLED;
     }
 
-    const publishing = this.#doPublish(type, payload, target).finally(() => {
+    const publishing = this.#doPublish(message, target).finally(() => {
       this.#publishing.delete(publishing);
     });
     this.#publishing.add(publishing);
@@ -2705,35 +2738,30 @@ export class BunQueueWorker<
    * did itself, which is why `BunQueue` declared those events and never saw
    * one.
    *
-   * `type` selects the payload's shape, so a mismatched pair is a compile
-   * error here rather than a surprise in a subscriber somewhere else. A
+   * The message's `type` selects its payload's shape, so a mismatched pair
+   * is a compile error here rather than a surprise in a subscriber somewhere
+   * else. A
    * failure to publish is logged and swallowed: an observer missing an event
    * must never fail the job that produced it.
    *
    * `target` is the queue the event is about: this worker's own, or — for a
    * flow parent a child here released or buried — the parent's.
    */
-  async #doPublish<Name extends QueueEventName>(
-    type: Name,
-    payload: QueueEventPayloads[Name],
-    target: string,
-  ): Promise<void> {
+  async #doPublish(message: QueueEventMessage, target: string): Promise<void> {
     await this.#publishGate?.();
 
     try {
       await this.driver.publish(
-        queueEvent(
-          {
-            ns: this.namespace,
-            target,
-            type,
-            origin: this.#origin,
-          },
-          payload,
+        queueEventFrom(
+          { ns: this.namespace, target, origin: this.#origin },
+          message,
         ),
       );
     } catch (error) {
-      this.#logger.warn("Could not publish a worker event", { error, type });
+      this.#logger.warn("Could not publish a worker event", {
+        error,
+        type: message.type,
+      });
     }
   }
 
@@ -3088,7 +3116,10 @@ export class BunQueueWorker<
       lockDuration: () => this.#options.lockDuration,
       onProgress: (progress) => {
         this.safeEmitScoped("progress", record.name, job, progress);
-        void this.#publish("progress", { id: record.id, progress });
+        void this.#publish({
+          type: "progress",
+          payload: { id: record.id, progress },
+        });
       },
       onFail: (error) => {
         if (attemptOver) {
@@ -3135,7 +3166,7 @@ export class BunQueueWorker<
     };
 
     this.safeEmitScoped("active", record.name, job);
-    void this.#publish("active", { id: record.id });
+    void this.#publish({ type: "active", payload: { id: record.id } });
 
     try {
       // With schemas, the data check, the run and the result check are one
@@ -3151,7 +3182,7 @@ export class BunQueueWorker<
                 context,
               })
             : Promise.resolve(this.#processor!(job, context))
-          : (async (): Promise<unknown> => {
+          : (async () => {
               /** The record an isolated target is sent: the stored one, unless the data schema parsed it. */
               let sent = record;
               if (check.data !== undefined) {
@@ -3164,17 +3195,15 @@ export class BunQueueWorker<
                   preparing instanceof Promise
                     ? await untilAborted(preparing, controller.signal)
                     : preparing;
-                if (prepared !== record) {
+                if (prepared.record !== record) {
                   job = new Job<TData, TResult>(
                     this.driver,
                     this.ref,
-                    prepared,
+                    prepared.record,
                     true,
                     hooks,
                   );
-                  if (this.#isolatedKind !== undefined) {
-                    sent = prepared;
-                  }
+                  sent = prepared.sent;
                 }
               }
 
@@ -3230,6 +3259,7 @@ export class BunQueueWorker<
       //
       // `close()` still waits for these through `#settling`, so a clean
       // shutdown never abandons one.
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a typed view of a stored job: the queue, builder or registry that made it declares its data, result and children types, which its schemas check when given
       this.#settle(job, record, result as TResult);
     } catch (error) {
       attemptOver = true;
@@ -3283,10 +3313,11 @@ export class BunQueueWorker<
   #prepareData(
     check: JobCheck,
     record: JobRecord,
-  ): JobRecord | Promise<JobRecord> {
+  ): PreparedRecord<TData> | Promise<PreparedRecord<TData>> {
     const policy = check.process ?? this.#policies.process;
+    const stored: PreparedRecord<TData> = { record, sent: record };
     if (policy === "off") {
-      return record;
+      return stored;
     }
     const where = {
       jobId: record.id,
@@ -3294,7 +3325,9 @@ export class BunQueueWorker<
         ? {}
         : { definition: check.definition }),
     };
-    const settle = (outcome: StandardOutcome<unknown>): JobRecord => {
+    const settle = <TOutput>(
+      outcome: StandardOutcome<TOutput>,
+    ): PreparedRecord<TData> => {
       if (!outcome.ok) {
         if (policy === "warn") {
           warnJobIssues(
@@ -3303,7 +3336,7 @@ export class BunQueueWorker<
             { name: record.name, ...where },
             outcome.issues,
           );
-          return record;
+          return stored;
         }
         const refused = new JobDataValidationError(
           record.name,
@@ -3318,10 +3351,10 @@ export class BunQueueWorker<
           { cause: refused },
         );
       }
-      let data = outcome.value;
       if (this.#isolatedKind !== undefined) {
+        let sendable: JsonValue;
         try {
-          data = jsonClone(outcome.value);
+          sendable = toJson(outcome.value) ?? null;
         } catch (error) {
           throw new UnrecoverableJobError(
             `Job ${record.id} ("${record.name}") cannot run: its data schema's output cannot be sent to its ${this.#isolatedKind} target as JSON`,
@@ -3329,8 +3362,15 @@ export class BunQueueWorker<
             { cause: error },
           );
         }
+        const sent = { ...record, data: sendable };
+        return { record: sent, sent };
       }
-      return { ...record, data };
+      return {
+        // The data schema's output is the processor's data: the queue's own
+        // schema made it.
+        record: { ...record, data: readDeclaredData<TData>(outcome.value) },
+        sent: record,
+      };
     };
     const outcome = runJobSchema(check.data!, record.data, "data");
     return outcome instanceof Promise ? outcome.then(settle) : settle(outcome);
@@ -3358,7 +3398,7 @@ export class BunQueueWorker<
         ? {}
         : { definition: check.definition }),
     };
-    const settle = (outcome: StandardOutcome<unknown>): void => {
+    const settle = <TOutput>(outcome: StandardOutcome<TOutput>): void => {
       if (outcome.ok) {
         return;
       }
@@ -3526,9 +3566,12 @@ export class BunQueueWorker<
         // owns the outcome, and counting it here would count it twice.
         this.#metrics.count("completed");
         this.safeEmitScoped("completed", record.name, job, result);
-        void this.#publish("completed", {
-          id: record.id,
-          returnValue: result ?? null,
+        void this.#publish({
+          type: "completed",
+          payload: {
+            id: record.id,
+            returnValue: result ?? null,
+          },
         });
 
         if (record.flow?.parent) {
@@ -3584,7 +3627,7 @@ export class BunQueueWorker<
   }
 
   /** Keeps `close()` waiting for work started off the critical path. */
-  #track(work: Promise<unknown>): void {
+  #track<TValue>(work: Promise<TValue>): void {
     const tracked = work
       .then(() => undefined)
       .finally(() => {
@@ -3721,11 +3764,11 @@ export class BunQueueWorker<
     switch (event.type) {
       case "removed":
       case "promoted":
-        await this.#publish(event.type, { id: event.id });
+        await this.#publish({ type: event.type, payload: { id: event.id } });
         return;
 
       case "retried":
-        await this.#publish("retried", { ids: [event.id] });
+        await this.#publish({ type: "retried", payload: { ids: [event.id] } });
         return;
 
       case "buried": {
@@ -3734,8 +3777,14 @@ export class BunQueueWorker<
         const failure = deserializeError(error);
         this.safeEmitScoped("failed", record.name, job, failure);
         this.safeEmitScoped("dead", record.name, job, failure);
-        await this.#publish("failed", { id: record.id, error });
-        await this.#publish("dead", { id: record.id, error });
+        await this.#publish({
+          type: "failed",
+          payload: { id: record.id, error },
+        });
+        await this.#publish({
+          type: "dead",
+          payload: { id: record.id, error },
+        });
       }
     }
   }
@@ -3759,10 +3808,13 @@ export class BunQueueWorker<
     const parent = await this.driver.getJob(ref, id);
 
     if (parent?.state === "waiting") {
-      await this.#publish("waiting", { id }, ref.queue);
+      await this.#publish({ type: "waiting", payload: { id } }, ref.queue);
     } else if (parent?.state === "delayed") {
       noteScheduled(this.driver, ref);
-      await this.#publish("delayed", { id, runAt: parent.runAt }, ref.queue);
+      await this.#publish(
+        { type: "delayed", payload: { id, runAt: parent.runAt } },
+        ref.queue,
+      );
     }
   }
 
@@ -3828,8 +3880,11 @@ export class BunQueueWorker<
         this.safeEmitScoped("failed", record.name, job, failure);
         this.safeEmitScoped("dead", record.name, job, failure);
       }
-      await this.#publish("failed", { id, error }, ref.queue);
-      await this.#publish("dead", { id, error }, ref.queue);
+      await this.#publish(
+        { type: "failed", payload: { id, error } },
+        ref.queue,
+      );
+      await this.#publish({ type: "dead", payload: { id, error } }, ref.queue);
     }
 
     const deadLetter =
@@ -4044,7 +4099,7 @@ export class BunQueueWorker<
 
     const now = Date.now();
     const entry = await this.driver.getQueueState(this.ref, name);
-    const lease = entry?.value as SweepLease | null;
+    const lease = readSweepLease(entry?.value);
 
     // Closed or parked while that read was out: the passes are over, so take
     // nothing. What it holds already stays recorded, for the release to give
@@ -4127,7 +4182,7 @@ export class BunQueueWorker<
     for (const name of held) {
       try {
         const entry = await this.driver.getQueueState(this.ref, name);
-        const lease = entry?.value as SweepLease | null;
+        const lease = readSweepLease(entry?.value);
 
         if (!entry || lease?.holder !== this.id) {
           continue;
@@ -4390,10 +4445,10 @@ export class BunQueueWorker<
   }
 
   /** Decides whether a failed attempt is retried, and tells the driver. */
-  async #recordFailure(
+  async #recordFailure<TError>(
     job: Job<TData, TResult>,
     record: JobRecord,
-    error: unknown,
+    error: TError,
   ): Promise<void> {
     if (error instanceof LockLostError) {
       // Nothing to write: whoever recovered the job owns it now.
@@ -4490,11 +4545,17 @@ export class BunQueueWorker<
         this.#metrics.count("failed");
         this.safeEmitScoped("failed", record.name, job, failure);
         this.safeEmitScoped("retrying", record.name, job, failure, runAt);
-        void this.#publish("failed", { id: record.id, error: serialized });
-        void this.#publish("retrying", {
-          id: record.id,
-          error: serialized,
-          runAt,
+        void this.#publish({
+          type: "failed",
+          payload: { id: record.id, error: serialized },
+        });
+        void this.#publish({
+          type: "retrying",
+          payload: {
+            id: record.id,
+            error: serialized,
+            runAt,
+          },
         });
         return;
       }
@@ -4524,8 +4585,14 @@ export class BunQueueWorker<
       this.#metrics.count("failed");
       this.safeEmitScoped("failed", record.name, job, failure);
       this.safeEmitScoped("dead", record.name, job, failure);
-      void this.#publish("failed", { id: record.id, error: serialized });
-      void this.#publish("dead", { id: record.id, error: serialized });
+      void this.#publish({
+        type: "failed",
+        payload: { id: record.id, error: serialized },
+      });
+      void this.#publish({
+        type: "dead",
+        payload: { id: record.id, error: serialized },
+      });
     } catch (writeError) {
       this.#emitError(writeError, "failJob");
       await this.#expireLock(record);
@@ -4622,7 +4689,7 @@ export class BunQueueWorker<
       let queue = this.#deadLetters.get(queueName);
 
       if (!queue) {
-        queue = new BunQueue<DeadLetter, unknown, string>(queueName, {
+        queue = new BunQueue<DeadLetter>(queueName, {
           namespace: this.namespace,
           driver: this.driver,
           logger: this.#logger,
@@ -4637,7 +4704,7 @@ export class BunQueueWorker<
           "deadLettered",
           record.name,
           job,
-          letter as Job<DeadLetter<TData>, unknown>,
+          typedJob<Job<DeadLetter<TData>>>(letter),
         );
       }
     } catch (letterError) {
@@ -4806,7 +4873,8 @@ export class BunQueueWorker<
     definition: RepeatRecord,
     previous: JobRecord,
   ): Promise<Pick<JobRecord, "opts" | "priority" | "maxAttempts">> {
-    const own = definition.opts as StoredJobOptions;
+    // A series stores the options with their mask, as a job does.
+    const own: StoredJobOptions = definition.opts;
 
     if (typeof own.explicit !== "number") {
       return {
@@ -5245,14 +5313,17 @@ export class BunQueueWorker<
         : { at: Date.now(), message: refusal, action: "config", seq };
 
     this.#applyValues(merged);
-    this.#publishWorker("config", {
-      worker: this.id,
-      key: this.key,
-      seq,
-      overridden: WORKER_CONFIG_KEYS.filter(
-        (key) => accepted[key] !== undefined,
-      ),
-      ...(refusal === undefined ? {} : { error: refusal }),
+    this.#publishWorker({
+      type: "config",
+      payload: {
+        worker: this.id,
+        key: this.key,
+        seq,
+        overridden: WORKER_CONFIG_KEYS.filter(
+          (key) => accepted[key] !== undefined,
+        ),
+        ...(refusal === undefined ? {} : { error: refusal }),
+      },
     });
   }
 
@@ -5363,10 +5434,7 @@ export class BunQueueWorker<
    * Announces something about this worker to other processes, when the worker
    * publishes at all. Tracked like a job event, so `close()` waits for it.
    */
-  #publishWorker<Name extends WorkerEventName>(
-    type: Name,
-    payload: WorkerEventPayloads[Name],
-  ): void {
+  #publishWorker(message: WorkerEventMessage): void {
     if (!this.#publishes) {
       return;
     }
@@ -5376,18 +5444,20 @@ export class BunQueueWorker<
 
       try {
         await this.driver.publish(
-          workerEvent(
+          workerEventFrom(
             {
               ns: this.namespace,
               target: this.queueName,
-              type,
               origin: this.#origin,
             },
-            payload,
+            message,
           ),
         );
       } catch (error) {
-        this.#logger.warn("Could not publish a worker event", { error, type });
+        this.#logger.warn("Could not publish a worker event", {
+          error,
+          type: message.type,
+        });
       }
     })().finally(() => {
       this.#publishing.delete(publishing);
@@ -5930,7 +6000,7 @@ export class BunQueueWorker<
       const recovered = [...requeued, ...dead];
       if (recovered.length > 0) {
         this.safeEmit("stalled", recovered);
-        void this.#publish("stalled", { ids: recovered });
+        void this.#publish({ type: "stalled", payload: { ids: recovered } });
         this.#wake.abort();
       }
 
@@ -6426,7 +6496,7 @@ export class BunQueueWorker<
   }
 
   /** Reports a failure outside a job, logging it when nobody is listening. */
-  #emitError(error: unknown, context: string): void {
+  #emitError<TError>(error: TError, context: string): void {
     const failure =
       error instanceof Error ? error : deserializeError(serializeError(error));
 

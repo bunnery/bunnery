@@ -2,6 +2,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { Buffer } from "node:buffer";
 import * as timersPromises from "node:timers/promises";
 import { promisify } from "node:util";
+import type { LogValue } from "../../shared/logger";
+import { readLogValue } from "../redact";
 
 /**
  * Two instruments the conformance kit measures a provider with: a secret
@@ -18,15 +20,15 @@ const MAX_DEPTH = 10;
  * redactor leaves alone carry (a `URL`'s href, a `Headers`' or `Map`'s
  * entries, a `Request`'s URL and headers, a custom `toString()`).
  */
-export function textOf(value: unknown): string[] {
+export function textOf<TValue>(value: TValue): string[] {
   const out: string[] = [];
-  walk(value, out, new WeakSet(), 0);
+  walk(readLogValue(value), out, new WeakSet(), 0);
   return out;
 }
 
 /** Collects `value`'s text into `out`. */
 function walk(
-  value: unknown,
+  value: LogValue,
   out: string[],
   seen: WeakSet<object>,
   depth: number,
@@ -52,34 +54,42 @@ function walk(
   seen.add(value);
   if (value instanceof Error) {
     out.push(value.name, value.message, value.stack ?? "");
-    walk(value.cause, out, seen, depth + 1);
+    walk(readLogValue(value.cause), out, seen, depth + 1);
   } else if (value instanceof URL) {
     out.push(value.href);
   } else if (value instanceof Request || value instanceof Response) {
     out.push(value.url);
     walk(value.headers, out, seen, depth + 1);
+  } else if (value instanceof Map) {
+    value.forEach((entry, key) => {
+      walk(readLogValue(key), out, seen, depth + 1);
+      walk(readLogValue(entry), out, seen, depth + 1);
+    });
+    return;
   } else if (
     value instanceof Headers ||
-    value instanceof Map ||
     value instanceof URLSearchParams ||
     value instanceof FormData
   ) {
-    for (const [key, entry] of (
-      value as { entries: () => Iterable<[unknown, unknown]> }
-    ).entries()) {
+    const pairs: [string, LogValue][] = [];
+    if (value instanceof FormData) {
+      value.forEach((entry, key) => pairs.push([key, entry]));
+    } else if (value instanceof Headers) {
+      value.forEach((entry, key) => pairs.push([key, entry]));
+    } else {
+      value.forEach((entry, key) => pairs.push([key, entry]));
+    }
+    for (const [key, entry] of pairs) {
       walk(key, out, seen, depth + 1);
       walk(entry, out, seen, depth + 1);
     }
     return;
   } else if (value instanceof Set || Array.isArray(value)) {
     for (const entry of value) {
-      walk(entry, out, seen, depth + 1);
+      walk(readLogValue(entry), out, seen, depth + 1);
     }
     return;
-  } else if (
-    typeof (value as { toString?: unknown }).toString === "function" &&
-    (value as { toString: unknown }).toString !== Object.prototype.toString
-  ) {
+  } else if (isCustomToString(readLogValue(Reflect.get(value, "toString")))) {
     try {
       out.push(String(value));
     } catch {
@@ -88,8 +98,15 @@ function walk(
   }
   for (const key of Object.keys(value)) {
     out.push(key);
-    walk((value as Record<string, unknown>)[key], out, seen, depth + 1);
+    walk(readLogValue(Reflect.get(value, key)), out, seen, depth + 1);
   }
+}
+
+/** Whether an object's `toString` is its own, not `Object.prototype`'s. */
+function isCustomToString(toString: LogValue): boolean {
+  return (
+    typeof toString === "function" && toString !== Object.prototype.toString
+  );
 }
 
 /** The forms a secret is looked for in, besides base64: as it is, and URL-encoded. */
@@ -115,9 +132,9 @@ function decodedBase64(piece: string): string[] {
  * A secret counts when it appears as it is, URL-encoded, or inside a run of
  * base64 (a `Basic` credential, an encoded token).
  */
-export function findSecrets(
+export function findSecrets<TValue>(
   /** What to scan. */
-  values: readonly unknown[],
+  values: readonly TValue[],
   /** The secrets (canaries) to look for. */
   secrets: readonly string[],
 ): { index: number; where: string }[] {
@@ -156,7 +173,7 @@ interface Tracking {
   /** Entered by `run`; a timer created inside it is this tracker's. */
   call: AsyncLocalStorage<true>;
   /** Its timers still pending. */
-  live: Set<unknown>;
+  live: Set<LogValue>;
 }
 
 /** The global timer functions the wrappers stand in for. */
@@ -170,6 +187,12 @@ interface TimerGlobals {
   /** `clearInterval`. */
   clearInterval: typeof globalThis.clearInterval;
 }
+
+/**
+ * A wrapper standing in for one of them: called as the global is, with
+ * whatever the program passes it.
+ */
+type TimerWrapper = (this: LogValue, ...args: LogValue[]) => LogValue;
 
 /** The names of the globals swapped. */
 const TIMER_NAMES = [
@@ -190,7 +213,7 @@ let installed:
       /** The globals as they were before the first tracker. */
       originals: TimerGlobals;
       /** The wrappers installed in their place. */
-      wrappers: TimerGlobals;
+      wrappers: Readonly<Record<(typeof TIMER_NAMES)[number], TimerWrapper>>;
       /** The trackers active now. */
       trackers: Set<Tracking>;
     }
@@ -206,7 +229,7 @@ function install(): NonNullable<typeof installed> {
   };
   const trackers = new Set<Tracking>();
   /** A timer handle created now, added to every tracker whose call it is in. */
-  const note = (handle: unknown): void => {
+  const note = (handle: LogValue): void => {
     for (const tracking of trackers) {
       if (tracking.call.getStore() === true) {
         tracking.live.add(handle);
@@ -214,7 +237,7 @@ function install(): NonNullable<typeof installed> {
     }
   };
   // A clear by the handle itself, or by its number (Bun timers coerce to one).
-  const forget = (handle: unknown): void => {
+  const forget = (handle: LogValue): void => {
     for (const tracking of trackers) {
       for (const one of tracking.live) {
         if (one === handle || Number(one) === Number(handle)) {
@@ -223,7 +246,6 @@ function install(): NonNullable<typeof installed> {
       }
     }
   };
-  type Timer = (this: unknown, ...args: unknown[]) => unknown;
   /**
    * Gives a wrapper `util.promisify`'s custom form, taken from
    * `node:timers/promises` rather than read off the native timer: on Bun
@@ -232,40 +254,53 @@ function install(): NonNullable<typeof installed> {
    * setTimeout), https://github.com/oven-sh/bun/issues/44275. Read it off
    * the timer again once that is fixed.
    */
-  const promisified = (body: Timer, custom: unknown): Timer => {
+  const promisified = <TCustom>(
+    body: TimerWrapper,
+    custom: TCustom,
+  ): TimerWrapper => {
     Object.defineProperty(body, promisify.custom, { value: custom });
     return body;
   };
-  const wrappers = {
+  const wrappers: Record<(typeof TIMER_NAMES)[number], TimerWrapper> = {
     setTimeout: promisified(function (callback, ...rest) {
-      let handle: unknown;
-      const fire = (...inner: unknown[]): void => {
+      let handle: LogValue;
+      const fire = (...inner: LogValue[]): void => {
         for (const tracking of trackers) {
           tracking.live.delete(handle);
         }
-        (callback as (...a: unknown[]) => void)(...inner);
+        if (typeof callback === "function") {
+          Reflect.apply(callback, undefined, inner);
+        }
       };
-      handle = Reflect.apply(originals.setTimeout, this, [
-        typeof callback === "function" ? fire : callback,
-        ...rest,
-      ]);
+      handle = readLogValue(
+        Reflect.apply(originals.setTimeout, this, [
+          typeof callback === "function" ? fire : callback,
+          ...rest,
+        ]),
+      );
       note(handle);
       return handle;
     }, timersPromises.setTimeout),
     setInterval: promisified(function (...args) {
-      const handle = Reflect.apply(originals.setInterval, this, args);
+      const handle = readLogValue(
+        Reflect.apply(originals.setInterval, this, args),
+      );
       note(handle);
       return handle;
     }, timersPromises.setInterval),
-    clearTimeout: function (this: unknown, handle: unknown) {
+    clearTimeout(handle) {
       forget(handle);
-      return Reflect.apply(originals.clearTimeout, this, [handle]);
-    } as Timer,
-    clearInterval: function (this: unknown, handle: unknown) {
+      return readLogValue(
+        Reflect.apply(originals.clearTimeout, this, [handle]),
+      );
+    },
+    clearInterval(handle) {
       forget(handle);
-      return Reflect.apply(originals.clearInterval, this, [handle]);
-    } as Timer,
-  } as unknown as TimerGlobals;
+      return readLogValue(
+        Reflect.apply(originals.clearInterval, this, [handle]),
+      );
+    },
+  };
   Object.assign(globalThis, wrappers);
   return { originals, wrappers, trackers };
 }
@@ -306,10 +341,11 @@ export function trackTimers(): TimerTracker {
         return;
       }
       installed = undefined;
-      const g = globalThis as unknown as Record<string, unknown>;
       for (const name of TIMER_NAMES) {
-        if (g[name] === swap.wrappers[name]) {
-          g[name] = swap.originals[name];
+        if (
+          readLogValue(Reflect.get(globalThis, name)) === swap.wrappers[name]
+        ) {
+          Reflect.set(globalThis, name, swap.originals[name]);
         }
       }
     },

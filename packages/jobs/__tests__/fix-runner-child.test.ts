@@ -65,7 +65,9 @@ describe("spawned child module graph", () => {
     // `utils/lazyDeps.ts`, through which `native.ts` loads `node:crypto` and
     // `node:zlib` on first use instead of at import (builtins are not in
     // `require.cache`, so the child loads less while the count rises by one).
-    expect(modules.length).toBeLessThanOrEqual(14);
+    // 2026-12-29: plus @bunnery/contract's `lib/json.ts` and `lib/readError.ts`,
+    // which `parseJson` brings in through @bunnery/common's `native.ts`.
+    expect(modules.length).toBeLessThanOrEqual(16);
   });
 });
 

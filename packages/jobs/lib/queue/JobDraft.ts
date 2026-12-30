@@ -1,5 +1,6 @@
 import type { Retention } from "../drivers/driver";
 import type { Job } from "./Job";
+import { typedMaker } from "./Job";
 import type {
   JobBuilder,
   JobBuilderOptions,
@@ -57,7 +58,7 @@ export type { RepeatEveryOptions } from "./JobBuilder";
 export class JobDraft<
   TData = unknown,
   TResult = unknown,
-  TJob extends Job<unknown, unknown> = Job<TData, TResult>,
+  TJob extends Job = Job<TData, TResult>,
 > {
   /**
    * The name the job is saved under: a defined one from `jobs.create()`, any
@@ -135,7 +136,7 @@ export class JobDraft<
   ): JobDraft<TQueueData, TQueueResult> {
     this.#edit((builder) => builder.toQueue(queue));
     // The same draft, its builder moved: only the types change.
-    return this as unknown as JobDraft<TQueueData, TQueueResult>;
+    return typedMaker<JobDraft<TQueueData, TQueueResult>>(this);
   }
 
   /** Sets what the job carries, replacing what `create()` was given. */
@@ -386,7 +387,7 @@ export class JobDraft<
    * stays at `save()`, because "tomorrow" has to mean tomorrow from the save,
    * so this translates the report rather than moving the work.
    */
-  #named(error: unknown): unknown {
+  #named<TError>(error: TError): TError | ConfigError {
     if (!(error instanceof ConfigError)) {
       return error;
     }

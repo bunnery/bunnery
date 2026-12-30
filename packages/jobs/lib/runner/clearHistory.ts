@@ -42,9 +42,10 @@ export interface HistoryClearInput {
   /**
    * Run ids executing in this process, when the runner is registered here —
    * `BunRunner.activeRuns`. Authoritative: each is kept whatever its record
-   * says or however old it is.
+   * says or however old it is. Any set or map keyed by run id: only its
+   * `has` is read.
    */
-  local?: ReadonlySet<string> | ReadonlyMap<string, unknown>;
+  local?: Pick<ReadonlySet<string>, "has">;
   /**
    * The run a live lock holder is executing: the runner's stored `lastRunId`
    * when its lock is held, otherwise `undefined`. A holder renews the lock
@@ -122,8 +123,11 @@ export async function clearRunnerHistory(
   ns: string,
   key: string,
   options: ClearHistoryOptions & {
-    /** Run ids executing in this process, when the runner is registered here. */
-    local?: ReadonlyMap<string, unknown>;
+    /**
+     * Run ids executing in this process, when the runner is registered here:
+     * any set or map keyed by run id, of which only `has` is read.
+     */
+    local?: Pick<ReadonlySet<string>, "has">;
   } = {},
 ): Promise<ClearHistoryResult> {
   if (typeof driver.removeRuns !== "function") {

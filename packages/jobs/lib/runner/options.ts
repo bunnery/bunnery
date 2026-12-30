@@ -7,6 +7,7 @@ import type {
   RunLogCaptureOptions,
   ScheduleScope,
 } from "./types";
+import { readError } from "@bunnery/common/contract";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { EXECUTION_MODES, SCHEDULE_SCOPES } from "../api/contract/constants";
@@ -25,12 +26,13 @@ import {
   DEFAULT_START_TIMEOUT,
   DEFAULT_SYNC_INTERVAL,
 } from "../shared/constants";
-import { ConfigError } from "../shared/errors";
+import { ConfigError, readContextValue } from "../shared/errors";
 import { assertNamespace, assertSegment } from "../shared/keys";
 import { createJobsLogger } from "../shared/logger";
 import { normalizeSchedule } from "../shared/schedule";
 import { isExecutionMode, legacyExecutionModeHint } from "./config";
 import { checkSpawnOptions } from "./executors/spawnHardening";
+import type { RemoteEndpointTarget } from "../queue/endpoint/target";
 import { resolveEndpointTarget } from "../queue/endpoint/target";
 import { createRedactor } from "./redact";
 
@@ -42,6 +44,17 @@ import { createRedactor } from "./redact";
 export const REMOTE_RUNNER_ENDPOINT: unique symbol = Symbol(
   "bunnery.jobs.remoteRunnerEndpoint",
 );
+
+/**
+ * What {@link resolveRunnerOptions} reads beyond `BunRunnerOptions`: a remote
+ * runner's endpoint, which only `jobs.remoteRunner()` and `RemoteRunner` set,
+ * under a key no caller can spell. Every `BunRunnerOptions` fits, since the
+ * member is optional; an application never sets it.
+ */
+export interface RemoteRunnerEndpointCarrier {
+  /** The remote executor a remote runner's runs go to; absent for any other runner. */
+  readonly [REMOTE_RUNNER_ENDPOINT]?: RemoteEndpointTarget;
+}
 
 /** The modes a runner runs in here, and so the only ones an option or an override may choose. */
 export const LOCAL_EXECUTION_MODES: readonly ExecutionMode[] =
@@ -70,7 +83,7 @@ function resolveFile(file: string | URL, cwd?: string): string {
     return Bun.resolveSync(file, cwd ?? process.cwd());
   } catch (error) {
     throw new ConfigError(
-      `Cannot resolve the runner file "${file}": ${(error as Error).message}`,
+      `Cannot resolve the runner file "${file}": ${readError(error).message}`,
       { file, cwd },
     );
   }
@@ -98,7 +111,7 @@ function resolveExecutionModes(
   }
 
   for (const mode of modes) {
-    if (!(LOCAL_EXECUTION_MODES as readonly string[]).includes(mode)) {
+    if (!LOCAL_EXECUTION_MODES.some((each) => each === mode)) {
       throw new ConfigError(
         `allowedOverrides.executionModes must only contain ${LOCAL_EXECUTION_MODES.join(", ")}${legacyExecutionModeHint(mode)}${remoteModeHint(mode)}`,
         { executionModes: modes, offending: mode },
@@ -112,7 +125,7 @@ function resolveExecutionModes(
 }
 
 /** The hint for `"remote"` given where only the local modes are accepted, or `""`. */
-function remoteModeHint(mode: unknown): string {
+function remoteModeHint<TValue>(mode: TValue): string {
   return mode === "remote"
     ? ": a runner runs remotely only when jobs.remoteRunner() makes it"
     : "";
@@ -123,20 +136,20 @@ function remoteModeHint(mode: unknown): string {
  * runner then follows its effective `runMode`, which a remote override may
  * change after this point.
  */
-function resolveScheduleScope(scope: unknown): ScheduleScope | undefined {
+function resolveScheduleScope<TValue>(
+  scope: TValue,
+): ScheduleScope | undefined {
   if (scope === undefined) {
     return undefined;
   }
-  if (
-    typeof scope !== "string" ||
-    !(SCHEDULE_SCOPES as readonly string[]).includes(scope)
-  ) {
+  const known = SCHEDULE_SCOPES.find((each) => each === scope);
+  if (known === undefined) {
     throw new ConfigError(
       `scheduleScope must be one of ${SCHEDULE_SCOPES.join(", ")}, not ${JSON.stringify(scope)}`,
-      { scheduleScope: scope },
+      { scheduleScope: readContextValue(scope) },
     );
   }
-  return scope as ScheduleScope;
+  return known;
 }
 
 /**
@@ -149,14 +162,14 @@ function resolveScheduleScope(scope: unknown): ScheduleScope | undefined {
  * configuration that no longer says what it means. Only *stored* values are
  * translated (`normalizeExecutionMode`).
  */
-function resolveExecutionMode(mode: unknown): ExecutionMode {
+function resolveExecutionMode<TValue>(mode: TValue): ExecutionMode {
   if (mode === undefined) {
     return "child-process";
   }
   if (typeof mode !== "string" || !isExecutionMode(mode) || mode === "remote") {
     throw new ConfigError(
       `executionMode must be one of ${LOCAL_EXECUTION_MODES.join(", ")}, not ${JSON.stringify(mode)}${legacyExecutionModeHint(mode)}${remoteModeHint(mode)}`,
-      { executionMode: mode },
+      { executionMode: readContextValue(mode) },
     );
   }
   return mode;
@@ -227,7 +240,9 @@ function resolveCaptureLogs(
 }
 
 /** Applies every default and validates what cannot be defaulted. */
-export function resolveRunnerOptions<TArgs>(options: BunRunnerOptions<TArgs>): {
+export function resolveRunnerOptions<TArgs>(
+  options: BunRunnerOptions<TArgs> & RemoteRunnerEndpointCarrier,
+): {
   /** Every option, defaulted and validated. */
   resolved: ResolvedRunnerOptions<TArgs>;
   /** The driver: the one given, or one built from a config. */
@@ -286,9 +301,7 @@ export function resolveRunnerOptions<TArgs>(options: BunRunnerOptions<TArgs>): {
     });
   }
 
-  const endpoint = (options as { [REMOTE_RUNNER_ENDPOINT]?: unknown })[
-    REMOTE_RUNNER_ENDPOINT
-  ];
+  const endpoint = options[REMOTE_RUNNER_ENDPOINT];
   const remote =
     endpoint === undefined ? undefined : resolveEndpointTarget(endpoint);
   if (remote?.listen !== undefined) {

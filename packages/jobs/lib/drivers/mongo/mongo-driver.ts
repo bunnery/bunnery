@@ -1,3 +1,4 @@
+import { parseJson, readError } from "@bunnery/common/contract";
 import type { LogLevel, SerializedError } from "@bunnery/common";
 import type { PendingRewritePlan } from "../../queue/jobDefaults";
 import type {
@@ -165,6 +166,21 @@ import {
 import { pageRunHistory } from "../runHistory";
 import { emptyRunLog, runLogBytes } from "../runLogs";
 import { resolveSyncOptions } from "../schemaSync";
+import type { JsonValue } from "@bunnery/common/contract";
+import { listenerOfKind } from "../readers";
+import {
+  ABSENT,
+  BOOLEAN,
+  readQueuedTrigger,
+  readRepeatRecord,
+  readRunRecord,
+  readSerializedError,
+  readSerializedErrors,
+  readShape,
+  readStoredJobOptions,
+  readWorkerInfo,
+} from "../records";
+import { isDriverEvent } from "../../shared/events";
 
 /**
  * A driver backed by MongoDB.
@@ -420,12 +436,105 @@ function retentionCount(retention: Retention): number | undefined {
       : undefined;
 }
 
+/**
+ * One field of a thrown value, read without trusting its shape: `undefined`
+ * when the value is not an object or has no such field.
+ */
+function fieldOf<TValue>(
+  value: TValue,
+  name:
+    "code" | "codeName" | "writeErrors" | "index" | "MongoClient" | "default",
+) {
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+  // Each name spelled out, since `in` narrows only on a literal key.
+  switch (name) {
+    case "code":
+      return "code" in value ? value.code : undefined;
+    case "codeName":
+      return "codeName" in value ? value.codeName : undefined;
+    case "writeErrors":
+      return "writeErrors" in value ? value.writeErrors : undefined;
+    case "index":
+      return "index" in value ? value.index : undefined;
+    case "MongoClient":
+      return "MongoClient" in value ? value.MongoClient : undefined;
+    case "default":
+      return "default" in value ? value.default : undefined;
+  }
+}
+
+/** Whether a value has the members of a {@link MongoClientLike}. */
+function isMongoClientLike<TValue>(
+  value: TValue,
+): value is TValue & MongoClientLike {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "connect" in value &&
+    typeof value.connect === "function" &&
+    "db" in value &&
+    typeof value.db === "function" &&
+    "close" in value &&
+    typeof value.close === "function"
+  );
+}
+
+/** Whether a value has the members of a {@link DbLike}. */
+function isDbLike<TValue>(value: TValue): value is TValue & DbLike {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "collection" in value &&
+    typeof value.collection === "function" &&
+    "command" in value &&
+    typeof value.command === "function"
+  );
+}
+
+/** A client's database, checked for the members this driver calls. */
+function readDb(value: object): DbLike {
+  if (!isDbLike(value)) {
+    throw new TypeError("the MongoDB client's db() did not answer a database");
+  }
+  return value;
+}
+
+/** A client the `mongodb` package constructed, checked for its members. */
+function readMongoClient(value: unknown): MongoClientLike {
+  if (!isMongoClientLike(value)) {
+    throw new TypeError("mongodb's MongoClient did not construct a client");
+  }
+  return value;
+}
+
+/**
+ * The `mongodb` module's `MongoClient`, as a function that constructs one.
+ *
+ * Both shapes, because the specifier is typed `string`: with no literal to
+ * analyse, the loader cannot apply its CommonJS interop, so `mongodb`'s
+ * exports may arrive under `default` rather than on the module object.
+ */
+function readMongoClientModule(
+  loaded: unknown,
+): (url: string, options?: MongoClientOptionsLike) => MongoClientLike {
+  const constructor =
+    fieldOf(loaded, "MongoClient") ??
+    fieldOf(fieldOf(loaded, "default"), "MongoClient");
+
+  if (typeof constructor !== "function") {
+    throw new TypeError("mongodb did not export MongoClient");
+  }
+
+  return (url, options) =>
+    readMongoClient(Reflect.construct(constructor, [url, options]));
+}
+
 /** Whether an error is MongoDB refusing a document past its 16 MB limit. */
-function isDocumentTooLarge(error: unknown): boolean {
-  const { code, codeName } = (error ?? {}) as {
-    code?: unknown;
-    codeName?: unknown;
-  };
+function isDocumentTooLarge<TError>(error: TError): boolean {
+  const code = fieldOf(error, "code");
+  const codeName = fieldOf(error, "codeName");
   return (
     (typeof code === "number" && DOCUMENT_TOO_LARGE_CODES.has(code)) ||
     codeName === "BSONObjectTooLarge"
@@ -501,15 +610,31 @@ export interface ObjectIdLike {
   toHexString: () => string;
 }
 
+/**
+ * One value in a document, filter, update or option this driver hands the
+ * `mongodb` client or reads back from it: a scalar, `null`, or an object
+ * (a nested document, an array, a `Date`, an `ObjectId`, a regular
+ * expression). Open by nature, as a BSON document is.
+ */
+type MongoField =
+  string | number | bigint | boolean | null | undefined | object;
+
+/** A document to insert: the collection's own, its `_id` left to the server. */
+type WithOptionalId<TDoc> = Omit<TDoc, "_id"> &
+  Partial<Pick<TDoc, Extract<keyof TDoc, "_id">>>;
+
+/** A document, as the stand-ins below pass one: its fields by name. */
+type MongoDocument = Record<string, MongoField>;
+
 /** A query document — open by nature: `$or`, `$in`, `$lte`, `$exists`, … */
-export type FilterLike = Record<string, unknown>;
+export type FilterLike = Record<string, MongoField>;
 
 /**
  * An update — `$set`, `$inc`, `$unset`, `$push`, `$setOnInsert` — or an
  * aggregation pipeline, which is how this driver expresses an update whose new
  * value depends on the old one (`$cond`, `$max`, `$mergeObjects`).
  */
-export type UpdateFilterLike = Record<string, unknown> | unknown[];
+export type UpdateFilterLike = MongoDocument | MongoDocument[];
 
 /**
  * Options handed to the `MongoClient` constructor, passed straight through.
@@ -517,7 +642,7 @@ export type UpdateFilterLike = Record<string, unknown> | unknown[];
  * Deliberately open: this driver neither reads nor validates them, and naming
  * the real option type is exactly what this block exists to avoid.
  */
-export type MongoClientOptionsLike = Record<string, unknown>;
+export type MongoClientOptionsLike = Record<string, MongoField>;
 
 /** The cursor `find()` returns, with the operations this driver chains onto it. */
 export interface FindCursorLike<TDoc> {
@@ -536,8 +661,10 @@ export interface FindCursorLike<TDoc> {
    * `TShape` "could be instantiated with an arbitrary type" — which would
    * quietly break lending the driver a client of your own.
    */
-  project: <TShape extends Record<string, unknown> = Record<string, unknown>>(
-    spec: Record<string, unknown>,
+  project: <
+    TShape extends Record<string, MongoField> = Record<string, MongoField>,
+  >(
+    spec: Record<string, MongoField>,
   ) => FindCursorLike<TShape>;
   /** Drains the cursor. */
   toArray: () => Promise<TDoc[]>;
@@ -550,7 +677,7 @@ export interface CollectionLike<TDoc> {
   /** One matching document, or `null`. */
   findOne: (
     filter: FilterLike,
-    options?: Record<string, unknown>,
+    options?: Record<string, MongoField>,
   ) => Promise<TDoc | null>;
   /**
    * A cursor over the matching documents. The type argument narrows the
@@ -559,7 +686,7 @@ export interface CollectionLike<TDoc> {
    */
   find: <TResult = TDoc>(
     filter?: FilterLike,
-    options?: Record<string, unknown>,
+    options?: Record<string, MongoField>,
   ) => FindCursorLike<TResult>;
   /**
    * A cursor over an aggregation's results, used here for grouped counts.
@@ -569,86 +696,86 @@ export interface CollectionLike<TDoc> {
    * real `MongoClient` unassignable to {@link MongoClientLike}.
    */
   aggregate: <
-    TResult extends Record<string, unknown> = Record<string, unknown>,
+    TResult extends Record<string, MongoField> = Record<string, MongoField>,
   >(
-    pipeline: unknown[],
-    options?: Record<string, unknown>,
+    pipeline: MongoDocument[],
+    options?: Record<string, MongoField>,
   ) => FindCursorLike<TResult>;
   /** Inserts one document. */
   insertOne: (
-    doc: unknown,
-    options?: Record<string, unknown>,
-  ) => Promise<{ insertedId: unknown }>;
+    doc: WithOptionalId<TDoc>,
+    options?: Record<string, MongoField>,
+  ) => Promise<{ insertedId: MongoField }>;
   /** Inserts several documents. */
   insertMany: (
-    docs: unknown[],
-    options?: Record<string, unknown>,
+    docs: WithOptionalId<TDoc>[],
+    options?: Record<string, MongoField>,
   ) => Promise<{ insertedCount: number }>;
   /** Updates the first match. */
   updateOne: (
     filter: FilterLike,
     update: UpdateFilterLike,
-    options?: Record<string, unknown>,
+    options?: Record<string, MongoField>,
   ) => Promise<UpdateResultLike>;
   /** Updates every match. */
   updateMany: (
     filter: FilterLike,
     update: UpdateFilterLike,
-    options?: Record<string, unknown>,
+    options?: Record<string, MongoField>,
   ) => Promise<UpdateResultLike>;
   /** Replaces the first match wholesale. */
   replaceOne: (
     filter: FilterLike,
-    replacement: unknown,
-    options?: Record<string, unknown>,
+    replacement: Omit<TDoc, "_id">,
+    options?: Record<string, MongoField>,
   ) => Promise<UpdateResultLike>;
   /** Deletes the first match. */
   deleteOne: (
     filter: FilterLike,
-    options?: Record<string, unknown>,
+    options?: Record<string, MongoField>,
   ) => Promise<{ deletedCount: number }>;
   /** Deletes every match. */
   deleteMany: (
     filter: FilterLike,
-    options?: Record<string, unknown>,
+    options?: Record<string, MongoField>,
   ) => Promise<{ deletedCount: number }>;
   /** Updates one document and answers with it, which is this driver's claim. */
   findOneAndUpdate: (
     filter: FilterLike,
     update: UpdateFilterLike,
-    options?: Record<string, unknown>,
+    options?: Record<string, MongoField>,
   ) => Promise<TDoc | null>;
   /** Deletes one document and answers with it. */
   findOneAndDelete: (
     filter: FilterLike,
-    options?: Record<string, unknown>,
+    options?: Record<string, MongoField>,
   ) => Promise<TDoc | null>;
   /** How many documents match. */
   countDocuments: (
     filter?: FilterLike,
-    options?: Record<string, unknown>,
+    options?: Record<string, MongoField>,
   ) => Promise<number>;
   /** The distinct values of one field. */
-  distinct: (field: string, filter?: FilterLike) => Promise<unknown[]>;
+  distinct: (field: string, filter?: FilterLike) => Promise<MongoField[]>;
   /** Several writes in one round trip. */
   bulkWrite: (
-    operations: unknown[],
-    options?: Record<string, unknown>,
-  ) => Promise<unknown>;
+    operations: MongoDocument[],
+    options?: Record<string, MongoField>,
+  ) => Promise<Partial<UpdateResultLike>>;
   /** Creates one index, answering with its name. */
   createIndex: (
-    spec: Record<string, unknown>,
-    options?: Record<string, unknown>,
+    spec: Record<string, MongoField>,
+    options?: Record<string, MongoField>,
   ) => Promise<string>;
   /** Creates several indexes. */
   createIndexes: (
-    specs: Record<string, unknown>[],
-    options?: Record<string, unknown>,
+    specs: Record<string, MongoField>[],
+    options?: Record<string, MongoField>,
   ) => Promise<string[]>;
   /** Every index on the collection, as the server describes it. */
   indexes: () => Promise<IndexDescriptionLike[]>;
   /** Drops one index by name. */
-  dropIndex: (name: string) => Promise<unknown>;
+  dropIndex: (name: string) => Promise<MongoField>;
 }
 
 /** What an update answers with; only the counts are read. */
@@ -660,7 +787,7 @@ export interface UpdateResultLike {
   /** How many were inserted because nothing matched. */
   upsertedCount: number;
   /** The `_id` of an upserted document, when there was one. */
-  upsertedId?: unknown;
+  upsertedId?: MongoField;
 }
 
 /** One index, as `indexes()` describes it. */
@@ -668,9 +795,9 @@ export interface IndexDescriptionLike {
   /** The index's name, which is how this driver decides whether it owns it. */
   name?: string;
   /** The keys it covers. */
-  key: Record<string, unknown>;
+  key: Record<string, MongoField>;
   /** Anything else the server reports, unread here. */
-  [field: string]: unknown;
+  [field: string]: MongoField;
 }
 
 /** The options this driver passes when it obtains a collection. */
@@ -695,14 +822,14 @@ const COLLECTION_OPTIONS: CollectionOptionsLike = { readPreference: "primary" };
 /** One database, with the operations this driver performs on it. */
 export interface DbLike {
   /** A collection by name. */
-  collection: <TDoc = Record<string, unknown>>(
+  collection: <TDoc = Record<string, MongoField>>(
     name: string,
     options?: CollectionOptionsLike,
   ) => CollectionLike<TDoc>;
   /** Runs a database command; used only to ping. */
   command: (
-    command: Record<string, unknown>,
-  ) => Promise<Record<string, unknown>>;
+    command: Record<string, MongoField>,
+  ) => Promise<Record<string, MongoField>>;
 }
 
 /**
@@ -722,9 +849,9 @@ export interface DbLike {
  */
 export interface MongoClientLike {
   /** Connects, or resolves at once when already connected. */
-  connect: () => Promise<unknown>;
+  connect: () => Promise<MongoField | void>;
   /** A database by name, or the one the URL named. */
-  db: (name?: string) => unknown;
+  db: (name?: string) => object;
   /** Closes the connection. */
   close: () => Promise<void>;
 }
@@ -1073,7 +1200,7 @@ interface PendingStats<S> {
 }
 
 /** What two gathered stats rows are one row by: their bucket, per entity. */
-function metricStatsKey(entry: PendingStats<unknown>): string {
+function metricStatsKey<S>(entry: PendingStats<S>): string {
   return `${entry.ns}\n${entry.entity}\n${entry.interval}\n${entry.at}`;
 }
 
@@ -1333,7 +1460,7 @@ type MetricTotalsRow = Omit<
  */
 const METRIC_TOTALS_ACCUMULATORS: Record<
   MetricKind,
-  Record<string, Record<string, unknown>>
+  Record<string, MongoDocument>
 > = {
   jobs: Object.fromEntries(
     JOB_COUNTERS.map((key) => [key, { $sum: `$${key}` }]),
@@ -1377,8 +1504,8 @@ const METRIC_TOTALS_ACCUMULATORS: Record<
  * have produced had every bucket been one document. `useLongestLength` with
  * zero defaults keeps a short (or missing) array from truncating the total.
  */
-function metricTotalsFinish(kinds: readonly MetricKind[]): unknown[] {
-  const set: Record<string, unknown> = {};
+function metricTotalsFinish(kinds: readonly MetricKind[]): MongoDocument[] {
+  const set: MongoDocument = {};
   const unset: string[] = [];
 
   if (kinds.includes("durations")) {
@@ -1829,7 +1956,9 @@ export class MongoDriver implements JobsDriver {
         .toArray(),
     ]);
 
-    const names = new Set<string>(jobs as string[]);
+    const names = new Set<string>(
+      jobs.filter((name): name is string => typeof name === "string"),
+    );
     for (const document of kv) {
       names.add(document.key.slice(2, -":meta".length));
     }
@@ -2028,7 +2157,9 @@ export class MongoDriver implements JobsDriver {
     const history = document?.history ?? [];
 
     const index = history.findIndex(
-      (entry) => (JSON.parse(entry) as RunRecord).runId === runId,
+      (entry) =>
+        readRunRecord(parseJson(entry), "a runner's history entry").runId ===
+        runId,
     );
 
     if (index === -1) {
@@ -2036,7 +2167,7 @@ export class MongoDriver implements JobsDriver {
     }
 
     const merged = {
-      ...(JSON.parse(history[index]) as RunRecord),
+      ...readRunRecord(parseJson(history[index]), "a runner's history entry"),
       ...jsonClone(patch),
     };
 
@@ -2071,7 +2202,9 @@ export class MongoDriver implements JobsDriver {
     const history = document?.history ?? [];
     const slice = limit && limit > 0 ? history.slice(0, limit) : history;
 
-    return slice.map((entry) => JSON.parse(entry) as RunRecord);
+    return slice.map((entry) =>
+      readRunRecord(parseJson(entry), "a runner's history entry"),
+    );
   }
 
   async pageHistory(
@@ -2098,8 +2231,8 @@ export class MongoDriver implements JobsDriver {
         { projection: { _id: 1, history: 1 } },
       );
       return pageRunHistory(
-        (document?.history ?? []).map(
-          (entry) => JSON.parse(entry) as RunRecord,
+        (document?.history ?? []).map((entry) =>
+          readRunRecord(parseJson(entry), "a runner's history entry"),
         ),
         opts,
       );
@@ -2133,8 +2266,8 @@ export class MongoDriver implements JobsDriver {
       .toArray();
 
     return {
-      records: (document?.history ?? []).map(
-        (entry) => JSON.parse(entry) as RunRecord,
+      records: (document?.history ?? []).map((entry) =>
+        readRunRecord(parseJson(entry), "a runner's history entry"),
       ),
       total: document?.total ?? 0,
       offset,
@@ -2321,7 +2454,9 @@ export class MongoDriver implements JobsDriver {
     /** The stored entries that name one of the runs. */
     const naming = (history: string[] | undefined): string[] =>
       (history ?? []).filter((entry) =>
-        named.has((JSON.parse(entry) as RunRecord).runId),
+        named.has(
+          readRunRecord(parseJson(entry), "a runner's history entry").runId,
+        ),
       );
 
     let removed = 0;
@@ -2412,10 +2547,15 @@ export class MongoDriver implements JobsDriver {
         // reasoning, and an unbounded recursion driven by a remote server's
         // errors is a hang or a blown stack if that reasoning is ever wrong.
         if (attemptsLeft <= 0) {
-          throw new DriverError("mongodb", "pushQueuedTrigger", error, {
-            key,
-            reason: "the state document kept being created underneath this",
-          });
+          throw new DriverError(
+            "mongodb",
+            "pushQueuedTrigger",
+            readError(error),
+            {
+              key,
+              reason: "the state document kept being created underneath this",
+            },
+          );
         }
 
         return await this.pushQueuedTrigger(
@@ -2426,7 +2566,9 @@ export class MongoDriver implements JobsDriver {
           attemptsLeft - 1,
         );
       }
-      throw new DriverError("mongodb", "pushQueuedTrigger", error, { key });
+      throw new DriverError("mongodb", "pushQueuedTrigger", readError(error), {
+        key,
+      });
     }
   }
 
@@ -2445,7 +2587,7 @@ export class MongoDriver implements JobsDriver {
     );
 
     const head = previous?.queued?.[0];
-    return head ? (JSON.parse(head) as QueuedTrigger) : null;
+    return head ? readQueuedTrigger(parseJson(head), "a queued trigger") : null;
   }
 
   async peekQueuedTrigger(
@@ -2461,7 +2603,7 @@ export class MongoDriver implements JobsDriver {
       { projection: QUEUE_HEAD },
     );
     const head = document?.queued?.[0];
-    return head ? (JSON.parse(head) as QueuedTrigger) : null;
+    return head ? readQueuedTrigger(parseJson(head), "a queued trigger") : null;
   }
 
   async popQueuedTriggerIf(
@@ -2482,7 +2624,10 @@ export class MongoDriver implements JobsDriver {
     // front, and `null` is the answer rather than a retry.
     const document = await kv.findOne({ _id: id }, { projection: QUEUE_HEAD });
     const head = document?.queued?.[0];
-    if (!head || (JSON.parse(head) as QueuedTrigger).id !== expectedId) {
+    if (
+      !head ||
+      readQueuedTrigger(parseJson(head), "a queued trigger").id !== expectedId
+    ) {
       return null;
     }
 
@@ -2493,7 +2638,9 @@ export class MongoDriver implements JobsDriver {
     );
 
     const taken = previous?.queued?.[0];
-    return taken ? (JSON.parse(taken) as QueuedTrigger) : null;
+    return taken
+      ? readQueuedTrigger(parseJson(taken), "a queued trigger")
+      : null;
   }
 
   async countQueuedTriggers(ns: string, key: string): Promise<number> {
@@ -2533,7 +2680,7 @@ export class MongoDriver implements JobsDriver {
       });
     } catch (error) {
       if (!isDuplicateKey(error)) {
-        throw new DriverError("mongodb", "ensureQueue", error, {
+        throw new DriverError("mongodb", "ensureQueue", readError(error), {
           queue: q.queue,
         });
       }
@@ -2551,7 +2698,9 @@ export class MongoDriver implements JobsDriver {
       return { job: jsonClone(job), added: true };
     } catch (error) {
       if (!isDuplicateKey(error)) {
-        throw new DriverError("mongodb", "addJob", error, { id: job.id });
+        throw new DriverError("mongodb", "addJob", readError(error), {
+          id: job.id,
+        });
       }
 
       // The id is the idempotency key, so a collision means it is already here.
@@ -2605,7 +2754,7 @@ export class MongoDriver implements JobsDriver {
         const writeErrors = duplicateKeyPositions(error);
 
         if (!writeErrors) {
-          throw new DriverError("mongodb", "addJobs", error);
+          throw new DriverError("mongodb", "addJobs", readError(error));
         }
 
         for (const position of writeErrors) {
@@ -2726,17 +2875,16 @@ export class MongoDriver implements JobsDriver {
     );
 
     const claimed: JobRecord[] = [];
-    let failure: unknown;
+    let failure: Error | undefined;
     for (const outcome of outcomes) {
       if (outcome.status === "rejected") {
-        failure ??= outcome.reason;
+        failure ??= readError(outcome.reason);
       } else if (outcome.value) {
         claimed.push(this.#toRecord(outcome.value));
       }
     }
 
     if (claimed.length === 0 && failure !== undefined) {
-      // eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows the stored value unchanged; callers match on its class or name
       throw failure;
     }
 
@@ -2926,11 +3074,11 @@ export class MongoDriver implements JobsDriver {
     return result.matchedCount > 0;
   }
 
-  async completeJob(
+  async completeJob<TResult>(
     q: QueueRef,
     id: string,
     token: string,
-    result: unknown,
+    result: TResult,
     retention: Retention,
     now: number,
   ): Promise<boolean> {
@@ -2966,10 +3114,10 @@ export class MongoDriver implements JobsDriver {
    * does; only when every write fails is the error thrown, since then nothing
    * was settled.
    */
-  async completeJobs(
+  async completeJobs<TResult>(
     q: QueueRef,
     token: string,
-    completions: { id: string; result: unknown; retention: Retention }[],
+    completions: { id: string; result: TResult; retention: Retention }[],
     now: number,
   ): Promise<string[]> {
     if (completions.length === 0) {
@@ -2995,12 +3143,12 @@ export class MongoDriver implements JobsDriver {
     const settled: string[] = [];
     /** Each count retention the settled jobs carry, applied once apiece. */
     const counts = new Map<number, Retention>();
-    let failure: unknown;
+    let failure: Error | undefined;
 
     outcomes.forEach((outcome, index) => {
       const one = completions[index];
       if (outcome.status === "rejected") {
-        failure ??= outcome.reason;
+        failure ??= readError(outcome.reason);
         return;
       }
       if (!outcome.value) {
@@ -3014,7 +3162,6 @@ export class MongoDriver implements JobsDriver {
     });
 
     if (settled.length === 0 && failure !== undefined) {
-      // eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows the stored value unchanged; callers match on its class or name
       throw failure;
     }
 
@@ -3034,12 +3181,12 @@ export class MongoDriver implements JobsDriver {
    * whether it was still this holder's to settle. Counting and retention are
    * the caller's, so a batch can do them once.
    */
-  async #writeCompleted(
+  async #writeCompleted<TResult>(
     jobs: CollectionLike<JobDocument>,
     q: QueueRef,
     id: string,
     token: string,
-    result: unknown,
+    result: TResult,
     retention: Retention,
     now: number,
   ): Promise<boolean> {
@@ -3106,10 +3253,10 @@ export class MongoDriver implements JobsDriver {
       return false;
     }
 
-    const stacktrace = [
-      error,
-      ...parseOrDefault<SerializedError[]>(existing.stacktrace, []),
-    ].slice(0, Math.max(0, keepStacktraces));
+    const stacktrace = [error, ...readStacktraces(existing.stacktrace)].slice(
+      0,
+      Math.max(0, keepStacktraces),
+    );
 
     const retention = outcome.retry ? false : outcome.retention;
     const expiresAt =
@@ -3225,10 +3372,10 @@ export class MongoDriver implements JobsDriver {
     );
   }
 
-  async updateProgress(
+  async updateProgress<TProgress>(
     q: QueueRef,
     id: string,
-    progress: unknown,
+    progress: TProgress,
   ): Promise<boolean> {
     const jobs = await this.#jobs();
 
@@ -3306,7 +3453,10 @@ export class MongoDriver implements JobsDriver {
         return null;
       }
 
-      const opts = JSON.parse(current.opts) as StoredJobOptions;
+      const opts = readStoredJobOptions(
+        parseJson(current.opts),
+        "a job document's opts",
+      );
       const next: StoredJobOptions = {
         ...opts,
         priority: patch.priority,
@@ -3384,7 +3534,11 @@ export class MongoDriver implements JobsDriver {
         states,
         REWRITE_CURSOR_KEY,
       );
-      const [priority, createdAt, id] = cursor.key as [number, number, string];
+      // The decoder checked each part against the walk's key shape.
+      const [priorityKey, createdAtKey, idKey] = cursor.key;
+      const priority = Number(priorityKey);
+      const createdAt = Number(createdAtKey);
+      const id = String(idKey);
       from = states.indexOf(cursor.state);
       after = { priority, createdAt, _id: this.#jobId(q, id) };
     }
@@ -3491,12 +3645,15 @@ export class MongoDriver implements JobsDriver {
       string,
       { plan: PendingRewritePlan; opts: string }
     >();
-    const operations: unknown[] = [];
+    const operations: MongoDocument[] = [];
 
     for (const candidate of batch) {
       const plan = planPendingRewrite(
         {
-          opts: JSON.parse(candidate.opts) as StoredJobOptions,
+          opts: readStoredJobOptions(
+            parseJson(candidate.opts),
+            "a job document's opts",
+          ),
           priority: candidate.priority,
           maxAttempts: candidate.maxAttempts,
           attemptsMade: candidate.attemptsMade ?? 0,
@@ -3541,9 +3698,7 @@ export class MongoDriver implements JobsDriver {
       return;
     }
 
-    const outcome = (await jobs.bulkWrite(operations, {
-      ordered: false,
-    })) as Partial<UpdateResultLike>;
+    const outcome = await jobs.bulkWrite(operations, { ordered: false });
 
     if (outcome.matchedCount === operations.length) {
       for (const { plan } of planned.values()) {
@@ -3756,15 +3911,14 @@ export class MongoDriver implements JobsDriver {
         }
       : { path: `flow.failures.${key}`, json: JSON.stringify(outcome.error) };
 
-    const unrecorded = (state: JobState) =>
-      ({
-        _id,
-        state,
-        flow: { $type: "object" },
-        "flow.children": { $elemMatch: { queue: child.queue, id: child.id } },
-        [`flow.values.${key}`]: { $exists: false },
-        [`flow.failures.${key}`]: { $exists: false },
-      }) as FilterLike;
+    const unrecorded = (state: JobState): FilterLike => ({
+      _id,
+      state,
+      flow: { $type: "object" },
+      "flow.children": { $elemMatch: { queue: child.queue, id: child.id } },
+      [`flow.values.${key}`]: { $exists: false },
+      [`flow.failures.${key}`]: { $exists: false },
+    });
 
     for (let round = 0; round < RECORD_CHILD_ROUNDS; round++) {
       if (!settles) {
@@ -4214,14 +4368,15 @@ export class MongoDriver implements JobsDriver {
     const nullable = fields.filter(nullableOrderField);
 
     if (nullable.length > 0) {
-      const anchor = (await jobs.findOne(
-        { _id: id },
-        {
-          projection: Object.fromEntries(
-            nullable.map((field) => [field, 1] as const),
-          ),
-        },
-      )) as Pick<JobDocument, NullableOrderField> | null;
+      const anchor: Pick<JobDocument, NullableOrderField> | null =
+        await jobs.findOne(
+          { _id: id },
+          {
+            projection: Object.fromEntries(
+              nullable.map((field) => [field, 1] as const),
+            ),
+          },
+        );
 
       if (anchor) {
         for (const field of nullable) {
@@ -4566,7 +4721,9 @@ export class MongoDriver implements JobsDriver {
       }
 
       if ((document.expiresAt ?? 0) > now) {
-        live.push(JSON.parse(document.value) as WorkerInfo);
+        live.push(
+          readWorkerInfo(parseJson(document.value), "a worker's registration"),
+        );
       } else {
         lapsed.push(document._id);
       }
@@ -4822,7 +4979,7 @@ export class MongoDriver implements JobsDriver {
     const updatedAt = Date.now();
     const latest = new Map<string, { q: QueueRef; at: number }>();
     let unwritten: PendingThroughput[] = [];
-    let failure: unknown;
+    let failure: Error | undefined;
 
     try {
       await kv.bulkWrite(
@@ -4862,7 +5019,7 @@ export class MongoDriver implements JobsDriver {
         throw error;
       }
       unwritten = batch.filter((_, index) => refused.has(index));
-      failure = error;
+      failure = readError(error);
     }
 
     for (const { q, at } of latest.values()) {
@@ -5519,7 +5676,7 @@ export class MongoDriver implements JobsDriver {
     const document = await kv.findOne({ _id: this.#queueStateId(q, name) });
 
     return document?.value !== undefined && document.version !== undefined
-      ? { value: JSON.parse(document.value), version: document.version }
+      ? { value: parseJson(document.value), version: document.version }
       : null;
   }
 
@@ -5529,10 +5686,10 @@ export class MongoDriver implements JobsDriver {
    * naming the same version, one matches and the rest match nothing. Creation
    * gets the same guarantee from the `_id` being unique.
    */
-  async setQueueState(
+  async setQueueState<TValue>(
     q: QueueRef,
     name: string,
-    value: unknown,
+    value: TValue,
     expected: number | null,
     options?: { internal?: symbol },
   ): Promise<number | null> {
@@ -5571,7 +5728,7 @@ export class MongoDriver implements JobsDriver {
         if (isDuplicateKey(error)) {
           return null;
         }
-        throw new DriverError("mongodb", "setQueueState", error, {
+        throw new DriverError("mongodb", "setQueueState", readError(error), {
           queue: q.queue,
         });
       }
@@ -5643,7 +5800,8 @@ export class MongoDriver implements JobsDriver {
   }
 
   async isQueuePaused(q: QueueRef): Promise<boolean> {
-    const meta = await this.#readValue<{ paused?: boolean }>(
+    const meta = await this.#readValue(
+      readQueueMeta,
       q.ns,
       `q:${q.queue}:meta`,
     );
@@ -5671,7 +5829,8 @@ export class MongoDriver implements JobsDriver {
   }
 
   async getRepeat(q: QueueRef, key: string): Promise<RepeatRecord | null> {
-    return await this.#readValue<RepeatRecord>(
+    return await this.#readValue(
+      readRepeatRecord,
       q.ns,
       `q:${q.queue}:repeat:${key}`,
     );
@@ -5686,7 +5845,9 @@ export class MongoDriver implements JobsDriver {
 
     return documents
       .map((document) =>
-        document.value ? (JSON.parse(document.value) as RepeatRecord) : null,
+        document.value
+          ? readRepeatRecord(parseJson(document.value), "a repeat record")
+          : null,
       )
       .filter((record): record is RepeatRecord => record !== null);
   }
@@ -5837,7 +5998,7 @@ export class MongoDriver implements JobsDriver {
     // Widened once, here, because everything below works on the envelope
     // rather than on one subsystem's events. The narrowing is the caller's:
     // asking for `"queue"` is what makes their listener see queue events only.
-    const deliver = listener as (event: DriverEvent) => void;
+    const deliver = listenerOfKind(kind, listener);
 
     const events = await this.#events();
     const channel = `${kind}:${target}`;
@@ -5980,7 +6141,10 @@ export class MongoDriver implements JobsDriver {
           try {
             // Parsed per follower, so one listener's changes to the event
             // are not another's.
-            follower.deliver(JSON.parse(document.payload) as DriverEvent);
+            const event = parseJson(document.payload);
+            if (isDriverEvent(event)) {
+              follower.deliver(event);
+            }
           } catch {
             // One listener's failure is not another's: the rest are told.
           }
@@ -6038,7 +6202,10 @@ export class MongoDriver implements JobsDriver {
 
   /** Connects the client and creates the indexes. */
   async #open(): Promise<DbLike> {
-    let MongoClientCtor: MongoClientConstructor;
+    let createClient: (
+      url: string,
+      options?: MongoClientOptionsLike,
+    ) => MongoClientLike;
 
     try {
       // Imported here, not at the top: the package is an optional peer, so a
@@ -6050,22 +6217,7 @@ export class MongoDriver implements JobsDriver {
       // package just as a static import is, and this file has to compile in
       // their project.
       const specifier: string = "mongodb";
-      const loaded = (await import(specifier)) as {
-        MongoClient?: MongoClientConstructor;
-        default?: { MongoClient?: MongoClientConstructor };
-      };
-
-      // Both shapes, because the specifier is typed `string`: with no literal
-      // to analyse, the loader cannot apply its CommonJS interop, so
-      // `mongodb`'s exports may arrive under `default` rather than on the
-      // module object.
-      const constructor = loaded.MongoClient ?? loaded.default?.MongoClient;
-
-      if (typeof constructor !== "function") {
-        throw new TypeError("mongodb did not export MongoClient");
-      }
-
-      MongoClientCtor = constructor;
+      createClient = readMongoClientModule(await import(specifier));
     } catch (error) {
       throw new ConfigError(
         'The MongoDB driver needs the "mongodb" package: install it with `bun add mongodb`',
@@ -6074,12 +6226,12 @@ export class MongoDriver implements JobsDriver {
     }
 
     try {
-      this.#client ??= new MongoClientCtor(this.#url, this.#clientOptions);
+      this.#client ??= createClient(this.#url, this.#clientOptions);
       await this.#client.connect();
 
       // The one place the database is obtained, and so the one place the
-      // internal shape is asserted. See {@link MongoClientLike}.
-      const db = this.#client.db(this.database) as DbLike;
+      // internal shape is checked. See {@link MongoClientLike}.
+      const db = readDb(this.#client.db(this.database));
       await this.#createIndexes(db);
 
       if (this.#syncOnConnect !== false) {
@@ -6093,7 +6245,7 @@ export class MongoDriver implements JobsDriver {
     } catch (error) {
       // A failed connect must not be remembered as done.
       this.#ready = undefined;
-      throw new DriverError("mongodb", "connect", error, {
+      throw new DriverError("mongodb", "connect", readError(error), {
         database: this.database,
       });
     }
@@ -6597,7 +6749,7 @@ export class MongoDriver implements JobsDriver {
 
     const metrics = await this.#metricsCollection();
     let unwritten: TEntry[] = [];
-    let failure: unknown;
+    let failure: Error | undefined;
     let latest = 0;
 
     for (const entry of batch) {
@@ -6619,7 +6771,7 @@ export class MongoDriver implements JobsDriver {
         throw error;
       }
       unwritten = batch.filter((_, index) => refused.has(index));
-      failure = error;
+      failure = readError(error);
     }
 
     await this.#pruneMetrics(latest);
@@ -6721,7 +6873,7 @@ export class MongoDriver implements JobsDriver {
   async #totalMetrics(
     ns: string,
     kinds: readonly MetricKind[],
-    entity: Record<string, unknown>,
+    entity: MongoDocument,
     query: MetricsQuery,
   ): Promise<MetricTotalsRow[]> {
     if (!this.#metricsReadable(query)) {
@@ -6731,7 +6883,7 @@ export class MongoDriver implements JobsDriver {
     await this.flushMetrics();
 
     const metrics = await this.#metricsCollection();
-    const accumulators: Record<string, unknown> = { _id: "$entity" };
+    const accumulators: MongoDocument = { _id: "$entity" };
     for (const kind of kinds) {
       Object.assign(accumulators, METRIC_TOTALS_ACCUMULATORS[kind]);
     }
@@ -7078,14 +7230,22 @@ export class MongoDriver implements JobsDriver {
   }
 
   /** Reads a JSON document out of the key/value collection. */
-  async #readValue<T>(ns: string, key: string): Promise<T | null> {
+  async #readValue<T>(
+    read: (value: JsonValue, at: string) => T,
+    ns: string,
+    key: string,
+  ): Promise<T | null> {
     const kv = await this.#kv();
     const document = await kv.findOne({ _id: `${ns}:${key}` });
-    return document?.value ? (JSON.parse(document.value) as T) : null;
+    return document?.value ? read(parseJson(document.value), key) : null;
   }
 
   /** Writes a JSON document into the key/value collection. */
-  async #writeValue(ns: string, key: string, value: unknown): Promise<void> {
+  async #writeValue<TValue>(
+    ns: string,
+    key: string,
+    value: TValue,
+  ): Promise<void> {
     const kv = await this.#kv();
 
     await kv.updateOne(
@@ -7192,8 +7352,11 @@ export class MongoDriver implements JobsDriver {
     return {
       id: document.id,
       name: document.name,
-      data: JSON.parse(document.data) as unknown,
-      opts: JSON.parse(document.opts) as StoredJobOptions,
+      data: parseJson(document.data),
+      opts: readStoredJobOptions(
+        parseJson(document.opts),
+        "a job document's opts",
+      ),
       state: document.state,
       priority: document.priority,
       runAt: document.runAt,
@@ -7212,13 +7375,10 @@ export class MongoDriver implements JobsDriver {
       ...(document.attemptResets === undefined
         ? {}
         : { attemptResets: document.attemptResets }),
-      progress: parseOrDefault<unknown>(document.progress, null),
-      returnValue: parseOrDefault<unknown>(document.returnValue, null),
-      failedReason: parseOrDefault<SerializedError | null>(
-        document.failedReason,
-        null,
-      ),
-      stacktrace: parseOrDefault<SerializedError[]>(document.stacktrace, []),
+      progress: parseOrDefault(document.progress, null),
+      returnValue: parseOrDefault(document.returnValue, null),
+      failedReason: readFailure(document.failedReason),
+      stacktrace: readStacktraces(document.stacktrace),
       lockToken: document.lockToken ?? null,
       lockExpiresAt: document.lockExpiresAt ?? null,
       workerId: document.workerId ?? null,
@@ -7293,12 +7453,8 @@ function toRunLogLine(document: RunLogDocument): RunLogLine {
   };
 }
 
-function isDuplicateKey(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    (error as { code?: number }).code === DUPLICATE_KEY
-  );
+function isDuplicateKey<TError>(error: TError): boolean {
+  return fieldOf(error, "code") === DUPLICATE_KEY;
 }
 
 /**
@@ -7335,12 +7491,8 @@ function prefixUpperBound(prefix: string): string {
  * caller has no business carrying on, so the distinction is "all of these are
  * duplicates" rather than "some of them are".
  */
-function duplicateKeyPositions(error: unknown): number[] | null {
-  if (typeof error !== "object" || error === null) {
-    return null;
-  }
-
-  const writeErrors = (error as { writeErrors?: unknown }).writeErrors;
+function duplicateKeyPositions<TError>(error: TError): number[] | null {
+  const writeErrors = fieldOf(error, "writeErrors");
 
   if (!Array.isArray(writeErrors) || writeErrors.length === 0) {
     return null;
@@ -7348,15 +7500,16 @@ function duplicateKeyPositions(error: unknown): number[] | null {
 
   const positions: number[] = [];
 
-  for (const writeError of writeErrors as { index?: number; code?: number }[]) {
+  for (const writeError of writeErrors) {
+    const index = fieldOf(writeError, "index");
     if (
-      writeError.code !== DUPLICATE_KEY ||
-      typeof writeError.index !== "number"
+      fieldOf(writeError, "code") !== DUPLICATE_KEY ||
+      typeof index !== "number"
     ) {
       return null;
     }
 
-    positions.push(writeError.index);
+    positions.push(index);
   }
 
   return positions;
@@ -7388,7 +7541,9 @@ function decodeFlowKey(segment: string): string {
 
 /** A flow as it is stored: keys encoded, values and failures JSON. */
 function encodeFlow(flow: JobFlow): FlowDocument {
-  const encode = (entries: Record<string, unknown>): Record<string, string> =>
+  const encode = <TValue>(
+    entries: Record<string, TValue>,
+  ): Record<string, string> =>
     Object.fromEntries(
       Object.entries(entries).map(([key, value]) => [
         encodeFlowKey(key),
@@ -7410,11 +7565,14 @@ function encodeFlow(flow: JobFlow): FlowDocument {
 
 /** A stored flow as the record's plain one, keyed `queue:id`. */
 function decodeFlow(stored: FlowDocument): JobFlow {
-  const decode = <T>(entries: Record<string, string> | undefined) =>
+  const decode = <T>(
+    entries: Record<string, string> | undefined,
+    read: (value: JsonValue, at: string) => T,
+  ): Record<string, T> =>
     Object.fromEntries(
       Object.entries(entries ?? {}).map(([segment, json]) => [
         decodeFlowKey(segment),
-        JSON.parse(json) as T,
+        read(parseJson(json), "a child's outcome"),
       ]),
     );
 
@@ -7422,14 +7580,44 @@ function decodeFlow(stored: FlowDocument): JobFlow {
     parent: stored.parent ?? null,
     children: stored.children ?? [],
     pending: stored.pending ?? 0,
-    values: decode<unknown>(stored.values),
-    failures: decode<SerializedError>(stored.failures),
+    values: decode(stored.values, (value) => value),
+    failures: decode(stored.failures, readSerializedError),
     recorded: stored.recorded ?? false,
   };
 }
 
-function parseOrDefault<T>(value: string | undefined, fallback: T): T {
-  return value === undefined ? fallback : (JSON.parse(value) as T);
+/** A stored JSON field's value, or `fallback` when the document has none. */
+function parseOrDefault(
+  value: string | undefined,
+  fallback: JsonValue,
+): JsonValue {
+  return value === undefined ? fallback : parseJson(value);
+}
+
+/** A job document's stored failure, or `null` with none. */
+function readFailure(value: string | undefined): SerializedError | null {
+  const parsed = parseOrDefault(value, null);
+  return parsed === null
+    ? null
+    : readSerializedError(parsed, "a job's failure");
+}
+
+/** A job document's stored stack traces, or none. */
+function readStacktraces(value: string | undefined): SerializedError[] {
+  return readSerializedErrors(
+    parseOrDefault(value, []),
+    "a job's stack traces",
+  );
+}
+
+/** A queue's stored metadata: whether it is paused. */
+function readQueueMeta(value: JsonValue, at: string): { paused?: boolean } {
+  return readShape<{ paused?: boolean }>(
+    value,
+    { paused: BOOLEAN | ABSENT },
+    at,
+    "a queue's metadata",
+  );
 }
 
 /** Escapes a value for use inside a regular expression. */
@@ -7443,8 +7631,8 @@ function escapeRegex(value: string): string {
  * about what landed. `writeErrors` is one error or several, depending on how
  * many there were.
  */
-function bulkWriteFailures(error: unknown): Set<number> | null {
-  const reported = (error as { writeErrors?: unknown } | null)?.writeErrors;
+function bulkWriteFailures<TError>(error: TError): Set<number> | null {
+  const reported = fieldOf(error, "writeErrors");
   const list = Array.isArray(reported) ? reported : reported ? [reported] : [];
 
   if (list.length === 0) {
@@ -7452,11 +7640,12 @@ function bulkWriteFailures(error: unknown): Set<number> | null {
   }
 
   const positions = new Set<number>();
-  for (const writeError of list as { index?: unknown }[]) {
-    if (typeof writeError?.index !== "number") {
+  for (const writeError of list) {
+    const index = fieldOf(writeError, "index");
+    if (typeof index !== "number") {
       return null;
     }
-    positions.add(writeError.index);
+    positions.add(index);
   }
 
   return positions;

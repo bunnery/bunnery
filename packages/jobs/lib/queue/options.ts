@@ -251,20 +251,36 @@ export interface JobOptionLayers {
  * mask a lower layer. An absent layer costs one check, and an empty one a
  * loop that never runs.
  */
-function assignDefined(into: JobOptions, layer: object | undefined): void {
+function assignDefined(into: JobOptions, layer: JobOptions | undefined): void {
   if (layer === undefined) {
     return;
   }
 
-  const target = into as Record<string, unknown>;
-  const source = layer as Record<string, unknown>;
-
-  for (const key of Object.keys(source)) {
-    const value = source[key];
-
-    if (value !== undefined) {
-      target[key] = value;
+  for (const key of Object.keys(layer)) {
+    if (isOptionKey(layer, key)) {
+      copyDefined(into, layer, key);
     }
+  }
+}
+
+/** Whether `key` is one of `options`' own keys. */
+function isOptionKey(
+  options: JobOptions,
+  key: string,
+): key is keyof JobOptions {
+  return Object.hasOwn(options, key);
+}
+
+/** Copies `layer[key]` onto `into`, when it is defined. */
+function copyDefined<K extends keyof JobOptions>(
+  into: JobOptions,
+  layer: JobOptions,
+  key: K,
+): void {
+  const value = layer[key];
+
+  if (value !== undefined) {
+    into[key] = value;
   }
 }
 
@@ -301,7 +317,7 @@ export function resolveLayeredJobOptions(
 
   // Appended rather than spread in, so `explicit` stays the last key without
   // copying the resolved object a second time.
-  const resolved = resolveMerged(merged) as StoredJobOptions;
+  const resolved: StoredJobOptions = resolveMerged(merged);
   resolved.explicit = explicitMaskOf(options);
   return resolved;
 }

@@ -1,11 +1,10 @@
-import type { JobsApiAction } from "../contract/constants";
-import type { Optional, Schema } from "../schema/builder";
 import {
   JOBS_API_ACTIONS,
   MAX_NAME_LENGTH,
   NAME_SEGMENT_PATTERN,
 } from "../contract/constants";
 import { s } from "../schema/builder";
+import { recordFrom } from "../record";
 
 /**
  * Schemas for the meta and docs routes: what the API can do, what the caller
@@ -370,9 +369,7 @@ export const ChannelPermissionSchema = s.named(
  * exactly — the contract's type.
  */
 const ActionPermissionsSchema = s.object(
-  Object.fromEntries(
-    JOBS_API_ACTIONS.map((action) => [action, s.optional(s.boolean())]),
-  ) as { [A in JobsApiAction]: Optional<Schema<boolean>> },
+  recordFrom(JOBS_API_ACTIONS, () => s.optional(s.boolean())),
   {
     description:
       "Keyed by action. An action whose routes are pruned (by `mode`, `readOnly`, `actions` or the driver) is absent, not `false`.",

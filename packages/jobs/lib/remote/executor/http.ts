@@ -12,6 +12,7 @@ import type { RemoteSecret } from "../signing";
 import { ConfigError, RemoteMessageTooLargeError } from "../../shared/errors";
 import { REMOTE_HEADERS, WORKER_PROTOCOL_VERSION } from "../constants";
 import { signEnvelopeWith } from "../signing";
+import type { JsonObject } from "@bunnery/contract";
 
 /** Titles by problem code: short, stable, safe for any occurrence. */
 const TITLES: Partial<Record<RemoteProblemCode, string>> = {
@@ -43,7 +44,7 @@ export interface ProblemExtras {
   /** Validation issues, for `VALIDATION`. */
   issues?: ProblemIssueDto[];
   /** Safe context. */
-  context?: Record<string, unknown>;
+  context?: JsonObject;
   /** With `UNSUPPORTED_PROTOCOL`: the versions spoken, as an extension member. */
   supported?: number[];
   /** Extra response headers (`allow`). */
@@ -83,9 +84,9 @@ export interface Signer {
  * Only an authenticated request is answered with a signature, so an
  * unauthenticated caller never obtains one over bytes of its choosing.
  */
-export async function answer(
+export async function answer<TBody>(
   status: number,
-  body: unknown,
+  body: TBody,
   signer: Signer | null,
   contentType = "application/json",
   extraHeaders?: Record<string, string>,
@@ -165,16 +166,20 @@ export async function readBounded(
   const chunks: Uint8Array[] = [];
   let length = 0;
   for (;;) {
-    const { done, value } = await reader.read();
-    if (done) {
+    const chunk = await reader.read();
+    if (chunk.done) {
       break;
     }
-    length += value.byteLength;
+    if (!(chunk.value instanceof Uint8Array)) {
+      await reader.cancel().catch(() => {});
+      throw new TypeError("The request body is not a stream of bytes");
+    }
+    length += chunk.value.byteLength;
     if (length > max) {
       await reader.cancel().catch(() => {});
       throw new RemoteMessageTooLargeError(null, max);
     }
-    chunks.push(value);
+    chunks.push(chunk.value);
   }
   if (length === 0) {
     return empty();

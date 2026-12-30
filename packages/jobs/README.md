@@ -1428,7 +1428,7 @@ Examples:
 | `driver` | `JobsDriver \| DriverConfig` | a new memory driver | A config is built here and closed with the context. An instance is never closed by it. |
 | `logger` | `LoggerLike` | the console, at `info` | Passed to everything created here. See [Logging](#logging). |
 | `defaultJobOptions` | `JobOptions` | | Merged under every job added through a queue from here. |
-| `runnerDefaults` | `Partial<BunRunnerOptions>` | | Merged under every runner created here (everything except `id`, `namespace` and `file`). |
+| `runnerDefaults` | `Partial<BunRunnerOptions>` | | Merged under every runner created here (everything except `id`, `namespace`, `file` and `args`, which belong to each runner). |
 | `registryQueue` | `string` | `"jobs"` | The queue that `define`, `now`, `schedule`, `run`, `process` and `start` use. |
 | `dateParser` | `DateParser` | `chrono-node` | Reads dates in words for every queue created here. |
 | `publishEvents` | `boolean` | `false` | Every queue, worker and runner created here publishes its events. A `publish` option on an individual object still wins. |

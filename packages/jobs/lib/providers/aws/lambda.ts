@@ -11,7 +11,7 @@ import type {
 import type { AwsCredentialSource } from "../../provider/auth/index";
 import type { Issue } from "./shared";
 import { Buffer } from "node:buffer";
-import { toStandardSchema } from "@bunnery/common";
+import { parseJson, toStandardSchema } from "@bunnery/common";
 import {
   COMPUTE_PROVIDER_API,
   defineComputeProvider,
@@ -28,6 +28,8 @@ import {
   REGION,
   requiredString,
 } from "./shared";
+import { readFields, member, text } from "./read";
+import type { JsonValue } from "@bunnery/common";
 
 /**
  * The key of a Lambda invoke's payload that carries the summon:
@@ -100,7 +102,7 @@ function validate(
   if (typeof input !== "object" || input === null) {
     return { issues: [{ message: "options are required", path: ["region"] }] };
   }
-  const given = input as Record<string, unknown>;
+  const given = readFields(input)!;
   const issues: Issue[] = [];
   const region = requiredString(
     given,
@@ -238,7 +240,7 @@ function lambdaFacet(config: LambdaInvokeConfig): SummonFacet {
             "content-type": "application/json",
             "x-amz-invocation-type": "Event",
           },
-          body: JSON.parse(body) as unknown,
+          body: parseJson(body),
         },
         ctx,
       );
@@ -267,18 +269,10 @@ function lambdaFacet(config: LambdaInvokeConfig): SummonFacet {
   };
 }
 
-/** What `GetFunctionConfiguration` answers, as far as it is read. */
-interface FunctionConfigurationAnswer {
-  /** `Pending`, `Active`, `Inactive` or `Failed`. */
-  State?: string;
-  /** Its timeout, in seconds. */
-  Timeout?: number;
-}
-
-/** What `GetFunctionEventInvokeConfig` answers, as far as it is read. */
-interface EventInvokeConfigAnswer {
-  /** How many times Lambda retries a failed asynchronous invocation: 0 to 2. */
-  MaximumRetryAttempts?: number;
+/** What `GetFunctionEventInvokeConfig` says of retries: how many times Lambda retries a failed asynchronous invocation, 0 to 2. */
+function maximumRetryAttempts(body: JsonValue | undefined): number | undefined {
+  const attempts = member(body, "MaximumRetryAttempts");
+  return typeof attempts === "number" ? attempts : undefined;
 }
 
 /** The checks `validate()` runs: the credentials, the function, and its retries. */
@@ -317,7 +311,7 @@ async function lambdaValidate(
     ];
   }
   const checks: ProviderCheck[] = [{ id: "credentials", status: "pass" }];
-  const state = (fn.body as FunctionConfigurationAnswer | undefined)?.State;
+  const state = text(member(fn.body, "State"));
   checks.push(
     state === "Failed"
       ? {
@@ -335,8 +329,7 @@ async function lambdaValidate(
   );
   const retries = await get("2019-09-25", "event-invoke-config");
   const attempts = retries.response.ok
-    ? (retries.body as EventInvokeConfigAnswer | undefined)
-        ?.MaximumRetryAttempts
+    ? maximumRetryAttempts(retries.body)
     : awsErrorCode(retries.response, retries.body) ===
         "ResourceNotFoundException"
       ? 2

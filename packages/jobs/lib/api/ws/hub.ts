@@ -3,6 +3,7 @@ import type { JobsNotifierOptions } from "../../notifier";
 import type { ResolvedJobsApiConfig } from "../config";
 import { JobsNotifier } from "../../notifier";
 import { channelKeysFor, jobIdsOf } from "./channels";
+import { isList } from "../record";
 
 /**
  * The fan-out from one notifier to every session.
@@ -24,23 +25,29 @@ import { channelKeysFor, jobIdsOf } from "./channels";
  *   values need no gap.
  */
 
+/**
+ * A timer a {@link WsClock} handed out, which its clear functions take back:
+ * the runtime's timer, or the number a test clock counts with.
+ */
+export type WsTimer = ReturnType<typeof setTimeout> | number;
+
 /** The timers and clock the socket uses; replaceable in tests. */
 export interface WsClock {
   /** The current time, epoch ms. */
   now: () => number;
   /** Schedules `callback` once, after `ms`. */
-  setTimeout: (callback: () => void, ms: number) => unknown;
+  setTimeout: (callback: () => void, ms: number) => WsTimer;
   /** Cancels a {@link WsClock.setTimeout}. */
-  clearTimeout: (handle: unknown) => void;
+  clearTimeout: (handle: WsTimer) => void;
   /** Schedules `callback` every `ms`. */
-  setInterval: (callback: () => void, ms: number) => unknown;
+  setInterval: (callback: () => void, ms: number) => WsTimer;
   /** Cancels a {@link WsClock.setInterval}. */
-  clearInterval: (handle: unknown) => void;
+  clearInterval: (handle: WsTimer) => void;
 }
 
-/** Unreferences a timer handle when it supports it, so an idle socket never holds the process open. */
-function unref(handle: unknown): unknown {
-  (handle as { unref?: () => void } | undefined)?.unref?.();
+/** Unreferences a timer, so an idle socket never holds the process open. */
+function unref(handle: ReturnType<typeof setTimeout>): WsTimer {
+  handle.unref();
   return handle;
 }
 
@@ -48,11 +55,9 @@ function unref(handle: unknown): unknown {
 export const SYSTEM_CLOCK: WsClock = {
   now: () => Date.now(),
   setTimeout: (callback, ms) => unref(setTimeout(callback, ms)),
-  clearTimeout: (handle) =>
-    clearTimeout(handle as ReturnType<typeof setTimeout>),
+  clearTimeout: (handle) => clearTimeout(handle),
   setInterval: (callback, ms) => unref(setInterval(callback, ms)),
-  clearInterval: (handle) =>
-    clearInterval(handle as ReturnType<typeof setInterval>),
+  clearInterval: (handle) => clearInterval(handle),
 };
 
 /** An event as the hub holds it. */
@@ -101,7 +106,7 @@ interface ProgressState {
   /** The latest progress event held back, if any. */
   pending?: DriverEvent;
   /** The timer that dispatches {@link pending}. */
-  timer?: unknown;
+  timer?: WsTimer;
 }
 
 /** Above this many coalescing entries, idle ones are swept. */
@@ -234,7 +239,7 @@ export class EventHub {
     }
     if (config.mode === "jobs") {
       options.runners = [];
-    } else if (Array.isArray(config.runners)) {
+    } else if (isList(config.runners)) {
       options.runners = config.runners.map((runner) => runner.id);
     }
     if (config.jobs) {

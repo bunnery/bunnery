@@ -43,6 +43,7 @@ import {
   WRONG_SECRET,
 } from "./remoteExecutor";
 import { containerCommand, spawnExternalExecutor } from "./spawnExecutor";
+import type { JsonValue } from "@bunnery/common/contract";
 
 // ── What a check sees ───────────────────────────────────────────────────
 
@@ -1445,7 +1446,12 @@ const CHECKS: ConformanceCheck[] = [
     group: "health",
     feature: "canary",
     run: async (ctx) => {
-      for (const data of [{ nonce: 5 }, { nonce: "n", steps: 11 }, null]) {
+      const malformed: JsonValue[] = [
+        { nonce: 5 },
+        { nonce: "n", steps: 11 },
+        null,
+      ];
+      for (const data of malformed) {
         const answer = await outcome(
           ctx,
           fresh({ name: "bun-jobs:canary", data }),

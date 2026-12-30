@@ -1,4 +1,4 @@
-import type { DriverConfig } from "../../drivers/index";
+import { readDriverConfig } from "../../drivers/driver-config";
 import type { SummonCapabilities } from "../define";
 import process from "node:process";
 import { noopLogger } from "@bunnery/common";
@@ -6,6 +6,10 @@ import { createDriver } from "../../drivers/index";
 import { SummonController } from "../../summon/controller";
 import { defineSummoner } from "../../summon/define";
 import { runScript } from "./spawn";
+import { readLogValue } from "../redact";
+import type { SummonResult } from "../../summon/types";
+import { readRacerProvider, readSummonResult } from "./wire";
+import { parseJson } from "@bunnery/common/contract";
 
 /**
  * One of the two processes the conformance kit's compare-and-set check races
@@ -49,32 +53,42 @@ export interface RacerProvider {
   capabilities: SummonCapabilities;
 }
 
-/** Posts one call to the kit and answers its JSON, or throws what the kit reported. */
-async function forward(path: string, body: unknown): Promise<unknown> {
+/** Posts one call to the kit and answers what it returned, or throws what the kit reported. */
+async function forward<TBody>(
+  path: string,
+  body: TBody,
+): Promise<SummonResult | undefined> {
   const response = await fetch(`${process.env[RACER_ENV.forward]}${path}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-  const answer = (await response.json()) as {
-    result?: unknown;
-    error?: string;
-  };
+  const answer = readLogValue(await response.json());
+  const error =
+    typeof answer === "object" && answer !== null
+      ? readLogValue(Reflect.get(answer, "error"))
+      : undefined;
   if (!response.ok) {
-    throw new Error(answer.error ?? `forwarding failed: ${response.status}`);
+    throw new Error(
+      typeof error === "string"
+        ? error
+        : `forwarding failed: ${response.status}`,
+    );
   }
-  return answer.result;
+  return typeof answer === "object" && answer !== null
+    ? readSummonResult(Reflect.get(answer, "result"))
+    : undefined;
 }
 
 /** Races: checks at the agreed instant, prints each result. */
 async function main(): Promise<never> {
   const driver = createDriver(
-    JSON.parse(process.env[RACER_ENV.driver]!) as DriverConfig,
+    readDriverConfig(parseJson(process.env[RACER_ENV.driver]!)),
   );
   await driver.connect();
-  const { kind, capabilities } = JSON.parse(
-    process.env[RACER_ENV.provider]!,
-  ) as RacerProvider;
+  const { kind, capabilities } = readRacerProvider(
+    parseJson(process.env[RACER_ENV.provider]!),
+  );
   const controller = new SummonController({
     driver,
     namespace: process.env[RACER_ENV.namespace]!,
@@ -88,10 +102,7 @@ async function main(): Promise<never> {
       dedupe: capabilities.dedupe,
       bootBudget: capabilities.bootBudgetMs,
       shutdown: capabilities.shutdown,
-      invoke: async (request) =>
-        (await forward("/summon", request)) as Awaited<
-          ReturnType<Parameters<typeof defineSummoner>[0]["invoke"]>
-        >,
+      invoke: async (request) => await forward("/summon", request),
       ...(capabilities.style === "scale"
         ? {
             release: async (request) => {

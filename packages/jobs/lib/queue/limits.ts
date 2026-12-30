@@ -1,6 +1,8 @@
+import type { LogValue } from "@bunnery/common/lib/logging";
 import type { JobsDriver, QueueRef } from "../drivers/index";
 import { ConfigError } from "../shared/errors";
 import { parseDuration } from "../shared/humanTime";
+import { isMembers } from "../shared/members";
 
 /**
  * Cluster-wide limits on a queue: how fast it may start jobs, how many may run
@@ -84,6 +86,53 @@ export const LIMITS_STATE = "limits";
 
 /** The queue-state name the shared counters are stored under. */
 export const LIMITER_STATE = "limiter";
+
+/** A stored rate: both members numbers, or `undefined`. */
+function readStoredRate(value: LogValue): StoredRate | undefined {
+  return isMembers(value) &&
+    typeof value.max === "number" &&
+    typeof value.duration === "number"
+    ? { max: value.max, duration: value.duration }
+    : undefined;
+}
+
+/**
+ * Reads the stored limits, into a fresh copy: no entry, or one that is not
+ * an object, is `null` (no limits); a malformed member is left out (that
+ * limit unset).
+ */
+export function readStoredLimits(value: unknown): StoredLimits | null {
+  if (!isMembers(value)) {
+    return null;
+  }
+  const limits: StoredLimits = {};
+  const rate = readStoredRate(value.rate);
+  if (rate !== undefined) {
+    limits.rate = rate;
+  }
+  if (typeof value.concurrency === "number") {
+    limits.concurrency = value.concurrency;
+  }
+  if (isMembers(value.names)) {
+    const names: Record<string, StoredNameLimits> = {};
+    for (const [name, given] of Object.entries(value.names)) {
+      if (!isMembers(given)) {
+        continue;
+      }
+      const limit: StoredNameLimits = {};
+      const nameRate = readStoredRate(given.rate);
+      if (nameRate !== undefined) {
+        limit.rate = nameRate;
+      }
+      if (typeof given.concurrency === "number") {
+        limit.concurrency = given.concurrency;
+      }
+      names[name] = limit;
+    }
+    limits.names = names;
+  }
+  return limits;
+}
 
 /** Checks limits and converts durations, so what is stored needs no reading. */
 export function normalizeLimits(limits: QueueLimits): StoredLimits {
@@ -175,6 +224,54 @@ interface LimiterState {
   holders: Record<string, Holder>;
   /** Rate windows: `""` for the queue, the name for a name's own rate. */
   windows: Record<string, RateWindow>;
+}
+
+/**
+ * Reads the shared counters as stored, into a fresh copy: no entry, or one of
+ * no shape this package writes, is empty counters, and a malformed holder or
+ * window is left out (a lease no worker can renew, a window that counts
+ * nothing).
+ */
+function readLimiterState(value: unknown): LimiterState {
+  const state: LimiterState = { holders: {}, windows: {} };
+  if (!isMembers(value)) {
+    return state;
+  }
+  if (isMembers(value.holders)) {
+    for (const [worker, held] of Object.entries(value.holders)) {
+      if (
+        isMembers(held) &&
+        typeof held.expiresAt === "number" &&
+        typeof held.total === "number"
+      ) {
+        const names: Record<string, number> = {};
+        if (isMembers(held.names)) {
+          for (const [name, count] of Object.entries(held.names)) {
+            if (typeof count === "number") {
+              names[name] = count;
+            }
+          }
+        }
+        state.holders[worker] = {
+          expiresAt: held.expiresAt,
+          total: held.total,
+          names,
+        };
+      }
+    }
+  }
+  if (isMembers(value.windows)) {
+    for (const [key, window] of Object.entries(value.windows)) {
+      if (
+        isMembers(window) &&
+        typeof window.start === "number" &&
+        typeof window.count === "number"
+      ) {
+        state.windows[key] = { start: window.start, count: window.count };
+      }
+    }
+  }
+  return state;
 }
 
 /** What a worker may claim this pass. */
@@ -575,7 +672,7 @@ export class QueueLimiter {
   async #readAhead(now: number): Promise<void> {
     try {
       const entry = await this.#driver.getQueueState!(this.#ref, LIMITS_STATE);
-      const value = (entry?.value as StoredLimits | undefined) ?? null;
+      const value = readStoredLimits(entry?.value);
 
       // A read that started earlier than the one cached must not replace it.
       if (!this.#limits || this.#limits.readAt <= now) {
@@ -593,7 +690,7 @@ export class QueueLimiter {
     }
 
     const entry = await this.#driver.getQueueState!(this.#ref, LIMITS_STATE);
-    const value = (entry?.value as StoredLimits | undefined) ?? null;
+    const value = readStoredLimits(entry?.value);
     this.#limits = { value, readAt: now };
     return value;
   }
@@ -619,9 +716,8 @@ export class QueueLimiter {
   ): Promise<boolean> {
     for (let attempt = 0; attempt < UPDATE_ATTEMPTS; attempt++) {
       const entry = await this.#driver.getQueueState!(this.#ref, LIMITER_STATE);
-      const state: LimiterState = entry
-        ? structuredClone(entry.value as LimiterState)
-        : { holders: {}, windows: {} };
+      // A copy: the reader builds a fresh state.
+      const state = readLimiterState(entry?.value);
       const at = Math.max(now, Date.now());
 
       // A copy, not the object. `release()` adds to `#pending` in place, so

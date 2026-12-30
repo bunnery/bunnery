@@ -15,6 +15,7 @@ import type {
   RemoteJobParent,
   RemoteRetainedOutcome,
 } from "../types";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
 
 /**
  * The job a remote handler is handed: a reduced `Job`. It has the fields an
@@ -162,15 +163,16 @@ export interface RemoteRunContext<TArgs = unknown> {
    * Carried only over a session: answers `true` once handed to one, and
    * `false` when no session carries the run (the `http` and `http-stream`
    * bindings, or a session that has closed). Throws
-   * `RemoteMessageTooLargeError` for a message over the session's frame limit.
+   * `RemoteMessageTooLargeError` for a message over the session's frame limit,
+   * and a `TypeError` for one JSON cannot write (a cycle, a bigint).
    */
-  send: (data: unknown) => boolean;
+  send: <TData>(data: TData) => boolean;
   /**
    * Hears the messages `runner.send()` sends to this run, in the order sent.
    * Messages that arrive before the first listener wait for it. Answers the
    * function that removes the listener.
    */
-  onMessage: (listener: (data: unknown) => void) => () => void;
+  onMessage: (listener: (data: JsonValue) => void) => () => void;
 }
 
 /**
@@ -433,11 +435,7 @@ export interface RemoteExecutorOptions {
    * diagnostics (a failing store), for the platform's logger. A throw here is
    * swallowed.
    */
-  onLog?: (
-    level: RunLogLevel,
-    message: string,
-    fields?: Record<string, unknown>,
-  ) => void;
+  onLog?: (level: RunLogLevel, message: string, fields?: JsonObject) => void;
   /** The author's readiness checks. */
   health?: RemoteExecutorHealthOptions;
   /**

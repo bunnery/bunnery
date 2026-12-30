@@ -13,7 +13,7 @@ import { shortenJobId } from "./options";
  */
 
 /** A queue dead letters are added to. */
-export type DeadLetterQueue = BunQueue<DeadLetter, unknown, string>;
+export type DeadLetterQueue = BunQueue<DeadLetter>;
 
 /**
  * The refusal to file a letter in the queue the job died in, or `undefined`
@@ -48,7 +48,7 @@ export async function addDeadLetter(
   record: JobRecord,
   error: SerializedError,
   now: number,
-): Promise<Job<DeadLetter, unknown>> {
+): Promise<Job<DeadLetter>> {
   return await queue.add(
     record.name,
     {
@@ -82,7 +82,7 @@ export async function fileBuriedLetter(
   record: JobRecord,
   error: SerializedError,
   now: number,
-): Promise<Job<DeadLetter, unknown> | undefined> {
+): Promise<Job<DeadLetter> | undefined> {
   const target = record.opts.deadLetter;
   if (target === undefined) {
     return undefined;
@@ -96,10 +96,10 @@ export async function fileBuriedLetter(
   // Imported here rather than at the top: `BunQueue` imports `Job`, which
   // imports this module.
   const { BunQueue } = await import("./BunQueue");
-  const queue: DeadLetterQueue = new BunQueue<DeadLetter, unknown, string>(
-    target,
-    { namespace: ns, driver },
-  );
+  const queue: DeadLetterQueue = new BunQueue<DeadLetter>(target, {
+    namespace: ns,
+    driver,
+  });
 
   try {
     return await addDeadLetter(queue, source, record, error, now);

@@ -47,7 +47,10 @@ export type {
 export { InProcessExecutor } from "./executors/in-process";
 export { SpawnExecutor } from "./executors/spawn";
 export { WorkerExecutor } from "./executors/worker";
-export { resolveRunnerOptions } from "./options";
+export {
+  type RemoteRunnerEndpointCarrier,
+  resolveRunnerOptions,
+} from "./options";
 export {
   CHILD_ENV,
   type ChildToParent,

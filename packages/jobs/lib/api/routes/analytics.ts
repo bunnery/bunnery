@@ -95,6 +95,7 @@ import {
   WorkerConfigParams,
   workerKeyTarget,
 } from "./support";
+import type { ErrorContext } from "../../shared/errors";
 
 /**
  * The analytics read routes, and the pieces `/overview` and `/meta` share with
@@ -195,7 +196,7 @@ export interface RangeQueryInput {
 }
 
 /** The 400 for a range that cannot be asked for at all. */
-function badRange(message: string, context: Record<string, unknown>): ApiError {
+function badRange(message: string, context: ErrorContext): ApiError {
   return new ApiError("INVALID_ARGUMENT", 400, message, { context });
 }
 
@@ -328,18 +329,17 @@ function counterSeries<K extends string>(
   range: ResolvedAnalyticsRange,
   keys: readonly K[],
 ): AnalyticsSeriesDto<{ at: number } & Record<K, number>, Record<K, number>> {
-  const merged = mergeCounterBuckets(
-    [...sparse] as CounterBucket<Record<K, number>>[],
-    range,
-    keys,
-  );
+  const merged = mergeCounterBuckets(sparse, range, keys);
   const buckets = fillBuckets(merged, range, range.interval, (at) => ({
     at,
     ...zeroCounters(keys),
   })).map((bucket) => {
-    const exact = { at: bucket.at } as { at: number } & Record<K, number>;
+    const exact: { at: number } & Record<K, number> = {
+      ...zeroCounters(keys),
+      at: bucket.at,
+    };
     for (const key of keys) {
-      (exact as Record<K, number>)[key] = bucket[key] ?? 0;
+      exact[key] = bucket[key] ?? 0;
     }
     return exact;
   });
@@ -610,7 +610,7 @@ interface RunnerRead {
 async function runningNowOf(
   services: RouteServices,
   runner: string,
-  local: BunRunner<any, any> | undefined,
+  local: BunRunner | undefined,
 ): Promise<number> {
   const { driver, namespace } = services.config;
   const lock = await driver.getLock(namespace, runnerKey(runner), Date.now());
@@ -621,7 +621,7 @@ async function runningNowOf(
 async function readRunner(
   services: RouteServices,
   runner: string,
-  local: BunRunner<any, any> | undefined,
+  local: BunRunner | undefined,
   range: ResolvedAnalyticsRange,
   durations: boolean,
 ): Promise<RunnerRead> {
@@ -644,7 +644,7 @@ async function readRunner(
 /** The runners a request reaches: ids in listing order, and the local ones by id. */
 async function listedRunners(services: RouteServices): Promise<{
   listed: string[];
-  local: Map<string, BunRunner<any, any>>;
+  local: Map<string, BunRunner>;
 }> {
   const { local, nonLocal } = await services.runners.list();
   const byId = new Map(local.map((runner) => [runner.id, runner]));

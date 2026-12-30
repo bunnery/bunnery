@@ -159,6 +159,13 @@ const LIMIT_CONTROLLERS = {
   cpus: "cpu",
 } as const;
 
+/** The limits a `cgroup` option can set, in {@link LIMIT_CONTROLLERS}' order. */
+const LIMIT_NAMES = [
+  "memory",
+  "pids",
+  "cpus",
+] as const satisfies readonly (keyof typeof LIMIT_CONTROLLERS)[];
+
 /** Checks a `cgroup` option against the host: the directory and its controllers. */
 function checkCgroup(cgroup: SpawnCgroupOptions, where: string): void {
   if (cgroup === null || typeof cgroup !== "object") {
@@ -204,9 +211,9 @@ function checkCgroup(cgroup: SpawnCgroupOptions, where: string): void {
     );
   }
 
-  const needed = Object.entries(LIMIT_CONTROLLERS)
-    .filter(([limit]) => limits[limit as keyof typeof limits] !== undefined)
-    .map(([, controller]) => controller);
+  const needed = LIMIT_NAMES.filter((limit) => limits[limit] !== undefined).map(
+    (limit) => LIMIT_CONTROLLERS[limit],
+  );
   if (needed.length === 0) {
     return;
   }

@@ -51,6 +51,8 @@ import {
   runnerTarget,
   toEpoch,
 } from "./support";
+import type { ErrorContext } from "../../shared/errors";
+import { readError } from "@bunnery/common/contract";
 
 /** Errors every route naming a runner can answer with. */
 const RUNNER_ERRORS = ["INVALID_NAME", "RUNNER_NOT_FOUND"] as const;
@@ -160,6 +162,16 @@ const CONFIG_ISSUE_PATH: Record<string, string> = {
  */
 const CONFIG_LATENCY_NOTE = `The override is stored and announced. Each owner adopts it when it hears — as soon as it is published where it listens for \`control\` events (\`control: "auto"\`, the default, does on Redis and memory), and at its next sync otherwise — and reports back through \`appliedSeq\`. It applies from the **next** run: a run in flight keeps the mode it started with, and lowering \`maxConcurrency\` or switching \`parallel\` → \`single\` never kills one. An owner that cannot honour a field drops it, keeps its code's value and says why in \`error\`.`;
 
+/** The strings of a list read from an error's context: none when it is not one. */
+function readStrings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter(isString) : [];
+}
+
+/** Whether a value is a string. */
+function isString(value: unknown): value is string {
+  return typeof value === "string";
+}
+
 /**
  * Turns the runtime's `ConfigError` into the right problem, by its
  * `context.reason` and never by its message.
@@ -181,11 +193,14 @@ const CONFIG_LATENCY_NOTE = `The override is stored and announced. Each owner ad
  * cannot be reached over HTTP — it is the guard for a patch that arrives any
  * other way.
  */
-export function configError(error: unknown, runner: string): unknown {
+export function configError<TError>(
+  error: TError,
+  runner: string,
+): TError | ApiError {
   if (!(error instanceof ConfigError) || error instanceof NotSupportedError) {
     return error;
   }
-  const context = error.context ?? {};
+  const context: ErrorContext = error.context ?? {};
   const reason = context.reason;
   const field = typeof context.field === "string" ? context.field : undefined;
 
@@ -202,9 +217,7 @@ export function configError(error: unknown, runner: string): unknown {
     });
   }
   if (reason === "not-allowed") {
-    const allowed = Array.isArray(context.allowed)
-      ? (context.allowed as string[])
-      : [];
+    const allowed = readStrings(context.allowed);
     return new ApiError(
       "CONFIG_NOT_ALLOWED",
       409,
@@ -374,7 +387,7 @@ export function runnerRoutes(config: ResolvedJobsApiConfig): AnyRouteDef[] {
               error instanceof ConfigError
                 ? error.message
                 : "cursor is not one this walk issued",
-              { cause: error, context: { cursor: query.cursor } },
+              { cause: readError(error), context: { cursor: query.cursor } },
             );
           }
         }
@@ -389,7 +402,7 @@ export function runnerRoutes(config: ResolvedJobsApiConfig): AnyRouteDef[] {
           order: query.order,
           ...(after === undefined ? {} : { after }),
         });
-        const records = page.records as RunRecord[];
+        const records: readonly RunRecord[] = page.records;
         // Where the page actually starts: `query.offset` on an offset read,
         // and wherever the seek landed on a cursor read.
         const offset = page.offset ?? query.offset;

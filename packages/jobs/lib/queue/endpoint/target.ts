@@ -14,6 +14,7 @@
  * (`lib/remote/`) is the browser-safe one an executor bundles.
  */
 
+import type { LogValue } from "@bunnery/common/lib/logging";
 import type { JobRecord } from "../../drivers/index";
 import type { ConfiguredProvider } from "../../provider/define";
 import type { ExecuteFacet } from "../../provider/execute";
@@ -23,8 +24,10 @@ import type {
   InvokeEnvelope,
   RemoteAttemptStatus,
   RemoteCapacity,
+  RemoteError,
   RemoteHealthCheck,
   RemoteOutcome,
+  RemoteRetainedOutcome,
   RemoteRun,
   StatusEnvelope,
 } from "../../remote/types";
@@ -37,6 +40,9 @@ import type { TransportFailure } from "./transport";
 import type { StreamFormat } from "../../remote/protocol/http-stream";
 import type { StreamEnd, StreamJob } from "./stream";
 import type { SerializedError } from "@bunnery/common";
+import type { JsonValue } from "@bunnery/common/contract";
+import { parseJson, readError } from "@bunnery/common/contract";
+import { isJsonObject } from "../../remote/json";
 import { Buffer } from "node:buffer";
 import { deserializeError } from "@bunnery/common";
 import {
@@ -72,6 +78,7 @@ import {
 import {
   ConfigError,
   HandlerNotFoundError,
+  readContextValue,
   RemoteAttemptLostError,
   RemoteEndpointError,
   RemoteMessageTooLargeError,
@@ -99,6 +106,7 @@ import {
   resetToken,
 } from "../../remote/protocol/datagram";
 import { heldTogether, readInvokeStream, TextFrameWindow } from "./stream";
+import { isMembers } from "../../shared/members";
 
 /**
  * A remote executor: each attempt is one signed request to it, answered by
@@ -557,8 +565,8 @@ const HEALTH_KEYS: readonly string[] = [
 ];
 
 /** An options object of known keys, or a `ConfigError` naming what is wrong. */
-function checkObject(
-  value: unknown,
+function checkObject<TValue>(
+  value: TValue,
   name: string,
   keys: readonly string[],
 ): void {
@@ -589,20 +597,34 @@ const TLS_KEYS: ReadonlySet<string> = new Set([
   "key",
 ]);
 
+/** A copy of a non-empty list of non-empty PEM strings, or `undefined` for anything else. */
+function readPemList(value: LogValue): string[] | undefined {
+  if (!Array.isArray(value) || value.length === 0) {
+    return undefined;
+  }
+  const list: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string" || item.length === 0) {
+      return undefined;
+    }
+    list.push(item);
+  }
+  return list;
+}
+
 /** Checks a target's `tls`, or a `ConfigError` naming what is wrong. */
-function tlsOf(value: unknown): RemoteTlsOptions | undefined {
+function tlsOf<TValue>(value: TValue): RemoteTlsOptions | undefined {
   if (value === undefined) {
     return undefined;
   }
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+  if (!isMembers(value)) {
     throw new ConfigError(
       'target { kind: "endpoint" } tls must be { ca?, serverName?, cert?, key? }',
       { target: "endpoint" },
     );
   }
-  const tls = value as Record<string, unknown>;
   const out: RemoteTlsOptions = {};
-  for (const [key, entry] of Object.entries(tls)) {
+  for (const [key, entry] of Object.entries(value)) {
     if (entry === undefined) {
       continue;
     }
@@ -612,22 +634,24 @@ function tlsOf(value: unknown): RemoteTlsOptions | undefined {
         { target: "endpoint", key },
       );
     }
-    const ok =
-      key === "ca"
-        ? (typeof entry === "string" && entry.length > 0) ||
-          (Array.isArray(entry) &&
-            entry.length > 0 &&
-            entry.every((item) => typeof item === "string" && item.length > 0))
-        : typeof entry === "string" && entry.length > 0;
-    if (!ok) {
+    const text =
+      typeof entry === "string" && entry.length > 0 ? entry : undefined;
+    const list = key === "ca" ? readPemList(entry) : undefined;
+    if (text === undefined && list === undefined) {
       throw new ConfigError(
         `target { kind: "endpoint" } tls.${key} must be ${key === "ca" ? "a PEM string or a list of them" : "a non-empty string"}`,
         { target: "endpoint", key },
       );
     }
-    (out as Record<string, unknown>)[key] = Array.isArray(entry)
-      ? [...(entry as string[])]
-      : entry;
+    if (key === "ca") {
+      out.ca = text ?? list;
+    } else if (key === "serverName") {
+      out.serverName = text;
+    } else if (key === "cert") {
+      out.cert = text;
+    } else {
+      out.key = text;
+    }
   }
   if ((out.cert === undefined) !== (out.key === undefined)) {
     throw new ConfigError(
@@ -651,11 +675,11 @@ const RESERVED_HEADERS: ReadonlySet<string> = new Set([
 const LOOPBACK = /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])$/i;
 
 /** A positive whole number of milliseconds or a count, or a `ConfigError` naming it. */
-function positive(value: unknown, key: string, min = 1): number {
+function positive<TValue>(value: TValue, key: string, min = 1): number {
   if (typeof value !== "number" || !Number.isInteger(value) || value < min) {
     throw new ConfigError(
       `target { kind: "endpoint" } ${key} must be a whole number of at least ${min}, not ${String(value)}`,
-      { target: "endpoint", [key]: value },
+      { target: "endpoint", [key]: readContextValue(value) },
     );
   }
   return value;
@@ -697,7 +721,7 @@ function wssTls(
 }
 
 /** A target's `url`, parsed and checked, without its fragment. */
-function endpointUrl(value: unknown): URL {
+function endpointUrl<TValue>(value: TValue): URL {
   if (typeof value !== "string" || value.length === 0) {
     throw new ConfigError(
       'target { kind: "endpoint" } needs a url: the remote executor\'s address, e.g. "https://worker.example.com/jobs"',
@@ -996,9 +1020,9 @@ function httpVersionOf(
  * Validates an `"endpoint"` target and fills its defaults. Throws a
  * `ConfigError` for a bad value, before the worker has any side effects.
  */
-export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
-  const target = value as Partial<RemoteEndpointTarget> &
-    Record<string, unknown>;
+export function resolveEndpointTarget(
+  target: Partial<RemoteEndpointTarget>,
+): ResolvedEndpointTarget {
   for (const [key, entry] of Object.entries(target)) {
     if (key !== "kind" && entry !== undefined && !ENDPOINT_KEYS.has(key)) {
       throw new ConfigError(
@@ -1013,8 +1037,8 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
     provider !== undefined &&
     (typeof provider !== "object" ||
       provider === null ||
-      (provider as { [CONFIGURED_PROVIDER]?: unknown })[CONFIGURED_PROVIDER] !==
-        true ||
+      !(CONFIGURED_PROVIDER in provider) ||
+      provider[CONFIGURED_PROVIDER] !== true ||
       typeof provider.execute !== "object" ||
       provider.execute === null)
   ) {
@@ -1533,8 +1557,8 @@ type TryFailure =
       busy?: boolean;
       /** The executor's own wait before a retry, in ms. */
       retryAfterMs?: number;
-      /** The transport error, if one was thrown. */
-      cause?: unknown;
+      /** The transport error, read as an `Error`, if one was thrown. */
+      cause?: Error;
       /**
        * What the executor said of the attempt when asked after a lost
        * answer: `running` (send again, to join it) or `unknown`; `silent`
@@ -1595,7 +1619,7 @@ interface Delivery {
   /** Ends it with how it went. */
   finish: (result: Delivered) => void;
   /** Ends it with an error for its attempt. */
-  fail: (error: unknown) => void;
+  fail: (error: Error) => void;
 }
 
 /** One invoke in flight, and the deliveries it carries. */
@@ -1627,8 +1651,8 @@ export interface EndpointConfigValues {
 }
 
 /** A transport error made to read as a sentence. */
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+function messageOf<TError>(error: TError): string {
+  return readError(error).message;
 }
 
 /** An id for one request: unique per request, transport retries included. */
@@ -1637,12 +1661,13 @@ function requestId(prefix: string): string {
 }
 
 /**
- * An aborted signal's reason, unchanged. The worker's signals abort with an
- * error (a timeout, a lost lock, a closing worker), which an attempt rethrows
- * as it was given, so the worker can tell them apart.
+ * An aborted signal's reason, unchanged when it is an `Error` (any other
+ * reason is wrapped in one). The worker's signals abort with an error (a
+ * timeout, a lost lock, a closing worker), which an attempt rethrows as it
+ * was given, so the worker can tell them apart.
  */
 function reasonOf(signal: AbortSignal): Error {
-  return signal.reason as Error;
+  return readError(signal.reason);
 }
 
 /** Waits `ms`, or rejects with the signal's reason when it aborts first. */
@@ -1678,13 +1703,12 @@ async function readAnswer(response: Response): Promise<string> {
   const chunks: Uint8Array[] = [];
   let length = 0;
   for (;;) {
-    const { done, value } = (await reader.read()) as {
-      done: boolean;
-      value?: Uint8Array;
-    };
-    if (done || value === undefined) {
+    const read = await reader.read();
+    // A body's chunks are bytes; anything else ends the read.
+    if (read.done || !(read.value instanceof Uint8Array)) {
       break;
     }
+    const value = read.value;
     length += value.byteLength;
     if (length > MAX_ANSWER_BYTES) {
       await reader.cancel().catch(() => {});
@@ -1708,8 +1732,10 @@ const SIGNATURE_PROBLEMS: ReadonlySet<string> = new Set([
 
 function problemOf(text: string): string | undefined {
   try {
-    const value = JSON.parse(text) as { code?: unknown } | null;
-    return typeof value?.code === "string" ? value.code : undefined;
+    const value = parseJson(text);
+    return isJsonObject(value) && typeof value.code === "string"
+      ? value.code
+      : undefined;
   } catch {
     return undefined;
   }
@@ -1742,7 +1768,7 @@ function jobTimeoutOf(record: JobRecord): number | undefined {
  */
 export interface EndpointAttempt {
   /** Where its progress and log lines go: the worker's `Job`, or the run's own. */
-  job: Pick<Job<unknown, unknown>, "log" | "updateProgress">;
+  job: Pick<Job, "log" | "updateProgress">;
   /** The claimed record, or the record a run is sent as. */
   record: JobRecord;
   /** The attempt's context: its signal. */
@@ -1763,9 +1789,9 @@ export interface EndpointRunMessages {
    * `true` once handed over and `false` once that session or the run there
    * has ended. Called again when a later delivery goes out on another.
    */
-  opened: (post: (data: unknown) => boolean) => void;
-  /** The executor's run sent a message. */
-  received: (data: unknown) => void;
+  opened: (post: <TMessage>(data: TMessage) => boolean) => void;
+  /** The executor's run sent a message, as the JSON it arrived as. */
+  received: (data: JsonValue) => void;
 }
 
 /** What the worker tells its executor about itself. */
@@ -2194,7 +2220,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
   }
 
   /** Runs one attempt on the executor. */
-  async run(attempt: EndpointAttempt): Promise<unknown> {
+  async run(attempt: EndpointAttempt): Promise<JsonValue | undefined> {
     const signal = AbortSignal.any([
       attempt.context.signal,
       this.#closed.signal,
@@ -2227,7 +2253,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
     }
     const reason = new Error(why);
     reason.name = why === "timeout" ? "TimeoutError" : "AbortError";
-    await this.#cancel({ record } as EndpointAttempt, handshake, reason);
+    await this.#cancel(record, handshake, reason);
   }
 
   /**
@@ -2317,7 +2343,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
   async #attempt(
     attempt: EndpointAttempt,
     signal: AbortSignal,
-  ): Promise<unknown> {
+  ): Promise<JsonValue | undefined> {
     const { record } = attempt;
     let handshake = await this.#ready(signal);
 
@@ -2591,7 +2617,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
           }
           entry.done = true;
           listening.abort();
-          reject(error as Error);
+          reject(error);
         },
       };
       signal.addEventListener(
@@ -2612,9 +2638,11 @@ export class RemoteTarget implements WorkerTargetExecutor {
           if (request.deliveries.every((other) => other.done)) {
             request.controller.abort(reason);
           }
-          void this.#cancel(attempt, entry.handshake, reason).finally(() => {
-            reject(reason);
-          });
+          void this.#cancel(attempt.record, entry.handshake, reason).finally(
+            () => {
+              reject(reason);
+            },
+          );
         },
         { once: true, signal: listening.signal },
       );
@@ -2673,7 +2701,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
       jobTimeoutOf(entry.attempt.record),
     );
     const longest = timeouts.every((value) => value !== undefined)
-      ? Math.max(...(timeouts as number[]))
+      ? Math.max(...timeouts)
       : undefined;
     const run = deliveries[0].attempt.run;
     const envelope: InvokeEnvelope = {
@@ -2815,7 +2843,9 @@ export class RemoteTarget implements WorkerTargetExecutor {
                 ? `no answer within ${remaining}ms`
                 : `the request failed: ${messageOf(error)}`,
               cause:
-                error instanceof TransportFailed ? error.failure.cause : error,
+                error instanceof TransportFailed
+                  ? error.failure.cause
+                  : readError(error),
             },
       );
       return;
@@ -2829,7 +2859,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
         failure = this.#statusFailure(response, text);
       } catch (error) {
         for (const entry of deliveries) {
-          entry.fail(error);
+          entry.fail(readError(error));
         }
         return;
       }
@@ -2869,7 +2899,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
     }
     let parsed: ReturnType<typeof parseRemoteResponse>;
     try {
-      parsed = parseRemoteResponse(JSON.parse(text));
+      parsed = parseRemoteResponse(parseJson(text));
     } catch {
       parsed = { ok: false, issues: [{ path: "", message: "Not valid JSON" }] };
     }
@@ -3100,7 +3130,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
       if (known?.state === "done" && known.outcome !== undefined) {
         entry.finish({
           kind: "outcome",
-          outcome: this.#retained(entry, known),
+          outcome: this.#retained(entry, known.outcome),
         });
       } else {
         entry.finish(
@@ -3146,7 +3176,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
       } else if (known?.state === "done" && known.outcome !== undefined) {
         entry.finish({
           kind: "outcome",
-          outcome: this.#retained(entry, known),
+          outcome: this.#retained(entry, known.outcome),
         });
       } else {
         unstarted.push(entry);
@@ -3167,12 +3197,12 @@ export class RemoteTarget implements WorkerTargetExecutor {
   }
 
   /** A retained outcome from `status`, as the delivery's own outcome. */
-  #retained(entry: Delivery, known: RemoteAttemptStatus): SettledOutcome {
+  #retained(entry: Delivery, known: RemoteRetainedOutcome): SettledOutcome {
     return {
-      ...known.outcome,
+      ...known,
       job: entry.attempt.record.id,
       attempt: entry.attempt.record.attemptsMade,
-    } as SettledOutcome;
+    };
   }
 
   /**
@@ -3239,7 +3269,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
       if (!verified.ok) {
         return undefined;
       }
-      const parsed = parseRemoteResponse(JSON.parse(text));
+      const parsed = parseRemoteResponse(parseJson(text));
       if (
         !parsed.ok ||
         parsed.value.op !== "status-result" ||
@@ -3381,18 +3411,19 @@ export class RemoteTarget implements WorkerTargetExecutor {
   async #apply(
     attempt: EndpointAttempt,
     outcome: SettledOutcome,
-  ): Promise<unknown> {
+  ): Promise<JsonValue | undefined> {
     const { job } = attempt;
     for (const entry of outcome.logs ?? []) {
       await job.log(entry.line);
     }
-    if (outcome.progress !== undefined && outcome.progress !== null) {
-      await job.updateProgress(outcome.progress as RunProgress);
+    const progress = readRunProgress(outcome.progress);
+    if (progress !== undefined) {
+      await job.updateProgress(progress);
     }
     if (outcome.op === "result") {
       return outcome.result;
     }
-    const error = deserializeError(outcome.error as SerializedError);
+    const error = deserializeError(readRemoteError(outcome.error));
     if (outcome.status === "handler-not-found") {
       // The executor no longer runs the name: forget the cached list, so the
       // next job of it asks again.
@@ -3635,14 +3666,11 @@ export class RemoteTarget implements WorkerTargetExecutor {
           `the canary failed: ${outcome.error?.message ?? outcome.status ?? "no detail"}`,
         );
       }
-      const result = outcome.result as
-        { nonce?: unknown; checks?: RemoteHealthCheck[] } | undefined;
-      if (result?.nonce !== nonce) {
+      const result = readCanaryAnswer(outcome.result);
+      if (result.nonce !== nonce) {
         return failed("the canary's answer does not echo its nonce");
       }
-      const failing = (result.checks ?? []).filter(
-        (check) => check.status !== "pass",
-      );
+      const failing = result.checks.filter((check) => check.status !== "pass");
       if (failing.length > 0) {
         return failed(`its check ${checksText(failing)} failed`);
       }
@@ -3804,7 +3832,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
     }
     let parsed: ReturnType<typeof parseRemoteResponse>;
     try {
-      parsed = parseRemoteResponse(JSON.parse(text));
+      parsed = parseRemoteResponse(parseJson(text));
     } catch {
       parsed = { ok: false, issues: [{ path: "", message: "Not valid JSON" }] };
     }
@@ -4039,7 +4067,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
       if (!verified.ok) {
         return undefined;
       }
-      const parsed = parseRemoteResponse(JSON.parse(text));
+      const parsed = parseRemoteResponse(parseJson(text));
       if (
         !parsed.ok ||
         parsed.value.op !== "health-result" ||
@@ -4274,7 +4302,9 @@ export class RemoteTarget implements WorkerTargetExecutor {
     const { job, record } = entry.attempt;
     /** Whether the newest progress frame was recorded: the outcome's progress is then that value. */
     let progressed = false;
-    const quietly = async (work: () => Promise<unknown>): Promise<void> => {
+    const quietly = async <TDone>(
+      work: () => Promise<TDone>,
+    ): Promise<void> => {
       if (entry.done) {
         return;
       }
@@ -4297,23 +4327,31 @@ export class RemoteTarget implements WorkerTargetExecutor {
       accepted: () => {
         entry.accepted = true;
       },
-      progress: (message) =>
-        quietly(async () => {
+      progress: (message) => {
+        const progress = readRunProgress(message.progress);
+        if (progress === undefined) {
+          // A progress value of no shape a job takes is not recorded, so the
+          // outcome's own value is the one to apply.
+          progressed = false;
+          return Promise.resolve();
+        }
+        return quietly(async () => {
           // A value the store refused leaves the outcome's to record.
           progressed = false;
-          await job.updateProgress(message.progress as RunProgress);
+          await job.updateProgress(progress);
           progressed = true;
-        }),
+        });
+      },
       log: (message) => quietly(() => job.log(message.message)),
       ...(entry.attempt.messages === undefined
         ? {}
         : {
-            message: (data: unknown) => {
+            message: (data: JsonValue) => {
               if (!entry.done) {
                 entry.attempt.messages?.received(data);
               }
             },
-            opened: (post: (data: unknown) => boolean) =>
+            opened: (post: <TMessage>(data: TMessage) => boolean) =>
               entry.attempt.messages?.opened(post),
           }),
       silent: () => {
@@ -4380,7 +4418,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
       } else if (known?.state === "done" && known.outcome !== undefined) {
         entry.finish({
           kind: "outcome",
-          outcome: this.#retained(entry, known),
+          outcome: this.#retained(entry, known.outcome),
         });
       } else if (this.#buffered !== true) {
         unstarted.push(entry);
@@ -4401,10 +4439,10 @@ export class RemoteTarget implements WorkerTargetExecutor {
   }
 
   /** A best-effort `cancel` of an aborted attempt, when the executor takes one. */
-  async #cancel(
-    attempt: EndpointAttempt,
+  async #cancel<TReason>(
+    record: JobRecord,
     handshake: Handshake,
-    reason: unknown,
+    reason: TReason,
   ): Promise<void> {
     if (!handshake.cancel) {
       return;
@@ -4413,8 +4451,8 @@ export class RemoteTarget implements WorkerTargetExecutor {
     const jobs = [
       {
         queue: { ns: this.#worker.namespace, queue: this.#worker.queue },
-        job: attempt.record.id,
-        attempt: attempt.record.attemptsMade,
+        job: record.id,
+        attempt: record.attemptsMade,
       },
     ];
     const why =
@@ -4778,7 +4816,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
 
     let document: HandshakeEnvelope | undefined;
     try {
-      const parsed = parseRemoteResponse(JSON.parse(text));
+      const parsed = parseRemoteResponse(parseJson(text));
       document =
         parsed.ok && parsed.value.op === "handshake" ? parsed.value : undefined;
     } catch {
@@ -5004,6 +5042,86 @@ export class RemoteTarget implements WorkerTargetExecutor {
       this.#slots.shift()?.();
     }
   }
+}
+
+/**
+ * A progress value an outcome or a stream carried, when it is one a job
+ * takes (a number or an object); `undefined` for anything else.
+ */
+function readRunProgress(
+  value: JsonValue | undefined,
+): RunProgress | undefined {
+  return typeof value === "number" || isJsonObject(value) ? value : undefined;
+}
+
+/**
+ * A remote error as `deserializeError` takes it: its `cause` kept only when
+ * it is itself an error's JSON (a `name` and a `message`).
+ */
+function readRemoteError(error: RemoteError): SerializedError {
+  const cause = readErrorJson(error.cause);
+  return {
+    name: error.name,
+    message: error.message,
+    ...(error.code === undefined ? {} : { code: error.code }),
+    ...(error.stack === undefined ? {} : { stack: error.stack }),
+    ...(error.data === undefined ? {} : { data: error.data }),
+    ...(cause === undefined ? {} : { cause }),
+  };
+}
+
+/** An error's JSON (a string `name` and `message`), or `undefined` for anything else. */
+function readErrorJson(
+  value: JsonValue | undefined,
+): SerializedError | undefined {
+  if (
+    !isJsonObject(value) ||
+    typeof value.name !== "string" ||
+    typeof value.message !== "string"
+  ) {
+    return undefined;
+  }
+  const { name, message, code, stack, data } = value;
+  const cause = readErrorJson(value.cause);
+  return {
+    name,
+    message,
+    ...(typeof code === "string" || typeof code === "number" ? { code } : {}),
+    ...(typeof stack === "string" ? { stack } : {}),
+    ...(isJsonObject(data) ? { data } : {}),
+    ...(cause === undefined ? {} : { cause }),
+  };
+}
+
+/**
+ * A canary's answer: the nonce it echoed, and its checks. A check without a
+ * string `id` is named `"unnamed"`, and any status other than `"pass"` reads
+ * as `"fail"`.
+ */
+function readCanaryAnswer(value: JsonValue | undefined): {
+  /** The nonce the executor echoed, when it did. */
+  nonce: JsonValue | undefined;
+  /** Its checks, in order. */
+  checks: RemoteHealthCheck[];
+} {
+  if (!isJsonObject(value)) {
+    return { nonce: undefined, checks: [] };
+  }
+  const listed = Array.isArray(value.checks) ? value.checks : [];
+  const checks = listed.map((check): RemoteHealthCheck => {
+    const id =
+      isJsonObject(check) && typeof check.id === "string"
+        ? check.id
+        : "unnamed";
+    const status =
+      isJsonObject(check) && check.status === "pass" ? "pass" : "fail";
+    const detail =
+      isJsonObject(check) && typeof check.detail === "string"
+        ? check.detail
+        : undefined;
+    return { id, status, ...(detail === undefined ? {} : { detail }) };
+  });
+  return { nonce: value.nonce, checks };
 }
 
 /** Failing author checks, for a message: `gpu (no device)`, joined. */

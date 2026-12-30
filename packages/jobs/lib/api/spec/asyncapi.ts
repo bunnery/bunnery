@@ -1,8 +1,7 @@
 import type { BunRequest } from "@bunnery/common";
-import type { QueueEventName } from "../../shared/events";
 import type { RequestOriginOptions } from "../auth";
 import type { AsyncApiDocument, ResolvedJobsApiConfig } from "../config";
-import type { Schema } from "../schema/builder";
+import type { AnySchema } from "../schema/builder";
 import type { JsonSchema } from "../schema/validate";
 import type { ChannelDef } from "../ws/channels";
 import type { EventDescriptor } from "../ws/events";
@@ -39,6 +38,10 @@ import {
 } from "./asyncapi-examples";
 import { pruneSchemaComponents } from "./refs";
 import { openApiSecurity, toAsyncApiSecurityScheme } from "./security";
+import type { JsonObject } from "@bunnery/common/contract";
+import { jsonObjectOf } from "../record";
+import { packageVersion } from "./openapi";
+import { isJsonObject } from "../../remote/json";
 
 /**
  * The AsyncAPI 3.0 generator for the live-events socket.
@@ -55,11 +58,14 @@ import { openApiSecurity, toAsyncApiSecurityScheme } from "./security";
  * message or schema. With no socket there is no document.
  */
 
+/** The queue events whose payload `id` is not a job's, read by any event name. */
+const NOT_JOB_ID_NAMES: ReadonlySet<string> = NOT_JOB_ID_EVENTS;
+
 /** The WebSocket bindings version the document declares. */
 const WS_BINDING_VERSION = "0.1.0";
 
 /** An event message's payload: the `event` envelope around one event type. */
-function eventEnvelope(descriptor: EventDescriptor): Schema<unknown> {
+function eventEnvelope(descriptor: EventDescriptor): AnySchema {
   return s.named(
     `${descriptor.event.ref}Message`,
     s.object(
@@ -83,7 +89,7 @@ function eventEnvelope(descriptor: EventDescriptor): Schema<unknown> {
 }
 
 /** Event envelopes, built once: named schemas must keep one identity per name. */
-const EVENT_ENVELOPES = new Map<EventDescriptor, Schema<unknown>>(
+const EVENT_ENVELOPES = new Map<EventDescriptor, AnySchema>(
   [...QUEUE_EVENTS, ...RUNNER_EVENTS, ...WORKER_EVENTS].map((descriptor) => [
     descriptor,
     eventEnvelope(descriptor),
@@ -95,7 +101,7 @@ const CONTROL_MESSAGES: readonly {
   /** The message id. */
   id: string;
   /** Its payload schema. */
-  schema: Schema<unknown>;
+  schema: AnySchema;
   /** One-line summary. */
   summary: string;
 }[] = [
@@ -147,18 +153,13 @@ const CONTROL_MESSAGES: readonly {
  * never do, nor does `summon`, whose payload `id` is a summon attempt's.
  */
 export function reachesJobChannel(descriptor: EventDescriptor): boolean {
-  if (
-    descriptor.kind !== "queue" ||
-    NOT_JOB_ID_EVENTS.has(descriptor.type as QueueEventName)
-  ) {
+  if (descriptor.kind !== "queue" || NOT_JOB_ID_NAMES.has(descriptor.type)) {
     return false;
   }
   if (MULTI_JOB_EVENTS.has(descriptor.type)) {
     return true;
   }
-  const properties = (
-    descriptor.payload.json as { properties?: Record<string, unknown> }
-  ).properties;
+  const properties = descriptor.payload.json.properties;
   return properties !== undefined && Object.hasOwn(properties, "id");
 }
 
@@ -313,9 +314,7 @@ const PARAMETER_SCHEMAS: Partial<
 };
 
 /** One address parameter, as the document describes it. */
-function parameterObject(
-  name: ChannelDef["parameters"][number],
-): Record<string, unknown> {
+function parameterObject(name: ChannelDef["parameters"][number]): JsonObject {
   const schema = PARAMETER_SCHEMAS[name];
   return {
     description: PARAMETER_DESCRIPTIONS[name],
@@ -346,14 +345,11 @@ export function generateAsyncApi(
   config: ResolvedJobsApiConfig,
   socket: AsyncApiSocketInfo,
 ): AsyncApiDocument | undefined {
-  if (!isWebSocketEnabled(config)) {
+  const { websocket } = config;
+  if (websocket === false || !isWebSocketEnabled(config)) {
     return undefined;
   }
   const docs = config.docs === false ? undefined : config.docs;
-  const websocket = config.websocket as Exclude<
-    ResolvedJobsApiConfig["websocket"],
-    false
-  >;
   const { encryption } = websocket;
   /** The subprotocol a client offers: the encrypted one when nothing else is taken. */
   const subprotocol =
@@ -361,12 +357,12 @@ export function generateAsyncApi(
       ? JOBS_API_WS_ENCRYPTED_SUBPROTOCOL
       : JOBS_API_WS_SUBPROTOCOL;
   const components = new Map<string, JsonSchema>();
-  const emit = (schema: Schema<unknown>) =>
-    toJsonSchema(schema, { components });
+  const emit = (schema: AnySchema) =>
+    jsonObjectOf(toJsonSchema(schema, { components }));
 
   // Security: the OpenAPI declarations, validated there, mapped here.
   const security = openApiSecurity(config.docs);
-  const securitySchemes: Record<string, Record<string, unknown>> = {};
+  const securitySchemes: Record<string, JsonObject> = {};
   const notes: string[] = [];
   if (security.securitySchemes) {
     const referenced = new Set(
@@ -400,7 +396,7 @@ export function generateAsyncApi(
   // alternatives that would each claim to suffice alone. The requirements are
   // kept whole, with OpenAPI's meaning, in `x-bun-jobs-security`.
   const requirements = security.security ?? [];
-  const nativeSecurity: Record<string, unknown>[] = [];
+  const nativeSecurity: JsonObject[] = [];
   let conjunctive = false;
   for (const requirement of requirements) {
     const names = Object.keys(requirement);
@@ -425,7 +421,7 @@ export function generateAsyncApi(
   // Messages: the control messages, then one per event type the enabled
   // channels carry.
   const channelsEnabled = enabledChannels(config);
-  const messages: Record<string, Record<string, unknown>> = {};
+  const messages: Record<string, JsonObject> = {};
   for (const control of CONTROL_MESSAGES) {
     messages[control.id] = {
       name: control.id,
@@ -434,7 +430,7 @@ export function generateAsyncApi(
       contentType: "application/json",
       payload: emit(control.schema),
       ...(isControlMessageId(control.id)
-        ? { examples: controlMessageExamples(control.id) }
+        ? { examples: controlMessageExamples(control.id).map(jsonObjectOf) }
         : {}),
     };
   }
@@ -455,7 +451,7 @@ export function generateAsyncApi(
       summary: descriptor.summary,
       contentType: "application/json",
       payload: emit(EVENT_ENVELOPES.get(descriptor)!),
-      examples: eventMessageExamples(descriptor),
+      examples: eventMessageExamples(descriptor).map(jsonObjectOf),
     };
   }
 
@@ -465,7 +461,7 @@ export function generateAsyncApi(
     $ref: `#/channels/${channel}/messages/${id}`,
   });
 
-  const channels: Record<string, Record<string, unknown>> = {
+  const channels: Record<string, JsonObject> = {
     connection: {
       address: socket.path,
       title: "Connection",
@@ -516,7 +512,7 @@ export function generateAsyncApi(
       })),
     },
   };
-  const operations: Record<string, Record<string, unknown>> = {
+  const operations: Record<string, JsonObject> = {
     subscribe: {
       action: "send",
       channel: channelRef("connection"),
@@ -606,7 +602,7 @@ export function generateAsyncApi(
 
   const fixed = docs?.asyncapiServer;
   const defaultHost = `localhost${socket.port === undefined ? "" : `:${socket.port}`}`;
-  const server: Record<string, unknown> = {
+  const server: JsonObject = {
     host: fixed ? fixed.host : "{host}",
     pathname: socket.path,
     protocol: fixed ? fixed.protocol : "ws",
@@ -646,6 +642,20 @@ export function generateAsyncApi(
       .filter((line) => line !== "")
       .join("\n\n");
 
+  const componentSection: JsonObject & {
+    schemas: Record<string, JsonObject>;
+  } = {
+    schemas: Object.fromEntries(
+      [...components]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([name, schema]) => [name, jsonObjectOf(schema)]),
+    ),
+    messages,
+  };
+  if (hasSecurity) {
+    componentSection.securitySchemes = securitySchemes;
+  }
+
   const document: AsyncApiDocument = {
     asyncapi: "3.0.0",
     info: {
@@ -658,17 +668,9 @@ export function generateAsyncApi(
     servers: { api: server },
     channels,
     operations,
-    components: {
-      schemas: Object.fromEntries(
-        [...components].sort(([a], [b]) => a.localeCompare(b)),
-      ),
-      messages,
-      ...(hasSecurity ? { securitySchemes } : {}),
-    },
+    components: componentSection,
   };
-  pruneSchemaComponents(
-    document as unknown as Parameters<typeof pruneSchemaComponents>[0],
-  );
+  pruneSchemaComponents({ ...document, components: componentSection });
   return document;
 }
 
@@ -697,15 +699,6 @@ export function asyncApiDocumentFor(
   return SOURCES.get(config)?.(req);
 }
 
-/** The @bunnery/jobs package version, the default `info.version`. */
-function packageVersion(): string {
-  // `require`, not `import.meta.require`: `bun build --compile` bundles a
-  // constant `require` and leaves `import.meta.require` to run time, where
-  // the file is not found (oven-sh/bun#50327).
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  return (require("../../../package.json") as { version: string }).version;
-}
-
 /**
  * A copy of `document` whose server names the host a docs request was sent
  * to: the request's host (its host name with the dedicated port instead, when
@@ -723,8 +716,12 @@ export function asyncApiForRequest(
   origin?: RequestOriginOptions,
 ): AsyncApiDocument {
   const copy = structuredClone(document);
-  const server = (copy.servers as Record<string, Record<string, unknown>>).api;
-  if (server.variables === undefined) {
+  const servers = copy.servers;
+  const server =
+    isJsonObject(servers) && isJsonObject(servers.api)
+      ? servers.api
+      : undefined;
+  if (server?.variables === undefined) {
     return copy;
   }
   const authority = requestHost(req, origin);

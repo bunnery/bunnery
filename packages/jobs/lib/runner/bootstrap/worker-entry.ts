@@ -1,4 +1,5 @@
-import type { ChildToParent, ParentToChild } from "../protocol";
+import type { ChildToParent } from "../protocol";
+import { readParentToChild } from "../protocol";
 import { runChildProtocol } from "./child-runtime";
 
 /**
@@ -22,7 +23,10 @@ runChildProtocol({
     const previous = self.onmessage;
     self.onmessage = (event: MessageEvent) => {
       previous?.(event);
-      listener(event.data as ParentToChild);
+      const read = readParentToChild(event.data);
+      if (read) {
+        listener(read);
+      }
     };
   },
 });

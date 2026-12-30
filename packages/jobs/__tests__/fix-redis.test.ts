@@ -4,6 +4,7 @@ import { RedisClient as BunRedis } from "bun";
 import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { RedisDriver } from "../lib/index";
 import { makeJob, testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
+import type { JsonValue } from "@bunnery/common/contract";
 
 // Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
 setDefaultTimeout(UNDER_LOAD_TIMEOUT);
@@ -377,7 +378,7 @@ describe.skipIf(!URL)("redis fix round: completeJobs (batch)", () => {
     const scripts = () =>
       (spy.calls.get("evalsha") ?? 0) + (spy.calls.get("eval") ?? 0);
     const before = scripts();
-    const done = await driver.completeJobs(
+    const done = await driver.completeJobs<JsonValue>(
       q,
       "t",
       [

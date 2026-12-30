@@ -22,7 +22,7 @@
 
 import type { HmacSha256 } from "../mac";
 import type { RemoteNonceStore } from "../nonce";
-import type { FrameMessage } from "../protocol/frame";
+import type { FrameOp } from "../protocol/frame";
 import type { DatagramLink } from "../protocol/datagram";
 import { datagramLinkOf } from "../protocol/datagram";
 import type {
@@ -61,6 +61,8 @@ import {
   SessionChannel,
 } from "../protocol/session";
 import { parseRemoteMessage } from "../schemas";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
+import { withoutLogs } from "./attempt";
 
 /** The protocol versions a session speaks. */
 const PROTOCOLS: readonly number[] = [WORKER_PROTOCOL_VERSION];
@@ -85,7 +87,7 @@ export interface SessionJobWatch {
    * handed to the session, `false` when it has ended. Throws
    * `RemoteMessageTooLargeError` over the frame limit.
    */
-  message: (data: unknown) => boolean;
+  message: (data: JsonValue) => boolean;
 }
 
 /** What the executor gives a session: everything but the channel. */
@@ -134,7 +136,7 @@ export interface ExecutorSessionCore {
     reason?: string,
   ) => RemoteCancelledJob[];
   /** Hands a run its message from the gateway; `false` when no such run runs here. */
-  message: (ref: RemoteJobRef, data: unknown) => boolean;
+  message: (ref: RemoteJobRef, data: JsonValue) => boolean;
   /** The largest frame a run's message may make, in UTF-8 bytes. */
   maxMessageBytes: number;
   /** What this executor knows of one attempt. */
@@ -166,7 +168,7 @@ export interface ExecutorSessionCore {
   log: (
     level: "debug" | "info" | "warn" | "error",
     message: string,
-    fields?: Record<string, unknown>,
+    fields?: JsonObject,
   ) => void;
 }
 
@@ -225,8 +227,7 @@ function checkIo(io: ExecutorSessionIO): void {
     typeof io.close !== "function" ||
     io.frames === null ||
     typeof io.frames !== "object" ||
-    typeof (io.frames as AsyncIterable<Uint8Array>)[Symbol.asyncIterator] !==
-      "function"
+    typeof io.frames[Symbol.asyncIterator] !== "function"
   ) {
     throw new ConfigError(
       "acceptSession() takes { capabilities, label, send, frames, close }: frames an async iterable of the gateway's frames",
@@ -412,7 +413,7 @@ export function acceptExecutorSession(
         await refuse("SIGNATURE_INVALID", "hello refused");
         return;
       }
-      const greeting = hello.value as HelloMessage;
+      const greeting = hello.value;
       /**
        * Refuses a hello that verified. On binary frames the refusal is a
        * MAC'd `close` in the welcome's place, under the key that verified
@@ -436,7 +437,7 @@ export function acceptExecutorSession(
         }
         await refuse(code, reason);
       };
-      const admitted = await admitHello(greeting as unknown as FrameMessage, {
+      const admitted = await admitHello(greeting, {
         nonces: core.nonces,
       });
       if (!admitted.ok) {
@@ -786,7 +787,7 @@ class SessionState implements ResumableSession {
     nonce: string,
     resumed: WelcomeMessage["resumed"],
     io?: ExecutorSessionIO,
-  ): FrameMessage {
+  ): WelcomeMessage {
     const resetToken = datagramLinkOf(io)?.resetToken;
     const core = this.#core;
     const greeting = this.#greeting!;
@@ -814,7 +815,7 @@ class SessionState implements ResumableSession {
       ...(resetToken === undefined ? {} : { resetToken }),
       now,
       at: now,
-    } satisfies WelcomeMessage as unknown as FrameMessage;
+    };
   }
 
   /**
@@ -920,7 +921,10 @@ class SessionState implements ResumableSession {
       void this.end(false, undefined, "no resume within resultRetentionMs");
     }, this.#core.resultRetentionMs);
     // A dropped session with nothing in flight need not hold the process.
-    (this.#expiry as { unref?: () => void }).unref?.();
+    const expiry = this.#expiry;
+    if (typeof expiry === "object" && "unref" in expiry) {
+      expiry.unref();
+    }
   }
 
   /**
@@ -995,7 +999,7 @@ class SessionState implements ResumableSession {
   }
 
   /** Sends one message: into the outbox, and to the channel when attached. */
-  #send(message: FrameMessage): void {
+  #send<TMessage extends FrameOp>(message: TMessage): void {
     if (this.#ended) {
       return;
     }
@@ -1009,10 +1013,10 @@ class SessionState implements ResumableSession {
   }
 
   /** Sends an attempt's outcome, kept until the gateway acknowledges it. */
-  #deliver(
+  #deliver<TFrame extends FrameOp>(
     ref: RemoteJobRef,
     outcome: RemoteOutcome,
-    frame: FrameMessage,
+    frame: TFrame,
   ): void {
     if (this.#ended) {
       this.#core.retain(ref, outcome);
@@ -1030,11 +1034,11 @@ class SessionState implements ResumableSession {
   /** One invoke: each job run, its frames sent as they happen. */
   #invoke(message: InvokeMessage): void {
     const core = this.#core;
-    const envelope = {
+    const envelope: InvokeEnvelope = {
       ...message,
       worker: message.worker ??
         this.#greeting?.worker ?? { id: "unknown", key: "unknown" },
-    } as InvokeEnvelope;
+    };
     const seen = new Set<string>();
     const { maxBatch } = core.document();
     envelope.jobs.forEach((job, index) => {
@@ -1055,7 +1059,7 @@ class SessionState implements ResumableSession {
             0,
           ),
           at: Date.now(),
-        } as FrameMessage);
+        });
         return;
       }
       let pseq = 0;
@@ -1125,13 +1129,10 @@ class SessionState implements ResumableSession {
           this.#running.delete(key);
           this.#runQueues.delete(key);
           // Lines already sent as frames are not sent twice.
-          const { logs, ...rest } = outcome as RemoteOutcome & {
-            logs?: unknown;
-          };
           this.#deliver({ queue, job: job.id, attempt: job.attempt }, outcome, {
-            ...(streamed || logs === undefined ? rest : outcome),
+            ...(streamed ? withoutLogs(outcome) : outcome),
             at: Date.now(),
-          } as FrameMessage);
+          });
         })
         .catch((error: unknown) => {
           this.#running.delete(key);
@@ -1200,13 +1201,13 @@ class SessionState implements ResumableSession {
               },
               fatal: false,
               at: Date.now(),
-            } as FrameMessage);
+            });
             continue;
           }
           const message = parsed.value;
           switch (message.op) {
             case "invoke":
-              this.#invoke(message as InvokeMessage);
+              this.#invoke(message);
               break;
             case "cancel":
               core.cancel(message.jobs, message.reason);
@@ -1252,7 +1253,7 @@ class SessionState implements ResumableSession {
                 capacity: health.capacity,
                 checks: health.checks,
                 at: Date.now(),
-              } as FrameMessage);
+              });
               break;
             }
             case "status":
@@ -1260,7 +1261,7 @@ class SessionState implements ResumableSession {
                 op: "status-result",
                 jobs: await Promise.all(message.jobs.map(core.status)),
                 at: Date.now(),
-              } as FrameMessage);
+              });
               break;
             case "close":
               await this.end(true, undefined, message.code, false);
@@ -1282,7 +1283,7 @@ class SessionState implements ResumableSession {
                 },
                 fatal: false,
                 at: Date.now(),
-              } as FrameMessage);
+              });
           }
         }
       }

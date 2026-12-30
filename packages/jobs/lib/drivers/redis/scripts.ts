@@ -144,15 +144,24 @@ export const FLOW_FAILURE_PREFIX = "flow:f:";
 /** {@link JOB_FIELDS} as a Lua table literal, so the two cannot disagree. */
 const JOB_FIELDS_LUA = `{ ${JOB_FIELDS.map((field) => `'${field}'`).join(", ")} }`;
 
+/** Each of `fields` by its one-based position, as Lua indexes. */
+function fieldPositions<TField extends string>(
+  fields: readonly TField[],
+): Record<TField, number> {
+  const positions: Record<string, number> = {};
+  fields.forEach((field, index) => {
+    positions[field] = index + 1;
+  });
+  return positions;
+}
+
 /**
  * Where the fields the add scripts read by position sit in {@link JOB_FIELDS}.
  *
  * Lua indexes from one. Generated rather than written out, so reordering
  * {@link JOB_FIELDS} moves these with it.
  */
-const AT = Object.fromEntries(
-  JOB_FIELDS.map((field, index) => [field, index + 1]),
-) as Record<(typeof JOB_FIELDS)[number], number>;
+const AT = fieldPositions(JOB_FIELDS);
 
 /** The keys every runner script receives, in order. */
 export const RUNNER_KEYS = [

@@ -14,7 +14,7 @@ export const ROOT_PROBES: ReadonlySet<string> = new Set([
 ]);
 
 /** A mount path, checked and without a trailing slash (`""` for the root). */
-export function mountOf(path: unknown, fn: string): string {
+export function mountOf(path: string | undefined, fn: string): string {
   if (path === undefined) {
     return "";
   }
@@ -31,7 +31,11 @@ export function mountOf(path: unknown, fn: string): string {
 }
 
 /** The port to listen on: the option, else `PORT`, else `fallback`. */
-export function portOf(port: unknown, fn: string, fallback: number): number {
+export function portOf(
+  port: number | undefined,
+  fn: string,
+  fallback: number,
+): number {
   const value =
     port ??
     (process.env.PORT === undefined || process.env.PORT === ""
@@ -52,15 +56,13 @@ export function portOf(port: unknown, fn: string, fallback: number): number {
 
 /** Checks `tls`, or a `ConfigError` naming what is wrong. */
 export function tlsOf(
-  tls: unknown,
+  tls: ServeHttpTlsOptions | undefined,
   fn: string,
 ): ServeHttpTlsOptions | undefined {
   if (tls === undefined) {
     return undefined;
   }
-  const value = tls as Partial<ServeHttpTlsOptions> | null;
-  const material = (entry: unknown): boolean =>
-    (typeof entry === "string" && entry.length > 0) || entry instanceof Blob;
+  const value = tls;
   if (
     value === null ||
     typeof value !== "object" ||
@@ -88,5 +90,12 @@ export function tlsOf(
   if (passphrase !== undefined && typeof passphrase !== "string") {
     throw new ConfigError(`${fn}: tls.passphrase must be a string`);
   }
-  return value as ServeHttpTlsOptions;
+  return value;
+}
+
+/** Whether a certificate or key is given: a non-empty PEM string, or a file. */
+function material<TEntry>(entry: TEntry): boolean {
+  return (
+    (typeof entry === "string" && entry.length > 0) || entry instanceof Blob
+  );
 }

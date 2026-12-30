@@ -3,6 +3,7 @@ import type { RemoteNonceStore } from "../../lib/remote/nonce";
 import type {
   DecodeTextFrameOptions,
   FrameMessage,
+  FrameOp,
   FrameRole,
 } from "../../lib/remote/protocol/frame";
 import { Buffer } from "node:buffer";
@@ -54,8 +55,8 @@ const ACCEPTED: FrameMessage = {
 };
 
 /** Encodes `message` as the executor's frame `seq`/`ack` in the test session. */
-function encode(
-  message: FrameMessage,
+function encode<TMessage extends FrameOp>(
+  message: TMessage,
   over: Partial<{
     sid: string;
     dir: FrameRole;

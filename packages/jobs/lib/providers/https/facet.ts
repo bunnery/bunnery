@@ -25,7 +25,7 @@ export interface HttpsFacetOptions {
 }
 
 /** A transport error made to read as a sentence. */
-function messageOf(error: unknown): string {
+function messageOf<TError>(error: TError): string {
   return error instanceof Error ? error.message : String(error);
 }
 

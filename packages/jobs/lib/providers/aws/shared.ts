@@ -6,12 +6,19 @@ import type {
   ProviderCallContext,
   ProviderErrorKind,
 } from "../../provider/index";
-import type { AwsCredentialSource } from "../../provider/auth/index";
+import type {
+  AwsCredentials,
+  AwsCredentialSource,
+} from "../../provider/auth/index";
 import { ProviderError } from "../../provider/index";
 import {
   resolveAwsCredentials,
   signAwsRequest,
 } from "../../provider/auth/index";
+import { readFields, readLogValue, member, text } from "./read";
+import type { Fields } from "./read";
+import type { JsonValue, LogValue } from "@bunnery/common";
+import { parseJson } from "@bunnery/common";
 
 /** A region's name: `eu-west-1`, `us-gov-west-1`, `ap-southeast-4`. */
 export const REGION = /^[a-z]{2}(?:-[a-z]+)+-\d{1,2}$/;
@@ -77,16 +84,13 @@ function byStatus(status: number): ProviderErrorKind {
  */
 export function awsErrorCode(
   response: Response,
-  body: unknown,
+  body: JsonValue | undefined,
 ): string | undefined {
-  const fields = (
-    typeof body === "object" && body !== null ? body : {}
-  ) as Record<string, unknown>;
   const raw =
     response.headers.get("x-amzn-errortype") ??
-    (typeof fields.__type === "string" ? fields.__type : undefined) ??
-    (typeof fields.code === "string" ? fields.code : undefined) ??
-    (typeof fields.Code === "string" ? fields.Code : undefined);
+    text(member(body, "__type")) ??
+    text(member(body, "code")) ??
+    text(member(body, "Code"));
   if (raw === undefined) return undefined;
   const code = raw.split(":")[0].split("#").at(-1)!.trim();
   return Object.hasOwn(BY_CODE, code) ? code : undefined;
@@ -102,7 +106,7 @@ const DELAY_SECONDS = /^\d+$/;
 export function awsError(
   service: string,
   response: Response,
-  body: unknown,
+  body: JsonValue | undefined,
 ): ProviderError {
   const platformCode = awsErrorCode(response, body);
   const kind =
@@ -126,7 +130,7 @@ export function awsError(
 }
 
 /** What one signed call needs. */
-export interface AwsCall {
+export interface AwsCall<TBody = JsonValue> {
   /** The service's signing name, e.g. `"ecs"`. */
   readonly service: string;
   /** Its name for messages, e.g. `"ECS"`. */
@@ -141,8 +145,8 @@ export interface AwsCall {
   readonly method?: string;
   /** The headers. */
   readonly headers?: Readonly<Record<string, string>>;
-  /** The JSON body, when there is one. */
-  readonly body?: unknown;
+  /** The JSON body, when there is one: written with `JSON.stringify`. */
+  readonly body?: TBody;
 }
 
 /** What a signed call answered: the response and its body read as JSON (or `undefined`). */
@@ -150,7 +154,7 @@ export interface AwsAnswer {
   /** The response, its body read. */
   readonly response: Response;
   /** Its body as JSON, or `undefined` when empty or not JSON. */
-  readonly body: unknown;
+  readonly body: JsonValue | undefined;
 }
 
 /**
@@ -158,8 +162,8 @@ export interface AwsAnswer {
  * must go. A network failure is `transient`; an abort, the controller's own
  * timeout, goes through as it is.
  */
-export async function awsCall(
-  call: AwsCall,
+export async function awsCall<TBody = JsonValue>(
+  call: AwsCall<TBody>,
   ctx: ProviderCallContext,
 ): Promise<AwsAnswer> {
   const credentials = await resolveAwsCredentials(call.credentials);
@@ -186,10 +190,10 @@ export async function awsCall(
       cause: error,
     });
   }
-  const text = await response.text();
-  let body: unknown;
+  const answerText = await response.text();
+  let body: JsonValue | undefined;
   try {
-    body = text === "" ? undefined : JSON.parse(text);
+    body = answerText === "" ? undefined : parseJson(answerText);
   } catch {
     body = undefined;
   }
@@ -206,7 +210,7 @@ export interface Issue {
 
 /** Checks a required non-empty string option, recording an issue when it is not one. */
 export function requiredString(
-  given: Record<string, unknown>,
+  given: Fields,
   name: string,
   issues: Issue[],
   pattern?: RegExp,
@@ -228,7 +232,7 @@ export function requiredString(
 
 /** Checks an optional duration in ms within `[min, max]`. */
 export function optionalMs(
-  given: Record<string, unknown>,
+  given: Fields,
   name: string,
   fallback: number,
   min: number,
@@ -252,34 +256,93 @@ export function optionalMs(
   return value;
 }
 
+/** Reads fixed credentials, or `undefined` when either key is missing or empty. */
+function readCredentials(value: LogValue): AwsCredentials | undefined {
+  const fields = readFields(value);
+  const accessKeyId = fields?.accessKeyId;
+  const secretAccessKey = fields?.secretAccessKey;
+  if (
+    typeof accessKeyId !== "string" ||
+    accessKeyId === "" ||
+    typeof secretAccessKey !== "string" ||
+    secretAccessKey === ""
+  ) {
+    return undefined;
+  }
+  const sessionToken = fields?.sessionToken;
+  const expiresAt = fields?.expiresAt;
+  return {
+    accessKeyId,
+    secretAccessKey,
+    ...(typeof sessionToken === "string" ? { sessionToken } : {}),
+    ...(typeof expiresAt === "number" ? { expiresAt } : {}),
+  };
+}
+
+/**
+ * Reads a `credentials` option: fixed credentials, a function returning
+ * them (whose answer is read the same way each time it is called), or
+ * `{ assumeRole }` with its own optional source; `undefined` when it is none
+ * of them.
+ */
+function readCredentialSource(
+  value: LogValue,
+): AwsCredentialSource | undefined {
+  if (typeof value === "function") {
+    const fn = value;
+    return async () => {
+      const answered = readLogValue(await Reflect.apply(fn, undefined, []));
+      const credentials = readCredentials(answered);
+      if (credentials === undefined) {
+        throw new ProviderError(
+          "the credentials function answered no accessKeyId or no secretAccessKey",
+          "auth",
+        );
+      }
+      return credentials;
+    };
+  }
+  const fixed = readCredentials(value);
+  if (fixed !== undefined) {
+    return fixed;
+  }
+  const role = readFields(readFields(value)?.assumeRole);
+  const roleArn = role?.roleArn;
+  if (
+    role === undefined ||
+    typeof roleArn !== "string" ||
+    !roleArn.startsWith("arn:")
+  ) {
+    return undefined;
+  }
+  const { externalId, sessionName, credentials } = role;
+  const inner =
+    credentials === undefined ? undefined : readCredentialSource(credentials);
+  if (credentials !== undefined && inner === undefined) {
+    return undefined;
+  }
+  return {
+    assumeRole: {
+      roleArn,
+      ...(typeof externalId === "string" ? { externalId } : {}),
+      ...(typeof sessionName === "string" ? { sessionName } : {}),
+      ...(inner === undefined ? {} : { credentials: inner }),
+    },
+  };
+}
+
 /** Checks the `credentials` option's shape: fixed credentials, a function, or `{ assumeRole }`. */
 export function credentialsOption(
-  given: Record<string, unknown>,
+  given: Fields,
   issues: Issue[],
 ): AwsCredentialSource | undefined {
   const value = given.credentials;
-  if (value === undefined || typeof value === "function") {
-    return value as AwsCredentialSource | undefined;
+  if (value === undefined) {
+    return undefined;
   }
-  if (typeof value === "object" && value !== null) {
-    const fields = value as Record<string, unknown>;
-    if (
-      typeof fields.accessKeyId === "string" &&
-      fields.accessKeyId !== "" &&
-      typeof fields.secretAccessKey === "string" &&
-      fields.secretAccessKey !== ""
-    ) {
-      return value as AwsCredentialSource;
-    }
-    const role = fields.assumeRole as Record<string, unknown> | undefined;
-    if (
-      typeof role === "object" &&
-      role !== null &&
-      typeof role.roleArn === "string" &&
-      role.roleArn.startsWith("arn:")
-    ) {
-      return value as AwsCredentialSource;
-    }
+  const source = readCredentialSource(value);
+  if (source !== undefined) {
+    return source;
   }
   issues.push({
     message:
@@ -291,7 +354,7 @@ export function credentialsOption(
 
 /** Checks the optional `endpoint`: an absolute http(s) URL, without its trailing slash. */
 export function endpointOption(
-  given: Record<string, unknown>,
+  given: Fields,
   fallback: string,
   issues: Issue[],
 ): string {

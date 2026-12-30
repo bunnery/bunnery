@@ -468,12 +468,6 @@
     "reason": "the defaults of a bare `I18nStore`: any store's results, which the instance reads through a checking reader (get) or not at all (set); an instance takes them from the store it is given"
   },
   {
-    "file": "packages/jobs/lib/BunJobs.ts",
-    "rule": "@typescript-eslint/no-explicit-any",
-    "count": 2,
-    "reason": "any worker, whatever its job types: the set below holds them all"
-  },
-  {
     "file": "packages/nest/lib/MulterModule.ts",
     "rule": "@typescript-eslint/no-explicit-any",
     "count": 1,
@@ -544,5 +538,107 @@
     "rule": "@typescript-eslint/consistent-type-assertions",
     "count": 1,
     "reason": "better-auth's adapter contract: better-auth names the row type it reads back from the table it wrote"
+  },
+  {
+    "file": "packages/jobs/lib/queue/Job.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 5,
+    "reason": "a typed view of a stored job: the queue, builder or registry that made it declares its data, result and children types, which its schemas check when given"
+  },
+  {
+    "file": "packages/jobs/lib/queue/BunQueue.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 6,
+    "reason": "a typed view of a stored job: the queue, builder or registry that made it declares its data, result and children types, which its schemas check when given"
+  },
+  {
+    "file": "packages/jobs/lib/queue/BunQueueWorker.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "a typed view of a stored job: the queue, builder or registry that made it declares its data, result and children types, which its schemas check when given"
+  },
+  {
+    "file": "packages/jobs/lib/queue/JobBuilder.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "a typed view of a stored job: the queue, builder or registry that made it declares its data, result and children types, which its schemas check when given"
+  },
+  {
+    "file": "packages/jobs/lib/queue/definitions.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "the job map's registry: define() checked each handler against its name's declared types, and a job is dispatched by that name"
+  },
+  {
+    "file": "packages/jobs/lib/shared/emitter.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "the emitter holds only the listeners on() registered under this event's typed name"
+  },
+  {
+    "file": "packages/jobs/lib/shared/connection.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "a record filled key by key from `names`: the loop sets every name in TName"
+  },
+  {
+    "file": "packages/jobs/lib/runner/declared.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "a runner's arguments, messages and result, and a registered runner, are the types its handler declares; nothing checks them across the boundary"
+  },
+  {
+    "file": "packages/jobs/lib/api/record.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "a record filled key by key from `names`: the loop sets every name in TName"
+  },
+  {
+    "file": "packages/jobs/lib/api/routes/define.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "validatedInputs: the validator registered ahead of this layer (registerRoutes, step 4) replaced req.params, req.query and req.body with the outputs of this route's own schemas, which are P, Q and B; the request's types cannot carry that"
+  },
+  {
+    "file": "packages/jobs/lib/api/schema/builder.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "the schema builder's one bridge: the JSON Schema interpreter checks the value against the node this schema was built from, and TOut is the type the builder states for that node; TypeScript cannot relate an interpreted node to it"
+  },
+  {
+    "file": "packages/jobs/lib/api/serialize.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "toEventDto: the event's envelope and its payload with `error` shaped (and a summon's handles dropped) is the wire form `WireEventOf<DriverEvent>` states, which ws/events.ts proves equal to EventWire; TypeScript cannot carry the event union through a payload rebuilt key by key"
+  },
+  {
+    "file": "packages/jobs/lib/api/contract/live/client.ts",
+    "rule": "no-restricted-syntax",
+    "count": 2,
+    "reason": "an injected timer's handle: the client never reads it, only hands it back to the clearTimeout that made it"
+  },
+  {
+    "file": "packages/jobs/lib/api/contract/live/client.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "an injected timer's handle: the client never reads it, only hands it back to the clearTimeout that made it"
+  },
+  {
+    "file": "packages/jobs/lib/api/contract/live/client.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "an event whose envelope the reader checked: its payload's members are the server's for its type, which this client does not check"
+  },
+  {
+    "file": "packages/jobs/lib/provider/configure.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "a provider without a config schema: the definition's TInput defaults to its TConfig, and with no schema the input is the config"
+  },
+  {
+    "file": "packages/jobs/lib/providers/local/config.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "a logger option the config schema passes through: resolveLogger checks its shape and refuses one it can't wrap"
   }
 ]

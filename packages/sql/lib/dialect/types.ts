@@ -10,6 +10,7 @@
  * honestly which engines are supported and how.
  */
 import type { SQL } from "bun";
+import type { JsonValue } from "@bunnery/common/lib/utils/native";
 
 /** The engines @bunnery/sql speaks. */
 export type SqlAdapter = "postgres" | "mysql" | "mariadb" | "sqlite";
@@ -552,10 +553,16 @@ export interface SqlDialect {
    */
   estimatedRows: (table: string) => string | null;
   /**
-   * Decodes a JSON column as the client returned it, exactly once. See
-   * "JSON columns" above `parseJson` for the rule every engine follows.
+   * Decodes a JSON column as the client returned it, exactly once: its JSON
+   * value, or `fallback` for `NULL` (and, on SQLite, for text that is not
+   * JSON). See "JSON columns" above `parseTextJson` for the rule every engine
+   * follows. The answer is JSON, not the type it was written from: check it
+   * with a reader before treating it as one.
    */
-  jsonOut: <T>(value: unknown, fallback: T) => T;
+  jsonOut: <TFallback>(
+    value: JsonValue | undefined,
+    fallback: TFallback,
+  ) => JsonValue | TFallback;
   /**
    * Encodes a value for a JSON column bound as its own parameter: its JSON
    * text, `undefined` as `null`.
@@ -565,7 +572,7 @@ export interface SqlDialect {
    * Encodes a value for a JSON column that travels *inside* a JSON document —
    * a field of the `json_to_recordset` payload the bulk insert and the batched
    * completion expand — so that it is stored exactly as {@link SqlDialect.jsonIn}
-   * would have stored it. See "JSON columns" above `parseJson`.
+   * would have stored it. See "JSON columns" above `parseTextJson`.
    */
   jsonEmbed: <TValue>(value: TValue) => TValue | string | null;
   /** Statements run once when the connection opens. */

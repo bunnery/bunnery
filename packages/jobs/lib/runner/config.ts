@@ -1,3 +1,5 @@
+import type { JsonValue } from "@bunnery/common/contract";
+import { parseJson } from "@bunnery/common/contract";
 import type { ExecutionMode, JobsDriver, RunRecord } from "../drivers/index";
 import type {
   RunnerConfigInfo,
@@ -12,6 +14,8 @@ import {
   RUNNER_CONFIG_KEYS,
   SCHEDULE_SCOPES,
 } from "../api/contract/constants";
+import { isJsonObject } from "../remote/json";
+import type { RunnerSchedule } from "../shared/schedule";
 import { ConfigError } from "../shared/errors";
 
 /**
@@ -157,17 +161,12 @@ export interface RunnerConfigError {
 export function parseRunnerConfigError(
   raw: string | undefined,
 ): RunnerConfigError | undefined {
-  const error = parseJson<{ at?: unknown; message?: unknown; keys?: unknown }>(
-    raw,
-  );
-  if (
-    !error ||
-    typeof error !== "object" ||
-    typeof error.message !== "string"
-  ) {
+  const error = readStateJson(raw);
+  if (!isJsonObject(error) || typeof error.message !== "string") {
     return undefined;
   }
-  const listed = Array.isArray(error.keys) ? (error.keys as unknown[]) : [];
+  const keys = error.keys;
+  const listed = Array.isArray(keys) ? keys : [];
   return {
     at: Number(error.at) || 0,
     message: error.message,
@@ -177,7 +176,7 @@ export function parseRunnerConfigError(
 
 /** Whether a string names an execution mode, in the current spelling. */
 export function isExecutionMode(value: string): value is ExecutionMode {
-  return (EXECUTION_MODES as readonly string[]).includes(value);
+  return EXECUTION_MODES.some((mode) => mode === value);
 }
 
 /** The spellings runners used for two execution modes before 1r. */
@@ -216,8 +215,8 @@ export function isLegacyExecutionMode(
  * and API input are never translated: an old spelling there is a
  * `ConfigError` or a 400, with {@link legacyExecutionModeHint}.
  */
-export function normalizeExecutionMode(
-  raw: unknown,
+export function normalizeExecutionMode<TValue>(
+  raw: TValue,
 ): ExecutionMode | undefined {
   if (typeof raw !== "string") {
     return undefined;
@@ -250,7 +249,7 @@ export function normalizeRunRecords<T extends RunRecord>(records: T[]): T[] {
  * accepted — `: "spawn" is the old spelling of "child-process"` — or `""`
  * for any other value, so it can be appended to a message unconditionally.
  */
-export function legacyExecutionModeHint(value: unknown): string {
+export function legacyExecutionModeHint<TValue>(value: TValue): string {
   return isLegacyExecutionMode(value)
     ? `: "${value}" is the old spelling of "${LEGACY_EXECUTION_MODES[value]}"`
     : "";
@@ -262,7 +261,9 @@ export function legacyExecutionModeHint(value: unknown): string {
  * any issue message quoting the received value, so the hint names only the
  * replacement — `: an old spelling of "child-process"` — or is `""`.
  */
-export function legacyExecutionModeReplacementHint(value: unknown): string {
+export function legacyExecutionModeReplacementHint<TValue>(
+  value: TValue,
+): string {
   return isLegacyExecutionMode(value)
     ? `: an old spelling of "${LEGACY_EXECUTION_MODES[value]}"`
     : "";
@@ -274,17 +275,14 @@ export function legacyExecutionModeReplacementHint(value: unknown): string {
  * translate: anything else is not a policy.
  */
 export function isRunMode(value: unknown): value is "parallel" | "single" {
-  return (
-    typeof value === "string" &&
-    (RUN_MODES as readonly string[]).includes(value)
-  );
+  return typeof value === "string" && RUN_MODES.some((mode) => mode === value);
 }
 
 /** Whether a value names a schedule scope. */
 export function isScheduleScope(value: unknown): value is ScheduleScope {
   return (
     typeof value === "string" &&
-    (SCHEDULE_SCOPES as readonly string[]).includes(value)
+    SCHEDULE_SCOPES.some((scope) => scope === value)
   );
 }
 
@@ -304,10 +302,8 @@ export function defaultScheduleScope(
  * and fires in every process whatever is stored.
  */
 export function ownerHasScheduleScope(state: Record<string, string>): boolean {
-  const code = parseJson<Record<string, unknown>>(
-    state[RUNNER_CONFIG_STATE.code],
-  );
-  return isScheduleScope(code?.scheduleScope);
+  const code = readStateJson(state[RUNNER_CONFIG_STATE.code]);
+  return isJsonObject(code) && isScheduleScope(code.scheduleScope);
 }
 
 /** Turns a cap into the number the runner gates on; `null` is unlimited. */
@@ -321,13 +317,13 @@ export function fromRunnerConcurrency(value: number): number | null {
 }
 
 /** Parses a JSON state field, treating anything malformed as absent. */
-function parseJson<T>(raw: string | undefined): T | undefined {
+function readStateJson(raw: string | undefined): JsonValue | undefined {
   if (raw === undefined) {
     return undefined;
   }
 
   try {
-    return JSON.parse(raw) as T;
+    return parseJson(raw);
   } catch {
     return undefined;
   }
@@ -339,11 +335,12 @@ function parseJson<T>(raw: string | undefined): T | undefined {
  * owner wrote before 1r (`"executionMode":"spawn"`) still reads.
  */
 function parseValues(raw: string | undefined): RunnerConfigValues | undefined {
-  const parsed =
-    parseJson<Partial<Record<keyof RunnerConfigValues, unknown>>>(raw);
-  const executionMode = normalizeExecutionMode(parsed?.executionMode);
+  const parsed = readStateJson(raw);
+  if (!isJsonObject(parsed)) {
+    return undefined;
+  }
+  const executionMode = normalizeExecutionMode(parsed.executionMode);
   if (
-    !parsed ||
     executionMode === undefined ||
     typeof parsed.runMode !== "string" ||
     !isRunMode(parsed.runMode)
@@ -376,7 +373,7 @@ function parseValues(raw: string | undefined): RunnerConfigValues | undefined {
  * `undefined` when there is no list.
  */
 function parseAllowed(raw: string | undefined): ExecutionMode[] | undefined {
-  const parsed = parseJson<unknown>(raw);
+  const parsed = readStateJson(raw);
   if (!Array.isArray(parsed)) {
     return undefined;
   }
@@ -841,4 +838,49 @@ export function describeRunnerConfig(
     ...(stored.error ? { error: stored.error } : {}),
     ...(stored.updatedAt !== undefined ? { updatedAt: stored.updatedAt } : {}),
   };
+}
+
+/**
+ * Reads a runner's stored `schedule` field: the schedule it holds, `null`
+ * for none, or `undefined` for a value of no schedule's shape. Throws what
+ * `JSON.parse` throws on text that is not JSON.
+ */
+export function readStoredSchedule(raw: string): RunnerSchedule | undefined {
+  const value = parseJson(raw);
+  if (value === null) {
+    return null;
+  }
+  if (!isJsonObject(value)) {
+    return undefined;
+  }
+  if (typeof value.cron === "string") {
+    return typeof value.tz === "string"
+      ? { cron: value.cron, tz: value.tz }
+      : { cron: value.cron };
+  }
+  if (typeof value.every === "number") {
+    return typeof value.anchor === "number"
+      ? { every: value.every, anchor: value.anchor }
+      : { every: value.every };
+  }
+  if (typeof value.at === "number") {
+    return { at: value.at };
+  }
+  return undefined;
+}
+
+/**
+ * Reads a runner's stored `lastError` field: the name and message its last
+ * failed run recorded, or `undefined` for a value of another shape. Throws
+ * what `JSON.parse` throws on text that is not JSON.
+ */
+export function readStoredLastError(
+  raw: string,
+): { name: string; message: string } | undefined {
+  const value = parseJson(raw);
+  return isJsonObject(value) &&
+    typeof value.name === "string" &&
+    typeof value.message === "string"
+    ? { name: value.name, message: value.message }
+    : undefined;
 }

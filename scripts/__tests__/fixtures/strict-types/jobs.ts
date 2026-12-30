@@ -15,6 +15,13 @@ export interface AdHoc<TAdHocResult = unknown> {
 export declare function toQueue<TQueueData = unknown, TQueueResult = unknown>(
   data: TQueueData,
 ): TQueueResult;
+export interface Channel<TToHandler = unknown, TFromHandler = unknown> {
+  send: (message: TToHandler) => TFromHandler;
+}
+export interface Parent<TChildren = Record<string, unknown>> {
+  children: TChildren;
+}
 export type Other<TOther = unknown> = TOther | undefined; // expect: unknown
 export type Constrained<TData extends unknown = string> = TData; // expect: unknown
 export type Untyped = Queue<unknown>; // expect: unknown
+export type OtherDefault<TOther = Record<string, unknown>> = TOther; // expect: unknown

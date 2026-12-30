@@ -1,8 +1,6 @@
-import type {
-  HandshakeEnvelope,
-  RemoteInvokeJob,
-  RemoteOutcome,
-} from "../../types";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
+import type { RemoteInvokeJob } from "../../types";
+import { isJsonObject } from "../../json";
 import type { ReadAnswer } from "../client";
 import type {
   ConformanceBinding,
@@ -12,9 +10,7 @@ import type {
 import { REMOTE_CANARY_JOB } from "../../executor/canary";
 import { REMOTE_HEADERS, WORKER_PROTOCOL_VERSION } from "../../constants";
 import { get, invokeEnvelope, invokeJob, post, read } from "../client";
-import type { JsonObject } from "../json";
-import { readObject } from "../json";
-import { expectThat } from "../run";
+import { expectThat, numbersIn } from "../run";
 
 /**
  * The `http` binding's checks: the protocol's rules as an executor behind
@@ -34,8 +30,18 @@ const ECHO_DATA = Object.freeze({
 
 /** The problem `code` of an answer, when its body is a problem. */
 function problemOf(answer: ReadAnswer): string | undefined {
-  const code = (answer.body as { code?: unknown } | undefined)?.code;
+  const code = bodyOf(answer).code;
   return typeof code === "string" ? code : undefined;
+}
+
+/** An answer's body when it is a JSON object, else an empty one. */
+function bodyOf(answer: ReadAnswer): JsonObject {
+  return isJsonObject(answer.body) ? answer.body : {};
+}
+
+/** The objects in a JSON list, for an answer's `outcomes` or `jobs`. */
+function objectsIn(value: JsonValue | undefined): JsonObject[] {
+  return Array.isArray(value) ? value.filter(isJsonObject) : [];
 }
 
 /** A short description of an answer, for a failed check's detail. */
@@ -51,17 +57,16 @@ async function invoke(
   options: {
     now?: number;
     budgetMs?: number;
-    extra?: Record<string, unknown>;
+    extra?: JsonObject;
   } = {},
-): Promise<{ id: string; answer: ReadAnswer; outcomes: RemoteOutcome[] }> {
+): Promise<{ id: string; answer: ReadAnswer; outcomes: JsonObject[] }> {
   const envelope = invokeEnvelope(context.client, jobs, options);
   const answer = await read(
     context.client,
     await context.client.send(await post(context.client, envelope)),
   );
-  const outcomes =
-    (answer.body as { outcomes?: RemoteOutcome[] } | undefined)?.outcomes ?? [];
-  return { id: envelope.id as string, answer, outcomes };
+  const outcomes = objectsIn(bodyOf(answer).outcomes);
+  return { id: envelope.id, answer, outcomes };
 }
 
 /** Fails unless `answer` is a signed `200` invoke-result answering `id`. */
@@ -74,15 +79,15 @@ function expectInvokeResult(answer: ReadAnswer, id: string): void {
     answer.signed,
     "the answer's signature does not verify as a response under the secret",
   );
-  const body = answer.body as { op?: unknown; id?: unknown } | undefined;
+  const body = bodyOf(answer);
   expectThat(
-    body?.op === "invoke-result",
-    () => `expected op "invoke-result", got ${JSON.stringify(body?.op)}`,
+    body.op === "invoke-result",
+    () => `expected op "invoke-result", got ${JSON.stringify(body.op)}`,
   );
   expectThat(
-    body?.id === id,
+    body.id === id,
     () =>
-      `the answer's id ${JSON.stringify(body?.id)} is not the request's ${id}`,
+      `the answer's id ${JSON.stringify(body.id)} is not the request's ${id}`,
   );
 }
 
@@ -126,7 +131,7 @@ function expectProblem(
   code: string,
   signed: boolean,
 ): JsonObject {
-  const body = readObject(answer.body) ?? {};
+  const body = bodyOf(answer);
   expectThat(
     answer.status === status && body.code === code,
     () => `expected ${status} ${code}, got ${describe(answer)}`,
@@ -168,10 +173,10 @@ const checks: ExecutorCheck[] = [
         answer.status === 200,
         () => `an unsigned GET answered ${describe(answer)}`,
       );
-      const body = answer.body as Partial<HandshakeEnvelope> | undefined;
+      const body = bodyOf(answer);
       expectThat(
-        body?.op === "handshake",
-        () => `expected op "handshake", got ${JSON.stringify(body?.op)}`,
+        body.op === "handshake",
+        () => `expected op "handshake", got ${JSON.stringify(body.op)}`,
       );
       expectThat(
         Array.isArray(body.protocols) &&
@@ -199,7 +204,7 @@ const checks: ExecutorCheck[] = [
           typeof body.maxDurationMs === "number",
         "maxBatch or maxDurationMs is missing",
       );
-      context.notes.set("protocols", body.protocols);
+      context.notes.protocols = numbersIn(body.protocols);
     },
   },
   {
@@ -215,7 +220,7 @@ const checks: ExecutorCheck[] = [
         answer.signed,
         "the full handshake's signature does not verify as a response",
       );
-      const body = answer.body as HandshakeEnvelope;
+      const body = bodyOf(answer);
       expectThat(
         body.authenticated === true,
         `a signed GET answered authenticated: ${String(body.authenticated)}`,
@@ -226,26 +231,36 @@ const checks: ExecutorCheck[] = [
         "protocols does not list 1",
       );
       expectThat(
-        Number.isInteger(body.maxBatch) && body.maxBatch >= 1,
+        typeof body.maxBatch === "number" &&
+          Number.isInteger(body.maxBatch) &&
+          body.maxBatch >= 1,
         `maxBatch ${String(body.maxBatch)} is not a positive integer`,
       );
       expectThat(
-        Number.isFinite(body.maxDurationMs) && body.maxDurationMs > 0,
+        typeof body.maxDurationMs === "number" &&
+          Number.isFinite(body.maxDurationMs) &&
+          body.maxDurationMs > 0,
         `maxDurationMs ${String(body.maxDurationMs)} is not positive`,
       );
-      expectThat(
-        typeof body.features === "object" && body.features !== null,
-        "features is missing",
-      );
+      expectThat(isJsonObject(body.features), "features is missing");
       expectThat(
         Array.isArray(body.names) &&
           (body.names.includes("*") || body.names.includes(context.echoName)),
         () =>
           `names ${JSON.stringify(body.names)} does not list the echo job "${context.echoName}"`,
       );
-      context.handshake = body;
-      context.notes.set("protocols", body.protocols);
-      return `${body.name ?? "unnamed"}, maxBatch ${body.maxBatch}, maxDurationMs ${body.maxDurationMs}, features ${Object.keys(body.features ?? {}).join(" ")}`;
+      const name = typeof body.name === "string" ? body.name : undefined;
+      const maxBodyBytes =
+        typeof body.maxBodyBytes === "number" ? body.maxBodyBytes : undefined;
+      const features = Object.keys(body.features);
+      context.handshake = {
+        ...(name === undefined ? {} : { name }),
+        maxBatch: body.maxBatch,
+        ...(maxBodyBytes === undefined ? {} : { maxBodyBytes }),
+        features,
+      };
+      context.notes.protocols = numbersIn(body.protocols);
+      return `${name ?? "unnamed"}, maxBatch ${body.maxBatch}, maxDurationMs ${body.maxDurationMs}, features ${features.join(" ")}`;
     },
   },
   {
@@ -259,13 +274,13 @@ const checks: ExecutorCheck[] = [
           secret: "conformance-not-the-secret-0123456789",
         }),
       );
-      const body = answer.body as Partial<HandshakeEnvelope> | undefined;
+      const body = bodyOf(answer);
       expectThat(
         !answer.signed && !answer.hasSignature,
         "a GET signed with another key got a signed answer",
       );
       expectThat(
-        body?.names === undefined && body?.secretHash === undefined,
+        body.names === undefined && body.secretHash === undefined,
         "a GET signed with another key got the full handshake",
       );
     },
@@ -346,8 +361,16 @@ const checks: ExecutorCheck[] = [
     feature: "replay-protection",
     async run(context) {
       const request = await echoRequest(context);
-      const copy = request.clone() as Request;
-      const first = await answerTo(context, request);
+      // Two requests of the same bytes and headers: the second is the replay.
+      const bytes = await request.arrayBuffer();
+      const again = () =>
+        new Request(request.url, {
+          method: request.method,
+          headers: request.headers,
+          body: bytes,
+        });
+      const copy = again();
+      const first = await answerTo(context, again());
       expectThat(
         first.status === 200,
         () => `the first copy answered ${describe(first)}`,
@@ -370,7 +393,7 @@ const checks: ExecutorCheck[] = [
         answer.status === 400 && problemOf(answer) === "UNSUPPORTED_PROTOCOL",
         () => `expected 400 UNSUPPORTED_PROTOCOL, got ${describe(answer)}`,
       );
-      const supported = (answer.body as { supported?: unknown }).supported;
+      const supported = bodyOf(answer).supported;
       expectThat(
         Array.isArray(supported) && supported.includes(WORKER_PROTOCOL_VERSION),
         () =>
@@ -480,7 +503,7 @@ const checks: ExecutorCheck[] = [
       const { jobs: _jobs, ...noJobs } = invokeEnvelope(context.client, [
         invokeJob(context.client, context.echoName, null),
       ]);
-      const cases: [string, ReturnType<typeof invokeEnvelope>][] = [
+      const cases: [string, Partial<ReturnType<typeof invokeEnvelope>>][] = [
         ["an invoke without jobs", noJobs],
         [
           "a job with attempt 0",
@@ -584,7 +607,7 @@ const checks: ExecutorCheck[] = [
       // body and serialises it again checks the signature over other bytes.
       const job = invokeJob(context.client, context.echoName, { text: "é ✓" });
       const envelope = invokeEnvelope(context.client, [job]);
-      const id = envelope.id as string;
+      const id = envelope.id;
       const text = JSON.stringify(envelope, null, 1)
         .replaceAll("é", String.raw`\u00e9`)
         .replaceAll("✓", String.raw`\u2713`);
@@ -598,8 +621,7 @@ const checks: ExecutorCheck[] = [
           `a body in another valid JSON spelling answered ${describe(answer)}: is the signature checked over a re-serialised body, not the bytes as sent?`,
       );
       expectInvokeResult(answer, id);
-      const outcome = (answer.body as { outcomes?: RemoteOutcome[] })
-        .outcomes?.[0];
+      const outcome = objectsIn(bodyOf(answer).outcomes)[0];
       expectThat(
         outcome?.op === "result" &&
           Bun.deepEquals(outcome.result, { text: "é ✓" }, true),
@@ -641,9 +663,11 @@ const checks: ExecutorCheck[] = [
         () =>
           `an unknown name answered ${JSON.stringify(outcome)}, not a fail with status "handler-not-found"`,
       );
+      const error = outcome.error;
       expectThat(
-        typeof outcome.error?.name === "string" &&
-          typeof outcome.error.message === "string",
+        isJsonObject(error) &&
+          typeof error.name === "string" &&
+          typeof error.message === "string",
         "the error is not { name, message }",
       );
     },
@@ -846,8 +870,7 @@ const checks: ExecutorCheck[] = [
         answer.status === 200 && answer.signed,
         () => `status answered ${describe(answer)}`,
       );
-      const states =
-        (answer.body as { jobs?: { job: string; state: string }[] }).jobs ?? [];
+      const states = objectsIn(bodyOf(answer).jobs);
       const of = (id: string) =>
         states.find((entry) => entry.job === id)?.state;
       expectThat(
@@ -887,16 +910,13 @@ const checks: ExecutorCheck[] = [
         answer.status === 200 && answer.signed,
         () => `cancel answered ${describe(answer)}`,
       );
-      const body = answer.body as {
-        op?: string;
-        jobs?: { cancelled?: boolean }[];
-      };
+      const body = bodyOf(answer);
       expectThat(
         body.op === "cancel-result",
         `expected op "cancel-result", got ${JSON.stringify(body.op)}`,
       );
       expectThat(
-        body.jobs?.[0]?.cancelled === false,
+        objectsIn(body.jobs)[0]?.cancelled === false,
         "a cancel of an attempt not running here did not answer cancelled: false",
       );
     },
@@ -916,7 +936,7 @@ const checks: ExecutorCheck[] = [
         () => `ping answered ${describe(answer)}`,
       );
       expectThat(
-        (answer.body as { op?: string }).op === "pong",
+        bodyOf(answer).op === "pong",
         "ping was not answered with pong",
       );
     },
@@ -936,11 +956,7 @@ const checks: ExecutorCheck[] = [
         answer.status === 200 && answer.signed,
         () => `health answered ${describe(answer)}`,
       );
-      const body = answer.body as {
-        op?: string;
-        ok?: unknown;
-        checks?: unknown;
-      };
+      const body = bodyOf(answer);
       expectThat(
         body.op === "health-result" && typeof body.ok === "boolean",
         "health was not answered with health-result and ok",
@@ -974,7 +990,12 @@ const checks: ExecutorCheck[] = [
     after: ["executor.health.canary"],
     feature: "canary",
     async run(context) {
-      for (const data of [{ nonce: 5 }, { nonce: "n", steps: 11 }, null]) {
+      const malformed: JsonValue[] = [
+        { nonce: 5 },
+        { nonce: "n", steps: 11 },
+        null,
+      ];
+      for (const data of malformed) {
         const { outcomes } = await invoke(context, [
           invokeJob(context.client, REMOTE_CANARY_JOB, data),
         ]);
@@ -1029,7 +1050,7 @@ const checks: ExecutorCheck[] = [
         () => `GET /healthz answered ${describe(answer)}`,
       );
       expectThat(
-        (answer.body as { ok?: unknown } | undefined)?.ok === true,
+        bodyOf(answer).ok === true,
         () => `/healthz answered ${answer.text}, not {"ok":true}`,
       );
     },
@@ -1042,16 +1063,15 @@ const checks: ExecutorCheck[] = [
         context,
         await get(context.client, { unsigned: true, path: "/readyz" }),
       );
-      const body = answer.body as
-        { ready?: unknown; reason?: unknown } | undefined;
+      const body = bodyOf(answer);
       expectThat(
-        (answer.status === 200 && body?.ready === true) ||
-          (answer.status === 503 && typeof body?.reason === "string"),
+        (answer.status === 200 && body.ready === true) ||
+          (answer.status === 503 && typeof body.reason === "string"),
         () => `GET /readyz answered ${describe(answer)}`,
       );
       return answer.status === 200
         ? "ready"
-        : `not ready: ${String(body?.reason)}`;
+        : `not ready: ${String(body.reason)}`;
     },
   },
 ];

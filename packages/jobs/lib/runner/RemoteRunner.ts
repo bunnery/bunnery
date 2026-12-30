@@ -84,12 +84,15 @@ export class RemoteRunner<
     /** The runner's options, as `BunRunner` takes them, without the local ones. */
     options: RemoteRunnerOptions<TArgs>,
   ) {
-    super({
+    // Its endpoint rides under a key no caller can spell (see
+    // `REMOTE_RUNNER_ENDPOINT`), which `BunRunnerOptions` does not name.
+    const runnerOptions = {
       ...options,
       id,
       file: "",
       [REMOTE_RUNNER_ENDPOINT]: remoteRunnerTarget(endpoint),
-    } as BunRunnerOptions<TArgs>);
+    };
+    super(runnerOptions);
   }
 }
 
@@ -102,7 +105,7 @@ export function remoteRunnerTarget(
 ): RemoteEndpointTarget {
   if (endpoint === null || typeof endpoint !== "object") {
     // Left to the target's own check, which names what is wrong.
-    return endpoint as unknown as RemoteEndpointTarget;
+    return endpoint;
   }
   return {
     ...endpoint,

@@ -4,7 +4,10 @@ import { homedir } from "node:os";
 import { posix } from "node:path";
 import process from "node:process";
 import { DEFAULT_CLOSE_TIMEOUT } from "../../shared/constants";
-import { ConfigError } from "../../shared/errors";
+import type { LogValue } from "@bunnery/common/lib/logging";
+import { ConfigError, readErrorCode } from "../../shared/errors";
+import type { ErrorContext } from "../../shared/errors";
+import { isMembers } from "../../shared/members";
 
 /**
  * The `container` worker target: its options, their checks, and the exact
@@ -370,20 +373,17 @@ const PROFILE_NAME = /^[\w./-]+$/;
 const WHERE = 'target { kind: "container" }';
 
 /** A `ConfigError` about this target. */
-function refuse(
-  message: string,
-  context: Record<string, unknown>,
-): ConfigError {
+function refuse(message: string, context: ErrorContext): ConfigError {
   return new ConfigError(`${WHERE} ${message}`, context);
 }
 
-/** Whether `value` is a plain object. */
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+/** Whether `value` is an array, each member any value at all. */
+function isList(value: LogValue): value is readonly LogValue[] {
+  return Array.isArray(value);
 }
 
 /** Checks a string option: present, non-empty, NUL-free. */
-function text(value: unknown, name: string): string {
+function text(value: LogValue, name: string): string {
   if (typeof value !== "string" || value.length === 0 || value.includes("\0")) {
     throw refuse(`${name} must be a non-empty string`, {
       [name]: typeof value === "string" ? value : typeof value,
@@ -393,7 +393,7 @@ function text(value: unknown, name: string): string {
 }
 
 /** Checks a number of milliseconds or bytes. */
-function amount(value: unknown, name: string, min: number): number {
+function amount(value: LogValue, name: string, min: number): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value < min) {
     throw refuse(
       `${name} must be a number of at least ${min}, not ${String(value)}`,
@@ -431,7 +431,7 @@ function checkMountSource(source: string, host: string | undefined): void {
       const holds = refused.startsWith(`${normal}/`);
       if (inside || holds) {
         throw refuse(
-          `mounts may not mount ${refused}${holds ? `, nor a directory holding it (${source})` : ` or anything in it (${source})`}${engine.includes(refused) && !REFUSED_MOUNT_PATHS.includes(refused as never) ? ": the engine's socket or data is there" : ""}`,
+          `mounts may not mount ${refused}${holds ? `, nor a directory holding it (${source})` : ` or anything in it (${source})`}${engine.includes(refused) && !REFUSED_MOUNT_PATHS.some((each) => each === refused) ? ": the engine's socket or data is there" : ""}`,
           { source },
         );
       }
@@ -519,7 +519,7 @@ export async function checkMountedSockets(
       try {
         entries = await readdir(path, { withFileTypes: true });
       } catch (error) {
-        const code = (error as { code?: string }).code;
+        const code = readErrorCode(error);
         // Gone or replaced while being walked: nothing there to check.
         if (code === "ENOENT" || code === "ENOTDIR") {
           continue;
@@ -627,7 +627,7 @@ function resolveExisting(path: string): string {
 }
 
 /** A path option: absolute, NUL-free, and free of the `--mount` separator. */
-function mountPath(value: unknown, name: string): string {
+function mountPath(value: LogValue, name: string): string {
   const path = text(value, name);
   if (!path.startsWith("/")) {
     throw refuse(`${name} must be an absolute path, not "${path}"`, {
@@ -647,10 +647,10 @@ function mountPath(value: unknown, name: string): string {
  * applies its defaults. Throws a `ConfigError` naming the bad value, or the
  * refusal; builds nothing and runs nothing.
  */
-export function resolveContainerTarget(
-  target: unknown,
+export function resolveContainerTarget<TTarget>(
+  target: TTarget,
 ): ResolvedContainerTarget {
-  if (!isObject(target) || target.kind !== "container") {
+  if (!isMembers(target) || target.kind !== "container") {
     throw new ConfigError(
       'a container target is { kind: "container", image }',
       {
@@ -666,7 +666,7 @@ export function resolveContainerTarget(
     if (Object.hasOwn(REFUSED_KEYS, key)) {
       throw refuse(`does not take ${key}: ${REFUSED_KEYS[key]}`, { key });
     }
-    if (!(KEYS as readonly string[]).includes(key)) {
+    if (!KEYS.some((each) => each === key)) {
       throw refuse(`does not take ${key}: it takes ${KEYS.join(", ")}`, {
         key,
       });
@@ -702,7 +702,7 @@ export function resolveContainerTarget(
   let cli: "docker" | "podman" = CONTAINER_DEFAULTS.cli;
   let host: string | undefined;
   if (target.engine !== undefined) {
-    if (!isObject(target.engine)) {
+    if (!isMembers(target.engine)) {
       throw refuse("engine must be { cli?, host? }", {
         engine: typeof target.engine,
       });
@@ -746,7 +746,7 @@ export function resolveContainerTarget(
     tmpfs: CONTAINER_DEFAULTS.tmpfs,
   };
   if (target.limits !== undefined) {
-    if (!isObject(target.limits)) {
+    if (!isMembers(target.limits)) {
       throw refuse("limits must be { memory?, cpus?, pids?, tmpfs? }", {
         limits: typeof target.limits,
       });
@@ -823,7 +823,7 @@ export function resolveContainerTarget(
 
   const env: Record<string, string> = {};
   if (target.env !== undefined) {
-    if (!isObject(target.env)) {
+    if (!isMembers(target.env)) {
       throw refuse("env must be an object of string values", {
         env: typeof target.env,
       });
@@ -846,13 +846,13 @@ export function resolveContainerTarget(
 
   const mounts: { source: string; target: string; readOnly: boolean }[] = [];
   if (target.mounts !== undefined) {
-    if (!Array.isArray(target.mounts)) {
+    if (!isList(target.mounts)) {
       throw refuse("mounts must be an array of { source, target, readOnly? }", {
         mounts: typeof target.mounts,
       });
     }
-    for (const mount of target.mounts as unknown[]) {
-      if (!isObject(mount)) {
+    for (const mount of target.mounts) {
+      if (!isMembers(mount)) {
         throw refuse(
           "mounts entries must be { source, target, readOnly? }",
           {},
@@ -913,7 +913,7 @@ export function resolveContainerTarget(
 
   const security: ResolvedContainerTarget["security"] = {};
   if (target.security !== undefined) {
-    if (!isObject(target.security)) {
+    if (!isMembers(target.security)) {
       throw refuse("security must be { seccomp?, apparmor? }", {
         security: typeof target.security,
       });
@@ -1034,13 +1034,13 @@ const REFUSED_NETWORKS: ReadonlySet<string> = new Set(["host"]);
  * anything that is not a plain name.
  */
 function resolveNetwork(
-  network: unknown,
-  refuse: (message: string, context: Record<string, unknown>) => ConfigError,
+  network: LogValue,
+  refuse: (message: string, context: ErrorContext) => ConfigError,
 ): string | undefined {
   if (network === undefined || network === "none") {
     return undefined;
   }
-  if (!isObject(network)) {
+  if (!isMembers(network)) {
     throw refuse(
       network === "host"
         ? "network: the host's network is refused"
@@ -1053,7 +1053,7 @@ function resolveNetwork(
       throw refuse(`network does not take ${key}: it takes name`, { key });
     }
   }
-  const { name } = network as { name?: unknown };
+  const { name } = network;
   if (typeof name !== "string" || !NETWORK_NAME.test(name)) {
     throw refuse(
       typeof name === "string" && /^(?:container|ns|service):/.test(name)

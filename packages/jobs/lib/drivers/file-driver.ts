@@ -1,3 +1,4 @@
+import { parseJson, readError } from "@bunnery/common/contract";
 import type { SerializedError } from "@bunnery/common";
 import type { PendingRewritePlan } from "../queue/jobDefaults";
 import type { AttributionFilter } from "./attribution";
@@ -35,7 +36,6 @@ import type {
   RunLogAppendResult,
   RunLogCaps,
   RunLogInput,
-  RunLogLine,
   RunLogPage,
   RunLogQuery,
   RunnerMetricsQuery,
@@ -103,7 +103,7 @@ import {
   tallyRewrite,
 } from "../queue/jobDefaults";
 import { assertWritableStateName } from "../queue/windows";
-import { DriverError } from "../shared/errors";
+import { DriverError, readErrorCode } from "../shared/errors";
 import { EventRetention } from "../shared/eventRetention";
 import { fitName } from "../shared/fit";
 import { newId } from "../shared/ids";
@@ -178,6 +178,28 @@ import {
   runLogOverflow,
   storeRunLogLine,
 } from "./runLogs";
+import { isJobState, listenerOfKind } from "./readers";
+import { readJsonObject } from "./json-copy";
+import type { JsonObject, JsonValue } from "@bunnery/common/contract";
+import {
+  ABSENT,
+  ARRAY,
+  hasShape,
+  isJsonObject,
+  isRunLogLine,
+  NUMBER,
+  readJobRecord,
+  readLockInfo,
+  readQueueStateEntry,
+  readQueueMeta,
+  readRepeatRecord,
+  readRunnerState,
+  readStored,
+  readWorkerInfo,
+  STRING,
+} from "./records";
+import type { Shape } from "./records";
+import { isDriverEvent } from "../shared/events";
 
 /**
  * A driver backed by a directory, for processes that share a filesystem.
@@ -391,7 +413,7 @@ interface PendingStats<S> {
 }
 
 /** What two gathered stats rows are one row by: their bucket, per entity. */
-function metricStatsKey(entry: PendingStats<unknown>): string {
+function metricStatsKey<S>(entry: PendingStats<S>): string {
   return `${entry.ns}\n${entry.entity}\n${entry.interval}\n${entry.at}`;
 }
 
@@ -405,12 +427,25 @@ function metricStatsKey(entry: PendingStats<unknown>): string {
  * a registered symbol (`Symbol.for`), so this package's own tests reach it by
  * the same description, without an import.
  */
-const RENEW_LOCK_GATE = Symbol.for("bun-jobs: FileDriver renewLock gate");
+const RENEW_LOCK_GATE: unique symbol = Symbol.for(
+  "bun-jobs: FileDriver renewLock gate",
+);
 
 /** The `renewLock` test seam set on `driver`, if a test set one. */
 function renewLockGate(driver: object): (() => Promise<void>) | undefined {
-  const gate: unknown = Reflect.get(driver, RENEW_LOCK_GATE);
-  return typeof gate === "function" ? (gate as () => Promise<void>) : undefined;
+  return RENEW_LOCK_GATE in driver
+    ? seamHook(driver[RENEW_LOCK_GATE])
+    : undefined;
+}
+
+/** A test seam's value as a hook to await, when a test set a function. */
+function seamHook<TGate>(gate: TGate): (() => Promise<void>) | undefined {
+  if (typeof gate !== "function") {
+    return undefined;
+  }
+  return async () => {
+    await Reflect.apply(gate, undefined, []);
+  };
 }
 
 /**
@@ -419,12 +454,15 @@ function renewLockGate(driver: object): (() => Promise<void>) | undefined {
  * the token into it, so a test can land a contender in exactly the moment the
  * file exists but is still empty. Never exported, like `RENEW_LOCK_GATE`.
  */
-const ACQUIRE_LOCK_GATE = Symbol.for("bun-jobs: FileDriver acquireLock gate");
+const ACQUIRE_LOCK_GATE: unique symbol = Symbol.for(
+  "bun-jobs: FileDriver acquireLock gate",
+);
 
 /** The `acquireLock` test seam set on `driver`, if a test set one. */
 function acquireLockGate(driver: object): (() => Promise<void>) | undefined {
-  const gate: unknown = Reflect.get(driver, ACQUIRE_LOCK_GATE);
-  return typeof gate === "function" ? (gate as () => Promise<void>) : undefined;
+  return ACQUIRE_LOCK_GATE in driver
+    ? seamHook(driver[ACQUIRE_LOCK_GATE])
+    : undefined;
 }
 
 /**
@@ -462,15 +500,61 @@ function lockHost(): string {
   return thisLockHost;
 }
 
+/** A stored job-counter row's fields. */
+const JOB_COUNTER_ROW: Shape<Partial<JobCounters>> = {
+  completed: NUMBER | ABSENT,
+  failed: NUMBER | ABSENT,
+};
+
+/** A stored run-counter row's fields. */
+const RUN_COUNTER_ROW: Shape<Partial<RunnerRunCounters>> = {
+  started: NUMBER | ABSENT,
+  succeeded: NUMBER | ABSENT,
+  failed: NUMBER | ABSENT,
+  timeout: NUMBER | ABSENT,
+  killed: NUMBER | ABSENT,
+  skipped: NUMBER | ABSENT,
+};
+
+/** A stored busyness row's fields. */
+const BUSYNESS_ROW: Shape<Partial<BusynessStats>> = {
+  samples: NUMBER | ABSENT,
+  activeSum: NUMBER | ABSENT,
+  activeMax: NUMBER | ABSENT,
+  concurrency: NUMBER | ABSENT,
+  lastAt: NUMBER | ABSENT,
+};
+
+/** A stored duration row's fields; the histogram's buckets are as stored. */
+const DURATION_ROW: Shape<Partial<DurationStats>> = {
+  count: NUMBER | ABSENT,
+  sumMs: NUMBER | ABSENT,
+  minMs: NUMBER | ABSENT,
+  maxMs: NUMBER | ABSENT,
+  histogram: ARRAY | ABSENT,
+};
+
+/**
+ * A job file's record. One written before flows existed has no `flow` key
+ * at all, and the contract says `null`, so it is filled in here, where every
+ * record is read.
+ */
+function readFileJob(value: JsonValue, at: string): JobRecord {
+  if (isJsonObject(value) && value.flow === undefined) {
+    value.flow = null;
+  }
+  return readJobRecord(value, at);
+}
+
 /** The owner a lock file's text names, or `null` when it names none. */
 function parseLockOwner(text: string): LockOwner | null {
-  const owner = safeJsonParse<Partial<LockOwner> | null>(text, null);
-  return owner !== null &&
-    typeof owner === "object" &&
-    typeof owner.token === "string" &&
-    typeof owner.pid === "number" &&
-    typeof owner.host === "string"
-    ? (owner as LockOwner)
+  const owner = safeJsonParse(text, null);
+  return hasShape<LockOwner>(owner, {
+    token: STRING,
+    pid: NUMBER,
+    host: STRING,
+  })
+    ? { token: owner.token, pid: owner.pid, host: owner.host }
     : null;
 }
 
@@ -480,7 +564,7 @@ function processAlive(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
+    return readErrorCode(error) === "EPERM";
   }
 }
 
@@ -831,7 +915,7 @@ export class FileDriver implements JobsDriver {
     }
 
     return await this.#withLockMutex(dir, async () => {
-      const held = await this.#readJson<LockInfo>(path);
+      const held = await this.#readJson(readLockInfo, path);
 
       // Ours already, or expired: either way we may take it.
       if (held && held.token !== token && held.expiresAt > now) {
@@ -881,10 +965,12 @@ export class FileDriver implements JobsDriver {
     try {
       handle = await open(path, "wx");
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+      if (readErrorCode(error) === "EEXIST") {
         return false;
       }
-      throw new DriverError("file", "createExclusive", error, { path });
+      throw new DriverError("file", "createExclusive", readError(error), {
+        path,
+      });
     }
 
     try {
@@ -924,7 +1010,7 @@ export class FileDriver implements JobsDriver {
     const dir = this.#runnerDir(ns, key);
     const path = join(dir, "lock.json");
 
-    if (!ownsLock(await this.#readJson<LockInfo>(path), token, now)) {
+    if (!ownsLock(await this.#readJson(readLockInfo, path), token, now)) {
       return false;
     }
 
@@ -932,7 +1018,7 @@ export class FileDriver implements JobsDriver {
     await renewLockGate(this)?.();
 
     return await this.#withLockMutex(dir, async () => {
-      if (!ownsLock(await this.#readJson<LockInfo>(path), token, now)) {
+      if (!ownsLock(await this.#readJson(readLockInfo, path), token, now)) {
         return false;
       }
 
@@ -949,12 +1035,12 @@ export class FileDriver implements JobsDriver {
     const path = join(dir, "lock.json");
 
     // Cheaply refused when it is not ours, as `renewLock` is.
-    if ((await this.#readJson<LockInfo>(path))?.token !== token) {
+    if ((await this.#readJson(readLockInfo, path))?.token !== token) {
       return false;
     }
 
     return await this.#withLockMutex(dir, async () => {
-      const held = await this.#readJson<LockInfo>(path);
+      const held = await this.#readJson(readLockInfo, path);
 
       if (!held || held.token !== token) {
         return false;
@@ -970,7 +1056,8 @@ export class FileDriver implements JobsDriver {
     key: string,
     now: number,
   ): Promise<LockInfo | null> {
-    const held = await this.#readJson<LockInfo>(
+    const held = await this.#readJson(
+      readLockInfo,
       join(this.#runnerDir(ns, key), "lock.json"),
     );
     return held && held.expiresAt > now ? held : null;
@@ -1412,7 +1499,7 @@ export class FileDriver implements JobsDriver {
     });
 
     let next = 0;
-    let failure: { error: unknown } | undefined;
+    let failure: { error: Error } | undefined;
     /** Waiting jobs added since the wake file was last touched. */
     let unannounced = 0;
     /** Whether the first waiting job's wake has been sent. */
@@ -1436,7 +1523,7 @@ export class FileDriver implements JobsDriver {
             }
           }
         } catch (error) {
-          failure ??= { error };
+          failure ??= { error: readError(error) };
         }
       }
     };
@@ -1464,7 +1551,7 @@ export class FileDriver implements JobsDriver {
       }
 
       const first = results[firstOf.get(job.id)!]!;
-      return { job: jsonClone(first.job) as JobRecord, added: false };
+      return { job: jsonClone<JobRecord, JobRecord>(first.job), added: false };
     });
   }
 
@@ -1481,7 +1568,7 @@ export class FileDriver implements JobsDriver {
     // once: the text is what is written, and parsing it back is the clone the
     // caller gets — `jsonClone` and then a second `stringify` did it twice.
     const text = JSON.stringify({ ...job, data: job.data ?? null });
-    const record = JSON.parse(text) as JobRecord;
+    const record = readFileJob(parseJson(text), path);
 
     // The record file *is* the idempotency key: exactly one caller creates it.
     if (!(await this.#createExclusive(path, text))) {
@@ -1697,11 +1784,11 @@ export class FileDriver implements JobsDriver {
     }
   }
 
-  async completeJob(
+  async completeJob<TResult>(
     q: QueueRef,
     id: string,
     token: string,
-    result: unknown,
+    result: TResult,
     retention: Retention,
     now: number,
   ): Promise<boolean> {
@@ -1797,9 +1884,11 @@ export class FileDriver implements JobsDriver {
     try {
       await unlink(this.#jobPath(q, record.id));
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      if (readErrorCode(error) !== "ENOENT") {
         await this.#place(q, hold, record);
-        throw new DriverError("file", "completeJob", error, { id: record.id });
+        throw new DriverError("file", "completeJob", readError(error), {
+          id: record.id,
+        });
       }
     }
 
@@ -1920,10 +2009,10 @@ export class FileDriver implements JobsDriver {
    * the contract means it: a job whose marker another change keeps held past
    * the wait throws a `DriverError` ("the job's marker stayed held") instead.
    */
-  async updateProgress(
+  async updateProgress<TProgress>(
     q: QueueRef,
     id: string,
-    progress: unknown,
+    progress: TProgress,
   ): Promise<boolean> {
     const path = this.#jobPath(q, id);
     const active = join(this.#queueDir(q), "index", "active");
@@ -2144,7 +2233,8 @@ export class FileDriver implements JobsDriver {
         REWRITE_CURSOR_KEY,
       );
       from = states.indexOf(cursor.state);
-      after = cursor.key[0] as string;
+      // The decoder checked the part against `REWRITE_CURSOR_KEY`.
+      after = String(cursor.key[0]);
     }
 
     for (let index = from; index < states.length; index++) {
@@ -2427,7 +2517,10 @@ export class FileDriver implements JobsDriver {
     return {
       logs: ordered
         .slice(opts.offset, opts.offset + opts.limit)
-        .map((encoded) => safeJsonParse<string>(encoded, encoded)),
+        .map((encoded) => {
+          const line = safeJsonParse(encoded, encoded);
+          return typeof line === "string" ? line : encoded;
+        }),
       count: lines.length,
     };
   }
@@ -2897,7 +2990,7 @@ export class FileDriver implements JobsDriver {
         }
 
         for (const hold of (await this.#listHolds(q)).holds) {
-          if (SCHEDULED_STATES.includes(hold.state as JobState)) {
+          if (isJobState(hold.state) && SCHEDULED_STATES.includes(hold.state)) {
             markers.push(hold.marker);
           }
         }
@@ -3215,10 +3308,10 @@ export class FileDriver implements JobsDriver {
       await unlink(this.#workerPath(q, id));
       return true;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      if (readErrorCode(error) === "ENOENT") {
         return false;
       }
-      throw new DriverError("file", "removeWorker", error, { id });
+      throw new DriverError("file", "removeWorker", readError(error), { id });
     }
   }
 
@@ -3242,7 +3335,7 @@ export class FileDriver implements JobsDriver {
       const chunk = files.slice(at, at + READ_CONCURRENCY);
       const records = await Promise.all(
         chunk.map(
-          async (file) => await this.#readJson<WorkerInfo>(join(dir, file)),
+          async (file) => await this.#readJson(readWorkerInfo, join(dir, file)),
         ),
       );
 
@@ -3300,8 +3393,8 @@ export class FileDriver implements JobsDriver {
       // flight, or one a crash cut short.
       const lines = (await this.#readText(join(dir, file))).split("\n");
       for (const line of lines.slice(0, -1)) {
-        const row = safeJsonParse<Partial<ThroughputBucket> | null>(line, null);
-        if (row) {
+        const row = safeJsonParse(line, null);
+        if (isJsonObject(row)) {
           rows.push({
             at,
             completed: Number(row.completed) || 0,
@@ -3331,6 +3424,7 @@ export class FileDriver implements JobsDriver {
   ): Promise<CounterBucket<JobCounters>[]> {
     return mergeCounterBuckets(
       await this.#readMetrics<JobCounters>(
+        JOB_COUNTER_ROW,
         q.ns,
         "jobs",
         this.#queueEntity(q.queue),
@@ -3491,6 +3585,7 @@ export class FileDriver implements JobsDriver {
     const read: WorkerMetricsRead = {
       jobs: mergeCounterBuckets(
         await this.#readMetricRows<JobCounters>(
+          JOB_COUNTER_ROW,
           ns,
           "workerJobs",
           entity,
@@ -3504,6 +3599,7 @@ export class FileDriver implements JobsDriver {
     if (query.busyness && this.#metrics.workers) {
       read.busyness = mergeBusynessBuckets(
         await this.#readMetricRows<BusynessStats>(
+          BUSYNESS_ROW,
           ns,
           "busyness",
           entity,
@@ -3651,6 +3747,7 @@ export class FileDriver implements JobsDriver {
     const read: RunnerMetricsRead = {
       runs: mergeCounterBuckets(
         await this.#readMetricRows<RunnerRunCounters>(
+          RUN_COUNTER_ROW,
           ns,
           "runs",
           entity,
@@ -3664,6 +3761,7 @@ export class FileDriver implements JobsDriver {
     if (query.durations && this.#metrics.durations) {
       read.durations = mergeDurationBuckets(
         await this.#readMetricRows<DurationStats>(
+          DURATION_ROW,
           ns,
           "durations",
           entity,
@@ -3686,21 +3784,31 @@ export class FileDriver implements JobsDriver {
     // "nothing happened" and "nothing is kept" are different answers.
     if (query.kinds.includes("jobs")) {
       read.jobs = mergeCounterBuckets(
-        await this.#rollUp<JobCounters>(ns, "jobs", query),
+        await this.#rollUp<JobCounters>(JOB_COUNTER_ROW, ns, "jobs", query),
         query,
         JOB_COUNTERS,
       );
     }
     if (query.kinds.includes("runs") && this.#metrics.runners) {
       read.runs = mergeCounterBuckets(
-        await this.#rollUp<RunnerRunCounters>(ns, "runs", query),
+        await this.#rollUp<RunnerRunCounters>(
+          RUN_COUNTER_ROW,
+          ns,
+          "runs",
+          query,
+        ),
         query,
         RUNNER_RUN_COUNTERS,
       );
     }
     if (query.kinds.includes("workerJobs") && this.#metrics.workers) {
       read.workerJobs = mergeCounterBuckets(
-        await this.#rollUp<JobCounters>(ns, "workerJobs", query),
+        await this.#rollUp<JobCounters>(
+          JOB_COUNTER_ROW,
+          ns,
+          "workerJobs",
+          query,
+        ),
         query,
         JOB_COUNTERS,
       );
@@ -4134,13 +4242,13 @@ export class FileDriver implements JobsDriver {
     }
 
     // No lock: every write lands by rename, so a read sees one whole version.
-    return await this.#readJson<QueueStateEntry>(this.#statePath(q, name));
+    return await this.#readJson(readQueueStateEntry, this.#statePath(q, name));
   }
 
-  async setQueueState(
+  async setQueueState<TValue>(
     q: QueueRef,
     name: string,
-    value: unknown,
+    value: TValue,
     expected: number | null,
     options?: { internal?: symbol },
   ): Promise<number | null> {
@@ -4162,7 +4270,7 @@ export class FileDriver implements JobsDriver {
     );
 
     try {
-      const current = await this.#readJson<QueueStateEntry>(path);
+      const current = await this.#readJson(readQueueStateEntry, path);
 
       if ((current?.version ?? null) !== expected) {
         return null;
@@ -4174,10 +4282,7 @@ export class FileDriver implements JobsDriver {
       }
 
       const version = (current?.version ?? 0) + 1;
-      await this.#writeAtomic(
-        path,
-        JSON.stringify({ version, value } satisfies QueueStateEntry),
-      );
+      await this.#writeAtomic(path, JSON.stringify({ version, value }));
       return version;
     } finally {
       await release();
@@ -4238,7 +4343,8 @@ export class FileDriver implements JobsDriver {
   }
 
   async isQueuePaused(q: QueueRef): Promise<boolean> {
-    const meta = await this.#readJson<{ paused?: boolean }>(
+    const meta = await this.#readJson(
+      readQueueMeta,
       join(this.#queueDir(q), "meta.json"),
     );
     return meta?.paused === true;
@@ -4259,7 +4365,7 @@ export class FileDriver implements JobsDriver {
     const release = await this.#repeatLock(q, def.key);
 
     try {
-      if (!(await this.#readJson<RepeatRecord>(path))) {
+      if (!(await this.#readJson(readRepeatRecord, path))) {
         return false;
       }
       await this.#writeAtomic(path, JSON.stringify(def));
@@ -4270,7 +4376,7 @@ export class FileDriver implements JobsDriver {
   }
 
   async getRepeat(q: QueueRef, key: string): Promise<RepeatRecord | null> {
-    return await this.#readJson<RepeatRecord>(this.#repeatPath(q, key));
+    return await this.#readJson(readRepeatRecord, this.#repeatPath(q, key));
   }
 
   async listRepeats(q: QueueRef): Promise<RepeatRecord[]> {
@@ -4278,7 +4384,7 @@ export class FileDriver implements JobsDriver {
     const found: RepeatRecord[] = [];
 
     for (const file of await this.#list(dir)) {
-      const record = await this.#readJson<RepeatRecord>(join(dir, file));
+      const record = await this.#readJson(readRepeatRecord, join(dir, file));
       if (record) {
         found.push(record);
       }
@@ -4294,7 +4400,7 @@ export class FileDriver implements JobsDriver {
     const release = await this.#repeatLock(q, key);
 
     try {
-      if (!(await this.#readJson<RepeatRecord>(path))) {
+      if (!(await this.#readJson(readRepeatRecord, path))) {
         return false;
       }
 
@@ -4504,7 +4610,7 @@ export class FileDriver implements JobsDriver {
     // Widened once, here, because everything below works on the envelope
     // rather than on one subsystem's events. The narrowing is the caller's:
     // asking for `"queue"` is what makes their listener see queue events only.
-    const deliver = listener as (event: DriverEvent) => void;
+    const deliver = listenerOfKind(kind, listener);
 
     const path = this.#eventsPath({ ns, kind, target });
     await mkdir(join(path, ".."), { recursive: true });
@@ -4563,8 +4669,12 @@ export class FileDriver implements JobsDriver {
             if (!line.trim()) {
               continue;
             }
-            const event = safeJsonParse<DriverEvent | null>(line, null);
-            if (event && event.ns === ns && event.target === target) {
+            const event = safeJsonParse(line, null);
+            if (
+              isDriverEvent(event) &&
+              event.ns === ns &&
+              event.target === target
+            ) {
               deliver(event);
             }
           }
@@ -4871,7 +4981,7 @@ export class FileDriver implements JobsDriver {
       await rename(from, to);
       return true;
     } catch (error) {
-      if (state.madeDir || (error as NodeJS.ErrnoException).code !== "ENOENT") {
+      if (state.madeDir || readErrorCode(error) !== "ENOENT") {
         return false;
       }
     }
@@ -5053,9 +5163,9 @@ export class FileDriver implements JobsDriver {
     try {
       await unlink(this.#jobPath(q, id));
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      if (readErrorCode(error) !== "ENOENT") {
         await this.#place(q, held.hold, held.record);
-        throw new DriverError("file", "deleteJob", error, { id });
+        throw new DriverError("file", "deleteJob", readError(error), { id });
       }
     }
 
@@ -5524,7 +5634,7 @@ export class FileDriver implements JobsDriver {
       return;
     }
 
-    const moved = await this.#readJson<WorkerInfo>(aside);
+    const moved = await this.#readJson(readWorkerInfo, aside);
     if (moved && moved.expiresAt > now) {
       await link(aside, path).catch(() => undefined);
     }
@@ -5549,7 +5659,7 @@ export class FileDriver implements JobsDriver {
   ): Promise<ThroughputWriteResult> {
     const latest = new Map<string, number>();
     const unwritten: PendingThroughput[] = [];
-    let failure: unknown;
+    let failure: Error | undefined;
 
     for (const entry of batch) {
       const dir = this.#throughputDir(entry.q);
@@ -5565,7 +5675,7 @@ export class FileDriver implements JobsDriver {
       } catch (error) {
         // Reported, so only this line is written again.
         unwritten.push(entry);
-        failure ??= error;
+        failure ??= readError(error);
         continue;
       }
 
@@ -5617,23 +5727,15 @@ export class FileDriver implements JobsDriver {
     kind: MetricKind,
     batch: PendingMetric<C>[],
   ): Promise<BufferWriteResult<PendingMetric<C>>> {
-    return await this.#appendBatch(
-      kind,
-      batch,
-      (entry) => entry.counts as Record<string, unknown>,
-    );
+    return await this.#appendBatch(kind, batch, (entry) => entry.counts);
   }
 
   /** The same, for the rows that carry a histogram or a sample rather than counters. */
-  async #writeStats<S>(
+  async #writeStats<S extends object>(
     kind: MetricKind,
     batch: PendingStats<S>[],
   ): Promise<BufferWriteResult<PendingStats<S>>> {
-    return await this.#appendBatch(
-      kind,
-      batch,
-      (entry) => entry.stats as Record<string, unknown>,
-    );
+    return await this.#appendBatch(kind, batch, (entry) => entry.stats);
   }
 
   /**
@@ -5644,13 +5746,16 @@ export class FileDriver implements JobsDriver {
    * per flush, and it never reaches a series nobody writes to any more, so a
    * worker that stopped reporting would keep its buckets for good.
    */
-  async #appendBatch<TEntry extends { at: number; entity: string; ns: string }>(
+  async #appendBatch<
+    TEntry extends { at: number; entity: string; ns: string },
+    TPayload extends object,
+  >(
     kind: MetricKind,
     batch: TEntry[],
-    payload: (entry: TEntry) => Record<string, unknown>,
+    payload: (entry: TEntry) => TPayload,
   ): Promise<BufferWriteResult<TEntry>> {
     const unwritten: TEntry[] = [];
-    let failure: unknown;
+    let failure: Error | undefined;
     let latest = 0;
 
     for (const entry of batch) {
@@ -5665,7 +5770,7 @@ export class FileDriver implements JobsDriver {
         );
       } catch (error) {
         unwritten.push(entry);
-        failure ??= error;
+        failure ??= readError(error);
         continue;
       }
 
@@ -5744,6 +5849,7 @@ export class FileDriver implements JobsDriver {
    * is what says the width is not there.
    */
   async #readMetrics<T>(
+    shape: Shape<Partial<T>>,
     ns: string,
     kind: MetricKind,
     entity: string,
@@ -5754,7 +5860,7 @@ export class FileDriver implements JobsDriver {
     }
 
     await this.flushMetrics();
-    return await this.#readMetricRows<T>(ns, kind, entity, query);
+    return await this.#readMetricRows<T>(shape, ns, kind, entity, query);
   }
 
   /**
@@ -5763,6 +5869,7 @@ export class FileDriver implements JobsDriver {
    * once, not once per entity and kind.
    */
   async #readMetricRows<T>(
+    shape: Shape<Partial<T>>,
     ns: string,
     kind: MetricKind,
     entity: string,
@@ -5786,8 +5893,8 @@ export class FileDriver implements JobsDriver {
       // flight, or one a crash cut short.
       const lines = (await this.#readText(join(dir, file))).split("\n");
       for (const line of lines.slice(0, -1)) {
-        const row = safeJsonParse<Partial<T> | null>(line, null);
-        if (row) {
+        const row = safeJsonParse(line, null);
+        if (hasShape<Partial<T>>(row, shape)) {
           rows.push({ ...row, at });
         }
       }
@@ -5807,11 +5914,12 @@ export class FileDriver implements JobsDriver {
 
   /** The namespace's own roll-up rows for a counter kind. */
   async #rollUp<C>(
+    shape: Shape<Partial<C>>,
     ns: string,
     kind: MetricKind,
     query: MetricsQuery,
   ): Promise<({ at: number } & Partial<C>)[]> {
-    return await this.#readMetrics<C>(ns, kind, NAMESPACE_ENTITY, query);
+    return await this.#readMetrics<C>(shape, ns, kind, NAMESPACE_ENTITY, query);
   }
 
   /**
@@ -5909,20 +6017,25 @@ export class FileDriver implements JobsDriver {
    * means no caller sees `undefined`, and no write carries it forward.
    */
   async #readJob(path: string): Promise<JobRecord | null> {
-    const record = await this.#readJson<JobRecord>(path);
-    if (record && record.flow === undefined) {
-      record.flow = null;
-    }
-    return record;
+    return await this.#readJson(readFileJob, path);
   }
 
-  /** Parses a JSON file, or `null` when it is missing or malformed. */
-  async #readJson<T>(path: string): Promise<T | null> {
+  /**
+   * Parses a JSON file and reads it with `read`, or `null` when it is
+   * missing, malformed or JSON's `null`. A file of the wrong shape is
+   * `read`'s `TypeError`, naming the file.
+   */
+  async #readJson<T>(
+    read: (value: JsonValue, at: string) => T,
+    path: string,
+  ): Promise<T | null> {
+    let text: string;
     try {
-      return safeJsonParse<T | null>(await readFile(path, "utf8"), null);
+      text = await readFile(path, "utf8");
     } catch {
       return null;
     }
+    return readStored(text, read, path);
   }
 
   /**
@@ -5934,10 +6047,12 @@ export class FileDriver implements JobsDriver {
       await this.#writeExclusive(path, contents);
       return true;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+      if (readErrorCode(error) === "EEXIST") {
         return false;
       }
-      throw new DriverError("file", "createExclusive", error, { path });
+      throw new DriverError("file", "createExclusive", readError(error), {
+        path,
+      });
     }
   }
 
@@ -5953,7 +6068,7 @@ export class FileDriver implements JobsDriver {
       await writeFile(path, contents, { flag: "wx" });
       return;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      if (readErrorCode(error) !== "ENOENT") {
         throw error;
       }
     }
@@ -5983,7 +6098,7 @@ export class FileDriver implements JobsDriver {
       // long fails before it is — and a failure here must not replace the
       // error that explains what went wrong.
       await rm(temp, { force: true }).catch(() => undefined);
-      throw new DriverError("file", "writeAtomic", error, { path });
+      throw new DriverError("file", "writeAtomic", readError(error), { path });
     }
   }
 
@@ -6048,7 +6163,7 @@ export class FileDriver implements JobsDriver {
       await writeFile(path, contents, { flag: "a" });
       return;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      if (readErrorCode(error) !== "ENOENT") {
         throw error;
       }
     }
@@ -6116,10 +6231,10 @@ export class FileDriver implements JobsDriver {
   }
 
   /** Merges fields into a queue's metadata. */
-  async #setMeta(q: QueueRef, fields: Record<string, unknown>): Promise<void> {
+  async #setMeta(q: QueueRef, fields: JsonObject): Promise<void> {
     await this.ensureQueue(q);
     const path = join(this.#queueDir(q), "meta.json");
-    const meta = (await this.#readJson<Record<string, unknown>>(path)) ?? {};
+    const meta = (await this.#readJson(readJsonObject, path)) ?? {};
     await this.#writeAtomic(path, JSON.stringify({ ...meta, ...fields }));
   }
 
@@ -6132,11 +6247,10 @@ export class FileDriver implements JobsDriver {
     history: RunRecord[];
     queued: QueuedTrigger[];
   }> {
-    const state = await this.#readJson<{
-      fields?: Record<string, string>;
-      history?: RunRecord[];
-      queued?: QueuedTrigger[];
-    }>(join(this.#runnerDir(ns, key), "state.json"));
+    const state = await this.#readJson(
+      readRunnerState,
+      join(this.#runnerDir(ns, key), "state.json"),
+    );
 
     return {
       fields: state?.fields ?? {},
@@ -6543,9 +6657,9 @@ function readRunLogFile(text: string): StoredRunLogLine[] {
   const lines: StoredRunLogLine[] = [];
 
   for (const record of text.split("\n").slice(0, -1)) {
-    const line = safeJsonParse<RunLogLine | null>(record, null);
+    const line = safeJsonParse(record, null);
 
-    if (line && typeof line.seq === "number") {
+    if (isRunLogLine(line)) {
       lines.push({ ...line, bytes: runLogBytes(line.text) });
     }
   }

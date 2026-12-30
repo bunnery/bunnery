@@ -1,5 +1,4 @@
 import type { BunRequest } from "@bunnery/common";
-import type { BunQueue } from "../../queue/BunQueue";
 import type { FlowNode, FlowResult } from "../../queue/types";
 import type { ResolvedJobsApiConfig } from "../config";
 import type { AddFlowNodeBody, ProblemIssueDto } from "../contract/types";
@@ -21,6 +20,8 @@ import {
 import { JOB_READ_INCLUDE, toJobDto } from "../serialize";
 import { defineRoute } from "./define";
 import { mapBounded, QueueParams, queueTarget, toEpoch } from "./support";
+import type { ApiQueue } from "../sources";
+import type { JsonValue } from "@bunnery/common/contract";
 
 /**
  * `POST /queues/:queue/flows`: `BunQueue.addFlow` over HTTP, gated exactly as
@@ -93,7 +94,7 @@ function issue(path: string, message: string): ProblemIssueDto {
  */
 async function flowDataIssues(
   placed: readonly PlacedNode[],
-  instances: ReadonlyMap<string, BunQueue<any, any, any>>,
+  instances: ReadonlyMap<string, ApiQueue>,
 ): Promise<ProblemIssueDto[]> {
   const perNode = await mapBounded(placed, async ({ node, path, queue }) => {
     const schema = instances.get(queue)?.[DATA_CHECK](node.name)?.check.data;
@@ -254,7 +255,7 @@ function toFlowNode(node: AddFlowNodeBody, top: boolean): FlowNode {
 function toResult(
   config: ResolvedJobsApiConfig,
   req: BunRequest,
-  result: FlowResult,
+  result: FlowResult<JsonValue, JsonValue>,
 ): AddFlowResultOut {
   return {
     added: result.job.wasAdded,
@@ -326,8 +327,8 @@ export function addFlowRoute(config: ResolvedJobsApiConfig): AnyRouteDef {
       // Membership only: a configured list of queues still restricts. Like
       // the single add, a queue the backend does not know yet is no 404.
       let created = false;
-      let topQueue: BunQueue<any, any, any> | undefined;
-      const instances = new Map<string, BunQueue<any, any, any>>();
+      let topQueue: ApiQueue | undefined;
+      const instances = new Map<string, ApiQueue>();
       for (const name of queues) {
         const resolved = await services.queues.getForAdd(name);
         created ||= resolved.created;
@@ -335,7 +336,7 @@ export function addFlowRoute(config: ResolvedJobsApiConfig): AnyRouteDef {
         instances.set(name, resolved.queue);
       }
 
-      let result: FlowResult;
+      let result: FlowResult<JsonValue, JsonValue>;
       try {
         // Each node's data is checked against its own name's schema on the
         // instance this route resolved for its queue, so a configured queue

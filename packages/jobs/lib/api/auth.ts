@@ -1,4 +1,4 @@
-import type { BunRequest, RouterHandler } from "@bunnery/common";
+import type { BunRequest, LogValue, RouterHandler } from "@bunnery/common";
 import type {
   JobsApiAction,
   JobsApiAuthorizeContext,
@@ -7,6 +7,8 @@ import type {
 } from "./config";
 import { isMutation } from "./config";
 import { ApiError, tagRequestAction } from "./errors";
+import { readError } from "@bunnery/common/contract";
+import { readContextValue } from "../shared/errors";
 
 /**
  * Who may do what, and from where.
@@ -48,31 +50,41 @@ const ALLOW: AuthDecision = Object.freeze({ allow: true });
  * shape — `undefined` from a forgotten `return`, a string — is a denial:
  * failing open on a malformed answer is how an admin API ends up public.
  */
-export function normalizeAuthorizeResult(result: unknown): AuthDecision {
+export function normalizeAuthorizeResult<TResult>(
+  result: TResult,
+): AuthDecision {
   if (result === true) {
     return ALLOW;
   }
   if (typeof result === "object" && result !== null && "allow" in result) {
-    const answer = result as {
-      allow: unknown;
-      status?: unknown;
-      reason?: unknown;
-    };
-    if (answer.allow === true) {
+    if (result.allow === true) {
       return ALLOW;
     }
-    if (answer.allow === false) {
+    if (result.allow === false) {
       const decision: AuthDecision = {
         allow: false,
-        status: answer.status === 401 ? 401 : 403,
+        status: "status" in result && result.status === 401 ? 401 : 403,
       };
-      if (typeof answer.reason === "string" && answer.reason !== "") {
-        decision.reason = answer.reason;
+      if (
+        "reason" in result &&
+        typeof result.reason === "string" &&
+        result.reason !== ""
+      ) {
+        decision.reason = result.reason;
       }
       return decision;
     }
   }
   return { allow: false, status: 403 };
+}
+
+/** An object's own fields, read by name: what {@link pickTarget} picks from. */
+function readFields(value: object): Readonly<Record<string, LogValue>> {
+  const fields: Record<string, LogValue> = {};
+  for (const [key, field] of Object.entries(value)) {
+    fields[key] = readContextValue(field);
+  }
+  return fields;
 }
 
 /** The target fields of an authorize context. */
@@ -98,11 +110,11 @@ export type AuthorizeRequest = Omit<JobsApiAuthorizeContext, "mutation">;
  * `transport`, a `mutation` a route's `target` happened to return — is
  * dropped, so a target can never change what is being authorized.
  */
-export function pickTarget(value: unknown): AuthorizeTarget {
+export function pickTarget<TValue>(value: TValue): AuthorizeTarget {
   if (typeof value !== "object" || value === null) {
     return {};
   }
-  const source = value as Record<string, unknown>;
+  const source = readFields(value);
   const target: AuthorizeTarget = {};
   for (const key of [
     "queue",
@@ -199,6 +211,17 @@ export function denialError(
 }
 
 /**
+ * What a deferred check failed with: the error it threw or passed to
+ * `next()`, or the string a `next("route")` gave.
+ */
+export type DeferredFailure = Error | string;
+
+/** What a check handed `next()`, as a failure: a string as it is, anything else an Error. */
+function deferredFailureOf<TError>(value: TError): DeferredFailure {
+  return typeof value === "string" ? value : readError(value);
+}
+
+/**
  * Wraps a request check (CSRF, JSON parsing, validation) so its failure is
  * recorded in `failures` instead of answered. The request carries on, and the
  * authorize step decides what the client is told — so nothing about a
@@ -209,20 +232,21 @@ export function denialError(
  */
 export function deferFailure(
   handler: RouterHandler,
-  failures: WeakMap<BunRequest, unknown>,
+  failures: WeakMap<BunRequest, DeferredFailure>,
 ): RouterHandler {
   return async (req, res, next) => {
     if (failures.has(req)) {
       return next();
     }
-    let outcome: { error?: unknown } | undefined;
+    let outcome: { error?: DeferredFailure } | undefined;
     try {
       await handler(req, res, (value) => {
-        outcome = value === undefined ? {} : { error: value };
+        outcome =
+          value === undefined ? {} : { error: deferredFailureOf(value) };
         return undefined;
       });
     } catch (error) {
-      outcome = { error };
+      outcome = { error: readError(error) };
     }
     if (outcome === undefined) {
       // The check answered the request itself; nothing to continue.
@@ -249,7 +273,7 @@ export interface AuthorizeHandlerOptions {
    * The failure a deferred check recorded for this request, if any (see
    * {@link deferFailure}).
    */
-  pending?: (req: BunRequest) => unknown;
+  pending?: (req: BunRequest) => DeferredFailure | undefined;
   /**
    * Reads the target the **path alone** decides, for a request whose full
    * target is unavailable: a deferred check failed, or `target` threw. Return
@@ -311,7 +335,7 @@ export function authorizeHandler(
       try {
         target = options?.target ? pickTarget(options.target(req)) : {};
       } catch (error) {
-        failure = error;
+        failure = readError(error);
       }
     }
     if (target === undefined) {
@@ -326,7 +350,7 @@ export function authorizeHandler(
     if (!decision.allow) {
       return next(denialError(decision));
     }
-    return failure === undefined ? next() : next(failure as Error);
+    return failure === undefined ? next() : next(failure);
   };
 }
 

@@ -5,6 +5,7 @@ import {
   toStandardSchema,
 } from "../provider/index";
 import { httpsFacet, isLoopback } from "./https/facet";
+import { readFields } from "./https/read";
 
 /**
  * `httpsExecute`: an execute provider that reaches a remote executor over
@@ -55,7 +56,7 @@ function validate(input: unknown): StandardSchemaV1.Result<HttpsExecuteConfig> {
       'httpsExecute needs { url }, e.g. { url: "https://worker.example.com/jobs" }',
     );
   }
-  const config = input as Partial<HttpsExecuteConfig> & Record<string, unknown>;
+  const config = readFields(input)!;
   for (const key of Object.keys(config)) {
     if (key !== "url" && key !== "headers" && config[key] !== undefined) {
       return issue(`httpsExecute does not take ${key}: it takes url, headers`, [
@@ -96,16 +97,15 @@ function validate(input: unknown): StandardSchemaV1.Result<HttpsExecuteConfig> {
   url.hash = "";
   const headers: Record<string, string> = {};
   if (config.headers !== undefined) {
-    if (
-      config.headers === null ||
-      typeof config.headers !== "object" ||
-      Array.isArray(config.headers)
-    ) {
+    const given = Array.isArray(config.headers)
+      ? undefined
+      : readFields(config.headers);
+    if (given === undefined) {
       return issue("headers must be an object of header names and values", [
         "headers",
       ]);
     }
-    for (const [name, value] of Object.entries(config.headers)) {
+    for (const [name, value] of Object.entries(given)) {
       const lower = name.toLowerCase();
       if (RESERVED.has(lower)) {
         return issue(`headers cannot set ${lower}: the worker writes it`, [

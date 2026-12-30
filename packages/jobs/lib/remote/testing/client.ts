@@ -1,9 +1,12 @@
-import type { RemoteInvokeJob } from "../types";
 import type { RemoteSecret } from "../signing";
 import { readSse } from "../protocol/sse";
 import { decodeTextFrame } from "../protocol/frame";
 import { keysOf, signEnvelope, verifyEnvelope } from "../signing";
 import { REMOTE_HEADERS, WORKER_PROTOCOL_VERSION } from "../constants";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
+import type { FrameMessage } from "../protocol/frame";
+import type { InvokeEnvelope, RemoteInvokeJob } from "../types";
+import { parseJson } from "@bunnery/contract";
 
 /**
  * The conformance kit's side of the protocol: the requests a worker would
@@ -23,7 +26,7 @@ export interface ReadAnswer {
   /** The body as text. */
   readonly text: string;
   /** The body parsed as JSON, or `undefined` when it is not JSON. */
-  readonly body: unknown;
+  readonly body: JsonValue | undefined;
   /** Whether a `bun-jobs-signature` was sent. */
   readonly hasSignature: boolean;
   /** Whether it verifies as a response under the kit's secret. */
@@ -39,7 +42,7 @@ export interface StreamFrame {
   /** The SSE event name, when the stream is SSE. */
   readonly event?: string;
   /** The message. */
-  readonly message: { readonly op: string; readonly [field: string]: unknown };
+  readonly message: FrameMessage;
 }
 
 /** A streamed answer, read whole and every frame decoded. */
@@ -134,9 +137,9 @@ export interface PostOptions {
 }
 
 /** A signed `POST` of `body` (an envelope or raw text) to the candidate. */
-export async function post(
+export async function post<TBody>(
   client: ProtocolClient,
-  body: unknown,
+  body: TBody,
   options: PostOptions = {},
 ): Promise<Request> {
   const text = typeof body === "string" ? body : JSON.stringify(body);
@@ -144,7 +147,11 @@ export async function post(
     "content-type": "application/json",
     [REMOTE_HEADERS.protocol]: String(WORKER_PROTOCOL_VERSION),
   };
-  const id = options.id ?? (body as { id?: unknown } | null)?.id;
+  const id =
+    options.id ??
+    (typeof body === "object" && body !== null && "id" in body
+      ? body.id
+      : undefined);
   if (typeof id === "string") {
     headers[REMOTE_HEADERS.id] = id;
   }
@@ -209,9 +216,9 @@ export async function read(
             secret: client.secret,
           })
         ).ok;
-  let body: unknown;
+  let body: JsonValue | undefined;
   try {
-    body = text.length === 0 ? undefined : (JSON.parse(text) as unknown);
+    body = text.length === 0 ? undefined : parseJson(text);
   } catch {
     body = undefined;
   }
@@ -241,9 +248,7 @@ export async function readStream(
   const type = response.headers.get("content-type") ?? "";
   const lines: { data: string; id?: string; event?: string }[] = [];
   if (type.startsWith("text/event-stream")) {
-    for await (const item of readSse(
-      new Response(text).body as ReadableStream<Uint8Array>,
-    )) {
+    for await (const item of readSse(new Blob([text]).stream())) {
       if (item.kind === "event") {
         lines.push({ data: item.data, id: item.id, event: item.event });
       }
@@ -286,12 +291,13 @@ export function invokeEnvelope(
     now?: number;
     /** How long the worker waits, in ms. Default 30 s. */
     budgetMs?: number;
-    /** Extra members. */
-    extra?: Record<string, unknown>;
+    /** Extra members, beside the envelope's own (never in place of one). */
+    extra?: JsonObject;
   } = {},
-): Record<string, unknown> {
+): InvokeEnvelope {
   const now = options.now ?? Date.now();
   return {
+    ...options.extra,
     v: WORKER_PROTOCOL_VERSION,
     op: "invoke",
     id: client.id("inv"),
@@ -300,8 +306,7 @@ export function invokeEnvelope(
     namespace: "conformance",
     queue: "conformance",
     worker: { id: "conformance-kit", key: "conformance.conformance" },
-    jobs,
-    ...options.extra,
+    jobs: [...jobs],
   };
 }
 
@@ -309,7 +314,7 @@ export function invokeEnvelope(
 export function invokeJob(
   client: ProtocolClient,
   name: string,
-  data: unknown,
+  data: JsonValue,
   overrides: Partial<RemoteInvokeJob> = {},
 ): RemoteInvokeJob {
   const id = overrides.id ?? client.id("job");

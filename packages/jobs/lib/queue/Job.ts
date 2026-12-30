@@ -26,6 +26,7 @@ import { noteScheduled } from "./delayedHints";
 import { displayRepeatKey } from "./options";
 import { disableRepeatSeries, enableRepeatSeries } from "./repeatControl";
 import { retryJob } from "./retry";
+import type { JsonValue } from "@bunnery/common/contract";
 
 /**
  * Something a {@link Job} did that whoever made it may want to announce: its
@@ -209,7 +210,7 @@ export class Job<
   readonly parent: JobRef | null;
 
   /** The stored record this view was built from. */
-  readonly #record: JobRecord;
+  readonly #record: JobRecord<TData, TResult>;
   /** Where the job lives. */
   readonly #driver: JobsDriver;
   /** What whoever built this view is told; see {@link JobHooks}. */
@@ -222,8 +223,8 @@ export class Job<
     driver: JobsDriver,
     /** Which queue it belongs to. */
     ref: QueueRef,
-    /** The stored record to build the view from. */
-    record: JobRecord,
+    /** The stored record to build the view from (its data as the processor gets it, for a processor's own view). */
+    record: JobRecord<TData, TResult | JsonValue> | JobRecord,
     /** Whether `add()` created the job rather than finding it. Defaults to `true`. */
     wasAdded = true,
     /** What the queue or worker building the view is told. Defaults to nothing. */
@@ -231,13 +232,13 @@ export class Job<
   ) {
     this.#driver = driver;
     this.#ref = ref;
-    this.#record = record;
+    this.#record = typedView<TData, TResult>(record);
     this.wasAdded = wasAdded;
     this.#hooks = hooks;
 
     this.id = record.id;
     this.name = record.name;
-    this.data = record.data as TData;
+    this.data = this.#record.data;
     this.opts = record.opts;
     this.state = record.state;
     this.priority = record.priority;
@@ -252,8 +253,8 @@ export class Job<
     // Stored as the processor reported it, and a record read back from an
     // older store may hold anything; only the two shapes `updateProgress`
     // accepts are shown.
-    this.progress = asProgress(record.progress);
-    this.returnValue = (record.returnValue ?? null) as TResult | null;
+    this.progress = readProgress(record.progress);
+    this.returnValue = this.#record.returnValue ?? null;
     this.failedReason = record.failedReason
       ? deserializeError(record.failedReason)
       : null;
@@ -689,13 +690,15 @@ export class Job<
    * name and payload are the stored job's, which is what narrowed it.
    */
   #view(record: JobRecord, wasAdded?: boolean): this {
-    return new Job<TData, TResult, TChildren>(
-      this.#driver,
-      this.#ref,
-      record,
-      wasAdded,
-      this.#hooks,
-    ) as this;
+    return typedJob<this>(
+      new Job<TData, TResult, TChildren>(
+        this.#driver,
+        this.#ref,
+        record,
+        wasAdded,
+        this.#hooks,
+      ),
+    );
   }
 
   /** The driver, checked to implement an optional method a caller needs. */
@@ -734,6 +737,7 @@ export class Job<
   async getChildrenValues(): Promise<TChildren> {
     const record = await this.#driver.getJob(this.#ref, this.id);
     // The stored values, typed by the declared shape; see above.
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a typed view of a stored job: the queue, builder or registry that made it declares its data, result and children types, which its schemas check when given
     return { ...record?.flow?.values } as TChildren;
   }
 
@@ -752,18 +756,64 @@ export class Job<
   }
 
   /** The stored record, for logging or transport. */
-  toJSON(): JobRecord {
+  toJSON(): JobRecord<TData, TResult> {
     return { ...this.#record };
   }
 }
 
+/**
+ * A stored record as the typed view a {@link Job} gives of it: its data and
+ * result as the types the queue that built the job declares. Nothing here
+ * can check them; a queue's data and result schemas do, when it has them.
+ */
+function typedView<TData, TResult>(
+  record: JobRecord<TData, TResult | JsonValue> | JobRecord,
+): JobRecord<TData, TResult> {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a typed view of a stored job: the queue, builder or registry that made it declares its data, result and children types, which its schemas check when given
+  return record as JobRecord<TData, TResult>;
+}
+
+/**
+ * A job view as the type its maker declares: a queue's `TypedJob` for a
+ * registry-bound name, a builder's `TJob`, a view's own `this`. The object is
+ * the same; only the type says what its name implies. Nothing here can check
+ * it; a queue's data and result schemas do, when it has them. Internal: not
+ * re-exported from the package.
+ */
+export function typedJob<TJob>(job: Pick<Job, "id" | "name">): TJob {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a typed view of a stored job: the queue, builder or registry that made it declares its data, result and children types, which its schemas check when given
+  return job as TJob;
+}
+
+/**
+ * A queue, builder or draft as the types its maker declares: `toQueue()`'s
+ * named queue, a builder bound to its queue in that queue's own types. The
+ * object is the same; only the type changes. Nothing here can check it; the
+ * queue's data and result schemas do, when it has them. Internal: not
+ * re-exported from the package.
+ */
+export function typedMaker<TView>(maker: object): TView {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a typed view of a stored job: the queue, builder or registry that made it declares its data, result and children types, which its schemas check when given
+  return maker as TView;
+}
+
+/**
+ * A data schema's output as the data type the queue or definition declares:
+ * that schema made it, so it is what the processor is typed to receive.
+ * Internal: not re-exported from the package.
+ */
+export function readDeclaredData<TData>(value: unknown): TData {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a typed view of a stored job: the queue, builder or registry that made it declares its data, result and children types, which its schemas check when given
+  return value as TData;
+}
+
 /** A stored progress value as a {@link RunProgress}, or `null`. */
-function asProgress(value: unknown): RunProgress | null {
+function readProgress(value: JsonValue): RunProgress | null {
   if (typeof value === "number") {
     return value;
   }
 
   return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
+    ? value
     : null;
 }

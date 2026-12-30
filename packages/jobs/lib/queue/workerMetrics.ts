@@ -243,7 +243,7 @@ export class WorkerMetricsRecorder {
   }
 
   /** Logs the first failed analytics write; every later one is dropped quietly. */
-  #failure(error: unknown): void {
+  #failure<TError>(error: TError): void {
     if (this.#failed) {
       return;
     }

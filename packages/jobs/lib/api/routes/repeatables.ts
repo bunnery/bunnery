@@ -1,5 +1,4 @@
 import type { StandardSchemaV1 } from "@bunnery/common";
-import type { BunQueue } from "../../queue/BunQueue";
 import type { Logger } from "../../shared/logger";
 import type { AnyRouteDef } from "./define";
 import { toJsonSchema } from "@bunnery/common";
@@ -19,6 +18,9 @@ import {
   queueTarget,
   RepeatableParams,
 } from "./support";
+import type { JsonObject } from "@bunnery/common/contract";
+import type { ApiQueue } from "../sources";
+import { jsonObjectOf } from "../record";
 
 /**
  * The vendors `/definitions` has already reported as unconvertible to JSON
@@ -39,25 +41,27 @@ function definitionSide(
   schema: StandardSchemaV1,
   logger: Logger,
   definition: string,
-): Record<string, unknown> {
-  return toJsonSchema(schema, {
-    direction: "input",
-    onWarning: (warning) => {
-      if (UNCONVERTIBLE.has(warning.vendor)) {
-        return;
-      }
-      UNCONVERTIBLE.add(warning.vendor);
-      logger.warn(
-        `A job schema from vendor "${warning.vendor}" could not be converted to JSON Schema; "/definitions" publishes {} for it`,
-        {
-          vendor: warning.vendor,
-          stage: warning.stage,
-          definition,
-          message: warning.message,
-        },
-      );
-    },
-  });
+): JsonObject {
+  return jsonObjectOf(
+    toJsonSchema(schema, {
+      direction: "input",
+      onWarning: (warning) => {
+        if (UNCONVERTIBLE.has(warning.vendor)) {
+          return;
+        }
+        UNCONVERTIBLE.add(warning.vendor);
+        logger.warn(
+          `A job schema from vendor "${warning.vendor}" could not be converted to JSON Schema; "/definitions" publishes {} for it`,
+          {
+            vendor: warning.vendor,
+            stage: warning.stage,
+            definition,
+            message: warning.message,
+          },
+        );
+      },
+    }),
+  );
 }
 
 /** The repeatable-series routes, and the definitions list. */
@@ -252,9 +256,7 @@ export function repeatableRoutes(): AnyRouteDef[] {
               name: definition.name,
               // Through JSON, so a `Date` or a stray function in the options
               // cannot reach the response as anything but JSON.
-              options: JSON.parse(
-                JSON.stringify(definition.options ?? {}),
-              ) as Record<string, unknown>,
+              options: jsonObjectOf(definition.options ?? {}),
               ...(definition.schema === undefined
                 ? {}
                 : {
@@ -293,7 +295,7 @@ export function repeatableRoutes(): AnyRouteDef[] {
  * asked, which is not a problem: both routes are idempotent.
  */
 async function toggleSeries(
-  queue: BunQueue<unknown, unknown, string>,
+  queue: ApiQueue,
   key: string,
   toggling: Promise<boolean>,
 ): Promise<void> {

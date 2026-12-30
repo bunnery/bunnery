@@ -91,8 +91,10 @@ Among its members:
   the parts of a merge (`upsertAlias`, `upsertOnConflict`, `upsertIncoming`),
   `greatest`, `least`, `limitedIdSubquery`, `notifyingInsert`.
 - **JSON**: `jsonIn` and `jsonOut` (each value encoded once and decoded
-  exactly once, whatever the client hands back), `jsonParameter`,
-  `jsonSetInteger`, `jsonInteger`, `jsonSetValues`, `jsonOrBit`.
+  exactly once, whatever the client hands back; `jsonOut` answers a
+  `JsonValue`, or its fallback for an empty cell, for a reader to check),
+  `jsonParameter`, `jsonSetInteger`, `jsonInteger`, `jsonSetValues`,
+  `jsonOrBit`.
 - **DDL**: `addColumn`, `alterColumnType(s)`, `dropIndex`, `partialIndex`,
   `concurrentIndex`, `describeColumns`, `describeIndexes`, `normalizeType`.
 - **Behaviour**: `transaction` (READ COMMITTED with lock retries on MySQL and

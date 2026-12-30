@@ -34,6 +34,7 @@ import { defaultCleanLimit } from "../schemas/queues";
 import { isWebSocketEnabled, parseChannel } from "../ws/channels";
 import { analyticsMetaOf } from "./analytics";
 import { defineRoute, isRouteEnabled, joinPath } from "./define";
+import { mapRecord } from "../record";
 
 /** The API protocol version, reported by `/meta` and the socket's `hello`. Defined in the contract. */
 export { JOBS_API_PROTOCOL_VERSION } from "../contract/constants";
@@ -148,8 +149,10 @@ export function driverImplements(
   driver: JobsDriver,
   methods: readonly string[],
 ): boolean {
-  const record = driver as unknown as Record<string, unknown>;
-  return methods.every((method) => typeof record[method] === "function");
+  return methods.every(
+    (method) =>
+      method in driver && typeof Reflect.get(driver, method) === "function",
+  );
 }
 
 /**
@@ -159,12 +162,9 @@ export function driverImplements(
  */
 export function probeFeatures(driver: JobsDriver): MetaDto["features"] {
   return {
-    ...(Object.fromEntries(
-      Object.entries(DRIVER_FEATURES).map(([feature, methods]) => [
-        feature,
-        driverImplements(driver, methods),
-      ]),
-    ) as MetaDto["features"]),
+    ...mapRecord(DRIVER_FEATURES, (methods) =>
+      driverImplements(driver, methods),
+    ),
     // Worker records need *either* the three native methods or queue state, so
     // no single method list describes them: `DRIVER_FEATURES.workers` names
     // only the native path. Ask the same predicate the queue asks before it
@@ -324,24 +324,19 @@ export function servedFeatures(
         .filter((def) => isRouteEnabled(def, permitted))
         .map((def) => def.operationId),
     );
-    routed = Object.fromEntries(
-      Object.entries(FEATURE_ROUTES).map(([feature, ids]) => [
-        feature,
-        ids.every((id) => served.has(id)),
-      ]),
-    ) as Record<keyof MetaDto["features"], boolean>;
+    routed = mapRecord(FEATURE_ROUTES, (ids) =>
+      ids.every((id) => served.has(id)),
+    );
     routedCache.set(config, routed);
   }
   // Probed on every call: support can change under a running API. The SQL
   // driver's `jobAttribution` turns on when a sync adds the stamp's columns,
   // and a cached `false` would hide that until a restart.
   const probed = probeFeatures(config.driver);
-  return Object.fromEntries(
-    Object.entries(probed).map(([feature, supported]) => [
-      feature,
-      supported && routed[feature as keyof MetaDto["features"]],
-    ]),
-  ) as MetaDto["features"];
+  return mapRecord(
+    probed,
+    (supported, feature) => supported && routed[feature],
+  );
 }
 
 /** Which half of the API an action belongs to. */

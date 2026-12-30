@@ -112,6 +112,9 @@ export const JOB_DEFAULT_NAMES = [
   "TAdHocResult",
   "TQueueData",
   "TQueueResult",
+  "TToHandler",
+  "TFromHandler",
+  "TChildren",
 ];
 
 /**
@@ -144,6 +147,11 @@ export const UNKNOWN_ALLOWED: readonly { what: string; selector: string }[] = [
       ":matches(TSTypeParameter > TSArrayType.constraint > TSUnknownKeyword.elementType, TSTypeParameter > TSTypeOperator.constraint > TSArrayType.typeAnnotation > TSUnknownKeyword.elementType)",
   },
   {
+    what: "a type argument of a Standard Schema (`StandardSchemaV1<TData, unknown>`): the side a caller does not read, which any schema may have",
+    selector:
+      "TSTypeReference[typeName.name='StandardSchemaV1'] > TSTypeParameterInstantiation > TSUnknownKeyword",
+  },
+  {
     what: "type-level computation: anywhere inside a conditional type, a mapped type or an `infer`",
     selector:
       ":matches(TSConditionalType TSUnknownKeyword, TSMappedType TSUnknownKeyword, TSInferType TSUnknownKeyword)",
@@ -152,8 +160,8 @@ export const UNKNOWN_ALLOWED: readonly { what: string; selector: string }[] = [
 
 /** The clause for @bunnery/jobs and @bunnery/nest alone: an untyped job's `unknown` defaults. */
 export const JOB_DEFAULT_ALLOWED = {
-  what: `the default of an untyped job's type parameter (${JOB_DEFAULT_NAMES.join(", ")}), in @bunnery/jobs and @bunnery/nest`,
-  selector: `TSTypeParameter[name.name=/^(${JOB_DEFAULT_NAMES.join("|")})$/] > TSUnknownKeyword.default`,
+  what: `the default of an untyped job's type parameter (${JOB_DEFAULT_NAMES.join(", ")}), or a type inside it, in @bunnery/jobs and @bunnery/nest`,
+  selector: `:matches(TSTypeParameter[name.name=/^(${JOB_DEFAULT_NAMES.join("|")})$/] > TSUnknownKeyword.default, TSTypeParameter[name.name=/^(${JOB_DEFAULT_NAMES.join("|")})$/] > .default TSUnknownKeyword)`,
 };
 
 /** The `no-restricted-syntax` selector: every `unknown` outside the allowed places. */
@@ -166,7 +174,7 @@ export function unknownSelector(jobs: boolean): string {
 
 /** The message a reported `unknown` carries. */
 export const UNKNOWN_MESSAGE =
-  "`unknown` in shipped code: give the value its real type or a generic. It is allowed only as a type guard's or reader's input (`read*`, `parse*`, `decode*`, `validate*`, `check*`, `coerce*`), a caught error or rejection reason, a rest-tuple constraint, inside a conditional or mapped type, and for an untyped job's defaults in @bunnery/jobs and @bunnery/nest.";
+  "`unknown` in shipped code: give the value its real type or a generic. It is allowed only as a type guard's or reader's input (`read*`, `parse*`, `decode*`, `validate*`, `check*`, `coerce*`), a caught error or rejection reason, a rest-tuple constraint, a type argument of `StandardSchemaV1`, inside a conditional or mapped type, and for an untyped job's defaults in @bunnery/jobs and @bunnery/nest.";
 
 /** A rule option's value: what the rules here need of TOML and JSON. */
 type OptionValue = string | boolean;
@@ -1074,14 +1082,29 @@ export function allowedUnknown(node: ts.Node, jobDefaults: boolean): boolean {
     )
       return true;
   }
-  // An untyped job's default, in @bunnery/jobs and @bunnery/nest.
+  // A type argument of a Standard Schema: the side a caller does not read.
   if (
-    jobDefaults &&
-    ts.isTypeParameterDeclaration(parent) &&
-    parent.default === node &&
-    JOB_DEFAULT_NAMES.includes(parent.name.text)
+    ts.isTypeReferenceNode(parent) &&
+    parent.typeArguments?.some((argument) => argument === node) === true &&
+    ts.isIdentifier(parent.typeName) &&
+    parent.typeName.text === "StandardSchemaV1"
   )
     return true;
+  // An untyped job's default, in @bunnery/jobs and @bunnery/nest.
+  if (jobDefaults) {
+    for (
+      let inner: ts.Node = node, up: ts.Node | undefined = parent;
+      up !== undefined && ts.isTypeNode(inner);
+      inner = up, up = up.parent
+    ) {
+      if (
+        ts.isTypeParameterDeclaration(up) &&
+        up.default === inner &&
+        JOB_DEFAULT_NAMES.includes(up.name.text)
+      )
+        return true;
+    }
+  }
   // Type-level computation: anywhere inside a conditional type, a mapped type or an `infer`.
   for (let up: ts.Node | undefined = parent; up !== undefined; up = up.parent) {
     if (

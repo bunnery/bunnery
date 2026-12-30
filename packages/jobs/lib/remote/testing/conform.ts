@@ -129,7 +129,7 @@ export async function conformRemoteExecutor(
     }),
     echoName: options.echoName,
     unknownName: options.unknownName ?? DEFAULT_UNKNOWN_NAME,
-    notes: new Map(),
+    notes: {},
     passed: new Set(),
     handlers: options.handlers,
     process: options.process,
@@ -140,8 +140,7 @@ export async function conformRemoteExecutor(
   for (const binding of [...bindings, tierChecks]) {
     checks.push(...(await runChecks(context, binding.checks, skip)));
   }
-  const declared =
-    (context.notes.get("protocols") as number[] | undefined) ?? [];
+  const declared = context.notes.protocols ?? [];
   const subject = context.handshake?.name ?? url.origin;
   return buildRemoteReport(subject, declared, checks);
 }

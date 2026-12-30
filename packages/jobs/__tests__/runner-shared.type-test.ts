@@ -43,6 +43,7 @@ import type {
   SerializableContext,
 } from "../lib/runner/protocol";
 import type { RunProgress } from "../lib/runner/types";
+import type { ErrorContext } from "../lib/shared/errors";
 import {
   ChildExitError,
   defineHandler,
@@ -52,8 +53,9 @@ import {
   ProtocolError,
   RunKilledError,
 } from "../lib/index";
-import { toHandler } from "../lib/runner/executors/executor";
+import { readHandler } from "../lib/runner/executors/executor";
 import { JOB_CHANNEL } from "../lib/runner/protocol";
+import type { JsonObject, JsonValue } from "@bunnery/common/contract";
 
 type Equal<X, Y> =
   (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2
@@ -75,7 +77,7 @@ interface Echo {
 
 /* --- progress and logs have a shape ------------------------------- */
 
-type _progress = Expect<Equal<RunProgress, number | Record<string, unknown>>>;
+type _progress = Expect<Equal<RunProgress, number | JsonObject>>;
 type _progressEvent = Expect<
   Equal<Parameters<BunRunnerEvents["progress"]>[1], RunProgress>
 >;
@@ -156,17 +158,17 @@ type _activeRuns = Expect<
   Equal<(typeof typed)["activeRuns"], ReadonlyMap<string, RunHandle>>
 >;
 
-/* --- `toHandler`'s return type follows `kind` --------------------- */
+/* --- `readHandler`'s return type follows `kind` --------------------- */
 
 declare const imported: unknown;
-const _runHandler = toHandler(imported, "file.ts");
-const _runHandlerExplicit = toHandler(imported, "file.ts", "run");
-const _jobProcessor = toHandler(imported, "file.ts", "job");
+const _runHandler = readHandler(imported, "file.ts");
+const _runHandlerExplicit = readHandler(imported, "file.ts", "run");
+const _jobProcessor = readHandler(imported, "file.ts", "job");
 type _run = Expect<Equal<typeof _runHandler, RunnerHandler>>;
 type _runExplicit = Expect<Equal<typeof _runHandlerExplicit, RunnerHandler>>;
 type _job = Expect<Equal<typeof _jobProcessor, IsolatedJobProcessor>>;
 // @ts-expect-error `kind` is "run" or "job"
-toHandler(imported, "file.ts", "worker");
+readHandler(imported, "file.ts", "worker");
 
 // A real `Job` is what the in-process path passes, so it must fit. The
 // isolated job is the class's whole public surface: nothing is left out.
@@ -198,7 +200,7 @@ type _replies = Expect<
     {
       log: number;
       heartbeat: boolean;
-      childrenValues: Record<string, unknown>;
+      childrenValues: Record<string, JsonValue>;
       childrenFailures: Record<string, SerializedError>;
     }
   >
@@ -240,7 +242,7 @@ type _startCtx = Expect<
 /* --- errors declare the context they fill in ---------------------- */
 
 type _baseContext = Expect<
-  Equal<JobsError["context"], Record<string, unknown> | undefined>
+  Equal<JobsError["context"], ErrorContext | undefined>
 >;
 const timeout = new JobTimeoutError(250, { jobId: "j1" });
 const _ms: number = timeout.context.ms;

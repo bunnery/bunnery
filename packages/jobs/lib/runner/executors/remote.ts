@@ -1,4 +1,3 @@
-import type { SerializedError } from "@bunnery/common";
 import type { ExecutionMode, JobRecord } from "../../drivers/index";
 import type {
   EndpointAttempt,
@@ -6,7 +5,6 @@ import type {
 } from "../../queue/endpoint/target";
 import type { WorkerTargetInfo } from "../../shared/workers";
 import type { Logger } from "../../shared/logger";
-import type { RunProgress } from "../types";
 import type {
   Executor,
   ExecutorHandle,
@@ -19,6 +17,9 @@ import {
   RemoteMessageTooLargeError,
   RunKilledError,
 } from "../../shared/errors";
+
+/** Posts one message on the session carrying a run, whatever its type. */
+type Post = <TMessage>(data: TMessage) => boolean;
 
 /**
  * Runs a remote runner's runs on its executor (`executionMode: "remote"`).
@@ -104,9 +105,9 @@ export class RemoteRunExecutor implements Executor {
     const abandon = new AbortController();
     const record = this.#recordOf(options);
     /** Posts a message on the session carrying the run, once it is out. */
-    let post: ((data: unknown) => boolean) | undefined;
+    let post: Post | undefined;
     /** Messages sent before the run reached its session, oldest first. */
-    const early: unknown[] = [];
+    const early: Parameters<ExecutorHandle["send"]>[0][] = [];
     let settled = false;
     /** The last progress reported, as JSON. */
     let lastProgress: string | undefined;
@@ -117,7 +118,7 @@ export class RemoteRunExecutor implements Executor {
           context.log(line);
           return 0;
         },
-        updateProgress: async (value: unknown) => {
+        updateProgress: async (value) => {
           // A streamed answer ends with the last progress again: one event
           // per value the handler reported, not two for the last.
           const text = JSON.stringify(value);
@@ -125,7 +126,7 @@ export class RemoteRunExecutor implements Executor {
             return;
           }
           lastProgress = text;
-          options.events.onProgress(value as RunProgress);
+          options.events.onProgress(value);
         },
       },
       record,
@@ -168,13 +169,13 @@ export class RemoteRunExecutor implements Executor {
     });
 
     const call = target.run(attempt).then(
-      (result): { ok: true; result: unknown } => {
+      (result) => {
         settled = true;
-        return { ok: true, result };
+        return { ok: true as const, result };
       },
-      (error: unknown): { ok: false; error: unknown } => {
+      (error: unknown) => {
         settled = true;
-        return { ok: false, error };
+        return { ok: false as const, error };
       },
     );
 
@@ -240,7 +241,7 @@ export class RemoteRunExecutor implements Executor {
       if (first.ok) {
         return { status: "success", result: first.result };
       }
-      const error = toSerialized(first.error);
+      const error = serializeError(first.error);
       // The executor's own clock (the deadline it was sent) ran out first.
       return {
         status: error.name === "JobTimeoutError" ? "timeout" : "failed",
@@ -292,11 +293,7 @@ export class RemoteRunExecutor implements Executor {
   }
 
   /** Posts one message, a refusal of its size rethrown and any other failure `false`. */
-  #post(
-    post: (data: unknown) => boolean,
-    data: unknown,
-    runId: string,
-  ): boolean {
+  #post<TMessage>(post: Post, data: TMessage, runId: string): boolean {
     try {
       return post(data);
     } catch (error) {
@@ -361,9 +358,4 @@ export class RemoteRunExecutor implements Executor {
       flow: null,
     };
   }
-}
-
-/** A failure as the run record stores it. */
-function toSerialized(error: unknown): SerializedError {
-  return serializeError(error);
 }

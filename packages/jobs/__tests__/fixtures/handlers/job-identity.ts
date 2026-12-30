@@ -1,4 +1,5 @@
 import { defineProcessor } from "../../../lib/queue/types";
+import { readJsonClone } from "../../../lib/remote/json";
 
 /**
  * Reports the job's read-only members as the processor sees them, through
@@ -10,8 +11,8 @@ export default defineProcessor(async (job) => {
   await job.updateProgress({
     id: job.id,
     name: job.name,
-    data: job.data as Record<string, unknown>,
-    opts: job.opts as unknown as Record<string, unknown>,
+    data: readJsonClone(job.data) ?? null,
+    opts: readJsonClone(job.opts) ?? null,
     state: job.state,
     priority: job.priority,
     runAt: job.runAt,
@@ -22,8 +23,8 @@ export default defineProcessor(async (job) => {
     attemptsMade: job.attemptsMade,
     maxAttempts: job.maxAttempts,
     stalledCount: job.stalledCount,
-    progress: job.progress as number | null,
-    returnValue: job.returnValue as number | null,
+    progress: job.progress,
+    returnValue: readJsonClone(job.returnValue) ?? null,
     failedReason: job.failedReason?.message ?? null,
     stacktrace: job.stacktrace.map((error) => error.message),
     workerId: job.workerId,
@@ -32,7 +33,7 @@ export default defineProcessor(async (job) => {
     queue: { ...job.queue },
     isRepeat: job.isRepeat,
     lockToken: job.lockToken,
-    parent: job.parent,
+    parent: readJsonClone(job.parent) ?? null,
   });
   return null;
 });

@@ -715,7 +715,8 @@ export type SummonCheckResult =
     };
 
 /** One summon attempt in flight, as the marker holds it. */
-export interface PendingSummon {
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- stored queue state: a type literal on purpose, so the shape is a JsonValue (an interface has no implicit index signature)
+export type PendingSummon = {
   /** The attempt id, `SummonRequest.id`. */
   id: string;
   /** When the attempt was claimed, epoch ms. */
@@ -745,14 +746,15 @@ export interface PendingSummon {
    * missing.
    */
   coverage?: Readonly<Record<string, "registered" | "pending" | "missing">>;
-}
+};
 
 /**
  * An attempt released on a live record whose worker has not said how it left
  * yet: watched, off the capacity count, until its `until` passes, so a
  * worker that crashes after its first report is still counted as a failure.
  */
-export interface WatchedSummon {
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- stored queue state: a type literal on purpose, so the shape is a JsonValue (an interface has no implicit index signature)
+export type WatchedSummon = {
   /** The attempt id. */
   id: string;
   /** When it was released, epoch ms: eviction takes the oldest first. */
@@ -775,10 +777,11 @@ export interface WatchedSummon {
    * until then.
    */
   extendedUntil?: number;
-}
+};
 
 /** The most recent outcome on a marker. */
-export interface SummonLastOutcome {
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- stored queue state: a type literal on purpose, so the shape is a JsonValue (an interface has no implicit index signature)
+export type SummonLastOutcome = {
   /** The attempt it concerns. */
   id: string;
   /** What happened. */
@@ -803,10 +806,11 @@ export interface SummonLastOutcome {
    * detail still names them.
    */
   missing?: string[];
-}
+};
 
 /** What `__win:summon` holds: the summon state of one queue, shared by every controller. */
-export interface SummonMarker {
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- stored queue state: a type literal on purpose, so the shape is a JsonValue (an interface has no implicit index signature)
+export type SummonMarker = {
   /** Shape version, so a later release can migrate it. Always `1` here. */
   v: 1;
   /**
@@ -917,7 +921,7 @@ export interface SummonMarker {
    * `v` unchanged.
    */
   group?: string;
-}
+};
 
 /** What the status route and the UI read: the marker plus the local policy. */
 export interface SummonStatus {

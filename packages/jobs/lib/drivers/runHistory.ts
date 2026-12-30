@@ -153,7 +153,8 @@ export function decodeHistoryCursor(
     ["number", "string"],
   );
 
-  return { startedAt: startedAt as number, runId: runId as string };
+  // `decodePageCursor` checked the parts' types against the list above.
+  return { startedAt: Number(startedAt), runId: String(runId) };
 }
 
 /**

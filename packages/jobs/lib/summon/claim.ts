@@ -69,7 +69,8 @@ export function liveWithId(
 const CLAIM_ATTEMPTS = 8;
 
 /** One process holding a claim. */
-export interface SummonClaimant {
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- stored queue state: a type literal on purpose, so the shape is a JsonValue (an interface has no implicit index signature)
+export type SummonClaimant = {
   /** The claiming worker's id. */
   worker: string;
   /** Its host. */
@@ -91,7 +92,7 @@ export interface SummonClaimant {
    * closing, which is how the controller tells a clean exit from a crash.
    */
   exit?: SummonClaimExit;
-}
+};
 
 /**
  * A holder's exit mark: how a summoned worker that held a claim left.
@@ -100,7 +101,8 @@ export interface SummonClaimant {
  * the worker's own `close()` then fills in `"closed"` (code `0`) only where no
  * mark is there yet, so a worker closed some other way still says it closed.
  */
-export interface SummonClaimExit {
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- stored queue state: a type literal on purpose, so the shape is a JsonValue (an interface has no implicit index signature)
+export type SummonClaimExit = {
   /** When it left, epoch ms, by the holder's clock. */
   exitedAt: number;
   /**
@@ -115,17 +117,18 @@ export interface SummonClaimExit {
   code: 0 | 1;
   /** `true` when the close was forced (a signal, a deadline, an escalation). Absent otherwise. */
   forced?: boolean;
-}
+};
 
 /** What a claim entry holds. */
-export interface SummonClaim {
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- stored queue state: a type literal on purpose, so the shape is a JsonValue (an interface has no implicit index signature)
+export type SummonClaim = {
   /** How many workers may hold this id: the attempt's `count`, or `1`. */
   capacity: number;
   /** Who holds it, first come first served. */
   holders: SummonClaimant[];
   /** When the entry was created, epoch ms: what the sweep ages it by. */
   at: number;
-}
+};
 
 /**
  * The claim entry's name for an attempt id: hashed, so an id of any length or
@@ -139,13 +142,15 @@ export function summonClaimName(id: string): string {
 
 /** Whether a stored value is a claim entry. */
 export function isClaim(value: unknown): value is SummonClaim {
-  const claim = value as Partial<SummonClaim> | null;
   return (
-    typeof claim === "object" &&
-    claim !== null &&
-    typeof claim.capacity === "number" &&
-    Array.isArray(claim.holders) &&
-    typeof claim.at === "number"
+    typeof value === "object" &&
+    value !== null &&
+    "capacity" in value &&
+    typeof value.capacity === "number" &&
+    "holders" in value &&
+    Array.isArray(value.holders) &&
+    "at" in value &&
+    typeof value.at === "number"
   );
 }
 

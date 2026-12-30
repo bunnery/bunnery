@@ -13,6 +13,7 @@ import {
 import { s } from "../schema/builder";
 import { ErrorDtoSchema, PageInfoSchema, TimeInputSchema } from "./common";
 import { RemoteExecutorInfoSchema } from "./workers";
+import type { RunRecordDto } from "../contract/types";
 
 /**
  * Schemas for the runner routes.
@@ -81,7 +82,7 @@ export const RunRecordSchema = s.named(
     exitCode: s.optional(s.nullable(s.integer())),
     signal: s.optional(s.nullable(s.string())),
     error: s.optional(ErrorDtoSchema),
-    result: s.optional(s.unknown()),
+    result: s.optional(s.unknown<RunRecordDto["result"]>()),
     detached: s.optional(s.boolean()),
     // Absent and `0` are different facts, which is why both are optional
     // rather than defaulted: absent means the backend stores no run logs at

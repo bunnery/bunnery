@@ -13,6 +13,7 @@ import {
   signedPost,
   until,
 } from "../helpers/remoteExecutor";
+import type { JsonValue } from "@bunnery/common/contract";
 
 /**
  * The executor's limits and probes: `maxDurationMs` (and the job's and the
@@ -445,12 +446,13 @@ describe("the canary", () => {
 
   it("refuses malformed data fatally", async () => {
     const executor = createRemoteExecutor({ secret: SECRET, handlers: {} });
-    for (const data of [
+    const malformed: JsonValue[] = [
       null,
       { nonce: 1 },
       { nonce: "n", steps: 11 },
       { nonce: "n", stepMs: 5_000 },
-    ]) {
+    ];
+    for (const data of malformed) {
       const answer = await read(
         await executor(
           await signedPost(

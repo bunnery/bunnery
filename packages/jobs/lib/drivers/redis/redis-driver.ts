@@ -1,3 +1,4 @@
+import { readError } from "@bunnery/common/contract";
 import type { SerializedError } from "@bunnery/common";
 import type { RedisClient, RedisOptions } from "bun";
 import type {
@@ -39,7 +40,6 @@ import type {
   RunLogAppendResult,
   RunLogCaps,
   RunLogInput,
-  RunLogLine,
   RunLogPage,
   RunLogQuery,
   RunnerMetricsQuery,
@@ -152,6 +152,35 @@ import {
 } from "./keys";
 import * as scripts from "./scripts";
 import { packStamp, STAMP_FIELD, unpackStamp } from "./stamp";
+import type { JsonValue } from "@bunnery/common/contract";
+import {
+  defaultStoredOptions,
+  isWorkerInfo,
+  listenerOfKind,
+  readJobState,
+} from "../readers";
+import { readReply, replyList, replyText } from "./replies";
+import type { RedisReply } from "./replies";
+import {
+  ABSENT,
+  ANY,
+  NUMBER,
+  STRING,
+  hasShape,
+  isJobRef,
+  isJsonObject,
+  isRunLogEntry,
+  isStoredJobOption,
+  readJobRefs,
+  readQueuedTrigger,
+  readRepeatRecord,
+  readRunRecord,
+  readSerializedError,
+  readSerializedErrors,
+  readStored,
+  readStoredJobOptions,
+} from "../records";
+import { isDriverEvent } from "../../shared/events";
 
 /**
  * What a rewrite cursor's key holds: the score and member of the last entry
@@ -160,14 +189,97 @@ import { packStamp, STAMP_FIELD, unpackStamp } from "./stamp";
 const REWRITE_CURSOR_KEY = ["number", "string"] as const;
 
 /** Every answer `RECORD_CHILD` may give; anything else is a fault. */
-const CHILD_RECORD_RESULTS = new Set<ChildRecordResult>([
+const CHILD_RECORD_RESULT_LIST = [
   "recorded",
   "released",
   "buried",
   "already",
   "parent-dead",
   "missing",
-]);
+] as const satisfies readonly ChildRecordResult[];
+
+/** Whether a `RECORD_CHILD` reply is one of its answers. */
+function isChildRecordResult(reply: RedisReply): reply is ChildRecordResult {
+  return (
+    typeof reply === "string" &&
+    CHILD_RECORD_RESULT_LIST.some((one) => one === reply)
+  );
+}
+
+/**
+ * Writes one stored option override over `opts`: the field's JSON, read as
+ * the option it overrides. A field that does not parse leaves the option as
+ * it was.
+ */
+function overlayOption<K extends keyof StoredJobOptions>(
+  opts: StoredJobOptions,
+  key: K,
+  stored: string,
+): void {
+  const value = safeJsonParse(stored, undefined);
+  if (value === undefined) {
+    return;
+  }
+  if (!isStoredJobOption(key, value)) {
+    throw new TypeError(`the job option override ${key} is not one`);
+  }
+  opts[key] = value;
+}
+
+/** What a job hash's `blob` field holds: four fields written together. */
+interface JobBlob {
+  /** The job's name. */
+  name?: string;
+  /** Its attempt limit. */
+  maxAttempts?: number;
+  /** Its payload. */
+  data?: JsonValue;
+  /** Its stored options. */
+  opts?: StoredJobOptions;
+}
+
+/** A job hash's `blob` field: `{}` when there is none (a hash written before it). */
+function readBlob(value: JsonValue): JobBlob {
+  if (value === null) {
+    return {};
+  }
+  if (
+    !hasShape<Omit<JobBlob, "opts">>(value, {
+      name: STRING | ABSENT,
+      maxAttempts: NUMBER | ABSENT,
+      data: ANY,
+    })
+  ) {
+    throw new TypeError("a job hash's blob field is not a job's blob");
+  }
+  const { opts, ...rest } = value;
+  return opts === undefined
+    ? rest
+    : { ...rest, opts: readStoredJobOptions(opts, "a job hash's blob opts") };
+}
+
+/** A job hash's `flow` field: its parent and children, or `null` with none. */
+function readFlowSkeleton(
+  value: JsonValue,
+): Pick<JobFlow, "parent" | "children"> | null {
+  if (value === null) {
+    return null;
+  }
+  if (!isJsonObject(value)) {
+    throw new TypeError("a job hash's flow field is not a flow");
+  }
+  const parent = value.parent ?? null;
+  if (parent !== null && !isJobRef(parent)) {
+    throw new TypeError("a job's flow parent is not a flow reference");
+  }
+  return {
+    parent,
+    children:
+      value.children === undefined
+        ? []
+        : readJobRefs(value.children, "a job's flow children"),
+  };
+}
 
 /**
  * A flow reference as JSON, keys always `queue` then `id`. The skeleton is
@@ -276,7 +388,7 @@ interface IndexedRow {
  * array the protocol describes, and a future version may not; reading both
  * shapes costs a line and removes the question.
  */
-function firstScore(reply: unknown): number | null {
+function firstScore(reply: RedisReply): number | null {
   if (!Array.isArray(reply) || reply.length === 0) {
     return null;
   }
@@ -969,7 +1081,7 @@ export class RedisDriver implements JobsDriver {
    * own rejection says only "Connection closed", which names nothing — with
    * Bun's error kept as the cause's cause. Wraps once.
    */
-  #connectError(error: unknown): DriverError {
+  #connectError<TError>(error: TError): DriverError {
     if (error instanceof DriverError) {
       return error;
     }
@@ -978,7 +1090,7 @@ export class RedisDriver implements JobsDriver {
     const cause = message.startsWith(prefix)
       ? error
       : new Error(`${prefix}: ${message}`, { cause: error });
-    return new DriverError("redis", "connect", cause, {
+    return new DriverError("redis", "connect", readError(cause), {
       endpoint: this.#endpoint,
       firstConnectTimeout: this.#firstConnectTimeout,
     });
@@ -1068,18 +1180,15 @@ export class RedisDriver implements JobsDriver {
     let cursor = "0";
 
     do {
-      const [next, batch] = (await this.#client.send("SCAN", [
-        cursor,
-        "MATCH",
-        pattern,
-        "COUNT",
-        "500",
-      ])) as [string, string[]];
+      const [next, batch] = replyList(
+        await this.#send("SCAN", [cursor, "MATCH", pattern, "COUNT", "500"]),
+      );
+      const found = replyList(batch).map(String);
 
-      cursor = next;
+      cursor = replyText(next) ?? "0";
 
-      if (batch.length > 0) {
-        await this.#client.send("DEL", batch);
+      if (found.length > 0) {
+        await this.#send("DEL", found);
       }
     } while (cursor !== "0");
   }
@@ -1162,11 +1271,13 @@ export class RedisDriver implements JobsDriver {
   ): Promise<LockInfo | null> {
     await this.connect();
 
-    const held = (await this.#run(
-      scripts.GET_LOCK,
-      [this.keys.runner(ns, this.#runnerId(key)).lock],
-      [String(now)],
-    )) as string | null;
+    const held = replyText(
+      await this.#run(
+        scripts.GET_LOCK,
+        [this.keys.runner(ns, this.#runnerId(key)).lock],
+        [String(now)],
+      ),
+    );
 
     if (!held) {
       return null;
@@ -1266,7 +1377,9 @@ export class RedisDriver implements JobsDriver {
 
     const entries = (await this.#client.lrange(history, 0, -1)) ?? [];
     const index = entries.findIndex(
-      (entry) => safeJsonParse<RunRecord | null>(entry, null)?.runId === runId,
+      (entry) =>
+        readStored(entry, readRunRecord, "a runner's history entry")?.runId ===
+        runId,
     );
 
     if (index === -1) {
@@ -1274,7 +1387,7 @@ export class RedisDriver implements JobsDriver {
     }
 
     const merged = {
-      ...safeJsonParse<RunRecord>(entries[index], {} as RunRecord),
+      ...readStored(entries[index], readRunRecord, "a runner's history entry"),
       ...jsonClone(patch),
     };
 
@@ -1302,7 +1415,9 @@ export class RedisDriver implements JobsDriver {
       )) ?? [];
 
     return entries
-      .map((entry) => safeJsonParse<RunRecord | null>(entry, null))
+      .map((entry) =>
+        readStored(entry, readRunRecord, "a runner's history entry"),
+      )
       .filter((record): record is RunRecord => record !== null);
   }
 
@@ -1318,21 +1433,29 @@ export class RedisDriver implements JobsDriver {
     // the client*, so `keepHistory` may be large without every page paying for
     // it; a cursor's seek does scan the list, but inside Redis, and only the
     // page itself crosses the wire.
-    const [total, offset, ...entries] = (await this.#run(
-      scripts.PAGE_HISTORY,
-      [this.keys.runner(ns, this.#runnerId(key)).history],
-      [
-        String(Math.max(0, Math.floor(opts.offset))),
-        String(Math.max(0, Math.floor(opts.limit))),
-        opts.order,
-        opts.after?.runId ?? "",
-        String(opts.after?.startedAt ?? 0),
-      ],
-    )) as [number, number, ...string[]];
+    const [total, offset, ...entries] = replyList(
+      await this.#run(
+        scripts.PAGE_HISTORY,
+        [this.keys.runner(ns, this.#runnerId(key)).history],
+        [
+          String(Math.max(0, Math.floor(opts.offset))),
+          String(Math.max(0, Math.floor(opts.limit))),
+          opts.order,
+          opts.after?.runId ?? "",
+          String(opts.after?.startedAt ?? 0),
+        ],
+      ),
+    );
 
     return {
       records: entries
-        .map((entry) => safeJsonParse<RunRecord | null>(entry, null))
+        .map((entry) =>
+          readStored(
+            replyText(entry),
+            readRunRecord,
+            "a runner's history entry",
+          ),
+        )
         .filter((record): record is RunRecord => record !== null),
       total: Number(total),
       offset: Number(offset),
@@ -1390,7 +1513,7 @@ export class RedisDriver implements JobsDriver {
       ],
     );
 
-    const [count, dropped, lastSeq] = Array.isArray(reply) ? reply : [0, 0, 0];
+    const [count, dropped, lastSeq] = replyList(reply);
 
     return {
       count: Number(count ?? 0),
@@ -1414,7 +1537,7 @@ export class RedisDriver implements JobsDriver {
       [],
     );
 
-    const [dropped, ...stored] = Array.isArray(reply) ? reply : [0];
+    const [dropped, ...stored] = replyList(reply);
 
     if (stored.length === 0) {
       return emptyRunLog();
@@ -1423,14 +1546,15 @@ export class RedisDriver implements JobsDriver {
     // The number a line never carried: the list is in order, and everything
     // ahead of it was dropped from the front.
     const offset = Number(dropped ?? 0);
-    const lines = stored.map((entry, index) => ({
-      ...safeJsonParse<Omit<RunLogLine, "seq">>(String(entry), {
-        stream: "stdout",
-        at: 0,
-        text: String(entry),
-      }),
-      seq: offset + index + 1,
-    }));
+    const lines = stored.map((entry, index) => {
+      const parsed = safeJsonParse(replyText(entry), null);
+      return {
+        ...(isRunLogEntry(parsed)
+          ? parsed
+          : { stream: "stdout" as const, at: 0, text: replyText(entry) ?? "" }),
+        seq: offset + index + 1,
+      };
+    });
 
     return pageRunLog(lines, opts, {
       dropped: offset,
@@ -1525,7 +1649,7 @@ export class RedisDriver implements JobsDriver {
       this.keys.runner(ns, this.#runnerId(key)).queued,
     );
 
-    return head ? safeJsonParse<QueuedTrigger | null>(head, null) : null;
+    return readStored(head, readQueuedTrigger, "a queued trigger");
   }
 
   async peekQueuedTrigger(
@@ -1541,7 +1665,7 @@ export class RedisDriver implements JobsDriver {
       0,
     );
 
-    return head ? safeJsonParse<QueuedTrigger | null>(head, null) : null;
+    return readStored(head, readQueuedTrigger, "a queued trigger");
   }
 
   async popQueuedTriggerIf(
@@ -1560,7 +1684,7 @@ export class RedisDriver implements JobsDriver {
     );
 
     return typeof head === "string"
-      ? safeJsonParse<QueuedTrigger | null>(head, null)
+      ? readStored(head, readQueuedTrigger, "a queued trigger")
       : null;
   }
 
@@ -1772,11 +1896,11 @@ export class RedisDriver implements JobsDriver {
     return Number(extended) === 1;
   }
 
-  async completeJob(
+  async completeJob<TResult>(
     q: QueueRef,
     id: string,
     token: string,
-    result: unknown,
+    result: TResult,
     retention: Retention,
     now: number,
   ): Promise<boolean> {
@@ -1808,10 +1932,10 @@ export class RedisDriver implements JobsDriver {
    * burst of completions is one round trip rather than one each — see
    * `COMPLETE_MANY`.
    */
-  async completeJobs(
+  async completeJobs<TResult>(
     q: QueueRef,
     token: string,
-    completions: { id: string; result: unknown; retention: Retention }[],
+    completions: { id: string; result: TResult; retention: Retention }[],
     now: number,
   ): Promise<string[]> {
     if (completions.length === 0) {
@@ -1928,10 +2052,10 @@ export class RedisDriver implements JobsDriver {
     return this.#toRecord(fields);
   }
 
-  async updateProgress(
+  async updateProgress<TProgress>(
     q: QueueRef,
     id: string,
-    progress: unknown,
+    progress: TProgress,
   ): Promise<boolean> {
     await this.connect();
 
@@ -2019,7 +2143,9 @@ export class RedisDriver implements JobsDriver {
         REWRITE_CURSOR_KEY,
       );
       from = states.indexOf(cursor.state);
-      after = cursor.key as [number, string];
+      // The decoder checked each part against `REWRITE_CURSOR_KEY`.
+      const [score, id] = cursor.key;
+      after = [Number(score), String(id)];
     }
 
     await this.connect();
@@ -2063,16 +2189,18 @@ export class RedisDriver implements JobsDriver {
           scripts.REWRITE_BATCH_MAX,
           request.limit - result.examined,
         );
-        const reply = (await this.#runQueue(q, scripts.REWRITE_PENDING, [
-          state,
-          cursor ? "1" : "0",
-          cursor ? String(cursor[0]) : "",
-          cursor ? cursor[1] : "",
-          String(batch),
-          request.includeUnmarked ? "1" : "0",
-          request.dryRun ? "1" : "0",
-          ...values,
-        ])) as unknown[];
+        const reply = replyList(
+          await this.#runQueue(q, scripts.REWRITE_PENDING, [
+            state,
+            cursor ? "1" : "0",
+            cursor ? String(cursor[0]) : "",
+            cursor ? cursor[1] : "",
+            String(batch),
+            request.includeUnmarked ? "1" : "0",
+            request.dryRun ? "1" : "0",
+            ...values,
+          ]),
+        );
 
         result.examined += Number(reply[0]);
         result.rewritten += Number(reply[1]);
@@ -2082,7 +2210,7 @@ export class RedisDriver implements JobsDriver {
         result.moved += Number(reply[5]);
         result.exhausted += Number(reply[6]);
 
-        const member = String(reply[8] ?? "");
+        const member = replyText(reply[8]) ?? "";
         if (member !== "") {
           cursor = [Number(reply[7]), member];
           last = { state, key: cursor };
@@ -2139,7 +2267,7 @@ export class RedisDriver implements JobsDriver {
 
     // The count leads, and the lines follow in the order asked for. They are
     // bulk strings, so they arrive exactly as they were pushed.
-    const [count, ...lines] = Array.isArray(reply) ? reply : [0];
+    const [count, ...lines] = replyList(reply);
     return { logs: lines.map(String), count: Number(count ?? 0) };
   }
 
@@ -2155,7 +2283,7 @@ export class RedisDriver implements JobsDriver {
       [],
     );
 
-    const [status, removed] = Array.isArray(reply) ? reply : [];
+    const [status, removed] = replyList(reply);
 
     if (status === "cleared") {
       return { status: "cleared", removed: Number(removed ?? 0) };
@@ -2176,9 +2304,9 @@ export class RedisDriver implements JobsDriver {
   async getJob(q: QueueRef, id: string): Promise<JobRecord | null> {
     await this.connect();
 
-    const fields = (await this.#client.hgetall(
+    const fields: Record<string, string> | null = await this.#client.hgetall(
       `${this.keys.queue(q).jobPrefix}${id}`,
-    )) as Record<string, string> | null;
+    );
 
     return fields && Object.keys(fields).length > 0
       ? this.#toRecord(fields)
@@ -2200,7 +2328,7 @@ export class RedisDriver implements JobsDriver {
     await this.connect();
 
     let kind: "completed" | "ignored" | "failed" = "failed";
-    let payload: unknown = null;
+    let payload: JsonValue | SerializedError = null;
 
     if (outcome.completed) {
       kind = "completed";
@@ -2239,13 +2367,15 @@ export class RedisDriver implements JobsDriver {
       stale ? "1" : "0",
     ]);
 
-    if (!CHILD_RECORD_RESULTS.has(reply as ChildRecordResult)) {
+    if (!isChildRecordResult(reply)) {
       // Guessing would be worse than failing: an answer that lets the child's
       // retention run could lose an outcome that was never stored.
       throw new DriverError(
         "redis",
         "recordChild",
-        new Error(`unexpected reply ${String(reply)}`),
+        new Error(
+          `unexpected reply ${replyText(reply) ?? JSON.stringify(reply, (_key, value: RedisReply) => (typeof value === "bigint" ? String(value) : value))}`,
+        ),
         { id: parentId },
       );
     }
@@ -2255,7 +2385,7 @@ export class RedisDriver implements JobsDriver {
       this.#nsJobs.count(q.ns, NAMESPACE_ENTITY, now, { failed: 1 });
     }
 
-    return reply as ChildRecordResult;
+    return reply;
   }
 
   async requeueParent(q: QueueRef, id: string, now: number): Promise<boolean> {
@@ -2296,16 +2426,18 @@ export class RedisDriver implements JobsDriver {
   ): Promise<JobRecord[]> {
     await this.connect();
 
-    const ids = (await this.#runQueue(q, scripts.LIST_JOBS, [
-      String(opts.offset),
-      String(opts.limit),
-      opts.order,
-      ...states,
-    ])) as string[] | null;
+    const ids = replyList(
+      await this.#runQueue(q, scripts.LIST_JOBS, [
+        String(opts.offset),
+        String(opts.limit),
+        opts.order,
+        ...states,
+      ]),
+    );
 
     const found: JobRecord[] = [];
-    for (const id of ids ?? []) {
-      const job = await this.getJob(q, id);
+    for (const id of ids) {
+      const job = await this.getJob(q, replyText(id) ?? "");
       if (job) {
         found.push(job);
       }
@@ -2317,11 +2449,8 @@ export class RedisDriver implements JobsDriver {
   async countJobs(q: QueueRef): Promise<Record<JobState, number>> {
     await this.connect();
 
-    const counts = (await this.#runQueue(q, scripts.COUNT_JOBS, [])) as
-      number[] | null;
-
     const [waiting, delayed, active, completed, failed, dead, children] =
-      counts ?? [];
+      replyList(await this.#runQueue(q, scripts.COUNT_JOBS, []));
 
     return {
       waiting: Number(waiting ?? 0),
@@ -2357,12 +2486,8 @@ export class RedisDriver implements JobsDriver {
   ): Promise<DemandCounts> {
     await this.connect();
 
-    const reply = (await this.#runQueue(q, scripts.COUNT_DEMAND, [
-      String(now),
-    ])) as (number | string)[] | null;
-
     const [stalled, active, dueDelayed, dueFailed, waiting, ...nexts] =
-      reply ?? [];
+      replyList(await this.#runQueue(q, scripts.COUNT_DEMAND, [String(now)]));
     const due = nexts
       .filter((value) => value !== "" && value !== undefined)
       .map(Number);
@@ -2661,18 +2786,20 @@ export class RedisDriver implements JobsDriver {
           ? after.values[0]
           : after.stateValues[0];
 
-    const reply = (await this.#runQueue(q, scripts.SEEK_JOBS, [
-      query.order,
-      after.state,
-      after.id,
-      String(score ?? 0),
-      score === undefined ? "0" : "1",
-      window.from === undefined ? "" : String(window.from),
-      window.to === undefined ? "" : String(window.to),
-      ...states,
-    ])) as unknown[] | null;
+    const reply = replyList(
+      await this.#runQueue(q, scripts.SEEK_JOBS, [
+        query.order,
+        after.state,
+        after.id,
+        String(score ?? 0),
+        score === undefined ? "0" : "1",
+        window.from === undefined ? "" : String(window.from),
+        window.to === undefined ? "" : String(window.to),
+        ...states,
+      ]),
+    );
 
-    const [found, rank, stateIndex, start] = (reply ?? []).map(Number);
+    const [found, rank, stateIndex, start] = reply.map(Number);
 
     if (
       found === undefined ||
@@ -2760,8 +2887,8 @@ export class RedisDriver implements JobsDriver {
     );
 
     const workers = (Array.isArray(reply) ? reply : [])
-      .map((entry) => safeJsonParse<WorkerInfo | null>(String(entry), null))
-      .filter((worker): worker is WorkerInfo => worker !== null);
+      .map((entry) => safeJsonParse(replyText(entry), null))
+      .filter((worker) => isWorkerInfo(worker));
 
     return sortWorkers(workers);
   }
@@ -3313,13 +3440,14 @@ export class RedisDriver implements JobsDriver {
   ): Promise<PromoteDelayedResult> {
     await this.connect();
 
-    const reply = (await this.#runQueue(q, scripts.PROMOTE_DELAYED, [
-      String(now),
-      String(Math.max(1, Math.floor(limit))),
-    ])) as [number | string, string] | null;
-
-    const [moved, next] = reply ?? [0, ""];
-    const nextDueAt = next === "" || next === undefined ? null : Number(next);
+    const [moved, next] = replyList(
+      await this.#runQueue(q, scripts.PROMOTE_DELAYED, [
+        String(now),
+        String(Math.max(1, Math.floor(limit))),
+      ]),
+    );
+    const nextDueAt =
+      next === "" || next === undefined || next === null ? null : Number(next);
 
     return {
       promoted: Number(moved ?? 0),
@@ -3335,17 +3463,19 @@ export class RedisDriver implements JobsDriver {
   ): Promise<{ requeued: string[]; dead: string[] }> {
     await this.connect();
 
-    const result = (await this.#runQueue(q, this.#scripts.RECOVER_STALLED, [
-      String(now),
-      String(maxStalledCount),
-      String(Math.max(1, Math.floor(limit))),
-    ])) as [number, ...string[]] | null;
+    const result = replyList(
+      await this.#runQueue(q, this.#scripts.RECOVER_STALLED, [
+        String(now),
+        String(maxStalledCount),
+        String(Math.max(1, Math.floor(limit))),
+      ]),
+    );
 
     // Lua cannot return nested tables, so the reply leads with how many of
     // the ids after it were requeued; the rest were buried. It used to be a
     // '|' marker between the lists, but '|' is a legal job id, and one such
     // job requeued was read as the marker and the real marker as a burial.
-    const [count, ...ids] = result ?? [0];
+    const [count, ...ids] = result;
     const split = Math.max(0, Math.min(ids.length, Number(count) || 0));
     const requeued = ids.slice(0, split).map(String);
     const dead = ids.slice(split).map(String);
@@ -3380,17 +3510,17 @@ export class RedisDriver implements JobsDriver {
     let offset = 0;
 
     while (removed.length < want) {
-      const reply = (await this.#runQueue(q, scripts.CLEAN, [
-        state,
-        String(now - olderThanMs),
-        String(want - removed.length),
-        String(offset),
-        String(scripts.CLEAN_SCAN_BUDGET),
-      ])) as (number | string)[] | null;
-
-      const [next, ...ids] = reply ?? [-1];
+      const [next = -1, ...ids] = replyList(
+        await this.#runQueue(q, scripts.CLEAN, [
+          state,
+          String(now - olderThanMs),
+          String(want - removed.length),
+          String(offset),
+          String(scripts.CLEAN_SCAN_BUDGET),
+        ]),
+      );
       for (const id of ids) {
-        removed.push(String(id));
+        removed.push(replyText(id) ?? "");
       }
       if (Number(next) < 0) {
         break;
@@ -3422,10 +3552,12 @@ export class RedisDriver implements JobsDriver {
     let calls = Number.POSITIVE_INFINITY;
 
     while (calls-- > 0) {
-      const [removed, remaining] = ((await this.#runQueue(q, scripts.DRAIN, [
-        includeDelayed ? "1" : "0",
-        String(scripts.DRAIN_BATCH),
-      ])) as [number, number] | null) ?? [0, 0];
+      const [removed = 0, remaining = 0] = replyList(
+        await this.#runQueue(q, scripts.DRAIN, [
+          includeDelayed ? "1" : "0",
+          String(scripts.DRAIN_BATCH),
+        ]),
+      );
 
       total += Number(removed);
 
@@ -3457,15 +3589,15 @@ export class RedisDriver implements JobsDriver {
     return version === null || version === undefined
       ? null
       : {
-          value: safeJsonParse<unknown>(value ?? undefined, null),
+          value: safeJsonParse<JsonValue>(value ?? undefined, null),
           version: Number(version),
         };
   }
 
-  async setQueueState(
+  async setQueueState<TValue>(
     q: QueueRef,
     name: string,
-    value: unknown,
+    value: TValue,
     expected: number | null,
     options?: { internal?: symbol },
   ): Promise<number | null> {
@@ -3518,15 +3650,17 @@ export class RedisDriver implements JobsDriver {
     // JavaScript code-unit order the contract sorts by. Names mixing
     // characters above U+FFFF with ones in U+E000–U+FFFF can order
     // differently: UTF-16 puts the surrogate pair first, UTF-8 puts it last.
-    const members = (await this.#client.send("ZRANGE", [
-      this.keys.queue(q).stateNames,
-      start,
-      "+",
-      "BYLEX",
-      "LIMIT",
-      "0",
-      String(limit),
-    ])) as string[] | null;
+    const members = replyList(
+      await this.#send("ZRANGE", [
+        this.keys.queue(q).stateNames,
+        start,
+        "+",
+        "BYLEX",
+        "LIMIT",
+        "0",
+        String(limit),
+      ]),
+    ).map(String);
 
     // Names sharing a prefix are contiguous from the start, so the first one
     // that does not begin with it ends the matches. Cutting after LIMIT still
@@ -3589,27 +3723,24 @@ export class RedisDriver implements JobsDriver {
   async getRepeat(q: QueueRef, key: string): Promise<RepeatRecord | null> {
     await this.connect();
     const stored = await this.#client.hget(this.keys.queue(q).repeats, key);
-    return stored ? safeJsonParse<RepeatRecord | null>(stored, null) : null;
+    return readStored(stored, readRepeatRecord, "a repeat record");
   }
 
   async listRepeats(q: QueueRef): Promise<RepeatRecord[]> {
     await this.connect();
 
-    const stored = (await this.#client.hgetall(
+    const stored: Record<string, string> | null = await this.#client.hgetall(
       this.keys.queue(q).repeats,
-    )) as Record<string, string> | null;
+    );
 
     return Object.values(stored ?? {})
-      .map((entry) => safeJsonParse<RepeatRecord | null>(entry, null))
+      .map((entry) => readStored(entry, readRepeatRecord, "a repeat record"))
       .filter((record): record is RepeatRecord => record !== null);
   }
 
   async removeRepeat(q: QueueRef, key: string): Promise<boolean> {
     await this.connect();
-    const removed = await this.#client.send("HDEL", [
-      this.keys.queue(q).repeats,
-      key,
-    ]);
+    const removed = await this.#send("HDEL", [this.keys.queue(q).repeats, key]);
     return Number(removed) > 0;
   }
 
@@ -3621,12 +3752,7 @@ export class RedisDriver implements JobsDriver {
     let earliest: number | null = null;
 
     for (const set of [keys.delayed, keys.failed]) {
-      const head = await this.#client.send("ZRANGE", [
-        set,
-        "0",
-        "0",
-        "WITHSCORES",
-      ]);
+      const head = await this.#send("ZRANGE", [set, "0", "0", "WITHSCORES"]);
 
       const score = firstScore(head);
       if (score !== null && (earliest === null || score < earliest)) {
@@ -3723,7 +3849,7 @@ export class RedisDriver implements JobsDriver {
     // Widened once, here, because everything below works on the envelope
     // rather than on one subsystem's events. The narrowing is the caller's:
     // asking for `"queue"` is what makes their listener see queue events only.
-    const deliver = listener as (event: DriverEvent) => void;
+    const deliver = listenerOfKind(kind, listener);
 
     await this.connect();
 
@@ -3869,20 +3995,22 @@ export class RedisDriver implements JobsDriver {
         group.parked = new Set(keys);
         group.parkedUntil = Date.now() + seconds * 1000;
         group.nudged = false;
-        let reply: unknown;
+        let reply: RedisReply = null;
 
         try {
-          reply = await client.send("BLPOP", [
-            ...keys,
-            group.control,
-            String(Number(seconds.toFixed(3))),
-          ]);
+          reply = readReply(
+            await client.send("BLPOP", [
+              ...keys,
+              group.control,
+              String(Number(seconds.toFixed(3))),
+            ]),
+          );
         } finally {
           group.parked = null;
         }
 
         if (Array.isArray(reply) && reply[0] !== group.control) {
-          this.#deliverWake(String(reply[0]));
+          this.#deliverWake(replyText(reply[0]) ?? "");
         }
       }
     } catch {
@@ -3967,8 +4095,8 @@ export class RedisDriver implements JobsDriver {
   /** What delivers a message on `channel` to that channel's listeners. */
   #dispatcher(channel: string): (message: string) => void {
     return (message: string) => {
-      const event = safeJsonParse<DriverEvent | null>(message, null);
-      if (!event) {
+      const event = safeJsonParse(message, null);
+      if (!isDriverEvent(event)) {
         return;
       }
 
@@ -3985,26 +4113,29 @@ export class RedisDriver implements JobsDriver {
    * `NOSCRIPT` means the server was restarted or its cache flushed, and the
    * answer is simply to send the source again.
    */
-  async #run(source: string, keys: string[], args: string[]): Promise<unknown> {
+  async #run(
+    source: string,
+    keys: string[],
+    args: string[],
+  ): Promise<RedisReply> {
     const sha = this.#shas.get(source);
 
     if (sha) {
       try {
-        return await this.#client.evalsha(sha, keys.length, ...keys, ...args);
+        return readReply(
+          await this.#client.evalsha(sha, keys.length, ...keys, ...args),
+        );
       } catch (error) {
-        if (!/NOSCRIPT/i.test((error as Error).message)) {
-          throw new DriverError("redis", "evalsha", error);
+        if (!/NOSCRIPT/i.test(readError(error).message)) {
+          throw new DriverError("redis", "evalsha", readError(error));
         }
         this.#shas.delete(source);
       }
     }
 
     try {
-      const result = await this.#client.eval(
-        source,
-        keys.length,
-        ...keys,
-        ...args,
+      const result = readReply(
+        await this.#client.eval(source, keys.length, ...keys, ...args),
       );
 
       // Cache the digest for next time, but never let that failure matter.
@@ -4019,8 +4150,13 @@ export class RedisDriver implements JobsDriver {
 
       return result;
     } catch (error) {
-      throw new DriverError("redis", "eval", error);
+      throw new DriverError("redis", "eval", readError(error));
     }
+  }
+
+  /** Sends one command, its reply read as a {@link RedisReply}. */
+  async #send(command: string, args: string[]): Promise<RedisReply> {
+    return readReply(await this.#client.send(command, args));
   }
 
   /** Runs a queue script with that queue's keys and prefix. */
@@ -4028,7 +4164,7 @@ export class RedisDriver implements JobsDriver {
     q: QueueRef,
     source: string,
     args: string[],
-  ): Promise<unknown> {
+  ): Promise<RedisReply> {
     return await this.#run(source, this.keys.queueScriptKeys(q), [
       this.keys.queue(q).jobPrefix,
       ...args,
@@ -4165,7 +4301,7 @@ export class RedisDriver implements JobsDriver {
       try {
         await this.#writeIndex(batch, indexOf);
       } catch (caught) {
-        return { unwritten: batch, error: caught };
+        return { unwritten: batch, error: readError(caught) };
       }
     }
 
@@ -4182,7 +4318,7 @@ export class RedisDriver implements JobsDriver {
     }
 
     const unwritten: PendingMetric<C>[] = [];
-    let error: unknown;
+    let error: Error | undefined;
 
     await Promise.all(
       [...byKey].map(async ([key, rows]) => {
@@ -4208,7 +4344,7 @@ export class RedisDriver implements JobsDriver {
           await this.#run(scripts.METRIC_COUNT, [key], args);
         } catch (caught) {
           unwritten.push(...rows);
-          error ??= caught;
+          error ??= readError(caught);
         }
       }),
     );
@@ -4287,7 +4423,7 @@ export class RedisDriver implements JobsDriver {
           : (row) => this.#workerIndexEntry(row),
       );
     } catch (caught) {
-      return { unwritten: batch, error: caught };
+      return { unwritten: batch, error: readError(caught) };
     }
 
     const byKey = new Map<string, PendingStats<TStats>[]>();
@@ -4306,7 +4442,7 @@ export class RedisDriver implements JobsDriver {
     }
 
     const unwritten: PendingStats<TStats>[] = [];
-    let error: unknown;
+    let error: Error | undefined;
 
     await Promise.all(
       [...byKey].map(async ([key, rows]) => {
@@ -4322,7 +4458,7 @@ export class RedisDriver implements JobsDriver {
           await this.#run(source, [key], args);
         } catch (caught) {
           unwritten.push(...rows);
-          error ??= caught;
+          error ??= readError(caught);
         }
       }),
     );
@@ -4405,7 +4541,7 @@ export class RedisDriver implements JobsDriver {
     series: MetricsSeries,
     entity: string | undefined,
     range: { from: number; to: number; interval: number },
-  ): Promise<{ at: number; [field: string]: unknown }[]> {
+  ): Promise<{ at: number; [field: string]: string | number }[]> {
     const buckets = await this.#readBuckets(prefix, series, entity, range);
 
     return [...buckets].map(([at, fields]) => ({ ...fields, at }));
@@ -4533,14 +4669,16 @@ export class RedisDriver implements JobsDriver {
     kind: "runners" | "workers",
     from: number,
   ): Promise<string[]> {
-    const members = (await this.#client.send("ZRANGE", [
-      this.keys.metricsIndex(ns, kind),
-      String(from),
-      "+inf",
-      "BYSCORE",
-    ])) as string[] | null;
+    const members = replyList(
+      await this.#send("ZRANGE", [
+        this.keys.metricsIndex(ns, kind),
+        String(from),
+        "+inf",
+        "BYSCORE",
+      ]),
+    ).map(String);
 
-    return (members ?? []).filter((member) => member !== NAMESPACE_ENTITY);
+    return members.filter((member) => member !== NAMESPACE_ENTITY);
   }
 
   /** Where a buffered runner row is indexed — nowhere, for the roll-up. */
@@ -4846,7 +4984,7 @@ export class RedisDriver implements JobsDriver {
     }
 
     if (tag === "j") {
-      const name = safeJsonParse<unknown>(tagged.slice(1), null);
+      const name = safeJsonParse<JsonValue>(tagged.slice(1), null);
       return typeof name === "string" ? name : null;
     }
 
@@ -4854,7 +4992,7 @@ export class RedisDriver implements JobsDriver {
   }
 
   /** A flat `HGETALL` reply as an object, or `null` when the job is gone. */
-  #toObject(reply: unknown): Record<string, string> | null {
+  #toObject(reply: RedisReply): Record<string, string> | null {
     if (!reply) {
       return null;
     }
@@ -4867,12 +5005,23 @@ export class RedisDriver implements JobsDriver {
 
       const fields: Record<string, string> = {};
       for (let index = 0; index < reply.length; index += 2) {
-        fields[String(reply[index])] = String(reply[index + 1]);
+        fields[replyText(reply[index]) ?? ""] =
+          replyText(reply[index + 1]) ?? "";
       }
       return fields;
     }
 
-    const fields = reply as Record<string, string>;
+    if (typeof reply !== "object") {
+      return null;
+    }
+
+    const fields: Record<string, string> = {};
+    for (const [field, value] of Object.entries(reply)) {
+      const text = replyText(value);
+      if (text !== null) {
+        fields[field] = text;
+      }
+    }
     return Object.keys(fields).length > 0 ? fields : null;
   }
 
@@ -4895,18 +5044,14 @@ export class RedisDriver implements JobsDriver {
         : Number(fields[name]);
     const text = (name: string): string | null =>
       fields[name] === undefined || fields[name] === "" ? null : fields[name];
-    const json = <T>(name: JsonField, fallback: T): T =>
-      safeJsonParse<T>(fields[name], fallback);
+    const json = (name: JsonField): JsonValue =>
+      safeJsonParse(fields[name], null);
+    const stored = json("opts");
 
     // `blob` holds `name`, `maxAttempts`, `opts` and `data` together. A record
     // written before it existed has them as four separate fields instead, and
     // both have to read back the same — nothing migrates a hash in place.
-    const blob = safeJsonParse<{
-      name?: string;
-      maxAttempts?: number;
-      data?: unknown;
-      opts?: StoredJobOptions;
-    }>(fields.blob, {});
+    const blob = readBlob(safeJsonParse(fields.blob, null));
 
     // `updateJob` never rewrites the blob — see `UPDATE_JOB` — so a patched
     // payload sits in `data`, a patched priority in `optsPriority` and the
@@ -4915,10 +5060,15 @@ export class RedisDriver implements JobsDriver {
     // both shapes. A rewrite with a queue's defaults writes `o:<option>`
     // fields beside the blob the same way (`REWRITE_PENDING`).
     const opts = this.#overlayOptions(
-      blob.opts ?? json<StoredJobOptions>("opts", {} as StoredJobOptions),
+      blob.opts ??
+        (stored === null
+          ? defaultStoredOptions()
+          : readStoredJobOptions(stored, "a job hash's opts field")),
       fields,
     );
     const optsPriority = nullable("optsPriority");
+    const failedReason = json("failedReason");
+    const stacktrace = json("stacktrace");
     const rewrittenMax = nullable(scripts.MAX_ATTEMPTS_FIELD);
     const attemptResets = nullable(scripts.ATTEMPT_RESETS_FIELD);
     // Who claimed the current or last attempt. Absent — not `null` — on a job
@@ -4931,12 +5081,9 @@ export class RedisDriver implements JobsDriver {
     return {
       id: fields.id,
       name: blob.name ?? fields.name,
-      data:
-        fields.data !== undefined
-          ? json<unknown>("data", null)
-          : (blob.data ?? null),
+      data: fields.data !== undefined ? json("data") : (blob.data ?? null),
       opts: optsPriority === null ? opts : { ...opts, priority: optsPriority },
-      state: fields.state as JobState,
+      state: readJobState(fields.state),
       priority: number("priority"),
       runAt: number("runAt"),
       createdAt: number("createdAt"),
@@ -4949,10 +5096,16 @@ export class RedisDriver implements JobsDriver {
       // Absent on a job never retried with its attempts reset, so such a
       // record reads back exactly as it was added.
       ...(attemptResets === null ? {} : { attemptResets }),
-      progress: json<unknown>("progress", null),
-      returnValue: json<unknown>("returnValue", null),
-      failedReason: json<SerializedError | null>("failedReason", null),
-      stacktrace: json<SerializedError[]>("stacktrace", []),
+      progress: json("progress"),
+      returnValue: json("returnValue"),
+      failedReason:
+        failedReason === null
+          ? null
+          : readSerializedError(failedReason, "a job's failure"),
+      stacktrace:
+        stacktrace === null
+          ? []
+          : readSerializedErrors(stacktrace, "a job's stack traces"),
       lockToken: text("lockToken"),
       lockExpiresAt: nullable("lockExpiresAt"),
       // The holder: the claim sets it and every settle clears it, so it is
@@ -4982,8 +5135,7 @@ export class RedisDriver implements JobsDriver {
 
       if (stored !== undefined) {
         next ??= { ...opts };
-        (next as unknown as Record<string, unknown>)[key] =
-          safeJsonParse<unknown>(stored, undefined);
+        overlayOption(next, key, stored);
       }
     }
 
@@ -5007,26 +5159,24 @@ export class RedisDriver implements JobsDriver {
    * ever being in a flow, and reads as an empty one.
    */
   #toFlow(fields: Record<string, string>): JobFlow | null {
-    const skeleton = safeJsonParse<Pick<JobFlow, "parent" | "children"> | null>(
-      fields.flow,
-      null,
-    );
+    const skeleton = readFlowSkeleton(safeJsonParse(fields.flow, null));
 
     if (!skeleton && fields.flowRecorded !== "1") {
       return null;
     }
 
-    const values: Record<string, unknown> = {};
+    const values: Record<string, JsonValue> = {};
     const failures: Record<string, SerializedError> = {};
 
     for (const [field, stored] of Object.entries(fields)) {
       if (field.startsWith(scripts.FLOW_VALUE_PREFIX)) {
         values[field.slice(scripts.FLOW_VALUE_PREFIX.length)] =
-          safeJsonParse<unknown>(stored, null);
+          safeJsonParse<JsonValue>(stored, null);
       } else if (field.startsWith(scripts.FLOW_FAILURE_PREFIX)) {
-        const error = safeJsonParse<SerializedError | null>(stored, null);
-        if (error) {
-          failures[field.slice(scripts.FLOW_FAILURE_PREFIX.length)] = error;
+        const error = safeJsonParse(stored, null);
+        if (error !== null) {
+          failures[field.slice(scripts.FLOW_FAILURE_PREFIX.length)] =
+            readSerializedError(error, "a child's failure");
         }
       }
     }

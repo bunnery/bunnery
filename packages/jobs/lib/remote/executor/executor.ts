@@ -68,7 +68,11 @@ import type {
   RemoteRunContext,
   RemoteRunHandler,
 } from "./types";
-import { ConfigError, RemoteMessageTooLargeError } from "../../shared/errors";
+import {
+  ConfigError,
+  readContextValue,
+  RemoteMessageTooLargeError,
+} from "../../shared/errors";
 import {
   MIN_SECRET_KEY_BYTES,
   REMOTE_HEADERS,
@@ -87,7 +91,7 @@ import { SESSION_OPEN, SESSION_QUERY } from "../protocol/sse-session";
 import { createRemoteNonceCache } from "../nonce";
 import { parseRemoteRequest } from "../schemas";
 import { keysOf, REMOTE_ID_PATTERN, verifyEnvelopeWith } from "../signing";
-import { runAttempt } from "./attempt";
+import { runAttempt, withoutLogs } from "./attempt";
 import {
   allPass,
   createCanaryHandler,
@@ -111,6 +115,9 @@ import {
   createRemoteExecutorStore,
   remoteExecutorStoreCapacity,
 } from "./store";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
+import { isJsonObject, readJsonClone } from "../json";
+import { parseJson } from "@bunnery/contract";
 
 /** Defaults for the options that have one. */
 const DEFAULTS = {
@@ -134,6 +141,8 @@ const RUNNING_GRACE_MS = 1_000;
 const SDK = "@bunnery/jobs/remote";
 /** The protocol versions this executor speaks. */
 const PROTOCOLS = [WORKER_PROTOCOL_VERSION];
+/** {@link PROTOCOLS}, to ask whether a peer's number is one of them. */
+const PROTOCOL_SET: ReadonlySet<number> = new Set(PROTOCOLS);
 /**
  * The longest a streamed invoke waits between `heartbeat`s, in ms, whatever
  * `heartbeatMs` says: inside Bun's default 10 s idle timeout (checked about
@@ -155,47 +164,43 @@ interface JobWatch {
    * over. Only a session has it. Throws `RemoteMessageTooLargeError` over
    * the session's frame limit.
    */
-  message?: (data: unknown) => boolean;
+  message?: (data: JsonValue) => boolean;
 }
 
 /** The messages `runner.send()` sent to one run here, until its handler listens. */
 interface RunInbox {
   /** The handler's listeners. */
-  readonly listeners: Set<(data: unknown) => void>;
+  readonly listeners: Set<(data: JsonValue) => void>;
   /** What arrived before the first listener, oldest first. */
-  readonly pending: unknown[];
+  readonly pending: JsonValue[];
 }
 
 /** A whole-number option, checked, or its default. */
 function integer(
-  options: object,
+  options: RemoteExecutorOptions,
   name: keyof typeof DEFAULTS,
   minimum: number,
   maximum = Number.MAX_SAFE_INTEGER,
 ): number {
-  const value = (options as Record<string, unknown>)[name] ?? DEFAULTS[name];
-  if (
-    !Number.isSafeInteger(value) ||
-    (value as number) < minimum ||
-    (value as number) > maximum
-  ) {
+  const value = options[name] ?? DEFAULTS[name];
+  if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
     throw new ConfigError(
       `createRemoteExecutor(): ${name} must be a whole number from ${minimum} to ${maximum}`,
       { [name]: value },
     );
   }
-  return value as number;
+  return value;
 }
 
 /** The secret's keys, after checking each is a string of at least 32 bytes. */
-function checkSecret(secret: unknown): string[] {
+function checkSecret(secret: RemoteExecutorOptions["secret"]): string[] {
   const list = typeof secret === "string" ? [secret] : secret;
   if (!Array.isArray(list) || list.length === 0) {
     throw new ConfigError(
       "createRemoteExecutor(): secret must be a string or a non-empty list of them",
     );
   }
-  return list.map((key: unknown, index) => {
+  return list.map((key, index) => {
     if (typeof key !== "string" || utf8(key).length < MIN_SECRET_KEY_BYTES) {
       throw new ConfigError(
         `createRemoteExecutor(): every key of secret must be a string of at least ${MIN_SECRET_KEY_BYTES} bytes`,
@@ -207,14 +212,17 @@ function checkSecret(secret: unknown): string[] {
 }
 
 /** Checks that an option, when given, is an object with these methods. */
-function checkMethods(name: string, value: unknown, methods: string[]): void {
+function checkMethods<TValue>(
+  name: string,
+  value: TValue,
+  methods: string[],
+): void {
   if (
     value !== undefined &&
     (value === null ||
       typeof value !== "object" ||
       methods.some(
-        (method) =>
-          typeof (value as Record<string, unknown>)[method] !== "function",
+        (method) => typeof Reflect.get(value, method) !== "function",
       ))
   ) {
     throw new ConfigError(
@@ -224,7 +232,9 @@ function checkMethods(name: string, value: unknown, methods: string[]): void {
 }
 
 /** The handlers, after checking each is a function and none takes the canary's name. */
-function checkHandlers(handlers: unknown): Map<string, RemoteJobHandler> {
+function checkHandlers(
+  handlers: RemoteExecutorOptions["handlers"],
+): Map<string, RemoteJobHandler> {
   if (handlers === null || typeof handlers !== "object") {
     throw new ConfigError(
       "createRemoteExecutor(): handlers must be an object of job name to function",
@@ -240,10 +250,10 @@ function checkHandlers(handlers: unknown): Map<string, RemoteJobHandler> {
     if (name.length === 0 || typeof handler !== "function") {
       throw new ConfigError(
         "createRemoteExecutor(): every handler must be a function under a non-empty name",
-        { name },
+        { name: readContextValue(name) },
       );
     }
-    out.set(name, handler as RemoteJobHandler);
+    out.set(name, handler);
   }
   return out;
 }
@@ -253,20 +263,19 @@ function checkHandlers(handlers: unknown): Map<string, RemoteJobHandler> {
  * shape: the same table `handlers` builds, so every later step of the
  * executor is the same either way.
  */
-function checkTarget(target: unknown): Map<string, RemoteJobHandler> {
+function checkTarget(
+  target: RemoteExecutorOptions["target"],
+): Map<string, RemoteJobHandler> {
   if (
     target === null ||
     typeof target !== "object" ||
-    typeof (target as { run?: unknown }).run !== "function"
+    typeof target.run !== "function"
   ) {
     throw new ConfigError(
       "createRemoteExecutor(): target must be { names, run }, as remoteExecutorTarget() builds",
     );
   }
-  const { names, run } = target as {
-    names?: unknown;
-    run: RemoteJobHandler;
-  };
+  const { names, run } = target;
   if (!Array.isArray(names) || names.length === 0) {
     throw new ConfigError(
       "createRemoteExecutor(): target.names must be a non-empty list of job names",
@@ -276,7 +285,7 @@ function checkTarget(target: unknown): Map<string, RemoteJobHandler> {
   // its `this`, and the table holds the same function under every name.
   const handler: RemoteJobHandler = (job, ctx) => run.call(target, job, ctx);
   const out = new Map<string, RemoteJobHandler>();
-  for (const name of names as unknown[]) {
+  for (const name of names) {
     if (name === REMOTE_CANARY_JOB) {
       throw new ConfigError(
         `createRemoteExecutor(): "${REMOTE_CANARY_JOB}" is reserved for the built-in canary`,
@@ -285,7 +294,7 @@ function checkTarget(target: unknown): Map<string, RemoteJobHandler> {
     if (typeof name !== "string" || name.length === 0) {
       throw new ConfigError(
         "createRemoteExecutor(): every name in target.names must be a non-empty string",
-        { name },
+        { name: readContextValue(name) },
       );
     }
     out.set(name, handler);
@@ -294,7 +303,9 @@ function checkTarget(target: unknown): Map<string, RemoteJobHandler> {
 }
 
 /** The run handlers, by runner id, after checking each is a function. */
-function checkRuns(runs: unknown): Map<string, RemoteRunHandler> {
+function checkRuns(
+  runs: RemoteExecutorOptions["runs"],
+): Map<string, RemoteRunHandler> {
   if (runs === null || typeof runs !== "object" || Array.isArray(runs)) {
     throw new ConfigError(
       "createRemoteExecutor(): runs must be an object of runner id to function",
@@ -308,7 +319,7 @@ function checkRuns(runs: unknown): Map<string, RemoteRunHandler> {
         { runner: id },
       );
     }
-    out.set(id, handler as RemoteRunHandler);
+    out.set(id, handler);
   }
   return out;
 }
@@ -320,7 +331,7 @@ function checkRunners(
   if (options.target === undefined) {
     // `runs` alone is an executor of runs only: it runs no job name.
     return options.handlers === undefined && options.runs !== undefined
-      ? new Map()
+      ? new Map<string, RemoteJobHandler>()
       : checkHandlers(options.handlers);
   }
   if (options.runs !== undefined) {
@@ -405,8 +416,8 @@ export interface ExecutorIdentity {
 
 /** The runtime this runs on, from `navigator.userAgent` where there is one. */
 function detectRuntime(): string | undefined {
-  const scope = globalThis as { navigator?: { userAgent?: unknown } };
-  const agent = scope.navigator?.userAgent;
+  const agent =
+    "navigator" in globalThis ? globalThis.navigator.userAgent : undefined;
   return typeof agent === "string" && agent.length > 0 ? agent : undefined;
 }
 
@@ -478,11 +489,7 @@ function attemptId(
 function ownStore(
   maxConcurrency: number,
   idempotencyTtl: number,
-  log: (
-    level: "warn",
-    message: string,
-    fields: Record<string, unknown>,
-  ) => void,
+  log: (level: "warn", message: string, fields: JsonObject) => void,
 ): RemoteExecutorStore {
   const capacity = remoteExecutorStoreCapacity(maxConcurrency, idempotencyTtl);
   return createRemoteExecutorStore({
@@ -635,7 +642,7 @@ export function createRemoteExecutorWith(
   const log = (
     level: Parameters<NonNullable<RemoteExecutorOptions["onLog"]>>[0],
     message: string,
-    fields?: Record<string, unknown>,
+    fields?: JsonObject,
   ): void => {
     try {
       options.onLog?.(level, message, fields);
@@ -966,8 +973,14 @@ export function createRemoteExecutorWith(
           if (ctx.signal.aborted) {
             return false;
           }
+          const json = data === undefined ? null : readJsonClone(data);
+          if (json === undefined) {
+            throw new TypeError(
+              "A run's message is not JSON-serialisable, so it cannot be sent",
+            );
+          }
           for (const watch of watchers.get(ref) ?? []) {
-            if (watch.message?.(data ?? null) === true) {
+            if (watch.message?.(json) === true) {
               return true;
             }
           }
@@ -987,8 +1000,8 @@ export function createRemoteExecutorWith(
             return () => {};
           }
           inbox.listeners.add(listener);
-          while (inbox.pending.length > 0) {
-            listener(inbox.pending.shift());
+          for (const data of inbox.pending.splice(0)) {
+            listener(data);
           }
           return () => {
             inbox.listeners.delete(listener);
@@ -1000,7 +1013,7 @@ export function createRemoteExecutorWith(
   };
 
   /** Hands a message from the gateway to the run it names, if it runs here. */
-  const deliverMessage = (ref: RemoteJobRef, data: unknown): boolean => {
+  const deliverMessage = (ref: RemoteJobRef, data: JsonValue): boolean => {
     const inbox = inboxes.get(attemptId(ref.queue, ref.job, ref.attempt));
     if (inbox === undefined) {
       return false;
@@ -1132,7 +1145,7 @@ export function createRemoteExecutorWith(
       return await answer(200, document, null);
     }
     secretHash ??= crypto.subtle
-      .digest("SHA-256", utf8(secret[0]) as Uint8Array<ArrayBuffer>)
+      .digest("SHA-256", new Uint8Array(utf8(secret[0])))
       .then((digest) => toHex(new Uint8Array(digest)));
     return await answer(
       200,
@@ -1300,11 +1313,8 @@ export function createRemoteExecutorWith(
       running.delete(job.id);
       // Lines already sent as frames are not sent twice; an outcome answered
       // from the store, never streamed here, keeps its own.
-      const { logs, ...rest } = outcome as RemoteOutcome & {
-        logs?: unknown;
-      };
       await stream.write({
-        ...(streamed || logs === undefined ? rest : outcome),
+        ...(streamed ? withoutLogs(outcome) : outcome),
         at: Date.now(),
       });
     };
@@ -1594,9 +1604,9 @@ export function createRemoteExecutorWith(
       secret,
       id: echoableId(request.headers.get(REMOTE_HEADERS.id)),
     };
-    let value: unknown;
+    let value: JsonValue | undefined;
     try {
-      value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
+      value = parseJson(new TextDecoder("utf-8", { fatal: true }).decode(raw));
     } catch {
       return await problem(
         400,
@@ -1608,8 +1618,9 @@ export function createRemoteExecutorWith(
         signer,
       );
     }
-    const sent = (value as { v?: unknown } | null)?.v;
-    if (typeof sent === "number" && !PROTOCOLS.includes(sent as 1)) {
+    const body = isJsonObject(value) ? value : undefined;
+    const sent = body?.v;
+    if (typeof sent === "number" && !PROTOCOL_SET.has(sent)) {
       return await problem(
         400,
         "UNSUPPORTED_PROTOCOL",
@@ -1628,7 +1639,7 @@ export function createRemoteExecutorWith(
         first.path === "op" &&
         first.message === "Unsupported op"
       ) {
-        const op = (value as { op?: unknown } | null)?.op;
+        const op = body?.op;
         return await problem(
           400,
           "UNSUPPORTED_OP",
@@ -1861,47 +1872,42 @@ export function createRemoteExecutorWith(
 
   /** This executor's id in the hellos it dials with: random per process. */
   const dialId = `x_${crypto.randomUUID()}`;
-  const executor = handle as RemoteExecutor;
-  Object.defineProperties(executor, {
-    acceptSession: {
-      value: (io: ExecutorSessionIO): ExecutorSession =>
-        acceptExecutorSession(
+  const members = {
+    acceptSession: (io: ExecutorSessionIO): ExecutorSession =>
+      acceptExecutorSession(
+        sessionCore,
+        io,
+        (session) => sessions.add(session),
+        (session) => sessions.delete(session),
+      ),
+    readiness,
+    drain,
+    // Sessions this executor dials to a listening worker: its hello
+    // carries the handshake document, under one id for the process.
+    [DIAL_EXECUTOR]: {
+      open: (name?: string): ExecutorDial =>
+        createExecutorDial(
           sessionCore,
-          io,
+          {
+            executor: dialId,
+            ...((name ?? options.name) === undefined
+              ? {}
+              : { name: name ?? options.name }),
+          },
           (session) => sessions.add(session),
           (session) => sessions.delete(session),
         ),
-    },
-    readiness: { value: readiness },
-    drain: { value: drain },
-    [DIAL_EXECUTOR]: {
-      // Sessions this executor dials to a listening worker: its hello
-      // carries the handshake document, under one id for the process.
-      value: {
-        open: (name?: string): ExecutorDial =>
-          createExecutorDial(
-            sessionCore,
-            {
-              executor: dialId,
-              ...((name ?? options.name) === undefined
-                ? {}
-                : { name: name ?? options.name }),
-            },
-            (session) => sessions.add(session),
-            (session) => sessions.delete(session),
-          ),
-        draining: () => draining,
-        // Under the first key: the one a rotation adds is tried first.
-        resetToken: (connId: Uint8Array) =>
-          resetToken(mac, sessionCore.keys[0]!, connId),
-        log,
-      } satisfies ExecutorDialer,
-    },
-    [VERIFY_UPGRADE]: {
+      draining: () => draining,
+      // Under the first key: the one a rotation adds is tried first.
+      resetToken: (connId: Uint8Array) =>
+        resetToken(mac, sessionCore.keys[0]!, connId),
+      log,
+    } satisfies ExecutorDialer,
+    [VERIFY_UPGRADE]:
       // The signed GET's check, for a channel opened by an HTTP request (a
       // WebSocket upgrade): its own keys and nonce cache, so a replayed
       // upgrade is refused as a replayed GET is.
-      value: async (request: Request): Promise<UpgradeVerdict> => {
+      async (request: Request): Promise<UpgradeVerdict> => {
         const verified = await verifyEnvelopeWith(
           mac,
           null,
@@ -1917,8 +1923,16 @@ export function createRemoteExecutorWith(
           ? { ok: true }
           : { ok: false, code: verified.code, detail: verified.detail };
       },
-    },
-  });
+  };
+  const executor: RemoteExecutor = Object.assign(handle, members);
+  // Read-only and left out of enumeration, as properties of the function.
+  for (const key of Reflect.ownKeys(members)) {
+    Object.defineProperty(executor, key, {
+      enumerable: false,
+      writable: false,
+      configurable: false,
+    });
+  }
   return executor;
 }
 

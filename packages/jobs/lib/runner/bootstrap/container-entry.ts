@@ -3,9 +3,10 @@ import type { RuntimeToEntry } from "./container-runtime";
 import process from "node:process";
 // The deep path, as in `child-runtime.ts`: the barrel's HTTP layer is slow to
 // load and a runner never uses it.
+import { parseJson } from "@bunnery/common/contract";
 import { serializeError } from "@bunnery/common/lib/utils/native";
 import { RunKilledError } from "../../shared/errors";
-import { CHILD_ENV, CLOSE_EXIT_CODE } from "../protocol";
+import { CHILD_ENV, CLOSE_EXIT_CODE, readParentToChild } from "../protocol";
 import { encodeFrames, writeWhole } from "./container-frames";
 
 /**
@@ -239,7 +240,7 @@ function serve(linePrefix: string): void {
       if (thread !== runtime) {
         return;
       }
-      const code = (event as Event & { code?: unknown }).code;
+      const code = "code" in event ? event.code : undefined;
       exit(typeof code === "number" ? code : 1);
     });
     return thread;
@@ -303,13 +304,15 @@ function serve(linePrefix: string): void {
           if (line.trim().length === 0) {
             continue;
           }
-          let message: ParentToChild;
+          let message: ParentToChild | undefined;
           try {
-            message = JSON.parse(line) as ParentToChild;
+            message = readParentToChild(parseJson(line));
           } catch {
             continue;
           }
-          toRuntime(message);
+          if (message) {
+            toRuntime(message);
+          }
         }
       }
     } catch {

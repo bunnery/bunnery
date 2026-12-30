@@ -1142,7 +1142,13 @@ checkEqual("assertJsonSafe: what JSON would give back", cloned as unknown, {
 });
 check(
   "assertJsonSafe: a copy, not the original",
-  (cloned as unknown) !== original && cloned.nested !== original.nested,
+  (cloned as unknown) !== original &&
+    !(
+      typeof cloned === "object" &&
+      cloned !== null &&
+      !Array.isArray(cloned) &&
+      cloned.nested === original.nested
+    ),
 );
 const bigintError = await checkRejects(
   "assertJsonSafe: a BigInt",

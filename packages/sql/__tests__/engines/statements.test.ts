@@ -9,6 +9,7 @@
  * when it ends (`helpers/backends.ts`).
  */
 import type { SQL } from "bun";
+import type { JsonValue } from "@bunnery/common/lib/utils/native";
 import type { SqlBackend } from "../helpers/backends";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import {
@@ -66,10 +67,10 @@ function registerSuite(backend: SqlBackend): void {
 
   /** The `data` of one row, decoded. */
   const dataOf = async (table: string, id: string): Promise<unknown> => {
-    const [row] = (await sql().unsafe(
+    const [row] = await sql().unsafe<{ data: JsonValue }[]>(
       `SELECT data FROM ${table} WHERE id = ${dialect.placeholder(1)}`,
       [id],
-    )) as { data: unknown }[];
+    );
     return dialect.jsonOut(row?.data, null);
   };
 
@@ -280,10 +281,10 @@ function registerSuite(backend: SqlBackend): void {
         `INSERT INTO ${table} (id, at, body) VALUES (${a}, ${b}, ${dialect.jsonParameter(c!)})`,
         ["a", 1, dialect.jsonIn({ k: "v", n: 2 })],
       );
-      const [row] = (await sql().unsafe(`SELECT body FROM ${table}`)) as {
-        body: unknown;
-      }[];
-      expect(dialect.jsonOut<unknown>(row?.body, null)).toEqual({
+      const [row] = await sql().unsafe<{ body: JsonValue }[]>(
+        `SELECT body FROM ${table}`,
+      );
+      expect(dialect.jsonOut(row?.body, null)).toEqual({
         k: "v",
         n: 2,
       });

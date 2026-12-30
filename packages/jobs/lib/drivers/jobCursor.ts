@@ -4,6 +4,7 @@ import type { CursorPart, CursorPartType } from "./pageCursor";
 import { ConfigError } from "../shared/errors";
 import { compareCodePoints } from "../shared/strings";
 import { decodePageCursor, encodePageCursor } from "./pageCursor";
+import { isJobState } from "./readers";
 
 /**
  * Paging `GET /queues/{queue}/jobs` — and `BunQueue.walk` — with a **keyset
@@ -347,11 +348,17 @@ export function decodeJobCursor(
   const head = carries ? parts.slice(0, -4) : parts.slice(0, -2);
   const tail = carries ? parts.slice(-4) : parts.slice(-2);
 
+  const state = tail[1];
+  if (!isJobState(state)) {
+    throw new ConfigError("cursor is not one this walk issued", { cursor });
+  }
+
+  // `decodePageCursor` checked each part against `keyTypes(walk)`.
   return {
-    values: head as number[],
-    id: tail[0] as string,
-    state: tail[1] as JobState,
-    stateValues: carries ? (tail.slice(2) as number[]) : [],
+    values: head.map(Number),
+    id: String(tail[0]),
+    state,
+    stateValues: carries ? tail.slice(2).map(Number) : [],
   };
 }
 

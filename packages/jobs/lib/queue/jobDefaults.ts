@@ -1,3 +1,8 @@
+import type { JsonValue } from "@bunnery/common/contract";
+import type { LogValue } from "@bunnery/common/lib/logging";
+import { parseJson } from "@bunnery/common/contract";
+import { isJsonObject } from "../remote/json";
+import type { JobDefaultBackoffType } from "../api/contract/constants";
 import type {
   JobDefaultBackoff,
   JobDefaultsValues,
@@ -109,8 +114,7 @@ export type JobDefaultsUpdate = {
 /** Whether `key` names an editable job option. */
 export function isJobDefaultKey(key: unknown): key is EditableJobOptionKey {
   return (
-    typeof key === "string" &&
-    (JOB_DEFAULT_KEYS as readonly string[]).includes(key)
+    typeof key === "string" && JOB_DEFAULT_KEYS.some((each) => each === key)
   );
 }
 
@@ -132,13 +136,16 @@ function wholeRange(bound: { readonly min: number; readonly max: number }) {
   return `a whole number from ${bound.min} to ${bound.max}`;
 }
 
-/** Whether `value` is a plain object (not an array, not null). */
-function isRecord(value: unknown): value is Record<string, unknown> {
+/**
+ * Whether `value` is a plain object (not an array, not null), each member
+ * any value at all.
+ */
+function isRecord(value: unknown): value is Record<string, LogValue> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** Why a stored backoff cannot be used, or `null`. */
-function backoffIssue(value: unknown): string | null {
+function backoffIssue<TValue>(value: TValue): string | null {
   if (typeof value === "number") {
     return wholeWithin(value, JOB_DEFAULTS_BOUNDS.backoffDelay)
       ? null
@@ -155,7 +162,7 @@ function backoffIssue(value: unknown): string | null {
     }
   }
 
-  if (!(JOB_DEFAULT_BACKOFF_TYPES as readonly unknown[]).includes(value.type)) {
+  if (readBackoffType(value.type) === undefined) {
     return `backoff.type must be one of ${JOB_DEFAULT_BACKOFF_TYPES.join(", ")}`;
   }
 
@@ -190,7 +197,7 @@ function backoffIssue(value: unknown): string | null {
 }
 
 /** Why a stored retention cannot be used, or `null`. */
-function retentionIssue(key: string, value: unknown): string | null {
+function retentionIssue<TValue>(key: string, value: TValue): string | null {
   if (typeof value === "boolean") {
     return null;
   }
@@ -240,9 +247,9 @@ function retentionIssue(key: string, value: unknown): string | null {
  * drops what fails), because the entry comes off shared storage: a newer
  * version, or a person with a database client, may have put anything there.
  */
-export function jobDefaultIssue(
+export function jobDefaultIssue<TValue>(
   key: EditableJobOptionKey,
-  value: unknown,
+  value: TValue,
 ): string | null {
   switch (key) {
     case "backoff":
@@ -257,34 +264,98 @@ export function jobDefaultIssue(
   }
 }
 
-/**
- * A copy of a value that passed {@link jobDefaultIssue}, with its fields in a
- * fixed order and nothing but them — so what is stored, compared and written
- * onto jobs never shares a reference with the caller's object.
- */
-function normalized<K extends EditableJobOptionKey>(
-  key: K,
-  value: JobDefaultsStoredValues[K],
-): JobDefaultsStoredValues[K] {
-  if (!isRecord(value)) {
+/** A stored backoff's `type`, when it is one a default may name. */
+function readBackoffType(value: LogValue): JobDefaultBackoffType | undefined {
+  return JOB_DEFAULT_BACKOFF_TYPES.find((type) => type === value);
+}
+
+/** A whole-number option's value, when it is inside `key`'s bounds. */
+function readWhole(
+  key: "attempts" | "timeout" | "priority" | "keepLogs" | "keepStacktraces",
+): (value: LogValue) => number | undefined {
+  return (value) =>
+    wholeWithin(value, JOB_DEFAULTS_BOUNDS[key]) ? value : undefined;
+}
+
+/** A backoff that passes {@link backoffIssue}, as a copy of its fields in a fixed order. */
+function readBackoff(value: LogValue): JobDefaultBackoff | undefined {
+  if (backoffIssue(value) !== null) {
+    return undefined;
+  }
+  if (typeof value === "number") {
     return value;
   }
-
-  if (key === "backoff") {
-    const backoff = value as Exclude<JobDefaultBackoff, number>;
-    return {
-      type: backoff.type,
-      delay: backoff.delay,
-      ...(backoff.max === undefined ? {} : { max: backoff.max }),
-      ...(backoff.jitter === undefined ? {} : { jitter: backoff.jitter }),
-    } as JobDefaultsStoredValues[K];
+  if (!isRecord(value)) {
+    return undefined;
   }
-
-  const retention = value as { count?: number; ttl?: number };
+  const type = readBackoffType(value.type);
+  const { delay, max, jitter } = value;
+  if (type === undefined || typeof delay !== "number") {
+    return undefined;
+  }
   return {
-    ...(retention.count === undefined ? {} : { count: retention.count }),
-    ...(retention.ttl === undefined ? {} : { ttl: retention.ttl }),
-  } as JobDefaultsStoredValues[K];
+    type,
+    delay,
+    ...(typeof max === "number" ? { max } : {}),
+    ...(typeof jitter === "number" ? { jitter } : {}),
+  };
+}
+
+/** A retention that passes {@link retentionIssue}, as a copy of its fields in a fixed order. */
+function readRetention(key: "removeOnComplete" | "removeOnFail") {
+  return (value: LogValue): Retention | undefined => {
+    if (retentionIssue(key, value) !== null) {
+      return undefined;
+    }
+    if (!isRecord(value)) {
+      return typeof value === "boolean" || typeof value === "number"
+        ? value
+        : undefined;
+    }
+    const { count, ttl } = value;
+    return {
+      ...(typeof count === "number" ? { count } : {}),
+      ...(typeof ttl === "number" ? { ttl } : {}),
+    };
+  };
+}
+
+/**
+ * Each editable option's reader: the value when it passes
+ * {@link jobDefaultIssue}, as a copy with its fields in a fixed order and
+ * nothing but them — so what is stored, compared and written onto jobs never
+ * shares a reference with the caller's object — and `undefined` otherwise.
+ */
+const READERS: {
+  readonly [K in EditableJobOptionKey]: (
+    value: LogValue,
+  ) => JobDefaultsStoredValues[K] | undefined;
+} = {
+  attempts: readWhole("attempts"),
+  backoff: readBackoff,
+  timeout: readWhole("timeout"),
+  priority: readWhole("priority"),
+  removeOnComplete: readRetention("removeOnComplete"),
+  removeOnFail: readRetention("removeOnFail"),
+  keepLogs: readWhole("keepLogs"),
+  keepStacktraces: readWhole("keepStacktraces"),
+};
+
+/**
+ * Sets `key` of `patch` to a checked copy of `value`. Answers why it cannot,
+ * or `null` once it has.
+ */
+function assign<K extends EditableJobOptionKey>(
+  patch: JobDefaultsPatch,
+  key: K,
+  value: LogValue,
+): string | null {
+  const read = READERS[key](value);
+  if (read === undefined) {
+    return jobDefaultIssue(key, value) ?? `${key} cannot be stored`;
+  }
+  patch[key] = read;
+  return null;
 }
 
 /**
@@ -292,7 +363,7 @@ function normalized<K extends EditableJobOptionKey>(
  * re-checked against the bounds and dropped when it fails — with why, so a
  * reader can surface it rather than silently applying less than was saved.
  */
-export function sanitizeJobDefaults(values: unknown): {
+export function sanitizeJobDefaults<TValues>(values: TValues): {
   /** What may be applied, in `JOB_DEFAULT_KEYS` order. */
   values: JobDefaultsPatch;
   /** Why each dropped key was dropped; empty when nothing was. */
@@ -315,11 +386,9 @@ export function sanitizeJobDefaults(values: unknown): {
       continue;
     }
 
-    const issue = jobDefaultIssue(key, value);
+    const issue = assign(clean, key, value);
 
-    if (issue === null) {
-      assign(clean, key, value as JobDefaultsStoredValues[typeof key]);
-    } else {
+    if (issue !== null) {
       issues.push(issue);
     }
   }
@@ -333,13 +402,16 @@ export function sanitizeJobDefaults(values: unknown): {
   return { values: clean, issues };
 }
 
-/** Sets one key of a patch to a normalised copy of `value`. */
-function assign<K extends EditableJobOptionKey>(
-  patch: JobDefaultsPatch,
+/** Copies `key` from one patch to another, when it is set. */
+function copyKey<K extends EditableJobOptionKey>(
+  into: JobDefaultsPatch,
+  from: JobDefaultsPatch,
   key: K,
-  value: JobDefaultsStoredValues[K],
 ): void {
-  patch[key] = normalized(key, value);
+  const value = from[key];
+  if (value !== undefined) {
+    into[key] = value;
+  }
 }
 
 /** The keys an override sets, in `JOB_DEFAULT_KEYS` order. */
@@ -417,7 +489,7 @@ export interface StoredJobDefaults {
 
 /** What a queue with no stored override reads as. */
 const NO_DEFAULTS: StoredJobDefaults = Object.freeze({
-  values: Object.freeze({}) as JobDefaultsPatch,
+  values: Object.freeze<JobDefaultsPatch>({}),
   seq: 0,
 });
 
@@ -448,9 +520,7 @@ export async function readJobDefaults(
     return { ...NO_DEFAULTS, values: {} };
   }
 
-  const stored = isRecord(entry.value)
-    ? (entry.value as Partial<JobDefaultsEntry>)
-    : undefined;
+  const stored = isRecord(entry.value) ? entry.value : undefined;
   const { values, issues } = sanitizeJobDefaults(stored?.values ?? {});
 
   return {
@@ -507,9 +577,11 @@ export async function writeJobDefaults(
     });
   }
 
-  const changes: [EditableJobOptionKey, unknown][] = [];
+  // The checked copies to set, and the keys to clear.
+  const set: JobDefaultsPatch = {};
+  const cleared: EditableJobOptionKey[] = [];
 
-  for (const [key, value] of Object.entries(update)) {
+  for (const key of Object.keys(update)) {
     if (!isJobDefaultKey(key)) {
       throw new ConfigError(`"${key}" is not an editable job option`, {
         key,
@@ -517,19 +589,22 @@ export async function writeJobDefaults(
       });
     }
 
+    const value = update[key];
+
     if (value === undefined) {
       continue;
     }
 
-    if (value !== null) {
-      const issue = jobDefaultIssue(key, value);
-
-      if (issue !== null) {
-        throw new ConfigError(issue, { key, value });
-      }
+    if (value === null) {
+      cleared.push(key);
+      continue;
     }
 
-    changes.push([key, value]);
+    const issue = assign(set, key, value);
+
+    if (issue !== null) {
+      throw new ConfigError(issue, { key, value });
+    }
   }
 
   const now = options?.now ?? Date.now();
@@ -548,18 +623,17 @@ export async function writeJobDefaults(
       ? {}
       : { ...current.values };
 
-    for (const [key, value] of changes) {
-      if (value === null) {
-        delete values[key];
-      } else {
-        assign(values, key, value as JobDefaultsStoredValues[typeof key]);
-      }
+    for (const key of cleared) {
+      delete values[key];
+    }
+    for (const key of overriddenKeys(set)) {
+      copyKey(values, set, key);
     }
 
     // Written in key order, so two writers' entries compare byte for byte.
     const ordered: JobDefaultsPatch = {};
     for (const key of overriddenKeys(values)) {
-      assign(ordered, key, values[key] as JobDefaultsStoredValues[typeof key]);
+      copyKey(ordered, values, key);
     }
 
     const entry: JobDefaultsEntry = {
@@ -766,7 +840,7 @@ export class JobDefaultsCache {
  * ------------------------------------------------------------------ */
 
 /** Whether two option values are the same JSON value, whatever their key order. */
-export function sameOptionValue(a: unknown, b: unknown): boolean {
+export function sameOptionValue(a: LogValue, b: LogValue): boolean {
   if (a === b) {
     return true;
   }
@@ -789,6 +863,18 @@ export function sameOptionValue(a: unknown, b: unknown): boolean {
 /** A deep copy of a JSON option value. */
 function copyValue<T>(value: T): T {
   return isRecord(value) ? structuredClone(value) : value;
+}
+
+/** Writes a copy of `values[key]` over `opts`, when `values` sets it. */
+function writeOption<K extends EditableJobOptionKey>(
+  opts: StoredJobOptions,
+  values: Partial<Pick<ResolvedJobOptions, EditableJobOptionKey>>,
+  key: K,
+): void {
+  const value = values[key];
+  if (value !== undefined) {
+    opts[key] = copyValue(value);
+  }
 }
 
 /**
@@ -818,11 +904,10 @@ export function overlayJobDefaults<T extends StoredJobOptions>(
   }
 
   const next: T = { ...opts };
-  const writable = next as unknown as Record<EditableJobOptionKey, unknown>;
 
   for (const key of overriddenKeys(values)) {
     if (((mask ?? 0) & JOB_OPTION_BITS[key]) === 0) {
-      writable[key] = copyValue(values[key]);
+      writeOption(next, values, key);
     }
   }
 
@@ -891,7 +976,7 @@ export function planPendingRewrite(
   }
 
   const mask = typeof stored === "number" ? stored : 0;
-  const current = job.opts as unknown as Record<EditableJobOptionKey, unknown>;
+  const current = job.opts;
   const keys: EditableJobOptionKey[] = [];
   let blocked = false;
 
@@ -923,10 +1008,9 @@ export function planPendingRewrite(
   }
 
   const opts: StoredJobOptions = { ...job.opts };
-  const writable = opts as unknown as Record<EditableJobOptionKey, unknown>;
 
   for (const key of keys) {
-    writable[key] = copyValue(values[key]);
+    writeOption(opts, values, key);
   }
 
   return {
@@ -993,7 +1077,7 @@ export function tallyMoved(result: PendingOptionsRewriteResult): void {
  * the same requests the same way.
  */
 export function assertRewriteRequest(request: PendingOptionsRewrite): void {
-  const allowed = JOB_DEFAULTS_APPLY_STATES as readonly JobState[];
+  const allowed: readonly JobState[] = JOB_DEFAULTS_APPLY_STATES;
 
   if (
     !Array.isArray(request.states) ||
@@ -1078,29 +1162,28 @@ export function openWalkCursor(walk: JobDefaultsWalk, cursor: string): string {
     throw malformed();
   }
 
-  let envelope: Partial<JobDefaultsWalk> & { v?: unknown; c?: unknown };
+  let envelope: JsonValue;
 
   try {
-    envelope = JSON.parse(
+    envelope = parseJson(
       Buffer.from(
         cursor.slice(WALK_CURSOR_PREFIX.length),
         "base64url",
       ).toString("utf8"),
-    ) as typeof envelope;
+    );
   } catch {
     throw malformed();
   }
 
   if (
-    typeof envelope !== "object" ||
-    envelope === null ||
+    !isJsonObject(envelope) ||
     envelope.v !== 1 ||
     typeof envelope.c !== "string"
   ) {
     throw malformed();
   }
 
-  const same = (a: unknown, b: readonly string[]) =>
+  const same = (a: JsonValue | undefined, b: readonly string[]) =>
     Array.isArray(a) &&
     a.length === b.length &&
     a.every((item, index) => item === b[index]);
@@ -1161,10 +1244,10 @@ export function decodeRewriteCursor(
     throw malformed();
   }
 
-  let parsed: unknown;
+  let parsed: JsonValue;
 
   try {
-    parsed = JSON.parse(
+    parsed = parseJson(
       Buffer.from(cursor.slice(CURSOR_PREFIX.length), "base64url").toString(
         "utf8",
       ),
@@ -1173,24 +1256,32 @@ export function decodeRewriteCursor(
     throw malformed();
   }
 
-  if (
-    !Array.isArray(parsed) ||
-    parsed.length !== keyTypes.length + 1 ||
-    !states.includes(parsed[0] as JobState) ||
-    keyTypes.some((type, index) => {
-      const part: unknown = parsed[index + 1];
-      return type === "number"
-        ? typeof part !== "number" || !Number.isFinite(part)
-        : typeof part !== "string";
-    })
-  ) {
+  if (!Array.isArray(parsed) || parsed.length !== keyTypes.length + 1) {
     throw malformed();
   }
 
-  return {
-    state: parsed[0] as JobState,
-    key: parsed.slice(1) as (string | number)[],
-  };
+  const state = states.find((each) => each === parsed[0]);
+  const key: (string | number)[] = [];
+  for (const [index, type] of keyTypes.entries()) {
+    const part = parsed[index + 1];
+    if (
+      type === "number" &&
+      typeof part === "number" &&
+      Number.isFinite(part)
+    ) {
+      key.push(part);
+    } else if (type === "string" && typeof part === "string") {
+      key.push(part);
+    } else {
+      throw malformed();
+    }
+  }
+
+  if (state === undefined) {
+    throw malformed();
+  }
+
+  return { state, key };
 }
 
 /* ------------------------------------------------------------------ *

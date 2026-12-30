@@ -1,7 +1,47 @@
 import type { ConformanceCheck } from "../../provider/testing/report";
-import type { HandshakeEnvelope } from "../types";
-import type { ProtocolClient } from "./client";
+import type { JsonValue } from "@bunnery/contract";
+import type { ProtocolClient, ReadStream } from "./client";
 import type { SpawnedExecutor } from "./spawn";
+
+/** What later checks read from the candidate's full handshake, once checked. */
+export interface CheckedHandshake {
+  /** The executor's name, when it gave one. */
+  readonly name?: string;
+  /** The most jobs one invoke may carry. */
+  readonly maxBatch: number;
+  /** The largest body it accepts, when it says. */
+  readonly maxBodyBytes?: number;
+  /** The features it lists. */
+  readonly features: readonly string[];
+}
+
+/** What checks leave for later ones. */
+export interface ConformanceNotes {
+  /** The protocol versions the candidate's handshake lists. */
+  protocols?: number[];
+  /** The first streamed invoke over HTTP: its id (the stream's `sid`) and its answer. */
+  streamed?: {
+    /** The invoke's id. */
+    readonly id: string;
+    /** The answer, read whole. */
+    readonly stream: ReadStream;
+  };
+}
+
+/** Whether a handshake lists a feature. */
+function hasFeature(
+  handshake: CheckedHandshake | undefined,
+  feature: string,
+): boolean {
+  return handshake?.features.includes(feature) === true;
+}
+
+/** The numbers in a JSON value that is a list, for the protocol versions a handshake lists. */
+export function numbersIn(value: JsonValue | undefined): number[] {
+  return Array.isArray(value)
+    ? value.filter((item) => typeof item === "number")
+    : [];
+}
 
 /**
  * How the executor kit runs its checks: each binding contributes an ordered
@@ -38,10 +78,10 @@ export interface ConformanceContext {
   readonly echoName: string;
   /** A job name the candidate does not run. */
   readonly unknownName: string;
-  /** The candidate's full handshake, once `executor.handshake.full` passed. */
-  handshake?: HandshakeEnvelope;
+  /** What the candidate's full handshake said, once `executor.handshake.full` passed. */
+  handshake?: CheckedHandshake;
   /** What checks leave for later ones (an invoke's id, a stream's frames). */
-  readonly notes: Map<string, unknown>;
+  readonly notes: ConformanceNotes;
   /** The ids of the checks that passed so far, across every binding. */
   readonly passed: Set<string>;
   /** Job names whose handlers follow the executors' contract: the handlers tier. */
@@ -174,7 +214,7 @@ export async function runChecks(
     }
     if (
       check.feature !== undefined &&
-      context.handshake?.features?.[check.feature] === undefined
+      !hasFeature(context.handshake, check.feature)
     ) {
       record("skip", `the handshake does not list "${check.feature}"`);
       continue;

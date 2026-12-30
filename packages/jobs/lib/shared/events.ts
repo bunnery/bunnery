@@ -40,7 +40,7 @@ import type {
 export type EmptyPayload = Record<string, never>;
 
 /** What each queue event carries on the wire, by name. */
-export interface QueueEventPayloads {
+export interface QueueEventPayloads<TResult = unknown> {
   /** A job was added. */
   added: { id: string };
   /** An `add()` matched an existing id, so nothing was added. */
@@ -54,7 +54,7 @@ export interface QueueEventPayloads {
   /** A job reported progress. */
   progress: { id: string; progress: RunProgress };
   /** A job completed. */
-  completed: { id: string; returnValue: unknown };
+  completed: { id: string; returnValue: TResult };
   /** An attempt failed. */
   failed: { id: string; error: SerializedError };
   /** An attempt failed and another is due. */
@@ -252,8 +252,11 @@ interface EventEnvelope {
 }
 
 /** One queue event, with the payload its name implies. */
-export type QueueDriverEvent = {
-  [Name in QueueEventName]: EventEnvelope & {
+export type QueueDriverEvent = QueueDriverEventOf<QueueEventName>;
+
+/** The queue events of some names, each with the payload its name implies. */
+export type QueueDriverEventOf<TNames extends QueueEventName> = {
+  [Name in TNames]: EventEnvelope & {
     /** Which subsystem emitted it. */
     kind: "queue";
     /** The event name, which selects the payload's shape. */
@@ -263,11 +266,14 @@ export type QueueDriverEvent = {
     /** What this event carries. */
     payload: QueueEventPayloads[Name];
   };
-}[QueueEventName];
+}[TNames];
 
 /** One runner event, with the payload its name implies. */
-export type RunnerDriverEvent = {
-  [Name in RunnerEventName]: EventEnvelope & {
+export type RunnerDriverEvent = RunnerDriverEventOf<RunnerEventName>;
+
+/** The runner events of some names, each with the payload its name implies. */
+export type RunnerDriverEventOf<TNames extends RunnerEventName> = {
+  [Name in TNames]: EventEnvelope & {
     /** Which subsystem emitted it. */
     kind: "runner";
     /** The event name, which selects the payload's shape. */
@@ -277,7 +283,7 @@ export type RunnerDriverEvent = {
     /** What this event carries. */
     payload: RunnerEventPayloads[Name];
   };
-}[RunnerEventName];
+}[TNames];
 
 /**
  * One worker event, with the payload its name implies.
@@ -286,8 +292,11 @@ export type RunnerDriverEvent = {
  * about one worker — its incarnation id, so a transport that indexes on `id`
  * indexes on something meaningful, as it does for jobs and runs.
  */
-export type WorkerDriverEvent = {
-  [Name in WorkerEventName]: EventEnvelope & {
+export type WorkerDriverEvent = WorkerDriverEventOf<WorkerEventName>;
+
+/** The worker events of some names, each with the payload its name implies. */
+export type WorkerDriverEventOf<TNames extends WorkerEventName> = {
+  [Name in TNames]: EventEnvelope & {
     /** Which subsystem emitted it. */
     kind: "worker";
     /** The event name, which selects the payload's shape. */
@@ -297,7 +306,7 @@ export type WorkerDriverEvent = {
     /** What this event carries. */
     payload: WorkerEventPayloads[Name];
   };
-}[WorkerEventName];
+}[TNames];
 
 /** Anything a driver may be asked to publish or deliver. */
 export type DriverEvent =
@@ -311,6 +320,118 @@ export type EventOfKind<TKind extends EventKind> = Extract<
   DriverEvent,
   { kind: TKind }
 >;
+
+/** A queue event's name and the payload it implies, as one value. */
+export type QueueEventMessage<TNames extends QueueEventName = QueueEventName> =
+  {
+    [Name in TNames]: {
+      /** The event name. */
+      type: Name;
+      /** What it carries. */
+      payload: QueueEventPayloads[Name];
+    };
+  }[TNames];
+
+/** A runner event's name and the payload it implies, as one value. */
+export type RunnerEventMessage<
+  TNames extends RunnerEventName = RunnerEventName,
+> = {
+  [Name in TNames]: {
+    /** The event name. */
+    type: Name;
+    /** What it carries. */
+    payload: RunnerEventPayloads[Name];
+  };
+}[TNames];
+
+/** A worker event's name and the payload it implies, as one value. */
+export type WorkerEventMessage<
+  TNames extends WorkerEventName = WorkerEventName,
+> = {
+  [Name in TNames]: {
+    /** The event name. */
+    type: Name;
+    /** What it carries. */
+    payload: WorkerEventPayloads[Name];
+  };
+}[TNames];
+
+/** The envelope fields a builder is given, beside the event itself. */
+export interface EventEnvelopeInput {
+  /** The namespace it belongs to. */
+  ns: string;
+  /** The queue or runner it is about. */
+  target: string;
+  /** Token of the emitting process. */
+  origin: string;
+  /** When it happened; defaults to now. */
+  at?: number;
+}
+
+/**
+ * Builds a queue event from a name-and-payload message: the form a method
+ * that forwards any event uses, since the message keeps the two together.
+ */
+export function queueEventFrom(
+  envelope: EventEnvelopeInput,
+  message: QueueEventMessage,
+): QueueDriverEvent {
+  const { payload } = message;
+  return {
+    v: 1,
+    ns: envelope.ns,
+    kind: "queue",
+    target: envelope.target,
+    ...("id" in payload &&
+    typeof payload.id === "string" &&
+    !NOT_JOB_ID_EVENTS.has(message.type)
+      ? { id: payload.id }
+      : {}),
+    at: envelope.at ?? Date.now(),
+    origin: envelope.origin,
+    ...message,
+  };
+}
+
+/** {@link queueEventFrom}, for a runner event. */
+export function runnerEventFrom(
+  envelope: EventEnvelopeInput,
+  message: RunnerEventMessage,
+): RunnerDriverEvent {
+  const { payload } = message;
+  return {
+    v: 1,
+    ns: envelope.ns,
+    kind: "runner",
+    target: envelope.target,
+    ...("runId" in payload ? { id: payload.runId } : {}),
+    at: envelope.at ?? Date.now(),
+    origin: envelope.origin,
+    ...message,
+  };
+}
+
+/** {@link queueEventFrom}, for a worker event. */
+export function workerEventFrom(
+  envelope: EventEnvelopeInput,
+  message: WorkerEventMessage,
+): WorkerDriverEvent {
+  const { payload } = message;
+  const worker =
+    "worker" in payload && typeof payload.worker === "string"
+      ? payload.worker
+      : undefined;
+  return {
+    v: 1,
+    ns: envelope.ns,
+    kind: "worker",
+    target: envelope.target,
+    ...(worker === undefined ? {} : { id: worker }),
+    at: envelope.at ?? Date.now(),
+    origin: envelope.origin,
+    ...message,
+  };
+}
 
 /**
  * Builds a queue event, with the payload checked against its name.
@@ -333,7 +454,7 @@ export function queueEvent<Name extends QueueEventName>(
     at?: number;
   },
   payload: QueueEventPayloads[Name],
-): QueueDriverEvent {
+): QueueDriverEventOf<Name> {
   return {
     v: 1,
     ns: event.ns,
@@ -343,13 +464,15 @@ export function queueEvent<Name extends QueueEventName>(
     // Kept alongside the payload because a transport may index on it, and
     // because it is the one field every job event shares. Only a job's:
     // a summon attempt's id would send the event to a job channel.
-    ...("id" in payload && !NOT_JOB_ID_EVENTS.has(event.type)
-      ? { id: (payload as { id: string }).id }
+    ...("id" in payload &&
+    typeof payload.id === "string" &&
+    !NOT_JOB_ID_EVENTS.has(event.type)
+      ? { id: payload.id }
       : {}),
     at: event.at ?? Date.now(),
     origin: event.origin,
     payload,
-  } as QueueDriverEvent;
+  };
 }
 
 /**
@@ -370,7 +493,7 @@ export function runnerEvent<Name extends RunnerEventName>(
     at?: number;
   },
   payload: RunnerEventPayloads[Name],
-): RunnerDriverEvent {
+): RunnerDriverEventOf<Name> {
   return {
     v: 1,
     ns: event.ns,
@@ -381,7 +504,7 @@ export function runnerEvent<Name extends RunnerEventName>(
     at: event.at ?? Date.now(),
     origin: event.origin,
     payload,
-  } as RunnerDriverEvent;
+  };
 }
 
 /**
@@ -405,8 +528,11 @@ export function workerEvent<Name extends WorkerEventName>(
     at?: number;
   },
   payload: WorkerEventPayloads[Name],
-): WorkerDriverEvent {
-  const worker = (payload as { worker?: string }).worker;
+): WorkerDriverEventOf<Name> {
+  const worker =
+    "worker" in payload && typeof payload.worker === "string"
+      ? payload.worker
+      : undefined;
 
   return {
     v: 1,
@@ -418,7 +544,7 @@ export function workerEvent<Name extends WorkerEventName>(
     at: event.at ?? Date.now(),
     origin: event.origin,
     payload,
-  } as WorkerDriverEvent;
+  };
 }
 
 /**
@@ -439,19 +565,25 @@ export function isDriverEvent(value: unknown): value is DriverEvent {
     return false;
   }
 
-  const event = value as Partial<DriverEvent>;
-
   return (
-    event.v === 1 &&
-    typeof event.ns === "string" &&
-    (event.kind === "queue" ||
-      event.kind === "runner" ||
-      event.kind === "worker") &&
-    typeof event.target === "string" &&
-    typeof event.type === "string" &&
-    typeof event.at === "number" &&
-    typeof event.origin === "string" &&
-    typeof event.payload === "object" &&
-    event.payload !== null
+    "v" in value &&
+    value.v === 1 &&
+    "ns" in value &&
+    typeof value.ns === "string" &&
+    "kind" in value &&
+    (value.kind === "queue" ||
+      value.kind === "runner" ||
+      value.kind === "worker") &&
+    "target" in value &&
+    typeof value.target === "string" &&
+    "type" in value &&
+    typeof value.type === "string" &&
+    "at" in value &&
+    typeof value.at === "number" &&
+    "origin" in value &&
+    typeof value.origin === "string" &&
+    "payload" in value &&
+    typeof value.payload === "object" &&
+    value.payload !== null
   );
 }

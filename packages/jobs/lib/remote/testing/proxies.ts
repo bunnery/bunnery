@@ -370,8 +370,9 @@ export function idleCuttingProxy(
     stop: () => {
       listener.stop(true);
       for (const socket of live) {
-        if ("toUp" in (socket.data as object)) {
-          clearTimeout((socket.data as Downstream).timer);
+        const data = socket.data;
+        if ("toUp" in data) {
+          clearTimeout(data.timer);
         }
         socket.terminate();
       }

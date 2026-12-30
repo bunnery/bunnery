@@ -12,7 +12,8 @@ import type {
   SqlAdapter,
   SqlDialect,
 } from "./types";
-import { Mutex } from "@bunnery/common/lib/utils/native";
+import type { JsonValue } from "@bunnery/common/lib/utils/native";
+import { Mutex, parseJson } from "@bunnery/common/lib/utils/native";
 import { withLockRetry } from "../connection/connection";
 import { sqliteTransactionLock } from "../connection/sqlite-lock";
 import { errorChain, hasErrorCode } from "../errorChain";
@@ -233,7 +234,7 @@ function normalizeSqlType(type: string): string {
  * back, which differs per engine, so the reader is per engine:
  *
  * - **SQLite** stores the text in a `TEXT` column and returns it as text:
- *   `jsonOut` parses it once ({@link parseJson}).
+ *   `jsonOut` parses it once ({@link parseTextJson}).
  * - **MySQL and MariaDB**: the engine parses text bound into a `JSON` column,
  *   and Bun's client decodes the column on the way out, so `jsonOut` takes
  *   the value as it comes. Parsing again was a bug — see {@link parseMysqlJson}.
@@ -267,20 +268,23 @@ function normalizeSqlType(type: string): string {
  */
 
 /** Parses a JSON column that arrives as its text: SQLite's reader. */
-function parseJson<T>(value: unknown, fallback: T): T {
+function parseTextJson<TFallback>(
+  value: JsonValue | undefined,
+  fallback: TFallback,
+): JsonValue | TFallback {
   if (value === null || value === undefined) {
     return fallback;
   }
 
   if (typeof value === "string") {
     try {
-      return JSON.parse(value) as T;
+      return parseJson(value);
     } catch {
       return fallback;
     }
   }
 
-  return value as T;
+  return value;
 }
 
 /**
@@ -289,20 +293,23 @@ function parseJson<T>(value: unknown, fallback: T): T {
  * not JSON at all, a bare string an earlier version stored, which *is* the
  * value. See "JSON columns" above.
  */
-function parsePostgresJson<T>(value: unknown, fallback: T): T {
+function parsePostgresJson<TFallback>(
+  value: JsonValue | undefined,
+  fallback: TFallback,
+): JsonValue | TFallback {
   if (value === null || value === undefined) {
     return fallback;
   }
 
   if (typeof value === "string") {
     try {
-      return JSON.parse(value) as T;
+      return parseJson(value);
     } catch {
-      return value as T;
+      return value;
     }
   }
 
-  return value as T;
+  return value;
 }
 
 /**
@@ -316,8 +323,11 @@ function parsePostgresJson<T>(value: unknown, fallback: T): T {
  * valid JSON, such as `"42"`, into a different type. A job's data, progress
  * and return value were all lost that way whenever they were a string.
  */
-function parseMysqlJson<T>(value: unknown, fallback: T): T {
-  return value === null || value === undefined ? fallback : (value as T);
+function parseMysqlJson<TFallback>(
+  value: JsonValue | undefined,
+  fallback: TFallback,
+): JsonValue | TFallback {
+  return value === null || value === undefined ? fallback : value;
 }
 
 /** An identifier in double quotes, a `"` inside doubled: Postgres's and SQLite's. */
@@ -332,7 +342,7 @@ function backtickQuote(identifier: string): string {
 
 /** Shared behaviour, overridden per engine below. */
 const base = {
-  jsonOut: parseJson,
+  jsonOut: parseTextJson,
   jsonIn: <TValue>(value: TValue) => JSON.stringify(value ?? null),
   // Only Postgres expands a document into rows; see "JSON columns" above.
   jsonEmbed: <TValue>(value: TValue) => value ?? null,

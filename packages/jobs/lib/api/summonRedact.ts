@@ -37,35 +37,34 @@ export function redactPartialDetail(
  * is left) and a `partial:` detail rebuilt. A payload naming no `queues` (a
  * controller of one queue) is returned as it is.
  */
-export function redactSummonPayload<T extends Record<string, unknown>>(
+export function redactSummonPayload<
+  T extends {
+    queues?: readonly string[];
+    missing?: readonly string[];
+    detail?: string;
+  },
+>(
   /** The event's payload. */
   payload: T,
   /** Whether the caller may see a queue. */
   readable: (queue: string) => boolean,
 ): T {
-  if (!Array.isArray(payload.queues)) {
+  if (payload.queues === undefined) {
     return payload;
   }
-  const out: Record<string, unknown> = {
-    ...payload,
-    queues: (payload.queues as unknown[]).filter(
-      (queue) => typeof queue === "string" && readable(queue),
-    ),
-  };
-  if (Array.isArray(payload.missing)) {
-    const missing = (payload.missing as unknown[]).filter(
-      (queue) => typeof queue === "string" && readable(queue),
-    );
+  const out: T = { ...payload, queues: payload.queues.filter(readable) };
+  if (payload.missing !== undefined) {
+    const missing = payload.missing.filter(readable);
     if (missing.length === 0) {
       delete out.missing;
     } else {
       out.missing = missing;
     }
   }
-  if (typeof payload.detail === "string") {
+  if (payload.detail !== undefined) {
     out.detail = redactPartialDetail(payload.detail, readable);
   }
-  return out as T;
+  return out;
 }
 
 /**
@@ -136,21 +135,12 @@ function redactQueues(
       if (attempt.coverage === undefined) {
         return attempt;
       }
-      // Null-prototype, own keys only: `__proto__` is a valid queue name.
-      const coverage = Object.create(null) as Record<
-        string,
-        "registered" | "pending" | "missing"
-      >;
-      for (const [queue, state] of Object.entries(attempt.coverage)) {
-        if (has(queue)) {
-          Object.defineProperty(coverage, queue, {
-            value: state,
-            enumerable: true,
-            writable: true,
-            configurable: true,
-          });
-        }
-      }
+      // Own keys only (`__proto__` is a valid queue name, and
+      // `Object.fromEntries` defines it as one), on a null prototype.
+      const coverage = Object.fromEntries(
+        Object.entries(attempt.coverage).filter(([queue]) => has(queue)),
+      );
+      Object.setPrototypeOf(coverage, null);
       return { ...attempt, coverage };
     }),
     ...(status.last === undefined

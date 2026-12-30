@@ -29,6 +29,7 @@ import type {
 import type { StandardSchemaV1 } from "@bunnery/common";
 import { BunRouter, validate, variants } from "@bunnery/common";
 import { s } from "../../lib/api/schema/builder";
+import type { JsonValue } from "@bunnery/common/contract";
 
 type Equal<X, Y> =
   (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2
@@ -162,7 +163,7 @@ type ShapesEqual = Equal<
     list: ("a" | "b")[];
     map: Record<string, number>;
     literal: 1;
-    anything: unknown;
+    anything: JsonValue;
   }
 >;
 export type ShapesOut = Expect<ShapesEqual>;
@@ -276,3 +277,13 @@ router.get("/jobs", validate({ query: PageQuery }), (req) => {
   const asString: string = req.query.limit;
   return { limit, asString };
 });
+
+// `s.unknown()` checks nothing: unnamed, the value is taken to be JSON (what a
+// body or query holds); a response field names the type it carries.
+const _default = s.unknown();
+export type UnknownDefaultOk = Expect<Equal<Infer<typeof _default>, JsonValue>>;
+const _named = s.unknown<Date>();
+export type UnknownNamedOk = Expect<Equal<Infer<typeof _named>, Date>>;
+type NamedIsJson = Equal<Infer<typeof _named>, JsonValue>;
+// @ts-expect-error -- negative control: a named type is not widened to JSON.
+export type UnknownNamedNotJson = Expect<NamedIsJson>;

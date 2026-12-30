@@ -86,7 +86,7 @@ export function createDriver(
     default: {
       // Only the type: the rest of a config is its url or connection, which
       // can hold a password, and an error's context reaches logs.
-      const type: unknown = (config as { type?: unknown }).type;
+      const type = typeMemberOf(config);
       throw new ConfigError(
         typeof type === "string"
           ? `Unrecognised driver config type ${JSON.stringify(type.slice(0, 64))}`
@@ -136,4 +136,11 @@ export function resolveDriver(
   }
 
   return { driver, owned: false };
+}
+
+/** A config's `type` member, whatever it holds, or `undefined` without one. */
+function typeMemberOf<TConfig>(config: TConfig) {
+  return typeof config === "object" && config !== null && "type" in config
+    ? config.type
+    : undefined;
 }

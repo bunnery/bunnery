@@ -33,7 +33,7 @@
 
 import type { AeadCipher, AesGcm } from "../aead";
 import type { HmacSha256 } from "../mac";
-import type { FrameMessage, FrameRole } from "./frame";
+import type { FrameMessage, FrameOp, FrameRole } from "./frame";
 import { ConfigError } from "../../shared/errors";
 import {
   AEAD_NONCE_BYTES,
@@ -46,12 +46,15 @@ import { constantTimeEqual, subtleHmacSha256, utf8 } from "../mac";
 import { DATAGRAM_UNSEQUENCED_OPS } from "./datagram";
 import {
   HELLO_SID,
+  hasKeys,
   isSid,
   nonceFromBase64Url,
+  readFrameMessage,
   sidFits,
   FRAME_NONCE_PATTERN,
   UNSEQUENCED_OPS,
 } from "./frame";
+import { parseJson } from "@bunnery/contract";
 
 /** The header's length, in bytes. */
 export const BINARY_HEADER_BYTES = 48;
@@ -137,7 +140,7 @@ export interface BinaryFrameKeying {
 
 /** Whether a number is a whole counter a 64-bit field carries here. */
 function isCounter(value: unknown): value is number {
-  return Number.isSafeInteger(value) && (value as number) >= 0;
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
 /** Writes a counter as two big-endian 32-bit words. */
@@ -306,8 +309,8 @@ export interface BinaryFramePayload {
  * On a datagram session (`datagram`), `heartbeat`, `ping`, `pong` and
  * `progress` may also go at `seq` 0.
  */
-export function binaryFramePayload(
-  message: FrameMessage,
+export function binaryFramePayload<TMessage extends FrameOp>(
+  message: TMessage,
   seq: number,
   sid: string,
   datagram = false,
@@ -338,7 +341,7 @@ export function binaryFramePayload(
       { seq, op },
     );
   }
-  const json = JSON.stringify(message) as string | undefined;
+  const json: string | undefined = JSON.stringify(message);
   if (json === undefined || !json.startsWith("{")) {
     throw new ConfigError("A frame's message must serialise to a JSON object");
   }
@@ -371,8 +374,8 @@ export function binaryFrameBytes(payload: Uint8Array, sealed: boolean): number {
  * or sealed. Throws `ConfigError` as that does, and for a handshake frame
  * given a cipher.
  */
-export async function encodeBinaryFrame(
-  message: FrameMessage,
+export async function encodeBinaryFrame<TMessage extends FrameOp>(
+  message: TMessage,
   fields: BinaryFrameFields,
   keying: BinaryFrameKeying,
 ): Promise<Uint8Array> {
@@ -595,7 +598,7 @@ export async function openBinaryFrame(
     }
     return { ok: true, frame: { header, payload: opened, keyIndex: -1 } };
   }
-  if (!Array.isArray(keys) || keys.length === 0) {
+  if (!hasKeys(keys)) {
     throw new ConfigError("At least one frame key is needed");
   }
   const input = concat(prefix, headerBytes, payload);
@@ -674,24 +677,19 @@ export function readBinaryMessage(
   } catch {
     return refuse("malformed", "The frame's payload is not UTF-8");
   }
-  let message: unknown;
+  let message: FrameMessage | undefined;
   try {
-    message = JSON.parse(json);
+    message = readFrameMessage(parseJson(json));
   } catch {
     return refuse("malformed", "The frame's message is not JSON");
   }
-  if (
-    message === null ||
-    typeof message !== "object" ||
-    Array.isArray(message) ||
-    typeof (message as { op?: unknown }).op !== "string"
-  ) {
+  if (message === undefined) {
     return refuse(
       "malformed",
       "The frame's message is not an object with a string op",
     );
   }
-  const { op } = message as FrameMessage;
+  const { op } = message;
   const refusal = isRefusal(op, header.seq);
   if (
     (header.seq === 0) !== UNSEQUENCED_OPS.has(op) &&
@@ -713,7 +711,7 @@ export function readBinaryMessage(
   if (!sidFits(op, sid) || (refusal && !FRAME_NONCE_PATTERN.test(sid))) {
     return refuse("context", `"${op}" cannot be MAC'd with this sid`);
   }
-  return { ok: true, message: message as FrameMessage, json };
+  return { ok: true, message, json };
 }
 
 /**

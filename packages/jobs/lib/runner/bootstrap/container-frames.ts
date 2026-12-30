@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
 import { writeSync } from "node:fs";
+import { readErrorCode } from "../../shared/errors";
 
 /**
  * The container channel's framing, shared by the runner inside the container
@@ -83,7 +84,7 @@ export function writeWhole(
       written += writeSync(fd, bytes, written, bytes.length - written);
       waitedSince = undefined;
     } catch (error) {
-      if ((error as { code?: string }).code !== "EAGAIN") {
+      if (readErrorCode(error) !== "EAGAIN") {
         throw error;
       }
       // The pipe is full: the worker reads it continuously, so wait a
@@ -185,13 +186,11 @@ export class FrameDecoder {
       // say. Its text, kept as such.
       return { text: true };
     }
-    const [, id, indexText, countText, part] = header as unknown as [
-      string,
-      string,
-      string,
-      string,
-      string,
-    ];
+    // Every group of HEADER takes part in a match, so each is a string.
+    const id = header[1];
+    const indexText = header[2];
+    const countText = header[3];
+    const part = header[4];
     const index = Number(indexText);
     const count = Number(countText);
     if (count < 1 || index >= count || part.length > (FRAME_PAYLOAD / 3) * 4) {

@@ -7,11 +7,10 @@ import type {
   ChildToParent,
   JobChannelOperation,
   JobChannelReplies,
-  JobChannelReply,
   ParentToChild,
   SerializableContext,
 } from "../protocol";
-import type { RunContext, RunProgress } from "../types";
+import type { RunContext, RunnerHandler, RunProgress } from "../types";
 import process from "node:process";
 // Deep paths, deliberately, not the `@bunnery/common` barrel.
 //
@@ -35,8 +34,14 @@ import {
   RunKilledError,
   UnrecoverableJobError,
 } from "../../shared/errors";
-import { toHandler } from "../executors/executor";
-import { CLOSE_EXIT_CODE, JOB_CHANNEL } from "../protocol";
+import { readHandler } from "../executors/executor";
+import {
+  CLOSE_EXIT_CODE,
+  isJsonTreeObject,
+  isSerializedError,
+  JOB_CHANNEL,
+} from "../protocol";
+import type { JsonValue } from "@bunnery/common/contract";
 
 /**
  * The child half of the protocol, shared by the spawned-process and worker
@@ -64,6 +69,9 @@ import { CLOSE_EXIT_CODE, JOB_CHANNEL } from "../protocol";
 /** Why the parent asked a run to stop, as its `close` message says. */
 type CloseReason = Extract<ParentToChild, { t: "close" }>["reason"];
 
+/** A handler's `ctx.onMessage` listener, for an untyped handler. */
+type MessageListener = Parameters<RunContext["onMessage"]>[0];
+
 /** What `invoke` returns when a `close` meant the handler was never called. */
 const NOT_INVOKED: unique symbol = Symbol("not invoked");
 
@@ -86,17 +94,12 @@ export interface ChildTransport {
 
 /**
  * Settles one pending job-channel request with its reply as it arrived over
- * IPC: read as a `Partial`, so unchecked until {@link readReply} checks it.
+ * IPC, unchecked until {@link readReply} checks it.
  */
-type ReplyResolver = (reply: Partial<JobChannelReply>) => void;
+type ReplyResolver = <TReply>(reply: TReply) => void;
 
 /** A check that a reply's value is what one operation answers. */
 type ReplyCheck<TValue> = (value: unknown) => value is TValue;
-
-/** Whether a value is a plain object keyed by strings. */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** How each operation's reply value is checked before a processor sees it. */
 const REPLY_CHECKS: {
@@ -105,12 +108,13 @@ const REPLY_CHECKS: {
   log: (value): value is number =>
     typeof value === "number" && Number.isFinite(value),
   heartbeat: (value): value is boolean => typeof value === "boolean",
-  childrenValues: isRecord,
+  childrenValues: (value): value is JobChannelReplies["childrenValues"] =>
+    isJsonTreeObject(value),
   childrenFailures: (value): value is Record<string, SerializedError> =>
-    isRecord(value) &&
-    Object.values(value).every(
-      (error) => isRecord(error) && typeof error.message === "string",
-    ),
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.values(value).every(isSerializedError),
 };
 
 /**
@@ -126,31 +130,40 @@ const REPLY_CHECKS: {
  */
 function readReply<TOperation extends JobChannelOperation>(
   operation: TOperation,
-  reply: Partial<JobChannelReply>,
+  reply: unknown,
 ): JobChannelReplies[TOperation] {
-  if (reply.error !== undefined) {
-    throw deserializeError(reply.error);
+  const what = `job channel "${operation}"`;
+  if (typeof reply !== "object" || reply === null) {
+    throw new ProtocolError(what, "the reply carried no value", {});
+  }
+  const seq =
+    "seq" in reply && typeof reply.seq === "number" ? reply.seq : undefined;
+
+  if ("error" in reply && reply.error !== undefined) {
+    if (isSerializedError(reply.error)) {
+      throw deserializeError(reply.error);
+    }
+    throw new ProtocolError(what, "the reply's error is not an error", {
+      seq,
+    });
   }
 
-  const what = `job channel "${operation}"`;
-
-  if (reply.value === undefined) {
-    throw new ProtocolError(what, "the reply carried no value", {
-      seq: reply.seq,
-    });
+  const value = "value" in reply ? reply.value : undefined;
+  if (value === undefined) {
+    throw new ProtocolError(what, "the reply carried no value", { seq });
   }
 
   const check: ReplyCheck<JobChannelReplies[TOperation]> =
     REPLY_CHECKS[operation];
-  if (!check(reply.value)) {
+  if (!check(value)) {
     throw new ProtocolError(
       what,
       `the reply's value is not what "${operation}" answers`,
-      { seq: reply.seq, received: typeof reply.value },
+      { seq, received: typeof value },
     );
   }
 
-  return reply.value;
+  return value;
 }
 
 /**
@@ -160,13 +173,13 @@ function readReply<TOperation extends JobChannelOperation>(
  * could not be imported here anyway: `Job.ts` pulls in the @bunnery/common barrel
  * this module deliberately avoids (see the imports above).
  */
-function asProgress(value: unknown): RunProgress | null {
+function readProgress(value: JsonValue): RunProgress | null {
   if (typeof value === "number") {
     return value;
   }
 
   return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
+    ? value
     : null;
 }
 
@@ -264,8 +277,8 @@ async function execute(
   ctx: SerializableContext,
 ): Promise<void> {
   const controller = new AbortController();
-  const listeners = new Set<(message: unknown) => void>();
-  const pending: unknown[] = [];
+  const listeners = new Set<MessageListener>();
+  const pending: Parameters<MessageListener>[0][] = [];
   /** Replies awaited from the worker, by request number. */
   const replies = new Map<number, ReplyResolver>();
   /** How the attempt has gone, for an isolated job's `fail()`. */
@@ -275,14 +288,17 @@ async function execute(
 
   transport.onMessage((message) => {
     if (message?.t === "message" && message.runId === ctx.runId) {
-      const reply = message.data as Partial<JobChannelReply> | null;
+      const reply = message.data;
       if (
-        reply &&
         typeof reply === "object" &&
+        reply !== null &&
+        JOB_CHANNEL in reply &&
         reply[JOB_CHANNEL] === "reply"
       ) {
-        replies.get(reply.seq ?? -1)?.(reply);
-        replies.delete(reply.seq ?? -1);
+        const seq =
+          "seq" in reply && typeof reply.seq === "number" ? reply.seq : -1;
+        replies.get(seq)?.(reply);
+        replies.delete(seq);
         return;
       }
 
@@ -368,7 +384,7 @@ async function execute(
 
   transport.send({ t: "started", runId: ctx.runId });
 
-  const invoke = async (): Promise<unknown> => {
+  const invoke = async () => {
     // Tables the runner already checked for collation drift: a driver the
     // handler builds over them (`jobsFromContext(ctx)`) stays silent instead
     // of repeating the runner's warning into this run's log. Recorded before
@@ -390,7 +406,15 @@ async function execute(
       return NOT_INVOKED;
     }
 
-    const module: unknown = await import(ctx.file);
+    const call = readCall(
+      await import(ctx.file),
+      ctx.file,
+      ctx.kind === "job" && ctx.job !== undefined,
+      {
+        run: () => context,
+        job: () => isolatedJob(transport, ctx, controller, replies, attempt),
+      },
+    );
 
     // Closed while the module was importing, which can take seconds on a
     // loaded machine: the handler is not called. Its module has been
@@ -403,13 +427,7 @@ async function execute(
       return NOT_INVOKED;
     }
 
-    return ctx.kind === "job" && ctx.job
-      ? await toHandler(
-          module,
-          ctx.file,
-          "job",
-        )(...isolatedJob(transport, ctx, controller, replies, attempt))
-      : await toHandler(module, ctx.file)(context);
+    return await call();
   };
 
   // A worker shares no pipe with its parent, so its console is captured here
@@ -462,6 +480,39 @@ async function execute(
       error: serializeError(attempt.failedWith ?? error),
     });
     finish(transport, 1);
+  }
+}
+
+/** What a handler or a processor returns, for an untyped one. */
+type HandlerResult = Awaited<ReturnType<RunnerHandler>>;
+
+/**
+ * Reads an imported module as the call the run makes: its handler, called
+ * with the run's context, or its processor, called with the isolated job.
+ * A module that is not one is refused when the call is made, not here, so a
+ * run closed while its module was importing reports the close.
+ */
+function readCall(
+  module: unknown,
+  file: string,
+  job: boolean,
+  inputs: {
+    run: () => RunContext;
+    job: () => [job: IsolatedJob, context: ProcessorContext];
+  },
+): () => Promise<HandlerResult> {
+  try {
+    if (job) {
+      const processor = readHandler(module, file, "job");
+      return async () => await processor(...inputs.job());
+    }
+    const handler = readHandler(module, file);
+    return async () => await handler(inputs.run());
+  } catch (error) {
+    // Thrown when called, inside the async `invoke`, which rejects with it.
+    return () => {
+      throw error;
+    };
   }
 }
 
@@ -606,7 +657,7 @@ function isolatedJob(
     stalledCount: record.stalledCount,
     // Narrowed as `Job` narrows it: only the two shapes `updateProgress`
     // accepts are shown, and a record from an older store may hold anything.
-    progress: asProgress(record.progress),
+    progress: readProgress(record.progress),
     // `?? null`, as `Job` has it: a record without one reads `null`, not
     // `undefined`.
     returnValue: record.returnValue ?? null,

@@ -8,7 +8,6 @@ import type {
   JobChannelOperation,
   JobChannelReplies,
   JobChannelReply,
-  JobChannelRequest,
 } from "../runner/protocol";
 import type { RunContext, SpawnOptions, WorkerOptions } from "../runner/types";
 import type { Logger } from "../shared/logger";
@@ -19,7 +18,8 @@ import type {
   ResolvedContainerTarget,
 } from "./container/target";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- JobDefinition is used by a JSDoc {@link} below
-import type { JobDefinition, JobDefinitions } from "./definitions";
+import type { JobDefinition } from "./definitions";
+import type { LogValue } from "@bunnery/common/lib/logging";
 import type {
   RemoteEndpointTarget,
   ResolvedEndpointTarget,
@@ -29,8 +29,9 @@ import type { JobProcessor, ProcessorContext } from "./types";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { deserializeError, serializeError } from "@bunnery/common";
+import { readError } from "@bunnery/common/contract";
 import { legacyExecutionModeHint } from "../runner/config";
-import { toHandler } from "../runner/executors/executor";
+import { readHandler } from "../runner/executors/executor";
 import { SpawnExecutor } from "../runner/executors/spawn";
 import { checkSpawnOptions } from "../runner/executors/spawnHardening";
 import { WorkerExecutor } from "../runner/executors/worker";
@@ -42,7 +43,13 @@ import {
   DEFAULT_KILL_TIMEOUT,
   DEFAULT_START_TIMEOUT,
 } from "../shared/constants";
-import { ConfigError, HandlerNotFoundError } from "../shared/errors";
+import {
+  ConfigError,
+  HandlerNotFoundError,
+  readContextValue,
+} from "../shared/errors";
+import { toJson } from "../shared/json";
+import { isMembers } from "../shared/members";
 import { resolveLogger } from "../shared/logger";
 import {
   ContainerExecutor,
@@ -50,6 +57,7 @@ import {
   containerOutputCutNotice,
 } from "./container/executor";
 import { AttemptLogWriter } from "./container/logWriter";
+import { JobDefinitions } from "./definitions";
 import {
   REMOTE_PROCESSOR,
   RemoteTarget,
@@ -252,8 +260,13 @@ export interface WorkerTargetContext {
     | {
         /** The processor is a function. */
         kind: "function";
-        /** The function itself. */
-        fn: JobProcessor<unknown, unknown>;
+        /**
+         * The function itself. A method, deliberately: its parameter is then
+         * checked both ways, so the worker's processor, typed for its own
+         * data, is the function handed here.
+         */
+        // eslint-disable-next-line @typescript-eslint/method-signature-style -- the method form keeps the parameter bivariant, so a processor typed for its own data fits
+        fn(job: Job, ctx: ProcessorContext): ReturnType<JobProcessor>;
       }
     | {
         /** The processor is a file. */
@@ -270,7 +283,7 @@ export interface WorkerTargetContext {
  * It is handed no driver (see {@link WorkerTargetContext}): every write goes
  * through `attempt.job`, deliberately.
  */
-export interface WorkerTargetExecutor {
+export interface WorkerTargetExecutor<TResult = unknown> {
   /**
    * What this target is called, reported as the heartbeat record's
    * `target.name` and in log lines: `"grpc-pool"`, say. Free text, 1 to 64
@@ -286,7 +299,7 @@ export interface WorkerTargetExecutor {
    * aborts: the worker aborts it on a timeout, a lost lock or a close, and
    * waits only a bounded time after that.
    */
-  run: (attempt: WorkerTargetAttempt) => Promise<unknown>;
+  run: (attempt: WorkerTargetAttempt) => Promise<TResult>;
   /**
    * Releases what the target holds between attempts: a connection, a pool.
    * Optional. Called once from `worker.close()`, after the worker's attempts
@@ -320,6 +333,31 @@ export interface WorkerTargetCloseOptions {
   force?: boolean;
 }
 
+/**
+ * The members of the worker's `Job` an attempt run off the worker's thread
+ * reaches: what {@link FileTargetExecutor.runDetached} reads and writes.
+ */
+type WorkerTargetJob = Pick<
+  Job,
+  | "id"
+  | "name"
+  | "data"
+  | "log"
+  | "updateProgress"
+  | "extendLock"
+  | "getChildrenValues"
+  | "getChildrenFailures"
+>;
+
+/** One attempt run off the worker's thread: {@link WorkerTargetAttempt} with only the job's members it reaches. */
+export interface DetachedTargetAttempt extends Omit<
+  WorkerTargetAttempt,
+  "job"
+> {
+  /** The worker's `Job`, or a view with the members a detached run reaches. */
+  job: WorkerTargetJob;
+}
+
 /** One attempt, as a {@link WorkerTargetExecutor} is handed it. */
 export interface WorkerTargetAttempt {
   /**
@@ -329,7 +367,7 @@ export interface WorkerTargetAttempt {
    * write lane, which the worker settles before it records how the job ended,
    * and which drops a progress value reported after the attempt was aborted.
    */
-  job: Job<unknown, unknown>;
+  job: Job;
   /**
    * The claimed record, as stored: the serialisable view to send across a
    * boundary — the same value `job.toJSON()` returns, without the copy. Do
@@ -351,7 +389,7 @@ export { defineProcessor } from "./types";
  * which is the part of a {@link JobDefinition} a processor file needs. Any
  * handler fits — its job's data and result types are its own.
  */
-interface ProcessorDefinition {
+interface ProcessorDefinition<TResult = unknown> {
   /** The job name it runs. */
   readonly name: string;
   /**
@@ -360,7 +398,7 @@ interface ProcessorDefinition {
    * inline one is still handed a `Job` rather than `never`.
    */
   // eslint-disable-next-line @typescript-eslint/method-signature-style -- the method form keeps the parameter bivariant, so a handler typed for its own data fits
-  handler(job: Job<unknown, unknown>, ctx: ProcessorContext): unknown;
+  handler(job: Job, ctx: ProcessorContext): TResult | Promise<TResult>;
 }
 
 /**
@@ -385,11 +423,10 @@ interface ProcessorDefinition {
  */
 export function defineProcessors(
   definitions: readonly ProcessorDefinition[] | JobDefinitions,
-): JobProcessor<unknown, unknown> {
-  const byName = new Map<string, JobProcessor<unknown, unknown>>();
-  const list: readonly ProcessorDefinition[] = Array.isArray(definitions)
-    ? definitions
-    : (definitions as JobDefinitions).all();
+): JobProcessor {
+  const byName = new Map<string, JobProcessor>();
+  const list: readonly ProcessorDefinition[] =
+    definitions instanceof JobDefinitions ? definitions.all() : definitions;
 
   for (const definition of list) {
     if (
@@ -407,7 +444,7 @@ export function defineProcessors(
     byName.set(
       definition.name,
       // eslint-disable-next-line @typescript-eslint/unbound-method -- a (job, context) function; this dispatch never bound `this`, and binding it now would change behaviour
-      definition.handler as JobProcessor<unknown, unknown>,
+      definition.handler,
     );
   }
 
@@ -460,31 +497,55 @@ export interface ResolvedWorkerTarget {
   file?: string;
 }
 
+/**
+ * Whether a factory's answer is a target's executor: a `name` of 1 to 64
+ * characters, a `run` function and, when given, a `close` function. The
+ * functions' signatures cannot be read at run time.
+ */
+function isTargetExecutor(value: unknown): value is WorkerTargetExecutor {
+  return (
+    isMembers(value) &&
+    typeof value.run === "function" &&
+    typeof value.name === "string" &&
+    value.name.length > 0 &&
+    value.name.length <= 64 &&
+    (value.close === undefined || typeof value.close === "function")
+  );
+}
+
+/** A factory's answer's `name`, for the refusal to name: `undefined` when it has none. */
+function readExecutorName(value: unknown): LogValue {
+  return isMembers(value) ? value.name : undefined;
+}
+
 /** Describes a bad `target` value for a message. */
-function describe(value: unknown): string {
+function describe(value: LogValue): string {
   if (typeof value === "string") {
     return `"${value}"`;
   }
   if (value && typeof value === "object" && "kind" in value) {
-    return `{ kind: ${describe(value.kind)} }`;
+    return `{ kind: ${describe(readContextValue(value.kind))} }`;
   }
   return String(value);
 }
 
 /** The `ConfigError` for a value that is not a target, with a hint when one helps. */
-function notATarget(value: unknown): ConfigError {
+function notATarget(value: LogValue): ConfigError {
   const mode =
     typeof value === "string"
       ? value
-      : value && typeof value === "object"
-        ? (value as { kind?: unknown }).kind
+      : value && typeof value === "object" && "kind" in value
+        ? value.kind
         : undefined;
   // The old spellings get their own hint: runners used them before 1r, so a
   // user who knew runners will type them.
   const hint = legacyExecutionModeHint(mode);
   return new ConfigError(
     `target must be ${MODES_TEXT}, not ${describe(value)}${hint}`,
-    { target: typeof value === "function" ? "function" : value },
+    {
+      target:
+        typeof value === "function" ? "function" : readContextValue(value),
+    },
   );
 }
 
@@ -493,47 +554,42 @@ function notATarget(value: unknown): ConfigError {
  * processor file. Throws a `ConfigError` for a bad value, before the worker
  * has any side effects; builds nothing.
  */
-export function resolveWorkerTarget(
-  /** The worker's options, read as plain JavaScript may have written them. */
-  options: {
-    target?: unknown;
-    isolation?: unknown;
-    isolationOptions?: unknown;
-  },
+export function resolveWorkerTarget<TProcessor>(
+  /**
+   * The worker's options. Plain JavaScript may have written them: the old
+   * `isolation` keys are refused by name, and every value is checked.
+   */
+  options: { target?: WorkerTarget },
   /** The worker's processor: a function, or a file's path or URL. */
-  processor: unknown,
+  processor: TProcessor,
 ): ResolvedWorkerTarget {
   // Not an alias: silently ignoring the old key would run a file meant for a
   // child process on the claim loop's own thread, with nothing to say so.
-  if (options.isolation !== undefined) {
+  if ("isolation" in options && options.isolation !== undefined) {
     throw new ConfigError(
       'isolation was replaced by target: use target: "child-process" (was "spawn") or "worker-thread" (was "worker")',
-      { isolation: options.isolation },
+      { isolation: readContextValue(options.isolation) },
     );
   }
-  if (options.isolationOptions !== undefined) {
+  if ("isolationOptions" in options && options.isolationOptions !== undefined) {
     throw new ConfigError(
       'isolationOptions was replaced by target: give the settings on the target itself, as { kind: "child-process", closeTimeout, killTimeout, spawn } or { kind: "worker-thread", closeTimeout, worker }',
-      { isolationOptions: options.isolationOptions },
+      { isolationOptions: readContextValue(options.isolationOptions) },
     );
   }
 
-  const target = options.target ?? "in-process";
+  const target: WorkerTarget = options.target ?? "in-process";
   const isFunction = typeof processor === "function";
 
   if (typeof target === "function") {
     return {
       kind: "custom",
-      factory: target as WorkerTargetFactory,
+      factory: target,
       ...(isFunction ? {} : { file: resolveProcessorFile(processor) }),
     };
   }
 
-  if (
-    target &&
-    typeof target === "object" &&
-    (target as { kind?: unknown }).kind === "container"
-  ) {
+  if (target && typeof target === "object" && target.kind === "container") {
     const container = resolveContainerTarget(target);
     if (isFunction) {
       throw new ConfigError(
@@ -551,11 +607,7 @@ export function resolveWorkerTarget(
     };
   }
 
-  if (
-    target &&
-    typeof target === "object" &&
-    (target as { kind?: unknown }).kind === "endpoint"
-  ) {
+  if (target && typeof target === "object" && target.kind === "endpoint") {
     const endpoint = resolveEndpointTarget(target);
     // The remote executor's handlers run the jobs: a processor here would
     // never be called, and silently ignoring one hides a mistake.
@@ -591,24 +643,26 @@ export function resolveWorkerTarget(
 }
 
 /** A string or object target as its object form, or a `ConfigError`. */
-function toLocalTarget(target: unknown): LocalWorkerTarget {
+function toLocalTarget(
+  target: WorkerTargetMode | LocalWorkerTarget,
+): LocalWorkerTarget {
   if (typeof target === "string") {
     if (!LOCAL_KINDS.has(target)) {
       throw notATarget(target);
     }
-    return { kind: target as WorkerTargetMode };
+    return { kind: target };
   }
 
-  if (!target || typeof target !== "object" || Array.isArray(target)) {
+  if (!isMembers(target)) {
     throw notATarget(target);
   }
 
-  const { kind } = target as { kind?: unknown };
+  const { kind } = target;
   if (typeof kind !== "string" || !LOCAL_KINDS.has(kind)) {
     throw notATarget(target);
   }
 
-  const allowed = LOCAL_KEYS[kind as WorkerTargetMode];
+  const allowed = LOCAL_KEYS[kind];
   for (const [key, value] of Object.entries(target)) {
     if (key === "kind" || value === undefined) {
       continue;
@@ -634,8 +688,8 @@ function toLocalTarget(target: unknown): LocalWorkerTarget {
     }
   }
 
-  if (kind === "child-process") {
-    const { spawn } = target as ChildProcessTarget;
+  if (target.kind === "child-process") {
+    const { spawn } = target;
     // The streams default to `"inherit"` here (`#executorFor`), which
     // `maxBuffer` cannot count.
     checkSpawnOptions(
@@ -650,7 +704,7 @@ function toLocalTarget(target: unknown): LocalWorkerTarget {
 
   // A copy, so a caller changing its object later cannot change a running
   // worker's tuning under it.
-  return { ...(target as LocalWorkerTarget) };
+  return { ...target };
 }
 
 /**
@@ -743,6 +797,12 @@ interface Runner {
 }
 
 /**
+ * What a run of a target that names no result type resolves with: the
+ * default result of {@link WorkerTargetExecutor}, a job's untyped result.
+ */
+type WorkerTargetRun = ReturnType<WorkerTargetExecutor["run"]>;
+
+/**
  * The built-in executor for a processor file, in any of the three local
  * kinds: imported once and called in-process, or run per attempt in a fresh
  * `Worker` or child process. Internal; a worker builds one from its `target`.
@@ -811,7 +871,7 @@ export class FileTargetExecutor implements WorkerTargetExecutor {
         /** The graceful close's promise, which a later call joins. */
         done: Promise<void>;
         /** Ends the graceful wait when `after` settles; runs once. */
-        finish: (after: Promise<unknown>) => void;
+        finish: (after: Promise<void>) => void;
       }
     | undefined;
 
@@ -841,7 +901,31 @@ export class FileTargetExecutor implements WorkerTargetExecutor {
    * its error — rebuilt by name when it crossed a boundary, so a worker can
    * still tell an `UnrecoverableJobError` from any other.
    */
-  async run({ job, record, context }: WorkerTargetAttempt): Promise<unknown> {
+  async run(attempt: WorkerTargetAttempt): WorkerTargetRun {
+    const target = this.#target;
+    if (target.kind === "in-process" && !this.#closed) {
+      this.#inProcess ??= import(this.file).then((module) =>
+        readHandler(module, this.file, "job"),
+      );
+      return await (
+        await this.#inProcess
+      )(attempt.job, attempt.context);
+    }
+    return await this.runDetached(attempt);
+  }
+
+  /**
+   * Runs one attempt off the worker's thread (a child process, a `Worker`
+   * or a container), as {@link run} does for those kinds. It reaches the job
+   * only through {@link WorkerTargetJob}'s members, so a caller that holds
+   * no `Job` (a remote executor's host) hands it a view with those alone.
+   * Refuses the in-process kind, which needs the whole `Job`.
+   */
+  async runDetached({
+    job,
+    record,
+    context,
+  }: DetachedTargetAttempt): WorkerTargetRun {
     const target = this.#target;
     if (this.#closed) {
       // Only reachable through a claim still in flight when a forced close
@@ -851,12 +935,9 @@ export class FileTargetExecutor implements WorkerTargetExecutor {
       );
     }
     if (target.kind === "in-process") {
-      this.#inProcess ??= import(this.file).then((module: unknown) =>
-        toHandler(module, this.file, "job"),
+      throw new Error(
+        `The in-process target of worker ${this.#runner.workerId} runs on its thread, not detached`,
       );
-      return await (
-        await this.#inProcess
-      )(job, context);
     }
 
     const { signal } = context;
@@ -1108,7 +1189,11 @@ export class FileTargetExecutor implements WorkerTargetExecutor {
 
   /** The container executor, built on first use. */
   #containerExecutor(target: ResolvedContainerTarget): ContainerExecutor {
-    this.#executor ??= new ContainerExecutor(
+    if (this.#executor instanceof ContainerExecutor) {
+      return this.#executor;
+    }
+    // A target's kind never changes, so nothing else was built first.
+    const executor = new ContainerExecutor(
       target,
       this.#owner(),
       this.file,
@@ -1118,7 +1203,8 @@ export class FileTargetExecutor implements WorkerTargetExecutor {
         logger: this.#logger,
       },
     );
-    return this.#executor as ContainerExecutor;
+    this.#executor = executor;
+    return executor;
   }
 
   /**
@@ -1235,7 +1321,7 @@ export class FileTargetExecutor implements WorkerTargetExecutor {
       }
     }
 
-    let finish!: (after: Promise<unknown>) => void;
+    let finish!: (after: Promise<void>) => void;
     const done = new Promise<void>((resolve) => {
       // Ref'd, deliberately — unlike every timer in `spawn.ts`, which unrefs
       // its escalation so a run never holds the process on its own account.
@@ -1419,11 +1505,11 @@ export class FileTargetExecutor implements WorkerTargetExecutor {
  * function processor run in-process, which the worker calls directly.
  * Called from the worker's constructor once its id and logger exist.
  */
-export function buildTargetExecutor(
+export function buildTargetExecutor<TData, TResult>(
   /** The resolved target. */
   resolved: ResolvedWorkerTarget,
   /** The worker's processor, handed to a factory. */
-  processor: unknown,
+  processor: JobProcessor<TData, TResult> | string | URL,
   /** The worker, as a factory's context describes it. */
   worker: Runner & { logger: Logger },
 ): WorkerTargetExecutor | undefined {
@@ -1434,34 +1520,21 @@ export function buildTargetExecutor(
       workerId: worker.workerId,
       logger: worker.logger,
       processor:
-        resolved.file === undefined
-          ? {
-              kind: "function",
-              fn: processor as JobProcessor<unknown, unknown>,
-            }
-          : { kind: "file", path: resolved.file },
-    }) as Partial<WorkerTargetExecutor> | null | undefined;
+        typeof processor === "function"
+          ? { kind: "function", fn: processor }
+          : {
+              kind: "file",
+              path: resolved.file ?? resolveProcessorFile(processor),
+            },
+    });
 
-    if (
-      !executor ||
-      typeof executor !== "object" ||
-      typeof executor.run !== "function" ||
-      typeof executor.name !== "string" ||
-      executor.name.length === 0 ||
-      executor.name.length > 64 ||
-      (executor.close !== undefined && typeof executor.close !== "function")
-    ) {
+    if (!isTargetExecutor(executor)) {
       throw new ConfigError(
         "A target factory must return { name, run, close? }, with a name of 1 to 64 characters",
-        {
-          name:
-            executor && typeof executor === "object"
-              ? executor.name
-              : undefined,
-        },
+        { name: readExecutorName(executor) },
       );
     }
-    return executor as WorkerTargetExecutor;
+    return executor;
   }
 
   if (resolved.endpoint) {
@@ -1552,28 +1625,62 @@ function isJobChannelOperation(value: unknown): value is JobChannelOperation {
 }
 
 /**
+ * A job-channel request as the worker reads it. `ms` is `null` when the
+ * request carried one that is not a number (`NaN` arrives as `null` over
+ * JSON), which is not the same as none.
+ */
+interface ChannelRequest {
+  /** The operation asked for. */
+  operation: JobChannelOperation;
+  /** Pairs the reply with the request; `-1` when the request had none. */
+  seq: number;
+  /** The line to log, for `"log"`, when it is a string. */
+  line: string | undefined;
+  /** For `"heartbeat"`: the lock extension asked for, in milliseconds. */
+  ms: number | null | undefined;
+}
+
+/**
+ * Reads a handler message as a job-channel request: `undefined` for any
+ * other message, or one naming an operation this worker does not answer.
+ */
+function readChannelRequest(data: unknown): ChannelRequest | undefined {
+  if (typeof data !== "object" || data === null || !(JOB_CHANNEL in data)) {
+    return undefined;
+  }
+  const operation = data[JOB_CHANNEL];
+  if (!isJobChannelOperation(operation)) {
+    return undefined;
+  }
+  const seq = "seq" in data && typeof data.seq === "number" ? data.seq : -1;
+  const line =
+    "line" in data && typeof data.line === "string" ? data.line : undefined;
+  const ms =
+    !("ms" in data) || data.ms === undefined
+      ? undefined
+      : typeof data.ms === "number"
+        ? data.ms
+        : null;
+  return { operation, seq, line, ms };
+}
+
+/**
  * Answers one request an off-thread job made of its worker, using the real
  * `Job` here in the worker, which has the driver the child lacks.
  */
-async function answer(
+async function answer<TMessage>(
   handle: ExecutorHandle | undefined,
-  data: unknown,
-  job: Job<unknown, unknown>,
+  data: TMessage,
+  job: WorkerTargetJob,
   context: ProcessorContext,
   signal: AbortSignal,
 ): Promise<void> {
-  const request = data as Partial<JobChannelRequest> | null;
-
-  if (!handle || !request || typeof request !== "object") {
+  const request = readChannelRequest(data);
+  if (!handle || request === undefined) {
     return;
   }
 
-  const operation = request[JOB_CHANNEL];
-  if (!isJobChannelOperation(operation)) {
-    return;
-  }
-
-  const seq = request.seq ?? -1;
+  const { operation, seq } = request;
   let reply: JobChannelReply;
 
   try {
@@ -1602,8 +1709,8 @@ async function answer(
 /** What one job-channel operation answers, from the worker's real `Job`. */
 async function valueFor(
   operation: JobChannelOperation,
-  request: Partial<JobChannelRequest>,
-  job: Job<unknown, unknown>,
+  request: ChannelRequest,
+  job: WorkerTargetJob,
   context: ProcessorContext,
   signal: AbortSignal,
 ): Promise<JobChannelReplies[JobChannelOperation]> {
@@ -1630,11 +1737,20 @@ async function valueFor(
           // A non-number (NaN arrives as null over JSON) falls back to
           // extendLock's own default — this worker's lockDuration, through
           // the owned view's hook — as it would in-process.
-          typeof request.ms === "number" ? request.ms : undefined,
+          request.ms ?? undefined,
         )) && !signal.aborted
       );
     case "childrenValues":
-      return await job.getChildrenValues();
+      // As JSON, which is how they cross the boundary: a value JSON cannot
+      // hold is left out, as `JSON.stringify` leaves it out.
+      return Object.fromEntries(
+        Object.entries(await job.getChildrenValues()).flatMap(
+          ([key, value]) => {
+            const json = toJson(value);
+            return json === undefined ? [] : [[key, json]];
+          },
+        ),
+      );
     case "childrenFailures":
       return Object.fromEntries(
         Object.entries(await job.getChildrenFailures()).map(([key, error]) => [
@@ -1646,7 +1762,7 @@ async function valueFor(
 }
 
 /** An absolute path for a processor file, or a `ConfigError` saying why not. */
-function resolveProcessorFile(file: unknown, cwd?: string): string {
+function resolveProcessorFile<TFile>(file: TFile, cwd?: string): string {
   if (typeof file !== "string" && !(file instanceof URL)) {
     throw new ConfigError(
       "A worker's processor must be a function, or a processor file's path or URL",
@@ -1666,7 +1782,7 @@ function resolveProcessorFile(file: unknown, cwd?: string): string {
     return Bun.resolveSync(file, cwd ?? process.cwd());
   } catch (error) {
     throw new ConfigError(
-      `Cannot resolve the processor file "${file}": ${(error as Error).message}`,
+      `Cannot resolve the processor file "${file}": ${readError(error).message}`,
       { file, cwd },
     );
   }

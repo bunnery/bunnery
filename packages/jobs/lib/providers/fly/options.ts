@@ -1,3 +1,4 @@
+import type { Fields } from "./read";
 /** The option checks `flyMachines` makes. */
 
 /** One validation issue, the shape `toStandardSchema` takes. */
@@ -10,7 +11,7 @@ export interface Issue {
 
 /** Checks a required non-empty string option, recording an issue when it is not one. */
 export function requiredString(
-  given: Record<string, unknown>,
+  given: Fields,
   name: string,
   issues: Issue[],
   pattern?: RegExp,
@@ -32,7 +33,7 @@ export function requiredString(
 
 /** Checks an optional duration in ms within `[min, max]`. */
 export function optionalMs(
-  given: Record<string, unknown>,
+  given: Fields,
   name: string,
   fallback: number,
   min: number,
@@ -58,7 +59,7 @@ export function optionalMs(
 
 /** Checks the optional `endpoint`: an absolute http(s) URL, without its trailing slash. */
 export function endpointOption(
-  given: Record<string, unknown>,
+  given: Fields,
   fallback: string,
   issues: Issue[],
 ): string {

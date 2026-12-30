@@ -74,6 +74,22 @@ export type Element<T> = T extends readonly (infer U extends unknown)[]
   ? U
   : never;
 
+// A Standard Schema's unread side, as a type argument of StandardSchemaV1.
+interface StandardSchemaV1<TInput, TOutput> {
+  input: TInput;
+  output: TOutput;
+}
+interface OtherSchema<TInput, TOutput> {
+  input: TInput;
+  output: TOutput;
+}
+export interface Schemas {
+  producer?: StandardSchemaV1<Foo, unknown>;
+  processor?: StandardSchemaV1<unknown, Foo>;
+  other?: OtherSchema<Foo, unknown>; // expect: unknown
+  nested?: StandardSchemaV1<Foo, unknown[]>; // expect: unknown
+}
+
 // Everything else is reported.
 export const anyValue: any = 1; // expect: any
 export const cast = JSON.parse("1") as number; // expect: assertion

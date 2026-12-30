@@ -1,9 +1,11 @@
 import type { JobsDriver } from "../drivers/index";
 import type { LoggerLike } from "../shared/logger";
 import type { BunRunnerOptions, RunnerInfo } from "./types";
+import { readError } from "@bunnery/common/contract";
 import { ConfigError, RunnerNotFoundError } from "../shared/errors";
 import { assertNamespace, assertSegment } from "../shared/keys";
 import { BunRunner } from "./BunRunner";
+import { readDeclared } from "./declared";
 import { RunnerController } from "./RunnerController";
 
 /** Options for a {@link BunRunnerManager}. */
@@ -46,8 +48,8 @@ export class BunRunnerManager {
   /** Driver shared by runners this manager creates. */
   readonly driver?: JobsDriver;
 
-  /** Registered runners, by id. */
-  readonly #runners = new Map<string, BunRunner<any, any>>();
+  /** Registered runners, by id, whatever their declared types. */
+  readonly #runners = new Map<string, BunRunner>();
   /** Logger passed to runners this manager creates. */
   readonly #logger?: LoggerLike;
 
@@ -82,14 +84,10 @@ export class BunRunnerManager {
       runnerOrOptions instanceof BunRunner
         ? runnerOrOptions
         : new BunRunner<TArgs, TResult, TToHandler, TFromHandler>({
-            ...(runnerOrOptions as BunRunnerOptions<TArgs>),
+            ...runnerOrOptions,
             namespace: this.namespace,
-            driver:
-              (runnerOrOptions as BunRunnerOptions<TArgs>).driver ??
-              this.driver,
-            logger:
-              (runnerOrOptions as BunRunnerOptions<TArgs>).logger ??
-              this.#logger,
+            driver: runnerOrOptions.driver ?? this.driver,
+            logger: runnerOrOptions.logger ?? this.#logger,
           });
 
     if (runner.namespace !== this.namespace) {
@@ -123,12 +121,16 @@ export class BunRunnerManager {
   ): BunRunner<TArgs, TResult, TToHandler, TFromHandler> | undefined {
     // The registry holds runners of every declared type, so the caller names
     // the one it registered; nothing at runtime can check it.
-    return this.#runners.get(id) as
-      BunRunner<TArgs, TResult, TToHandler, TFromHandler> | undefined;
+    const runner = this.#runners.get(id);
+    return runner === undefined
+      ? undefined
+      : readDeclared<BunRunner<TArgs, TResult, TToHandler, TFromHandler>>(
+          runner,
+        );
   }
 
-  /** Every registered runner. */
-  list(): BunRunner<any, any>[] {
+  /** Every registered runner, as an untyped one. */
+  list(): BunRunner[] {
     return [...this.#runners.values()];
   }
 
@@ -182,7 +184,7 @@ export class BunRunnerManager {
 
     if (failures.length > 0) {
       throw new AggregateError(
-        failures.map((failure) => failure.reason as Error),
+        failures.map((failure) => readError(failure.reason)),
         `${failures.length} runner(s) failed to stop`,
       );
     }

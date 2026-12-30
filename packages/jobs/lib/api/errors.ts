@@ -36,6 +36,10 @@ import {
   API_ERROR_STATUS,
   API_INTERNAL_ERROR_CODES,
 } from "./contract/constants";
+import type { ErrorContext } from "../shared/errors";
+import type { JsonValue } from "@bunnery/common/contract";
+import { readJsonClone } from "../remote/json";
+import { readError } from "@bunnery/common/contract";
 
 /**
  * The API's error model: one body shape (RFC 9457 problem details), one table
@@ -168,13 +172,13 @@ export function problemType(code: string): string {
 /** Options for an {@link ApiError}. */
 export interface ApiErrorOptions {
   /** Safe, client-visible context. Never put secrets or causes here. */
-  context?: Record<string, unknown>;
+  context?: ErrorContext;
   /** Extra response headers, e.g. `Retry-After`. */
   headers?: Record<string, string>;
   /** Validation issues, for `VALIDATION`. */
   issues?: ProblemIssueDto[];
-  /** The underlying error, for logs. Never sent. */
-  cause?: unknown;
+  /** The underlying error, for logs. Never sent. A caught value goes through `readError` first. */
+  cause?: Error;
 }
 
 /**
@@ -215,21 +219,25 @@ export class ApiError extends JobsError {
  * exported there (it is landing with the adapters' final error handler); this
  * is the same rule, kept local until then.
  */
-export function errorStatusCode(error: unknown): number {
+export function errorStatusCode<TError>(error: TError): number {
   if (typeof error === "object" && error !== null) {
-    for (const key of ["status", "statusCode"] as const) {
-      const value = (error as Record<string, unknown>)[key];
-      if (
-        typeof value === "number" &&
-        Number.isInteger(value) &&
-        value >= 400 &&
-        value < 600
-      ) {
-        return value;
-      }
-    }
+    return (
+      readErrorStatus("status" in error ? error.status : undefined) ??
+      readErrorStatus("statusCode" in error ? error.statusCode : undefined) ??
+      500
+    );
   }
   return 500;
+}
+
+/** `value` when it is a 4xx/5xx status number, else `undefined`. */
+function readErrorStatus(value: unknown): number | undefined {
+  return typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 400 &&
+    value < 600
+    ? value
+    : undefined;
 }
 
 /**
@@ -249,7 +257,8 @@ function isValidationError(error: unknown): error is ValidationError {
     error instanceof ValidationError ||
     (error instanceof Error &&
       error.name === "ValidationError" &&
-      Array.isArray((error as { issues?: unknown }).issues))
+      "issues" in error &&
+      Array.isArray(error.issues))
   );
 }
 
@@ -286,10 +295,10 @@ export type ProblemCallSite =
  * Narrows an error by where it was thrown. Returns an {@link ApiError} when the
  * call site changes its meaning, else the error unchanged.
  */
-export function mapCallSiteError(
-  error: unknown,
+export function mapCallSiteError<TError>(
+  error: TError,
   site: ProblemCallSite,
-): unknown {
+): TError | ApiError {
   if (
     site === "setLimits" &&
     error instanceof ConfigError &&
@@ -359,7 +368,7 @@ interface Classified {
   /** A client-visible detail, used only below 500. */
   detail?: string;
   /** Safe context. */
-  context?: Record<string, unknown>;
+  context?: ErrorContext;
   /** Extra headers. */
   headers?: Record<string, string>;
   /** Validation issues. */
@@ -375,8 +384,32 @@ const FOREIGN_CODES: Partial<Record<number, ApiErrorCode>> = {
   429: "RATE_LIMITED",
 };
 
+/**
+ * The first worker a `WorkerStateConflictError`'s `context.workers` names,
+ * as `{ id, state }`, or `undefined` when it names none.
+ */
+function readFirstWorker(
+  workers: unknown,
+): { id: string; state: string } | undefined {
+  return Array.isArray(workers) ? readWorkerRef(workers[0]) : undefined;
+}
+
+/** A worker named as `{ id, state }`, or `undefined` when it is not one. */
+function readWorkerRef(
+  first: unknown,
+): { id: string; state: string } | undefined {
+  return typeof first === "object" &&
+    first !== null &&
+    "id" in first &&
+    typeof first.id === "string" &&
+    "state" in first &&
+    typeof first.state === "string"
+    ? { id: first.id, state: first.state }
+    : undefined;
+}
+
 /** Applies the mapping table. */
-function classify(error: unknown): Classified {
+function classify<TError>(error: TError): Classified {
   if (error instanceof ApiError) {
     return {
       status: error.status,
@@ -438,10 +471,7 @@ function classify(error: unknown): Classified {
     // `WorkerStateConflictError` from `WorkerController.pause()`/`resume()`, when
     // a worker changed state between a lifecycle route's own check and the
     // call — answered as that check answers: 409, naming the first worker.
-    const workers = (
-      error.context as { workers?: { id: string; state: string }[] }
-    ).workers;
-    const first = workers?.[0];
+    const first = readFirstWorker(error.context?.workers);
     return {
       status: 409,
       code: "WORKER_STATE_CONFLICT",
@@ -542,7 +572,7 @@ function classify(error: unknown): Classified {
     status < 500 &&
     error instanceof Error &&
     error.message !== "" &&
-    (error as { expose?: unknown }).expose !== false;
+    !("expose" in error && error.expose === false);
   return {
     status,
     code: FOREIGN_CODES[status] ?? `HTTP_${status}`,
@@ -557,11 +587,27 @@ export interface ToProblemOptions {
 }
 
 /**
+ * A problem's context as JSON writes it: each value as `JSON.stringify` would
+ * send it (a `Date` as its ISO string), and one with no JSON form (`undefined`,
+ * a function, a `bigint`, a cycle) left out.
+ */
+function wireContext(context: ErrorContext): Record<string, JsonValue> {
+  const out: Record<string, JsonValue> = {};
+  for (const [key, value] of Object.entries(context)) {
+    const json = readJsonClone(value);
+    if (json !== undefined) {
+      out[key] = json;
+    }
+  }
+  return out;
+}
+
+/**
  * Maps any thrown value to a problem. A 5xx always carries its generic title as
  * `detail`, never the error's message.
  */
-export function toProblem(
-  error: unknown,
+export function toProblem<TError>(
+  error: TError,
   options?: ToProblemOptions,
 ): ProblemResult {
   const classified = classify(error);
@@ -579,8 +625,9 @@ export function toProblem(
   if (classified.issues && classified.issues.length > 0) {
     problem.issues = classified.issues;
   }
-  if (classified.context && Object.keys(classified.context).length > 0) {
-    problem.context = classified.context;
+  const context = classified.context && wireContext(classified.context);
+  if (context && Object.keys(context).length > 0) {
+    problem.context = context;
   }
   return {
     status: classified.status,
@@ -664,10 +711,10 @@ export interface ApiFailureLogFields {
  * - any other 5xx at `error`, with the error and so its stack;
  * - a 4xx at `debug`, with the error.
  */
-export function logApiFailure(
+export function logApiFailure<TError>(
   logger: Logger,
   message: string,
-  error: unknown,
+  error: TError,
   result: ProblemResult,
   request: ApiFailureLogFields,
 ): void {
@@ -683,9 +730,9 @@ export function logApiFailure(
       retryAfter: retryAfterOf(result),
     });
   } else if (result.status >= 500) {
-    logger.error(message, { error, ...base });
+    logger.error(message, { error: readError(error), ...base });
   } else {
-    logger.debug(message, { error, ...base });
+    logger.debug(message, { error: readError(error), ...base });
   }
 }
 

@@ -40,7 +40,7 @@ export function docsRoutes(config: ResolvedJobsApiConfig): AnyRouteDef[] {
   return [
     defineRoute({
       method: "GET",
-      path: docs.openapiPath as `/${string}`,
+      path: docs.openapiPath,
       operationId: "getOpenApiDocument",
       action: "docs.read",
       mode: "any",
@@ -52,7 +52,7 @@ export function docsRoutes(config: ResolvedJobsApiConfig): AnyRouteDef[] {
     }),
     defineRoute({
       method: "GET",
-      path: docs.asyncapiPath as `/${string}`,
+      path: docs.asyncapiPath,
       operationId: "getAsyncApiDocument",
       action: "docs.read",
       mode: "any",
@@ -79,7 +79,7 @@ export function docsRoutes(config: ResolvedJobsApiConfig): AnyRouteDef[] {
     }),
     defineRoute({
       method: "GET",
-      path: docs.uiPath as `/${string}`,
+      path: docs.uiPath,
       operationId: "getDocsUi",
       action: "docs.read",
       mode: "any",
@@ -94,7 +94,7 @@ export function docsRoutes(config: ResolvedJobsApiConfig): AnyRouteDef[] {
     }),
     defineRoute({
       method: "GET",
-      path: docs.asyncapiUiPath as `/${string}`,
+      path: docs.asyncapiUiPath,
       operationId: "getAsyncApiUi",
       action: "docs.read",
       mode: "any",

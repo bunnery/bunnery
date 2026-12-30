@@ -24,8 +24,7 @@ export function jobsLiveUrl(
   apiUrl: string,
   base?: string,
 ): string {
-  const page =
-    base ?? (globalThis as { location?: { href?: string } }).location?.href;
+  const page = base ?? pageHref();
   let api: URL;
   try {
     api = new URL(apiUrl, page);
@@ -42,4 +41,20 @@ export function jobsLiveUrl(
   }
   url.pathname = websocket.path;
   return url.toString();
+}
+
+/** The page's address, where there is one (a browser's `location`). */
+function pageHref(): string | undefined {
+  // A browser declares `location`; elsewhere it is absent, so it is optional.
+  const scope: {
+    readonly location?: object | null;
+    readonly Object: ObjectConstructor;
+  } = globalThis;
+  const { location } = scope;
+  return typeof location === "object" &&
+    location !== null &&
+    "href" in location &&
+    typeof location.href === "string"
+    ? location.href
+    : undefined;
 }

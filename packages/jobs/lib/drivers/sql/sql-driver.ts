@@ -1,15 +1,10 @@
-import type {
-  Logger,
-  LoggerLike,
-  LogLevel,
-  SerializedError,
-} from "@bunnery/common";
+import { readError } from "@bunnery/common/contract";
+import type { Logger, LoggerLike, SerializedError } from "@bunnery/common";
 import type { SQL } from "bun";
 import type {
   ConnectionInput,
   ConnectionOptions,
 } from "../../shared/connection";
-import type { RunLogStream } from "../../shared/constants";
 import type {
   AddedRange,
   ChildOutcome,
@@ -44,7 +39,6 @@ import type {
   QueueRef,
   QueueStateEntry,
   RepeatRecord,
-  ResolvedJobOptions,
   Retention,
   RunLogAppendResult,
   RunLogCaps,
@@ -161,6 +155,7 @@ import {
   PendingBuffer,
   resolveMetricsOptions,
   RUNNER_RUN_COUNTERS,
+  zeroCounters,
   splitWorkerMetricsEntity,
   uniqueWorkerRefs,
   workerMetricsEntity,
@@ -206,6 +201,36 @@ import {
   readColumns,
   syncSqlSchema,
 } from "./sync";
+import type {
+  SqlBind,
+  SqlCell,
+  SqlDocumentCell,
+  SqlParam,
+  SqlRow,
+} from "./values";
+import type { JsonValue } from "@bunnery/common/contract";
+import {
+  defaultStoredOptions,
+  isJobState,
+  listenerOfKind,
+  readJobState,
+  readLogLevel,
+  readNullableText,
+  readRunLogStream,
+  isWorkerInfo,
+} from "../readers";
+import { cellText, jsonCell } from "./values";
+import {
+  readFlowDocument,
+  readQueueMeta,
+  readQueueStateEntry,
+  readRepeatRecord,
+  readRunnerState,
+  readSerializedError,
+  readSerializedErrors,
+  readStoredJobOptions,
+} from "../records";
+import { isDriverEvent } from "../../shared/events";
 
 /**
  * A driver backed by a SQL database.
@@ -277,7 +302,7 @@ function columnIndices(columns: readonly string[]): readonly number[] {
   }
 
   const indices = columns.map((column) =>
-    JOB_COLUMNS.indexOf(column as (typeof JOB_COLUMNS)[number]),
+    JOB_COLUMNS.findIndex((name) => name === column),
   );
   COLUMN_INDICES.set(columns, indices);
 
@@ -356,7 +381,7 @@ interface MatchedAssignment {
   /** The column written. */
   column: string;
   /** The value bound for it, already encoded (`jsonIn` for a JSON column). */
-  value: unknown;
+  value: SqlParam;
   /**
    * Whether the column holds JSON, so MySQL's match read compares it as JSON
    * rather than as text. MariaDB stores JSON as text and compares it so.
@@ -377,7 +402,7 @@ interface RewriteRow {
   /** Its `attempts_made`, likewise. */
   attempts_made: number | string;
   /** Its `opts` document, as the client returned it. */
-  opts: unknown;
+  opts: SqlCell;
 }
 
 /**
@@ -447,7 +472,7 @@ function prefixSuccessor(value: string): string {
 export function queueStateListStatement(
   dialect: SqlDialect,
   table: string,
-  bind: (value: unknown) => string,
+  bind: SqlBind,
   options: {
     /** The namespace. */
     ns: string;
@@ -585,7 +610,7 @@ const JOB_ORDER_COLUMNS: Record<JobOrderField, string> = {
 export function countAddedStatement(
   dialect: SqlDialect,
   table: string,
-  bind: (value: unknown) => string,
+  bind: SqlBind,
   options: {
     /** The namespace. */
     ns: string;
@@ -641,7 +666,7 @@ export function countAddedStatement(
 export function rewritePageStatement(
   dialect: SqlDialect,
   table: string,
-  bind: (value: unknown) => string,
+  bind: SqlBind,
   options: {
     /** The namespace. */
     ns: string;
@@ -679,20 +704,33 @@ export function rewritePageStatement(
  * without TLS, and `allowPublicKeyRetrieval` was not set. Read through the
  * `cause` chain, since it may arrive wrapped.
  */
-function isPublicKeyRetrievalRefusal(error: unknown): boolean {
-  for (let at = error, depth = 0; at != null && depth < 5; depth++) {
-    if (typeof at !== "object") {
-      break;
-    }
-    if (
-      (at as { code?: unknown }).code ===
-      "ERR_MYSQL_PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED"
-    ) {
-      return true;
-    }
-    at = (at as { cause?: unknown }).cause;
+function isPublicKeyRetrievalRefusal<TError>(error: TError): boolean {
+  return causeChain(error).some(
+    (link) =>
+      "code" in link &&
+      link.code === "ERR_MYSQL_PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED",
+  );
+}
+
+/** `value` when it is an object (not `null`, not a function), else `undefined`. */
+function objectOf<TValue>(value: TValue): (TValue & object) | undefined {
+  return typeof value === "object" && value !== null ? value : undefined;
+}
+
+/**
+ * The links of a thrown value's `cause` chain, outermost first: at most
+ * five, ending at the first link that is not an object.
+ */
+function causeChain<TError>(error: TError): object[] {
+  const links: object[] = [];
+  for (
+    let at: object | undefined = objectOf(error);
+    at !== undefined && links.length < 5;
+    at = "cause" in at ? objectOf(at.cause) : undefined
+  ) {
+    links.push(at);
   }
-  return false;
+  return links;
 }
 
 /**
@@ -703,7 +741,7 @@ function isPublicKeyRetrievalRefusal(error: unknown): boolean {
  * engine's error sits one or more `cause` links below the driver's wrapper,
  * so the whole chain is read.
  */
-function isMissingLogKey(error: unknown): boolean {
+function isMissingLogKey<TError>(error: TError): boolean {
   return isMissingColumn(error, "log_key");
 }
 
@@ -724,42 +762,32 @@ function isMissingLogKey(error: unknown): boolean {
  * line reads back identically here and on the backends that simply store
  * nothing for them.
  */
-function toRunLogLine(row: Record<string, unknown>): RunLogLine {
-  const level = row.level == null ? undefined : (String(row.level) as LogLevel);
+function toRunLogLine(row: SqlRow): RunLogLine {
+  const level = readLogLevel(row.level);
 
   return {
     seq: Number(row.line_no),
-    stream: String(row.stream) as RunLogStream,
+    stream: readRunLogStream(row.stream),
     at: Number(row.at),
-    text: String(row.message),
+    text: cellText(row.message),
     ...(level === undefined ? {} : { level }),
     ...(Number(row.truncated) === 1 ? { truncated: true as const } : {}),
   };
 }
 
-function isMissingColumn(error: unknown, column: string): boolean {
+function isMissingColumn<TError>(error: TError, column: string): boolean {
   const named = new RegExp(`\\b${column}\\b`);
 
-  for (let at = error, depth = 0; at != null && depth < 5; depth++) {
-    if (typeof at !== "object") {
-      break;
-    }
-
-    const message = String((at as { message?: unknown }).message ?? "");
-
-    if (
+  return causeChain(error).some((link) => {
+    const message =
+      "message" in link && typeof link.message === "string" ? link.message : "";
+    return (
       named.test(message) &&
       /does not exist|unknown column|no such column|has no column named/i.test(
         message,
       )
-    ) {
-      return true;
-    }
-
-    at = (at as { cause?: unknown }).cause;
-  }
-
-  return false;
+    );
+  });
 }
 
 /**
@@ -840,7 +868,7 @@ const STAMP_COLUMNS_RECHECK_MS = 60_000;
  * Whether an error is the engine saying one of the attribution stamp's
  * columns does not exist — a table from before attribution, not yet synced.
  */
-function isMissingStampColumn(error: unknown): boolean {
+function isMissingStampColumn<TError>(error: TError): boolean {
   return STAMP_COLUMNS.some((column) => isMissingColumn(error, column));
 }
 
@@ -1024,7 +1052,7 @@ interface MetricReadRange {
  */
 function counterBucketsOf<K extends string>(
   /** Rows carrying `bucket` and each counter column. */
-  rows: readonly Record<string, unknown>[],
+  rows: readonly SqlRow[],
   /** The buckets wanted. */
   range: MetricReadRange,
   /** The counter columns. */
@@ -1032,11 +1060,12 @@ function counterBucketsOf<K extends string>(
 ): CounterBucket<Record<K, number>>[] {
   return mergeCounterBuckets(
     rows.map((row) => {
-      const bucket: Record<string, number> = { at: Number(row.bucket) };
+      const counts: Record<string, number> = {};
       for (const key of keys) {
-        bucket[key] = Number(row[key]) || 0;
+        counts[key] = Number(row[key]) || 0;
       }
-      return bucket as { at: number } & Record<K, number>;
+      const typed: Record<K, number> = counts;
+      return { ...typed, at: Number(row.bucket) };
     }),
     range,
     keys,
@@ -1046,7 +1075,7 @@ function counterBucketsOf<K extends string>(
 /** Stored duration rows as sparse buckets, histogram included. */
 function durationBucketsOf(
   /** Rows carrying `bucket`, the duration statistics and the 25 bins. */
-  rows: readonly Record<string, unknown>[],
+  rows: readonly SqlRow[],
   /** The buckets wanted. */
   range: MetricReadRange,
 ): RawDurationBucket[] {
@@ -1065,7 +1094,7 @@ function durationBucketsOf(
  * Every figure through `Number`: Postgres answers a `SUM` over integers as
  * `numeric`, which arrives as a string — and `"3" + "4"` is `"34"`.
  */
-function durationStatsOf(row: Record<string, unknown>): DurationStats {
+function durationStatsOf(row: SqlRow): DurationStats {
   return {
     count: Number(row.dur_count) || 0,
     sumMs: Number(row.dur_sum_ms) || 0,
@@ -1079,7 +1108,7 @@ function durationStatsOf(row: Record<string, unknown>): DurationStats {
 /** Stored busyness rows as sparse buckets. */
 function busynessBucketsOf(
   /** Rows carrying `bucket` and the busyness columns. */
-  rows: readonly Record<string, unknown>[],
+  rows: readonly SqlRow[],
   /** The buckets wanted. */
   range: MetricReadRange,
 ): RawBusynessBucket[] {
@@ -1090,7 +1119,7 @@ function busynessBucketsOf(
 }
 
 /** One row's busyness statistics, whether a stored bucket or a grouped sum. */
-function busynessStatsOf(row: Record<string, unknown>): BusynessStats {
+function busynessStatsOf(row: SqlRow): BusynessStats {
   return {
     samples: Number(row.samples) || 0,
     activeSum: Number(row.active_sum) || 0,
@@ -1101,12 +1130,10 @@ function busynessStatsOf(row: Record<string, unknown>): BusynessStats {
 }
 
 /** Rows grouped by their `entity` column, each group in the order it came. */
-function rowsByEntity(
-  rows: readonly Record<string, unknown>[],
-): Map<string, Record<string, unknown>[]> {
-  const grouped = new Map<string, Record<string, unknown>[]>();
+function rowsByEntity(rows: readonly SqlRow[]): Map<string, SqlRow[]> {
+  const grouped = new Map<string, SqlRow[]>();
   for (const row of rows) {
-    const entity = String(row.entity);
+    const entity = cellText(row.entity);
     let group = grouped.get(entity);
     if (!group) {
       group = [];
@@ -1436,22 +1463,36 @@ function resolveSchemaOption(
  * same object without one, so a driver without a schema writes exactly what
  * it always has.
  */
-function qualifyTables<T extends Record<string, string>>(
-  tables: T,
+function qualifyTables<K extends string>(
+  tables: Record<K, string>,
   schema: string | undefined,
-): T {
+): Record<K, string> {
   if (schema === undefined) {
     return tables;
   }
-  return Object.fromEntries(
-    Object.entries(tables).map(([key, name]) => [key, `"${schema}".${name}`]),
-  ) as T;
+  const qualified = { ...tables };
+  for (const key in qualified) {
+    qualified[key] = `"${schema}".${tables[key]}`;
+  }
+  return qualified;
 }
 
 /** Instance numbers for clients whose target cannot be read. */
 const anonymousClients = new WeakMap<SQL, number>();
 /** The last instance number handed out in `anonymousClients`. */
 let anonymousClientCount = 0;
+
+/** The parts of Bun's client options that name the server. */
+interface ClientTarget {
+  /** The server's host, as configured. */
+  hostname?: string | undefined;
+  /** The server's port, defaulted by the client. */
+  port?: number | string | undefined;
+  /** The database. */
+  database?: string | undefined;
+  /** SQLite's file. */
+  filename?: URL | string | undefined;
+}
 
 /**
  * The guard key for a driver's tables (see `collation-guard.ts`): the engine,
@@ -1467,21 +1508,8 @@ function collationGuardKey(
   sql: SQL,
   tables: Record<SqlTable, string>,
 ): string {
-  const client = (
-    sql as {
-      /** What Bun's client was configured with. */
-      options?: {
-        /** The server's host, as configured. */
-        hostname?: string;
-        /** The server's port, defaulted by the client. */
-        port?: number | string;
-        /** The database. */
-        database?: string;
-        /** SQLite's file. */
-        filename?: string;
-      };
-    }
-  ).options;
+  // What Bun's client was configured with; a stand-in client may have none.
+  const client: ClientTarget | undefined = sql.options;
 
   let target: string;
   if (client?.filename !== undefined) {
@@ -2393,7 +2421,7 @@ export class SqlDriver implements JobsDriver {
     const limit = Math.max(0, Math.floor(opts.limit));
 
     /** The run's lines, narrowed by whichever filters the query set. */
-    const where = (bind: (value: unknown) => string): string => {
+    const where = (bind: SqlBind): string => {
       const clauses = [
         `ns = ${bind(ns)}`,
         `runner_key = ${bind(key)}`,
@@ -2426,7 +2454,7 @@ export class SqlDriver implements JobsDriver {
     }
 
     const page = this.#binder();
-    const rows = await this.#all<Record<string, unknown>>(
+    const rows = await this.#all<SqlRow>(
       `SELECT line_no, stream, at, level, truncated, message
          FROM ${this.#tables.run_logs}
         WHERE ${where(page.bind)}
@@ -2667,7 +2695,7 @@ export class SqlDriver implements JobsDriver {
         for (const job of counted) {
           const { bind, values } = this.#binder();
           await this.#runPoint(
-            `UPDATE ${this.#tables.jobs} SET attempt_resets = ${bind(job.attemptResets)}
+            `UPDATE ${this.#tables.jobs} SET attempt_resets = ${bind(job.attemptResets ?? 0)}
               WHERE ns = ${bind(q.ns)} AND queue = ${bind(q.queue)} AND id = ${bind(job.id)}`,
             values,
           );
@@ -2900,7 +2928,7 @@ export class SqlDriver implements JobsDriver {
     }
 
     const written = await this.#all<{ id: string }>(announced, params);
-    return new Set(written.map((row) => String(row.id)));
+    return new Set(written.map((row) => cellText(row.id)));
   }
 
   /**
@@ -2922,7 +2950,7 @@ export class SqlDriver implements JobsDriver {
          AND id IN (${ids.map((id) => bind(id)).join(", ")})`;
     const rows = await this.#all<{ id: string }>(text, values);
 
-    return new Set(rows.map((row) => String(row.id)));
+    return new Set(rows.map((row) => cellText(row.id)));
   }
 
   /**
@@ -3137,11 +3165,7 @@ export class SqlDriver implements JobsDriver {
     /** The claim, given whichever connection it should run on. */
     const claim = async (tx: SQL): Promise<JobRecord | null> => {
       if (this.dialect.supportsReturning) {
-        const rows = await this.#all<Record<string, unknown>>(
-          returning,
-          values,
-          tx,
-        );
+        const rows = await this.#all<SqlRow>(returning, values, tx);
         return rows[0] ? this.#toRecord(rows[0]) : null;
       }
 
@@ -3205,7 +3229,7 @@ export class SqlDriver implements JobsDriver {
       }
 
       const read = this.#binder();
-      const row = await this.#one<Record<string, unknown>>(
+      const row = await this.#one<SqlRow>(
         `SELECT * FROM ${this.#tables.jobs}
           WHERE ns = ${read.bind(q.ns)} AND queue = ${read.bind(q.queue)}
             AND id = ${read.bind(candidate.id)}`,
@@ -3310,7 +3334,7 @@ export class SqlDriver implements JobsDriver {
       after,
     });
 
-    const rows = await this.#all<Record<string, unknown>>(statement, values);
+    const rows = await this.#all<SqlRow>(statement, values);
 
     // `RETURNING` has no defined row order — the CTE orders the *pick*, not the
     // result — so claim order is restored here rather than left to the planner.
@@ -3415,7 +3439,7 @@ export class SqlDriver implements JobsDriver {
       ? {
           priority: Number(row.priority),
           createdAt: Number(row.created_at),
-          id: String(row.id),
+          id: cellText(row.id),
         }
       : null;
   }
@@ -3456,11 +3480,11 @@ export class SqlDriver implements JobsDriver {
     return extended > 0;
   }
 
-  async completeJob(
+  async completeJob<TResult>(
     q: QueueRef,
     id: string,
     token: string,
-    result: unknown,
+    result: TResult,
     retention: Retention,
     now: number,
   ): Promise<boolean> {
@@ -3532,10 +3556,10 @@ export class SqlDriver implements JobsDriver {
    * lock_token = ?` — so a job whose lock lapsed is left alone and reported as
    * unsettled rather than silently overwritten.
    */
-  async completeJobs(
+  async completeJobs<TResult>(
     q: QueueRef,
     token: string,
-    completions: { id: string; result: unknown; retention: Retention }[],
+    completions: { id: string; result: TResult; retention: Retention }[],
     now: number,
   ): Promise<string[]> {
     if (completions.length === 0) {
@@ -3589,7 +3613,7 @@ export class SqlDriver implements JobsDriver {
         ),
         values,
       );
-      settled.push(...rows.map((row) => String(row.id)));
+      settled.push(...rows.map((row) => cellText(row.id)));
       this.#afterCounted(q, now);
       this.#countQueueJobs(q, now, rows.length, 0);
     }
@@ -3639,7 +3663,7 @@ export class SqlDriver implements JobsDriver {
         ),
         values,
       );
-      settled.push(...rows.map((row) => String(row.id)));
+      settled.push(...rows.map((row) => cellText(row.id)));
       this.#afterCounted(q, now);
       this.#countQueueJobs(q, now, rows.length, 0);
     }
@@ -3809,10 +3833,10 @@ export class SqlDriver implements JobsDriver {
     );
   }
 
-  async updateProgress(
+  async updateProgress<TProgress>(
     q: QueueRef,
     id: string,
-    progress: unknown,
+    progress: TProgress,
   ): Promise<boolean> {
     await this.connect();
 
@@ -3865,7 +3889,7 @@ export class SqlDriver implements JobsDriver {
     const table = this.#tables.jobs;
 
     /** The `SET` list, bound in statement order by whichever binder runs it. */
-    const assignments = (bind: (value: unknown) => string): string[] => {
+    const assignments = (bind: SqlBind): string[] => {
       const set: string[] = [];
 
       if (patch.data !== undefined) {
@@ -3902,7 +3926,7 @@ export class SqlDriver implements JobsDriver {
     };
 
     /** Which job, and in which states it may be changed. */
-    const where = (bind: (value: unknown) => string): string =>
+    const where = (bind: SqlBind): string =>
       `ns = ${bind(q.ns)} AND queue = ${bind(q.queue)} AND id = ${bind(id)}${
         allowed
           ? ` AND state IN (${allowed.map((state) => bind(state)).join(", ")})`
@@ -3912,7 +3936,7 @@ export class SqlDriver implements JobsDriver {
     // Nothing to write: the answer is the job, if it is in a state allowed.
     if (assignments(() => "?").length === 0) {
       const read = this.#binder();
-      const row = await this.#one<Record<string, unknown>>(
+      const row = await this.#one<SqlRow>(
         `SELECT * FROM ${table} WHERE ${where(read.bind)}`,
         read.values,
       );
@@ -3922,7 +3946,7 @@ export class SqlDriver implements JobsDriver {
     if (this.dialect.supportsReturning) {
       const { bind, values } = this.#binder();
       const set = assignments(bind).join(", ");
-      const rows = await this.#all<Record<string, unknown>>(
+      const rows = await this.#all<SqlRow>(
         `UPDATE ${table} SET ${set} WHERE ${where(bind)} RETURNING *`,
         values,
       );
@@ -3956,7 +3980,7 @@ export class SqlDriver implements JobsDriver {
       );
 
       const read = this.#binder();
-      const row = await this.#one<Record<string, unknown>>(
+      const row = await this.#one<SqlRow>(
         `SELECT * FROM ${table}
           WHERE ns = ${read.bind(q.ns)} AND queue = ${read.bind(q.queue)}
             AND id = ${read.bind(id)}`,
@@ -4026,9 +4050,14 @@ export class SqlDriver implements JobsDriver {
         states,
         REWRITE_CURSOR_KEY,
       );
-      const [priority, createdAt, id] = cursor.key as [number, number, string];
+      const [priority, createdAt, id] = cursor.key;
       from = states.indexOf(cursor.state);
-      after = { priority, createdAt, id };
+      // The decoder checked each part against `REWRITE_CURSOR_KEY`.
+      after = {
+        priority: Number(priority),
+        createdAt: Number(createdAt),
+        id: String(id),
+      };
     }
 
     for (let index = from; index < states.length; index++) {
@@ -4158,16 +4187,13 @@ export class SqlDriver implements JobsDriver {
       >();
 
       for (const row of rows) {
-        if (rewritten.has(String(row.id))) {
+        if (rewritten.has(cellText(row.id))) {
           continue;
         }
 
         const plan = planPendingRewrite(
           {
-            opts: this.dialect.jsonOut<StoredJobOptions>(
-              row.opts,
-              {} as StoredJobOptions,
-            ),
+            opts: this.#readOpts(row.opts),
             priority: Number(row.priority),
             maxAttempts: Number(row.max_attempts),
             attemptsMade: Number(row.attempts_made),
@@ -4182,9 +4208,9 @@ export class SqlDriver implements JobsDriver {
           const group = groups.get(signature);
 
           if (group) {
-            group.ids.push(String(row.id));
+            group.ids.push(cellText(row.id));
           } else {
-            groups.set(signature, { keys: plan.keys, ids: [String(row.id)] });
+            groups.set(signature, { keys: plan.keys, ids: [cellText(row.id)] });
           }
         }
       }
@@ -4252,10 +4278,10 @@ export class SqlDriver implements JobsDriver {
       keys.map((key) => [key, bind(JSON.stringify(values[key]))] as const),
     );
     const attempts = keys.includes("attempts")
-      ? `, max_attempts = ${bind(values.attempts)}`
+      ? `, max_attempts = ${bind(values.attempts ?? null)}`
       : "";
     const priority = keys.includes("priority")
-      ? `, priority = ${bind(values.priority)}`
+      ? `, priority = ${bind(values.priority ?? null)}`
       : "";
     const where = `ns = ${bind(q.ns)} AND queue = ${bind(q.queue)}
         AND state = ${bind(state)} AND id IN (${ids.map((id) => bind(id)).join(", ")})`;
@@ -4363,7 +4389,7 @@ export class SqlDriver implements JobsDriver {
         this.#countJobLogs(q, id),
       ]);
 
-      return { logs: rows.map((row) => String(row.message)), count };
+      return { logs: rows.map((row) => cellText(row.message)), count };
     });
   }
 
@@ -4444,7 +4470,7 @@ export class SqlDriver implements JobsDriver {
     await this.connect();
 
     const { bind, values } = this.#binder();
-    const row = await this.#one<Record<string, unknown>>(
+    const row = await this.#one<SqlRow>(
       `SELECT * FROM ${this.#tables.jobs}
         WHERE ns = ${bind(q.ns)} AND queue = ${bind(q.queue)} AND id = ${bind(id)}`,
       values,
@@ -4750,7 +4776,7 @@ export class SqlDriver implements JobsDriver {
       .map((condition) => `\n          AND ${condition}`)
       .join("");
 
-    const rows = await this.#all<Record<string, unknown>>(
+    const rows = await this.#all<SqlRow>(
       `SELECT * FROM ${this.#tables.jobs}
         WHERE ns = ${bind(q.ns)} AND queue = ${bind(q.queue)}
           AND state IN (${states.map((state) => bind(state)).join(", ")})${notNull}
@@ -4801,14 +4827,14 @@ export class SqlDriver implements JobsDriver {
 
       if (label.startsWith(COUNT_OVERRIDE)) {
         overridden.set(
-          label.slice(COUNT_OVERRIDE.length) as JobState,
+          readJobState(label.slice(COUNT_OVERRIDE.length)),
           Number(row.total),
         );
         continue;
       }
 
-      if (STATES.includes(label as JobState)) {
-        counts[label as JobState] = Number(row.total);
+      if (isJobState(label)) {
+        counts[label] = Number(row.total);
       }
     }
 
@@ -4865,11 +4891,7 @@ export class SqlDriver implements JobsDriver {
    * `finished_on` in the same statement, which is the same invariant
    * `#listNotNull` already relies on — so this is a note, not a case.
    */
-  #listKeyset(
-    query: JobQuery,
-    after: JobCursorKey,
-    bind: (value: unknown) => string,
-  ): string {
+  #listKeyset(query: JobQuery, after: JobCursorKey, bind: SqlBind): string {
     const fields = jobOrderFields(query.states, query.sort);
     const cursor: KeysetCursor = {
       columns: fields.map((field) => JOB_ORDER_COLUMNS[field]),
@@ -5233,7 +5255,7 @@ export class SqlDriver implements JobsDriver {
       ? []
       : this.#listNotNull(query.states);
 
-    const where = (bind: (value: unknown) => string): string =>
+    const where = (bind: SqlBind): string =>
       [
         `ns = ${bind(q.ns)} AND queue = ${bind(q.queue)}`,
         `state IN (${states.map((state) => bind(state)).join(", ")})`,
@@ -5288,7 +5310,7 @@ export class SqlDriver implements JobsDriver {
           ? ""
           : `
             AND ${this.#listKeyset(query, after, bind)}`;
-      const rows = await this.#all<Record<string, unknown>>(
+      const rows = await this.#all<SqlRow>(
         `SELECT * FROM ${this.#tables.jobs}${hint}
           WHERE ${conditions}${seek}
           ORDER BY ${
@@ -5369,7 +5391,7 @@ export class SqlDriver implements JobsDriver {
     for (let at = 0; at < distinct.length; at += 500) {
       const chunk = distinct.slice(at, at + 500);
       const { bind, values } = this.#binder();
-      const rows = await this.#all<Record<string, unknown>>(
+      const rows = await this.#all<SqlRow>(
         `SELECT * FROM ${this.#tables.jobs}
           WHERE ns = ${bind(q.ns)} AND queue = ${bind(q.queue)}
             AND id IN (${chunk.map((id) => bind(id)).join(", ")})`,
@@ -5440,7 +5462,7 @@ export class SqlDriver implements JobsDriver {
     );
 
     const { bind, values } = this.#binder();
-    const rows = await this.#all<{ info: unknown }>(
+    const rows = await this.#all<{ info: JsonValue }>(
       `SELECT info FROM ${this.#tables.workers}
         WHERE ns = ${bind(q.ns)} AND queue = ${bind(q.queue)}
           AND expires_at > ${bind(now)}`,
@@ -5449,8 +5471,8 @@ export class SqlDriver implements JobsDriver {
 
     return sortWorkers(
       rows
-        .map((row) => this.dialect.jsonOut<WorkerInfo | null>(row.info, null))
-        .filter((worker): worker is WorkerInfo => worker !== null),
+        .map((row) => this.dialect.jsonOut(row.info, null))
+        .filter(isWorkerInfo),
     );
   }
 
@@ -5507,15 +5529,15 @@ export class SqlDriver implements JobsDriver {
       if (label.startsWith(COUNT_OVERRIDE)) {
         const branch = overridden.get(queue) ?? new Map<JobState, number>();
         branch.set(
-          label.slice(COUNT_OVERRIDE.length) as JobState,
+          readJobState(label.slice(COUNT_OVERRIDE.length)),
           Number(row.total),
         );
         overridden.set(queue, branch);
         continue;
       }
 
-      if (STATES.includes(label as JobState)) {
-        counts[label as JobState] = Number(row.total);
+      if (isJobState(label)) {
+        counts[label] = Number(row.total);
       }
     }
 
@@ -5639,8 +5661,8 @@ export class SqlDriver implements JobsDriver {
     now: number,
     kind: "completed" | "failed",
     statement: string,
-    bind: (value: unknown) => string,
-    values: unknown[],
+    bind: SqlBind,
+    values: SqlParam[],
   ): Promise<number> {
     if (this.adapter === "postgres") {
       const rows = await this.#all(
@@ -5714,7 +5736,7 @@ export class SqlDriver implements JobsDriver {
     kind: "completed" | "failed",
     shard: string,
     inner: string,
-    bind: (value: unknown) => string,
+    bind: SqlBind,
   ): string {
     if (this.adapter !== "postgres") {
       throw new DriverError(
@@ -5820,7 +5842,7 @@ export class SqlDriver implements JobsDriver {
           : "ON CONFLICT (ns, queue, bucket, shard) DO UPDATE SET completed = completed + excluded.completed, failed = failed + excluded.failed";
     const latest = new Map<string, { q: QueueRef; at: number }>();
     const unwritten: PendingThroughput[] = [];
-    let failure: unknown;
+    let failure: Error | undefined;
 
     for (const entry of batch) {
       const { bind, values } = this.#binder();
@@ -5835,7 +5857,7 @@ export class SqlDriver implements JobsDriver {
         );
       } catch (error) {
         unwritten.push(entry);
-        failure ??= error;
+        failure ??= readError(error);
         continue;
       }
 
@@ -6202,7 +6224,7 @@ export class SqlDriver implements JobsDriver {
         : []),
     ].join(" AND ");
 
-    const rows = await this.#all<Record<string, unknown>>(
+    const rows = await this.#all<SqlRow>(
       `SELECT entity, ${sums.join(", ")} FROM ${this.#tables.runner_metrics}
         WHERE ${where}
         GROUP BY entity
@@ -6211,11 +6233,11 @@ export class SqlDriver implements JobsDriver {
     );
 
     return rows.map((row) => {
-      const runs = {} as RunnerRunCounters;
+      const runs: RunnerRunCounters = zeroCounters(RUNNER_RUN_COUNTERS);
       for (const key of RUNNER_RUN_COUNTERS) {
         runs[key] = Number(row[key]) || 0;
       }
-      const runner = String(row.entity);
+      const runner = cellText(row.entity);
       return durations
         ? { runner, runs, durations: durationStatsOf(row) }
         : { runner, runs };
@@ -6382,15 +6404,15 @@ export class SqlDriver implements JobsDriver {
           GROUP BY entity
          HAVING ${present.join(" OR ")}`;
 
-    const rows = await this.#all<Record<string, unknown>>(text, values);
+    const rows = await this.#all<SqlRow>(text, values);
 
     const totals: WorkerMetricsTotals[] = [];
     for (const row of rows) {
-      const ref = splitWorkerMetricsEntity(String(row.entity));
+      const ref = splitWorkerMetricsEntity(cellText(row.entity));
       if (!ref) {
         continue;
       }
-      const jobs = {} as JobCounters;
+      const jobs: JobCounters = zeroCounters(JOB_COUNTERS);
       for (const key of JOB_COUNTERS) {
         jobs[key] = Number(row[key]) || 0;
       }
@@ -6461,11 +6483,7 @@ export class SqlDriver implements JobsDriver {
    * a bucket range — the prune index's own columns, in its order — and never
    * the namespace roll-up.
    */
-  #groupedRange(
-    bind: (value: unknown) => string,
-    ns: string,
-    range: MetricReadRange,
-  ): string {
+  #groupedRange(bind: SqlBind, ns: string, range: MetricReadRange): string {
     return (
       `ns = ${bind(ns)} AND interval_ms = ${bind(range.interval)}` +
       ` AND bucket >= ${bind(range.from)} AND bucket <= ${bind(range.to)}` +
@@ -6483,17 +6501,17 @@ export class SqlDriver implements JobsDriver {
     entities: readonly string[],
     range: MetricReadRange,
     columns: readonly string[],
-  ): Promise<Record<string, unknown>[]> {
+  ): Promise<SqlRow[]> {
     await this.connect();
 
-    const rows: Record<string, unknown>[] = [];
+    const rows: SqlRow[] = [];
     for (let start = 0; start < entities.length; start += METRIC_READ_CHUNK) {
       const chunk = entities.slice(start, start + METRIC_READ_CHUNK);
       const { bind, values } = this.#binder();
       // Written in the primary key's order, `(ns, entity, interval_ms,
       // bucket)`: a handful of key ranges, one per name.
       rows.push(
-        ...(await this.#all<Record<string, unknown>>(
+        ...(await this.#all<SqlRow>(
           `SELECT entity, bucket, ${columns.join(", ")} FROM ${this.#tables[table]}
             WHERE ns = ${bind(ns)} AND entity <> ${bind(NAMESPACE_ENTITY)}
               AND entity IN (${chunk.map((entity) => bind(entity)).join(", ")})
@@ -6578,13 +6596,13 @@ export class SqlDriver implements JobsDriver {
     entity: string,
     range: { from: number; to: number; interval: number },
     columns: readonly string[],
-  ): Promise<Record<string, unknown>[]> {
+  ): Promise<SqlRow[]> {
     await this.connect();
 
     const { bind, values } = this.#binder();
     // A range of the primary key: `(ns, entity, interval_ms, bucket)` is in
     // exactly this order for this read.
-    return await this.#all<Record<string, unknown>>(
+    return await this.#all<SqlRow>(
       `SELECT bucket, ${columns.join(", ")} FROM ${this.#tables[table]}
         WHERE ns = ${bind(ns)} AND entity = ${bind(entity)}
           AND interval_ms = ${bind(range.interval)}
@@ -6791,7 +6809,7 @@ export class SqlDriver implements JobsDriver {
     table: SqlTable,
     columns: readonly string[],
     batch: TEntry[],
-    row: (entry: TEntry) => unknown[],
+    row: (entry: TEntry) => SqlParam[],
     assignments: (
       stored: (column: string) => string,
       incoming: (column: string) => string,
@@ -6811,7 +6829,7 @@ export class SqlDriver implements JobsDriver {
     ).join(", ")}`;
 
     const unwritten: TEntry[] = [];
-    let failure: unknown;
+    let failure: Error | undefined;
     let latest = 0;
 
     const ordered = [...batch].sort(byMetricIndex);
@@ -6835,7 +6853,7 @@ export class SqlDriver implements JobsDriver {
         );
       } catch (error) {
         unwritten.push(...chunk);
-        failure ??= error;
+        failure ??= readError(error);
         continue;
       }
 
@@ -7219,7 +7237,7 @@ export class SqlDriver implements JobsDriver {
   async pruneExpired(q: QueueRef, now: number, limit: number): Promise<number> {
     await this.connect();
 
-    const expired = (bind: (value: unknown) => string) =>
+    const expired = (bind: SqlBind) =>
       `ns = ${bind(q.ns)} AND queue = ${bind(q.queue)}
           AND expires_at IS NOT NULL AND expires_at <= ${bind(now)}`;
     const removed = await this.#sweep(
@@ -7281,9 +7299,10 @@ export class SqlDriver implements JobsDriver {
     q: QueueRef,
     name: string,
   ): Promise<QueueStateEntry | null> {
-    const entry = await this.#readKv<QueueStateEntry>(
+    const entry = await this.#readKv(
       q.ns,
       this.#queueStateKey(q, name),
+      readQueueStateEntry,
     );
 
     return entry ? { value: entry.value, version: entry.version } : null;
@@ -7305,10 +7324,10 @@ export class SqlDriver implements JobsDriver {
    * row lock, SQLite has one writer — so of several callers naming one version
    * exactly one matches, and the others affect nothing.
    */
-  async setQueueState(
+  async setQueueState<TValue>(
     q: QueueRef,
     name: string,
-    value: unknown,
+    value: TValue,
     expected: number | null,
     options?: { internal?: symbol },
   ): Promise<number | null> {
@@ -7414,10 +7433,7 @@ export class SqlDriver implements JobsDriver {
   }
 
   async isQueuePaused(q: QueueRef): Promise<boolean> {
-    const meta = await this.#readKv<{ paused?: boolean }>(
-      q.ns,
-      `q:${q.queue}:meta`,
-    );
+    const meta = await this.#readKv(q.ns, `q:${q.queue}:meta`, readQueueMeta);
     return meta?.paused === true;
   }
 
@@ -7454,9 +7470,10 @@ export class SqlDriver implements JobsDriver {
   }
 
   async getRepeat(q: QueueRef, key: string): Promise<RepeatRecord | null> {
-    return await this.#readKv<RepeatRecord>(
+    return await this.#readKv(
       q.ns,
       this.#queueKvKey(q, "repeat", key),
+      readRepeatRecord,
     );
   }
 
@@ -7464,15 +7481,18 @@ export class SqlDriver implements JobsDriver {
     await this.connect();
 
     const { bind, values } = this.#binder();
-    const rows = await this.#all<{ value: unknown }>(
+    const rows = await this.#all<{ value: JsonValue }>(
       `SELECT value FROM ${this.#tables.kv}
         WHERE ns = ${bind(q.ns)} AND kv_key LIKE ${bind(`q:${q.queue}:repeat:%`)}`,
       values,
     );
 
-    return rows
-      .map((row) => this.dialect.jsonOut<RepeatRecord | null>(row.value, null))
-      .filter((record): record is RepeatRecord => record !== null);
+    return rows.flatMap((row) => {
+      const stored = this.dialect.jsonOut(row.value, null);
+      return stored === null
+        ? []
+        : [readRepeatRecord(stored, "a stored repeat")];
+    });
   }
 
   async removeRepeat(q: QueueRef, key: string): Promise<boolean> {
@@ -7708,7 +7728,7 @@ export class SqlDriver implements JobsDriver {
     // Widened once, here, because everything below works on the envelope
     // rather than on one subsystem's events. The narrowing is the caller's:
     // asking for `"queue"` is what makes their listener see queue events only.
-    const deliver = listener as (event: DriverEvent) => void;
+    const deliver = listenerOfKind(kind, listener);
 
     await this.connect();
     const channel = `${kind}:${target}`;
@@ -7808,7 +7828,7 @@ export class SqlDriver implements JobsDriver {
     const rows = await this.#all<{
       seq: number | string;
       channel: string;
-      payload: unknown;
+      payload: SqlCell;
     }>(
       `SELECT seq, channel, payload FROM ${this.#tables.events}
         WHERE ${where}
@@ -7841,11 +7861,8 @@ export class SqlDriver implements JobsDriver {
         }
         // Decoded per listener, so one that mutates its event cannot change
         // what the next is given.
-        const event = this.dialect.jsonOut<DriverEvent | null>(
-          row.payload,
-          null,
-        );
-        if (event) {
+        const event = this.dialect.jsonOut(jsonCell(row.payload), null);
+        if (isDriverEvent(event)) {
           listener.deliver(event);
         }
       }
@@ -7869,10 +7886,10 @@ export class SqlDriver implements JobsDriver {
   ): Promise<Map<string, SqlColumnRow[]>> {
     return await readColumns(
       {
-        all: async <T>(text: string, params: unknown[]) =>
-          (await withLockRetry(
-            async () => await this.#sql.unsafe(text, params as never),
-          )) as T[],
+        all: async <T>(text: string, params: SqlParam[]) =>
+          await withLockRetry(
+            async () => await this.#sql.unsafe<T[]>(text, params),
+          ),
       },
       this.dialect,
       tables.map((table) => table.name),
@@ -8038,7 +8055,9 @@ export class SqlDriver implements JobsDriver {
         );
       }
 
-      throw new DriverError("sql", "migrate", error, { adapter: this.adapter });
+      throw new DriverError("sql", "migrate", readError(error), {
+        adapter: this.adapter,
+      });
     }
 
     this.#warnCollationDrift(drift);
@@ -8053,13 +8072,13 @@ export class SqlDriver implements JobsDriver {
    * one value on Postgres and two on MySQL and SQLite, where `?` consumes the
    * next parameter each time. Binding as you write removes the question.
    */
-  #binder(): { bind: (value: unknown) => string; values: unknown[] } {
-    const values: unknown[] = [];
+  #binder(): { bind: SqlBind; values: SqlParam[] } {
+    const values: SqlParam[] = [];
     const dialect = this.dialect;
 
     return {
       values,
-      bind: (value: unknown) => {
+      bind: (value: SqlParam) => {
         values.push(value);
         return dialect.placeholder(values.length);
       },
@@ -8083,7 +8102,7 @@ export class SqlDriver implements JobsDriver {
    */
   async #run(
     text: string,
-    params: unknown[],
+    params: SqlParam[],
     tx?: SQL,
     point = false,
   ): Promise<number> {
@@ -8098,11 +8117,11 @@ export class SqlDriver implements JobsDriver {
 
     try {
       return await this.#contended(tx, async () => {
-        const result = await connection.unsafe(text, params as never);
+        const result = await connection.unsafe<SqlRow[]>(text, params);
         return await this.dialect.affectedRows(result, connection);
       });
     } catch (error) {
-      throw new DriverError("sql", "run", error, { text });
+      throw new DriverError("sql", "run", readError(error), { text });
     }
   }
 
@@ -8113,7 +8132,7 @@ export class SqlDriver implements JobsDriver {
    * isolation level, start, the write, `ROW_COUNT()`, commit — while the
    * record lock such a write takes is the same under any isolation level.
    */
-  async #runPoint(text: string, params: unknown[], tx?: SQL): Promise<number> {
+  async #runPoint(text: string, params: SqlParam[], tx?: SQL): Promise<number> {
     return await this.#run(text, params, tx, true);
   }
 
@@ -8135,7 +8154,7 @@ export class SqlDriver implements JobsDriver {
   async #updateMatched(
     table: string,
     assignments: readonly MatchedAssignment[],
-    where: (bind: (value: unknown) => string) => string,
+    where: (bind: SqlBind) => string,
   ): Promise<number> {
     const write = this.#binder();
     const set = assignments
@@ -8163,7 +8182,7 @@ export class SqlDriver implements JobsDriver {
         }`;
       })
       .join(" AND ");
-    const row = await this.#one<{ hit: unknown }>(
+    const row = await this.#one<{ hit: SqlCell }>(
       `SELECT 1 AS hit FROM ${table} WHERE ${condition} AND ${holds} LIMIT 1`,
       read.values,
     );
@@ -8184,19 +8203,19 @@ export class SqlDriver implements JobsDriver {
   }
 
   /** Runs a query, returning its rows. */
-  async #all<T>(text: string, params: unknown[], tx?: SQL): Promise<T[]> {
+  async #all<T>(text: string, params: SqlParam[], tx?: SQL): Promise<T[]> {
     try {
       return await this.#contended(tx, async () => {
-        const result = await (tx ?? this.#sql).unsafe(text, params as never);
-        return (Array.isArray(result) ? result : []) as T[];
+        const result = await (tx ?? this.#sql).unsafe<T[]>(text, params);
+        return Array.isArray(result) ? result : [];
       });
     } catch (error) {
-      throw new DriverError("sql", "query", error, { text });
+      throw new DriverError("sql", "query", readError(error), { text });
     }
   }
 
   /** Runs a query, returning its first row. */
-  async #one<T>(text: string, params: unknown[], tx?: SQL): Promise<T | null> {
+  async #one<T>(text: string, params: SqlParam[], tx?: SQL): Promise<T | null> {
     const rows = await this.#all<T>(text, params, tx);
     return rows[0] ?? null;
   }
@@ -8259,14 +8278,14 @@ export class SqlDriver implements JobsDriver {
     q: QueueRef,
     job: JobRecord,
     columns: readonly string[] = JOB_COLUMNS,
-  ): unknown[] {
+  ): SqlParam[] {
     this.#assertFits(q.ns, "namespace");
     this.#assertFits(q.queue, "queue name");
     this.#assertFits(job.id, "job id");
 
-    const json = (value: unknown) => this.dialect.jsonIn(value);
+    const json = <TValue>(value: TValue) => this.dialect.jsonIn(value);
 
-    const values: unknown[] = [
+    const values: SqlParam[] = [
       q.ns,
       q.queue,
       job.id,
@@ -8326,12 +8345,12 @@ export class SqlDriver implements JobsDriver {
     q: QueueRef,
     job: JobRecord,
     columns: readonly string[] = JOB_COLUMNS,
-  ): Record<string, unknown> {
+  ): Record<string, SqlDocumentCell> {
     this.#assertFits(q.ns, "namespace");
     this.#assertFits(q.queue, "queue name");
     this.#assertFits(job.id, "job id");
 
-    const json = (value: unknown) => this.dialect.jsonEmbed(value);
+    const json = <TValue>(value: TValue) => this.dialect.jsonEmbed(value);
     const values = [
       q.ns,
       q.queue,
@@ -8365,7 +8384,7 @@ export class SqlDriver implements JobsDriver {
     ];
 
     const indices = columnIndices(columns);
-    const document: Record<string, unknown> = {};
+    const document: Record<string, SqlDocumentCell> = {};
 
     // A plain loop rather than `Object.fromEntries(columns.map(...))`: this
     // runs once per job, and the tuple array that builds is pure garbage.
@@ -8377,21 +8396,18 @@ export class SqlDriver implements JobsDriver {
   }
 
   /** A row as a job record, decoding JSON columns and numeric strings. */
-  #toRecord(row: Record<string, unknown>): JobRecord {
-    const number = (value: unknown): number => Number(value);
-    const nullableNumber = (value: unknown): number | null =>
+  #toRecord(row: SqlRow): JobRecord {
+    const number = (value: SqlCell): number => Number(value);
+    const nullableNumber = (value: SqlCell): number | null =>
       value === null || value === undefined ? null : Number(value);
     const processedBy = this.#decodeStamp(row);
 
     return {
-      id: String(row.id),
-      name: String(row.name),
-      data: this.dialect.jsonOut<unknown>(row.data, null),
-      opts: this.dialect.jsonOut<ResolvedJobOptions>(
-        row.opts,
-        {} as ResolvedJobOptions,
-      ),
-      state: row.state as JobState,
+      id: cellText(row.id),
+      name: cellText(row.name),
+      data: this.dialect.jsonOut(jsonCell(row.data), null),
+      opts: this.#readOpts(row.opts),
+      state: readJobState(row.state),
       priority: number(row.priority),
       runAt: number(row.run_at),
       createdAt: number(row.created_at),
@@ -8406,17 +8422,17 @@ export class SqlDriver implements JobsDriver {
       ...(row.attempt_resets == null || number(row.attempt_resets) === 0
         ? {}
         : { attemptResets: number(row.attempt_resets) }),
-      progress: this.dialect.jsonOut<unknown>(row.progress, null),
-      returnValue: this.dialect.jsonOut<unknown>(row.return_value, null),
-      failedReason: this.dialect.jsonOut<SerializedError | null>(
-        row.failed_reason,
-        null,
+      progress: this.dialect.jsonOut(jsonCell(row.progress), null),
+      returnValue: this.dialect.jsonOut(jsonCell(row.return_value), null),
+      failedReason: this.#readFailure(row.failed_reason),
+      stacktrace: readSerializedErrors(
+        this.dialect.jsonOut(jsonCell(row.stacktrace), []),
+        "a job row's stacktrace column",
       ),
-      stacktrace: this.dialect.jsonOut<SerializedError[]>(row.stacktrace, []),
-      lockToken: (row.lock_token as string | null) ?? null,
+      lockToken: readNullableText(row.lock_token),
       lockExpiresAt: nullableNumber(row.lock_expires_at),
-      workerId: (row.worker_id as string | null) ?? null,
-      repeatKey: (row.repeat_key as string | null) ?? null,
+      workerId: readNullableText(row.worker_id),
+      repeatKey: readNullableText(row.repeat_key),
       // Absent on a table not yet synced, which reads as a job in no flow.
       flow: this.#decodeFlow(row.flow),
       // Left off rather than `null` for a job never claimed, as a record
@@ -8435,19 +8451,19 @@ export class SqlDriver implements JobsDriver {
    * `processed_by_pid` goes through `Number()`, since an engine may hand back
    * an integer as a string.
    */
-  #decodeStamp(row: Record<string, unknown>): JobWorkerRef | null {
+  #decodeStamp(row: SqlRow): JobWorkerRef | null {
     if (row.processed_by_id == null) {
       return null;
     }
 
     return {
-      id: String(row.processed_by_id),
+      id: cellText(row.processed_by_id),
       ...(row.processed_by_key == null
         ? {}
-        : { key: String(row.processed_by_key) }),
+        : { key: cellText(row.processed_by_key) }),
       ...(row.processed_by_host == null
         ? {}
-        : { host: String(row.processed_by_host) }),
+        : { host: cellText(row.processed_by_host) }),
       ...(row.processed_by_pid == null
         ? {}
         : { pid: Number(row.processed_by_pid) }),
@@ -8461,21 +8477,30 @@ export class SqlDriver implements JobsDriver {
    * from a later version that dropped one — still gives the flow paths the
    * plain objects and arrays they index into.
    */
-  #decodeFlow(value: unknown): JobFlow | null {
-    const stored = this.dialect.jsonOut<Partial<JobFlow> | null>(value, null);
+  #decodeFlow(value: SqlCell): JobFlow | null {
+    const stored = this.dialect.jsonOut(jsonCell(value), null);
+    return stored === null
+      ? null
+      : readFlowDocument(stored, "a job row's flow column");
+  }
 
-    if (!stored || typeof stored !== "object") {
-      return null;
-    }
+  /** A job row's `failed_reason` column: its failure, or `null` for none. */
+  #readFailure(cell: SqlCell): SerializedError | null {
+    const stored = this.dialect.jsonOut(jsonCell(cell), null);
+    return stored === null
+      ? null
+      : readSerializedError(stored, "a job row's failed_reason column");
+  }
 
-    return {
-      parent: stored.parent ?? null,
-      children: stored.children ?? [],
-      pending: Number(stored.pending ?? 0),
-      values: stored.values ?? {},
-      failures: stored.failures ?? {},
-      recorded: stored.recorded === true,
-    };
+  /**
+   * A job row's `opts` column as the job's options: the defaults for `NULL`,
+   * and options written before every field was stored read over them.
+   */
+  #readOpts(cell: SqlCell): StoredJobOptions {
+    const stored = this.dialect.jsonOut(jsonCell(cell), null);
+    return stored === null
+      ? defaultStoredOptions()
+      : readStoredJobOptions(stored, "a job row's opts column");
   }
 
   /**
@@ -8496,7 +8521,7 @@ export class SqlDriver implements JobsDriver {
     const row = await this.#one<{
       state: string;
       run_at: number | string;
-      flow: unknown;
+      flow: SqlCell;
     }>(
       `SELECT state, run_at, flow FROM ${this.#tables.jobs}
         WHERE ns = ${bind(q.ns)} AND queue = ${bind(q.queue)} AND id = ${bind(id)}${lock}`,
@@ -8506,7 +8531,7 @@ export class SqlDriver implements JobsDriver {
 
     return row
       ? {
-          state: row.state as JobState,
+          state: readJobState(row.state),
           runAt: Number(row.run_at),
           flow: this.#decodeFlow(row.flow),
         }
@@ -8522,7 +8547,7 @@ export class SqlDriver implements JobsDriver {
    */
   async #staleFailure(tx: SQL, ns: string, child: JobRef): Promise<boolean> {
     const { bind, values } = this.#binder();
-    const row = await this.#one<{ state: string; flow: unknown }>(
+    const row = await this.#one<{ state: string; flow: SqlCell }>(
       `SELECT state, flow FROM ${this.#tables.jobs}
         WHERE ns = ${bind(ns)} AND queue = ${bind(child.queue)} AND id = ${bind(child.id)}`,
       values,
@@ -8714,11 +8739,7 @@ export class SqlDriver implements JobsDriver {
    * job that has never logged has a null key, which joins nothing — so a job
    * re-added under a reused id sees none of the lines of the one it replaced.
    */
-  #logsOfJob(
-    q: QueueRef,
-    id: string,
-    bind: (value: unknown) => string,
-  ): string {
+  #logsOfJob(q: QueueRef, id: string, bind: SqlBind): string {
     const { jobs, logs } = this.#tables;
 
     return `FROM ${jobs} JOIN ${logs} l
@@ -8759,7 +8780,7 @@ export class SqlDriver implements JobsDriver {
     // every job is missing.
     return this.dialect.supportsReturning
       ? (
-          await this.#all<{ seq: unknown }>(
+          await this.#all<{ seq: SqlCell }>(
             `${statement} RETURNING seq`,
             values,
           )
@@ -8779,7 +8800,7 @@ export class SqlDriver implements JobsDriver {
     const token = newId();
 
     /** The update, bound in statement order by whichever binder runs it. */
-    const stamp = (bind: (value: unknown) => string): string =>
+    const stamp = (bind: SqlBind): string =>
       `UPDATE ${jobs} SET log_key = COALESCE(log_key, ${bind(token)})
         WHERE ns = ${bind(q.ns)} AND queue = ${bind(q.queue)} AND id = ${bind(id)}`;
 
@@ -9064,7 +9085,7 @@ export class SqlDriver implements JobsDriver {
    * here, because each write either removes the row or bumps the version it
    * holds, and so never leaves a matched row unchanged.
    */
-  async #conditionalWrite(text: string, params: unknown[]): Promise<boolean> {
+  async #conditionalWrite(text: string, params: SqlParam[]): Promise<boolean> {
     if (this.dialect.supportsReturning) {
       const rows = await this.#all(`${text} RETURNING kv_key`, params);
       return rows.length > 0;
@@ -9074,24 +9095,29 @@ export class SqlDriver implements JobsDriver {
   }
 
   /** Reads one key/value document. */
-  async #readKv<T>(ns: string, key: string): Promise<T | null> {
+  async #readKv<T>(
+    ns: string,
+    key: string,
+    read: (value: JsonValue, at: string) => T,
+  ): Promise<T | null> {
     await this.connect();
 
     const { bind, values } = this.#binder();
-    const row = await this.#one<{ value: unknown }>(
+    const row = await this.#one<{ value: JsonValue }>(
       `SELECT value FROM ${this.#tables.kv}
         WHERE ns = ${bind(ns)} AND kv_key = ${bind(key)}`,
       values,
     );
+    const stored = row ? this.dialect.jsonOut(row.value, null) : null;
 
-    return row ? this.dialect.jsonOut<T | null>(row.value, null) : null;
+    return stored === null ? null : read(stored, `the kv document ${key}`);
   }
 
   /** Writes one key/value document, optionally overwriting an existing one. */
-  async #writeKv(
+  async #writeKv<TValue>(
     ns: string,
     key: string,
-    value: unknown,
+    value: TValue,
     overwrite: boolean,
   ): Promise<void> {
     await this.connect();
@@ -9134,17 +9160,9 @@ export class SqlDriver implements JobsDriver {
     history: RunRecord[];
     queued: QueuedTrigger[];
   }> {
-    const state = await this.#readKv<{
-      fields?: Record<string, string>;
-      history?: RunRecord[];
-      queued?: QueuedTrigger[];
-    }>(ns, `${key}:state`);
+    const state = await this.#readKv(ns, `${key}:state`, readRunnerState);
 
-    return {
-      fields: state?.fields ?? {},
-      history: state?.history ?? [],
-      queued: state?.queued ?? [],
-    };
+    return state ?? { fields: {}, history: [], queued: [] };
   }
 
   /**
@@ -9193,26 +9211,19 @@ export class SqlDriver implements JobsDriver {
     await this.dialect.transaction(this.#sql, async (tx) => {
       const locked = this.dialect.supportsSkipLocked ? " FOR UPDATE" : "";
       const read = this.#binder();
-      const row = await this.#one<{ value: unknown }>(
+      const row = await this.#one<{ value: JsonValue }>(
         `SELECT value FROM ${this.#tables.kv}
           WHERE ns = ${read.bind(ns)} AND kv_key = ${read.bind(kvKey)}${locked}`,
         read.values,
         tx,
       );
 
-      const current = row
-        ? this.dialect.jsonOut<{
-            fields?: Record<string, string>;
-            history?: RunRecord[];
-            queued?: QueuedTrigger[];
-          } | null>(row.value, null)
-        : null;
+      const current = row ? this.dialect.jsonOut(row.value, null) : null;
 
-      const state = {
-        fields: current?.fields ?? {},
-        history: current?.history ?? [],
-        queued: current?.queued ?? [],
-      };
+      const state =
+        current === null
+          ? { fields: {}, history: [], queued: [] }
+          : readRunnerState(current, `the kv document ${kvKey}`);
 
       if (mutate(state) === false) {
         return;
@@ -9260,7 +9271,7 @@ export class SqlDriver implements JobsDriver {
       return;
     }
 
-    const inState = (bind: (value: unknown) => string) =>
+    const inState = (bind: SqlBind) =>
       `ns = ${bind(q.ns)} AND queue = ${bind(q.queue)} AND state = ${bind(state)}`;
     await this.#sweep(
       inState,
@@ -9333,7 +9344,7 @@ export class SqlDriver implements JobsDriver {
    * is every sweep of a queue with no flows, that is one read as before.
    */
   async #sweep(
-    filter: (bind: (value: unknown) => string) => string,
+    filter: (bind: SqlBind) => string,
     order: string,
     limit: number,
     offset: number,
@@ -9377,12 +9388,12 @@ export class SqlDriver implements JobsDriver {
    * pages kept back. `flow` is `null` on a table without the column.
    */
   async #sweepPage(
-    filter: (bind: (value: unknown) => string) => string,
+    filter: (bind: SqlBind) => string,
     order: string,
     limit: number,
     offset: number,
     held: string[],
-  ): Promise<{ id: string; flow: unknown }[]> {
+  ): Promise<{ id: string; flow: SqlCell }[]> {
     const statement = (columns: string) => {
       const { bind, values } = this.#binder();
       // Bound in statement order: `?` placeholders are positional.
@@ -9403,7 +9414,7 @@ export class SqlDriver implements JobsDriver {
     return await this.#withFlowColumn(
       async () => {
         const { text, values } = statement("id, flow");
-        return await this.#all<{ id: string; flow: unknown }>(text, values);
+        return await this.#all<{ id: string; flow: SqlCell }>(text, values);
       },
       async () => {
         const { text, values } = statement("id");
@@ -9421,7 +9432,7 @@ export class SqlDriver implements JobsDriver {
    */
   async #deleteJobs(
     ids: string[],
-    filter: (bind: (value: unknown) => string) => string,
+    filter: (bind: SqlBind) => string,
   ): Promise<number> {
     let removed = 0;
 
@@ -9553,7 +9564,7 @@ export class SqlDriver implements JobsDriver {
     try {
       await withLockRetry(
         async () =>
-          await this.#sql.unsafe(
+          await this.#sql.unsafe<SqlRow[]>(
             `SELECT processed_by_id, processed_by_key, processed_by_host, processed_by_pid FROM ${this.#tables.jobs} WHERE 1 = 0`,
           ),
       );

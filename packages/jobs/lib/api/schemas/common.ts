@@ -2,6 +2,7 @@ import type { JobState } from "../../drivers/index";
 import type { Schema } from "../schema/builder";
 import { JOB_STATES, MAX_DATE_MS } from "../contract/constants";
 import { s } from "../schema/builder";
+import type { ErrorDto } from "../contract/types";
 
 /**
  * Schemas shared by every route: the problem body, pages, errors, job
@@ -69,8 +70,9 @@ export const ProblemSchema = s.named(
 );
 
 /**
- * A serialised error. `cause` is described loosely: the builder cannot express
- * a recursive schema, and the nesting is bounded (five levels) by the serializer.
+ * A serialised error. `cause` is described loosely (any value) in the
+ * documents: the builder cannot express a recursive schema, and the nesting
+ * is bounded (five levels) by the serializer. Its type is the error's own.
  */
 export const ErrorDtoSchema = s.named(
   "Error",
@@ -86,7 +88,7 @@ export const ErrorDtoSchema = s.named(
     ),
     data: s.optional(s.record(s.unknown())),
     cause: s.optional(
-      s.unknown({ description: "The cause, shaped as an Error." }),
+      s.unknown<ErrorDto>({ description: "The cause, shaped as an Error." }),
     ),
   }),
 );

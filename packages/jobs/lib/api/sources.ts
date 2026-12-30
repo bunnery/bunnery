@@ -23,6 +23,8 @@ import {
   readStoredSummonStatus,
 } from "../summon/status";
 import { ApiError } from "./errors";
+import type { JsonValue } from "@bunnery/common/contract";
+import { isList } from "./record";
 
 /**
  * Where the API finds the queues and runners a request names.
@@ -63,7 +65,11 @@ const SEGMENT_LABELS: Record<SegmentKind, string> = {
  */
 export function parseSegment(value: unknown, kind: SegmentKind): string {
   try {
-    return assertSegment(value as string, SEGMENT_LABELS[kind]);
+    // A value that is not a string fails the rule as an empty one does.
+    return assertSegment(
+      typeof value === "string" ? value : "",
+      SEGMENT_LABELS[kind],
+    );
   } catch (error) {
     if (error instanceof ConfigError) {
       // The message states the rule; the offending value is not echoed back.
@@ -237,27 +243,19 @@ type QueueSourceConfig = Pick<
   Partial<Pick<ResolvedJobsApiConfig, "driver" | "namespace" | "logger">>;
 
 /**
- * Opens a queue the API knows only by name, for `visit`: a function that
- * works whatever the queue's jobs carry, so no type is chosen for them here.
- * Their data is checked, where it is read, by the job's own schema.
+ * A queue as the API works with it: by the JSON its driver stores, whatever
+ * types the application gave it. A job's data and result reach a client as
+ * that JSON, and data a client sends is checked where it is added, by the
+ * job's own schema.
  */
-function withQueue<R>(
+export type ApiQueue = BunQueue<JsonValue, JsonValue>;
+
+/** Opens a queue the API knows only by name, as an {@link ApiQueue}. */
+function openQueue(
   jobs: Pick<JobsApiContext, "queue">,
   name: string,
-  visit: <TData, TResult>(queue: BunQueue<TData, TResult>) => R,
-): R {
-  return visit(jobs.queue(name));
-}
-
-/**
- * The queue type the API's routes work with, as {@link QueueSource.get}
- * answers it.
- */
-type ApiQueue = Awaited<ReturnType<QueueSource["get"]>>;
-
-/** A queue the API opened by name, as its routes work with it. */
-function asApiQueue<TData, TResult>(queue: BunQueue<TData, TResult>): ApiQueue {
-  return queue;
+): ApiQueue {
+  return jobs.queue<JsonValue, JsonValue>(name);
 }
 
 /** The queues a configuration can reach. */
@@ -266,9 +264,12 @@ export class QueueSource {
   readonly #config: QueueSourceConfig;
   /** Known names, when they come from the backend. */
   readonly #known: TtlSet | undefined;
+  /** The configured queues, when they are a list: empty with `queues: "all"`. */
+  readonly #listed: ReadonlyMap<string, ApiQueue | undefined>;
 
   constructor(config: QueueSourceConfig, options?: SourceOptions) {
     this.#config = config;
+    this.#listed = config.queues === "all" ? new Map() : config.queues;
     const jobs = config.jobs;
     this.#known =
       config.queues === "all" && jobs
@@ -282,9 +283,7 @@ export class QueueSource {
 
   /** Every reachable queue name, sorted. */
   async names(): Promise<string[]> {
-    const names = this.#known
-      ? await this.#known.get()
-      : (this.#config.queues as ReadonlyMap<string, unknown>).keys();
+    const names = this.#known ? await this.#known.get() : this.#listed.keys();
     return [...names].sort();
   }
 
@@ -298,7 +297,7 @@ export class QueueSource {
     if (this.#known) {
       return await this.#known.has(name);
     }
-    return (this.#config.queues as ReadonlyMap<string, unknown>).has(name);
+    return this.#listed.has(name);
   }
 
   /**
@@ -313,7 +312,7 @@ export class QueueSource {
     if (this.#known) {
       return await this.#known.confirm(names);
     }
-    const configured = this.#config.queues as ReadonlyMap<string, unknown>;
+    const configured = this.#listed;
     return new Set([...names].filter((name) => configured.has(name)));
   }
 
@@ -321,7 +320,7 @@ export class QueueSource {
    * The queue a request names: validated (400 `INVALID_NAME`), checked for
    * membership (404 `QUEUE_NOT_FOUND`), and only then resolved.
    */
-  async get(value: unknown): Promise<BunQueue<any, any, any>> {
+  async get(value: string): Promise<ApiQueue> {
     const name = parseSegment(value, "queue");
     if (!(await this.has(name))) {
       throw new ApiError(
@@ -343,7 +342,7 @@ export class QueueSource {
         `Queue "${name}" has no instance and there is no \`jobs\` to build one`,
       );
     }
-    return withQueue(jobs, name, asApiQueue);
+    return openQueue(jobs, name);
   }
 
   /**
@@ -360,12 +359,12 @@ export class QueueSource {
    * the cached list once the job is written, so the queue is listed at once.
    */
   async getForAdd(
-    value: unknown,
-  ): Promise<{ queue: BunQueue<any, any, any>; created: boolean }> {
+    value: string,
+  ): Promise<{ queue: ApiQueue; created: boolean }> {
     const name = parseSegment(value, "queue");
     const jobs = this.#config.jobs;
     if (this.#known && jobs && !(await this.has(name))) {
-      return { queue: withQueue(jobs, name, asApiQueue), created: true };
+      return { queue: openQueue(jobs, name), created: true };
     }
     return { queue: await this.get(name), created: false };
   }
@@ -380,7 +379,7 @@ export class QueueSource {
    * restricts. A reachable queue with no controller here, or an API with no
    * `jobs`, is 409 `SUMMON_NOT_CONFIGURED`.
    */
-  async summonController(value: unknown): Promise<SummonController> {
+  async summonController(value: string): Promise<SummonController> {
     const name = parseSegment(value, "queue");
     const controller = this.#config.jobs?.[FIND_SUMMON_CONTROLLER](name);
     const reachable =
@@ -435,10 +434,7 @@ export class QueueSource {
    * backend read: a summoning controller proves its queues.
    */
   summonReachable(queues: readonly string[]): string[] {
-    const configured =
-      this.#known === undefined
-        ? (this.#config.queues as ReadonlyMap<string, unknown>)
-        : undefined;
+    const configured = this.#known === undefined ? this.#listed : undefined;
     return queues.filter(
       (queue) => configured === undefined || configured.has(queue),
     );
@@ -455,7 +451,7 @@ export class QueueSource {
    * `configured: false`, not as an error (only the routes that act answer
    * it 409 `SUMMON_NOT_CONFIGURED`).
    */
-  async summonStatus(value: unknown): Promise<
+  async summonStatus(value: string): Promise<
     | {
         /** The status. */
         status: SummonStatus;
@@ -591,9 +587,9 @@ export type ResolvedRunner =
       /** The runner's id. */
       id: string;
       /** Controls it; delegates to {@link runner}. */
-      controller: RunnerController<any, any>;
+      controller: RunnerController;
       /** The runner itself, for what only its own process can do (kill, reset stats). */
-      runner: BunRunner<any, any>;
+      runner: BunRunner;
     }
   | {
       /** Registered in another process only. */
@@ -601,7 +597,7 @@ export type ResolvedRunner =
       /** The runner's id. */
       id: string;
       /** Controls it through the backend. There is no remote kill. */
-      controller: RunnerController<any, any>;
+      controller: RunnerController;
     };
 
 /** Why a runner operation needs the runner in this process, for the 409 detail. */
@@ -632,18 +628,16 @@ export class RunnerSource {
   /** The configured manager, when runners come from one rather than a fixed list. */
   #manager() {
     const runners = this.#config.runners;
-    return runners === false || Array.isArray(runners)
-      ? undefined
-      : (runners as Exclude<typeof runners, false | readonly unknown[]>);
+    return runners === false || isList(runners) ? undefined : runners;
   }
 
   /** Runners registered in this process. */
-  local(): BunRunner<any, any>[] {
+  local(): BunRunner[] {
     const runners = this.#config.runners;
     if (runners === false) {
       return [];
     }
-    return Array.isArray(runners) ? [...runners] : this.#manager()!.list();
+    return isList(runners) ? [...runners] : this.#manager()!.list();
   }
 
   /**
@@ -651,7 +645,7 @@ export class RunnerSource {
    * (runners registered by other processes). A fixed list of runners
    * discovers nothing beyond itself.
    */
-  async list(): Promise<{ local: BunRunner<any, any>[]; nonLocal: string[] }> {
+  async list(): Promise<{ local: BunRunner[]; nonLocal: string[] }> {
     const local = this.local();
     if (!this.#discovered) {
       return { local, nonLocal: [] };
@@ -678,7 +672,7 @@ export class RunnerSource {
    * `RunnerController` still checks the runner exists on each call it makes; that
    * check is the runner package's, not this cache's.
    */
-  async resolve(value: unknown): Promise<ResolvedRunner> {
+  async resolve(value: string): Promise<ResolvedRunner> {
     const id = parseSegment(value, "runner");
     const manager = this.#manager();
 
@@ -728,9 +722,9 @@ export class RunnerSource {
    * another process is 409 `RUNNER_NOT_LOCAL`.
    */
   async requireLocal(
-    value: unknown,
+    value: string,
     operation: LocalOnlyOperation,
-  ): Promise<BunRunner<any, any>> {
+  ): Promise<BunRunner> {
     const resolved = await this.resolve(value);
     if (!resolved.local) {
       throw new ApiError(

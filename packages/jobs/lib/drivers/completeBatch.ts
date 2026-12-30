@@ -1,4 +1,5 @@
 import type { QueueDriver, QueueRef, Retention } from "./driver";
+import { readError } from "@bunnery/common/contract";
 
 /**
  * Settling finished jobs together, without ever waiting to gather them.
@@ -17,7 +18,7 @@ import type { QueueDriver, QueueRef, Retention } from "./driver";
  */
 
 /** One finished job waiting to be recorded. */
-export interface PendingCompletion {
+export interface PendingCompletion<TResult = unknown> {
   /** The job's id. */
   id: string;
   /**
@@ -28,13 +29,13 @@ export interface PendingCompletion {
    */
   token?: string;
   /** What its processor returned. */
-  result: unknown;
+  result: TResult;
   /** What should become of the record. */
   retention: Retention;
   /** Called with whether the job was still this worker's to settle. */
   settle: (kept: boolean) => void;
   /** Called when the write itself failed. */
-  fail: (error: unknown) => void;
+  fail: (error: Error) => void;
 }
 
 /** Collects completions and writes them in as few round trips as it can. */
@@ -164,7 +165,7 @@ export class CompletionBatcher {
           );
           one.settle(kept);
         } catch (error) {
-          one.fail(error);
+          one.fail(readError(error));
         }
       }
       return;
@@ -191,7 +192,7 @@ export class CompletionBatcher {
       // The batch is one statement, so a failure is every job's failure. Each
       // is told, because each has a listener waiting to hear what happened.
       for (const one of batch) {
-        one.fail(error);
+        one.fail(readError(error));
       }
     }
   }

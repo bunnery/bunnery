@@ -1116,6 +1116,10 @@ describe("flows: healing", () => {
     const old = Date.now() - 10 * 60_000;
     const parent: JobRecord = {
       ...(await queue.add("placeholder", {})).toJSON(),
+      // The untyped queue's view types these as unknown; the stored record
+      // holds what was added.
+      data: {},
+      returnValue: null,
       id: "orphaned",
       state: "waiting-children",
       createdAt: old,

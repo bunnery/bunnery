@@ -12,8 +12,8 @@
 import type { UiMountTags, UiMountTagsOptions } from "../kit/mountTags";
 import type { UiAssets } from "../kit/assets";
 import { mountTagsOf } from "../kit/mountTags";
-import type { RouterHandler } from "@bunnery/common";
-import type { JobsApi } from "@bunnery/jobs";
+import type { LogValue, RouterHandler } from "@bunnery/common";
+import type { ErrorContext, JobsApi } from "@bunnery/jobs";
 import type { ConfigFail } from "../kit/options";
 import JOBS_UI_ENGLISH from "./english.gen.json" with { type: "json" };
 import type { JobsUiConfig, JobsUiSections } from "./browser/config";
@@ -59,9 +59,35 @@ export const DEFAULT_TITLE = "Jobs";
 
 export { ASSET_CACHE_CONTROL, ASSETS_SUBPATH };
 
-/** Every option error is @bunnery/jobs' `ConfigError`, the class `jobsUi()` users already catch. */
-const fail: ConfigFail = (message, context) =>
-  new ConfigError(message, context);
+/** Reads one offending option value into a @bunnery/jobs error's context, as it is. */
+function readContextValue(value: unknown): LogValue {
+  switch (typeof value) {
+    case "string":
+    case "number":
+    case "boolean":
+    case "bigint":
+    case "symbol":
+    case "undefined":
+    case "object":
+    case "function":
+      return value;
+  }
+}
+
+/**
+ * Makes the @bunnery/jobs `ConfigError` a refused option throws, the class
+ * `jobsUi()` users already catch, with the offending values as its context.
+ */
+export const jobsConfigError: ConfigFail = (message, context) => {
+  const details: ErrorContext = {};
+  for (const [key, value] of Object.entries(context)) {
+    details[key] = readContextValue(value);
+  }
+  return new ConfigError(message, details);
+};
+
+/** Every option error is @bunnery/jobs' `ConfigError`. */
+const fail: ConfigFail = jobsConfigError;
 
 /** Its problems' `type` is the API's: `urn:bun-jobs:error:<code>`. */
 const sendProblem = problemSender("urn:bun-jobs:error:");

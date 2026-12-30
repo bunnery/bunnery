@@ -27,13 +27,16 @@ import type {
   WorkerStopPersistence,
   WorkerTargetKind,
 } from "./constants";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
 
 /**
  * Every request and response of the management API's HTTP routes, as named
  * types a client can compile against.
  *
- * **Browser-safe**: this file imports only its sibling `constants.ts`, and
- * only types, so it never reaches a driver, @bunnery/common or Bun's own types.
+ * **Browser-safe**: this file imports only types, from its sibling
+ * `constants.ts` and from @bunnery/common's browser-safe `./contract` (the
+ * JSON types), so it never reaches a driver, @bunnery/common's server code or
+ * Bun's own types.
  *
  * **Cannot drift from the server.** Each type here restates a schema in
  * `lib/api/schemas/`, and `__tests__/api/api-contract.type-test.ts` asserts,
@@ -56,7 +59,7 @@ import type {
  * `RunProgress`, restated here so the contract imports nothing from the
  * server; `__tests__/api/api-contract.type-test.ts` asserts the two are equal.
  */
-export type RunProgress = number | Record<string, unknown>;
+export type RunProgress = number | JsonObject;
 
 /** A validation issue inside a problem, as @bunnery/common's `validate()` reports it. */
 export interface ProblemIssueDto {
@@ -118,7 +121,7 @@ export interface ProblemDto<TCode extends string = ApiErrorCode> {
   /** Validation issues. */
   issues?: ProblemIssueDto[];
   /** Safe, whitelisted context (e.g. `{ state: "active" }`, `{ max: 1000 }`). */
-  context?: Record<string, unknown>;
+  context?: Record<string, JsonValue>;
 }
 
 /** An error as a client sees it. */
@@ -132,7 +135,7 @@ export interface ErrorDto {
   /** The stack trace; only with `serialize.exposeStacks`. */
   stack?: string;
   /** Extra own properties the error carried. */
-  data?: Record<string, unknown>;
+  data?: Record<string, JsonValue>;
   /** The error's cause, shaped the same way (followed at most five levels). */
   cause?: ErrorDto;
 }
@@ -248,8 +251,11 @@ export interface JobOptionsDto {
   explicit?: JobDefaultKey[];
 }
 
-/** A job's place in a flow. */
-export interface JobFlowDto {
+/**
+ * A job's place in a flow. `TResult` is the type of the children's return
+ * values, which nothing on the wire checks.
+ */
+export interface JobFlowDto<TResult = JsonValue> {
   /** Its parent, or `null` at the root. */
   parent: JobRefDto | null;
   /** Its children. */
@@ -257,7 +263,7 @@ export interface JobFlowDto {
   /** Children not yet finished. */
   pending: number;
   /** Children's return values, keyed `queue:id`. */
-  values: Record<string, unknown>;
+  values: Record<string, TResult>;
   /** Failures of children marked `ignoreFailure`, keyed `queue:id`. */
   failures: Record<string, ErrorDto>;
   /** Whether the flow was recorded on the parent. */
@@ -305,8 +311,12 @@ export interface JobWorkerDto {
   pid?: number;
 }
 
-/** A job as a client sees it. Never carries a lock token. */
-export interface JobDto {
+/**
+ * A job as a client sees it. Never carries a lock token. `TData` and
+ * `TResult` are the types of its payload and return value, which the API
+ * sends as stored and nothing on the wire checks.
+ */
+export interface JobDto<TData = JsonValue, TResult = JsonValue> {
   /** The queue the job is in. */
   queue: string;
   /** The job's id. */
@@ -373,9 +383,9 @@ export interface JobDto {
   /** Its place in a flow. */
   flow: JobFlowDto | null;
   /** The payload; with `include=data`. */
-  data?: unknown;
+  data?: TData;
   /** The processor's return value; with `include=returnValue`. */
-  returnValue?: unknown;
+  returnValue?: TResult;
   /**
    * Recent failures, newest first; with `include=stacktrace`. Despite the
    * name, an entry carries `stack` only when `serialize.exposeStacks` is on
@@ -562,8 +572,8 @@ export interface ClearJobLogsResultDto {
   removed: number;
 }
 
-/** One child in {@link ChildrenDto}. */
-export interface ChildDto {
+/** One child in {@link ChildrenDto}. `TResult` is the type of its recorded return value. */
+export interface ChildDto<TResult = JsonValue> {
   /** The child's queue. */
   queue: string;
   /** The child's id. */
@@ -571,7 +581,7 @@ export interface ChildDto {
   /** The child, or `null` when it is gone or in a queue this API cannot reach. */
   job: JobDto | null;
   /** Its return value, when the parent recorded one. */
-  value?: unknown;
+  value?: TResult;
   /** Its ignored failure, when the parent recorded one. */
   failure?: ErrorDto;
 }
@@ -588,10 +598,13 @@ export interface ChildrenDto {
   truncated: boolean;
 }
 
-/** `PATCH /queues/:queue/jobs/:id` body. At least one of `data`, `priority`, `runAt`. */
-export interface UpdateJobBody {
+/**
+ * `PATCH /queues/:queue/jobs/:id` body. At least one of `data`, `priority`,
+ * `runAt`. `TData` is the payload's type; the route does not check it.
+ */
+export interface UpdateJobBody<TData = unknown> {
   /** The new payload. */
-  data?: unknown;
+  data?: TData;
   /** The new priority. */
   priority?: number;
   /** The new run time; only for a waiting or delayed job. */
@@ -644,9 +657,9 @@ export interface EnableRepeatableResultDto {
  * `PATCH /queues/:queue/repeatables/:key` body. Answered with the series as a
  * {@link RepeatableDto}, its `data` included.
  */
-export interface UpdateRepeatableBody {
+export interface UpdateRepeatableBody<TData = unknown> {
   /** The series' new payload, for every occurrence from now on and the one already scheduled. */
-  data: unknown;
+  data: TData;
 }
 
 /** `POST /queues/:queue/jobs/:id/promote`. */
@@ -741,11 +754,11 @@ export interface AddJobOptions {
 }
 
 /** `POST /queues/:queue/jobs` body. */
-export interface AddJobBody {
+export interface AddJobBody<TData = unknown> {
   /** The job name; must be addable (see `MetaDto.addableNames`). */
   name: string;
   /** The payload. JSON; `null` is allowed. */
-  data: unknown;
+  data: TData;
   /** A safe subset of options. */
   opts?: AddJobOptions;
 }
@@ -773,11 +786,11 @@ export interface AddFlowJobOptions extends AddJobOptions {
  * A flow holds at most `MetaLimitsDto.maxFlowNodes` jobs, nested at most
  * `MetaLimitsDto.maxFlowDepth` levels deep (the top job is level 1).
  */
-export interface AddFlowNodeBody {
+export interface AddFlowNodeBody<TData = unknown> {
   /** The job name; must be addable (see `MetaDto.addableNames`), or 403 `NAME_NOT_ADDABLE` with `context.path` at it, as for `POST /queues/:queue/jobs`. */
   name: string;
   /** The payload. JSON; `null` is allowed. */
-  data: unknown;
+  data: TData;
   /** A safe subset of options, as for `POST /queues/:queue/jobs`, plus `ignoreFailure` on a child. */
   opts?: AddFlowJobOptions;
   /**
@@ -806,8 +819,8 @@ export interface AddFlowResultDto {
   children: AddFlowResultDto[];
 }
 
-/** A repeat series as a client sees it. */
-export interface RepeatableDto {
+/** A repeat series as a client sees it. `TData` is the type of the payload each occurrence gets. */
+export interface RepeatableDto<TData = JsonValue> {
   /** The queue the series belongs to. */
   queue: string;
   /** The series key. */
@@ -843,7 +856,7 @@ export interface RepeatableDto {
   /** When last changed, epoch ms. */
   updatedAt: number;
   /** Payload given to each occurrence; with `include=data`. */
-  data?: unknown;
+  data?: TData;
 }
 
 /** `GET /queues/:queue/repeatables` query. */
@@ -863,7 +876,7 @@ export interface DefinitionDto {
   /** The job name. */
   name: string;
   /** The definition's job options, as JSON. */
-  options: Record<string, unknown>;
+  options: JsonObject;
   /**
    * The definition's `schema: { data, result }` as JSON Schema documents
    * (draft 2020-12), each of its input: `data` is what a client sends,
@@ -874,9 +887,9 @@ export interface DefinitionDto {
    */
   schema?: {
     /** The data schema as a JSON Schema document. */
-    data?: Record<string, unknown>;
+    data?: JsonObject;
     /** The result schema as a JSON Schema document. */
-    result?: Record<string, unknown>;
+    result?: JsonObject;
   };
 }
 
@@ -2182,7 +2195,7 @@ export interface ProviderSchemaDto {
    * is redacted as a detail is; a string equal to a declared secret is
    * replaced, a number equal to one dropped.
    */
-  schema: Record<string, unknown>;
+  schema: JsonObject;
 }
 
 /**
@@ -3795,8 +3808,8 @@ export type ExecutionModeDto = (typeof EXECUTION_MODES)[number];
  */
 export type RunnerStatusDto = "idle" | "running" | "paused" | "stopped";
 
-/** One run as a client sees it. */
-export interface RunRecordDto {
+/** One run as a client sees it. `TResult` is the type of what its handler returned. */
+export interface RunRecordDto<TResult = unknown> {
   /** The run's id. */
   runId: string;
   /** The runner's id. */
@@ -3830,7 +3843,7 @@ export interface RunRecordDto {
   /** The failure. */
   error?: ErrorDto;
   /** What the handler returned. */
-  result?: unknown;
+  result?: TResult;
   /** Whether the run outlived its owner. */
   detached?: boolean;
   /**
@@ -4284,11 +4297,11 @@ export interface RunLogPageDto {
 }
 
 /** `POST /runners/:runner/trigger` body. */
-export interface TriggerRunnerBody {
+export interface TriggerRunnerBody<TArgs = unknown> {
   /** Run even while paused. */
   force?: boolean;
   /** Run arguments; refused unless `MetaDto.runnerTriggerArgs`. */
-  args?: unknown;
+  args?: TArgs;
 }
 
 /** `POST /runners/:runner/trigger`: 202 when started or queued, 200 when skipped. */

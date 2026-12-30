@@ -19,6 +19,7 @@
  * Internal. Bun only through the MAC it is given.
  */
 
+import type { JsonValue } from "@bunnery/common/contract";
 import type { HmacSha256 } from "../../remote/mac";
 import type { StreamFormat } from "../../remote/protocol/http-stream";
 import type {
@@ -56,12 +57,12 @@ export interface StreamJob {
    */
   silent?: () => void;
   /** A run's message from the executor. Only a session carries one. */
-  message?: (data: unknown) => void;
+  message?: (data: JsonValue) => void;
   /**
    * A run's invoke went out on a session: `post` sends the run a message on
    * it. Only a session calls it.
    */
-  opened?: (post: (data: unknown) => boolean) => void;
+  opened?: (post: <TMessage>(data: TMessage) => boolean) => void;
 }
 
 /** How a stream ended. */
@@ -272,7 +273,7 @@ export async function readInvokeStream(
           const job = jobs.get(message.job);
           if (job !== undefined && message.fence === job.fence) {
             listed.set(message.job, Date.now());
-            job.accepted(message as AcceptedMessage);
+            job.accepted(message);
           }
           break;
         }
@@ -281,14 +282,14 @@ export async function readInvokeStream(
           const last = pseqs.get(message.job) ?? 0;
           if (job !== undefined && message.pseq > last) {
             pseqs.set(message.job, message.pseq);
-            await job.progress(message as ProgressMessage);
+            await job.progress(message);
           }
           break;
         }
         case "log": {
           const job = jobs.get(message.job);
           if (job !== undefined) {
-            await job.log(message as LogMessage);
+            await job.log(message);
           }
           break;
         }
@@ -301,7 +302,7 @@ export async function readInvokeStream(
             (message.fence === undefined || message.fence === job.fence)
           ) {
             listed.delete(message.job);
-            job.outcome(message as RemoteOutcome);
+            job.outcome(message);
           }
           break;
         }

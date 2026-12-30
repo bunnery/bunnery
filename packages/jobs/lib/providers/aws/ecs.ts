@@ -28,6 +28,9 @@ import {
   REGION,
   requiredString,
 } from "./shared";
+import { readFields, readStrings, member, items, text } from "./read";
+import type { Fields } from "./read";
+import type { JsonValue } from "@bunnery/common";
 
 /** What `ecsRunTask` takes. */
 export interface EcsRunTaskOptions {
@@ -108,16 +111,12 @@ const TARGET = "AmazonEC2ContainerServiceV20141113";
 const STARTED_BY = "bun-jobs-summon";
 
 /** A string list option: present, an array, not empty, every item a non-empty string. */
-function stringList(
-  given: Record<string, unknown>,
-  name: string,
-  issues: Issue[],
-): string[] {
-  const value = given[name];
+function stringList(given: Fields, name: string, issues: Issue[]): string[] {
+  const value = readStrings(given[name]);
   if (
-    !Array.isArray(value) ||
+    value === undefined ||
     value.length === 0 ||
-    !value.every((item) => typeof item === "string" && item.length > 0)
+    !value.every((item) => item.length > 0)
   ) {
     issues.push({
       message: `${name} must be a list of one or more ids`,
@@ -125,7 +124,7 @@ function stringList(
     });
     return [];
   }
-  return [...(value as string[])];
+  return value;
 }
 
 /** Validates `ecsRunTask`'s options. */
@@ -135,7 +134,7 @@ function validate(
   if (typeof input !== "object" || input === null) {
     return { issues: [{ message: "options are required", path: ["region"] }] };
   }
-  const given = input as Record<string, unknown>;
+  const given = readFields(input)!;
   const issues: Issue[] = [];
   const region = requiredString(
     given,
@@ -221,46 +220,6 @@ function onFargate(config: EcsRunTaskConfig): boolean {
   return config.capacity === "FARGATE" || config.capacity === "FARGATE_SPOT";
 }
 
-/** What ECS answers to `RunTask`. */
-interface RunTaskAnswer {
-  /** The tasks started, or none. */
-  tasks?: {
-    /** The task's ARN: the handle. */
-    taskArn?: string;
-  }[];
-  /** Why tasks did not start, on a 200: ECS's way of saying it has no capacity. */
-  failures?: {
-    /** ECS's reason, e.g. `"RESOURCE:MEMORY"`. */
-    reason?: string;
-  }[];
-}
-
-/** What a `ConflictException` carries: the tasks an earlier call with the token started. */
-interface ConflictAnswer {
-  /** The tasks' ARNs. */
-  resourceIds?: string[];
-}
-
-/** What ECS answers to `DescribeTasks`. */
-interface DescribeTasksAnswer {
-  /** The tasks it knows. */
-  tasks?: {
-    /** The task's ARN. */
-    taskArn?: string;
-    /** `PROVISIONING`, `PENDING`, `ACTIVATING`, `RUNNING`, `DEACTIVATING`, `STOPPING`, `DEPROVISIONING` or `STOPPED`. */
-    lastStatus?: string;
-    /** Why it stopped: `EssentialContainerExited`, `TaskFailedToStart`, `SpotInterruption`, … */
-    stopCode?: string;
-    /** Its containers, with their exit codes. */
-    containers?: {
-      /** The container's name. */
-      name?: string;
-      /** Its exit code, once stopped. */
-      exitCode?: number;
-    }[];
-  }[];
-}
-
 /** ECS's task states, as the controller's. */
 const STATES: Readonly<Record<string, UnitStatus["state"]>> = {
   PROVISIONING: "pending",
@@ -281,7 +240,7 @@ async function ecs(
   config: EcsRunTaskConfig,
   ctx: ProviderCallContext,
   action: string,
-  body: unknown,
+  body: JsonValue,
 ) {
   return awsCall(
     {
@@ -305,8 +264,8 @@ async function ecsOk(
   config: EcsRunTaskConfig,
   ctx: ProviderCallContext,
   action: string,
-  body: unknown,
-): Promise<unknown> {
+  body: JsonValue,
+): Promise<JsonValue | undefined> {
   const answer = await ecs(config, ctx, action, body);
   if (!answer.response.ok) throw awsError("ECS", answer.response, answer.body);
   return answer.body;
@@ -322,7 +281,7 @@ async function ecsOk(
 function overridesFor(
   config: EcsRunTaskConfig,
   request: Pick<SummonRequest, "argv" | "env">,
-): unknown {
+): JsonValue {
   const overrides = {
     containerOverrides: [
       {
@@ -420,8 +379,8 @@ function ecsFacet(config: EcsRunTaskConfig): SummonFacet {
             }),
         networkConfiguration: {
           awsvpcConfiguration: {
-            subnets: config.subnets,
-            securityGroups: config.securityGroups,
+            subnets: [...config.subnets],
+            securityGroups: [...config.securityGroups],
             assignPublicIp: config.assignPublicIp ? "ENABLED" : "DISABLED",
           },
         },
@@ -429,26 +388,28 @@ function ecsFacet(config: EcsRunTaskConfig): SummonFacet {
       });
       if (!answer.response.ok) {
         // The token was used before: the tasks it started are this attempt's.
-        const resourceIds = (answer.body as ConflictAnswer | undefined)
-          ?.resourceIds;
+        const resourceIds = items(member(answer.body, "resourceIds"));
         if (
           awsErrorCode(answer.response, answer.body) === "ConflictException" &&
-          Array.isArray(resourceIds) &&
           resourceIds.length > 0
         ) {
           return {
             status: "deduped",
-            handles: resourceIds.filter((id) => typeof id === "string"),
+            handles: resourceIds.filter(
+              (id): id is string => typeof id === "string",
+            ),
           };
         }
         throw awsError("ECS", answer.response, answer.body);
       }
-      const body = (answer.body ?? {}) as RunTaskAnswer;
-      const handles = (body.tasks ?? [])
-        .map((task) => task.taskArn)
-        .filter((arn): arn is string => typeof arn === "string");
+      const body = answer.body;
+      const handles = items(member(body, "tasks"))
+        .map((task) => text(member(task, "taskArn")))
+        .filter((arn): arn is string => arn !== undefined);
       if (handles.length === 0) {
-        const reason = body.failures?.[0]?.reason;
+        const reason = text(
+          member(items(member(body, "failures"))[0], "reason"),
+        );
         return {
           status: "unavailable",
           reason:
@@ -475,22 +436,27 @@ function ecsFacet(config: EcsRunTaskConfig): SummonFacet {
     },
 
     status: async (handles, ctx) => {
-      const body = (await ecsOk(config, ctx, "DescribeTasks", {
+      const body = await ecsOk(config, ctx, "DescribeTasks", {
         cluster: config.cluster,
-        tasks: handles,
-      })) as DescribeTasksAnswer | undefined;
-      const tasks = body?.tasks ?? [];
+        tasks: [...handles],
+      });
+      const tasks = items(member(body, "tasks"));
       return handles.map((handle): UnitStatus => {
-        const task = tasks.find((one) => one.taskArn === handle);
+        const task = tasks.find(
+          (one) => text(member(one, "taskArn")) === handle,
+        );
         if (task === undefined) return { handle, state: "unknown" };
-        const stopCode = task.stopCode;
-        const exitCode = task.containers?.find(
-          (one) => one.name === config.container,
-        )?.exitCode;
+        const stopCode = text(member(task, "stopCode"));
+        const exitCode = member(
+          items(member(task, "containers")).find(
+            (one) => text(member(one, "name")) === config.container,
+          ),
+          "exitCode",
+        );
         const state =
           stopCode === "TaskFailedToStart"
             ? "failed"
-            : (STATES[task.lastStatus ?? ""] ?? "unknown");
+            : (STATES[text(member(task, "lastStatus")) ?? ""] ?? "unknown");
         return {
           handle,
           state,
@@ -511,29 +477,6 @@ function ecsFacet(config: EcsRunTaskConfig): SummonFacet {
         });
       }
     },
-  };
-}
-
-/** What `DescribeClusters` answers. */
-interface DescribeClustersAnswer {
-  /** The clusters found. */
-  clusters?: {
-    /** `ACTIVE`, `PROVISIONING`, `DEPROVISIONING`, `FAILED` or `INACTIVE`. */
-    status?: string;
-  }[];
-}
-
-/** What `DescribeTaskDefinition` answers. */
-interface DescribeTaskDefinitionAnswer {
-  /** The task definition. */
-  taskDefinition?: {
-    /** Its containers. */
-    containerDefinitions?: {
-      /** The container's name. */
-      name?: string;
-      /** Its entry point. */
-      entryPoint?: string[];
-    }[];
   };
 }
 
@@ -560,10 +503,10 @@ async function ecsValidate(
     throw error;
   }
   const checks: ProviderCheck[] = [{ id: "credentials", status: "pass" }];
-  const cluster = (clusters.body as DescribeClustersAnswer | undefined)
-    ?.clusters?.[0];
+  const cluster = items(member(clusters.body, "clusters"))[0];
+  const clusterStatus = text(member(cluster, "status"));
   checks.push(
-    cluster?.status === "ACTIVE"
+    clusterStatus === "ACTIVE"
       ? { id: "cluster", status: "pass", detail: config.cluster }
       : {
           id: "cluster",
@@ -571,7 +514,7 @@ async function ecsValidate(
           detail:
             cluster === undefined
               ? `no cluster ${config.cluster} in ${config.region}`
-              : `cluster ${config.cluster} is ${cluster.status ?? "not active"}`,
+              : `cluster ${config.cluster} is ${clusterStatus ?? "not active"}`,
         },
   );
   const definition = await ecs(config, ctx, "DescribeTaskDefinition", {
@@ -585,21 +528,17 @@ async function ecsValidate(
     });
     return checks;
   }
-  const container = (
-    definition.body as DescribeTaskDefinitionAnswer | undefined
-  )?.taskDefinition?.containerDefinitions?.find(
-    (one) => one.name === config.container,
-  );
+  const container = items(
+    member(member(definition.body, "taskDefinition"), "containerDefinitions"),
+  ).find((one) => text(member(one, "name")) === config.container);
+  const entryPoint = items(member(container, "entryPoint"));
   if (container === undefined) {
     checks.push({
       id: "task-definition",
       status: "fail",
       detail: `${config.taskDefinition} has no container ${config.container}`,
     });
-  } else if (
-    container.entryPoint === undefined ||
-    container.entryPoint.length === 0
-  ) {
+  } else if (entryPoint.length === 0) {
     checks.push({
       id: "task-definition",
       status: "warn",

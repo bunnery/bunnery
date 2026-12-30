@@ -1,6 +1,6 @@
 import type { SerializedError } from "@bunnery/common";
 import type { ExecutionMode } from "../../drivers/index";
-import type { RunProgress } from "../types";
+import type { RunContext, RunProgress } from "../types";
 import type {
   Executor,
   ExecutorHandle,
@@ -11,7 +11,10 @@ import process from "node:process";
 import { serializeError, withTimeout } from "@bunnery/common";
 import { JobTimeoutError, RunKilledError } from "../../shared/errors";
 import { installConsoleCapture, runWithConsoleSink } from "../consoleCapture";
-import { toHandler } from "./executor";
+import { readHandlerLater } from "./executor";
+
+/** A handler's `ctx.onMessage` listener, for an untyped handler. */
+type MessageListener = Parameters<RunContext["onMessage"]>[0];
 
 /**
  * Runs the handler in the current process.
@@ -50,23 +53,23 @@ export class InProcessExecutor implements Executor {
 
   start<TArgs>(options: ExecutorStartOptions<TArgs>): ExecutorHandle {
     const controller = new AbortController();
-    // Messages are `unknown` here: an executor is transport and never knows a
-    // handler's declared message types (see `ExecutorEvents`).
-    const listeners = new Set<(message: unknown) => void>();
+    // Messages are an untyped handler's here: an executor is transport and
+    // never knows a handler's declared message types (see `ExecutorEvents`).
+    const listeners = new Set<MessageListener>();
     // The handler is not listening until its module has been imported and it
     // has called `onMessage`, which is after `start()` returns. Buffering
     // means a message sent immediately after `trigger()` is delivered rather
     // than dropped on the floor.
-    const pending: unknown[] = [];
+    const pending: Parameters<MessageListener>[0][] = [];
 
     // The context's signal and callbacks are wired to this process directly;
     // in the other modes the equivalents travel over IPC.
-    const context = {
+    const context: RunContext<TArgs> = {
       ...options.context,
       signal: controller.signal,
       progress: (value: RunProgress) => options.events.onProgress(value),
-      send: (message: unknown) => options.events.onMessage(message),
-      onMessage: (listener: (message: unknown) => void) => {
+      send: (message) => options.events.onMessage(message),
+      onMessage: (listener) => {
         listeners.add(listener);
 
         // Flush anything that arrived before this listener existed.
@@ -110,7 +113,7 @@ export class InProcessExecutor implements Executor {
         stopReason ??= reason;
         controller.abort();
       },
-      send: (message: unknown) => {
+      send: (message) => {
         if (listeners.size === 0) {
           pending.push(message);
           return true;
@@ -157,7 +160,7 @@ export class InProcessExecutor implements Executor {
         ? `${options.file}?v=${++this.#reload}`
         : options.file;
 
-      const module: unknown = await import(specifier);
+      const loaded = readHandlerLater(await import(specifier), options.file);
 
       // Stopped while the module was importing: the handler is not called,
       // as in the other two modes (`child-runtime.ts`). The module has been
@@ -176,7 +179,7 @@ export class InProcessExecutor implements Executor {
         };
       }
 
-      const handler = toHandler(module, options.file);
+      const handler = loaded();
 
       const work = Promise.resolve(handler(context)).then(
         (result) => {

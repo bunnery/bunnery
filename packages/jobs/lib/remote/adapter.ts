@@ -25,12 +25,12 @@ const SEMVER = /^\d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/;
  * `Request` and a `Response` becomes its result. `TArgs` is what the
  * platform calls the handler with, `TResult` what it expects back, and
  * `TEnv` the per-invocation environment the executor's options may be read
- * from.
+ * from: what `env` returns, `undefined` without one.
  */
 export interface RuntimeAdapterDefinition<
   TArgs extends unknown[],
   TResult,
-  TEnv = unknown,
+  TEnv = undefined,
 > {
   /** The adapter's name, e.g. `"@acme/bun-jobs-provider-acme/runtime"`. Reported as the handshake's `runtime`. */
   readonly name: string;
@@ -56,7 +56,10 @@ export interface RuntimeAdapterDefinition<
    * settles, where it can (`ctx.waitUntil`): the adapter passes the whole
    * invocation's work, the response's body included.
    */
-  readonly waitUntil?: (promise: Promise<unknown>, ...args: TArgs) => void;
+  readonly waitUntil?: <TSettled>(
+    promise: Promise<TSettled>,
+    ...args: TArgs
+  ) => void;
   /** The platform's real ceiling on one invocation, in ms. The handshake never advertises more. */
   readonly maxDurationMs?: number;
   /** The platform's real ceiling on a request body, in bytes. The handshake never advertises more. */
@@ -121,10 +124,28 @@ export type RuntimeAdapterOptions<TEnv> =
   RuntimeAdapterFieldOptions<TEnv> | ((env: TEnv) => RemoteExecutorOptions);
 
 /** Whether `options` reads any field from the environment. */
-function readsEnvironment(options: object): boolean {
-  return ENV_OPTION_KEYS.some(
-    (key) => typeof (options as Record<string, unknown>)[key] === "function",
-  );
+function readsEnvironment<TEnv>(
+  options: RuntimeAdapterFieldOptions<TEnv>,
+): boolean {
+  return ENV_OPTION_KEYS.some((key) => typeof options[key] === "function");
+}
+
+/**
+ * Whether an option is given as a function of the environment. Exact for
+ * {@link ENV_OPTION_KEYS}: none of their own values is ever a function.
+ */
+function isOfEnvironment<TEnv, T>(
+  value: EnvValued<TEnv, T>,
+): value is (env: TEnv) => T {
+  return typeof value === "function";
+}
+
+/** One option for one environment: read from it when given as a function. */
+function fromEnvironment<TEnv, T>(
+  value: EnvValued<TEnv, T>,
+  environment: TEnv,
+): T {
+  return isOfEnvironment(value) ? value(environment) : value;
 }
 
 /** The options for one environment, each field given as a function read from it. */
@@ -132,28 +153,66 @@ function resolveFields<TEnv>(
   options: RuntimeAdapterFieldOptions<TEnv>,
   environment: TEnv,
 ): RemoteExecutorOptions {
-  const resolved: Record<string, unknown> = { ...options };
-  for (const key of ENV_OPTION_KEYS) {
-    const value = resolved[key];
-    if (typeof value === "function") {
-      resolved[key] = (value as (env: TEnv) => unknown)(environment);
-    }
-  }
-  return resolved as unknown as RemoteExecutorOptions;
+  const {
+    secret,
+    name,
+    maxBatch,
+    maxDurationMs,
+    maxBodyBytes,
+    maxConcurrency,
+    idempotencyTtl,
+    store,
+    nonces,
+    heartbeatMs,
+    ...rest
+  } = options;
+  const resolved: RemoteExecutorOptions = {
+    ...rest,
+    secret: fromEnvironment(secret, environment),
+  };
+  // Only the options given are set, as when they are given as they are.
+  return {
+    ...resolved,
+    ...(name === undefined ? {} : { name: fromEnvironment(name, environment) }),
+    ...(maxBatch === undefined
+      ? {}
+      : { maxBatch: fromEnvironment(maxBatch, environment) }),
+    ...(maxDurationMs === undefined
+      ? {}
+      : { maxDurationMs: fromEnvironment(maxDurationMs, environment) }),
+    ...(maxBodyBytes === undefined
+      ? {}
+      : { maxBodyBytes: fromEnvironment(maxBodyBytes, environment) }),
+    ...(maxConcurrency === undefined
+      ? {}
+      : { maxConcurrency: fromEnvironment(maxConcurrency, environment) }),
+    ...(idempotencyTtl === undefined
+      ? {}
+      : { idempotencyTtl: fromEnvironment(idempotencyTtl, environment) }),
+    ...(store === undefined
+      ? {}
+      : { store: fromEnvironment(store, environment) }),
+    ...(nonces === undefined
+      ? {}
+      : { nonces: fromEnvironment(nonces, environment) }),
+    ...(heartbeatMs === undefined
+      ? {}
+      : { heartbeatMs: fromEnvironment(heartbeatMs, environment) }),
+  };
 }
 
 /** What {@link defineRuntimeAdapter} returns: call it with the executor's options to get the platform's handler. */
 export type RuntimeAdapterFactory<
   TArgs extends unknown[],
   TResult,
-  TEnv = unknown,
+  TEnv = undefined,
 > = (
   options: RuntimeAdapterOptions<TEnv>,
 ) => (...args: TArgs) => Promise<TResult>;
 
 /** Refuses a definition this build cannot run. */
-function checkDefinition(
-  definition: RuntimeAdapterDefinition<never[], unknown, unknown>,
+function checkDefinition<TArgs extends unknown[], TResult, TEnv>(
+  definition: RuntimeAdapterDefinition<TArgs, TResult, TEnv>,
 ): void {
   if (definition === null || typeof definition !== "object") {
     throw new ConfigError(
@@ -264,20 +323,18 @@ function clamp(
  *   unusable options, at the call for options given as they are and at the
  *   first invocation of each environment for options given as a function.
  */
-export function defineRuntimeAdapter<
-  TArgs extends unknown[],
-  TResult,
-  TEnv = unknown,
->(
-  definition: RuntimeAdapterDefinition<TArgs, TResult, TEnv>,
-): RuntimeAdapterFactory<TArgs, TResult, TEnv> {
-  checkDefinition(
-    definition as unknown as RuntimeAdapterDefinition<
-      never[],
-      unknown,
-      unknown
-    >,
-  );
+export function defineRuntimeAdapter<TArgs extends unknown[], TResult, TEnv>(
+  definition: RuntimeAdapterDefinition<TArgs, TResult, TEnv> & {
+    readonly env: (...args: TArgs) => TEnv;
+  },
+): RuntimeAdapterFactory<TArgs, TResult, TEnv>;
+export function defineRuntimeAdapter<TArgs extends unknown[], TResult>(
+  definition: RuntimeAdapterDefinition<TArgs, TResult>,
+): RuntimeAdapterFactory<TArgs, TResult>;
+export function defineRuntimeAdapter<TArgs extends unknown[], TResult, TEnv>(
+  definition: RuntimeAdapterDefinition<TArgs, TResult, TEnv | undefined>,
+): RuntimeAdapterFactory<TArgs, TResult, TEnv | undefined> {
+  checkDefinition(definition);
   const { name, version, toRequest, fromResponse, env, waitUntil } = definition;
   if (
     definition.streaming !== undefined &&
@@ -319,15 +376,16 @@ export function defineRuntimeAdapter<
     }
     let executorFor: (args: TArgs) => RemoteExecutor;
     if (typeof options === "function" || readsEnvironment(options)) {
-      const optionsFor = (environment: TEnv): RemoteExecutorOptions =>
+      const optionsFor = (
+        environment: TEnv | undefined,
+      ): RemoteExecutorOptions =>
         typeof options === "function"
           ? options(environment)
           : resolveFields(options, environment);
       const byObject = new WeakMap<object, RemoteExecutor>();
-      const byValue = new Map<unknown, RemoteExecutor>();
+      const byValue = new Map<TEnv | undefined, RemoteExecutor>();
       executorFor = (args) => {
-        const environment =
-          env === undefined ? (undefined as TEnv) : env(...args);
+        const environment = env === undefined ? undefined : env(...args);
         const keyed = typeof environment === "object" && environment !== null;
         const cached = keyed
           ? byObject.get(environment)
@@ -344,7 +402,8 @@ export function defineRuntimeAdapter<
         return executor;
       };
     } else {
-      const executor = build(options as RemoteExecutorOptions);
+      // No field reads the environment, so this is the options as given.
+      const executor = build(resolveFields(options, undefined));
       executorFor = () => executor;
     }
     const handler = async (...args: TArgs): Promise<TResult> => {

@@ -13,6 +13,7 @@ import type {
 import type { ProviderReadiness, RegisteredProvider } from "./registry";
 import { JOBS_VERSION } from "../shared/constants";
 import { ConfigError } from "../shared/errors";
+import type { LogValue } from "../shared/logger";
 import { createJobsLogger } from "../shared/logger";
 import { providerCallContext } from "./context";
 import { CONFIGURED_PROVIDER } from "./define";
@@ -20,6 +21,7 @@ import { checkExecuteFacet } from "./execute";
 import {
   encodedForms,
   MIN_SECRET_LENGTH,
+  readLogValue,
   redactingLogger,
   redactThrown,
   textRedactor,
@@ -44,18 +46,28 @@ import { negotiate } from "./version";
  *   attempt.
  */
 
-/** Everything known about one configured provider. */
+/**
+ * Everything known about one configured provider, whatever its config's
+ * type: what depends on that type (the definition, the input, the validated
+ * config) is held by the closures `configure` makes.
+ */
 interface ProviderState {
-  /** What it was made from. */
-  readonly definition: ComputeProviderDefinition<unknown, unknown>;
   /** Its identity. */
   readonly identity: ProviderIdentity;
-  /** What the user passed. */
-  readonly input: unknown;
+  /** The declared secrets' values in what the user passed. */
+  readonly inputSecrets: () => LogValue[];
+  /** The declared secrets' current values: the validated config's once known, else the input's. */
+  readonly secrets: () => LogValue[];
+  /** Starts a validation of the input again (asynchronous schema only). */
+  readonly revalidate: () => Promise<SummonFacet | undefined>;
+  /**
+   * The summon facet built again from the definition and the validated
+   * config under another negotiated `api`; `undefined` when the definition
+   * has no summon facet or the config is not validated yet.
+   */
+  readonly summonAt: (api: ProviderApiVersions) => SummonFacet | undefined;
   /** Whether the config has been validated (always, for a synchronous schema). */
   known: boolean;
-  /** The validated config, once known. */
-  config: unknown;
   /** The summon facet, once built. */
   facet: SummonFacet | undefined;
   /** The execute facet, once built. */
@@ -68,7 +80,7 @@ interface ProviderState {
    * What building the facets from a valid config threw: deterministic for
    * that config, so kept, and every later settle rejects with it.
    */
-  fatal: unknown;
+  fatal: LogValue;
   /**
    * Whether the latest validation rejected (and no newer one has started):
    * what makes an unknown config `"failed"` rather than `"pending"`.
@@ -88,39 +100,37 @@ const STATES = new WeakMap<object, ProviderState>();
  */
 const VALIDATORS = new WeakMap<object, ProviderState>();
 
-/** Definitions by identity, for the secrets of a configured provider copied by a spread. */
-const DEFINITIONS = new WeakMap<
-  ProviderIdentity,
-  ComputeProviderDefinition<unknown, unknown>
->();
+/** Declared secret paths by identity, for the secrets of a configured provider copied by a spread. */
+const DEFINITIONS = new WeakMap<ProviderIdentity, readonly string[]>();
 
-/** Whether a value is a promise (a Standard Schema answers a result or a promise of one). */
-function isPromiseLike<T>(value: unknown): value is PromiseLike<T> {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    typeof (value as { then?: unknown }).then === "function"
-  );
+/** Whether a Standard Schema's answer is a promise of a result rather than the result. */
+function isPromiseLike<T>(
+  value: StandardSchemaV1.Result<T> | PromiseLike<StandardSchemaV1.Result<T>>,
+): value is PromiseLike<StandardSchemaV1.Result<T>> {
+  return "then" in value && typeof value.then === "function";
 }
 
-/** The value at a dotted path, or `undefined`. */
-function at(value: unknown, path: string): unknown {
-  let current = value;
-  for (const segment of path.split(".")) {
-    if (typeof current !== "object" || current === null) {
-      return undefined;
-    }
-    current = (current as Record<string, unknown>)[segment];
+/** Reads the value at a dotted path of a config, or `undefined`. */
+function readAt(
+  value: unknown,
+  segments: readonly string[],
+  index = 0,
+): LogValue {
+  if (index === segments.length) {
+    return readLogValue(value);
   }
-  return current;
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+  return readAt(Reflect.get(value, segments[index]), segments, index + 1);
 }
 
-/** The declared secrets' values in `config`. */
-function secretValues(
-  definition: ComputeProviderDefinition<unknown, unknown>,
+/** Reads the declared secrets' values out of a config (or the input it was validated from). */
+function readSecrets(
+  paths: readonly string[] | undefined,
   config: unknown,
-): unknown[] {
-  return (definition.secrets ?? []).map((path) => at(config, path));
+): LogValue[] {
+  return (paths ?? []).map((path) => readAt(config, path.split(".")));
 }
 
 /** A Standard Schema issue's path, dotted. */
@@ -144,10 +154,10 @@ function issuePath(issue: StandardSchemaV1.Issue): string {
  * `Invalid value`. Declared secrets are what is withheld here.
  */
 function invalid(
-  state: Pick<ProviderState, "definition" | "identity" | "input">,
+  state: Pick<ProviderState, "identity" | "inputSecrets">,
   issues: readonly StandardSchemaV1.Issue[],
 ): ConfigError {
-  const redact = textRedactor(secretValues(state.definition, state.input));
+  const redact = textRedactor(state.inputSecrets());
   const listed = issues.map((issue) => ({
     path: issuePath(issue),
     message: redact(issue.message),
@@ -171,11 +181,26 @@ function malformed(identity: ProviderIdentity, what: string): ConfigError {
 }
 
 /** Checks what a summon facet declares, so the controller never meets a shape it cannot read. */
-function checkFacet(identity: ProviderIdentity, facet: unknown): SummonFacet {
+/** Whether `value` is one of `allowed`. */
+function isOneOf(
+  allowed: readonly string[],
+  value: string | undefined,
+): boolean {
+  return allowed.some((item) => item === value);
+}
+
+/**
+ * Checks a built summon facet at run time: its type says what it should be,
+ * and a provider written in JavaScript can still answer anything.
+ */
+function checkFacet(
+  identity: ProviderIdentity,
+  facet: SummonFacet,
+): SummonFacet {
   if (typeof facet !== "object" || facet === null) {
     throw malformed(identity, "must be an object");
   }
-  const candidate = facet as Partial<SummonFacet>;
+  const candidate: Partial<SummonFacet> = facet;
   if (typeof candidate.summon !== "function") {
     throw malformed(identity, "needs a summon function");
   }
@@ -187,20 +212,18 @@ function checkFacet(identity: ProviderIdentity, facet: unknown): SummonFacet {
       throw malformed(identity, `has a ${hook} that is not a function`);
     }
   }
-  const capabilities = candidate.capabilities as
-    Partial<SummonCapabilities> | undefined;
+  const capabilities: Partial<SummonCapabilities> | undefined =
+    candidate.capabilities;
   if (typeof capabilities !== "object" || capabilities === null) {
     throw malformed(identity, "needs capabilities");
   }
-  if (!["launch", "scale", "wake"].includes(capabilities.style as string)) {
+  if (!isOneOf(["launch", "scale", "wake"], capabilities.style)) {
     throw malformed(identity, 'needs a style of "launch", "scale" or "wake"');
   }
-  if (!["argv", "none", "lookup"].includes(capabilities.passes ?? "")) {
+  if (!isOneOf(["argv", "none", "lookup"], capabilities.passes)) {
     throw malformed(identity, 'needs passes of "argv", "none" or "lookup"');
   }
-  if (
-    !["token", "name", "none"].includes(capabilities.dedupe?.kind as string)
-  ) {
+  if (!isOneOf(["token", "name", "none"], capabilities.dedupe?.kind)) {
     throw malformed(
       identity,
       'needs a dedupe kind of "token", "name" or "none"',
@@ -241,14 +264,14 @@ function checkFacet(identity: ProviderIdentity, facet: unknown): SummonFacet {
   if (typeof capabilities.enforcesLifetime !== "boolean") {
     throw malformed(identity, "needs enforcesLifetime, a boolean");
   }
-  return facet as SummonFacet;
+  return facet;
 }
 
 /** The logger a provider's setup and preflight see: the default, bound to it, redacting. */
 function providerLogger(state: ProviderState) {
   return redactingLogger(
     createJobsLogger(undefined, { provider: state.identity.name }, "provider"),
-    secretValues(state.definition, state.known ? state.config : state.input),
+    state.secrets(),
   );
 }
 
@@ -256,8 +279,13 @@ function providerLogger(state: ProviderState) {
  * Builds the facets from a validated config, and records it as known — only
  * once the build has succeeded.
  */
-function adopt(state: ProviderState, config: unknown): SummonFacet | undefined {
-  const { summon: build, execute: buildExecute } = state.definition;
+function adopt<TConfig, TInput>(
+  state: ProviderState,
+  definition: ComputeProviderDefinition<TConfig, TInput>,
+  config: TConfig,
+  keep: (config: TConfig) => void,
+): SummonFacet | undefined {
+  const { summon: build, execute: buildExecute } = definition;
   const context = (): ProviderSetupContext => ({
     api: negotiate(state.identity.apiVersion),
     hostVersion: JOBS_VERSION,
@@ -267,7 +295,7 @@ function adopt(state: ProviderState, config: unknown): SummonFacet | undefined {
         { provider: state.identity.name },
         "provider",
       ),
-      secretValues(state.definition, config),
+      readSecrets(definition.secrets, config),
     ),
   });
   const facet =
@@ -278,7 +306,7 @@ function adopt(state: ProviderState, config: unknown): SummonFacet | undefined {
     buildExecute === undefined
       ? undefined
       : checkExecuteFacet(state.identity, buildExecute(config, context()));
-  state.config = config;
+  keep(config);
   state.facet = facet;
   state.execute = execute;
   state.known = true;
@@ -286,21 +314,24 @@ function adopt(state: ProviderState, config: unknown): SummonFacet | undefined {
 }
 
 /** Starts one asynchronous validation, shared until it settles. */
-function attempt(
+function attempt<TConfig>(
   state: ProviderState,
-  result: PromiseLike<StandardSchemaV1.Result<unknown>>,
+  result: PromiseLike<StandardSchemaV1.Result<TConfig>>,
+  build: (config: TConfig) => SummonFacet | undefined,
+  secretsOf: (config: TConfig) => LogValue[],
 ): Promise<SummonFacet | undefined> {
   // This validation's shared promise, once made: a late failure compares it
   // with `state.inFlight` to tell whether a newer validation is running.
   let settled: Promise<SummonFacet | undefined> | undefined;
   const run = (async () => {
-    let outcome: StandardSchemaV1.Result<unknown>;
+    let outcome: StandardSchemaV1.Result<TConfig>;
     try {
       try {
         outcome = await result;
       } catch (error) {
         // The schema's own code threw: redacted, as provider(config) does.
-        throw redactThrown(error, secretValues(state.definition, state.input));
+        // eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows what the provider's code threw, redacted: JavaScript lets it throw any value, and callers match on its class or name
+        throw redactThrown(error, state.inputSecrets());
       }
       if (outcome.issues !== undefined) {
         throw invalid(state, outcome.issues);
@@ -327,14 +358,15 @@ function attempt(
       throw state.fatal;
     }
     try {
-      return adopt(state, outcome.value);
+      return build(outcome.value);
     } catch (error) {
       // A valid config whose facets cannot be built fails the same way
       // every time: kept, not retried — redacted, as provider(config) does.
       state.fatal = redactThrown(error, [
-        ...secretValues(state.definition, state.input),
-        ...secretValues(state.definition, outcome.value),
+        ...state.inputSecrets(),
+        ...secretsOf(outcome.value),
       ]);
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows what the provider's code threw, redacted: JavaScript lets it throw any value, and callers match on its class or name
       throw state.fatal;
     }
   })();
@@ -389,20 +421,7 @@ function settle(state: ProviderState): Promise<SummonFacet | undefined> {
   if (state.inFlight !== undefined) {
     return state.inFlight;
   }
-  const schema = state.definition.config!;
-  let result:
-    | StandardSchemaV1.Result<unknown>
-    | PromiseLike<StandardSchemaV1.Result<unknown>>;
-  try {
-    result = schema["~standard"].validate(state.input);
-  } catch (error) {
-    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the reason passes through exactly as it was given
-    return attempt(state, Promise.reject(error));
-  }
-  return attempt(
-    state,
-    isPromiseLike(result) ? result : Promise.resolve(result),
-  );
+  return state.revalidate();
 }
 
 /**
@@ -498,16 +517,62 @@ function executeStandIn(state: ProviderState): ExecuteFacet {
 export function configure<TConfig, TInput>(
   definition: ComputeProviderDefinition<TConfig, TInput>,
   identity: ProviderIdentity,
-  input: TInput,
+  input: TInput | undefined,
 ): ConfiguredProvider<TConfig> {
-  const general = definition as ComputeProviderDefinition<unknown, unknown>;
-  DEFINITIONS.set(identity, general);
+  DEFINITIONS.set(identity, definition.secrets ?? []);
+  /** The validated config, once known: `state.known` says when. */
+  const cell: { config?: TConfig } = {};
+  const keep = (config: TConfig): void => {
+    cell.config = config;
+  };
+  const inputSecrets = (): LogValue[] => readSecrets(definition.secrets, input);
+  const secretsOf = (config: TConfig): LogValue[] =>
+    readSecrets(definition.secrets, config);
   const state: ProviderState = {
-    definition: general,
     identity,
-    input,
+    inputSecrets,
+    secrets: () => (state.known ? secretsOf(cell.config!) : inputSecrets()),
+    revalidate: () => {
+      const schema = definition.config!;
+      let again:
+        | StandardSchemaV1.Result<TConfig>
+        | PromiseLike<StandardSchemaV1.Result<TConfig>>;
+      try {
+        again = schema["~standard"].validate(input);
+      } catch (error) {
+        // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the reason passes through exactly as it was given
+        return attempt(state, Promise.reject(error), build, secretsOf);
+      }
+      return attempt(
+        state,
+        isPromiseLike(again) ? again : Promise.resolve(again),
+        build,
+        secretsOf,
+      );
+    },
+    summonAt: (api) => {
+      const { summon } = definition;
+      if (summon === undefined || !state.known) {
+        return undefined;
+      }
+      const config = cell.config!;
+      return checkFacet(
+        identity,
+        summon(config, {
+          api,
+          hostVersion: JOBS_VERSION,
+          logger: redactingLogger(
+            createJobsLogger(
+              undefined,
+              { provider: identity.name },
+              "provider",
+            ),
+            secretsOf(config),
+          ),
+        }),
+      );
+    },
     known: false,
-    config: undefined,
     facet: undefined,
     execute: undefined,
     current: Promise.resolve(),
@@ -516,26 +581,31 @@ export function configure<TConfig, TInput>(
     failed: false,
     entry: undefined,
   };
+  function build(config: TConfig): SummonFacet | undefined {
+    return adopt(state, definition, config, keep);
+  }
 
   const schema = definition.config;
   // What the schema or the facet build throws is the provider's own code,
   // and may quote the config: rethrown with the declared secrets redacted,
   // those of the input and, once validated, of the config.
   let result:
-    | StandardSchemaV1.Result<unknown>
-    | Promise<StandardSchemaV1.Result<unknown>>;
+    | StandardSchemaV1.Result<TConfig>
+    | PromiseLike<StandardSchemaV1.Result<TConfig>>;
   try {
     result =
       schema === undefined
-        ? { value: input }
+        ? // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a provider without a config schema: the definition's TInput defaults to its TConfig, and with no schema the input is the config
+          { value: input as TConfig }
         : schema["~standard"].validate(input);
   } catch (error) {
-    throw redactThrown(error, secretValues(general, input));
+    // eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows what the provider's code threw, redacted: JavaScript lets it throw any value, and callers match on its class or name
+    throw redactThrown(error, inputSecrets());
   }
   let summon: SummonFacet | undefined;
   let execute: ExecuteFacet | undefined;
-  if (isPromiseLike<StandardSchemaV1.Result<unknown>>(result)) {
-    void attempt(state, result);
+  if (isPromiseLike(result)) {
+    void attempt(state, result, build, secretsOf);
     summon = definition.summon === undefined ? undefined : standIn(state);
     execute =
       definition.execute === undefined ? undefined : executeStandIn(state);
@@ -544,12 +614,13 @@ export function configure<TConfig, TInput>(
       throw invalid(state, result.issues);
     }
     try {
-      summon = adopt(state, result.value);
+      summon = build(result.value);
       execute = state.execute;
     } catch (error) {
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows what the provider's code threw, redacted: JavaScript lets it throw any value, and callers match on its class or name
       throw redactThrown(error, [
-        ...secretValues(general, input),
-        ...secretValues(general, result.value),
+        ...inputSecrets(),
+        ...secretsOf(result.value),
       ]);
     }
   }
@@ -558,8 +629,8 @@ export function configure<TConfig, TInput>(
     if (!state.known || definition.describe === undefined) {
       return {};
     }
-    const facts = definition.describe(state.config as TConfig);
-    const secrets = secretValues(general, state.config).filter(
+    const facts = definition.describe(cell.config!);
+    const secrets = secretsOf(cell.config!).filter(
       (secret): secret is string =>
         typeof secret === "string" && secret.length > 0,
     );
@@ -588,7 +659,7 @@ export function configure<TConfig, TInput>(
       return [];
     }
     return await definition.validate(
-      state.config as TConfig,
+      cell.config!,
       providerCallContext(
         options?.signal ?? new AbortController().signal,
         providerLogger(state),
@@ -599,7 +670,8 @@ export function configure<TConfig, TInput>(
   const configured: ConfiguredProvider<TConfig> = Object.freeze({
     provider: identity,
     get config(): TConfig {
-      return state.config as TConfig;
+      // `undefined` until an asynchronous config is validated (`ready`).
+      return cell.config!;
     },
     get ready(): Promise<void> {
       return state.current;
@@ -615,11 +687,10 @@ export function configure<TConfig, TInput>(
   state.entry = {
     id: nextProviderId(identity),
     identity,
-    definition: general,
+    definition,
     configured,
     readiness: () => readinessOf(state),
-    secrets: () =>
-      secretValues(general, state.known ? state.config : state.input),
+    secrets: state.secrets,
     buildError: () => state.fatal,
   };
   registerConfigured(state.entry);
@@ -641,11 +712,11 @@ function readinessOf(state: ProviderState): ProviderReadiness {
  */
 export function registeredProvider(configured: {
   /** Its summon facet: a pending provider's stand-in leads to its state. */
-  readonly summon?: unknown;
+  readonly summon?: object;
   /** Its execute facet: likewise. */
-  readonly execute?: unknown;
+  readonly execute?: object;
   /** Its preflight: a spread keeps the instance's own. */
-  readonly validate?: unknown;
+  readonly validate?: object;
 }): RegisteredProvider | undefined {
   const state =
     STATES.get(configured) ??
@@ -658,10 +729,8 @@ export function registeredProvider(configured: {
 }
 
 /** The state behind a stand-in facet, or `undefined`. */
-function stateOfFacet(facet: unknown): ProviderState | undefined {
-  return typeof facet === "object" && facet !== null
-    ? STATES.get(facet)
-    : undefined;
+function stateOfFacet(facet: object | undefined): ProviderState | undefined {
+  return facet === undefined ? undefined : STATES.get(facet);
 }
 
 /** Internal: how an execute facet stands, for a remote worker (see {@link executeReadiness}). */
@@ -697,7 +766,7 @@ export interface FacetReadiness {
   /** The real facet, or `undefined` while the config is validating (or failed to build). */
   settled: () => SummonFacet | undefined;
   /** What building the facet threw, for good; `undefined` otherwise. */
-  fatal: () => unknown;
+  fatal: () => LogValue;
   /**
    * Whether the config is known to have failed: building the facet threw, or
    * the latest validation rejected and none newer has started. `false` while
@@ -757,16 +826,16 @@ export function facetReadiness(facet: SummonFacet): FacetReadiness {
  * spread of one): what its call contexts redact. Before an asynchronous
  * config is validated, the input's values at the same paths.
  */
-export function providerSecrets(configured: {
+export function providerSecrets<TConfig>(configured: {
   /** The provider's identity. */
   readonly provider: ProviderIdentity;
   /** Its config. */
-  readonly config?: unknown;
+  readonly config?: TConfig;
   /** Its summon facet: a pending provider's stand-in leads to its live state. */
-  readonly summon?: unknown;
+  readonly summon?: object;
   /** Its execute facet: likewise. */
-  readonly execute?: unknown;
-}): unknown[] {
+  readonly execute?: object;
+}): LogValue[] {
   // The live state, through the configured provider or — for a spread taken
   // before an asynchronous config was validated, whose `config` is a stale
   // `undefined` — through the stand-in facet it copied.
@@ -775,15 +844,10 @@ export function providerSecrets(configured: {
     stateOfFacet(configured.summon) ??
     stateOfFacet(configured.execute);
   if (state !== undefined) {
-    return secretValues(
-      state.definition,
-      state.known ? state.config : state.input,
-    );
+    return state.secrets();
   }
-  const definition = DEFINITIONS.get(configured.provider);
-  return definition === undefined
-    ? []
-    : secretValues(definition, configured.config);
+  const paths = DEFINITIONS.get(configured.provider);
+  return paths === undefined ? [] : readSecrets(paths, configured.config);
 }
 
 /**
@@ -797,34 +861,20 @@ export function providerSecrets(configured: {
  * @throws what the provider's facet factory throws, or a `ConfigError` for a
  *   malformed facet.
  */
-export function summonFacetAt<TConfig>(
+export function summonFacetAt(
   configured: {
     /** The provider's identity. */
     readonly provider: ProviderIdentity;
-    /** Its config. */
-    readonly config?: TConfig;
+    /** Its summon facet, as configured. */
+    readonly summon?: SummonFacet;
+    /** Its execute facet, as configured. */
+    readonly execute?: ExecuteFacet;
   },
   api: ProviderApiVersions,
 ): SummonFacet | undefined {
-  const state = STATES.get(configured);
-  if (state !== undefined && !state.known) {
-    return undefined;
-  }
-  const definition = state?.definition ?? DEFINITIONS.get(configured.provider);
-  const config = state === undefined ? configured.config : state.config;
-  if (definition?.summon === undefined) {
-    return undefined;
-  }
-  const identity = state?.identity ?? configured.provider;
-  return checkFacet(
-    identity,
-    definition.summon(config, {
-      api,
-      hostVersion: JOBS_VERSION,
-      logger: redactingLogger(
-        createJobsLogger(undefined, { provider: identity.name }, "provider"),
-        secretValues(definition, config),
-      ),
-    }),
-  );
+  const state =
+    STATES.get(configured) ??
+    stateOfFacet(configured.summon) ??
+    stateOfFacet(configured.execute);
+  return state?.summonAt(api);
 }

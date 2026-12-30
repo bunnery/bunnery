@@ -1,4 +1,3 @@
-import type { BunQueue } from "../../queue/BunQueue";
 import type { Logger } from "../../shared/logger";
 import { checkJobDataWrite, DATA_CHECK } from "../../queue/jobSchema";
 import { MAX_NAME_LENGTH, NAME_PARAM_PATTERN } from "../contract/constants";
@@ -7,6 +6,7 @@ import { s } from "../schema/builder";
 import { JobIdRefSchema } from "../schemas/jobs";
 import { RunnerIdSchema } from "../schemas/runners";
 import { parseSegment } from "../sources";
+import type { ApiQueue } from "../sources";
 
 /**
  * Pieces shared by the queue, job and runner routes: path parameters, the
@@ -204,10 +204,10 @@ export function toEpoch(value: number | string): number {
  * `mapCallSiteError(error, "jobInput")` maps to the 400 `VALIDATION`
  * problem. Answers `undefined` at once when the name has no data schema here.
  */
-export function apiDataCheck(
-  queue: BunQueue<any, any, any>,
+export function apiDataCheck<TData>(
+  queue: ApiQueue,
   name: string,
-  data: unknown,
+  data: TData,
   logger: Logger,
 ): void | Promise<void> {
   const found = queue[DATA_CHECK](name);

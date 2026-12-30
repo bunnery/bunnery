@@ -213,12 +213,13 @@ function startUnit(
 }
 
 /** What a claim entry says about one worker that held it. */
-interface Holder {
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- a type literal, so it reads as the stored entry's JSON (an interface has no implicit index signature)
+type Holder = {
   /** The worker's id. */
   worker: string;
   /** How it left, once it has. */
   exit?: { reason: string; code: number; forced?: boolean };
-}
+};
 
 /**
  * The summon claims under `queue`, read raw from the backend: the reserved

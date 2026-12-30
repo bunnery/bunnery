@@ -16,7 +16,7 @@ import {
   MANIFEST_FILE,
   writeAssets,
 } from "../../../lib/jobs/assets";
-import { ASSET_CACHE_CONTROL } from "../../../lib/jobs/jobsUi";
+import { ASSET_CACHE_CONTROL, jobsConfigError } from "../../../lib/jobs/jobsUi";
 import {
   BROKEN_ENTRY,
   fetchShell,
@@ -102,7 +102,7 @@ describe("buildAssets", () => {
     await expect(
       buildAssets({
         entry: "/nope/main.tsx",
-        fail: (message, context) => new ConfigError(message, context),
+        fail: jobsConfigError,
       }),
     ).rejects.toBeInstanceOf(ConfigError);
   });

@@ -220,7 +220,7 @@ export const RUNNER_RUN_COUNTERS = [
 export function zeroCounters<K extends string>(
   keys: readonly K[],
 ): Record<K, number> {
-  const counts = {} as Record<K, number>;
+  const counts: Record<string, number> = {};
   for (const key of keys) {
     counts[key] = 0;
   }
@@ -240,9 +240,9 @@ export function zeroCounters<K extends string>(
  * once the resolution is settled: at one second, keeping them would allocate an
  * object per second of the range before anything had capped it.
  */
-export function mergeCounterBuckets<K extends string>(
-  /** The stored rows, in any order. */
-  rows: Iterable<{ at: number } & Partial<Record<K, unknown>>>,
+export function mergeCounterBuckets<K extends string, TCell = number>(
+  /** The stored rows, in any order: each counter a number, or what reads as one. */
+  rows: Iterable<{ at: number } & Partial<Record<K, TCell>>>,
   /** The buckets wanted; anything outside is dropped. */
   range: BucketRange,
   /** The counters to sum. */
@@ -837,7 +837,7 @@ export function workerTotalsOf(
  */
 export function hasMetricBuckets(
   /** The series of one entity's read, each sparse. */
-  ...series: (readonly unknown[] | undefined)[]
+  ...series: (readonly object[] | undefined)[]
 ): boolean {
   return series.some((buckets) => (buckets?.length ?? 0) > 0);
 }
@@ -1299,7 +1299,17 @@ export interface BufferWriteResult<TEntry> {
    * The first failure behind them, when there was one. The flush that wrote the
    * batch rejects with it once the unwritten entries are back.
    */
-  error?: unknown;
+  error?: Error;
+}
+
+/** An entry's `ns` field when it has a string one, else `""`. */
+function namespaceOf<TEntry>(entry: TEntry): string {
+  return typeof entry === "object" &&
+    entry !== null &&
+    "ns" in entry &&
+    typeof entry.ns === "string"
+    ? entry.ns
+    : "";
 }
 
 /**
@@ -1366,7 +1376,7 @@ export class PendingBuffer<TEntry> {
     this.#write = options.write;
     this.#key = options.key;
     this.#merge = options.merge;
-    this.#ns = options.ns ?? ((entry) => (entry as { ns?: string }).ns ?? "");
+    this.#ns = options.ns ?? namespaceOf;
     this.#flushMs = options.flushMs ?? SECOND_BUCKET_MS;
   }
 
@@ -1457,7 +1467,6 @@ export class PendingBuffer<TEntry> {
       // caller's to hear about: swallowed, a write failing the same way every
       // second would look, from outside, like a queue with nothing to count.
       if (result.error !== undefined) {
-        // eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows the stored value unchanged; callers match on its class or name
         throw result.error;
       }
     })().finally(() => {
@@ -1504,7 +1513,7 @@ export interface PendingMetric<C extends Record<keyof C, number>> {
   /** The bucket's width, ms. */
   interval: number;
   /** What was counted, every counter present. */
-  counts: C;
+  counts: Record<keyof C & string, number>;
 }
 
 /** The rows one entity's counts went into for one second, in {@link MetricsBuffer}. */
@@ -1588,8 +1597,7 @@ export class MetricsBuffer<C extends Record<keyof C, number>> {
         `${entry.ns}\n${entry.entity}\n${entry.interval}\n${entry.at}`,
       merge: (into, from) => {
         for (const key of this.#keys) {
-          into.counts[key] = ((into.counts[key] ?? 0) +
-            (from.counts[key] ?? 0)) as C[keyof C & string];
+          into.counts[key] = (into.counts[key] ?? 0) + (from.counts[key] ?? 0);
         }
       },
       ns: (entry) => entry.ns,
@@ -1648,7 +1656,7 @@ export class MetricsBuffer<C extends Record<keyof C, number>> {
         for (const key of keys) {
           const delta = counts[key];
           if (delta !== undefined && delta !== 0) {
-            into[key] = (into[key] + delta) as C[keyof C & string];
+            into[key] = into[key] + delta;
           }
         }
       }
@@ -1699,9 +1707,9 @@ export class MetricsBuffer<C extends Record<keyof C, number>> {
     interval: number,
     counts: Partial<C>,
   ): PendingMetric<C> {
-    const full = {} as C;
+    const full: Record<string, number> = {};
     for (const key of this.#keys) {
-      full[key] = (counts[key] ?? 0) as C[keyof C & string];
+      full[key] = counts[key] ?? 0;
     }
     return { ns, entity, at, interval, counts: full };
   }

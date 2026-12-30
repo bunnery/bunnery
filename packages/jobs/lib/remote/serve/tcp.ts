@@ -9,8 +9,12 @@
 
 import type { RemoteExecutor } from "../executor/types";
 import type { ServeHttpTlsOptions } from "./index";
-import type { Server, Socket, TCPSocketListener } from "bun";
-import process from "node:process";
+import type {
+  Server,
+  Socket,
+  TCPSocketListener,
+  UnixSocketListener,
+} from "bun";
 import {
   FrameInbox,
   FrameReader,
@@ -22,6 +26,7 @@ import {
   TCP_MAX_FRAME_BYTES,
 } from "../../providers/tcp/socket";
 import { ConfigError } from "../../shared/errors";
+import { portOf, tlsOf } from "./options";
 
 /** Options for {@link serveTcp}. */
 export interface ServeTcpOptions {
@@ -108,29 +113,9 @@ interface Connection {
   closing: boolean;
 }
 
-/** The port to listen on: the option, else `PORT`, else 7443. */
-function portOf(port: unknown): number {
-  const value =
-    port ??
-    (process.env.PORT === undefined || process.env.PORT === ""
-      ? TCP_DEFAULT_PORT
-      : Number(process.env.PORT));
-  if (
-    typeof value !== "number" ||
-    !Number.isInteger(value) ||
-    value < 0 ||
-    value > 65_535
-  ) {
-    throw new ConfigError(
-      `serveTcp(): port must be a whole number from 0 to 65535${port === undefined ? " (read from the PORT environment variable)" : ""}, not ${JSON.stringify(port ?? process.env.PORT)}`,
-    );
-  }
-  return value;
-}
-
 /** A byte bound: a whole number of at least `min`, or a `ConfigError` naming it. */
 function bytesOf(
-  value: unknown,
+  value: number | undefined,
   key: string,
   fallback: number,
   min: number,
@@ -148,44 +133,6 @@ function bytesOf(
     );
   }
   return value;
-}
-
-/** Checks `tls`, or a `ConfigError` naming what is wrong. */
-function tlsOf(tls: unknown): ServeHttpTlsOptions | undefined {
-  if (tls === undefined) {
-    return undefined;
-  }
-  const value = tls as Partial<ServeHttpTlsOptions> | null;
-  const material = (entry: unknown): boolean =>
-    (typeof entry === "string" && entry.length > 0) || entry instanceof Blob;
-  if (
-    value === null ||
-    typeof value !== "object" ||
-    !material(value.cert) ||
-    !material(value.key)
-  ) {
-    throw new ConfigError(
-      "serveTcp(): tls must be { cert, key, ca?, passphrase? }, with cert and key as PEM strings or files",
-    );
-  }
-  const { ca, passphrase } = value;
-  if (
-    ca !== undefined &&
-    !(typeof ca === "string" && ca.length > 0) &&
-    !(
-      Array.isArray(ca) &&
-      ca.length > 0 &&
-      ca.every((entry) => typeof entry === "string" && entry.length > 0)
-    )
-  ) {
-    throw new ConfigError(
-      "serveTcp(): tls.ca must be a PEM string or a list of them: the CA that signs the workers' client certificates",
-    );
-  }
-  if (passphrase !== undefined && typeof passphrase !== "string") {
-    throw new ConfigError("serveTcp(): tls.passphrase must be a string");
-  }
-  return value as ServeHttpTlsOptions;
 }
 
 /** Whether a peer address is this machine's: `127.0.0.0/8`, `::1`, or either mapped. */
@@ -229,7 +176,7 @@ export function serveTcp(
 ): RemoteTcpServer {
   if (
     typeof executor !== "function" ||
-    typeof (executor as Partial<RemoteExecutor>).acceptSession !== "function"
+    typeof executor.acceptSession !== "function"
   ) {
     throw new ConfigError(
       "serveTcp(): the first argument is the executor createRemoteExecutor() returns",
@@ -249,12 +196,15 @@ export function serveTcp(
       );
     }
   }
-  const port = unix === undefined ? portOf(options.port) : undefined;
+  const port =
+    unix === undefined
+      ? portOf(options.port, "serveTcp()", TCP_DEFAULT_PORT)
+      : undefined;
   const hostname = options.hostname ?? "0.0.0.0";
   if (typeof hostname !== "string" || hostname.length === 0) {
     throw new ConfigError("serveTcp(): hostname must be a non-empty string");
   }
-  const tls = tlsOf(options.tls);
+  const tls = tlsOf(options.tls, "serveTcp()");
   const maxBufferedBytes = bytesOf(
     options.maxBufferedBytes,
     "maxBufferedBytes",
@@ -273,7 +223,9 @@ export function serveTcp(
     );
   }
   const healthPort =
-    options.healthPort === undefined ? undefined : portOf(options.healthPort);
+    options.healthPort === undefined
+      ? undefined
+      : portOf(options.healthPort, "serveTcp()", TCP_DEFAULT_PORT);
 
   const connections = new Set<Socket<Connection>>();
 
@@ -328,11 +280,7 @@ export function serveTcp(
       session.close({ code: endOptions?.code ?? "DRAINING" });
   };
 
-  const listen = Bun.listen as unknown as (
-    options: object,
-  ) => TCPSocketListener<Connection>;
-  const listener = listen({
-    ...(unix === undefined ? { hostname, port } : { unix }),
+  const shared = {
     ...(tls === undefined
       ? {}
       : {
@@ -393,7 +341,19 @@ export function serveTcp(
         socket.terminate();
       },
     },
-  });
+  };
+  // One call per address kind: Bun.listen's overloads tell a TCP listener
+  // from a Unix socket's by the options' shape.
+  let listener: TCPSocketListener<Connection> | UnixSocketListener<Connection>;
+  /** The TCP port listened on; `undefined` on a Unix socket. */
+  let listenedPort: number | undefined;
+  if (unix === undefined) {
+    const tcp = Bun.listen<Connection>({ ...shared, hostname, port: port! });
+    listenedPort = tcp.port;
+    listener = tcp;
+  } else {
+    listener = Bun.listen<Connection>({ ...shared, unix });
+  }
 
   let health: Server<undefined> | undefined;
   if (healthPort !== undefined) {
@@ -415,7 +375,7 @@ export function serveTcp(
   const host = shown.includes(":") ? `[${shown}]` : shown;
   const url = new URL(
     unix === undefined
-      ? `${tls === undefined ? "tcp" : "tcp+tls"}://${host}:${listener.port}`
+      ? `${tls === undefined ? "tcp" : "tcp+tls"}://${host}:${listenedPort}`
       : `unix://${encodeURI(unix).replaceAll("%00", "%2500")}`,
   );
   const healthOf =
@@ -430,7 +390,7 @@ export function serveTcp(
   let stopping: Promise<void> | undefined;
   return {
     url,
-    port: unix === undefined ? listener.port : undefined,
+    port: listenedPort,
     health: healthOf,
     stop: (force = false) => {
       stopping ??= (async () => {

@@ -31,7 +31,7 @@
 
 import type { DuplexSession, TransportClose } from "../../provider/execute";
 import type { Logger } from "../../shared/logger";
-import type { FrameMessage } from "../../remote/protocol/frame";
+import type { FrameOp } from "../../remote/protocol/frame";
 import type {
   HelloMessage,
   InvokeEnvelope,
@@ -39,11 +39,12 @@ import type {
   RemoteCapacity,
   RemoteHealthCheck,
   RemoteJobRef,
-  RemoteOutcome,
+  RemoteMessage,
   WelcomeMessage,
 } from "../../remote/types";
 import type { StreamEnd, StreamJob } from "./stream";
 import type { EndpointTransport } from "./transport";
+import { readError } from "@bunnery/contract";
 import { WORKER_PROTOCOL_VERSION } from "../../remote/constants";
 import { RemoteMessageTooLargeError } from "../../shared/errors";
 import { nodeAesGcm } from "../../remote/host/aead";
@@ -177,9 +178,12 @@ class GatewaySession {
   /** Invokes in flight. */
   readonly invokes = new Set<Pending>();
   /** `health`/`ping` answers awaited, by id. */
-  readonly replies = new Map<string, (message: FrameMessage) => void>();
+  readonly replies = new Map<
+    string,
+    (message: RemoteMessage | undefined) => void
+  >();
   /** `status` answers awaited, in the order asked. */
-  readonly statuses: ((message: FrameMessage) => void)[] = [];
+  readonly statuses: ((message: RemoteMessage | undefined) => void)[] = [];
   /** When anything last arrived. */
   heardAt = Date.now();
   /**
@@ -321,7 +325,7 @@ export class EndpointSessions {
     const sent = session.channel.send({
       ...envelope,
       worker: this.#options.worker,
-    } as unknown as FrameMessage);
+    });
     for (const job of envelope.jobs) {
       jobs
         .get(job.id)
@@ -346,12 +350,12 @@ export class EndpointSessions {
    * ended. Throws `RemoteMessageTooLargeError` over the session's frame
    * limit.
    */
-  #post(
+  #post<TData>(
     session: GatewaySession,
     pending: Pending,
     run: string,
     attempt: number,
-    data: unknown,
+    data: TData,
   ): boolean {
     if (session.ended || !pending.open.has(run)) {
       return false;
@@ -398,12 +402,13 @@ export class EndpointSessions {
     const answer = await this.#ask(
       session,
       (deliver) => session.statuses.push(deliver),
-      { op: "status", jobs, at: Date.now() } as unknown as FrameMessage,
+      { op: "status", jobs, at: Date.now() },
       signal,
     );
-    return answer === undefined
-      ? undefined
-      : (answer.jobs as RemoteAttemptStatus[]);
+    const read = answer === undefined ? undefined : parseRemoteMessage(answer);
+    return read?.ok === true && read.value.op === "status-result"
+      ? read.value.jobs
+      : undefined;
   }
 
   /** The executor's readiness over a session; `undefined` without an answer. */
@@ -432,18 +437,20 @@ export class EndpointSessions {
       { op: "health", id, at: Date.now() },
       signal,
     );
-    return answer === undefined
-      ? undefined
-      : {
-          ok: answer.ok === true,
-          ...(answer.capacity === undefined
-            ? {}
-            : { capacity: answer.capacity as RemoteCapacity }),
-          ...(answer.checks === undefined
-            ? {}
-            : { checks: answer.checks as RemoteHealthCheck[] }),
-          rttMs: Math.round(performance.now() - started),
-        };
+    if (answer === undefined) {
+      return undefined;
+    }
+    // An answer the schema refuses still reports a session that is not
+    // ready, as one with `ok` missing did.
+    const read = parseRemoteMessage(answer);
+    const health =
+      read.ok && read.value.op === "health-result" ? read.value : undefined;
+    return {
+      ok: health?.ok === true,
+      ...(health?.capacity === undefined ? {} : { capacity: health.capacity }),
+      ...(health?.checks === undefined ? {} : { checks: health.checks }),
+      rttMs: Math.round(performance.now() - started),
+    };
   }
 
   /** Tells the executor to stop `jobs`, on every live session. */
@@ -455,7 +462,7 @@ export class EndpointSessions {
           jobs,
           reason,
           at: Date.now(),
-        } as unknown as FrameMessage)
+        })
         .catch(() => {});
     }
   }
@@ -520,14 +527,14 @@ export class EndpointSessions {
   }
 
   /** Sends one question and waits for its answer. */
-  async #ask(
+  async #ask<TMessage extends FrameOp>(
     session: GatewaySession,
-    register: (deliver: (message: FrameMessage) => void) => void,
-    message: FrameMessage,
+    register: (deliver: (message: RemoteMessage | undefined) => void) => void,
+    message: TMessage,
     signal: AbortSignal,
-  ): Promise<FrameMessage | undefined> {
+  ): Promise<RemoteMessage | undefined> {
     const { promise, resolve } = Promise.withResolvers<
-      FrameMessage | undefined
+      RemoteMessage | undefined
     >();
     register(resolve);
     const timer = setTimeout(() => resolve(undefined), REQUEST_TIMEOUT_MS);
@@ -890,7 +897,7 @@ export class EndpointSessions {
             },
           }),
       at: now,
-    } as FrameMessage);
+    });
     let timer: ReturnType<typeof setTimeout> | undefined;
     let onAbort: (() => void) | undefined;
     const first = await Promise.race([
@@ -901,7 +908,7 @@ export class EndpointSessions {
       new Promise<never>((_resolve, reject) => {
         // The worker's own reason (a timeout, a closing worker), which the
         // attempt rethrows as given.
-        onAbort = () => reject(signal.reason as Error);
+        onAbort = () => reject(readError(signal.reason));
         if (signal.aborted) {
           onAbort();
         } else {
@@ -965,7 +972,7 @@ export class EndpointSessions {
     ) {
       throw new SessionRefused("its welcome is not an executor's", true);
     }
-    const welcome = parsed.value as WelcomeMessage;
+    const welcome = parsed.value;
     const sealed = welcome.seal === true;
     if (sealed !== seal && (seal || !binary)) {
       // Asked to seal and refused, or a seal on text frames: the welcome
@@ -1228,7 +1235,7 @@ export class EndpointSessions {
             if (!parsed.ok) {
               continue;
             }
-            stop = await this.#apply(session, parsed.value as FrameMessage);
+            stop = await this.#apply(session, parsed.value);
             if (stop !== undefined) {
               break;
             }
@@ -1258,12 +1265,12 @@ export class EndpointSessions {
   /** Applies one verified message; a `StreamEnd` when the session ends with it. */
   async #apply(
     session: GatewaySession,
-    message: FrameMessage,
+    message: RemoteMessage,
   ): Promise<StreamEnd | undefined> {
     const job =
-      typeof message.job === "string"
+      "job" in message && typeof message.job === "string"
         ? message.job
-        : message.op === "message" && typeof message.run === "string"
+        : message.op === "message"
           ? message.run
           : undefined;
     const find = (): [Pending, StreamJob] | undefined => {
@@ -1283,16 +1290,16 @@ export class EndpointSessions {
         const hit = find();
         if (hit !== undefined && message.fence === hit[1].fence) {
           hit[0].listed.set(job!, Date.now());
-          hit[1].accepted(message as never);
+          hit[1].accepted(message);
         }
         return undefined;
       }
       case "progress": {
-        await find()?.[1].progress(message as never);
+        await find()?.[1].progress(message);
         return undefined;
       }
       case "log": {
-        await find()?.[1].log(message as never);
+        await find()?.[1].log(message);
         return undefined;
       }
       case "message": {
@@ -1310,7 +1317,7 @@ export class EndpointSessions {
           const [pending, target] = hit;
           pending.open.delete(job!);
           pending.listed.delete(job!);
-          target.outcome(message as unknown as RemoteOutcome);
+          target.outcome(message);
           if (pending.open.size === 0) {
             pending.end({ kind: "complete" });
           }
@@ -1332,7 +1339,7 @@ export class EndpointSessions {
             this.#options.onCapacity?.();
           }
         }
-        const running = message.running as { job: string }[];
+        const running = message.running;
         for (const pending of session.invokes) {
           for (const entry of running) {
             if (pending.listed.has(entry.job)) {
@@ -1397,11 +1404,11 @@ export class EndpointSessions {
       pending.end(end);
     }
     for (const deliver of session.replies.values()) {
-      deliver(undefined as never);
+      deliver(undefined);
     }
     session.replies.clear();
     for (const deliver of session.statuses.splice(0)) {
-      deliver(undefined as never);
+      deliver(undefined);
     }
     this.#options.onChange?.();
     if (end.kind === "cut" && !this.#closed) {

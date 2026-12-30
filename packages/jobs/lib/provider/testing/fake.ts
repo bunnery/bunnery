@@ -535,7 +535,8 @@ export async function fakePlatform(
         { route: key },
       );
     }
-    const [, method, path] = match as unknown as [string, string, string];
+    const method = match[1];
+    const path = match[2];
     const handler = async (request: Request): Promise<Response> =>
       await serve(request, route);
     const existing = table[path];

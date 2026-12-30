@@ -10,11 +10,7 @@ import type {
   RunSource,
   RunStatus,
 } from "../drivers/index";
-import type {
-  RunnerControlAction,
-  RunnerEventName,
-  RunnerEventPayloads,
-} from "../shared/events";
+import type { RunnerControlAction, RunnerEventMessage } from "../shared/events";
 import type { LogFields, Logger } from "../shared/logger";
 import type { RunnerSchedule, ScheduleInput, Ticker } from "../shared/schedule";
 import type { WorkerTargetInfo } from "../shared/workers";
@@ -43,12 +39,13 @@ import type {
 } from "./types";
 import process from "node:process";
 import { deserializeError, serializeError, withTimeout } from "@bunnery/common";
+import { parseJson } from "@bunnery/common/contract";
 import { readHistoryPage } from "../drivers/runHistory";
 import { collationKeysForRuns } from "../drivers/sql/sql-driver";
 import { childEnvWithheldMessage } from "../shared/childEnv";
 import { TypedEmitterBase } from "../shared/emitter";
 import { ConfigError, RunnerStoppedError } from "../shared/errors";
-import { runnerEvent } from "../shared/events";
+import { runnerEvent, runnerEventFrom } from "../shared/events";
 import { HOST, newId, newToken, parseToken } from "../shared/ids";
 import { stringifyBounded } from "../shared/json";
 import { runnerKey } from "../shared/keys";
@@ -59,12 +56,15 @@ import {
   normalizeSchedule,
 } from "../shared/schedule";
 import { clearRunnerHistory } from "./clearHistory";
+import { readDeclared } from "./declared";
 import {
   adoptableExecutionModes,
   defaultScheduleScope,
   fromRunnerConcurrency,
   normalizeRunRecords,
+  readStoredLastError,
   readStoredRunnerConfig,
+  readStoredSchedule,
   resolveOwnerConfig,
   RUNNER_CONFIG_STATE,
   runnerConfigFields,
@@ -613,7 +613,7 @@ export class BunRunner<
     await this.#drainAll();
 
     if (options?.triggerNow) {
-      await this.trigger({ source: "resume" as RunSource });
+      await this.trigger({ source: "resume" });
     }
   }
 
@@ -891,7 +891,7 @@ export class BunRunner<
     // it starts, and that is the one in flight.
     const runningRunId = state.lastRunId;
     const lastError = state.lastError
-      ? (JSON.parse(state.lastError) as { name: string; message: string })
+      ? readStoredLastError(state.lastError)
       : undefined;
 
     return {
@@ -1024,7 +1024,7 @@ export class BunRunner<
       return {
         paused: state.paused === undefined ? undefined : state.paused === "1",
         schedule: state.schedule
-          ? (JSON.parse(state.schedule) as RunnerSchedule)
+          ? readStoredSchedule(state.schedule)
           : undefined,
         raw: state,
       };
@@ -1495,14 +1495,15 @@ export class BunRunner<
         // which the narrowing from the check above cannot know about.
         while (
           this.#active.size < this.#maxConcurrency &&
-          (this.#status as RunnerStatus) !== "stopped"
+          this.status !== "stopped"
         ) {
           const trigger = await this.#takeQueued();
           if (!trigger) {
             return;
           }
 
-          const args = (trigger.args as TArgs | undefined) ?? this.options.args;
+          const args =
+            readDeclared<TArgs | undefined>(trigger.args) ?? this.options.args;
           this.safeEmit("dequeued", { id: trigger.id, args });
           await this.#startRun(args, "queued");
         }
@@ -1561,7 +1562,10 @@ export class BunRunner<
     await this.#bump({ skipped: 1 });
     await this.#countRun(Date.now(), { skipped: 1 });
     this.safeEmit("skipped", outcome);
-    void this.#publish("skipped", { reason: outcome.reason });
+    void this.#publish({
+      type: "skipped",
+      payload: { reason: outcome.reason },
+    });
     return outcome;
   }
 
@@ -1649,7 +1653,7 @@ export class BunRunner<
     this.#localQueue.push(trigger);
     await this.#bump({ queued: 1 });
     this.safeEmit("queued", { id: trigger.id, args });
-    void this.#publish("queued", { runId: trigger.id });
+    void this.#publish({ type: "queued", payload: { runId: trigger.id } });
 
     return { outcome: "queued", position: this.#localQueue.length };
   }
@@ -1704,7 +1708,7 @@ export class BunRunner<
     );
     void this.#bump({ queued: 1 });
     this.safeEmit("queued", { id: trigger.id, args });
-    void this.#publish("queued", { runId: trigger.id });
+    void this.#publish({ type: "queued", payload: { runId: trigger.id } });
 
     return { outcome: "queued", position };
   }
@@ -1924,7 +1928,7 @@ export class BunRunner<
         // where they take the type the runner was declared with. Nothing at
         // runtime checks it — the handler is trusted to send what it declares.
         onMessage: (data) =>
-          this.safeEmit("message", record, data as TFromHandler),
+          this.safeEmit("message", record, readDeclared<TFromHandler>(data)),
         onLog: (level, message, fields) => {
           capture?.line(message, {
             level,
@@ -1978,7 +1982,7 @@ export class BunRunner<
 
     this.#armHeartbeat(runId);
     this.safeEmit("started", record);
-    void this.#publish("started", { runId: record.runId });
+    void this.#publish({ type: "started", payload: { runId: record.runId } });
 
     return runId;
   }
@@ -2019,7 +2023,7 @@ export class BunRunner<
       ...(this.options.publish
         ? {
             hint: (lastSeq: number) => {
-              void this.#publish("logs", { runId, lastSeq });
+              void this.#publish({ type: "logs", payload: { runId, lastSeq } });
             },
           }
         : {}),
@@ -2081,7 +2085,7 @@ export class BunRunner<
       startedAt,
       deadline:
         this.options.timeout > 0 ? startedAt + this.options.timeout : null,
-      args: args as TArgs,
+      args: readDeclared<TArgs>(args),
       signal: controller.signal,
       logger: this.#logger.child({ runId }),
       // Only an in-process run gets these: `toSerializable` drops every
@@ -2187,9 +2191,9 @@ export class BunRunner<
       ...(logs ? { logLines: logs.count, logsDropped: logs.dropped } : {}),
       ...(outcome.result !== undefined
         ? {
-            result: JSON.parse(
+            result: parseJson(
               stringifyBounded(outcome.result, this.options.maxResultBytes),
-            ) as unknown,
+            ),
           }
         : {}),
     } satisfies Partial<RunRecord>);
@@ -2265,17 +2269,14 @@ export class BunRunner<
    * completion was lost, and on MongoDB, whose publish takes two round trips,
    * reliably.
    */
-  #publish<Name extends RunnerEventName>(
-    type: Name,
-    payload: RunnerEventPayloads[Name],
-  ): Promise<void> {
+  #publish(message: RunnerEventMessage): Promise<void> {
     // Nothing to track, and nothing to allocate, for a runner that does not
     // publish.
     if (!this.options.publish) {
       return SETTLED;
     }
 
-    const publishing = this.#doPublish(type, payload).finally(() => {
+    const publishing = this.#doPublish(message).finally(() => {
       this.#publishing.delete(publishing);
     });
     this.#publishing.add(publishing);
@@ -2283,21 +2284,21 @@ export class BunRunner<
   }
 
   /** The body of {@link #publish}. */
-  async #doPublish<Name extends RunnerEventName>(
-    type: Name,
-    payload: RunnerEventPayloads[Name],
-  ): Promise<void> {
+  async #doPublish(message: RunnerEventMessage): Promise<void> {
     await this.#publishGate?.();
 
     try {
       await this.driver.publish(
-        runnerEvent(
-          { ns: this.namespace, target: this.id, type, origin: this.#origin },
-          payload,
+        runnerEventFrom(
+          { ns: this.namespace, target: this.id, origin: this.#origin },
+          message,
         ),
       );
     } catch (error) {
-      this.#logger.warn("Could not publish a runner event", { error, type });
+      this.#logger.warn("Could not publish a runner event", {
+        error,
+        type: message.type,
+      });
     }
   }
 
@@ -2308,27 +2309,40 @@ export class BunRunner<
     abortReason: string | undefined,
   ): void {
     if (outcome.status !== "success") {
-      void this.#publish("failed", {
-        runId: record.runId,
-        error:
-          outcome.error ??
-          serializeError(
-            new Error(`The run ended with status ${outcome.status}`),
-          ),
+      void this.#publish({
+        type: "failed",
+        payload: {
+          runId: record.runId,
+          error:
+            outcome.error ??
+            serializeError(
+              new Error(`The run ended with status ${outcome.status}`),
+            ),
+        },
       });
     }
 
     switch (outcome.status) {
       case "success":
-        this.safeEmit("finished", record, outcome.result as TResult);
-        void this.#publish("succeeded", {
-          runId: record.runId,
-          durationMs: record.durationMs ?? 0,
+        this.safeEmit(
+          "finished",
+          record,
+          readDeclared<TResult>(outcome.result),
+        );
+        void this.#publish({
+          type: "succeeded",
+          payload: {
+            runId: record.runId,
+            durationMs: record.durationMs ?? 0,
+          },
         });
         break;
       case "timeout":
         this.safeEmit("timeout", record);
-        void this.#publish("timeout", { runId: record.runId });
+        void this.#publish({
+          type: "timeout",
+          payload: { runId: record.runId },
+        });
         this.safeEmit(
           "failed",
           record,
@@ -2339,9 +2353,12 @@ export class BunRunner<
         break;
       case "killed":
         this.safeEmit("killed", record, abortReason ?? "killed");
-        void this.#publish("killed", {
-          runId: record.runId,
-          reason: abortReason ?? "killed",
+        void this.#publish({
+          type: "killed",
+          payload: {
+            runId: record.runId,
+            reason: abortReason ?? "killed",
+          },
         });
         this.safeEmit(
           "failed",
@@ -2405,7 +2422,8 @@ export class BunRunner<
 
         // A remote controller queues a trigger without knowing the runner's
         // default arguments; a local trigger has already resolved them.
-        const args = (trigger.args as TArgs | undefined) ?? this.options.args;
+        const args =
+          readDeclared<TArgs | undefined>(trigger.args) ?? this.options.args;
         this.safeEmit("dequeued", { id: trigger.id, args });
         await this.#startRun(args, "queued");
       }
@@ -2497,7 +2515,7 @@ export class BunRunner<
    * the `error` event: a series losing a point is not a failure of the runner,
    * and a listener that treats `error` as fatal must not be handed one.
    */
-  #metricsFailure(error: unknown): void {
+  #metricsFailure<TError>(error: TError): void {
     if (this.#metricsFailed) {
       return;
     }
@@ -2510,7 +2528,7 @@ export class BunRunner<
   }
 
   /** Reports a failure outside a run, and logs it when nobody is listening. */
-  #emitError(error: unknown, context: string): void {
+  #emitError<TError>(error: TError, context: string): void {
     const failure =
       error instanceof Error ? error : deserializeError(serializeError(error));
 

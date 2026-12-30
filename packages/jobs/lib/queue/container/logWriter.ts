@@ -15,7 +15,7 @@ export const LOG_BATCH_CHARS = 64 * 1024;
  * {@link LOG_BATCH_CHARS} characters. What waits is bounded upstream: the
  * target's `maxLogBytes` caps an attempt's output before it reaches here.
  */
-export class AttemptLogWriter {
+export class AttemptLogWriter<TWritten = void> {
   /** The lines waiting for the write in flight to finish. */
   #queued: string[] = [];
   /** The write loop, while it runs. */
@@ -27,7 +27,7 @@ export class AttemptLogWriter {
 
   constructor(
     /** Appends one entry to the job's log; its rejection is ignored. */
-    private readonly write: (entry: string) => Promise<unknown>,
+    private readonly write: (entry: string) => Promise<TWritten>,
   ) {}
 
   /** Queues one line, and starts the write loop if it is not running. */
