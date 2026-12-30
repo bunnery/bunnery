@@ -19,6 +19,7 @@ import {
   resolveUnauthorized,
 } from "../../../lib/kit/browser/unauthorizedCheck";
 import { resolveUnauthorized as serverResolveUnauthorized } from "../../../lib/kit/unauthorized";
+import { untyped } from "../../harness/untyped";
 
 describe("unauthorizedRedirectUrl (#1244)", () => {
   it("reads a returnParam left out as the default, as the server functions do", () => {
@@ -96,6 +97,7 @@ describe("resolveMountUnauthorized", () => {
   });
 
   it("refuses what the server refuses, with a TypeError naming the mount", () => {
+    const refuse = untyped(resolveMountUnauthorized);
     for (const [value, words] of [
       [{}, "unauthorized.redirectTo must be"],
       [
@@ -114,10 +116,8 @@ describe("resolveMountUnauthorized", () => {
       [{ redirectTo: "/login", statuses: [500] }, "unauthorized.statuses"],
       ["/login", "unauthorized must be an object"],
     ] as const) {
-      expect(() => resolveMountUnauthorized(value, "mountJobsUi")).toThrow(
-        TypeError,
-      );
-      expect(() => resolveMountUnauthorized(value, "mountJobsUi")).toThrow(
+      expect(() => refuse(value, "mountJobsUi")).toThrow(TypeError);
+      expect(() => refuse(value, "mountJobsUi")).toThrow(
         `mountJobsUi: ${words}`,
       );
     }
@@ -144,14 +144,14 @@ describe("csrfHeader on a mount", () => {
     expect(resolveMountCsrfHeader("x-jobs-csrf", "mountJobsUi")).toBe(
       "x-jobs-csrf",
     );
-    for (const none of [false, null, undefined]) {
+    for (const none of [false, null, undefined] as const) {
       expect(resolveMountCsrfHeader(none, "mountJobsUi")).toBeNull();
     }
   });
 
   it("refuses anything else with a TypeError", () => {
     for (const bad of ["", "x csrf", true, 1, {}]) {
-      expect(() => resolveMountCsrfHeader(bad, "mountDocsUi")).toThrow(
+      expect(() => untyped(resolveMountCsrfHeader)(bad, "mountDocsUi")).toThrow(
         "mountDocsUi: csrfHeader must be a header name or false",
       );
     }

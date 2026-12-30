@@ -3,7 +3,8 @@
  * handler parameters, what `AuthGuard` lets through, and the instance's
  * injection.
  */
-import type { ExecutionContext } from "@nestjs/common";
+import type { LogValue } from "@bunnery/common";
+import type { ExecutionContext, PipeTransform, Type } from "@nestjs/common";
 import { createParamDecorator, Inject, SetMetadata } from "@nestjs/common";
 import {
   ALLOW_ANONYMOUS_METADATA,
@@ -11,6 +12,19 @@ import {
   REQUIRE_ROLES_METADATA,
 } from "./auth.constants";
 import { readSession } from "./auth.service";
+
+/**
+ * A parameter decorator that takes no data, only pipes, which run on its
+ * value. Named here so the declaration carries no Nest default (`any`) and
+ * no type only one Nest major exports.
+ */
+type PipedParamDecorator = (
+  ...pipes: (
+    | Type<PipeTransform<LogValue, LogValue>>
+    | PipeTransform<LogValue, LogValue>
+    | undefined
+  )[]
+) => ParameterDecorator;
 
 /**
  * The request's (or gateway client's) better-auth session as a handler
@@ -25,7 +39,7 @@ import { readSession } from "./auth.service";
  * me(@Session() found: AuthSession<typeof auth>) { return found.session.expiresAt; }
  * ```
  */
-export const Session = createParamDecorator(
+export const Session: PipedParamDecorator = createParamDecorator(
   (_data: undefined, context: ExecutionContext) => readSession(context),
 );
 
@@ -41,7 +55,7 @@ export const Session = createParamDecorator(
  * me(@CurrentUser() user: AuthSession<typeof auth>["user"]) { return user.email; }
  * ```
  */
-export const CurrentUser = createParamDecorator(
+export const CurrentUser: PipedParamDecorator = createParamDecorator(
   (_data: undefined, context: ExecutionContext) =>
     readSession(context)?.user ?? null,
 );

@@ -203,7 +203,13 @@ export function sessionFactors(options: SessionFactorsOptions = {}) {
           databaseHooks: {
             session: {
               create: {
-                before(_session: object, ctx: GenericEndpointContext | null) {
+                before(
+                  _session: object,
+                  ctx: GenericEndpointContext | null,
+                ): Promise<{
+                  /** The session's fields to write: its factors. */
+                  data: { [AUTH_FACTORS_FIELD]: AuthFactor[] };
+                }> {
                   // Always written, so a rotated session never keeps the
                   // factors its predecessor carried over. A bad `resolve`
                   // answer rejects, failing the sign-in.
