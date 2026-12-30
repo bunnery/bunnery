@@ -1,4 +1,5 @@
 import type { SpawnedExecutor } from "../../lib/remote/testing/spawn";
+import { readdirSync, readFileSync } from "node:fs";
 import process from "node:process";
 import { spawnExecutor as spawnProcess } from "../../lib/remote/testing/spawn";
 import { SECRET } from "./remoteExecutor";
@@ -162,6 +163,25 @@ const MAX_LIFETIME_S = 300;
  * first, and the client exits with it.
  */
 const CLIENT_GRACE_S = 30;
+/** An executor's pids: what a signal from the host to one of its threads needs. */
+export interface ExecutorPids {
+  /** Its pid on the host. */
+  readonly host: number;
+  /** Its pid in its own pid namespace: the one its `listening` line named, the container's in a container. */
+  readonly own: number;
+}
+
+/** Where an executor this helper started in a container runs. */
+interface ContainerRun {
+  /** The container's name. */
+  readonly name: string;
+  /** The pid its `listening` line named, the container namespace's; `undefined` when it named none. */
+  readonly pid: number | undefined;
+}
+
+/** The container each executor this helper started in one runs in. */
+const containerOf = new WeakMap<SpawnedExecutor, ContainerRun>();
+
 /** Containers still running, killed when the test process exits. */
 const aliveContainers = new Set<string>();
 /** Numbers the containers this process starts. */
@@ -214,6 +234,9 @@ export async function spawnExternalExecutor(
   const container = `bunjobs-executor-${process.pid}-${(containerSeq += 1)}`;
   aliveContainers.add(container);
   let spawned: SpawnedExecutor;
+  // The kit signals the container by name, so it does not keep the
+  // `listening` line's pid; it is kept here, for a signal to one thread.
+  let reported: number | undefined;
   try {
     spawned = await spawnProcess({
       label: spec.label,
@@ -228,6 +251,10 @@ export async function spawnExternalExecutor(
       signal: async (signal) => {
         await docker(...DOCKER_SIGNAL[signal], container);
       },
+      onLine: (line) => {
+        const pid = line.json?.pid;
+        if (reported === undefined && typeof pid === "number") reported = pid;
+      },
     });
   } catch (error) {
     // It never listened: the kit killed the client, which leaves the container.
@@ -236,7 +263,81 @@ export async function spawnExternalExecutor(
     throw error;
   }
   void spawned.exited.then(() => aliveContainers.delete(container));
+  containerOf.set(spawned, { name: container, pid: reported });
   return spawned;
+}
+
+/**
+ * A process's pid in each pid namespace it is in, the host's first and its
+ * own namespace's last (`/proc/<pid>/status`'s `NSpid`); empty where `/proc`
+ * cannot say.
+ */
+export function namespacePids(pid: number): number[] {
+  try {
+    const status = readFileSync(`/proc/${pid}/status`, "utf8");
+    const line = status.split("\n").find((entry) => entry.startsWith("NSpid:"));
+    return line === undefined
+      ? []
+      : line.slice("NSpid:".length).trim().split(/\s+/).map(Number);
+  } catch {
+    return [];
+  }
+}
+
+/** `pid` and every process under it, from `/proc/<pid>/task/<tid>/children`. */
+function descendants(pid: number): number[] {
+  const found: number[] = [];
+  const pending = [pid];
+  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+    found.push(next);
+    try {
+      for (const tid of readdirSync(`/proc/${next}/task`)) {
+        const children = readFileSync(
+          `/proc/${next}/task/${tid}/children`,
+          "utf8",
+        );
+        for (const child of children.trim().split(/\s+/)) {
+          if (child !== "") pending.push(Number(child));
+        }
+      }
+    } catch {
+      // It ended meanwhile: its children, if any, went with it.
+    }
+  }
+  return found;
+}
+
+/**
+ * A spawned executor's pids, for a signal sent from the host to one of its
+ * threads. On the host both are the pid its `listening` line named. In a
+ * container that line names the container namespace's pid, so the host's
+ * is the process under the container's init (`docker inspect`'s
+ * `State.Pid`) whose last `NSpid` is that pid: the container runs as this
+ * user, so the host may signal it. `undefined` when the line named no pid,
+ * the container's init cannot be read (it ended, or `docker inspect`
+ * failed), or no process under it has that pid.
+ */
+export async function hostPidOf(
+  spawned: SpawnedExecutor,
+): Promise<ExecutorPids | undefined> {
+  const run = containerOf.get(spawned);
+  if (run === undefined) return { host: spawned.pid, own: spawned.pid };
+  const own = run.pid;
+  if (own === undefined) return undefined;
+  const inspect = Bun.spawn(
+    ["docker", "inspect", "-f", "{{.State.Pid}}", run.name],
+    { stdout: "pipe", stderr: "ignore" },
+  );
+  const [out, code] = await Promise.all([
+    new Response(inspect.stdout).text(),
+    inspect.exited,
+  ]);
+  const init = Number(out.trim());
+  if (code !== 0 || !Number.isInteger(init) || init <= 0) return undefined;
+  const host = descendants(init).find(
+    (pid) => namespacePids(pid).at(-1) === own,
+  );
+  return host === undefined ? undefined : { host, own };
 }
 
 /**

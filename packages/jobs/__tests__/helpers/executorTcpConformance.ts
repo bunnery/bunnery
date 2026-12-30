@@ -23,7 +23,11 @@ import type { FrameMessage, FrameOp } from "../../lib/remote/protocol/frame";
 import type { InvokeEnvelope } from "../../lib/remote/types";
 import type { AeadCipher } from "../../lib/remote/aead";
 import type { RemoteInvokeJob } from "../../lib/remote";
-import type { ExternalExecutorSpec, SpawnedExecutor } from "./spawnExecutor";
+import type {
+  ExecutorPids,
+  ExternalExecutorSpec,
+  SpawnedExecutor,
+} from "./spawnExecutor";
 import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
@@ -40,7 +44,11 @@ import {
 } from "../../lib/remote/protocol/binary";
 import { testNamespace, waitFor } from "../helpers";
 import { invoke, job, SECRET, WRONG_SECRET } from "./remoteExecutor";
-import { spawnExternalExecutor } from "./spawnExecutor";
+import {
+  hostPidOf,
+  namespacePids,
+  spawnExternalExecutor,
+} from "./spawnExecutor";
 
 // ── The raw session ─────────────────────────────────────────────────────
 
@@ -542,8 +550,15 @@ export interface TcpCheckContext {
   readonly channels: ReadonlySet<string>;
   /** A directory for sockets and certificates, removed after the run. */
   readonly dir: string;
-  /** Whether it runs in a container, where its pid is the docker client's. */
+  /** Whether it runs in a container, where its pid is the container's namespace's. */
   readonly inContainer: boolean;
+  /**
+   * The pids of one of its instances, for a signal the host sends to one of
+   * its threads: its own (the one it names) and the host's, which in a
+   * container is mapped from its own (`hostPidOf`); `undefined` when the
+   * mapping cannot be made.
+   */
+  hostPid: (spawned: SpawnedExecutor) => Promise<ExecutorPids | undefined>;
   /** Another instance with these variables added, killed after the run. */
   spawn: (env?: Record<string, string>) => Promise<SpawnedExecutor>;
 }
@@ -1242,9 +1257,9 @@ const CHECKS: TcpCheck[] = [
     id: "tcp.drain-any-thread",
     timeoutMs: 30_000,
     run: async (ctx) => {
-      if (ctx.inContainer || process.platform !== "linux") {
+      if (process.platform !== "linux") {
         console.log(
-          `SKIP ${ctx.label}: a thread is signalled on a Linux host only`,
+          `SKIP ${ctx.label}: a thread is signalled through Linux's /proc and tgkill only`,
         );
         return;
       }
@@ -1252,7 +1267,26 @@ const CHECKS: TcpCheck[] = [
       const session = await openSession(draining.url, ctx.secret);
       await session.send({ op: "ping", id: "p-1", at: Date.now() });
       await session.expectMessage((message) => message.op === "pong");
-      const [tid] = otherThreads(draining.pid);
+      // In a container its pid is the container's: the host signals it by
+      // the host's pid of the same process.
+      const pids = await ctx.hostPid(draining);
+      if (pids === undefined) {
+        console.log(
+          `SKIP ${ctx.label}: its process could not be found on the host (docker inspect or /proc could not say)`,
+        );
+        session.raw.close();
+        return;
+      }
+      // A wrong mapping fails here, rather than skipping as one thread below:
+      // the process is the executor (its pid in its own namespace is the one
+      // it named), and in a nested namespace exactly when it is in a container.
+      const pid = pids.host;
+      const namespaces = namespacePids(pid);
+      expect(
+        { pid: namespaces.at(-1), nested: namespaces.length > 1 },
+        "the host pid is the executor's own",
+      ).toEqual({ pid: pids.own, nested: ctx.inContainer });
+      const [tid] = otherThreads(pid);
       if (tid === undefined) {
         console.log(
           `SKIP ${ctx.label}: one thread, which every signal reaches`,
@@ -1261,7 +1295,7 @@ const CHECKS: TcpCheck[] = [
         return;
       }
       // SIGTERM to a thread that is not the first: the process drains all the same.
-      expect(signalThread(draining.pid, tid, 15), "tgkill").toBe(0);
+      expect(signalThread(pid, tid, 15), "tgkill").toBe(0);
       const close = await session.expectMessage(
         (message) => message.op === "close",
         5_000,
@@ -1508,6 +1542,7 @@ export async function startForTcp(
     channels: new Set(options.channels),
     dir,
     inContainer: container !== undefined,
+    hostPid: hostPidOf,
     spawn: async (env = {}) => {
       const spawned = await spawnExternalExecutor({
         ...tcpSpec,
