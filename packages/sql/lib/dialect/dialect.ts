@@ -988,7 +988,7 @@ export function dialectFor(
 
 /** What `detectAdapter` recognises, for its refusal. */
 const SCHEMES_EXPECTED =
-  "Use postgres:, postgresql:, mysql:, mariadb:, sqlite: or file:, a path to a SQLite file, or :memory:; or pass the adapter explicitly.";
+  'Use postgres:, postgresql:, mysql:, mariadb:, sqlite: or file:, a SQLite path that starts with / or ./ ("./data/jobs.sqlite"), or :memory:; or pass the adapter explicitly.';
 
 /**
  * A URL's scheme with its colon (`"postgress:"`), for an error to name, or
