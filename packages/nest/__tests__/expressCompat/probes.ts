@@ -1091,8 +1091,8 @@ const EXPRESS_TYPES_STREAM_ERROR = (() => {
  * then cut off after what it wrote, on both adapters.
  */
 const NEST_ABORTS_SENT_RESPONSE =
-  typeof (BaseExceptionFilter.prototype as { abortResponse?: unknown })
-    .abortResponse === "function";
+  typeof Reflect.get(BaseExceptionFilter.prototype, "abortResponse") ===
+  "function";
 
 const STREAM_ERROR_TYPE =
   "this platform-express answers a StreamableFile whose source fails first as text/plain; this adapter keeps the file's type, as platform-express 12.4.2 does";

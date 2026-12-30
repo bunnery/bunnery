@@ -90,8 +90,8 @@ const NEST_12_REPLY =
  * `BaseExceptionFilter` in 12.8.0.
  */
 const NEST_ABORTS_SENT_RESPONSE =
-  typeof (BaseExceptionFilter.prototype as { abortResponse?: unknown })
-    .abortResponse === "function";
+  typeof Reflect.get(BaseExceptionFilter.prototype, "abortResponse") ===
+  "function";
 
 /**
  * What a client reads of `response`: the status, the body as far as it
