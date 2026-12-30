@@ -251,7 +251,13 @@ process.exit(await runExamples({ root: import.meta.dir, defaultJobs: 2, runAlone
       "02-b/middle.ts",
       "03-c/timed.ts",
     ]);
-    expect(Object.keys(recorded)[0]).toBe("01-a/slow.ts");
+    // Judged against the times it recorded, not the sleeps: each includes a
+    // process's start-up, which on a loaded machine is bigger than the gaps
+    // between the sleeps (10 ms read slower than 200 ms at a load of 30).
+    /** Longest first, ties by name, as the runner orders them. */
+    const longestFirst = (files: string[]) =>
+      [...files].sort((a, b) => recorded[b] - recorded[a] || (a < b ? -1 : 1));
+    expect(Object.keys(recorded)).toEqual(longestFirst(Object.keys(recorded)));
     const next = await run(["--jobs", "1", "--phase", "pooled"]);
     // Serial, with a phase: folder order, the alone example left out.
     expect(next.started).toEqual([
@@ -263,14 +269,15 @@ process.exit(await runExamples({ root: import.meta.dir, defaultJobs: 2, runAlone
     const pooled = await run(["--jobs", "2", "--phase", "pooled"]);
     // The untimed skipper and the longest timed one start together (in
     // either order), then the rest longest first.
-    expect(pooled.started.slice(0, 2).sort()).toEqual([
-      "01-a/slow.ts",
-      "02-b/skipper.ts",
-    ]);
-    expect(pooled.started.slice(2)).toEqual([
-      "02-b/middle.ts",
+    const timed = longestFirst([
       "01-a/quick.ts",
+      "01-a/slow.ts",
+      "02-b/middle.ts",
     ]);
+    expect(pooled.started.slice(0, 2).sort()).toEqual(
+      [timed[0], "02-b/skipper.ts"].sort(),
+    );
+    expect(pooled.started.slice(2)).toEqual(timed.slice(1));
     expect(pooled.started).not.toContain("03-c/timed.ts");
     expect(pooled.out).toContain("4 examples:");
   });
