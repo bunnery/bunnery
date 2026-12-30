@@ -29,6 +29,7 @@
       "version": "4.3.0",
       "dependencies": {
         "@bunnery/common": "workspace:^",
+        "@bunnery/contract": "workspace:^",
       },
       "devDependencies": {
         "@better-auth/core": "1.7.27",

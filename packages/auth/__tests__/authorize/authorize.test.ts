@@ -394,6 +394,17 @@ describe("rules", () => {
     ]);
   });
 
+  test("roleRules refuses a permission that is not a name, naming the role", () => {
+    const grants: Record<string, readonly string[]> = {
+      support: ["jobs.read", 7 as never],
+    };
+    expect(() => roleRules(grants)).toThrow(
+      'roleRules(): the permissions of the role "support" must be strings',
+    );
+    // Control: the same grant with names only passes.
+    expect(roleRules({ support: ["jobs.read"] })).toHaveLength(1);
+  });
+
   test("a rule allowing nothing, or an organisation without the plugin, is a ConfigError", () => {
     expect(() => authorizeJobsApi(auth, [{ allow: [] }])).toThrow(ConfigError);
     const bare = betterAuth({

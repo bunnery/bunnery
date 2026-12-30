@@ -111,10 +111,16 @@ export function authorizeSecurityApi(
   };
 
   /** A user's display name: their name, else their e-mail address. */
-  const nameOf = (user: Readonly<Record<string, unknown>>) => {
-    for (const field of ["name", "email"]) {
-      const value = user[field];
-      if (typeof value === "string" && value !== "") return value;
+  const nameOf = (user: object): string | undefined => {
+    if ("name" in user && typeof user.name === "string" && user.name !== "") {
+      return user.name;
+    }
+    if (
+      "email" in user &&
+      typeof user.email === "string" &&
+      user.email !== ""
+    ) {
+      return user.email;
     }
     return undefined;
   };

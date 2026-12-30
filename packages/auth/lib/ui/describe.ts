@@ -13,8 +13,10 @@ import type { AuthInstance, BunAuthOptions } from "../types";
 import type { WarningKind } from "../options";
 import type { FieldType } from "./fieldText";
 import type { AuthUiDescription, AuthUiField } from "./types";
+import type { LogFields } from "@bunnery/common";
 import { ConfigError } from "@bunnery/common/lib/errors";
 import { resolveLogger } from "@bunnery/common/lib/logging";
+import { isArray } from "@bunnery/common/lib/utils/native";
 import { assertAuthInstance, instanceBasePath } from "../options";
 import {
   defaultMessages,
@@ -47,53 +49,138 @@ type DescribeOptions = Pick<BunAuthOptions, "warn" | "logger"> & {
 
 /** A plugin as `auth.options.plugins` holds it: its id, and its options where it keeps them. */
 interface PluginLike {
-  readonly id?: unknown;
-  readonly options?: unknown;
+  /** The plugin's id. */
+  readonly id: string;
+  /** Its options, when it keeps them as an object. */
+  readonly options: object | undefined;
 }
 
-/** What `describeAuth` reads of the resolved context. */
-interface ContextLike {
-  readonly socialProviders?: readonly {
-    readonly id?: unknown;
-    readonly name?: unknown;
-  }[];
-}
-
-/** better-auth's field attributes, as far as a description reads them. */
-interface FieldAttributes {
-  readonly type?: unknown;
-  readonly required?: unknown;
-  readonly input?: unknown;
-  readonly returned?: unknown;
-  readonly defaultValue?: unknown;
-  readonly validator?: { readonly input?: unknown };
-}
+/** What `typeof` answers for a value, with a list told apart from other objects and `null` from both. */
+type ValueKind =
+  | "array"
+  | "bigint"
+  | "boolean"
+  | "function"
+  | "null"
+  | "number"
+  | "object"
+  | "string"
+  | "symbol"
+  | "undefined";
 
 /** The descriptions made so far: per instance, per `authBase`. */
 const cache = new WeakMap<object, Map<string, Promise<AuthUiDescription>>>();
 
 /** A one-off warning sink for one instance. */
-type Warn = (
-  kind: WarningKind,
-  message: string,
-  fields?: Record<string, unknown>,
-) => void;
+type Warn = (kind: WarningKind, message: string, fields?: LogFields) => void;
 
-/** A plain object's own value at `key`, or `undefined`. */
-function read(value: unknown, key: string): unknown {
+/** `value` when it is an object, else `undefined`. */
+function readObject(value: unknown): object | undefined {
+  return typeof value === "object" && value !== null ? value : undefined;
+}
+
+/** The object `value` holds at `key`, or `undefined` (also when `value` is not an object). */
+function readOption(value: unknown, key: string): object | undefined {
   return typeof value === "object" && value !== null
-    ? (value as Record<string, unknown>)[key]
+    ? readObject(Reflect.get(value, key))
     : undefined;
 }
 
+/** What kind of value `value` holds at `key` (`"undefined"` when `value` is not an object). */
+function readKind(value: unknown, key: string): ValueKind {
+  return typeof value === "object" && value !== null
+    ? readValueKind(Reflect.get(value, key))
+    : "undefined";
+}
+
+/** What kind of value `value` is. */
+function readValueKind(value: unknown): ValueKind {
+  if (value === null) return "null";
+  if (isArray(value)) return "array";
+  return typeof value;
+}
+
+/** The boolean `value` holds at `key`, or `undefined` when it holds none. */
+function readFlag(value: unknown, key: string): boolean | undefined {
+  return typeof value === "object" && value !== null
+    ? readBoolean(Reflect.get(value, key))
+    : undefined;
+}
+
+/** `value` when it is a boolean, else `undefined`. */
+function readBoolean(value: unknown): boolean | undefined {
+  return typeof value === "boolean" ? value : undefined;
+}
+
+/** The non-empty string `value` holds at `key`, else `null`. */
+function readText(value: unknown, key: string): string | null {
+  return typeof value === "object" && value !== null
+    ? readNonEmpty(Reflect.get(value, key))
+    : null;
+}
+
 /** `value` when it is a non-empty string, else `null`. */
-function text(value: unknown): string | null {
+function readNonEmpty(value: unknown): string | null {
   return typeof value === "string" && value !== "" ? value : null;
 }
 
+/** The finite number `value` holds at `key`, else `null`. */
+function readNumber(value: unknown, key: string): number | null {
+  return typeof value === "object" && value !== null
+    ? readFinite(Reflect.get(value, key))
+    : null;
+}
+
 /** `value` when it is a finite number, else `null`. */
-function finite(value: unknown): number | null {
+function readFinite(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/** The objects in the list `value` holds at `key` (none when it holds no list). */
+function readObjects(value: unknown, key: string): object[] {
+  return typeof value === "object" && value !== null
+    ? readObjectList(Reflect.get(value, key))
+    : [];
+}
+
+/** The objects in `value` when it is a list (none otherwise). */
+function readObjectList(value: unknown): object[] {
+  const objects: object[] = [];
+  if (!isArray(value)) return objects;
+  for (const item of value) {
+    if (typeof item === "object" && item !== null) objects.push(item);
+  }
+  return objects;
+}
+
+/** The list of strings `value` holds at `key`, or `null` when it holds no list or one with another value. */
+function readStrings(value: unknown, key: string): string[] | null {
+  return typeof value === "object" && value !== null
+    ? readStringList(Reflect.get(value, key))
+    : null;
+}
+
+/** `value` when it is a list of strings, else `null`. */
+function readStringList(value: unknown): string[] | null {
+  if (!isArray(value)) return null;
+  const strings: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") return null;
+    strings.push(item);
+  }
+  return strings;
+}
+
+/** The plugins an instance's options list, each with a string id. */
+function readPlugins(options: object): PluginLike[] {
+  const plugins: PluginLike[] = [];
+  for (const entry of readObjects(options, "plugins")) {
+    const id = readText(entry, "id");
+    if (id !== null) {
+      plugins.push({ id, options: readOption(entry, "options") });
+    }
+  }
+  return plugins;
 }
 
 /** Freezes `value` and everything in it. */
@@ -106,20 +193,24 @@ function deepFreeze<T>(value: T): T {
 }
 
 /** A validator's own JSON Schema (Standard JSON Schema's `input()`), or `null`. */
-function validatorJsonSchema(
-  validator: unknown,
-): Record<string, unknown> | null {
-  const converter = read(read(validator, "~standard"), "jsonSchema");
-  const input = read(converter, "input");
+function readValidatorSchema(validator: object): object | null {
+  const converter = readOption(
+    readOption(validator, "~standard"),
+    "jsonSchema",
+  );
+  if (converter === undefined) return null;
+  return readSchemaAnswer(Reflect.get(converter, "input"), converter);
+}
+
+/** What `input`, called on `converter`, answers as a JSON Schema: an object, or `null` (also when it throws or is no function). */
+function readSchemaAnswer(input: unknown, converter: object): object | null {
   if (typeof input !== "function") return null;
   try {
-    const schema: unknown = (input as (options: object) => unknown).call(
-      converter,
-      { target: "draft-2020-12" },
+    return (
+      readObject(
+        Reflect.apply(input, converter, [{ target: "draft-2020-12" }]),
+      ) ?? null
     );
-    return typeof schema === "object" && schema !== null
-      ? (schema as Record<string, unknown>)
-      : null;
   } catch {
     return null;
   }
@@ -127,24 +218,23 @@ function validatorJsonSchema(
 
 /** A plain field's type for the form, or `null` when no form can show it. */
 function plainType(
-  type: unknown,
-  schema: Record<string, unknown> | null,
+  attributes: object,
+  schema: object | null,
 ): FieldType | null {
-  if (Array.isArray(type)) {
-    return type.length > 0 && type.every((item) => typeof item === "string")
-      ? "select"
-      : null;
+  if (readKind(attributes, "type") === "array") {
+    const choices = readStrings(attributes, "type");
+    return choices !== null && choices.length > 0 ? "select" : null;
   }
-  switch (type) {
+  switch (readText(attributes, "type")) {
     case "string": {
-      if (Array.isArray(schema?.enum)) return "select";
-      const format = schema?.format;
+      if (readKind(schema, "enum") === "array") return "select";
+      const format = readText(schema, "format");
       if (format === "email") return "email";
       if (format === "uri" || format === "url") return "url";
       return "text";
     }
     case "number":
-      return schema?.type === "integer" ? "integer" : "number";
+      return readText(schema, "type") === "integer" ? "integer" : "number";
     case "boolean":
       return "boolean";
     case "date":
@@ -155,7 +245,7 @@ function plainType(
 }
 
 /** A JSON value a plain field may start with, or `null`. */
-function plainDefault(
+function readDefault(
   value: unknown,
   type: FieldType,
 ): AuthUiField["defaultValue"] {
@@ -163,7 +253,7 @@ function plainDefault(
     return null;
   }
   if (type === "boolean") return typeof value === "boolean" ? value : null;
-  if (type === "integer" || type === "number") return finite(value);
+  if (type === "integer" || type === "number") return readFinite(value);
   return typeof value === "string" ? value : null;
 }
 
@@ -177,32 +267,30 @@ function plainDefault(
  */
 function describePlainField(
   name: string,
-  attributes: FieldAttributes,
+  attributes: object,
   warn: Warn,
 ): AuthUiField | null {
-  if (attributes.input === false) return null;
-  const validator = attributes.validator?.input;
-  const schema =
-    validator === undefined ? null : validatorJsonSchema(validator);
-  const type = plainType(attributes.type, schema);
+  if (readFlag(attributes, "input") === false) return null;
+  const validator = readOption(attributes, "validator");
+  const unvalidated = readKind(validator, "input") === "undefined";
+  const input = readOption(validator, "input");
+  const schema = input === undefined ? null : readValidatorSchema(input);
+  const type = plainType(attributes, schema);
   if (type === null) return null;
   const isText = TEXT_TYPES.has(type);
-  const schemaEnum: unknown = schema?.enum;
-  const enumValues: readonly string[] | null = Array.isArray(attributes.type)
-    ? attributes.type.filter((item): item is string => typeof item === "string")
-    : Array.isArray(schemaEnum) &&
-        schemaEnum.every((item: unknown) => typeof item === "string")
-      ? schemaEnum
-      : null;
-  const minLength = isText ? finite(schema?.minLength) : null;
-  const maxLength = isText ? finite(schema?.maxLength) : null;
-  const pattern = isText ? text(schema?.pattern) : null;
+  const enumValues: readonly string[] | null =
+    readKind(attributes, "type") === "array"
+      ? readStrings(attributes, "type")
+      : readStrings(schema, "enum");
+  const minLength = isText ? readNumber(schema, "minLength") : null;
+  const maxLength = isText ? readNumber(schema, "maxLength") : null;
+  const pattern = isText ? readText(schema, "pattern") : null;
   const numeric = type === "integer" || type === "number";
-  const min = numeric ? finite(schema?.minimum) : null;
-  const max = numeric ? finite(schema?.maximum) : null;
+  const min = numeric ? readNumber(schema, "minimum") : null;
+  const max = numeric ? readNumber(schema, "maximum") : null;
   const label = labelFromName(name);
   const placeholder = placeholderForType(type, min);
-  if (validator === undefined) {
+  if (unvalidated) {
     warn(
       "unvalidated-field",
       `@bunnery/auth: the user field "${name}" has no validator, so better-auth ` +
@@ -228,8 +316,8 @@ function describePlainField(
     label,
     placeholder,
     help: null,
-    required: attributes.required === true,
-    defaultValue: plainDefault(attributes.defaultValue, type),
+    required: readFlag(attributes, "required") === true,
+    defaultValue: readDefault(Reflect.get(attributes, "defaultValue"), type),
     options:
       enumValues === null
         ? null
@@ -242,7 +330,7 @@ function describePlainField(
     step: null,
     unique: false,
     signUp: true,
-    profile: attributes.returned === false ? false : "edit",
+    profile: readFlag(attributes, "returned") === false ? false : "edit",
     autocomplete: null,
     inputMode: null,
     enforced: schema !== null,
@@ -251,10 +339,15 @@ function describePlainField(
 }
 
 /** The app's own user fields, declared ones by their own description. */
-function describeFields(additional: unknown, warn: Warn): AuthUiField[] {
-  if (typeof additional !== "object" || additional === null) return [];
+function describeFields(
+  additional: object | undefined,
+  warn: Warn,
+): AuthUiField[] {
+  if (additional === undefined) return [];
   const fields: AuthUiField[] = [];
-  for (const [name, entry] of Object.entries(additional)) {
+  for (const name of Object.keys(additional)) {
+    const entry = readOption(additional, name);
+    if (entry === undefined) continue;
     const declared = markedDescription(entry);
     if (declared !== undefined) {
       if (declared.placeholder === null && declared.type !== "boolean") {
@@ -273,8 +366,7 @@ function describeFields(additional: unknown, warn: Warn): AuthUiField[] {
       fields.push(declared);
       continue;
     }
-    if (typeof entry !== "object" || entry === null) continue;
-    const described = describePlainField(name, entry as FieldAttributes, warn);
+    const described = describePlainField(name, entry, warn);
     if (described !== null) fields.push(described);
   }
   return fields;
@@ -294,39 +386,34 @@ async function build(
   authBase: string,
   warn: Warn,
 ): Promise<AuthUiDescription> {
-  const options = auth.options as Record<string, unknown>;
-  const context = (await (auth.$context as Promise<unknown>)) as ContextLike;
-  const plugins = (
-    Array.isArray(options.plugins) ? options.plugins : []
-  ) as readonly PluginLike[];
+  const options: object = auth.options;
+  const context: object = await auth.$context;
+  const plugins = readPlugins(options);
 
-  const emailAndPassword = options.emailAndPassword;
-  const email = read(emailAndPassword, "enabled") === true;
+  const emailAndPassword = readOption(options, "emailAndPassword");
+  const email = readFlag(emailAndPassword, "enabled") === true;
   const verifyEmail =
-    email && read(emailAndPassword, "requireEmailVerification") === true;
+    email && readFlag(emailAndPassword, "requireEmailVerification") === true;
   const signUpEnabled =
-    email && read(emailAndPassword, "disableSignUp") !== true;
+    email && readFlag(emailAndPassword, "disableSignUp") !== true;
   const reset =
-    email && typeof read(emailAndPassword, "sendResetPassword") === "function";
+    email && readKind(emailAndPassword, "sendResetPassword") === "function";
 
   const genericOAuth = plugin(plugins, "generic-oauth");
   const oauthIds = new Set<string>();
-  const oauthConfig = read(genericOAuth?.options, "config");
-  if (Array.isArray(oauthConfig)) {
-    for (const entry of oauthConfig) {
-      const id = text(read(entry, "providerId"));
-      if (id !== null) oauthIds.add(id);
-    }
+  for (const entry of readObjects(genericOAuth?.options, "config")) {
+    const id = readText(entry, "providerId");
+    if (id !== null) oauthIds.add(id);
   }
   const social: AuthUiDescription["signIn"]["social"][number][] = [];
   const seen = new Set<string>();
-  for (const provider of context.socialProviders ?? []) {
-    const id = text(provider?.id);
+  for (const provider of readObjects(context, "socialProviders")) {
+    const id = readText(provider, "id");
     if (id === null || seen.has(id)) continue;
     seen.add(id);
     social.push({
       id,
-      name: text(provider.name) ?? id,
+      name: readText(provider, "name") ?? id,
       kind: oauthIds.has(id) ? "oauth2" : "social",
     });
   }
@@ -340,17 +427,19 @@ async function build(
   const twoFactor = plugin(plugins, "two-factor");
   const captcha = plugin(plugins, "captcha");
   const organization = plugin(plugins, "organization");
-  const user = options.user;
-  const fields = describeFields(read(user, "additionalFields"), warn);
+  const user = readOption(options, "user");
+  const fields = describeFields(readOption(user, "additionalFields"), warn);
   const verificationSender =
-    typeof read(options.emailVerification, "sendVerificationEmail") ===
-    "function";
+    readKind(
+      readOption(options, "emailVerification"),
+      "sendVerificationEmail",
+    ) === "function";
 
-  const allowCreate = read(
+  const allowCreate = readFlag(
     organization?.options,
     "allowUserToCreateOrganization",
   );
-  const captchaEndpoints = read(captcha?.options, "endpoints");
+  const captchaEndpoints = readStrings(captcha?.options, "endpoints");
 
   if (signUpEnabled && !verifyEmail) {
     warn(
@@ -362,7 +451,7 @@ async function build(
         "page says the same thing either way.",
     );
   }
-  if (text(read(options.onAPIError, "errorURL")) === null) {
+  if (readText(readOption(options, "onAPIError"), "errorURL") === null) {
     warn(
       "error-page",
       "@bunnery/auth: onAPIError.errorURL is not set, so a failed social sign-in " +
@@ -374,9 +463,10 @@ async function build(
   // better-auth changes an address only by e-mailing a link, or, with
   // `updateEmailWithoutVerification`, an unconfirmed one at once: without a
   // sender every other change answers 400.
-  const changeEmailOn = read(read(user, "changeEmail"), "enabled") === true;
+  const changeEmail = readOption(user, "changeEmail");
+  const changeEmailOn = readFlag(changeEmail, "enabled") === true;
   const changeUnconfirmed =
-    read(read(user, "changeEmail"), "updateEmailWithoutVerification") === true;
+    readFlag(changeEmail, "updateEmailWithoutVerification") === true;
   if (changeEmailOn && !verificationSender) {
     warn(
       "change-email-without-sender",
@@ -418,7 +508,7 @@ async function build(
       lastMethodCookie:
         lastLogin === undefined
           ? null
-          : (text(read(lastLogin.options, "cookieName")) ??
+          : (readText(lastLogin.options, "cookieName") ??
             DEFAULT_LAST_METHOD_COOKIE),
     },
     signUp: {
@@ -428,10 +518,10 @@ async function build(
     },
     password: {
       minLength:
-        finite(read(emailAndPassword, "minPasswordLength")) ??
+        readNumber(emailAndPassword, "minPasswordLength") ??
         DEFAULT_MIN_PASSWORD,
       maxLength:
-        finite(read(emailAndPassword, "maxPasswordLength")) ??
+        readNumber(emailAndPassword, "maxPasswordLength") ??
         DEFAULT_MAX_PASSWORD,
       reset,
     },
@@ -442,21 +532,25 @@ async function build(
     twoFactor: {
       enabled: twoFactor !== undefined,
       otp:
-        typeof read(read(twoFactor?.options, "otpOptions"), "sendOTP") ===
+        readKind(readOption(twoFactor?.options, "otpOptions"), "sendOTP") ===
         "function",
       backupCodes: twoFactor !== undefined,
-      issuer: text(read(twoFactor?.options, "issuer")),
+      issuer: readText(twoFactor?.options, "issuer"),
     },
     account: {
       profileFields: fields.filter((field) => field.profile !== false),
       changeEmail: changeEmailOn && (verificationSender || changeUnconfirmed),
-      deleteUser: read(read(user, "deleteUser"), "enabled") === true,
+      deleteUser: readFlag(readOption(user, "deleteUser"), "enabled") === true,
       linkSocial:
         social.length > 0 &&
-        read(read(options.account, "accountLinking"), "enabled") !== false,
+        readFlag(
+          readOption(readOption(options, "account"), "accountLinking"),
+          "enabled",
+        ) !== false,
       passkeys: plugin(plugins, "passkey") !== undefined,
       freshAgeSeconds:
-        finite(read(options.session, "freshAge")) ?? DEFAULT_FRESH_AGE_SECONDS,
+        readNumber(readOption(options, "session"), "freshAge") ??
+        DEFAULT_FRESH_AGE_SECONDS,
     },
     organization: {
       enabled: organization !== undefined,
@@ -466,23 +560,19 @@ async function build(
       captcha === undefined
         ? null
         : {
-            provider: text(read(captcha.options, "provider")) ?? "unknown",
-            siteKey: text(read(captcha.options, "siteKey")),
-            action: text(read(captcha.options, "expectedAction")),
+            provider: readText(captcha.options, "provider") ?? "unknown",
+            siteKey: readText(captcha.options, "siteKey"),
+            action: readText(captcha.options, "expectedAction"),
             endpoints:
-              Array.isArray(captchaEndpoints) &&
-              captchaEndpoints.length > 0 &&
-              captchaEndpoints.every(
-                (item): item is string => typeof item === "string",
-              )
-                ? [...captchaEndpoints]
+              captchaEndpoints !== null && captchaEndpoints.length > 0
+                ? captchaEndpoints
                 : [...DEFAULT_CAPTCHA_ENDPOINTS],
           },
   } satisfies AuthUiDescription);
 }
 
 /** Checks `authBase`: a path starting with one `/`, or an http(s) URL. */
-function resolveAuthBase(value: unknown, fallback: string): string {
+function readAuthBase(value: unknown, fallback: string): string {
   if (value === undefined) return fallback;
   if (typeof value === "string") {
     if (value.startsWith("/") && !value.startsWith("//")) {
@@ -529,7 +619,7 @@ export function describeAuth(
   options: DescribeOptions = {},
 ): Promise<AuthUiDescription> {
   assertAuthInstance(auth, "describeAuth()");
-  const authBase = resolveAuthBase(options.authBase, instanceBasePath(auth));
+  const authBase = readAuthBase(options.authBase, instanceBasePath(auth));
   let byBase = cache.get(auth);
   if (byBase === undefined) {
     byBase = new Map();

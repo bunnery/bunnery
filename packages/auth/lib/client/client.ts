@@ -106,22 +106,33 @@ export function createAuthClient<
 >(options: AuthClientOptions<R, F>): Client<R, F>;
 export function createAuthClient(
   options: ClientConfig & { baseUrl: string },
-): unknown {
+): Client<Record<string, RouteEntry>, AnyFlags> {
   if (typeof options !== "object" || options === null) {
     throw new TypeError("createAuthClient(): options must be an object");
   }
-  const { baseUrl } = options as { baseUrl: unknown };
+  const baseUrl: string | undefined = options.baseUrl;
   if (typeof baseUrl !== "string" || baseUrl.trim() === "") {
     throw new TypeError(
       'createAuthClient(): baseUrl must be better-auth\'s base URL, such as "/api/auth"',
     );
   }
-  // The flags only type the call; what runs is the options as given.
-  return createClient({
+  // The flags only type the call; what runs is the options as given, with
+  // createClient's own defaults for the two flags spelled out.
+  return createClient<Record<string, RouteEntry>, AnyFlags>({
     ...options,
     baseUrl: trimTrailingSlashes(baseUrl),
     credentials: options.credentials ?? "include",
-  } as Parameters<typeof createClient>[0]);
+    throwOnError: options.throwOnError ?? false,
+    undeclaredStatus: options.undeclaredStatus ?? "throw",
+  });
+}
+
+/** The flags of a client whose options name either value of each. */
+interface AnyFlags {
+  /** Either: the options say. */
+  throwOnError: boolean;
+  /** Either: the options say. */
+  undeclaredStatus: "throw" | "result";
 }
 
 /** `url` without its trailing slashes: the map's paths start with one. */

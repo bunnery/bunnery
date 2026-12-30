@@ -3,10 +3,11 @@
  * better-auth configuration that end in a warning. Nothing here changes the
  * app's configuration: it is read, never written.
  */
-import type { Logger } from "@bunnery/common";
+import type { LogFields, Logger } from "@bunnery/common";
 import { ConfigError } from "@bunnery/common/lib/errors";
 import { resolveLogger } from "@bunnery/common/lib/logging";
 import type { AuthInstance, BunAuthOptions } from "./types";
+import { isObjectValue } from "./read";
 
 /** The header @bunnery/auth sets to the client's address, unless told otherwise. */
 export const DEFAULT_CLIENT_IP_HEADER = "x-bun-auth-client-ip";
@@ -46,12 +47,17 @@ export interface ResolvedAuthOptions {
 }
 
 /** Throws @bunnery/common's `ConfigError` unless `auth` looks like a better-auth instance. */
-export function assertAuthInstance(auth: unknown, where: string): void {
-  const candidate = auth as Partial<AuthInstance> | null | undefined;
+export function assertAuthInstance<TAuth>(auth: TAuth, where: string): void {
   if (
-    typeof candidate?.handler !== "function" ||
-    typeof candidate.api?.getSession !== "function" ||
-    typeof candidate.options !== "object"
+    !isObjectValue(auth) ||
+    !("handler" in auth) ||
+    typeof auth.handler !== "function" ||
+    !("api" in auth) ||
+    !isObjectValue(auth.api) ||
+    !("getSession" in auth.api) ||
+    typeof auth.api.getSession !== "function" ||
+    !("options" in auth) ||
+    typeof auth.options !== "object"
   ) {
     throw new ConfigError(
       `${where}: auth must be the instance betterAuth({...}) returns`,
@@ -131,7 +137,7 @@ export function createWarner(
 ): (
   kind: WarningKind,
   message: string,
-  fields?: Record<string, unknown>,
+  fields?: LogFields,
   once?: string,
 ) => void {
   const warned = new Set<string>();
@@ -151,8 +157,8 @@ export function createWarner(
 export function configurationWarnings(
   auth: AuthInstance,
   options: ResolvedAuthOptions,
-): Array<[WarningKind, string, Record<string, unknown>]> {
-  const found: Array<[WarningKind, string, Record<string, unknown>]> = [];
+): Array<[WarningKind, string, LogFields]> {
+  const found: Array<[WarningKind, string, LogFields]> = [];
   if (!throwsErrors(auth)) {
     found.push([
       "error-handling",
@@ -200,22 +206,6 @@ export function configurationWarnings(
   return found;
 }
 
-/** The admin plugin's options, as far as the chain warning reads them. */
-interface AdminPluginOptions {
-  /** better-auth's switch letting any impersonator impersonate an admin. */
-  readonly allowImpersonatingAdmins?: unknown;
-  /** User ids the plugin treats as admins with every permission. */
-  readonly adminUserIds?: unknown;
-  /** The access-control roles, by name. */
-  readonly roles?: unknown;
-}
-
-/** A better-auth access-control role: whether it grants a request. */
-interface AccessRole {
-  /** better-auth's check of a set of permissions. */
-  readonly authorize?: (request: Record<string, string[]>) => unknown;
-}
-
 /**
  * What in the admin plugin's options lets one admin impersonate another
  * (better-auth's `impersonate-user` checks `allowImpersonatingAdmins`, then
@@ -224,34 +214,66 @@ interface AccessRole {
  * absent. The default roles do not grant it.
  */
 function impersonationChain(auth: AuthInstance): string[] {
-  const plugins = (auth.options.plugins ?? []) as readonly {
-    readonly id?: unknown;
-    readonly options?: unknown;
-  }[];
-  const admin = plugins.find((plugin) => plugin.id === "admin");
-  if (admin === undefined) return [];
-  const opts = (admin.options ?? {}) as AdminPluginOptions;
+  const admin = (auth.options.plugins ?? []).find(
+    (plugin) => plugin.id === "admin",
+  );
+  return admin === undefined ? [] : readImpersonationChain(admin.options);
+}
+
+/** {@link impersonationChain}'s lines, read from the admin plugin's options as given. */
+function readImpersonationChain(options: unknown): string[] {
   const found: string[] = [];
-  if (opts.allowImpersonatingAdmins === true) {
+  if (!isObjectValue(options)) return found;
+  if (
+    "allowImpersonatingAdmins" in options &&
+    options.allowImpersonatingAdmins === true
+  ) {
     found.push("allowImpersonatingAdmins: true");
   }
-  if (typeof opts.roles === "object" && opts.roles !== null) {
-    for (const [name, role] of Object.entries(
-      opts.roles as Record<string, AccessRole>,
-    )) {
-      const granted = role?.authorize?.({ user: ["impersonate-admins"] }) as
-        { success?: unknown } | undefined;
-      if (granted?.success === true) {
+  const roles = "roles" in options ? options.roles : undefined;
+  if (isObjectValue(roles)) {
+    for (const name of Object.keys(roles)) {
+      if (
+        readGrantsImpersonation(
+          Object.getOwnPropertyDescriptor(roles, name)?.value,
+        ) === true
+      ) {
         found.push(`the role "${name}" grants impersonate-admins`);
       }
     }
   }
-  if (Array.isArray(opts.adminUserIds) && opts.adminUserIds.length > 0) {
+  const adminUserIds = "adminUserIds" in options ? options.adminUserIds : [];
+  if (Array.isArray(adminUserIds) && adminUserIds.length > 0) {
     found.push(
       "adminUserIds hold every permission, impersonate-admins included",
     );
   }
   return found;
+}
+
+/**
+ * Whether a better-auth access-control role grants `impersonate-admins`:
+ * its `authorize` asked, and its answer's `success` read; `undefined` for
+ * a value that is not such a role.
+ */
+function readGrantsImpersonation(role: unknown): boolean | undefined {
+  if (
+    !isObjectValue(role) ||
+    !("authorize" in role) ||
+    typeof role.authorize !== "function"
+  ) {
+    return undefined;
+  }
+  return isGranted(
+    Reflect.apply(role.authorize, role, [{ user: ["impersonate-admins"] }]),
+  );
+}
+
+/** Whether a role's `authorize` answered `{ success: true }`. */
+function isGranted(answer: unknown): answer is { success: true } {
+  return (
+    isObjectValue(answer) && "success" in answer && answer.success === true
+  );
 }
 
 /** The rate-limit warning: better-auth's limiter and another on the same request. */

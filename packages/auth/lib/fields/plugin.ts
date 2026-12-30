@@ -7,8 +7,10 @@
  * is `400 { code: "VALIDATION_ERROR", message, fields: [{ name, message }] }`.
  */
 import type { BetterAuthPlugin } from "@better-auth/core";
+import type { Where } from "@better-auth/core/db/adapter";
+import { isArray } from "@bunnery/common/lib/utils/native";
 import type { AuthUiField } from "../ui/types";
-import type { FieldChecker } from "./rules";
+import type { FieldCheck, FieldChecker } from "./rules";
 import { createAuthMiddleware } from "@better-auth/core/api";
 import { APIError } from "@better-auth/core/error";
 import { getSessionFromCtx } from "better-auth/api";
@@ -74,28 +76,32 @@ export function fieldsPlugin(
   }
   const handler = createAuthMiddleware(async (ctx) => {
     const signingUp = ctx.path === SIGN_UP;
-    const body = (
-      typeof ctx.body === "object" && ctx.body !== null ? ctx.body : {}
-    ) as Record<string, unknown>;
+    const body = readBody(ctx.body);
     const wrong: WrongField[] = [];
-    const taken: { name: string; value: unknown; message: string }[] = [];
+    const taken: { name: string; value: Where["value"]; message: string }[] =
+      [];
     for (const row of rows) {
-      const given = Object.hasOwn(body, row.name) ? body[row.name] : undefined;
+      const given = Object.getOwnPropertyDescriptor(body, row.name);
+      const missing = given?.value === undefined;
       if (signingUp) {
         if (!row.signUp) continue;
         // A missing field with a default gets it, as better-auth gives it.
-        if (given === undefined && row.hasDefault) continue;
+        if (missing && row.hasDefault) continue;
       } else {
-        if (given === undefined) continue;
+        if (missing) continue;
         if (!row.editable) {
           wrong.push({ name: row.name, message: NOT_CHANGEABLE });
           continue;
         }
       }
-      const checked = row.check(given);
+      const checked = row.check(given?.value);
       if (checked.message !== null) {
         wrong.push({ name: row.name, message: checked.message });
-      } else if (row.unique && checked.value !== null) {
+      } else if (
+        row.unique &&
+        checked.value !== null &&
+        isWhereValue(checked.value)
+      ) {
         taken.push({
           name: row.name,
           value: checked.value,
@@ -110,7 +116,7 @@ export function fieldsPlugin(
       for (const { name, value, message } of taken) {
         const found = await ctx.context.adapter.findOne<{ id: string }>({
           model: "user",
-          where: [{ field: name, value: value as string | number }],
+          where: [{ field: name, value }],
         });
         if (found !== null && found.id !== me) wrong.push({ name, message });
       }
@@ -134,4 +140,26 @@ export function fieldsPlugin(
       ],
     },
   } satisfies BetterAuthPlugin;
+}
+
+/** A request's body as a record: the object it is, or an empty one. */
+function readBody(body: unknown): object {
+  return typeof body === "object" && body !== null ? body : {};
+}
+
+/**
+ * Whether a checked value is one better-auth's adapter can look a user up
+ * by: text, a number, a boolean, a date, or a list of text or numbers.
+ */
+function isWhereValue(value: FieldCheck["value"]): value is Where["value"] {
+  return (
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean" ||
+    value instanceof Date ||
+    value === null ||
+    (isArray(value) &&
+      (value.every((item) => typeof item === "string") ||
+        value.every((item) => typeof item === "number")))
+  );
 }

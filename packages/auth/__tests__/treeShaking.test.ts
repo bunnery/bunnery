@@ -49,8 +49,11 @@ const MANIFEST = JSON.parse(
  */
 const BOUND = 4096;
 
-/** The most `./serve`'s one-export app may weigh: measured 12,429 bytes. */
-const SERVE_BOUND = 16_384;
+/**
+ * The most `./serve`'s one-export app may weigh: measured 17,111 bytes
+ * (2026-12-29, Bun 1.5.0), of which @bunnery/auth's own code is 7,164.
+ */
+const SERVE_BOUND = 20_480;
 
 /**
  * The most `./client`'s one-export app may weigh, built for a browser with

@@ -34,12 +34,24 @@ import type {
   NextFunction,
 } from "@bunnery/common";
 import { BunRouter } from "@bunnery/common";
+import { readError } from "@bunnery/contract/lib/readError";
 import { ConfigError } from "@bunnery/common/lib/errors";
+import { parseJson } from "@bunnery/common/lib/utils/native";
 import {
   assertAuthInstance,
   instanceBasePath,
   resolveOptions,
 } from "../options";
+import { hasPlugin, readPluginOptions } from "../plugins";
+import {
+  callMethod,
+  callMethodSync,
+  readFlag,
+  readMember,
+  readObject,
+  readStringAt,
+  readStringsAt,
+} from "../read";
 import { resolveSession } from "../session";
 import type { AuthInstance } from "../types";
 
@@ -199,37 +211,6 @@ const PROBLEMS = {
   },
 } as const satisfies Record<string, Problem>;
 
-/** What the handler reads of better-auth's resolved context (`auth.$context`). */
-interface StepUpContext {
-  /** The cookies better-auth keeps a session in. */
-  readonly authCookies: Readonly<
-    Record<
-      "sessionToken" | "sessionData" | "dontRememberToken" | "accountData",
-      { readonly name: string } | undefined
-    >
-  >;
-  /** A plugin cookie's name and attributes (`two_factor`, `trust_device`). */
-  readonly createAuthCookie: (name: string) => { readonly name: string };
-  /** Whether `url` is one of better-auth's trusted origins. */
-  readonly isTrustedOrigin: (
-    url: string,
-    settings?: { allowRelativePaths: boolean },
-  ) => boolean;
-  /** better-auth's adapter over its own tables. */
-  readonly internalAdapter: {
-    /** Deletes a session by its token. */
-    readonly deleteSession: (token: string) => Promise<unknown>;
-  };
-  /** The database adapter, for the two-factor table. */
-  readonly adapter: {
-    /** One row of `model` matching `where`, or `null`. */
-    readonly findOne: (query: {
-      model: string;
-      where: { field: string; value: string }[];
-    }) => Promise<unknown>;
-  };
-}
-
 /** The cookie names the handler sorts: the session's (with their chunks), and the two-factor plugin's. */
 interface CookieNames {
   /** `session_token`, `session_data`, `account_data` (and their `.N` chunks). */
@@ -238,6 +219,27 @@ interface CookieNames {
   readonly dontRemember: string | undefined;
   /** `trust_device`, never sent nor set. */
   readonly trustDevice: string;
+}
+
+/** A plugin cookie's name, as better-auth's `createAuthCookie()` answers it. */
+function readCookieName(cookie: unknown): string {
+  const name = readStringAt(readObject(cookie), "name");
+  if (name === undefined || name === "") {
+    throw new TypeError(
+      "stepUpHandler(): better-auth's createAuthCookie() answered no cookie name",
+    );
+  }
+  return name;
+}
+
+/** The `Response` better-auth's in-process API answered with `asResponse`. */
+function readAnswer(answer: unknown): Response {
+  if (!(answer instanceof Response)) {
+    throw new TypeError(
+      "stepUpHandler(): better-auth's API answered no Response",
+    );
+  }
+  return answer;
 }
 
 /** A `Set-Cookie` line's or `Cookie` pair's cookie name. */
@@ -289,9 +291,9 @@ function sendProblem(
 }
 
 /** Sends a JSON answer, with the cookies to set. */
-function sendJson(
+function sendJson<TBody>(
   res: BunResponse,
-  body: unknown,
+  body: TBody,
   cookies: readonly string[] = [],
 ): void {
   if (cookies.length > 0) res.setHeader("Set-Cookie", [...cookies]);
@@ -306,7 +308,7 @@ interface Upstream {
   /** Its status. */
   readonly status: number;
   /** Its JSON body, `{}` when it has none. */
-  readonly body: Record<string, unknown>;
+  readonly body: object;
   /** Its `Set-Cookie` lines. */
   readonly cookies: string[];
   /** Its retry hint, in seconds, when it gave one. */
@@ -316,12 +318,9 @@ interface Upstream {
 /** Reads a better-auth `Response`. */
 async function readUpstream(response: Response): Promise<Upstream> {
   const text = await response.text();
-  let body: Record<string, unknown> = {};
+  let body: object = {};
   try {
-    const parsed: unknown = JSON.parse(text);
-    if (typeof parsed === "object" && parsed !== null) {
-      body = parsed as Record<string, unknown>;
-    }
+    body = readObject(parseJson(text)) ?? {};
   } catch {
     // An empty or non-JSON answer (a bare 500).
   }
@@ -441,36 +440,38 @@ export function createStepUpHandler(
     { clientIpHeader: options.clientIpHeader, logger: options.logger },
     where,
   );
-  const plugins = (auth.options.plugins ?? []) as readonly {
-    readonly id?: unknown;
-    readonly options?: unknown;
-  }[];
-  const twoFactorPlugin = plugins.find((plugin) => plugin.id === "two-factor");
-  const twoFactorOptions = (twoFactorPlugin?.options ?? {}) as {
-    readonly twoFactorTable?: unknown;
-    readonly totpOptions?: { readonly disable?: unknown };
-  };
+  const twoFactorOptions = readPluginOptions(auth, "two-factor");
   const totpOffered =
-    twoFactorPlugin !== undefined &&
-    twoFactorOptions.totpOptions?.disable !== true;
+    hasPlugin(auth, "two-factor") &&
+    readFlag(readMember(twoFactorOptions, "totpOptions"), "disable") !== true;
   const twoFactorTable =
-    typeof twoFactorOptions.twoFactorTable === "string"
-      ? twoFactorOptions.twoFactorTable
-      : "twoFactor";
+    readStringAt(twoFactorOptions, "twoFactorTable") ?? "twoFactor";
 
-  const context = auth.$context as unknown as Promise<StepUpContext>;
+  /** better-auth's resolved context. */
+  const context = async (): Promise<object> => await auth.$context;
   let names: Promise<CookieNames> | undefined;
   /** The cookie names, read from better-auth's context once. */
   const cookieNames = (): Promise<CookieNames> =>
-    (names ??= context.then((ctx) => ({
-      session: [
-        ctx.authCookies.sessionToken?.name,
-        ctx.authCookies.sessionData?.name,
-        ctx.authCookies.accountData?.name,
-      ].filter((name): name is string => typeof name === "string"),
-      dontRemember: ctx.authCookies.dontRememberToken?.name,
-      trustDevice: ctx.createAuthCookie("trust_device").name,
-    })));
+    (names ??= context().then((ctx) => {
+      const cookies = readMember(ctx, "authCookies");
+      const nameOf = (key: string) =>
+        readStringAt(readMember(cookies, key), "name");
+      return {
+        session: [
+          nameOf("sessionToken"),
+          nameOf("sessionData"),
+          nameOf("accountData"),
+        ].filter((name) => name !== undefined),
+        dontRemember: nameOf("dontRememberToken"),
+        trustDevice: callMethodSync(
+          where,
+          ctx,
+          "createAuthCookie",
+          ["trust_device"],
+          readCookieName,
+        ),
+      };
+    }));
   /** Whether a cookie is one of the session's (`dont_remember` included). */
   const isSessionCookie = (name: string, known: CookieNames) =>
     known.session.some((base) => isCookie(name, base)) ||
@@ -479,12 +480,16 @@ export function createStepUpHandler(
   /** The methods the user can step up with: TOTP when it is on for them. */
   async function methodsFor(userId: string, enabled: boolean) {
     if (!enabled || !totpOffered) return [];
-    const ctx = await context;
-    const row = (await ctx.adapter.findOne({
-      model: twoFactorTable,
-      where: [{ field: "userId", value: userId }],
-    })) as { verified?: unknown } | null;
-    return row !== null && row.verified !== false ? [...METHODS] : [];
+    const row = await callMethod(
+      where,
+      readMember(await context(), "adapter"),
+      "findOne",
+      [{ model: twoFactorTable, where: [{ field: "userId", value: userId }] }],
+      readObject,
+    );
+    return row !== undefined && readFlag(row, "verified") !== false
+      ? [...METHODS]
+      : [];
   }
 
   /** The request's own origin, as the browser addressed it. */
@@ -496,8 +501,13 @@ export function createStepUpHandler(
   async function originAllowed(req: BunRequest, origin: string) {
     if (origin === ownOrigin(req)) return true;
     if (trustedOrigins !== undefined) return trustedOrigins.has(origin);
-    const ctx = await context;
-    return ctx.isTrustedOrigin(origin, { allowRelativePaths: false });
+    return callMethodSync(
+      where,
+      await context(),
+      "isTrustedOrigin",
+      [origin, { allowRelativePaths: false }],
+      (answer) => answer === true,
+    );
   }
 
   /** The login-CSRF checks of a `POST`: JSON, from a trusted origin. */
@@ -517,12 +527,7 @@ export function createStepUpHandler(
   /** A string field of the JSON body, read once the body is in. */
   async function field(req: BunRequest, name: string): Promise<string> {
     await req.ready();
-    const body = req.body as unknown;
-    const value =
-      typeof body === "object" && body !== null
-        ? (body as Record<string, unknown>)[name]
-        : undefined;
-    return typeof value === "string" ? value : "";
+    return readStringAt(readObject(req.body), name) ?? "";
   }
 
   /**
@@ -553,21 +558,19 @@ export function createStepUpHandler(
   async function callAuth(
     req: BunRequest,
     path: "/sign-in/email" | "/two-factor/verify-totp",
-    body: Record<string, unknown>,
+    body: object,
     headers: Headers,
   ): Promise<Upstream> {
     if (internals.viaApi === true) {
-      const api = auth.api as unknown as Record<
-        string,
-        (input: {
-          body: unknown;
-          headers: Headers;
-          asResponse: true;
-        }) => Promise<Response>
-      >;
       const method = path === "/sign-in/email" ? "signInEmail" : "verifyTOTP";
       return readUpstream(
-        await api[method]({ body, headers, asResponse: true }),
+        await callMethod(
+          where,
+          auth.api,
+          method,
+          [{ body, headers, asResponse: true }],
+          readAnswer,
+        ),
       );
     }
     const url = new URL(`${authBase}${path}`, ownOrigin(req));
@@ -582,10 +585,15 @@ export function createStepUpHandler(
   }
 
   /** Revokes the session whose token is `token`, if any. */
-  async function revoke(token: unknown): Promise<void> {
-    if (typeof token !== "string" || token === "") return;
-    const ctx = await context;
-    await ctx.internalAdapter.deleteSession(token);
+  async function revoke(token: string | undefined): Promise<void> {
+    if (token === undefined || token === "") return;
+    await callMethod(
+      where,
+      readMember(await context(), "internalAdapter"),
+      "deleteSession",
+      [token],
+      () => null,
+    );
   }
 
   /**
@@ -593,8 +601,7 @@ export function createStepUpHandler(
    * covers it (it then goes to the error handlers).
    */
   function refusalFor(upstream: Upstream): Problem | undefined {
-    const code =
-      typeof upstream.body.code === "string" ? upstream.body.code : "";
+    const code = readStringAt(upstream.body, "code") ?? "";
     if (code === "INVALID_ORIGIN") return PROBLEMS.FORBIDDEN_ORIGIN;
     if (code === "ACCOUNT_TEMPORARILY_LOCKED") return PROBLEMS.ACCOUNT_LOCKED;
     if (code === "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE") {
@@ -620,19 +627,14 @@ export function createStepUpHandler(
   ): void {
     const problem = refusalFor(upstream);
     if (problem === undefined) {
+      const code = readStringAt(upstream.body, "code");
       logger.error(
         `@bunnery/auth: better-auth answered ${upstream.status} to a step-up (${req.method} ${req.path})`,
-        {
-          status: upstream.status,
-          code:
-            typeof upstream.body.code === "string"
-              ? upstream.body.code
-              : undefined,
-        },
+        { status: upstream.status, code },
       );
       next(
         new Error(
-          `stepUpHandler(): better-auth answered ${upstream.status}${typeof upstream.body.code === "string" ? ` ${upstream.body.code}` : ""}`,
+          `stepUpHandler(): better-auth answered ${upstream.status}${code === undefined ? "" : ` ${code}`}`,
         ),
       );
       return;
@@ -657,7 +659,7 @@ export function createStepUpHandler(
       try {
         await handler(req, res, next);
       } catch (error) {
-        next(error as Error);
+        next(readError(error));
       }
     };
 
@@ -671,21 +673,17 @@ export function createStepUpHandler(
         sendProblem(res, PROBLEMS.UNAUTHORIZED);
         return;
       }
-      const user = found.user as {
-        id: string;
-        email?: unknown;
-        name?: unknown;
-        twoFactorEnabled?: unknown;
-      };
-      const twoFactor = user.twoFactorEnabled === true;
+      const { user } = found;
+      const id = readStringAt(user, "id") ?? "";
+      const twoFactor = readFlag(user, "twoFactorEnabled") === true;
       sendJson(res, {
         user: {
-          id: user.id,
-          email: typeof user.email === "string" ? user.email : "",
-          name: typeof user.name === "string" ? user.name : "",
+          id,
+          email: readStringAt(user, "email") ?? "",
+          name: readStringAt(user, "name") ?? "",
         },
         twoFactor,
-        methods: await methodsFor(user.id, twoFactor),
+        methods: await methodsFor(id, twoFactor),
       });
     }),
   );
@@ -703,14 +701,13 @@ export function createStepUpHandler(
         sendProblem(res, PROBLEMS.UNAUTHORIZED);
         return;
       }
-      const user = found.user as { id: string; email?: unknown };
-      const previous = (found.session as { token?: unknown }).token;
+      const previous = readStringAt(found.session, "token");
       const known = await cookieNames();
       const upstream = await callAuth(
         req,
         "/sign-in/email",
         {
-          email: typeof user.email === "string" ? user.email : "",
+          email: readStringAt(found.user, "email") ?? "",
           password: await field(req, "password"),
         },
         upstreamHeaders(req, (name) => !isCookie(name, known.trustDevice)),
@@ -727,10 +724,8 @@ export function createStepUpHandler(
         refuseUpstream(req, res, next, upstream, withoutSession);
         return;
       }
-      if (upstream.body.twoFactorRedirect === true) {
-        const offered = Array.isArray(upstream.body.twoFactorMethods)
-          ? upstream.body.twoFactorMethods
-          : [];
+      if (readFlag(upstream.body, "twoFactorRedirect") === true) {
+        const offered = readStringsAt(upstream.body, "twoFactorMethods");
         const methods = METHODS.filter((method) => offered.includes(method));
         if (methods.length === 0) {
           // Only factors this handler does not verify (OTP): forward
@@ -742,7 +737,7 @@ export function createStepUpHandler(
         return;
       }
       // No two-factor: the password made a full session.
-      const made = (upstream.body as { token?: unknown }).token;
+      const made = readStringAt(upstream.body, "token");
       if (secondFactor === "required") {
         await revoke(made);
         sendProblem(res, PROBLEMS.SECOND_FACTOR_NOT_SET_UP);
@@ -766,8 +761,8 @@ export function createStepUpHandler(
         sendProblem(res, PROBLEMS.UNAUTHORIZED);
         return;
       }
-      const userId = (found.user as { id: string }).id;
-      const previous = (found.session as { token?: unknown }).token;
+      const userId = readStringAt(found.user, "id");
+      const previous = readStringAt(found.session, "token");
       const known = await cookieNames();
       // Without the session's cookies better-auth verifies the code against
       // the two-factor cookie and makes a new session. `dont_remember` stays,
@@ -794,8 +789,8 @@ export function createStepUpHandler(
         refuseUpstream(req, res, next, upstream, withoutSession);
         return;
       }
-      const made = (upstream.body as { token?: unknown }).token;
-      const madeFor = (upstream.body as { user?: { id?: unknown } }).user?.id;
+      const made = readStringAt(upstream.body, "token");
+      const madeFor = readStringAt(readMember(upstream.body, "user"), "id");
       if (madeFor !== userId) {
         await revoke(made);
         sendProblem(res, PROBLEMS.DIFFERENT_USER);
