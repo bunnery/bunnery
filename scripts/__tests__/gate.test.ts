@@ -38,6 +38,7 @@ import {
   ROOT,
   runGate,
   serverEnvironments,
+  SITE_PAGES_TIMEOUT_SECONDS,
   ticketFor,
   treeId,
 } from "../gate";
@@ -88,6 +89,23 @@ describe("the gate's list", () => {
     expect(byName.get("examples-jobs-sqlite")?.env).toEqual({
       EXAMPLE_DRIVER: "sqlite",
     });
+  });
+
+  test("the site's pages have time for every page at the measured rate", async () => {
+    // 6.4 s of wall time a page, measured by the gate's run of 2026-12-30;
+    // the timeout keeps a margin of a quarter over that for the pages there
+    // are now, so a site that outgrows it fails here, not in a gate's hour.
+    const pages = (
+      await Array.fromAsync(
+        new Bun.Glob("**/*.mdx").scan(join(ROOT, "site/content")),
+      )
+    ).length;
+    expect(byName.get("site-pages")).toMatchObject({
+      kind: "latency",
+      command: ["bun", "run", "pages"],
+      timeoutSeconds: SITE_PAGES_TIMEOUT_SECONDS,
+    });
+    expect(SITE_PAGES_TIMEOUT_SECONDS).toBeGreaterThan(pages * 6.4 * 1.25);
   });
 
   test("jobs' database suite is the exclusive phase, with the servers", () => {

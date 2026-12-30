@@ -414,6 +414,19 @@ const slug = (path: string): string =>
  */
 export const UI_SEEDS = 3;
 
+/**
+ * How long the site's `pages` check may take, in seconds: about 1.5 times
+ * its measured run. On 2026-12-30 the gate's run followed 712 of 745 pages in
+ * 4554 s (about 6.4 s of wall time a page, 4 at once, 0.5 cores) before the
+ * hour it then had ran out, so the whole site takes about 4800 s. Splitting
+ * it gains nothing: one section of 30 pages took 142.6 s at 4 at once,
+ * 126.7 s at 12, and 132.2 s as three runs of 4 side by side, each page
+ * slower by as much as more ran at once (a shared limit, not the CPU). The
+ * runs pack the checkout's packages too, and two packing one package at once
+ * can race. Raise it as the site grows: a page adds about 6.4 s.
+ */
+export const SITE_PAGES_TIMEOUT_SECONDS = 7200;
+
 /** The Nest columns a gate runs (CLAUDE.md, "Nest versions"). */
 export const NEST_COLUMNS = ["11.2.7", "12.2.0", "11.2.12"] as const;
 
@@ -551,7 +564,7 @@ export function gateChecks(root: string, matrixBase: string): Check[] {
     cwd: "site",
     command: ["bun", "run", "pages"],
     parser: "exit",
-    timeoutSeconds: 3600,
+    timeoutSeconds: SITE_PAGES_TIMEOUT_SECONDS,
   });
   heavy({
     name: "playground-security",
