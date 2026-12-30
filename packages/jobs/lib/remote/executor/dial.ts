@@ -5,6 +5,7 @@
  * reaches it. Not part of the public API: no entry exports it.
  */
 
+import type { JsonObject } from "@bunnery/contract";
 import type { ExecutorDial } from "./session";
 
 export type { DialledRun, ExecutorDial } from "./session";
@@ -30,9 +31,7 @@ export interface ExecutorDialer {
   log: (
     level: "debug" | "info" | "warn" | "error",
     message: string,
-    fields?: Readonly<
-      Record<string, string | number | boolean | null | undefined>
-    >,
+    fields?: JsonObject,
   ) => void;
 }
 

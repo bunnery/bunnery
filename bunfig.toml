@@ -505,7 +505,6 @@ files = [
   "packages/common/lib/webRequest.ts",
   "packages/common/lib/webrtc/relay.ts",
   "packages/common/lib/webrtc/signalling.ts",
-  "packages/jobs/lib/api/ws/attach.ts",
   "packages/nest/lib/BunHttpAdapter.ts",
   "packages/nest/lib/BunWebSocketAdapter.ts",
   "packages/nest/lib/auth/auth.guard.ts",

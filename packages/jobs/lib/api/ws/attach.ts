@@ -181,7 +181,7 @@ function upgradeOnly(
     return ((error, req, res, next) =>
       isUpgrade(req)
         ? handler(error, req, res, next)
-        : next(error as Error)) satisfies RouterErrorMiddlewareHandler;
+        : next(error)) satisfies RouterErrorMiddlewareHandler;
   }
   return ((req, res, next) =>
     isUpgrade(req) ? handler(req, res, next) : next()) satisfies RouterHandler;
@@ -333,7 +333,7 @@ export function createJobsApiWebSocket(
 
   const refuse: RouterErrorMiddlewareHandler = (error, req, res, next) => {
     if (!isUpgrade(req)) {
-      return next(error as Error);
+      return next(error);
     }
     const result = toProblem(error, { instance: req.path });
     // A retryable 503 is logged at `warn` without its stack; see logApiFailure.

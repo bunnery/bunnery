@@ -351,7 +351,7 @@ describe("a remote worker that listens", () => {
       channel: executor.channel,
     } as DialOptions);
     expect(resumed.welcome?.resumed).toEqual({
-      sid: executor.channel.sid,
+      sid: executor.channel.sid!,
       received: expect.any(Number),
     });
     // Resumed, it outlives the window it was resumed within.

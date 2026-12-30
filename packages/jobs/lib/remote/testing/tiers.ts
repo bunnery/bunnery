@@ -159,7 +159,7 @@ async function started(
     );
     return;
   }
-  if (context.handshake?.features?.["attempt-status"] !== undefined) {
+  if (context.handshake?.features.includes("attempt-status") === true) {
     await until(
       async () => (await stateOf(client, job)) === "running",
       10_000,

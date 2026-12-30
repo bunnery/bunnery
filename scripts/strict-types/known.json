@@ -60,7 +60,6 @@
   "packages/common/lib/webRequest.ts": { "assertion": 1, "unknown": 1 },
   "packages/common/lib/webrtc/relay.ts": { "assertion": 4, "unknown": 8 },
   "packages/common/lib/webrtc/signalling.ts": { "assertion": 4, "unknown": 6 },
-  "packages/jobs/lib/api/ws/attach.ts": { "assertion": 2 },
   "packages/nest/lib/BunHttpAdapter.ts": { "assertion": 43, "unknown": 64, "unsafe-call": 14, "unsafe-return": 15 },
   "packages/nest/lib/BunWebSocketAdapter.ts": { "assertion": 26, "unknown": 48 },
   "packages/nest/lib/MulterModule.ts": { "unknown": 1 },
