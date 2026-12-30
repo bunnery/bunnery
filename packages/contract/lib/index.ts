@@ -32,7 +32,13 @@ export {
 } from "./guard";
 export { ConfigError } from "./errors";
 export { readError } from "./readError";
-export type { JsonObject, JsonPrimitive, JsonValue } from "./json";
+export {
+  type JsonObject,
+  type JsonPrimitive,
+  type JsonReviver,
+  type JsonValue,
+  parseJson,
+} from "./json";
 export { validateStandard } from "./issues";
 export {
   type AnyContract,

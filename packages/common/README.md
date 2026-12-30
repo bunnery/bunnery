@@ -6053,7 +6053,7 @@ and are all exported from the package root.
 | HTTP | `etag`, `fresh`, `rangeParser`, `combineRanges`, `appendVary`, `decompressBody` |
 | Cookies | `parseCookie`, `serializeCookie`, `signCookie`, `unsignCookie`, `jsonCookies`, `extractSignedCookies` |
 | Async control | `sleep`, `withTimeout` / `TimeoutError`, `waitUntil`, `createDeferred`, `retry`, `computeBackoff`, `Mutex`, `Semaphore`, `isAbortError`, `getPort` |
-| Errors and JSON | `serializeError`, `deserializeError`, `jsonClone`, `JsonValue` / `Jsonify` types |
+| Errors and JSON | `serializeError`, `deserializeError`, `jsonClone`, `parseJson` (`JSON.parse` typed to answer a `JsonValue`, from @bunnery/contract, with its `JsonReviver`), `JsonValue` / `JsonObject` / `Jsonify` types |
 | XML | `parseXmlToObject`, `decodeXmlEntities`, `coerceXmlPrimitive`, `isXmlWhitespace` |
 | Files and streams | `randomBytes`, `getUniqueFilename`, `pathExists`, `streamToBuffer`, `pump`, `isMime`, `getMimeFromStr` |
 | Compatibility objects | `cookie` (`parse`, `serialize`), `cookieSignature` (`sign`, `unsign`), `cookieParser` (`JSONCookies`, `signedCookies`), `vary`, `eTag`, `accepts`, `typeIs`, `mime` |

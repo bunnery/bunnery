@@ -168,6 +168,12 @@
     "reason": "a receiver's input: whatever arrives, which the guard checks"
   },
   {
+    "file": "packages/contract/lib/json.ts",
+    "rule": "@typescript-eslint/no-unsafe-return",
+    "count": 1,
+    "reason": "JSON.parse answers a JsonValue; its declaration says any"
+  },
+  {
     "file": "packages/contract/lib/schemas.ts",
     "rule": "@typescript-eslint/consistent-type-assertions",
     "count": 1,

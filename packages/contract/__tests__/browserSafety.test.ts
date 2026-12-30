@@ -80,6 +80,7 @@ describe("the package in a browser bundle", () => {
       "lib/guard.ts",
       "lib/index.ts",
       "lib/issues.ts",
+      "lib/json.ts",
       "lib/logger.ts",
       "lib/media.ts",
       "lib/model.ts",
