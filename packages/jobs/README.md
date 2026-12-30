@@ -11558,8 +11558,10 @@ export const drivers: DriverConfig[] = [
 The `sql` fields:
 
 - The engine is detected from the URL scheme: `postgres`/`postgresql`,
-  `mysql`, `mariadb`, or `sqlite`/`file`. A bare path or `:memory:` is also
-  SQLite. With `connection` fields, `adapter` is required.
+  `mysql`, `mariadb`, or `sqlite`/`file`. A path that starts with `/` or
+  `./`, or `:memory:`, is also SQLite; write a relative path as
+  `./data/jobs.sqlite`, since `data/jobs.sqlite` has no scheme and is
+  refused. With `connection` fields, `adapter` is required.
 - `tablePrefix` defaults to `bun_jobs_`.
 - `tables` gives exact names for `jobs`, `locks`, `kv`, `events`, `logs`,
   `run_logs`, `workers`, `metrics`, `queue_metrics`, `worker_metrics` and
