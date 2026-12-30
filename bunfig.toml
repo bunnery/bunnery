@@ -446,13 +446,6 @@ files = ["packages/jobs/lib/**", "packages/nest/lib/**"]
 # BEGIN strict-types known (generated: bun scripts/strict-types.ts --write)
 # The files scripts/strict-types/known.json still lists: each kind they have is off (the
 # no-unsafe-* rules warn, as before the ratchet). A file leaves a list when it is clean.
-[[lint.overrides]]
-files = [
-  "packages/nest/lib/mtls/mtls.guard.ts",
-  "packages/nest/lib/security/security.service.ts",
-]
-[lint.overrides.rules]
-"no-restricted-syntax" = "off"
 # END strict-types known
 
 [fmt]
