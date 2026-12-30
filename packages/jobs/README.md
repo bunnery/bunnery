@@ -11743,6 +11743,16 @@ It is **safe by default**, SQLite's index builds aside:
   `alter-column` change whose column is in the wrong collation also carries
   `collation: { found, expected }`. The next section explains why that one
   matters more than a type change.
+- **On Bun below 1.4.4, with Postgres,** a sync that adds or retypes a column
+  makes the client's prepared statements stale: Bun keeps them, and Postgres
+  refuses each with `cached plan must not change result type` from then on
+  ([oven-sh/bun#29484](https://github.com/oven-sh/bun/issues/29484), fixed in
+  1.4.4). So after such a sync the driver opens a fresh client, moves its
+  `LISTEN` channels to it, and closes the old one once its queries finish. A
+  client you passed as `sql` cannot be reopened: the driver logs one `warn`
+  instead, and you make the driver again with a new client. Other processes on
+  the database keep their stale statements until they reconnect, so restart
+  them after such a sync, or run Bun 1.4.4 or later.
 
 **Connect warns about identifier collations.** On MySQL and MariaDB the
 driver declares every identifier column binary: ids, queue and state names,

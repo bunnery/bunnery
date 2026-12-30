@@ -195,6 +195,7 @@ import {
   schemaDefinition,
   STAMP_COLUMNS,
 } from "./schema";
+import { leavesStalePlans, STALE_PLANS_WARNING } from "./stalePlans";
 import {
   collationDrift,
   collationDriftWarning,
@@ -1649,15 +1650,15 @@ export class SqlDriver implements JobsDriver {
   readonly #schema: string | undefined;
 
   /**
-   * The connection. Replaced only on SQLite, after a failed migration
-   * (`#reopenSqlite`).
+   * The connection. Replaced on SQLite after a failed migration
+   * (`#reopenSqlite`), and after a schema sync that leaves its prepared
+   * statements stale (`#renewClient`).
    */
   #sql: SQL;
-  /**
-   * Opens a fresh client for a SQLite file this driver owns; `undefined` on
-   * every other engine and for a client the caller passed.
-   */
-  readonly #openSqlite: (() => SQL) | undefined;
+  /** Opens a fresh client for the connection; `undefined` for a client the caller passed. */
+  readonly #openClient: (() => SQL) | undefined;
+  /** A client replaced by `#renewClient`, closing once its queries finish. */
+  #retiring: Promise<void> | undefined;
   /** Whether the last migration failed, so the next opens SQLite's file again. */
   #migrateFailed = false;
   /** Whether this driver opened the connection and must close it. */
@@ -1666,6 +1667,8 @@ export class SqlDriver implements JobsDriver {
   readonly #poll: number;
   /** Resolves once the schema exists. */
   #ready: Promise<void> | undefined;
+  /** Whether the stale-plan warning for a caller's client was logged. */
+  #warnedStalePlans = false;
   /** Whether new jobs are announced as well as polled for. */
   readonly #notify: boolean;
   /** What to reconcile on connect, if anything. */
@@ -1908,10 +1911,9 @@ export class SqlDriver implements JobsDriver {
     this.#ownsConnection = !options.sql;
 
     this.#sql = options.sql ?? openSqlClient(this.adapter, options);
-    this.#openSqlite =
-      this.#ownsConnection && this.adapter === "sqlite"
-        ? () => openSqlClient(this.adapter, options)
-        : undefined;
+    this.#openClient = this.#ownsConnection
+      ? () => openSqlClient(this.adapter, options)
+      : undefined;
     this.#guardKey = collationGuardKey(this.adapter, this.#sql, this.#tables);
 
     this.#notify = this.dialect.supportsListen && options.notify !== false;
@@ -1999,6 +2001,7 @@ export class SqlDriver implements JobsDriver {
     if (this.#ownsConnection) {
       await this.#sql.close();
     }
+    await this.#retiring;
   }
 
   /**
@@ -2052,7 +2055,7 @@ export class SqlDriver implements JobsDriver {
     this.#stampConfirmed = false;
     this.#stampEpoch++;
 
-    return await syncSqlSchema(
+    const changes = await syncSqlSchema(
       {
         all: async (text, params) => await this.#all(text, params),
         run: async (text) => await this.#sql.unsafe(text),
@@ -2061,6 +2064,39 @@ export class SqlDriver implements JobsDriver {
       schemaDefinition(this.#tableNames, this.dialect, this.#schema),
       resolveSyncOptions(options),
     );
+    if (leavesStalePlans(this.adapter, changes)) {
+      await this.#renewClient();
+    }
+    return changes;
+  }
+
+  /**
+   * Replaces the client after a sync that left its prepared statements
+   * stale, on Bun before 1.4.4 (oven-sh/bun#29484; `stalePlans.ts`). The old
+   * client closes once its queries finish, and the listened channels move to
+   * the new one. A client the caller passed cannot be reopened here, so it is
+   * warned about instead, once per driver.
+   */
+  async #renewClient(): Promise<void> {
+    if (this.#openClient === undefined) {
+      if (!this.#warnedStalePlans) {
+        this.#warnedStalePlans = true;
+        try {
+          this.#logger.warn(STALE_PLANS_WARNING);
+        } catch {
+          // The warning is advice; the sync it follows has succeeded.
+        }
+      }
+      return;
+    }
+    const stale = this.#sql;
+    this.#sql = this.#openClient();
+    await this.#arrivals.rebind(this.#sql);
+    const previous = this.#retiring;
+    this.#retiring = (async () => {
+      await previous;
+      await stale.close().catch(() => undefined);
+    })();
   }
 
   async ping(): Promise<boolean> {
@@ -8059,7 +8095,8 @@ export class SqlDriver implements JobsDriver {
     } catch (error) {
       // A failed migration must not be remembered as done.
       this.#ready = undefined;
-      this.#migrateFailed = this.#openSqlite !== undefined;
+      this.#migrateFailed =
+        this.adapter === "sqlite" && this.#openClient !== undefined;
 
       // The client's own wording names a client option the caller never sees
       // and says nothing of the URL, so the driver says what to change.
@@ -8093,11 +8130,11 @@ export class SqlDriver implements JobsDriver {
    * MariaDB clients connect again on the next query, so they keep theirs.
    */
   async #reopenSqlite(): Promise<void> {
-    if (this.#openSqlite === undefined) {
+    if (this.adapter !== "sqlite" || this.#openClient === undefined) {
       return;
     }
     const failed = this.#sql;
-    this.#sql = this.#openSqlite();
+    this.#sql = this.#openClient();
     this.#migrateFailed = false;
     await failed.close().catch(() => undefined);
   }

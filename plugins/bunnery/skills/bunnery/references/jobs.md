@@ -840,6 +840,14 @@ The silent ones come first, then the loud ones.
     for a code you have no words for. A 5xx carries no `context`.
     (`lib/api/errors.ts`, `__tests__/api/api-problem-context.test.ts`)
 
+55. **`cached plan must not change result type` after a Postgres sync.** On
+    Bun below 1.4.4 a sync that adds or retypes a column leaves the client's
+    prepared statements stale (oven-sh/bun#29484). The driver then opens a
+    fresh client by itself; a client passed as `sql` only gets a `warn`, so
+    make the driver again with a new client. Other processes keep the stale
+    statements until they reconnect: restart them, or run Bun 1.4.4 or later.
+    (`lib/drivers/sql/stalePlans.ts`)
+
 ## Testing
 
 - **Driver:** use the memory driver, one instance shared, as in the example
