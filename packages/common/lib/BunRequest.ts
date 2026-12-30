@@ -3,6 +3,7 @@ import type { FieldInfo, FileInfo } from "busboy";
 import type { IncomingMessage } from "node:http";
 import type { Readable } from "node:stream";
 import type { BunResponse } from "./BunResponse";
+import { socketFreeExchangeOf } from "./BunResponse";
 import type { TypedEmitter } from "./BunWebSocket";
 import type {
   ClientAddress,
@@ -82,7 +83,6 @@ import { detectBufferType } from "./utils/sniff";
 import { subdomainsOf } from "./utils/subdomains";
 import { typeIsValue } from "./utils/typeIs";
 import {
-  cloneDeep,
   ContentCodingLimitError,
   decompressBody,
   DecompressionError,
@@ -119,6 +119,8 @@ import {
 import { markWebRequest, serializeParsedBody } from "./webRequest";
 import { noteCallerRequest } from "./callerRequest";
 import type { Logger, LoggerLike, LogValue } from "./logging";
+import type { Thrown } from "./utils/thrown";
+import { readError } from "@bunnery/contract/lib/readError";
 import { createLogger, isLogger, resolveLogger } from "./logging";
 
 /**
@@ -472,14 +474,19 @@ export const DEFAULT_PARSE_QUERY_OPTS: QueryParserOpts = Object.freeze({
  * The per-content-type overrides resolved from `parseBody.contentTypes`: the
  * kind's parser options and its byte cap.
  */
-interface PerTypeParserConfig {
+interface PerTypeParserConfig<K extends ContentParserType = ContentParserType> {
   /** Parser options for the kind; read back through `getParserOpts(kind)`. */
-  opts?: ContentTypeParserOptsMap[ContentParserType];
+  opts?: ContentTypeParserOptsMap[K];
   /** The kind's own byte cap, already parsed to bytes. */
   maxContentLength?: number;
   /** The kind's own `retainBuffer`; the request option's when unset. */
   retainBuffer?: boolean;
 }
+
+/** Each kind's {@link PerTypeParserConfig}, under its kind: read back typed by it. */
+type PerTypeParserConfigs = {
+  [K in ContentParserType]?: PerTypeParserConfig<K>;
+};
 
 /**
  * What {@link BunRequest.getMultiParts} resolves to.
@@ -519,7 +526,7 @@ export interface BunRequestCookies {
  * null-prototype one), so an empty query built without parsing has the same
  * shape as a parsed one.
  */
-const EMPTY_QUERY_PROTOTYPE: object | null = Object.getPrototypeOf(
+const EMPTY_QUERY_PROTOTYPE: object | null = Reflect.getPrototypeOf(
   parseQueryString("", {}),
 );
 
@@ -786,7 +793,7 @@ function strictJsonMessage(first: string | undefined): string {
   try {
     JSON.parse(first === undefined ? "" : "#");
   } catch (error) {
-    return (error as Error).message.replaceAll(/#+/gu, first ?? "");
+    return readError(error).message.replaceAll(/#+/gu, first ?? "");
   }
   return "strict violation";
 }
@@ -1290,12 +1297,12 @@ export type BunRequestEvents = {
    * An error occurred while receiving/parsing the request body. `unknown`:
    * it is whatever the parser threw.
    */
-  error: (error: unknown) => void;
+  error: (error: Thrown) => void;
   /**
    * A streaming response bound to this request was cancelled. `unknown`: the
    * reason is whatever the stream's consumer passed to `cancel()`.
    */
-  abort: (reason?: unknown) => void;
+  abort: (reason?: Thrown) => void;
 };
 
 /** A {@link BunRequest} event name. */
@@ -1333,14 +1340,15 @@ export type BunRequestSocketEvents = {
 };
 
 /**
- * A listener for an event outside {@link BunRequestSocketEvents}. Its
- * arguments are `unknown` because they are whatever the emitter was given.
+ * A listener for an event outside {@link BunRequestSocketEvents}: its
+ * arguments are whatever the emitter was given, `unknown` unless the
+ * listener names them.
  */
-type SocketListener = (...args: unknown[]) => void;
+type SocketListener<TArgs extends unknown[]> = (...args: TArgs) => void;
 
 /** Any listener the socket accepts, typed or not. */
-type AnySocketListener =
-  BunRequestSocketEvents[keyof BunRequestSocketEvents] | SocketListener;
+type AnySocketListener<TArgs extends unknown[]> =
+  BunRequestSocketEvents[keyof BunRequestSocketEvents] | SocketListener<TArgs>;
 
 /** An event name that is not one of {@link BunRequestSocketEvents}. */
 type UntypedSocketEvent<E extends string> =
@@ -1355,7 +1363,10 @@ interface SocketListenerMethod {
     event: E,
     listener: BunRequestSocketEvents[E],
   ): BunRequestSocket;
-  (event: string, listener: SocketListener): BunRequestSocket;
+  <E extends string, TArgs extends unknown[]>(
+    event: E & UntypedSocketEvent<E>,
+    listener: SocketListener<TArgs>,
+  ): BunRequestSocket;
 }
 
 /**
@@ -1367,9 +1378,9 @@ interface SocketEmitMethod {
     event: E,
     ...args: Parameters<BunRequestSocketEvents[E]>
   ): boolean;
-  <E extends string>(
+  <E extends string, TArgs extends unknown[]>(
     event: E & UntypedSocketEvent<E>,
-    ...args: unknown[]
+    ...args: TArgs
   ): boolean;
 }
 
@@ -1453,9 +1464,17 @@ const PARSER_KINDS = new Map<string, ContentParserType | undefined>();
  * seen). A lone string secret needs no cache.
  */
 const COOKIE_SECRETS = new WeakMap<
-  readonly unknown[],
-  { source: unknown[]; list: readonly string[] }
+  readonly string[],
+  { source: string[]; list: readonly string[] }
 >();
+
+/**
+ * Whether a negotiation's arguments are one list (`req.accepts(["json",
+ * "html"])`) rather than a spread of names.
+ */
+function isListArgument(args: string[] | [string[]]): args is [string[]] {
+  return args.length === 1 && isArray(args[0]);
+}
 
 /** The parser kind for a `Content-Type` (see `BunRequest#detectParserKind`). */
 function detectParserKindOf(
@@ -1508,8 +1527,7 @@ class BodyParseConfig {
   /** Backs BunRequest's `#maxContentLength`; see its documentation there. */
   maxContentLength: number | undefined = undefined;
   /** Backs BunRequest's `#perTypeConfig`; see its documentation there. */
-  perTypeConfig: Map<ContentParserType, PerTypeParserConfig> | undefined =
-    undefined;
+  perTypeConfig: PerTypeParserConfigs | undefined = undefined;
 
   /** Backs BunRequest's `#inflate`; see its documentation there. */
   inflate: boolean = true;
@@ -1537,28 +1555,67 @@ type DirectReadKind = "json" | "text" | "urlencoded" | "xml";
  * bytes. What a request or a later change to the options can alter is not
  * here, and is checked on every request (see BunRequest's `#canReadAsBefore`).
  */
-interface DirectRead {
-  /** The kind the body is parsed as; allowed by the config. */
-  readonly kind: DirectReadKind;
-  /** The cap on a body of that kind, in bytes; `undefined` for none. */
-  readonly limit: number | undefined;
-  /** The kind's parser options, the app's own object: read again each time. */
-  readonly opts: unknown;
-  /** The kind's own `retainBuffer`; `undefined` leaves it to the request's. */
-  readonly retainBuffer: boolean | undefined;
+type DirectRead = DirectReadOf<DirectReadKind>;
+
+/** A {@link DirectRead} of the kinds in `K`, each with its kind's options. */
+type DirectReadOf<K extends DirectReadKind> = {
+  [P in K]: {
+    /** The kind the body is parsed as; allowed by the config. */
+    readonly kind: P;
+    /** The cap on a body of that kind, in bytes; `undefined` for none. */
+    readonly limit: number | undefined;
+    /** The kind's parser options, the app's own object: read again each time. */
+    readonly opts: ContentTypeParserOptsMap[P] | undefined;
+    /** The kind's own `retainBuffer`; `undefined` leaves it to the request's. */
+    readonly retainBuffer: boolean | undefined;
+  };
+}[K];
+
+/** A {@link DirectRead} of `kind`. */
+function directReadOf<K extends DirectReadKind>(
+  kind: K,
+  limit: number | undefined,
+  opts: ContentTypeParserOptsMap[K] | undefined,
+  retainBuffer: boolean | undefined,
+): DirectReadOf<K> {
+  return { kind, limit, opts, retainBuffer };
 }
 
-/** Whether `opts` let a body of `kind` be parsed from a native read. */
-function optsReadDirect(kind: DirectReadKind, opts: unknown): boolean {
-  if (kind === "json") {
-    const json = opts as ContentTypeParserOptsMap["json"] | undefined;
-    return json?.reviver === undefined;
+/** Whether JSON parser options let a body be parsed from a native read. */
+function jsonOptsReadDirect(
+  opts: ContentTypeParserOptsMap["json"] | undefined,
+): boolean {
+  return opts?.reviver === undefined;
+}
+
+/** Whether text parser options let a body be parsed from a native read. */
+function textOptsReadDirect(
+  opts: ContentTypeParserOptsMap["text"] | undefined,
+): boolean {
+  return isUtf8Encoding(opts?.encoding);
+}
+
+/** Whether `read`'s options let a body of its kind be parsed from a native read. */
+function optsReadDirect(read: DirectRead): boolean {
+  if (read.kind === "json") {
+    return jsonOptsReadDirect(read.opts);
   }
-  if (kind === "text") {
-    const text = opts as ContentTypeParserOptsMap["text"] | undefined;
-    return isUtf8Encoding(text?.encoding);
+  if (read.kind === "text") {
+    return textOptsReadDirect(read.opts);
   }
   return true;
+}
+
+/** Whether a parser kind is one one native call can read without its bytes. */
+function isDirectReadKind(
+  kind: ContentParserType | undefined,
+): kind is DirectReadKind {
+  return (
+    kind === "json" ||
+    kind === "text" ||
+    kind === "urlencoded" ||
+    kind === "xml"
+  );
 }
 
 /**
@@ -1580,6 +1637,19 @@ const DEFAULT_BODY_CONFIG: BodyParseConfig = shareBodyConfig(
   new BodyParseConfig(),
 );
 
+/** One kind's `parseBody.contentTypes` entry, whichever kind. */
+type ParseBodyKindEntry = ParseBodyContentTypesMap[ContentParserType];
+
+/**
+ * The values an object-form `parseBody` is resolved from, in a fixed order
+ * (see {@link parseBodySnapshot}).
+ */
+type BodyConfigSnapshot = (
+  | ParseBodyConfig[keyof ParseBodyConfig]
+  | ParseBodyKindEntry
+  | ParseBodyContentTypeConfig[keyof ParseBodyContentTypeConfig]
+)[];
+
 /**
  * Resolved object-form `parseBody` configs, keyed by the options object (see
  * {@link resolveBodyParseConfig}). Each is frozen and shared, so a request
@@ -1589,7 +1659,7 @@ const DEFAULT_BODY_CONFIG: BodyParseConfig = shareBodyConfig(
  */
 const RESOLVED_BODY_CONFIGS = new WeakMap<
   ParseBodyConfig,
-  { snapshot: unknown[]; config: BodyParseConfig }
+  { snapshot: BodyConfigSnapshot; config: BodyParseConfig }
 >();
 
 /**
@@ -1633,9 +1703,9 @@ function resolveBodyParseConfig(
  * again. Nested objects (`opts`, `encodings`, dictionaries) are compared by
  * identity, as the resolved config holds them by reference.
  */
-function parseBodySnapshot(config: ParseBodyConfig): unknown[] {
+function parseBodySnapshot(config: ParseBodyConfig): BodyConfigSnapshot {
   const contentTypes = config.contentTypes;
-  const snapshot: unknown[] = [
+  const snapshot: BodyConfigSnapshot = [
     config.maxContentLength,
     config.inflate,
     config.decompressionFastPathLimit,
@@ -1649,12 +1719,7 @@ function parseBodySnapshot(config: ParseBodyConfig): unknown[] {
       const entry = contentTypes[kind];
       snapshot.push(entry);
       if (isObject(entry)) {
-        const typeConfig = entry as ParseBodyContentTypeConfig;
-        snapshot.push(
-          typeConfig.opts,
-          typeConfig.maxContentLength,
-          typeConfig.retainBuffer,
-        );
+        snapshot.push(entry.opts, entry.maxContentLength, entry.retainBuffer);
       }
     }
   }
@@ -1671,7 +1736,7 @@ function parseBodySnapshot(config: ParseBodyConfig): unknown[] {
  * ahead of time, the walk and its computed reads cost about 0.6 µs a request.
  */
 function matchesSnapshot(
-  snapshot: unknown[],
+  snapshot: BodyConfigSnapshot,
   config: ParseBodyConfig,
 ): boolean {
   const contentTypes = config.contentTypes;
@@ -1702,19 +1767,64 @@ function matchesSnapshot(
  * Compares one kind's entry with `snapshot` from `at`, answering the index
  * after it, or `-1` when it (or an earlier kind, `at` being `-1`) differs.
  */
-function matchesKind(snapshot: unknown[], at: number, entry: unknown): number {
+function matchesKind(
+  snapshot: BodyConfigSnapshot,
+  at: number,
+  entry: ParseBodyKindEntry,
+): number {
   if (at === -1 || snapshot[at] !== entry) {
     return -1;
   }
   if (!isObject(entry)) {
     return at + 1;
   }
-  const typeConfig = entry as ParseBodyContentTypeConfig;
-  return snapshot[at + 1] === typeConfig.opts &&
-    snapshot[at + 2] === typeConfig.maxContentLength &&
-    snapshot[at + 3] === typeConfig.retainBuffer
+  return snapshot[at + 1] === entry.opts &&
+    snapshot[at + 2] === entry.maxContentLength &&
+    snapshot[at + 3] === entry.retainBuffer
     ? at + 4
     : -1;
+}
+
+/**
+ * Resolves one kind's `parseBody.contentTypes` entry: allows the kind unless
+ * the entry is `false`, `null` or `undefined`, and answers its overrides for
+ * an object entry.
+ *
+ * @throws RangeError or TypeError for an invalid size or `retainBuffer`.
+ */
+function resolveKindEntry<K extends ContentParserType>(
+  kind: K,
+  value: ParseBodyContentTypesMap[K],
+  allowed: Set<ContentParserType>,
+): PerTypeParserConfig<K> | undefined {
+  // `false`/`null`/`undefined` → kind explicitly disallowed.
+  if (value === false || isNull(value) || isUndefined(value)) {
+    return undefined;
+  }
+
+  allowed.add(kind);
+
+  // An object entry both allows the kind and configures it.
+  if (!isObject(value) || isBoolean(value)) {
+    return undefined;
+  }
+  const max =
+    value.maxContentLength !== undefined
+      ? resolveByteSizeOption(
+          value.maxContentLength,
+          `parseBody.contentTypes.${kind}.maxContentLength`,
+        )
+      : undefined;
+  if (value.retainBuffer !== undefined && !isBoolean(value.retainBuffer)) {
+    throw new TypeError(
+      `parseBody.contentTypes.${kind}.retainBuffer must be a boolean`,
+    );
+  }
+  return {
+    opts: value.opts,
+    maxContentLength: max,
+    retainBuffer: value.retainBuffer,
+  };
 }
 
 /** Builds a fresh {@link BodyParseConfig} (see {@link resolveBodyParseConfig}). */
@@ -1777,50 +1887,48 @@ function buildBodyParseConfig(
   }
 
   const allowed = new Set<ContentParserType>();
-  const perType = new Map<ContentParserType, PerTypeParserConfig>();
+  const perType: PerTypeParserConfigs = {};
 
-  for (const key of keys(contentTypes) as ContentParserType[]) {
-    // Ignore unrecognized keys entirely.
-    if (!VALID_PARSER_KINDS.has(key)) {
-      continue;
-    }
-
-    const value = contentTypes[key];
-    // `false`/`null`/`undefined` → kind explicitly disallowed.
-    if (value === false || isNull(value) || isUndefined(value)) {
-      continue;
-    }
-
-    allowed.add(key);
-
-    // An object entry both allows the kind and configures it.
-    if (isObject(value) && !isBoolean(value)) {
-      const typeConfig = value as ParseBodyContentTypeConfig;
-      const max =
-        typeConfig.maxContentLength !== undefined
-          ? resolveByteSizeOption(
-              typeConfig.maxContentLength,
-              `parseBody.contentTypes.${key}.maxContentLength`,
-            )
-          : undefined;
-      if (
-        typeConfig.retainBuffer !== undefined &&
-        !isBoolean(typeConfig.retainBuffer)
-      ) {
-        throw new TypeError(
-          `parseBody.contentTypes.${key}.retainBuffer must be a boolean`,
+  // Each kind's entry is read typed by its kind; unrecognized keys are
+  // ignored entirely.
+  for (const key of keys(contentTypes)) {
+    switch (key) {
+      case "json":
+        perType.json = resolveKindEntry(key, contentTypes.json, allowed);
+        break;
+      case "urlencoded":
+        perType.urlencoded = resolveKindEntry(
+          key,
+          contentTypes.urlencoded,
+          allowed,
         );
-      }
-      perType.set(key, {
-        opts: typeConfig.opts,
-        maxContentLength: max,
-        retainBuffer: typeConfig.retainBuffer,
-      });
+        break;
+      case "xml":
+        perType.xml = resolveKindEntry(key, contentTypes.xml, allowed);
+        break;
+      case "multipart":
+        perType.multipart = resolveKindEntry(
+          key,
+          contentTypes.multipart,
+          allowed,
+        );
+        break;
+      case "text":
+        perType.text = resolveKindEntry(key, contentTypes.text, allowed);
+        break;
+      case "raw":
+        perType.raw = resolveKindEntry(key, contentTypes.raw, allowed);
+        break;
+      default:
+        break;
     }
   }
+  const perTypeSet = Object.values(perType).some(
+    (config) => config !== undefined,
+  );
 
   resolved.allowedParsers = allowed;
-  if (perType.size) {
+  if (perTypeSet) {
     resolved.perTypeConfig = perType;
   }
   return resolved;
@@ -1862,7 +1970,7 @@ class BunRequestState {
   /** Backs BunRequest's `#multipartOptions`; see its documentation there. */
   multipartOptions: MultiPartOptions<LogValue> | undefined = undefined;
   /** Backs BunRequest's `#multipartFailure`; see its documentation there. */
-  multipartFailure: { error: unknown } | undefined = undefined;
+  multipartFailure: { error: Thrown } | undefined = undefined;
   /** Backs BunRequest's `#bodyDecodingError`; see its documentation there. */
   bodyDecodingError: BunHttpClientError | undefined = undefined;
   /** `true` once {@link BunRequest.replaceBody} put other bytes in the received body's place. */
@@ -1882,7 +1990,7 @@ class BunRequestState {
   /** Backs BunRequest's `#emitter`; see its documentation there. */
   emitter: EventEmitter | undefined = undefined;
   /** Backs BunRequest's `#bodyError`; see its documentation there. */
-  bodyError: unknown = undefined;
+  bodyError: Thrown = undefined;
   /** Backs BunRequest's `#bodyEventsEmitted`; see its documentation there. */
   bodyEventsEmitted: boolean = false;
   /** Backs BunRequest's `#socket`; see its documentation there. */
@@ -1923,7 +2031,7 @@ function routerLoggerOfResponse(
   if (source === undefined || !("logger" in source)) {
     return undefined;
   }
-  const logger: unknown = source.logger;
+  const logger = source.logger;
   return isLogger(logger) ? logger : undefined;
 }
 
@@ -2232,7 +2340,7 @@ export class BunRequest<
    * kept apart from `req.body`, which middleware may replace:
    * {@link webRequest} rebuilds the body from it.
    */
-  #receivedBody: unknown = undefined;
+  #receivedBody: DefaultRequestBody = undefined;
 
   /**
    * The parsed body. Widened to {@link DefaultRequestBody} so the generic
@@ -2329,14 +2437,11 @@ export class BunRequest<
    * from the object form of `parseBody.contentTypes`. Lazily allocated — only
    * present when at least one kind supplies an object config.
    */
-  get #perTypeConfig():
-    Map<ContentParserType, PerTypeParserConfig> | undefined {
+  get #perTypeConfig(): PerTypeParserConfigs | undefined {
     return this.#resolvedBodyConfig().perTypeConfig;
   }
 
-  set #perTypeConfig(
-    value: Map<ContentParserType, PerTypeParserConfig> | undefined,
-  ) {
+  set #perTypeConfig(value: PerTypeParserConfigs | undefined) {
     this.#writableBodyConfig().perTypeConfig = value;
   }
 
@@ -2387,12 +2492,12 @@ export class BunRequest<
    * `limits` by calling again, unless it sets that limit itself.
    * `unknown`, as a parser may reject with anything.
    */
-  get #multipartFailure(): { error: unknown } | undefined {
+  get #multipartFailure(): { error: Thrown } | undefined {
     const holder = this.#state;
     return holder === undefined ? undefined : holder.multipartFailure;
   }
 
-  set #multipartFailure(value: { error: unknown } | undefined) {
+  set #multipartFailure(value: { error: Thrown } | undefined) {
     (this.#state ??= new BunRequestState()).multipartFailure = value;
   }
 
@@ -2549,12 +2654,12 @@ export class BunRequest<
    * The error captured when {@link #bodyState} is `"errored"` — `unknown`,
    * since it is whatever the body parse rejected with.
    */
-  get #bodyError(): unknown {
+  get #bodyError(): Thrown {
     const holder = this.#state;
     return holder === undefined ? undefined : holder.bodyError;
   }
 
-  set #bodyError(value: unknown) {
+  set #bodyError(value: Thrown) {
     (this.#state ??= new BunRequestState()).bodyError = value;
   }
 
@@ -2798,14 +2903,12 @@ export class BunRequest<
     // A copy a socket-free `fetch(request)` made of the caller's `Request`:
     // linked from the caller's object (`bunRequestOf`). A served request has
     // no exchange and pays this one read.
-    const exchange = (request as Request & { [SOCKET_FREE]?: unknown })[
-      SOCKET_FREE
-    ];
-    if (typeof exchange === "object" && exchange !== null) {
-      const { original } = exchange as { readonly original: Request };
+    const exchange = socketFreeExchangeOf(request);
+    if (exchange !== undefined) {
+      const { original } = exchange;
       if (original !== request) {
-        // Recorded with its type arguments erased, as every request is read.
-        noteCallerRequest(original, this as unknown as BunRequest);
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the request a socket-free fetch() served, recorded against the caller's Request with its type arguments erased, as every request is read (types only)
+        noteCallerRequest(original, this as BunRequest);
       }
     }
 
@@ -3094,21 +3197,25 @@ export class BunRequest<
     const limit = this.resolveContentLimit(declaredKind);
     if (
       this.parseBody === BunRequest.prototype.parseBody &&
+      isDirectReadKind(declaredKind) &&
       this.#canReadDirect(declaredKind, limit, contentTypeHeader)
     ) {
-      const kind = declaredKind as DirectReadKind;
+      const kind = declaredKind;
       // A client chooses this value, so only short ones are kept, and a
       // full map starts again: made-up types cannot shut the real ones out.
       if (directReads !== undefined && contentTypeHeader!.length <= 128) {
         if (directReads.size >= 256) {
           directReads.clear();
         }
-        directReads.set(contentTypeHeader!, {
-          kind,
-          limit,
-          opts: this.getParserOpts(kind),
-          retainBuffer: this.#perTypeConfig?.get(kind)?.retainBuffer,
-        });
+        directReads.set(
+          contentTypeHeader!,
+          directReadOf(
+            kind,
+            limit,
+            this.getParserOpts(kind),
+            this.#perTypeConfig?.[kind]?.retainBuffer,
+          ),
+        );
       }
       return this.#readDirectInitial(kind);
     }
@@ -3126,7 +3233,7 @@ export class BunRequest<
       (bytes) => {
         // A multipart parse that has to wait (busboy, sniffing, a custom
         // inflator) answers a promise; every other parse is done here.
-        let pending: Promise<unknown> | undefined;
+        let pending: Promise<StoredMultipart> | undefined;
         try {
           pending = this.#parseBuffer(
             this.#acceptBody(Buffer.from(bytes), limit),
@@ -3154,7 +3261,7 @@ export class BunRequest<
    * request option, else `true`.
    */
   #retainsBufferFor(kind: ContentParserType): boolean {
-    const own = this.#perTypeConfig?.get(kind)?.retainBuffer;
+    const own = this.#perTypeConfig?.[kind]?.retainBuffer;
     if (own !== undefined) {
       return own;
     }
@@ -3179,15 +3286,11 @@ export class BunRequest<
    * still caught.
    */
   #canReadDirect(
-    declaredKind: ContentParserType | undefined,
+    declaredKind: DirectReadKind,
     limit: number | undefined,
     contentTypeHeader: string | null | undefined,
   ): boolean {
     if (
-      (declaredKind !== "json" &&
-        declaredKind !== "text" &&
-        declaredKind !== "urlencoded" &&
-        declaredKind !== "xml") ||
       this._buffer !== undefined ||
       this.request.bodyUsed ||
       this.#retainsBufferFor(declaredKind) ||
@@ -3196,7 +3299,10 @@ export class BunRequest<
       return false;
     }
     if (
-      !optsReadDirect(declaredKind, this.getParserOpts(declaredKind)) ||
+      !(declaredKind === "json"
+        ? jsonOptsReadDirect(this.getParserOpts("json"))
+        : declaredKind !== "text" ||
+          textOptsReadDirect(this.getParserOpts("text"))) ||
       (declaredKind === "json" &&
         !isUtf8JsonCharset(charsetOf(contentTypeHeader ?? "")))
     ) {
@@ -3211,8 +3317,7 @@ export class BunRequest<
       return (
         length !== null &&
         this.#transferEncoding() === null &&
-        (this.request as Request & { [SOCKET_FREE]?: unknown })[SOCKET_FREE] ===
-          undefined &&
+        !(SOCKET_FREE in this.request) &&
         this.#canReadWhole(limit) &&
         Number(length) > 0
       );
@@ -3234,7 +3339,7 @@ export class BunRequest<
       (before.retainBuffer ?? this.options.retainBuffer !== false) ||
       this._buffer !== undefined ||
       this.request.bodyUsed ||
-      !optsReadDirect(before.kind, before.opts) ||
+      !optsReadDirect(before) ||
       this.getHeader("Content-Encoding") !== null
     ) {
       return false;
@@ -3247,8 +3352,7 @@ export class BunRequest<
       before.limit === undefined ||
       (length <= before.limit &&
         this.#transferEncoding() === null &&
-        (this.request as Request & { [SOCKET_FREE]?: unknown })[SOCKET_FREE] ===
-          undefined)
+        !(SOCKET_FREE in this.request))
     );
   }
 
@@ -3327,7 +3431,7 @@ export class BunRequest<
   }
 
   /** {@link #bodyFailed}, answering the request: the initial read never rejects. */
-  #failed(error: unknown): this {
+  #failed(error: Thrown): this {
     this.#bodyFailed(error);
     return this;
   }
@@ -3400,7 +3504,7 @@ export class BunRequest<
   }
 
   /** The body read or parse failed: releases the `error` event. */
-  #bodyFailed(error: unknown): void {
+  #bodyFailed(error: Thrown): void {
     this.#bodyState = "errored";
     this.#bodyError = error;
     this.#flushBodyEvents();
@@ -3534,12 +3638,7 @@ export class BunRequest<
    * learn that the client left; it is made on first read.
    */
   get signal(): AbortSignal {
-    const mark = (
-      this.request as Request & {
-        [SOCKET_FREE]?: true | { readonly signal: AbortSignal };
-      }
-    )[SOCKET_FREE];
-    return typeof mark === "object" ? mark.signal : this.request.signal;
+    return socketFreeExchangeOf(this.request)?.signal ?? this.request.signal;
   }
 
   /**
@@ -3603,7 +3702,7 @@ export class BunRequest<
   }
 
   public on<E extends ReqEventName>(event: E, listener: ReqListener<E>): this {
-    this.events.on(event, listener as (...args: any[]) => void);
+    this.events.on(event, listener);
     this.#scheduleBodyFlush(event);
     return this;
   }
@@ -3612,7 +3711,7 @@ export class BunRequest<
     event: E,
     listener: ReqListener<E>,
   ): this {
-    this.events.addListener(event, listener as (...args: any[]) => void);
+    this.events.addListener(event, listener);
     this.#scheduleBodyFlush(event);
     return this;
   }
@@ -3621,7 +3720,7 @@ export class BunRequest<
     event: E,
     listener: ReqListener<E>,
   ): this {
-    this.events.once(event, listener as (...args: any[]) => void);
+    this.events.once(event, listener);
     this.#scheduleBodyFlush(event);
     return this;
   }
@@ -3630,7 +3729,7 @@ export class BunRequest<
     event: E,
     listener: ReqListener<E>,
   ): this {
-    this.events.prependListener(event, listener as (...args: any[]) => void);
+    this.events.prependListener(event, listener);
     this.#scheduleBodyFlush(event);
     return this;
   }
@@ -3639,16 +3738,13 @@ export class BunRequest<
     event: E,
     listener: ReqListener<E>,
   ): this {
-    this.events.prependOnceListener(
-      event,
-      listener as (...args: any[]) => void,
-    );
+    this.events.prependOnceListener(event, listener);
     this.#scheduleBodyFlush(event);
     return this;
   }
 
   public off<E extends ReqEventName>(event: E, listener: ReqListener<E>): this {
-    this.#emitter?.off(event, listener as (...args: any[]) => void);
+    this.#emitter?.off(event, listener);
     return this;
   }
 
@@ -3656,7 +3752,7 @@ export class BunRequest<
     event: E,
     listener: ReqListener<E>,
   ): this {
-    this.#emitter?.removeListener(event, listener as (...args: any[]) => void);
+    this.#emitter?.removeListener(event, listener);
     return this;
   }
 
@@ -3682,6 +3778,7 @@ export class BunRequest<
   }
 
   public listeners<E extends ReqEventName>(event: E): ReqListener<E>[] {
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- Node's EventEmitter answers a listener list as Function[]; every listener in it was added through this instance's typed on()/once()
     return (this.#emitter?.listeners(event) ?? []) as ReqListener<E>[];
   }
 
@@ -3949,7 +4046,7 @@ export class BunRequest<
         // The socket-free stub has a no-op `timeout`; a hand-built request
         // may have no server at all.
         if (timeout === 0) {
-          const server = that.#server as Partial<BunServer> | undefined;
+          const server: Partial<BunServer> | undefined = that.#server;
           server?.timeout?.(that.request, 0);
         }
         if (callback) {
@@ -3959,23 +4056,38 @@ export class BunRequest<
       },
       // Annotated: an overloaded member gives the implementation no
       // contextual parameter types.
-      on(event: string, listener: AnySocketListener) {
+      on<TArgs extends unknown[]>(
+        event: string,
+        listener: AnySocketListener<TArgs>,
+      ) {
         events().on(event, listener);
         return obj;
       },
-      addListener(event: string, listener: AnySocketListener) {
+      addListener<TArgs extends unknown[]>(
+        event: string,
+        listener: AnySocketListener<TArgs>,
+      ) {
         events().addListener(event, listener);
         return obj;
       },
-      once(event: string, listener: AnySocketListener) {
+      once<TArgs extends unknown[]>(
+        event: string,
+        listener: AnySocketListener<TArgs>,
+      ) {
         events().once(event, listener);
         return obj;
       },
-      off(event: string, listener: AnySocketListener) {
+      off<TArgs extends unknown[]>(
+        event: string,
+        listener: AnySocketListener<TArgs>,
+      ) {
         emitter?.off(event, listener);
         return obj;
       },
-      removeListener(event: string, listener: AnySocketListener) {
+      removeListener<TArgs extends unknown[]>(
+        event: string,
+        listener: AnySocketListener<TArgs>,
+      ) {
         emitter?.removeListener(event, listener);
         return obj;
       },
@@ -3987,7 +4099,7 @@ export class BunRequest<
         }
         return obj;
       },
-      emit: (event: string, ...args: unknown[]) =>
+      emit: <TArgs extends unknown[]>(event: string, ...args: TArgs) =>
         emitter?.emit(event, ...args) ?? false,
       listenerCount: (event) => emitter?.listenerCount(event) ?? 0,
       get destroyed() {
@@ -4089,7 +4201,7 @@ export class BunRequest<
         return markWebRequest(original, "none");
       }
       if (buffer === undefined) {
-        // `clone()` is typed by both bun-types and undici-types; Bun's is the one that runs.
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- Request#clone() is declared by undici-types, whose Request lacks Bun's members; the clone that runs is Bun's
         return markWebRequest(original.clone() as Request, "original");
       }
     }
@@ -4313,7 +4425,7 @@ export class BunRequest<
     for (const part of parts) {
       // busboy's names are `undefined` for a part without one, as here; the
       // length check throws on one just as the full parse's does.
-      const name = part.name as string;
+      const name = part.name!;
       if (fieldNameSize !== undefined && name.length > fieldNameSize) {
         throw new UploadError("LIMIT_FIELD_KEY", { field: undefined });
       }
@@ -4326,7 +4438,7 @@ export class BunRequest<
         }
       }
       if (part.kind === "field") {
-        const value = part.value as string;
+        const value = part.value!;
         const valueList = fieldNameAndValue.get(name);
         if (valueList) {
           valueList.push(value);
@@ -4336,7 +4448,7 @@ export class BunRequest<
         continue;
       }
       const fileData: MultiPartFileRecord = {
-        ...(part.info as FileInfo),
+        ...part.info,
         validatedMimeType: undefined,
         fieldname: name,
         originalFilename: part.info.filename ?? "",
@@ -4539,7 +4651,7 @@ export class BunRequest<
       let settled = false;
 
       /** Rejects the parse once, remembering why (see `#multipartFailure`). */
-      const fail = (error: unknown) => {
+      const fail = (error: Thrown) => {
         if (settled) {
           return;
         }
@@ -4653,7 +4765,13 @@ export class BunRequest<
           file: Readable | Buffer,
           info: FileInfo,
         ): void => {
-          const stream = Buffer.isBuffer(file) ? undefined : file;
+          let stream: Readable | undefined;
+          let bytes: Buffer | undefined;
+          if (Buffer.isBuffer(file)) {
+            bytes = file;
+          } else {
+            stream = file;
+          }
           stream?.on("limit", () => abort("LIMIT_FILE_SIZE", name));
           if (nameTooLong(name)) {
             abort("LIMIT_FIELD_KEY");
@@ -4670,9 +4788,9 @@ export class BunRequest<
 
           // Nothing to wait for (bytes in hand, no sniffing, the default
           // inflator): stored at once, with no task for `close` to await.
-          if (!stream && !detectFileType && (!inflate || inflateFile)) {
+          if (bytes && !detectFileType && (!inflate || inflateFile)) {
             try {
-              storeFile(name, info, file as Buffer, undefined);
+              storeFile(name, info, bytes, undefined);
             } catch (error) {
               // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the storage's error, unchanged, as the parse rejects with it
               const failed = Promise.reject(error);
@@ -4682,9 +4800,7 @@ export class BunRequest<
             return;
           }
           const task = (async () => {
-            const fileBuffer = stream
-              ? await streamToBuffer(stream)
-              : (file as Buffer);
+            const fileBuffer = stream ? await streamToBuffer(stream) : bytes!;
             const mimeTypeResp: FileTypeResult | undefined = detectFileType
               ? await detectBufferType(fileBuffer)
               : undefined;
@@ -4825,9 +4941,9 @@ export class BunRequest<
           // busboy's names are `undefined` for a part without one, as here.
           for (const part of buffered) {
             if (part.kind === "file") {
-              onFile(part.name as string, part.data, part.info as FileInfo);
+              onFile(part.name!, part.data, part.info);
             } else {
-              onField(part.name as string, part.value as string, part.info);
+              onField(part.name!, part.value!, part.info);
             }
           }
           onClose().catch(fail);
@@ -4907,7 +5023,7 @@ export class BunRequest<
       if (declared) {
         // A `SyntaxError`, as body-parser's is: NestJS answers one with a
         // `BadRequestException` (its `mapExternalException`).
-        throw this.#refuseJson((error as Error).message, data);
+        throw this.#refuseJson(readError(error).message, data);
       }
     }
     return false;
@@ -4985,7 +5101,7 @@ export class BunRequest<
         throw this.#refuseParse(
           error instanceof RangeError
             ? "The XML is nested too deeply"
-            : (error as Error).message,
+            : readError(error).message,
           kept ? data : undefined,
         );
       }
@@ -5030,7 +5146,7 @@ export class BunRequest<
     }
 
     if (kind && this.#perTypeConfig) {
-      const typeConfig = this.#perTypeConfig.get(kind);
+      const typeConfig = this.#perTypeConfig[kind];
       if (typeConfig && typeConfig.maxContentLength !== undefined) {
         return typeConfig.maxContentLength;
       }
@@ -5053,8 +5169,7 @@ export class BunRequest<
   private getParserOpts<K extends ContentParserType>(
     kind: K,
   ): ContentTypeParserOptsMap[K] | undefined {
-    return this.#perTypeConfig?.get(kind)?.opts as
-      ContentTypeParserOptsMap[K] | undefined;
+    return this.#perTypeConfig?.[kind]?.opts;
   }
 
   /**
@@ -5110,7 +5225,7 @@ export class BunRequest<
       return bytes;
     }
 
-    const stream = this.request.body;
+    const stream: ReadableStream<Uint8Array> | null = this.request.body;
     // No cap, or no readable stream (empty body): one-shot read.
     if (limit === undefined || !stream) {
       return Buffer.from(await this.request.arrayBuffer());
@@ -5758,11 +5873,10 @@ export class BunRequest<
 
     if (
       this.parseBody === BunRequest.prototype.parseBody &&
+      isDirectReadKind(declaredKind) &&
       this.#canReadDirect(declaredKind, limit, contentTypeHeader)
     ) {
-      await this.#readDirectBody(
-        declaredKind as "json" | "text" | "urlencoded" | "xml",
-      );
+      await this.#readDirectBody(declaredKind);
       return {
         body: this._body,
         buffer: undefined,
@@ -5809,7 +5923,7 @@ export class BunRequest<
   }
 
   /** Records a {@link PayloadTooLargeError} for `isPayloadTooLarge`. */
-  #notePayloadTooLarge(error: unknown): void {
+  #notePayloadTooLarge(error: Thrown): void {
     if (error instanceof PayloadTooLargeError) {
       this.#payloadTooLarge = { limit: error.limit, length: error.length };
     }
@@ -5841,7 +5955,7 @@ export class BunRequest<
     buffer: Buffer,
     contentTypeHeader: string | null | undefined,
     declaredKind: ContentParserType | undefined,
-  ): Promise<unknown> | undefined {
+  ): Promise<StoredMultipart> | undefined {
     this._buffer = buffer;
     this.#bodyParsed = true;
 
@@ -5983,6 +6097,7 @@ export class BunRequest<
     type: NonNullable<BodyParserOptions["type"]>,
   ): boolean {
     if (typeof type === "function") {
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions, no-restricted-syntax -- body-parser's type option is typed for Node's request, as body-parser's is; it is handed this request, which reads as one (types only)
       return Boolean(type(this as unknown as IncomingMessage));
     }
     // Matched on the header alone: `type-is`'s request form also requires a
@@ -6421,23 +6536,21 @@ export class BunRequest<
     this.#headers = value;
   }
 
-  getHeaders() {
-    const arr = Array.from(this.headersObj.keys()).reduce(
-      (prev, val) => {
-        // `Set-Cookie` is always an array, as Node's `req.headers`.
-        const value: string | string[] | null =
-          val === "set-cookie"
-            ? this.headersObj.getSetCookie()
-            : this.headersObj.get(val);
-        if (isNull(value)) {
-          return prev;
-        }
-
-        prev[val] = value;
+  getHeaders(): Record<string, string | string[]> {
+    const initial: Record<string, string | string[]> = {};
+    const arr = Array.from(this.headersObj.keys()).reduce((prev, val) => {
+      // `Set-Cookie` is always an array, as Node's `req.headers`.
+      const value: string | string[] | null =
+        val === "set-cookie"
+          ? this.headersObj.getSetCookie()
+          : this.headersObj.get(val);
+      if (isNull(value)) {
         return prev;
-      },
-      {} as Record<string, string[] | string>,
-    );
+      }
+
+      prev[val] = value;
+      return prev;
+    }, initial);
 
     return arr;
   }
@@ -6464,14 +6577,8 @@ export class BunRequest<
     const state = (this.#state ??= new BunRequestState());
     if (!state.headersOwned) {
       state.headersOwned = true;
-      const mark = (
-        this.request as Request & {
-          [SOCKET_FREE]?: true | { readonly callerRequest: boolean };
-        }
-      )[SOCKET_FREE];
       if (
-        typeof mark === "object" &&
-        mark.callerRequest &&
+        socketFreeExchangeOf(this.request)?.callerRequest === true &&
         (this.#headersObj === undefined ||
           this.#headersObj === this.request.headers)
       ) {
@@ -6636,13 +6743,12 @@ export class BunRequest<
     return search === "" && hash === "" ? path : `${path}${search}${hash}`;
   }
 
-  get headersDistinct() {
-    const distinctHeaders = cloneDeep(this.headers);
-    each(distinctHeaders, (value, key) => {
-      distinctHeaders[key] = isArray(value) ? value : [value];
-    });
-
-    return distinctHeaders as Record<string, string[]>;
+  get headersDistinct(): Record<string, string[]> {
+    const distinctHeaders: Record<string, string[]> = {};
+    for (const [key, value] of Object.entries(this.headers)) {
+      distinctHeaders[key] = isArray(value) ? [...value] : [value];
+    }
+    return distinctHeaders;
   }
 
   get httpVersion() {
@@ -6846,7 +6952,7 @@ export class BunRequest<
   public acceptsTypes(
     ...args: string[] | [string[]]
   ): string[] | string | false {
-    return this.accepts(...(args as string[]));
+    return isListArgument(args) ? this.accepts(args[0]) : this.accepts(...args);
   }
 
   /** Alias of {@link accepts}. */
@@ -6856,7 +6962,7 @@ export class BunRequest<
   public acceptsType(
     ...args: string[] | [string[]]
   ): string[] | string | false {
-    return this.accepts(...(args as string[]));
+    return isListArgument(args) ? this.accepts(args[0]) : this.accepts(...args);
   }
 
   /**
@@ -6884,7 +6990,9 @@ export class BunRequest<
   public acceptsEncoding(
     ...args: string[] | [string[]]
   ): string[] | string | false {
-    return this.acceptsEncodings(...(args as string[]));
+    return isListArgument(args)
+      ? this.acceptsEncodings(args[0])
+      : this.acceptsEncodings(...args);
   }
 
   /**
@@ -6912,7 +7020,9 @@ export class BunRequest<
   public acceptsCharset(
     ...args: string[] | [string[]]
   ): string[] | string | false {
-    return this.acceptsCharsets(...(args as string[]));
+    return isListArgument(args)
+      ? this.acceptsCharsets(args[0])
+      : this.acceptsCharsets(...args);
   }
 
   /**
@@ -6941,7 +7051,9 @@ export class BunRequest<
   public acceptsLanguage(
     ...args: string[] | [string[]]
   ): string[] | string | false {
-    return this.acceptsLanguages(...(args as string[]));
+    return isListArgument(args)
+      ? this.acceptsLanguages(args[0])
+      : this.acceptsLanguages(...args);
   }
 
   /**

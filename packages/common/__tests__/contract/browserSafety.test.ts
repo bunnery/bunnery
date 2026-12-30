@@ -93,6 +93,7 @@ describe("the contract subpath in a browser bundle", () => {
       "bun-contract:guard.ts",
       "bun-contract:index.ts",
       "bun-contract:issues.ts",
+      "bun-contract:json.ts",
       "bun-contract:logger.ts",
       "bun-contract:media.ts",
       "bun-contract:model.ts",

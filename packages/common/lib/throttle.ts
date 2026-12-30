@@ -36,9 +36,16 @@ import type { BunRequest } from "./BunRequest";
 import type { BunResponse } from "./BunResponse";
 import type { MatchedLayer } from "./BunRouter";
 import type { Logger, LoggerLike, LogLevel } from "./logging";
-import type { GcraOutcome, MaybePromise, ThrottleStore } from "./throttleStore";
+import type {
+  GcraOutcome,
+  MaybePromise,
+  ThrottleStore,
+  WindowCount,
+} from "./throttleStore";
 import type { NextFunction, RouterHandler } from "./types/general";
 import type { Duration } from "./utils/duration";
+import type { matchedRoute, RouteCallback } from "./utils/route";
+import type { Thrown } from "./utils/thrown";
 import { ConfigError } from "./errors";
 import { LOG_LEVELS, resolveLogger } from "./logging";
 import { memoryThrottleStore } from "./throttleStore";
@@ -341,7 +348,7 @@ export type ThrottleLimitedHandler = (
   res: BunResponse,
   next: NextFunction,
   info: ThrottleLimitedInfo,
-) => unknown;
+) => ReturnType<RouterHandler>;
 
 /** One limit as documents describe it (`x-bun-throttle`, the `429`). */
 export interface ThrottlePolicy {
@@ -491,7 +498,7 @@ export class ThrottleStoreError extends Error {
     /** The failing store's name. */
     store: string,
     /** What the store threw. */
-    cause: unknown,
+    cause: Thrown,
   ) {
     super(`throttle store "${store}" failed`, { cause });
     this.name = "ThrottleStoreError";
@@ -532,10 +539,24 @@ interface ThrottleState {
   routerLogger: (() => Logger) | undefined;
 }
 
-type Tagged = RouterHandler & {
-  [THROTTLE]?: ThrottleState;
-  [SKIP]?: ReadonlySet<string> | null;
-};
+/** What a route callback may carry: a throttle's state, or a skip marker's names. */
+interface ThrottleTags {
+  readonly [THROTTLE]?: ThrottleState;
+  readonly [SKIP]?: ReadonlySet<string> | null;
+}
+
+/** What the middleware answers: what a route handler may return. */
+type ThrottleAnswer = ReturnType<RouterHandler>;
+
+/** The attributes of a tag or method put on a function: read-only, fixed, not enumerable. */
+const FIXED_HIDDEN: PropertyDescriptor = Object.freeze({
+  enumerable: false,
+  writable: false,
+  configurable: false,
+});
+
+/** A route's callback, read for the tags {@link throttle} and {@link skipThrottle} put on theirs. */
+type TaggedCallback = RouteCallback & ThrottleTags;
 
 /**
  * The matched layers of each request a throttle-bearing router runs, so a
@@ -559,19 +580,13 @@ export function recordThrottlePipeline(
 }
 
 /** Whether `callback` is a {@link throttle} middleware or a {@link skipThrottle} marker. Internal. */
-export function isThrottleCallback(callback: unknown): boolean {
-  return (
-    typeof callback === "function" &&
-    ((callback as Tagged)[THROTTLE] !== undefined ||
-      (callback as Tagged)[SKIP] !== undefined)
-  );
+export function isThrottleCallback(callback: TaggedCallback): boolean {
+  return callback[THROTTLE] !== undefined || callback[SKIP] !== undefined;
 }
 
 /** Whether `callback` is a {@link skipThrottle} marker. Internal. */
-export function isSkipThrottleMarker(callback: unknown): boolean {
-  return (
-    typeof callback === "function" && (callback as Tagged)[SKIP] !== undefined
-  );
+export function isSkipThrottleMarker(callback: TaggedCallback): boolean {
+  return callback[SKIP] !== undefined;
 }
 
 /**
@@ -579,11 +594,10 @@ export function isSkipThrottleMarker(callback: unknown): boolean {
  * own `logger` option named one or another router got there first. Internal.
  */
 export function bindThrottleLogger(
-  callback: unknown,
+  callback: TaggedCallback,
   logger: () => Logger,
 ): void {
-  if (typeof callback !== "function") return;
-  const state = (callback as Tagged)[THROTTLE];
+  const state = callback[THROTTLE];
   if (state !== undefined) state.routerLogger ??= logger;
 }
 
@@ -593,7 +607,8 @@ export function isThrottleHandler(
 ): callback is ThrottleHandler {
   return (
     typeof callback === "function" &&
-    (callback as Tagged)[THROTTLE] !== undefined
+    THROTTLE in callback &&
+    callback[THROTTLE] !== undefined
   );
 }
 
@@ -616,17 +631,19 @@ interface RouteClaims {
 }
 
 /** What a route's own callbacks say about the throttles ahead of it. */
-function claimsOf(own: readonly unknown[], self?: unknown): RouteClaims {
+function claimsOf(
+  own: readonly TaggedCallback[],
+  self?: RouteCallback,
+): RouteClaims {
   const claims: RouteClaims = { skipAll: false, names: new Set() };
   for (const callback of own) {
-    if (typeof callback !== "function" || callback === self) continue;
-    const tagged = callback as Tagged;
-    const skip = tagged[SKIP];
+    if (callback === self) continue;
+    const skip = callback[SKIP];
     if (skip === null) claims.skipAll = true;
     else if (skip !== undefined) {
       for (const name of skip) claims.names.add(name);
     }
-    const state = tagged[THROTTLE];
+    const state = callback[THROTTLE];
     if (state !== undefined) {
       for (const limit of state.limits) claims.names.add(limit.name);
     }
@@ -641,8 +658,8 @@ function claimsOf(own: readonly unknown[], self?: unknown): RouteClaims {
  * each throttle among `own`. Internal: `listRoutes` calls it.
  */
 export function throttlePoliciesFor(
-  outer: readonly unknown[],
-  own: readonly unknown[],
+  outer: readonly TaggedCallback[],
+  own: readonly TaggedCallback[],
 ): ThrottlePolicy[] {
   const claims = claimsOf(own);
   const policies: ThrottlePolicy[] = [];
@@ -654,8 +671,9 @@ export function throttlePoliciesFor(
     }
   }
   for (const callback of own) {
-    if (!isThrottleHandler(callback)) continue;
-    const scope = (callback as Tagged)[THROTTLE]?.scope ?? "route";
+    const state = callback[THROTTLE];
+    if (state === undefined || !isThrottleHandler(callback)) continue;
+    const scope = state.scope ?? "route";
     for (const policy of callback.policies) {
       policies.push({ ...policy, scope });
     }
@@ -741,8 +759,17 @@ function isThenable<T>(value: MaybePromise<T>): value is Promise<T> {
   return (
     typeof value === "object" &&
     value !== null &&
-    typeof (value as { then?: unknown }).then === "function"
+    "then" in value &&
+    typeof value.then === "function"
   );
+}
+
+/** Whether none of `values` is a promise. */
+function noneThenable<T>(values: MaybePromise<T>[]): values is T[] {
+  for (const value of values) {
+    if (isThenable(value)) return false;
+  }
+  return true;
 }
 
 /** `fn(value)`, now or once `value` settles. */
@@ -755,15 +782,12 @@ function then<T, R>(
 
 /** Every value, now when none is a promise. */
 function all<T>(values: MaybePromise<T>[]): MaybePromise<T[]> {
-  for (const value of values) {
-    if (isThenable(value)) return Promise.all(values);
-  }
-  return values as T[];
+  return noneThenable(values) ? values : Promise.all(values);
 }
 
 /** A store failure, kept apart from a failure of the caller's own functions. */
 class StoreFailure extends Error {
-  constructor(cause: unknown) {
+  constructor(cause: Thrown) {
     super("throttle store failed", { cause });
     this.name = "StoreFailure";
   }
@@ -783,6 +807,9 @@ function guarded<T>(run: () => MaybePromise<T>): MaybePromise<T> {
       })
     : value;
 }
+
+/** What a store answers a refund's step: nothing for a limit that took nothing. */
+type RefundAnswer = GcraOutcome | WindowCount | number | undefined;
 
 /** Who a result is for: the limit's name, the key and the scope. */
 interface ResultOf {
@@ -911,9 +938,9 @@ function seconds(ms: number, min = 0): number {
 }
 
 /** The label a route counts under with `scope: "route"`. */
-function routeLabel(matched: unknown): string {
+function routeLabel(matched: matchedRoute | null | undefined): string {
   if (matched === undefined || matched === null) return "(no route)";
-  const { method, path } = matched as { method?: unknown; path?: unknown };
+  const { method, path } = matched;
   const verb =
     typeof method === "string" && method !== ""
       ? method
@@ -967,13 +994,13 @@ const WARN_EVERY_MS = 10_000;
 /** The policy-name grammar: a token RFC 9651 strings carry without escapes. */
 const NAME = /^[a-z0-9][\w.-]*$/i;
 
-/** Checks a `cost` option. */
-function checkCost(cost: unknown, what: string): ThrottleCost {
+/** Checks a `cost` option (an app's JavaScript may pass any value). */
+function checkCost(cost: ThrottleCost, what: string): ThrottleCost {
   if (
     typeof cost === "function" ||
     (typeof cost === "number" && Number.isFinite(cost) && cost >= 0)
   ) {
-    return cost as ThrottleCost;
+    return cost;
   }
   throw new ConfigError(
     `throttle(): ${what} must be a non-negative finite number or a function`,
@@ -1055,16 +1082,15 @@ function compileLimits(
   return limits;
 }
 
-/** The log levels {@link ThrottleOptions.logLimited} takes. */
-const LEVELS: readonly unknown[] = LOG_LEVELS;
-
 /** Whether `value` has a store's two required methods. */
 function isStore(value: unknown): value is ThrottleStore {
   return (
     value !== null &&
     typeof value === "object" &&
-    typeof (value as ThrottleStore).increment === "function" &&
-    typeof (value as ThrottleStore).get === "function"
+    "increment" in value &&
+    typeof value.increment === "function" &&
+    "get" in value &&
+    typeof value.get === "function"
   );
 }
 
@@ -1155,7 +1181,7 @@ export function throttle(options: ThrottleOptions): ThrottleHandler {
       : logLimited === false
         ? undefined
         : logLimited;
-  if (limitedLevel !== undefined && !LEVELS.includes(limitedLevel)) {
+  if (limitedLevel !== undefined && !LOG_LEVELS.includes(limitedLevel)) {
     throw new ConfigError(
       `${where}: logLimited must be a boolean or a log level`,
     );
@@ -1196,7 +1222,7 @@ export function throttle(options: ThrottleOptions): ThrottleHandler {
   const log = (): Logger =>
     (logger ??= resolveLogger(options.logger, state.routerLogger?.()));
   let lastWarnAt = Number.NEGATIVE_INFINITY;
-  const warnStoreFailure = (cause: unknown, what: string): void => {
+  const warnStoreFailure = (cause: Thrown, what: string): void => {
     const at = Date.now();
     if (at - lastWarnAt < WARN_EVERY_MS) return;
     lastWarnAt = at;
@@ -1217,11 +1243,11 @@ export function throttle(options: ThrottleOptions): ThrottleHandler {
   let outer = outerPlan();
   const planFor = (layer: MatchedLayer | null | undefined): Plan => {
     if (layer === null || layer === undefined) return outer;
-    const callbacks = (layer.matched as { callbacks?: unknown[] }).callbacks;
+    const callbacks: readonly TaggedCallback[] = layer.matched.callbacks;
     if (!Array.isArray(callbacks)) return outer;
     let plan = plans.get(callbacks);
     if (plan === undefined) {
-      if (callbacks.includes(self)) {
+      if (self !== undefined && callbacks.includes(self)) {
         plan = { limits: state.limits, scope: scope ?? "route" };
       } else {
         const claims = claimsOf(callbacks, self);
@@ -1391,9 +1417,9 @@ export function throttle(options: ThrottleOptions): ThrottleHandler {
     scopeKey: string,
     at: number,
     results: readonly ThrottleResult[],
-  ): MaybePromise<unknown> =>
+  ): MaybePromise<RefundAnswer[]> =>
     all(
-      plan.limits.map((limit, index): MaybePromise<unknown> => {
+      plan.limits.map((limit, index): MaybePromise<RefundAnswer> => {
         const input = inputs[index];
         if (input.cost === 0) return undefined;
         const of = { name: limit.name, key: input.key, scope: scopeKey };
@@ -1484,13 +1510,13 @@ export function throttle(options: ThrottleOptions): ThrottleHandler {
   const refundWhenDone = (
     req: BunRequest,
     res: BunResponse,
-    refund: () => MaybePromise<unknown>,
+    refund: () => MaybePromise<RefundAnswer[]>,
   ): void => {
     let done = false;
     const give = (): void => {
       if (done) return;
       done = true;
-      let given: MaybePromise<unknown>;
+      let given: MaybePromise<RefundAnswer[]>;
       try {
         given = refund();
       } catch (error) {
@@ -1540,8 +1566,8 @@ export function throttle(options: ThrottleOptions): ThrottleHandler {
     next: NextFunction,
     results: ThrottleResult[],
     route: string,
-    refund: (() => MaybePromise<unknown>) | undefined,
-  ): unknown => {
+    refund: (() => MaybePromise<RefundAnswer[]>) | undefined,
+  ): ThrottleAnswer => {
     if (refund !== undefined) refundWhenDone(req, res, refund);
     const recorded = RESULTS.get(req);
     if (recorded === undefined) RESULTS.set(req, results);
@@ -1615,7 +1641,7 @@ export function throttle(options: ThrottleOptions): ThrottleHandler {
     plan: Plan,
     scopeKey: string,
     route: string,
-  ): unknown => {
+  ): ThrottleAnswer => {
     const at = now();
     // The caller's functions first: an error there is a bug, for the error
     // handlers; only the store's failures go to `failMode`.
@@ -1623,16 +1649,18 @@ export function throttle(options: ThrottleOptions): ThrottleHandler {
     try {
       inputs = inputsOf(req, plan);
     } catch (error) {
-      return next(error as Error);
+      return next(error);
     }
     /** The refund of what `counter` counted, when the options ask for one. */
     const refundIn =
       (counter: ThrottleStore, resolved: Input[]) =>
-      (list: ThrottleResult[]): (() => MaybePromise<unknown>) | undefined =>
+      (
+        list: ThrottleResult[],
+      ): (() => MaybePromise<RefundAnswer[]>) | undefined =>
         refunds
           ? () => refundAll(counter, plan, resolved, scopeKey, at, list)
           : undefined;
-    const onStoreError = (error: unknown, resolved: Input[]): unknown => {
+    const onStoreError = (error: Thrown, resolved: Input[]): ThrottleAnswer => {
       if (!(error instanceof StoreFailure)) throw error;
       if (failMode === "closed") {
         return next(new ThrottleStoreError(store.name, error.cause));
@@ -1676,7 +1704,7 @@ export function throttle(options: ThrottleOptions): ThrottleHandler {
             refundIn(fallback, resolved)(degraded),
           );
     };
-    const counted = (resolved: Input[]): unknown => {
+    const counted = (resolved: Input[]): ThrottleAnswer => {
       let results: MaybePromise<ThrottleResult[]>;
       try {
         results = countAll(store, plan, resolved, scopeKey, at, false);
@@ -1694,7 +1722,7 @@ export function throttle(options: ThrottleOptions): ThrottleHandler {
               route,
               refundIn(store, resolved)(list),
             ),
-          (error: unknown) => onStoreError(error, resolved),
+          (error: Thrown) => onStoreError(error, resolved),
         );
       }
       return conclude(
@@ -1707,7 +1735,7 @@ export function throttle(options: ThrottleOptions): ThrottleHandler {
       );
     };
     if (isThenable(inputs)) {
-      return inputs.then(counted, (error: unknown) => next(error as Error));
+      return inputs.then(counted, (error: Thrown) => next(error));
     }
     return counted(inputs);
   };
@@ -1727,7 +1755,11 @@ export function throttle(options: ThrottleOptions): ThrottleHandler {
     return [plan, plan.scope === "global" ? "global" : route, route];
   };
 
-  const handler = ((req: BunRequest, res: BunResponse, next: NextFunction) => {
+  const handler = (
+    req: BunRequest,
+    res: BunResponse,
+    next: NextFunction,
+  ): ThrottleAnswer => {
     const [plan, scopeKey, route] = situate(req);
     if (plan.limits.length === 0) return next();
     const skip = options.skip;
@@ -1738,17 +1770,17 @@ export function throttle(options: ThrottleOptions): ThrottleHandler {
     try {
       skipped = skip(req, res);
     } catch (error) {
-      return next(error as Error);
+      return next(error);
     }
     if (isThenable(skipped)) {
       return skipped.then(
         (yes) =>
           yes ? next() : evaluate(req, res, next, plan, scopeKey, route),
-        (error: unknown) => next(error as Error),
+        (error: Thrown) => next(error),
       );
     }
     return skipped ? next() : evaluate(req, res, next, plan, scopeKey, route);
-  }) as Tagged & ThrottleHandler;
+  };
   self = handler;
 
   const policiesOf = (): readonly ThrottlePolicy[] =>
@@ -1777,7 +1809,7 @@ export function throttle(options: ThrottleOptions): ThrottleHandler {
     const [plan, scopeKey] = situate(req);
     if (plan.limits.length === 0) return [];
     const at = now();
-    const unwrap = (error: unknown): never => {
+    const unwrap = (error: Thrown): never => {
       throw error instanceof StoreFailure ? error.cause : error;
     };
     return then(inputsOf(req, plan), (inputs) => {
@@ -1816,7 +1848,7 @@ export function throttle(options: ThrottleOptions): ThrottleHandler {
       );
     }
     let limits: readonly CompiledLimit[];
-    let keyOf: (limit: CompiledLimit) => unknown;
+    let keyOf: (limit: CompiledLimit) => string | undefined;
     if (typeof keys === "string") {
       limits = state.limits;
       keyOf = () => keys;
@@ -1867,7 +1899,7 @@ export function throttle(options: ThrottleOptions): ThrottleHandler {
     const { plan, inputs, scopeKey } = planOfKeys("count", keys, countOptions);
     if (plan.limits.length === 0) return [];
     const at = now();
-    const onStoreError = (error: unknown): MaybePromise<ThrottleResult[]> => {
+    const onStoreError = (error: Thrown): MaybePromise<ThrottleResult[]> => {
       if (!(error instanceof StoreFailure)) throw error;
       if (failMode === "closed") {
         throw new ThrottleStoreError(store.name, error.cause);
@@ -1910,7 +1942,7 @@ export function throttle(options: ThrottleOptions): ThrottleHandler {
       countOptions,
     );
     if (plan.limits.length === 0) return [];
-    const unwrap = (error: unknown): never => {
+    const unwrap = (error: Thrown): never => {
       throw error instanceof StoreFailure ? error.cause : error;
     };
     let results: MaybePromise<ThrottleResult[]>;
@@ -1970,15 +2002,26 @@ export function throttle(options: ThrottleOptions): ThrottleHandler {
     return then(all(done), () => undefined);
   };
 
-  Object.defineProperty(handler, THROTTLE, { value: state });
+  // The members are assigned, so the handler's type has them, then given
+  // their attributes: none writable or configurable, the tag and the
+  // methods not enumerable, `policies` a getter that follows `update()`.
+  handler[THROTTLE] = state;
+  handler.policies = policies;
+  handler.store = store;
+  handler.update = update;
+  handler.peek = peek;
+  handler.count = countKeys;
+  handler.peekCount = peekCount;
+  handler.reset = reset;
   Object.defineProperties(handler, {
-    policies: { get: () => policies, enumerable: true },
-    store: { value: store, enumerable: true },
-    update: { value: update },
-    peek: { value: peek },
-    count: { value: countKeys },
-    peekCount: { value: peekCount },
-    reset: { value: reset },
+    [THROTTLE]: FIXED_HIDDEN,
+    policies: { get: () => policies, enumerable: true, configurable: false },
+    store: { enumerable: true, writable: false, configurable: false },
+    update: FIXED_HIDDEN,
+    peek: FIXED_HIDDEN,
+    count: FIXED_HIDDEN,
+    peekCount: FIXED_HIDDEN,
+    reset: FIXED_HIDDEN,
   });
   return handler;
 }
@@ -2005,11 +2048,13 @@ export function skipThrottle(...names: string[]): RouterHandler {
       );
     }
   }
-  const marker = ((_req: BunRequest, _res: BunResponse, next: NextFunction) =>
-    next()) as Tagged;
-  Object.defineProperty(marker, SKIP, {
-    value: names.length === 0 ? null : new Set(names),
-  });
+  const marker = (
+    _req: BunRequest,
+    _res: BunResponse,
+    next: NextFunction,
+  ): ThrottleAnswer => next();
+  marker[SKIP] = names.length === 0 ? null : new Set(names);
+  Object.defineProperty(marker, SKIP, FIXED_HIDDEN);
   return marker;
 }
 

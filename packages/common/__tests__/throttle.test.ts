@@ -919,6 +919,45 @@ describe("configuration", () => {
       },
     ]);
   });
+
+  it("keeps its members read-only, its methods hidden and its policies live", () => {
+    const handler = throttle({ limit: 5, window: "1s" });
+    // Only the policies and the store are enumerable, as before.
+    expect(Object.keys(handler).sort()).toEqual(["policies", "store"]);
+    for (const key of [
+      "store",
+      "update",
+      "peek",
+      "count",
+      "peekCount",
+      "reset",
+    ] as const) {
+      const descriptor = Object.getOwnPropertyDescriptor(handler, key);
+      expect(descriptor?.writable, key).toBe(false);
+      expect(descriptor?.configurable, key).toBe(false);
+    }
+    const policies = Object.getOwnPropertyDescriptor(handler, "policies");
+    expect(typeof policies?.get).toBe("function");
+    expect(policies?.configurable).toBe(false);
+    // The tag is a hidden, fixed symbol property.
+    const tags = Object.getOwnPropertySymbols(handler);
+    expect(tags).toHaveLength(1);
+    const tag = Object.getOwnPropertyDescriptor(handler, tags[0]);
+    expect(tag?.enumerable).toBe(false);
+    expect(tag?.writable).toBe(false);
+    // The getter follows update().
+    handler.update({ limit: 7, window: "1s" });
+    expect(handler.policies[0]?.limit).toBe(7);
+
+    const marker = skipThrottle("burst");
+    expect(Object.keys(marker)).toEqual([]);
+    const markerTags = Object.getOwnPropertySymbols(marker);
+    expect(markerTags).toHaveLength(1);
+    const markerTag = Object.getOwnPropertyDescriptor(marker, markerTags[0]);
+    expect(markerTag?.enumerable).toBe(false);
+    expect(markerTag?.writable).toBe(false);
+    expect(markerTag?.configurable).toBe(false);
+  });
 });
 
 describe("documents", () => {

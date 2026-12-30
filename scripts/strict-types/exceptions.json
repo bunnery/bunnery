@@ -174,6 +174,72 @@
     "reason": "a request's typed view: the route's validator or path names this type, and BunValidate stored the value it checked"
   },
   {
+    "file": "packages/common/lib/BunRequest.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "Request#clone() is declared by undici-types, whose Request lacks Bun's members; the clone that runs is Bun's"
+  },
+  {
+    "file": "packages/common/lib/BunRequest.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "the request a socket-free fetch() served, recorded against the caller's Request with its type arguments erased, as every request is read (types only)"
+  },
+  {
+    "file": "packages/common/lib/BunRequest.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "body-parser's type option is typed for Node's request, as body-parser's is; it is handed this request, which reads as one (types only)"
+  },
+  {
+    "file": "packages/common/lib/BunRequest.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "body-parser's type option is typed for Node's request, as body-parser's is; it is handed this request, which reads as one (types only)"
+  },
+  {
+    "file": "packages/common/lib/BunRequest.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "Node's EventEmitter answers a listener list as Function[]; every listener in it was added through this instance's typed on()/once()"
+  },
+  {
+    "file": "packages/common/lib/BunResponse.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "Bun's Response sends any typed array, DataView or ArrayBuffer, shared ones included; its BodyInit names ArrayBuffer-backed ones"
+  },
+  {
+    "file": "packages/common/lib/BunResponse.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "Node's EventEmitter answers a listener list as Function[]; every listener in it was added through this instance's typed on()/once()"
+  },
+  {
+    "file": "packages/common/lib/BunResponse.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 6,
+    "reason": "a response's typed view: status() and variant() narrow the declared responses of this same response, and the class's own sites use it unconstrained (types only)"
+  },
+  {
+    "file": "packages/common/lib/BunResponse.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "the built ws.data under the response's custom-data type: custom starts as {} for the route's onUpgrade or data function to fill, over the router's base, which carries none of its own"
+  },
+  {
+    "file": "packages/common/lib/BunResponse.ts",
+    "rule": "no-restricted-syntax",
+    "count": 3,
+    "reason": "a response's typed view: status() and variant() narrow the declared responses of this same response, and the class's own sites use it unconstrained (types only)"
+  },
+  {
+    "file": "packages/common/lib/BunResponse.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "a socket-free fetch()'s view of the server: each member passed through as the server has it, bound to it, and requestIP, timeout and upgrade given the request the caller holds"
+  },
+  {
     "file": "packages/common/lib/BunRouter.ts",
     "rule": "@typescript-eslint/consistent-type-assertions",
     "count": 5,

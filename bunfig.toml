@@ -448,15 +448,6 @@ files = ["packages/jobs/lib/**", "packages/nest/lib/**"]
 # no-unsafe-* rules warn, as before the ratchet). A file leaves a list when it is clean.
 [[lint.overrides]]
 files = [
-  "packages/common/lib/BunRequest.ts",
-  "packages/common/lib/BunResponse.ts",
-]
-[lint.overrides.rules]
-"@typescript-eslint/no-explicit-any" = "off"
-[[lint.overrides]]
-files = [
-  "packages/common/lib/BunRequest.ts",
-  "packages/common/lib/BunResponse.ts",
   "packages/common/lib/channel.ts",
   "packages/common/lib/contract/logger.ts",
   "packages/common/lib/cors.ts",
@@ -500,7 +491,6 @@ files = [
   "packages/common/lib/sse/response.ts",
   "packages/common/lib/sse/variants.ts",
   "packages/common/lib/sse/writer.ts",
-  "packages/common/lib/throttle.ts",
   "packages/common/lib/webRequest.ts",
   "packages/common/lib/webrtc/relay.ts",
   "packages/common/lib/webrtc/signalling.ts",
@@ -510,8 +500,6 @@ files = [
 "@typescript-eslint/consistent-type-assertions" = "off"
 [[lint.overrides]]
 files = [
-  "packages/common/lib/BunRequest.ts",
-  "packages/common/lib/BunResponse.ts",
   "packages/common/lib/channel.ts",
   "packages/common/lib/classDto.ts",
   "packages/common/lib/cors.ts",
@@ -554,7 +542,6 @@ files = [
   "packages/common/lib/sse/response.ts",
   "packages/common/lib/sse/variants.ts",
   "packages/common/lib/sse/writer.ts",
-  "packages/common/lib/throttle.ts",
   "packages/common/lib/types/responseTyping.ts",
   "packages/common/lib/types/returnTyping.ts",
   "packages/common/lib/webRequest.ts",
@@ -565,25 +552,6 @@ files = [
 ]
 [lint.overrides.rules]
 "no-restricted-syntax" = "off"
-[[lint.overrides]]
-files = [
-  "packages/common/lib/BunRequest.ts",
-  "packages/common/lib/BunResponse.ts",
-]
-[lint.overrides.rules]
-"@typescript-eslint/no-unsafe-argument" = "warn"
-[[lint.overrides]]
-files = [
-  "packages/common/lib/BunRequest.ts",
-  "packages/common/lib/BunResponse.ts",
-  "packages/common/lib/multipart/buffered.ts",
-]
-[lint.overrides.rules]
-"@typescript-eslint/no-unsafe-assignment" = "warn"
-[[lint.overrides]]
-files = ["packages/common/lib/BunRequest.ts"]
-[lint.overrides.rules]
-"@typescript-eslint/no-unsafe-member-access" = "warn"
 # END strict-types known
 
 [fmt]

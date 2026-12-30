@@ -1,6 +1,4 @@
 {
-  "packages/common/lib/BunRequest.ts": { "any": 7, "assertion": 48, "unknown": 34, "unsafe-argument": 1, "unsafe-assignment": 2, "unsafe-member-access": 1 },
-  "packages/common/lib/BunResponse.ts": { "any": 7, "assertion": 41, "unknown": 18, "unsafe-argument": 1, "unsafe-assignment": 1 },
   "packages/common/lib/channel.ts": { "assertion": 13, "unknown": 21 },
   "packages/common/lib/classDto.ts": { "unknown": 1 },
   "packages/common/lib/contract/logger.ts": { "assertion": 1 },
@@ -37,7 +35,7 @@
   "packages/common/lib/mtls/listener.ts": { "assertion": 1, "unknown": 5 },
   "packages/common/lib/mtls/require.ts": { "assertion": 2 },
   "packages/common/lib/mtls/tls.ts": { "assertion": 5, "unknown": 11 },
-  "packages/common/lib/multipart/buffered.ts": { "assertion": 1, "unsafe-assignment": 1 },
+  "packages/common/lib/multipart/buffered.ts": { "assertion": 1 },
   "packages/common/lib/multipart/busboyLimits.ts": { "assertion": 1 },
   "packages/common/lib/multipart/errors.ts": { "unknown": 1 },
   "packages/common/lib/multipart/fieldNames.ts": { "assertion": 2, "unknown": 2 },
@@ -54,7 +52,6 @@
   "packages/common/lib/sse/response.ts": { "assertion": 4, "unknown": 2 },
   "packages/common/lib/sse/variants.ts": { "assertion": 7, "unknown": 19 },
   "packages/common/lib/sse/writer.ts": { "assertion": 5, "unknown": 13 },
-  "packages/common/lib/throttle.ts": { "assertion": 20, "unknown": 32 },
   "packages/common/lib/types/responseTyping.ts": { "unknown": 2 },
   "packages/common/lib/types/returnTyping.ts": { "unknown": 2 },
   "packages/common/lib/webRequest.ts": { "assertion": 1, "unknown": 1 },

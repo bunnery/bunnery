@@ -18,6 +18,7 @@
  * anyway.
  */
 import { Buffer } from "node:buffer";
+import { nullRecord } from "../utils/nullRecord";
 
 /** The helpers busboy's own parser uses, from `busboy/lib/utils.js`. */
 interface BusboyUtils {
@@ -153,10 +154,14 @@ export interface BufferedMultipartFile {
    * the request's body too, as with a `File` from Bun's `formData()`.
    */
   data: Buffer;
-  /** busboy's file info. */
+  /** busboy's file info, typed as busboy's `FileInfo` is. */
   info: {
-    /** The file name (`filename*` over `filename`), its path stripped unless `preservePath`. */
-    filename: string | undefined;
+    /**
+     * The file name (`filename*` over `filename`), its path stripped unless
+     * `preservePath`. Typed a string as busboy's is; `undefined` at run time
+     * for a file part sent without one, as from busboy.
+     */
+    filename: string;
     /** The part's `Content-Transfer-Encoding`, lower-cased; `7bit` without one. */
     encoding: string;
     /** The part's type; `text/plain` without one. */
@@ -450,7 +455,7 @@ export function parseBufferedMultipart(
         }
       }
     } else {
-      const header: Record<string, string[]> = Object.create(null);
+      const header = nullRecord<string[]>();
       contentStart = parseHeaderBlock(body, headerStart, next, header);
       if (contentStart === -1) {
         return undefined;
@@ -504,7 +509,11 @@ export function parseBufferedMultipart(
           kind: "file",
           name: partName,
           data: body.subarray(contentStart, next),
-          info: { filename, encoding: partEncoding, mimeType: partType },
+          info: {
+            filename: filename!,
+            encoding: partEncoding,
+            mimeType: partType,
+          },
         });
       } else {
         // A value reaching the cap is truncated by busboy.
