@@ -11389,7 +11389,11 @@ that is paused — stopped, frozen, or blocked by a long synchronous handler or 
 slow disk — keeps its lock for up to ten seconds while its process is alive; a
 holder that died loses it after a second. Its heartbeat stops while it is
 paused, so one paused for longer than ten seconds is taken for one whose
-process id was reused, and loses the lock. Across hosts sharing a directory, a
+process id was reused, and loses the lock. A lock that does not yet say who
+holds it, because its holder has created it and not yet written its name, is
+broken only after ten seconds too: its holder may just be slow to write, on a
+loaded machine, and so a holder that died between the two leaves it for ten
+seconds. Across hosts sharing a directory, a
 lock is broken after a second without its heartbeat, so their clocks must
 agree to well under a second and the filesystem must keep `O_EXCL`, `rename`
 and modification times current.

@@ -466,6 +466,39 @@ function acquireLockGate(driver: object): (() => Promise<void>) | undefined {
 }
 
 /**
+ * Key of {@link FileDriver}'s write-lock judgement test seam: a hook awaited
+ * once a stale-looking write lock was opened and its age read, before its
+ * owner is read, so a test can change hands in exactly that moment. Never
+ * exported.
+ */
+const LOCK_JUDGE_GATE: unique symbol = Symbol.for(
+  "bun-jobs: FileDriver lockFile judge gate",
+);
+
+/**
+ * Key of {@link FileDriver}'s write-lock break test seam: a hook awaited
+ * after a lock judged abandoned was moved aside and before it is checked, so
+ * a test can take the freed path in exactly that moment. Never exported.
+ */
+const LOCK_BREAK_GATE: unique symbol = Symbol.for(
+  "bun-jobs: FileDriver lockFile break gate",
+);
+
+/** The write-lock judgement test seam set on `driver`, if a test set one. */
+function lockJudgeGate(driver: object): (() => Promise<void>) | undefined {
+  return LOCK_JUDGE_GATE in driver
+    ? seamHook(driver[LOCK_JUDGE_GATE])
+    : undefined;
+}
+
+/** The write-lock break test seam set on `driver`, if a test set one. */
+function lockBreakGate(driver: object): (() => Promise<void>) | undefined {
+  return LOCK_BREAK_GATE in driver
+    ? seamHook(driver[LOCK_BREAK_GATE])
+    : undefined;
+}
+
+/**
  * What a write lock file (`state.lock`, a queue state entry's `.lock`,
  * `lock.mutex`, `runlogs.lock`) holds: who took it. An earlier version wrote
  * a bare timestamp, which parses as no owner.
@@ -6333,9 +6366,16 @@ export class FileDriver implements JobsDriver {
       }
 
       const held = await this.#mtime(path);
-      if (held > 0 && Date.now() - held > LOCK_STALE_MS) {
-        const judged = await this.#readText(path);
-        if (!this.#abandonedLock(judged, held)) {
+      // Judged from one open file, its age and its owner both: read from the
+      // path one after the other, a release and the next holder's create in
+      // between paired the last holder's age with the new lock's text, empty
+      // until its owner is written, which read as abandoned.
+      const judged =
+        held > 0 && Date.now() - held > LOCK_STALE_MS
+          ? await this.#sightLock(path)
+          : null;
+      if (judged !== null && Date.now() - judged.touched > LOCK_STALE_MS) {
+        if (!this.#abandonedLock(judged.text, judged.touched)) {
           // Alive and on this host, merely paused: it will write once it
           // resumes, so it keeps its lock.
           await sleep(LOCK_RETRY_MS, { unref: true }).catch(() => {});
@@ -6349,19 +6389,27 @@ export class FileDriver implements JobsDriver {
         // lock the faster one has just created in its place — both then hold
         // it, which for `setQueueState` means two compare-and-sets winning.
         // Only one rename of a given file succeeds, and the file it moved is
-        // checked: still the one judged, and still stale, it is dropped;
-        // anything else was somebody's live lock, and goes back unless the
-        // path has been taken again meanwhile.
+        // checked: still the one judged (the same inode, not merely the same
+        // text) and still stale, it is dropped; anything else was somebody's
+        // live lock, and goes back unless the path has been taken again
+        // meanwhile. The path is checked for the judged file just before the
+        // rename too, which leaves that only the moment between the two.
+        if (!sameFile(await this.#identity(path), judged)) {
+          continue;
+        }
         const aside = `${path}.${newId()}.stale`;
         try {
           await rename(path, aside);
         } catch {
           continue;
         }
+        await lockBreakGate(this)?.();
 
+        const moved = await this.#identity(aside);
         if (
-          (await this.#readText(aside)) !== judged ||
-          Date.now() - (await this.#mtime(aside)) <= LOCK_STALE_MS
+          !sameFile(moved, judged) ||
+          moved === null ||
+          Date.now() - moved.touched <= LOCK_STALE_MS
         ) {
           await link(aside, path).catch(() => undefined);
         }
@@ -6403,20 +6451,81 @@ export class FileDriver implements JobsDriver {
   }
 
   /**
+   * The lock file at `path` as one file: its identity and age, and the text
+   * read from that same file, or `null` when there is none. Reading the age
+   * and the text through one open file is what keeps them about one lock.
+   */
+  async #sightLock(path: string): Promise<LockSighting | null> {
+    let file;
+    try {
+      file = await open(path, "r");
+    } catch {
+      return null;
+    }
+    try {
+      const facts = await file.stat();
+      await lockJudgeGate(this)?.();
+      const text = await file.readFile("utf8");
+      return { dev: facts.dev, ino: facts.ino, touched: facts.mtimeMs, text };
+    } catch {
+      return null;
+    } finally {
+      await file.close().catch(() => undefined);
+    }
+  }
+
+  /** The file at `path`'s identity and age, or `null` when there is none. */
+  async #identity(path: string): Promise<FileIdentity | null> {
+    try {
+      const facts = await stat(path);
+      return { dev: facts.dev, ino: facts.ino, touched: facts.mtimeMs };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Whether a lock file last touched at `touched`, and already older than
    * `LOCK_STALE_MS`, has been given up: its text names no owner (an earlier
-   * version's, or one crashed between create and write), or one on another
-   * host, which the age is all there is to go by for; or a process on this
-   * host that is gone, or has not touched it for `LOCK_ABANDONED_MS`
-   * ({@link holderGone}, which holds go by too).
+   * version's), or one on another host, which the age is all there is to go
+   * by for; or a process on this host that is gone, or has not touched it for
+   * `LOCK_ABANDONED_MS` ({@link holderGone}, which holds go by too). An empty
+   * lock is one whose creator has not written its owner yet, or crashed
+   * before it could: a creator held up between the two (a loaded machine) is
+   * still writing, so an empty lock is given up only past
+   * `LOCK_ABANDONED_MS`, like a live holder that stopped touching it.
    */
   #abandonedLock(text: string, touched: number): boolean {
+    if (text === "") {
+      return Date.now() - touched > LOCK_ABANDONED_MS;
+    }
     const owner = parseLockOwner(text);
     return holderGone(
       owner !== null && owner.host === lockHost() ? owner.pid : null,
       Date.now() - touched,
     );
   }
+}
+
+/** A file's identity and age, as a lock break checks it (see `#identity`). */
+interface FileIdentity {
+  /** The device the file is on. */
+  dev: number;
+  /** The file's inode on that device; a lock created afresh gets a new one. */
+  ino: number;
+  /** The file's modification time, in epoch milliseconds. */
+  touched: number;
+}
+
+/** A lock file as one file: its identity, age and text (see `#sightLock`). */
+interface LockSighting extends FileIdentity {
+  /** The text read from that same file: its owner, or `""` before it is written. */
+  text: string;
+}
+
+/** Whether two sightings are of one file, and neither is missing. */
+function sameFile(a: FileIdentity | null, b: FileIdentity | null): boolean {
+  return a !== null && b !== null && a.dev === b.dev && a.ino === b.ino;
 }
 
 /** A job log's line count, and the file it was counted in (see `#logCounts`). */
