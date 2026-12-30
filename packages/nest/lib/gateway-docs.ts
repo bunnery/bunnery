@@ -43,6 +43,7 @@ import type {
   JsonSchemaLike,
 } from "@bunnery/common/lib/docs";
 import type { LogValue, StandardSchemaV1 } from "@bunnery/common";
+import type { JsonObject, JsonValue } from "@bunnery/common/contract";
 import type { MetadataPlace } from "./reflection";
 import {
   DiscoveryService,
@@ -56,6 +57,7 @@ import {
   toAsyncApiSecurityScheme,
   toJsonSchema,
 } from "@bunnery/common/lib/docs";
+import { isJsonObject, isPlainObject } from "@bunnery/common/lib/docs/json";
 import { MessageEventTypes } from "./BunWebSocketAdapter";
 import { ENCRYPTED_METADATA } from "./encryption/encryption.constants";
 import { gatewayRoute } from "./gatewayRoute";
@@ -65,7 +67,6 @@ import {
   isStandardSchema,
   isString,
   methodOf,
-  propertyOf,
   readMetadata,
   readObject,
 } from "./reflection";
@@ -116,14 +117,15 @@ interface GatewayInfo {
   encrypted: boolean;
 }
 
-/** One object of the document being built: JSON, and JSON Schemas as their converters gave them. */
-type DocObject = Record<string, LogValue>;
+/** One object of the document being built: JSON, JSON Schemas included. */
+type DocObject = JsonObject;
 
-/** Whether `value` is a plain object. */
-function isPlainObject(value: unknown): value is DocObject {
-  if (typeof value !== "object" || value === null) return false;
-  const proto = Reflect.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
+/** A plain object a decorator recorded: its members are whatever the decorator was given. */
+type MetadataRecord = Readonly<Record<string, LogValue>>;
+
+/** Whether `value` is a plain object: a literal, or one with a null prototype. */
+function isMetadataRecord(value: unknown): value is MetadataRecord {
+  return isPlainObject(value);
 }
 
 /** Whether `value` is an `@Emits` map: each event's schema, or `null` for none. */
@@ -131,7 +133,7 @@ function isEmitsMap(
   value: unknown,
 ): value is Readonly<Record<string, StandardSchemaV1 | null>> {
   return (
-    isPlainObject(value) &&
+    isMetadataRecord(value) &&
     Object.values(value).every(
       (schema) => schema === null || isStandardSchema(schema),
     )
@@ -168,28 +170,28 @@ function keySafe(id: string): string {
 }
 
 /** JSON with sorted keys and no `$schema`, so two JSON Schemas compare by content. */
-function canonicalJson(value: LogValue): string {
-  return JSON.stringify(value, sortedKeys);
+function canonicalJson(value: JsonValue): string {
+  return JSON.stringify(sortedKeys(value));
 }
 
-/** {@link canonicalJson}'s replacer: an object's keys sorted, without `$schema`. */
-function sortedKeys(_key: string, child: LogValue): LogValue {
-  if (typeof child !== "object" || child === null || Array.isArray(child)) {
-    return child;
-  }
+/** {@link canonicalJson}'s copy: each object's keys sorted, without `$schema`. */
+function sortedKeys(value: JsonValue): JsonValue {
+  if (Array.isArray(value)) return value.map(sortedKeys);
+  if (!isJsonObject(value)) return value;
   const sorted: DocObject = {};
-  for (const key of Object.keys(child).sort()) {
-    if (key !== "$schema") {
-      sorted[key] = propertyOf(child, key);
+  for (const key of Object.keys(value).sort()) {
+    const child = value[key];
+    if (key !== "$schema" && child !== undefined) {
+      sorted[key] = sortedKeys(child);
     }
   }
   return sorted;
 }
 
 /** The gateway options a class carries (`GATEWAY_OPTIONS`), as an object. */
-function gatewayOptionsOf(metatype: object): DocObject {
+function gatewayOptionsOf(metatype: object): MetadataRecord {
   return (
-    readMetadata(isPlainObject, GATEWAY_OPTIONS, metatype, AS_ABSENT) ?? {}
+    readMetadata(isMetadataRecord, GATEWAY_OPTIONS, metatype, AS_ABSENT) ?? {}
   );
 }
 
@@ -296,7 +298,7 @@ export function gatewayAsyncApiOf(
         AS_ABSENT,
       );
       const record = readMetadata(
-        isPlainObject,
+        isMetadataRecord,
         MESSAGE_VALIDATE_METADATA,
         callback,
         AS_ABSENT,
