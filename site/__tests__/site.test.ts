@@ -280,33 +280,35 @@ describe("audit", () => {
 
   test("a page that cites a plan, and prose that only looks like one", async () => {
     const page = "security/rate-limits.md";
-    const problems = async (line: string) =>
-      (
-        await audit(
-          new Map(built).set(page, `${built.get(page) as string}\n${line}\n`),
-          { production: true },
-        )
-      ).join("\n");
-    // Each line is a whole audit of the site, so they run side by side.
-    const cited = await Promise.all(
-      [
-        "This follows the bun-security plan §3.5.",
-        "It was measured (the plan's evidence E2).",
-        "See [the sub-plan](https://github.com/x/y/blob/develop/docs/plans/a/README.md).",
-        "It landed in PR-C1.",
-      ].map(problems),
-    );
-    for (const found of cited)
-      expect(found).toContain(`${page}: it cites a plan`);
+    const cited = [
+      "This follows the bun-security plan §3.5.",
+      "It was measured (the plan's evidence E2).",
+      "See [the sub-plan](https://github.com/x/y/blob/develop/docs/plans/a/README.md).",
+      "It landed in PR-C1.",
+    ];
     // The negative control: an RFC's section and a hosting plan are not plans.
-    const plain = await Promise.all(
-      [
-        "It follows RFC 9111 §5.2.",
-        "The free plan allows 100,000 reads a day.",
-      ].map(problems),
+    const plain = [
+      "It follows RFC 9111 §5.2.",
+      "The free plan allows 100,000 reads a day.",
+    ];
+    // One audit of the whole site takes about 5 s on a quiet machine, so
+    // every line goes on one page, each on a line of its own, which the
+    // audit names by number.
+    const text = built.get(page) as string;
+    const first = text.split("\n").length + 1;
+    const lines = [...cited, ...plain];
+    const problems = (
+      await audit(new Map(built).set(page, `${text}\n${lines.join("\n")}\n`), {
+        production: true,
+      })
+    ).filter((problem) => problem.includes("it cites a plan"));
+    expect(problems).toEqual(
+      cited.map(
+        (line, index) =>
+          `${page}: it cites a plan, line ${first + index}: ${line}`,
+      ),
     );
-    for (const found of plain) expect(found).not.toContain("it cites a plan");
-  }, 30_000);
+  });
 
   test("what looks like a link inside a code block is code", async () => {
     // Code from a README, as @bunnery/client's validation section has it.
@@ -385,13 +387,15 @@ describe("audit", () => {
   });
 
   // It builds the whole site again and audits it twice, which grows with
-  // every page: past 5 s under a parallel run once the site passed 250 pages.
+  // every page: past 5 s under a parallel run once the site passed 250 pages,
+  // and at 900 pages about 37 s on a quiet 16-core machine (a 27 s build and
+  // two 5 s audits), so it has the build's own allowance, as beforeAll does.
   test("a test copy keeps search engines out", async () => {
     expect((await audit(built)).join("\n")).toContain(
       "search engines may list it",
     );
     expect(await audit(await buildSite())).toEqual([]);
-  }, 30_000);
+  }, 180_000);
 });
 
 describe("the files for AI assistants", () => {

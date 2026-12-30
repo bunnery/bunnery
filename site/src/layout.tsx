@@ -532,6 +532,10 @@ const packageItem = (section: Section, build: Build): MenuItem =>
         url: placeOf(section, build),
       };
 
+/** Where a site page sits in the menu: the Start page, the pages under it, then the others. */
+const startRank = (url: string): number =>
+  url === "/start/" ? 0 : url.startsWith("/start/") ? 1 : 2;
+
 /**
  * Every page of the site, as one tree: the site's own pages, every package
  * under the home page's areas with its groups and pages, and the links the
@@ -539,10 +543,11 @@ const packageItem = (section: Section, build: Build): MenuItem =>
  */
 export const siteMenu = (build: Build): MenuItem[] => [
   { title: "Home", url: "/" },
-  // The site's own pages, "Which package?" first, as on the home page.
+  // The site's own pages, "Which package?" first, as on the home page, then
+  // the pages under it ("Start a new app"), then the rest.
   ...[...build.pages.values()]
     .filter(({ section, url }) => !section && url !== "/" && url !== SEARCH)
-    .sort((a, b) => Number(b.url === "/start/") - Number(a.url === "/start/"))
+    .sort((a, b) => startRank(a.url) - startRank(b.url))
     .map(({ navTitle, url }) => ({ title: navTitle, url })),
   { title: "Every guide", url: SEARCH },
   ...AREAS.map((area) => ({
