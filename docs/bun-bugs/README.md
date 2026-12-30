@@ -42,6 +42,7 @@ it and the test that guards it.
 | [`node:https` does not report a verified client certificate](./node-https-peer-certificate-empty.md) | 1.4.2 to 1.4.5 | 1.5.0 | [#37251](https://github.com/oven-sh/bun/issues/37251), [#16834](https://github.com/oven-sh/bun/issues/16834) (both closed) | @bunnery/common's `serveMtls()` refuses an older Bun (`lib/mtls/front.ts`) |
 | [`RedisClient#eval`/`evalsha` declare their arguments as `string \| number`, though a `Uint8Array` is sent as its bytes](./redis-eval-args-declared-string-number.md) | `bun-types` 1.4.2 to 1.4.5 | `bun-types` 1.5.0 | [#49499](https://github.com/oven-sh/bun/pull/49499) (the fix) | @bunnery/cache's `scriptArguments` (`lib/drivers/redis.ts`) |
 | [`Bun.SQL` on SQLite runs other queries inside an open `sql.begin()` transaction (by design)](./sqlite-begin-shares-transaction.md) | 1.4.3, 1.4.5, 1.5.0 | will not change: intended | [#51452](https://github.com/oven-sh/bun/issues/51452) (closed, documented behaviour) | @bunnery/sql's SQLite lock (`lib/connection/sqlite-lock.ts`) |
+| [A browser build refuses `import process from "node:process"`](./browser-process-default-import.md) | 1.4.2, 1.5.0 | not yet | [#51904](https://github.com/oven-sh/bun/issues/51904) | @bunnery/ui's security bundle-safety negative control (`external: ["node:process"]`) |
 
 **On stable 1.5.0+9749a871a** (2026-12-19), the twelve reproductions marked
 in the "Fixed in" column exit 0, and each exits 1 on the release before the

@@ -77,6 +77,11 @@ describe("the security app's bundle", () => {
       entrypoints: [join(import.meta.dir, "fixtures", "pkg", "auth-import.ts")],
       target: "browser",
       throw: false,
+      // @bunnery/common's server code, which this import reaches, has
+      // `import process from "node:process"`, which Bun's browser build
+      // refuses (oven-sh/bun#51904); left external, the build goes on and
+      // the markers are what is tested.
+      external: ["node:process"],
     });
     // It builds: the markers, not a failed build, are what catch it.
     expect(result.success).toBe(true);
