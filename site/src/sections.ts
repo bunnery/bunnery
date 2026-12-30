@@ -793,6 +793,7 @@ export const sections: Section[] = [
           "how-to/cache-pages-per-language",
           "how-to/collapse-duplicate-requests",
           "how-to/share-idempotency-keys",
+          "how-to/use-a-body-field-as-the-idempotency-key",
           "how-to/cache-streamed-responses",
         ],
       },
