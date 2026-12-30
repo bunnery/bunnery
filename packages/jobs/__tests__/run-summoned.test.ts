@@ -15,6 +15,25 @@ import { reachError, reportUnreachable } from "./helpers/backends";
  */
 const DIES_WITH_WORKER = process.platform === "linux";
 
+/**
+ * The two ways each child-process case below runs. `seam`: the executor's
+ * start-mark seam is set (`UNMARKED_START`), so the children are not tied to
+ * the worker and only its own kill ends them, as on a platform without the
+ * kernel's parent-death signal: these keep the cases' first titles and
+ * assertions, and prove that kill on Linux too. Without it the children are
+ * tied to the worker as an app's are, and a child the worker leaves behind
+ * dies with it on Linux.
+ */
+const TIES = [
+  { seam: true, env: { UNMARKED_START: "1" }, title: "", orphaned: true },
+  {
+    seam: false,
+    env: {},
+    title: ", its children tied to it",
+    orphaned: !DIES_WITH_WORKER,
+  },
+] as const;
+
 // Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
 setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
@@ -639,73 +658,82 @@ describe("runSummoned, in a real process", () => {
 });
 
 describe("the close rule, with a child-process target", () => {
-  it("on a 5 s grace forces the close, finishes inside the grace and leaves no orphan", async () => {
-    const file = await pidFile();
-    const fixture = start(
-      { JOBS: "1", TARGET: "child-process", PROCESSOR: "spin", PID_FILE: file },
-      ["--bun-jobs-summon-id=five", "--bun-jobs-summon-grace-ms=5000"],
-    );
-    const pid = await childPid(file);
-    try {
-      // The right process: this worktree's spawn entry, a child of the fixture.
-      expect(inspect(pid).args).toContain(SpawnExecutor.entry);
-      await Bun.sleep(300);
-      const sent = fixture.signal("SIGTERM");
-      const { code, at } = await exitOf(fixture);
+  for (const tie of TIES) {
+    it(`on a 5 s grace forces the close, finishes inside the grace and leaves no orphan${tie.title}`, async () => {
+      const file = await pidFile();
+      const fixture = start(
+        {
+          JOBS: "1",
+          TARGET: "child-process",
+          PROCESSOR: "spin",
+          PID_FILE: file,
+          ...tie.env,
+        },
+        ["--bun-jobs-summon-id=five", "--bun-jobs-summon-grace-ms=5000"],
+      );
+      const pid = await childPid(file);
+      try {
+        // The right process: this worktree's spawn entry, a child of the fixture.
+        expect(inspect(pid).args).toContain(SpawnExecutor.entry);
+        await Bun.sleep(300);
+        const sent = fixture.signal("SIGTERM");
+        const { code, at } = await exitOf(fixture);
 
-      expect(code).toBe(0);
-      expect(fixture.lines.find(logged(CLOSING))?.fields).toMatchObject({
-        reason: "signal",
-        target: "child-process",
-        budget: expect.any(Number),
-        force: true,
-      });
-      expect(fixture.lines.some(logged(BACKSTOP))).toBe(false);
-      expect(fixture.lines.some(logged(STOPPED))).toBe(true);
-      expect(at - sent).toBeLessThan(5_000);
+        expect(code).toBe(0);
+        expect(fixture.lines.find(logged(CLOSING))?.fields).toMatchObject({
+          reason: "signal",
+          target: "child-process",
+          budget: expect.any(Number),
+          force: true,
+        });
+        expect(fixture.lines.some(logged(BACKSTOP))).toBe(false);
+        expect(fixture.lines.some(logged(STOPPED))).toBe(true);
+        expect(at - sent).toBeLessThan(5_000);
 
-      // Give a kill sent on the way out a moment to land, then look.
-      const until = Date.now() + 3_000;
-      while (inspect(pid).alive && Date.now() < until) {
-        await Bun.sleep(50);
+        // Give a kill sent on the way out a moment to land, then look.
+        const until = Date.now() + 3_000;
+        while (inspect(pid).alive && Date.now() < until) {
+          await Bun.sleep(50);
+        }
+        expect(inspect(pid).alive).toBe(false);
+      } finally {
+        killIfOurs(pid);
       }
-      expect(inspect(pid).alive).toBe(false);
-    } finally {
-      killIfOurs(pid);
-    }
-  }, 40_000);
+    }, 40_000);
 
-  it("negative control: a graceful close on a 5 s grace overruns into the backstop, and leaves the child to outlive it", async () => {
-    const file = await pidFile();
-    const fixture = start(
-      {
-        JOBS: "1",
-        TARGET: "child-process",
-        PROCESSOR: "spin",
-        PID_FILE: file,
-        PROBE: "draft",
-      },
-      ["--bun-jobs-summon-id=five", "--bun-jobs-summon-grace-ms=5000"],
-    );
-    const pid = await childPid(file);
-    try {
-      await Bun.sleep(300);
-      const sent = fixture.signal("SIGTERM");
-      const { code, at } = await exitOf(fixture);
+    it(`negative control: a graceful close on a 5 s grace overruns into the backstop, and ${tie.seam ? "orphans the child" : `leaves the child to outlive it${tie.title}`}`, async () => {
+      const file = await pidFile();
+      const fixture = start(
+        {
+          JOBS: "1",
+          TARGET: "child-process",
+          PROCESSOR: "spin",
+          PID_FILE: file,
+          PROBE: "draft",
+          ...tie.env,
+        },
+        ["--bun-jobs-summon-id=five", "--bun-jobs-summon-grace-ms=5000"],
+      );
+      const pid = await childPid(file);
+      try {
+        await Bun.sleep(300);
+        const sent = fixture.signal("SIGTERM");
+        const { code, at } = await exitOf(fixture);
 
-      expect(code).toBe(0);
-      expect(fixture.lines.find(logged(CLOSING))?.fields?.force).toBe(false);
-      expect(fixture.lines.some(logged(BACKSTOP))).toBe(true);
-      expect(fixture.lines.some(logged(STOPPED))).toBe(false);
-      expect(at - sent).toBeGreaterThanOrEqual(4_750 - EARLY);
-      await Bun.sleep(500);
-      // The backstop cut the target's close short: the child survived it,
-      // and only the kernel, on Linux, ended it with the worker.
-      expect(inspect(pid).alive).toBe(!DIES_WITH_WORKER);
-    } finally {
-      killIfOurs(pid);
-    }
-  }, 40_000);
+        expect(code).toBe(0);
+        expect(fixture.lines.find(logged(CLOSING))?.fields?.force).toBe(false);
+        expect(fixture.lines.some(logged(BACKSTOP))).toBe(true);
+        expect(fixture.lines.some(logged(STOPPED))).toBe(false);
+        expect(at - sent).toBeGreaterThanOrEqual(4_750 - EARLY);
+        await Bun.sleep(500);
+        // The backstop cut the target's close short: the child survived it,
+        // and only the kernel, on Linux, ends one tied to the worker.
+        expect(inspect(pid).alive).toBe(tie.orphaned);
+      } finally {
+        killIfOurs(pid);
+      }
+    }, 40_000);
+  }
 
   it("on a 30 s grace closes gracefully, with the jobs' timeout the rule computes", async () => {
     const file = await pidFile();
@@ -1162,7 +1190,10 @@ for (const backend of EDGE_BACKENDS) {
 
   describe(`stops at the edges on ${backend.name}`, () => {
     /** Runs a child-process spin target, SIGTERMs it with no grace, and reports. */
-    async function zeroGrace(probe?: "no-floor"): Promise<{
+    async function zeroGrace(
+      tie: (typeof TIES)[number],
+      probe?: "no-floor",
+    ): Promise<{
       fixture: Fixture;
       code: number;
       pid: number;
@@ -1187,6 +1218,7 @@ for (const backend of EDGE_BACKENDS) {
           PROCESSOR: "spin",
           PID_FILE: file,
           ...(probe ? { PROBE: probe } : {}),
+          ...tie.env,
         },
         ["--bun-jobs-summon-id=zero", "--bun-jobs-summon-grace-ms=0"],
       );
@@ -1240,30 +1272,35 @@ for (const backend of EDGE_BACKENDS) {
       expect(at - sent).toBeLessThan(3_000);
     }, 30_000);
 
-    it("forces the close, which kills the child before the backstop can fire", async () => {
-      const { fixture, code, aliveAfter } = await zeroGrace();
-
-      expect(code).toBe(0);
-      expect(fixture.lines.find(logged(CLOSING))?.fields).toMatchObject({
-        reason: "signal",
-        force: true,
-      });
-      expect(fixture.lines.some(logged(STOPPED))).toBe(true);
-      expect(fixture.lines.some(logged(BACKSTOP))).toBe(false);
-      expect(aliveAfter).toBe(false);
-    }, 40_000);
-
-    // Memory's forced close takes no I/O before the kill, so a timer armed for
-    // "now" cannot beat it there; the round trip is what the servers add.
-    if (backend.name !== "memory") {
-      it("negative control: with no floor the backstop fires first, and leaves the child to outlive the close", async () => {
-        const { fixture, code, aliveAfter } = await zeroGrace("no-floor");
+    for (const tie of TIES) {
+      it(`forces the close, which kills the child before the backstop can fire${tie.title}`, async () => {
+        const { fixture, code, aliveAfter } = await zeroGrace(tie);
 
         expect(code).toBe(0);
-        expect(fixture.lines.some(logged(BACKSTOP))).toBe(true);
-        expect(fixture.lines.some(logged(STOPPED))).toBe(false);
-        expect(aliveAfter).toBe(!DIES_WITH_WORKER);
+        expect(fixture.lines.find(logged(CLOSING))?.fields).toMatchObject({
+          reason: "signal",
+          force: true,
+        });
+        expect(fixture.lines.some(logged(STOPPED))).toBe(true);
+        expect(fixture.lines.some(logged(BACKSTOP))).toBe(false);
+        expect(aliveAfter).toBe(false);
       }, 40_000);
+
+      // Memory's forced close takes no I/O before the kill, so a timer armed for
+      // "now" cannot beat it there; the round trip is what the servers add.
+      if (backend.name !== "memory") {
+        it(`negative control: with no floor the backstop fires first, and ${tie.seam ? "orphans the child" : `leaves the child to outlive the close${tie.title}`}`, async () => {
+          const { fixture, code, aliveAfter } = await zeroGrace(
+            tie,
+            "no-floor",
+          );
+
+          expect(code).toBe(0);
+          expect(fixture.lines.some(logged(BACKSTOP))).toBe(true);
+          expect(fixture.lines.some(logged(STOPPED))).toBe(false);
+          expect(aliveAfter).toBe(tie.orphaned);
+        }, 40_000);
+      }
     }
   });
 }
@@ -1325,6 +1362,8 @@ for (const backend of ESCALATION_BACKENDS) {
      * whether the child outlived the process.
      */
     async function signalMidClose(
+      /** Whether the children are tied to the worker; see `TIES`. */
+      tie: (typeof TIES)[number],
       /** Where the close is when the signal lands. */
       phase: "drain" | "target-close",
       /** `"no-escalate"` for the negative control. */
@@ -1363,6 +1402,7 @@ for (const backend of ESCALATION_BACKENDS) {
           DEADLINE_IN_MS: "16000",
           OPTIONS: JSON.stringify({ idleFor: 60_000 }),
           ...(probe ? { PROBE: probe } : {}),
+          ...tie.env,
         },
         [
           "--bun-jobs-summon-id=escalate",
@@ -1401,55 +1441,57 @@ for (const backend of ESCALATION_BACKENDS) {
       }
     }
 
-    for (const phase of ["drain", "target-close"] as const) {
-      const where =
-        phase === "drain"
-          ? "while the close waits on the attempt"
-          : "during the target's graceful close";
+    for (const tie of TIES) {
+      for (const phase of ["drain", "target-close"] as const) {
+        const where =
+          phase === "drain"
+            ? "while the close waits on the attempt"
+            : "during the target's graceful close";
 
-      it(`SIGTERM ${where} forces the close, exits promptly and kills the child`, async () => {
-        const { fixture, code, sent, exitAt, aliveBefore, aliveAfter } =
-          await signalMidClose(phase);
+        it(`SIGTERM ${where} forces the close, exits promptly and kills the child${tie.title}`, async () => {
+          const { fixture, code, sent, exitAt, aliveBefore, aliveAfter } =
+            await signalMidClose(tie, phase);
 
-        expect(code).toBe(0);
-        // A graceful deadline close, with about 1,250 ms for the jobs.
-        const fields = fixture.lines.find(logged(CLOSING))?.fields ?? {};
-        expect(fields).toMatchObject({
-          reason: "deadline",
-          target: "child-process",
-          force: false,
-        });
-        expect(fields.timeout as number).toBeLessThanOrEqual(1_250);
-        expect(fields.timeout as number).toBeGreaterThan(1_250 - 500);
-        // The child ignored everything but a kill until the signal.
-        expect(aliveBefore).toBe(true);
-        expect(
-          fixture.lines.some(logged("Summoned worker already stopping")),
-        ).toBe(true);
-        expect(fixture.lines.some(logged(BACKSTOP))).toBe(false);
-        expect(fixture.lines.find(logged(STOPPED))?.fields).toMatchObject({
-          reason: "deadline",
-          code: 0,
-        });
-        expect(exitAt - sent).toBeLessThan(ESCALATION_PROMPT);
-        expect(aliveAfter).toBe(false);
-      }, 40_000);
+          expect(code).toBe(0);
+          // A graceful deadline close, with about 1,250 ms for the jobs.
+          const fields = fixture.lines.find(logged(CLOSING))?.fields ?? {};
+          expect(fields).toMatchObject({
+            reason: "deadline",
+            target: "child-process",
+            force: false,
+          });
+          expect(fields.timeout as number).toBeLessThanOrEqual(1_250);
+          expect(fields.timeout as number).toBeGreaterThan(1_250 - 500);
+          // The child ignored everything but a kill until the signal.
+          expect(aliveBefore).toBe(true);
+          expect(
+            fixture.lines.some(logged("Summoned worker already stopping")),
+          ).toBe(true);
+          expect(fixture.lines.some(logged(BACKSTOP))).toBe(false);
+          expect(fixture.lines.find(logged(STOPPED))?.fields).toMatchObject({
+            reason: "deadline",
+            code: 0,
+          });
+          expect(exitAt - sent).toBeLessThan(ESCALATION_PROMPT);
+          expect(aliveAfter).toBe(false);
+        }, 40_000);
 
-      it(`negative control: without the escalation, SIGTERM ${where} leaves the backstop to exit, and the child to outlive the close`, async () => {
-        const { fixture, code, sent, exitAt, aliveBefore, aliveAfter } =
-          await signalMidClose(phase, "no-escalate");
+        it(`negative control: without the escalation, SIGTERM ${where} leaves the backstop to exit, and ${tie.seam ? "orphans the child" : `the child to outlive the close${tie.title}`}`, async () => {
+          const { fixture, code, sent, exitAt, aliveBefore, aliveAfter } =
+            await signalMidClose(tie, phase, "no-escalate");
 
-        expect(code).toBe(0);
-        expect(aliveBefore).toBe(true);
-        expect(fixture.lines.some(logged(BACKSTOP))).toBe(true);
-        expect(fixture.lines.some(logged(STOPPED))).toBe(false);
-        expect(exitAt - sent).toBeGreaterThanOrEqual(
-          ESCALATION_GRACE - 250 - EARLY,
-        );
-        // The backstop cut the target's close short: the child survived it,
-        // and only the kernel, on Linux, ended it with the worker.
-        expect(aliveAfter).toBe(!DIES_WITH_WORKER);
-      }, 40_000);
+          expect(code).toBe(0);
+          expect(aliveBefore).toBe(true);
+          expect(fixture.lines.some(logged(BACKSTOP))).toBe(true);
+          expect(fixture.lines.some(logged(STOPPED))).toBe(false);
+          expect(exitAt - sent).toBeGreaterThanOrEqual(
+            ESCALATION_GRACE - 250 - EARLY,
+          );
+          // The backstop cut the target's close short: the child survived it,
+          // and only the kernel, on Linux, ends one tied to the worker.
+          expect(aliveAfter).toBe(tie.orphaned);
+        }, 40_000);
+      }
     }
   });
 }

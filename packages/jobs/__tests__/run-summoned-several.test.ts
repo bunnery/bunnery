@@ -744,99 +744,109 @@ describe("runSummoned(workers[]): the runner's pitfalls across workers", () => {
   // child-process target, whose close takes longest.
   const QUEUES = ["thumbs", "renders"];
 
-  it("sizes the one close for the longest target, and leaves no child running after the exit", async () => {
-    const file = await pidFile();
-    const fixture = start(
-      {
-        CHILD_QUEUE: "renders",
-        PID_FILE: file,
-        PRE_JOBS: JSON.stringify({ renders: 1 }),
-        OPTIONS: QUICK({ idleFor: 60_000 }),
-      },
-      [
-        ...argsFor("sm_child", testNamespace("several-child"), QUEUES),
-        `${SUMMON_ARGS.graceMs}=5000`,
-      ],
-    );
-    const pid = await childPid(file);
-    try {
-      // The right process: this worktree's spawn entry.
-      expect(inspect(pid).args).toContain(SpawnExecutor.entry);
-      await Bun.sleep(300);
-      const sent = Date.now();
-      fixture.proc.kill("SIGTERM");
-      const { code, at } = await exitOf(fixture);
-
-      // Not `await fixture.stderr`: an orphaned child holds that pipe open.
-      expect(code).toBe(0);
-      // A 5 s grace cannot cover a child-process target's graceful close
-      // (4.5 s) plus the tail: forced, for both workers, in one decision.
-      expect(closingOf(fixture)?.fields).toMatchObject({
-        reason: "signal",
-        target: "child-process",
-        force: true,
-        queues: QUEUES,
-      });
-      expect(backstopped(fixture)).toBe(false);
-      expect(at - sent).toBeLessThan(5_000);
-      expect(
-        fixture.lines
-          .filter((line) => line.event === "closed")
-          .map((line) => line.queue)
-          .sort(),
-      ).toEqual(["renders", "thumbs"]);
-      // Nothing left running once the process has gone.
-      expect(await aliveAfter(pid, 3_000)).toBe(false);
-    } finally {
-      killIfOurs(pid);
-    }
-  });
-
-  it("a signal during a graceful close escalates every worker's close, and kills the child", async () => {
-    const file = await pidFile();
-    // A graceful deadline close 3 s in, then SIGTERM on a 3 s grace.
-    const fixture = start(
-      {
-        CHILD_QUEUE: "renders",
-        PID_FILE: file,
-        PRE_JOBS: JSON.stringify({ renders: 1 }),
-        DEADLINE_IN_MS: "10000",
-        OPTIONS: QUICK({ idleFor: 60_000 }),
-      },
-      [
-        ...argsFor("sm_escalate", testNamespace("several-escalate"), QUEUES),
-        `${SUMMON_ARGS.graceMs}=3000`,
-      ],
-    );
-    const pid = await childPid(file);
-    try {
-      const closing = await fixture.waitFor(
-        (line) =>
-          line.event === "log" &&
-          (line.message ?? "").startsWith("Summoned worker closing"),
+  // Each twice: with the executor's start-mark seam (`UNMARKED_START`), its
+  // children are not tied to the process, so only the workers' own kill can
+  // end them, on Linux too; without it they are tied as an app's are, and on
+  // Linux the kernel would end them with the process anyway.
+  for (const seam of [true, false]) {
+    const tied = seam ? "" : ", its children tied to it";
+    const tie: Record<string, string> = seam ? { UNMARKED_START: "1" } : {};
+    it(`sizes the one close for the longest target, and leaves no child running after the exit${tied}`, async () => {
+      const file = await pidFile();
+      const fixture = start(
+        {
+          ...tie,
+          CHILD_QUEUE: "renders",
+          PID_FILE: file,
+          PRE_JOBS: JSON.stringify({ renders: 1 }),
+          OPTIONS: QUICK({ idleFor: 60_000 }),
+        },
+        [
+          ...argsFor("sm_child", testNamespace("several-child"), QUEUES),
+          `${SUMMON_ARGS.graceMs}=5000`,
+        ],
       );
-      expect(closing.fields).toMatchObject({
-        reason: "deadline",
-        target: "child-process",
-        force: false,
-      });
-      await Bun.sleep(Math.max(0, closing.at + 300 - Date.now()));
-      expect(inspect(pid).alive).toBe(true);
-      const sent = Date.now();
-      fixture.proc.kill("SIGTERM");
-      const { code, at } = await exitOf(fixture);
+      const pid = await childPid(file);
+      try {
+        // The right process: this worktree's spawn entry.
+        expect(inspect(pid).args).toContain(SpawnExecutor.entry);
+        await Bun.sleep(300);
+        const sent = Date.now();
+        fixture.proc.kill("SIGTERM");
+        const { code, at } = await exitOf(fixture);
 
-      // Not `await fixture.stderr`: an orphaned child holds that pipe open.
-      expect(code).toBe(0);
-      expect(backstopped(fixture)).toBe(false);
-      expect(stopped(fixture)).toMatchObject({ reason: "deadline", code: 0 });
-      // The kill and its reaping, well before the 2,750 ms backstop.
-      expect(at - sent).toBeLessThan(1_500 + SLACK / 3);
-      expect(await aliveAfter(pid, 1_000)).toBe(false);
-    } finally {
-      killIfOurs(pid);
-    }
-  });
+        // Not `await fixture.stderr`: an orphaned child holds that pipe open.
+        expect(code).toBe(0);
+        // A 5 s grace cannot cover a child-process target's graceful close
+        // (4.5 s) plus the tail: forced, for both workers, in one decision.
+        expect(closingOf(fixture)?.fields).toMatchObject({
+          reason: "signal",
+          target: "child-process",
+          force: true,
+          queues: QUEUES,
+        });
+        expect(backstopped(fixture)).toBe(false);
+        expect(at - sent).toBeLessThan(5_000);
+        expect(
+          fixture.lines
+            .filter((line) => line.event === "closed")
+            .map((line) => line.queue)
+            .sort(),
+        ).toEqual(["renders", "thumbs"]);
+        // Nothing left running once the process has gone.
+        expect(await aliveAfter(pid, 3_000)).toBe(false);
+      } finally {
+        killIfOurs(pid);
+      }
+    });
+
+    it(`a signal during a graceful close escalates every worker's close, and kills the child${tied}`, async () => {
+      const file = await pidFile();
+      // A graceful deadline close 3 s in, then SIGTERM on a 3 s grace.
+      const fixture = start(
+        {
+          ...tie,
+          CHILD_QUEUE: "renders",
+          PID_FILE: file,
+          PRE_JOBS: JSON.stringify({ renders: 1 }),
+          DEADLINE_IN_MS: "10000",
+          OPTIONS: QUICK({ idleFor: 60_000 }),
+        },
+        [
+          ...argsFor("sm_escalate", testNamespace("several-escalate"), QUEUES),
+          `${SUMMON_ARGS.graceMs}=3000`,
+        ],
+      );
+      const pid = await childPid(file);
+      try {
+        const closing = await fixture.waitFor(
+          (line) =>
+            line.event === "log" &&
+            (line.message ?? "").startsWith("Summoned worker closing"),
+        );
+        expect(closing.fields).toMatchObject({
+          reason: "deadline",
+          target: "child-process",
+          force: false,
+        });
+        await Bun.sleep(Math.max(0, closing.at + 300 - Date.now()));
+        expect(inspect(pid).alive).toBe(true);
+        const sent = Date.now();
+        fixture.proc.kill("SIGTERM");
+        const { code, at } = await exitOf(fixture);
+
+        // Not `await fixture.stderr`: an orphaned child holds that pipe open.
+        expect(code).toBe(0);
+        expect(backstopped(fixture)).toBe(false);
+        expect(stopped(fixture)).toMatchObject({ reason: "deadline", code: 0 });
+        // The kill and its reaping, well before the 2,750 ms backstop.
+        expect(at - sent).toBeLessThan(1_500 + SLACK / 3);
+        expect(await aliveAfter(pid, 1_000)).toBe(false);
+      } finally {
+        killIfOurs(pid);
+      }
+    });
+  }
 
   it("a stop while one worker is still connecting forces that one at once, and lets a ready one finish its job", async () => {
     const file = await pidFile();

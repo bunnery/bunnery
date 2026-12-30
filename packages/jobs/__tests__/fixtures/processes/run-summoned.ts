@@ -3,6 +3,7 @@ import type {
   DriverConfig,
   JobsDriver,
   RunSummonedOptions,
+  SpawnOptions,
   WorkerTarget,
   WorkerTargetFactory,
 } from "../../../lib/index";
@@ -59,6 +60,10 @@ import { RUN_SUMMONED_PROBE } from "../../../lib/summon/worker";
  *   it, as before a forced close could escalate one (#207), for the negative
  *   control of that escalation.
  * - `PID_FILE`: where a file processor writes its pid.
+ * - `UNMARKED_START=1`: the `child-process` target's children are not tied to
+ *   this process (the executor's start-mark seam), so on Linux too only the
+ *   worker's own kill can end them, as on a platform without the kernel's
+ *   parent-death signal. Read here; the children get only their allowlist.
  * - `LEAK_TIMER=1`: leaves a ref'd timer behind after the result, the
  *   negative control for "no timer left".
  * - `BEFORE_EXIT`: passes a `beforeExit` that reports `before-exit` and then:
@@ -171,11 +176,26 @@ const hangingTarget: WorkerTargetFactory = () => ({
   close: async () => await new Promise<void>(() => {}),
 });
 
+/** The `child-process` target's `spawn`: the start-mark seam, when asked. */
+const spawn: SpawnOptions = {};
+if (env.UNMARKED_START === "1") {
+  Reflect.set(
+    spawn,
+    Symbol.for("bun-jobs: SpawnExecutor unmarked start"),
+    true,
+  );
+}
+
 const target: WorkerTarget =
   targetKind === "custom-hang"
     ? hangingTarget
     : targetKind === "child-process"
-      ? { kind: "child-process", closeTimeout: 30_000, killTimeout: 30_000 }
+      ? {
+          kind: "child-process",
+          closeTimeout: 30_000,
+          killTimeout: 30_000,
+          spawn,
+        }
       : "in-process";
 
 /**
