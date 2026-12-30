@@ -1,5 +1,5 @@
 /**
- * Cache keys for the method decorators (plan §10.2): positional templates
+ * Cache keys for the method decorators: positional templates
  * (`"orgs:{0}:page:{1.page}"`) and the default key, `ClassName.method:` plus a
  * stable hash of the arguments.
  *

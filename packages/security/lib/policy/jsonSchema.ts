@@ -1,5 +1,5 @@
 /**
- * The policy format as a JSON Schema (draft 2020-12, PR-AN2): what the
+ * The policy format as a JSON Schema (draft 2020-12): what the
  * control plane's OpenAPI document publishes as the `SecurityPolicy`
  * component, so a client can type a policy and build forms from it.
  *
