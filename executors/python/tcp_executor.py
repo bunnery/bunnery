@@ -136,6 +136,24 @@ class Session:
             except OSError:
                 self.closed = True
 
+    def refuse(self, code: str, nonce: Any, **extra: Any) -> bool:
+        """Refuses a ``hello`` whose MAC verified: a ``close`` naming ``code`` in the ``welcome``'s place.
+
+        It goes at seq 0 with HANDSHAKE, MAC'd with the ``hello``'s nonce under
+        the key that verified it, since TCP carries no close reason. A ``hello``
+        with no usable nonce gets none. Answers ``False``, the handshake's result.
+        """
+        if isinstance(nonce, str) and protocol.NONCE_PATTERN.fullmatch(nonce) is not None:
+            json_text = protocol.dumps({"op": "close", "code": code, **extra, "at": protocol.now_ms()}).decode()
+            with self.lock:
+                frame = protocol.encode_binary(json_text, sid=nonce, direction="e", pn=self.pn, seq=0, ack=0, key=self.key)
+                self.pn += 1
+                try:
+                    self.conn.sendall(struct.pack(">I", len(frame)) + frame)
+                except OSError:
+                    self.closed = True
+        return False
+
     def read_frame(self) -> bytes:
         (length,) = struct.unpack(">I", read_exact(self.conn, 4))
         if length > MAX_FRAME_BYTES or length < 64:
@@ -173,26 +191,28 @@ class Session:
     # The handshake.
 
     def handshake(self) -> bool:
-        """Answers a valid ``hello`` with ``welcome``; refuses any other by closing, as TCP carries no reason."""
+        """Answers a valid ``hello`` with ``welcome``; one that does not verify gets no answer: nothing is signed for a stranger."""
         if read_exact(self.conn, len(protocol.PREFACE)) != protocol.PREFACE:
             return False
         try:
             opened = protocol.open_binary(self.read_frame(), sid="-", direction="g", keys=KEYS, max_bytes=MAX_FRAME_BYTES)
         except protocol.FrameRefused:
             return False  # SIGNATURE_INVALID, or not a frame at all.
+        # It verified: from here on, a refusal is signed with the key that did.
+        self.key = KEYS[opened["key"]]
         hello = opened["message"]
         now = protocol.now_ms()
         t = hello.get("t")
         nonce = hello.get("nonce")
         if hello.get("op") != "hello" or hello.get("role") != "gateway" or not isinstance(nonce, str) or protocol.NONCE_PATTERN.fullmatch(nonce) is None:
-            return False  # VALIDATION
+            return self.refuse("VALIDATION", nonce)
         if not protocol.is_int(t, 0) or abs(now - t * 1000) > protocol.WINDOW_MS:
-            return False  # SIGNATURE_TIMESTAMP
+            return self.refuse("SIGNATURE_TIMESTAMP", nonce)
         if not NONCES.remember(nonce, t * 1000 + protocol.WINDOW_MS + 1, now):
-            return False  # REPLAYED
+            return self.refuse("REPLAYED", nonce)
         protocols = hello.get("protocols")
         if not isinstance(protocols, list) or 1 not in protocols:
-            return False  # UNSUPPORTED_PROTOCOL
+            return self.refuse("UNSUPPORTED_PROTOCOL", nonce, supported=[1])
         if hello.get("seal") is True or not (TLS_CERT or loopback(self.conn)):
             return False  # A session that must be sealed, which this executor cannot.
         self.peer_pn = opened["pn"]
@@ -203,8 +223,6 @@ class Session:
             self.heartbeat_ms = max(self.heartbeat_ms, int(asked))
         if protocol.is_int(want.get("ackDelayMs"), 0):
             self.ack_delay_ms = min(int(want["ackDelayMs"]), MAX_ACK_DELAY_MS)
-        # Everything from the welcome on is MAC'd with the key that verified the hello.
-        self.key = KEYS[opened["key"]]
         own = protocol.b64url(os.urandom(16))
         timing: dict[str, Any] = {"heartbeatMs": self.heartbeat_ms}
         if protocol.is_int(want.get("keepaliveMs"), 1):

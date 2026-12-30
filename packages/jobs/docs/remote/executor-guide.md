@@ -134,7 +134,13 @@ It listens on `port`, else the `PORT` variable, else 7443, or on `unix`, a
 socket path; `tls: { cert, key, ca? }` works as for `serveHttp()`, and
 `healthPort` answers `/healthz` and `/readyz` over HTTP for a load
 balancer. `server.stop()` tells each session it is draining before closing
-it.
+it. It answers a `hello` it verified but refuses (a clock more than five
+minutes off, a replayed nonce, no version in common) with a signed refusal
+in the `welcome`'s place, which names the code to the worker, and signs
+nothing for a `hello` it cannot verify ([What it does not
+do](transports/tcp.md#what-it-does-not-do)). An executor written in another
+language does the same: its binary frame has to carry that refusal, which
+[Appendix V](PROTOCOL.md#appendix-v-test-vectors) has a vector for.
 
 Anywhere else, hand it the request **unread**: the signature covers the
 exact bytes sent, so the executor reads the body itself.

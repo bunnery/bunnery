@@ -84,7 +84,7 @@ The steps, the worker's code and the certificate: [Run a @bunnery/jobs executor 
 - **Stopping it drains.** On `SIGTERM` it refuses new jobs, finishes the ones it runs, and exits.
 - **Give remote jobs a timeout.** A stopped executor is noticed by the job's own `timeout` over `"http"`, and sooner over `"http-stream"`.
 
-To write an executor in a language with no reference, start from [the protocol](https://github.com/bunnery/bunnery/blob/develop/packages/jobs/docs/remote/PROTOCOL.md): every message, signature and test vector is there.
+To write an executor in a language with no reference, start from [the protocol](https://github.com/bunnery/bunnery/blob/develop/packages/jobs/docs/remote/PROTOCOL.md): every message, signature and test vector is there. Over `tcp`, when you refuse a `hello` whose signature verified, send the signed refusal frame in the `welcome`'s place so the worker learns why, and never answer a `hello` whose signature does not verify.
 
 ## Next
 

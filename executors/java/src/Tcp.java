@@ -94,6 +94,29 @@ final class Tcp {
     return op.equals("hello") || op.equals("welcome") || op.equals("ack");
   }
 
+  /**
+   * A refusal: a {@code close} at seq 0, sent in the {@code welcome}'s place
+   * for a {@code hello} that verified, MAC'd with that {@code hello}'s nonce.
+   */
+  static boolean isRefusal(String op, long seq) {
+    return op.equals("close") && seq == 0;
+  }
+
+  /** seq is 0 exactly for {@code hello}, {@code welcome}, {@code ack} and a refusal. */
+  static boolean seqFits(String op, long seq) {
+    return (seq == 0) == (unsequenced(op) || isRefusal(op, seq));
+  }
+
+  /** HANDSHAKE is set on {@code hello}, {@code welcome} and a refusal. */
+  static boolean isHandshake(String op, long seq) {
+    return op.equals("hello") || op.equals("welcome") || isRefusal(op, seq);
+  }
+
+  /** {@link #sidFits}, and a refusal is MAC'd with a nonce alone. */
+  static boolean frameFits(String op, long seq, String sid) {
+    return isRefusal(op, seq) ? NONCE.matcher(sid).matches() : sidFits(op, sid);
+  }
+
   /** A frame refused, with its reason: too-large, malformed, mac or context. */
   static final class FrameRefused extends Exception {
     private static final long serialVersionUID = 1L;
@@ -209,10 +232,10 @@ final class Tcp {
    */
   static byte[] encode(String json, String sid, String dir, long pn, long seq, long ack, String key, byte[] sealKey) throws GeneralSecurityException {
     String op = opOf(json);
-    if ((seq == 0) != unsequenced(op) || !sidFits(op, sid)) {
+    if (!seqFits(op, seq) || !frameFits(op, seq, sid)) {
       throw new IllegalArgumentException("\"" + op + "\" cannot be sent with seq " + seq + " under sid " + sid);
     }
-    int flags = (seq > 0 ? FLAG_SEQUENCED : 0) | (op.equals("hello") || op.equals("welcome") ? FLAG_HANDSHAKE : 0) | (sealKey == null ? 0 : FLAG_SEALED);
+    int flags = (seq > 0 ? FLAG_SEQUENCED : 0) | (isHandshake(op, seq) ? FLAG_HANDSHAKE : 0) | (sealKey == null ? 0 : FLAG_SEALED);
     ByteBuffer header = ByteBuffer.allocate(HEADER_BYTES);
     header.put((byte) 'B').put((byte) 'J').put((byte) 1).put((byte) flags);
     header.position(12);
@@ -333,13 +356,13 @@ final class Tcp {
     }
     Map<String, Object> message = (Map<String, Object>) parsed;
     String op = (String) message.get("op");
-    if ((seq == 0) != unsequenced(op)) {
-      throw new FrameRefused("context", "seq " + seq + " cannot carry \"" + op + "\": 0 is for hello, welcome and ack");
+    if (!seqFits(op, seq)) {
+      throw new FrameRefused("context", "seq " + seq + " cannot carry \"" + op + "\": 0 is for hello, welcome, ack and a refusal's close");
     }
-    if ((op.equals("hello") || op.equals("welcome")) != ((flags & FLAG_HANDSHAKE) != 0)) {
-      throw new FrameRefused("context", "HANDSHAKE is set exactly on hello and welcome");
+    if (isHandshake(op, seq) != ((flags & FLAG_HANDSHAKE) != 0)) {
+      throw new FrameRefused("context", "HANDSHAKE is set exactly on hello, welcome and a refusal's close");
     }
-    if (!sidFits(op, sid)) {
+    if (!frameFits(op, seq, sid)) {
       throw new FrameRefused("context", "\"" + op + "\" cannot be MAC'd with this sid");
     }
     return new Opened(pn, seq, ack, message, json, keyIndex);
@@ -478,7 +501,42 @@ final class Tcp {
       }
     }
 
-    /** Answers a valid {@code hello} with {@code welcome}; any other is refused by closing, as TCP carries no reason. */
+    /**
+     * Refuses a {@code hello} whose MAC verified: a {@code close} naming
+     * {@code code} in the {@code welcome}'s place, at seq 0 with HANDSHAKE,
+     * MAC'd with the {@code hello}'s nonce under the key that verified it,
+     * since TCP carries no close reason. A {@code hello} with no usable nonce
+     * gets none. Answers what to throw.
+     */
+    synchronized Closed refuse(String code, Object nonce, List<Object> supported) {
+      if (nonce instanceof String text && NONCE.matcher(text).matches()) {
+        Map<String, Object> close = new LinkedHashMap<>();
+        close.put("op", "close");
+        close.put("code", code);
+        if (supported != null) {
+          close.put("supported", supported);
+        }
+        close.put("at", Executor.now());
+        try {
+          byte[] frame = encode(Json.write(close), text, "e", pn, 0, 0, key, null);
+          pn++;
+          out.write(ByteBuffer.allocate(4).putInt(frame.length).array());
+          out.write(frame);
+          out.flush();
+        } catch (IOException error) {
+          ended = true;
+        } catch (GeneralSecurityException error) {
+          throw new IllegalStateException(error);
+        }
+      }
+      return new Closed(null);
+    }
+
+    /**
+     * Answers a valid {@code hello} with {@code welcome}. One that does not
+     * verify is refused by closing with no answer: nothing is signed for a
+     * stranger.
+     */
     @SuppressWarnings("unchecked")
     void handshake(byte[] bytes) throws Closed {
       Opened opened;
@@ -487,19 +545,21 @@ final class Tcp {
       } catch (FrameRefused refused) {
         throw new Closed(null); // SIGNATURE_INVALID, or not a frame at all.
       }
+      // It verified: from here on, a refusal is signed with the key that did.
+      key = Executor.SECRETS.get(opened.key());
       Map<String, Object> hello = opened.message();
       long at = Executor.now();
       Object nonceValue = hello.get("nonce");
       if (!"hello".equals(hello.get("op")) || !"gateway".equals(hello.get("role")) || !(nonceValue instanceof String) || !NONCE.matcher((String) nonceValue).matches()) {
-        throw new Closed(null); // VALIDATION
+        throw refuse("VALIDATION", nonceValue, null);
       }
       String nonce = (String) nonceValue;
       Long t = whole(hello.get("t"));
       if (t == null || t < 0 || Math.abs(at - t * 1000) > Executor.WINDOW_MS) {
-        throw new Closed(null); // SIGNATURE_TIMESTAMP
+        throw refuse("SIGNATURE_TIMESTAMP", nonce, null);
       }
       if (!rememberNonce(nonce, t * 1000 + Executor.WINDOW_MS + 1, at)) {
-        throw new Closed(null); // REPLAYED
+        throw refuse("REPLAYED", nonce, null);
       }
       boolean speaks = false;
       if (hello.get("protocols") instanceof List) {
@@ -509,7 +569,7 @@ final class Tcp {
         }
       }
       if (!speaks) {
-        throw new Closed(null); // UNSUPPORTED_PROTOCOL
+        throw refuse("UNSUPPORTED_PROTOCOL", nonce, List.of(1L));
       }
       peerPn = opened.pn();
       if (hello.get("worker") instanceof Map) {
@@ -527,8 +587,6 @@ final class Tcp {
       if (delay != null && delay >= 0) {
         ackDelayMs = Math.min(delay, MAX_ACK_DELAY_MS);
       }
-      // Everything from the welcome on is MAC'd with the key that verified the hello.
-      key = Executor.SECRETS.get(opened.key());
       byte[] random = new byte[16];
       RANDOM.nextBytes(random);
       String own = Base64.getUrlEncoder().withoutPadding().encodeToString(random);

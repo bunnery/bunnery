@@ -131,19 +131,23 @@ handler.
 - **Binary frames** (`bunjobs_protocol.encode_binary`, `open_binary`): the
   48-byte header, the payload and an HMAC-SHA256 tag over the session id,
   the direction, the header and the payload. Opening checks in the
-  protocol's order: the size, the shape, the tag against every key, then
-  the frame's context, and names the refusal (`too-large`, `malformed`,
-  `mac`, `context`).
+  protocol's order: the size, the shape, the tag against every key, then the
+  frame's context, and names the refusal (`too-large`, `malformed`, `mac`,
+  `context`). It also carries a `hello`'s refusal: a `close` at seq 0, with
+  HANDSHAKE, MAC'd with the `hello`'s nonce alone; a `close` at seq 0
+  without HANDSHAKE, or MAC'd with a session's id, is refused as `context`.
 - **Sessions** (`tcp_executor.Session`): the preface, then a `hello` that
-  must verify under a key, sit within 300 s, carry an unseen nonce and offer
-  version 1, or the connection closes with no answer. The `welcome` is
-  MAC'd with the key that verified the `hello`. Each frame after it has a
-  packet number that only goes up, and a sequenced one the next number: a
-  repeat is dropped, a gap closes the session with `SEQUENCE_GAP`. What it
-  received and has not yet acknowledged is acknowledged by a bare `ack`
-  after the `hello`'s `ackDelayMs`. On SIGTERM each session is told
-  `close DRAINING` with `drain: true`, refuses new jobs and still delivers
-  the running ones' outcomes.
+  must verify under a key (one that does not gets no answer: nothing is
+  signed for it), sit within 300 s, carry an unseen nonce and offer version
+  1 (one that does not is refused with a `close` naming the reason in the
+  `welcome`'s place, MAC'd with the `hello`'s nonce under the key that
+  verified it). The `welcome` is MAC'd with the key that verified the
+  `hello`. Each frame after it has a packet number that only goes up, and a
+  sequenced one the next number: a repeat is dropped, a gap closes the
+  session with `SEQUENCE_GAP`. What it received and has not yet acknowledged
+  is acknowledged by a bare `ack` after the `hello`'s `ackDelayMs`. On
+  SIGTERM each session is told `close DRAINING` with `drain: true`, refuses
+  new jobs and still delivers the running ones' outcomes.
 
 ## What it leaves out
 

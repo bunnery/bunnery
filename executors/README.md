@@ -66,11 +66,21 @@ set of checks can drive them all.
 - **SIGTERM** drains: no new attempts, `/readyz` answers `503 draining`, the
   running ones finish within the grace, then it exits 0. Over `tcp`, each
   session is sent `close` with `DRAINING` and `drain: true` first.
+- **A `tcp` `hello`** that does not verify under a key gets no answer: the
+  connection closes, and nothing is signed for it. One that verifies but is
+  refused (outside the 300 s window, a nonce already seen, no version 1, or
+  not a gateway's `hello`) is answered in the `welcome`'s place with a
+  `close` naming `SIGNATURE_TIMESTAMP`, `REPLAYED`, `UNSUPPORTED_PROTOCOL`
+  (with `supported: [1]`) or `VALIDATION`: at seq 0, with HANDSHAKE set,
+  MAC'd with the `hello`'s nonce as its session id under the key that
+  verified it, and never sealed. A `hello` with no usable nonce cannot be
+  answered that way, so it too gets none. Every reference here sends the
+  refusal.
 - **`--self-test`** reads signing and frame inputs as JSON on standard input
   and prints what it computes, which the checks compare with the protocol's
   published vectors. A reference that serves `tcp` also builds and opens
-  binary frames (`binary`, `binaryOpen`) and derives a sealed session's keys
-  (`sealKeys`).
+  binary frames (`binary`, `binaryOpen`), that refusal among them, and
+  derives a sealed session's keys (`sealKeys`).
 - **`executor.json`** names its tools, its build commands and the command
   that starts it, and, for a toolchain that may not be installed, a
   `docker` form: its official image, and the same build and run inside it.

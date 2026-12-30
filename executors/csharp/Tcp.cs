@@ -68,6 +68,19 @@ public static partial class Tcp
 
     public static bool Unsequenced(string op) => op is "hello" or "welcome" or "ack";
 
+    /// <summary>A refusal: a close at seq 0, sent in the welcome's place for a hello that verified, MAC'd with its nonce.</summary>
+    public static bool IsRefusal(string op, long seq) => op == "close" && seq == 0;
+
+    /// <summary>seq is 0 exactly for hello, welcome, ack and a refusal.</summary>
+    public static bool SeqFits(string op, long seq) => (seq == 0) == (Unsequenced(op) || IsRefusal(op, seq));
+
+    /// <summary>HANDSHAKE is set on hello, welcome and a refusal.</summary>
+    public static bool IsHandshake(string op, long seq) => op is "hello" or "welcome" || IsRefusal(op, seq);
+
+    /// <summary>SidFits, and a refusal is MAC'd with a nonce alone.</summary>
+    public static bool FrameFits(string op, long seq, string sid) =>
+        IsRefusal(op, seq) ? NoncePattern().IsMatch(sid) : SidFits(op, sid);
+
     private static byte[] Prefix(string sid, string dir) => Encoding.UTF8.GetBytes($"BJ1b\n{sid}\n{dir}\n");
 
     /// <summary>A hello is MAC'd with "-", a welcome with a nonce, nothing else with "-".</summary>
@@ -151,11 +164,11 @@ public static partial class Tcp
     public static byte[] Encode(string json, string sid, string dir, long pn, long seq, long ack, string key, byte[]? sealKey)
     {
         var op = OpOf(json);
-        if ((seq == 0) != Unsequenced(op) || !SidFits(op, sid))
+        if (!SeqFits(op, seq) || !FrameFits(op, seq, sid))
         {
             throw new ArgumentException($"\"{op}\" cannot be sent with seq {seq} under sid {sid}");
         }
-        var flags = (seq > 0 ? FlagSequenced : 0) | (op is "hello" or "welcome" ? FlagHandshake : 0) | (sealKey is null ? 0 : FlagSealed);
+        var flags = (seq > 0 ? FlagSequenced : 0) | (IsHandshake(op, seq) ? FlagHandshake : 0) | (sealKey is null ? 0 : FlagSealed);
         var head = new byte[HeaderBytes];
         head[0] = (byte)'B';
         head[1] = (byte)'J';
@@ -303,15 +316,15 @@ public static partial class Tcp
         {
             throw new FrameRefused("malformed", "The frame's message is not an object with a string op");
         }
-        if ((seq == 0) != Unsequenced(op))
+        if (!SeqFits(op, seq))
         {
-            throw new FrameRefused("context", $"seq {seq} cannot carry \"{op}\": 0 is for hello, welcome and ack");
+            throw new FrameRefused("context", $"seq {seq} cannot carry \"{op}\": 0 is for hello, welcome, ack and a refusal's close");
         }
-        if ((op is "hello" or "welcome") != ((flags & FlagHandshake) != 0))
+        if (IsHandshake(op, seq) != ((flags & FlagHandshake) != 0))
         {
-            throw new FrameRefused("context", "HANDSHAKE is set exactly on hello and welcome");
+            throw new FrameRefused("context", "HANDSHAKE is set exactly on hello, welcome and a refusal's close");
         }
-        if (!SidFits(op, sid))
+        if (!FrameFits(op, seq, sid))
         {
             throw new FrameRefused("context", $"\"{op}\" cannot be MAC'd with this sid");
         }
@@ -391,6 +404,43 @@ public static partial class Tcp
             }
         }
 
+        /// <summary>
+        /// Refuses a hello whose MAC verified: a close naming the code in the
+        /// welcome's place, at seq 0 with HANDSHAKE, MAC'd with the hello's nonce
+        /// under the key that verified it, since TCP carries no close reason. A
+        /// hello with no usable nonce gets none. Returns what to throw.
+        /// </summary>
+        private SessionClosed Refuse(string code, string? nonce, JsonArray? supported = null)
+        {
+            if (nonce is not null && NoncePattern().IsMatch(nonce))
+            {
+                var close = new JsonObject { ["op"] = "close", ["code"] = code };
+                if (supported is not null)
+                {
+                    close["supported"] = supported;
+                }
+                close["at"] = Protocol.NowMs();
+                lock (_send)
+                {
+                    var frame = Encode(Protocol.Dumps(close), nonce, "e", _pn, 0, 0, _key, null);
+                    _pn++;
+                    var length = new byte[4];
+                    BinaryPrimitives.WriteInt32BigEndian(length, frame.Length);
+                    try
+                    {
+                        stream.Write(length);
+                        stream.Write(frame);
+                        stream.Flush();
+                    }
+                    catch (Exception error) when (error is IOException or ObjectDisposedException)
+                    {
+                        _ended = true;
+                    }
+                }
+            }
+            return new SessionClosed(null);
+        }
+
         private static async Task<bool> ReadExactly(Stream input, byte[] buffer)
         {
             try
@@ -461,7 +511,7 @@ public static partial class Tcp
             }
         }
 
-        /// <summary>Answers a valid hello with welcome; any other is refused by closing, as TCP carries no reason.</summary>
+        /// <summary>Answers a valid hello with welcome; one that does not verify gets no answer: nothing is signed for a stranger.</summary>
         private void Handshake(byte[] bytes)
         {
             Opened opened;
@@ -473,26 +523,28 @@ public static partial class Tcp
             {
                 throw new SessionClosed(null); // SIGNATURE_INVALID, or not a frame at all.
             }
+            // It verified: from here on, a refusal is signed with the key that did.
+            _key = Config.Secrets[opened.Key];
             var hello = opened.Message;
             var at = Protocol.NowMs();
             if (Protocol.Text(hello["op"]) != "hello" || Protocol.Text(hello["role"]) != "gateway"
                 || Protocol.Text(hello["nonce"]) is not string nonce || !NoncePattern().IsMatch(nonce))
             {
-                throw new SessionClosed(null); // VALIDATION
+                throw Refuse("VALIDATION", Protocol.Text(hello["nonce"]));
             }
             var t = Whole(hello["t"]);
             if (t is null || t < 0 || Math.Abs(at - t.Value * 1000) > Protocol.WindowMs)
             {
-                throw new SessionClosed(null); // SIGNATURE_TIMESTAMP
+                throw Refuse("SIGNATURE_TIMESTAMP", nonce);
             }
             if (!RememberNonce(nonce, t.Value * 1000 + Protocol.WindowMs + 1, at))
             {
-                throw new SessionClosed(null); // REPLAYED
+                throw Refuse("REPLAYED", nonce);
             }
             var speaks = hello["protocols"] is JsonArray protocols && protocols.Any(entry => Whole(entry) == 1);
             if (!speaks)
             {
-                throw new SessionClosed(null); // UNSUPPORTED_PROTOCOL
+                throw Refuse("UNSUPPORTED_PROTOCOL", nonce, new JsonArray(1));
             }
             _peerPn = opened.Pn;
             if (hello["worker"] is JsonObject worker)
@@ -509,8 +561,6 @@ public static partial class Tcp
             {
                 _ackDelayMs = Math.Min(delay, MaxAckDelayMs);
             }
-            // Everything from the welcome on is MAC'd with the key that verified the hello.
-            _key = Config.Secrets[opened.Key];
             var own = ToBase64Url(RandomNumberGenerator.GetBytes(16));
             // Sealed when the gateway asks, or when nothing else hides the frames.
             var seal = hello["seal"] is JsonValue sealValue && sealValue.GetValueKind() == JsonValueKind.True || !confidential;

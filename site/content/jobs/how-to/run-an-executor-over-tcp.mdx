@@ -100,6 +100,11 @@ EXECUTOR_SECRET=change-me-to-a-long-random-secret EXECUTOR_BINDING=tcp EXECUTOR_
 
 Start the worker with `EXECUTOR_URL=tcp://reports.internal:41235`. `EXECUTOR_UNIX`, `EXECUTOR_TLS_CERT` and `EXECUTOR_TLS_KEY` work for both as they do for Python's.
 
+## When the worker is turned away
+
+- **A wrong secret gets no answer.** The executor cannot verify the worker's `hello`, so it signs nothing and closes the connection, and the worker logs a session closed before its `welcome`.
+- **Any other refusal is a signed message.** A `hello` the executor verified but refuses, because the clocks are more than five minutes apart, the nonce was seen before or no protocol version is shared, is answered with a signed `close` naming the code where the `welcome` would be. The worker logs that code and stops sending until it is fixed. Every reference executor sends it.
+
 ## Which references serve it
 
 - **Python's** serves loopback `tcp:`, `unix:` and `tcp+tls:`. Its standard library has no AES-GCM, so it cannot encrypt a plain `tcp:` session itself, and asks for TLS between machines instead.

@@ -75,6 +75,27 @@ fn sid_fits(op: &str, sid: &str) -> bool {
     }
 }
 
+/// A refusal: a close at seq 0, sent in the welcome's place for a hello that
+/// verified, MAC'd with its nonce.
+fn is_refusal(op: &str, seq: u64) -> bool {
+    op == "close" && seq == 0
+}
+
+/// seq is 0 exactly for hello, welcome, ack and a refusal.
+fn seq_fits(op: &str, seq: u64) -> bool {
+    (seq == 0) == (unsequenced(op) || is_refusal(op, seq))
+}
+
+/// HANDSHAKE is set on hello, welcome and a refusal.
+fn is_handshake(op: &str, seq: u64) -> bool {
+    op == "hello" || op == "welcome" || is_refusal(op, seq)
+}
+
+/// `sid_fits`, and a refusal is MAC'd with a nonce alone.
+fn frame_fits(op: &str, seq: u64, sid: &str) -> bool {
+    if is_refusal(op, seq) { is_nonce(sid) } else { sid_fits(op, sid) }
+}
+
 fn prefix(sid: &str, dir: &str) -> Vec<u8> {
     format!("BJ1b\n{sid}\n{dir}\n").into_bytes()
 }
@@ -126,14 +147,14 @@ pub fn session_keys(key: &str, sid: &str) -> Option<([u8; 32], [u8; 32])> {
 pub fn encode(json_text: &str, sid: &str, dir: &str, pn: u64, seq: u64, ack: u64, key: &str) -> Option<Vec<u8>> {
     let message = json::parse(json_text).ok()?;
     let op = message.get("op").and_then(Value::as_str)?.to_string();
-    if (seq == 0) != unsequenced(&op) || !sid_fits(&op, sid) {
+    if !seq_fits(&op, seq) || !frame_fits(&op, seq, sid) {
         return None;
     }
     let mut flags = 0u8;
     if seq > 0 {
         flags |= FLAG_SEQUENCED;
     }
-    if op == "hello" || op == "welcome" {
+    if is_handshake(&op, seq) {
         flags |= FLAG_HANDSHAKE;
     }
     let mut head = Vec::with_capacity(HEADER_BYTES);
@@ -216,7 +237,7 @@ pub fn open(bytes: &[u8], sid: &str, dir: &str, keys: &[String], sealed_session:
     if !message.is_obj() {
         return Err(refused("malformed"));
     }
-    if (seq == 0) != unsequenced(&op) || (op == "hello" || op == "welcome") != (flags & FLAG_HANDSHAKE != 0) || !sid_fits(&op, sid) {
+    if !seq_fits(&op, seq) || is_handshake(&op, seq) != (flags & FLAG_HANDSHAKE != 0) || !frame_fits(&op, seq, sid) {
         return Err(refused("context"));
     }
     Ok(Opened { pn, seq, ack, message, json: text.to_string(), key })
@@ -358,6 +379,29 @@ impl Session {
         if s.out.write_all(&[&length[..], &frame].concat()).is_err() {
             s.ended = true;
         }
+    }
+
+    /// Refuses a hello whose MAC verified: a close naming `code` in the
+    /// welcome's place, at seq 0 with HANDSHAKE, MAC'd with the hello's nonce
+    /// under the key that verified it, since TCP carries no close reason. A
+    /// hello with no usable nonce gets none. Returns what to fail with.
+    fn refuse(&self, code: &str, nonce: &str, supported: bool) -> Closed {
+        if is_nonce(nonce) {
+            let mut members = vec![("op".to_string(), Value::str("close")), ("code".to_string(), Value::str(code))];
+            if supported {
+                members.push(("supported".to_string(), Value::Arr(vec![Value::int(1)])));
+            }
+            members.push(("at".to_string(), Value::int(now())));
+            let mut s = lock(&self.state);
+            if let Some(frame) = encode(&Value::Obj(members).write(), nonce, "e", s.pn, 0, 0, &s.key) {
+                s.pn += 1;
+                let length = (frame.len() as u32).to_be_bytes();
+                if s.out.write_all(&[&length[..], &frame].concat()).is_err() {
+                    s.ended = true;
+                }
+            }
+        }
+        Closed(None)
     }
 
     fn problem(&self, code: &str, detail: &str) {
@@ -593,22 +637,24 @@ fn handshake(session: &Arc<Session>, bytes: &[u8], confidential: bool) -> Result
     let cfg = config();
     // SIGNATURE_INVALID, or not a frame at all.
     let opened = open(bytes, "-", "g", &cfg.secrets, false, max_frame_bytes()).map_err(|_| Closed(None))?;
+    // It verified: from here on, a refusal is signed with the key that did.
+    lock(&session.state).key = cfg.secrets[opened.key].clone();
     let hello = &opened.message;
     let at = now();
     let nonce_of = hello.s("nonce").to_string();
     if hello.s("op") != "hello" || hello.s("role") != "gateway" || !is_nonce(&nonce_of) {
-        return Err(Closed(None)); // VALIDATION
+        return Err(session.refuse("VALIDATION", &nonce_of, false));
     }
-    let Some(t) = hello.get("t").and_then(Value::safe_int) else { return Err(Closed(None)) };
+    let Some(t) = hello.get("t").and_then(Value::safe_int) else { return Err(session.refuse("SIGNATURE_TIMESTAMP", &nonce_of, false)) };
     if t < 0 || (at - t * 1000).abs() > WINDOW_MS {
-        return Err(Closed(None)); // SIGNATURE_TIMESTAMP
+        return Err(session.refuse("SIGNATURE_TIMESTAMP", &nonce_of, false));
     }
     if !remember_nonce(&nonce_of, t * 1000 + WINDOW_MS + 1, at) {
-        return Err(Closed(None)); // REPLAYED
+        return Err(session.refuse("REPLAYED", &nonce_of, false));
     }
     let speaks = hello.get("protocols").and_then(Value::as_arr).is_some_and(|list| list.iter().any(|entry| entry.safe_int() == Some(1)));
     if !speaks {
-        return Err(Closed(None)); // UNSUPPORTED_PROTOCOL
+        return Err(session.refuse("UNSUPPORTED_PROTOCOL", &nonce_of, true));
     }
     // It cannot seal: a session that asks, or that nothing else would hide, does not open.
     if matches!(hello.get("seal"), Some(Value::Bool(true))) || !confidential {
@@ -624,8 +670,6 @@ fn handshake(session: &Arc<Session>, bytes: &[u8], confidential: bool) -> Result
     if let Some(delay) = want.get("ackDelayMs").and_then(Value::safe_int).filter(|ms| *ms >= 0) {
         *lock(&session.ack_delay_ms) = (delay as u64).min(MAX_ACK_DELAY_MS);
     }
-    // Everything from the welcome on is MAC'd with the key that verified the hello.
-    lock(&session.state).key = cfg.secrets[opened.key].clone();
     let own = nonce();
     let features = ["cancel", "health", "canary", "replay-protection", "idempotency", "fencing", "attempt-status", "session"];
     let mut timing = Vec::new();

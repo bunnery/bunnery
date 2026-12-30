@@ -90,6 +90,30 @@ function tcp_sid_fits(string $op, string $sid): bool
     };
 }
 
+/** A refusal: a close at seq 0, sent in the welcome's place for a hello that verified, MAC'd with its nonce. */
+function tcp_is_refusal(string $op, int $seq): bool
+{
+    return $op === 'close' && $seq === 0;
+}
+
+/** seq is 0 exactly for hello, welcome, ack and a refusal. */
+function tcp_seq_fits(string $op, int $seq): bool
+{
+    return ($seq === 0) === (tcp_unsequenced($op) || tcp_is_refusal($op, $seq));
+}
+
+/** HANDSHAKE is set on hello, welcome and a refusal. */
+function tcp_is_handshake(string $op, int $seq): bool
+{
+    return in_array($op, ['hello', 'welcome'], true) || tcp_is_refusal($op, $seq);
+}
+
+/** tcp_sid_fits, and a refusal is MAC'd with a nonce alone. */
+function tcp_frame_fits(string $op, int $seq, string $sid): bool
+{
+    return tcp_is_refusal($op, $seq) ? preg_match(TCP_NONCE, $sid) === 1 : tcp_sid_fits($op, $sid);
+}
+
 /** The AES-GCM nonce: the sender's direction constant, then its pn. */
 function tcp_aead_nonce(string $dir, int $pn): string
 {
@@ -136,10 +160,10 @@ function tcp_op_of(string $json): string
 function tcp_encode(string $json, string $sid, string $dir, int $pn, int $seq, int $ack, string $key, ?string $sealKey): string
 {
     $op = tcp_op_of($json);
-    if (($seq === 0) !== tcp_unsequenced($op) || !tcp_sid_fits($op, $sid)) {
+    if (!tcp_seq_fits($op, $seq) || !tcp_frame_fits($op, $seq, $sid)) {
         throw new \InvalidArgumentException("\"{$op}\" cannot be sent with seq {$seq} under sid {$sid}");
     }
-    $flags = ($seq > 0 ? TCP_FLAG_SEQUENCED : 0) | (in_array($op, ['hello', 'welcome'], true) ? TCP_FLAG_HANDSHAKE : 0) | ($sealKey !== null ? TCP_FLAG_SEALED : 0);
+    $flags = ($seq > 0 ? TCP_FLAG_SEQUENCED : 0) | (tcp_is_handshake($op, $seq) ? TCP_FLAG_HANDSHAKE : 0) | ($sealKey !== null ? TCP_FLAG_SEALED : 0);
     $head = 'BJ' . chr(1) . chr($flags) . str_repeat("\0", 8) . pack('JJJ', $pn, $seq, $ack) . str_repeat("\0", 10) . pack('n', 1);
     $prefix = tcp_prefix($sid, $dir);
     if ($sealKey !== null) {
@@ -243,13 +267,13 @@ function tcp_open(string $bytes, string $sid, string $dir, array $keys, ?string 
         throw new FrameRefused('malformed', "The frame's message is not an object with a string op");
     }
     $op = $message->op;
-    if (($seq === 0) !== tcp_unsequenced($op)) {
-        throw new FrameRefused('context', "seq {$seq} cannot carry \"{$op}\": 0 is for hello, welcome and ack");
+    if (!tcp_seq_fits($op, $seq)) {
+        throw new FrameRefused('context', "seq {$seq} cannot carry \"{$op}\": 0 is for hello, welcome, ack and a refusal's close");
     }
-    if (in_array($op, ['hello', 'welcome'], true) !== (($flags & TCP_FLAG_HANDSHAKE) !== 0)) {
-        throw new FrameRefused('context', 'HANDSHAKE is set exactly on hello and welcome');
+    if (tcp_is_handshake($op, $seq) !== (($flags & TCP_FLAG_HANDSHAKE) !== 0)) {
+        throw new FrameRefused('context', "HANDSHAKE is set exactly on hello, welcome and a refusal's close");
     }
-    if (!tcp_sid_fits($op, $sid)) {
+    if (!tcp_frame_fits($op, $seq, $sid)) {
         throw new FrameRefused('context', "\"{$op}\" cannot be MAC'd with this sid");
     }
     return new Opened($pn, $seq, $ack, $message, $payload, $keyIndex ?? 0);
@@ -361,6 +385,23 @@ final class TcpSession
         $this->write(pack('N', strlen($frame)) . $frame);
     }
 
+    /**
+     * Refuses a hello whose MAC verified: a close naming $code in the
+     * welcome's place, at seq 0 with HANDSHAKE, MAC'd with the hello's nonce
+     * under the key that verified it, since TCP carries no close reason. A
+     * hello with no usable nonce gets none. Returns what to throw.
+     */
+    private function refuse(string $code, mixed $nonce, array $extra = []): SessionClosed
+    {
+        if (is_string($nonce) && preg_match(TCP_NONCE, $nonce) === 1) {
+            $close = ['op' => 'close', 'code' => $code, ...$extra, 'at' => now_ms()];
+            $frame = tcp_encode(json_out($close), $nonce, 'e', $this->pn, 0, 0, $this->key, null);
+            $this->pn++;
+            $this->write(pack('N', strlen($frame)) . $frame);
+        }
+        return new SessionClosed(null);
+    }
+
     private function readable(): void
     {
         // Read until nothing is left: a TLS stream may hold decrypted bytes the socket no longer shows.
@@ -413,7 +454,7 @@ final class TcpSession
         }
     }
 
-    /** Answers a valid hello with welcome; any other is refused by closing, as TCP carries no reason. */
+    /** Answers a valid hello with welcome; one that does not verify gets no answer: nothing is signed for a stranger. */
     private function handshake(string $bytes): void
     {
         try {
@@ -421,25 +462,27 @@ final class TcpSession
         } catch (FrameRefused) {
             throw new SessionClosed(null); // SIGNATURE_INVALID, or not a frame at all.
         }
+        // It verified: from here on, a refusal is signed with the key that did.
+        $this->key = Config::$secrets[$opened->key];
         $hello = $opened->message;
         $at = now_ms();
         $nonce = $hello->nonce ?? null;
         if (($hello->role ?? null) !== 'gateway' || !is_string($nonce) || preg_match(TCP_NONCE, $nonce) !== 1) {
-            throw new SessionClosed(null); // VALIDATION
+            throw $this->refuse('VALIDATION', $nonce);
         }
         $t = whole($hello->t ?? null);
         if ($t === null || $t < 0 || abs($at - $t * 1000) > WINDOW_MS) {
-            throw new SessionClosed(null); // SIGNATURE_TIMESTAMP
+            throw $this->refuse('SIGNATURE_TIMESTAMP', $nonce);
         }
         if (!Tcp::rememberNonce($nonce, $t * 1000 + WINDOW_MS + 1, $at)) {
-            throw new SessionClosed(null); // REPLAYED
+            throw $this->refuse('REPLAYED', $nonce);
         }
         $speaks = false;
         foreach (is_array($hello->protocols ?? null) ? $hello->protocols : [] as $entry) {
             $speaks = $speaks || whole($entry) === 1;
         }
         if (!$speaks) {
-            throw new SessionClosed(null); // UNSUPPORTED_PROTOCOL
+            throw $this->refuse('UNSUPPORTED_PROTOCOL', $nonce, ['supported' => [1]]);
         }
         $this->peerPn = $opened->pn;
         if (($hello->worker ?? null) instanceof \stdClass) {
@@ -454,8 +497,6 @@ final class TcpSession
         if ($delay !== null && $delay >= 0) {
             $this->ackDelayMs = min($delay, TCP_MAX_ACK_DELAY_MS);
         }
-        // Everything from the welcome on is MAC'd with the key that verified the hello.
-        $this->key = Config::$secrets[$opened->key];
         $own = base64url(random_bytes(16));
         // Sealed when the gateway asks, or when nothing else hides the frames.
         $seal = ($hello->seal ?? null) === true || !$this->confidential;

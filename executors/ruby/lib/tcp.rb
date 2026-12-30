@@ -82,6 +82,27 @@ module BunJobs
       end
     end
 
+    # A refusal: a close at seq 0, sent in the welcome's place for a hello
+    # that verified, MAC'd with its nonce.
+    def refusal?(op, seq)
+      op == "close" && seq.zero?
+    end
+
+    # seq is 0 exactly for hello, welcome, ack and a refusal.
+    def seq_fits?(op, seq)
+      seq.zero? == (unsequenced?(op) || refusal?(op, seq))
+    end
+
+    # HANDSHAKE is set on hello, welcome and a refusal.
+    def handshake?(op, seq)
+      %w[hello welcome].include?(op) || refusal?(op, seq)
+    end
+
+    # sid_fits?, and a refusal is MAC'd with a nonce alone.
+    def frame_fits?(op, seq, sid)
+      refusal?(op, seq) ? NONCE.match?(sid) : sid_fits?(op, sid)
+    end
+
     # The AES-GCM nonce: the sender's direction constant, then its pn.
     def aead_nonce(dir, pn)
       [dir == "g" ? 0x67 : 0x65, pn].pack("NQ>")
@@ -131,9 +152,9 @@ module BunJobs
     # seq; MAC'd with key, or sealed with seal_key (the sender's direction key).
     def encode(json, sid, dir, pn, seq, ack, key, seal_key)
       op = op_of(json)
-      raise ArgumentError, "\"#{op}\" cannot be sent with seq #{seq} under sid #{sid}" if seq.zero? != unsequenced?(op) || !sid_fits?(op, sid)
+      raise ArgumentError, "\"#{op}\" cannot be sent with seq #{seq} under sid #{sid}" unless seq_fits?(op, seq) && frame_fits?(op, seq, sid)
 
-      flags = (seq.positive? ? FLAG_SEQUENCED : 0) | (%w[hello welcome].include?(op) ? FLAG_HANDSHAKE : 0) | (seal_key ? FLAG_SEALED : 0)
+      flags = (seq.positive? ? FLAG_SEQUENCED : 0) | (handshake?(op, seq) ? FLAG_HANDSHAKE : 0) | (seal_key ? FLAG_SEALED : 0)
       head = ["BJ", 1, flags, "\0" * 8, pn, seq, ack, "\0" * 10, 1].pack("a2CCa8Q>Q>Q>a10n")
       payload = json.b
       pre = prefix(sid, dir)
@@ -213,9 +234,9 @@ module BunJobs
       raise Refused.new("malformed", "The frame's message is not an object with a string op") unless message.is_a?(Hash) && message["op"].is_a?(String)
 
       op = message["op"]
-      raise Refused.new("context", "seq #{seq} cannot carry \"#{op}\": 0 is for hello, welcome and ack") if seq.zero? != unsequenced?(op)
-      raise Refused.new("context", "HANDSHAKE is set exactly on hello and welcome") if %w[hello welcome].include?(op) != (flags & FLAG_HANDSHAKE).positive?
-      raise Refused.new("context", "\"#{op}\" cannot be MAC'd with this sid") unless sid_fits?(op, sid)
+      raise Refused.new("context", "seq #{seq} cannot carry \"#{op}\": 0 is for hello, welcome, ack and a refusal's close") unless seq_fits?(op, seq)
+      raise Refused.new("context", "HANDSHAKE is set exactly on hello, welcome and a refusal's close") if handshake?(op, seq) != (flags & FLAG_HANDSHAKE).positive?
+      raise Refused.new("context", "\"#{op}\" cannot be MAC'd with this sid") unless frame_fits?(op, seq, sid)
 
       Opened.new(pn, seq, ack, message, json, key_index || 0)
     end
@@ -291,6 +312,27 @@ module BunJobs
         end
       end
 
+      # Refuses a hello whose MAC verified: a close naming code in the
+      # welcome's place, at seq 0 with HANDSHAKE, MAC'd with the hello's nonce
+      # under the key that verified it, since TCP carries no close reason. A
+      # hello with no usable nonce gets none. Returns what to raise.
+      def refuse(code, nonce, extra = {})
+        if nonce.is_a?(String) && NONCE.match?(nonce)
+          close = { "op" => "close", "code" => code, **extra, "at" => P.now_ms }
+          @lock.synchronize do
+            frame = Tcp.encode(P.dumps(close), nonce, "e", @pn, 0, 0, @key, nil)
+            @pn += 1
+            begin
+              @io.write([frame.bytesize].pack("N") + frame)
+              @io.flush
+            rescue IOError, SystemCallError, OpenSSL::SSL::SSLError
+              @ended = true
+            end
+          end
+        end
+        Closed.new(nil)
+      end
+
       def read_exactly(count)
         data = @io.read(count)
         data && data.bytesize == count ? data : nil
@@ -329,24 +371,27 @@ module BunJobs
         finish_with("INTERNAL")
       end
 
-      # Answers a valid hello with welcome; any other is refused by closing, as TCP carries no reason.
+      # Answers a valid hello with welcome; one that does not verify gets no
+      # answer: nothing is signed for a stranger.
       def handshake(bytes)
         begin
           opened = Tcp.open(bytes, "-", "g", SECRETS, nil, Tcp.max_frame_bytes)
         rescue Refused
           raise Closed.new(nil) # SIGNATURE_INVALID, or not a frame at all.
         end
+        # It verified: from here on, a refusal is signed with the key that did.
+        @key = SECRETS[opened.key]
         hello = opened.message
         at = P.now_ms
         nonce = hello["nonce"]
-        raise Closed.new(nil) unless hello["role"] == "gateway" && nonce.is_a?(String) && NONCE.match?(nonce) && hello["op"] == "hello" # VALIDATION
+        raise refuse("VALIDATION", nonce) unless hello["role"] == "gateway" && nonce.is_a?(String) && NONCE.match?(nonce) && hello["op"] == "hello"
 
         t = Tcp.whole(hello["t"])
-        raise Closed.new(nil) if t.nil? || t.negative? || (at - (t * 1000)).abs > P::WINDOW_MS # SIGNATURE_TIMESTAMP
-        raise Closed.new(nil) unless Tcp.remember_nonce(nonce, (t * 1000) + P::WINDOW_MS + 1, at) # REPLAYED
+        raise refuse("SIGNATURE_TIMESTAMP", nonce) if t.nil? || t.negative? || (at - (t * 1000)).abs > P::WINDOW_MS
+        raise refuse("REPLAYED", nonce) unless Tcp.remember_nonce(nonce, (t * 1000) + P::WINDOW_MS + 1, at)
 
         speaks = hello["protocols"].is_a?(Array) && hello["protocols"].any? { |entry| Tcp.whole(entry) == 1 }
-        raise Closed.new(nil) unless speaks # UNSUPPORTED_PROTOCOL
+        raise refuse("UNSUPPORTED_PROTOCOL", nonce, { "supported" => [1] }) unless speaks
 
         @peer_pn = opened.pn
         @worker = hello["worker"] if hello["worker"].is_a?(Hash)
@@ -355,8 +400,6 @@ module BunJobs
         @heartbeat_ms = [@heartbeat_ms, asked].max if asked && asked >= 1
         delay = Tcp.whole(want["ackDelayMs"])
         @ack_delay_ms = [delay, MAX_ACK_DELAY_MS].min if delay && delay >= 0
-        # Everything from the welcome on is MAC'd with the key that verified the hello.
-        @key = SECRETS[opened.key]
         own = Tcp.base64url(OpenSSL::Random.random_bytes(16))
         # Sealed when the gateway asks, or when nothing else hides the frames.
         seal = hello["seal"] == true || !@confidential
