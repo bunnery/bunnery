@@ -261,3 +261,10 @@ res.writeHead(404);
 res.writeHead(404, "Nope");
 // @ts-expect-error a status message alone needs headers.
 res.writeHead("Nope");
+
+/* --- the streamed body ---------------------------------------------- */
+
+// What `write()` feeds: the bytes of each write, never `any`.
+type _readableStream = Expect<
+  Equal<typeof res.readableStream, ReadableStream<ArrayBufferView> | undefined>
+>;

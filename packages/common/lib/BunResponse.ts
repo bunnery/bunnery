@@ -757,7 +757,9 @@ const textEncoder = new TextEncoder();
 const STREAM_HIGH_WATER_MARK = 64 * 1024;
 
 /** The bytes in `controller`'s byte-length queue that its reader has not taken. */
-function queuedBytes(controller: ReadableStreamDefaultController): number {
+function queuedBytes(
+  controller: ReadableStreamDefaultController<ArrayBufferView>,
+): number {
   return STREAM_HIGH_WATER_MARK - (controller.desiredSize ?? 0);
 }
 
@@ -2093,10 +2095,10 @@ class BunResponseState<
   /** Backs BunResponse's `_isLongLived`; see its documentation there. */
   _isLongLived: boolean = false;
   /** Backs BunResponse's `#readableStream`; see its documentation there. */
-  readableStream: ReadableStream | undefined = undefined;
+  readableStream: ReadableStream<ArrayBufferView> | undefined = undefined;
   /** Backs BunResponse's `#readableStreamController`; see its documentation there. */
-  readableStreamController: ReadableStreamDefaultController | undefined =
-    undefined;
+  readableStreamController:
+    ReadableStreamDefaultController<ArrayBufferView> | undefined = undefined;
 
   /** Backs BunResponse's `#readableStreamClosePromise`; see its documentation there. */
   readableStreamClosePromise: Promise<undefined> | undefined = undefined;
@@ -2421,23 +2423,24 @@ export class BunResponse<
       new BunResponseState<customWebsocketDataType>())._isLongLived = value;
   }
 
-  get #readableStream(): ReadableStream | undefined {
+  get #readableStream(): ReadableStream<ArrayBufferView> | undefined {
     const holder = this.#state;
     return holder === undefined ? undefined : holder.readableStream;
   }
 
-  set #readableStream(value: ReadableStream | undefined) {
+  set #readableStream(value: ReadableStream<ArrayBufferView> | undefined) {
     (this.#state ??=
       new BunResponseState<customWebsocketDataType>()).readableStream = value;
   }
 
-  get #readableStreamController(): ReadableStreamDefaultController | undefined {
+  get #readableStreamController():
+    ReadableStreamDefaultController<ArrayBufferView> | undefined {
     const holder = this.#state;
     return holder === undefined ? undefined : holder.readableStreamController;
   }
 
   set #readableStreamController(
-    value: ReadableStreamDefaultController | undefined,
+    value: ReadableStreamDefaultController<ArrayBufferView> | undefined,
   ) {
     (this.#state ??=
       new BunResponseState<customWebsocketDataType>()).readableStreamController =
@@ -4483,7 +4486,13 @@ export class BunResponse<
     return writer;
   }
 
-  get readableStream() {
+  /**
+   * The streamed body that {@link write} feeds, made on first read (which
+   * marks the response long-lived). Each chunk is the bytes of one write:
+   * text UTF-8 encoded, an `ArrayBuffer` as a `Uint8Array`, a typed array or
+   * `DataView` as written. `undefined` once the response is built.
+   */
+  get readableStream(): ReadableStream<ArrayBufferView> | undefined {
     this._isLongLived = true;
 
     if (this.#readableStream) {
@@ -4498,7 +4507,7 @@ export class BunResponse<
       // mark (`drain`). A chunk-count mark of one with a map of pending
       // chunks delivered the same bytes 4-5x slower on fan-out (plan
       // bun-native-routes §16.9) and never pushed back.
-      this.#readableStream = new ReadableStream(
+      this.#readableStream = new ReadableStream<ArrayBufferView>(
         {
           start: (controller) => {
             this.#readableStreamController = controller;
@@ -4557,7 +4566,9 @@ export class BunResponse<
    * a destroyed stream errors it once what was written has been read (see
    * {@link #pullDestroyed}).
    */
-  #pull(controller: ReadableStreamDefaultController): Promise<void> | void {
+  #pull(
+    controller: ReadableStreamDefaultController<ArrayBufferView>,
+  ): Promise<void> | void {
     if (this.#destroyed) {
       return this.#pullDestroyed(controller);
     }
@@ -4582,7 +4593,9 @@ export class BunResponse<
    * turn) lost 0 of 40, also with four processes at once. Load only delays
    * the timer, which is harmless: the stream is already closed to writes.
    */
-  async #pullDestroyed(controller: ReadableStreamDefaultController) {
+  async #pullDestroyed(
+    controller: ReadableStreamDefaultController<ArrayBufferView>,
+  ) {
     if (queuedBytes(controller) > 0) {
       return;
     }
@@ -4591,7 +4604,9 @@ export class BunResponse<
   }
 
   /** Errors `controller` with the {@link destroy} reason, once. */
-  #errorController(controller: ReadableStreamDefaultController): void {
+  #errorController(
+    controller: ReadableStreamDefaultController<ArrayBufferView>,
+  ): void {
     if (this.#streamClosed) {
       return;
     }
@@ -4640,7 +4655,9 @@ export class BunResponse<
   }
 
   /** Closes `controller` once; a stream already cancelled is ignored. */
-  #closeController(controller: ReadableStreamDefaultController): void {
+  #closeController(
+    controller: ReadableStreamDefaultController<ArrayBufferView>,
+  ): void {
     if (this.#streamClosed) {
       return;
     }
