@@ -105,11 +105,29 @@ export interface HasThrottleCounters {
 export function throttleCountersOf(
   driver: object,
 ): ThrottleCounters | undefined {
-  return (driver as Partial<HasThrottleCounters>)[THROTTLE_COUNTERS];
+  const counters =
+    THROTTLE_COUNTERS in driver ? driver[THROTTLE_COUNTERS] : undefined;
+  return isThrottleCounters(counters) ? counters : undefined;
+}
+
+/**
+ * Whether `value` is a {@link ThrottleCounters}: an object whose `window`
+ * and `gcra` are functions (their signatures are the built-in driver's own,
+ * which no run-time check can see).
+ */
+function isThrottleCounters(value: unknown): value is ThrottleCounters {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "window" in value &&
+    typeof value.window === "function" &&
+    "gcra" in value &&
+    typeof value.gcra === "function"
+  );
 }
 
 /** A number the backend answered (a string, a bigint, a number), as a number; `0` for none. */
-export function counterNumber(value: unknown): number {
+export function readCounterNumber(value: unknown): number {
   if (value === null || value === undefined || value === "") return 0;
   return Number(value);
 }

@@ -45,7 +45,8 @@ import type {
   StoredEntry,
   TagFence,
 } from "../core/types";
-import type { D1Statement } from "../cloudflare/client";
+import type { D1QueryResult, D1Statement } from "../cloudflare/client";
+import { parseTags } from "../core/wire";
 import { CloudflareClient } from "../cloudflare/client";
 import type { SqlCacheTable } from "./sql-tables";
 import { sqlCacheSchema, syncCacheSchema } from "./sql-schema";
@@ -246,21 +247,36 @@ function toHex(bytes: Uint8Array): string {
   );
 }
 
+/**
+ * The schema sync's catalog rows (SQLite's `PRAGMA` and `sqlite_master`
+ * reads), as the columns the sync names for its query.
+ */
+function syncRows<TRow>(rows: D1Row[]): TRow[] {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- D1's rows for the schema sync's own catalog queries, typed by the sync as those queries' columns
+  return rows as TRow[];
+}
+
+/** One row as D1's `/query` answers it, by column. */
+type D1Row = D1QueryResult["results"][number];
+
+/** One column's value in a {@link D1Row}. */
+type D1Cell = D1Row[string];
+
 /** Bytes from `hex(v)`; empty for a null. */
-function fromHex(hex: unknown): Uint8Array {
+function fromHex(hex: D1Cell | undefined): Uint8Array {
   return typeof hex === "string" && hex !== ""
     ? new Uint8Array(Buffer.from(hex, "hex"))
     : new Uint8Array(0);
 }
 
 /** A number column (D1 answers integers as JSON numbers); `null` stays `null`. */
-function num(value: unknown): number | null {
+function num(value: D1Cell | undefined): number | null {
   return value === null || value === undefined ? null : Number(value);
 }
 
 /** The tags column (a JSON array, or null). */
-function parseTags(value: unknown): string[] {
-  return typeof value === "string" ? (JSON.parse(value) as string[]) : [];
+function tagsColumn(value: D1Cell | undefined): string[] {
+  return typeof value === "string" ? parseTags(value) : [];
 }
 
 /** The Cloudflare D1 driver. See the module header and {@link CloudflareD1DriverOptions}. */
@@ -397,19 +413,14 @@ export class CloudflareD1CacheDriver implements CacheDriver {
   }
 
   /** Runs statements (one request), once the schema exists; answers each statement's rows. */
-  async #query(
-    statements: readonly D1Statement[],
-  ): Promise<Record<string, unknown>[][]> {
+  async #query(statements: readonly D1Statement[]): Promise<D1Row[][]> {
     await this.connect();
     const results = await this.client.d1Query(this.#databaseId, statements);
     return results.map((result) => result.results ?? []);
   }
 
   /** One statement's rows. */
-  async #one(
-    sql: string,
-    ...params: string[]
-  ): Promise<Record<string, unknown>[]> {
+  async #one(sql: string, ...params: string[]): Promise<D1Row[]> {
     return (await this.#query([{ sql, params }]))[0] ?? [];
   }
 
@@ -425,7 +436,7 @@ export class CloudflareD1CacheDriver implements CacheDriver {
           key,
           value: fromHex(row.v),
           expiresAt: num(row.exp),
-          tags: parseTags(row.tg),
+          tags: tagsColumn(row.tg),
         };
   }
 
@@ -450,7 +461,7 @@ export class CloudflareD1CacheDriver implements CacheDriver {
           key,
           value: fromHex(row.v),
           expiresAt: num(row.exp),
-          tags: parseTags(row.tg),
+          tags: tagsColumn(row.tg),
         });
       }
     }
@@ -807,12 +818,14 @@ export class CloudflareD1CacheDriver implements CacheDriver {
     }
     return await syncCacheSchema(
       {
-        all: async <T>(text: string, params: unknown[]) =>
-          ((
-            await this.client.d1Query(this.#databaseId, [
-              { sql: text, params: params.map(String) },
-            ])
-          )[0]?.results ?? []) as T[],
+        all: async <TRow>(text: string, params: string[]) =>
+          syncRows<TRow>(
+            (
+              await this.client.d1Query(this.#databaseId, [
+                { sql: text, params },
+              ])
+            )[0]?.results ?? [],
+          ),
         run: async (text: string) => {
           await this.client.d1Query(this.#databaseId, [{ sql: text }]);
         },

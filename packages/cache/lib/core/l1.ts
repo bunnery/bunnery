@@ -24,10 +24,12 @@
  *   arrived), on failure as is (a copy is then bounded by `ttl`).
  */
 
+import type { CacheValue } from "./types";
+
 /** What L1 needs of the entries it holds. */
 export interface L1Entry {
   /** The decoded value. */
-  value: unknown;
+  value: CacheValue;
   /** The value is the `"raw"` codec's bytes (a `Uint8Array`): each hit answers a copy of them, `clone` or not, as each read from the driver does. */
   rawBytes?: boolean;
   /** When it stops being fresh, epoch ms; `null` when never. */
@@ -159,7 +161,11 @@ export class L1Store<E extends L1Entry> {
     const entry = slot.entry;
     if (entry.rawBytes === true) {
       // Bytes are copied natively, cheaper than a structured clone.
-      return { ...entry, value: (entry.value as Uint8Array).slice() };
+      return {
+        ...entry,
+        value:
+          entry.value instanceof Uint8Array ? entry.value.slice() : entry.value,
+      };
     }
     return this.options.clone
       ? { ...entry, value: structuredClone(entry.value) }

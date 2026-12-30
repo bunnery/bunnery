@@ -20,6 +20,7 @@
  * cases gate on are the driver's own. Await the call at the test file's top
  * level, as above.
  */
+import { isArray, parseJson } from "@bunnery/common";
 import { afterAll, describe, expect, test } from "bun:test";
 import { Buffer } from "node:buffer";
 import process from "node:process";
@@ -31,15 +32,16 @@ import type {
   Cache,
   CacheDriver,
   CacheEncryptOptions,
+  CacheValue,
   StoredEntry,
 } from "../core/types";
 
 /** What the factory answers: the driver, and an optional cleanup run once after the suite. */
-export interface ConformanceInstance {
+export interface ConformanceInstance<TDone = void> {
   /** The driver under test. */
   driver: CacheDriver;
-  /** Run once after the suite; closes clients, removes files. */
-  cleanup?: () => unknown | Promise<unknown>;
+  /** Run once after the suite; closes clients, removes files. What it returns is awaited, and its value ignored. */
+  cleanup?: () => TDone | Promise<TDone>;
   /**
    * Every byte the driver has stored, raw: rows, key names, objects, files,
    * the bus — read straight from the backend, around the driver. A string
@@ -56,11 +58,11 @@ export interface ConformanceInstance {
 }
 
 /** The driver's factory; awaited once, before the suite registers. */
-export type ConformanceFactory = () =>
-  ConformanceInstance | Promise<ConformanceInstance>;
+export type ConformanceFactory<TDone = void> = () =>
+  ConformanceInstance<TDone> | Promise<ConformanceInstance<TDone>>;
 
 /** `runCacheDriverConformance`'s options. */
-export interface ConformanceOptions {
+export interface ConformanceOptions<TGap = void> {
   /**
    * The largest entry the round-trip case writes, in bytes. Defaults to the
    * driver's advertised `capabilities.maxEntryBytes`, capped at 1 MiB.
@@ -84,7 +86,7 @@ export interface ConformanceOptions {
    * the bus collection dropped under the subscriber; Postgres: its `LISTEN`
    * backend terminated).
    */
-  busGap?: () => unknown | Promise<unknown>;
+  busGap?: () => TGap | Promise<TGap>;
   /** Cases to skip, each with a reason printed in the skip line. */
   skip?: readonly {
     /** The case id, e.g. `"increment"`. */
@@ -100,8 +102,8 @@ export interface ConformanceCrossProcess {
   module: string;
   /** The export the factory lives under; defaults to `"default"`. */
   export?: string;
-  /** The options the child passes to the factory — the same backend as the driver's. */
-  options?: unknown;
+  /** The options the child passes to the factory — the same backend as the driver's. Sent to the child as JSON, so only what JSON carries of it arrives. */
+  options?: object;
 }
 
 /** Deterministic bytes of `size`, cycling every byte value. */
@@ -173,6 +175,70 @@ interface WorkerResult {
   acquired?: number;
   /** The owners whose attempts won (`lock`). */
   winners?: string[];
+}
+
+/** Whether the worker's first line, parsed, is its `{"ready":true}`. */
+function readReady(value: unknown): boolean | undefined {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "ready" in value &&
+    value.ready === true
+  );
+}
+
+/** A list of `T`, each read by `read`; `undefined` when `value` is absent, and a `TypeError` when it is not such a list. */
+function readListOf<T>(
+  value: unknown,
+  read: (item: unknown) => T | undefined,
+): T[] | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  const out: T[] = [];
+  if (isArray(value)) {
+    for (const item of value) {
+      const each = read(item);
+      if (each === undefined) {
+        break;
+      }
+      out.push(each);
+    }
+    if (out.length === value.length) {
+      return out;
+    }
+  }
+  throw new TypeError(
+    `the cross-process worker answered ${JSON.stringify(value)} where a list was expected`,
+  );
+}
+
+/** The worker's result line, parsed; a `TypeError` when it is not a {@link WorkerResult}. */
+function readWorkerResult(value: unknown): WorkerResult {
+  if (typeof value !== "object" || value === null) {
+    throw new TypeError(
+      `the cross-process worker answered ${JSON.stringify(value)}, not a result`,
+    );
+  }
+  const results = readListOf(
+    "results" in value ? value.results : undefined,
+    (item) => (typeof item === "number" ? item : undefined),
+  );
+  const winners = readListOf(
+    "winners" in value ? value.winners : undefined,
+    (item) => (typeof item === "string" ? item : undefined),
+  );
+  const acquired = "acquired" in value ? value.acquired : undefined;
+  if (acquired !== undefined && typeof acquired !== "number") {
+    throw new TypeError(
+      `the cross-process worker answered acquired: ${JSON.stringify(acquired)}, not a number`,
+    );
+  }
+  return {
+    ...(results === undefined ? {} : { results }),
+    ...(acquired === undefined ? {} : { acquired }),
+    ...(winners === undefined ? {} : { winners }),
+  };
 }
 
 /** A started cross-process worker, waiting at the start barrier. */
@@ -263,10 +329,7 @@ async function startWorker(job: {
     );
   };
   const ready = await nextLine();
-  if (
-    ready === undefined ||
-    (JSON.parse(ready) as { ready?: boolean }).ready !== true
-  ) {
+  if (ready === undefined || !readReady(parseJson(ready))) {
     return await failed();
   }
   return {
@@ -280,7 +343,7 @@ async function startWorker(job: {
       if (exitCode !== 0 || line === undefined) {
         return await failed();
       }
-      return JSON.parse(line) as WorkerResult;
+      return readWorkerResult(parseJson(line));
     })(),
   };
 }
@@ -339,10 +402,10 @@ async function incrementInWaves(
  * Runs the conformance suite for a driver. See the module header. Await it at
  * a test file's top level.
  */
-export async function runCacheDriverConformance(
+export async function runCacheDriverConformance<TDone = void, TGap = void>(
   name: string,
-  factory: ConformanceFactory,
-  options: ConformanceOptions = {},
+  factory: ConformanceFactory<TDone>,
+  options: ConformanceOptions<TGap> = {},
 ): Promise<void> {
   const skipped = new Map(
     (options.skip ?? []).map((entry) => [entry.id, entry.reason] as const),
@@ -1319,6 +1382,31 @@ const KIT_ENCRYPT: CacheEncryptOptions = {
   hashNames: { key: KIT_NAMES_KEY },
 };
 
+/** Any value, as the type of everything a driver's member can be. */
+function readMember(value: unknown): CacheValue {
+  return typeof value === "object" ||
+    typeof value === "function" ||
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean" ||
+    typeof value === "bigint" ||
+    typeof value === "symbol" ||
+    typeof value === "undefined"
+    ? value
+    : undefined;
+}
+
+/**
+ * `target`'s member `property`, as a proxy over it hands it on: a method
+ * called on `target` itself, so its private fields are there.
+ */
+function memberOf(target: object, property: string | symbol): CacheValue {
+  const value = readMember(Reflect.get(target, property, target));
+  return typeof value === "function"
+    ? (...args: CacheValue[]) => readMember(Reflect.apply(value, target, args))
+    : value;
+}
+
 /**
  * The driver as a cache's, whose `close()` does nothing: the pass's caches
  * share the suite's driver, which only the factory's `cleanup` closes.
@@ -1329,10 +1417,7 @@ function unclosable(driver: CacheDriver): CacheDriver {
       if (property === "close") {
         return async () => {};
       }
-      const value = Reflect.get(target, property, target) as unknown;
-      return typeof value === "function"
-        ? (value as (...args: unknown[]) => unknown).bind(target)
-        : value;
+      return memberOf(target, property);
     },
   });
 }
@@ -1366,13 +1451,13 @@ function dumpHolds(
  * names reach the driver only as keyed hashes and whose entries are sealed —
  * and, given `rawDump`, a scan of the backend for the plaintext.
  */
-function registerEncryptedPass(context: {
+function registerEncryptedPass<TDone, TGap>(context: {
   /** The suite's driver. */
   driver: CacheDriver;
   /** The factory's answer (`rawDump`). */
-  instance: ConformanceInstance;
+  instance: ConformanceInstance<TDone>;
   /** The suite's options (`crossProcess`). */
-  options: ConformanceOptions;
+  options: ConformanceOptions<TGap>;
   /** The suite's case registrar. */
   kase: (
     id: string,
@@ -1896,7 +1981,7 @@ function registerSoftPurgePass(context: {
                 return await target.getStamps(ns, tags);
               };
             }
-            return Reflect.get(target, property, target) as unknown;
+            return memberOf(target, property);
           },
         });
         await withCache(

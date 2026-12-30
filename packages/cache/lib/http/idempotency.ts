@@ -20,13 +20,20 @@ import type {
   RouterHandler,
 } from "@bunnery/common";
 import process from "node:process";
-import { ConfigError, createDeferred, resolveLogger } from "@bunnery/common";
-import { readError } from "@bunnery/common/contract";
+import {
+  ConfigError,
+  createDeferred,
+  isArray,
+  parseJson,
+  resolveLogger,
+} from "@bunnery/common";
+import { readError } from "../core/read-error";
 import type { CacheLock } from "../core/cache";
 import { cacheDriverOf, cacheLockOf } from "../core/cache";
 import type { Cache } from "../core/types";
 import type { TappedBody } from "./capture";
 import { captureBody, tapStream } from "./capture";
+import { readHeaderLines } from "./frame";
 
 /** Where the problem answers' `type` points: the guide, at the code's section. */
 const GUIDE = "https://bunnery.kingsleyweb.net/cache/idempotency/";
@@ -255,6 +262,25 @@ interface RecordMeta {
   headers: [string, string][];
 }
 
+/** A record's metadata read back from JSON, or `undefined` when it is not one. */
+function readRecordMeta(value: unknown): RecordMeta | undefined {
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+  const fp = "fp" in value ? value.fp : undefined;
+  const status = "status" in value ? value.status : undefined;
+  const statusText = "statusText" in value ? value.statusText : undefined;
+  const headers = readHeaderLines(
+    "headers" in value ? value.headers : undefined,
+  );
+  return typeof fp === "string" &&
+    typeof status === "number" &&
+    typeof statusText === "string" &&
+    headers !== undefined
+    ? { fp, status, statusText, headers }
+    : undefined;
+}
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const EMPTY = new Uint8Array(0);
@@ -302,12 +328,15 @@ function decodeRecord(value: unknown): IdempotencyRecord | undefined {
   if (PREFIX + length > value.byteLength) {
     return undefined;
   }
-  let meta: RecordMeta;
+  let meta: RecordMeta | undefined;
   try {
-    meta = JSON.parse(
-      decoder.decode(value.subarray(PREFIX, PREFIX + length)),
-    ) as RecordMeta;
+    meta = readRecordMeta(
+      parseJson(decoder.decode(value.subarray(PREFIX, PREFIX + length))),
+    );
   } catch {
+    return undefined;
+  }
+  if (meta === undefined) {
     return undefined;
   }
   return new IdempotencyRecord(
@@ -402,7 +431,7 @@ async function defaultFingerprint(req: BunRequest): Promise<string> {
 /** The request's body as received, without consuming it; `undefined` with none. */
 async function bodyBytes(req: BunRequest): Promise<Uint8Array | undefined> {
   await req.ready();
-  const buffer = req.buffer as Uint8Array | undefined;
+  const buffer = req.buffer;
   if (buffer !== undefined) {
     return buffer;
   }
@@ -423,7 +452,7 @@ function unreplayable(record: IdempotencyRecord): IdempotencyRecord {
 }
 
 /** Checks a duration option: a positive, finite number of ms. */
-function duration(name: string, value: unknown): number {
+function duration(name: string, value: number): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
     throw new ConfigError(
       `idempotency(): ${name} must be a positive number of milliseconds, got ${String(value)}`,
@@ -552,7 +581,7 @@ export function idempotency(
       'idempotency(): options are required, with a scope: (req) => the caller\'s id, or "global"',
     );
   }
-  const scopeOption = options.scope as unknown;
+  const scopeOption = options.scope;
   if (scopeOption !== "global" && typeof scopeOption !== "function") {
     throw new ConfigError(
       'idempotency(): scope is required: a function answering whose keys these are (a user or account id), or "global" to share one key space between every caller',
@@ -578,7 +607,7 @@ export function idempotency(
   }
   const methodList = options.methods ?? ["POST", "PATCH"];
   if (
-    !Array.isArray(methodList) ||
+    !isArray(methodList) ||
     methodList.length === 0 ||
     methodList.some((method) => typeof method !== "string" || method === "")
   ) {
@@ -586,9 +615,7 @@ export function idempotency(
       "idempotency(): methods must be a non-empty list of HTTP methods",
     );
   }
-  const methods = new Set(
-    (methodList as readonly string[]).map((method) => method.toUpperCase()),
-  );
+  const methods = new Set(methodList.map((method) => method.toUpperCase()));
   const required = options.required ?? false;
   if (typeof required !== "boolean") {
     throw new ConfigError("idempotency(): required must be true or false");
@@ -628,7 +655,7 @@ export function idempotency(
   }
   const omitOption = options.replayHeaders?.omit ?? [];
   if (
-    !Array.isArray(omitOption) ||
+    !isArray(omitOption) ||
     omitOption.some((name) => typeof name !== "string")
   ) {
     throw new ConfigError(
@@ -690,7 +717,7 @@ export function idempotency(
     );
   }
   const omitted = new Set<string>(NEVER_REPLAYED);
-  for (const name of omitOption as readonly string[]) {
+  for (const name of omitOption) {
     omitted.add(name.toLowerCase());
   }
   if (replayedHeader !== false) {

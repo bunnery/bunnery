@@ -3,7 +3,7 @@
  * (`bun test` never reads a `*.type-test.ts`). Each `@ts-expect-error` is a
  * negative control: it fails the check if the line beneath it compiles.
  */
-import type { Cache } from "@bunnery/cache";
+import type { Cache, CacheValue } from "@bunnery/cache";
 import type { I18nStore, LocaleText } from "../lib/index";
 import { createCache, memoryDriver } from "@bunnery/cache";
 import { createI18n, defineMessages } from "../lib/index";
@@ -145,7 +145,10 @@ function storeResults<TGet, TSet>(
 const cache = createCache({ driver: memoryDriver() });
 const typedCache: Cache = cache;
 export const fromCache = storeResults(typedCache);
-export const _cacheInferredGet: Equal<typeof fromCache.get, unknown> = true;
+export const _cacheInferredGet: Equal<
+  typeof fromCache.get,
+  CacheValue | undefined
+> = true;
 export const _cacheInferredSet: Equal<typeof fromCache.set, boolean> = true;
 
 const kept = new Map<string, string>();

@@ -85,7 +85,8 @@ export function isPromiseLike<T>(
   return (
     typeof value === "object" &&
     value !== null &&
-    typeof (value as { then?: unknown }).then === "function"
+    "then" in value &&
+    typeof value.then === "function"
   );
 }
 
@@ -164,6 +165,21 @@ function probing(
       : compress(bytes);
 }
 
+/** A zlib compression level. */
+type ZlibLevel = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+
+/** The zlib levels, by value. */
+const ZLIB_LEVELS: readonly ZlibLevel[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+/** `level` as a zlib level; `resolveCompress` has already held it to gzip's and deflate's range. */
+function zlibLevel(level: number): ZlibLevel {
+  const found = ZLIB_LEVELS.find((candidate) => candidate === level);
+  if (found === undefined) {
+    throw new RangeError(`compress.level ${level} is not a zlib level (0–9)`);
+  }
+  return found;
+}
+
 /** The synchronous compress function of a built-in algorithm at `level`. */
 function builtInCompress(
   algorithm: CompressionEncoding,
@@ -175,7 +191,7 @@ function builtInCompress(
     case "gzip":
       return (bytes) =>
         Bun.gzipSync(bytes, {
-          level: level as 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9,
+          level: zlibLevel(level),
         });
     case "br":
       return (bytes) =>
@@ -186,7 +202,7 @@ function builtInCompress(
       // Raw DEFLATE (RFC 1951): Bun.deflateSync writes no zlib wrapper.
       return (bytes) =>
         Bun.deflateSync(bytes, {
-          level: level as 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9,
+          level: zlibLevel(level),
         });
     default: {
       const unhandled: never = algorithm;
@@ -229,7 +245,9 @@ export function resolveCompress(
       copiesInput: true,
     };
   } else {
-    const range = LEVELS[algorithm] as LevelRange | undefined;
+    const range = Object.hasOwn(LEVELS, algorithm)
+      ? LEVELS[algorithm]
+      : undefined;
     if (range === undefined) {
       throw new TypeError(
         `compress.algorithm must be "zstd", "gzip", "br", "deflate" or a user compressor, not ${JSON.stringify(

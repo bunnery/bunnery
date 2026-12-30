@@ -35,6 +35,7 @@
  *   while it lagged, or never committed — and is signalled as a gap. The
  *   sweeper prunes rows older than `busRetention`.
  */
+import { deliverBusText } from "../core/wire";
 import type { ReservedSQL } from "bun";
 import type {
   BusMessage,
@@ -97,6 +98,11 @@ const COLLATION = {
   mariadb: "utf8mb4_nopad_bin",
 } as const;
 
+/** The binary collation of the engine a MySQL-family driver runs on (a driver of this class is only ever `"mysql"` or `"mariadb"`). */
+function collationOf(name: string): string {
+  return name === "mariadb" ? COLLATION.mariadb : COLLATION.mysql;
+}
+
 /** `?, ?, ?` for `count` placeholders. */
 function marks(count: number): string {
   return Array.from({ length: count }, () => "?").join(", ");
@@ -150,8 +156,8 @@ export class MysqlCacheDriver extends SqlCacheDriverBase {
   /** The tables, `IF NOT EXISTS`, with their `ix_…` indexes inline (MySQL has no `CREATE INDEX IF NOT EXISTS`). */
   protected ddl(): string[] {
     const t = this.tables;
-    const name = `VARCHAR(255) CHARACTER SET utf8mb4 COLLATE ${COLLATION[this.name as "mysql" | "mariadb"]}`;
-    const table = `ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=${COLLATION[this.name as "mysql" | "mariadb"]}`;
+    const name = `VARCHAR(255) CHARACTER SET utf8mb4 COLLATE ${collationOf(this.name)}`;
+    const table = `ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=${collationOf(this.name)}`;
     return [
       `CREATE TABLE IF NOT EXISTS ${t.entries} (ns ${name} NOT NULL, k ${name} NOT NULL, v LONGBLOB NULL, n BIGINT NULL, exp BIGINT NULL, ca BIGINT NOT NULL, tg LONGTEXT NULL, PRIMARY KEY (ns, k), KEY ${sqlCacheIndexName(t.entries, "exp")} (exp)) ${table}`,
       `CREATE TABLE IF NOT EXISTS ${t.tags} (ns ${name} NOT NULL, tag ${name} NOT NULL, k ${name} NOT NULL, PRIMARY KEY (ns, tag, k), KEY ${sqlCacheIndexName(t.tags, "key")} (ns, k)) ${table}`,
@@ -189,9 +195,11 @@ export class MysqlCacheDriver extends SqlCacheDriverBase {
   }
 
   /** `affectedRows` of a write (§7.5): rows changed, not matched. */
-  static #affected(result: unknown): number {
-    const affected = (result as { affectedRows?: unknown } | null)
-      ?.affectedRows;
+  static #affected<TResult>(result: TResult): number {
+    const affected =
+      typeof result === "object" && result !== null && "affectedRows" in result
+        ? result.affectedRows
+        : undefined;
     if (typeof affected !== "number" && typeof affected !== "bigint") {
       throw new TypeError(
         "the MySQL client reported no affectedRows for a write; Bun >= 1.4.2 is required",
@@ -241,7 +249,7 @@ export class MysqlCacheDriver extends SqlCacheDriverBase {
       sql: this.sql,
       entries: this.tables.entries,
       fit: (name) => this.fit(name),
-      collation: COLLATION[this.name as "mysql" | "mariadb"],
+      collation: collationOf(this.name),
     }));
   }
 
@@ -646,7 +654,7 @@ export class MysqlCacheDriver extends SqlCacheDriverBase {
     }
     // Rows changed, not matched: an expiry set to what it already was reads
     // 0, so a 0 asks whether the key is there.
-    const rows = await this.sql.unsafe<unknown[]>(
+    const rows = await this.sql.unsafe<{ present: number }[]>(
       `SELECT 1 AS present FROM ${this.tables.entries} WHERE ns = ? AND k = ? AND (exp IS NULL OR exp > ?)`,
       params,
     );
@@ -1027,9 +1035,11 @@ export class MysqlCacheDriver extends SqlCacheDriverBase {
         holeSince = undefined;
         last = seq;
         try {
-          onMessage(JSON.parse(row.msg) as BusMessage);
+          // A row that is not JSON: nothing to act on; one that is not a
+          // message this version reads: a gap.
+          deliverBusText(row.msg, onMessage, onGap);
         } catch {
-          // A row that is not a message: nothing to act on.
+          // A listener's throw: the poll goes on.
         }
       }
     };

@@ -191,7 +191,7 @@ export function runCacheCipherConformance(
         sweepInterval: 0,
         encrypt: { cipher },
       });
-      const errors: unknown[] = [];
+      const errors: Error[] = [];
       cache.on("error", (event) => {
         errors.push(event.error);
       });

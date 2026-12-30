@@ -279,6 +279,11 @@ The silent ones come first, then the loud ones.
     not a custom `header`: the two are refused together, and with `key`
     the generated OpenAPI document names no key header for the route.
     (`lib/http/idempotency.ts`)
+22. **Reading an untyped cache's value as if it were typed.** A cache with no
+    schema answers `get()` as `CacheValue | undefined` (any JavaScript value,
+    which the default codec keeps), not `any`: narrow it, or give
+    `createCache<Schema>()` a schema or `validate`. An `error` event's `error`
+    is always an `Error`; a thrown non-`Error` is its `cause`.
 
 ## Testing
 
@@ -455,7 +460,7 @@ Every name each `exports` entry of @bunnery/cache's `package.json` exports, read
 
 Values: `CacheDecryptError`, `CacheDriverError`, `CircuitOpenError`, `EntryTooLargeError`, `LoaderTimeoutError`, `UnsupportedOperationError`, `azureBlobDriver`, `cacheBusOf`, `cloudflareD1Driver`, `cloudflareKvDriver`, `createCache`, `fileDriver`, `fromSimpleDriver`, `mariadbDriver`, `memoryDriver`, `mongoDriver`, `mysqlDriver`, `pgBus`, `postgresDriver`, `redisBus`, `redisDriver`, `redundant`, `s3Driver`, `sqliteDriver`
 
-Types: `AzureBlobConnection`, `AzureBlobDriverOptions`, `AzureTokenCredential`, `BusMessage`, `Cache`, `CacheBus`, `CacheCipher`, `CacheCipherContext`, `CacheCompressor`, `CacheCounterKeys`, `CacheDriver`, `CacheDriverCapabilities`, `CacheEncryptOptions`, `CacheEncryptWithCipher`, `CacheEncryptWithKeys`, `CacheEntry`, `CacheErrorPhase`, `CacheEvent`, `CacheEventMap`, `CacheFencedReason`, `CacheHashNamesHash`, `CacheHashNamesKey`, `CacheKey`, `CacheKeyRing`, `CacheLoadDurations`, `CacheLoader`, `CacheLoaderContext`, `CacheLockOptions`, `CacheMemberEvent`, `CacheNameContext`, `CachePatternKey`, `CacheSchema`, `CacheSchemaFrom`, `CacheStats`, `CloudflareD1DriverOptions`, `CloudflareKvDriverOptions`, `Codec`, `CompressOptions`, `CreateCacheOptions`, `FencedWrite`, `FileDriverOptions`, `GetOrSetOptions`, `GetOrSetRequiredOptions`, `JsonifySchema`, `MemoryDriverOptions`, `MongoCacheCollection`, `MongoClientLike`, `MongoDriverOptions`, `MysqlDriverOptions`, `PfAddOptions`, `PgBusOptions`, `PostgresDriverOptions`, `RedisBusOptions`, `RedisDriverOptions`, `RedundantOptions`, `RequiredCacheLoader`, `S3DriverOptions`, `SchemaChange`, `SchemaSyncOptions`, `SetOptions`, `SimpleCacheDriver`, `SqlCacheDriverOptions`, `SqlCacheTable`, `SqlConnectionOptions`, `SqliteDriverOptions`, `StoredEntry`, `TagFence`
+Types: `AzureBlobConnection`, `AzureBlobDriverOptions`, `AzureTokenCredential`, `BusMessage`, `Cache`, `CacheBus`, `CacheCipher`, `CacheCipherContext`, `CacheCompressor`, `CacheCounterKeys`, `CacheDriver`, `CacheDriverCapabilities`, `CacheEncryptOptions`, `CacheEncryptWithCipher`, `CacheEncryptWithKeys`, `CacheEntry`, `CacheErrorPhase`, `CacheEvent`, `CacheEventMap`, `CacheFencedReason`, `CacheHashNamesHash`, `CacheHashNamesKey`, `CacheKey`, `CacheKeyRing`, `CacheLoadDurations`, `CacheLoader`, `CacheLoaderContext`, `CacheLockOptions`, `CacheMemberEvent`, `CacheNameContext`, `CachePatternKey`, `CacheSchema`, `CacheSchemaFrom`, `CacheStats`, `CacheValue`, `CloudflareD1DriverOptions`, `CloudflareKvDriverOptions`, `Codec`, `CompressOptions`, `CreateCacheOptions`, `FencedWrite`, `FileDriverOptions`, `GetOrSetOptions`, `GetOrSetRequiredOptions`, `JsonifySchema`, `MemoryDriverOptions`, `MongoCacheCollection`, `MongoClientLike`, `MongoDriverOptions`, `MysqlDriverOptions`, `PfAddOptions`, `PgBusOptions`, `PostgresDriverOptions`, `RedisBusOptions`, `RedisDriverOptions`, `RedundantOptions`, `RequiredCacheLoader`, `S3DriverOptions`, `SchemaChange`, `SchemaSyncOptions`, `SetOptions`, `SimpleCacheDriver`, `SqlCacheDriverOptions`, `SqlCacheTable`, `SqlConnectionOptions`, `SqliteDriverOptions`, `StoredEntry`, `TagFence`
 
 ### `@bunnery/cache/cloudflare-worker`
 

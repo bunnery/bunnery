@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/require-await -- Keyv 6 tells a storage adapter by its methods being `async` functions */
 import type { Cache as CacheManager } from "cache-manager";
+import type { CacheValue } from "../../lib/index";
 import { createCache as createCacheManager } from "cache-manager";
 import { Keyv as Keyv5 } from "keyv";
 import { Keyv as Keyv6 } from "keyv-6";
@@ -45,7 +46,7 @@ export interface KeyvStoreLike {
   /** Reads a raw value Keyv stored. */
   get: (key: string) => Promise<unknown>;
   /** Stores Keyv's raw value; `ttl` is relative ms (Keyv 5, and Keyv 6's bridge). */
-  set: (key: string, value: unknown, ttl?: number) => Promise<unknown>;
+  set: (key: string, value: CacheValue, ttl?: number) => Promise<unknown>;
   /** Deletes a key; `true` when it was there. */
   delete: (key: string) => Promise<boolean>;
   /** Deletes every key of the store's current `namespace`. */

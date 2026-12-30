@@ -39,6 +39,7 @@ it and the test that guards it.
 | [`server.reload({ tls })` keeps the old TLS settings, silently](./serve-reload-keeps-tls.md) | 1.4.2, 1.5.0 | not yet | [#43815](https://github.com/oven-sh/bun/issues/43815) (our case commented) | @bunnery/common's `rotateListener()` (`lib/mtls/rotate.ts`) |
 | [A per-`serverName` `requestCert` is skipped when the client sends no SNI](./per-sni-request-cert-skipped.md) | 1.5.0 | not yet | [#37196](https://github.com/oven-sh/bun/issues/37196) | @bunnery/common's `mtls()` and `checkMtlsTls()` refuse per-name mTLS (`lib/mtls/tls.ts`) |
 | [`node:https` does not report a verified client certificate](./node-https-peer-certificate-empty.md) | 1.4.2 to 1.4.5 | 1.5.0 | [#37251](https://github.com/oven-sh/bun/issues/37251), [#16834](https://github.com/oven-sh/bun/issues/16834) (both closed) | @bunnery/common's `serveMtls()` refuses an older Bun (`lib/mtls/front.ts`) |
+| [`RedisClient#eval`/`evalsha` declare their arguments as `string \| number`, though a `Uint8Array` is sent as its bytes](./redis-eval-args-declared-string-number.md) | `bun-types` 1.4.2 to 1.4.5 | `bun-types` 1.5.0 | [#49499](https://github.com/oven-sh/bun/pull/49499) (the fix) | @bunnery/cache's `scriptArguments` (`lib/drivers/redis.ts`) |
 | [`Bun.SQL` on SQLite runs other queries inside an open `sql.begin()` transaction (by design)](./sqlite-begin-shares-transaction.md) | 1.4.3, 1.4.5, 1.5.0 | will not change: intended | [#51452](https://github.com/oven-sh/bun/issues/51452) (closed, documented behaviour) | @bunnery/sql's SQLite lock (`lib/connection/sqlite-lock.ts`) |
 
 **On stable 1.5.0+9749a871a** (2026-12-19), the twelve reproductions marked
@@ -53,6 +54,11 @@ are gone. The ones in shipped code stay until the packages' `engines.bun`
 (1.4.2) reaches the release that fixed them, and @bunnery/security's duplicate
 `Host` check and @bunnery/cache's zstd size limit stay even then, as
 defences (the user's decisions, 2026-12-19).
+
+The `RedisClient#eval` declarations are the one row about `bun-types`
+rather than the runtime: its reproduction reads the `bun-types` beside it,
+so in this repository (the catalog's 1.4.3) it exits 1 on any Bun, and 0
+against `bun-types` 1.5.0.
 
 Two other changes, first seen in the 1.4.6 canary and shipped in 1.5.0, are fixes, not bugs, and changed what our
 tests and pages saw: a HEAD answer with no body no longer gets

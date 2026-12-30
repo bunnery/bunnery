@@ -78,6 +78,8 @@
  * value deleted elsewhere while a member was down, and quorum needs three or
  * more members for store-of-record semantics a cache does not need.
  */
+import { isArray } from "@bunnery/common";
+import { readError } from "../core/read-error";
 import { UnsupportedOperationError } from "../core/errors";
 import type {
   BusMessage,
@@ -297,13 +299,13 @@ function keyOf(op: Replication): string {
  * still land in order), at most {@link BATCH_LIMIT}.
  */
 function takeBatch(queue: Replication[]): Replication[] {
-  if (isBarrier(queue[0]!)) {
+  if (isBarrier(queue[0])) {
     return queue.splice(0, 1);
   }
   const seen = new Set<string>();
   let count = 0;
   while (count < queue.length && count < BATCH_LIMIT) {
-    const op = queue[count]!;
+    const op = queue[count];
     const key = keyOf(op);
     if (isBarrier(op) || seen.has(key)) {
       break;
@@ -464,9 +466,8 @@ export class RedundantDriver implements CacheDriver {
     /** See {@link RedundantOptions}. */
     options: RedundantOptions = {},
   ) {
-    // Checked as plain data: `Array.isArray` narrows a readonly array to `any[]`.
-    const given: unknown = drivers;
-    if (!Array.isArray(given) || given.length < 2) {
+    // `isArray`, not `Array.isArray`, which narrows a readonly array to `any[]`.
+    if (!isArray(drivers) || drivers.length < 2) {
       throw new TypeError(
         "redundant(): give at least two member drivers, the primary first",
       );
@@ -530,7 +531,7 @@ export class RedundantDriver implements CacheDriver {
     const limits = caps
       .map((each) => each.maxEntryBytes)
       .filter((each): each is number => each !== undefined);
-    const primary = drivers[0]!;
+    const primary = drivers[0];
     const bus =
       primary.capabilities.bus !== "none" &&
       primary.publish !== undefined &&
@@ -626,7 +627,7 @@ export class RedundantDriver implements CacheDriver {
    * its `getOrSet` lock falls back to the in-process single-flight.
    */
   get capabilities(): CacheDriverCapabilities {
-    const primary = this.#members[0]!;
+    const primary = this.#members[0];
     const onPrimary = this.#countersOnPrimary && this.#readable(primary);
     return {
       ...this.#fixed,
@@ -760,7 +761,7 @@ export class RedundantDriver implements CacheDriver {
       failures,
     });
     if (member.queue.length > 0) {
-      const op = member.queue[0]!.kind;
+      const op = member.queue[0].kind;
       member.queue.length = 0;
       this.#miss(member, op, "down");
     }
@@ -932,7 +933,7 @@ export class RedundantDriver implements CacheDriver {
     const inOrder = this.#read === "failover";
     return await new Promise<Acknowledged<T>[]>((resolve, reject) => {
       const answers: Acknowledged<T>[] = [];
-      const errors: unknown[] = [];
+      const errors: Error[] = [];
       /** Per target: undefined while pending, then whether it acknowledged. */
       const outcome: (boolean | undefined)[] = targets.map(() => undefined);
       let pending = targets.length;
@@ -977,7 +978,7 @@ export class RedundantDriver implements CacheDriver {
             settle();
           },
           (error: unknown) => {
-            errors.push(error);
+            errors.push(readError(error));
             outcome[position] = false;
             pending--;
             this.#miss(member, op, "failed");
@@ -999,11 +1000,11 @@ export class RedundantDriver implements CacheDriver {
     replicate: (value: T) => Replication[],
   ): Promise<T> {
     const members = this.#members;
-    const errors: unknown[] = [];
+    const errors: Error[] = [];
     let position = 0;
     let chosen: { value: T } | undefined;
     for (; position < members.length; position++) {
-      const member = members[position]!;
+      const member = members[position];
       if (!this.#writable(member)) {
         if (member.openUntil > 0) {
           this.#miss(member, op, "down");
@@ -1016,7 +1017,7 @@ export class RedundantDriver implements CacheDriver {
         };
         break;
       } catch (error) {
-        errors.push(error);
+        errors.push(readError(error));
         this.#miss(member, op, "failed");
       }
     }
@@ -1075,7 +1076,7 @@ export class RedundantDriver implements CacheDriver {
   async #replicate(member: Member, batch: Replication[]): Promise<void> {
     const sets = new Map<string, StoredEntry[]>();
     const deletes = new Map<string, string[]>();
-    const calls: [string, () => Promise<unknown>][] = [];
+    const calls: [string, () => Promise<void>][] = [];
     const driver = member.driver;
     for (const op of batch) {
       switch (op.kind) {
@@ -1095,7 +1096,9 @@ export class RedundantDriver implements CacheDriver {
           const expiresAt = this.#expiryFor(member, op.expiresAt);
           calls.push([
             "touch",
-            async () => await driver.touch?.(op.ns, op.key, expiresAt),
+            async () => {
+              await driver.touch?.(op.ns, op.key, expiresAt);
+            },
           ]);
           break;
         }
@@ -1106,14 +1109,18 @@ export class RedundantDriver implements CacheDriver {
         case "deleteByTags": {
           calls.push([
             "deleteByTags",
-            async () => await driver.deleteByTags?.(op.ns, op.tags, op.until),
+            async () => {
+              await driver.deleteByTags?.(op.ns, op.tags, op.until);
+            },
           ]);
           break;
         }
         case "setStamps": {
           calls.push([
             "setStamps",
-            async () => await driver.setStamps(op.ns, op.tags, op.at, op.until),
+            async () => {
+              await driver.setStamps(op.ns, op.tags, op.at, op.until);
+            },
           ]);
           break;
         }
@@ -1123,7 +1130,12 @@ export class RedundantDriver implements CacheDriver {
       calls.push(["setMany", async () => await driver.setMany(ns, entries)]);
     }
     for (const [ns, keys] of deletes) {
-      calls.push(["delete", async () => await driver.delete(ns, keys)]);
+      calls.push([
+        "delete",
+        async () => {
+          await driver.delete(ns, keys);
+        },
+      ]);
     }
     await Promise.all(
       calls.map(async ([op, run]) => {
@@ -1150,7 +1162,7 @@ export class RedundantDriver implements CacheDriver {
     const ordered = async (member: Member): Promise<T> =>
       await this.#sequenced(member, ns, keys, async () => await run(member));
     if (this.#write === "primary") {
-      const member = { current: this.#members[0]! };
+      const member = { current: this.#members[0] };
       const value = await this.#primaryWrite(
         op,
         async (each) => {
@@ -1479,7 +1491,7 @@ export class RedundantDriver implements CacheDriver {
     if (readable.length === 0) {
       throw new Error(`${this.name}: no member is up for ${op}`);
     }
-    const errors: unknown[] = [];
+    const errors: Error[] = [];
     if (this.#read === "failover") {
       let holes = keys.map((_, position) => position);
       let answered = false;
@@ -1487,7 +1499,7 @@ export class RedundantDriver implements CacheDriver {
         if (holes.length === 0) {
           break;
         }
-        const asked = holes.map((position) => keys[position]!);
+        const asked = holes.map((position) => keys[position]);
         try {
           const got = await this.#call(
             member,
@@ -1509,7 +1521,7 @@ export class RedundantDriver implements CacheDriver {
             break; // a healthy primary's miss is final
           }
         } catch (error) {
-          errors.push(error);
+          errors.push(readError(error));
         }
       }
       if (!answered) {
@@ -1549,7 +1561,7 @@ export class RedundantDriver implements CacheDriver {
               }
             },
             (error: unknown) => {
-              errors.push(error);
+              errors.push(readError(error));
             },
           )
           .finally(() => {
@@ -1625,13 +1637,13 @@ export class RedundantDriver implements CacheDriver {
       ),
     );
     const out = new Map<string, number>();
-    const errors: unknown[] = [];
+    const errors: Error[] = [];
     /** `write: "primary"`: the writer's tags, whose stamps no later copy overrides. */
     let final: ReadonlySet<string> = new Set();
     let answered = false;
     for (const result of results) {
       if (result.status === "rejected") {
-        errors.push(result.reason);
+        errors.push(readError(result.reason));
         continue;
       }
       for (const [tag, at] of result.value) {
@@ -1666,7 +1678,7 @@ export class RedundantDriver implements CacheDriver {
     run: (driver: CacheDriver) => Promise<T>,
   ): Promise<T> {
     this.#maintain();
-    const primary = this.#members[0]!;
+    const primary = this.#members[0];
     if (!this.#readable(primary)) {
       throw new UnsupportedOperationError(
         this.name,
@@ -1685,7 +1697,7 @@ export class RedundantDriver implements CacheDriver {
     { value: number; expiresAt: number | null; createdAt: number } | undefined
   > {
     this.#maintain();
-    const primary = this.#members[0]!;
+    const primary = this.#members[0];
     if (!this.#readable(primary)) {
       return undefined;
     }
@@ -1709,11 +1721,11 @@ export class RedundantDriver implements CacheDriver {
     const results = await Promise.allSettled(
       this.#members.map(async (member) => await member.driver.connect?.()),
     );
-    const errors: unknown[] = [];
+    const errors: Error[] = [];
     results.forEach((result, position) => {
       if (result.status === "rejected") {
-        errors.push(result.reason);
-        const member = this.#members[position]!;
+        errors.push(readError(result.reason));
+        const member = this.#members[position];
         if (member.openUntil === 0) {
           member.failures = Math.max(member.failures, 1);
           this.#open(member, 1);
@@ -1728,7 +1740,7 @@ export class RedundantDriver implements CacheDriver {
   /** Answers when one healthy member answers its probe; rejects when none does. */
   async ping(): Promise<void> {
     this.#maintain();
-    const errors: unknown[] = [];
+    const errors: Error[] = [];
     for (const member of this.#members) {
       if (!this.#readable(member)) {
         continue;
@@ -1743,7 +1755,7 @@ export class RedundantDriver implements CacheDriver {
         });
         return;
       } catch (error) {
-        errors.push(error);
+        errors.push(readError(error));
       }
     }
     throw new AggregateError(errors, `${this.name}: no member answered ping`);
@@ -1779,7 +1791,7 @@ export class RedundantDriver implements CacheDriver {
     if (sweepers.length > 0 && results.every((r) => r.status === "rejected")) {
       throw new AggregateError(
         results.map((result) =>
-          result.status === "rejected" ? (result.reason as unknown) : undefined,
+          result.status === "rejected" ? readError(result.reason) : undefined,
         ),
         `${this.name}: no member swept`,
       );
@@ -1804,7 +1816,7 @@ export class RedundantDriver implements CacheDriver {
   /** Runs every member's `syncSchema`, in order; each change's description names its member. Every member runs even when one fails. */
   async syncSchema(options?: SchemaSyncOptions): Promise<SchemaChange[]> {
     const changes: SchemaChange[] = [];
-    const errors: unknown[] = [];
+    const errors: Error[] = [];
     for (const member of this.#members) {
       try {
         for (const change of (await member.driver.syncSchema?.(options)) ??
@@ -1815,7 +1827,7 @@ export class RedundantDriver implements CacheDriver {
           });
         }
       } catch (error) {
-        errors.push(error);
+        errors.push(readError(error));
       }
     }
     if (errors.length > 0) {
@@ -1842,7 +1854,7 @@ export class RedundantDriver implements CacheDriver {
     );
     const errors = results
       .filter((result) => result.status === "rejected")
-      .map((result) => result.reason as unknown);
+      .map((result) => readError(result.reason));
     if (errors.length > 0) {
       throw new AggregateError(
         errors,

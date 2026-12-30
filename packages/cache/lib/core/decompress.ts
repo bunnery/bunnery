@@ -40,6 +40,9 @@ import {
   inflateRawSync,
   zstdDecompressSync,
 } from "node:zlib";
+import { readError } from "./read-error";
+import { arrayBufferView } from "./bytes";
+import { errorCode } from "./wire";
 import { COMPRESSOR_IDS, EntryDecodeError } from "./header";
 
 /** The node:zlib decoder of each built-in compressor id. */
@@ -226,11 +229,8 @@ export function decompressBounded(
   try {
     output = decode(payload, { maxOutputLength });
   } catch (error) {
-    if (
-      bounded &&
-      (error as { code?: unknown } | null)?.code === "ERR_BUFFER_TOO_LARGE"
-    ) {
-      throw overLimit(cap, error);
+    if (bounded && errorCode(error) === "ERR_BUFFER_TOO_LARGE") {
+      throw overLimit(cap, readError(error));
     }
     if (declared !== undefined) {
       // A truncated or corrupt frame that declares its size, refused as a
@@ -289,7 +289,7 @@ function decodeNative(
   }
   // Bun's decoders read a view's bytes, not the view: a subarray of the
   // stored entry decodes as itself.
-  const bytes = payload as Uint8Array<ArrayBuffer>;
+  const bytes = arrayBufferView(payload);
   if (compressor === COMPRESSOR_IDS.gzip) {
     // Bun decodes only the first member and ignores what follows it
     // (docs/bun-bugs/gunzip-sync-reads-first-member-only.md): the ISIZE
@@ -448,7 +448,7 @@ function zstdContentSize(payload: Uint8Array): number | undefined {
 }
 
 /** The error a payload that decodes past `cap` throws (a user compressor's answer too). */
-export function overLimit(cap: number, cause?: unknown): EntryDecodeError {
+export function overLimit(cap: number, cause?: Error): EntryDecodeError {
   return new EntryDecodeError(
     `the entry decompresses past the ${cap}-byte limit (maxEntryBytes)`,
     cause === undefined ? undefined : { cause },

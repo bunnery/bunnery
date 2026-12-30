@@ -22,6 +22,7 @@
  * the same column, meaning the same thing, as the SQLite driver's, so the
  * `maxEntries` sweep (`entry-cap.ts`) orders both alike.
  */
+import { parseTags } from "../core/wire";
 import type { SQL } from "bun";
 import type {
   BusMessage,
@@ -123,12 +124,12 @@ export interface SqlCacheDriverOptions extends ConnectionInput {
 }
 
 /** Whether `error` says a table or type was created concurrently by another connection (Postgres's `CREATE … IF NOT EXISTS` race). */
-function isConcurrentCreate(error: unknown): boolean {
-  for (let at = error, depth = 0; at != null && depth < 5; depth++) {
-    if (typeof at !== "object") {
-      break;
-    }
-    const { code, errno } = at as { code?: unknown; errno?: unknown };
+function isConcurrentCreate<TError>(error: TError): boolean {
+  let at: object | undefined =
+    typeof error === "object" && error !== null ? error : undefined;
+  for (let depth = 0; at !== undefined && depth < 5; depth++) {
+    const code = "code" in at ? at.code : undefined;
+    const errno = "errno" in at ? at.errno : undefined;
     // 23505: pg_type's unique index; 42P07: duplicate table; 42710: duplicate object.
     if (
       ["23505", "42P07", "42710"].includes(String(code)) ||
@@ -136,7 +137,8 @@ function isConcurrentCreate(error: unknown): boolean {
     ) {
       return true;
     }
-    at = (at as { cause?: unknown }).cause;
+    const cause = "cause" in at ? at.cause : undefined;
+    at = typeof cause === "object" && cause !== null ? cause : undefined;
   }
   return false;
 }
@@ -382,9 +384,9 @@ export abstract class SqlCacheDriverBase implements CacheDriver {
     const sql = this.sql;
     return await syncCacheSchema(
       {
-        all: async <T>(text: string, params: unknown[]) =>
+        all: async <TRow>(text: string, params: string[]) =>
           await withLockRetry(
-            async () => await sql.unsafe<T[]>(text, params as never),
+            async () => await sql.unsafe<TRow[]>(text, params),
           ),
         run: async (text: string) => {
           await withLockRetry(async () => {
@@ -460,7 +462,7 @@ export abstract class SqlCacheDriverBase implements CacheDriver {
       // no Buffer methods leaking to a caller comparing bytes.
       value: new Uint8Array(v.buffer, v.byteOffset, v.byteLength),
       expiresAt: SqlCacheDriverBase.numOrNull(row.exp),
-      tags: row.tg === null ? [] : (JSON.parse(row.tg) as string[]),
+      tags: row.tg === null ? [] : parseTags(row.tg),
     };
   }
 

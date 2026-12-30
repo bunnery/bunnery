@@ -37,6 +37,13 @@
  * and `maxEntries` evict oldest first by modification time — age order, not
  * LRU: recording each read would cost a write per read.
  */
+import { parseJson } from "@bunnery/common";
+import {
+  deliverBusText,
+  errorCode,
+  readLockBody,
+  readStampBody,
+} from "../core/wire";
 import { Buffer } from "node:buffer";
 import {
   link,
@@ -128,6 +135,40 @@ interface LockFile {
   owner: string;
   /** When it lapses, epoch ms. */
   expiresAt: number;
+}
+
+/** A counter file's content, or `undefined` when it is not one. */
+function readCounterFile(value: unknown): CounterFile | undefined {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("value" in value) ||
+    typeof value.value !== "number" ||
+    !("expiresAt" in value) ||
+    (value.expiresAt !== null && typeof value.expiresAt !== "number") ||
+    !("createdAt" in value) ||
+    typeof value.createdAt !== "number"
+  ) {
+    return undefined;
+  }
+  return {
+    value: value.value,
+    expiresAt: value.expiresAt,
+    createdAt: value.createdAt,
+  };
+}
+
+/** When a stamp (`until`) or a lock (`expiresAt`) file lapses, epoch ms; `undefined` when it names neither. */
+function readFileExpiry(value: unknown): number | undefined {
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+  if ("until" in value && typeof value.until === "number") {
+    return value.until;
+  }
+  return "expiresAt" in value && typeof value.expiresAt === "number"
+    ? value.expiresAt
+    : undefined;
 }
 
 /** Hashes a name (a key or a tag) for its file name. */
@@ -376,7 +417,7 @@ class FileDriver implements CacheDriver {
       await link(temp, path);
       return true;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+      if (errorCode(error) === "EEXIST") {
         return false;
       }
       throw error;
@@ -385,11 +426,14 @@ class FileDriver implements CacheDriver {
     }
   }
 
-  /** Reads a JSON file; `undefined` when missing or unparseable. */
-  async #readJson<T>(path: string): Promise<T | undefined> {
+  /** Reads a JSON file with `read`; `undefined` when missing, unparseable, or not what `read` accepts. */
+  async #readJson<T>(
+    path: string,
+    read: (value: unknown) => T | undefined,
+  ): Promise<T | undefined> {
     try {
       const text = await readFile(path, "utf8");
-      return JSON.parse(text) as T;
+      return read(parseJson(text));
     } catch {
       return undefined;
     }
@@ -482,7 +526,8 @@ class FileDriver implements CacheDriver {
   async setMany(ns: string, entries: readonly StoredEntry[]): Promise<void> {
     const writes = lastWritePerKey(entries);
     let next = 0;
-    let failed: { error: unknown } | undefined;
+    /** Rethrows the first write's throw, as it was thrown. */
+    let failed: (() => never) | undefined;
     await Promise.all(
       Array.from(
         { length: Math.min(SET_MANY_CONCURRENCY, writes.length) },
@@ -492,15 +537,15 @@ class FileDriver implements CacheDriver {
             try {
               await this.set(ns, entry);
             } catch (error) {
-              failed ??= { error };
+              failed ??= () => {
+                throw error;
+              };
             }
           }
         },
       ),
     );
-    if (failed !== undefined) {
-      throw failed.error;
-    }
+    failed?.();
   }
 
   async delete(ns: string, keys: readonly string[]): Promise<number> {
@@ -556,7 +601,7 @@ class FileDriver implements CacheDriver {
       // Not an entry — maybe a counter.
     }
     const counterPath = this.#counterPath(ns, key);
-    const counter = await this.#readJson<CounterFile>(counterPath);
+    const counter = await this.#readJson(counterPath, readCounterFile);
     if (counter === undefined) {
       return false;
     }
@@ -577,7 +622,7 @@ class FileDriver implements CacheDriver {
     const now = this.#now();
     for (const tag of tags) {
       const path = this.#stampPath(ns, tag);
-      const stamp = await this.#readJson<StampFile>(path);
+      const stamp = await this.#readJson(path, readStampBody);
       if (stamp === undefined) {
         continue;
       }
@@ -618,7 +663,7 @@ class FileDriver implements CacheDriver {
     try {
       const path = this.#counterPath(ns, key);
       const now = this.#now();
-      let counter = await this.#readJson<CounterFile>(path);
+      let counter = await this.#readJson(path, readCounterFile);
       if (
         counter !== undefined &&
         counter.expiresAt !== null &&
@@ -682,8 +727,9 @@ class FileDriver implements CacheDriver {
   ): Promise<
     { value: number; expiresAt: number | null; createdAt: number } | undefined
   > {
-    const counter = await this.#readJson<CounterFile>(
+    const counter = await this.#readJson(
       this.#counterPath(ns, key),
+      readCounterFile,
     );
     if (counter === undefined) {
       return undefined;
@@ -758,7 +804,7 @@ class FileDriver implements CacheDriver {
     | { judgment: "held"; owner: string | undefined }
     | { judgment: "stale"; held: LockFile }
   > {
-    const held = await this.#readJson<LockFile>(path);
+    const held = await this.#readJson(path, readLockBody);
     if (held !== undefined) {
       return held.expiresAt > now
         ? { judgment: "held", owner: held.owner }
@@ -842,7 +888,7 @@ class FileDriver implements CacheDriver {
       // Gone already (released or broken by another contender), or raced.
       return "free";
     }
-    const moved = await this.#readJson<LockFile>(aside);
+    const moved = await this.#readJson(aside, readLockBody);
     const sameFile =
       (moved === undefined && judged === undefined) ||
       (moved !== undefined &&
@@ -885,7 +931,7 @@ class FileDriver implements CacheDriver {
       const lock: LockFile = { owner, expiresAt: now + ttlMs };
       if (await this.#createExclusive(path, JSON.stringify(lock))) {
         return async () => {
-          const held = await this.#readJson<LockFile>(path);
+          const held = await this.#readJson(path, readLockBody);
           if (held !== undefined && held.owner === owner) {
             await unlink(path).catch(() => undefined);
           }
@@ -904,7 +950,7 @@ class FileDriver implements CacheDriver {
     // A transient read failure must not orphan the lock for its whole TTL:
     // probe like `#judgeLock` does before concluding anything.
     for (let probe = 0; probe < 3; probe++) {
-      const held = await this.#readJson<LockFile>(path);
+      const held = await this.#readJson(path, readLockBody);
       if (held !== undefined) {
         if (held.owner !== owner) {
           return false;
@@ -998,11 +1044,7 @@ class FileDriver implements CacheDriver {
       // Expired stamps, locks and counters.
       for (const sub of ["s", "l"] as const) {
         for (const file of await this.#walk(join(nsDir, sub))) {
-          const record = await this.#readJson<{
-            until?: number;
-            expiresAt?: number;
-          }>(file.path);
-          const expiresAt = record?.until ?? record?.expiresAt;
+          const expiresAt = await this.#readJson(file.path, readFileExpiry);
           if (expiresAt !== undefined && expiresAt <= now) {
             await unlink(file.path).catch(() => undefined);
           }
@@ -1014,7 +1056,7 @@ class FileDriver implements CacheDriver {
         }
       }
       for (const file of await this.#walk(join(nsDir, "n"))) {
-        const counter = await this.#readJson<CounterFile>(file.path);
+        const counter = await this.#readJson(file.path, readCounterFile);
         if (
           counter !== undefined &&
           counter.expiresAt !== null &&
@@ -1140,9 +1182,10 @@ class FileDriver implements CacheDriver {
         pending = pending.slice(newline + 1);
         if (line !== "") {
           try {
-            onMessage(JSON.parse(line) as BusMessage);
+            // A torn line (a writer died mid-append) is not JSON: skipped.
+            deliverBusText(line, onMessage, onGap);
           } catch {
-            // A torn line (a writer died mid-append): skip it.
+            // A listener's throw: the tail goes on.
           }
         }
         newline = pending.indexOf("\n");

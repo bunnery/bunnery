@@ -9,3 +9,15 @@
 export function copyBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
   return new Uint8Array(bytes);
 }
+
+/**
+ * `bytes` as a view over an `ArrayBuffer`, the input Bun's compressors take:
+ * the same memory, not a copy, unless it lies in a `SharedArrayBuffer`,
+ * which is copied.
+ */
+export function arrayBufferView(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  const buffer = bytes.buffer;
+  return buffer instanceof ArrayBuffer
+    ? new Uint8Array(buffer, bytes.byteOffset, bytes.byteLength)
+    : new Uint8Array(bytes);
+}

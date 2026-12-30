@@ -25,6 +25,8 @@
  * which the next storable response overwrites.
  */
 
+import { isArray, parseJson } from "@bunnery/common";
+
 /** The frame's magic and version. */
 const MAGIC_0 = 0x42; // "B"
 const MAGIC_1 = 0x48; // "H"
@@ -99,8 +101,8 @@ export type Frame =
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-/** Frames `meta` and `body` under `kind`. */
-function frame(kind: number, meta: unknown, body: Uint8Array): Uint8Array {
+/** Frames `meta` (what JSON carries of it) and `body` under `kind`. */
+function frame<TMeta>(kind: number, meta: TMeta, body: Uint8Array): Uint8Array {
   const json = encoder.encode(JSON.stringify(meta));
   const out = new Uint8Array(PREFIX + json.byteLength + body.byteLength);
   out[0] = MAGIC_0;
@@ -132,36 +134,120 @@ export function encodeUncacheable(): Uint8Array {
   return frame(KIND_UNCACHEABLE, null, new Uint8Array(0));
 }
 
-/** Whether `value` is a well-formed {@link StoredResponseMeta}. */
-function isResponseMeta(value: unknown): value is StoredResponseMeta {
-  if (typeof value !== "object" || value === null) {
-    return false;
+/** A list of strings, or `undefined` when `value` is not one. */
+function readStrings(value: unknown): string[] | undefined {
+  if (!isArray(value)) {
+    return undefined;
   }
-  const meta = value as Partial<StoredResponseMeta>;
-  return (
-    typeof meta.status === "number" &&
-    typeof meta.statusText === "string" &&
-    Array.isArray(meta.headers) &&
-    meta.headers.every(
-      (line) =>
-        Array.isArray(line) &&
-        line.length === 2 &&
-        typeof line[0] === "string" &&
-        typeof line[1] === "string",
-    ) &&
-    typeof meta.storedAt === "number" &&
-    typeof meta.age === "number" &&
-    (meta.freshUntil === null || typeof meta.freshUntil === "number") &&
-    typeof meta.staleWhileRevalidate === "number" &&
-    typeof meta.staleIfError === "number" &&
-    (meta.tags === undefined ||
-      (Array.isArray(meta.tags) &&
-        meta.tags.every((tag) => typeof tag === "string")))
+  const out: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") {
+      return undefined;
+    }
+    out.push(item);
+  }
+  return out;
+}
+
+/** Header lines, `[name, value]` pairs, or `undefined` when `value` is not a list of them. */
+export function readHeaderLines(
+  value: unknown,
+): [string, string][] | undefined {
+  if (!isArray(value)) {
+    return undefined;
+  }
+  const out: [string, string][] = [];
+  for (const line of value) {
+    const pair = readStrings(line);
+    if (pair?.length !== 2) {
+      return undefined;
+    }
+    out.push([pair[0], pair[1]]);
+  }
+  return out;
+}
+
+/** A well-formed {@link StoredResponseMeta}, or `undefined`. */
+function readResponseMeta(value: unknown): StoredResponseMeta | undefined {
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+  const status = "status" in value ? value.status : undefined;
+  const statusText = "statusText" in value ? value.statusText : undefined;
+  const headers = readHeaderLines(
+    "headers" in value ? value.headers : undefined,
   );
+  const storedAt = "storedAt" in value ? value.storedAt : undefined;
+  const age = "age" in value ? value.age : undefined;
+  const freshUntil = "freshUntil" in value ? value.freshUntil : undefined;
+  const swr =
+    "staleWhileRevalidate" in value ? value.staleWhileRevalidate : undefined;
+  const sie = "staleIfError" in value ? value.staleIfError : undefined;
+  const given = "tags" in value ? value.tags : undefined;
+  const tags = given === undefined ? undefined : readStrings(given);
+  if (
+    typeof status !== "number" ||
+    typeof statusText !== "string" ||
+    headers === undefined ||
+    typeof storedAt !== "number" ||
+    typeof age !== "number" ||
+    !(freshUntil === null || typeof freshUntil === "number") ||
+    typeof swr !== "number" ||
+    typeof sie !== "number" ||
+    (given !== undefined && tags === undefined)
+  ) {
+    return undefined;
+  }
+  return {
+    status,
+    statusText,
+    headers,
+    storedAt,
+    age,
+    freshUntil,
+    staleWhileRevalidate: swr,
+    staleIfError: sie,
+    ...(tags === undefined ? {} : { tags }),
+  };
+}
+
+/** A frame of `kind` from its parsed `meta` and its `body`; `undefined` when `meta` is not that kind's. */
+function readFrame(
+  kind: number,
+  meta: unknown,
+  body: Uint8Array,
+): Frame | undefined {
+  if (kind === KIND_UNCACHEABLE) {
+    return { kind: "uncacheable" };
+  }
+  if (kind === KIND_RESPONSE) {
+    const read = readResponseMeta(meta);
+    return read === undefined
+      ? undefined
+      : { kind: "response", response: { meta: read, body } };
+  }
+  if (kind !== KIND_VARY || typeof meta !== "object" || meta === null) {
+    return undefined;
+  }
+  const vary = readStrings("vary" in meta ? meta.vary : undefined);
+  const values = readStrings("values" in meta ? meta.values : undefined);
+  const response = readResponseMeta("meta" in meta ? meta.meta : undefined);
+  if (
+    vary === undefined ||
+    values === undefined ||
+    vary.length !== values.length ||
+    response === undefined
+  ) {
+    return undefined;
+  }
+  return {
+    kind: "vary",
+    record: { vary, values, response: { meta: response, body } },
+  };
 }
 
 /** Decodes a stored value; `undefined` for anything that is not a well-formed frame. */
-export function decodeFrame(value: unknown): Frame | undefined {
+export function decodeFrame<TValue>(value: TValue): Frame | undefined {
   if (!(value instanceof Uint8Array) || value.byteLength < PREFIX) {
     return undefined;
   }
@@ -177,46 +263,14 @@ export function decodeFrame(value: unknown): Frame | undefined {
   if (PREFIX + length > value.byteLength) {
     return undefined;
   }
-  let meta: unknown;
+  const body = value.subarray(PREFIX + length);
   try {
-    meta = JSON.parse(
-      decoder.decode(value.subarray(PREFIX, PREFIX + length)),
-    ) as unknown;
+    return readFrame(
+      kind,
+      parseJson(decoder.decode(value.subarray(PREFIX, PREFIX + length))),
+      body,
+    );
   } catch {
     return undefined;
   }
-  const body = value.subarray(PREFIX + length);
-  if (kind === KIND_UNCACHEABLE) {
-    return { kind: "uncacheable" };
-  }
-  if (kind === KIND_RESPONSE) {
-    return isResponseMeta(meta)
-      ? { kind: "response", response: { meta, body } }
-      : undefined;
-  }
-  if (kind === KIND_VARY) {
-    if (typeof meta !== "object" || meta === null) {
-      return undefined;
-    }
-    const record = meta as { vary?: unknown; values?: unknown; meta?: unknown };
-    if (
-      !Array.isArray(record.vary) ||
-      !Array.isArray(record.values) ||
-      record.vary.length !== record.values.length ||
-      !record.vary.every((name) => typeof name === "string") ||
-      !record.values.every((name) => typeof name === "string") ||
-      !isResponseMeta(record.meta)
-    ) {
-      return undefined;
-    }
-    return {
-      kind: "vary",
-      record: {
-        vary: record.vary,
-        values: record.values,
-        response: { meta: record.meta, body },
-      },
-    };
-  }
-  return undefined;
 }

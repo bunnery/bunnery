@@ -102,7 +102,7 @@ export interface PendingIncrement {
   /** Answers the call with its own value. */
   resolve: (value: number) => void;
   /** Fails the call. */
-  reject: (error: unknown) => void;
+  reject: (error: Error) => void;
 }
 
 export const ENCODER = new TextEncoder();
@@ -138,13 +138,18 @@ export function contentType(
   return `${TYPES[kind]}${exp}; at=${Math.floor(at)}`;
 }
 
+/** Whether `name` is one of the driver's object kinds. */
+function isObjectKind(name: string): name is ObjectKind {
+  return Object.hasOwn(TYPES, name);
+}
+
 /** Reads a `Content-Type` the driver wrote; `kind: undefined` for any other. */
 export function parseContentType(type: string | undefined | null): ObjectInfo {
   const [media = "", ...params] = (type ?? "").split(";");
   const name = media.trim().toLowerCase();
-  const kind = (Object.keys(TYPES) as ObjectKind[]).find(
-    (each) => TYPES[each] === name,
-  );
+  const kind = Object.keys(TYPES)
+    .filter((each) => isObjectKind(each))
+    .find((each) => TYPES[each] === name);
   let expiresAt: number | null = null;
   let at: number | undefined;
   for (const param of params) {

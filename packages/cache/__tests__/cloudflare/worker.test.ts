@@ -239,6 +239,25 @@ describe("KV routes", () => {
     expect(bulkPut.status).toBe(400);
   });
 
+  test("a bulk write with one malformed pair is refused whole, and writes nothing", async () => {
+    const response = await raw(`/storage/kv/namespaces/${KV_BINDING}/bulk`, {
+      method: "PUT",
+      body: JSON.stringify([
+        { key: "malformed-neighbour", value: "x" },
+        { key: "malformed", value: 7 },
+      ]),
+    });
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain(
+      "bulk write: an array of at most 10,000 pairs",
+    );
+    // The control: the well-formed pair beside it was not written.
+    const read = await raw(
+      `/storage/kv/namespaces/${KV_BINDING}/values/malformed-neighbour`,
+    );
+    expect(read.status).toBe(404);
+  });
+
   test("a bulk write reports the pairs the binding refused as unsuccessful", async () => {
     const response = await raw(`/storage/kv/namespaces/${KV_BINDING}/bulk`, {
       method: "PUT",

@@ -1,5 +1,35 @@
 [
   {
+    "file": "packages/cache/lib/core/cache.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "a stored value read back as the schema's type: the codec decodes what set() wrote under that schema; `validate` checks it when given"
+  },
+  {
+    "file": "packages/cache/lib/core/cache.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "an adapter's own keys under a typed cache: it writes them and reads back only what it wrote, which no schema of the cache describes"
+  },
+  {
+    "file": "packages/cache/lib/drivers/cloudflare-d1.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "D1's rows for the schema sync's own catalog queries, typed by the sync as those queries' columns"
+  },
+  {
+    "file": "packages/cache/lib/drivers/redis.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "Bun's client sends a Uint8Array script argument as its bytes, unchanged; its declarations say string | number (measured)"
+  },
+  {
+    "file": "packages/cache/lib/keyv/index.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "Keyv's store contract: Keyv names the value type it stored"
+  },
+  {
     "file": "packages/client/lib/channel.ts",
     "rule": "@typescript-eslint/consistent-type-assertions",
     "count": 2,

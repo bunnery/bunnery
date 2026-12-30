@@ -26,6 +26,27 @@ export const SQL_CACHE_TABLES = [
 /** One of the SQL-family drivers' tables, as the `tables` option names it. */
 export type SqlCacheTable = (typeof SQL_CACHE_TABLES)[number];
 
+/** A name for each table, `each` called once per table in {@link SQL_CACHE_TABLES}' order. */
+function perTable(
+  each: (table: SqlCacheTable) => string,
+): Record<SqlCacheTable, string> {
+  return {
+    entries: each("entries"),
+    tags: each("tags"),
+    stamps: each("stamps"),
+    locks: each("locks"),
+    bus: each("bus"),
+  };
+}
+
+/** Whether `key` names one of `tables`. */
+function isTableOf(
+  tables: readonly SqlCacheTable[],
+  key: string,
+): key is SqlCacheTable {
+  return tables.some((table) => table === key);
+}
+
 /** The longest identifier accepted: Postgres's 63 bytes (MySQL allows 64). */
 export const MAX_SQL_IDENTIFIER_LENGTH = 63;
 
@@ -77,11 +98,7 @@ export function qualifySqlCacheTables(
   if (schema === undefined) {
     return tables;
   }
-  const refs = {} as Record<SqlCacheTable, string>;
-  for (const table of SQL_CACHE_TABLES) {
-    refs[table] = `"${schema}".${tables[table]}`;
-  }
-  return refs;
+  return perTable((table) => `"${schema}".${tables[table]}`);
 }
 
 /**
@@ -98,17 +115,16 @@ export function resolveSqlCacheTables(
   allowed: readonly SqlCacheTable[] = SQL_CACHE_TABLES,
 ): Record<SqlCacheTable, string> {
   for (const key of Object.keys(tables ?? {})) {
-    if (!(allowed as readonly string[]).includes(key)) {
+    if (!isTableOf(allowed, key)) {
       throw new TypeError(
-        (SQL_CACHE_TABLES as readonly string[]).includes(key)
+        isTableOf(SQL_CACHE_TABLES, key)
           ? `${what}: tables.${key} is not a table this driver has (${allowed.join(", ")})`
           : `${what}: tables.${key} is not a table name (${allowed.join(", ")})`,
       );
     }
   }
-  const resolved = {} as Record<SqlCacheTable, string>;
   const seen = new Map<string, SqlCacheTable>();
-  for (const table of SQL_CACHE_TABLES) {
+  return perTable((table) => {
     const given = tables?.[table];
     const name = given ?? `${prefix}${table}`;
     if (
@@ -131,9 +147,8 @@ export function resolveSqlCacheTables(
       }
       seen.set(name.toLowerCase(), table);
     }
-    resolved[table] = name;
-  }
-  return resolved;
+    return name;
+  });
 }
 
 /**

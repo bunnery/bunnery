@@ -26,11 +26,7 @@ import { Buffer } from "node:buffer";
 import { hkdfSync } from "node:crypto";
 import { parseKey } from "./encrypt";
 import { STALE_STAMP_PREFIX } from "./keys";
-import type {
-  CacheEncryptOptions,
-  CacheKeyRing,
-  CacheNameContext,
-} from "./types";
+import type { CacheEncryptOptions, CacheNameContext } from "./types";
 
 /**
  * The persisted labels: changing one renames every stored
@@ -84,7 +80,8 @@ export class NameHasher {
         "encrypt.hashNames must be { key } (an HMAC key of 32 bytes) or { hash } (a function)",
       );
     }
-    const { key, hash } = option as { key?: unknown; hash?: unknown };
+    const key = "key" in option ? option.key : undefined;
+    const hash = "hash" in option ? option.hash : undefined;
     if ((key === undefined) === (hash === undefined)) {
       throw new TypeError(
         "encrypt.hashNames takes exactly one of key (an HMAC key of 32 bytes) and hash (a function)",
@@ -96,7 +93,7 @@ export class NameHasher {
           "encrypt.hashNames.hash must be a function (name, context) => string",
         );
       }
-      this.#hash = hash as (name: string, context: CacheNameContext) => string;
+      this.#hash = hash;
       this.#key = undefined;
       return;
     }
@@ -219,11 +216,11 @@ export function resolveNameHasher(
   }
   const hasher = new NameHasher(option);
   let sharesRingKey = false;
-  const names = (option as { key?: unknown }).key;
+  const names = "key" in option ? option.key : undefined;
   const ring = encrypt?.keys;
-  if (names !== undefined && Array.isArray(ring)) {
+  if (names !== undefined && ring !== undefined && typeof ring !== "function") {
     const own = parseKey(names, "encrypt.hashNames.key");
-    for (const ringKey of ring as CacheKeyRing) {
+    for (const ringKey of ring) {
       let theirs: Uint8Array | undefined;
       try {
         theirs = parseKey(ringKey.key, "encrypt.keys");

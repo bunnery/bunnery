@@ -108,6 +108,9 @@ export interface PostgresDriverOptions extends SqlCacheDriverOptions {
   schema?: string;
 }
 
+/** A value bound to a statement's parameter. */
+type SqlParam = string | number | bigint | boolean | null | Uint8Array;
+
 /** The Postgres driver. See the module header. */
 export class PostgresCacheDriver extends SqlCacheDriverBase {
   /** Everything atomic, with a pushed bus. */
@@ -332,7 +335,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
   async #fencedWrite<T>(
     ns: string,
     statement: string,
-    params: unknown[],
+    params: SqlParam[],
   ): Promise<T> {
     const connection = await this.sql.reserve();
     try {
@@ -350,7 +353,11 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
       if (failed !== undefined) {
         throw failed.reason;
       }
-      return (settled[2] as PromiseFulfilledResult<T>).value;
+      const written = settled[2];
+      if (written.status === "rejected") {
+        throw written.reason;
+      }
+      return written.value;
     } catch (error) {
       await connection.unsafe("ROLLBACK").catch(() => undefined);
       throw error;
@@ -501,7 +508,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
   ): Promise<void> {
     const pairKeys: string[] = [];
     const pairTags: string[] = [];
-    const params: unknown[] = [];
+    const params: SqlParam[] = [];
     for (const entry of chunk) {
       for (const tag of this.fitTags(entry.tags).keys()) {
         pairKeys.push(entry.key);

@@ -69,8 +69,13 @@ import type {
   WindowDeleteRequest,
 } from "@bunnery/common";
 import { ConfigError } from "@bunnery/common";
-import type { Cache, CacheDriver, CacheSchema } from "../core/types";
-import { cacheDriverOf } from "../core/cache";
+import type {
+  Cache,
+  CacheDriver,
+  CacheSchema,
+  CacheValue,
+} from "../core/types";
+import { cacheDriverOf, untypedCache } from "../core/cache";
 import { storedKey } from "../core/keys";
 import type { ThrottleCounters } from "../core/throttle-counters";
 import {
@@ -197,7 +202,7 @@ function lacksAtomicIncrement(driver: CacheDriver): boolean {
  * did not make cannot be inspected and is accepted; its `increment` decides.
  */
 export function cacheThrottleStore<
-  Schema extends CacheSchema<Schema> = Record<string, unknown>,
+  Schema extends CacheSchema<Schema> = Record<string, CacheValue>,
   Tag extends string = string,
 >(
   cache: Cache<Schema, Tag>,
@@ -233,7 +238,7 @@ export function cacheThrottleStore<
   }
   // Any cache, a typed one included: the store reads and writes the keys
   // throttle() builds, which no schema of the cache describes.
-  const counters = (cache as unknown as Cache).namespace(segment);
+  const counters = untypedCache(cache).namespace(segment);
   const name = driver === undefined ? "bun-cache" : `bun-cache:${driver.name}`;
   const namespace = counters.describeKey("_").namespace;
   const scripted =

@@ -42,6 +42,7 @@
  */
 import { Buffer } from "node:buffer";
 import { createCipheriv, createDecipheriv, hkdfSync } from "node:crypto";
+import { readError } from "./read-error";
 import { isPromiseLike } from "./compression";
 import { copyBytes } from "./bytes";
 import { CacheDecryptError } from "./errors";
@@ -190,14 +191,15 @@ export function parseKey(key: unknown, where: string): Uint8Array {
  * never derives the same K for an entry and a field.
  */
 export function resolveRing(
-  ring: unknown,
+  ring: CacheKeyRing,
   where: string,
   info: string = ENCRYPTION_LABELS.hkdf,
 ): ResolvedRing {
+  // Read through `keys`: `Array.isArray` would narrow `ring` to `any[]`.
+  const keys: CacheKeyRing = ring;
   if (!Array.isArray(ring)) {
     throw new TypeError(`${where} must be an array of { id, key }`);
   }
-  const keys = ring as unknown[];
   if (keys.length === 0) {
     throw new TypeError(`${where} must hold at least one key`);
   }
@@ -208,7 +210,7 @@ export function resolveRing(
     if (typeof item !== "object" || item === null) {
       throw new TypeError(`${at} must be an object { id, key }`);
     }
-    const { id, key } = item as { id?: unknown; key?: unknown };
+    const { id, key } = item;
     if (typeof id !== "string" || !KEY_ID.test(id)) {
       throw new TypeError(
         `${at}.id must be 1–32 characters of letters, digits, ".", "_" and "-" (got ${JSON.stringify(id)})`,
@@ -230,8 +232,7 @@ export function resolveRing(
 }
 
 /** Throws a `TypeError` unless `cipher` is a well-formed user cipher. */
-function checkCipher(cipher: unknown, where: string): CacheCipher {
-  const candidate = cipher as Partial<CacheCipher> | null;
+function checkCipher(candidate: CacheCipher, where: string): CacheCipher {
   if (
     typeof candidate !== "object" ||
     candidate === null ||
@@ -253,7 +254,7 @@ function checkCipher(cipher: unknown, where: string): CacheCipher {
       `${where}: a user cipher's id must be an integer in ${CUSTOM_CIPHER_RANGE.min}–${CUSTOM_CIPHER_RANGE.max} (1–127 are reserved), not ${String(id)}`,
     );
   }
-  return candidate as CacheCipher;
+  return candidate;
 }
 
 /**
@@ -747,11 +748,11 @@ export class EntryEncryption {
     if (cipher === undefined) {
       throw new CacheDecryptError({ reason: "cipher" });
     }
-    const failed = (cause: unknown): CacheDecryptError =>
+    const failed = <TCause>(cause: TCause): CacheDecryptError =>
       cause instanceof CacheDecryptError
         ? cause
-        : new CacheDecryptError({ reason: "cipher", cause });
-    const finish = (output: unknown): OpenedEntry => {
+        : new CacheDecryptError({ reason: "cipher", cause: readError(cause) });
+    const finish = <TOutput>(output: TOutput): OpenedEntry => {
       if (!(output instanceof Uint8Array)) {
         throw new CacheDecryptError({
           reason: "cipher",

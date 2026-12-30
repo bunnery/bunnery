@@ -482,7 +482,7 @@ additions).
 | `"structured"` (default) | `Date`, `Map`, `Set`, `Uint8Array`, `BigInt`, `undefined` fields, `NaN`, `RegExp`, `Error`, cycles. Class instances become plain objects |
 | `"json"` | JSON values only: a `Date` reads back as a string, `Map`/`Set` as objects; `BigInt` throws on write |
 | `"raw"` | `Uint8Array` and `string`, unchanged; each read answers a `Uint8Array` of its own, an L1 hit's included, except callers joined to one load, who share it |
-| a `Codec` | `{ id: 128–255, encode(v): Uint8Array, decode(b): unknown }` |
+| a `Codec` | `{ id: 128–255, encode(v: CacheValue): Uint8Array, decode(b): CacheValue }` |
 
 The codec id is stored in each entry's header, so changing `codec` needs no
 flush: old entries decode with the codec they were written with. An entry
@@ -1074,7 +1074,10 @@ await cache.increment("hits:/");   // only number-valued keys
 ```
 
 Keys belong to the schema — literals and template-literal patterns both — and
-`set`/`getOrSet` take and return the key's value type. `wrap`'s `key` function
+`set`/`getOrSet` take and return the key's value type. A cache with no
+schema holds `CacheValue`s: any JavaScript value, which is what the default
+codec keeps (a `Date`, a `Map`, a class instance), so `get` answers
+`CacheValue | undefined`. `wrap`'s `key` function
 receives `fn`'s own parameters. Tags can be narrowed with a second type
 parameter: `createCache<Schema, "users" | "orgs">(...)`.
 
@@ -1112,7 +1115,10 @@ served it (`"l1"` or `"l2"`; always `"l2"` without an L1), and a bus failure
 is an `error` with `phase: "bus"`. On an encrypted cache, `hit` and
 `stale-hit` carry the `keyId` that sealed the entry, and an entry that does
 not open, or a write that cannot seal, is an `error` with `phase: "decrypt"`
-or `"encrypt"` ([Encryption at rest](#encryption-at-rest)). Listeners are synchronous and
+or `"encrypt"` ([Encryption at rest](#encryption-at-rest)). An `error` event's
+`error`, and a `stale-if-error` event's, is always an `Error`: anything else a
+driver or a loader throws arrives wrapped in one, with the thrown value as
+its `cause`. Listeners are synchronous and
 isolated: a throwing one is logged and never breaks the operation. `on`
 returns an unsubscribe function.
 
@@ -1182,7 +1188,7 @@ Every error class is exported from the package root.
 
 | Error | Thrown when |
 |---|---|
-| `CacheDriverError` | a driver operation failed or timed out, under `strict` (and for a failed `increment` always); `driver` and `op` name it, `cause` holds the driver's error |
+| `CacheDriverError` | a driver operation failed or timed out, under `strict` (and for a failed `increment` always); `driver` and `op` name it, `cause` holds the driver's error (an `Error`: a thrown non-`Error` is wrapped, with it as the cause) |
 | `CircuitOpenError` | the circuit is open and the operation was bypassed, under `strict` (and for `increment`); `retryAt` is when the next probe may run |
 | `LoaderTimeoutError` | a loader outlasted `hardTimeout` with no stale value to serve, or a cross-process lock wait outlasted `wait.timeout` with `onLockTimeout: "throw"`; carries `key` and `timeoutMs` |
 | `UnsupportedOperationError` | the driver cannot do what was asked: `increment` without atomic counters, `mode: "stale"` without `softPurge`; carries `driver` and `op` |
@@ -3380,8 +3386,9 @@ runs none outside `trustedDependencies` and its own short default list).
   TTL, as Keyv treats it. An absolute expiry already past deletes the key
   (Keyv 6's own bridge does the same).
 - **Errors are `error` events, never throws**, as Keyv expects of a store: a
-  failed operation answers a miss, `false` or nothing and emits the error,
-  which Keyv re-emits on `keyv.on("error")`. The cache's own `error` events
+  failed operation answers a miss, `false` or nothing and emits the error (an
+  `Error`, a thrown non-`Error` wrapped with it as the `cause`), which Keyv
+  re-emits on `keyv.on("error")`. The cache's own `error` events
   (a driver failure its default policy turned into a miss) are forwarded
   too, each error once.
 - **`disconnect()` closes the cache**, as a Keyv store closes its connection;

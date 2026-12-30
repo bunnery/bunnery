@@ -11,6 +11,7 @@
  *   each re-run is reported as a gap, since notifications sent while it was
  *   down are lost (measured: a terminated backend reconnects in ~250 ms).
  */
+import { deliverBusText } from "../core/wire";
 import { Buffer } from "node:buffer";
 import type { SQL } from "bun";
 import type { BusMessage } from "../core/types";
@@ -77,14 +78,9 @@ export async function pgListen(
   const subscription = await sql.listen(
     channel,
     (payload) => {
-      let message: BusMessage;
-      try {
-        message = JSON.parse(payload) as BusMessage;
-      } catch {
-        // Not ours (another client NOTIFYing the channel): nothing to act on.
-        return;
-      }
-      onMessage(message);
+      // Not JSON: not ours (another client NOTIFYing the channel), nothing to
+      // act on. JSON that is not a message this version reads: a gap.
+      deliverBusText(payload, onMessage, onGap);
     },
     () => {
       // Runs once the LISTEN is acknowledged, and again after every

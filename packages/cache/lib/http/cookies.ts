@@ -10,6 +10,7 @@
  * holds something and the request has a `Cookie`.
  */
 import type { BunRequest } from "@bunnery/common";
+import { isArray } from "@bunnery/common";
 
 /** Cookie names (exact and case sensitive, as cookies are) or patterns tested against each name. */
 export type IgnoredCookies = readonly (string | RegExp)[];
@@ -29,12 +30,12 @@ const NOT_A_NAME = /[\s;=,]/;
  */
 export function cookieReader(
   where: string,
-  option: unknown,
+  option: readonly (string | RegExp)[] | undefined,
 ): CookieReader | undefined {
   if (option === undefined) {
     return undefined;
   }
-  if (!Array.isArray(option)) {
+  if (!isArray(option)) {
     throw new TypeError(
       `${where}: ignoreCookies must be a list of cookie names and RegExps, such as ["_ga", /^_utm/]`,
     );
@@ -43,7 +44,7 @@ export function cookieReader(
   const patterns: RegExp[] = [];
   /** The patterns with `g` or `y`, whose `test()` starts where the last one stopped: each is tested from the start. */
   const rewound: RegExp[] = [];
-  for (const entry of option as unknown[]) {
+  for (const entry of option) {
     if (typeof entry === "string") {
       if (entry === "" || NOT_A_NAME.test(entry)) {
         throw new TypeError(

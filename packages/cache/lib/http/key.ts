@@ -128,7 +128,7 @@ export function baseKey(req: BunRequest, input: BaseKeyInput): string {
   if (input.custom !== undefined) {
     return `${PREFIX}${JSON.stringify(["GET", "key", input.custom])}`;
   }
-  const parts: unknown[] = [
+  const parts: (string | string[])[] = [
     "GET",
     input.host ?? "",
     input.target.path,

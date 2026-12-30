@@ -8,10 +8,10 @@ import type { CacheEvent, CacheEventMap } from "./types";
 
 /** The emitter one cache (and its namespace views) shares. */
 export class CacheEvents {
-  readonly #listeners = new Map<
-    CacheEvent,
-    Set<(payload: CacheEventMap[CacheEvent]) => void>
-  >();
+  /** Each event's listeners, typed by the event (read through `Object.hasOwn`, so no event name finds an inherited member). */
+  readonly #listeners: {
+    [E in CacheEvent]?: Set<(payload: CacheEventMap[E]) => void>;
+  } = {};
 
   readonly #logger: Logger;
 
@@ -24,21 +24,24 @@ export class CacheEvents {
     event: E,
     listener: (payload: CacheEventMap[E]) => void,
   ): () => void {
-    let set = this.#listeners.get(event);
+    const listeners: { [K in E]?: Set<(payload: CacheEventMap[K]) => void> } =
+      this.#listeners;
+    let set = Object.hasOwn(listeners, event) ? listeners[event] : undefined;
     if (set === undefined) {
       set = new Set();
-      this.#listeners.set(event, set);
+      listeners[event] = set;
     }
-    const entry = listener as (payload: CacheEventMap[CacheEvent]) => void;
-    set.add(entry);
+    set.add(listener);
     return () => {
-      set.delete(entry);
+      set.delete(listener);
     };
   }
 
   /** Delivers `payload` to `event`'s listeners, synchronously, each isolated from the others' throws. */
   emit<E extends CacheEvent>(event: E, payload: CacheEventMap[E]): void {
-    const set = this.#listeners.get(event);
+    const listeners: { [K in E]?: Set<(payload: CacheEventMap[K]) => void> } =
+      this.#listeners;
+    const set = Object.hasOwn(listeners, event) ? listeners[event] : undefined;
     if (set === undefined) {
       return;
     }

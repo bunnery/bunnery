@@ -54,6 +54,25 @@ export interface ReadsEntryOrCounter {
 }
 
 /**
+ * Whether `value` is an {@link EntryOrCounterReader}: an object whose `get`,
+ * `getCounter` and `read` are functions. Their signatures are the built-in
+ * driver's own, which no run-time check can see; {@link entryOrCounterReader}
+ * also requires `get` and `getCounter` to be the driver's own.
+ */
+function isEntryOrCounterReader(value: unknown): value is EntryOrCounterReader {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "get" in value &&
+    typeof value.get === "function" &&
+    "getCounter" in value &&
+    typeof value.getCounter === "function" &&
+    "read" in value &&
+    typeof value.read === "function"
+  );
+}
+
+/**
  * The driver's one-round-trip reader, when it offers one and its `get` and
  * `getCounter` are still the ones the reader stands for; otherwise
  * `undefined`, and the core reads with `get` and `getCounter`.
@@ -61,8 +80,9 @@ export interface ReadsEntryOrCounter {
 export function entryOrCounterReader(
   driver: CacheDriver,
 ): EntryOrCounterReader | undefined {
-  const reader = (driver as Partial<ReadsEntryOrCounter>)[ENTRY_OR_COUNTER];
-  return reader !== undefined &&
+  const reader =
+    ENTRY_OR_COUNTER in driver ? driver[ENTRY_OR_COUNTER] : undefined;
+  return isEntryOrCounterReader(reader) &&
     driver.get === reader.get &&
     driver.getCounter === reader.getCounter
     ? reader
