@@ -491,6 +491,23 @@ function lockJudgeGate(driver: object): (() => Promise<void>) | undefined {
     : undefined;
 }
 
+/**
+ * Key of {@link FileDriver}'s write-lock rename test seam: a hook awaited
+ * once a lock judged abandoned was judged again as the one breaker, and
+ * before it is moved aside, so a test can take the path in exactly that
+ * moment. Never exported.
+ */
+const LOCK_RENAME_GATE: unique symbol = Symbol.for(
+  "bun-jobs: FileDriver lockFile rename gate",
+);
+
+/** The write-lock rename test seam set on `driver`, if a test set one. */
+function lockRenameGate(driver: object): (() => Promise<void>) | undefined {
+  return LOCK_RENAME_GATE in driver
+    ? seamHook(driver[LOCK_RENAME_GATE])
+    : undefined;
+}
+
 /** The write-lock break test seam set on `driver`, if a test set one. */
 function lockBreakGate(driver: object): (() => Promise<void>) | undefined {
   return LOCK_BREAK_GATE in driver
@@ -6372,7 +6389,7 @@ export class FileDriver implements JobsDriver {
       // until its owner is written, which read as abandoned.
       const judged =
         held > 0 && Date.now() - held > LOCK_STALE_MS
-          ? await this.#sightLock(path)
+          ? await this.#sightLock(path, lockJudgeGate(this))
           : null;
       if (judged !== null && Date.now() - judged.touched > LOCK_STALE_MS) {
         if (!this.#abandonedLock(judged.text, judged.touched)) {
@@ -6384,36 +6401,23 @@ export class FileDriver implements JobsDriver {
 
         // Whoever held this is gone; break it and race for it again.
         //
-        // By renaming it aside, not deleting it. Two processes can both judge
-        // the same lock abandoned, and with `rm` the slower one deletes the
-        // lock the faster one has just created in its place — both then hold
+        // One breaker at a time, under the lock's break lock. Two processes
+        // can both judge the same lock abandoned; the one that broke it first
+        // frees the path, a third takes it, and the slower one, already past
+        // its checks, would move the third's live lock aside: both then hold
         // it, which for `setQueueState` means two compare-and-sets winning.
-        // Only one rename of a given file succeeds, and the file it moved is
-        // checked: still the one judged (the same inode, not merely the same
-        // text) and still stale, it is dropped; anything else was somebody's
-        // live lock, and goes back unless the path has been taken again
-        // meanwhile. The path is checked for the judged file just before the
-        // rename too, which leaves that only the moment between the two.
-        if (!sameFile(await this.#identity(path), judged)) {
+        // Under the break lock the slower one judges the path again, finds
+        // the third's fresh lock, and leaves it.
+        const unbreak = await this.#takeBreakLock(path, owner);
+        if (unbreak === null) {
+          await sleep(LOCK_RETRY_MS, { unref: true }).catch(() => {});
           continue;
         }
-        const aside = `${path}.${newId()}.stale`;
         try {
-          await rename(path, aside);
-        } catch {
-          continue;
+          await this.#breakAbandoned(path, judged);
+        } finally {
+          await unbreak();
         }
-        await lockBreakGate(this)?.();
-
-        const moved = await this.#identity(aside);
-        if (
-          !sameFile(moved, judged) ||
-          moved === null ||
-          Date.now() - moved.touched <= LOCK_STALE_MS
-        ) {
-          await link(aside, path).catch(() => undefined);
-        }
-        await rm(aside, { force: true });
         continue;
       }
 
@@ -6426,6 +6430,94 @@ export class FileDriver implements JobsDriver {
       new Error(`Timed out waiting for ${path}`),
       { path },
     );
+  }
+
+  /**
+   * Takes the break lock of the lock file at `path` (`<path>.break`, holding
+   * `owner`), answering its release, or `null` when another breaker holds it.
+   *
+   * It is held for the few file operations of one break, and released only
+   * while it still holds `owner`. A breaker that died holding it leaves it
+   * naming a process that is gone, and that is judged as any lock is
+   * (`#abandonedLock`, once older than `LOCK_STALE_MS`) and moved aside by
+   * the waiter that finds it, which then tries again. That takeover takes no
+   * break lock of its own, so it never recurses.
+   */
+  async #takeBreakLock(
+    path: string,
+    owner: string,
+  ): Promise<(() => Promise<void>) | null> {
+    const breaker = `${path}.break`;
+    if (await this.#createExclusive(breaker, owner)) {
+      return async () => {
+        if ((await this.#readText(breaker)) === owner) {
+          await rm(breaker, { force: true });
+        }
+      };
+    }
+
+    const seen = await this.#sightLock(breaker, undefined);
+    if (
+      seen !== null &&
+      Date.now() - seen.touched > LOCK_STALE_MS &&
+      this.#abandonedLock(seen.text, seen.touched)
+    ) {
+      await this.#moveAside(breaker, seen, undefined);
+    }
+    return null;
+  }
+
+  /**
+   * Breaks the lock file at `path`, judged abandoned as `judged`, holding its
+   * break lock: judged again first, since another breaker may have broken it
+   * and somebody taken the path since, and moved aside only if it is still
+   * that file, still stale and still abandoned.
+   */
+  async #breakAbandoned(path: string, judged: LockSighting): Promise<void> {
+    const now = await this.#sightLock(path, undefined);
+    if (
+      now === null ||
+      !sameFile(now, judged) ||
+      Date.now() - now.touched <= LOCK_STALE_MS ||
+      !this.#abandonedLock(now.text, now.touched)
+    ) {
+      return;
+    }
+    await lockRenameGate(this)?.();
+    await this.#moveAside(path, now, lockBreakGate(this));
+  }
+
+  /**
+   * Moves the lock file at `path`, judged abandoned as `judged`, aside and
+   * drops it. By renaming it, not deleting it: only one rename of a given
+   * file succeeds, and the file it moved is checked. Still the one judged
+   * (the same inode, not merely the same text) and still stale, it is
+   * dropped; anything else was somebody's live lock, and goes back unless the
+   * path has been taken again meanwhile. `moved`, a test seam, runs between
+   * the rename and the check.
+   */
+  async #moveAside(
+    path: string,
+    judged: FileIdentity,
+    moved: (() => Promise<void>) | undefined,
+  ): Promise<void> {
+    const aside = `${path}.${newId()}.stale`;
+    try {
+      await rename(path, aside);
+    } catch {
+      return;
+    }
+    await moved?.();
+
+    const found = await this.#identity(aside);
+    if (
+      !sameFile(found, judged) ||
+      found === null ||
+      Date.now() - found.touched <= LOCK_STALE_MS
+    ) {
+      await link(aside, path).catch(() => undefined);
+    }
+    await rm(aside, { force: true });
   }
 
   /**
@@ -6454,8 +6546,12 @@ export class FileDriver implements JobsDriver {
    * The lock file at `path` as one file: its identity and age, and the text
    * read from that same file, or `null` when there is none. Reading the age
    * and the text through one open file is what keeps them about one lock.
+   * `between`, a test seam, runs between the two.
    */
-  async #sightLock(path: string): Promise<LockSighting | null> {
+  async #sightLock(
+    path: string,
+    between: (() => Promise<void>) | undefined,
+  ): Promise<LockSighting | null> {
     let file;
     try {
       file = await open(path, "r");
@@ -6464,7 +6560,7 @@ export class FileDriver implements JobsDriver {
     }
     try {
       const facts = await file.stat();
-      await lockJudgeGate(this)?.();
+      await between?.();
       const text = await file.readFile("utf8");
       return { dev: facts.dev, ino: facts.ino, touched: facts.mtimeMs, text };
     } catch {
