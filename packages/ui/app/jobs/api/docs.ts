@@ -1,6 +1,6 @@
 import type { JsonObject, JsonValue } from "@bunnery/contract";
 import type { ApiClient } from "./client";
-import { ApiError } from "./errors";
+import { unexpectedResponse } from "./shape";
 
 /**
  * A spec document as JSON. The package's `OpenApiDocument`/`AsyncApiDocument`
@@ -54,14 +54,7 @@ function readSpecDocument(
   if (typeof value === "object" && value !== null && !Array.isArray(value)) {
     return value;
   }
-  throw new ApiError({
-    kind: "parse",
-    status: 200,
-    code: "UNEXPECTED_RESPONSE",
-    title: "The API answered an unexpected response",
-    detail: "Expected a JSON document.",
-    instance: path,
-  });
+  throw unexpectedResponse("Expected a JSON document.", path);
 }
 
 /** `GET <docs.openapi>`: the API's OpenAPI 3.1 document. */

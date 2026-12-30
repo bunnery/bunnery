@@ -56,12 +56,22 @@ export function checkShape<T>(
   if (isObjectOf(value) && check(value)) {
     return value;
   }
-  throw new ApiError({
+  throw unexpectedResponse(`Expected ${what}, got ${describe(value)}.`, path);
+}
+
+/**
+ * The {@link ApiError} for a `200` answer that lacks what the screen needs:
+ * kind `parse`, code `UNEXPECTED_RESPONSE`, `detail` saying what was
+ * expected, `path` the API path read. Its title is the API's English for
+ * that code; in another language the screen words it by its code.
+ */
+export function unexpectedResponse(detail: string, path: string): ApiError {
+  return new ApiError({
     kind: "parse",
     status: 200,
     code: "UNEXPECTED_RESPONSE",
     title: "The API answered an unexpected response",
-    detail: `Expected ${what}, got ${describe(value)}.`,
+    detail,
     instance: path,
   });
 }
