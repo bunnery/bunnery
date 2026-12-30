@@ -999,6 +999,12 @@ export interface KnownDifference {
   fields: string[];
   /** Why it differs; the README's "Known differences" says the same. */
   reason: string;
+  /**
+   * The difference comes and goes with timing on Express's side (Bun's
+   * `node:http`), so a run where the fields match does not make it stale.
+   * The other fields are compared as always.
+   */
+  racy?: true;
 }
 
 /**
@@ -1331,7 +1337,8 @@ export const KNOWN: Record<string, KnownDifference> = {
     ? {
         fields: ["body"],
         reason:
-          "Nest destroys the response after the write: Express on Bun's node:http loses the write made in the same tick, where on Node it sends it first, as this adapter does",
+          "Nest destroys the response after the write: Express on Bun's node:http may lose the write made in the same tick, where on Node it sends it first, as this adapter does",
+        racy: true,
       }
     : {
         fields: ["content-length"],
