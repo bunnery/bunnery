@@ -11,6 +11,7 @@ import {
   isJsonTreeObject,
   isSerializedError,
   readChildToParent,
+  isMainThreadStart,
   readParentToChild,
 } from "../lib/runner/protocol";
 import { InvalidHandlerError } from "../lib/shared/errors";
@@ -52,6 +53,13 @@ describe("readParentToChild", () => {
     ).toEqual({ t: "close", runId: "r1", reason: "timeout" });
   });
 
+  it("reads a start marked from the parent's main thread as a start", () => {
+    const start = { t: "start", runId: "r1", ctx: context() };
+    expect(readParentToChild({ ...start, mainThread: true })).toEqual<
+      typeof start
+    >(start);
+  });
+
   it("refuses what the parent never sends", () => {
     for (const value of [
       null,
@@ -69,6 +77,24 @@ describe("readParentToChild", () => {
       { t: "resume", runId: "r1" },
     ]) {
       expect(readParentToChild(value), JSON.stringify(value)).toBeUndefined();
+    }
+  });
+});
+
+describe("isMainThreadStart", () => {
+  it("is true only for a start marked with a true mainThread", () => {
+    const start = { t: "start", runId: "r1", ctx: context() };
+    expect(isMainThreadStart({ ...start, mainThread: true })).toBe(true);
+    for (const value of [
+      start,
+      { ...start, mainThread: false },
+      { ...start, mainThread: "true" },
+      { ...start, mainThread: 1 },
+      { t: "message", runId: "r1", data: {}, mainThread: true },
+      null,
+      "start",
+    ]) {
+      expect(isMainThreadStart(value), JSON.stringify(value)).toBe(false);
     }
   });
 });

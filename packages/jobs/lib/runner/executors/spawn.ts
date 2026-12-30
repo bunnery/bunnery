@@ -2,6 +2,7 @@ import type { Subprocess } from "bun";
 import type { ExecutionMode } from "../../drivers/index";
 import type {
   ChildToParent,
+  MainThreadStart,
   ParentToChild,
   SerializableContext,
 } from "../protocol";
@@ -78,7 +79,7 @@ export class SpawnExecutor implements Executor {
     // Defined before `Bun.spawn` because its `ipc` and `onExit` callbacks
     // call them; they only read `child` once it has been assigned.
     /** Sends a protocol message, ignoring a channel that is already gone. */
-    const send = (message: ParentToChild): boolean => {
+    const send = (message: ParentToChild | MainThreadStart): boolean => {
       try {
         child.send(message);
         return true;
@@ -177,7 +178,14 @@ export class SpawnExecutor implements Executor {
             this.#onMessage(message, options, {
               onReady: () => {
                 ready = true;
-                send({ t: "start", runId: context.runId, ctx: context });
+                const start: Extract<ParentToChild, { t: "start" }> = {
+                  t: "start",
+                  runId: context.runId,
+                  ctx: context,
+                };
+                // The child ties its life to the thread that started it, so
+                // only to one that lasts as long as this process.
+                send(Bun.isMainThread ? { ...start, mainThread: true } : start);
               },
               onResult: (result) => {
                 // A timeout or a kill already decided how this run ended; a

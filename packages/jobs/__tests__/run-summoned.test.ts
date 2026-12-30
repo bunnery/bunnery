@@ -7,6 +7,14 @@ import { SpawnExecutor } from "../lib/runner/executors/spawn";
 import { makeTmpDir, UNDER_LOAD_TIMEOUT } from "./helpers";
 import { reachError, reportUnreachable } from "./helpers/backends";
 
+/**
+ * Whether a child-process attempt dies with its worker's process: on Linux it
+ * asks the kernel for that. So where a negative control below lets the
+ * backstop cut a close short, the child outlives the close but not the
+ * worker there; elsewhere it is orphaned.
+ */
+const DIES_WITH_WORKER = process.platform === "linux";
+
 // Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
 setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
@@ -667,7 +675,7 @@ describe("the close rule, with a child-process target", () => {
     }
   }, 40_000);
 
-  it("negative control: a graceful close on a 5 s grace overruns into the backstop, and orphans the child", async () => {
+  it("negative control: a graceful close on a 5 s grace overruns into the backstop, and leaves the child to outlive it", async () => {
     const file = await pidFile();
     const fixture = start(
       {
@@ -691,8 +699,9 @@ describe("the close rule, with a child-process target", () => {
       expect(fixture.lines.some(logged(STOPPED))).toBe(false);
       expect(at - sent).toBeGreaterThanOrEqual(4_750 - EARLY);
       await Bun.sleep(500);
-      // The backstop cut the target's close short: the child survived.
-      expect(inspect(pid).alive).toBe(true);
+      // The backstop cut the target's close short: the child survived it,
+      // and only the kernel, on Linux, ended it with the worker.
+      expect(inspect(pid).alive).toBe(!DIES_WITH_WORKER);
     } finally {
       killIfOurs(pid);
     }
@@ -1247,13 +1256,13 @@ for (const backend of EDGE_BACKENDS) {
     // Memory's forced close takes no I/O before the kill, so a timer armed for
     // "now" cannot beat it there; the round trip is what the servers add.
     if (backend.name !== "memory") {
-      it("negative control: with no floor the backstop fires first, and orphans the child", async () => {
+      it("negative control: with no floor the backstop fires first, and leaves the child to outlive the close", async () => {
         const { fixture, code, aliveAfter } = await zeroGrace("no-floor");
 
         expect(code).toBe(0);
         expect(fixture.lines.some(logged(BACKSTOP))).toBe(true);
         expect(fixture.lines.some(logged(STOPPED))).toBe(false);
-        expect(aliveAfter).toBe(true);
+        expect(aliveAfter).toBe(!DIES_WITH_WORKER);
       }, 40_000);
     }
   });
@@ -1426,7 +1435,7 @@ for (const backend of ESCALATION_BACKENDS) {
         expect(aliveAfter).toBe(false);
       }, 40_000);
 
-      it(`negative control: without the escalation, SIGTERM ${where} leaves the backstop to exit, and orphans the child`, async () => {
+      it(`negative control: without the escalation, SIGTERM ${where} leaves the backstop to exit, and the child to outlive the close`, async () => {
         const { fixture, code, sent, exitAt, aliveBefore, aliveAfter } =
           await signalMidClose(phase, "no-escalate");
 
@@ -1437,8 +1446,9 @@ for (const backend of ESCALATION_BACKENDS) {
         expect(exitAt - sent).toBeGreaterThanOrEqual(
           ESCALATION_GRACE - 250 - EARLY,
         );
-        // The backstop cut the target's close short: the child survived.
-        expect(aliveAfter).toBe(true);
+        // The backstop cut the target's close short: the child survived it,
+        // and only the kernel, on Linux, ended it with the worker.
+        expect(aliveAfter).toBe(!DIES_WITH_WORKER);
       }, 40_000);
     }
   });

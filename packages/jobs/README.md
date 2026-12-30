@@ -7857,12 +7857,26 @@ An in-process run can only be stopped through its signal. If it ignores the
 signal, it may be reported `detached`.
 
 A `child-process` run whose parent dies without stopping it (a crash, a
-`SIGKILL`) stops too: the child sees its channel to the parent close, aborts
-the run's signal, and exits once the handler returns, or `closeTimeout` less
-500 ms later if it does not. A child still waiting to start exits at once.
-Nothing records the outcome, since the process that would is gone. A handler
-that blocks its event loop (a synchronous loop with no `await`) cannot hear
-the parent go, and runs until it yields or something kills it.
+`SIGKILL`, a `SIGTERM` it does not handle) stops too. Nothing records the
+outcome, since the process that would is gone, and a child still waiting to
+start exits at once.
+
+- **On Linux** the child is killed at once, whatever its handler is doing: a
+  child started from the parent's main thread asks the kernel, when its run
+  starts, to send it `SIGKILL` when the parent dies, and exits before the
+  handler loads if the parent is already gone. There is no abort and no
+  `closeTimeout` grace, so a handler cannot tidy up on a parent's crash
+  there. A synchronous loop that never yields ends like any other.
+- **Elsewhere**, and for a child started from a `Worker` thread (the kernel's
+  signal follows the thread that started the child, and a `Worker` can end
+  before its run does), the child sees its channel to the parent close,
+  aborts the run's signal, and exits once the handler returns, or
+  `closeTimeout` less 500 ms later if it does not. A handler that blocks its
+  event loop (a synchronous loop with no `await`) cannot hear the parent go
+  there, and runs until it yields or something kills it.
+
+[`07-runner/parent-crash.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/07-runner/parent-crash.ts)
+kills a program mid-run and shows its run end.
 
 `stop({ timeout?, force? })` stops the ticker, waits for runs in flight
 (killing them at `timeout`), releases the lock, and closes an owned driver.
@@ -12165,6 +12179,7 @@ says how to run them.
 | | [`runner-enqueues-jobs.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/07-runner/runner-enqueues-jobs.ts) | a spawned runner fanning work out as queue jobs with `jobsFromContext` |
 | | [`manager.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/07-runner/manager.ts) | `jobs.runners`: `startAll`, `info`, state shared by a second instance, `remove` |
 | | [`controller.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/07-runner/controller.ts) | `controller(id)`: pause, reschedule, resume and trigger a runner owned by another process (`helpers/runner-owner.ts`); `info`, `history`, `stats`; no remote kill |
+| | [`parent-crash.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/07-runner/parent-crash.ts) | a `child-process` run that never yields ends at once when its program is killed with `SIGKILL` (Linux) |
 | | [`thread-deadline.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/07-runner/thread-deadline.ts) | a `worker-thread` run ended by its `timeout`, `kill()` or `stop()` is reported ended once its thread has stopped |
 | | [`handlers/`](https://github.com/bunnery/bunnery/tree/develop/examples/jobs/07-runner/handlers) | `busy-heartbeat.ts`, `cleanup.ts`, `long-task.ts`, `nightly-report.ts`, `whoami.ts`: handler files written with `defineHandler` |
 | [`08-drivers`](https://github.com/bunnery/bunnery/tree/develop/examples/jobs/08-drivers) | [`choosing-a-driver.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/08-drivers/choosing-a-driver.ts) | every config shape, capabilities, one workload on each available backend |
