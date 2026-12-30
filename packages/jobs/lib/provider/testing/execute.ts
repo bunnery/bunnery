@@ -297,16 +297,30 @@ export async function runExecuteConformance<TInput, TConfig>(
     providerCallContext(signal, logger);
   const capabilities = facet.capabilities;
 
+  // The registration check's rule: an exchange sends; a session opens when
+  // the worker dials, and listens when the executors dial in (reverse).
   await check("execute.shape.members", () => {
     if (capabilities.shape === "exchange") {
       expect(
-        typeof facet.send === "function" && facet.open === undefined,
-        () => 'shape "exchange" needs send and no open',
+        typeof facet.send === "function" &&
+          facet.open === undefined &&
+          facet.listen === undefined,
+        () => 'shape "exchange" needs send and no open or listen',
+      );
+    } else if (capabilities.direction === "reverse") {
+      expect(
+        typeof facet.listen === "function" &&
+          facet.open === undefined &&
+          facet.send === undefined,
+        () =>
+          'shape "session" with direction "reverse" needs listen and no open or send',
       );
     } else {
       expect(
-        typeof facet.open === "function" && facet.send === undefined,
-        () => 'shape "session" needs open and no send',
+        typeof facet.open === "function" &&
+          facet.listen === undefined &&
+          facet.send === undefined,
+        () => 'shape "session" needs open and no send or listen',
       );
     }
   });

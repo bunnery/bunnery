@@ -7,6 +7,7 @@
 import type { ExecuteFacet } from "../../../lib/provider/index";
 import type { FakeExecutePlatform } from "../../../lib/provider/testing/executeFake";
 import type { ConformanceReport } from "../../../lib/provider/testing/report";
+import { getPort } from "@bunnery/common";
 import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import {
   COMPUTE_PROVIDER_API,
@@ -14,9 +15,11 @@ import {
   exchangeTransport,
   ProviderError,
 } from "../../../lib/provider/index";
+import { configureProvider } from "../../../lib/provider/define";
 import { runExecuteConformance } from "../../../lib/provider/testing/execute";
 import { fakeExecutePlatform } from "../../../lib/provider/testing/executeFake";
 import { httpsExecute } from "../../../lib/providers/https";
+import { tcpListen } from "../../../lib/providers/tcp";
 
 setDefaultTimeout(60_000);
 
@@ -322,5 +325,44 @@ describe("runExecuteConformance", () => {
       platform: inert,
     });
     expect(failed(report)).toEqual(["execute.response.tamper-visible"]);
+  });
+
+  it("passes the shape check of a session the executors dial into (direction reverse, listen)", async () => {
+    const platform = track(fakeExecutePlatform());
+    const report = await runExecuteConformance(tcpListen, {
+      config: { url: `tcp://127.0.0.1:${await getPort()}` },
+      platform,
+    });
+    expect(failed(report), report.toMarkdown()).toEqual([]);
+    expect(statusOf(report, "execute.shape.members")).toBe("pass");
+  });
+
+  it("fails the shape check of a reverse session that also has open", async () => {
+    const platform = track(fakeExecutePlatform());
+    const configured = configureProvider(tcpListen, {
+      url: `tcp://127.0.0.1:${await getPort()}`,
+    });
+    const facet = configured.execute;
+    expect(facet?.listen).toBeFunction();
+    if (facet === undefined) {
+      return;
+    }
+    const report = await runExecuteConformance(
+      {
+        ...configured,
+        execute: {
+          ...facet,
+          open: async () => await Promise.reject(new Error("never opened")),
+        },
+      },
+      { platform },
+    );
+    expect(failed(report)).toEqual(["execute.shape.members"]);
+    expect(
+      report.checks.find((check) => check.id === "execute.shape.members")
+        ?.detail,
+    ).toBe(
+      'shape "session" with direction "reverse" needs listen and no open or send',
+    );
   });
 });
