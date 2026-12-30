@@ -4,15 +4,17 @@
  * Turnstile bundles no other provider's code.
  */
 import type { CaptchaProblemProvider } from "./captchaProblem";
+import { hostedGlobal } from "./dom";
 import { hostedWidget, siteKeyOf } from "./loader";
 import type { CaptchaLoader, HostedApi } from "./loader";
+import { memberOf } from "./read";
 
 /** Turnstile's form field. */
 const FIELD = "cf-turnstile-response";
 
 /** Turnstile's API, once its script has run. */
 function api(): HostedApi | undefined {
-  return (globalThis as { turnstile?: HostedApi }).turnstile;
+  return hostedGlobal<HostedApi>("turnstile");
 }
 
 /**
@@ -28,10 +30,9 @@ export const turnstileLoader: CaptchaLoader = {
     "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit",
   ready: () => typeof api()?.render === "function",
   render: (element, descriptor, options = {}) => {
-    const data = descriptor.data as { action?: unknown } | null;
+    const given = memberOf(descriptor.data, "action");
     const action =
-      descriptor.action ??
-      (typeof data?.action === "string" ? data.action : undefined);
+      descriptor.action ?? (typeof given === "string" ? given : undefined);
     return hostedWidget(
       {
         name: "Turnstile",

@@ -21,8 +21,11 @@
  *   verification, canaries, API-key anomalies).
  */
 import type { RuleEvaluability, RuleLabelDto } from "./contract/ruleTest";
-import type { RequestRule, RuleCondition } from "../rules/types";
+import type { JsonObject } from "@bunnery/contract";
+import { isArray } from "@bunnery/common";
 import { MANAGED_RULE_IDS, MANAGED_RULES } from "../rules/managed";
+import { isJsonObject, isRecord } from "../policy/unchecked";
+import type { Unchecked } from "../policy/unchecked";
 
 /** The stricter of two labels. */
 function worse(a: RuleEvaluability, b: RuleEvaluability): RuleEvaluability {
@@ -31,14 +34,15 @@ function worse(a: RuleEvaluability, b: RuleEvaluability): RuleEvaluability {
 }
 
 /** What a request rule's condition reads, and the label that leaves it. */
-function conditionLabel(condition: RuleCondition): {
+function conditionLabel<TCondition>(condition: TCondition): {
   label: RuleEvaluability;
   why: Set<string>;
 } {
   const why = new Set<string>();
-  const walk = (c: RuleCondition): RuleEvaluability => {
-    if ("all" in c) return c.all.map(walk).reduce(worse, "exact");
-    if ("any" in c) return c.any.map(walk).reduce(worse, "exact");
+  const walk = <TNode>(node: TNode): RuleEvaluability => {
+    const c: Unchecked<string> = isRecord(node) ? node : {};
+    if (isArray(c.all)) return c.all.map(walk).reduce(worse, "exact");
+    if (isArray(c.any)) return c.any.map(walk).reduce(worse, "exact");
     if ("not" in c) return walk(c.not);
     if (
       "method" in c ||
@@ -92,24 +96,20 @@ function label(
 
 /** The labels of every rule a policy runs, keyed by rule. */
 export function ruleLabels(
-  policy: Record<string, unknown>,
+  policy: Readonly<JsonObject>,
   hasSecret: boolean,
 ): Map<string, RuleLabelDto> {
   const out = new Map<string, RuleLabelDto>();
   const add = (dto: RuleLabelDto) => out.set(dto.rule, dto);
-  const lists = (policy.lists ?? []) as {
-    user?: unknown;
-    userHash?: unknown;
-    apiKey?: unknown;
-    apiKeyHash?: unknown;
-  }[];
+  const lists = isArray(policy.lists) ? policy.lists : [];
   if (lists.length > 0) {
     const accounts = lists.some(
       (entry) =>
-        entry.user !== undefined ||
-        entry.userHash !== undefined ||
-        entry.apiKey !== undefined ||
-        entry.apiKeyHash !== undefined,
+        isJsonObject(entry) &&
+        (entry.user !== undefined ||
+          entry.userHash !== undefined ||
+          entry.apiKey !== undefined ||
+          entry.apiKeyHash !== undefined),
     );
     add(
       label(
@@ -119,19 +119,18 @@ export function ruleLabels(
       ),
     );
   }
-  const requestRules = policy.requestRules as
-    | {
-        rules?: readonly RequestRule[];
-        managed?: boolean | { exclude?: readonly string[] };
-      }
-    | undefined;
-  for (const rule of requestRules?.rules ?? []) {
+  const requestRules = isJsonObject(policy.requestRules)
+    ? policy.requestRules
+    : {};
+  for (const rule of isArray(requestRules.rules) ? requestRules.rules : []) {
+    if (!isJsonObject(rule) || typeof rule.id !== "string") continue;
     const { label: value, why } = conditionLabel(rule.when);
     add(label(`rule:${rule.id}`, value, [...why].join("; ")));
   }
-  const managed = requestRules?.managed;
+  const managed = requestRules.managed;
   if (managed !== undefined && managed !== false) {
-    const exclude = new Set(managed === true ? [] : (managed.exclude ?? []));
+    const excluded = isJsonObject(managed) ? managed.exclude : undefined;
+    const exclude = new Set(isArray(excluded) ? excluded : []);
     for (const id of MANAGED_RULE_IDS) {
       if (exclude.has(id)) continue;
       const rule = MANAGED_RULES.get(id);
@@ -140,8 +139,8 @@ export function ruleLabels(
       add(label(`probe:${id}`, value, [...why].join("; ")));
     }
   }
-  for (const limit of (policy.limits ?? []) as { id?: string }[]) {
-    if (typeof limit.id === "string")
+  for (const limit of isArray(policy.limits) ? policy.limits : []) {
+    if (isJsonObject(limit) && typeof limit.id === "string")
       add(
         label(
           `limit:${limit.id}`,
@@ -150,8 +149,8 @@ export function ruleLabels(
         ),
       );
   }
-  for (const rule of (policy.countedRules ?? []) as { id?: string }[]) {
-    if (typeof rule.id === "string")
+  for (const rule of isArray(policy.countedRules) ? policy.countedRules : []) {
+    if (isJsonObject(rule) && typeof rule.id === "string")
       add(
         label(
           `counted:${rule.id}`,
@@ -160,7 +159,7 @@ export function ruleLabels(
         ),
       );
   }
-  const shape = policy.shape as Record<string, unknown> | false | undefined;
+  const shape = policy.shape;
   if (shape !== undefined && shape !== false) {
     add(label("shape.method", "exact"));
     add(label("shape.path", "partial", "the path is kept only redacted"));

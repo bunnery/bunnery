@@ -14,6 +14,9 @@ import type {
 } from "../store/types";
 import { gunzipSync } from "node:zlib";
 import { ConfigError } from "@bunnery/common";
+import { parseJson } from "@bunnery/contract";
+import type { JsonValue } from "@bunnery/contract";
+import { isRecord } from "../policy/unchecked";
 
 /** The batch format's id. */
 export const EVENT_BATCH_FORMAT = "bun-security.events/1";
@@ -69,7 +72,7 @@ export class EventBatchError extends Error {
 export function decodeEventBatch(
   body: Uint8Array,
   contentEncoding: string | null | undefined,
-): unknown {
+): JsonValue {
   if (body.byteLength > EVENT_BATCH_LIMITS.compressedBytes) {
     throw new EventBatchError(413, "an event batch is at most 1 MiB as sent");
   }
@@ -83,7 +86,9 @@ export function decodeEventBatch(
     } catch (error) {
       if (
         error instanceof RangeError ||
-        (error as { code?: string }).code === "ERR_BUFFER_TOO_LARGE"
+        (error instanceof Error &&
+          "code" in error &&
+          error.code === "ERR_BUFFER_TOO_LARGE")
       ) {
         throw new EventBatchError(
           413,
@@ -101,10 +106,21 @@ export function decodeEventBatch(
     );
   }
   try {
-    return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
+    return parseJson(new TextDecoder().decode(bytes));
   } catch {
     throw new EventBatchError(400, "an event batch is not JSON");
   }
+}
+
+/**
+ * `batch`, an agent's posted batch whose envelope {@link ingestEventBatch}
+ * checked, as the store's `appendEvents` and the live hub take it.
+ *
+ * @internal
+ */
+export function acceptedBatch<TBatch>(batch: TBatch): AgentEventBatch {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- an agent's event batch: the store's appendEvents checks each event and counter before it keeps one, and refuses the batch otherwise.
+  return batch as TBatch & AgentEventBatch;
 }
 
 /**
@@ -112,9 +128,9 @@ export function decodeEventBatch(
  * counters in one store call (`appendEvents`). Refuses another service's
  * batch (403), and a malformed one (400), before anything is written.
  */
-export async function ingestEventBatch(
+export async function ingestEventBatch<TBatch>(
   store: SecurityStoreDriver,
-  batch: unknown,
+  batch: TBatch,
   agent: {
     /** The service the authenticated agent belongs to. */
     readonly service: string;
@@ -125,10 +141,10 @@ export async function ingestEventBatch(
       `ingestEventBatch(): the "${store.name}" store has no analytics`,
     );
   }
-  if (typeof batch !== "object" || batch === null) {
+  if (!isRecord(batch)) {
     throw new EventBatchError(400, "an event batch must be an object");
   }
-  const input = batch as Partial<AgentEventBatch>;
+  const input = batch;
   if (input.format !== EVENT_BATCH_FORMAT) {
     throw new EventBatchError(
       400,
@@ -153,10 +169,10 @@ export async function ingestEventBatch(
   const foreign =
     input.service !== agent.service ||
     input.events.some(
-      (event) => (event as { service?: unknown }).service !== agent.service,
+      (event) => !isRecord(event) || event.service !== agent.service,
     ) ||
     input.counters.some(
-      (row) => (row as { service?: unknown }).service !== agent.service,
+      (row) => !isRecord(row) || row.service !== agent.service,
     );
   if (foreign) {
     throw new EventBatchError(
@@ -164,11 +180,12 @@ export async function ingestEventBatch(
       "an agent ships its own service's events only",
     );
   }
+  const accepted = acceptedBatch(input);
   try {
     return await store.appendEvents(
-      input.batchId,
-      input.events,
-      input.counters,
+      accepted.batchId,
+      accepted.events,
+      accepted.counters,
     );
   } catch (error) {
     if (error instanceof ConfigError)

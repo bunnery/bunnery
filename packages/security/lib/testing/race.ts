@@ -2,9 +2,21 @@
  * The race both sides of the store kit's two-process pass run: the kit's
  * own side in the test process, the other in `crossprocess-worker.ts`.
  */
-import type { SecurityStoreDriver } from "../store/types";
+import type { SecurityStoreDriver, StoredDoc } from "../store/types";
+import { isJsonObject } from "../policy/unchecked";
 import type { StoreCrossProcessJob } from "./crossprocess-worker";
 import { AUDIT_GENESIS_HASH } from "../store/shared";
+
+/** The head version id a policy's stored document names; `null` without one. */
+export function headOf(stored: StoredDoc | undefined): string | null {
+  if (stored === undefined) return null;
+  const { doc } = stored;
+  const head = isJsonObject(doc) ? doc.head : undefined;
+  if (typeof head !== "string") {
+    throw new TypeError("a policy's stored document names no head");
+  }
+  return head;
+}
 
 /** What the worker won. */
 export interface StoreCrossProcessResult {
@@ -45,7 +57,7 @@ export async function raceStore(
     const result = await store.appendVersion(
       job.policyId,
       { id, policy: { side: job.side } },
-      head === undefined ? null : (head.doc as { head: string }).head,
+      headOf(head),
     );
     if (result.ok) versions.push(id);
     await Bun.sleep(0);

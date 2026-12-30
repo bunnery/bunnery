@@ -97,7 +97,7 @@ export interface CaptchaProblemProvider {
   /** The action the token must be made for, when the rule names one. */
   readonly action?: string;
   /** What the client needs to render or solve it: a site key, or the proof of work's challenge; `null` when it could not be issued. */
-  readonly data: ChallengeDescriptor["data"] | null;
+  readonly data: NonNullable<ChallengeDescriptor["data"]> | null;
 }
 
 /** The `application/problem+json` body of a CAPTCHA refusal. */

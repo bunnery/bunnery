@@ -13,6 +13,7 @@ import type {
   SecurityStoreDriver,
 } from "../store/types";
 import { describe, expect, test } from "bun:test";
+import { wrongInput } from "./wrong";
 
 /** Runs a case on a fresh store. */
 export type WithStore = (
@@ -35,25 +36,34 @@ type AnalyticsStore = SecurityStoreDriver &
     >
   >;
 
+/** The analytics operations an {@link AnalyticsStore} has. */
+const ANALYTICS_OPERATIONS = [
+  "appendEvents",
+  "addCounters",
+  "listEvents",
+  "series",
+  "topK",
+  "distinct",
+  "rollup",
+  "deleteBefore",
+] as const;
+
+/** Whether `store` has every analytics operation. */
+function hasAnalytics(store: SecurityStoreDriver): store is AnalyticsStore {
+  return ANALYTICS_OPERATIONS.every(
+    (operation) => typeof store[operation] === "function",
+  );
+}
+
 /** The store, with its analytics operations asserted present. */
 function analytics(store: SecurityStoreDriver): AnalyticsStore {
-  for (const operation of [
-    "appendEvents",
-    "addCounters",
-    "listEvents",
-    "series",
-    "topK",
-    "distinct",
-    "rollup",
-    "deleteBefore",
-  ] as const) {
-    if (typeof store[operation] !== "function") {
-      throw new TypeError(
-        `${store.name} advertises analytics but has no ${operation}()`,
-      );
-    }
-  }
-  return store as AnalyticsStore;
+  if (hasAnalytics(store)) return store;
+  const missing = ANALYTICS_OPERATIONS.find(
+    (operation) => typeof store[operation] !== "function",
+  );
+  throw new TypeError(
+    `${store.name} advertises analytics but has no ${missing}()`,
+  );
 }
 
 /** A minute. */
@@ -66,7 +76,7 @@ const DAY = 86_400_000;
 const T0 = Date.UTC(2026, 10, 17);
 
 /** Whether `run` rejects. */
-async function rejects(run: () => Promise<unknown>): Promise<boolean> {
+async function rejects<TAnswer>(run: () => Promise<TAnswer>): Promise<boolean> {
   try {
     await run();
     return false;
@@ -487,7 +497,7 @@ export function analyticsConformance(withStore: WithStore): void {
                 metric: "requests",
                 from: T0,
                 to: T0 + MINUTE,
-                groupBy: "route" as never,
+                groupBy: wrongInput("route"),
               }),
             ),
           ).toBe(true);
@@ -841,7 +851,9 @@ export function analyticsConformance(withStore: WithStore): void {
           () => store.addCounters([row("m", T0, -1)]),
           () => store.addCounters([row("m", T0, 1.5)]),
           () =>
-            store.addCounters([{ ...row("m", T0, 1), tier: "week" as never }]),
+            store.addCounters([
+              { ...row("m", T0, 1), tier: wrongInput("week") },
+            ]),
           () =>
             store.addCounters([
               row(
@@ -856,20 +868,29 @@ export function analyticsConformance(withStore: WithStore): void {
           () => store.addCounters([row("m", T0, 1, { "bad name": "x" })]),
           () => store.appendEvents("", []),
           () => store.appendEvents("b", [{ ...event("e", T0), id: "" }]),
-          () => store.appendEvents("b", [{ ...event("e", T0), sample: 1n }]),
           () =>
             store.appendEvents("b", [
-              { ...event("e", T0), subjects: { phone: "x" } as never },
+              { ...event("e", T0), sample: wrongInput(1n) },
+            ]),
+          () =>
+            store.appendEvents("b", [
+              { ...event("e", T0), subjects: wrongInput({ phone: "x" }) },
             ]),
           () => store.listEvents({ limit: 0 }),
           () => store.series({ metric: "m", from: T0 + 1, to: T0 }),
           () => store.topK({ metric: "m", from: T0, to: T0 + 1, limit: 0 }),
           () => store.rollup("hour", "minute", T0),
           () => store.rollup("minute", "day", T0),
-          () => store.deleteBefore("audit" as never, T0, 1),
+          () => store.deleteBefore(wrongInput("audit"), T0, 1),
           () => store.deleteBefore("events", T0, 0),
         ];
-        for (const run of refused) expect(await rejects(run)).toBe(true);
+        for (const run of refused) {
+          expect(
+            await rejects(async () => {
+              await run();
+            }),
+          ).toBe(true);
+        }
         // Nothing of a refused batch was written.
         expect((await store.listEvents({ limit: 10 })).items).toEqual([]);
         expect((await store.appendEvents("b", [])).duplicate).toBe(false);

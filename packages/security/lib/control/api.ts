@@ -3,11 +3,13 @@
  * management API, a @bunnery/common router to mount on the admin listener
  * (`secureAdmin`), never on a protected service's public one.
  */
+import type { JsonObject, JsonValue } from "@bunnery/contract";
 import type { Logger, RouterErrorMiddlewareHandler } from "@bunnery/common";
 import {
   BunRouter,
   ConfigError,
   createLogger,
+  isArray,
   ResponseValidationError,
   resolveLogger,
   ValidationError,
@@ -22,8 +24,9 @@ import { resolveOptions } from "./options";
 import { ControlPlane } from "./plane";
 import { hostSessions, OperatorSessions, setSessions } from "./sessions";
 import type { SecurityApiSessions } from "./sessions";
-import { ApiProblem, clientErrorProblem } from "./problems";
-import { addRoute, sendProblem } from "./route";
+import { ApiProblem, clientErrorProblem, writtenObject } from "./problems";
+import { isJsonObject } from "../policy/unchecked";
+import { sendProblem } from "./route";
 import { routes } from "./routes";
 import { OperatorNames } from "./operatorNames";
 import { addAgentEventsRoute, addAgentRoutes } from "./agentRoutes";
@@ -36,22 +39,19 @@ import { setLiveHooks } from "./liveHooks";
 import { createLive, isUpgrade, liveDocsRouter } from "./live/transports";
 
 /** Two AsyncAPI documents as one: the second's channels, operations and components added to the first's. */
-function mergeAsyncApi(
-  first: Record<string, unknown>,
-  second: Record<string, unknown>,
-): Record<string, unknown> {
-  const section = (
-    doc: Record<string, unknown>,
-    key: string,
-  ): Record<string, unknown> =>
-    (doc[key] as Record<string, unknown> | undefined) ?? {};
-  const components: Record<string, unknown> = {
+function mergeAsyncApi(first: JsonObject, second: JsonObject): JsonObject {
+  const section = (doc: JsonObject, key: string): JsonObject => {
+    const value = doc[key];
+    return isJsonObject(value) ? value : {};
+  };
+  const components: Record<string, JsonValue> = {
     ...section(first, "components"),
   };
   for (const [key, value] of Object.entries(section(second, "components"))) {
+    const have = components[key];
     components[key] = {
-      ...((components[key] as Record<string, unknown> | undefined) ?? {}),
-      ...(value as Record<string, unknown>),
+      ...(isJsonObject(have) ? have : {}),
+      ...(isJsonObject(value) ? value : {}),
     };
   }
   return {
@@ -74,14 +74,14 @@ export interface SecurityApi {
   /** The control plane's logic, for a host's own jobs (recompiling, reading). */
   readonly plane: ControlPlane;
   /** The OpenAPI 3.1 document of the routes. */
-  readonly openapi: () => Record<string, unknown>;
+  readonly openapi: () => JsonObject;
   /**
    * Whether the break-glass account is configured: what a UI shows a
    * signed-out operator, who cannot read `/meta` (@bunnery/ui's `/security`).
    */
   readonly breakGlass: boolean;
   /** The AsyncAPI 3.0 document of the live stream: its SSE route and its WebSocket channel. */
-  readonly asyncapi: () => Record<string, unknown>;
+  readonly asyncapi: () => JsonObject;
   /**
    * The live hub: `attach(adapter)` adds the WebSocket channel at
    * `<basePath>/live` (after the router is mounted; `secureAdmin` does it),
@@ -237,35 +237,37 @@ export function createSecurityApi(options: SecurityApiOptions): SecurityApi {
   });
   const names = new OperatorNames(resolved, logger);
   for (const spec of routes(resolved, hub, alerts, names))
-    addRoute(router, spec, resolved, plane, guard);
+    spec.add(router, resolved, plane, guard);
 
   const documents = {
     openapi: () =>
       liftPolicyComponent(
-        generateOpenApi(router, {
-          title: resolved.docs.title,
-          version: resolved.docs.version,
-          servers: [{ url: resolved.basePath }],
-        }).document,
+        writtenObject(
+          generateOpenApi(router, {
+            title: resolved.docs.title,
+            version: resolved.docs.version,
+            servers: [{ url: resolved.basePath }],
+          }).document,
+        ),
       ),
     asyncapi: () =>
       mergeAsyncApi(
-        generateAsyncApi(router, {
-          title: resolved.docs.title,
-          version: resolved.docs.version,
-        }).document as unknown as Record<string, unknown>,
-        generateAsyncApi(liveDocs, {
-          title: resolved.docs.title,
-          version: resolved.docs.version,
-        }).document as unknown as Record<string, unknown>,
+        writtenObject(
+          generateAsyncApi(router, {
+            title: resolved.docs.title,
+            version: resolved.docs.version,
+          }).document,
+        ),
+        writtenObject(
+          generateAsyncApi(liveDocs, {
+            title: resolved.docs.title,
+            version: resolved.docs.version,
+          }).document,
+        ),
       ),
   };
-  router.get("/openapi.json", (_req, res) =>
-    res.json(documents.openapi() as never),
-  );
-  router.get("/asyncapi.json", (_req, res) =>
-    res.json(documents.asyncapi() as never),
-  );
+  router.get("/openapi.json", (_req, res) => res.json(documents.openapi()));
+  router.get("/asyncapi.json", (_req, res) => res.json(documents.asyncapi()));
 
   router.use(((error, _req, res, _next) => {
     if (error instanceof ApiProblem) {
@@ -311,7 +313,7 @@ export function createSecurityApi(options: SecurityApiOptions): SecurityApi {
 
   // The bundle repair pass (#847): at start, then every interval; one pass
   // at a time; a failing pass is logged and the next one tries again.
-  let repairing: Promise<unknown> | undefined;
+  let repairing: Promise<void> | undefined;
   const repairOnce = async (): Promise<readonly CompiledBundleDto[]> => {
     const graceMs =
       resolved.bundleRepairMs === undefined
@@ -352,7 +354,7 @@ export function createSecurityApi(options: SecurityApiOptions): SecurityApi {
     resolved.autoBanRetentionMs === undefined
       ? 0
       : await plane.purgeAutoBans(plane.now() - resolved.autoBanRetentionMs);
-  let purging: Promise<unknown> | undefined;
+  let purging: Promise<number | void> | undefined;
   const purgeScheduled = (): void => {
     if (purging !== undefined) return;
     purging = purgeOnce()
@@ -453,34 +455,32 @@ export function createSecurityApi(options: SecurityApiOptions): SecurityApi {
 export const POLICY_COMPONENT = "SecurityPolicy";
 
 /**
- * Moves every inline copy of the policy's JSON Schema (a node titled
- * {@link POLICY_COMPONENT}: the schemas embed it where a policy appears)
- * into one `components.schemas.SecurityPolicy`, each copy replaced by a
- * `$ref` to it. The document is changed in place and returned.
+ * The document with every inline copy of the policy's JSON Schema (a node
+ * titled {@link POLICY_COMPONENT}: the schemas embed it where a policy
+ * appears) moved into one `components.schemas.SecurityPolicy`, each copy
+ * replaced by a `$ref` to it.
  */
-export function liftPolicyComponent(
-  document: Record<string, unknown>,
-): Record<string, unknown> {
-  let body: Record<string, unknown> | undefined;
+export function liftPolicyComponent(document: JsonObject): JsonObject {
+  let body: JsonObject | undefined;
   const ref = { $ref: `#/components/schemas/${POLICY_COMPONENT}` };
-  const walk = (node: unknown): unknown => {
-    if (Array.isArray(node)) return node.map(walk);
-    if (typeof node !== "object" || node === null) return node;
-    const object = node as Record<string, unknown>;
-    if (object.title === POLICY_COMPONENT && object.type === "object") {
-      body ??= object;
+  const walk = (node: JsonValue): JsonValue => {
+    if (isArray(node)) return node.map(walk);
+    if (!isJsonObject(node)) return node;
+    if (node.title === POLICY_COMPONENT && node.type === "object") {
+      body ??= node;
       return { ...ref };
     }
-    for (const [key, value] of Object.entries(object))
-      object[key] = walk(value);
-    return object;
+    const out: Record<string, JsonValue> = {};
+    for (const [key, value] of Object.entries(node)) out[key] = walk(value);
+    return out;
   };
+  const lifted: Record<string, JsonValue> = {};
   for (const [key, value] of Object.entries(document))
-    document[key] = walk(value);
-  if (body === undefined) return document;
-  const components = (document.components ?? {}) as Record<string, unknown>;
-  const schemas = (components.schemas ?? {}) as Record<string, unknown>;
-  document.components = {
+    lifted[key] = walk(value);
+  if (body === undefined) return lifted;
+  const components = isJsonObject(lifted.components) ? lifted.components : {};
+  const schemas = isJsonObject(components.schemas) ? components.schemas : {};
+  lifted.components = {
     ...components,
     schemas: Object.fromEntries(
       [...Object.entries(schemas), [POLICY_COMPONENT, body] as const].sort(
@@ -488,5 +488,5 @@ export function liftPolicyComponent(
       ),
     ),
   };
-  return document;
+  return lifted;
 }

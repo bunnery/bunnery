@@ -10,9 +10,11 @@
  * reconcile an intent with no done against the store: the change is there
  * (`completed-unconfirmed`) or it is not (`not-applied`), never tampering.
  */
+import type { JsonObject, JsonValue } from "@bunnery/contract";
 import type { KeyObject } from "node:crypto";
 import type { Logger } from "@bunnery/common";
 import type {
+  AuditAppended,
   AuditCheckpoint,
   AuditHead,
   AuditRecord,
@@ -30,20 +32,57 @@ import type { CheckpointSink } from "./sinks";
 import type { AuditSigner } from "./keys";
 import { createHash } from "node:crypto";
 import { canonicalJson } from "../../bundle/bundle";
+import { isJsonObject, isOneOf } from "../../policy/unchecked";
+import { DOC_KINDS } from "../../store/types";
 import { AUDIT_GENESIS_HASH, auditRealActorOf } from "../../store/shared";
 import { ApiProblem } from "../problems";
 import { currentAuditContext } from "./context";
 import { checkpointValid, signCheckpoint } from "./keys";
 
-/** A JSON object. */
-type JsonObject = Record<string, unknown>;
+/**
+ * An audit entry's body as it is written: JSON data, or an object written
+ * as JSON (a member left `undefined` is left out).
+ */
+export type AuditBody = Readonly<
+  Record<string, JsonValue | object | undefined>
+>;
 
 /** `SHA-256(prevHash || canonical JSON of entry)`, hex. */
-export function auditHash(prevHash: string, entry: unknown): string {
+export function auditHash<TEntry>(prevHash: string, entry: TEntry): string {
   return createHash("sha256")
     .update(prevHash)
     .update(canonicalJson(entry))
     .digest("hex");
+}
+
+/** An entry's phases. */
+const PHASES: readonly AuditEntryDto["phase"][] = ["intent", "done", "event"];
+
+/** A stored entry's body: an object, as every entry is written. */
+function entryOf(record: AuditRecord): JsonObject {
+  return isJsonObject(record.entry) ? record.entry : {};
+}
+
+/** The id of an entry's actor, `system` when it names none. */
+function actorIdOf(actor: JsonValue | undefined): string {
+  return isJsonObject(actor) && typeof actor.id === "string"
+    ? actor.id
+    : "system";
+}
+
+/** Where an intent's change was to land, as its entry names it. */
+function targetOf(record: AuditRecord): AuditTargetDto {
+  const target = entryOf(record).target;
+  if (!isJsonObject(target)) return { kind: "", id: "" };
+  return {
+    kind: typeof target.kind === "string" ? target.kind : "",
+    id: typeof target.id === "string" ? target.id : "",
+    ...(typeof target.scope === "string" ? { scope: target.scope } : {}),
+    ...(typeof target.revision === "number"
+      ? { revision: target.revision }
+      : {}),
+    ...(typeof target.deleted === "boolean" ? { deleted: target.deleted } : {}),
+  };
 }
 
 /** What an intent names. */
@@ -55,11 +94,11 @@ export interface AuditIntentInput {
   /** Where the change will land, for reconciling a missing done. */
   readonly target: AuditTargetDto;
   /** The state before, when cheap to have. */
-  readonly before?: unknown;
+  readonly before?: JsonValue | object;
   /** The intended state after (or a diff). */
-  readonly after?: unknown;
+  readonly after?: JsonValue | object;
   /** More: the approval's id, `emergency`, the message. */
-  readonly extra?: JsonObject;
+  readonly extra?: AuditBody;
 }
 
 /** An appended intent, for its done. */
@@ -101,7 +140,7 @@ const MAX_PENDING_PER_SINK = 100;
 /** The audit log; see the module's description. */
 export class AuditLog {
   /** Appends run one at a time in this process. */
-  #tail: Promise<unknown> = Promise.resolve();
+  #tail: Promise<undefined> = Promise.resolve(undefined);
   /** The last checkpoint written, once read. */
   #lastCheckpoint: AuditCheckpoint | null | undefined;
   /** When the oldest entry was written, while there is no checkpoint yet. */
@@ -123,7 +162,10 @@ export class AuditLog {
   /** Runs `task` after every append before it. */
   #serial<T>(task: () => Promise<T>): Promise<T> {
     const run = this.#tail.then(task, task);
-    this.#tail = run.catch(() => undefined);
+    this.#tail = run.then(
+      () => undefined,
+      () => undefined,
+    );
     return run;
   }
 
@@ -137,14 +179,13 @@ export class AuditLog {
   async #append(
     action: string,
     scope: string,
-    entry: JsonObject,
-  ): Promise<AuditRecord> {
+    entry: AuditBody & { readonly actor?: AuditActorDto },
+  ): Promise<AuditAppended> {
     return await this.#serial(async () => {
-      let lastError: unknown;
+      let lastError = new Error("the audit log was not appended to");
       for (let attempt = 0; attempt < APPEND_ATTEMPTS; attempt++) {
         try {
-          const actor =
-            (entry.actor as AuditActorDto | undefined)?.id ?? "system";
+          const actor = entry.actor?.id ?? "system";
           const appended = await this.options.store.appendAuditAtHead(
             (head) => {
               const prevHash = head?.hash ?? AUDIT_GENESIS_HASH;
@@ -162,7 +203,6 @@ export class AuditLog {
               };
             },
           );
-          const record: AuditRecord = { ...appended.entry, n: appended.n };
           await this.#maybeCheckpoint({
             n: appended.n,
             hash: appended.entry.hash,
@@ -172,19 +212,17 @@ export class AuditLog {
               { error },
             ),
           );
-          return record;
+          return appended;
         } catch (error) {
-          lastError = error;
+          lastError = error instanceof Error ? error : new Error(String(error));
         }
       }
-      throw lastError instanceof Error
-        ? lastError
-        : new Error(String(lastError));
+      throw lastError;
     });
   }
 
   /** The request's context as entry fields. */
-  #who(): JsonObject {
+  #who(): AuditBody & { readonly actor: AuditActorDto } {
     const context = currentAuditContext();
     return {
       actor: context.actor,
@@ -232,7 +270,7 @@ export class AuditLog {
   async done(
     intent: AuditIntent,
     outcome: "applied" | "refused",
-    extra: JsonObject = {},
+    extra: AuditBody = {},
   ): Promise<boolean> {
     try {
       await this.#append(intent.input.action, intent.input.scope, {
@@ -257,7 +295,7 @@ export class AuditLog {
   async event(
     action: string,
     scope: string,
-    extra: JsonObject,
+    extra: AuditBody,
   ): Promise<number> {
     return (
       await this.#append(action, scope, {
@@ -402,9 +440,10 @@ export class AuditLog {
         ? "completed-unconfirmed"
         : "not-applied";
     }
-    const doc = await store
-      .get(target.kind as never, target.id)
-      .catch(() => undefined);
+    const kind = target.kind;
+    const doc = isOneOf(kind, DOC_KINDS)
+      ? await store.get(kind, target.id).catch(() => undefined)
+      : undefined;
     if (target.deleted === true)
       return doc === undefined ? "completed-unconfirmed" : "not-applied";
     return doc !== undefined && doc.revision >= (target.revision ?? 1)
@@ -416,8 +455,8 @@ export class AuditLog {
   async describe(records: readonly AuditRecord[]): Promise<AuditEntryDto[]> {
     const out: AuditEntryDto[] = [];
     for (const record of records) {
-      const entry = record.entry as JsonObject;
-      const phase = entry.phase as AuditEntryDto["phase"];
+      const entry = entryOf(record);
+      const phase = isOneOf(entry.phase, PHASES) ? entry.phase : "event";
       let status: AuditEntryDto["status"];
       if (phase === "intent") status = await this.#statusOf(record);
       out.push({
@@ -446,13 +485,9 @@ export class AuditLog {
       action: record.action,
       scope: record.scope,
     });
-    if (
-      page.items.some((item) => (item.entry as JsonObject).intent === record.n)
-    )
+    if (page.items.some((item) => entryOf(item).intent === record.n))
       return "done";
-    return await this.reconcile(
-      (record.entry as JsonObject).target as AuditTargetDto,
-    );
+    return await this.reconcile(targetOf(record));
   }
 
   /**
@@ -513,7 +548,7 @@ export class AuditLog {
     for await (const record of this.entries()) {
       checked++;
       first ??= record.n;
-      const entry = record.entry as JsonObject;
+      const entry = entryOf(record);
       if (previous === undefined) {
         // The oldest retained entry: the genesis, or anchored by a checkpoint of its predecessor.
         const anchored =
@@ -546,8 +581,7 @@ export class AuditLog {
         record.at === entry.at &&
         record.action === entry.action &&
         record.scope === entry.scope &&
-        record.actor ===
-          ((entry.actor as AuditActorDto | undefined)?.id ?? "system") &&
+        record.actor === actorIdOf(entry.actor) &&
         // A store that keeps the real actor's column keeps it right; one
         // that does not (or a row not filled yet) reports none.
         (record.realActor === undefined ||
@@ -607,9 +641,7 @@ export class AuditLog {
         n: intent.n,
         action: intent.action,
         scope: intent.scope,
-        status: await this.reconcile(
-          (intent.entry as JsonObject).target as AuditTargetDto,
-        ),
+        status: await this.reconcile(targetOf(intent)),
       });
     }
     const result: AuditVerifyDto = {
@@ -635,7 +667,14 @@ export class AuditLog {
         kind: "audit.verifyFailed",
         severity: "critical",
         message: `the audit chain is broken at entry ${problems[0]?.n} (${problems[0]?.reason})`,
-        detail: { problems: problems.slice(0, 10) },
+        detail: {
+          problems: problems.slice(0, 10).map((problem) => ({
+            n: problem.n,
+            reason: problem.reason,
+            detail: problem.detail,
+            ...(problem.source === undefined ? {} : { source: problem.source }),
+          })),
+        },
       });
     }
     return result;

@@ -22,8 +22,10 @@ import type { ControlPlane } from "./plane";
 import type { SharedStateStore } from "../engine/shared";
 import { ConfigError, memoryThrottleStore } from "@bunnery/common";
 import { parseJson } from "@bunnery/contract";
-import type { JsonValue } from "@bunnery/contract";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
 import { requestFacts } from "../engine/facts";
+import { readPolicy } from "../policy/compile";
+import { isJsonObject } from "../policy/unchecked";
 import { THROWAWAY_ENGINE, withInternal } from "../engine/internal";
 import { cidrContains, parseAddress, parseCidr } from "../ip/address";
 import { createSecurity } from "../engine/security";
@@ -167,6 +169,9 @@ export function explanationDto(
   };
 }
 
+/** The brand that lets an engine take internal facts (assume, prekeyed). */
+const THROWAWAY_BRAND = { [THROWAWAY_ENGINE]: true } as const;
+
 /** The most active bans a test reads for its subjects. */
 const MAX_BANS_READ = 20_000;
 
@@ -175,7 +180,7 @@ const MAX_BANS_READ = 20_000;
  * of its own, `intel` for addresses, no DNS. A policy it refuses is a `422`.
  */
 export function throwawayEngine(
-  policy: unknown,
+  policy: Readonly<JsonObject>,
   secret: KeyingSecrets | undefined,
   intel: IntelLookup,
   now: () => number,
@@ -183,8 +188,8 @@ export function throwawayEngine(
   try {
     return createSecurity({
       // The brand that lets this engine take internal facts (assume, prekeyed).
-      ...({ [THROWAWAY_ENGINE]: true } as object),
-      policy: policy as never,
+      ...THROWAWAY_BRAND,
+      policy: readPolicy(policy),
       logger: () => {},
       now,
       intel,
@@ -211,8 +216,8 @@ export async function effectiveFor(
   plane: ControlPlane,
   service: string,
   draft: PolicyScopeId | undefined,
-  candidate?: Readonly<Record<string, unknown>>,
-): Promise<{ policy: Record<string, unknown>; versions: string[] }> {
+  candidate?: Readonly<JsonObject>,
+): Promise<{ policy: Readonly<JsonObject>; versions: string[] }> {
   const effective =
     draft === undefined
       ? await plane.effective(service)
@@ -221,7 +226,7 @@ export async function effectiveFor(
           policy:
             candidate === undefined
               ? await plane.policyAt(draft, "draft")
-              : (candidate as Record<string, unknown>),
+              : candidate,
         });
   if (
     draft !== undefined &&
@@ -234,7 +239,7 @@ export async function effectiveFor(
     );
   }
   return {
-    policy: effective.policy as Record<string, unknown>,
+    policy: effective.policy,
     versions: [...effective.policyVersions],
   };
 }
@@ -297,11 +302,11 @@ export async function runRuleTest(
   secret: KeyingSecrets | undefined,
 ): Promise<RuleTestResultDto> {
   const effective = await effectiveFor(plane, run.service, run.draft);
-  const limits = new Set(
-    ((effective.policy.limits ?? []) as { id?: unknown }[])
-      .map((limit) => limit.id)
-      .filter((id): id is string => typeof id === "string"),
-  );
+  const listed = effective.policy.limits;
+  const limits = new Set<string>();
+  for (const limit of Array.isArray(listed) ? listed : [])
+    if (isJsonObject(limit) && typeof limit.id === "string")
+      limits.add(limit.id);
   const assumed = Object.entries(run.assume?.limits ?? {});
   if (assumed.length > RULE_TEST_LIMITS.maxAssumedLimits) {
     throw new ApiProblem(
@@ -330,7 +335,7 @@ export async function runRuleTest(
     // The raw path as given (its encoding kept), on a host nothing resolves.
     request = new Request(`http://service.invalid${run.path}`, {
       method: run.method,
-      headers: (run.headers ?? {}) as Record<string, string>,
+      headers: run.headers ?? {},
     });
   } catch (error) {
     throw new ApiProblem(
@@ -349,13 +354,18 @@ export async function runRuleTest(
   const notEvaluated = ["crawler.rdns"];
   if (run.intel === undefined) notEvaluated.push("intel");
   try {
-    const identity = run.identity as SecurityIdentity | undefined;
+    const identity: SecurityIdentity | undefined = run.identity;
     const facts = requestFacts(request, {
       peer: run.peer,
       service: run.service,
       ...(run.trustProxy === undefined
         ? {}
-        : { trustProxy: run.trustProxy as boolean | number | string[] }),
+        : {
+            trustProxy:
+              typeof run.trustProxy === "object"
+                ? [...run.trustProxy]
+                : run.trustProxy,
+          }),
       ...(run.clientIpHeader === undefined
         ? {}
         : { clientIpHeader: run.clientIpHeader }),

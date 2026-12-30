@@ -276,10 +276,52 @@
     "reason": "Nest's factory contract"
   },
   {
+    "file": "packages/security/lib/analytics/batch.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "an agent's event batch: the store's appendEvents checks each event and counter before it keeps one, and refuses the batch otherwise."
+  },
+  {
+    "file": "packages/security/lib/challenge/browser/dom.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 6,
+    "reason": "the page's DOM and a hosted widget's global, typed here without the DOM's types: a page's own elements, and the provider's documented API, satisfy these shapes"
+  },
+  {
+    "file": "packages/security/lib/challenge/captcha.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "a provider's fetch posts the body its own kind builds: a form, or JSON text with a protocol"
+  },
+  {
+    "file": "packages/security/lib/client/index.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "@types/bun before 1.5.0 types Request.clone() as undici's Request, which Bun's Request constructor refuses; one class at run time"
+  },
+  {
+    "file": "packages/security/lib/control/route.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 3,
+    "reason": "a route's checked parts: validate() in the same chain checked each against the route's schema and stored its output"
+  },
+  {
+    "file": "packages/security/lib/store/bodies.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "a stored document's body: the control plane wrote it as its kind's body, and the store answers what it was given"
+  },
+  {
     "file": "packages/security/lib/stores/cache.ts",
     "rule": "@typescript-eslint/consistent-type-assertions",
     "count": 1,
     "reason": "the security namespace holds only what set() wrote: JSON data"
+  },
+  {
+    "file": "packages/security/lib/testing/wrong.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "a conformance kit's deliberately wrong input: the store must refuse what its types forbid"
   },
   {
     "file": "packages/ui/app/security/screens/policies/PolicyEditor.tsx",

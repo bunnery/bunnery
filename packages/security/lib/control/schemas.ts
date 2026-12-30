@@ -4,6 +4,8 @@
  * against the contract's wire type (`./contract/types`), so the two cannot
  * drift.
  */
+import type { JsonValue } from "@bunnery/contract";
+import type { IdentityInput } from "./plane";
 import type { Schema } from "./schema";
 import type {
   AgentCreateInput,
@@ -40,10 +42,8 @@ import type {
   RoleBindingInput,
   RollbackInput,
   SecurityApiMetaDto,
-  SecurityApiPermissionsDto,
   ServiceDto,
   ServiceIdentityDto,
-  ServiceIdentityInput,
   ServiceInput,
   SessionPolicy,
   SessionStateDto,
@@ -167,9 +167,12 @@ export const Problem: Schema<ProblemDto> = s.object({
     s.array(
       s.object({
         message: s.string(),
-        path: s.array(s.json("a key or an index")) as Schema<
-          (string | number)[]
-        >,
+        path: s.array(
+          s.checked<string | number>(
+            { description: "a key or an index" },
+            isKeyOrIndex,
+          ),
+        ),
       }),
     ),
   ),
@@ -226,10 +229,28 @@ export const GroupBody: Schema<GroupInput> = s.object({
   revision: s.optional(s.int({ min: 1 })),
 });
 
-/** A verifier: one or several. */
-const Verifier = s.json(
-  "sha256:<hex of the token>, or a list of them during a rotation",
-) as Schema<string | string[]>;
+/** Whether `value` is an issue path's segment: a key or an index. */
+function isKeyOrIndex(value: JsonValue): value is string | number {
+  return typeof value === "string" || typeof value === "number";
+}
+
+/** What a verifier is: one or several. */
+const VERIFIER =
+  "sha256:<hex of the token>, or a list of them during a rotation";
+
+/** Whether `value` is a verifier as an identity holds it: text, or a list of text. */
+function isVerifier(value: JsonValue): value is string | string[] {
+  return (
+    typeof value === "string" ||
+    (Array.isArray(value) && value.every((each) => typeof each === "string"))
+  );
+}
+
+/** A verifier, as an identity holds it. */
+const Verifier = s.checked<string | string[]>(
+  { description: VERIFIER },
+  isVerifier,
+);
 
 /** A service identity's client certificates: `x5t#S256:` thumbprints. */
 const Certificates = s.array(
@@ -254,9 +275,10 @@ export const Identity: Schema<ServiceIdentityDto> = s.object({
 });
 
 /** A service identity to create or update. */
-export const IdentityBody: Schema<ServiceIdentityInput> = s.object({
+export const IdentityBody: Schema<IdentityInput> = s.object({
   id: s.optional(Id),
-  verifier: s.optional(Verifier),
+  // Any JSON: the policy's validator checks it, as the rest of the identity.
+  verifier: s.optional(s.json(VERIFIER)),
   certificate: s.optional(Certificates),
   forwardsClientIp: s.optional(s.boolean()),
   exempt: s.optional(s.array(s.string({ max: 64 }), 10)),
@@ -504,14 +526,16 @@ export const Meta: Schema<SecurityApiMetaDto> = s.object({
   operatorNames: s.boolean(),
 });
 
-/** `/meta/permissions`. */
-export const Permissions: Schema<SecurityApiPermissionsDto> = s.object({
+/** Each permission's flag, by its name. */
+const PERMISSION_FLAGS: Readonly<Record<string, Schema<boolean>>> =
+  Object.fromEntries(
+    SECURITY_API_PERMISSIONS.map((name) => [name, s.boolean()]),
+  );
+
+/** `/meta/permissions`: every permission's flag. */
+export const Permissions = s.object({
   scope: Scope,
-  permissions: s.object(
-    Object.fromEntries(
-      SECURITY_API_PERMISSIONS.map((name) => [name, s.boolean()]),
-    ) as Record<(typeof SECURITY_API_PERMISSIONS)[number], Schema<boolean>>,
-  ),
+  permissions: s.object(PERMISSION_FLAGS),
 });
 
 /** Pages. */

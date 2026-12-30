@@ -734,6 +734,14 @@ describe("service identities", () => {
       verifier: "the-token-itself",
     });
     expect([bad.status, bad.body.code]).toEqual([422, "invalid_policy"]);
+    // A verifier that is neither text nor a list is the policy's to refuse.
+    for (const verifier of [5, true, { sha256: "b" }]) {
+      const odd = await call("POST", "/service-identities", {
+        id: "billing-api",
+        verifier,
+      });
+      expect([odd.status, odd.body.code]).toEqual([422, "invalid_policy"]);
+    }
     const made = await call("POST", "/service-identities", {
       id: "billing-api",
       verifier: `sha256:${"b".repeat(64)}`,

@@ -16,6 +16,10 @@
  * timeout or a network error is `unavailable`.
  */
 import { ConfigError } from "@bunnery/common";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
+import { readError } from "@bunnery/contract";
+import { isJsonObject } from "../policy/unchecked";
+import type { Unchecked } from "../policy/unchecked";
 import { attribute, siteverifyCaptcha } from "./captcha";
 import type {
   CaptchaKind,
@@ -83,24 +87,27 @@ function scriptLiteral(value: string): string {
 }
 
 /** `value` as an object, or `undefined`. */
-function objectOf(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
+function objectOf(value: JsonValue | undefined): JsonObject | undefined {
+  return isJsonObject(value) ? value : undefined;
 }
 
 /** The strings in `value`, when it is an array. */
-function stringsOf(value: unknown): string[] {
+function stringsOf(value: JsonValue | undefined): string[] {
   return Array.isArray(value)
     ? value.filter((entry): entry is string => typeof entry === "string")
     : [];
 }
 
+/** Why `signal` aborted, as an `Error` (its reason, or one naming the abort). */
+function abortReason(signal: AbortSignal): Error {
+  return readError(signal.reason);
+}
+
 /** Waits for `promise`, or rejects when `signal` aborts first. */
 function within<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) return Promise.reject(signal.reason as Error);
+  if (signal.aborted) return Promise.reject(abortReason(signal));
   return new Promise<T>((resolve, reject) => {
-    const abort = () => reject(signal.reason as Error);
+    const abort = () => reject(abortReason(signal));
     signal.addEventListener("abort", abort, { once: true });
     promise.then(
       (value) => {
@@ -116,7 +123,7 @@ function within<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
 }
 
 /** Sorts an assessment the API answered. */
-function readAssessment(answer: Record<string, unknown>): VerifyOutcome {
+function readAssessment(answer: JsonObject): VerifyOutcome {
   const token = objectOf(answer.tokenProperties);
   const risk = objectOf(answer.riskAnalysis);
   if (token === undefined) {
@@ -153,7 +160,7 @@ function readAssessment(answer: Record<string, unknown>): VerifyOutcome {
 /** Sorts an answer the API refused: a `4xx` is our request, a `5xx` or `429` the API. */
 function refusedAssessment(
   status: number,
-  body: Record<string, unknown> | undefined,
+  body: JsonObject | undefined,
 ): VerifyOutcome {
   const error = objectOf(body?.error);
   const code = error?.status;
@@ -177,12 +184,8 @@ function refusedAssessment(
 export function recaptchaEnterprise(
   options: RecaptchaEnterpriseOptions,
 ): CaptchaProvider {
-  const loose = options as {
-    readonly apiKey?: unknown;
-    readonly token?: unknown;
-    readonly project?: unknown;
-    readonly secret?: unknown;
-  };
+  // A caller without the types (JavaScript) still gets each refusal.
+  const loose: Unchecked<"apiKey" | "token" | "project" | "secret"> = options;
   if (loose.secret !== undefined) {
     throw new ConfigError(
       "recaptchaEnterprise(): secret is not taken: the assessments API is authenticated by apiKey or by token. A key's legacy secret works only with recaptcha()",

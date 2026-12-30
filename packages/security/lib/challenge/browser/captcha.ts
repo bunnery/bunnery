@@ -10,6 +10,7 @@ import type {
   CaptchaProblemProvider,
   CaptchaSolution,
 } from "./captchaProblem";
+import { created, domForm, formInput, hostedGlobal, pageElement } from "./dom";
 import type {
   DomElement,
   DomForm,
@@ -79,19 +80,8 @@ export interface AttachCaptchaOptions extends RenderCaptchaOptions {
 
 /** The value of `form`'s field `name`, `""` when it has none. */
 function fieldValue(form: DomForm, name: string): string {
-  const field = form.elements.namedItem(name) as { value?: unknown } | null;
+  const field = form.elements.namedItem(name);
   return typeof field?.value === "string" ? field.value : "";
-}
-
-/** Reports an error nothing awaits, as the page reports an uncaught one. */
-function report(error: unknown): void {
-  const reportError = (globalThis as { reportError?: (e: unknown) => void })
-    .reportError;
-  if (typeof reportError === "function") reportError(error);
-  else
-    queueMicrotask(() => {
-      throw error;
-    });
 }
 
 /**
@@ -107,17 +97,15 @@ export function attachCaptcha(
   descriptor: CaptchaProblemProvider,
   options: AttachCaptchaOptions = {},
 ): () => void {
-  const page = form as unknown as DomForm;
-  let holder = options.element as unknown as DomElement | undefined;
+  const page = domForm(form);
+  let holder = options.element;
   let added: DomElement | undefined;
   if (holder === undefined) {
     added = page.ownerDocument.createElement("div");
     page.appendChild(added);
-    holder = added;
+    holder = pageElement(added);
   }
-  // Needed where the DOM lib is loaded, and PageElement is HTMLElement.
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
-  const widget = renderCaptcha(holder as PageElement, descriptor, options);
+  const widget = renderCaptcha(holder, descriptor, options);
   const { field } = descriptor;
   let input: DomInput | undefined;
   /** After the submission's data is read: a fresh token for the next one. */
@@ -137,9 +125,9 @@ export function attachCaptcha(
     widget
       .token()
       .then((token) => {
-        let target = page.elements.namedItem(field) as DomInput | null;
+        let target = formInput(page, field);
         if (target === null) {
-          input = page.ownerDocument.createElement("input") as DomInput;
+          input = created<DomInput>(page.ownerDocument, "input");
           input.type = "hidden";
           input.name = field;
           page.appendChild(input);
@@ -148,7 +136,16 @@ export function attachCaptcha(
         target.value = token;
         page.requestSubmit(submitter);
       })
-      .catch(report);
+      .catch((error: unknown) => {
+        // Nothing awaits it: reported as the page reports an uncaught error.
+        const reportError =
+          hostedGlobal<(reported: typeof error) => void>("reportError");
+        if (typeof reportError === "function") reportError(error);
+        else
+          queueMicrotask(() => {
+            throw error;
+          });
+      });
   };
   page.addEventListener("submit", onSubmit);
   return () => {
@@ -184,11 +181,7 @@ export async function solveCaptchaProblem(
     if (loader === undefined) continue;
     let widget: CaptchaWidget;
     try {
-      widget = loader.render(
-        (options.element ?? null) as PageElement,
-        descriptor,
-        options,
-      );
+      widget = loader.render(options.element ?? null, descriptor, options);
     } catch (error) {
       // A widget that needs an element, without one: try the next.
       if (options.element === undefined && error instanceof TypeError) continue;

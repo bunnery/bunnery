@@ -18,6 +18,19 @@ import type { BanBatch } from "../../lib/bundle/index";
 import { signBundle } from "../../lib/control/index";
 import type { SecurityBundle } from "../../lib/index";
 import { agentOn, cleanUp, controlPlane } from "./fixture";
+import { isBundle } from "../../lib/bundle/bundle";
+import type { SecurityStoreDriver } from "../../lib/store/types";
+
+/** The stored signed bundle of `checkout`: its version and the bundle. */
+async function storedBundle(
+  store: SecurityStoreDriver,
+): Promise<{ version: number; bundle: SecurityBundle }> {
+  const stored = await store.getBundle("checkout");
+  if (typeof stored !== "object" || !isBundle(stored.bundle)) {
+    throw new Error("checkout has no stored bundle");
+  }
+  return { version: stored.version, bundle: stored.bundle };
+}
 
 afterAll(cleanUp);
 
@@ -130,9 +143,7 @@ describe("bundles", () => {
     const cp = await controlPlane();
     const { agent } = agentOn(cp);
     await agent.sync();
-    const old = (await cp.store.getBundle("checkout")) as {
-      bundle: SecurityBundle;
-    };
+    const old = await storedBundle(cp.store);
     await publish(cp, {
       limits: [{ id: "per-ip-x", limit: 100, window: "1m" }],
     });
@@ -184,9 +195,7 @@ describe("bundles", () => {
     const { agent } = agentOn(cp);
     await agent.sync();
     const good = agent.status().bundle!.version;
-    const stored = (await cp.store.getBundle("checkout")) as {
-      bundle: SecurityBundle;
-    };
+    const stored = await storedBundle(cp.store);
     const attacker = generateKeyPairSync("ed25519");
     const { signature: _s, ...unsigned } = stored.bundle;
     const forged = await signBundle(
@@ -488,10 +497,7 @@ describe("artefacts", () => {
     const cp = await controlPlane();
     const bytes = new TextEncoder().encode("a pretend MMDB");
     const { sha256 } = await cp.api.addArtefact(bytes);
-    const stored = (await cp.store.getBundle("checkout")) as {
-      version: number;
-      bundle: SecurityBundle;
-    };
+    const stored = await storedBundle(cp.store);
     const { signature: _s, ...unsigned } = stored.bundle;
     const withArtefact = await signBundle(
       {
@@ -535,10 +541,7 @@ describe("artefacts", () => {
       },
     });
     const sha256 = "a".repeat(64);
-    const stored = (await cp.store.getBundle("checkout")) as {
-      version: number;
-      bundle: SecurityBundle;
-    };
+    const stored = await storedBundle(cp.store);
     const { signature: _s, ...unsigned } = stored.bundle;
     const withArtefact = await signBundle(
       {

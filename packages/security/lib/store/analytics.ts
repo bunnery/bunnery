@@ -20,7 +20,9 @@ import type {
   Tier,
   TopKQuery,
 } from "./types";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
 import { ConfigError, isArray, jsonClone } from "@bunnery/common";
+import { isJsonObject } from "../policy/unchecked";
 import { decodePageCursor, encodePageCursor } from "@bunnery/sql/cursor";
 import {
   MAX_BATCH_COUNTERS,
@@ -428,6 +430,64 @@ export function resolveEvents(
     }
     return Object.freeze(body);
   });
+}
+
+/** Whether an optional member is absent or of the type `check` accepts. */
+function optional(
+  value: JsonValue | undefined,
+  check: (present: JsonValue) => boolean,
+): boolean {
+  return value === undefined || check(value);
+}
+
+/** Whether a JSON value is a string. */
+const isText = (value: JsonValue): boolean => typeof value === "string";
+
+/** Whether a JSON value is a number. */
+const isNumber = (value: JsonValue): boolean => typeof value === "number";
+
+/** The subject names an event may carry. */
+const SUBJECT_NAMES: ReadonlySet<string> = new Set([
+  "ip",
+  "user",
+  "apiKey",
+  "username",
+]);
+
+/**
+ * Whether a stored event, read back as JSON, has an event's members and
+ * types. What it holds was checked by {@link resolveEvents} when it was
+ * written, so this checks the shape, not the limits.
+ */
+export function isStoredEvent(
+  value: JsonValue,
+): value is JsonObject & SecurityEvent {
+  if (!isJsonObject(value)) return false;
+  const { id, at, service, action, rules, subjects, dryRun } = value;
+  return (
+    typeof id === "string" &&
+    typeof at === "number" &&
+    typeof service === "string" &&
+    typeof action === "string" &&
+    optional(value.rule, isText) &&
+    optional(value.route, isText) &&
+    optional(value.country, isText) &&
+    optional(value.asn, isNumber) &&
+    optional(value.latencyMs, isNumber) &&
+    optional(value.sampleRate, isNumber) &&
+    optional(value.score, isNumber) &&
+    optional(value.status, isNumber) &&
+    optional(dryRun, (flag) => typeof flag === "boolean") &&
+    optional(rules, (list) => isArray(list) && list.every(isText)) &&
+    optional(
+      subjects,
+      (names) =>
+        isJsonObject(names) &&
+        Object.entries(names).every(
+          ([name, subject]) => SUBJECT_NAMES.has(name) && isText(subject),
+        ),
+    )
+  );
 }
 
 /** An event list's query, checked, with its defaults. */

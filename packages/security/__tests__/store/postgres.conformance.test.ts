@@ -37,7 +37,7 @@ if (await postgresAvailable()) {
         module: new URL("../../lib/store/postgres.ts", import.meta.url)
           .pathname,
         export: "postgresStore",
-        options: () => ({ url: POSTGRES_URL, prefix: current, max: 2 }),
+        options: () => ({ url: POSTGRES_URL!, prefix: current, max: 2 }),
       },
     },
   );

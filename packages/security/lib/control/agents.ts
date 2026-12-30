@@ -6,7 +6,10 @@
  * with the new one or the grace ends; a revocation is at once. Its health
  * is a document of its own (`agentHealth`), written by its heartbeats.
  */
+import { bodyOf } from "../store/bodies";
 import { randomBytes } from "node:crypto";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
+import { isJsonObject } from "../policy/unchecked";
 import type { StoredDoc } from "../store/types";
 import type { AgentHeartbeat } from "../agent/protocol";
 import { AGENT_ID_PATTERN, BAN_REPORT_LIMITS } from "../agent/protocol";
@@ -69,10 +72,13 @@ function newSecret(): string {
  * that did not open. Matched by name, not by class, so the control plane
  * never loads `./sealing` (it needs the optional peer @bunnery/cache).
  */
-function isSealedFieldError(
-  error: unknown,
-): error is Error & { readonly reason?: unknown; readonly path?: unknown } {
+function isSealedFieldError(error: unknown): error is Error {
   return error instanceof Error && error.name === "SealedFieldError";
+}
+
+/** `value` when it is a number or `null`; `undefined` otherwise. */
+function numberOrNull(value: JsonValue | undefined): number | null | undefined {
+  return value === null || typeof value === "number" ? value : undefined;
 }
 
 /**
@@ -82,19 +88,19 @@ function isSealedFieldError(
  * field map that seals more than the secrets): such a key cannot be listed.
  */
 function unsealedFieldsOf(
-  stored: unknown,
+  stored: JsonValue,
 ): Omit<AgentKeyBody, "secret" | "previous"> | undefined {
-  if (typeof stored !== "object" || stored === null) return undefined;
-  const body = stored as Record<string, unknown>;
-  const numberOrNull = (value: unknown) =>
-    value === null || typeof value === "number";
+  if (!isJsonObject(stored)) return undefined;
+  const body = stored;
+  const rotatedAt = numberOrNull(body.rotatedAt);
+  const revokedAt = numberOrNull(body.revokedAt);
   if (
     typeof body.service !== "string" ||
     typeof body.name !== "string" ||
     typeof body.createdAt !== "number" ||
     typeof body.createdBy !== "string" ||
-    !numberOrNull(body.rotatedAt) ||
-    !numberOrNull(body.revokedAt)
+    rotatedAt === undefined ||
+    revokedAt === undefined
   ) {
     return undefined;
   }
@@ -106,8 +112,8 @@ function unsealedFieldsOf(
     name: body.name,
     createdAt: body.createdAt,
     createdBy: body.createdBy,
-    rotatedAt: body.rotatedAt as number | null,
-    revokedAt: body.revokedAt as number | null,
+    rotatedAt,
+    revokedAt,
     ...(certificate === undefined ? {} : { certificate }),
   };
 }
@@ -197,11 +203,7 @@ export class AgentRegistry {
    * warning unless it is revoked or `warn` is `false`; rethrows `error` when
    * its other fields cannot be read either.
    */
-  #unreadable(
-    closed: StoredDoc,
-    error: Error & { readonly reason?: unknown; readonly path?: unknown },
-    warn: boolean,
-  ): KeyRead {
+  #unreadable(closed: StoredDoc, error: Error, warn: boolean): KeyRead {
     const fields = unsealedFieldsOf(closed.doc);
     if (fields === undefined) throw error;
     // A revoked key accepts nothing anyway: listed as revoked, no warning.
@@ -214,8 +216,12 @@ export class AgentRegistry {
       `@bunnery/security agents: agent "${closed.id}"'s key did not open, so it is listed as unreadable and its requests are refused; rotate its secret to replace it`,
       {
         agent: closed.id,
-        reason: typeof error.reason === "string" ? error.reason : null,
-        field: typeof error.path === "string" ? error.path : null,
+        reason:
+          "reason" in error && typeof error.reason === "string"
+            ? error.reason
+            : null,
+        field:
+          "path" in error && typeof error.path === "string" ? error.path : null,
       },
     );
     return { readable: false, doc: closed, fields };
@@ -272,10 +278,11 @@ export class AgentRegistry {
    */
   async #dtoOf(read: KeyRead): Promise<AgentDto> {
     const { doc } = read;
-    const health = (await this.plane.store.get("agentHealth", doc.id))?.doc as
-      AgentHealthBody | undefined;
-    const body = read.readable ? (doc.doc as AgentKeyBody) : undefined;
-    const fields = read.readable ? (doc.doc as AgentKeyBody) : read.fields;
+    const stored = await this.plane.store.get("agentHealth", doc.id);
+    const health =
+      stored === undefined ? undefined : bodyOf("agentHealth", stored);
+    const body = read.readable ? bodyOf("agentKey", doc) : undefined;
+    const fields = read.readable ? bodyOf("agentKey", doc) : read.fields;
     return {
       id: doc.id,
       service: fields.service,
@@ -380,7 +387,7 @@ export class AgentRegistry {
     const read = await this.#read(id, false);
     if (read === undefined) throw notFound(`agent "${id}"`);
     const revokedAt = read.readable
-      ? (read.doc.doc as AgentKeyBody).revokedAt
+      ? bodyOf("agentKey", read.doc).revokedAt
       : read.fields.revokedAt;
     if (revokedAt !== null) {
       throw new ApiProblem(409, "conflict", `agent "${id}" is revoked`);
@@ -404,9 +411,9 @@ export class AgentRegistry {
     const read = await this.#forChange(id, revision);
     const secret = newSecret();
     let body: AgentKeyBody;
-    let after: Record<string, unknown>;
+    let after: JsonObject;
     if (read.readable) {
-      const old = read.doc.doc as AgentKeyBody;
+      const old = bodyOf("agentKey", read.doc);
       const until = this.#now + this.options.rotationGraceMs;
       body = {
         ...old,
@@ -449,7 +456,7 @@ export class AgentRegistry {
     const read = await this.#forChange(id, revision);
     const body: AgentKeyBody = read.readable
       ? {
-          ...(read.doc.doc as AgentKeyBody),
+          ...bodyOf("agentKey", read.doc),
           previous: null,
           revokedAt: this.#now,
         }
@@ -524,7 +531,7 @@ export class AgentRegistry {
    * events (the user's decision); a race loses quietly.
    */
   async verified(doc: StoredDoc, keyIndex: number): Promise<void> {
-    const body = doc.doc as AgentKeyBody;
+    const body = bodyOf("agentKey", doc);
     const now = this.#now;
     const first = await this.plane.store.put(
       "agentHealth",
@@ -569,7 +576,7 @@ export class AgentRegistry {
    * (and its start an alert). Retries a raced write once.
    */
   async heartbeat(doc: StoredDoc, beat: AgentHeartbeat): Promise<void> {
-    const body = doc.doc as AgentKeyBody;
+    const body = bodyOf("agentKey", doc);
     const reported: NonNullable<AgentDto["reported"]> = {
       agentVersion: beat.agentVersion,
       bundleVersion: beat.bundle?.version ?? null,
@@ -652,7 +659,8 @@ export class AgentRegistry {
     }
     for (let attempt = 0; attempt < 2; attempt++) {
       const current = await this.plane.store.get("agentHealth", doc.id);
-      const previous = current?.doc as AgentHealthBody | undefined;
+      const previous =
+        current === undefined ? undefined : bodyOf("agentHealth", current);
       const next: AgentHealthBody = {
         firstSeen: previous?.firstSeen ?? this.#now,
         lastSeen: this.#now,

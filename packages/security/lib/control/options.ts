@@ -458,7 +458,7 @@ function resolveSessions(
 ): ResolvedSecurityApiOptions["sessions"] {
   if (sessions === undefined) return undefined;
   for (const name of ["end", "factors", "verify"] as const) {
-    const given: unknown = sessions[name];
+    const given = sessions[name];
     if (typeof given === "function") continue;
     if (name === "end" || given !== undefined) {
       throw new ConfigError(
@@ -795,16 +795,15 @@ function resolveAgents(
   };
   let artefacts: ArtefactStore | undefined;
   if (agents.artefacts !== undefined) {
-    const given = agents.artefacts as Partial<ArtefactStore> & {
-      dir?: unknown;
-    };
-    if (typeof given.dir === "string")
+    const given = agents.artefacts;
+    if ("dir" in given && typeof given.dir === "string")
       artefacts = directoryArtefacts(given.dir);
     else if (
+      "get" in given &&
       typeof given.get === "function" &&
       typeof given.put === "function"
     ) {
-      artefacts = given as ArtefactStore;
+      artefacts = given;
     } else {
       throw new ConfigError(
         "createSecurityApi(): agents.artefacts must be { dir } or { get, put }",

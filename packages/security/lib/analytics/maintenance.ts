@@ -11,6 +11,8 @@
 import type { Duration, LoggerLike } from "@bunnery/common";
 import type { RetainedTable, SecurityStoreDriver } from "../store/types";
 import { ConfigError, resolveLogger, toDurationMs } from "@bunnery/common";
+import { RETAINED_TABLES } from "../store/analytics";
+import { isOneOf } from "../policy/unchecked";
 
 /** A day. */
 const DAY = 86_400_000;
@@ -118,12 +120,12 @@ export function analyticsMaintenance(
   }
   const retention = { ...DEFAULT_RETENTION };
   for (const [table, value] of Object.entries(options.retention ?? {})) {
-    if (!(table in DEFAULT_RETENTION)) {
+    if (!isOneOf(table, RETAINED_TABLES)) {
       throw new ConfigError(
         `analyticsMaintenance(): retention.${table} is not a table (${Object.keys(DEFAULT_RETENTION).join(", ")})`,
       );
     }
-    const name = table as RetainedTable;
+    const name = table;
     const kept = ms(value, `retention.${name}`);
     if (kept > MAX_RETENTION[name]) {
       throw new ConfigError(
@@ -148,7 +150,7 @@ export function analyticsMaintenance(
     };
     const deleted = { events: 0, minute: 0, hour: 0, day: 0, batches: 0 };
     let more = false;
-    for (const table of Object.keys(retention) as RetainedTable[]) {
+    for (const table of RETAINED_TABLES) {
       const before = now() - retention[table];
       for (let batch = 0; ; batch++) {
         if (batch === maxBatches) {

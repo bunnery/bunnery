@@ -8,6 +8,7 @@
  * `unkeyed` without a keyring); the engine still matches. Also the draft's
  * discard (`DELETE /policies/:scope/draft`) and a group's effective policy.
  */
+import type { JsonObject } from "@bunnery/contract";
 import { describe, expect, it } from "bun:test";
 import { createSecurity, verifyBundle } from "../../lib/index";
 import type { SecurityPolicy } from "../../lib/index";
@@ -376,7 +377,7 @@ describe("rows stored before the keying", () => {
   });
 
   it("an audit entry's diff of canaries and conditions is shown keyed, or unkeyed without a keyring", () => {
-    const body = {
+    const body: JsonObject = {
       after: {
         diff: [
           {

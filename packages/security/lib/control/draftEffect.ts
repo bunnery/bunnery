@@ -11,6 +11,7 @@
  * impact estimate's per-operator budget (`estimateLimit.ts`): a `429`
  * with `Retry-After` past it. Read only: nothing stored, nothing audited.
  */
+import type { JsonObject } from "@bunnery/contract";
 import type {
   DraftEffectDto,
   DraftServiceEffectDto,
@@ -19,9 +20,10 @@ import type { PolicyScopeId } from "./contract/types";
 import type { Operator } from "./options";
 import type { ControlPlane } from "./plane";
 import type { AnyRoute } from "./routes";
+import { route } from "./route";
 import { DRAFT_EFFECT_LIMITS } from "./contract/draftEffect";
 import { limitEstimates } from "./estimateLimit";
-import { diffPolicies } from "./merge";
+import { diffJsonPolicies } from "./merge";
 import { ApiProblem } from "./problems";
 import { effectiveFor } from "./ruleTest";
 import { s } from "./schema";
@@ -65,7 +67,7 @@ export async function draftEffect(
       skipped.push({ service, reason: "no policy:read on it" });
       continue;
     }
-    let before: Record<string, unknown>;
+    let before: Readonly<JsonObject>;
     try {
       before = (await effectiveFor(plane, service, undefined)).policy;
     } catch (error) {
@@ -76,7 +78,7 @@ export async function draftEffect(
       });
       continue;
     }
-    let after: Record<string, unknown>;
+    let after: Readonly<JsonObject>;
     try {
       after = (await effectiveFor(plane, service, scope)).policy;
     } catch (error) {
@@ -84,7 +86,7 @@ export async function draftEffect(
       services.push({ service, changes: [], more: 0, error: error.message });
       continue;
     }
-    const changes = diffPolicies(
+    const changes = diffJsonPolicies(
       plane.showPolicy(before),
       plane.showPolicy(after),
     ).map((change) => ({ ...change, path: shownPath(change.path) }));
@@ -133,7 +135,7 @@ export const DraftEffect = s.object({
 /** The route; see the module's description. */
 export function draftEffectRoutes(): AnyRoute[] {
   return [
-    {
+    route({
       method: "get",
       path: "/policies/:scope/draft/effect",
       summary:
@@ -143,12 +145,12 @@ export function draftEffectRoutes(): AnyRoute[] {
       responses: { 200: DraftEffect },
       problems: [404, 429],
       handle: async ({ plane, require, params, operator }) => {
-        const { scope } = params as { scope: PolicyScopeId };
+        const { scope } = params;
         await require("policy:read", scope);
         // The impact estimate's budget, shared (the user's decision of 2026-11-18).
         await limitEstimates(plane, operator);
         return { status: 200, body: await draftEffect(plane, scope, operator) };
       },
-    },
+    }),
   ];
 }

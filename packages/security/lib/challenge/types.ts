@@ -4,6 +4,8 @@
  * it never trusts the client alone.
  */
 
+import type { JsonValue } from "@bunnery/contract";
+
 /** What a provider knows of the request it challenges or verifies. */
 export interface ChallengeContext {
   /** The client's address, as the engine resolved it (`""` when there is none). */
@@ -54,7 +56,7 @@ export interface ChallengeDescriptor {
     readonly style?: readonly string[];
   };
   /** What an API client needs to solve it without the page (the proof of work's challenge). */
-  readonly data?: unknown;
+  readonly data?: JsonValue;
 }
 
 /** A provider's verdict on an answer. */

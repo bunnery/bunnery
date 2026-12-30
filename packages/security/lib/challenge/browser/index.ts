@@ -37,8 +37,8 @@
  * }
  * ```
  */
-import { solvePow } from "./pow";
-import type { PowChallengeData } from "./pow";
+import type { JsonValue } from "@bunnery/contract";
+import { solveData } from "./pow";
 
 export { powAnswer, solvePow } from "./pow";
 export type { PowChallengeData, SolvePowOptions } from "./pow";
@@ -76,7 +76,7 @@ export interface ChallengeProblemChallenge {
   /** Where to post the answer: the flow's answer endpoint. */
   readonly path: string;
   /** What the provider needs to be solved: for `pow`, {@link PowChallengeData}; `null` without. */
-  readonly data: unknown;
+  readonly data: JsonValue;
 }
 
 /**
@@ -141,29 +141,51 @@ export class ChallengeAnswerError extends Error {
 /** Whether `body` is the challenge problem (`403`, `challenge_required` or `challenge_failed`). */
 export function isChallengeProblem(body: unknown): body is ChallengeProblem {
   if (typeof body !== "object" || body === null) return false;
-  const problem = body as Record<string, unknown>;
-  const challenge = problem.challenge as Record<string, unknown> | undefined;
+  const code = "code" in body ? body.code : undefined;
+  const challenge = "challenge" in body ? body.challenge : undefined;
   return (
-    problem.status === 403 &&
-    (problem.code === "challenge_required" ||
-      problem.code === "challenge_failed") &&
+    "status" in body &&
+    body.status === 403 &&
+    (code === "challenge_required" || code === "challenge_failed") &&
     typeof challenge === "object" &&
     challenge !== null &&
+    "provider" in challenge &&
     typeof challenge.provider === "string" &&
+    "field" in challenge &&
     typeof challenge.field === "string" &&
+    "path" in challenge &&
     typeof challenge.path === "string"
   );
 }
 
 /** Whether `body` is a clearance. */
 function isClearance(body: unknown): body is ChallengeClearance {
-  if (typeof body !== "object" || body === null) return false;
-  const clearance = body as Record<string, unknown>;
   return (
-    typeof clearance.clearance === "string" &&
-    typeof clearance.header === "string" &&
-    typeof clearance.expiresAt === "string"
+    typeof body === "object" &&
+    body !== null &&
+    "clearance" in body &&
+    typeof body.clearance === "string" &&
+    "header" in body &&
+    typeof body.header === "string" &&
+    "expiresAt" in body &&
+    typeof body.expiresAt === "string"
   );
+}
+
+/** What the answer endpoint answered: a clearance, or a new challenge problem. */
+interface AnswerBody {
+  /** The clearance, for a right answer. */
+  readonly clearance: ChallengeClearance | undefined;
+  /** The new challenge problem, for a wrong one. */
+  readonly problem: ChallengeProblem | undefined;
+}
+
+/** The answer endpoint's body, read: what it holds of a clearance or a problem. */
+function readAnswerBody(body: unknown): AnswerBody {
+  return {
+    clearance: isClearance(body) ? body : undefined,
+    problem: isChallengeProblem(body) ? body : undefined,
+  };
 }
 
 /**
@@ -187,7 +209,7 @@ export async function answerChallenge(
       `the "${challenge.provider}" challenge is answered with its own widget, not here`,
     );
   }
-  const answer = await solvePow(challenge.data as PowChallengeData, {
+  const answer = await solveData(challenge.data, {
     ...(options.signal === undefined ? {} : { signal: options.signal }),
     ...(options.maxNumber === undefined
       ? {}
@@ -211,23 +233,23 @@ export async function answerChallenge(
     credentials: options.credentials ?? "same-origin",
     ...(options.signal === undefined ? {} : { signal: options.signal }),
   });
-  const body: unknown = await response.json().catch(() => undefined);
+  const body = readAnswerBody(await response.json().catch(() => undefined));
   if (!response.ok) {
     throw new ChallengeAnswerError(
       `the answer was refused (${response.status})`,
       response.status,
-      isChallengeProblem(body) ? body : undefined,
+      body.problem,
     );
   }
-  if (!isClearance(body)) {
+  if (body.clearance === undefined) {
     throw new ChallengeAnswerError(
       "the answer endpoint did not return a clearance",
       response.status,
     );
   }
   return {
-    clearance: body.clearance,
-    header: body.header,
-    expiresAt: body.expiresAt,
+    clearance: body.clearance.clearance,
+    header: body.clearance.header,
+    expiresAt: body.clearance.expiresAt,
   };
 }

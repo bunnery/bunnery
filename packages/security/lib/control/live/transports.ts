@@ -18,7 +18,6 @@ import type {
   BunResponse,
   NextFunction,
 } from "@bunnery/common";
-import type { ServerWebSocket } from "bun";
 import type { LiveCursorDto } from "../contract/live";
 import type { Operator, ResolvedSecurityApiOptions } from "../options";
 import type { LiveHub, LiveSession } from "./hub";
@@ -33,6 +32,7 @@ import {
   checkOnBehalfOf,
 } from "../caller";
 import { ApiProblem } from "../problems";
+import { isRecord } from "../../policy/unchecked";
 import { sessionsOf } from "../sessions";
 
 /** A resume point from `<epoch>:<seq>` (the `resume` query, or `Last-Event-ID`); `undefined` when absent or malformed. */
@@ -144,6 +144,18 @@ interface LiveSocketData {
   readonly caller: LiveCaller | undefined;
 }
 
+/** The custom data this module gave each socket, by itself: `open` reads only what it gave. */
+const ISSUED = new WeakMap<object, LiveSocketData>();
+
+/** A socket's custom data, when it is one this module gave. */
+function issuedOf<TData>(data: TData): LiveSocketData | undefined {
+  if (!isRecord(data)) return undefined;
+  const custom = data.custom;
+  return typeof custom === "object" && custom !== null
+    ? ISSUED.get(custom)
+    : undefined;
+}
+
 /** Whether `origin` may open a socket on a request to `req`'s host. */
 function trustedOrigin(
   req: BunRequest,
@@ -239,15 +251,11 @@ export function createLive(
     },
   });
   // The channel handles frames; the session lives from open to close.
-  const frames = handler as {
-    open?: (ws: ServerWebSocket<never>) => void;
-    close?: (ws: ServerWebSocket<never>, code: number, reason: string) => void;
-  };
-  const baseOpen = frames.open;
-  const baseClose = frames.close;
-  frames.open = (ws) => {
-    baseOpen?.call(handler, ws);
-    const caller = (ws.data as { custom?: LiveSocketData }).custom?.caller;
+  const baseOpen = handler.open?.bind(handler);
+  const baseClose = handler.close?.bind(handler);
+  handler.open = (ws) => {
+    void baseOpen?.(ws);
+    const caller = issuedOf(ws.data)?.caller;
     if (caller === undefined) {
       ws.close(LIVE_CLOSE_CODES.accessChanged, "not authenticated");
       return;
@@ -258,8 +266,10 @@ export function createLive(
         hub.open(
           caller.operator,
           {
-            send: (type, data) => {
-              ws.send(JSON.stringify({ type, data }));
+            send: (message) => {
+              ws.send(
+                JSON.stringify({ type: message.event, data: message.data }),
+              );
             },
             buffered: () => ws.getBufferedAmount(),
             close: (code, reason) => {
@@ -274,9 +284,9 @@ export function createLive(
       ws.close(LIVE_CLOSE_CODES.limit, "too many live connections");
     }
   };
-  frames.close = (ws, code, reason) => {
+  handler.close = (ws, code, reason) => {
     SESSIONS.get(ws)?.closedByClient();
-    baseClose?.call(handler, ws, code, reason);
+    void baseClose?.(ws, code, reason);
   };
 
   const live: SecurityApiLive = {
@@ -289,9 +299,11 @@ export function createLive(
         guard,
         channel.checks(),
         handler,
-        channel.options<LiveSocketData>((req) => ({
-          custom: { caller: CALLERS.get(req.request) },
-        })),
+        channel.options<LiveSocketData>((req) => {
+          const custom = { caller: CALLERS.get(req.request) };
+          ISSUED.set(custom, custom);
+          return { custom };
+        }),
       );
     },
     publishBatch: (service, batch) => hub.publishBatch(service, batch),

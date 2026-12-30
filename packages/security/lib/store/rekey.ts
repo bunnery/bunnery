@@ -14,7 +14,10 @@
  *   rewritten; publishing the rekeyed draft replaces them.
  */
 import { ConfigError } from "@bunnery/common";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
+import { isJsonObject } from "../policy/unchecked";
 import { auditHash } from "../control/audit/log";
+import type { AuditBody } from "../control/audit/log";
 import { diffPolicies } from "../control/merge";
 import { boundKey } from "../engine/identity";
 import { ACCOUNT_KEY_RE } from "../policy/schema";
@@ -87,9 +90,6 @@ export interface RekeyResult {
   readonly conflicts: number;
 }
 
-/** A JSON object. */
-type JsonObject = Record<string, unknown>;
-
 /** The account kinds a key names, and the field each is kept in. */
 const KINDS = [
   { kind: "user", field: "userHash" },
@@ -152,19 +152,17 @@ interface PolicyPass {
 }
 
 /** Whether `value` is a plain JSON object. */
-function isObject(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+const isObject = isJsonObject;
 
 /** Moves the keys of one policy (see the module's description). */
 function rekeyPolicy(
-  policy: unknown,
+  policy: JsonValue | undefined,
   maps: Readonly<Record<AccountKind, KeyMap>>,
 ): PolicyPass {
   let previous = 0;
   let unmatched = 0;
   /** `key`'s replacement, counting it; the same string when it stays. */
-  const moved = (kind: AccountKind, key: unknown): unknown => {
+  const moved = (kind: AccountKind, key: JsonValue): JsonValue => {
     if (typeof key !== "string" || !ACCOUNT_KEY_RE.test(key)) return key;
     const standing = maps[kind].standing(key);
     if (standing.is === "previous") {
@@ -175,17 +173,18 @@ function rekeyPolicy(
     return key;
   };
   /** A list entry or a canary with its key moved. */
-  const entry = (value: unknown): unknown => {
+  const entry = (value: JsonValue): JsonValue => {
     if (!isObject(value)) return value;
     for (const { kind, field } of KINDS) {
-      if (value[field] === undefined) continue;
-      const next = moved(kind, value[field]);
-      return next === value[field] ? value : { ...value, [field]: next };
+      const key = value[field];
+      if (key === undefined) continue;
+      const next = moved(kind, key);
+      return next === key ? value : { ...value, [field]: next };
     }
     return value;
   };
   /** A request rule's condition with its `equals`/`in` keys moved. */
-  const condition = (value: unknown): unknown => {
+  const condition = (value: JsonValue): JsonValue => {
     if (!isObject(value)) return value;
     let out = value;
     for (const op of ["all", "any"] as const) {
@@ -202,12 +201,13 @@ function rekeyPolicy(
     for (const { kind, field } of KINDS) {
       const matcher = value[field];
       if (!isObject(matcher)) continue;
-      if (matcher.equals !== undefined) {
-        const next = moved(kind, matcher.equals);
-        if (next !== matcher.equals)
+      const equals = matcher.equals;
+      const keys = matcher.in;
+      if (equals !== undefined) {
+        const next = moved(kind, equals);
+        if (next !== equals)
           out = { ...out, [field]: { ...matcher, equals: next } };
-      } else if (Array.isArray(matcher.in)) {
-        const keys = matcher.in as unknown[];
+      } else if (Array.isArray(keys)) {
         const next = keys.map((key) => moved(kind, key));
         if (next.some((key, i) => key !== keys[i]))
           out = { ...out, [field]: { ...matcher, in: next } };
@@ -217,27 +217,27 @@ function rekeyPolicy(
   };
   if (!isObject(policy)) return { policy: {}, previous, unmatched };
   let out = policy;
-  if (Array.isArray(policy.lists)) {
-    const lists = policy.lists.map(entry);
-    if (lists.some((item, i) => item !== (policy.lists as unknown[])[i]))
-      out = { ...out, lists };
+  const given = policy.lists;
+  if (Array.isArray(given)) {
+    const lists = given.map(entry);
+    if (lists.some((item, i) => item !== given[i])) out = { ...out, lists };
   }
   const deception = policy.deception;
-  if (isObject(deception) && Array.isArray(deception.canaries)) {
-    const canaries = deception.canaries.map(entry);
-    if (
-      canaries.some((item, i) => item !== (deception.canaries as unknown[])[i])
-    )
+  const canaried = isObject(deception) ? deception.canaries : undefined;
+  if (isObject(deception) && Array.isArray(canaried)) {
+    const canaries = canaried.map(entry);
+    if (canaries.some((item, i) => item !== canaried[i]))
       out = { ...out, deception: { ...deception, canaries } };
   }
   const requestRules = policy.requestRules;
-  if (isObject(requestRules) && Array.isArray(requestRules.rules)) {
-    const rules = requestRules.rules.map((rule: unknown) => {
-      if (!isObject(rule)) return rule;
+  const ruled = isObject(requestRules) ? requestRules.rules : undefined;
+  if (isObject(requestRules) && Array.isArray(ruled)) {
+    const rules = ruled.map((rule): JsonValue => {
+      if (!isObject(rule) || rule.when === undefined) return rule;
       const when = condition(rule.when);
       return when === rule.when ? rule : { ...rule, when };
     });
-    if (rules.some((rule, i) => rule !== (requestRules.rules as unknown[])[i]))
+    if (rules.some((rule, i) => rule !== ruled[i]))
       out = { ...out, requestRules: { ...requestRules, rules } };
   }
   return { policy: out, previous, unmatched };
@@ -261,7 +261,7 @@ async function appendAudit(
   store: SecurityStoreDriver,
   action: string,
   scope: string,
-  entry: JsonObject,
+  entry: AuditBody,
 ): Promise<number> {
   const appended = await store.appendAuditAtHead((head) => {
     const prevHash = head?.hash ?? AUDIT_GENESIS_HASH;
@@ -287,12 +287,12 @@ async function audited<T>(
   intent: {
     readonly action: string;
     readonly scope: string;
-    readonly target: JsonObject;
-    readonly before?: unknown;
-    readonly after?: unknown;
+    readonly target: AuditBody;
+    readonly before?: JsonValue | object;
+    readonly after?: JsonValue | object;
   },
   change: () => Promise<T>,
-  done: (result: T) => { outcome: "applied" | "refused"; extra?: JsonObject },
+  done: (result: T) => { outcome: "applied" | "refused"; extra?: AuditBody },
 ): Promise<T> {
   const n = await appendAudit(store, intent.action, intent.scope, {
     phase: "intent",
@@ -324,7 +324,7 @@ async function audited<T>(
 }
 
 /** A ban as an audit entry's `before` shows it, as the control plane does. */
-function banBody(ban: BanRecord, now: number): JsonObject {
+function banBody(ban: BanRecord, now: number): AuditBody {
   return {
     id: ban.id,
     scope: ban.scope,

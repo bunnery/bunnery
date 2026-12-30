@@ -36,7 +36,12 @@ export function directoryArtefacts(dir: string): ArtefactStore {
       try {
         return new Uint8Array(await readFile(join(dir, sha256)));
       } catch (error) {
-        if ((error as { code?: string }).code === "ENOENT") return undefined;
+        if (
+          error instanceof Error &&
+          "code" in error &&
+          error.code === "ENOENT"
+        )
+          return undefined;
         throw error;
       }
     },

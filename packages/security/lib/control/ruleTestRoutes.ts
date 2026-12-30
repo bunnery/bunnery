@@ -13,8 +13,10 @@
  */
 import type { Infer } from "./schema";
 import type { AnyRoute } from "./routes";
+import { route } from "./route";
 import type { ControlPlane } from "./plane";
 import type { Operator, ResolvedSecurityApiOptions } from "./options";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
 import type { RuleTestInput } from "./contract/ruleTest";
 import { RULE_TEST_LIMITS } from "./contract/ruleTest";
 import { limitEstimates, limitRate, operatorKey } from "./estimateLimit";
@@ -24,24 +26,35 @@ import { runRuleTest } from "./ruleTest";
 import * as R from "./ruleTestSchemas";
 import * as S from "./schemas";
 
-/** Checks a test's `trustProxy`: `true`, a hop count, or the trusted ranges. */
-function checkTrustProxy(value: unknown): void {
-  if (value === undefined || typeof value === "boolean") return;
+/** A test's body without its unchecked `trustProxy`. */
+function withoutTrustProxy<TBody extends { readonly trustProxy?: JsonValue }>(
+  body: TBody,
+): Omit<TBody, "trustProxy"> {
+  const { trustProxy: _unchecked, ...rest } = body;
+  return rest;
+}
+
+/** Whether every item is a trusted range's text (1 to 64 characters). */
+function isRanges(items: readonly JsonValue[]): items is string[] {
+  return items.every(
+    (item) => typeof item === "string" && item.length > 0 && item.length <= 64,
+  );
+}
+
+/** A test's `trustProxy`, checked: `true`, a hop count, or the trusted ranges; a `400` otherwise. */
+function readTrustProxy(
+  value: JsonValue | undefined,
+): RuleTestInput["trustProxy"] {
+  if (value === undefined || typeof value === "boolean") return value;
   if (
+    typeof value === "number" &&
     Number.isSafeInteger(value) &&
-    (value as number) >= 0 &&
-    (value as number) <= 32
+    value >= 0 &&
+    value <= 32
   )
-    return;
-  if (
-    Array.isArray(value) &&
-    value.length <= 100 &&
-    value.every(
-      (item) =>
-        typeof item === "string" && item.length > 0 && item.length <= 64,
-    )
-  )
-    return;
+    return value;
+  if (Array.isArray(value) && value.length <= 100 && isRanges(value))
+    return value;
   throw new ApiProblem(
     400,
     "invalid_request",
@@ -67,7 +80,7 @@ export function ruleTestRoutes(
     run: {
       scope: string;
       input: Infer<typeof R.RuleImpactBody>;
-      candidate?: Readonly<Record<string, unknown>>;
+      candidate?: Readonly<JsonObject>;
     },
   ): Promise<Awaited<ReturnType<typeof estimateImpact>>> => {
     const { scope, input, candidate } = run;
@@ -132,7 +145,7 @@ export function ruleTestRoutes(
     }
   };
   return [
-    {
+    route({
       method: "post",
       path: "/rules/test",
       reads: true,
@@ -143,11 +156,11 @@ export function ruleTestRoutes(
       responses: { 200: R.RuleTestResult },
       problems: [400, 404, 422, 429],
       handle: async ({ plane, require, body, operator }) => {
-        const input = body as RuleTestInput;
+        const input = body;
         await require("rules:test", `service:${input.service}`);
         if (input.draft !== undefined)
           await require("policy:read", input.draft);
-        checkTrustProxy(input.trustProxy);
+        const trustProxy = readTrustProxy(input.trustProxy);
         let bytes = 0;
         for (const [name, value] of Object.entries(input.headers ?? {}))
           bytes += name.length + value.length;
@@ -173,11 +186,18 @@ export function ruleTestRoutes(
         }
         return {
           status: 200,
-          body: await runRuleTest(plane, input, options.fleetSecret),
+          body: await runRuleTest(
+            plane,
+            {
+              ...withoutTrustProxy(input),
+              ...(trustProxy === undefined ? {} : { trustProxy }),
+            },
+            options.fleetSecret,
+          ),
         };
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/policies/:scope/impact",
       reads: true,
@@ -189,8 +209,8 @@ export function ruleTestRoutes(
       responses: { 200: R.RuleImpact },
       problems: [400, 404, 429],
       handle: async ({ plane, require, params, body, operator, req }) => {
-        const { scope } = params as { scope: string };
-        const input = body as Infer<typeof R.RuleImpactBody>;
+        const { scope } = params;
+        const input = body;
         await require("rules:test", scope);
         await require("policy:read", scope);
         return {
@@ -201,8 +221,8 @@ export function ruleTestRoutes(
           }),
         };
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/approvals/:id/impact",
       reads: true,
@@ -214,8 +234,8 @@ export function ruleTestRoutes(
       responses: { 200: R.RuleImpact },
       problems: [400, 404, 429],
       handle: async ({ plane, require, params, body, operator, req }) => {
-        const { id } = params as { id: string };
-        const input = body as Infer<typeof R.RuleImpactBody>;
+        const { id } = params;
+        const input = body;
         const approval = await plane.getApproval(id);
         await require("approvals:read", approval.scope);
         const change = await plane.approvalChange(id);
@@ -230,6 +250,6 @@ export function ruleTestRoutes(
           }),
         };
       },
-    },
+    }),
   ];
 }

@@ -77,6 +77,7 @@ import {
   resolveCounterQuery,
   resolveCounters,
   resolveEventQuery,
+  isStoredEvent,
   resolveEvents,
   retentionFloor,
   ROLLUPS,
@@ -1732,10 +1733,15 @@ export function sqlSecurityStore(
         p.values,
       );
       const items = rows.slice(0, resolved.limit).map((row) => {
-        const event = dialect.jsonOut<SecurityEvent | null>(row.event, null);
+        const event = dialect.jsonOut<JsonValue | null>(row.event, null);
         if (event === null) {
           throw new ConfigError(
             `${name} security store: a stored event is empty`,
+          );
+        }
+        if (!isStoredEvent(event)) {
+          throw new ConfigError(
+            `${name} security store: a stored event is not an event`,
           );
         }
         return Object.freeze(event);

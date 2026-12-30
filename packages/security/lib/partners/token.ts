@@ -3,7 +3,6 @@
  * token, proved by the one method its policy names, and what the token must
  * be bound to. The token itself stays the app's to mint.
  */
-import type { KeyObject } from "node:crypto";
 import type { BunRequest, BunResponse, NextFunction } from "@bunnery/common";
 import type { ReplayStore } from "@bunnery/signatures";
 import type { CompiledClient, CompiledClients } from "./compile";
@@ -13,7 +12,10 @@ import type {
   PartnerClient,
   TokenRefusal,
 } from "./types";
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, KeyObject, timingSafeEqual } from "node:crypto";
+import { parseJson, readError } from "@bunnery/contract";
+import type { JsonObject } from "@bunnery/contract";
+import { isJsonObject } from "../policy/unchecked";
 import { ConfigError } from "@bunnery/common";
 import {
   verifyClientAssertion,
@@ -227,14 +229,16 @@ function unverifiedSubject(jwt: string): string | undefined {
   const second = jwt.indexOf(".", first + 1);
   if (first < 0 || second < 0) return undefined;
   try {
-    const claims = JSON.parse(
+    const claims = parseJson(
       new TextDecoder().decode(
         Uint8Array.fromBase64(jwt.slice(first + 1, second), {
           alphabet: "base64url",
         }),
       ),
-    ) as { sub?: unknown; iss?: unknown };
-    return typeof claims.sub === "string" ? claims.sub : undefined;
+    );
+    return isJsonObject(claims) && typeof claims.sub === "string"
+      ? claims.sub
+      : undefined;
   } catch {
     return undefined;
   }
@@ -246,13 +250,13 @@ function hasAth(proof: string): boolean {
   const second = proof.indexOf(".", first + 1);
   if (first < 0 || second < 0) return false;
   try {
-    const claims = JSON.parse(
+    const claims = parseJson(
       new TextDecoder().decode(
         Uint8Array.fromBase64(proof.slice(first + 1, second), {
           alphabet: "base64url",
         }),
       ),
-    ) as { ath?: unknown };
+    );
     return claims !== null && typeof claims === "object" && "ath" in claims;
   } catch {
     return false;
@@ -283,7 +287,7 @@ export function createAuthenticator(context: AuthenticatorContext): {
     issue: (
       client: AuthenticatedClient,
       req: BunRequest,
-    ) => Record<string, unknown> | Promise<Record<string, unknown>>,
+    ) => JsonObject | Promise<JsonObject>,
   ) => (req: BunRequest, res: BunResponse, next: NextFunction) => Promise<void>;
 } {
   const {
@@ -414,7 +418,9 @@ export function createAuthenticator(context: AuthenticatorContext): {
       const secret = usedBasic ? basic.secret : formSecret[0];
       const hash = createHash("sha256").update(secret).digest();
       for (const credential of c.credentials) {
-        const equal = timingSafeEqual(hash, credential.key as Uint8Array);
+        // A secret's credential holds its hash (compiled so).
+        if (!(credential.key instanceof Uint8Array)) continue;
+        const equal = timingSafeEqual(hash, credential.key);
         if (equal && live(credential, now) && keyId === undefined)
           keyId = credential.keyId;
       }
@@ -430,11 +436,9 @@ export function createAuthenticator(context: AuthenticatorContext): {
         return fail("assertion-invalid", "client_assertion is missing");
       const keys: { keyId: string; key: KeyObject }[] = [];
       for (const credential of c.credentials)
-        if (live(credential, now))
-          keys.push({
-            keyId: credential.keyId,
-            key: credential.key as KeyObject,
-          });
+        // An assertion's credential holds its public key (compiled so).
+        if (credential.key instanceof KeyObject && live(credential, now))
+          keys.push({ keyId: credential.keyId, key: credential.key });
       const result = verifyClientAssertion(assertion[0], {
         clientId,
         audience: endpoint,
@@ -480,7 +484,10 @@ export function createAuthenticator(context: AuthenticatorContext): {
       confirmation = { jkt: result.jkt };
       dpopJti = result.jti;
     } else if (c.binding === "certificate") {
-      confirmation = { "x5t#S256": certificate?.thumbprint as string };
+      // Bound to the certificate, the client authenticates by it (5c).
+      const thumbprint = certificate?.thumbprint;
+      if (thumbprint === undefined) return fail("certificate-missing");
+      confirmation = { "x5t#S256": thumbprint };
     }
 
     // Last, the claims: a request that failed any check above claimed nothing.
@@ -564,7 +571,7 @@ export function createAuthenticator(context: AuthenticatorContext): {
       try {
         outcome = await authenticateClient(req);
       } catch (error) {
-        next(error as Error);
+        next(readError(error));
         return;
       }
       if (!outcome.ok) {
@@ -581,11 +588,11 @@ export function createAuthenticator(context: AuthenticatorContext): {
         return;
       }
       const { ok: _ok, ...client } = outcome;
-      let answer: Record<string, unknown>;
+      let answer: JsonObject;
       try {
         answer = await issue(client, req);
       } catch (error) {
-        next(error as Error);
+        next(readError(error));
         return;
       }
       res.status(200);

@@ -65,14 +65,11 @@ export function withInternal(
 }
 
 /**
- * The key of an engine's member that answers its shared store, for the
- * package's own modules outside the engine (`./partners`' address memory).
- * No public type names it.
+ * Each engine's shared store, for the package's own modules outside the
+ * engine (`./partners`' address memory): `undefined` when it keeps its
+ * state in memory. No public type names it.
  */
-export const SHARED_STATE: unique symbol = Symbol("bun-security.sharedState");
-
-/** An engine read through {@link SHARED_STATE}. */
-export interface WithSharedState {
-  /** The engine's shared store, or `undefined` when it keeps its state in memory. */
-  readonly [SHARED_STATE]?: () => SharedStateStore | undefined;
-}
+export const SHARED_STATES = new WeakMap<
+  object,
+  () => SharedStateStore | undefined
+>();

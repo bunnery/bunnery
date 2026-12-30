@@ -11,6 +11,8 @@ import type { AlertCondition, AlertMetric } from "./types";
 import { ConfigError } from "@bunnery/common";
 import { TIER_MS } from "../../store/types";
 import { viewerRule } from "../live/view";
+import { isRecord } from "../../policy/unchecked";
+import type { Unchecked } from "../../policy/unchecked";
 
 /** What fires. */
 export interface Firing {
@@ -93,40 +95,69 @@ export function checkCondition(condition: unknown): AlertCondition {
   if (typeof condition !== "object" || condition === null) {
     throw new ConfigError("an alert rule's condition must be an object");
   }
-  const c = condition as Record<string, unknown>;
-  const positive = (
-    value: unknown,
-    what: string,
-    max = Number.MAX_SAFE_INTEGER,
-  ) => {
-    if (
-      typeof value !== "number" ||
-      !Number.isFinite(value) ||
-      value <= 0 ||
-      value > max
-    ) {
+  // An array has no `type`, so it is refused by the type's message.
+  const c: Unchecked<string> = isRecord(condition) ? condition : {};
+  if (!conditionHolds(c)) {
+    throw new ConfigError("an alert rule's condition is not valid");
+  }
+  return c;
+}
+
+/** Whether `value` is a condition {@link checkCondition} accepts. */
+export function isAlertCondition<TValue>(
+  value: TValue,
+): value is TValue & AlertCondition {
+  try {
+    checkCondition(value);
+    return true;
+  } catch (error) {
+    if (error instanceof ConfigError) return false;
+    throw error;
+  }
+}
+
+/** Throws a `ConfigError` unless `value` is a positive number up to `max`. */
+function positive<TValue>(
+  value: TValue,
+  what: string,
+  max = Number.MAX_SAFE_INTEGER,
+): void {
+  if (
+    typeof value !== "number" ||
+    !Number.isFinite(value) ||
+    value <= 0 ||
+    value > max
+  ) {
+    throw new ConfigError(
+      `an alert rule's ${what} must be a positive number${max === Number.MAX_SAFE_INTEGER ? "" : ` up to ${max}`}`,
+    );
+  }
+}
+
+/** Throws a `ConfigError` unless `value` names a metric and its dimensions. */
+function metric<TValue>(value: TValue, what: string): void {
+  const m: Unchecked<keyof AlertMetric> = isRecord(value) ? value : {};
+  if (typeof m.metric !== "string" || !METRIC.test(m.metric)) {
+    throw new ConfigError(`an alert rule's ${what} is not a metric name`);
+  }
+  const dims = m.dims;
+  if (dims !== undefined) {
+    if (typeof dims !== "object" || dims === null) {
       throw new ConfigError(
-        `an alert rule's ${what} must be a positive number${max === Number.MAX_SAFE_INTEGER ? "" : ` up to ${max}`}`,
+        `an alert rule's ${what} dims must be an object of strings`,
       );
     }
-  };
-  const metric = (value: unknown, what: string) => {
-    const m = value as Partial<AlertMetric> | undefined;
-    if (typeof m?.metric !== "string" || !METRIC.test(m.metric)) {
-      throw new ConfigError(`an alert rule's ${what} is not a metric name`);
+    for (const v of Object.values(dims)) {
+      if (typeof v !== "string")
+        throw new ConfigError(`an alert rule's ${what} dims must be strings`);
     }
-    if (m.dims !== undefined) {
-      if (typeof m.dims !== "object" || m.dims === null) {
-        throw new ConfigError(
-          `an alert rule's ${what} dims must be an object of strings`,
-        );
-      }
-      for (const v of Object.values(m.dims)) {
-        if (typeof v !== "string")
-          throw new ConfigError(`an alert rule's ${what} dims must be strings`);
-      }
-    }
-  };
+  }
+}
+
+/** Whether `c` is a condition: throws a `ConfigError` naming what is wrong, answers `true` otherwise. */
+function conditionHolds(
+  c: Unchecked<string>,
+): c is Unchecked<string> & AlertCondition {
   switch (c.type) {
     case "threshold":
       metric(c, "metric");
@@ -203,7 +234,7 @@ export function checkCondition(condition: unknown): AlertCondition {
         c.kinds.length === 0 ||
         c.kinds.length > 50 ||
         !c.kinds.every(
-          (kind: unknown) =>
+          (kind) =>
             typeof kind === "string" &&
             (kind === "*" || /^[a-z][a-z0-9.-]{0,59}$/.test(kind)),
         )
@@ -220,7 +251,7 @@ export function checkCondition(condition: unknown): AlertCondition {
         `an alert rule's condition type is threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning, not "${String(c.type)}"`,
       );
   }
-  return condition as AlertCondition;
+  return true;
 }
 
 /** The services a scope covers: `undefined` for every one. */

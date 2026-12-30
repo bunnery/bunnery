@@ -7,6 +7,7 @@ import type {
 } from "@bunnery/common";
 import type { ForwardedCertificatePreset } from "@bunnery/common/mtls";
 import type { ReplayStore } from "@bunnery/signatures";
+import type { JsonObject } from "@bunnery/contract";
 import type { Security } from "../engine/security";
 import type { SecurityStoreDriver } from "../store/types";
 
@@ -443,7 +444,7 @@ export interface PartnerVerification {
     issue: (
       client: AuthenticatedClient,
       req: BunRequest,
-    ) => Record<string, unknown> | Promise<Record<string, unknown>>,
+    ) => JsonObject | Promise<JsonObject>,
   ) => (req: BunRequest, res: BunResponse, next: NextFunction) => Promise<void>;
 }
 

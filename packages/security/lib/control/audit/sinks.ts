@@ -9,6 +9,8 @@ import { Buffer } from "node:buffer";
 import { createHmac } from "node:crypto";
 import { appendFile, readFile } from "node:fs/promises";
 import { ConfigError } from "@bunnery/common";
+import { parseJson } from "@bunnery/contract";
+import { isJsonObject } from "../../policy/unchecked";
 import type { AuditCheckpoint } from "../../store/types";
 
 /** A checkpoint sink. */
@@ -27,9 +29,22 @@ function parseLines(text: string): AuditCheckpoint[] {
   for (const line of text.split("\n")) {
     if (line.trim() === "") continue;
     try {
-      const value = JSON.parse(line) as AuditCheckpoint;
-      if (Number.isSafeInteger(value.n) && typeof value.hash === "string")
-        out.push(value);
+      const value = parseJson(line);
+      if (
+        isJsonObject(value) &&
+        typeof value.n === "number" &&
+        Number.isSafeInteger(value.n) &&
+        typeof value.hash === "string"
+      ) {
+        // The rest is read as it is: what is not text or a number fails the signature check, as it would have.
+        out.push({
+          n: value.n,
+          hash: value.hash,
+          at: typeof value.at === "number" ? value.at : Number.NaN,
+          keyId: typeof value.keyId === "string" ? value.keyId : "",
+          signature: typeof value.signature === "string" ? value.signature : "",
+        });
+      }
     } catch {
       // A torn last line: skipped.
     }
@@ -58,7 +73,12 @@ export function fileCheckpointSink(path: string): CheckpointSink {
       try {
         return parseLines(await readFile(path, "utf8"));
       } catch (error) {
-        if ((error as { code?: string }).code === "ENOENT") return [];
+        if (
+          error instanceof Error &&
+          "code" in error &&
+          error.code === "ENOENT"
+        )
+          return [];
         throw error;
       }
     },

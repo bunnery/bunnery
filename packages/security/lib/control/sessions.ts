@@ -24,6 +24,7 @@
  * Internal, never exported from `./control`: a host reaches it through
  * `createSecurityApi`'s answer (`api.sessions`).
  */
+import { bodyOf } from "../store/bodies";
 import type { BunRequest, BunResponse } from "@bunnery/common";
 import type {
   ProblemDto,
@@ -175,7 +176,7 @@ const REPORTABLE: ReadonlySet<string> = new Set([
 const POLICY_ID = "global";
 
 /** The setting as stored. */
-interface PolicyBody {
+export interface PolicyBody {
   /** The setting. */
   readonly policy: SessionPolicy;
   /** When it was saved: no session counts as idle from before. */
@@ -183,7 +184,7 @@ interface PolicyBody {
 }
 
 /** A session as stored, while it is live. */
-interface SessionBody {
+export interface SessionBody {
   /** `locked` until it is unlocked; `ended` while the host has yet to end its own session. */
   readonly state: "active" | "locked" | "ended";
   /** Who, as the host's `end` is given them. */
@@ -264,7 +265,7 @@ function isActivityKinds(
   return (
     Array.isArray(value) &&
     value.every(
-      (kind: unknown) =>
+      (kind) =>
         typeof kind === "string" && kind !== "confirm" && REPORTABLE.has(kind),
     )
   );
@@ -407,7 +408,7 @@ export class OperatorSessions {
 
   /** A stored setting under the ceiling. */
   #ruleOf(doc: StoredDoc | undefined): Rule {
-    const stored = doc?.doc as PolicyBody | undefined;
+    const stored = doc === undefined ? undefined : bodyOf("sessionPolicy", doc);
     const policy = stored?.policy ?? this.#default;
     const ceiling = this.#options.sessions?.maxIdleMs;
     const chosen = parseDuration(policy.timeout)!;
@@ -653,7 +654,7 @@ export class OperatorSessions {
           remainingMs: rule.timeoutMs,
         };
       }
-      let body = doc.doc as SessionBody;
+      let body = bodyOf("operatorSession", doc);
       let { revision } = doc;
       if (body.state === "ended") throw expired();
       if (how.locks === true && body.locks !== true) {
@@ -951,9 +952,9 @@ export class OperatorSessions {
     for (let race = 0; race < UNLOCK_RACES; race++) {
       const doc = await store.get("operatorSession", live);
       if (doc === undefined) return false;
-      if (once && (doc.doc as SessionBody).state === "ended") return true;
+      if (once && bodyOf("operatorSession", doc).state === "ended") return true;
       const body: SessionBody = {
-        ...(doc.doc as SessionBody),
+        ...bodyOf("operatorSession", doc),
         state: "ended",
         tries: 1,
       };
@@ -1118,7 +1119,8 @@ export class OperatorSessions {
     const { store } = this.#plane;
     for (let race = 0; race < UNLOCK_RACES; race++) {
       const doc = await store.get("operatorSession", live);
-      const body = doc?.doc as SessionBody | undefined;
+      const body =
+        doc === undefined ? undefined : bodyOf("operatorSession", doc);
       // Signed out meanwhile: by the last of parallel wrong tries, say.
       if (doc === undefined || body === undefined || body.state === "ended")
         throw expired();
@@ -1165,7 +1167,7 @@ export class OperatorSessions {
         ...(cursor === undefined ? {} : { cursor }),
       });
       for (const doc of page.items) {
-        const body = doc.doc as SessionBody;
+        const body = bodyOf("operatorSession", doc);
         try {
           if (body.state === "active") {
             if (this.#remaining(body, rule) <= 0)
@@ -1223,13 +1225,13 @@ export class OperatorSessions {
       for (const doc of old) {
         if (
           doc.id.startsWith("live:") &&
-          (doc.doc as SessionBody).state === "locked"
+          bodyOf("operatorSession", doc).state === "locked"
         ) {
           const ended = await this.#endLive(doc.id, undefined, true).catch(
             (error: unknown) => {
               logger.error(
                 "@bunnery/security api: the host could not end a long-locked session; trying again",
-                { error, operator: (doc.doc as SessionBody).operator.id },
+                { error, operator: bodyOf("operatorSession", doc).operator.id },
               );
               return true;
             },

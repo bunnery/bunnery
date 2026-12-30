@@ -163,7 +163,7 @@ import type { PolicyFromStore, PolicySourceStatus } from "../store/follow";
 import { isPolicyFromStore, PolicyFollower } from "../store/follow";
 import type { SecurityWarning, TrustStatus } from "./trust";
 import type { InternalFacts } from "./internal";
-import { internalOf, SHARED_STATE, THROWAWAY_ENGINE } from "./internal";
+import { internalOf, SHARED_STATES, THROWAWAY_ENGINE } from "./internal";
 
 /** Intelligence that reports its feeds, as `createIntel()`'s does. */
 type IntelWithFeeds = IntelLookup & {
@@ -1506,6 +1506,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
   #lastRisky = Number.NEGATIVE_INFINITY;
 
   constructor(options: CreateSecurityOptions<TRequest>) {
+    SHARED_STATES.set(this, () => this.#store);
     this.#options = options;
     this.#throwaway =
       THROWAWAY_ENGINE in options && options[THROWAWAY_ENGINE] === true;
@@ -1999,9 +2000,6 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       ? `svc:${this.#policy.service ?? ""}:`
       : "";
   }
-
-  /** The shared store, for the package's own modules (`./partners`' address memory). */
-  [SHARED_STATE] = (): SharedStateStore | undefined => this.#store;
 
   reportWarning = (
     kind: "partners.sealed-unreadable",

@@ -15,7 +15,7 @@
  * analytics) join this interface with the PRs that define
  * them; a driver built now gains them then.
  */
-import type { JsonValue } from "@bunnery/common";
+import type { JsonValue } from "@bunnery/contract";
 import type { SchemaChange, SchemaSyncOptions } from "@bunnery/sql";
 
 /**
@@ -91,7 +91,7 @@ export interface StoredDoc {
   /** Its revision: 1 when created, one more on every write. */
   readonly revision: number;
   /** Its body, a JSON value. */
-  readonly doc: unknown;
+  readonly doc: JsonValue;
   /** When it was last written, epoch milliseconds. */
   readonly updatedAt: number;
 }
@@ -132,8 +132,11 @@ export type AppendResult =
 export interface PolicyVersionInput {
   /** The version's id, unique within its policy (a content hash, a ULID). */
   readonly id: string;
-  /** The policy, a JSON value (a `SecurityPolicy`). */
-  readonly policy: unknown;
+  /**
+   * The policy (a `SecurityPolicy`), written as JSON: an `undefined` member
+   * is left out, and a value JSON cannot hold (a `bigint`, a cycle) is refused.
+   */
+  readonly policy: JsonValue | object;
   /** Who published it. */
   readonly createdBy?: string;
   /** Why, in a line. */
@@ -151,7 +154,7 @@ export interface PolicyVersionRecord {
   /** Its number: 1 for the first, one more for each after. */
   readonly number: number;
   /** The policy, a JSON value. */
-  readonly policy: unknown;
+  readonly policy: JsonValue;
   /** When it was published, epoch milliseconds. */
   readonly createdAt: number;
   /** Who published it, when recorded. */
@@ -172,8 +175,8 @@ export interface PolicyHead {
 export interface BundleInput {
   /** Its version: higher than every bundle the service had before. */
   readonly version: number;
-  /** The signed bundle, a JSON value (`bun-security.bundle/1`). The store never signs or checks it. */
-  readonly bundle: unknown;
+  /** The signed bundle (`bun-security.bundle/1`), written as JSON. The store never signs or checks it. */
+  readonly bundle: JsonValue | object;
 }
 
 /** A service's signed bundle, as stored. */
@@ -185,7 +188,7 @@ export interface StoredBundle {
   /** Its entity tag, `"<version>"`, for a conditional read (`If-None-Match`). */
   readonly etag: string;
   /** The signed bundle, a JSON value. */
-  readonly bundle: unknown;
+  readonly bundle: JsonValue;
   /** When it was stored, epoch milliseconds. */
   readonly updatedAt: number;
 }
@@ -226,12 +229,14 @@ export interface AuditInput {
   readonly action: string;
   /** The scope it acted on (`global`, `group:<id>`, `service:<id>`). */
   readonly scope: string;
-  /** The entry, a JSON value: what the hash covers. */
-  readonly entry: unknown;
+  /** The entry, written as JSON: what the hash covers. */
+  readonly entry: JsonValue | object;
 }
 
 /** An audit entry as stored. */
 export interface AuditRecord extends AuditInput {
+  /** The entry, a JSON value: what the hash covers. */
+  readonly entry: JsonValue;
   /** Its number: 1 for the first, one more for each after, never reused. */
   readonly n: number;
   /**
@@ -596,7 +601,7 @@ export interface SecurityEvent {
   /** The status the request was answered with, when known. */
   readonly status?: number;
   /** The redacted request sample and anything else recorded: a JSON value the store keeps as given. */
-  readonly sample?: unknown;
+  readonly sample?: JsonValue;
 }
 
 /** Which events {@link SecurityStoreDriver.listEvents} answers: every field given must match. */
@@ -773,13 +778,15 @@ export interface SecurityStoreDriver {
   ) => Promise<Page<StoredDoc>>;
   /**
    * Writes a document only if its stored revision is `ifRevision` (`null`:
-   * only if it does not exist). Never for kind `policy`, whose head moves
+   * only if it does not exist). The body is written as JSON: an `undefined`
+   * member is left out, and a value JSON cannot hold (a `bigint`, a cycle)
+   * is refused with a `ConfigError`. Never for kind `policy`, whose head moves
    * with {@link appendVersion} (a `ConfigError`).
    */
   put: (
     kind: DocKind,
     id: string,
-    doc: unknown,
+    doc: JsonValue | object,
     ifRevision: number | null,
   ) => Promise<PutResult>;
   /** Deletes a document only if its stored revision is `ifRevision`; whether it did. */

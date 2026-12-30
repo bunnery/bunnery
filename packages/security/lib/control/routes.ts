@@ -4,11 +4,15 @@
  * publishing and rollback, effective policies and bundles, approvals, role
  * bindings, and the live stream.
  */
-import type { RouteSpec } from "./route";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
+import type { Route, RouteAnswer, RouteContext } from "./route";
+import { route } from "./route";
+import { isJsonObject } from "../policy/unchecked";
 import type { ApprovalDto, PolicyScopeId } from "./contract/types";
 import type { Operator, ResolvedSecurityApiOptions } from "./options";
 import type { ControlPlane, PublishOutcome } from "./plane";
 import type { Infer } from "./schema";
+import type { SseWriter } from "@bunnery/common";
 import { opaque, sse } from "@bunnery/common";
 import {
   BREAK_GLASS_HEADER,
@@ -16,7 +20,7 @@ import {
   SECURITY_API_PERMISSIONS,
   SECURITY_API_PROTOCOL_VERSION,
 } from "./contract/constants";
-import { diffPolicies } from "./merge";
+import { diffJsonPolicies } from "./merge";
 import { parseAddress } from "../ip/address";
 import { ApiProblem } from "./problems";
 import { breakGlassOperators } from "./audit/context";
@@ -29,7 +33,7 @@ import { ruleTestRoutes } from "./ruleTestRoutes";
 import { draftEffectRoutes } from "./draftEffect";
 import type { Alerting } from "./alerts/alerting";
 import { LIVE_LIMITS } from "./contract/live";
-import type { LiveHub } from "./live/hub";
+import type { LiveHub, LiveMessage } from "./live/hub";
 import { parseResume } from "./live/transports";
 import * as S from "./schemas";
 import { securityPackageVersion } from "./version";
@@ -39,15 +43,7 @@ import { sessionsOf } from "./sessions";
 import type { OperatorNames } from "./operatorNames";
 
 /** A route of any shape, for the list. */
-export type AnyRoute = RouteSpec<any, any, any>;
-
-/** The query of a list. */
-interface PageQueryOf {
-  /** The page size. */
-  readonly limit?: number;
-  /** The previous page's next. */
-  readonly cursor?: string;
-}
+export type AnyRoute = Route;
 
 /** A page's answer. */
 const pageOf = <T>(found: { items: T[]; next?: string }) => ({
@@ -81,6 +77,14 @@ export const LIVE_EVENTS = sse({
   "ban.changed": A.LiveControl,
 });
 
+/** Sends one of the live hub's messages on the live stream, typed by its contract. */
+function sendLive(
+  stream: SseWriter<typeof LIVE_EVENTS>,
+  message: LiveMessage,
+): Promise<boolean> {
+  return stream.send(message);
+}
+
 /** Why a role binding waits for a second operator under two-person approvals. */
 const ROLE_BINDING_NEEDS_SECOND_OPERATOR =
   "a role binding: under two-person approvals a second operator approves it";
@@ -102,7 +106,7 @@ export function routes(
     operator: Operator,
     stepUp: () => Promise<boolean>,
     scope: PolicyScopeId,
-    policy: Record<string, unknown>,
+    policy: JsonObject,
     request: Parameters<ControlPlane["publish"]>[2],
   ) => {
     const now = await stepUp();
@@ -116,13 +120,13 @@ export function routes(
   /** A step-up-guarded change: done now, or (no hook, two-person approvals) opened as an approval. */
   const guarded = async (
     stepUp: () => Promise<boolean>,
-    run: () => Promise<{ status: number; body?: unknown }>,
+    run: () => Promise<{ status: number; body?: JsonValue | object }>,
     open: () => Promise<ApprovalDto>,
   ) => ((await stepUp()) ? await run() : { status: 202, body: await open() });
 
   return [
     // ── Meta ──────────────────────────────────────────────────────────────
-    {
+    route({
       method: "get",
       path: "/meta",
       summary:
@@ -150,8 +154,8 @@ export function routes(
           operatorNames: names.configured,
         },
       }),
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/meta/permissions",
       summary:
@@ -161,7 +165,7 @@ export function routes(
       responses: { 200: S.Permissions },
       problems: [404],
       handle: async ({ plane, operator, query }) => {
-        const scope = (query as { scope?: string }).scope ?? "global";
+        const scope = query.scope ?? "global";
         await plane.checkScope(scope);
         const permissions = Object.fromEntries(
           await Promise.all(
@@ -173,8 +177,8 @@ export function routes(
         );
         return { status: 200, body: { scope, permissions } };
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/operators/me",
       summary: "The calling operator and their roles",
@@ -207,8 +211,8 @@ export function routes(
           },
         };
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/operators/lookup",
       summary:
@@ -219,7 +223,7 @@ export function routes(
       responses: { 200: S.OperatorLookup },
       problems: [403, 404],
       handle: async ({ plane, operator, require, body }) => {
-        const input = body as Infer<typeof S.OperatorLookupBody>;
+        const input = body;
         if (input.ids.length === 0) {
           throw new ApiProblem(
             400,
@@ -235,10 +239,10 @@ export function routes(
           body: { operators: await names.lookup(input.ids, operator) },
         };
       },
-    },
+    }),
 
     // ── Sessions: the idle timeout ────────────────────────────────────────
-    {
+    route({
       method: "get",
       path: "/session",
       summary:
@@ -261,8 +265,8 @@ export function routes(
           ),
         };
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/session/activity",
       summary:
@@ -274,7 +278,7 @@ export function routes(
       responses: { 200: S.SessionState },
       handle: async ({ plane, operator, body, req, res }) => {
         const sessions = sessionsOf(plane)!;
-        const { kinds } = body as Infer<typeof S.SessionActivityBody>;
+        const { kinds } = body;
         return {
           status: 200,
           body: await sessions.state(
@@ -288,8 +292,8 @@ export function routes(
           ),
         };
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/session/unlock",
       summary:
@@ -302,7 +306,7 @@ export function routes(
       problems: [422],
       handle: async ({ plane, operator, body, req, res }) => {
         const sessions = sessionsOf(plane)!;
-        const given = body as Infer<typeof S.SessionUnlockBody>;
+        const given = body;
         return {
           status: 200,
           body: await sessions.state(
@@ -311,8 +315,8 @@ export function routes(
           ),
         };
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/session/end",
       summary:
@@ -326,8 +330,8 @@ export function routes(
         await sessionsOf(plane)!.end(operator, { req, res });
         return { status: 204 };
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/session-policy",
       summary: "The idle timeout's setting, and the server's ceiling",
@@ -337,8 +341,8 @@ export function routes(
         await require("sessions:write", "global");
         return { status: 200, body: await sessionsOf(plane)!.policy() };
       },
-    },
-    {
+    }),
+    route({
       method: "put",
       path: "/session-policy",
       summary:
@@ -348,9 +352,7 @@ export function routes(
       responses: { 200: S.SessionPolicyView, 202: S.Approval },
       problems: [409, 422],
       handle: async ({ plane, require, body, operator, stepUp }) => {
-        const { policy: input, revision } = body as Infer<
-          typeof S.SessionPolicyBody
-        >;
+        const { policy: input, revision } = body;
         await require("sessions:write", "global");
         const sessions = sessionsOf(plane)!;
         const policy = sessions.checkPolicy(input, operator);
@@ -383,10 +385,10 @@ export function routes(
           open,
         );
       },
-    },
+    }),
 
     // ── Services ──────────────────────────────────────────────────────────
-    {
+    route({
       method: "get",
       path: "/services",
       summary: "The services, a page at a time",
@@ -395,13 +397,13 @@ export function routes(
       responses: { 200: S.Services },
       handle: async ({ plane, require, query }) => {
         await require("services:read", "global");
-        const q = query as PageQueryOf;
+        const q = query;
         return pageOf(
           await plane.listServices(q.limit ?? DEFAULT_API_PAGE_LIMIT, q.cursor),
         );
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/services",
       summary: "Creates a service",
@@ -410,7 +412,7 @@ export function routes(
       responses: { 201: S.Service },
       problems: [404, 409, 422],
       handle: async ({ plane, require, body }) => {
-        const input = body as Infer<typeof S.ServiceBody>;
+        const input = body;
         if (input.id === undefined)
           throw new ApiProblem(
             400,
@@ -423,8 +425,8 @@ export function routes(
           body: await plane.putService(input.id, input, true),
         };
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/services/:id",
       summary: "One service",
@@ -433,12 +435,12 @@ export function routes(
       responses: { 200: S.Service },
       problems: [404],
       handle: async ({ plane, require, params }) => {
-        const { id } = params as { id: string };
+        const { id } = params;
         await require("services:read", serviceScope(id));
         return { status: 200, body: await plane.getService(id) };
       },
-    },
-    {
+    }),
+    route({
       method: "put",
       path: "/services/:id",
       summary: "Updates a service at the revision read (a stale one is a 409)",
@@ -448,8 +450,8 @@ export function routes(
       responses: { 200: S.Service },
       problems: [404, 409, 422],
       handle: async ({ plane, require, params, body }) => {
-        const { id } = params as { id: string };
-        const input = body as Infer<typeof S.ServiceBody>;
+        const { id } = params;
+        const input = body;
         await require("services:write", serviceScope(id));
         if (input.revision === undefined)
           throw new ApiProblem(
@@ -459,8 +461,8 @@ export function routes(
           );
         return { status: 200, body: await plane.putService(id, input, false) };
       },
-    },
-    {
+    }),
+    route({
       method: "delete",
       path: "/services/:id",
       summary: "Deletes a service at the revision read",
@@ -470,13 +472,13 @@ export function routes(
       responses: { 204: null },
       problems: [404, 409],
       handle: async ({ plane, require, params, query }) => {
-        const { id } = params as { id: string };
+        const { id } = params;
         await require("services:write", serviceScope(id));
-        await plane.deleteService(id, (query as { revision: number }).revision);
+        await plane.deleteService(id, query.revision);
         return { status: 204 };
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/services/:id/effective",
       summary:
@@ -486,7 +488,7 @@ export function routes(
       responses: { 200: S.Effective },
       problems: [404, 422],
       handle: async ({ plane, require, params }) => {
-        const { id } = params as { id: string };
+        const { id } = params;
         await require("policy:read", serviceScope(id));
         await plane.getService(id);
         return {
@@ -494,8 +496,8 @@ export function routes(
           body: plane.showEffective(await plane.effective(id)),
         };
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/groups/:id/effective",
       summary:
@@ -505,15 +507,15 @@ export function routes(
       responses: { 200: S.GroupEffective },
       problems: [404, 422],
       handle: async ({ plane, require, params }) => {
-        const { id } = params as { id: string };
+        const { id } = params;
         await require("policy:read", groupScope(id));
         return {
           status: 200,
           body: plane.showEffective(await plane.groupEffective(id)),
         };
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/services/:id/bundle",
       summary: "A service's signed bundle (If-None-Match answers 304)",
@@ -522,7 +524,7 @@ export function routes(
       responses: { 200: S.Bundle, 304: null },
       problems: [404],
       handle: async ({ plane, require, params, req }) => {
-        const { id } = params as { id: string };
+        const { id } = params;
         await require("bundles:read", serviceScope(id));
         const found = await plane.store.getBundle(
           id,
@@ -541,10 +543,10 @@ export function routes(
           headers: { etag: found.etag },
         };
       },
-    },
+    }),
 
     // ── Groups ────────────────────────────────────────────────────────────
-    {
+    route({
       method: "get",
       path: "/groups",
       summary: "The groups, a page at a time",
@@ -553,13 +555,13 @@ export function routes(
       responses: { 200: S.Groups },
       handle: async ({ plane, require, query }) => {
         await require("groups:read", "global");
-        const q = query as PageQueryOf;
+        const q = query;
         return pageOf(
           await plane.listGroups(q.limit ?? DEFAULT_API_PAGE_LIMIT, q.cursor),
         );
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/groups",
       summary: "Creates a group (nesting at most 4 deep)",
@@ -568,7 +570,7 @@ export function routes(
       responses: { 201: S.Group },
       problems: [404, 409, 422],
       handle: async ({ plane, require, body }) => {
-        const input = body as Infer<typeof S.GroupBody>;
+        const input = body;
         if (input.id === undefined)
           throw new ApiProblem(
             400,
@@ -581,8 +583,8 @@ export function routes(
           body: await plane.putGroup(input.id, input, true),
         };
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/groups/:id",
       summary: "One group",
@@ -591,12 +593,12 @@ export function routes(
       responses: { 200: S.Group },
       problems: [404],
       handle: async ({ plane, require, params }) => {
-        const { id } = params as { id: string };
+        const { id } = params;
         await require("groups:read", `group:${id}`);
         return { status: 200, body: await plane.getGroup(id) };
       },
-    },
-    {
+    }),
+    route({
       method: "put",
       path: "/groups/:id",
       summary: "Updates a group at the revision read",
@@ -606,8 +608,8 @@ export function routes(
       responses: { 200: S.Group },
       problems: [404, 409, 422],
       handle: async ({ plane, require, params, body }) => {
-        const { id } = params as { id: string };
-        const input = body as Infer<typeof S.GroupBody>;
+        const { id } = params;
+        const input = body;
         await require("groups:write", `group:${id}`);
         if (input.revision === undefined)
           throw new ApiProblem(
@@ -617,8 +619,8 @@ export function routes(
           );
         return { status: 200, body: await plane.putGroup(id, input, false) };
       },
-    },
-    {
+    }),
+    route({
       method: "delete",
       path: "/groups/:id",
       summary: "Deletes an empty group at the revision read",
@@ -628,15 +630,15 @@ export function routes(
       responses: { 204: null },
       problems: [404, 409],
       handle: async ({ plane, require, params, query }) => {
-        const { id } = params as { id: string };
+        const { id } = params;
         await require("groups:write", `group:${id}`);
-        await plane.deleteGroup(id, (query as { revision: number }).revision);
+        await plane.deleteGroup(id, query.revision);
         return { status: 204 };
       },
-    },
+    }),
 
     // ── Service identities ────────────────────────────────────────────────
-    {
+    route({
       method: "get",
       path: "/service-identities",
       summary: "The sibling services' identities, a page at a time",
@@ -645,7 +647,7 @@ export function routes(
       responses: { 200: S.Identities },
       handle: async ({ plane, require, query }) => {
         await require("identities:read", "global");
-        const q = query as PageQueryOf;
+        const q = query;
         return pageOf(
           await plane.listIdentities(
             q.limit ?? DEFAULT_API_PAGE_LIMIT,
@@ -653,8 +655,8 @@ export function routes(
           ),
         );
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/service-identities/:id",
       summary: "One service identity",
@@ -666,11 +668,11 @@ export function routes(
         await require("identities:read", "global");
         return {
           status: 200,
-          body: await plane.getIdentity((params as { id: string }).id),
+          body: await plane.getIdentity(params.id),
         };
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/service-identities",
       summary: "Creates a service identity (a step-up, or an approval)",
@@ -679,7 +681,7 @@ export function routes(
       responses: { 201: S.Identity, 202: S.Approval },
       problems: [409, 422],
       handle: async ({ plane, require, body, stepUp, operator }) => {
-        const input = body as Infer<typeof S.IdentityBody>;
+        const input = body;
         if (input.id === undefined)
           throw new ApiProblem(
             400,
@@ -709,8 +711,8 @@ export function routes(
             ),
         );
       },
-    },
-    {
+    }),
+    route({
       method: "put",
       path: "/service-identities/:id",
       summary:
@@ -721,8 +723,8 @@ export function routes(
       responses: { 200: S.Identity, 202: S.Approval },
       problems: [404, 409, 422],
       handle: async ({ plane, require, params, body, stepUp, operator }) => {
-        const { id } = params as { id: string };
-        const input = body as Infer<typeof S.IdentityBody>;
+        const { id } = params;
+        const input = body;
         await require("identities:write", "global");
         if (input.revision === undefined)
           throw new ApiProblem(
@@ -752,8 +754,8 @@ export function routes(
             ),
         );
       },
-    },
-    {
+    }),
+    route({
       method: "delete",
       path: "/service-identities/:id",
       summary:
@@ -764,8 +766,8 @@ export function routes(
       responses: { 204: null, 202: S.Approval },
       problems: [404, 409],
       handle: async ({ plane, require, params, query, stepUp, operator }) => {
-        const { id } = params as { id: string };
-        const { revision } = query as { revision: number };
+        const { id } = params;
+        const { revision } = query;
         await require("identities:write", "global");
         return await guarded(
           stepUp,
@@ -787,10 +789,10 @@ export function routes(
             ),
         );
       },
-    },
+    }),
 
     // ── Policies ──────────────────────────────────────────────────────────
-    {
+    route({
       method: "get",
       path: "/policies/:scope",
       summary: "A scope's draft and published head",
@@ -799,12 +801,12 @@ export function routes(
       responses: { 200: S.Policy },
       problems: [404],
       handle: async ({ plane, require, params }) => {
-        const { scope } = params as { scope: string };
+        const { scope } = params;
         await require("policy:read", scope);
         return { status: 200, body: await plane.getPolicy(scope) };
       },
-    },
-    {
+    }),
+    route({
       method: "put",
       path: "/policies/:scope/draft",
       summary:
@@ -815,8 +817,8 @@ export function routes(
       responses: { 200: S.Draft },
       problems: [404, 409, 422],
       handle: async ({ plane, require, params, body, operator, stepUp }) => {
-        const { scope } = params as { scope: string };
-        const input = body as Infer<typeof S.DraftBody>;
+        const { scope } = params;
+        const input = body;
         await require("policy:draft", scope);
         await requireStepUpWhenFlagged(plane, scope, stepUp);
         return {
@@ -829,8 +831,8 @@ export function routes(
           ),
         };
       },
-    },
-    {
+    }),
+    route({
       method: "delete",
       path: "/policies/:scope/draft",
       summary:
@@ -841,14 +843,14 @@ export function routes(
       responses: { 204: null },
       problems: [404, 409],
       handle: async ({ plane, require, params, query }) => {
-        const { scope } = params as { scope: string };
-        const { revision } = query as { revision: number };
+        const { scope } = params;
+        const { revision } = query;
         await require("policy:draft", scope);
         await plane.discardDraft(scope, revision);
         return { status: 204 };
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/policies/:scope/versions",
       summary: "A scope's published versions, newest first",
@@ -858,9 +860,9 @@ export function routes(
       responses: { 200: S.Versions },
       problems: [404],
       handle: async ({ plane, require, params, query }) => {
-        const { scope } = params as { scope: string };
+        const { scope } = params;
         await require("policy:read", scope);
-        const q = query as PageQueryOf;
+        const q = query;
         return pageOf(
           await plane.listVersions(
             scope,
@@ -869,8 +871,8 @@ export function routes(
           ),
         );
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/policies/:scope/versions/:id",
       summary: "One published version",
@@ -879,12 +881,12 @@ export function routes(
       responses: { 200: S.Version },
       problems: [404],
       handle: async ({ plane, require, params }) => {
-        const { scope, id } = params as { scope: string; id: string };
+        const { scope, id } = params;
         await require("policy:read", scope);
         return { status: 200, body: await plane.getVersion(scope, id) };
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/policies/:scope/diff",
       summary:
@@ -895,21 +897,18 @@ export function routes(
       responses: { 200: S.Diff },
       problems: [404],
       handle: async ({ plane, require, params, query }) => {
-        const { scope } = params as { scope: string };
-        const { from = "head", to = "draft" } = query as {
-          from?: string;
-          to?: string;
-        };
+        const { scope } = params;
+        const { from = "head", to = "draft" } = query;
         await require("policy:read", scope);
         await plane.checkScope(scope);
-        const changes = diffPolicies(
+        const changes = diffJsonPolicies(
           plane.showPolicy(await plane.policyAt(scope, from)),
           plane.showPolicy(await plane.policyAt(scope, to)),
         );
         return { status: 200, body: { from, to, changes } };
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/policies/:scope/publish",
       summary:
@@ -920,8 +919,8 @@ export function routes(
       responses: { 200: S.PublishResult, 202: S.Approval },
       problems: [404, 409, 422, 428],
       handle: async ({ plane, require, params, body, operator, stepUp }) => {
-        const { scope } = params as { scope: string };
-        const input = body as Infer<typeof S.PublishBody>;
+        const { scope } = params;
+        const input = body;
         await require("policy:publish", scope);
         const draft = await plane.policyAt(scope, "draft");
         return await publishWith(plane, operator, stepUp, scope, draft, {
@@ -929,8 +928,8 @@ export function routes(
           action: "policy.publish",
         });
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/policies/:scope/rollback",
       summary:
@@ -941,8 +940,8 @@ export function routes(
       responses: { 200: S.PublishResult, 202: S.Approval },
       problems: [404, 409, 422, 428],
       handle: async ({ plane, require, params, body, operator, stepUp }) => {
-        const { scope } = params as { scope: string };
-        const input = body as Infer<typeof S.RollbackBody>;
+        const { scope } = params;
+        const input = body;
         await require("policy:publish", scope);
         const target = await plane.getVersion(scope, input.versionId);
         return await publishWith(
@@ -962,10 +961,10 @@ export function routes(
           },
         );
       },
-    },
+    }),
 
     // ── Approvals ─────────────────────────────────────────────────────────
-    {
+    route({
       method: "get",
       path: "/approvals",
       summary: "Approvals, newest first",
@@ -974,7 +973,7 @@ export function routes(
       responses: { 200: S.Approvals },
       handle: async ({ plane, require, query }) => {
         await require("approvals:read", "global");
-        const q = query as PageQueryOf;
+        const q = query;
         return pageOf(
           await plane.listApprovals(
             q.limit ?? DEFAULT_API_PAGE_LIMIT,
@@ -982,8 +981,8 @@ export function routes(
           ),
         );
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/approvals/:id",
       summary: "One approval",
@@ -992,12 +991,12 @@ export function routes(
       responses: { 200: S.Approval },
       problems: [404],
       handle: async ({ plane, require, params }) => {
-        const approval = await plane.getApproval((params as { id: string }).id);
+        const approval = await plane.getApproval(params.id);
         await require("approvals:read", approval.scope);
         return { status: 200, body: approval };
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/approvals/:id/diff",
       summary:
@@ -1007,12 +1006,12 @@ export function routes(
       responses: { 200: S.Diff },
       problems: [404],
       handle: async ({ plane, require, params }) => {
-        const { id } = params as { id: string };
+        const { id } = params;
         const approval = await plane.getApproval(id);
         await require("approvals:read", approval.scope);
         const change = await plane.approvalChange(id);
         await require("policy:read", change.scope);
-        const changes = diffPolicies(
+        const changes = diffJsonPolicies(
           plane.showPolicy(change.from),
           plane.showPolicy(change.policy),
         );
@@ -1025,8 +1024,8 @@ export function routes(
           },
         };
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/approvals/:id/approve",
       summary:
@@ -1037,8 +1036,8 @@ export function routes(
       responses: { 200: S.Decision },
       problems: [404, 409],
       handle: async (context) => await decideRoute(context, true),
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/approvals/:id/reject",
       summary: "Rejects a change; never by its author",
@@ -1048,10 +1047,10 @@ export function routes(
       responses: { 200: S.Decision },
       problems: [404, 409],
       handle: async (context) => await decideRoute(context, false),
-    },
+    }),
 
     // ── Role bindings ─────────────────────────────────────────────────────
-    {
+    route({
       method: "get",
       path: "/role-bindings",
       summary: "The built-in roles' bindings",
@@ -1060,13 +1059,13 @@ export function routes(
       responses: { 200: S.Bindings },
       handle: async ({ plane, require, query }) => {
         await require("roles:read", "global");
-        const q = query as PageQueryOf;
+        const q = query;
         return pageOf(
           await plane.listBindings(q.limit ?? DEFAULT_API_PAGE_LIMIT, q.cursor),
         );
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/role-bindings",
       summary:
@@ -1076,7 +1075,7 @@ export function routes(
       responses: { 201: S.Binding, 202: S.Approval },
       problems: [404],
       handle: async ({ plane, require, body, operator, stepUp }) => {
-        const input = body as Infer<typeof S.BindingBody>;
+        const input = body;
         await require("roles:write", input.scope);
         // Under two-person approvals a binding always waits for a second
         // operator, step-up or not: otherwise one owner could bind a second
@@ -1120,8 +1119,8 @@ export function routes(
             ),
         );
       },
-    },
-    {
+    }),
+    route({
       method: "delete",
       path: "/role-bindings/:id",
       summary:
@@ -1132,8 +1131,8 @@ export function routes(
       responses: { 204: null, 202: S.Approval },
       problems: [404, 409],
       handle: async ({ plane, require, params, query, operator, stepUp }) => {
-        const { id } = params as { id: string };
-        const { revision } = query as { revision: number };
+        const { id } = params;
+        const { revision } = query;
         await require("roles:write", "global");
         return await guarded(
           stepUp,
@@ -1155,10 +1154,10 @@ export function routes(
             ),
         );
       },
-    },
+    }),
 
     // ── Bans (storage.md §3.1, PR-CP4) ─────────────────────────────────────
-    {
+    route({
       method: "get",
       path: "/bans",
       summary:
@@ -1167,7 +1166,7 @@ export function routes(
       query: S.BansQuery,
       responses: { 200: S.Bans },
       handle: async ({ plane, require, query }) => {
-        const q = query as Infer<typeof S.BansQuery>;
+        const q = query;
         await require("bans:read", q.scope ?? "global");
         return pageOf(
           await plane.listBans({
@@ -1184,8 +1183,8 @@ export function routes(
           }),
         );
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/bans/lift",
       summary:
@@ -1195,7 +1194,7 @@ export function routes(
       responses: { 200: S.BanLiftResult, 202: S.Approval },
       problems: [404],
       handle: async ({ plane, require, body, operator, stepUp }) => {
-        const input = body as Infer<typeof S.BanLiftBody>;
+        const input = body;
         const scope = input.scope ?? "global";
         await require("bans:write", scope);
         if (input.dryRun === true) {
@@ -1223,8 +1222,8 @@ export function routes(
           },
         );
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/bans/:id",
       summary:
@@ -1234,15 +1233,15 @@ export function routes(
       responses: { 200: A.BanDetail },
       problems: [404],
       handle: async ({ plane, require, params, operator }) => {
-        const { id } = params as { id: string };
+        const { id } = params;
         const ban = await plane.store.getBan(id);
         if (ban === undefined)
           throw new ApiProblem(404, "not_found", `ban "${id}" not found`);
         await require("bans:read", ban.scope);
         return { status: 200, body: await plane.banDetail(id, operator) };
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/bans/:id/extend",
       summary:
@@ -1253,8 +1252,8 @@ export function routes(
       responses: { 200: S.Ban },
       problems: [404, 409],
       handle: async ({ plane, require, params, body }) => {
-        const { id } = params as { id: string };
-        const { duration } = body as Infer<typeof S.BanExtendBody>;
+        const { id } = params;
+        const { duration } = body;
         const ban = await plane.store.getBan(id);
         if (ban === undefined)
           throw new ApiProblem(404, "not_found", `ban "${id}" not found`);
@@ -1264,8 +1263,8 @@ export function routes(
           body: await plane.extendBan(id, duration),
         };
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/bans/:id/widen",
       summary:
@@ -1275,15 +1274,15 @@ export function routes(
       responses: { 201: S.Ban },
       problems: [404, 409],
       handle: async ({ plane, require, params, operator }) => {
-        const { id } = params as { id: string };
+        const { id } = params;
         const ban = await plane.store.getBan(id);
         if (ban === undefined)
           throw new ApiProblem(404, "not_found", `ban "${id}" not found`);
         await require("bans:write", ban.scope);
         return { status: 201, body: await plane.widenBan(id, operator) };
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/bans",
       summary:
@@ -1293,12 +1292,12 @@ export function routes(
       responses: { 201: S.Ban },
       problems: [404],
       handle: async ({ plane, require, body, operator }) => {
-        const input = body as Infer<typeof S.BanCreateBody>;
+        const input = body;
         await require("bans:write", input.scope ?? "global");
         return { status: 201, body: await plane.createBan(input, operator) };
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/bans/:id/lift",
       summary:
@@ -1308,20 +1307,20 @@ export function routes(
       responses: { 200: S.Ban },
       problems: [404, 409],
       handle: async ({ plane, require, params, operator }) => {
-        const { id } = params as { id: string };
+        const { id } = params;
         const ban = await plane.store.getBan(id);
         if (ban === undefined)
           throw new ApiProblem(404, "not_found", `ban "${id}" not found`);
         await require("bans:write", ban.scope);
         return { status: 200, body: await plane.liftBan(id, operator) };
       },
-    },
+    }),
 
     // ── Agents (control-plane.md §7, PR-CP4) ───────────────────────────────
     ...(options.agents === undefined
       ? []
-      : ([
-          {
+      : [
+          route({
             method: "get",
             path: "/agents",
             summary:
@@ -1331,7 +1330,7 @@ export function routes(
             responses: { 200: S.Agents },
             handle: async ({ plane, require, query }) => {
               await require("agents:read", "global");
-              const q = query as PageQueryOf;
+              const q = query;
               return pageOf(
                 await plane.agents!.list(
                   q.limit ?? DEFAULT_API_PAGE_LIMIT,
@@ -1339,8 +1338,8 @@ export function routes(
                 ),
               );
             },
-          },
-          {
+          }),
+          route({
             method: "get",
             path: "/agents/:id",
             summary: "One agent and its health",
@@ -1352,11 +1351,11 @@ export function routes(
               await require("agents:read", "global");
               return {
                 status: 200,
-                body: await plane.agents!.get((params as { id: string }).id),
+                body: await plane.agents!.get(params.id),
               };
             },
-          },
-          {
+          }),
+          route({
             method: "post",
             path: "/agents",
             summary:
@@ -1366,7 +1365,7 @@ export function routes(
             responses: { 201: S.AgentSecret },
             problems: [404, 409],
             handle: async ({ plane, require, body, operator, stepUp }) => {
-              const input = body as Infer<typeof S.AgentCreateBody>;
+              const input = body;
               await require("agents:write", serviceScope(input.service));
               await agentStepUp(stepUp);
               return {
@@ -1374,8 +1373,8 @@ export function routes(
                 body: await plane.agents!.create(input, operator),
               };
             },
-          },
-          {
+          }),
+          route({
             method: "post",
             path: "/agents/:id/rotate",
             summary:
@@ -1386,22 +1385,16 @@ export function routes(
             responses: { 200: S.AgentSecret },
             problems: [404, 409],
             handle: async ({ plane, require, params, body, stepUp }) => {
-              const agent = await agentToChange(
-                plane,
-                (params as { id: string }).id,
-              );
+              const agent = await agentToChange(plane, params.id);
               await require("agents:write", serviceScope(agent.service));
               await agentStepUp(stepUp);
               return {
                 status: 200,
-                body: await plane.agents!.rotate(
-                  agent.id,
-                  (body as { revision: number }).revision,
-                ),
+                body: await plane.agents!.rotate(agent.id, body.revision),
               };
             },
-          },
-          {
+          }),
+          route({
             method: "post",
             path: "/agents/:id/revoke",
             summary:
@@ -1412,25 +1405,22 @@ export function routes(
             responses: { 200: S.Agent },
             problems: [404, 409],
             handle: async ({ plane, require, params, body, operator }) => {
-              const agent = await agentToChange(
-                plane,
-                (params as { id: string }).id,
-              );
+              const agent = await agentToChange(plane, params.id);
               await require("agents:write", serviceScope(agent.service));
               return {
                 status: 200,
                 body: await plane.agents!.revoke(
                   agent.id,
-                  (body as { revision: number }).revision,
+                  body.revision,
                   operator,
                 ),
               };
             },
-          },
-        ] satisfies AnyRoute[])),
+          }),
+        ]),
 
     // ── Audit (control-plane.md §6) ───────────────────────────────────────
-    {
+    route({
       method: "get",
       path: "/audit",
       summary:
@@ -1439,7 +1429,7 @@ export function routes(
       query: S.AuditQuery,
       responses: { 200: S.AuditEntries },
       handle: async ({ plane, require, query }) => {
-        const q = query as Infer<typeof S.AuditQuery>;
+        const q = query;
         await require("audit:read", q.scope ?? "global");
         // A scope reads what is under it, as a role binding covers it.
         const scopes =
@@ -1459,8 +1449,8 @@ export function routes(
         });
         return pageOf(page);
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/audit/checkpoints",
       summary: "The chain's signed checkpoints, newest first",
@@ -1469,7 +1459,7 @@ export function routes(
       responses: { 200: S.Checkpoints },
       handle: async ({ plane, require, query }) => {
         await require("audit:read", "global");
-        const q = query as PageQueryOf;
+        const q = query;
         const page = await plane.store.listCheckpoints({
           limit: q.limit ?? DEFAULT_API_PAGE_LIMIT,
           direction: "desc",
@@ -1480,8 +1470,8 @@ export function routes(
           ...(page.next === undefined ? {} : { next: page.next }),
         });
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/audit/verify",
       summary:
@@ -1492,8 +1482,8 @@ export function routes(
         await require("audit:read", "global");
         return { status: 200, body: await plane.audit.verify() };
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/audit/export",
       summary:
@@ -1502,7 +1492,7 @@ export function routes(
       query: S.ExportQuery,
       responses: { 200: { content: { "application/x-ndjson": opaque() } } },
       handle: async ({ plane, require, query, stepUp, res }) => {
-        const q = query as Infer<typeof S.ExportQuery>;
+        const q = query;
         await require("audit:export", "global");
         if (!(await stepUp()) && options.guard !== "none") {
           throw new ApiProblem(
@@ -1528,8 +1518,8 @@ export function routes(
           .send(lines.join("\n") + (lines.length > 0 ? "\n" : ""));
         return undefined;
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/audit/:n",
       summary: "One audit entry",
@@ -1539,17 +1529,17 @@ export function routes(
       problems: [404],
       handle: async ({ plane, require, params }) => {
         await require("audit:read", "global");
-        const { n } = params as { n: number };
+        const { n } = params;
         const entry = await plane.auditEntry(n);
         return { status: 200, body: entry };
       },
-    },
+    }),
 
     // ── Break-glass (Q11) ─────────────────────────────────────────────────
     ...(options.breakGlass === undefined
       ? []
       : [
-          {
+          route({
             method: "post",
             path: "/break-glass/session",
             summary:
@@ -1560,7 +1550,7 @@ export function routes(
             responses: { 200: S.BreakGlassSession },
             problems: [429],
             handle: async ({ plane, body }) => {
-              const input = body as Infer<typeof S.BreakGlassBody>;
+              const input = body;
               const attempt = await options.breakGlass!.login(
                 input.password,
                 input.code,
@@ -1592,7 +1582,10 @@ export function routes(
                     severity: "critical",
                     message:
                       "the break-glass account is locked for 15 minutes after 5 failed attempts",
-                    detail: { lockedUntil: attempt.lockedUntil },
+                    detail:
+                      attempt.lockedUntil === undefined
+                        ? {}
+                        : { lockedUntil: attempt.lockedUntil },
                   });
                 }
                 if (attempt.reason === "locked" || attempt.locked === true) {
@@ -1638,11 +1631,11 @@ export function routes(
                 },
               };
             },
-          } satisfies AnyRoute,
+          }),
         ]),
 
     // ── Live (ui.md §6) ────────────────────────────────────────────────────
-    {
+    route({
       method: "get",
       path: "/live",
       summary:
@@ -1652,7 +1645,7 @@ export function routes(
       responses: { 200: { content: { "text/event-stream": LIVE_EVENTS } } },
       problems: [429],
       handle: async ({ req, res, operator, query }) => {
-        const q = query as Infer<typeof A.LiveQuery>;
+        const q = query;
         const lastEventId = req.headersObj.get("last-event-id") ?? undefined;
         const resume = parseResume(q.resume ?? lastEventId);
         // Refused before the stream opens: a 429 problem, not a broken stream.
@@ -1668,19 +1661,9 @@ export function routes(
         const session = hub.open(
           operator,
           {
-            send: (type, data, id) => {
-              pending += JSON.stringify(data).length;
-              void (
-                stream.send as (message: {
-                  event: string;
-                  data: unknown;
-                  id?: string;
-                }) => Promise<boolean>
-              )({
-                event: type,
-                data,
-                ...(id === undefined ? {} : { id }),
-              }).then(() => {
+            send: (message) => {
+              pending += JSON.stringify(message.data).length;
+              void sendLive(stream, message).then(() => {
                 pending = 0;
               });
             },
@@ -1708,7 +1691,7 @@ export function routes(
         }
         return undefined;
       },
-    },
+    }),
     ...analyticsRoutes(),
     ...(alerting === undefined ? [] : alertRoutes(alerting)),
     ...(options.partners === undefined
@@ -1752,12 +1735,16 @@ async function requireStepUpWhenFlagged(
 
 /** Approves or rejects. */
 async function decideRoute(
-  context: Parameters<AnyRoute["handle"]>[0],
+  context: RouteContext<
+    Infer<typeof S.IdParams>,
+    undefined,
+    Infer<typeof S.DecisionBody>
+  >,
   approve: boolean,
-): Promise<{ status: number; body: unknown }> {
+): Promise<RouteAnswer> {
   const { plane, require, params, body, operator, stepUp } = context;
-  const { id } = params as { id: string };
-  const input = body as { revision: number; reason?: string };
+  const { id } = params;
+  const input = body;
   const approval = await plane.getApproval(id);
   await require(plane.permissionFor(approval), approval.scope);
   // Approving carries the change out, so it takes the step-up the change
@@ -1788,8 +1775,10 @@ async function agentToChange(
 ): Promise<{ readonly id: string; readonly service: string }> {
   if (AGENT_ID_PATTERN.test(id)) {
     const closed = await plane.store.get("agentKey", id, { open: false });
-    const service = (closed?.doc as { readonly service?: unknown } | undefined)
-      ?.service;
+    const service =
+      closed !== undefined && isJsonObject(closed.doc)
+        ? closed.doc.service
+        : undefined;
     if (typeof service === "string") return { id, service };
   }
   return await plane.agents!.get(id);

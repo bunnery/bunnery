@@ -1034,6 +1034,27 @@ describe("settings", () => {
     expect(JSON.stringify(audit.body)).toContain("partner.settings.update");
   });
 
+  it("refuses a certificate source of another shape with the registry's own 422", async () => {
+    const t = await setup();
+    for (const from of [5, { header: 5 }, { nope: 1 }]) {
+      const refused = await t.call(
+        "PUT",
+        "/partners/settings",
+        {
+          settings: { ...SETTINGS, certificate: { from } },
+          revision: null,
+          reason: "setup",
+        },
+        "ada",
+      );
+      expect([refused.status, refused.body.code]).toEqual([
+        422,
+        "invalid_request",
+      ]);
+      expect(refused.body.detail).toContain("certificate.from must be");
+    }
+  });
+
   it("every certificate preset the registry takes is one forwardedClientCertificate knows", () => {
     for (const from of CERTIFICATE_PRESETS)
       expect(() =>

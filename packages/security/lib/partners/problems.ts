@@ -4,6 +4,7 @@
  * challenge RFC 6750 and RFC 9449 ask for.
  */
 import type { BunResponse } from "@bunnery/common";
+import type { JsonObject } from "@bunnery/contract";
 import type { PartnerProblem } from "./types";
 
 /** The DPoP algorithms a proof may use, as a challenge's `algs` lists them. */
@@ -157,7 +158,7 @@ export function refuse(
     : reason === undefined
       ? text
       : `${text.slice(0, -1)}: ${reason}.`;
-  const body: Record<string, unknown> = {
+  const body: JsonObject = {
     type: "about:blank",
     title: TITLES[status],
     status,

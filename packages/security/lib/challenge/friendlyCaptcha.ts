@@ -15,6 +15,9 @@
  * no test keys: test with `fakeCaptchaVerifier()`.
  */
 import { ConfigError } from "@bunnery/common";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
+import { isJsonObject } from "../policy/unchecked";
+import type { Unchecked } from "../policy/unchecked";
 import { attribute, siteverifyCaptcha } from "./captcha";
 import type {
   CaptchaKind,
@@ -66,20 +69,18 @@ const MAX_RESPONSE_BYTES = 16_384;
 const NO_CODES: readonly string[] = [];
 
 /** `value` as an object, or `undefined`. */
-function objectOf(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
+function objectOf(value: JsonValue | undefined): JsonObject | undefined {
+  return isJsonObject(value) ? value : undefined;
 }
 
 /** The answer's error code, as a list. */
-function codesOf(body: Record<string, unknown> | undefined): readonly string[] {
+function codesOf(body: JsonObject | undefined): readonly string[] {
   const code = objectOf(body?.error)?.error_code;
   return typeof code === "string" ? [code] : NO_CODES;
 }
 
 /** The host of a challenge's `origin` (`https://example.com:8443` → `example.com`), or `undefined`. */
-function hostOf(origin: unknown): string | undefined {
+function hostOf(origin: JsonValue | undefined): string | undefined {
   if (typeof origin !== "string" || origin === "") return undefined;
   try {
     return new URL(origin).hostname;
@@ -89,7 +90,7 @@ function hostOf(origin: unknown): string | undefined {
 }
 
 /** Sorts a `200` answer. */
-function readAnswer(answer: Record<string, unknown>): VerifyOutcome {
+function readAnswer(answer: JsonObject): VerifyOutcome {
   const codes = codesOf(answer);
   if (answer.success !== true) {
     if (codes.some((code) => MISCONFIGURED.has(code))) {
@@ -101,7 +102,7 @@ function readAnswer(answer: Record<string, unknown>): VerifyOutcome {
     }
     return {
       kind: "answer",
-      answer: { success: false, "error-codes": codes },
+      answer: { success: false, "error-codes": [...codes] },
     };
   }
   const challenge = objectOf(objectOf(answer.data)?.challenge);
@@ -110,7 +111,7 @@ function readAnswer(answer: Record<string, unknown>): VerifyOutcome {
     answer: {
       success: true,
       hostname: hostOf(challenge?.origin),
-      "error-codes": codes,
+      "error-codes": [...codes],
     },
   };
 }
@@ -118,7 +119,7 @@ function readAnswer(answer: Record<string, unknown>): VerifyOutcome {
 /** Sorts an error status: a `4xx` is our request, a `5xx` or `429` Friendly Captcha's. */
 function refusedAnswer(
   status: number,
-  body: Record<string, unknown> | undefined,
+  body: JsonObject | undefined,
 ): VerifyOutcome {
   const codes = codesOf(body);
   return {
@@ -138,12 +139,8 @@ function refusedAnswer(
 export function friendlyCaptcha(
   options: FriendlyCaptchaOptions,
 ): CaptchaProvider {
-  const loose = options as {
-    readonly action?: unknown;
-    readonly apiKey?: unknown;
-    readonly secret?: unknown;
-    readonly endpoint?: unknown;
-  };
+  // A caller without the types (JavaScript) still gets each refusal.
+  const loose: Unchecked<"action" | "apiKey" | "secret" | "endpoint"> = options;
   if (loose.action !== undefined) {
     throw new ConfigError(
       "friendlyCaptcha(): action is not supported, because Friendly Captcha's answer names no action and every token would be refused; remove the action option",

@@ -5,6 +5,7 @@
  * service's refused, and `POST /agent/events` on the management API:
  * authenticated before its body is read, rate limited per agent.
  */
+import { parseJson } from "@bunnery/contract";
 import type { AgentEventBatch } from "../../lib/analytics/index";
 import type { AgentIdentity } from "../../lib/control/index";
 import { gzipSync } from "node:zlib";
@@ -67,8 +68,9 @@ const bytes = (value: unknown): Uint8Array =>
 
 describe("decodeEventBatch", () => {
   it("reads JSON as sent or gzipped", () => {
-    expect(decodeEventBatch(bytes(batch()), null)).toEqual(batch());
-    expect(decodeEventBatch(gzipSync(bytes(batch())), "gzip")).toEqual(batch());
+    const sent = parseJson(JSON.stringify(batch()));
+    expect(decodeEventBatch(bytes(batch()), null)).toEqual(sent);
+    expect(decodeEventBatch(gzipSync(bytes(batch())), "gzip")).toEqual(sent);
   });
 
   it("refuses past 1 MiB as sent, a gzip bomb past 8 MiB, an unknown encoding, and non-JSON", async () => {

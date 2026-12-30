@@ -6,6 +6,7 @@
  */
 import type { Logger } from "@bunnery/common";
 import type { Operator, ResolvedSecurityApiOptions } from "./options";
+import { isRecord } from "../policy/unchecked";
 
 /** The longest name answered; a longer one is cut. */
 const MAX_NAME_LENGTH = 200;
@@ -27,7 +28,7 @@ export interface NamedOperator {
 }
 
 /** A name the host returned, made safe to show: trimmed, cut, and `null` when empty or not a string. */
-function cleanName(value: unknown): string | null {
+function cleanName<TValue>(value: TValue): string | null {
   if (typeof value !== "string") return null;
   const name = value.trim();
   if (name === "") return null;
@@ -134,8 +135,8 @@ export class OperatorNames {
       });
       return found;
     }
-    const record: Readonly<Record<string, unknown>> =
-      typeof answer === "object" && answer !== null ? answer : {};
+    // A host written in JavaScript may answer anything.
+    const record = isRecord(answer) ? answer : {};
     const expires = this.#now() + settings.ttlMs;
     for (const id of ids) {
       const name = Object.hasOwn(record, id) ? cleanName(record[id]) : null;
@@ -143,8 +144,8 @@ export class OperatorNames {
       this.#cache.delete(id);
       this.#cache.set(id, { name, expires });
     }
-    while (this.#cache.size > settings.max) {
-      const oldest = this.#cache.keys().next().value as string;
+    for (const oldest of this.#cache.keys()) {
+      if (this.#cache.size <= settings.max) break;
       this.#cache.delete(oldest);
     }
     return found;

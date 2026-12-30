@@ -15,12 +15,13 @@
  * Bounds: a range of at most 400 days, a series of at most 10,000 points,
  * a top-N of at most 100, a page of at most 200 events.
  */
+import type { JsonValue } from "@bunnery/contract";
 import type { AnalyticsScope } from "./contract/live";
 import type { SecurityApiPermission } from "./contract/constants";
 import type { PolicyScopeId } from "./contract/types";
 import type { ControlPlane } from "./plane";
 import type { AnyRoute } from "./routes";
-import type { Infer } from "./schema";
+import { route } from "./route";
 import type { EventListQuery, SecurityStoreDriver, Tier } from "../store/types";
 import { ConfigError } from "@bunnery/common";
 import * as A from "./analyticsSchemas";
@@ -107,7 +108,7 @@ function checkRange(from: number, to: number): void {
 
 /** The dimension filters a query named. */
 function dimsOf(
-  query: Readonly<Record<string, unknown>>,
+  query: Readonly<Record<string, JsonValue | undefined>>,
 ): Record<string, string> {
   const dims: Record<string, string> = {};
   for (const name of A.DIM_FILTER_NAMES) {
@@ -169,7 +170,7 @@ async function asProblem<T>(run: () => Promise<T>): Promise<T> {
 /** The analytics routes. */
 export function analyticsRoutes(): AnyRoute[] {
   return [
-    {
+    route({
       method: "get",
       path: "/analytics/series",
       summary:
@@ -179,7 +180,7 @@ export function analyticsRoutes(): AnyRoute[] {
       responses: { 200: A.Series },
       problems: [403, 404],
       handle: async ({ plane, require, query, operator }) => {
-        const q = query as Infer<typeof A.SeriesQuery>;
+        const q = query;
         const scope: PolicyScopeId = q.scope ?? "global";
         const dims = dimsOf(q);
         await require(counterPermission(q.metric, dims), scope);
@@ -239,8 +240,8 @@ export function analyticsRoutes(): AnyRoute[] {
           },
         };
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/analytics/top",
       summary:
@@ -250,7 +251,7 @@ export function analyticsRoutes(): AnyRoute[] {
       responses: { 200: A.Top },
       problems: [403, 404],
       handle: async ({ plane, require, query, operator }) => {
-        const q = query as Infer<typeof A.TopQuery>;
+        const q = query;
         const scope: PolicyScopeId = q.scope ?? "global";
         const dims = dimsOf(q);
         await require(counterPermission(q.metric, dims), scope);
@@ -279,8 +280,8 @@ export function analyticsRoutes(): AnyRoute[] {
           },
         };
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/analytics/events",
       summary:
@@ -290,7 +291,7 @@ export function analyticsRoutes(): AnyRoute[] {
       responses: { 200: A.EventPage },
       problems: [403, 404],
       handle: async ({ plane, require, query, operator }) => {
-        const q = query as Infer<typeof A.EventsQuery>;
+        const q = query;
         const scope: PolicyScopeId = q.scope ?? "global";
         await require("analytics:read", scope);
         // Filtering by an account is reading it.
@@ -351,8 +352,8 @@ export function analyticsRoutes(): AnyRoute[] {
           },
         };
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/analytics/bans",
       summary:
@@ -362,7 +363,7 @@ export function analyticsRoutes(): AnyRoute[] {
       responses: { 200: A.BanTimeline },
       problems: [403],
       handle: async ({ plane, require, query }) => {
-        const q = query as Infer<typeof A.BanTimelineQuery>;
+        const q = query;
         const scope: PolicyScopeId = q.scope ?? "global";
         await require("bans:read", scope);
         checkRange(q.from, q.to);
@@ -438,8 +439,8 @@ export function analyticsRoutes(): AnyRoute[] {
           },
         };
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/analytics/events/:id",
       summary:
@@ -449,7 +450,7 @@ export function analyticsRoutes(): AnyRoute[] {
       responses: { 200: A.EventView },
       problems: [403, 404],
       handle: async ({ plane, require, params }) => {
-        const { id } = params as { id: string };
+        const { id } = params;
         const { listEvents } = analytics(plane.store);
         const page = await asProblem(async () => listEvents({ limit: 1, id }));
         const event = page.items[0];
@@ -463,8 +464,8 @@ export function analyticsRoutes(): AnyRoute[] {
             : view,
         };
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/events/:id/false-positive",
       summary:
@@ -474,7 +475,7 @@ export function analyticsRoutes(): AnyRoute[] {
       responses: { 200: A.FalsePositive },
       problems: [403, 404],
       handle: async ({ plane, require, params }) => {
-        const { id } = params as { id: string };
+        const { id } = params;
         const { listEvents } = analytics(plane.store);
         const addCounters = plane.store.addCounters;
         const page = await asProblem(async () => listEvents({ limit: 1, id }));
@@ -517,8 +518,8 @@ export function analyticsRoutes(): AnyRoute[] {
         );
         return { status: 200, body: { already, rules } };
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/analytics/distinct",
       summary:
@@ -528,7 +529,7 @@ export function analyticsRoutes(): AnyRoute[] {
       responses: { 200: A.Distinct },
       problems: [403, 404],
       handle: async ({ plane, require, query }) => {
-        const q = query as Infer<typeof A.DistinctQuery>;
+        const q = query;
         const scope: PolicyScopeId = q.scope ?? "global";
         const dims = dimsOf(q);
         await require(counterPermission(q.metric, dims), scope);
@@ -556,8 +557,8 @@ export function analyticsRoutes(): AnyRoute[] {
           ),
         };
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/analytics/scores",
       summary:
@@ -567,7 +568,7 @@ export function analyticsRoutes(): AnyRoute[] {
       responses: { 200: A.Scores },
       problems: [403, 404],
       handle: async ({ plane, require, query }) => {
-        const q = query as Infer<typeof A.ScoresQuery>;
+        const q = query;
         const scope: PolicyScopeId = q.scope ?? "global";
         await require("analytics:read", scope);
         checkRange(q.from, q.to);
@@ -607,6 +608,6 @@ export function analyticsRoutes(): AnyRoute[] {
           },
         };
       },
-    },
+    }),
   ];
 }

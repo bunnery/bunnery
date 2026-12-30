@@ -220,6 +220,12 @@ describe("powChallenge", () => {
       ok: false,
       reason: "oversized answer",
     });
+    // JSON that is not an object: refused, never thrown.
+    for (const json of ["null", "7", '"text"', "[1]"]) {
+      expect(
+        await pow.verify(Buffer.from(json).toString("base64"), CONTEXT),
+      ).toEqual({ ok: false, reason: "malformed payload" });
+    }
   });
 
   it("asks more work as the request's risk grows, up to the cap", async () => {

@@ -3,7 +3,9 @@
  * drawn explicitly, and v3, executed at the action. In a module of its
  * own: a page using reCAPTCHA bundles no other provider's code.
  */
+import type { JsonValue } from "@bunnery/contract";
 import type { CaptchaProblemProvider } from "./captchaProblem";
+import { hostedGlobal } from "./dom";
 import { hostedWidget, loadScript, siteKeyOf } from "./loader";
 import type {
   CaptchaLoader,
@@ -11,6 +13,7 @@ import type {
   HostedApi,
   LoadCaptchaScriptOptions,
 } from "./loader";
+import { memberOf } from "./read";
 
 /** reCAPTCHA's form field. */
 const FIELD = "g-recaptcha-response";
@@ -24,18 +27,18 @@ interface RecaptchaApi extends HostedApi {
   ready: (callback: () => void) => void;
   /** v3: a token for `siteKey` at `action`. */
   execute: (
-    siteKeyOrId?: unknown,
+    siteKeyOrId?: string | number,
     options?: { action: string },
   ) => Promise<string>;
 }
 
 /** reCAPTCHA's API, once its script has run. */
 function api(): RecaptchaApi | undefined {
-  return (globalThis as { grecaptcha?: RecaptchaApi }).grecaptcha;
+  return hostedGlobal<RecaptchaApi>("grecaptcha");
 }
 
 /** The host to load from: one of Google's two, never another. */
-function hostOf(host: unknown): string {
+function hostOf(host: JsonValue | undefined): string {
   if (host === undefined || host === null) return "www.google.com";
   if (host !== "www.google.com" && host !== "www.recaptcha.net") {
     throw new TypeError(
@@ -95,8 +98,8 @@ export async function executeRecaptcha(
 }
 
 /** The version a reCAPTCHA descriptor's data names. */
-function versionOf(descriptor: CaptchaProblemProvider): unknown {
-  return (descriptor.data as { version?: unknown } | null)?.version;
+function versionOf(descriptor: CaptchaProblemProvider): JsonValue | undefined {
+  return memberOf(descriptor.data, "version");
 }
 
 /**
@@ -116,16 +119,11 @@ export const recaptchaLoader: CaptchaLoader = {
   ready: () => typeof api()?.render === "function",
   render: (element, descriptor, options = {}) => {
     const siteKey = siteKeyOf(descriptor, "reCAPTCHA");
-    const data = descriptor.data as {
-      action?: unknown;
-      size?: unknown;
-      host?: unknown;
-    };
-    const host = hostOf(data.host);
+    const host = hostOf(memberOf(descriptor.data, "host"));
     if (versionOf(descriptor) === 3) {
+      const given = memberOf(descriptor.data, "action");
       const action =
-        descriptor.action ??
-        (typeof data.action === "string" ? data.action : "challenge");
+        descriptor.action ?? (typeof given === "string" ? given : "challenge");
       let removed = false;
       const widget: CaptchaWidget = {
         token: async () => {
@@ -144,10 +142,9 @@ export const recaptchaLoader: CaptchaLoader = {
       };
       return widget;
     }
+    const given = memberOf(descriptor.data, "size");
     const size =
-      data.size === "compact" || data.size === "invisible"
-        ? data.size
-        : "normal";
+      given === "compact" || given === "invisible" ? given : "normal";
     return hostedWidget(
       {
         name: "reCAPTCHA",

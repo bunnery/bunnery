@@ -108,7 +108,7 @@ export function captchaRetry(options: CaptchaRetryOptions): ClientMiddleware {
     headers.set(solution.header, solution.token);
     if (solution.provider !== undefined)
       headers.set(CAPTCHA_PROVIDER_HEADER, solution.provider);
-    // The client types its request with the DOM's `Request`, Bun's constructor with its own: one class at run time.
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- @types/bun before 1.5.0 types Request.clone() as undici's Request, which Bun's Request constructor refuses; one class at run time
     ctx.request = new Request((spare ?? original) as Request, { headers });
     return next();
   };

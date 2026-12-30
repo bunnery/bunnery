@@ -17,17 +17,22 @@
  *
  * Every field and keyed item is reported with the scope it came from.
  */
+import type { JsonObject, JsonValue } from "@bunnery/contract";
+import { isJsonObject } from "../policy/unchecked";
+import { asWritten, writtenObject } from "./problems";
 import type { PolicyScopeId } from "./contract/types";
 
-/** A JSON object. */
-type JsonObject = Record<string, unknown>;
-
-/** One layer of a merge: a scope's policy. */
-export interface PolicyLayer {
+/**
+ * One layer of a merge: a scope's policy.
+ *
+ * @typeParam TPolicy The policy's type: a partial policy, read as the JSON
+ * it is written as.
+ */
+export interface PolicyLayer<TPolicy extends object = Readonly<JsonObject>> {
   /** The scope it came from (`global`, `group:payments`, `service:checkout`). */
   readonly scope: PolicyScopeId;
   /** Its policy: a partial policy. */
-  readonly policy: Readonly<JsonObject>;
+  readonly policy: TPolicy;
 }
 
 /** An item a lower scope tried to override although a higher one locked it. */
@@ -98,9 +103,7 @@ const LIST_SUBJECTS: readonly (readonly [field: string, name: string])[] = [
 function listKey(item: JsonObject): string {
   for (const [field, name] of LIST_SUBJECTS) {
     if (item[field] !== undefined) {
-      const paths = Array.isArray(item.paths)
-        ? `|${(item.paths as unknown[]).join(",")}`
-        : "";
+      const paths = Array.isArray(item.paths) ? `|${item.paths.join(",")}` : "";
       return `${name}:${String(item[field])}${paths}`;
     }
   }
@@ -108,17 +111,37 @@ function listKey(item: JsonObject): string {
 }
 
 /** Whether `value` is a plain JSON object. */
-function isObject(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+const isObject = isJsonObject;
 
 /** A deep copy of a JSON value. */
 function copy<T>(value: T): T {
   return structuredClone(value);
 }
 
-/** Merges `layers` in order; see the module's description. */
-export function mergePolicies(layers: readonly PolicyLayer[]): MergedPolicy {
+/**
+ * Merges `layers` in order; see the module's description. Each policy is
+ * read as the JSON it is written as, so a member that JSON leaves out (an
+ * `undefined`) is not there.
+ */
+export function mergePolicies<TPolicy extends object>(
+  layers: readonly PolicyLayer<TPolicy>[],
+): MergedPolicy {
+  return mergeJsonPolicies(
+    layers.map((layer) => ({
+      scope: layer.scope,
+      policy: writtenObject(layer.policy),
+    })),
+  );
+}
+
+/**
+ * {@link mergePolicies} for policies already read as JSON (the store's).
+ *
+ * @internal
+ */
+export function mergeJsonPolicies(
+  layers: readonly PolicyLayer[],
+): MergedPolicy {
   const origins: Record<string, PolicyScopeId> = {};
   const locked: LockedOverride[] = [];
   const policy: JsonObject = {};
@@ -126,16 +149,16 @@ export function mergePolicies(layers: readonly PolicyLayer[]): MergedPolicy {
   const lockedBy = new Map<string, PolicyScopeId>();
 
   const mergeKeyed = (
-    inherited: JsonObject[],
-    own: JsonObject[],
+    inherited: readonly JsonValue[],
+    own: readonly JsonValue[],
     path: string,
     scope: PolicyScopeId,
     keyOf: (item: JsonObject) => string | undefined,
-  ): JsonObject[] => {
+  ): JsonValue[] => {
     const out = [...inherited];
     const at = new Map<string, number>();
     out.forEach((item, index) => {
-      const key = keyOf(item);
+      const key = isObject(item) ? keyOf(item) : undefined;
       if (key !== undefined) at.set(key, index);
     });
     for (const raw of own) {
@@ -158,7 +181,8 @@ export function mergePolicies(layers: readonly PolicyLayer[]): MergedPolicy {
         locked.push({ path: itemPath, lockedBy: holder, scope });
         continue;
       }
-      out[index] = { ...out[index], ...item };
+      const existing = out[index];
+      out[index] = isObject(existing) ? { ...existing, ...item } : item;
       origins[itemPath] = scope;
       if (item.locked === true) lockedBy.set(itemPath, scope);
     }
@@ -176,9 +200,10 @@ export function mergePolicies(layers: readonly PolicyLayer[]): MergedPolicy {
       const path = at === "" ? key : `${at}.${key}`;
       const keyOf = KEYED[path];
       if (keyOf !== undefined && Array.isArray(value)) {
+        const inherited = target[key];
         target[key] = mergeKeyed(
-          Array.isArray(target[key]) ? (target[key] as JsonObject[]) : [],
-          value as JsonObject[],
+          Array.isArray(inherited) ? inherited : [],
+          value,
           path,
           scope,
           keyOf,
@@ -187,8 +212,10 @@ export function mergePolicies(layers: readonly PolicyLayer[]): MergedPolicy {
       }
       if (isObject(value)) {
         // Walked leaf by leaf, so each field records its own origin.
-        if (!isObject(target[key])) target[key] = {};
-        mergeInto(target[key] as JsonObject, value, path, scope);
+        const into = target[key];
+        const child: JsonObject = isObject(into) ? into : {};
+        target[key] = child;
+        mergeInto(child, value, path, scope);
         continue;
       }
       target[key] = copy(value);
@@ -214,25 +241,41 @@ export interface PolicyChange {
   /** Where (`limits[id=per-ip].limit`, `ladder.halfLife`). */
   readonly path: string;
   /** Before (absent: added). */
-  readonly before?: unknown;
+  readonly before?: JsonValue;
   /** After (absent: removed). */
-  readonly after?: unknown;
+  readonly after?: JsonValue;
 }
 
 /**
  * The differences between two policies, field by field, keyed arrays
- * matched by key (so a reordered list is no change).
+ * matched by key (so a reordered list is no change). Each is read as the
+ * JSON it is written as; `undefined` is no policy.
  */
-export function diffPolicies(before: unknown, after: unknown): PolicyChange[] {
+export function diffPolicies<TBefore, TAfter>(
+  before: TBefore,
+  after: TAfter,
+): PolicyChange[] {
+  return diffJsonPolicies(asWritten(before), asWritten(after));
+}
+
+/**
+ * {@link diffPolicies} for policies already read as JSON (the store's).
+ *
+ * @internal
+ */
+export function diffJsonPolicies(
+  before: JsonValue | undefined,
+  after: JsonValue | undefined,
+): PolicyChange[] {
   const changes: PolicyChange[] = [];
   const walk = (
-    a: unknown,
-    b: unknown,
+    a: JsonValue | undefined,
+    b: JsonValue | undefined,
     path: string,
     keyOf?: (item: JsonObject) => string | undefined,
   ): void => {
     if (keyOf !== undefined && Array.isArray(a) && Array.isArray(b)) {
-      const index = (list: unknown[]) =>
+      const index = (list: JsonValue[]) =>
         new Map(
           list
             .filter(isObject)

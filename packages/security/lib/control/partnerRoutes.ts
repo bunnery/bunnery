@@ -12,6 +12,8 @@
  * waits for a second operator; removing the certificate source is refused
  * while a client relies on a client certificate.
  */
+import { readError } from "@bunnery/contract";
+import { bodyOf } from "../store/bodies";
 import type {
   IssuedPartnerSecretDto,
   PartnerClientDto,
@@ -22,6 +24,7 @@ import type {
 import type { Operator } from "./options";
 import type { ControlPlane } from "./plane";
 import type { AnyRoute } from "./routes";
+import { route } from "./route";
 import type { Infer } from "./schema";
 import type {
   Ed25519PublicJwk,
@@ -45,7 +48,12 @@ import { validatePartnerClient } from "../partners/validate";
 import { breakGlassOperators } from "./audit/context";
 import * as P from "./partnerSchemas";
 import { Approval } from "./schemas";
-import { checkSettings, rotateCredentials } from "../partners/registry";
+import {
+  checkSettings,
+  readCertificateSource,
+  rotateCredentials,
+} from "../partners/registry";
+import type { StoredMeta } from "../partners/registry";
 import {
   checkCertificateSource,
   savePartnerSettings,
@@ -72,18 +80,6 @@ const LAST_USED_TIERS = [
 /** Why a change of the settings waits under two-person approvals. */
 const SETTINGS_NEED_SECOND_OPERATOR =
   "the partner gateway settings: under two-person approvals a second operator approves them";
-
-/** A stored client's body, as the store keeps it (sealed fields unopened). */
-interface StoredClientBody {
-  readonly partner?: string;
-  readonly active: boolean;
-  readonly clientAuth: Record<string, unknown> & { readonly method: string };
-  readonly requestSigning: Record<string, unknown> & { readonly alg: string };
-  readonly tokenBinding: PartnerClientDto["tokenBinding"];
-  readonly ipAllowlist: readonly string[];
-  readonly changedBy?: string;
-  readonly changeReason?: string;
-}
 
 /** A credential list entry, as stored. */
 interface StoredCredential {
@@ -116,18 +112,13 @@ function credentialDto(
   };
 }
 
-/** A list of stored credentials. */
-function listOf(value: unknown): StoredCredential[] {
-  return Array.isArray(value) ? (value as StoredCredential[]) : [];
-}
-
 /** A stored client as the API answers it: never a secret, a hash or a sealed value. */
 function clientDto(
   doc: StoredDoc,
   registry: PartnerRegistry,
   use?: ClientUse,
 ): PartnerClientDto {
-  const body = doc.doc as StoredClientBody;
+  const body = bodyOf("partnerClient", doc);
   const unreadable = new Set(
     registry
       .unreadable()
@@ -140,7 +131,7 @@ function clientDto(
     auth.method === "private_key_jwt"
       ? {
           method: "private_key_jwt",
-          keys: listOf(auth.keys).map((entry) => ({
+          keys: auth.keys.map((entry) => ({
             ...credentialDto(entry, extra),
             jwk: { kty: "OKP", crv: "Ed25519", x: entry.jwk?.x ?? "" },
           })),
@@ -148,37 +139,36 @@ function clientDto(
       : auth.method === "tls_client_auth"
         ? {
             method: "tls_client_auth",
-            thumbprints: listOf(auth.thumbprints).map((entry) => ({
+            thumbprints: auth.thumbprints.map((entry) => ({
               ...credentialDto(entry, extra),
               thumbprint: entry.thumbprint ?? "",
             })),
           }
         : {
             method: "client_secret",
-            secrets: listOf(auth.secrets).map((entry) =>
-              credentialDto(entry, extra),
-            ),
+            secrets: auth.secrets.map((entry) => credentialDto(entry, extra)),
           };
   const signing = body.requestSigning;
-  const shared = {
-    ...(typeof signing.tag === "string" ? { tag: signing.tag } : {}),
-    ...(Array.isArray(signing.components)
-      ? { components: [...(signing.components as string[])] }
-      : {}),
-  };
+  const shared =
+    signing.alg === "off"
+      ? {}
+      : {
+          ...(signing.tag === undefined ? {} : { tag: signing.tag }),
+          ...(signing.components === undefined
+            ? {}
+            : { components: [...signing.components] }),
+        };
   const requestSigning: PartnerClientDto["requestSigning"] =
     signing.alg === "hmac-sha256"
       ? {
           alg: "hmac-sha256",
-          secrets: listOf(signing.secrets).map((entry) =>
-            credentialDto(entry, extra),
-          ),
+          secrets: signing.secrets.map((entry) => credentialDto(entry, extra)),
           ...shared,
         }
       : signing.alg === "ed25519"
         ? {
             alg: "ed25519",
-            keys: listOf(signing.keys).map((entry) => ({
+            keys: signing.keys.map((entry) => ({
               ...credentialDto(entry, extra),
               jwk: { kty: "OKP", crv: "Ed25519", x: entry.jwk?.x ?? "" },
             })),
@@ -562,10 +552,8 @@ function settingsDto(
   settings: PartnerSettings | undefined,
   doc: StoredDoc | undefined,
 ): PartnerSettingsDto {
-  const body = (doc?.doc ?? {}) as {
-    changedBy?: string;
-    changeReason?: string;
-  };
+  const body: Partial<StoredMeta> =
+    doc === undefined ? {} : bodyOf("partnerSettings", doc);
   return {
     publicOrigin: settings?.publicOrigin ?? "",
     ...(settings?.tokenEndpoint === undefined
@@ -599,7 +587,7 @@ function settingsFrom(
     ...(input.floor === undefined ? {} : { floor: input.floor }),
     ...(input.certificate === undefined
       ? {}
-      : { certificate: input.certificate }),
+      : { certificate: readCertificateSource(input.certificate) }),
   };
 }
 
@@ -648,7 +636,7 @@ function signatureBaseOf(
     );
     return { ok: true, base, label, components: [...chosen.components] };
   } catch (error) {
-    return { ok: false, error: (error as Error).message };
+    return { ok: false, error: readError(error).message };
   }
 }
 
@@ -659,7 +647,7 @@ export function partnerRoutes(
 ): AnyRoute[] {
   return [
     // ── Clients ────────────────────────────────────────────────────────────
-    {
+    route({
       method: "get",
       path: "/partners/clients",
       summary:
@@ -669,7 +657,7 @@ export function partnerRoutes(
       responses: { 200: P.PartnerClients },
       handle: async ({ plane, require, query }) => {
         await require("partners:read", "global");
-        const q = query as Infer<typeof P.PartnerListQuery>;
+        const q = query;
         const page = await plane.store.list(
           "partnerClient",
           {
@@ -691,8 +679,8 @@ export function partnerRoutes(
           },
         };
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/partners/clients/:id",
       summary: "One partner client, with when each credential was last used",
@@ -702,7 +690,7 @@ export function partnerRoutes(
       problems: [404],
       handle: async ({ plane, require, params }) => {
         await require("partners:read", "global");
-        const { id } = params as { id: string };
+        const { id } = params;
         const doc = await storedClient(plane, id);
         // Reading it through the registry notes the secrets that do not open.
         await registry.clients(id);
@@ -715,8 +703,8 @@ export function partnerRoutes(
           ),
         };
       },
-    },
-    {
+    }),
+    route({
       method: "put",
       path: "/partners/clients/:id",
       summary:
@@ -728,8 +716,8 @@ export function partnerRoutes(
       problems: [403, 404, 409, 422],
       handle: async ({ plane, require, params, body, operator, stepUp }) => {
         await require("partners:write", "global");
-        const { id } = params as { id: string };
-        const input = body as Infer<typeof P.PartnerClientBody>;
+        const { id } = params;
+        const input = body;
         const before =
           input.revision === null
             ? undefined
@@ -846,8 +834,8 @@ export function partnerRoutes(
           },
         };
       },
-    },
-    {
+    }),
+    route({
       method: "delete",
       path: "/partners/clients/:id",
       summary:
@@ -859,10 +847,8 @@ export function partnerRoutes(
       problems: [404, 409],
       handle: async ({ plane, require, params, query }) => {
         await require("partners:write", "global");
-        const { id } = params as { id: string };
-        const { revision, reason } = query as Infer<
-          typeof P.PartnerDeleteQuery
-        >;
+        const { id } = params;
+        const { revision, reason } = query;
         const doc = await storedClient(plane, id);
         const removed = await plane.audited(
           {
@@ -885,10 +871,10 @@ export function partnerRoutes(
         }
         return { status: 204 };
       },
-    },
+    }),
 
     // ── Credentials ────────────────────────────────────────────────────────
-    {
+    route({
       method: "post",
       path: "/partners/clients/:id/secrets",
       summary:
@@ -900,8 +886,8 @@ export function partnerRoutes(
       problems: [403, 404, 409, 422],
       handle: async ({ plane, require, params, body, operator, stepUp }) => {
         await require("partners:write", "global");
-        const { id } = params as { id: string };
-        const input = body as Infer<typeof P.PartnerSecretBody>;
+        const { id } = params;
+        const input = body;
         const before = await openedClient(plane, registry, id);
         refuseUnreadable(registry, id);
         const now = plane.now();
@@ -968,8 +954,8 @@ export function partnerRoutes(
         };
         return { status: 201, body: answer };
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/partners/clients/:id/secrets/:keyId/revoke",
       summary:
@@ -981,8 +967,8 @@ export function partnerRoutes(
       problems: [404, 409, 422],
       handle: async ({ plane, require, params, body, operator }) => {
         await require("partners:write", "global");
-        const { id, keyId } = params as { id: string; keyId: string };
-        const { reason } = body as Infer<typeof P.PartnerReasonBody>;
+        const { id, keyId } = params;
+        const { reason } = body;
         const before = await openedClient(plane, registry, id);
         const stuck = new Set(
           registry
@@ -1035,8 +1021,8 @@ export function partnerRoutes(
         );
         return { status: 200, body: clientDto(doc, registry) };
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/partners/clients/:id/keys",
       summary:
@@ -1048,8 +1034,8 @@ export function partnerRoutes(
       problems: [404, 409, 422],
       handle: async ({ plane, require, params, body, operator }) => {
         await require("partners:write", "global");
-        const { id } = params as { id: string };
-        const input = body as Infer<typeof P.PartnerKeyBody>;
+        const { id } = params;
+        const input = body;
         const jwk = publicJwk(input);
         const keyId = input.keyId ?? (await jwkThumbprint(jwk));
         const before = await openedClient(plane, registry, id);
@@ -1110,8 +1096,8 @@ export function partnerRoutes(
         );
         return { status: 201, body: clientDto(doc, registry) };
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/partners/clients/:id/certificates",
       summary:
@@ -1123,8 +1109,8 @@ export function partnerRoutes(
       problems: [404, 409, 422],
       handle: async ({ plane, require, params, body, operator }) => {
         await require("partners:write", "global");
-        const { id } = params as { id: string };
-        const input = body as Infer<typeof P.PartnerCertificateBody>;
+        const { id } = params;
+        const input = body;
         const { thumbprint } = certificateOf(input.pem);
         const before = await openedClient(plane, registry, id);
         refuseUnreadable(registry, id);
@@ -1161,8 +1147,8 @@ export function partnerRoutes(
         );
         return { status: 201, body: clientDto(doc, registry) };
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/partners/certificates/thumbprint",
       summary:
@@ -1173,13 +1159,13 @@ export function partnerRoutes(
       responses: { 200: P.PartnerCertificateInfo },
       handle: async ({ require, body }) => {
         await require("partners:read", "global");
-        const { pem } = body as Infer<typeof P.PartnerPemBody>;
+        const { pem } = body;
         return { status: 200, body: certificateOf(pem) };
       },
-    },
+    }),
 
     // ── Settings ───────────────────────────────────────────────────────────
-    {
+    route({
       method: "get",
       path: "/partners/settings",
       summary:
@@ -1191,8 +1177,8 @@ export function partnerRoutes(
         const { settings, doc } = await storedSettings(plane.store);
         return { status: 200, body: settingsDto(settings, doc) };
       },
-    },
-    {
+    }),
+    route({
       method: "put",
       path: "/partners/settings",
       summary:
@@ -1203,9 +1189,10 @@ export function partnerRoutes(
       problems: [409, 422],
       handle: async ({ plane, require, body, operator, stepUp }) => {
         await require("partners:write", "global");
-        const input = body as Infer<typeof P.PartnerSettingsBody>;
-        const settings = settingsFrom(input.settings);
+        const input = body;
+        let settings: PartnerSettings;
         try {
+          settings = settingsFrom(input.settings);
           checkSettings(settings);
         } catch (error) {
           if (error instanceof ConfigError)
@@ -1258,10 +1245,10 @@ export function partnerRoutes(
         const now = await storedSettings(plane.store);
         return { status: 200, body: settingsDto(now.settings, now.doc) };
       },
-    },
+    }),
 
     // ── Tools ──────────────────────────────────────────────────────────────
-    {
+    route({
       method: "post",
       path: "/partners/signature-base",
       summary:
@@ -1274,11 +1261,11 @@ export function partnerRoutes(
         await require("partners:read", "global");
         return {
           status: 200,
-          body: signatureBaseOf(body as Infer<typeof P.SignatureBaseBody>),
+          body: signatureBaseOf(body),
         };
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/partners/unreadable",
       summary:
@@ -1302,6 +1289,6 @@ export function partnerRoutes(
           },
         };
       },
-    },
+    }),
   ];
 }

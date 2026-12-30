@@ -20,6 +20,8 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { ConfigError } from "@bunnery/common";
+import { parseJson } from "@bunnery/contract";
+import { isJsonObject } from "../../policy/unchecked";
 import type { SecurityStoreDriver } from "../../store/types";
 
 /** The break-glass configuration. */
@@ -234,9 +236,14 @@ export class BreakGlass {
     if (given.length !== expected.length || !timingSafeEqual(given, expected))
       return undefined;
     try {
-      const body = JSON.parse(
-        Buffer.from(payload, "base64url").toString(),
-      ) as TokenBody;
+      const body = parseJson(Buffer.from(payload, "base64url").toString());
+      if (
+        !isJsonObject(body) ||
+        typeof body.iat !== "number" ||
+        typeof body.exp !== "number" ||
+        typeof body.jti !== "string"
+      )
+        return undefined;
       const now = this.now();
       return body.exp > now && body.iat <= now
         ? { iat: body.iat, exp: body.exp, jti: body.jti }

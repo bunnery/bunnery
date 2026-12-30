@@ -11,6 +11,8 @@
  * between two looks is still seen; a closed alert nobody acknowledged is
  * dropped after 30 days.
  */
+import { bodyOf } from "../../store/bodies";
+import type { DocBodies } from "../../store/bodies";
 import type { PolicyScopeId, SecurityAlertDto } from "../contract/types";
 import type { ControlPlane } from "../plane";
 import type { AlertDeliveryQueue, DeliveryQueueStats } from "./queue";
@@ -21,7 +23,6 @@ import type {
   AlertDelivery,
   AlertMessage,
   AlertRecord,
-  AlertRuleSpec,
   AlertSeverity,
 } from "./types";
 import { checkCondition, evaluateCondition } from "./conditions";
@@ -241,7 +242,7 @@ export class Alerting {
 
   async #evaluateOnce(): Promise<EvaluationReport> {
     const now = this.#plane.now();
-    const rules = await this.#all<AlertRuleSpec>("alertRule");
+    const rules = await this.#all("alertRule");
     const failed: { rule: string; reason: string }[] = [];
     let raised = 0;
     let closed = 0;
@@ -348,7 +349,7 @@ export class Alerting {
 
   /** Routes a control-plane alert to every channel that receives its kind at its severity. */
   async route(alert: SecurityAlertDto): Promise<void> {
-    const channels = await this.#all<AlertChannelSpec>("alertChannel");
+    const channels = await this.#all("alertChannel");
     const targets = channels.filter((channel) =>
       receives(channel, alert.kind, alert.severity),
     );
@@ -367,7 +368,7 @@ export class Alerting {
         kind: alert.kind,
         key: `${alert.kind}:${alert.at}`,
         severity: alert.severity,
-        scope: scope as PolicyScopeId,
+        scope,
         title: alert.message,
         at: alert.at,
         facts: {
@@ -393,7 +394,7 @@ export class Alerting {
     try {
       if (doc === undefined)
         throw new Error(`no channel "${delivery.channelId}"`);
-      await this.#send(doc.doc as AlertChannelSpec, delivery);
+      await this.#send(bodyOf("alertChannel", doc), delivery);
     } catch (error) {
       const reason = (
         error instanceof Error ? error.message : String(error)
@@ -512,15 +513,17 @@ export class Alerting {
   }
 
   /** Every document of `kind` (at most 1,000). */
-  async #all<T>(kind: "alertRule" | "alertChannel"): Promise<T[]> {
-    const out: T[] = [];
+  async #all<K extends "alertRule" | "alertChannel">(
+    kind: K,
+  ): Promise<DocBodies[K][]> {
+    const out: DocBodies[K][] = [];
     let cursor: string | undefined;
     do {
       const page = await this.#plane.store.list(kind, {
         limit: 200,
         ...(cursor === undefined ? {} : { cursor }),
       });
-      for (const doc of page.items) out.push(doc.doc as T);
+      for (const doc of page.items) out.push(bodyOf(kind, doc));
       cursor = page.next;
     } while (cursor !== undefined && out.length < 1_000);
     return out;
