@@ -446,6 +446,7 @@ export const sections: Section[] = [
           "how-to/test-background-jobs",
           "how-to/test-jobs-across-processes",
           "how-to/test-a-remote-executor",
+          "how-to/test-an-executor-in-a-container",
         ],
       },
       { title: "When it goes wrong", pages: ["mistakes"] },
