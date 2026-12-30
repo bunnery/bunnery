@@ -69,6 +69,7 @@ import type {
   RemoteNonceStore,
 } from "./nonce";
 import { ConfigError } from "../errors";
+import type { LogFields } from "../logging";
 import {
   constantTimeEqual,
   fromHex,
@@ -205,8 +206,8 @@ export function keysOfWith(
   fail: EnvelopeConfigError,
   secret: RemoteSecret,
 ): Uint8Array[] {
-  const list: readonly unknown[] =
-    typeof secret === "string" ? [secret] : secret;
+  // A caller without types may pass anything: each check stays.
+  const list = typeof secret === "string" ? [secret] : secret;
   if (!Array.isArray(list) || list.length === 0) {
     throw fail(
       "A remote secret must be a non-empty string or a non-empty list of them",
@@ -270,7 +271,7 @@ const LABELS: Readonly<Record<RemoteSignatureDirection, string>> = {
 /** The label for a direction, after checking it is one, and that a bodyless message is a request. */
 function labelOf(
   fail: EnvelopeConfigError,
-  direction: unknown,
+  direction: RemoteSignatureDirection,
   bodyless: boolean,
 ): string {
   if (direction !== "request" && direction !== "response") {
@@ -543,10 +544,7 @@ const DEFAULT_NAMES: EnvelopeHeaderNames = Object.freeze({
 });
 
 /** @bunnery/common's `ConfigError`, as a codec's error maker. */
-function commonConfigError(
-  message: string,
-  details?: Record<string, unknown>,
-): Error {
+function commonConfigError(message: string, details?: LogFields): Error {
   return new ConfigError(message, details);
 }
 

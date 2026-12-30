@@ -22,6 +22,9 @@ import type { BunRouter } from "../BunRouter";
 import { createRequire } from "node:module";
 import { ConfigError } from "../errors";
 import { noopLogger } from "../logging";
+import type { JsonObject } from "@bunnery/contract/lib/json";
+import type { Unchecked } from "../utils/unchecked";
+import { isJsonObject } from "./json";
 
 /** The optional peer's package name, in every message that names it. */
 export const SELF_HOSTED_PACKAGE = "@bunnery/ui";
@@ -153,7 +156,7 @@ export interface SelfHostedViewerOptions {
 /** One document the self-hosted viewer shows. */
 export interface SelfHostedDocument {
   /** The document, read per request (a page's title falls back to its `info.title`). */
-  document: () => Record<string, unknown>;
+  document: () => JsonObject;
   /** Its JSON route's path under the mount (e.g. `"/openapi.json"`). */
   path: string;
   /** The `{ name, ...options }` pass-through. */
@@ -267,8 +270,8 @@ interface HostedTheme {
 interface HostedModule {
   /** Checks a theme (@bunnery/ui 3.2.0 and later; absent before). */
   resolveThemeInput?: (
-    value: unknown,
-    fail: (message: string, context: Record<string, unknown>) => Error,
+    value: Unchecked,
+    fail: (message: string, context: Record<string, Unchecked>) => Error,
     what?: string,
   ) => HostedTheme;
   /** A loader that adds a theme's stylesheet to the bundle (with `resolveThemeInput`). */
@@ -279,17 +282,17 @@ interface HostedModule {
   ) => () => Promise<HostedAssets>;
   /** Checks a layout, defaulting each field (@bunnery/ui 3.3.0 and later; absent before). */
   resolveLayout?: (
-    value: unknown,
-    fail: (message: string, context: Record<string, unknown>) => Error,
+    value: Unchecked,
+    fail: (message: string, context: Record<string, Unchecked>) => Error,
     what?: string,
   ) => HostedLayout;
   /** Checks a page's language options (@bunnery/ui 4.4.0 and later; absent before). */
   hostedLanguage?: (
-    options: Record<string, unknown>,
-    fail: (message: string, context: Record<string, unknown>) => Error,
+    options: Record<string, Unchecked>,
+    fail: (message: string, context: Record<string, Unchecked>) => Error,
   ) => HostedLanguage;
   /** Resolves the bundle: the prebuilt `dist/` when present, else an in-memory build on first use. */
-  resolveHostedAssets: (logger: unknown) => () => Promise<HostedAssets>;
+  resolveHostedAssets: (logger: Unchecked) => () => Promise<HostedAssets>;
   /** Prepares the shell for a config and a bundle; the result splices a nonce in. */
   createShellRenderer: (
     config: HostedConfig,
@@ -304,13 +307,14 @@ interface HostedModule {
 /** Test seam: how the peer is loaded. */
 export interface SelfHostedInternals {
   /** Replaces the module `require` (the missing-package test). */
-  require?: (specifier: string) => unknown;
+  require?: (specifier: string) => Unchecked;
 }
 
 /** Loads the peer, or fails naming the install. */
 function defaultLoad(internals: SelfHostedInternals): HostedModule {
   const require = internals.require ?? createRequire(import.meta.url);
   try {
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- require() answers any: the optional peer's lib/hosted, loaded on first use, exports the members HostedModule names
     return require(HOSTED_SUBPATH) as HostedModule;
   } catch {
     throw new ConfigError(
@@ -326,7 +330,7 @@ function defaultLoad(internals: SelfHostedInternals): HostedModule {
  */
 function resolveViewerTheme(
   mod: HostedModule,
-  value: unknown,
+  value: Unchecked,
   what: string,
 ): HostedTheme {
   const theme = value ?? "system";
@@ -358,7 +362,7 @@ function resolveViewerTheme(
  */
 function resolveViewerLayout(
   mod: HostedModule,
-  value: unknown,
+  value: Unchecked,
   what: string,
 ): HostedLayout | undefined {
   if (mod.resolveLayout === undefined) {
@@ -452,12 +456,12 @@ function resolveOptions(
 }
 
 /** The `info.title` of a document, when it is one. */
-function infoTitle(document: Record<string, unknown>): string | undefined {
+function infoTitle(document: JsonObject): string | undefined {
   const info = document.info;
-  if (typeof info !== "object" || info === null) {
+  if (!isJsonObject(info)) {
     return undefined;
   }
-  const title = (info as { title?: unknown }).title;
+  const title = info.title;
   return typeof title === "string" && title !== "" ? title : undefined;
 }
 
@@ -607,7 +611,8 @@ export function registerSelfHostedViewer(
       void res.end();
       return;
     }
-    const name = (req.params as Record<string, string | undefined>).file;
+    const param = req.params.file;
+    const name = typeof param === "string" ? param : undefined;
     const file =
       name === undefined
         ? undefined
@@ -654,18 +659,14 @@ export function registerSelfHostedViewer(
   };
 
   const hide = { hidden: true } as const;
-  for (const verb of ["get", "head"] as const) {
-    const register = router[verb].bind(router) as unknown as (
-      path: string,
-      handler: (req: BunRequest, res: BunResponse) => Promise<void>,
-    ) => { describe: (meta: typeof hide) => void };
-    register("/assets/:file", serveAsset).describe(hide);
-  }
+  router.get("/assets/:file", serveAsset).describe(hide);
+  router.head("/assets/:file", serveAsset).describe(hide);
   /** Serves one page's messages for a language (`<page>/i18n/<locale>.json`). */
   const serveMessages =
     (language: HostedLanguage) =>
     async (req: BunRequest, res: BunResponse): Promise<void> => {
-      const name = (req.params as Record<string, string | undefined>).file;
+      const param = req.params.file;
+      const name = typeof param === "string" ? param : undefined;
       if (name !== undefined && language.sendMessages(req, res, name)) {
         return;
       }

@@ -32,6 +32,7 @@ import {
   unregisterJsonSchemaConverter,
 } from "./docs/convert";
 import type { StandardSchemaV1 } from "./types/standardSchema";
+import type { Unchecked } from "./utils/unchecked";
 import { isSchema } from "./contract/transport";
 
 /** The vendor a wrapped DTO reports, and the converter {@link useClassDtos} registers. */
@@ -71,7 +72,7 @@ export interface ClassValidatorAdapter {
   /** `class-transformer`'s `plainToInstance`. */
   plainToInstance: <T extends object>(
     cls: DtoClass<T>,
-    plain: unknown,
+    plain: Unchecked,
     options?: object,
   ) => T;
   /**
@@ -205,7 +206,7 @@ function dtoIssues(
 export function fromDto<T extends object>(
   cls: DtoClass<T>,
   options?: ClassDtoOptions,
-): StandardSchemaV1<unknown, T> {
+): StandardSchemaV1<Unchecked, T> {
   if (!isDtoClass(cls)) {
     throw new TypeError("fromDto(): expected a DTO class (a constructor)");
   }
@@ -215,11 +216,13 @@ export function fromDto<T extends object>(
   const validateOptions =
     options?.validate ?? registeredOptions.validate ?? DEFAULT_VALIDATE;
   const toJsonSchema = options?.toJsonSchema ?? registeredOptions.toJsonSchema;
-  const schema: StandardSchemaV1<unknown, T> = {
+  const schema: StandardSchemaV1<Unchecked, T> = {
     "~standard": {
       version: 1,
       vendor: DTO_VENDOR,
-      validate: async (value: unknown): Promise<StandardSchemaV1.Result<T>> => {
+      validate: async (
+        value: Unchecked,
+      ): Promise<StandardSchemaV1.Result<T>> => {
         const instance = adapter.plainToInstance<T>(cls, value, transform);
         const errors = await adapter.validate(instance, validateOptions);
         return errors.length === 0

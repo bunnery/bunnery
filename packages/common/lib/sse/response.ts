@@ -49,7 +49,7 @@ export type SseSource<C extends SseEvents | undefined = undefined> =
   | readonly SseSendOf<C>[]
   | Iterable<SseSendOf<C>>
   | AsyncIterable<SseSendOf<C>>
-  | ((writer: SseWriter<C>) => unknown);
+  | ((writer: SseWriter<C>) => void | PromiseLike<void>);
 
 /**
  * The options of {@link sseResponse}: a writer's, plus the request and
@@ -128,20 +128,22 @@ async function run<C extends SseEvents | undefined>(
 ): Promise<void> {
   try {
     if (typeof source === "function") {
-      await source(writer);
+      // Whatever the function returns is awaited: a promise holds the close.
+      const done: void | PromiseLike<void> = source(writer);
+      await done;
       return;
     }
     if (isAsyncIterable(source)) {
-      for await (const event of source as AsyncIterable<SseSendOf<C>>) {
+      for await (const event of source) {
         if (!(await writer.send(event))) return;
       }
     } else {
-      for (const event of source as Iterable<SseSendOf<C>>) {
+      for (const event of source) {
         if (!(await writer.send(event))) return;
       }
     }
     writer.close();
   } catch (error) {
-    failSseWriter(writer as unknown as SseWriter<SseEvents | undefined>, error);
+    failSseWriter(writer, error);
   }
 }

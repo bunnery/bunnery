@@ -2,6 +2,7 @@
  * Authorising by certificate: `requireClientCertificate()` refuses a request
  * without a believed client certificate, or with one that matches nothing.
  */
+import { readError } from "@bunnery/contract/lib/readError";
 import { ConfigError } from "../errors";
 import type { BunRequest } from "../BunRequest";
 import type { BunResponse } from "../BunResponse";
@@ -36,11 +37,14 @@ export interface RequireClientCertificateOptions {
   ) => boolean | Promise<boolean>;
 }
 
+/** Whether `list` is the set form of a {@link ThumbprintList}. */
+function isThumbprintSet(list: ThumbprintList): list is ReadonlySet<string> {
+  return list instanceof Set;
+}
+
 /** Whether `list` holds `value`. */
 function has(list: ThumbprintList, value: string): boolean {
-  return list instanceof Set
-    ? list.has(value)
-    : (list as readonly string[]).includes(value);
+  return isThumbprintSet(list) ? list.has(value) : list.includes(value);
 }
 
 /**
@@ -78,7 +82,7 @@ export function requireClientCertificate(
         set.add(normalizeThumbprint(value));
       } catch (error) {
         throw new ConfigError(
-          `requireClientCertificate(): ${(error as Error).message}`,
+          `requireClientCertificate(): ${readError(error).message}`,
         );
       }
     }

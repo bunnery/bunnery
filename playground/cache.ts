@@ -40,6 +40,7 @@
  */
 import type {
   BunHttpAdapter,
+  JsonSchemaLike,
   RouteResponseDoc,
   RouterHandler,
 } from "@bunnery/common";
@@ -127,12 +128,12 @@ const BUILT_SCHEMA = {
     builtAt: { type: "string", format: "date-time" },
   },
   required: ["route", "build", "builtAt"],
-} as const;
+} satisfies JsonSchemaLike;
 
 /** The 200 of a cached route whose body is the {@link BUILT_SCHEMA} (plus `extra` properties). */
 const builtResponse = (
   description: string,
-  extra: Record<string, { type: string; [key: string]: unknown }> = {},
+  extra: Record<string, JsonSchemaLike> = {},
   headers: NonNullable<RouteResponseDoc["headers"]> = CACHE_HEADERS,
 ): RouteResponseDoc => ({
   description,

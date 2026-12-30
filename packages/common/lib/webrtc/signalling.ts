@@ -36,7 +36,9 @@ import type {
   ChannelSpec,
 } from "../contract/channel";
 import type { SchemaWithJson } from "../contract/schemas";
+import type { JsonObject } from "@bunnery/contract/lib/json";
 import type { StandardSchemaV1 } from "../types/standardSchema";
+import type { Unchecked } from "../utils/unchecked";
 import { channelContract } from "../contract/channel";
 import { toConverter } from "../contract/schemas";
 
@@ -84,17 +86,17 @@ type Schema<T> = SchemaWithJson<T, T>;
 
 /** A check: given a value and where it sits, the issues it pushes or the value it keeps. */
 type Check = (
-  value: unknown,
+  value: Unchecked,
   path: readonly PropertyKey[],
   issues: StandardSchemaV1.Issue[],
-) => unknown;
+) => Unchecked;
 
 /** A field of an object check: its check, and whether it may be absent. */
 interface Field {
   /** The field's check. */
   readonly check: Check;
   /** The field's JSON Schema. */
-  readonly json: Record<string, unknown>;
+  readonly json: JsonObject;
   /** Whether the field may be absent. */
   readonly optional?: boolean;
 }
@@ -117,7 +119,7 @@ function text(min: number, max: number): Field {
 /** One of `values`. */
 function oneOf(values: readonly string[]): Field {
   return {
-    json: { type: "string", enum: values },
+    json: { type: "string", enum: [...values] },
     check(value, path, issues) {
       if (typeof value !== "string" || !values.includes(value)) {
         issues.push({
@@ -170,9 +172,9 @@ function object(fields: Readonly<Record<string, Field>>): Field {
         issues.push({ message: "Expected an object", path });
         return value;
       }
-      const out: Record<string, unknown> = {};
+      const out: Record<string, Unchecked> = {};
       for (const [key, field] of entries) {
-        const member = (value as Record<string, unknown>)[key];
+        const member: Unchecked = Reflect.get(value, key);
         if (member === undefined) {
           if (field.optional !== true) {
             issues.push({ message: "Required", path: [...path, key] });
@@ -209,6 +211,7 @@ function schema<T>(field: Field): Schema<T> {
       validate(value) {
         const issues: StandardSchemaV1.Issue[] = [];
         const out = field.check(value, [], issues);
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a hand-written schema's output: its field checks keep exactly the shape T names, which a table of fields cannot carry into the type
         return issues.length > 0 ? { issues } : { value: out as T };
       },
       jsonSchema: toConverter(field.json),
@@ -333,7 +336,7 @@ export type SignallingSpec<O extends SignallingOptions = SignallingOptions> =
 export function signallingContract<const O extends SignallingOptions>(
   options: O,
 ): ChannelContract<SignallingSpec<O>> {
-  const spec = {
+  const spec: SignallingSpec<O> = {
     ...options,
     receives: MESSAGES.receives,
     sends: MESSAGES.sends,
@@ -343,6 +346,6 @@ export function signallingContract<const O extends SignallingOptions>(
         "WebRTC signalling: join a room, then relay offers, answers and ICE candidates to a named peer in it",
       ...options.meta,
     },
-  } as unknown as SignallingSpec<O>;
+  };
   return channelContract(spec);
 }

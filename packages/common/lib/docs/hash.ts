@@ -4,8 +4,10 @@
  * greeting, a generated file's header and its `--check`, a
  * persisted query cache's buster.
  *
- * Imports nothing: Bun's `CryptoHasher` does the hashing.
+ * Imports nothing at run time: Bun's `CryptoHasher` does the hashing.
  */
+
+import type { Unchecked } from "../utils/unchecked";
 
 /**
  * JSON with every object's keys sorted, at every depth; arrays keep their
@@ -13,14 +15,14 @@
  * `JSON.stringify` leaves out (an `undefined` property, a function) is left
  * out here too.
  */
-function canonicalJson(value: unknown): string {
-  return JSON.stringify(value, (_key, child: unknown) => {
+function canonicalJson(value: Unchecked): string {
+  return JSON.stringify(value, (_key, child: Unchecked): Unchecked => {
     if (typeof child !== "object" || child === null || Array.isArray(child)) {
       return child;
     }
-    const sorted: Record<string, unknown> = {};
+    const sorted: Record<string, Unchecked> = {};
     for (const key of Object.keys(child).sort()) {
-      sorted[key] = (child as Record<string, unknown>)[key];
+      sorted[key] = Reflect.get(child, key);
     }
     return sorted;
   });
@@ -55,19 +57,19 @@ export function typesHash(documents: {
    * The OpenAPI document (`generateOpenApi(...).document`, or any OpenAPI
    * 3.x document). Default: none.
    */
-  readonly openapi?: Readonly<Record<string, unknown>>;
+  readonly openapi?: Readonly<Record<string, Unchecked>>;
   /**
    * The AsyncAPI document (`generateAsyncApi(...).document`, @bunnery/nest's
    * `gatewayAsyncApi(...)`, or any AsyncAPI 3.x document). Default: none.
    */
-  readonly asyncapi?: Readonly<Record<string, unknown>>;
+  readonly asyncapi?: Readonly<Record<string, Unchecked>>;
 }): string {
   if (typeof documents !== "object" || documents === null) {
     throw new TypeError(
       "typesHash(): expected { openapi?, asyncapi? }, the documents to hash",
     );
   }
-  const covered: Record<string, unknown> = {};
+  const covered: Record<string, Unchecked> = {};
   for (const name of ["asyncapi", "openapi"] as const) {
     const document = documents[name];
     if (document === undefined) continue;

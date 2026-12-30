@@ -41,6 +41,8 @@ import type {
 import type { ChannelContract } from "../contract/channel";
 import type { NextFunction, RouterHandler } from "../types/general";
 import type { SignallingOptions, SignallingSpec } from "./signalling";
+import type { ChannelSocket } from "../channel";
+import type { Unchecked } from "../utils/unchecked";
 import { defineChannel } from "../channel";
 import { channelErrorFrame } from "../contract/channel";
 
@@ -92,6 +94,9 @@ interface Member {
   readonly peer: string;
 }
 
+/** A socket of a signalling channel, as its handlers see it. */
+type RelaySocket = ChannelSocket<SignallingSpec>;
+
 /** The frame a handler is given beside its data. */
 interface Frame {
   /** The frame's correlation id, when it carried one. */
@@ -99,9 +104,10 @@ interface Frame {
 }
 
 /** A room's key: the socket's route params, sorted, so `{ a, b }` and `{ b, a }` are one room. */
-function roomOf(ws: ServerWebSocket<unknown>): string {
-  const params = (ws.data as { params?: Record<string, unknown> } | undefined)
-    ?.params;
+function roomOf(ws: RelaySocket): string {
+  const params: Readonly<Record<string, Unchecked>> | undefined =
+    ws.data.params;
+  // A socket the router did not upgrade may carry none: each check stays.
   if (params === undefined || params === null) return "[]";
   return JSON.stringify(
     Object.entries(params).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
@@ -136,17 +142,16 @@ export function signallingRelay<const O extends SignallingOptions>(
       "signallingRelay(): maxPeersPerRoom must be a whole number from 1 to 1024",
     );
   }
-  const channel = defineChannel(
-    contract as unknown as ChannelContract<SignallingSpec>,
-  );
+  const shared: ChannelContract<SignallingSpec> = contract;
+  const channel = defineChannel(shared);
   /** Each room's peers, by name. */
-  const rooms = new Map<string, Map<string, ServerWebSocket<unknown>>>();
+  const rooms = new Map<string, Map<string, RelaySocket>>();
   /** Each joined socket's place. */
   const members = new WeakMap<object, Member>();
 
   /** Answers `ws` with a `VALIDATION` error frame for the message `type`, its issue at `path` (value-free). */
   const refuse = (
-    ws: ServerWebSocket<unknown>,
+    ws: RelaySocket,
     type: string,
     path: string,
     message: string,
@@ -164,7 +169,7 @@ export function signallingRelay<const O extends SignallingOptions>(
   };
 
   /** Takes `ws` out of its room, telling the others; nothing when it never joined. */
-  const depart = (ws: ServerWebSocket<unknown>): void => {
+  const depart = (ws: RelaySocket): void => {
     const me = members.get(ws);
     if (me === undefined) return;
     members.delete(ws);
@@ -179,11 +184,11 @@ export function signallingRelay<const O extends SignallingOptions>(
 
   /** The peer `to` in the sender's room, or `undefined` after refusing the frame. */
   const target = (
-    ws: ServerWebSocket<unknown>,
+    ws: RelaySocket,
     type: string,
     to: string,
     frame: Frame,
-  ): { from: string; ws: ServerWebSocket<unknown> } | undefined => {
+  ): { from: string; ws: RelaySocket } | undefined => {
     const me = members.get(ws);
     if (me === undefined) {
       refuse(ws, type, "", "Join the room first", frame);
@@ -206,7 +211,7 @@ export function signallingRelay<const O extends SignallingOptions>(
       if (identify !== undefined) {
         let owned: string | undefined;
         try {
-          owned = identify(ws as ServerWebSocket<WebSocketClientData>);
+          owned = identify(ws);
         } catch {
           owned = undefined;
         }

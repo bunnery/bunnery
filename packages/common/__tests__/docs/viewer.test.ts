@@ -176,6 +176,20 @@ describe("the pages", () => {
     expect((await withPage("/asyncapi")).status).toBe(404);
   });
 
+  it("leaves out a pass-through option set to undefined, as JSON does", async () => {
+    for (const name of ["scalar", "swagger-ui", "rapidoc"] as const) {
+      const fetch = mounted({
+        openapi: OPENAPI_DOCUMENT,
+        viewer: { openapi: { name, theme: undefined, layout: "modern" } },
+      });
+      const response = await fetch("/");
+      expect(response.status, name).toBe(200);
+      const html = await response.text();
+      expect(html, name).toContain('"modern"');
+      expect(html, name).not.toContain("theme");
+    }
+  });
+
   it("serves Scalar at the mount root by default — the string and object forms agree", async () => {
     const pages: string[] = [];
     for (const spec of ["scalar", {}, { name: "scalar" }] as const) {

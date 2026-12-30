@@ -1,3 +1,5 @@
+import type { Thrown } from "../utils/thrown";
+
 /**
  * Why an upload was refused — multer's `MulterError` codes, plus the ones
  * @bunnery/common adds.
@@ -78,7 +80,7 @@ export interface UploadErrorOptions {
    */
   message?: string;
   /** The underlying error, when there is one. */
-  cause?: unknown;
+  cause?: Thrown;
 }
 
 /**

@@ -7,18 +7,14 @@
  * Standard JSON Schema companion spec takes the primary path instead
  * (`convert.ts`'s resolution).
  */
+import type { JsonValue } from "@bunnery/contract/lib/json";
 import type {
   ConvertContext,
   JsonSchemaConverter,
   JsonSchemaLike,
 } from "./convert";
-
-/** Whether `value` is a plain JSON-Schema-shaped object. */
-function isPlainObject(value: unknown): value is JsonSchemaLike {
-  if (typeof value !== "object" || value === null) return false;
-  const proto = Object.getPrototypeOf(value) as unknown;
-  return proto === Object.prototype || proto === null;
-}
+import type { Unchecked } from "../utils/unchecked";
+import { isPlainObject, readJsonObject, readJsonValue } from "./json";
 
 /**
  * zod, through the instance `toJSONSchema` the schema carries since zod 4.2
@@ -28,19 +24,21 @@ function isPlainObject(value: unknown): value is JsonSchemaLike {
  * transform becomes `{}` rather than an exception. Pinned against zod 4.6.1.
  */
 export const zodConverter: JsonSchemaConverter = (schema, context) => {
-  const toJSONSchema = (schema as { toJSONSchema?: unknown }).toJSONSchema;
+  const toJSONSchema: Unchecked = Reflect.get(schema, "toJSONSchema");
   if (typeof toJSONSchema !== "function") return undefined;
-  let json: unknown;
+  let json: Unchecked;
   try {
-    json = toJSONSchema.call(schema, {
-      target: context.dialect,
-      io: context.direction,
-      unrepresentable: "any",
-    });
+    json = Reflect.apply(toJSONSchema, schema, [
+      {
+        target: context.dialect,
+        io: context.direction,
+        unrepresentable: "any",
+      },
+    ]);
   } catch {
     return undefined;
   }
-  return isPlainObject(json) ? json : undefined;
+  return readJsonObject(json);
 };
 
 /**
@@ -51,18 +49,20 @@ export const zodConverter: JsonSchemaConverter = (schema, context) => {
  * measured: `string.integer.parse` → `{ type: "string", pattern: … }`).
  */
 export const arktypeConverter: JsonSchemaConverter = (schema, context) => {
-  const toJsonSchema = (schema as { toJsonSchema?: unknown }).toJsonSchema;
+  const toJsonSchema: Unchecked = Reflect.get(schema, "toJsonSchema");
   if (typeof toJsonSchema !== "function") return undefined;
-  let json: unknown;
+  let json: Unchecked;
   try {
-    json = toJsonSchema.call(schema, {
-      io: context.direction,
-      fallback: { morph: (ctx: { base: unknown }) => ctx.base },
-    });
+    json = Reflect.apply(toJsonSchema, schema, [
+      {
+        io: context.direction,
+        fallback: { morph: (ctx: { base: Unchecked }) => ctx.base },
+      },
+    ]);
   } catch {
     return undefined;
   }
-  return isPlainObject(json) ? json : undefined;
+  return readJsonObject(json);
 };
 
 /* ------------------------------------------------------------------ *
@@ -80,15 +80,15 @@ interface YupDescription {
   /** Whether `null` is allowed. */
   readonly nullable: boolean;
   /** The default, when one is set. */
-  readonly default?: unknown;
+  readonly default?: Unchecked;
   /** The allowed values (`oneOf`), mapped to `enum`. */
-  readonly oneOf: readonly unknown[];
+  readonly oneOf: readonly Unchecked[];
   /** The forbidden values (`notOneOf`), mapped to `not.enum`. */
-  readonly notOneOf: readonly unknown[];
+  readonly notOneOf: readonly Unchecked[];
   /** The checks, by name (`min`, `max`, `length`, `email`, `url`, `matches`, `integer`, …). */
   readonly tests: readonly {
     readonly name?: string;
-    readonly params?: Record<string, unknown>;
+    readonly params?: Readonly<Record<string, Unchecked>>;
   }[];
   /** An object's fields, by key. */
   readonly fields?: Record<string, YupDescription>;
@@ -197,14 +197,14 @@ function yupNode(
   if (type !== undefined) json.type = type;
 
   if (desc.oneOf.length > 0) {
-    json.enum = [...desc.oneOf, ...(desc.nullable ? [null] : [])];
+    json.enum = [...jsonList(desc.oneOf), ...(desc.nullable ? [null] : [])];
   }
   if (desc.notOneOf.length > 0) {
-    json.not = { enum: [...desc.notOneOf] };
+    json.not = { enum: jsonList(desc.notOneOf) };
   }
 
   if (desc.type === "object" && desc.fields !== undefined) {
-    const properties: Record<string, unknown> = {};
+    const properties: JsonSchemaLike = {};
     const required: string[] = [];
     for (const [key, field] of Object.entries(desc.fields)) {
       properties[key] = yupNode(field, dialect);
@@ -215,13 +215,11 @@ function yupNode(
   } else if (
     desc.type === "array" &&
     desc.innerType !== undefined &&
-    !Array.isArray(desc.innerType)
+    !isDescriptionList(desc.innerType)
   ) {
-    json.items = yupNode(desc.innerType as YupDescription, dialect);
-  } else if (desc.type === "tuple" && Array.isArray(desc.innerType)) {
-    json.prefixItems = (desc.innerType as readonly YupDescription[]).map(
-      (member) => yupNode(member, dialect),
-    );
+    json.items = yupNode(desc.innerType, dialect);
+  } else if (desc.type === "tuple" && isDescriptionList(desc.innerType)) {
+    json.prefixItems = desc.innerType.map((member) => yupNode(member, dialect));
     json.items = false;
   }
 
@@ -237,8 +235,38 @@ function yupNode(
     }
   }
 
-  if (desc.default !== undefined) json.default = desc.default;
+  if (desc.default !== undefined) {
+    const value = readJsonValue(desc.default);
+    if (value !== undefined) json.default = value;
+  }
   return json;
+}
+
+/** Each of `values` as JSON, as `JSON.stringify` writes a list (`null` for what it leaves out). */
+function jsonList(values: readonly Unchecked[]): JsonValue[] {
+  return values.map((value) => readJsonValue(value) ?? null);
+}
+
+/** Whether a yup node's `innerType` is a tuple's list of descriptions. */
+function isDescriptionList(
+  inner: YupDescription | readonly YupDescription[] | undefined,
+): inner is readonly YupDescription[] {
+  return Array.isArray(inner);
+}
+
+/** Whether `value` reads as a yup `describe()` node: an object with a string `type`, and `tests`, `oneOf` and `notOneOf` lists. */
+function isYupDescription(value: Unchecked): value is YupDescription {
+  return (
+    isPlainObject(value) &&
+    "type" in value &&
+    typeof value.type === "string" &&
+    "tests" in value &&
+    Array.isArray(value.tests) &&
+    "oneOf" in value &&
+    Array.isArray(value.oneOf) &&
+    "notOneOf" in value &&
+    Array.isArray(value.notOneOf)
+  );
 }
 
 /**
@@ -250,16 +278,16 @@ function yupNode(
  * degrades: the node emits what it has and no more.
  */
 export const yupConverter: JsonSchemaConverter = (schema, context) => {
-  const describe = (schema as { describe?: unknown }).describe;
+  const describe: Unchecked = Reflect.get(schema, "describe");
   if (typeof describe !== "function") return undefined;
-  let desc: unknown;
+  let desc: Unchecked;
   try {
-    desc = describe.call(schema);
+    desc = Reflect.apply(describe, schema, []);
   } catch {
     return undefined;
   }
-  if (!isPlainObject(desc) || typeof desc.type !== "string") return undefined;
-  return yupNode(desc as unknown as YupDescription, context.dialect);
+  if (!isYupDescription(desc)) return undefined;
+  return yupNode(desc, context.dialect);
 };
 
 /**
@@ -271,8 +299,8 @@ export const yupConverter: JsonSchemaConverter = (schema, context) => {
  * stale @bunnery/jobs or a hand-built lookalike.
  */
 export const bunJobsConverter: JsonSchemaConverter = (schema) => {
-  const json = (schema as { json?: unknown }).json;
-  return isPlainObject(json) ? json : undefined;
+  const json: Unchecked = Reflect.get(schema, "json");
+  return readJsonObject(json);
 };
 
 /**
@@ -302,14 +330,15 @@ export function valibotConverter<S>(
       readonly target?: "draft-2020-12" | "openapi-3.0";
       readonly errorMode?: "throw" | "warn" | "ignore";
     },
-  ) => unknown,
+  ) => Unchecked,
 ): JsonSchemaConverter {
   return (schema, context) => {
-    let json: unknown;
+    let json: Unchecked;
     try {
       // The cast: the converter is registered for the vendor whose schemas
       // the injected function converts — structurally, the rule this whole
       // module follows.
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a registered converter's schemas: the vendor's own, which the function injected for that vendor converts
       json = toJsonSchema(schema as S, {
         target: context.dialect,
         errorMode: "ignore",
@@ -317,6 +346,6 @@ export function valibotConverter<S>(
     } catch {
       return undefined;
     }
-    return isPlainObject(json) ? json : undefined;
+    return readJsonObject(json);
   };
 }

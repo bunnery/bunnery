@@ -16,6 +16,7 @@
  * CA to `NODE_EXTRA_CA_CERTS` or a browser is yours to decide. Exit status:
  * `0`, `1` when `openssl` fails, `2` for a usage error.
  */
+import { readError } from "@bunnery/contract/lib/readError";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
@@ -30,6 +31,19 @@ const USAGE = `Usage:
   bunnery-tls crl    --out <dir> --revoke <cert.pem>… [--days <n>] [--ca <ca.pem>]
 
 Certificates for development only. The system trust store is never touched.`;
+
+/** A command the tool runs. */
+type Command = "ca" | "server" | "client" | "crl";
+
+/** Whether `value` names a {@link Command}. */
+function isCommand(value: string | undefined): value is Command {
+  return (
+    value === "ca" ||
+    value === "server" ||
+    value === "client" ||
+    value === "crl"
+  );
+}
 
 /** A line saying what was written. */
 function wrote(what: string, issued: IssuedCertificate): string {
@@ -65,15 +79,12 @@ export function run(args: readonly string[]): {
       },
     });
   } catch (error) {
-    return { status: 2, text: `${(error as Error).message}\n${USAGE}` };
+    return { status: 2, text: `${readError(error).message}\n${USAGE}` };
   }
   const { positionals, values } = parsed;
   if (values.help === true) return { status: 0, text: USAGE };
   const command = positionals[0];
-  if (
-    positionals.length !== 1 ||
-    !["ca", "server", "client", "crl"].includes(command)
-  ) {
+  if (positionals.length !== 1 || !isCommand(command)) {
     return { status: 2, text: USAGE };
   }
   if (values.out === undefined)
@@ -129,19 +140,14 @@ export function run(args: readonly string[]): {
         text: `--name is required for a client certificate\n${USAGE}`,
       };
     }
-    const issued = issueCertificate(
-      out,
-      issuer,
-      command as "server" | "client",
-      {
-        name: values.name ?? "localhost",
-        dns: values.dns ?? (command === "server" ? ["localhost"] : undefined),
-        ips: values.ip ?? (command === "server" ? ["127.0.0.1"] : undefined),
-        uris: values.uri,
-        days: days ?? 365,
-        keepExisting: true,
-      },
-    );
+    const issued = issueCertificate(out, issuer, command, {
+      name: values.name ?? "localhost",
+      dns: values.dns ?? (command === "server" ? ["localhost"] : undefined),
+      ips: values.ip ?? (command === "server" ? ["127.0.0.1"] : undefined),
+      uris: values.uri,
+      days: days ?? 365,
+      keepExisting: true,
+    });
     return {
       status: 0,
       text: wrote(

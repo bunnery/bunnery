@@ -5,8 +5,10 @@
  * `ConfigError` comes from the codec (`signing.ts`), so @bunnery/jobs keeps
  * throwing its own.
  *
- * Browser-safe: no imports.
+ * Browser-safe: no run-time imports.
  */
+
+import type { LogFields } from "../logging";
 
 /**
  * Where a verifier remembers what it has seen. The built-in one is a bounded
@@ -48,7 +50,7 @@ const DEFAULT_MAX = 10_000;
  */
 export type EnvelopeConfigError = (
   message: string,
-  details?: Record<string, unknown>,
+  details?: LogFields,
 ) => Error;
 
 /**

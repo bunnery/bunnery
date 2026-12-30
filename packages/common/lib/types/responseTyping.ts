@@ -34,11 +34,12 @@ import type { StandardSchemaV1 } from "./standardSchema";
  *
  * @internal
  */
-// strict-types decision pending: D17, a top type that phantom shapes and specs are checked against
 export interface ResponseTypeSpec {
   /** The body `json()` takes; `never` when no JSON media type is declared. */
+  // eslint-disable-next-line no-restricted-syntax -- a type-level top: a phantom shape's widest value, which every declared shape is checked against
   json: unknown;
   /** The body `send()` takes (every declared media type's); `never` when none. */
+  // eslint-disable-next-line no-restricted-syntax -- a type-level top: a phantom shape's widest value, which every declared shape is checked against
   send: unknown;
   /** Declared header names (lower-case) to the value `set()`/`header()` take. */
   headers: object;

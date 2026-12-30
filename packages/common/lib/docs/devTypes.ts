@@ -60,7 +60,7 @@
  * the running server, which Bun finds by its address-derived `id`.)
  */
 import { readError } from "@bunnery/contract/lib/readError";
-import type { ServerWebSocket, WebSocketHandler } from "bun";
+import type { WebSocketHandler } from "bun";
 import { Buffer } from "node:buffer";
 import {
   mkdirSync,
@@ -80,6 +80,9 @@ import type { AsyncApiDocument, OpenApi31Document } from "./types";
 import { BunRouter } from "../BunRouter";
 import { toStandardSchema } from "../BunValidate";
 import { defineChannel } from "../channel";
+import type { ChannelSocket } from "../channel";
+import type { Thrown } from "../utils/thrown";
+import type { Unchecked } from "../utils/unchecked";
 import { attachContract, getContract } from "../contract/transport";
 import { ConfigError } from "../errors";
 import { generateAsyncApi } from "./asyncapi";
@@ -289,7 +292,7 @@ interface ChangedData {
 }
 
 /** Whether `value` is `{ [name]: string }`. */
-function isHashMap(value: unknown): value is Record<string, string> {
+function isHashMap(value: Unchecked): value is Record<string, string> {
   return (
     isRecord(value) &&
     Object.values(value).every((hash) => typeof hash === "string")
@@ -297,7 +300,9 @@ function isHashMap(value: unknown): value is Record<string, string> {
 }
 
 /** Whether `value` is a plain object. */
-function isRecord(value: unknown): value is Record<string, unknown> {
+function isRecord(
+  value: Unchecked,
+): value is Readonly<Record<string, Unchecked>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -381,9 +386,9 @@ interface Hub {
   /** The generated token, reused by the next `devTypes()` on this path. */
   token: string | undefined;
   /** Every open watcher socket. */
-  sockets: Set<ServerWebSocket<unknown>>;
+  sockets: Set<ChannelSocket>;
   /** The sockets greeted with `hello`, which `changed` goes to. */
-  greeted: WeakSet<ServerWebSocket<unknown>>;
+  greeted: WeakSet<ChannelSocket>;
   /** The hashes last announced (in a `hello` or a `changed`), as one key: the unnamed document's and each named one's. */
   announced: string | undefined;
   /** The `devTypes()` instance answering for the path now (the latest). */
@@ -409,24 +414,41 @@ interface Instance {
   /** Builds when stale, announces a moved hash to the greeted sockets, and returns the current build. */
   refresh: () => Promise<Built>;
   /** Sends `hello` to `ws` (after a refresh), echoing `id` — the `ping`'s, when it answers one. */
-  greet: (ws: ServerWebSocket<unknown>, id?: string) => Promise<void>;
+  greet: (ws: ChannelSocket, id?: string) => Promise<void>;
   /** The channel the instance sends on. */
   channel: DevTypesChannel | undefined;
   /** Logs a failure. */
-  fail: (message: string, error: unknown) => void;
+  fail: (message: string, error: Thrown) => void;
 }
 
 const REGISTRY_KEY = Symbol.for("@bunnery/common/devTypes");
 
 /** The registry on `globalThis`, created on first use. */
 function registry(): Registry {
-  const holder = globalThis as { [REGISTRY_KEY]?: Registry };
-  return (holder[REGISTRY_KEY] ??= {
+  const held: Unchecked = Reflect.get(globalThis, REGISTRY_KEY);
+  if (isRegistry(held)) return held;
+  const created: Registry = {
     hubs: new Map(),
     files: new Map(),
     exitHook: false,
     signalHooks: new Map(),
-  });
+  };
+  Reflect.set(globalThis, REGISTRY_KEY, created);
+  return created;
+}
+
+/** Whether `value` is the registry an earlier copy of this module left on `globalThis`. */
+function isRegistry(value: Unchecked): value is Registry {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "hubs" in value &&
+    value.hubs instanceof Map &&
+    "files" in value &&
+    value.files instanceof Map &&
+    "signalHooks" in value &&
+    value.signalHooks instanceof Map
+  );
 }
 
 /** The hub for `path`, created on first use. */
@@ -549,11 +571,16 @@ function dialHost(hostname: string | undefined): string {
     : hostname;
 }
 
+/** Whether `value` reads as a server a sync can follow: an object (its `port` and `hostname` are checked where they are read). */
+function isDevTypesServer(value: Unchecked): value is DevTypesServer {
+  return typeof value === "object" && value !== null;
+}
+
 /** Removes `file` when it still holds `token` (a later server's file is left alone). */
 function removeTokenFile(file: string, token: string): void {
   try {
-    const held = JSON.parse(readFileSync(file, "utf8")) as { token?: unknown };
-    if (held.token === token) unlinkSync(file);
+    const held: Unchecked = JSON.parse(readFileSync(file, "utf8"));
+    if (isRecord(held) && held.token === token) unlinkSync(file);
   } catch {
     // Gone already, or not ours to read: nothing to remove.
   }
@@ -1090,9 +1117,9 @@ export function devTypes(
     app.ws(wsPath, channelGuard, channel.checks(), handler, channel.options());
     // Hidden from the documents like the HTTP routes: the chain route's
     // terminal callback carries the doc (`describe()` cannot reach a ws()).
-    const chain = (
-      app.routes() as unknown as { callbacks: readonly unknown[] }[]
-    ).find((route) => route.callbacks.includes(channelGuard));
+    const chain = app
+      .routes()
+      .find((route) => route.callbacks.includes(channelGuard));
     const terminal = chain?.callbacks.at(-1);
     if (typeof terminal === "function") {
       attachRouteDoc(terminal, { hidden: true });
@@ -1163,6 +1190,7 @@ export function devTypes(
   };
 
   // Accessors, not copies: `tokenFile` follows the server.
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- Object.defineProperties() answers its target's type: the accessors and methods it defines are exactly the four DevTypesRouter adds to the router
   const result = Object.defineProperties(router, {
     token: { get: (): string => token, enumerable: true },
     tokenFile: { get: (): string | undefined => writtenFile, enumerable: true },
@@ -1170,25 +1198,33 @@ export function devTypes(
     close: { value: close },
   }) as DevTypesRouter;
 
-  /* A BunHttpAdapter: follow its server. */
-  const adapter = app as {
-    eventEmitter?: {
-      on?: (event: string, listener: (...args: unknown[]) => void) => unknown;
-    };
-    getBunServer?: () => DevTypesServer | undefined;
-  };
-  const emitter = adapter.eventEmitter;
-  if (typeof emitter?.on === "function") {
-    emitter.on("listening", (server) => {
-      listening(server as DevTypesServer);
-    });
-    emitter.on("close", () => {
-      close();
-    });
+  /* A BunHttpAdapter: follow its server (read structurally: this module
+   * does not import the adapter). */
+  const emitter: Unchecked =
+    "eventEmitter" in app ? Reflect.get(app, "eventEmitter") : undefined;
+  const on: Unchecked =
+    typeof emitter === "object" && emitter !== null
+      ? Reflect.get(emitter, "on")
+      : undefined;
+  if (typeof on === "function") {
+    Reflect.apply(on, emitter, [
+      "listening",
+      (server: Unchecked) => {
+        if (isDevTypesServer(server)) listening(server);
+      },
+    ]);
+    Reflect.apply(on, emitter, [
+      "close",
+      () => {
+        close();
+      },
+    ]);
   }
-  if (typeof adapter.getBunServer === "function") {
-    const server = adapter.getBunServer();
-    if (server !== undefined) listening(server);
+  const getBunServer: Unchecked =
+    "getBunServer" in app ? Reflect.get(app, "getBunServer") : undefined;
+  if (typeof getBunServer === "function") {
+    const server: Unchecked = Reflect.apply(getBunServer, app, []);
+    if (isDevTypesServer(server)) listening(server);
   }
   return result;
 }

@@ -30,6 +30,9 @@ import type { BunResponse } from "../BunResponse";
 import { BunRouter } from "../BunRouter";
 import { ConfigError } from "../errors";
 import type { RouterHandler } from "../types/general";
+import type { JsonObject } from "@bunnery/contract/lib/json";
+import type { Unchecked } from "../utils/unchecked";
+import { isJsonObject } from "./json";
 import type { AsyncApiDocument, OpenApi31Document } from "./types";
 import type { DocsCdnOptions, DocsPage } from "./viewer";
 import { registerSelfHostedViewer } from "./selfHosted";
@@ -70,7 +73,7 @@ export interface ViewerConfig<Name extends string = string> {
   /** The viewer. Default: the document's own (`"scalar"`, `"asyncapi"`). */
   name?: Name;
   /** The viewer's own configuration options, passed through. */
-  [option: string]: unknown;
+  [option: string]: Unchecked;
 }
 
 /** Options for {@link docsRouter}. */
@@ -126,10 +129,10 @@ export interface DocsRouterOptions {
 }
 
 /** The document's `info.title`, when it is a non-empty string. */
-function infoTitle(document: Record<string, unknown>): string | undefined {
+function infoTitle(document: JsonObject): string | undefined {
   const info = document.info;
-  if (typeof info !== "object" || info === null) return undefined;
-  const title = (info as { title?: unknown }).title;
+  if (!isJsonObject(info)) return undefined;
+  const title = info.title;
   return typeof title === "string" && title !== "" ? title : undefined;
 }
 
@@ -139,7 +142,7 @@ function normalizeViewer<Name extends string>(
   defaultName: Name,
   allowed: readonly Name[],
   what: string,
-): { name: Name; options: Record<string, unknown> } {
+): { name: Name; options: Record<string, Unchecked> } {
   if (
     typeof spec !== "string" &&
     (typeof spec !== "object" || spec === null || Array.isArray(spec))
@@ -160,7 +163,12 @@ function normalizeViewer<Name extends string>(
       { name },
     );
   }
-  return { name, options };
+  // An option set to `undefined` is left out, as JSON leaves it out.
+  const passed: Record<string, Unchecked> = {};
+  for (const [key, value] of Object.entries(options)) {
+    if (value !== undefined) passed[key] = value;
+  }
+  return { name, options: passed };
 }
 
 const OPENAPI_VIEWERS: readonly OpenApiViewerName[] = [

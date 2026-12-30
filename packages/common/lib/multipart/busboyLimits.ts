@@ -21,10 +21,8 @@ function oneMore<T>(limit: T): T | number {
  * more of each, as multer gives it since 2.5. Its other limits already count as
  * the app means them.
  */
-export function busboyLimits<T extends BusboyLimits>(
-  limits: T | undefined,
-): T & BusboyLimits {
-  const given = { ...limits } as T & BusboyLimits;
+export function busboyLimits(limits: BusboyLimits | undefined): BusboyLimits {
+  const given: BusboyLimits = { ...limits };
   given.fieldSize = oneMore(
     typeof given.fieldSize === "number" ? given.fieldSize : DEFAULT_FIELD_SIZE,
   );

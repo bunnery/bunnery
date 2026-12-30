@@ -21,7 +21,12 @@ import type { StandardSchemaV1 } from "../types/standardSchema";
 import { isPromiseLike, VARIANTS } from "../contract/model";
 import { markKind, markNested } from "../contract/schemas";
 import { sseTransport } from "../contract/sse";
-import { isSchema } from "../contract/transport";
+import {
+  checkContractDef,
+  isSchema,
+  makeContract,
+} from "../contract/transport";
+import type { Unchecked } from "../utils/unchecked";
 
 /**
  * The request view a `when` takes when nothing types it: every part a
@@ -33,7 +38,7 @@ import { isSchema } from "../contract/transport";
 export type UntypedValid = Partial<
   Record<
     "headers" | "cookies" | "signedCookies" | "params" | "query" | "body",
-    unknown
+    Unchecked
   >
 >;
 
@@ -91,7 +96,7 @@ export interface SseVariantSpec<S extends StandardSchemaV1 = StandardSchemaV1> {
     // eslint-disable-next-line @typescript-eslint/method-signature-style
     bivarianceHack(
       valid: UntypedValid,
-      req: unknown,
+      req: Unchecked,
     ): boolean | Promise<boolean>;
   }["bivarianceHack"];
   /** What documents say about when this variant is sent (a `when` cannot be described). */
@@ -193,8 +198,10 @@ export function sseVariants<
   if (names.length === 0) {
     throw new TypeError("sseVariants(): declares no variant");
   }
+  // A caller without types may pass anything: each check stays.
+  const given: Readonly<Record<string, SseVariantSpec>> = table;
   for (const name of names) {
-    const spec = (table as Record<string, unknown>)[name];
+    const spec: Unchecked = given[name];
     const at = `sseVariants(): variant ${JSON.stringify(name)}`;
     if (!isPlainObject(spec)) {
       throw new TypeError(
@@ -221,18 +228,21 @@ export function sseVariants<
       throw new TypeError(`${at}: description must be a string`);
     }
   }
-  const specs = names.map(
-    (name) => [name, (table as Record<string, SseVariantSpec>)[name]] as const,
-  );
-  const out = {
-    kind: "variants" as const,
+  const specs = names.map((name) => [name, given[name]] as const);
+  const props: StandardSchemaV1.Props<Unchecked, Unchecked> = {
+    version: 1,
+    vendor: "bun-common/sse",
+    validate: (value: Unchecked) => validateUnion(specs, value),
+  };
+  const out: SseVariants<T> = {
+    kind: "variants",
     table,
-    "~standard": {
-      version: 1 as const,
-      vendor: "bun-common/sse",
-      validate: (value: unknown) => validateUnion(specs, value),
-    },
-  } as unknown as SseVariants<T>;
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a variant union's Standard Schema: its result is the first matching variant's own, one of the table's outputs, which the type cannot follow through the loop over the table
+    "~standard": props as StandardSchemaV1.Props<
+      VariantData<T, "input">,
+      VariantData<T, "output">
+    >,
+  };
   Object.defineProperty(out, SSE_VARIANTS, { value: true, enumerable: false });
   return out;
 }
@@ -247,12 +257,13 @@ export function isSseVariants(value: unknown): value is SseVariants {
   return (
     typeof value === "object" &&
     value !== null &&
-    (value as { [SSE_VARIANTS]?: unknown })[SSE_VARIANTS] === true
+    SSE_VARIANTS in value &&
+    value[SSE_VARIANTS] === true
   );
 }
 
 /** One variant's verdict, as a Standard Schema result. */
-type UnionResult = StandardSchemaV1.Result<unknown>;
+type UnionResult = StandardSchemaV1.Result<Unchecked>;
 
 /**
  * The union's `validate`: the first variant (in declaration order) whose
@@ -261,7 +272,7 @@ type UnionResult = StandardSchemaV1.Result<unknown>;
  */
 function validateUnion(
   specs: readonly (readonly [string, SseVariantSpec])[],
-  value: unknown,
+  value: Unchecked,
 ): UnionResult | Promise<UnionResult> {
   const failed: StandardSchemaV1.Issue[] = [];
   const settle = (
@@ -319,7 +330,7 @@ function toVariantsDecl(variants: SseVariants): VariantsDecl {
 export interface SseEvents<
   E extends SseEventMap = SseEventMap,
   D extends SseDataFormat = SseDataFormat,
-> extends StandardSchemaV1<unknown, unknown> {
+> extends StandardSchemaV1<Unchecked, Unchecked> {
   /** Always `"sse"`. */
   readonly kind: "sse";
   /** The declared events (`message` is the name of an event with no `event:` line). */
@@ -329,9 +340,11 @@ export interface SseEvents<
 }
 
 /** Whether `value` is a plain object (a literal, or one with a null prototype). */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+function isPlainObject(
+  value: unknown,
+): value is Readonly<Record<string, Unchecked>> {
   if (typeof value !== "object" || value === null) return false;
-  const proto = Object.getPrototypeOf(value) as unknown;
+  const proto = Reflect.getPrototypeOf(value);
   return proto === Object.prototype || proto === null;
 }
 
@@ -342,7 +355,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  */
 export function streamProps(
   vendor: string,
-): StandardSchemaV1.Props<unknown, unknown> {
+): StandardSchemaV1.Props<Unchecked, Unchecked> {
   return {
     version: 1,
     vendor,
@@ -380,10 +393,18 @@ export function streamProps(
  *   {@link sseVariants} set, or `null`.
  * @param options `data` ({@link SseDataFormat}); default `"json"`.
  */
+export function sse<const E extends SseEventMap>(
+  events: E,
+  options?: SseOptions<"json">,
+): SseEvents<E, "json">;
 export function sse<
   const E extends SseEventMap,
   const D extends SseDataFormat = "json",
->(events: E, options?: SseOptions<D>): SseEvents<E, D> {
+>(events: E, options?: SseOptions<D>): SseEvents<E, D>;
+export function sse<const E extends SseEventMap>(
+  events: E,
+  options?: SseOptions,
+): SseEvents<E> {
   if (!isPlainObject(events)) {
     throw new TypeError("sse(): expected an object of event names");
   }
@@ -410,16 +431,31 @@ export function sse<
     }
     outbound[name] = { data: schema };
   }
-  const data = (options?.data ?? "json") as D;
+  const data = options?.data ?? "json";
+  // A caller without types may pass anything: the check stays.
   if (data !== "json" && data !== "text") {
     throw new TypeError('sse(): data must be "json" or "text"');
   }
-  const out: SseEvents<E, D> = {
+  const out: SseEvents<E> = {
     kind: "sse",
     events,
     data,
     "~standard": streamProps("bun-common/sse"),
   };
-  const contract: AnyContract = sseTransport.contract({ outbound } as never);
+  const contract: AnyContract = sseContract({ outbound });
   return markNested(markKind(out, "sse"), contract);
+}
+
+/**
+ * A contract of the `sse` transport from its declaration, checked as
+ * `sseTransport.contract()` checks one: for the records the typed factory
+ * does not take, an event's variants under the contract core's internal key.
+ * Internal.
+ *
+ * @param def The contract's sides.
+ * @internal
+ */
+export function sseContract<D extends object>(def: D): AnyContract {
+  checkContractDef(sseTransport.spec, def);
+  return makeContract(sseTransport.spec, def, {});
 }

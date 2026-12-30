@@ -6,6 +6,7 @@
  * option), and the `node:https` front (`serveMtls()`).
  */
 import { X509Certificate } from "node:crypto";
+import { parseJson } from "@bunnery/contract/lib/json";
 import type { BunRequest } from "../BunRequest";
 import { SOCKET_FREE } from "../utils/general";
 import { isVerifyingServer } from "./listener";
@@ -96,7 +97,8 @@ function readAltNames(text: string | undefined): {
         j += text.charCodeAt(j) === 92 /* \ */ ? 2 : 1;
       }
       try {
-        value = JSON.parse(text.slice(colon + 1, j + 1)) as string;
+        const parsed = parseJson(text.slice(colon + 1, j + 1));
+        value = typeof parsed === "string" ? parsed : text.slice(colon + 2, j);
       } catch {
         value = text.slice(colon + 2, j);
       }
@@ -170,10 +172,27 @@ export function setClientCertificate(
   SLOTS.set(req, certificate ?? NONE);
 }
 
-/** The socket-free exchange's certificate, as `FetchInit.clientCertificate` gave it. */
-interface FrontExchange {
-  /** The certificate the in-process caller vouched for. */
-  readonly clientCertificate?: X509Certificate | Uint8Array;
+/**
+ * The certificate a socket-free `fetch()` recorded on `request`, as
+ * `FetchInit.clientCertificate` gave it: `undefined` for a served request,
+ * `null` for a socket-free one that named none.
+ */
+function readFrontCertificate(
+  request: Request,
+): X509Certificate | Uint8Array | null | undefined {
+  if (!(SOCKET_FREE in request)) return undefined;
+  const exchange = request[SOCKET_FREE];
+  if (
+    typeof exchange !== "object" ||
+    exchange === null ||
+    !("clientCertificate" in exchange)
+  ) {
+    return null;
+  }
+  const given = exchange.clientCertificate;
+  return given instanceof X509Certificate || given instanceof Uint8Array
+    ? given
+    : null;
 }
 
 /**
@@ -184,14 +203,8 @@ interface FrontExchange {
  * @internal
  */
 export function hasFrontCertificate(req: BunRequest): boolean {
-  const exchange = (req.request as { [SOCKET_FREE]?: true | FrontExchange })[
-    SOCKET_FREE
-  ];
-  return (
-    exchange !== undefined &&
-    exchange !== true &&
-    exchange.clientCertificate !== undefined
-  );
+  const given = readFrontCertificate(req.request);
+  return given !== undefined && given !== null;
 }
 
 /**
@@ -214,14 +227,11 @@ export function clientCertificate(
 ): ClientCertificate | undefined {
   const slot = SLOTS.get(req);
   if (slot !== undefined) return slot === NONE ? undefined : slot;
-  const exchange = (req.request as { [SOCKET_FREE]?: true | FrontExchange })[
-    SOCKET_FREE
-  ];
-  if (exchange !== undefined) {
+  const given = readFrontCertificate(req.request);
+  if (given !== undefined) {
     // Socket-free: no handshake happened, so only a certificate the caller
     // named counts.
-    const given = exchange === true ? undefined : exchange.clientCertificate;
-    if (given === undefined) {
+    if (given === null) {
       SLOTS.set(req, NONE);
       return undefined;
     }

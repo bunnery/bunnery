@@ -592,4 +592,42 @@ describe("resume", () => {
       ["gap"],
     );
   });
+
+  it("replays pre-encoded bytes as send() takes them: as they are on an untyped writer", async () => {
+    const writer = new SseWriter({
+      heartbeatMs: 0,
+      open: false,
+      lastEventId: "1",
+      resume: () => [
+        new TextEncoder().encode("data: bytes\n\n"),
+        { data: "after" },
+      ],
+    });
+    setTimeout(() => writer.close(), 50);
+    expect(eventsOf((await readAll(writer)).text).map((e) => e.data)).toEqual([
+      "bytes",
+      "after",
+    ]);
+  });
+
+  it("refuses replayed bytes on a writer with a contract, as send() does", async () => {
+    let failure: Error | undefined;
+    const writer = new SseWriter({
+      heartbeatMs: 0,
+      open: false,
+      contract: Events,
+      lastEventId: "1",
+      // Bytes a writer with a contract is not typed to take: a caller without types.
+      resume: (() => [
+        new TextEncoder().encode("data: bytes\n\n"),
+      ]) as unknown as () => undefined,
+      onError: (error, w) => {
+        failure = error instanceof Error ? error : undefined;
+        w.close();
+      },
+    });
+    expect((await readAll(writer)).text).toBe("");
+    expect(failure).toBeInstanceOf(TypeError);
+    expect(failure?.message).toContain("takes no pre-encoded bytes");
+  });
 });

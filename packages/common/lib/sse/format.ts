@@ -20,8 +20,10 @@
  *   heartbeat).
  * - The byte order mark is never written.
  *
- * Browser-safe: it imports nothing.
+ * Browser-safe: it imports nothing at run time.
  */
+
+import type { Unchecked } from "../utils/unchecked";
 
 /**
  * One block of an event stream: an event, a comment, or an `id:`/`retry:`
@@ -35,7 +37,7 @@ export interface SseMessage {
    * `JSON.stringify`ed. Each line becomes one `data:` line. `undefined`:
    * no data (an event with an `event:` still gets one empty `data:` line).
    */
-  readonly data?: unknown;
+  readonly data?: Unchecked;
   /** The `event:` name; a client calls an event without one `message`. No CR or LF. */
   readonly event?: string;
   /**
@@ -132,7 +134,7 @@ export function formatSseBlock(
  * @param data The message's data.
  * @internal
  */
-export function sseDataText(data: unknown): string | undefined {
+export function sseDataText(data: Unchecked): string | undefined {
   if (data === undefined) return undefined;
   if (typeof data === "string") return data;
   // `undefined` for a value JSON cannot represent, whatever the lib's type says.

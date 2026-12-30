@@ -47,7 +47,7 @@ export const DEFAULT_FIELD_NAME_LIMITS: Readonly<FieldNameLimits> =
  *   so not an {@link UploadError}.
  */
 export function validateFieldNameLimits(
-  limits: Partial<Record<keyof FieldNameLimits, unknown>> | undefined,
+  limits: Partial<Record<keyof FieldNameLimits, number | null>> | undefined,
 ): void {
   if (limits == null) {
     return;
@@ -78,15 +78,14 @@ export function validateFieldNameLimits(
  *   `Infinity` (see {@link validateFieldNameLimits}).
  */
 export function resolveFieldNameLimits(
-  limits: Partial<Record<keyof FieldNameLimits, unknown>> | undefined,
+  limits: Partial<Record<keyof FieldNameLimits, number | null>> | undefined,
 ): FieldNameLimits {
   validateFieldNameLimits(limits);
   return {
     fieldNestingDepth:
-      (limits?.fieldNestingDepth as number | null | undefined) ??
-      DEFAULT_FIELD_NAME_LIMITS.fieldNestingDepth,
+      limits?.fieldNestingDepth ?? DEFAULT_FIELD_NAME_LIMITS.fieldNestingDepth,
     fieldArrayIndexLimit:
-      (limits?.fieldArrayIndexLimit as number | null | undefined) ??
+      limits?.fieldArrayIndexLimit ??
       DEFAULT_FIELD_NAME_LIMITS.fieldArrayIndexLimit,
   };
 }

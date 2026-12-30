@@ -45,6 +45,10 @@
  */
 import { readError } from "@bunnery/contract/lib/readError";
 import type { ServerWebSocket, WebSocketHandler } from "bun";
+import type { WebSocketClientData } from "../BunWebSocket";
+import type { RouteCallback } from "../utils/route";
+import type { Thrown } from "../utils/thrown";
+import type { Unchecked } from "../utils/unchecked";
 import type { BunRequest } from "../BunRequest";
 import type { BunResponse } from "../BunResponse";
 import type { BunServer, NextFunction, RouterHandler } from "../types/general";
@@ -156,6 +160,9 @@ interface LiveSocketData {
   readonly req?: BunRequest;
 }
 
+/** A live socket's data, as the router's upgrade fills it: the hub's {@link LiveSocketData} under `custom`. */
+type LiveWsData = WebSocketClientData<LiveSocketData | undefined>;
+
 /** The tags of a request, sorted by {@link LiveInvalidationOptions.authorizeTag}. */
 interface Verdict {
   /** The tags it may hold, in the order asked. */
@@ -175,7 +182,7 @@ function judge(
   authorizeTag: AuthorizeTag,
   logger: Logger,
 ): Verdict | Promise<Verdict> {
-  const refused = (tag: string, error: unknown): false => {
+  const refused = (tag: string, error: Thrown): false => {
     logger.error(
       "liveInvalidation(): authorizeTag failed, so the tag is refused",
       { tag, error: readError(error) },
@@ -189,7 +196,7 @@ function judge(
       return answer instanceof Promise
         ? answer.then(
             (value) => value === true,
-            (error: unknown) => refused(tag, error),
+            (error: Thrown) => refused(tag, error),
           )
         : answer === true;
     } catch (error) {
@@ -200,9 +207,11 @@ function judge(
     granted: tags.filter((_tag, at) => allowed[at]),
     denied: tags.filter((_tag, at) => !allowed[at]),
   });
-  return answers.some((answer) => answer instanceof Promise)
-    ? Promise.all(answers).then(sort)
-    : sort(answers as boolean[]);
+  return answers.every(
+    (answer): answer is boolean => typeof answer === "boolean",
+  )
+    ? sort(answers)
+    : Promise.all(answers).then(sort);
 }
 
 /**
@@ -219,10 +228,10 @@ function judge(
  * @throws TypeError for a tag that is not such a string.
  */
 export function publishTags(tags: readonly string[]): void {
-  const given: unknown = tags;
-  if (!Array.isArray(given))
+  // A caller without types may pass anything: each check stays.
+  if (!Array.isArray(tags))
     throw new TypeError("publishTags(): expected an array of tags");
-  for (const tag of given as readonly unknown[]) {
+  for (const tag of tags) {
     if (!isTag(tag))
       throw new TypeError(
         `publishTags(): a tag is a string of 1 to ${LIVE_MAX_TAG_LENGTH} characters`,
@@ -248,7 +257,7 @@ const PLACEHOLDER = /\{([^{}]+)\}/g;
  */
 export function fillTagTemplates(
   templates: readonly string[],
-  params: Readonly<Record<string, unknown>> | undefined,
+  params: Readonly<Record<string, Unchecked>> | undefined,
 ): string[] {
   const out: string[] = [];
   for (const template of templates) {
@@ -280,17 +289,22 @@ export function fillTagTemplates(
  */
 const SELF_PUBLISHING_METADATA = "bun:invalidates";
 
-/** The reflect-metadata polyfill's reader, when it is loaded; read structurally. */
-const reflectMeta = Reflect as unknown as {
-  getMetadata?: (key: unknown, target: object) => unknown;
-};
+/** The global `Reflect`, read structurally for the reflect-metadata polyfill's reader. */
+const reflect: object = Reflect;
+
+/** Whether `holder` has the reflect-metadata polyfill's reader (a Nest application's `Reflect` always does). */
+function hasMetadataReader(holder: object): holder is {
+  getMetadata: (key: string, target: object) => Unchecked;
+} {
+  return "getMetadata" in holder && typeof holder.getMetadata === "function";
+}
 
 /** Whether `callback` publishes its own invalidations (see {@link SELF_PUBLISHING_METADATA}). */
-function publishesItself(callback: unknown): boolean {
+function publishesItself(callback: RouteCallback | undefined): boolean {
   return (
-    (typeof callback === "function" ||
-      (typeof callback === "object" && callback !== null)) &&
-    reflectMeta.getMetadata?.(SELF_PUBLISHING_METADATA, callback) !== undefined
+    callback !== undefined &&
+    hasMetadataReader(reflect) &&
+    reflect.getMetadata(SELF_PUBLISHING_METADATA, callback) !== undefined
   );
 }
 
@@ -308,9 +322,7 @@ function invalidatesOnSuccess(
 ): void {
   res.whenResponded((response) => {
     if (response.status < 200 || response.status >= 300) return;
-    const callbacks = (req.route as { callbacks?: readonly unknown[] } | null)
-      ?.callbacks;
-    const terminal = callbacks?.at(-1);
+    const terminal = req.route?.callbacks.at(-1);
     if (publishesItself(terminal)) return;
     const templates = routeDocFor(terminal)?.cache?.invalidates;
     if (templates === undefined || templates.length === 0) return;
@@ -347,7 +359,7 @@ function parseEventId(value: string): LiveCursor | undefined {
 }
 
 /** The `tag` query values, as a list. */
-function queryTags(value: unknown): string[] {
+function readQueryTags(value: Unchecked): string[] {
   const list = Array.isArray(value)
     ? value
     : value === undefined
@@ -389,7 +401,7 @@ function sseHandlerFor(
   logger: Logger,
 ): (req: BunRequest, res: BunResponse) => void | Promise<void> {
   return (req, res) => {
-    const tags = queryTags(req.query.tag).slice(0, MAX_SUBSCRIBED);
+    const tags = readQueryTags(req.query.tag).slice(0, MAX_SUBSCRIBED);
     if (tags.length === 0) {
       res.status(400);
       res.json({ error: "Name the tags to watch: ?tag=<tag>, repeated" });
@@ -482,9 +494,8 @@ function stream(
  * ------------------------------------------------------------------ */
 
 /** A socket opened: its state, and its server counted. */
-function opened(ws: ServerWebSocket<unknown>, channel: LiveChannel): void {
-  const data = ws.data as { custom?: LiveSocketData } | undefined;
-  const server = data?.custom?.server;
+function opened(ws: ServerWebSocket<LiveWsData>, channel: LiveChannel): void {
+  const server = ws.data.custom?.server;
   hub.sockets.set(ws, { tags: new Set(), server });
   // Every socket hears a gap (the bus's), whatever tags it holds.
   ws.subscribe(GAP_TOPIC);
@@ -495,7 +506,7 @@ function opened(ws: ServerWebSocket<unknown>, channel: LiveChannel): void {
 }
 
 /** A socket closed: its tags and its server released. */
-function closed(ws: ServerWebSocket<unknown>): void {
+function closed(ws: object): void {
   const state = hub.sockets.get(ws);
   if (state === undefined) return;
   hub.sockets.delete(ws);
@@ -637,15 +648,17 @@ export function liveInvalidation(
         return cursorNow();
       },
     });
-    const handler: WebSocketHandler<never> = {
-      ...inner,
+    // The channel's handler takes any socket; seen as the live sockets' own.
+    const live: WebSocketHandler<LiveWsData> = inner;
+    const handler: WebSocketHandler<LiveWsData> = {
+      ...live,
       open(ws) {
-        void inner.open?.(ws);
+        void live.open?.(ws);
         opened(ws, channel);
       },
       close(ws, code, reason) {
         closed(ws);
-        void inner.close?.(ws, code, reason);
+        void live.close?.(ws, code, reason);
       },
     };
     const contract = getContract(inner);

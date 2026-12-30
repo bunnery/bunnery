@@ -28,7 +28,12 @@ import type {
   UploadOptions,
 } from "../lib/multipart";
 import type { DiskStorage, MemoryStorage } from "../lib/multipart/storage";
-import type { MultiPartFileRecord, RouterHandler } from "../lib/types/general";
+import type {
+  MultiPartFileRecord,
+  NextFunction,
+  RouterHandler,
+} from "../lib/types/general";
+import type { BunResponse } from "../lib/BunResponse";
 import { cors } from "../lib/cors";
 import { transformUploadOptions } from "../lib/multipart";
 import {
@@ -69,7 +74,12 @@ type _eitherIsMiddleware = Expect<Equal<typeof _either, CorsMiddleware>>;
 
 // It is an ordinary router handler, and always settles asynchronously.
 type _handler = Expect<Extends<CorsMiddleware, RouterHandler>>;
-type _async = Expect<Equal<ReturnType<CorsMiddleware>, Promise<unknown>>>;
+type _async = Expect<
+  Equal<
+    ReturnType<CorsMiddleware>,
+    Promise<ReturnType<NextFunction> | BunResponse>
+  >
+>;
 
 // @ts-expect-error — an origin is a boolean, string, RegExp or array of them.
 cors({ origin: 42 });

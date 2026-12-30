@@ -4,6 +4,7 @@
  */
 import { X509Certificate } from "node:crypto";
 import { readFileSync } from "node:fs";
+import type { TLSOptions } from "bun";
 import { ConfigError } from "../errors";
 import { resolveLogger } from "../logging";
 import type { LoggerLike } from "../logging";
@@ -68,33 +69,33 @@ function isBunFile(value: unknown): value is Bun.BunFile {
     typeof value === "object" &&
     value !== null &&
     !(value instanceof Uint8Array) &&
-    typeof (value as Bun.BunFile).name === "string" &&
-    typeof (value as Bun.BunFile).text === "function"
+    "name" in value &&
+    typeof value.name === "string" &&
+    "text" in value &&
+    typeof value.text === "function"
+  );
+}
+
+/** Whether `value` is one PEM part: a string, bytes or a `Bun.file()`. */
+function isPemPart(value: unknown): value is string | Uint8Array | Bun.BunFile {
+  return (
+    typeof value === "string" || value instanceof Uint8Array || isBunFile(value)
   );
 }
 
 /** Whether `value` is a non-empty {@link PemInput}. */
-function isPemInput(value: unknown): boolean {
+function isPemInput(value: unknown): value is PemInput {
   if (typeof value === "string") return value.trim() !== "";
   if (value instanceof Uint8Array) return value.length > 0;
   if (isBunFile(value)) return true;
-  return (
-    Array.isArray(value) &&
-    value.length > 0 &&
-    value.every(
-      (item: unknown) =>
-        typeof item === "string" ||
-        item instanceof Uint8Array ||
-        isBunFile(item),
-    )
-  );
+  return Array.isArray(value) && value.length > 0 && value.every(isPemPart);
 }
 
 /**
  * The PEM text of `input`, read synchronously (a `Bun.file()` from disk), or
  * `undefined` when it cannot be read.
  */
-export function pemText(input: unknown): string | undefined {
+export function pemText(input: PemInput): string | undefined {
   try {
     if (typeof input === "string") return input;
     if (input instanceof Uint8Array) return new TextDecoder().decode(input);
@@ -175,6 +176,13 @@ export function certificateExpiry(
     .sort((a, b) => a.validTo.getTime() - b.validTo.getTime());
 }
 
+/** Whether `tls` is a list of per-`serverName` entries. */
+function isTlsList(
+  tls: TLSOptions | readonly TLSOptions[] | null | undefined,
+): tls is readonly TLSOptions[] {
+  return Array.isArray(tls);
+}
+
 /**
  * Throws a {@link ConfigError} when `tls` claims client certificates
  * (`requestCert: true`) but would not verify them:
@@ -188,16 +196,11 @@ export function certificateExpiry(
  *
  * A `tls` that does not ask for client certificates passes.
  */
-export function checkMtlsTls(tls: unknown): void {
-  if (Array.isArray(tls)) {
-    if (
-      tls.some(
-        (entry) =>
-          typeof entry === "object" &&
-          entry !== null &&
-          (entry as { requestCert?: unknown }).requestCert === true,
-      )
-    ) {
+export function checkMtlsTls(
+  tls: TLSOptions | readonly TLSOptions[] | null | undefined,
+): void {
+  if (isTlsList(tls)) {
+    if (tls.some((entry) => entry.requestCert === true)) {
       throw new ConfigError(
         "mtls: a per-serverName tls array cannot require client certificates: Bun skips a per-name requestCert when the client sends no SNI, so the protected host stays reachable without a certificate. Require client certificates on the whole listener instead.",
       );
@@ -205,11 +208,7 @@ export function checkMtlsTls(tls: unknown): void {
     return;
   }
   if (typeof tls !== "object" || tls === null) return;
-  const options = tls as {
-    requestCert?: unknown;
-    rejectUnauthorized?: unknown;
-    ca?: unknown;
-  };
+  const options = tls;
   if (options.requestCert !== true) return;
   if (options.rejectUnauthorized === false) {
     throw new ConfigError(
@@ -309,17 +308,15 @@ export function mtls(options: MtlsOptions): MtlsTls {
       "mtls(): expected an options object with cert, key and clientCa (a per-serverName array cannot require client certificates)",
     );
   }
-  const given = options as MtlsOptions & {
-    rejectUnauthorized?: unknown;
-    requestCert?: unknown;
-    ca?: unknown;
-  };
-  if (given.rejectUnauthorized === false || given.requestCert === false) {
+  if (
+    ("rejectUnauthorized" in options && options.rejectUnauthorized === false) ||
+    ("requestCert" in options && options.requestCert === false)
+  ) {
     throw new ConfigError(
       'mtls(): it always requires and verifies the client certificate; rejectUnauthorized: false and requestCert: false would verify nothing. Use serveMtls() with mode "request" to let routes decide.',
     );
   }
-  if (given.ca !== undefined) {
+  if ("ca" in options && options.ca !== undefined) {
     throw new ConfigError(
       "mtls(): name the client CA clientCa, not ca, so it is not mistaken for the server's own chain",
     );

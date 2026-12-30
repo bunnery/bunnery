@@ -16,6 +16,7 @@
  * generator (`./asyncapi`) or the socket itself — types only, no runtime edge.
  */
 import type { StandardSchemaV1 } from "../types/standardSchema";
+import type { JsonValue } from "@bunnery/contract/lib/json";
 import type { JsonSchemaLike } from "./convert";
 
 /** One message on a channel. */
@@ -33,7 +34,7 @@ export interface WsMessageDoc {
    * Named examples of the payload, validated against it in the generator's
    * tests. Default: none.
    */
-  examples?: Readonly<Record<string, unknown>>;
+  examples?: Readonly<Record<string, JsonValue>>;
   /**
    * The message id this one is answered with, for a request/response pair
    * (AsyncAPI `operation.reply`). Names a key of the opposite map. Default:

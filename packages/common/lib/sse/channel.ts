@@ -45,6 +45,8 @@ import { resolveLogger } from "../logging";
 import { encodeSseEvent, formatSseBlock, sseDataText } from "./format";
 import { sseResponse } from "./response";
 import { compileVariants, NOT_VARIANTS, SseVariantChecker } from "./variants";
+import type { SseGuard, SseVariantVerdict, SseWire } from "./variants";
+import type { Thrown } from "../utils/thrown";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -204,7 +206,7 @@ export interface SseChannelOptions<
    * channel's bytes (which is then closed and dropped). Default: logged
    * (with `writer.logger`, or a console logger).
    */
-  readonly onError?: (error: unknown) => void;
+  readonly onError?: (error: Thrown) => void;
 }
 
 /** How one subscriber joins: its topics, and the `Last-Event-ID` to resume from. */
@@ -246,9 +248,9 @@ interface SseChannelResponse {
   /** Opens the event stream (`res.sse()`). */
   sse: (options?: SseWriterOptions) => SseWriter;
   /** Sets the status, for the `204` of a closed channel. */
-  status: (code: number) => unknown;
+  status: (code: number) => void;
   /** Ends the response, for the `204` of a closed channel. */
-  end: () => unknown;
+  end: () => void;
 }
 
 /** The options of {@link SseChannel.handler}. */
@@ -309,9 +311,6 @@ const READY: Promise<void> = Promise.resolve();
 /** The default logger, made on first use. */
 let defaultLogger: Logger | undefined;
 
-/** The contract core's sender guard, over `{ event, data, id }`. */
-type EventGuard = (message: unknown) => unknown;
-
 /**
  * A broadcast channel of event streams. Make one with
  * {@link createSseChannel}; see the module's documentation for what it
@@ -368,7 +367,7 @@ export class SseChannel<C extends SseEvents | undefined = undefined> {
   /** The contract's data format; `undefined` without one. */
   readonly #format: SseDataFormat | undefined;
   /** The contract's sender guard for events without variants; `undefined` when it checks nothing. */
-  readonly #guard: EventGuard | undefined;
+  readonly #guard: SseGuard | undefined;
   /** The checks of the contract's `sseVariants()` events, over the union; `undefined` without. */
   readonly #variants: SseVariantChecker | undefined;
 
@@ -414,11 +413,13 @@ export class SseChannel<C extends SseEvents | undefined = undefined> {
           whenless: true,
         });
       }
-      const guard = createSender(checked, "outbound", {
+      const sender = createSender(checked, "outbound", {
         policy,
         logger: this.#log(),
       });
-      this.#guard = guard.checks ? (guard as unknown as EventGuard) : undefined;
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions, no-restricted-syntax -- sse()'s facade: an sse() declaration's events are erased to AnyContract once their names leave the type; the sends are typed by the declaration the caller names, and its schemas check them at run time
+      const guard = sender as unknown as SseGuard;
+      this.#guard = guard.checks ? guard : undefined;
     }
     this.#origin = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
     this.#idPrefix = options.idPrefix ?? `${this.#origin}.`;
@@ -450,7 +451,7 @@ export class SseChannel<C extends SseEvents | undefined = undefined> {
    * @param options The subscriber's topics and `Last-Event-ID`.
    */
   subscribe(
-    _req: unknown,
+    _req: object | undefined,
     res: SseChannelResponse,
     options: SseSubscribeOptions = {},
   ): SseSubscription | undefined {
@@ -472,7 +473,7 @@ export class SseChannel<C extends SseEvents | undefined = undefined> {
    * @param options The subscribers' topics.
    * @typeParam Req The request type the topics function reads, from its annotation.
    */
-  handler<Req = unknown>(
+  handler<Req extends object = object>(
     options: SseHandlerOptions<Req> = {},
   ): (req: NoInfer<Req>, res: SseChannelResponse) => void {
     const { topics } = options;
@@ -699,7 +700,7 @@ export class SseChannel<C extends SseEvents | undefined = undefined> {
   }
 
   /** Reports an error of `initial` or a transport. */
-  #error(error: unknown, what: string): void {
+  #error(error: Thrown, what: string): void {
     const hook = this.#options.onError;
     if (hook === undefined) {
       this.#log().error(`an event channel's ${what} failed`, {
@@ -725,7 +726,11 @@ export class SseChannel<C extends SseEvents | undefined = undefined> {
   #check(message: SseMessage): void {
     // The variant checker answers `undefined` for an event it passes, so
     // its absence is tested, not its answer.
-    let verdict: unknown =
+    let verdict:
+      | SseVariantVerdict
+      | SseWire
+      | ContractError
+      | Promise<SseWire | ContractError> =
       this.#variants === undefined
         ? NOT_VARIANTS
         : this.#variants.check(message);
@@ -991,7 +996,7 @@ export class SseChannel<C extends SseEvents | undefined = undefined> {
   #startHeartbeat(): void {
     if (this.#heartbeatMs === 0 || this.#timer !== undefined) return;
     const timer = setInterval(() => this.#beat(), this.#heartbeatMs);
-    (timer as { unref?: () => void }).unref?.();
+    timer.unref?.();
     this.#timer = timer;
   }
 

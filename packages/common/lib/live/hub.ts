@@ -13,7 +13,6 @@
  *   `seq` of its own, sends `gap` to every socket and stream, and makes every
  *   cursor before it resume as a gap.
  */
-import type { ServerWebSocket } from "bun";
 import type { Channel } from "../channel";
 import type { BunServer } from "../types/general";
 import type { LiveCursor, LiveInvalidate, liveContract } from "./contract";
@@ -80,7 +79,7 @@ export interface Hub {
   /** The SSE subscribers. */
   readonly streams: Set<Stream>;
   /** Every live socket's state. */
-  readonly sockets: WeakMap<ServerWebSocket<unknown>, SocketState>;
+  readonly sockets: WeakMap<object, SocketState>;
 }
 
 /** The hub. */

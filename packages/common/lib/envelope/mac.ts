@@ -85,6 +85,7 @@ async function importKey(key: Uint8Array): Promise<CryptoKey> {
   // declarations take only an `ArrayBuffer`-backed view (`benchmarks/`'s).
   const id = toHex(
     new Uint8Array(
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- WebCrypto reads any Uint8Array; its type names an ArrayBuffer-backed one
       await crypto.subtle.digest("SHA-256", key as Uint8Array<ArrayBuffer>),
     ),
   );
@@ -92,6 +93,7 @@ async function importKey(key: Uint8Array): Promise<CryptoKey> {
   if (found === undefined) {
     found = crypto.subtle.importKey(
       "raw",
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- WebCrypto reads any Uint8Array; its type names an ArrayBuffer-backed one
       key as Uint8Array<ArrayBuffer>,
       { name: "HMAC", hash: "SHA-256" },
       false,
@@ -113,6 +115,7 @@ export const subtleHmacSha256: HmacSha256 = async (key, message) =>
     await crypto.subtle.sign(
       "HMAC",
       await importKey(key),
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- WebCrypto reads any Uint8Array; its type names an ArrayBuffer-backed one
       message as Uint8Array<ArrayBuffer>,
     ),
   );

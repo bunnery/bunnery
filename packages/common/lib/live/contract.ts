@@ -35,7 +35,9 @@
  * the contract core (`@bunnery/contract`), so a browser client can
  * bundle it.
  */
+import type { JsonObject } from "@bunnery/contract/lib/json";
 import type { StandardSchemaV1 } from "../types/standardSchema";
+import type { Unchecked } from "../utils/unchecked";
 import { channelContract } from "../contract/channel";
 
 /** The most tags one `subscribe`, `unsubscribe` or `invalidate` frame carries. */
@@ -59,40 +61,45 @@ type LiveSchema<T> = StandardSchemaV1<T, T> & {
     /** The JSON Schema converter (Standard JSON Schema), the same both ways. */
     readonly jsonSchema: {
       /** The JSON Schema of what it accepts. */
-      readonly input: () => Record<string, unknown>;
+      readonly input: () => JsonObject;
       /** The JSON Schema of what it produces. */
-      readonly output: () => Record<string, unknown>;
+      readonly output: () => JsonObject;
     };
   };
 };
 
 /**
- * A synchronous schema from a check and a JSON Schema: `check` answers the
- * issues (none: valid), the value passing through unchanged.
+ * A synchronous schema from a check and a JSON Schema: `check` pushes the
+ * issues it finds onto `issues` and answers whether there were none, the value
+ * passing through unchanged.
  */
-function liveSchema<T>(
-  check: (value: Record<string, unknown>) => Issue[],
-  json: Record<string, unknown>,
+function liveSchema<T extends object>(
+  check: (value: object, issues: Issue[]) => value is T,
+  json: JsonObject,
 ): LiveSchema<T> {
-  const copy = (): Record<string, unknown> =>
-    JSON.parse(JSON.stringify(json)) as Record<string, unknown>;
+  const copy = (): JsonObject => structuredClone(json);
   return {
     "~standard": {
       version: 1,
       vendor: "bun-common/live",
-      validate: (value: unknown) => {
+      validate: (value: Unchecked) => {
         if (typeof value !== "object" || value === null || Array.isArray(value))
           return { issues: [{ message: "Expected an object" }] };
-        const issues = check(value as Record<string, unknown>);
-        return issues.length > 0 ? { issues } : { value: value as T };
+        const issues: Issue[] = [];
+        return check(value, issues) ? { value } : { issues };
       },
       jsonSchema: { input: copy, output: copy },
     },
   };
 }
 
+/** A field of a frame's data, as it arrived (`undefined` when absent). */
+function fieldOf(value: object, key: string): Unchecked {
+  return Reflect.get(value, key);
+}
+
 /** The issues of a `tags` field: a non-empty array of non-empty strings, within the limits. */
-function tagIssues(tags: unknown): Issue[] {
+function checkTags(tags: Unchecked): Issue[] {
   if (!Array.isArray(tags) || tags.length === 0)
     return [{ message: "Expected a non-empty array of tags", path: ["tags"] }];
   if (tags.length > LIVE_MAX_TAGS)
@@ -103,7 +110,7 @@ function tagIssues(tags: unknown): Issue[] {
       },
     ];
   const issues: Issue[] = [];
-  tags.forEach((tag: unknown, index) => {
+  tags.forEach((tag: Unchecked, index) => {
     if (
       typeof tag !== "string" ||
       tag.length === 0 ||
@@ -118,15 +125,13 @@ function tagIssues(tags: unknown): Issue[] {
 }
 
 /** The issues of a cursor's fields (`epoch`, `seq`). */
-function cursorIssues(value: Record<string, unknown>): Issue[] {
+function checkCursor(value: object): Issue[] {
   const issues: Issue[] = [];
-  if (typeof value.epoch !== "string" || value.epoch.length === 0)
+  const epoch = fieldOf(value, "epoch");
+  if (typeof epoch !== "string" || epoch.length === 0)
     issues.push({ message: "Expected the epoch, a string", path: ["epoch"] });
-  if (
-    typeof value.seq !== "number" ||
-    !Number.isSafeInteger(value.seq) ||
-    value.seq < 0
-  )
+  const seq = fieldOf(value, "seq");
+  if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 0)
     issues.push({
       message: "Expected the sequence number, a whole number from 0",
       path: ["seq"],
@@ -190,26 +195,38 @@ export interface LiveInvalidate extends LiveCursor {
 }
 
 /** The tags of a `subscribe` or `unsubscribe`. */
-const Tags = liveSchema<LiveTags>((value) => tagIssues(value.tags), {
-  type: "object",
-  properties: { tags: TAGS_JSON },
-  required: ["tags"],
-});
+const Tags = liveSchema(
+  (value, issues): value is LiveTags => {
+    issues.push(...checkTags(fieldOf(value, "tags")));
+    return issues.length === 0;
+  },
+  {
+    type: "object",
+    properties: { tags: TAGS_JSON },
+    required: ["tags"],
+  },
+);
 
 /** A cursor: `resume`'s data, `hello`'s and `gap`'s. */
-const Cursor = liveSchema<LiveCursor>(cursorIssues, {
-  type: "object",
-  properties: CURSOR_PROPERTIES,
-  required: ["epoch", "seq"],
-});
+const Cursor = liveSchema(
+  (value, issues): value is LiveCursor => {
+    issues.push(...checkCursor(value));
+    return issues.length === 0;
+  },
+  {
+    type: "object",
+    properties: CURSOR_PROPERTIES,
+    required: ["epoch", "seq"],
+  },
+);
 
 /** The issues of `hello`'s optional `denied`: tags, as many as a socket may ask for. */
-function deniedIssues(denied: unknown): Issue[] {
+function checkDenied(denied: Unchecked): Issue[] {
   if (denied === undefined) return [];
   if (!Array.isArray(denied))
     return [{ message: "Expected an array of tags", path: ["denied"] }];
   const issues: Issue[] = [];
-  denied.forEach((tag: unknown, index) => {
+  denied.forEach((tag: Unchecked, index) => {
     if (
       typeof tag !== "string" ||
       tag.length === 0 ||
@@ -224,8 +241,14 @@ function deniedIssues(denied: unknown): Issue[] {
 }
 
 /** `hello`: a cursor, and the refused tags of the `subscribe` it answers. */
-const Hello = liveSchema<LiveHello>(
-  (value) => [...cursorIssues(value), ...deniedIssues(value.denied)],
+const Hello = liveSchema(
+  (value, issues): value is LiveHello => {
+    issues.push(
+      ...checkCursor(value),
+      ...checkDenied(fieldOf(value, "denied")),
+    );
+    return issues.length === 0;
+  },
   {
     type: "object",
     properties: {
@@ -242,8 +265,11 @@ const Hello = liveSchema<LiveHello>(
 );
 
 /** An invalidation. */
-const Invalidate = liveSchema<LiveInvalidate>(
-  (value) => [...tagIssues(value.tags), ...cursorIssues(value)],
+const Invalidate = liveSchema(
+  (value, issues): value is LiveInvalidate => {
+    issues.push(...checkTags(fieldOf(value, "tags")), ...checkCursor(value));
+    return issues.length === 0;
+  },
   {
     type: "object",
     properties: { tags: TAGS_JSON, ...CURSOR_PROPERTIES },

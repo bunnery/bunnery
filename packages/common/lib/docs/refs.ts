@@ -3,12 +3,14 @@
  * resolving one, and dropping components nothing reaches.
  */
 
+import type { Unchecked } from "../utils/unchecked";
+
 /** Where schema components live in an OpenAPI document. */
 export const SCHEMA_REF_PREFIX = "#/components/schemas/";
 
 /** Every `$ref` string anywhere inside a value. */
 export function collectRefs(
-  value: unknown,
+  value: Unchecked,
   into: Set<string> = new Set(),
 ): Set<string> {
   if (Array.isArray(value)) {
@@ -31,11 +33,11 @@ export function collectRefs(
  * Resolves a local reference (`#/a/b`, JSON Pointer escapes `~0`/`~1`
  * honoured) inside a document. `undefined` when it does not resolve.
  */
-export function resolveRef(document: unknown, ref: string): unknown {
+export function resolveRef(document: Unchecked, ref: string): Unchecked {
   if (!ref.startsWith("#")) {
     return undefined;
   }
-  let current: unknown = document;
+  let current: Unchecked = document;
   for (const raw of ref.slice(1).split("/").slice(1)) {
     const key = raw.replaceAll("~1", "/").replaceAll("~0", "~");
     if (
@@ -45,13 +47,13 @@ export function resolveRef(document: unknown, ref: string): unknown {
     ) {
       return undefined;
     }
-    current = (current as Record<string, unknown>)[key];
+    current = Reflect.get(current, key);
   }
   return current;
 }
 
 /** Every reference in a document that does not resolve. */
-export function danglingRefs(document: unknown): string[] {
+export function danglingRefs(document: Unchecked): string[] {
   return [...collectRefs(document)].filter(
     (ref) => resolveRef(document, ref) === undefined,
   );
@@ -65,7 +67,10 @@ export function danglingRefs(document: unknown): string[] {
  */
 export function pruneSchemaComponents(document: {
   /** The document's components. */
-  components?: { schemas?: Record<string, unknown> } & Record<string, unknown>;
+  components?: { schemas?: Record<string, Unchecked> } & Record<
+    string,
+    Unchecked
+  >;
 }): void {
   const schemas = document.components?.schemas;
   if (!schemas) {

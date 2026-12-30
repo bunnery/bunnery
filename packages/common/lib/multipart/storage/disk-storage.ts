@@ -110,7 +110,7 @@ export class DiskStorage implements Storage<
    * every nested removal has finished. A no-op without `force` unless
    * `removeAfter` is set.
    */
-  public async removeFile(file: unknown, force?: boolean): Promise<void> {
+  public async removeFile(file: object, force?: boolean): Promise<void> {
     if (!this.options?.removeAfter && !force) return;
     if (isObject(file)) {
       if (
@@ -124,7 +124,9 @@ export class DiskStorage implements Storage<
         await loadFsPromises().rm(file.path, { force: true });
       } else {
         await Promise.all(
-          values(file).map((value) => this.removeFile(value, force)),
+          values(file)
+            .filter(isObject)
+            .map((value) => this.removeFile(value, force)),
         );
       }
     }

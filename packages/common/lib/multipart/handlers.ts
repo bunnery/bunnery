@@ -6,6 +6,7 @@ import type {
   UploadFieldMapEntry,
 } from ".";
 import type { BunRequest } from "../BunRequest";
+import type { Thrown } from "../utils/thrown";
 import type { MultiPartFileRecord } from "../types/general";
 import type { JsonValue } from "../utils/native";
 import { filterUpload, getBusBoyConfig, removeStorageFiles } from ".";
@@ -18,7 +19,7 @@ import { UploadError } from "./errors";
  * would be left behind by the clean-up that follows.
  */
 const settleAll = async (tasks: Promise<void>[]): Promise<void> => {
-  const errors: unknown[] = [];
+  const errors: Thrown[] = [];
   await Promise.all(
     tasks.map((task) =>
       task.catch((error: unknown) => {
@@ -113,7 +114,8 @@ export const handleMultipartFileFields = async <
   const files: Record<string, TFile[]> = {};
 
   const removeFiles = async (error?: boolean) => {
-    const allFiles = ([] as TFile[]).concat(...Object.values(files));
+    const none: TFile[] = [];
+    const allFiles = none.concat(...Object.values(files));
     await removeStorageFiles(options.storage, allFiles, error);
   };
 
@@ -190,7 +192,8 @@ export const handleMultipartMultipleFiles = async <
   const files: TFile[] = [];
 
   const removeFiles = async (error?: boolean) => {
-    const allFiles = ([] as TFile[]).concat(...Object.values(files));
+    const none: TFile[] = [];
+    const allFiles = none.concat(...Object.values(files));
     await removeStorageFiles(options.storage, allFiles, error);
   };
 

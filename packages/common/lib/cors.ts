@@ -156,14 +156,13 @@ function runDelegate(
  * asynchronously.
  *
  * It resolves to whatever `next()` returned, or the ended response for a
- * preflight. `unknown`, because `NextFunction`'s result is opaque to a
- * middleware: the router decides what it is.
+ * preflight.
  */
 export type CorsMiddleware = (
   req: BunRequest,
   res: BunResponse,
   next: NextFunction,
-) => Promise<unknown>;
+) => Promise<ReturnType<NextFunction> | BunResponse>;
 
 /**
  * Sets the CORS headers for `opts`, then ends a preflight or calls `next`.
@@ -174,7 +173,7 @@ async function applyCors(
   req: BunRequest,
   res: BunResponse,
   next: NextFunction,
-): Promise<unknown> {
+): Promise<ReturnType<NextFunction> | BunResponse> {
   const requestOrigin = req.getHeader("Origin") ?? undefined;
   const isPreflight = req.method === "OPTIONS";
 
@@ -185,7 +184,7 @@ async function applyCors(
   try {
     allowedOrigin = await resolveOrigin(opts.origin, requestOrigin);
   } catch (err) {
-    return next(err as Error);
+    return next(err);
   }
 
   if (allowedOrigin) {
@@ -271,12 +270,12 @@ export function cors(
       req: BunRequest,
       res: BunResponse,
       next: NextFunction,
-    ): Promise<unknown> => {
+    ): Promise<ReturnType<NextFunction> | BunResponse> => {
       let chosen: CorsOptions | undefined;
       try {
         chosen = await runDelegate(delegate, req);
       } catch (err) {
-        return next(err as Error);
+        return next(err);
       }
       return applyCors({ ...DEFAULT_OPTIONS, ...chosen }, req, res, next);
     };
@@ -287,5 +286,6 @@ export function cors(
     req: BunRequest,
     res: BunResponse,
     next: NextFunction,
-  ): Promise<unknown> => applyCors(opts, req, res, next);
+  ): Promise<ReturnType<NextFunction> | BunResponse> =>
+    applyCors(opts, req, res, next);
 }

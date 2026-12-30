@@ -23,6 +23,7 @@
  * The JSON documents need none of this.
  */
 import { ConfigError } from "../errors";
+import type { Unchecked } from "../utils/unchecked";
 
 /** The default CDN: jsDelivr's npm mirror. */
 const DEFAULT_CDN_BASE_URL = "https://cdn.jsdelivr.net/npm";
@@ -181,12 +182,15 @@ export type ResolvedDocsCdn<
 /** Checks one override and merges it over the pin. */
 function resolveAsset(
   pinned: PinnedAsset,
-  override: DocsCdnAssetOverride | undefined,
+  given: Unchecked,
   what: string,
 ): PinnedAsset {
-  if (!override) {
+  if (!given) {
     return pinned;
   }
+  // A caller without types may pass anything: each field is checked below.
+  const override: Partial<DocsCdnAssetOverride> =
+    typeof given === "object" ? given : {};
   if (
     typeof override.version !== "string" ||
     !EXACT_SEMVER.test(override.version)
@@ -250,14 +254,13 @@ export function resolveDocsCdn<
   for (const [name, pinned] of Object.entries(pins)) {
     assets[name] = resolveAsset(
       pinned,
-      (cdn as Record<string, DocsCdnAssetOverride | undefined> | undefined)?.[
-        name
-      ],
+      cdn === undefined ? undefined : Reflect.get(cdn, name),
       `docs.cdn.${name}`,
     );
   }
   // Each resolved asset keeps its pin's own shape (a pin with a stylesheet
   // resolves with one); the spread is exactly the pins' keys.
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the pins resolved by a loop: each key is its pin resolved to the pin's own shape, which the type cannot follow through the loop over the pins
   return { baseUrl, origin, ...assets } as ResolvedDocsCdn<Pins>;
 }
 
@@ -378,7 +381,7 @@ function escapeHtml(value: string): string {
  * own: a `</script` inside a string would end the element, so the slash is
  * escaped (which JSON readers and JavaScript both accept).
  */
-function jsonForScript(value: unknown): string {
+function jsonForScript(value: Unchecked): string {
   return JSON.stringify(value).replaceAll("/", "\\/");
 }
 
@@ -470,7 +473,7 @@ interface DocsViewerContext<Asset extends string> {
    * assigned as element properties (RapiDoc), spread into `config` (the
    * AsyncAPI component). Default: `{}`.
    */
-  options?: Record<string, unknown>;
+  options?: Readonly<Record<string, Unchecked>>;
   /**
    * Headers the viewer's own requests set, e.g. a CSRF header so "try it out"
    * reaches mutating routes. Only Swagger UI honours them (its
@@ -481,7 +484,9 @@ interface DocsViewerContext<Asset extends string> {
 }
 
 /** The pass-through options as `"key": value,` lines (swagger-ui, Scalar). */
-function passThroughLines(options: Record<string, unknown>): string {
+function passThroughLines(
+  options: Readonly<Record<string, Unchecked>>,
+): string {
   return Object.entries(options)
     .map(
       ([key, value]) => `  ${JSON.stringify(key)}: ${jsonForScript(value)},\n`,

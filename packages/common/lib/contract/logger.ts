@@ -38,6 +38,7 @@ function resolveCommonContractLogger(
     // Every `LoggerLike` is a `ContractLoggerLike` (`contractLogger.type-test.ts`);
     // the reverse holds except for a bare `{ warn, error }`, which
     // `resolveLogger` refuses and the fallback below takes.
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- every LoggerLike is a ContractLoggerLike, and resolveLogger refuses at run time what is not one: the bare { warn, error } it refuses is taken below
     return resolveLogger(input as LoggerLike | undefined);
   } catch (error) {
     if (

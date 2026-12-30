@@ -5,6 +5,7 @@
  * it is told to trust, matched against the socket peer alone, and removes it
  * from every other request before anything downstream can read it.
  */
+import { readError } from "@bunnery/contract/lib/readError";
 import { createHash, X509Certificate } from "node:crypto";
 import { ConfigError } from "../errors";
 import type { BunRequest } from "../BunRequest";
@@ -233,7 +234,7 @@ function compileProxies(
     trust = compileTrustProxy(list);
   } catch (error) {
     throw new ConfigError(
-      `forwardedClientCertificate(): "proxies" holds an entry that is not an address, CIDR range or preset: ${(error as Error).message}`,
+      `forwardedClientCertificate(): "proxies" holds an entry that is not an address, CIDR range or preset: ${readError(error).message}`,
     );
   }
   return (address) => trust(address, 0);
