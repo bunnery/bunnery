@@ -12,10 +12,11 @@ import { buildAssets } from "../../../lib/kit/assets";
 import { DEFAULT_ENTRY } from "../../../lib/security/assets";
 
 /**
- * Why the bun-auth control cannot run on this Bun, or `undefined`: below
- * 1.5.0 a browser build refuses `import process from "node:process"` even
- * with `node:process` external (oven-sh/bun#51904), so the build never
- * reaches the markers the control is about.
+ * Why the control for a value import of @bunnery/auth cannot run on this
+ * Bun, or `undefined`: below 1.5.0 a browser build refuses
+ * `import process from "node:process"` even with `node:process` external
+ * (oven-sh/bun#51904), so the build never reaches the markers the control
+ * is about.
  */
 const AUTH_CONTROL_SKIP =
   Bun.semver.order(Bun.version, "1.5.0") < 0
