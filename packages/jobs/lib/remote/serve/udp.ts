@@ -441,9 +441,7 @@ export async function serveUdp(
     dialer.log(
       "debug",
       "A UDP datagram was lost: its peer is gone or unreachable",
-      {
-        error,
-      },
+      { error: error.message },
     ),
   );
 
