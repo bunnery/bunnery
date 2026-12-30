@@ -280,11 +280,19 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   // (`app/kit/webauthn`, about 2.8 KB), the step-up answers' readers, measured 2026-12-30 on Bun 1.5.0+9749a871a:
   // raised to 326 / 104 KiB, the maintainer's decision, 2026-12-30. Bun 1.4.2, the users' floor, builds the same tree to 325.8 KiB
   // (104.1 KiB gzipped): gzip raised to 105 KiB so the row holds on both.
+  // With the keyed validation messages and the issue rules (a field's
+  // `keyword`, `key` and `params`, worded in the reader's language), the
+  // entry 327.4 KiB (104.5 KiB gzipped) and the validation chunk 29.0 KiB
+  // (9.7 KiB gzipped), measured 2026-12-30 on Bun 1.5.0+9749a871a on the
+  // combined tree; Bun 1.4.2 builds the entry to 327.5 KiB (104.8 KiB
+  // gzipped) and the chunk the same: raised to 328 KiB (gzip kept at 105)
+  // and 29.5 / 10 KiB, the larger figures, the maintainer's decision,
+  // 2026-12-30.
   auth: {
-    entryBytes: 326 * 1024,
+    entryBytes: 328 * 1024,
     entryGzipBytes: 105 * 1024,
-    chunkBytes: 25 * 1024,
-    chunkGzipBytes: 9 * 1024,
+    chunkBytes: 29.5 * 1024,
+    chunkGzipBytes: 10 * 1024,
     lazy: true,
     // Its own language row, off the shared one (40 / 7.5 KiB): en-XA
     // 40.3 KiB (7.6 KiB gzipped), measured 2026-12-25 on Bun
@@ -651,9 +659,14 @@ const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     // raised to 287 / 91 KiB and 59 / 21 KiB, the maintainer's decision,
     // 2026-12-30. Bun 1.4.2, the users' floor, builds the same tree to a shared chunk of 58.4
     // KiB (21.0 KiB gzipped): its gzip raised to 22 KiB so the row holds on both.
+    // With the keyed validation messages and the issue rules, its shared
+    // chunk 59.8 KiB (21.5 KiB gzipped), measured 2026-12-30 on Bun
+    // 1.5.0+9749a871a on the combined tree, and 59.8 KiB (21.6 KiB gzipped)
+    // on Bun 1.4.2: raised to 60 KiB (gzip kept at 22), the maintainer's
+    // decision, 2026-12-30.
     entryBytes: 287 * 1024,
     entryGzipBytes: 91 * 1024,
-    chunkBytes: 59 * 1024,
+    chunkBytes: 60 * 1024,
     chunkGzipBytes: 22 * 1024,
     lazy: true,
   },
