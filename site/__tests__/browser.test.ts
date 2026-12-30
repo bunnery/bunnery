@@ -27,9 +27,9 @@ describe.skipIf(!chromePath)("in Chrome", () => {
   /** When set, no page's Markdown copy can be fetched. */
   let noMarkdown = false;
 
-  // Building the site takes about 20 s with four test files building it at
-  // once on a quiet 16-core machine (measured), and more than 60 s at a load
-  // of 58 to 63, where the old 60 s cap failed. 180 s leaves room for a busy one.
+  // Four test files build the site at once. At 914 pages each build took 58 s
+  // on this 16-core machine at a load of 20 to 44 (measured 2026-12-30); at a
+  // load of 64, beside another build, all four ran past 180 s. 300 s.
   beforeAll(async () => {
     files = await buildSite();
     server = Bun.serve({
@@ -40,7 +40,7 @@ describe.skipIf(!chromePath)("in Chrome", () => {
           ? new Response(null, { status: 503 })
           : answer(files, request),
     });
-  }, 180_000);
+  }, 300_000);
   afterAll(async () => {
     await closeSearch();
     await server.stop(true);
