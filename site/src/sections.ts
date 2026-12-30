@@ -361,6 +361,7 @@ export const sections: Section[] = [
           "how-to/use-mongodb",
           "how-to/use-sqlite",
           "how-to/update-job-tables",
+          "how-to/fail-start-up-when-the-database-is-down",
           "how-to/survive-a-database-failover",
         ],
       },

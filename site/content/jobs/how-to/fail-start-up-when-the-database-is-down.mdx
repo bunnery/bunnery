@@ -1,0 +1,91 @@
+---
+title: Fail start-up when the jobs database is down
+navTitle: Database down at start
+description: "Have await jobs.start() reject with a DriverError when Redis, Postgres or SQLite cannot be reached, so a Bun worker exits at once and its supervisor retries."
+related:
+  - /jobs/how-to/survive-a-database-failover/
+  - /jobs/how-to/health-check-job-workers/
+  - /jobs/how-to/run-workers-with-systemd/
+  - /jobs/storage/
+---
+
+A worker that starts while its database is down, or with a wrong URL, should say so and stop, so the deploy fails where you can see it and the supervisor tries again. A worker that carries on and fails later, in the middle of the night, is harder to find. `await jobs.start()` resolves only once the worker is ready: connected to its store, its queue made. When the store cannot be reached, it rejects with the driver's `DriverError` and leaves nothing running.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir start-check
+cd start-check
+bun init -y
+bun add @bunnery/jobs
+```
+
+## 2. Start, or say why not
+
+Create `worker.ts`. Its store is a SQLite file in a `data` folder that does not exist yet, which fails as a database that is down does:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/fail-start-up-when-the-database-is-down/worker.ts"
+import process from "node:process";
+import { BunJobs, DriverError } from "@bunnery/jobs";
+
+const jobs = new BunJobs({
+  namespace: "shop",
+  // A file in a folder nobody has made yet: like a database that is down.
+  driver: { type: "sql", url: Bun.env.JOBS_DB ?? "./data/jobs.sqlite" },
+  logger: () => {},
+});
+jobs.define<{ to: string }>("sendEmail", (job) => `sent to ${job.data.to}`);
+
+async function start() {
+  try {
+    // Resolves the worker once it is connected and its queue made.
+    return await jobs.start({ pollInterval: 10 });
+  } catch (error) {
+    if (!(error instanceof DriverError)) throw error;
+    console.error(`Cannot start: ${error.driver} failed in ${error.operation}`);
+    // A supervisor (systemd, Docker, Kubernetes) starts it again.
+    process.exit(1);
+  }
+}
+
+const worker = await start();
+console.log("Worker ready");
+
+const done = Promise.withResolvers<string>();
+worker.on("completed", (_job, result) => done.resolve(String(result)));
+await jobs.now("sendEmail", { to: "customer@example.com" });
+console.log(`The job: ${await done.promise}`);
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+Cannot start: sql failed in migrate
+```
+
+The process exits with status `1`. Make the folder, as the database coming back would, and start it again:
+
+```sh title="Terminal"
+mkdir data
+bun worker.ts
+```
+
+```text title="You should see"
+Worker ready
+The job: sent to customer@example.com
+```
+
+- **`jobs.start()`** resolves the worker once it is ready, so the code after it runs only with a working store.
+- **`DriverError`** names the driver (`sql`, `redis`, `mongodb`, `file`) and the step that failed. Its `cause` is the backend's own error, which says what was wrong: a refused connection, a wrong password, a file it could not open. Log it, but mind that a connection error may quote the host.
+- **Exit non-zero, and let the supervisor retry.** systemd's `Restart=on-failure`, Docker's `--restart` and a Kubernetes pod all start it again after a pause, which is the retry with a back-off you would otherwise write.
+
+## Other stores
+
+The same holds for every store. With Redis, `driver: { type: "redis", url: "redis://127.0.0.1:6379" }` and no server listening rejects the same way, as does a Postgres URL with a wrong password. For a store that goes away while the worker runs, rather than at start, see [Keep a Bun job queue running through a failover](/jobs/how-to/survive-a-database-failover/).
+
+## Next
+
+[Add a health check for Bun job workers](/jobs/how-to/health-check-job-workers/) tells your orchestrator, once the worker is running, whether it still is.
