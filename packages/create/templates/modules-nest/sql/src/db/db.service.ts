@@ -45,7 +45,8 @@ export async function openDatabase(
   url: string = env.DATABASE_URL,
 ): Promise<Database> {
   const adapter = detectAdapter(url);
-  const file = url.replace(/^(?:sqlite:\/\/|file:)/, "");
+  // The file, as Bun's SQLite client reads it: after sqlite:, file: and their //.
+  const file = url.replace(/^(?:sqlite|file):(?:\/\/)?/, "");
   if (adapter === "sqlite" && file !== ":memory:") {
     mkdirSync(dirname(file), { recursive: true });
   }

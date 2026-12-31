@@ -51,8 +51,10 @@ export function jobsDriver(
 ): DriverConfig {
   if (url === undefined) return { type: "memory" };
   if (/^rediss?:/i.test(url)) return { type: "redis", url };
-  const file = url.replace(/^(?:sqlite:\/\/|file:)/i, "");
-  if (!/^[a-z][\d+.a-z-]*:/i.test(file) && file !== ":memory:") {
+  // The file, as Bun's SQLite client reads it: after sqlite:, file: and their //.
+  const file = url.replace(/^(?:sqlite|file):(?:\/\/)?/i, "");
+  // A scheme has two letters or more: `C:\data\jobs.sqlite` is a Windows path.
+  if (!/^[a-z][\d+.a-z-]+:/i.test(file) && file !== ":memory:") {
     mkdirSync(dirname(file), { recursive: true });
   }
   return { type: "sql", url };
