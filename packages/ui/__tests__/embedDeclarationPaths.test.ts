@@ -12,6 +12,7 @@ import {
   mapSourceFor,
   specifierTo,
 } from "../scripts/build-declarations-embed";
+import { slashed } from "../scripts/build-declarations";
 
 describe("the docs embed's declaration paths", () => {
   it("are / specifiers from Windows' paths", () => {
@@ -109,5 +110,45 @@ describe("where the docs embed's emitted declarations are written", () => {
     expect(
       destinationOf("/t/out", "/p/ui/dts", "/t/outer/app/x.d.ts"),
     ).toBeNull();
+  });
+});
+
+describe("a map source tsc wrote as a file: URL", () => {
+  // The temporary folder on C:, the package on D:: no relative path reaches
+  // across, so TypeScript writes the source as a URL.
+  const emitted =
+    "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\ui-embed-dts-x\\out";
+  const file = win32.join(emitted, "app\\docs\\api\\client.d.ts");
+  const dest = "D:\\a\\bunnery\\packages\\ui\\dts\\app\\docs\\api\\client.d.ts";
+  const url = "file:///D:/a/bunnery/packages/ui/app/docs/api/client.ts";
+
+  it("is made relative to the published map's folder, with /", () => {
+    expect(mapSourceFor(dest, file, url, win32)).toBe(
+      "../../../../app/docs/api/client.ts",
+    );
+  });
+
+  it("was joined onto the emitted folder before", () => {
+    // The negative control: the code it had, which resolved the URL as a
+    // relative path, and the map then named a file on C: that is not there.
+    const old = slashed(
+      win32.relative(
+        win32.dirname(dest),
+        win32.resolve(win32.dirname(file), url),
+      ),
+      "\\",
+    );
+    expect(old).toStartWith("C:/Users/RUNNER~1/");
+    expect(old).toContain("/file:/D:/");
+  });
+
+  it("is read the same way on a POSIX system", () => {
+    expect(
+      mapSourceFor(
+        "/p/ui/dts/app/docs/api/client.d.ts",
+        "/t/out/app/docs/api/client.d.ts",
+        "file:///p/ui/app/docs/api/client.ts",
+      ),
+    ).toBe("../../../../app/docs/api/client.ts");
   });
 });

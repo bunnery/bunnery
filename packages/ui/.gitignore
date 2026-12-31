@@ -4,3 +4,7 @@ dist/
 # Built declarations (`bun run build:types`, also on `prepack`). Published via
 # "files", never committed: derived from lib/.
 dts/
+
+# The docs embed's declarations, emitted here first by
+# `scripts/build-declarations-embed.ts` and removed when it ends.
+embed-dts-*/

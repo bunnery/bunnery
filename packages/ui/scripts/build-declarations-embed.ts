@@ -36,7 +36,6 @@
  */
 import { existsSync, readdirSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import type { PlatformPath } from "node:path";
 import path, { dirname, join, relative, resolve } from "node:path";
 import process from "node:process";
@@ -44,6 +43,7 @@ import type { Manifest } from "./build-declarations";
 import {
   build,
   emitter,
+  mapSourcePath,
   moduleSpecifiers,
   slashed,
   verify,
@@ -54,6 +54,9 @@ const PACKAGE_ROOT = resolve(import.meta.dir, "..");
 
 /** The declarations directory, `tsconfig.build.json`'s `outDir`. */
 const OUT_DIR = join(PACKAGE_ROOT, "dts");
+
+/** The prefix of the folder in the package the embed's declarations are emitted into first (`.gitignore` lists it). */
+export const EMBED_WORK_PREFIX = "embed-dts-";
 
 /** The `exports` keys whose declarations are generated here. */
 export const EMBED_KEY = /^\.\/docs\/embed(?:\/|$)/;
@@ -121,7 +124,9 @@ export function specifierTo(
 /**
  * A declaration map's source, re-aimed from the emitted `file` to where it
  * is written, `dest`: relative, with `/` between its segments, as a source
- * map's `sources` are.
+ * map's `sources` are. The source may be relative to `file`'s folder or a
+ * `file:` URL, which TypeScript writes when no relative path reaches it
+ * ({@link mapSourcePath}).
  */
 export function mapSourceFor(
   dest: string,
@@ -130,7 +135,7 @@ export function mapSourceFor(
   on: PathOf = path,
 ): string {
   return slashed(
-    on.relative(on.dirname(dest), on.resolve(on.dirname(file), source)),
+    on.relative(on.dirname(dest), mapSourcePath(on.dirname(file), source, on)),
     on.sep,
   );
 }
@@ -188,7 +193,11 @@ export async function emitEmbedDeclarations(
   { maps = true }: { maps?: boolean } = {},
 ): Promise<EmbedEmit> {
   const sources = [...(await embedEntries()).values()];
-  const work = await mkdtemp(join(tmpdir(), "ui-embed-dts-"));
+  // In the package, not the system's temporary folder: on Windows that is
+  // often another drive, which no relative path reaches, so every map's
+  // source would come back from tsc as a `file:` URL. Gitignored, and
+  // removed below.
+  const work = await mkdtemp(join(PACKAGE_ROOT, EMBED_WORK_PREFIX));
   const emitted = join(work, "out");
   try {
     const config = {
