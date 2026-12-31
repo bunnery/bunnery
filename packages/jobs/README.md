@@ -7864,9 +7864,12 @@ start exits at once.
 - **On Linux** the child is killed at once, whatever its handler is doing: a
   child started from the parent's main thread asks the kernel, when its run
   starts, to send it `SIGKILL` when the parent dies, and exits before the
-  handler loads if the parent is already gone. There is no abort and no
-  `closeTimeout` grace, so a handler cannot tidy up on a parent's crash
-  there. A synchronous loop that never yields ends like any other.
+  handler loads if the parent is already gone. There is no `closeTimeout`
+  grace, so a handler cannot count on tidying up on a parent's crash there.
+  Its signal may still abort a moment before the kill: a dying parent's
+  channel can close a few tens of milliseconds before the kernel sends the
+  signal, and a child that sees it first aborts the run's signal as it does
+  elsewhere. A synchronous loop that never yields ends like any other.
 - **Elsewhere**, and for a child started from a `Worker` thread (the kernel's
   signal follows the thread that started the child, and a `Worker` can end
   before its run does), the child sees its channel to the parent close,

@@ -567,9 +567,10 @@ The silent ones come first, then the loud ones.
     synchronous loop and no `await` never sees it: in a child it runs until
     `SIGTERM` (`closeTimeout`). Check `ctx.signal.aborted` between steps and
     await between them. A `child-process` child whose parent dies is killed
-    at once on Linux (the kernel's parent-death signal, with no abort and no
-    grace, so it cannot tidy up), when the parent started it from its main
-    thread; elsewhere, or from a `Worker`, it goes by its channel closing,
+    at once on Linux (the kernel's parent-death signal, with no grace, so it
+    cannot count on tidying up; `ctx.signal` may abort a few milliseconds
+    before, when the channel's close arrives first), when the parent started
+    it from its main thread; elsewhere, or from a `Worker`, it goes by its channel closing,
     and a loop that never yields runs on with nobody left to stop it.
     (`lib/runner/bootstrap/parentDeath.ts`, `child-runtime.ts`)
 36. **An executor on Lambda, Azure or Cloudflare that never sees a valid request.**
