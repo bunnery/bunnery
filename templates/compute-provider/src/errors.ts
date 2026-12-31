@@ -11,7 +11,7 @@ import { ProviderError } from "@bunnery/jobs/provider";
  * | `throttled` | 429 `RateLimited` | `unavailable`, not counted toward the circuit, waits `Retry-After` |
  * | `quota` | 429 `QuotaExceeded` | `unavailable`, counted, waits `Retry-After` |
  * | `auth` | 401 `InvalidToken`, 403 `Forbidden` | `failed`, opens the circuit at once |
- * | `misconfigured` | 404 `PoolNotFound`, 400 `InvalidParameter` | as `auth` |
+ * | `misconfigured` | 404 `PoolNotFound`, 404 `ExecutorNotDeployed`, 400 `InvalidParameter` | as `auth` |
  * | `conflict` | 409 `TokenReused` | `failed`, logs an error: the request was not a pure function of its token |
  * | `transient` | 5xx, a network error, anything unknown | `failed`, counted, the normal backoff |
  */
@@ -23,6 +23,7 @@ const BY_CODE: Readonly<Record<string, ProviderErrorKind>> = {
   InvalidToken: "auth",
   Forbidden: "auth",
   PoolNotFound: "misconfigured",
+  ExecutorNotDeployed: "misconfigured",
   InvalidParameter: "misconfigured",
   TokenReused: "conflict",
 };

@@ -8,7 +8,8 @@ what it answered so a redelivered attempt is answered rather than run again.
 It imports no Bun, Node or driver module, so it runs on Bun, Node, Deno and
 in a V8 isolate.
 
-This guide covers writing its handlers, serving it, and what it keeps.
+This guide covers writing its handlers, serving it, what it keeps, and
+testing it.
 Choosing how the worker reaches it is [Choosing a binding](transports.md);
 watching it is [Health](health.md). An executor in another language is
 [one of the reference executors](https://github.com/bunnery/bunnery/tree/develop/executors#readme)
@@ -140,6 +141,16 @@ exact bytes sent, so the executor reads the body itself.
   longer than that over `http` needs `serveHttp()`.
 - **A platform's fetch handler** (a function platform, a V8 isolate):
   `export default { fetch: executor }`, or its equivalent.
+- **A platform that does not hand you a `Request`**: a runtime adapter
+  turns its invocation into one. `createCloudflareHandler()` from
+  `@bunnery/jobs/adapters/cloudflare` makes a module Worker, reading options
+  from its `env`; `createLambdaHandler()` from
+  `@bunnery/jobs/adapters/lambda` an AWS Lambda handler behind a function
+  URL, which answers whole, since Lambda buffers its responses;
+  `createAzureHandler()` from `@bunnery/jobs/adapters/azure` an Azure
+  Functions HTTP trigger, which the app registers with `app.http()`. For another
+  platform, `defineRuntimeAdapter()` writes one: see the package README's
+  [runtime adapters](../../README.md#on-a-serverless-platform-runtime-adapters).
 - **Behind a @bunnery/common adapter**, with body parsing off:
   `new BunHttpAdapter(0, { request: { parseBody: false } })` and a route
   that passes `req.request` to the executor.
@@ -279,3 +290,46 @@ process.on("SIGTERM", async () => {
 Every option, the session form (`executor.acceptSession()`) and the
 container target are in the package README's
 [Remote executors](../../README.md#remote-executors-createremoteexecutor).
+
+## 4. Testing it
+
+`conformRemoteExecutor()`, from `@bunnery/jobs/remote/testing` (Bun only),
+drives an executor in any language through the protocol's rules and lists
+which it keeps, each under a stable id. It needs the executor's URL, its
+secret and one job name whose handler answers its `data` unchanged:
+
+```ts
+import { assertConformance, conformRemoteExecutor } from "@bunnery/jobs/remote/testing";
+
+const report = await conformRemoteExecutor({
+  url: "http://127.0.0.1:8080/jobs",
+  secret: process.env.BUN_JOBS_SECRET!,
+  echoName: "echo",
+});
+console.log(report.toMarkdown());
+assertConformance(report); // throws on a failed `must` check
+```
+
+The same checks run from a shell, with the secret in `BUN_JOBS_SECRET` (or
+a file named by `--secret-file`), never on the command line:
+
+```sh
+bunx bunnery-jobs conform http://127.0.0.1:8080/jobs --echo echo
+```
+
+It exits `0` when the executor conforms, `1` when it does not, and `2` for
+a usage error.
+
+Those are the wire checks. Three more tiers turn on with an option each:
+`handlers` (job names for the progress, fail, fatal and slow handlers of
+the executors' contract: progress and logs, failures, timeouts, joins,
+running status, cancel and live streams), `process` (the executor's
+process and a way to start another with `EXECUTOR_*` settings: rotation,
+capacity, drain on SIGTERM and a frozen executor) and `e2e` (a real remote
+worker in front of it). Without the option, the report lists the tier's
+checks as skipped and names the option. The reference executors in other
+languages pass the wire, handlers and process tiers; the TypeScript
+executor passes all four. The same entry has `spawnExecutor()`, which starts an
+executor in any language as a process and can freeze, thaw, stop and kill
+it, and proxies that buffer, intercept or cut its traffic: see the package
+README's [Testing an executor](../../README.md#testing-an-executor-remotetesting).

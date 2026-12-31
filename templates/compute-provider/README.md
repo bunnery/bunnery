@@ -2,22 +2,29 @@
 
 A starter template for a @bunnery/jobs (`@bunnery/jobs`) compute provider:
 a package that teaches @bunnery/jobs' summon controller to start workers on a
-platform. It is written for **Acme Compute**, a fictional platform, so it can
-never go stale against a real API, and it passes the conformance kit as it
+platform, and carries a remote worker's requests to an executor running
+there. It is written for **Acme Compute**, a fictional platform, so it can
+never go stale against a real API, and it passes both conformance kits as it
 stands.
 
 ```text
-src/index.ts             the provider: identity, capabilities, summon, status, cancel, validate
+src/index.ts             the provider: identity, capabilities, summon, status, cancel, validate, execute
 src/config.ts            the config schema (toStandardSchema, no library)
 src/errors.ts            Acme's errors → ProviderError, one table
-test/fake-platform.ts    a fake of Acme's API, for the kit
+test/fake-platform.ts    a fake of Acme's API, for the summon kit
 test/conformance.test.ts runProviderConformance + assertConformance, green
+test/fake-invoke.ts      a fake of Acme's invoke API, for the execute kit
+test/execute.test.ts     runExecuteConformance + assertConformance, green
 scripts/build.ts         dist/: the bundle and the declarations
 scripts/check-types.ts   packs, installs outside, type-checks as a user would
 bun-timings.json         per-file test durations: bun run test's schedule
 ```
 
-The summon facet only: @bunnery/jobs has no execute facet yet.
+Both facets: `summon` starts workers in an Acme pool, and `execute` carries
+a remote worker's signed requests to an executor the pool runs. A real
+provider may have either, or both; delete the half you do not need, with its
+fake, its test, its keyword and its `"bun-jobs"` entries. The execute facet
+needs @bunnery/jobs 4.4.0 or later.
 
 ## Quick start, as a checklist
 
@@ -83,13 +90,34 @@ The summon facet only: @bunnery/jobs has no execute facet yet.
    not. One table from the platform's codes to the six kinds.
 8. **Optional hooks**: `status()` and `cancel()` explain and clean up a lost
    attempt; `validate()` is a preflight that starts nothing.
-9. **The fake**: the platform's routes and its error bodies, faithfully.
-   `fakePlatform()` does the bookkeeping.
-10. **Run the gate**:
+9. **The execute facet**, if the platform runs executors: build it with
+   `exchangeTransport()` from `@bunnery/jobs/provider`.
+   - **Carry each request and answer whole.** The worker signs the exact
+     bytes and verifies the answer, so never parse and re-serialise a body
+     or drop a header: send the body as bytes (base64 inside a JSON
+     envelope, as Acme's invoke API takes it), and rebuild the `Response`
+     from the bytes that came back. The kit's `execute.bytes.unchanged`
+     fails a facet that changes a byte.
+   - **Return the executor's answers.** A 401 or a 503 from the executor is a
+     response; throw a `ProviderError` only for the platform's own failure,
+     with the same error table as the summon facet.
+   - **Declare the platform's real limits**: `maxDurationMs`,
+     `maxMessageBytes` (what fits once the body is encoded), `maxConcurrency`,
+     and `streaming: false` when the platform answers once.
+   - **`locate()`** names the executor's address and a label for the record;
+     call through `ctx.fetch` with `ctx.signal`.
+   - Declare `execute` in `apiVersion`, in the `"bun-jobs"` field's `facets`
+     and `apiVersion`, and add the keyword `bun-jobs-provider-execute`.
+10. **The fakes**: the platform's routes and its error bodies, faithfully.
+   `fakePlatform()` does the summon kit's bookkeeping;
+   `fakeExecutePlatform()` runs a real executor behind the execute kit's,
+   with `unwrap` and `wrap` for the platform's envelope and `faults` for
+   its error bodies.
+11. **Run the gate**:
 
     ```bash
     bun install
-    bun run test                # the conformance kit, green
+    bun run test                # both conformance kits, green
     bun scripts/check-types.ts  # the shipped declarations, as a user sees them
     ```
 
@@ -106,6 +134,6 @@ The summon facet only: @bunnery/jobs has no execute facet yet.
     re-measures it; run it after adding or renaming a test file. `bun run test:serial` is a plain
     `bun test`, in one process, for debugging.
 
-11. **Publish**: the peer range is one @bunnery/jobs minor while the plugin API is
+12. **Publish**: the peer range is one @bunnery/jobs minor while the plugin API is
     `0.x`. Publishing the kit's report (`report.toMarkdown()`) tells users
     what was tested, and that it was tested against a fake.

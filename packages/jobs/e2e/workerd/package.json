@@ -1,0 +1,14 @@
+{
+  "name": "bun-jobs-e2e-workerd",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The Cloudflare adapter's smoke test: @bunnery/jobs' executor bundled for workerd, run by miniflare, and held to the conformance kit",
+  "scripts": {
+    "smoke": "bun smoke.ts"
+  },
+  "devDependencies": {
+    "miniflare": "5.20261217.1"
+  },
+  "trustedDependencies": []
+}

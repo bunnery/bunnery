@@ -3,6 +3,7 @@
  * executor itself (not the `timeout` that bounds its life), and fails
  * plainly when the process exits or stays silent.
  */
+import process from "node:process";
 import { describe, expect, it } from "bun:test";
 import { spawnExecutor } from "../../../lib/remote/testing/spawn";
 
@@ -28,13 +29,13 @@ describe("spawnExecutor", () => {
       expect(spawned.url).toBe("http://127.0.0.1:1/jobs");
       await sleep(200);
       expect(ticks).toBeGreaterThan(0);
-      spawned.freeze();
+      await spawned.freeze();
       await sleep(100);
       const frozen = ticks;
       await sleep(300);
       // The control for the pid: freezing `timeout` instead would let these run on.
       expect(ticks).toBe(frozen);
-      spawned.thaw();
+      await spawned.thaw();
       await sleep(300);
       expect(ticks).toBeGreaterThan(frozen);
     } finally {
@@ -86,7 +87,7 @@ describe("spawnExecutor", () => {
         { ran: "echo", job: "j1", attempt: 1, at: 5 },
       ]);
       expect(spawned.output).toContain("warned");
-      spawned.stop();
+      await spawned.stop();
       expect(await spawned.exited).toBe(7);
       expect(spawned.output).toContain("draining");
     } finally {
@@ -133,5 +134,41 @@ describe("spawnExecutor", () => {
 
   it("refuses an empty command", async () => {
     await expect(spawnExecutor({ command: [] })).rejects.toThrow(TypeError);
+  });
+  it("routes every control through `signal` when given, and hands stderr to onStderr", async () => {
+    const sent: string[] = [];
+    const errors: string[] = [];
+    const decoder = new TextDecoder();
+    const spawned = await spawnExecutor({
+      label: "routed",
+      command: [
+        "sh",
+        "-c",
+        'echo oops >&2; echo "{\\"listening\\":\\"http://127.0.0.1:3/\\",\\"pid\\":1}"; exec sleep 30',
+      ],
+      onStderr: (chunk) => errors.push(decoder.decode(chunk)),
+      // A stand-in for `docker pause` and friends: records, and forwards
+      // to the real process so the kill still ends it.
+      signal: async (signal) => {
+        sent.push(signal);
+        // `pid` is the spawned command (the `timeout` wrapper, where there
+        // is one): signal its child too, so nothing outlives the test.
+        const children = await Bun.file(
+          `/proc/${spawned.pid}/task/${spawned.pid}/children`,
+        )
+          .text()
+          .catch(() => "");
+        for (const child of children.trim().split(/\s+/).filter(Boolean)) {
+          process.kill(Number(child), signal);
+        }
+      },
+    });
+    // The ready line's pid (1) is ignored: signalling it would be wrong.
+    expect(spawned.pid).not.toBe(1);
+    await spawned.freeze();
+    await spawned.thaw();
+    await spawned.kill();
+    expect(sent).toEqual(["SIGSTOP", "SIGCONT", "SIGCONT", "SIGKILL"]);
+    expect(errors.join("")).toContain("oops");
   });
 });

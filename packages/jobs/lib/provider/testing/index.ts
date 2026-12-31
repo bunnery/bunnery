@@ -1,7 +1,9 @@
 /**
  * The compute provider conformance kit (`./provider/testing`): tests a
- * provider's summon facet with no cloud credentials, against a fake of its
- * platform (plugins §12, summon only).
+ * provider with no cloud credentials, against a fake of its platform. Its
+ * summon facet with {@link runProviderConformance} over a
+ * {@link fakePlatform}, its execute facet with {@link runExecuteConformance}
+ * over a {@link fakeExecutePlatform}.
  *
  * ```ts
  * import { assertConformance, fakePlatform, runProviderConformance } from "@bunnery/jobs/provider/testing";
@@ -23,6 +25,18 @@
 import { FIXTURE_WORKER } from "./worker";
 
 export { type ConformanceOptions, runProviderConformance } from "./conformance";
+export {
+  type ExecuteConformanceOptions,
+  runExecuteConformance,
+} from "./execute";
+export {
+  type ExecuteFault,
+  type ExecuteRequestRecord,
+  type ExecuteResponseRecord,
+  type FakeExecutePlatform,
+  fakeExecutePlatform,
+  type FakeExecutePlatformOptions,
+} from "./executeFake";
 export {
   type FakeFault,
   type FakePlatform,

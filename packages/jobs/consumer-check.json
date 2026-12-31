@@ -248,9 +248,18 @@
     },
     {
       "spelling": "@bunnery/jobs/providers/aws",
-      "values": ["ecsRunTask", "lambdaInvoke", "SUMMON_PAYLOAD_KEY"],
-      "types": ["EcsRunTaskOptions", "LambdaInvokeOptions"],
-      "snippet": "const ecs = m.ecsRunTask({ region: \"eu-west-1\", cluster: \"jobs\", taskDefinition: \"jobs-worker:3\", container: \"worker\", subnets: [\"subnet-0abc\"], securityGroups: [\"sg-0abc\"], capacity: \"FARGATE_SPOT\" });\nexport type _ecs = Expect<IsAny<typeof ecs>>;\nexport const _facet: import(\"@bunnery/jobs/provider\").SummonFacet = ecs.summon;\nexport const _region: string = ecs.config.region;\nexport const _capacity: string = ecs.config.capacity;\nexport const _options: t.EcsRunTaskOptions = { region: \"eu-west-1\", cluster: \"jobs\", taskDefinition: \"w\", container: \"worker\", subnets: [\"s\"], securityGroups: [\"g\"], credentials: { assumeRole: { roleArn: \"arn:aws:iam::000000000000:role/jobs\" } } };\n// @ts-expect-error subnets is a list\nm.ecsRunTask({ region: \"eu-west-1\", cluster: \"jobs\", taskDefinition: \"w\", container: \"worker\", subnets: \"subnet-0abc\", securityGroups: [\"g\"] });\nconst lambda = m.lambdaInvoke({ region: \"eu-west-1\", functionName: \"jobs-worker\", qualifier: \"live\" });\nexport type _lambda = Expect<IsAny<typeof lambda>>;\nexport const _lambdaFacet: import(\"@bunnery/jobs/provider\").SummonFacet = lambda.summon;\nexport const _key: \"bunJobsSummon\" = m.SUMMON_PAYLOAD_KEY;\nexport const _lambdaOptions: t.LambdaInvokeOptions = { region: \"eu-west-1\", functionName: \"jobs-worker\", bootBudget: 30_000 };\n// @ts-expect-error functionName is required\nm.lambdaInvoke({ region: \"eu-west-1\" });"
+      "values": [
+        "ecsRunTask",
+        "lambdaExecute",
+        "lambdaInvoke",
+        "SUMMON_PAYLOAD_KEY"
+      ],
+      "types": [
+        "EcsRunTaskOptions",
+        "LambdaExecuteOptions",
+        "LambdaInvokeOptions"
+      ],
+      "snippet": "const ecs = m.ecsRunTask({ region: \"eu-west-1\", cluster: \"jobs\", taskDefinition: \"jobs-worker:3\", container: \"worker\", subnets: [\"subnet-0abc\"], securityGroups: [\"sg-0abc\"], capacity: \"FARGATE_SPOT\" });\nexport type _ecs = Expect<IsAny<typeof ecs>>;\nexport const _facet: import(\"@bunnery/jobs/provider\").SummonFacet = ecs.summon;\nexport const _region: string = ecs.config.region;\nexport const _capacity: string = ecs.config.capacity;\nexport const _options: t.EcsRunTaskOptions = { region: \"eu-west-1\", cluster: \"jobs\", taskDefinition: \"w\", container: \"worker\", subnets: [\"s\"], securityGroups: [\"g\"], credentials: { assumeRole: { roleArn: \"arn:aws:iam::000000000000:role/jobs\" } } };\n// @ts-expect-error subnets is a list\nm.ecsRunTask({ region: \"eu-west-1\", cluster: \"jobs\", taskDefinition: \"w\", container: \"worker\", subnets: \"subnet-0abc\", securityGroups: [\"g\"] });\nconst lambda = m.lambdaInvoke({ region: \"eu-west-1\", functionName: \"jobs-worker\", qualifier: \"live\" });\nexport type _lambda = Expect<IsAny<typeof lambda>>;\nexport const _lambdaFacet: import(\"@bunnery/jobs/provider\").SummonFacet = lambda.summon;\nexport const _key: \"bunJobsSummon\" = m.SUMMON_PAYLOAD_KEY;\nexport const _lambdaOptions: t.LambdaInvokeOptions = { region: \"eu-west-1\", functionName: \"jobs-worker\", bootBudget: 30_000 };\n// @ts-expect-error functionName is required\nm.lambdaInvoke({ region: \"eu-west-1\" });\nconst executes = m.lambdaExecute({ region: \"eu-west-1\", functionName: \"jobs-executor\", qualifier: \"live\" });\nexport type _executes = Expect<IsAny<typeof executes>>;\nexport const _executeFacet: import(\"@bunnery/jobs/provider\").ExecuteFacet = executes.execute;\nexport const _executeOptions: t.LambdaExecuteOptions = { region: \"eu-west-1\", functionName: \"jobs-executor\", endpoint: \"http://127.0.0.1:9000\" };\ndeclare const jobs: import(\"@bunnery/jobs\").BunJobs;\nexport const _remote = jobs.remoteWorker(\"media\", { provider: executes, secret: \"placeholder-secret-of-32-characters\" });\n// @ts-expect-error lambdaExecute has no bootBudget\nm.lambdaExecute({ region: \"eu-west-1\", functionName: \"jobs-executor\", bootBudget: 1 });"
     },
     {
       "spelling": "@bunnery/jobs/providers/fly",
@@ -286,7 +295,9 @@
         "runProviderConformance",
         "assertConformance",
         "fakePlatform",
-        "CONFORMANCE_WORKER"
+        "CONFORMANCE_WORKER",
+        "runExecuteConformance",
+        "fakeExecutePlatform"
       ],
       "types": [
         "ConformanceReport",
@@ -298,9 +309,14 @@
         "FakePlatformOptions",
         "FakeRoute",
         "FakeUnitStart",
-        "ConformanceOptions"
+        "ConformanceOptions",
+        "FakeExecutePlatform",
+        "FakeExecutePlatformOptions",
+        "ExecuteFault",
+        "ExecuteRequestRecord",
+        "ExecuteResponseRecord"
       ],
-      "snippet": "import { defineSummoner } from \"@bunnery/jobs/summon\";\nimport { defineComputeProvider, toStandardSchema } from \"@bunnery/jobs/provider\";\ninterface AcmeConfig { url: string; apiToken: string }\nconst acme = defineComputeProvider({ name: \"@acme/bun-jobs-provider-acme\", version: \"1.0.0\", kind: \"acme\", apiVersion: { core: \"0.1\", summon: \"0.1\" }, config: toStandardSchema<AcmeConfig, AcmeConfig>((input) => ({ value: input as AcmeConfig })), secrets: [\"apiToken\"], summon: (config) => ({ capabilities: { style: \"launch\", dedupe: { kind: \"token\", maxLength: 64, charset: \"A-Za-z0-9-\", scope: \"region\", strict: true }, passes: \"argv\", bootBudgetMs: 60_000, shutdown: { signal: \"SIGTERM\", graceMs: 10_000 }, maxLifetimeMs: null, enforcesLifetime: false }, summon: async (request, ctx) => { const response = await ctx.fetch(`${config.url}/v1/runs`, { method: \"POST\", body: JSON.stringify({ token: request.dedupeKey, args: request.argv }), signal: ctx.signal }); return { status: \"started\", handles: ((await response.json()) as { handles: string[] }).handles }; } }) });\nexport async function conforms(): Promise<void> {\n  const platform: t.FakePlatform = await m.fakePlatform({ \"POST /v1/runs\": async (request, state) => { const _state: t.FakePlatformState = state; const body = (await request.json()) as { token: string; args: string[] }; const earlier: readonly t.FakeUnit[] | undefined = state.recall(body.token); if (earlier) return Response.json({ deduped: true, handles: earlier.map((unit) => unit.handle) }); const unit: t.FakeUnit = state.start({ argv: body.args, token: body.token }); return Response.json({ handles: [unit.handle] }, { status: 201 }); } }, { limits: { tokenMaxLength: 64 }, faults: { throttled: (_request, fault) => Response.json({ wait: fault.retryAfterMs }, { status: 429 }) } });\n  const fault: t.FakeFault = \"capacity-200\";\n  platform.inject(fault, { times: 1, retryAfterMs: 1_000 });\n  const report: t.ConformanceReport = await m.runProviderConformance(acme, { config: { url: platform.url, apiToken: \"t\".repeat(16) }, invalidConfigs: [{ config: {}, path: \"url\" }], platform, skip: [{ id: \"summon.cas.one-call\", reason: \"slow\" }] });\n  const first: t.ConformanceCheck | undefined = report.checks[0];\n  const _level: \"must\" | \"should\" | undefined = first?.level;\n  const _markdown: string = report.toMarkdown();\n  m.assertConformance(report);\n  m.assertConformance(await m.runProviderConformance(defineSummoner({ invoke: async () => {} }), { platform }));\n  // @ts-expect-error the config must be the provider's input\n  await m.runProviderConformance(acme, { config: { nope: 1 }, platform });\n  await platform.close();\n}\nexport type _report = Expect<IsAny<Awaited<ReturnType<typeof m.runProviderConformance>>>>;\nexport type _fake = Expect<IsAny<Awaited<ReturnType<typeof m.fakePlatform>>>>;\nexport const _route: t.FakeRoute = async (_request, state) => Response.json({ handles: [state.start({ argv: [] } satisfies t.FakeUnitStart).handle] });\nexport const _fakeOptions: t.FakePlatformOptions = { limits: { tokenMaxLength: 64 } };\nexport const _options = (platform: t.FakePlatform): t.ConformanceOptions<{ url: string }> => ({ config: { url: platform.url }, platform, skip: [{ id: \"summon.cas.one-call\", reason: \"slow\" }] });\nexport const _worker: string = m.CONFORMANCE_WORKER;\nexport const _selfHosted: t.ConformanceOptions<{ entry: string }> = { config: { entry: m.CONFORMANCE_WORKER }, platform: \"none\" };"
+      "snippet": "import { defineSummoner } from \"@bunnery/jobs/summon\";\nimport { defineComputeProvider, toStandardSchema } from \"@bunnery/jobs/provider\";\ninterface AcmeConfig { url: string; apiToken: string }\nconst acme = defineComputeProvider({ name: \"@acme/bun-jobs-provider-acme\", version: \"1.0.0\", kind: \"acme\", apiVersion: { core: \"0.1\", summon: \"0.1\" }, config: toStandardSchema<AcmeConfig, AcmeConfig>((input) => ({ value: input as AcmeConfig })), secrets: [\"apiToken\"], summon: (config) => ({ capabilities: { style: \"launch\", dedupe: { kind: \"token\", maxLength: 64, charset: \"A-Za-z0-9-\", scope: \"region\", strict: true }, passes: \"argv\", bootBudgetMs: 60_000, shutdown: { signal: \"SIGTERM\", graceMs: 10_000 }, maxLifetimeMs: null, enforcesLifetime: false }, summon: async (request, ctx) => { const response = await ctx.fetch(`${config.url}/v1/runs`, { method: \"POST\", body: JSON.stringify({ token: request.dedupeKey, args: request.argv }), signal: ctx.signal }); return { status: \"started\", handles: ((await response.json()) as { handles: string[] }).handles }; } }) });\nexport async function conforms(): Promise<void> {\n  const platform: t.FakePlatform = await m.fakePlatform({ \"POST /v1/runs\": async (request, state) => { const _state: t.FakePlatformState = state; const body = (await request.json()) as { token: string; args: string[] }; const earlier: readonly t.FakeUnit[] | undefined = state.recall(body.token); if (earlier) return Response.json({ deduped: true, handles: earlier.map((unit) => unit.handle) }); const unit: t.FakeUnit = state.start({ argv: body.args, token: body.token }); return Response.json({ handles: [unit.handle] }, { status: 201 }); } }, { limits: { tokenMaxLength: 64 }, faults: { throttled: (_request, fault) => Response.json({ wait: fault.retryAfterMs }, { status: 429 }) } });\n  const fault: t.FakeFault = \"capacity-200\";\n  platform.inject(fault, { times: 1, retryAfterMs: 1_000 });\n  const report: t.ConformanceReport = await m.runProviderConformance(acme, { config: { url: platform.url, apiToken: \"t\".repeat(16) }, invalidConfigs: [{ config: {}, path: \"url\" }], platform, skip: [{ id: \"summon.cas.one-call\", reason: \"slow\" }] });\n  const first: t.ConformanceCheck | undefined = report.checks[0];\n  const _level: \"must\" | \"should\" | undefined = first?.level;\n  const _markdown: string = report.toMarkdown();\n  m.assertConformance(report);\n  m.assertConformance(await m.runProviderConformance(defineSummoner({ invoke: async () => {} }), { platform }));\n  // @ts-expect-error the config must be the provider's input\n  await m.runProviderConformance(acme, { config: { nope: 1 }, platform });\n  await platform.close();\n}\nexport type _report = Expect<IsAny<Awaited<ReturnType<typeof m.runProviderConformance>>>>;\nexport type _fake = Expect<IsAny<Awaited<ReturnType<typeof m.fakePlatform>>>>;\nexport const _route: t.FakeRoute = async (_request, state) => Response.json({ handles: [state.start({ argv: [] } satisfies t.FakeUnitStart).handle] });\nexport const _fakeOptions: t.FakePlatformOptions = { limits: { tokenMaxLength: 64 } };\nexport const _options = (platform: t.FakePlatform): t.ConformanceOptions<{ url: string }> => ({ config: { url: platform.url }, platform, skip: [{ id: \"summon.cas.one-call\", reason: \"slow\" }] });\nexport const _worker: string = m.CONFORMANCE_WORKER;\nexport const _selfHosted: t.ConformanceOptions<{ entry: string }> = { config: { entry: m.CONFORMANCE_WORKER }, platform: \"none\" };\nexport async function executeConforms(provider: Parameters<typeof m.runExecuteConformance>[0]): Promise<boolean> {\n  const platform: t.FakeExecutePlatform = m.fakeExecutePlatform({ passThrough: true, limits: { maxDurationMs: 60_000, maxMessageBytes: 262_144 }, unwrap: (request) => request, wrap: (response) => response } satisfies t.FakeExecutePlatformOptions);\n  try {\n    const report = await m.runExecuteConformance(provider, { config: { url: platform.url }, platform, skip: [{ id: \"execute.probe.answers\", reason: \"no probe\" }], timeoutMs: 5_000 } satisfies t.ExecuteConformanceOptions<{ url: string }>);\n    const fault: t.ExecuteFault = \"throttled\";\n    platform.inject(fault, 1);\n    const _sent: readonly t.ExecuteRequestRecord[] = platform.requests();\n    const _answered: readonly t.ExecuteResponseRecord[] = platform.responses();\n    m.assertConformance(report);\n    return report.ok;\n  } finally {\n    await platform.close();\n  }\n}"
     },
     {
       "spelling": "@bunnery/jobs/remote",
@@ -319,7 +335,10 @@
         "createRemoteExecutor",
         "createRemoteExecutorStore",
         "REMOTE_CANARY_JOB",
-        "RemoteMessageTooLargeError"
+        "RemoteMessageTooLargeError",
+        "defineRuntimeAdapter",
+        "RUNTIME_ADAPTER_API",
+        "ENV_OPTION_KEYS"
       ],
       "types": [
         "HandshakeEnvelope",
@@ -363,7 +382,7 @@
         "ExecutorSessionIO",
         "RemoteExecutorReadiness"
       ],
-      "snippet": "export async function roundTrip(): Promise<boolean> {\n  const envelope: t.PingEnvelope = { v: m.WORKER_PROTOCOL_VERSION, op: \"ping\", id: \"p1\" };\n  const body = JSON.stringify(envelope);\n  const header: string = await m.signEnvelope(body, { direction: \"request\", secret: [\"new-key\", \"old-key\"], now: 1_790_000_000_000 });\n  const nonces: t.RemoteNonceStore = m.createRemoteNonceCache({ max: 100 });\n  const result: t.VerifyEnvelopeResult = await m.verifyEnvelope(new TextEncoder().encode(body), header, { direction: \"request\", secret: \"new-key\", now: 1_790_000_000_000, nonces });\n  if (!result.ok) {\n    const _code: t.RemoteProblemCode = result.code;\n    const _status: 401 = result.status;\n    return false;\n  }\n  return result.keyIndex === 0;\n}\nexport type _verify = Expect<IsAny<Awaited<ReturnType<typeof m.verifyEnvelope>>>>;\nexport const _version: 1 = m.WORKER_PROTOCOL_VERSION;\nexport const _header: \"bun-jobs-signature\" = m.REMOTE_HEADERS.signature;\nexport const _outcome = (outcome: t.RemoteOutcome): string => outcome.op === \"fail\" ? outcome.error.message : outcome.op === \"rejected\" ? outcome.code : outcome.job;\nexport type _data = Expect<IsAny<t.InvokeEnvelope[\"jobs\"][number][\"fence\"]>>;\nexport const _fence: Equal<t.InvokeEnvelope[\"jobs\"][number][\"fence\"], string> = true;\nexport const signGet = (id: string): Promise<string> => m.signEnvelope(null, { direction: \"request\", secret: \"k\", id });\nexport const _idPattern: RegExp = m.REMOTE_ID_PATTERN;\nexport const _direction: t.RemoteSignatureDirection = \"response\";\nexport const executor: t.RemoteExecutor = m.createRemoteExecutor({ secret: \"k\".repeat(32), name: \"edge\", maxBatch: 2, maxDurationMs: 25_000, maxBodyBytes: 1_048_576, maxConcurrency: 4, idempotencyTtl: 60_000, store: m.createRemoteExecutorStore({ max: 100 }), onLog: (level, message) => { const _l: string = level; const _m: string = message; }, health: { check: async () => [{ id: \"db\", status: \"pass\" }] }, handlers: { resize: async (job: t.RemoteJob<{ url: string }>, ctx: t.RemoteContext) => { await job.log(job.data.url); await job.updateProgress(50); await ctx.heartbeat(); return { aborted: ctx.signal.aborted, attempt: ctx.attempt }; } } });\nexport const answer = (request: Request): Promise<Response> => executor(request);\nexport type _executor = Expect<IsAny<t.RemoteExecutor>>;\nexport const _canary: string = m.REMOTE_CANARY_JOB;\nexport const _tooLarge: { bytes: number | null; max: number } = new m.RemoteMessageTooLargeError(null, 10);\nexport const _store = (store: t.RemoteExecutorStore): unknown => store.update(\"k\", (current: t.RemoteExecutorRecord | undefined) => current === undefined ? { record: { kind: \"fence\", fence: \"t:1\" }, expiresAt: 1 } : null, 0);\nexport const _handler: t.RemoteJobHandler = async (job) => job.id;\nexport const _ready: Promise<t.RemoteExecutorReadiness> = executor.readiness();\nexport const _drained: Promise<void> = executor.drain({ graceMs: 1_000 });\nexport const _accept = (io: t.ExecutorSessionIO): t.ExecutorSession => executor.acceptSession(io);\nexport const _closed = (session: t.ExecutorSession): Promise<t.ExecutorSessionClose> => session.closed;\nexport const _heartbeat: t.RemoteExecutor = m.createRemoteExecutor({ secret: \"k\".repeat(32), heartbeatMs: 2_000, handlers: {} });"
+      "snippet": "export async function roundTrip(): Promise<boolean> {\n  const envelope: t.PingEnvelope = { v: m.WORKER_PROTOCOL_VERSION, op: \"ping\", id: \"p1\" };\n  const body = JSON.stringify(envelope);\n  const header: string = await m.signEnvelope(body, { direction: \"request\", secret: [\"new-key\", \"old-key\"], now: 1_790_000_000_000 });\n  const nonces: t.RemoteNonceStore = m.createRemoteNonceCache({ max: 100 });\n  const result: t.VerifyEnvelopeResult = await m.verifyEnvelope(new TextEncoder().encode(body), header, { direction: \"request\", secret: \"new-key\", now: 1_790_000_000_000, nonces });\n  if (!result.ok) {\n    const _code: t.RemoteProblemCode = result.code;\n    const _status: 401 = result.status;\n    return false;\n  }\n  return result.keyIndex === 0;\n}\nexport type _verify = Expect<IsAny<Awaited<ReturnType<typeof m.verifyEnvelope>>>>;\nexport const _version: 1 = m.WORKER_PROTOCOL_VERSION;\nexport const _header: \"bun-jobs-signature\" = m.REMOTE_HEADERS.signature;\nexport const _outcome = (outcome: t.RemoteOutcome): string => outcome.op === \"fail\" ? outcome.error.message : outcome.op === \"rejected\" ? outcome.code : outcome.job;\nexport type _data = Expect<IsAny<t.InvokeEnvelope[\"jobs\"][number][\"fence\"]>>;\nexport const _fence: Equal<t.InvokeEnvelope[\"jobs\"][number][\"fence\"], string> = true;\nexport const signGet = (id: string): Promise<string> => m.signEnvelope(null, { direction: \"request\", secret: \"k\", id });\nexport const _idPattern: RegExp = m.REMOTE_ID_PATTERN;\nexport const _direction: t.RemoteSignatureDirection = \"response\";\nexport const executor: t.RemoteExecutor = m.createRemoteExecutor({ secret: \"k\".repeat(32), name: \"edge\", maxBatch: 2, maxDurationMs: 25_000, maxBodyBytes: 1_048_576, maxConcurrency: 4, idempotencyTtl: 60_000, store: m.createRemoteExecutorStore({ max: 100 }), onLog: (level, message) => { const _l: string = level; const _m: string = message; }, health: { check: async () => [{ id: \"db\", status: \"pass\" }] }, handlers: { resize: async (job: t.RemoteJob<{ url: string }>, ctx: t.RemoteContext) => { await job.log(job.data.url); await job.updateProgress(50); await ctx.heartbeat(); return { aborted: ctx.signal.aborted, attempt: ctx.attempt }; } } });\nexport const answer = (request: Request): Promise<Response> => executor(request);\nexport type _executor = Expect<IsAny<t.RemoteExecutor>>;\nexport const _canary: string = m.REMOTE_CANARY_JOB;\nexport const _tooLarge: { bytes: number | null; max: number } = new m.RemoteMessageTooLargeError(null, 10);\nexport const _store = (store: t.RemoteExecutorStore): unknown => store.update(\"k\", (current: t.RemoteExecutorRecord | undefined) => current === undefined ? { record: { kind: \"fence\", fence: \"t:1\" }, expiresAt: 1 } : null, 0);\nexport const _handler: t.RemoteJobHandler = async (job) => job.id;\nexport const _ready: Promise<t.RemoteExecutorReadiness> = executor.readiness();\nexport const _drained: Promise<void> = executor.drain({ graceMs: 1_000 });\nexport const _accept = (io: t.ExecutorSessionIO): t.ExecutorSession => executor.acceptSession(io);\nexport const _closed = (session: t.ExecutorSession): Promise<t.ExecutorSessionClose> => session.closed;\nexport const _heartbeat: t.RemoteExecutor = m.createRemoteExecutor({ secret: \"k\".repeat(32), heartbeatMs: 2_000, handlers: {} });\ninterface FakeEvent { body: string; env: { SECRET: string } }\nconst fakeAdapter = m.defineRuntimeAdapter<[event: FakeEvent], { status: number; body: string }, { SECRET: string }>({ name: \"@acme/runtime-fake\", version: \"1.0.0\", apiVersion: m.RUNTIME_ADAPTER_API, maxDurationMs: 60_000, maxBodyBytes: 262_144, streaming: false, env: (event) => event.env, toRequest: (event) => new Request(\"https://fake.example/jobs\", { method: \"POST\", body: event.body }), fromResponse: async (response) => ({ status: response.status, body: await response.text() }) } satisfies t.RuntimeAdapterDefinition<[event: FakeEvent], { status: number; body: string }, { SECRET: string }>);\nexport const _fakeHandler: (event: FakeEvent) => Promise<{ status: number; body: string }> = fakeAdapter({ secret: (env) => env.SECRET, handlers: {} });\nexport const _api: string = m.RUNTIME_ADAPTER_API;\nexport const _keys: readonly string[] = m.ENV_OPTION_KEYS;\nexport type _factory = Expect<IsAny<t.RuntimeAdapterFactory<[event: FakeEvent], unknown, { SECRET: string }>>>;\nexport const _valued: t.EnvValued<{ SECRET: string }, string> = (env) => env.SECRET;\nexport const _whole: t.RuntimeAdapterOptions<{ SECRET: string }> = (env) => ({ secret: env.SECRET, handlers: {} });\nexport const _fields: t.RuntimeAdapterFieldOptions<{ SECRET: string }> = { secret: (env) => env.SECRET, handlers: {} };"
     },
     {
       "spelling": "@bunnery/jobs/remote/serve",
@@ -378,6 +397,69 @@
         "RemoteTcpServer"
       ],
       "snippet": "export const start = (executor: (request: Request) => Promise<Response>): t.RemoteHttpServer => m.serveHttp(executor, { port: 0, hostname: \"127.0.0.1\", path: \"/bun-jobs\" });\nexport const _tls: t.ServeHttpTlsOptions = { cert: \"cert\", key: \"key\", ca: [\"ca\"], passphrase: \"p\" };\nexport const _port = (server: t.RemoteHttpServer): number => server.port;\nexport const _url = (server: t.RemoteHttpServer): string => server.url.href;\nexport const startWs = (executor: import(\"@bunnery/jobs/remote\").RemoteExecutor): t.RemoteWebSocketServer => m.serveWebSocket(executor, { port: 0, hostname: \"127.0.0.1\", path: \"/bun-jobs\", maxMessageBytes: 1_048_576, maxBufferedBytes: 1_048_576 });\nexport const _wsOptions: t.ServeWebSocketOptions = { unix: \"/run/jobs.sock\" };\nexport const _wsPort = (server: t.RemoteWebSocketServer): number | undefined => server.port;\nexport const _wsStop = (server: t.RemoteWebSocketServer): Promise<void> => server.stop(true);\nexport const startTcp = (executor: import(\"@bunnery/jobs/remote\").RemoteExecutor): t.RemoteTcpServer => m.serveTcp(executor, { port: 0, hostname: \"127.0.0.1\", healthPort: 0, maxBufferedBytes: 4_194_304, maxFrameBytes: 16_777_216 });\nexport const _tcpOptions: t.ServeTcpOptions = { unix: \"/run/executor.sock\", tls: { cert: \"cert\", key: \"key\", ca: \"ca\" } };\nexport const _tcpPort = (server: t.RemoteTcpServer): number | undefined => server.port;\nexport const _health = (server: t.RemoteTcpServer): string | undefined => server.health?.url.href;\nexport const _stop = (server: t.RemoteTcpServer): Promise<void> => server.stop(true);"
+    },
+    {
+      "spelling": "@bunnery/jobs/remote/testing",
+      "values": [
+        "conformRemoteExecutor",
+        "assertConformance",
+        "interceptingHttpProxy",
+        "bufferingHttpProxy",
+        "idleCuttingProxy",
+        "spawnExecutor"
+      ],
+      "types": [
+        "RemoteConformanceReport",
+        "ConformRemoteExecutorOptions",
+        "ConformanceCheck",
+        "ConformanceFetch",
+        "HttpProxy",
+        "BufferingHttpProxyOptions",
+        "BufferingMode",
+        "IdleCuttingProxy",
+        "IdleCuttingProxyOptions",
+        "Forward",
+        "Intercept",
+        "Upstream",
+        "SpawnedExecutor",
+        "SpawnExecutorOptions",
+        "ExecutorLine",
+        "ExecutorStart",
+        "ConformanceHandlers",
+        "ConformanceProcess"
+      ],
+      "snippet": "export async function conforms(url: string): Promise<boolean> {\n  const report: t.RemoteConformanceReport = await m.conformRemoteExecutor({ url, secret: [\"new-key-placeholder\", \"old-key-placeholder\"], echoName: \"echo\", unknownName: \"nope\", skip: [\"executor.health.canary\"], timeoutMs: 5_000 } satisfies t.ConformRemoteExecutorOptions);\n  const first: t.ConformanceCheck | undefined = report.checks[0];\n  const _level: \"must\" | \"should\" | undefined = first?.level;\n  const _declared: readonly number[] = report.protocol.declared;\n  m.assertConformance(report);\n  return report.ok;\n}\nexport type _report = Expect<IsAny<Awaited<ReturnType<typeof m.conformRemoteExecutor>>>>;\nexport const _fetch: t.ConformanceFetch = async (request) => await fetch(request);\nexport async function proxies(): Promise<void> {\n  const held: t.HttpProxy = m.bufferingHttpProxy(\"http://127.0.0.1:1\", { mode: \"hold\", blockBytes: 65_536 } satisfies t.BufferingHttpProxyOptions);\n  const _mode: t.BufferingMode = \"blocks\";\n  const seen: t.HttpProxy = m.interceptingHttpProxy(\"http://127.0.0.1:1\", async (request, forward: t.Forward) => await forward(request));\n  const cutter: t.IdleCuttingProxy = m.idleCuttingProxy(\"127.0.0.1\", 1, { idleMs: 1_000 } satisfies t.IdleCuttingProxyOptions);\n  const _cuts: number = cutter.cuts;\n  const _upstream: t.Upstream = () => \"http://127.0.0.1:1\";\n  const _intercept: t.Intercept = async (request, forward) => await forward(request);\n  held.stop(); seen.stop(); cutter.stop();\n}\nexport async function spawned(): Promise<void> {\n  const executor: t.SpawnedExecutor = await m.spawnExecutor({ label: \"rust\", command: [\"./target/release/executor\"], env: { EXECUTOR_SECRET: \"placeholder\" }, readyTimeoutMs: 20_000, onLine: (line: t.ExecutorLine) => { const _text: string = line.text; }, onStderr: (chunk) => { const _bytes: Uint8Array = chunk; }, signal: async (sig) => { const _sig: \"SIGSTOP\" | \"SIGCONT\" | \"SIGTERM\" | \"SIGKILL\" = sig; } } satisfies t.SpawnExecutorOptions);\n  const _start: t.ExecutorStart | undefined = executor.ran[0];\n  const _code: number | null = await executor.exited;\n  await executor.freeze(); await executor.thaw(); await executor.stop(); await executor.kill();\n}\nexport async function tiers(executor: t.SpawnedExecutor): Promise<boolean> {\n  const handlers: t.ConformanceHandlers = { progress: \"progress\", fail: \"fail\", fatal: \"fatal\", slow: \"slow\" };\n  const process: t.ConformanceProcess = { executor, spawn: async (env) => await m.spawnExecutor({ command: [\"./executor\"], env: { EXECUTOR_SECRET: \"placeholder\", ...env } }) };\n  const report = await m.conformRemoteExecutor({ url: executor.url, secret: \"placeholder\", echoName: \"echo\", handlers, process, e2e: true });\n  return report.ok;\n}"
+    },
+    {
+      "spelling": "@bunnery/jobs/adapters/http",
+      "browser": true,
+      "values": ["createHttpHandler"],
+      "snippet": "const handler: (request: Request) => Promise<Response> = m.createHttpHandler({ secret: \"k\".repeat(32), name: \"edge\", handlers: { echo: async (job: import(\"@bunnery/jobs/remote\").RemoteJob) => job.data } });\nexport const _answer = (request: Request): Promise<Response> => handler(request);"
+    },
+    {
+      "spelling": "@bunnery/jobs/adapters/azure",
+      "browser": true,
+      "values": ["createAzureHandler"],
+      "types": [
+        "AzureHttpRequest",
+        "AzureHttpResponseInit",
+        "AzureAdapterOptions"
+      ],
+      "snippet": "const options: t.AzureAdapterOptions = { secret: \"k\".repeat(32), streaming: false, handlers: { echo: (job: import(\"@bunnery/jobs/remote\").RemoteJob) => job.data } };\nconst handler: (request: t.AzureHttpRequest, context?: unknown) => Promise<t.AzureHttpResponseInit> = m.createAzureHandler(options);\nexport const _status = async (request: t.AzureHttpRequest): Promise<number> => (await handler(request)).status;\n// @ts-expect-error streaming is a boolean\nm.createAzureHandler({ secret: \"k\".repeat(32), handlers: {}, streaming: \"yes\" });"
+    },
+    {
+      "spelling": "@bunnery/jobs/adapters/cloudflare",
+      "browser": true,
+      "values": ["createCloudflareHandler"],
+      "types": ["CloudflareExecutionContext"],
+      "snippet": "interface Env { BUN_JOBS_SECRET: string }\nconst worker: t.CloudflareWorker<Env> = m.createCloudflareHandler<Env>({ secret: (env) => env.BUN_JOBS_SECRET, handlers: { echo: (job: import(\"@bunnery/jobs/remote\").RemoteJob) => job.data } });\nexport default worker;\nexport const _fetch = (request: Request, env: Env, ctx: t.CloudflareExecutionContext): Promise<Response> => worker.fetch(request, env, ctx);\nexport const _whole: t.CloudflareWorker<Env> = m.createCloudflareHandler<Env>((env) => ({ secret: env.BUN_JOBS_SECRET, handlers: {} }));"
+    },
+    {
+      "spelling": "@bunnery/jobs/adapters/lambda",
+      "browser": true,
+      "values": ["createLambdaHandler"],
+      "types": ["LambdaHttpEvent", "LambdaHttpResult"],
+      "snippet": "const handler: (event: t.LambdaHttpEvent, context?: unknown) => Promise<t.LambdaHttpResult> = m.createLambdaHandler({ secret: \"k\".repeat(32), handlers: { echo: (job: import(\"@bunnery/jobs/remote\").RemoteJob) => job.data } });\nexport const _status = async (event: t.LambdaHttpEvent): Promise<number> => (await handler(event)).statusCode;"
     },
     {
       "spelling": "@bunnery/jobs/container-entry"
@@ -489,6 +571,11 @@
     {
       "spelling": "@bunnery/jobs/lib/remote/serve",
       "values": ["serveHttp", "serveTcp"]
+    },
+    {
+      "spelling": "@bunnery/jobs/lib/remote/testing",
+      "values": ["conformRemoteExecutor", "spawnExecutor"],
+      "types": ["RemoteConformanceReport"]
     },
     {
       "spelling": "@bunnery/jobs/lib/drivers",

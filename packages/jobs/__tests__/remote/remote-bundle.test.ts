@@ -28,6 +28,7 @@ const REMOTE = join(LIB, "remote/");
 const ALLOWED = new Set(
   [
     "remote/aead.ts",
+    "remote/adapter.ts",
     "remote/constants.ts",
     "remote/mac.ts",
     "remote/nonce.ts",
@@ -137,6 +138,7 @@ describe("the remote entry's import graph", () => {
       "types.ts",
     ]);
     const allowed = new Set([
+      "./adapter",
       "./constants",
       "./aead",
       "./mac",

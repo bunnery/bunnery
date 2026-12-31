@@ -1,8 +1,9 @@
 {
   "version": 1,
   "files": {
-    "test/conformance.test.ts": 5064,
-    "test/config.test.ts": 89,
-    "test/errors.test.ts": 80
+    "test/conformance.test.ts": 8269,
+    "test/execute.test.ts": 1874,
+    "test/config.test.ts": 873,
+    "test/errors.test.ts": 793
   }
 }

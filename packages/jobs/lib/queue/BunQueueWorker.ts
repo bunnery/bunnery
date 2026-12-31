@@ -51,7 +51,7 @@ import type {
 } from "./types";
 import type { WorkerControlEntry } from "./workerControl";
 import type { WorkerTargetExecutor } from "./workerTarget";
-import { RemoteTarget } from "./endpoint/target";
+import { RemoteTarget, UnsentOnClose } from "./endpoint/target";
 import process from "node:process";
 import {
   createDeferred,
@@ -2248,6 +2248,11 @@ export class BunQueueWorker<
   ): Promise<void> {
     this.safeEmit("closing");
     this.#wake.abort();
+    // Attempts the remote executor has never seen, parked until it can be
+    // used, end now rather than holding the drain for its whole timeout.
+    if (this.#target instanceof RemoteTarget) {
+      this.#target.beginClose();
+    }
 
     for (const timer of this.#timers) {
       clearInterval(timer);
@@ -4392,6 +4397,14 @@ export class BunQueueWorker<
     if (error instanceof LockLostError) {
       // Nothing to write: whoever recovered the job owns it now.
       this.safeEmit("lockLost", job);
+      return;
+    }
+    if (error instanceof UnsentOnClose) {
+      // Never sent, so no attempt ran: left unstarted, its lock to lapse.
+      this.#logger.debug(
+        "Leaving a job unsent: the worker is closing, and its lock will lapse",
+        { jobId: record.id, reason: error.message },
+      );
       return;
     }
 

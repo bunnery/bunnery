@@ -103,9 +103,10 @@ describe("Acme Compute", () => {
     expect(manifest.keywords).toEqual([
       "bun-jobs-provider",
       "bun-jobs-provider-summon",
+      "bun-jobs-provider-execute",
     ]);
     expect(manifest["bun-jobs"] as unknown).toEqual({
-      facets: ["summon"],
+      facets: ["summon", "execute"],
       apiVersion: definition.apiVersion,
     });
   });

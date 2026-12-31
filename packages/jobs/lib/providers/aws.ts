@@ -8,6 +8,7 @@
  * @module
  */
 export { ecsRunTask, type EcsRunTaskOptions } from "./aws/ecs";
+export { lambdaExecute, type LambdaExecuteOptions } from "./aws/lambda-execute";
 export {
   lambdaInvoke,
   type LambdaInvokeOptions,

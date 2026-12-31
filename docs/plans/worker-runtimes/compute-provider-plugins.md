@@ -1657,6 +1657,39 @@ From 1.0 of a facet [D]:
   it already qualifies.
 - **Execute:** nothing in this row exists yet.
 
+**The execute gate as a test (2026-12-26, Track E3).**
+`packages/jobs/__tests__/provider/execute-gate.test.ts` runs the gate: a row
+per first-party runtime adapter (`lib/remote/adapters/*.ts`, the runtime
+adapter kit) and per first-party execute provider (every `lib/providers/*.ts`
+export with an `execute` facet: `runExecuteConformance` against
+`fakeExecutePlatform`, then `conformRemoteExecutor` on the executor it
+reaches). A new adapter or provider without a row fails it, so a session
+transport (Track B's `wsExecute`, Track C's `tcpExecute`) gets its row,
+`session: true`, when it lands. Its last test lists the conditions and fails
+only if `execute` is `1.x` while one is missing. On the E3 branch the missing
+ones are: `lambdaExecute` (built on Track A's `./providers/aws`, landing after
+it), a first-party session transport, and an execute provider and a session
+transport written outside the package. Those two are met since E8d: a file
+under `examples/` that runs both `runExecuteConformance(` and
+`conformRemoteExecutor(` on an `exchangeTransport(` provider, or on a
+transport served with `acceptSession(`, is the evidence;
+`remote-worker-provider.ts` (step 14) and `remote-worker-session.ts` (step 8)
+each run both, with a planted control that fails each kit. The session kit
+run checks the facet's shape and limits only: the host kit's exchange checks
+do not apply to a session, and the executor kit speaks HTTP, so it runs on
+the executor's fetch handler; the frames themselves are steps 1 to 7 there.
+Left on the E3 branch: `lambdaExecute` and a first-party session transport.
+
+**When the gate passes: the flip, recommended (not decided).** Moving
+`COMPUTE_PROVIDER_API.execute` from `"0.2"` to `"1.0"` is a major by the rule
+in §10.3, so `checkApiVersions` would refuse every provider declaring
+`execute: "0.2"` (or `"0.1"`). The recommendation for that decision: a `1.0`
+host accepts a provider declaring the last `0.x` minor (`0.2`) and any earlier
+`0.x` it is a superset of, with one `warn` per provider per process ("written
+for execute 0.2; declare 1.0"), since `1.0` freezes `0.2`'s shape; it refuses
+any other major as today. The user decides the flip when every condition
+holds.
+
 "Written outside the bun-jobs session" means the examples session's custom
 provider (§15.5) at minimum, and preferably a real third party [D]. The point
 of that condition: an API proven only by its designers is proven against their

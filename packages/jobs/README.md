@@ -107,6 +107,8 @@ Besides this README, every export carries JSDoc, and the
   - [Serving it: `serveHttp`](#serving-it-servehttp)
   - [Over TCP, TLS or a Unix socket: `serveTcp`](#over-tcp-tls-or-a-unix-socket-servetcp)
   - [Each job in a container: `target`](#each-job-in-a-container-target)
+  - [On a serverless platform: runtime adapters](#on-a-serverless-platform-runtime-adapters)
+  - [Testing an executor: `./remote/testing`](#testing-an-executor-remotetesting)
 - [BunRunner](#bunrunner)
   - [Runner options](#runner-options)
   - [Upgrading from `"spawn"` and `"worker"`](#upgrading-from-spawn-and-worker)
@@ -196,10 +198,12 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/summon` | summoning on its own: `SummonController`, `defineSummoner`, `summonedFromArgs`, `runSummoned` and their types (all also in the root): see [Summoning a worker](#summoning-a-worker) |
 | `@bunnery/jobs/provider` | the compute provider plugin API (`defineComputeProvider`, `ProviderError`): see [Compute providers](#compute-providers) |
 | `@bunnery/jobs/provider/testing` | the provider conformance kit, for a provider's own tests: see [Testing a provider](#testing-a-provider-providertesting) |
-| `@bunnery/jobs/providers/aws` | summoning workers on AWS: `ecsRunTask`, an ECS task per unit, and `lambdaInvoke`, a Lambda invocation per unit: see [On AWS](#on-aws-providersaws) |
+| `@bunnery/jobs/providers/aws` | summoning workers on AWS: `ecsRunTask`, an ECS task per unit, and `lambdaInvoke`, a Lambda invocation per unit; and `lambdaExecute`, a remote worker's attempts as synchronous Lambda invocations: see [On AWS](#on-aws-providersaws) |
 | `@bunnery/jobs/providers/fly` | summoning workers on Fly: `flyMachines`, a Machine of a pool woken, or one created, per unit: see [On Fly](#on-fly-providersfly) |
 | `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4) and `resolveAwsCredentials` (AWS's credential chain): see [Signing AWS calls](#signing-aws-calls-providerauth) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](#remote-executors-createremoteexecutor) |
+| `@bunnery/jobs/remote/testing` | the executor test kit, Bun only: `conformRemoteExecutor`, the fault proxies and `spawnExecutor`: see [Testing an executor](#testing-an-executor-remotetesting) |
+| `@bunnery/jobs/adapters/http`, `/adapters/cloudflare`, `/adapters/lambda`, `/adapters/azure` | the executor on a platform that does not hand it a `Request`, browser-safe: see [Runtime adapters](#on-a-serverless-platform-runtime-adapters) |
 | `@bunnery/jobs/container-entry` | the runner a `container` target's image runs; you never import it yourself: see [A container per attempt](#a-container-per-attempt--kind-container-) |
 
 Deep imports of one subsystem's index (`@bunnery/jobs/lib/queue`,
@@ -3929,11 +3933,14 @@ How each answer is handled:
   their claims (their leases renewed) and none is failed. It tries the
   executor's handshake after 1 s, then after twice as long each time, up to
   30 s. The outage is logged once at `error`, and its end at `info` once an
-  attempt is answered again. The log tells an executor refusing the
-  worker's signature (a 401 naming `SIGNATURE_MISSING`, `SIGNATURE_INVALID`,
-  `SIGNATURE_TIMESTAMP` or `REPLAYED`) from any other 401 or 403, which
-  something in front of it sent, such as a gateway wanting the provider's
-  credentials.
+  attempt is answered again. A worker that closes while its breaker is
+  open ends those waiting attempts at once, whether the close is graceful or
+  forced: the executor never saw them, so none is failed or counted, and each
+  job's lock lapses so the stalled sweep hands it to the next worker. The log
+  tells an executor refusing the worker's signature (a 401 naming
+  `SIGNATURE_MISSING`, `SIGNATURE_INVALID`, `SIGNATURE_TIMESTAMP` or
+  `REPLAYED`) from any other 401 or 403, which something in front of it sent,
+  such as a gateway wanting the provider's credentials.
 - **A busy executor is waited for inside the claim.** A 429, a 503 with
   `BUSY` or `DRAINING`, or a job it turned away as `BUSY`, `DRAINING` or
   `DUPLICATE_RUNNING` is tried again after its `retry-after` (else a
@@ -5292,9 +5299,10 @@ platform that remembers idempotency tokens can be handed it as one.
 
 ### On AWS: `./providers/aws`
 
-First-party summoners for AWS, built on the public provider API like any
-other provider and signed with [`./provider/auth`](#signing-aws-calls-providerauth),
-so no AWS SDK is installed. Bun only.
+First-party summoners for AWS, and an execute provider for Lambda, built on
+the public provider API like any other provider and signed with
+[`./provider/auth`](#signing-aws-calls-providerauth), so no AWS SDK is
+installed. Bun only.
 
 #### AWS ECS tasks: `ecsRunTask`
 
@@ -5447,6 +5455,46 @@ export async function handler(
   Virtual Machines (MVM) created by Firecracker"
   ([Security Overview of AWS Lambda](https://docs.aws.amazon.com/pdfs/whitepapers/latest/security-overview-aws-lambda/security-overview-aws-lambda.pdf)).
   Not per job (an invocation's worker runs many jobs), and egress `"open"`.
+
+#### AWS Lambda as an executor: `lambdaExecute`
+
+A remote worker's attempts, each a synchronous invocation
+(`X-Amz-Invocation-Type: RequestResponse`) of a function whose handler is
+[`createLambdaHandler()`](#on-a-serverless-platform-runtime-adapters): the worker signs the
+request as for any executor, and the provider carries it in a payload format
+2.0 event, its body as the exact bytes in base64, so the function needs no
+Function URL and no public address.
+
+```ts
+import { lambdaExecute } from "@bunnery/jobs/providers/aws";
+
+const worker = jobs.remoteWorker("reports", {
+  provider: lambdaExecute({ region: "eu-west-1", functionName: "reports" }),
+  secret: process.env.BUN_JOBS_SECRET!,
+});
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `region` | required | The AWS region. |
+| `functionName` | required | The function's name, never its ARN. |
+| `qualifier` | none (`$LATEST`) | A version or alias to invoke. |
+| `credentials` | the AWS chain | As for `ecsRunTask`. |
+| `endpoint` | `https://lambda.<region>.amazonaws.com` | Another origin, for tests: `https:`, or `http:` only to a loopback address. |
+
+- **The binding is `http`.** A synchronous invoke answers once the function
+  returns, so no progress arrives during an attempt.
+- **Limits:** 15 minutes per attempt (and the function's own timeout, which
+  `validate()` reports), and 4,706,304 bytes of request body: the 6 MB
+  synchronous payload, with the body in base64 beside the event's headers.
+- **A function error** (`X-Amz-Function-Error`: the function threw past the
+  adapter, timed out or ran out of memory) is `transient`, since whether the
+  job ran is unknown. An answer that is not a payload format 2.0 result is
+  `misconfigured`: check that the handler is `createLambdaHandler()`.
+  Lambda's own errors (throttling, quotas, credentials, a missing function)
+  map to their kinds as for `lambdaInvoke`.
+- **The role needs** `lambda:InvokeFunction`, and for `validate()`
+  `lambda:GetFunctionConfiguration`.
 
 ### On Fly: `./providers/fly`
 
@@ -5661,6 +5709,47 @@ behaves as the fake does.
 Example: [`02-queues/custom-provider.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/custom-provider.ts), a provider and its fake
 ([`02-queues/helpers/nimbus-platform.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/helpers/nimbus-platform.ts))
 conforming, and a copy calling the global `fetch` failing `summon.routing.through-ctx-fetch`.
+
+**An execute facet** is tested the same way, with
+`runExecuteConformance(provider, { config, platform })` over
+`fakeExecutePlatform(options)`: a stand-in for the platform on a loopback
+port whose far side is a real remote executor. The kit hands the facet
+signed requests and checks that the bytes arrive unchanged both ways (a
+tampered answer must be caught), that the executor's non-2xx answers come
+back as responses while the platform's own failures become `ProviderError`s
+of the right kind, that the declared limits are true, that an abort stops
+the call, that a `streaming: true` facet streams, and that calls run side
+by side under `maxConcurrency`.
+
+```ts
+import { assertConformance, fakeExecutePlatform, runExecuteConformance } from "@bunnery/jobs/provider/testing";
+
+const platform = fakeExecutePlatform({
+  limits: { maxDurationMs: 900_000, maxMessageBytes: 6_291_456 },
+  unwrap: async (request) => toExecutorRequest(await request.json()), // the platform's invoke payload, unpacked
+  wrap: async (response) => Response.json(await toInvokeResult(response)), // and the executor's answer, packed
+});
+try {
+  assertConformance(await runExecuteConformance(acme, { config: { api: platform.url, token: "test-token" }, platform }));
+} finally {
+  await platform.close();
+}
+```
+
+| Option | Meaning |
+|---|---|
+| `unwrap(request)` | The request as the platform received it, turned into the executor's: the inverse of the facet's wrapping. Defaults to the request as it came. |
+| `wrap(response, request)` | The executor's response, turned into what the platform sends back. Defaults to the response as it is. |
+| `limits` | The platform's real `maxDurationMs`, `maxMessageBytes` and `maxConcurrency`, which the facet's declared limits must not exceed. |
+| `faults` | How the platform answers each of its own failures (`auth`, `throttled`, `misconfigured`, `transient`), when the shape matters to the provider; otherwise 403, 429 with `Retry-After: 1`, 404 and 503 with a JSON body. |
+| `executorMaxBodyBytes` | The executor's body cap. Default 1 MiB. |
+| `passThrough` | `true` when the platform is the executor's own endpoint, reached directly: it has no failures of its own, and that check is skipped. |
+
+Its executor runs three job names: `echo` answers its data, `slow` waits
+`data.ms` (200 ms) and stops on the attempt's signal, `stream` logs a line
+and waits `data.ms` (400 ms). `platform.inject(fault)`, `answer(status)`
+and `tamper()` set up the next call, and `requests()`, `responses()` and
+`peakInFlight()` show what happened.
 
 ### Signing AWS calls: `./provider/auth`
 
@@ -6063,6 +6152,266 @@ process.on("SIGTERM", async () => {
   container engine, so it lives in the package root. `@bunnery/jobs/remote`
   stays free of Bun and Node modules: it takes the value through `target`,
   `{ names, run }`, which any other place to run a job can supply.
+
+### On a serverless platform: runtime adapters
+
+A platform that does not hand you a `Request` (an AWS Lambda event, a
+Cloudflare Worker's `env`) runs the executor through a **runtime adapter**:
+it turns the platform's invocation into the executor's `Request`, and the
+executor's `Response` into what the platform returns. Four ship, browser-safe
+and with no dependency:
+
+| Import | Factory | Platform |
+|---|---|---|
+| `@bunnery/jobs/adapters/http` | `createHttpHandler(options)` | anything that serves `Request` to `Response`: Bun, Deno, Node's fetch servers |
+| `@bunnery/jobs/adapters/cloudflare` | `createCloudflareHandler<Env>(options)` | a Cloudflare module Worker, `{ fetch(request, env, ctx) }`; the invocation's work goes to `ctx.waitUntil` |
+| `@bunnery/jobs/adapters/lambda` | `createLambdaHandler(options)` | AWS Lambda behind a function URL or an HTTP API (payload format 2.0); the body as sent, base64-decoded when flagged |
+| `@bunnery/jobs/adapters/azure` | `createAzureHandler(options)` | an Azure Functions HTTP trigger in the Node.js v4 model; the app registers it with `app.http()`, so `@azure/functions` is never imported |
+
+They run on Node.js as well as on Bun and in V8 isolates, Node.js 24
+included without `--js-base-64`: where `Uint8Array.fromBase64` is missing,
+the Lambda adapter's base64 falls back to `Buffer`, or to plain code where
+neither exists.
+
+Each takes `createRemoteExecutor()`'s options. Where the platform hands the
+code an environment (Cloudflare's `env`), each option that is never a
+function itself may be read from it, one by one or all at once; the options
+are resolved once per environment object:
+
+```ts
+import { createCloudflareHandler } from "@bunnery/jobs/adapters/cloudflare";
+
+interface Env { BUN_JOBS_SECRET: string }
+
+export default createCloudflareHandler<Env>({
+  secret: (env) => env.BUN_JOBS_SECRET,
+  handlers: { "resize-image": async (job) => await resize(job.data) },
+});
+```
+
+```ts
+import { createLambdaHandler } from "@bunnery/jobs/adapters/lambda";
+
+export const handler = createLambdaHandler({
+  secret: process.env.BUN_JOBS_SECRET!,
+  maxDurationMs: 14 * 60_000,
+  handlers: { "monthly-report": async (job) => await buildReport(job.data) },
+});
+```
+
+An adapter's handshake names it as the executor's `runtime`
+(`@bunnery/jobs/adapters/lambda`) and never advertises more than the
+platform allows, whatever the options ask: Lambda's 15 minutes and 4.5 MB of
+body (its 6 MB payload, base64). Lambda buffers each response whole, so its
+handshake lists no progress stream: a worker uses the `http` binding, and an
+invoke asking for a stream is answered whole.
+
+Azure's front end ends an HTTP trigger's request after 230 seconds, whatever
+the function's own timeout, so the Azure adapter never advertises more than
+225 seconds per attempt; a longer job belongs on another platform. It answers
+whole too, unless the app streams HTTP responses and says so:
+
+```ts
+import { app } from "@azure/functions";
+import { createAzureHandler } from "@bunnery/jobs/adapters/azure";
+
+app.setup({ enableHttpStream: true }); // only with streaming: true below
+app.http("jobs", {
+  methods: ["GET", "POST"],
+  authLevel: "anonymous", // every request is signed
+  handler: createAzureHandler({
+    secret: process.env.BUN_JOBS_SECRET!,
+    streaming: true,
+    handlers: { thumbnail: async (job) => await makeThumbnail(job.data) },
+  }),
+});
+```
+
+`streaming` defaults to `false`. Set it only together with
+`enableHttpStream`: without that, Azure buffers the stream, and a worker
+waiting for progress during an attempt sees none.
+
+**Another platform** gets its own adapter with `defineRuntimeAdapter()`, from
+`@bunnery/jobs/remote`:
+
+```ts
+import { defineRuntimeAdapter, RUNTIME_ADAPTER_API } from "@bunnery/jobs/remote";
+
+export const createAcmeHandler = defineRuntimeAdapter<[event: AcmeEvent], AcmeResult, AcmeEnv>({
+  name: "@acme/bun-jobs-runtime",
+  version: "1.0.0",
+  apiVersion: RUNTIME_ADAPTER_API,       // "0.1"; another major is refused
+  maxDurationMs: 60_000,                 // the platform's real ceilings
+  maxBodyBytes: 262_144,
+  streaming: false,                      // only when the platform buffers responses
+  env: (event) => event.env,
+  toRequest: (event) => new Request(event.url, { method: event.method, headers: event.headers, body: Uint8Array.fromBase64(event.body) }),
+  fromResponse: async (response) => ({ status: response.status, headers: Object.fromEntries(response.headers), body: new Uint8Array(await response.arrayBuffer()).toBase64() }),
+});
+```
+
+| Member | Meaning |
+|---|---|
+| `name`, `version` | The adapter's package name and semver version, reported in the handshake. |
+| `apiVersion` | `RUNTIME_ADAPTER_API` at the time it was written. |
+| `toRequest(...args)` | The platform's invocation as the executor's `Request`, its body **byte for byte**: the signature covers the bytes sent, so an adapter that parses and re-serialises the body breaks every request. |
+| `fromResponse(response, ...args)` | The executor's `Response` as the platform's result, its headers kept. |
+| `env(...args)` | The invocation's environment, for options read from it. Optional. |
+| `waitUntil(promise, ...args)` | Keeps the invocation alive until the whole answer is written, where the platform can. Optional. |
+| `maxDurationMs`, `maxBodyBytes` | The platform's real ceilings. Optional. |
+| `streaming` | `false` for a platform that buffers each response whole. Default `true`. |
+
+The handler it returns declares as many parameters as `toRequest` does (at
+least one), so a host that reads a handler's `length` passes it the request:
+`Deno.serve` calls a handler that declares none with no arguments at all.
+
+`ENV_OPTION_KEYS` lists the options that may be read from the environment one
+by one (`secret`, `name`, `maxBatch`, `maxDurationMs`, `maxBodyBytes`,
+`maxConcurrency`, `idempotencyTtl`, `store`, `nonces`, `heartbeatMs`). The
+types are `RuntimeAdapterDefinition`, `RuntimeAdapterOptions` (those options,
+or one function of the environment returning them all),
+`RuntimeAdapterFieldOptions`, `RuntimeAdapterFactory` and `EnvValued`.
+
+### Testing an executor: `./remote/testing`
+
+`@bunnery/jobs/remote/testing` (Bun only) holds the tools to test an
+executor in any language from outside, with no cloud account.
+
+**`conformRemoteExecutor({ url, secret, echoName })`** drives one through
+the protocol's rules and reports which it keeps: the handshake, signing and
+the order of its refusals, invoke and batches, idempotency, fencing, status,
+cancel, ping, health and the canary, the size limit, the `/healthz` and
+`/readyz` probes and, when its handshake lists `progress-stream`, the
+streamed answer and its re-attach. It needs only the URL, the secret and one
+handler that answers its job's `data` unchanged, so it runs against a local
+process, a container, a platform's dev server or a deployed function:
+
+```ts
+import { assertConformance, conformRemoteExecutor } from "@bunnery/jobs/remote/testing";
+
+test("the executor conforms", async () => {
+  const report = await conformRemoteExecutor({ url: "http://127.0.0.1:8080/jobs", secret, echoName: "echo" });
+  assertConformance(report); // throws on a failed `must` check, never on a `should` warning
+});
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `url` | required | The executor's URL, mount path included: what a worker's `url` names. |
+| `secret` | required | Its shared secret, or a rotation list whose first key signs. |
+| `echoName` | required | A job name whose handler answers its `data` unchanged. |
+| `unknownName` | `"bun-jobs:conformance-unknown"` | A job name it does not run, for the handler-not-found check. |
+| `skip` | none | Check ids to report as skipped, for what it does not claim to do. |
+| `fetch` | the global `fetch` | How requests reach it: an executor's fetch handler tests it with no socket. |
+| `timeoutMs` | `10_000` | The longest one request may take. |
+| `handlers` | none | Job names whose handlers follow the executors' contract (below): turns on the handlers tier. |
+| `process` | none | `{ executor, spawn(env?) }`: the executor's process, as `spawnExecutor` started it, and a way to start another with settings added. Turns on the process tier. |
+| `e2e` | `false` | Runs a real remote worker in front of the executor: the e2e tier. |
+
+Every check has a stable id (`executor.signing.replayed`), so two reports can
+be diffed; a feature the handshake does not list skips the checks that need
+it. `report.toMarkdown()` renders the checklist. It sends real jobs (the
+echo, the canary, an unknown name), so point it at an executor that runs
+nothing else.
+
+**The checks come in four tiers.** The wire tier needs only the echo
+handler. Each of the other three is turned on by an option; without it,
+its checks are reported as skipped, and the report names the option that
+turns them on (``needs the `handlers.slow` option``):
+
+| Tier | Turned on by | What it checks |
+|---|---|---|
+| wire | always | Everything above: the handshake, signing and refusals, request shapes, invoke, batches, idempotency, fencing, status, cancel, health, the probes, the limit and the streamed answer. |
+| handlers | `handlers: { progress?, fail?, fatal?, slow? }` | Progress and logs reach the outcome; a failure carries its message; an unrecoverable one is `failed-fatal`; a timeout is a `JobTimeoutError`; a redelivery while the attempt runs joins it; `status` reports it `running`; a cancel stops it within 3 s; a stream carries progress while the job runs. |
+| process | `process: { executor, spawn }` | Key rotation (the first key of `EXECUTOR_SECRET`'s list signs); capacity (`EXECUTOR_MAX_CONCURRENCY`: `BUSY` with `retryAfterMs`, `/readyz` 503 `busy`); drain on SIGTERM (`/readyz` 503 `draining`, new jobs `DRAINING`, the running one finishes, exit `0`); a frozen executor's attempt found lost within the liveness budget. |
+| e2e | `e2e: true` | A real remote worker on a memory driver runs the echo job, and each handler given, through the executor over `http` and `http-stream`: results, progress and logs, retries, and no retry after an unrecoverable failure. |
+
+The handler contract the handlers tier expects, by role (the names are
+yours): `progress` reports 50, logs `half way` and answers
+`{ "done": true }`; `fail` fails with its data's `message`; `fatal` fails
+unrecoverably; `slow` waits its data's `ms`, reports progress every
+`everyMs` when given, and stops when cancelled. The process tier starts
+extra instances through `spawn(env)` with the settings named as the
+reference executors read them: `EXECUTOR_SECRET` (a comma list),
+`EXECUTOR_MAX_CONCURRENCY`, `EXECUTOR_HEARTBEAT_MS` and
+`EXECUTOR_DRAIN_GRACE_MS`, and kills each when its check ends.
+
+```ts
+const executor = await spawnExecutor({ command: ["./my-executor"], env: { EXECUTOR_SECRET: secret } });
+const report = await conformRemoteExecutor({
+  url: executor.url,
+  secret,
+  echoName: "echo",
+  handlers: { progress: "progress", fail: "fail", fatal: "fatal", slow: "slow" },
+  process: { executor, spawn: (env) => spawnExecutor({ command: ["./my-executor"], env: { EXECUTOR_SECRET: secret, ...env } }) },
+});
+```
+
+The TypeScript executor (`createRemoteExecutor`) passes all four tiers. The
+reference executors in other languages, in the repository's
+[`executors/`](https://github.com/bunnery/bunnery/tree/develop/executors)
+folder, pass the wire, handlers and process tiers. The command line runs the
+wire tier.
+
+**From the command line**, `bunnery-jobs conform` runs the same checks and
+prints the checklist (`--json` for the report). The secret comes from
+`BUN_JOBS_SECRET` or `--secret-file <path>`, never from the command line,
+where `ps` and the shell's history would show it:
+
+```sh
+BUN_JOBS_SECRET=… bunx bunnery-jobs conform http://127.0.0.1:8080/jobs --echo echo
+```
+
+It exits `0` when the executor conforms, `1` when a `must` check failed and
+`2` for a usage error; `--unknown <name>`, `--skip <id>` (repeatable) and
+`--timeout <ms>` are the options above.
+
+**The fault proxies** stand where a load balancer, a CDN or a broken network
+would, on a loopback port:
+
+| Proxy | What it does |
+|---|---|
+| `interceptingHttpProxy(upstream, intercept)` | Forwards each request with its exact bytes; `intercept(request, forward)` decides what the client sees (drop a response, answer twice, delay). |
+| `bufferingHttpProxy(upstream, { mode })` | Holds every streamed answer back: whole until it ends (`"hold"`), or in blocks of `blockBytes` (`"blocks"`, 64 KiB by default, nginx's buffers). |
+| `idleCuttingProxy(host, port, { idleMs })` | A TCP proxy that cuts a connection once no byte has crossed it for `idleMs`, as a load balancer's idle timeout does; `cuts` counts them. |
+
+**`spawnExecutor({ command, env?, cwd? })`** runs an executor in any language
+as a separate process and resolves once it prints
+`{"listening":"<url>"}` on stdout. A test can then `freeze()` it (SIGSTOP:
+its port and connections stay open and silent), `thaw()`, `stop()` it
+(SIGTERM, for drain; await `exited`) or `kill()` it. It keeps every
+`{"ran":"<name>","job":"<id>","attempt":<n>,"at":<ms>}` line in `ran`, and
+the last 64 KiB of stderr in `output`; `onLine` and `onStderr` see them as
+they come. Where coreutils' `timeout` exists, the process lives at most
+`maxLifetimeMs` (5 minutes), and every one still alive is killed when the
+test process exits. For an executor in a container, `signal` delivers each
+control instead (`docker pause`, `docker unpause`, `docker kill -s TERM`,
+`docker kill`). Bound the container's life inside it with a small `sh`
+watchdog that forwards SIGTERM to the executor alone and kills it after its
+lifetime, rather than with `timeout`: some images' `timeout` exits 143 on
+SIGTERM whatever the executor returned, and without `--foreground` it ends
+the executor's process group before it has drained:
+
+```sh
+lifetime=$1
+shift
+exec 3<&0                 # a background job loses stdin: keep it
+"$@" 0<&3 3<&- &
+child=$!
+exec 3<&-
+trap 'kill -TERM "$child" 2>/dev/null' TERM
+( sleep "$lifetime"; kill -KILL "$child" 2>/dev/null ) &
+watchdog=$!
+status=0
+# A trap interrupts `wait`: wait again until the executor is gone.
+while kill -0 "$child" 2>/dev/null; do wait "$child"; status=$?; done
+kill "$watchdog" 2>/dev/null
+exit "$status"
+```
+
+Run it as `sh -c '<the script>' sh <seconds> <command…>`, after
+`docker run --rm --init -i … <image>`. The executor's own exit status comes
+back, or 137 once its lifetime ran out.
 
 ## BunRunner
 

@@ -79,7 +79,7 @@ export const acme = defineComputeProvider<ValidAcmeConfig, AcmeConfig>({
   displayName: "Acme Compute",
   // What this code was written against: literal, never the host's constant,
   // or the registration check could never catch a mismatch.
-  apiVersion: { core: "0.1", summon: "0.2" },
+  apiVersion: { core: "0.1", summon: "0.2", execute: "0.2" },
   config: acmeConfigSchema,
   secrets: ["apiToken"],
   describe: (config) => ({ region: config.region, pool: config.pool }),
@@ -91,7 +91,9 @@ export const acme = defineComputeProvider<ValidAcmeConfig, AcmeConfig>({
 - **`kind`** is a short label: 1 to 24 characters of lowercase letters,
   digits and dashes.
 - **`apiVersion`** says which plugin API versions this code was written
-  against, per facet: `core` always, `summon` because it has a summon facet.
+  against, per facet: `core` always, `summon` because it has a summon facet,
+  and `execute` because it has an execute facet too
+  ([section 14](#14-an-execute-facet)).
   Write them as **literals**. `COMPUTE_PROVIDER_API` is the host's version,
   so copying it would make every check pass whatever the host is.
 
@@ -118,11 +120,13 @@ compatibility before installing:
 ```json
 "bun-jobs": {
   "facets": [
-    "summon"
+    "summon",
+    "execute"
   ],
   "apiVersion": {
     "core": "0.1",
-    "summon": "0.2"
+    "summon": "0.2",
+    "execute": "0.2"
   }
 }
 ```
@@ -431,6 +435,7 @@ const BY_CODE: Readonly<Record<string, ProviderErrorKind>> = {
   InvalidToken: "auth",
   Forbidden: "auth",
   PoolNotFound: "misconfigured",
+  ExecutorNotDeployed: "misconfigured",
   InvalidParameter: "misconfigured",
   TokenReused: "conflict",
 };
@@ -1000,6 +1005,34 @@ not verify is not believed.
 - **Publish** with the keyword `bun-jobs-provider-execute` as well, and the
   facet in the `"bun-jobs"` field.
 
+The template's execute facet carries each request through Acme's invoke
+API, the body as its exact bytes in base64 inside a JSON envelope, and
+rebuilds the executor's answer from the bytes that came back:
+
+<!-- excerpt: templates/compute-provider/src/index.ts -->
+
+<!-- eslint-skip -->
+```ts
+    send: async (request, ctx) => {
+      const invoke: InvokeRequest = {
+        url: ctx.endpoint.url,
+        method: request.method,
+        headers: [...request.headers],
+        body: new Uint8Array(await request.arrayBuffer()).toBase64(),
+      };
+      const response = await ok(config, ctx, "POST", "/invoke", invoke);
+      const answer = (await response.json()) as InvokeAnswer;
+      return new Response(Uint8Array.fromBase64(answer.body), {
+        status: answer.status,
+        headers: answer.headers,
+      });
+    },
+```
+
+Its test, `test/execute.test.ts`, runs the execute kit against
+`test/fake-invoke.ts`, and shows the kit failing a copy that re-encodes the
+body.
+
 `httpsExecute` from `@bunnery/jobs/providers/https` is the built-in one:
 plain HTTPS with optional headers. It declares `streaming: true`, so a
 worker reaching an executor through it streams its answers as a plain `url`
@@ -1010,6 +1043,17 @@ carries the target's `tls`.
 The executor at the other end is
 [the executor guide](../remote/executor-guide.md)'s; what your `send`
 carries, byte for byte, is [the protocol](../remote/PROTOCOL.md).
+
+**Test it** with `runExecuteConformance(provider, { config, platform })`
+from `@bunnery/jobs/provider/testing`, over `fakeExecutePlatform({ unwrap,
+wrap, limits })`: a fake of your platform whose far side is a real executor.
+`unwrap` turns what your `send` delivered into the executor's request and
+`wrap` packs the executor's answer as your platform would, so the kit
+checks your facet's wrapping both ways, its error kinds, its declared
+limits, its abort and, with `streaming: true`, that it streams. The package
+README's
+[Testing a provider](../../README.md#testing-a-provider-providertesting)
+lists the options.
 
 ### A session facet
 

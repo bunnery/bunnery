@@ -1,0 +1,16 @@
+{
+  "name": "bun-jobs-e2e-adapter-types",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The runtime adapters checked against each platform's own published types: Cloudflare's workers-types, the AWS Lambda types and @azure/functions",
+  "scripts": {
+    "check": "bun --check"
+  },
+  "devDependencies": {
+    "@azure/functions": "4.17.1",
+    "@cloudflare/workers-types": "5.20261223.1",
+    "@types/aws-lambda": "8.10.166"
+  },
+  "trustedDependencies": []
+}

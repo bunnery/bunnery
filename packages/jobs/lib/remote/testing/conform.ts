@@ -1,12 +1,17 @@
 import type { RemoteSecret } from "../signing";
 import type { ConformanceFetch } from "./client";
 import type { RemoteConformanceReport } from "./report";
-import type { ConformanceContext } from "./run";
+import type {
+  ConformanceContext,
+  ConformanceHandlers,
+  ConformanceProcess,
+} from "./run";
 import { ConfigError } from "../../shared/errors";
 import { BINDINGS_BY_SCHEME } from "./bindings/table";
 import { protocolClient } from "./client";
 import { buildRemoteReport } from "./report";
 import { runChecks } from "./run";
+import { tierChecks } from "./tiers";
 
 /** The job name the kit sends to see a handler-not-found answer, unless told another. */
 export const DEFAULT_UNKNOWN_NAME = "bun-jobs:conformance-unknown";
@@ -38,6 +43,25 @@ export interface ConformRemoteExecutorOptions {
   readonly fetch?: ConformanceFetch;
   /** The longest one request may take, in ms. Default `10_000`. */
   readonly timeoutMs?: number;
+  /**
+   * Job names whose handlers follow the executors' contract, each turning on
+   * the checks that need it: progress and logs, failures, timeouts, a join
+   * of a redelivery, a running attempt's status, cancel and live streams.
+   */
+  readonly handlers?: ConformanceHandlers;
+  /**
+   * The candidate's process (`spawnExecutor`'s result) and a way to start
+   * another with settings added: turns on drain on SIGTERM, a frozen
+   * executor, key rotation and capacity. The kit kills every instance it
+   * starts when the check ends.
+   */
+  readonly process?: ConformanceProcess;
+  /**
+   * Runs a real remote worker on a memory driver in front of the candidate,
+   * over `http` and `http-stream`, with the echo job and the `handlers`
+   * given. Default `false`.
+   */
+  readonly e2e?: boolean;
 }
 
 /**
@@ -51,8 +75,10 @@ export interface ConformRemoteExecutorOptions {
  * process, a container, a platform's dev server or a deployed function.
  *
  * Every check has a stable id, so two reports can be diffed. A feature the
- * handshake does not list skips the checks that need it. Pass the report to
- * `assertConformance` in any test runner:
+ * handshake does not list skips the checks that need it. Three tiers go
+ * beyond the wire, each turned on by an option: `handlers`, `process` and
+ * `e2e`; without it their checks are skipped, naming the option. Pass the
+ * report to `assertConformance` in any test runner:
  *
  * ```ts
  * import { assertConformance, conformRemoteExecutor } from "@bunnery/jobs/remote/testing";
@@ -105,10 +131,13 @@ export async function conformRemoteExecutor(
     unknownName: options.unknownName ?? DEFAULT_UNKNOWN_NAME,
     notes: new Map(),
     passed: new Set(),
+    handlers: options.handlers,
+    process: options.process,
+    e2e: options.e2e === true,
   };
   const skip = new Set(options.skip ?? []);
   const checks = [];
-  for (const binding of bindings) {
+  for (const binding of [...bindings, tierChecks]) {
     checks.push(...(await runChecks(context, binding.checks, skip)));
   }
   const declared =

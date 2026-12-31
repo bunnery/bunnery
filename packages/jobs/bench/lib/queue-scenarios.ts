@@ -42,7 +42,7 @@ export interface ScenarioConfig {
 }
 
 /** Tracks arrivals by sequence number so loss and duplication are both visible. */
-class Arrivals {
+export class Arrivals {
   /** One counter per expected sequence number. */
   readonly seen: Uint16Array;
   /** How many distinct sequence numbers have arrived. */

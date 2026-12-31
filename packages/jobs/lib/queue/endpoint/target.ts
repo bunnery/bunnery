@@ -1353,6 +1353,12 @@ export class RemoteTarget implements WorkerTargetExecutor {
   #override: EndpointConfigValues = {};
   /** Aborted by `close()`, so nothing waits on a closed worker. */
   readonly #closed = new AbortController();
+  /**
+   * Aborted when the worker begins to close ({@link RemoteTarget.beginClose}):
+   * an attempt still waiting for the executor to become usable gives up with
+   * {@link UnsentOnClose}, since nothing of it has reached the executor.
+   */
+  readonly #parked = new AbortController();
   /** The execute facet the requests go through, and the endpoint they go to. */
   readonly #transport: EndpointTransport;
   /** The secret's keys as bytes, for the frames' MACs. */
@@ -1607,6 +1613,20 @@ export class RemoteTarget implements WorkerTargetExecutor {
     return capabilities === undefined
       ? undefined
       : capabilities.shape === "session";
+  }
+
+  /**
+   * Called when the worker begins to close, gracefully or not: the attempts
+   * parked behind an open breaker, which the executor has never seen, end at
+   * once with {@link UnsentOnClose} rather than holding the close for its
+   * whole drain. Attempts already sent are left to finish.
+   */
+  beginClose(): void {
+    this.#parked.abort(
+      new UnsentOnClose(
+        `The worker closed while the remote executor at ${this.#origin} could not be used; the job was never sent`,
+      ),
+    );
   }
 
   /** Stops every wait; in-flight requests are aborted by their attempts. */
@@ -3888,20 +3908,35 @@ export class RemoteTarget implements WorkerTargetExecutor {
     }
   }
 
-  /** Waits while the breaker is open, and runs its probe when it is due. */
+  /**
+   * Waits while the breaker is open, and runs its probe when it is due. Gives
+   * up with {@link UnsentOnClose} once the worker begins to close.
+   */
   async #waitForBreaker(signal: AbortSignal): Promise<void> {
     const open = this.#open;
     if (open === undefined) {
       return;
     }
-    const due = open.until - Date.now();
-    if (due > 0 && this.#probing === undefined) {
-      await wait(due, signal);
+    const parked = this.#parked.signal;
+    if (parked.aborted) {
+      throw reasonOf(parked);
     }
-    this.#probing ??= this.#probe().finally(() => {
-      this.#probing = undefined;
-    });
-    await untilAborted(this.#probing, signal);
+    const either = AbortSignal.any([signal, parked]);
+    try {
+      const due = open.until - Date.now();
+      if (due > 0 && this.#probing === undefined) {
+        await wait(due, either);
+      }
+      this.#probing ??= this.#probe().finally(() => {
+        this.#probing = undefined;
+      });
+      await untilAborted(this.#probing, either);
+    } catch (error) {
+      if (!signal.aborted && parked.aborted) {
+        throw reasonOf(parked);
+      }
+      throw error;
+    }
   }
 
   /** The breaker's half-open probe: a fresh handshake. */
@@ -4347,6 +4382,16 @@ function tryFailureOf(failure: TransportFailure): TryFailure {
 
 /** A handshake that did not succeed this time; the breaker decides what next. */
 class TransientHandshake extends Error {}
+
+/**
+ * Ends an attempt that was waiting for the executor to become usable when the
+ * worker began to close. The executor never saw it, so the worker records
+ * nothing: the job's lock lapses and the stalled sweep returns it to the
+ * queue, as it does for a claimed job the closing worker never started.
+ */
+export class UnsentOnClose extends Error {
+  override readonly name = "UnsentOnClose";
+}
 
 /** Resolves with the promise, or rejects with the signal's reason first. */
 function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {

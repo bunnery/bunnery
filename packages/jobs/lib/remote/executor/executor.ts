@@ -385,6 +385,12 @@ export interface ExecutorIdentity {
   readonly runtime?: string;
   /** Reported as `sdk`, in place of this package's. */
   readonly sdk?: string;
+  /**
+   * `false` on a platform that buffers each response whole: the handshake
+   * then lists neither `progress-stream` nor `stream-resume`, and an invoke
+   * asking for a stream is answered whole.
+   */
+  readonly streaming?: boolean;
 }
 
 /** The runtime this runs on, from `navigator.userAgent` where there is one. */
@@ -564,8 +570,9 @@ export function createRemoteExecutorWith(
     health: "v1",
     canary: "v1",
     "replay-protection": "v1",
-    "progress-stream": "v1",
-    "stream-resume": "v1",
+    ...(identity.streaming === false
+      ? {}
+      : { "progress-stream": "v1", "stream-resume": "v1" }),
     ...(store === null
       ? {}
       : { idempotency: "v1", fencing: "v1", "attempt-status": "v1" }),
@@ -1553,7 +1560,9 @@ export function createRemoteExecutorWith(
       return await dispatch(
         envelope,
         reply,
-        negotiateStream(request.headers.get("accept")),
+        identity.streaming === false
+          ? null
+          : negotiateStream(request.headers.get("accept")),
       );
     } catch (error) {
       // Past authentication, so even this answer is signed.

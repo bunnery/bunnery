@@ -1,0 +1,14 @@
+{
+  "name": "bun-jobs-e2e-deno",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The executor's smoke test on Deno: @bunnery/jobs' executor bundled, served by Deno.serve and held to the conformance kit",
+  "scripts": {
+    "smoke": "bun smoke.ts"
+  },
+  "devDependencies": {
+    "deno": "2.9.10"
+  },
+  "trustedDependencies": []
+}

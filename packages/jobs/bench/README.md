@@ -1,12 +1,16 @@
 # `bun-jobs` benchmarks
 
-Two suites, measuring the two things this package does.
+Three suites: the two things this package does, and how much it costs to run
+the jobs somewhere else.
 
 - **`queue.ts`** — `BunQueue`/`BunQueueWorker` against **BullMQ**, **bee-queue**,
   **node-resque**, **pg-boss**, **graphile-worker** and **Agenda**.
 - **`runner.ts`** — `BunRunner` against **Bree**, **Agenda**, and the in-process
   cron timers **croner**, **node-cron**, **node-schedule** and
   **toad-scheduler**.
+- **`push.ts`** — jobs claimed by a remote worker and run by a remote
+  executor, over each binding, on loopback. No rivals (see
+  [Push mode](#push-mode)).
 
 Every library here was checked to run on Bun before it was included; all
 thirteen do.
@@ -55,9 +59,13 @@ bun queue.ts --json > queue.json
 bun runner.ts                      # every scenario
 bun runner.ts -s exclusive         # three replicas, one cron job
 bun runner.ts -c bun-runner-spawn,bree -s cycle
+
+bun push.ts --verify               # every binding runs each job exactly once
+bun push.ts -s push-loopback       # one job per invoke, per binding
+bun push.ts -s push-batch -b redis --batches 1,25
 ```
 
-`--help` on either lists every option.
+`--help` on any of them lists every option.
 
 ### Guarding against regressions
 
@@ -224,6 +232,82 @@ legitimately refused and retried. That wait lands in the `cycle` throughput
 figure but not in the latency sample, which is right both ways: an exclusive
 run cannot start until the last one has let go, but the run itself did not
 take any longer.
+
+---
+
+## Push mode
+
+`push.ts` measures a remote worker (`jobs.remoteWorker()`) draining a backlog
+through a remote executor (`createRemoteExecutor()`), both on this machine.
+The executor runs in a process of its own, so each side has a core, as it
+would in a deployment. Everything is on loopback, so what is measured is the
+protocol between the two (the signing, the JSON, each binding's framing), not
+a network. Push mode gives up throughput against an in-process worker for
+the ability to run the work anywhere; these figures say how much of that is
+the protocol itself, before any network is added.
+
+### Scenarios
+
+| Scenario           | What it measures                                                                    | Backends       |
+| ------------------ | ----------------------------------------------------------------------------------- | -------------- |
+| `push-loopback`    | one job per invoke, per binding: `http`, `http-stream`, `sse`, `ws`, `tcp`           | memory, redis  |
+| `push-batch`       | the same at each `--batches` size (1, 5, 25 and 100 by default): where batching stops paying | memory, redis  |
+| `push-workerd`     | the same against the Cloudflare adapter in a real workerd, run by miniflare         | memory         |
+| `gateway-loopback` | the same with the worker listening and the executor dialling in (`ws-reverse`)      | memory, redis  |
+| `target-local`     | the same drain kept on this machine: `in-process`, `worker-thread`, `child-process` | memory, redis  |
+
+Every scenario is a drain timed as `throughput` is in the queue suite: from
+the worker starting to the last completion it recorded, at `--concurrency`
+attempts in flight (16 by default). The worker's handshake with the executor
+is inside the clock, once per run. The canary and the readiness checks are
+off, so no request of their own lands in the drain.
+
+`push-batch` runs only on `http` and `http-stream`: a batch shares one signed
+request, and the session bindings carry each attempt in a frame of its own.
+
+`target-local` is the frame the push figures are read against: a
+`BunQueueWorker` running the same job from a processor file, with its
+`target` set to each local kind. A `worker-thread` or `child-process` target
+starts a fresh `Worker` or process for every attempt, so those figures are
+dominated by that start, as the push figures are by the round trip.
+
+`push-workerd` takes miniflare from `packages/jobs/e2e/workerd`, where it is
+pinned for the Cloudflare adapter's smoke test: run
+`bun install --frozen-lockfile` there first. A binding, the adapter or
+miniflare that this checkout does not have is reported as skipped with the
+reason, never dropped.
+
+### Correctness
+
+Every job is checked on both sides: the worker must record it completed
+exactly once, with the result that belongs to it (the executor hands back the
+job's sequence number), and the executor must have run it exactly once (it
+counts its runs and reports them when it stops). In workerd only the worker's
+side is checked. In `target-local` each result also says where it ran
+(`BUN_JOBS_MODE`), and an attempt that ran anywhere but the target asked for
+fails the run. `--verify` drains 50 jobs through every contender and checks
+exactly that, timing nothing.
+
+### Why there is no rival
+
+The honest comparison for push mode is Inngest and Trigger.dev, and both are
+hosted services. A benchmark against somebody's cloud measures their network,
+not their code, and cannot be re-run offline, so neither is here.
+
+**`bullmq-proxy` is the one fair local comparator**: it is also written for
+Bun (`Bun.serve`), it also runs a real worker that pushes each job to an HTTP
+endpoint, and it runs offline in a container. It is not wired in, since it is
+distributed as a container image rather than a package. Two caveats for
+whoever adds it:
+
+- its endpoint timeout **defaults to 3,000 ms**, and must be raised, or it
+  fails every job that takes longer than one request;
+- it has had no feature release since February 2025, so it measures a frozen
+  prototype: a fair reference point, not a moving target to chase.
+
+So each push figure is guarded only against its own baseline, the weaker of
+the two checks: it catches a factor-level regression (a lost keep-alive, a
+signature computed twice, a batch gone serial), not a few percent.
 
 ---
 

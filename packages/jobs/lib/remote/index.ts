@@ -13,6 +13,18 @@
 
 export { RemoteMessageTooLargeError } from "../shared/errors";
 export {
+  defineRuntimeAdapter,
+  ENV_OPTION_KEYS,
+  RUNTIME_ADAPTER_API,
+} from "./adapter";
+export type {
+  EnvValued,
+  RuntimeAdapterDefinition,
+  RuntimeAdapterFactory,
+  RuntimeAdapterFieldOptions,
+  RuntimeAdapterOptions,
+} from "./adapter";
+export {
   REMOTE_HEADERS,
   REMOTE_OPS,
   REMOTE_PROBLEM_CODES,

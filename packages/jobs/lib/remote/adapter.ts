@@ -61,6 +61,14 @@ export interface RuntimeAdapterDefinition<
   readonly maxDurationMs?: number;
   /** The platform's real ceiling on a request body, in bytes. The handshake never advertises more. */
   readonly maxBodyBytes?: number;
+  /**
+   * Whether the platform passes a response on as it is written. Defaults to
+   * `true`. Set `false` for one that buffers each response whole (an
+   * AWS Lambda function URL in its default mode): the handshake then
+   * advertises no progress stream, so a worker never waits on frames that
+   * arrive only at the end, and an invoke is answered whole.
+   */
+  readonly streaming?: boolean;
 }
 
 /**
@@ -271,7 +279,19 @@ export function defineRuntimeAdapter<
     >,
   );
   const { name, version, toRequest, fromResponse, env, waitUntil } = definition;
-  const identity = Object.freeze({ runtime: name, sdk: `${name}@${version}` });
+  if (
+    definition.streaming !== undefined &&
+    typeof definition.streaming !== "boolean"
+  ) {
+    throw new ConfigError(
+      `Runtime adapter ${name}: streaming must be true or false`,
+    );
+  }
+  const identity = Object.freeze({
+    runtime: name,
+    sdk: `${name}@${version}`,
+    ...(definition.streaming === false ? { streaming: false } : {}),
+  });
   const build = (options: RemoteExecutorOptions): RemoteExecutor => {
     if (options === null || typeof options !== "object") {
       throw new ConfigError(
@@ -327,7 +347,7 @@ export function defineRuntimeAdapter<
       const executor = build(options as RemoteExecutorOptions);
       executorFor = () => executor;
     }
-    return async (...args) => {
+    const handler = async (...args: TArgs): Promise<TResult> => {
       const work = (async () => {
         const executor = executorFor(args);
         const response = await executor(await toRequest(...args));
@@ -341,5 +361,12 @@ export function defineRuntimeAdapter<
       }
       return await work;
     };
+    // A rest parameter declares none, and some hosts read that: Deno.serve
+    // calls a handler whose `length` is 0 with no arguments at all, so the
+    // request never arrived. The handler declares what `toRequest` takes.
+    Object.defineProperty(handler, "length", {
+      value: Math.max(1, toRequest.length),
+    });
+    return handler;
   };
 }

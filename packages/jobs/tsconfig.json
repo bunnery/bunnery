@@ -1,7 +1,8 @@
 {
-  // Compiler options live in the repo root's `tsconfig.base.json`. `bench/` is
-  // a nested project with its own `node_modules` and config, so it is excluded
-  // here and checked from `bench/tsconfig.json`.
+  // Compiler options live in the repo root's `tsconfig.base.json`. `bench/`
+  // and the `e2e/` folders are nested projects with their own config (and
+  // most their own `node_modules`), so they are excluded here and checked
+  // from their own configs.
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "paths": {

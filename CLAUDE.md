@@ -867,6 +867,23 @@ benchmark target, a package of its own for its standard decorators), in
 `hyper.lock.json`, which `benchmarks/__tests__/hyperLock.test.ts` checks;
 the install is its `@types/bun`), in
 `templates/compute-provider/` (below), in `site/` (the documentation site), in
+`packages/jobs/e2e/workerd/` (the Cloudflare adapter's smoke test: miniflare
+5.20261217.1, pinned exactly, `trustedDependencies: []` because workerd's
+binary arrives as an optional dependency and its postinstall is not needed;
+`bun run smoke` there runs the executor in workerd on a loopback port the OS
+picks and holds it to `conformRemoteExecutor`, with a wrong-secret control;
+unpublished, outside `workspaces`), in
+`packages/jobs/e2e/adapter-types/` (the runtime adapters assigned where each
+platform's own published types take a handler: `@cloudflare/workers-types`
+5.20261223.1, `@types/aws-lambda` 8.10.166 and `@azure/functions` 4.17.1,
+pinned exactly, `trustedDependencies: []`; checked by `scripts/typecheck.ts`,
+nothing runs), in
+`packages/jobs/e2e/deno/` (the executor on Deno: the npm `deno` package
+2.9.10, pinned exactly, `trustedDependencies: []`; its postinstall is
+blocked and not needed, since `node_modules/.bin/deno`, a Node script, links
+the platform package's binary in on its first run; `bun run smoke` serves
+`createHttpHandler()` with `Deno.serve` and holds it to
+`conformRemoteExecutor`, with a wrong-secret control), in
 `tools/vscode-bun-lint/` (the editor extension, for `@types/vscode`) and in
 `examples/docs/client/how-to/bundle-arktype-schemas/` (a guide's files, a
 project of their own: arktype 3 and the `@ark/aot` that pins it, beside the
@@ -879,6 +896,18 @@ and turned `scripts/typecheck.ts` from 17/17 to 16/17; frozen stayed 17/17
 (the canary fixes oven-sh/bun#44299, so the template's lock, recorded without
 @bunnery/common's dependencies, no longer matches). Change a lock on purpose, in
 its own commit.
+
+`packages/jobs/e2e/live/` is the tier-3 lane, with no dependency and no
+install, offline unless pointed at a network: `bun tier3.ts build|deploy|conform
+<platform>` bundles the reference executor for Cloudflare, Lambda, Azure or a
+container, prints its deploy commands (`--run` executes them, with real
+credentials and real cost: never without the user's yes), and conforms the
+deployed URL, writing `records/<platform>-<date>.json`; `bun network.ts
+serve|probe` measures a real path (idle cut-offs, buffering, WebSocket
+keepalive, h2c, datagram size, UDP loss). `bun tier3.ts selftest` and
+`bun network.ts selftest` check both scripts on loopback, through platform
+stand-ins and the kit's buffering and idle-cutting proxies, each with its
+control.
 
 **A frozen install does not prove the lock matches the manifests.** It fails
 when the installed packages would change (one added, one removed, a version
@@ -1091,8 +1120,10 @@ at once.
 
 `templates/compute-provider/` is the starter template for a third-party
 compute provider (`bun-jobs-provider-example`): the fictional Acme Compute
-summon provider, its fake platform, a green conformance test and a consumer
-type check. It is a standalone package like the bench ones — its own
+provider with both facets (summon, and an execute facet over Acme's invoke
+API), a fake of each half of the platform, a green test against each kit
+(`runProviderConformance`, `runExecuteConformance`) and a consumer type
+check. It is a standalone package like the bench ones — its own
 `package.json` and `bun.lock`, not in `workspaces` — and it is written to be
 **copied out of the repo**, so nothing inside it points back in except
 `package.json`'s `overrides`:
@@ -1533,6 +1564,7 @@ carefully on a Tuesday. So the table is an assertion:
 cd packages/jobs/bench
 bun queue.ts --compare          # fails if anything regressed
 bun runner.ts --compare
+bun push.ts --compare           # push mode, per binding (no rivals)
 bun queue.ts --save-baseline    # re-record, after a deliberate change
 ```
 
