@@ -42,8 +42,10 @@
 import { existsSync, readdirSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { builtinModules, createRequire } from "node:module";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import type { PlatformPath } from "node:path";
+import path, { dirname, join, relative, resolve, sep } from "node:path";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 /** The package root; this script lives in `<root>/scripts`. */
@@ -165,6 +167,25 @@ export interface Manifest {
  */
 export function slashed(path: string, separator: string = sep): string {
   return separator === "/" ? path : path.split(separator).join("/");
+}
+
+/** The path functions {@link mapSourcePath} uses: the system's, or a test's `win32`. */
+export type MapPaths = Pick<PlatformPath, "resolve" | "sep">;
+
+/**
+ * The file a declaration map's `sources` entry names, absolute. An entry is
+ * relative to the map's folder, or a `file:` URL: TypeScript writes one when
+ * no relative path reaches the source, as from a folder on another Windows
+ * drive. `on` is the system's path functions; a test passes `win32`.
+ */
+export function mapSourcePath(
+  mapDir: string,
+  source: string,
+  on: MapPaths = path,
+): string {
+  return source.startsWith("file:")
+    ? fileURLToPath(source, { windows: on.sep === "\\" })
+    : on.resolve(mapDir, source);
 }
 
 /** Whether a package path, `/` between its segments, is published by `files`. */
@@ -483,7 +504,7 @@ export async function verify(outDir: string): Promise<string[]> {
     const { sources } = (await Bun.file(map).json()) as { sources: string[] };
     for (const source of sources) {
       const inPackage = slashed(
-        relative(PACKAGE_ROOT, resolve(dirname(map), source)),
+        relative(PACKAGE_ROOT, mapSourcePath(dirname(map), source)),
       );
       if (!existsSync(join(PACKAGE_ROOT, inPackage)))
         problems.push(

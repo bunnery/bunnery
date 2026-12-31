@@ -25,6 +25,7 @@ import {
   checkImports,
   emitter,
   isPublishedBy,
+  mapSourcePath,
   moduleSpecifiers,
   rewrite,
   slashed,
@@ -434,5 +435,29 @@ describe("the published-path checks, on Windows' paths", () => {
   it("leaves a POSIX path as it is", () => {
     expect(slashed("lib/index.ts", "/")).toBe("lib/index.ts");
     expect(slashed("lib/index.ts")).toBe("lib/index.ts");
+  });
+});
+
+describe("a declaration map's source", () => {
+  it("is read relative to the map's folder, or from a file: URL on Windows", () => {
+    expect(mapSourcePath("D:\\a\\pkg\\dts", "../lib/index.ts", win32)).toBe(
+      "D:\\a\\pkg\\lib\\index.ts",
+    );
+    expect(
+      mapSourcePath("C:\\Temp\\out", "file:///D:/a/pkg/lib/index.ts", win32),
+    ).toBe("D:\\a\\pkg\\lib\\index.ts");
+    // The negative control: resolved as a relative path, the URL is joined on.
+    expect(
+      win32.resolve("C:\\Temp\\out", "file:///D:/a/pkg/lib/index.ts"),
+    ).toBe("C:\\Temp\\out\\file:\\D:\\a\\pkg\\lib\\index.ts");
+  });
+
+  it("is read the same way on a POSIX system", () => {
+    expect(mapSourcePath("/p/pkg/dts", "../lib/index.ts")).toBe(
+      "/p/pkg/lib/index.ts",
+    );
+    expect(mapSourcePath("/t/out", "file:///p/pkg/lib/index.ts")).toBe(
+      "/p/pkg/lib/index.ts",
+    );
   });
 });
