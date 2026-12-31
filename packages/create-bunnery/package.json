@@ -1,7 +1,7 @@
 {
   "name": "create-bunnery",
   "type": "module",
-  "version": "4.3.0",
+  "version": "4.4.0",
   "private": false,
   "description": "bun create bunnery: makes a new Bun app with bunnery wired in. The command of @bunnery/create, under the name bun create looks for",
   "author": "okafor obinna <kingsloob1@gmail.com>",

@@ -1,7 +1,7 @@
 {
   "name": "@bunnery/i18n",
   "type": "module",
-  "version": "4.3.0",
+  "version": "4.4.0",
   "private": false,
   "description": "Messages in many languages for Bun apps and browsers: ICU MessageFormat with arguments typed from the English, Accept-Language negotiation, writing direction and Intl formatters, with catalogues loaded from objects, JSON or async sources, machine translation of what is missing, checked and cached. No dependencies",
   "author": "okafor obinna <kingsloob1@gmail.com>",
