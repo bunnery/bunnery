@@ -15,9 +15,9 @@
  *   `beforeApplicationShutdown`, sending its token from `createSocket`.
  * - **A restart of the API** closes the socket `1001`; the watcher
  *   reconnects by itself. The new API cannot replay what the old one sent
- *   (a new `epoch`), so the watcher is told of an `epoch-changed` gap, where
- *   a real one reads the failed jobs over HTTP; later failures arrive as
- *   before.
+ *   (a new `epoch`), so the watcher is told of an `epoch-changed` gap once
+ *   the new API holds its subscription again, where a real one reads the
+ *   failed jobs over HTTP; failures from then on arrive as before.
  * - The proxy between the two reads no queue, job or error.
  */
 import { generateEncryptionKeys } from "@bunnery/encryption/server";
@@ -106,10 +106,13 @@ try {
     .queue("mail")
     .add("send", { to: "grace@example.com" }, { jobId: "m2", attempts: 1 });
   api = await startApi(api.port);
-  await waitFor("live again", () => alerts.state().state === "live");
   // The new API has a new epoch: it cannot replay what the old one sent, so
   // the watcher is told of a gap, and a real one reads the failed jobs over
-  // HTTP. A job that fails now arrives as before.
+  // HTTP. The gap comes once the new API holds the subscription (`live`
+  // comes earlier, at its greeting), so a job that fails from then on
+  // arrives as before.
+  await waitFor("told of the gap", () => alerts.gaps.length === 1);
+  checkEqual("live again", alerts.state().state, "live");
   await jobs
     .queue("mail")
     .add("send", { to: "alan@example.com" }, { jobId: "m3", attempts: 1 });

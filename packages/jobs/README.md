@@ -10266,6 +10266,10 @@ live.close();
   `websocket.replay` buffer (1,000 events or 5 minutes by default) a
   `resume-expired` gap, and after a server restart or on another replica an
   `epoch-changed` one. Events handed out after the last save arrive again.
+  An `epoch-changed` gap, on a first connection or a reconnect, comes once
+  the new server has answered the subscribes, so an event published from
+  then on reaches the handlers, and a refetch in `onGap` covers what came
+  before. `snapshot()` is `live` earlier, at the server's greeting.
   `position()` is `undefined` until the server's first `hello` (nothing to
   save yet), unless `resumeFrom` was given; a resuming subscription's
   `ready` resolves after the server's replay.
