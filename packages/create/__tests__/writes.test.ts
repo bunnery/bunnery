@@ -20,7 +20,15 @@ import { ScaffoldError } from "../lib/errors";
 import { packageNameFor, scaffold } from "../lib/scaffold";
 
 const scratch = mkdtempSync(join(tmpdir(), "create-writes-"));
-afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+// Windows can hold a folder a moment after the process using it ends (EBUSY).
+afterAll(() =>
+  rmSync(scratch, {
+    recursive: true,
+    force: true,
+    maxRetries: 5,
+    retryDelay: 200,
+  }),
+);
 
 let apps = 0;
 /** A fresh path under the scratch folder. */
@@ -100,7 +108,8 @@ describe("scaffold() writes", () => {
     expect(cloned(true)).not.toContain("\r");
     // Negative control: the same app without it is checked out with CRLF.
     expect(cloned(false)).toContain("\r\n");
-  });
+    // Six git processes; on a Windows runner they take longer than bun:test's 5 s.
+  }, 60_000);
 
   it("nothing with dryRun, and says what it would write", async () => {
     const directory = fresh();
