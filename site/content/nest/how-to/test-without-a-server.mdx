@@ -1,0 +1,206 @@
+---
+title: Test a NestJS app on Bun without a server
+navTitle: Test without a server
+description: Run requests through a NestJS app with bun test and no port, using Test.createTestingModule with @bunnery/nest's adapter, adapter.fetch() and a fake client IP.
+related:
+  - /common/how-to/test-without-a-server/
+  - /nest/adapter/
+  - /nest/how-to/client-ip-behind-a-proxy/
+---
+
+A test that starts a real server has to find a free port, wait for it, and close it again, and two test files can fight over one. @bunnery/nest's adapter does not need any of that: once the app is initialised, `adapter.fetch()` sends a request through the whole app, its guards, pipes, controllers and exception filters, as a served request goes, with no port opened. In this page `bun test` runs three requests against a NestJS app, with NestJS's own `Test.createTestingModule()` putting a fake in place of the service that sends email.
+
+## Try it
+
+Make a project, with `@nestjs/testing` for the tests:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+bun add -d @nestjs/testing
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The app: a service that sends email, which a test must not really do, a service that adds todos, and their controller.
+
+```ts title="mail.service.ts" from="examples/docs/nest/how-to/test-without-a-server/mail.service.ts"
+import { Injectable } from "@nestjs/common";
+
+@Injectable()
+export class MailService {
+  /** Would send an email; a test puts a fake in its place. */
+  send(to: string, text: string): Promise<void> {
+    const error = new Error(`No mail server for ${to}: ${text}`);
+    return Promise.reject(error);
+  }
+}
+```
+
+```ts title="todos.service.ts" from="examples/docs/nest/how-to/test-without-a-server/todos.service.ts"
+import { Injectable } from "@nestjs/common";
+import { MailService } from "./mail.service";
+
+@Injectable()
+export class TodosService {
+  private readonly titles: string[] = [];
+
+  constructor(private readonly mail: MailService) {}
+
+  async add(title: string) {
+    this.titles.push(title);
+    await this.mail.send("ada@example.com", `New todo: ${title}`);
+    return { id: this.titles.length, title };
+  }
+}
+```
+
+```ts title="todos.controller.ts" from="examples/docs/nest/how-to/test-without-a-server/todos.controller.ts"
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Ip,
+  Post,
+} from "@nestjs/common";
+import { TodosService } from "./todos.service";
+
+@Controller("todos")
+export class TodosController {
+  constructor(private readonly todos: TodosService) {}
+
+  @Post()
+  add(@Body() body: { title?: string }) {
+    if (!body.title) throw new BadRequestException("A title is required");
+    return this.todos.add(body.title);
+  }
+
+  @Get("whoami")
+  whoami(@Ip() ip: string) {
+    return { ip };
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/test-without-a-server/app.module.ts"
+import { Module } from "@nestjs/common";
+import { MailService } from "./mail.service";
+import { TodosController } from "./todos.controller";
+import { TodosService } from "./todos.service";
+
+@Module({
+  controllers: [TodosController],
+  providers: [TodosService, MailService],
+})
+export class AppModule {}
+```
+
+The tests:
+
+```ts title="todos.test.ts" from="examples/docs/nest/how-to/test-without-a-server/todos.test.ts"
+import "reflect-metadata";
+import type { INestApplication } from "@nestjs/common";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { Test } from "@nestjs/testing";
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { AppModule } from "./app.module";
+import { MailService } from "./mail.service";
+
+const sent: string[] = [];
+const fakeMail = { send: async (to: string) => void sent.push(to) };
+
+const adapter = new BunHttpAdapter();
+let app: INestApplication;
+
+beforeAll(async () => {
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(MailService)
+    .useValue(fakeMail)
+    .compile();
+  app = moduleRef.createNestApplication(adapter, { logger: false });
+  await app.init(); // no listen(): no port is opened
+});
+
+afterAll(() => app.close());
+
+const json = { "Content-Type": "application/json" };
+
+test("adds a todo and mails its owner", async () => {
+  const answer = await adapter.fetch("/todos", {
+    method: "POST",
+    headers: json,
+    body: JSON.stringify({ title: "Write docs" }),
+  });
+  expect(answer.status).toBe(201);
+  expect(await answer.json()).toEqual({ id: 1, title: "Write docs" });
+  expect(sent).toEqual(["ada@example.com"]);
+});
+
+test("refuses a todo with no title", async () => {
+  const answer = await adapter.fetch("/todos", {
+    method: "POST",
+    headers: json,
+    body: "{}",
+  });
+  expect(answer.status).toBe(400);
+});
+
+test("sees the caller's address", async () => {
+  const answer = await adapter.fetch("/todos/whoami", {
+    remoteAddress: "203.0.113.7",
+  });
+  expect(await answer.json()).toEqual({ ip: "203.0.113.7" });
+});
+```
+
+- **`overrideProvider(MailService).useValue(fakeMail)`** gives every class that asks for `MailService` the fake instead, which only writes down who it would have mailed.
+- **`createNestApplication(adapter)`** builds the app on @bunnery/nest's adapter, and **`app.init()`** sets up its routes without listening.
+- **`adapter.fetch()`** takes the browser's `fetch` arguments: a path, then the method, headers and body. It returns an ordinary `Response`.
+- **`remoteAddress`** is the address the request seems to come from. Without it a request has no network connection behind it, so `@Ip()` would have nothing to read.
+
+Run them:
+
+```sh title="Terminal"
+bun test
+```
+
+Among what it prints, you should see these lines:
+
+```text
+ 3 pass
+ 0 fail
+```
+
+`bun test` also prints its version and how long the run took, which change from run to run.
+
+To see a test catch a mistake, change `new BadRequestException(` to `new Error(` in `todos.controller.ts`, and run `bun test` again. "refuses a todo with no title" fails: it expected `400` and got `500`. Change it back.
+
+## When you need a real server
+
+WebSockets and server-sent events need a connection, so `adapter.fetch()` cannot reach them. Start the app with `await app.listen(0)`, which picks any free port, and read the address from `await app.getUrl()`.
+
+## Next
+
+[Get the client IP in NestJS behind a proxy](/nest/how-to/client-ip-behind-a-proxy/) shows what `@Ip()` reads once a proxy sits in front of the app.

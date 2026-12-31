@@ -1,0 +1,216 @@
+---
+title: Add a jobs dashboard to a NestJS app
+navTitle: Jobs dashboard
+description: Serve @bunnery/ui's ready-made background jobs dashboard in a NestJS app on Bun, beside the jobs API, with one Nest guard deciding who may open either.
+related:
+  - /ui/quick-start/
+  - /nest/how-to/add-a-jobs-admin-api/
+  - /jobs/management/
+  - /nest/jobs/
+---
+
+An API for your background jobs is useful to scripts; people want a page. [@bunnery/ui](/ui/) has one ready: every queue and its counts, each job with its data and its error, and buttons to retry, pause and delete. In a NestJS app it sits beside the [jobs API](/nest/how-to/add-a-jobs-admin-api/) that [@bunnery/jobs](/jobs/) serves, and one Nest guard decides who may open either. In this page an operator with a session cookie gets the dashboard, and a stranger is refused.
+
+## Try it
+
+Make a project with @bunnery/jobs and @bunnery/ui:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/jobs @bunnery/ui zod
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+Who is signed in. Here one session cookie is written into the code; in your app this is your sign-in:
+
+```ts title="operators.service.ts" from="examples/docs/nest/how-to/add-a-jobs-dashboard/operators.service.ts"
+import { Injectable } from "@nestjs/common";
+
+/** Signed-in session cookies: in your app, your sign-in's store. */
+const sessions = new Map([["sid-ada", "Ada"]]);
+
+@Injectable()
+export class OperatorsService {
+  /** The operator a session cookie belongs to, if any. */
+  operatorOf(sid: unknown) {
+    return typeof sid === "string" ? sessions.get(sid) : undefined;
+  }
+}
+```
+
+The guard reads the session cookie, which a browser sends with the page and with every call the page makes:
+
+```ts title="session.guard.ts" from="examples/docs/nest/how-to/add-a-jobs-dashboard/session.guard.ts"
+import type { BunRequest } from "@bunnery/nest";
+import type { JobsUiAuthorizeContext } from "@bunnery/ui/jobs";
+import type { CanActivate, ExecutionContext } from "@nestjs/common";
+import { jobsApiContextOf } from "@bunnery/nest/jobs";
+import { Injectable, UnauthorizedException } from "@nestjs/common";
+import { OperatorsService } from "./operators.service";
+
+type Asked = JobsUiAuthorizeContext;
+
+/** Who may open the dashboard, and call the API behind it. */
+@Injectable()
+export class SessionGuard implements CanActivate {
+  constructor(private readonly operators: OperatorsService) {}
+
+  canActivate(context: ExecutionContext) {
+    // The page's scripts hold no data, so anyone may load them.
+    if (jobsApiContextOf<Asked>(context)?.asset) return true;
+    const req = context.switchToHttp().getRequest<BunRequest>();
+    if (this.operators.operatorOf(req.cookies?.sid)) return true;
+    throw new UnauthorizedException("Sign in to see the jobs");
+  }
+}
+```
+
+- **`jobsApiContextOf<JobsUiAuthorizeContext>(context)?.asset`** is `true` when the dashboard asks about its own scripts and styles. They hold no data, so the guard lets anyone load them, and decides only about the page and the API.
+- **`UnauthorizedException`** answers `401`, with its message.
+
+The module sets up the jobs and mounts the API:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/add-a-jobs-dashboard/app.module.ts"
+import {
+  BunJobsApiModule,
+  BunJobsModule,
+  guardsAuthorize,
+} from "@bunnery/nest/jobs";
+import { Module } from "@nestjs/common";
+import { ModuleRef } from "@nestjs/core";
+import { OperatorsService } from "./operators.service";
+import { SessionGuard } from "./session.guard";
+
+@Module({
+  imports: [
+    BunJobsModule.forRoot({
+      namespace: "my-app",
+      driver: { type: "memory" },
+      publishEvents: true,
+    }),
+    BunJobsModule.registerQueue({ name: "emails" }),
+    BunJobsApiModule.forRootAsync({
+      inject: [ModuleRef],
+      useFactory: (moduleRef: ModuleRef) => ({
+        basePath: "/admin/jobs-api",
+        authorize: guardsAuthorize(moduleRef, [SessionGuard]),
+      }),
+    }),
+  ],
+  providers: [OperatorsService, SessionGuard],
+})
+export class AppModule {}
+```
+
+`main.ts` mounts the dashboard once the app exists, because the dashboard needs the API the module built:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/add-a-jobs-dashboard/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { BUN_JOBS_API, guardsAuthorize } from "@bunnery/nest/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
+import { ModuleRef, NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+import { SessionGuard } from "./session.guard";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+
+const moduleRef = app.get(ModuleRef);
+const ui = jobsUi({
+  api: app.get(BUN_JOBS_API),
+  basePath: "/admin/jobs",
+  authorize: guardsAuthorize(moduleRef, [SessionGuard]),
+});
+adapter.use(ui.basePath, ui.router);
+
+await app.listen(3000);
+console.log(`Dashboard at ${await app.getUrl()}/admin/jobs`);
+```
+
+- **`jobsUi({ api, basePath, authorize })`** builds the dashboard. `api` is the API `BunJobsApiModule` mounted, so the page knows where to fetch from.
+- **`guardsAuthorize(moduleRef, [SessionGuard])`** is the same check the API uses. The page and its data are guarded by one class.
+- **`adapter.use(ui.basePath, ui.router)`** mounts the dashboard on the adapter, before `app.listen()`. It is not a controller, so NestJS's global prefix and global guards do not apply to it.
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Dashboard at http://127.0.0.1:3000/admin/jobs
+```
+
+Open that address in a browser to see it. A browser without the cookie gets the `401` answer. Create `try.ts`, which asks for the page and the API with the cookie and without it:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/add-a-jobs-dashboard/try.ts"
+import { z } from "zod";
+
+const base = "http://localhost:3000/admin";
+const signedIn = { headers: { cookie: "sid=sid-ada" } };
+
+const stranger = await fetch(`${base}/jobs`);
+const Problem = z.object({ detail: z.string() });
+const problem = Problem.parse(await stranger.json());
+console.log("stranger:", stranger.status, problem.detail);
+
+const page = await fetch(`${base}/jobs`, signedIn);
+const type = page.headers.get("content-type");
+const html = await page.text();
+const title = /<title>(.*)<\/title>/.exec(html)?.[1];
+console.log("ada:", page.status, type, title);
+
+const api = await fetch(`${base}/jobs-api/queues`, signedIn);
+console.log("ada, the API:", api.status);
+const refused = await fetch(`${base}/jobs-api/queues`);
+console.log("stranger, the API:", refused.status);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+stranger: 401 Sign in to see the jobs
+ada: 200 text/html; charset=utf-8 Jobs
+ada, the API: 200
+stranger, the API: 401
+```
+
+To see it in your own browser, open `http://localhost:3000/admin/jobs`, run `document.cookie = "sid=sid-ada"` in the browser's developer console, and reload.
+
+## Not working
+
+- **`ConfigError` from `jobsUi()` about the base path.** The dashboard's `basePath` must not be the API's, or sit under it. `/admin/jobs` beside `/admin/jobs-api` is fine.
+- **Your changes to @bunnery/ui do not show.** The dashboard prefers a prebuilt copy when the package has one. `jobsUi({ dev: true, … })` always builds it from source.
+
+## Next
+
+[@bunnery/ui: ready-made dashboards for your Bun app](/ui/) shows the other dashboards, and how to put one inside your own pages.
+
+[Add an admin API for NestJS background jobs](/nest/how-to/add-a-jobs-admin-api/) gives viewers and admins different rights in the same guard.

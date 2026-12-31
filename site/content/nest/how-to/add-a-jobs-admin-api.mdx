@@ -1,0 +1,272 @@
+---
+title: Add an admin API for NestJS background jobs
+navTitle: Jobs admin API
+description: Mount @bunnery/jobs' management API in a NestJS app on Bun with BunJobsApiModule, protected by the Nest guards you already use for your own routes.
+related:
+  - /jobs/management/
+  - /nest/jobs/
+  - /nest/how-to/require-a-role/
+  - /nest/how-to/add-a-jobs-dashboard/
+---
+
+Once jobs run in the background, someone has to look after them: see what is waiting, retry what failed, pause a queue while a mail server is down. @bunnery/jobs has a ready-made HTTP API for that, and `BunJobsApiModule` mounts it in a NestJS app. Its routes are not your controllers' routes, so NestJS guards would not run for them on their own. `guardsAuthorize` makes them run. In this page a viewer may look at the queue but not pause it, and an admin may do both.
+
+## Try it
+
+Make a project with @bunnery/jobs:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/jobs zod
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+Who may call the API. Here two tokens are written into the code; in your app this is your sign-in:
+
+```ts title="user.interface.ts" from="examples/docs/nest/how-to/add-a-jobs-admin-api/user.interface.ts"
+/** Someone who may look at the jobs, or change them. */
+export interface User {
+  name: string;
+  role: "admin" | "viewer";
+}
+```
+
+```ts title="users.service.ts" from="examples/docs/nest/how-to/add-a-jobs-admin-api/users.service.ts"
+import type { User } from "./user.interface";
+import { Injectable } from "@nestjs/common";
+
+/** API tokens and their users: in your app, your store. */
+const tokens = new Map<string, User>([
+  ["token-ada", { name: "Ada", role: "admin" }],
+  ["token-grace", { name: "Grace", role: "viewer" }],
+]);
+
+@Injectable()
+export class UsersService {
+  /** The user an `Authorization: Bearer …` header names. */
+  fromHeader(header: string | null) {
+    const token = header?.replace(/^Bearer /, "");
+    return token ? tokens.get(token) : undefined;
+  }
+}
+```
+
+The guard. It is an ordinary NestJS guard, which could sit on a controller too:
+
+```ts title="roles.guard.ts" from="examples/docs/nest/how-to/add-a-jobs-admin-api/roles.guard.ts"
+import type { BunRequest } from "@bunnery/nest";
+import type { CanActivate, ExecutionContext } from "@nestjs/common";
+import { jobsApiContextOf } from "@bunnery/nest/jobs";
+import { Injectable, UnauthorizedException } from "@nestjs/common";
+import { UsersService } from "./users.service";
+
+/** Viewers may look; only admins may change anything. */
+@Injectable()
+export class RolesGuard implements CanActivate {
+  constructor(private readonly users: UsersService) {}
+
+  canActivate(context: ExecutionContext) {
+    const http = context.switchToHttp();
+    const header = http.getRequest<BunRequest>().get("authorization");
+    const user = this.users.fromHeader(header);
+    if (!user) {
+      throw new UnauthorizedException("Send a token");
+    }
+    // Whether the call would change anything; if unsure, yes.
+    const asked = jobsApiContextOf(context);
+    const changes = asked?.mutation ?? true;
+    return !changes || user.role === "admin";
+  }
+}
+```
+
+- **`UnauthorizedException`** answers `401` to a caller with no token, or one nobody knows.
+- **`jobsApiContextOf(context)`** says what the API is being asked to do: `mutation` is `true` for a call that changes something, such as a pause or a retry, and `false` for one that only reads. It also names the `action`, the `queue` and the `jobId`, for rules finer than this one.
+- **Returning `false`** answers `403`.
+
+One of your own routes, which queues a job, so the API has something to show:
+
+```ts title="signups.controller.ts" from="examples/docs/nest/how-to/add-a-jobs-admin-api/signups.controller.ts"
+import { BunQueue } from "@bunnery/jobs";
+import { InjectQueue } from "@bunnery/nest/jobs";
+import { Controller, HttpCode, Post } from "@nestjs/common";
+
+/** One of your own routes, which adds a job. */
+@Controller("signups")
+export class SignupsController {
+  constructor(
+    @InjectQueue("emails") private emails: BunQueue<{ to: string }>,
+  ) {}
+
+  @Post()
+  @HttpCode(202)
+  async signUp() {
+    await this.emails.add("welcome", { to: "ada@example.com" });
+    return { queued: true };
+  }
+}
+```
+
+The module mounts the API, and hands it the guard:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/add-a-jobs-admin-api/app.module.ts"
+import {
+  BunJobsApiModule,
+  BunJobsModule,
+  guardsAuthorize,
+} from "@bunnery/nest/jobs";
+import { Module } from "@nestjs/common";
+import { ModuleRef } from "@nestjs/core";
+import { RolesGuard } from "./roles.guard";
+import { SignupsController } from "./signups.controller";
+import { UsersService } from "./users.service";
+
+@Module({
+  imports: [
+    BunJobsModule.forRoot({
+      namespace: "my-app",
+      driver: { type: "memory" },
+      publishEvents: true,
+    }),
+    BunJobsModule.registerQueue({ name: "emails" }),
+    BunJobsApiModule.forRootAsync({
+      inject: [ModuleRef],
+      useFactory: (moduleRef: ModuleRef) => ({
+        basePath: "/admin/jobs",
+        authorize: guardsAuthorize(moduleRef, [RolesGuard]),
+      }),
+    }),
+  ],
+  controllers: [SignupsController],
+  providers: [UsersService, RolesGuard],
+})
+export class AppModule {}
+```
+
+- **`BunJobsApiModule.forRootAsync`** mounts the API under `basePath`, over the jobs `BunJobsModule` set up. It needs no list of queues: it serves every queue there.
+- **`guardsAuthorize(moduleRef, [RolesGuard])`** asks the guards about every call the API gets, its live-events socket included. Every guard must allow; the first that does not ends the call.
+- **`publishEvents: true`** lets the API's live-events socket hear what workers do. Without it, the app warns at start-up that the socket will stay quiet.
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It signs up through the app's own route, then calls the API as nobody, as Grace the viewer, and as Ada the admin:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/add-a-jobs-admin-api/try.ts"
+import { z } from "zod";
+
+const app = "http://localhost:3000";
+
+/** What the API answers: a refusal's code, or the queue. */
+const Answer = z.object({
+  code: z.string().optional(),
+  paused: z.boolean().optional(),
+});
+
+/** Calls the jobs API as someone, and prints the answer. */
+async function call(who: string, path: string, body?: object) {
+  const answer = await fetch(`${app}/admin/jobs${path}`, {
+    method: body ? "POST" : "GET",
+    headers: {
+      authorization: `Bearer token-${who}`,
+      "content-type": "application/json",
+    },
+    body: body && JSON.stringify(body),
+  });
+  const { code, paused } = Answer.parse(await answer.json());
+  const said = code ?? `paused: ${paused}`;
+  console.log(`${who} ${path}: ${answer.status} ${said}`);
+}
+
+// One of the app's own routes adds a job to the queue.
+await fetch(`${app}/signups`, { method: "POST" });
+
+await call("nobody", "/queues/emails");
+await call("grace", "/queues/emails");
+await call("grace", "/queues/emails/pause", {});
+await call("ada", "/queues/emails/pause", {});
+await call("grace", "/queues/emails");
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+nobody /queues/emails: 401 UNAUTHORIZED
+grace /queues/emails: 200 paused: false
+grace /queues/emails/pause: 403 FORBIDDEN
+ada /queues/emails/pause: 200 paused: true
+grace /queues/emails: 200 paused: true
+```
+
+Grace could read the queue but not pause it. Ada paused it, and Grace sees that it is paused.
+
+## What a guard's answer becomes
+
+| The guard                                            | The caller gets                                                      |
+| ---------------------------------------------------- | -------------------------------------------------------------------- |
+| returns `true`                                       | the API's answer                                                     |
+| returns `false`                                      | `403`, with the code `FORBIDDEN`                                     |
+| throws `UnauthorizedException`                       | `401`, with its message and the code `UNAUTHORIZED`                  |
+| throws `ForbiddenException` or another 4xx exception | `403`, with its message                                              |
+| throws anything else                                 | `403`, with none of the error's text, and the error in the app's log |
+
+So a guard with a bug refuses rather than lets everyone in. Each guard sees a request of type `http`, even for the socket, so `switchToHttp().getRequest()` works in every case.
+
+## Not working
+
+- **`404 QUEUE_NOT_FOUND`.** A queue exists once a job has been added to it. Registering it in `BunJobsModule` is not enough.
+- **Your guard runs for your routes, but not for the API.** It is missing from `guardsAuthorize`'s list. Global guards (`APP_GUARD`) do not reach the API's routes either.
+- **`ConfigError` at start-up about an empty list.** `guardsAuthorize` refuses no guards at all, because that would let everyone in.
+
+## Next
+
+[Add a jobs dashboard to a NestJS app](/nest/how-to/add-a-jobs-dashboard/) puts a page in front of this API, behind the same guard.
+
+[Add an admin API for background jobs in Bun](/jobs/management/) lists the API's routes, and how to make it read-only.

@@ -170,12 +170,7 @@ The `413` came from the adapter: the note never reached the controller.
 
 ## Where it differs from Express
 
-The same app answers the same on both adapters, apart from a short list:
-
-- **No body size limit by default.** Express refuses bodies over 100 KB. Set `maxContentLength`.
-- **No ETags by default.** Express adds them. Set `etag`.
-- **A string answer is `text/plain`.** Express calls it `text/html`.
-- **`req.query` nests.** `?a[b]=1` gives `{ a: { b: "1" } }`; Express 5 keeps the key `"a[b]"`.
+The same app answers the same on both adapters, apart from a short list. The two most apps notice: there is no body size limit and there are no ETags until you set them. [NestJS on Bun vs Express: what changes](/nest/differences-from-express/) has the whole list.
 
 [Move a NestJS app from Express to Bun](/nest/how-to/move-from-express/) walks through the rest of a move.
 

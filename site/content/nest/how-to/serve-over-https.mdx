@@ -1,0 +1,196 @@
+---
+title: Serve a NestJS app over HTTPS on Bun
+navTitle: Serve over HTTPS
+description: Serve a NestJS app on Bun over HTTPS with its usual httpsOptions, or Bun's own TLS options, with no proxy in front, and check it from a script.
+related:
+  - /nest/client-certificates/
+  - /common/client-certificates/
+  - /nest/adapter/
+---
+
+HTTPS encrypts what travels between a browser and your server, so nobody on the way can read a password or change a page. It needs a certificate (a file that proves the server is who it says) and its private key. Most hosts and proxies add HTTPS for you. When your NestJS app on Bun is the one facing the internet, @bunnery/nest's adapter can serve HTTPS itself, through Bun's own server. In this page you make a certificate for your own computer, serve the app with it, and call it over HTTPS from a script.
+
+## When to use it
+
+Use it when nothing sits in front of your app to add HTTPS: a server you run yourself, or traffic inside your own network that must still be encrypted. Behind a load balancer or a proxy such as nginx or Cloudflare, let that add HTTPS, and read [Get the client IP in NestJS behind a proxy](/nest/how-to/client-ip-behind-a-proxy/) instead.
+
+## Try it
+
+Make a project. @bunnery/common makes the certificate:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/common
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+Create `cert.ts`. It makes a certificate authority (the issuer a browser checks a certificate against) of your own, and a certificate it issued for `localhost`. It runs the `openssl` command, which most computers have:
+
+```ts title="cert.ts" from="examples/docs/nest/how-to/serve-over-https/cert.ts"
+import { mkdirSync } from "node:fs";
+import { relative } from "node:path";
+import { testCa } from "@bunnery/common/mtls/testing";
+
+mkdirSync("certs", { recursive: true });
+const ca = testCa({ name: "dev-ca", dir: "certs" });
+const server = ca.server(); // for localhost and 127.0.0.1
+
+const here = (path: string) => relative(".", path);
+console.log("Certificate:", here(server.certPath));
+console.log("Key:", here(server.keyPath));
+console.log("Authority:", here(ca.certPath));
+```
+
+```sh title="Terminal"
+bun cert.ts
+```
+
+```text title="You should see"
+Certificate: certs/localhost.pem
+Key: certs/localhost.key
+Authority: certs/dev-ca.pem
+```
+
+A route that says how it was reached:
+
+```ts title="hello.controller.ts" from="examples/docs/nest/how-to/serve-over-https/hello.controller.ts"
+import type { BunRequest } from "@bunnery/nest";
+import { Controller, Get, Req } from "@nestjs/common";
+
+@Controller()
+export class HelloController {
+  @Get("hello")
+  hello(@Req() request: BunRequest) {
+    const { protocol, secure } = request;
+    return { protocol, secure };
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/serve-over-https/app.module.ts"
+import { Module } from "@nestjs/common";
+import { HelloController } from "./hello.controller";
+
+@Module({ controllers: [HelloController] })
+export class AppModule {}
+```
+
+`main.ts` hands the certificate and key to NestJS, as on any other platform:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/serve-over-https/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const httpsOptions = {
+  cert: await Bun.file("certs/localhost.pem").text(),
+  key: await Bun.file("certs/localhost.key").text(),
+};
+
+const app = await NestFactory.create(AppModule, new BunHttpAdapter(0), {
+  httpsOptions,
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on https://127.0.0.1:3000
+```
+
+Create `try.ts`. It trusts your own authority, for this one script, and calls the app:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/serve-over-https/try.ts"
+// Trust the authority cert.ts made, for this script only.
+const ca = await Bun.file("certs/dev-ca.pem").text();
+
+const answer = await fetch("https://localhost:3000/hello", {
+  tls: { ca },
+});
+console.log(answer.status, await answer.text());
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+200 {"protocol":"https","secure":true}
+```
+
+The request arrived over HTTPS, and `request.secure` says so.
+
+## What the important lines do
+
+- **`httpsOptions`** is NestJS's own option. The adapter hands its `key`, `cert`, `ca`, `passphrase`, `requestCert` and `rejectUnauthorized` to Bun's server, as PEM text or a buffer, the format certificates usually come in.
+- **Anything else in `httpsOptions`**, such as `pfx`, `ciphers` or `SNICallback`, stops the app at `listen()` with a `ConfigError`, rather than serving without it. So does giving the certificate both ways. Use the adapter's own option for those, below.
+- **`app.getUrl()`** reports `https://`.
+- **`tls: { ca }` in `try.ts`** trusts your own authority for that one request. A browser does not trust it, and shows a warning on this certificate.
+
+## Bun's own TLS options
+
+To use an option only Bun's server has, such as a `Bun.file()` for the files, or [client certificates](/nest/client-certificates/) with `mtls()`, give `tls` to the adapter instead of `httpsOptions`:
+
+```ts title="server-tls.ts" from="examples/docs/nest/how-to/serve-over-https/server-tls.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+// Bun's own TLS options: Bun.file() for the files, and any option
+// Bun.serve takes.
+const tls = {
+  cert: Bun.file("certs/localhost.pem"),
+  key: Bun.file("certs/localhost.key"),
+};
+
+const adapter = new BunHttpAdapter(0, { server: { tls } });
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+It serves the same app. `app.getUrl()` reports `https://` for it on NestJS 12.3 and later; on NestJS 11, and on 12 before 12.3, it says `http://` unless the certificate came in `httpsOptions`.
+
+## Before you go live
+
+1. **Use a real certificate.** The one `cert.ts` makes is for your own computer only. Take one for your domain from Let's Encrypt or your host, and point `cert` and `key` at its files.
+2. **Keep the key private.** Read it from a file only the app's user can read, and never commit it.
+3. **Listen on port 443**, the one browsers use for HTTPS, or let your host map it to yours.
+4. **To change the certificate without a restart**, give the adapter `server: { reusePort: true }` and call `rotateListener` from `@bunnery/common/mtls`.
+
+## Next
+
+[Use mTLS client certificates in NestJS on Bun](/nest/client-certificates/) also asks each caller for a certificate of its own.

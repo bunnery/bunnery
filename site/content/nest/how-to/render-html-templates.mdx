@@ -1,0 +1,152 @@
+---
+title: Render HTML templates in NestJS on Bun
+navTitle: HTML templates
+description: Answer with HTML pages from a NestJS app on Bun using @Render() and a template engine such as ejs or Handlebars, with shared values for every page.
+related:
+  - /nest/how-to/serve-static-files/
+  - /nest/adapter/
+  - /common/responses/
+---
+
+Most NestJS apps answer with JSON, but some pages are HTML: an admin screen, an email preview, a page that must work without JavaScript. A template is an HTML file with gaps, which a template engine fills with your data. NestJS's `@Render()` names the template, and the method's return value fills it. @bunnery/nest's adapter runs Express's own view system, so `@Render()`, `setBaseViewsDir()` and engines such as ejs, pug and Handlebars work as on Express. In this page a route renders a shopping list for the name in its address.
+
+## Try it
+
+Make a project, with ejs as the template engine:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest ejs
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The template. `<%= %>` puts a value in the page, and `<%_ %>` runs code without leaving a blank line:
+
+```html title="views/index.ejs" from="examples/docs/nest/how-to/render-html-templates/views/index.ejs"
+<!doctype html>
+<title><%= siteName %></title>
+<h1>Hello, <%= name %></h1>
+<ul>
+  <%_ for (const item of basket) { _%>
+  <li><%= item %></li>
+  <%_ } _%>
+</ul>
+```
+
+The controller names the template, and returns what fills it:
+
+```ts title="pages.controller.ts" from="examples/docs/nest/how-to/render-html-templates/pages.controller.ts"
+import { Controller, Get, Query, Render } from "@nestjs/common";
+
+@Controller()
+export class PagesController {
+  @Get()
+  @Render("index")
+  home(@Query("name") name = "visitor") {
+    return { name, basket: ["bread", "milk"] };
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/render-html-templates/app.module.ts"
+import { Module } from "@nestjs/common";
+import { PagesController } from "./pages.controller";
+
+@Module({ controllers: [PagesController] })
+export class AppModule {}
+```
+
+`main.ts` says where the templates are, and which engine reads them:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/render-html-templates/main.ts"
+import "reflect-metadata";
+import type { NestApplication } from "@nestjs/core";
+import { join } from "node:path";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create<NestApplication>(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+app.setBaseViewsDir(join(import.meta.dir, "views"));
+app.setViewEngine("ejs");
+adapter.setLocal("siteName", "Corner Shop"); // on every page
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+- **`setBaseViewsDir`** is the folder of templates. `import.meta.dir` is the folder `main.ts` is in, so it works from wherever you start the app.
+- **`setViewEngine("ejs")`** lets `@Render("index")` mean `views/index.ejs`. Bun loads the `ejs` package the first time a page renders.
+- **`adapter.setLocal("siteName", …)`** is a value every template can read, such as the site's name in each title. It is Express's `app.locals`, so it is on the adapter.
+- **`NestFactory.create<NestApplication>`** gives `app` the view methods in its type.
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`, which asks for Ada's page:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/render-html-templates/try.ts"
+const answer = await fetch("http://localhost:3000/?name=Ada");
+console.log(answer.status, answer.headers.get("content-type"));
+console.log((await answer.text()).trim());
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+200 text/html; charset=utf-8
+<!doctype html>
+<title>Corner Shop</title>
+<h1>Hello, Ada</h1>
+<ul>
+  <li>bread</li>
+  <li>milk</li>
+</ul>
+```
+
+Open `http://localhost:3000/?name=Ada` in a browser to see the page itself.
+
+## What the important lines do
+
+- **`<%= name %>` escapes what it prints.** A visitor who puts `<script>` in the address gets the text `&lt;script&gt;` on the page, never a script that runs. `<%- %>` prints without escaping: keep it for HTML you wrote yourself.
+- **Values are merged in order**: `adapter.setLocal`'s first, then `res.locals` from middleware, then what the method returns. A later one wins.
+- **A template that is not there** is Express's `Failed to lookup view "index" in views directory …`, answered `500`. Check `setBaseViewsDir` and the file's name.
+- **Another engine** is one `bun add` and one name: `bun add pug` and `setViewEngine("pug")`, or `bun add hbs` and `setViewEngine("hbs")` for Handlebars. Any engine with an Express `__express` export works.
+- **A plain HTML file is not a template.** Without an engine for `.html`, serve it as a static file, as [Serve static files from NestJS on Bun](/nest/how-to/serve-static-files/) shows.
+
+## Next
+
+[Serve static files from NestJS on Bun](/nest/how-to/serve-static-files/) adds the stylesheets and pictures your pages link to.

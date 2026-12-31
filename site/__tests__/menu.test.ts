@@ -11,6 +11,9 @@ import { AREAS, SITE, sections } from "../src/sections";
 let built: Files;
 /** Every page's address and its HTML, moved pages left out. */
 let pages: [url: string, html: string][];
+// Building the site takes about 20 s with four test files building it at
+// once on a quiet 16-core machine (measured), and more than 60 s at a load
+// of 58, where the old 60 s cap failed. 180 s leaves room for a busy one.
 beforeAll(async () => {
   built = await buildSite();
   pages = [...built]
@@ -24,7 +27,7 @@ beforeAll(async () => {
       `/${name.replace(/index\.html$/, "")}`,
       body as string,
     ]);
-}, 60_000);
+}, 180_000);
 afterAll(() => closeSearch());
 
 /** The menu's own HTML. */

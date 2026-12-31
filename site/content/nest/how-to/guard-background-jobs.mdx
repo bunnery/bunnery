@@ -1,0 +1,264 @@
+---
+title: Use guards and pipes on NestJS jobs on Bun
+navTitle: Guards on jobs
+description: Run NestJS guards, interceptors, pipes and exception filters around background jobs on Bun, and keep an HTTP-only global guard from refusing every job.
+related:
+  - /nest/jobs/
+  - /nest/how-to/validate-job-data/
+  - /nest/how-to/require-a-role/
+---
+
+A background job on @bunnery/nest runs behind the same NestJS pipeline as a controller: guards, interceptors, pipes and exception filters, in the same order. That is useful: one guard can switch off a customer's jobs, as it would their requests. It also has a trap. A global guard written for HTTP, one that reads a request header, now meets jobs too, and a job has no request. In this page a global API key guard lets jobs through, and a guard on the processor stops the reports of a paused customer without retrying them.
+
+## Try it
+
+Make a project with @bunnery/jobs:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/jobs zod
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The global guard, for HTTP only:
+
+```ts title="api-key.guard.ts" from="examples/docs/nest/how-to/guard-background-jobs/api-key.guard.ts"
+import type { BunRequest } from "@bunnery/nest";
+import type { CanActivate, ExecutionContext } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
+
+/** Every HTTP request needs the API key. */
+@Injectable()
+export class ApiKeyGuard implements CanActivate {
+  canActivate(context: ExecutionContext): boolean {
+    // A job, a WebSocket message: not this guard's business.
+    if (context.getType() !== "http") return true;
+    const request = context.switchToHttp().getRequest<BunRequest>();
+    return request.getHeader("x-api-key") === "demo-key";
+  }
+}
+```
+
+`context.getType()` is `"http"` for a request and `"bun-jobs"` for a job. The guard answers for HTTP and lets the rest through. Without that line it would read a header from a job, throw, and every job would fail and be retried until it gave up.
+
+The guard for jobs:
+
+```ts title="paused.guard.ts" from="examples/docs/nest/how-to/guard-background-jobs/paused.guard.ts"
+import type { Job } from "@bunnery/jobs";
+import type { CanActivate, ExecutionContext } from "@nestjs/common";
+import { BunJobsExecutionContext } from "@bunnery/nest/jobs";
+import { Injectable } from "@nestjs/common";
+
+/** Customers whose reports are switched off for now. */
+export const paused = new Set(["globex"]);
+
+/** Refuses the job of a paused customer. */
+@Injectable()
+export class PausedGuard implements CanActivate {
+  canActivate(context: ExecutionContext): boolean {
+    const job: Job<{ customer: string }> =
+      BunJobsExecutionContext.create(context).getJob();
+    return !paused.has(job.data.customer);
+  }
+}
+```
+
+`BunJobsExecutionContext.create(context).getJob()` gives the job the guard is asked about, as `switchToHttp().getRequest()` gives a request.
+
+The processor, behind it:
+
+```ts title="reports.processor.ts" from="examples/docs/nest/how-to/guard-background-jobs/reports.processor.ts"
+import { JobData, Process, Processor } from "@bunnery/nest/jobs";
+import { UseGuards } from "@nestjs/common";
+import { PausedGuard } from "./paused.guard";
+
+@Processor("reports")
+@UseGuards(PausedGuard)
+export class ReportsProcessor {
+  @Process("monthly")
+  monthly(@JobData("customer") customer: string) {
+    return `Report for ${customer} is ready`;
+  }
+}
+```
+
+`@UseGuards()` works on a `@Processor` class or one `@Process` method, and so do `@UseInterceptors()`, `@UsePipes()` and `@UseFilters()`. `@JobData("customer")` is a parameter decorator, like `@Body("customer")`.
+
+A controller to add a report and read how it ended:
+
+```ts title="reports.controller.ts" from="examples/docs/nest/how-to/guard-background-jobs/reports.controller.ts"
+import type { BunQueue } from "@bunnery/jobs";
+import { InjectQueue } from "@bunnery/nest/jobs";
+import {
+  Body,
+  Controller,
+  Get,
+  NotFoundException,
+  Param,
+  Post,
+} from "@nestjs/common";
+
+@Controller("reports")
+export class ReportsController {
+  constructor(
+    @InjectQueue("reports")
+    private readonly queue: BunQueue<{ customer: string }, string>,
+  ) {}
+
+  @Post()
+  async add(@Body() body: { customer: string }) {
+    const job = await this.queue.add("monthly", body, {
+      attempts: 3,
+    });
+    return { id: job.id };
+  }
+
+  @Get(":id")
+  async status(@Param("id") id: string) {
+    const job = await this.queue.getJob(id);
+    if (!job) throw new NotFoundException();
+    const { state, attemptsMade, returnValue } = job;
+    const { failedReason: failed } = job;
+    const error = failed && "code" in failed ? failed.code : undefined;
+    return { state, attemptsMade, returnValue, error };
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/guard-background-jobs/app.module.ts"
+import { BunJobsModule } from "@bunnery/nest/jobs";
+import { Module } from "@nestjs/common";
+import { APP_GUARD } from "@nestjs/core";
+import { ApiKeyGuard } from "./api-key.guard";
+import { ReportsController } from "./reports.controller";
+import { ReportsProcessor } from "./reports.processor";
+
+@Module({
+  imports: [
+    BunJobsModule.forRoot({
+      namespace: "my-app",
+      driver: { type: "memory" },
+    }),
+    BunJobsModule.registerQueue({ name: "reports" }),
+  ],
+  controllers: [ReportsController],
+  providers: [ReportsProcessor, { provide: APP_GUARD, useClass: ApiKeyGuard }],
+})
+export class AppModule {}
+```
+
+`APP_GUARD` makes `ApiKeyGuard` global: every route, and every job.
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It asks once without the key, then adds a report for each of two customers:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/guard-background-jobs/try.ts"
+import { z } from "zod";
+
+/** The app's answer to an added job. */
+const Added = z.object({ id: z.string() });
+
+const base = "http://localhost:3000/reports";
+const key = { "x-api-key": "demo-key" };
+
+const refused = await fetch(base, { method: "POST" });
+console.log("without the key:", refused.status);
+
+/** Adds a monthly report for customer, and returns its job's id. */
+async function report(customer: string): Promise<string> {
+  const response = await fetch(base, {
+    method: "POST",
+    headers: { ...key, "content-type": "application/json" },
+    body: JSON.stringify({ customer }),
+  });
+  const { id } = Added.parse(await response.json());
+  return id;
+}
+
+const acme = await report("acme");
+const globex = await report("globex");
+await Bun.sleep(500); // the worker runs both
+
+for (const [customer, id] of [
+  ["acme", acme],
+  ["globex", globex],
+]) {
+  const status = await fetch(`${base}/${id}`, { headers: key });
+  console.log(`${customer}:`, await status.text());
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+without the key: 403
+acme: {"state":"completed","attemptsMade":1,"returnValue":"Report for acme is ready"}
+globex: {"state":"dead","attemptsMade":1,"returnValue":null,"error":"JOB_FORBIDDEN"}
+```
+
+The request without the key was refused by the global guard, which let both jobs through. acme's report ran. globex's was refused by `PausedGuard`, and ended `dead` after one attempt of the three it had: a guard that says no would say no again, so the job is not retried. Its error's `code`, `JOB_FORBIDDEN`, says it was a guard.
+
+## How a job ends
+
+| What happens                        | The job                                         |
+| ----------------------------------- | ----------------------------------------------- |
+| A guard returns `false`             | is `dead` at once, `JOB_FORBIDDEN`, not retried |
+| A guard throws                      | fails, and is retried                           |
+| A validation pipe refuses the data  | is `dead` at once, not retried                  |
+| An exception filter returns a value | completes with that value                       |
+| An exception filter throws          | fails with what it threw                        |
+
+An interceptor wraps a job as it wraps a request. Do not add one with rxjs's `retry()` or `timeout()`: give the job `attempts` and `timeout` instead, which the queue counts and shows.
+
+## Next
+
+[Validate background job data in NestJS](/nest/how-to/validate-job-data/) refuses a job with bad data when it is added, before any guard runs.

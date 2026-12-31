@@ -1,0 +1,181 @@
+---
+title: Shut down a NestJS app on Bun gracefully
+navTitle: Shut down gracefully
+description: "Stop a NestJS app on Bun without cutting requests in flight: app.close() drains them, new ones get 503, and background workers finish their jobs first."
+related:
+  - /nest/adapter/
+  - /nest/jobs/
+  - /common/quick-start/
+---
+
+Every deploy stops the old copy of your app. If it stops mid-request, a visitor sees an error, or a payment is half recorded. A graceful stop finishes what is in progress first. In a NestJS app on Bun, @bunnery/nest's adapter drains the requests in flight when the app closes, and answers `503` to new ones meanwhile, so a load balancer sends them to another copy. In this page a script starts your app, sends a slow request, stops the app halfway through it, and shows that the request still got its answer.
+
+## Try it
+
+Make a project:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+A route that takes half a second, and says when it starts:
+
+```ts title="reports.controller.ts" from="examples/docs/nest/how-to/shut-down-gracefully/reports.controller.ts"
+import { Controller, Get } from "@nestjs/common";
+
+@Controller("report")
+export class ReportsController {
+  /** A request that takes half a second to answer. */
+  @Get()
+  async build() {
+    console.log("Building the report");
+    await Bun.sleep(500);
+    return "report ready";
+  }
+}
+```
+
+A service with work of its own to finish when the app stops:
+
+```ts title="metrics.service.ts" from="examples/docs/nest/how-to/shut-down-gracefully/metrics.service.ts"
+import type { BeforeApplicationShutdown } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
+
+@Injectable()
+export class MetricsService implements BeforeApplicationShutdown {
+  /** Runs once a stop has begun. */
+  async beforeApplicationShutdown() {
+    await Bun.sleep(1000); // send what it has gathered
+  }
+}
+```
+
+`beforeApplicationShutdown` is one of NestJS's shutdown hooks. NestJS calls it once a stop has begun, and waits for it.
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/shut-down-gracefully/app.module.ts"
+import { Module } from "@nestjs/common";
+import { MetricsService } from "./metrics.service";
+import { ReportsController } from "./reports.controller";
+
+@Module({
+  controllers: [ReportsController],
+  providers: [MetricsService],
+})
+export class AppModule {}
+```
+
+`main.ts` turns the graceful stop on:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/shut-down-gracefully/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter(0, {
+  closeDrainTimeout: 10_000,
+});
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+  return503OnClosing: true,
+});
+app.enableShutdownHooks();
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+- **`app.enableShutdownHooks()`** makes the app close itself on `SIGTERM`, the signal Docker, Kubernetes and most hosts send to stop a process. Without it, the process ends at once and nothing drains.
+- **`return503OnClosing: true`** answers every new request `503 Service Unavailable` from the moment the stop begins. It needs NestJS 12.
+- **`closeDrainTimeout: 10_000`** is the longest the adapter waits for requests in flight, in milliseconds. Ten seconds is also the default. A request still open after that, such as a stream that never ends, is cut.
+
+Create `try.ts`. It starts the app itself, so it can stop it at the right moment:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/shut-down-gracefully/try.ts"
+const url = "http://localhost:3000/report";
+
+const server = Bun.spawn(["bun", "main.ts"]);
+const output = server.stdout.getReader();
+const decoder = new TextDecoder();
+
+/** Prints the server's next line of output. */
+async function serverSays() {
+  const { value } = await output.read();
+  console.log("Server:", decoder.decode(value).trim());
+}
+
+await serverSays(); // listening
+const inFlight = fetch(url); // takes half a second
+await serverSays(); // building the report
+server.kill("SIGTERM"); // what a host sends to stop an app
+await Bun.sleep(100);
+
+const late = await fetch(url);
+console.log("During the stop:", late.status);
+const first = await inFlight;
+console.log("In flight:", first.status, await first.text());
+
+await server.exited;
+console.log("Stopped by", server.signalCode);
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Server: Listening on http://127.0.0.1:3000
+Server: Building the report
+During the stop: 503
+In flight: 200 report ready
+Stopped by SIGTERM
+```
+
+The report request was in progress when the stop began, and it still got its `200`. The request sent after the stop began got `503`, which tells a load balancer to try another copy. Then the app ended.
+
+## What happens, in order
+
+When `SIGTERM` arrives, NestJS and the adapter do this:
+
+1. The adapter starts answering `503` (with `return503OnClosing`).
+2. NestJS runs the shutdown hooks: `onModuleDestroy`, then `beforeApplicationShutdown`. Here `MetricsService` takes one second.
+3. The adapter stops accepting connections and waits for the requests in flight, up to `closeDrainTimeout`.
+4. NestJS runs `onApplicationShutdown`, and the process ends.
+
+WebSocket connections are not waited for. They are closed when the server stops, so a client should reconnect.
+
+## Background workers
+
+With @bunnery/nest's `BunJobsModule`, each worker finishes the job it is running before the app ends, for up to 30 seconds. Its `shutdown` option changes that: `BunJobsModule.forRoot({ …, shutdown: { timeout: 60_000 } })`. A job still running at the timeout has its signal aborted, and another worker picks it up once its lock runs out, so it is not lost. Keep the timeout under your host's grace period. [Background jobs in NestJS on Bun](/nest/jobs/) sets up the module.
+
+## Before you go live
+
+1. **Give the host more time than you need.** Docker waits 10 seconds after `SIGTERM` before it kills the process, and Kubernetes 30. Keep `closeDrainTimeout`, plus your hooks, under that.
+2. **Stop sending traffic first.** A load balancer that checks a health route takes a moment to notice. A `503` from `return503OnClosing` makes it notice sooner.
+
+## Next
+
+[Background jobs in NestJS on Bun](/nest/jobs/) hands slow work to a queue, which drains the same way.

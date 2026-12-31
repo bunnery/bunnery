@@ -1,0 +1,199 @@
+---
+title: Show NestJS Swagger docs without a CDN
+navTitle: Docs without a CDN
+description: Serve a NestJS app's @nestjs/swagger document on Bun in @bunnery/ui's self-hosted viewer, which loads nothing from another site, under a strict security policy.
+related:
+  - /nest/api-docs/
+  - /ui/docs-viewer/
+  - /nest/how-to/add-security-headers/
+---
+
+`SwaggerModule.setup()` serves Swagger UI's page, and the page loads its scripts and styles from wherever Swagger UI's files are. Many teams then point it at a CDN, or loosen the app's Content Security Policy so the page can run its inline code. @bunnery/ui's docs viewer is a page your own app serves, scripts and styles included, under a policy that allows nothing from another site. In this page a NestJS app keeps its @nestjs/swagger document and shows it in that viewer instead of Swagger UI.
+
+## Try it
+
+Make a project with @nestjs/swagger and @bunnery/ui:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/ui zod
+bun add @nestjs/common @nestjs/core @nestjs/swagger
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The books API of [Swagger docs for NestJS on Bun](/nest/api-docs/), unchanged:
+
+```ts title="books.dto.ts" from="examples/docs/nest/how-to/swagger-without-a-cdn/books.dto.ts"
+import { ApiProperty } from "@nestjs/swagger";
+
+/** What a caller sends to add a book. */
+export class CreateBookDto {
+  @ApiProperty({ example: "Dune" })
+  title!: string;
+
+  @ApiProperty({ example: 1965 })
+  year!: number;
+}
+```
+
+```ts title="books.controller.ts" from="examples/docs/nest/how-to/swagger-without-a-cdn/books.controller.ts"
+import { Body, Controller, Get, Post } from "@nestjs/common";
+import { ApiCreatedResponse } from "@nestjs/swagger";
+import { CreateBookDto } from "./books.dto";
+
+@Controller("books")
+export class BooksController {
+  private readonly books: CreateBookDto[] = [];
+
+  @Get()
+  list(): CreateBookDto[] {
+    return this.books;
+  }
+
+  @Post()
+  @ApiCreatedResponse({ type: CreateBookDto })
+  add(@Body() book: CreateBookDto): CreateBookDto {
+    this.books.push(book);
+    return book;
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/swagger-without-a-cdn/app.module.ts"
+import { Module } from "@nestjs/common";
+import { BooksController } from "./books.controller";
+
+@Module({ controllers: [BooksController] })
+export class AppModule {}
+```
+
+`main.ts` makes the document as before, and shows it in the viewer:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/swagger-without-a-cdn/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { docsUi } from "@bunnery/ui/docs";
+import { NestFactory } from "@nestjs/core";
+import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+
+const config = new DocumentBuilder()
+  .setTitle("Books API")
+  .setVersion("1.0")
+  .build();
+const document = SwaggerModule.createDocument(app, config);
+// The document alone, at /api-json, without Swagger UI's page.
+SwaggerModule.setup("api", app, document, { ui: false });
+
+// The viewer, served by this app: nothing from another site.
+const docs = docsUi({
+  document: "/api-json",
+  basePath: "/docs",
+  title: "Books API",
+});
+app.use(docs.basePath, docs.router);
+
+await app.listen(3000);
+console.log(`Docs on ${await app.getUrl()}/docs`);
+```
+
+- **`{ ui: false }`** keeps @nestjs/swagger serving the document at `/api-json`, without Swagger UI's page.
+- **`docsUi({ document: "/api-json" })`** makes the viewer, which reads the document from that address. It must be an address of the same app.
+- **`app.use(docs.basePath, docs.router)`** serves the viewer's page, scripts and styles at `/docs`.
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Docs on http://127.0.0.1:3000/docs
+```
+
+Create `try.ts`. It reads the viewer's page, its security policy and what it loads, then the document:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/swagger-without-a-cdn/try.ts"
+import { z } from "zod";
+
+/** The parts of the OpenAPI document this script reads. */
+const Document = z.object({
+  openapi: z.string(),
+  paths: z.record(z.string(), z.json()),
+});
+
+const base = "http://localhost:3000";
+
+const page = await fetch(`${base}/docs`);
+console.log("page", page.status, page.headers.get("content-type"));
+
+// The policy the page is served under: every source is this app.
+const policy = page.headers.get("content-security-policy") ?? "";
+for (const directive of policy.split(";")) {
+  const [name, ...sources] = directive.trim().split(" ");
+  if (!name?.endsWith("-src")) continue;
+  // A nonce changes on every request.
+  const shown = sources.map((s) => s.replace(/^'nonce-.*'$/, "'nonce-…'"));
+  console.log(` ${name} ${shown.join(" ")}`);
+}
+
+// Every script and stylesheet the page loads, without its hash.
+const html = await page.text();
+for (const [, url] of html.matchAll(/(?:src|href)="(\/[^"]+)"/g)) {
+  console.log(" loads", url?.replace(/-\w+(\.\w+)$/, "$1"));
+}
+
+const json = await fetch(`${base}/api-json`);
+const { openapi, paths } = Document.parse(await json.json());
+console.log("document", openapi, Object.keys(paths).join(" "));
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+page 200 text/html; charset=utf-8
+ default-src 'self'
+ script-src 'self' 'nonce-…'
+ style-src 'self'
+ img-src 'self' data:
+ connect-src 'self'
+ loads /docs/assets/main.css
+ loads /docs/assets/main.js
+document 3.0.0 /books
+```
+
+Every source in the policy is `'self'`, this app, and the page loads one script and one stylesheet, both from `/docs/assets/`. The nonce is for the page's own configuration, written into the page, and changes on every request. The document is @nestjs/swagger's own, in OpenAPI 3.0, which the viewer reads as it reads 3.1.
+
+Open `http://localhost:3000/docs` in your browser to see the books routes, with their bodies and answers, and try each one against the running app.
+
+## Next
+
+[Self-hosted OpenAPI docs viewer for Bun](/ui/docs-viewer/) covers the viewer's other options: a document made by a function, a theme and who may open it.

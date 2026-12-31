@@ -1,0 +1,129 @@
+---
+title: Reload a NestJS app on save with bun --hot
+navTitle: Reload on save
+description: Run a NestJS app under bun --hot so each save reloads its routes on the same port, without a restart or an address-in-use error, and keep two apps apart.
+related:
+  - /nest/quick-start/
+  - /nest/adapter/
+  - /common/quick-start/
+---
+
+While you work on a NestJS app, stopping and starting it after every change is slow. `bun --hot` reloads your code in the same process each time you save a file. With @bunnery/nest's adapter, the new code takes over the server that is already listening, so the port stays the same and nothing fails with "address in use". In this page you change what a route answers, save, and see the change without a restart.
+
+## When to use it
+
+Use `bun --hot` on your own computer, while you write code. Use `bun --watch` instead when you want a full restart on each save: a fresh process, with nothing of the old code left running. Use neither on a live server.
+
+## Steps
+
+Make a project:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+A route to change:
+
+```ts title="hello.controller.ts" from="examples/docs/nest/how-to/reload-on-save/hello.controller.ts"
+import { Controller, Get } from "@nestjs/common";
+
+@Controller()
+export class HelloController {
+  @Get("hello")
+  hello() {
+    return "Hello";
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/reload-on-save/app.module.ts"
+import { Module } from "@nestjs/common";
+import { HelloController } from "./hello.controller";
+
+@Module({ controllers: [HelloController] })
+export class AppModule {}
+```
+
+`main.ts` is the quick start's, unchanged:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+Start it under `--hot`, from the project's own folder:
+
+```sh title="Terminal"
+bun --hot main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Ask for the route in a second terminal:
+
+```sh title="Terminal"
+curl -s http://localhost:3000/hello
+```
+
+```text title="You should see"
+Hello
+```
+
+Now change `"Hello"` to `"Hello again"` in `hello.controller.ts`, save, and run the same `curl` again. It answers `Hello again`, and the first terminal shows the start-up line a second time:
+
+```text
+Listening on http://127.0.0.1:3000
+Listening on http://127.0.0.1:3000
+```
+
+The process never stopped. Bun ran `main.ts` again, and its `app.listen(3000)` took over the server already on port 3000.
+
+## What happens on a save
+
+- **Bun keys each server by its address.** When the new `app.listen(3000)` finds a server already on that address, Bun hands that server the new app's routes instead of opening a second one. Open WebSocket connections stay open, and reach the new gateway code.
+- **Timers and listeners of the old code keep running.** `bun --hot` does not stop them. A `setInterval` in a service is started again on each save, so you get one more each time. Keep such a timer on `globalThis` and clear it, or use `bun --watch`.
+- **Error pages show your code.** Under `--hot`, Bun's development mode is on, unless `NODE_ENV` is `production`, and an error's page shows the lines around it.
+- **Start it from the project's folder.** Bun can miss an editor's save for a file outside the folder it was started from.
+
+## Two apps in one process
+
+Two adapters on one address are one server under `--hot`, port `0` included: the second takes the first over. To keep them apart, such as your app and a metrics server, give each a name of its own: `new BunHttpAdapter(0, { server: { id: "metrics" } })`. `server: { id: null }` turns the reuse off, and a save then fails with `EADDRINUSE`.
+
+## Next
+
+[Shut down a NestJS app on Bun gracefully](/nest/how-to/shut-down-gracefully/) covers the other end: stopping the app without cutting requests.

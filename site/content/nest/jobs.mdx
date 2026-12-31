@@ -201,13 +201,17 @@ The sign-up answered before the email was sent. The worker sent it in the backgr
 
 ## Run something every night
 
-`@Cron("0 3 * * *")` on a method runs it at three every morning, once across all copies of your app, as a job. `@Every("5 minutes")` runs it every five minutes. Both come from `@bunnery/nest/jobs`, and are stored by the same driver as your jobs. [Run a task every night in Bun](/jobs/how-to/run-a-task-every-night/) explains the timetable.
+`@Cron("0 3 * * *")` on a method runs it at three every morning, once across all copies of your app. [Run cron jobs in NestJS on Bun](/nest/how-to/schedule-cron-jobs/) shows it, with `@Every` for a run every few minutes.
 
 ## Check job names and payloads when you compile
 
 Declare your jobs once as a map, `interface AppJobs { welcome: { data: { to: string }; result: string } }`, and build the context as `class AppJobsContext extends BunJobs<AppJobs> {}`. Hand both to the module with `BunJobsModule.forRoot({ jobs: new AppJobsContext({ namespace, driver }), token: AppJobsContext })`. Neither needs a cast. A class that asks for `AppJobsContext` in its constructor gets the same context, and `now("welcome", { to })` then refuses a name or a payload the map does not declare. A `@DefineJob` method whose name is not in the map still runs. Give it a `schema` so its data is checked when a job is added.
 
 ## Next
+
+[Retry failed background jobs in NestJS](/nest/how-to/retry-failed-jobs/) gives a job that fails more tries, with a growing wait between them.
+
+To look after the jobs, [add an admin API for NestJS background jobs](/nest/how-to/add-a-jobs-admin-api/), and [add a jobs dashboard to a NestJS app](/nest/how-to/add-a-jobs-dashboard/) in front of it.
 
 [Cache NestJS service results on Bun](/nest/cache/) remembers slow answers, so the next caller gets them at once.
 

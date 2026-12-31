@@ -1,0 +1,155 @@
+---
+title: Get the client IP in NestJS behind a proxy
+navTitle: Client IP behind a proxy
+description: Read the visitor's real IP address with @Ip() in a NestJS app on Bun behind nginx, a load balancer or Cloudflare, and trust only the proxies you run.
+related:
+  - /common/behind-a-proxy/
+  - /security/behind-a-proxy/
+  - /auth/how-to/real-ip-behind-a-proxy/
+---
+
+Behind a proxy (a server that passes requests on, such as nginx, a load balancer or Cloudflare), every request to your NestJS app seems to come from the proxy. The visitor's own IP address arrives in a header, `X-Forwarded-For`, which the proxy adds. Anyone can send that header too, so your app must believe it only from your own proxies. @bunnery/nest's adapter reads it the way Express's `trust proxy` setting does. In this page `@Ip()` gives the visitor's address through a proxy, and ignores an address a visitor forged.
+
+## Try it
+
+Make a project:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+A route that answers with the address it sees:
+
+```ts title="who.controller.ts" from="examples/docs/nest/how-to/client-ip-behind-a-proxy/who.controller.ts"
+import type { BunRequest } from "@bunnery/nest";
+import { Controller, Get, Ip, Req } from "@nestjs/common";
+
+@Controller()
+export class WhoController {
+  @Get("whoami")
+  whoami(@Ip() ip: string, @Req() request: BunRequest) {
+    return { ip, client: request.clientAddress };
+  }
+}
+```
+
+- **`@Ip()`** is Express's `req.ip`, as on `@nestjs/platform-express`.
+- **`request.clientAddress`** is the same visitor, written one way only. Use it for a rate limit, a ban or an allow list.
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/client-ip-behind-a-proxy/app.module.ts"
+import { Module } from "@nestjs/common";
+import { WhoController } from "./who.controller";
+
+@Module({ controllers: [WhoController] })
+export class AppModule {}
+```
+
+`main.ts` says which proxy to believe:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/client-ip-behind-a-proxy/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+// nginx runs on this same computer
+const trustProxy = "loopback";
+
+const adapter = new BunHttpAdapter(0, { trustProxy });
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+`trustProxy: "loopback"` believes a proxy on this same computer, at `127.0.0.1`. Your test script calls from there too, so it can play the proxy.
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It calls the app twice, as a proxy would: once for an ordinary visitor, and once for a visitor who sent an `X-Forwarded-For` of their own:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/client-ip-behind-a-proxy/try.ts"
+const url = "http://localhost:3000/whoami";
+
+/** Calls the app as a proxy would, with X-Forwarded-For. */
+async function via(label: string, forwardedFor: string) {
+  const headers = { "X-Forwarded-For": forwardedFor };
+  const answer = await fetch(url, { headers });
+  console.log(label, await answer.text());
+}
+
+await via("From the proxy:", "203.0.113.7");
+await via("A forged entry:", "198.51.100.9, 203.0.113.7");
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+From the proxy: {"ip":"203.0.113.7","client":"203.0.113.7"}
+A forged entry: {"ip":"203.0.113.7","client":"203.0.113.7"}
+```
+
+In the second call, the visitor at `203.0.113.7` claimed to be `198.51.100.9`, and the proxy added the real address after it. The adapter reads the header from the right, past the proxies it trusts, and stops at the first address it does not. So the forged entry is never reached.
+
+## Which value to trust
+
+Name your own proxies, never `true` on a server anyone can reach. `true` believes every entry, so a visitor picks their own address.
+
+| In front of your app                    | `trustProxy`                                                             |
+| --------------------------------------- | ------------------------------------------------------------------------ |
+| nginx or Caddy on the same computer     | `"loopback"`                                                             |
+| one load balancer, on its own address   | `1`, the number of proxies                                               |
+| a load balancer in your private network | `"uniquelocal"`, or its address range, such as `"10.0.0.0/8"`            |
+| Cloudflare                              | `...behindCloudflare()` from `@bunnery/common`, in the adapter's options |
+
+`app.set("trust proxy", "loopback")` after `NestFactory.create` sets the same value, as on Express.
+
+- **Cloudflare** sends the visitor's address in its own header, `CF-Connecting-IP`. `behindCloudflare()` reads that header, and only when the request really came through Cloudflare's addresses.
+- **`req.protocol` and `req.hostname`** follow the same setting: a trusted proxy's `X-Forwarded-Proto` and `X-Forwarded-Host` are believed, and nobody else's.
+- **In a WebSocket gateway**, the visitor's address is `client.data.ip`. `client.remoteAddress` is always the proxy.
+
+## Not working
+
+- **`@Ip()` is the proxy's address.** `trustProxy` does not cover your proxy. Log the address you see, and name it, or its range.
+- **`@Ip()` is `::ffff:203.0.113.7`.** That is an IPv4 address written as IPv6, which `@Ip()` keeps as Express does. `request.clientAddress` gives `203.0.113.7`.
+
+## Next
+
+[Rate limit real visitors behind a proxy in Bun](/security/behind-a-proxy/) limits each visitor by the address you now read.
+
+How the header is read, step by step, is in [Find the visitor's real IP address in Bun](/common/behind-a-proxy/).

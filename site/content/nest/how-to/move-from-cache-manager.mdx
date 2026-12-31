@@ -1,0 +1,221 @@
+---
+title: Replace @nestjs/cache-manager in NestJS on Bun
+navTitle: From cache-manager
+description: "Move a NestJS app on Bun from @nestjs/cache-manager to BunCacheModule: the same @CacheKey and @CacheTTL, plus tags, ETags and caching of service methods."
+related:
+  - /nest/cache/
+  - /nest/how-to/cache-get-responses/
+  - /nest/how-to/cache-with-redis/
+---
+
+`@nestjs/cache-manager` gives a NestJS app a cache under `CACHE_MANAGER` and an interceptor that caches `GET` answers. @bunnery/nest's `BunCacheModule` does both on Bun over @bunnery/cache, and its interceptor reads the `@CacheKey()` and `@CacheTTL()` you already wrote. In this page a cached route keeps its decorators, a service that called `CACHE_MANAGER` calls `@InjectCache()` instead, and `try.ts` shows both caches answering.
+
+## What changes
+
+| With `@nestjs/cache-manager`          | With @bunnery/nest                                                                                                      |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `CacheModule.register()`              | `BunCacheModule.forRoot({ driver })`, with `forRootAsync()` too                                                         |
+| `@Inject(CACHE_MANAGER) cache: Cache` | `@InjectCache() cache: Cache`                                                                                           |
+| `cache.set(key, value, 60000)`        | `cache.set(key, value, { ttl: 60_000 })`, with `tags` beside `ttl`                                                      |
+| `cache.get(key)`, `cache.del(key)`    | `cache.get(key)`, `cache.delete(key)`                                                                                   |
+| `CacheInterceptor`                    | `BunCacheInterceptor`                                                                                                   |
+| `@CacheKey()`, `@CacheTTL()`          | the same, from `@bunnery/nest/cache`. Until you change the imports, the interceptor reads `@nestjs/cache-manager`'s too |
+| a Keyv store for Redis                | a driver: `redisDriver()`, a SQL one, files or S3                                                                       |
+
+Times stay in milliseconds in both.
+
+## Try it
+
+Make a project. The cache module is in @bunnery/nest's `/cache` entry and needs @bunnery/cache:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/cache
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+A service that caches by hand, as code written for `CACHE_MANAGER` does:
+
+```ts title="rates.service.ts" from="examples/docs/nest/how-to/move-from-cache-manager/rates.service.ts"
+import type { Cache } from "@bunnery/nest/cache";
+import { InjectCache } from "@bunnery/nest/cache";
+import { Injectable } from "@nestjs/common";
+
+@Injectable()
+export class RatesService {
+  /** How many times the slow lookup ran. */
+  lookups = 0;
+
+  constructor(@InjectCache() private readonly cache: Cache) {}
+
+  async rate(currency: string): Promise<number> {
+    const key = `rate:${currency}`;
+    const cached = await this.cache.get(key);
+    if (typeof cached === "number") return cached;
+
+    this.lookups++;
+    const rate = currency === "eur" ? 0.92 : 1;
+    await this.cache.set(key, rate, { ttl: 60_000 });
+    return rate;
+  }
+}
+```
+
+A controller whose list is cached by the interceptor, under a key of its own:
+
+```ts title="prices.controller.ts" from="examples/docs/nest/how-to/move-from-cache-manager/prices.controller.ts"
+import {
+  BunCacheInterceptor,
+  CacheKey,
+  CacheTTL,
+  NoCache,
+} from "@bunnery/nest/cache";
+import { Controller, Get, Param, UseInterceptors } from "@nestjs/common";
+import { RatesService } from "./rates.service";
+
+let listed = 0;
+
+@Controller()
+@UseInterceptors(BunCacheInterceptor)
+export class PricesController {
+  constructor(private readonly rates: RatesService) {}
+
+  @Get("prices")
+  @CacheKey("all-prices")
+  @CacheTTL(30_000)
+  list() {
+    listed++;
+    return { bread: 2.5, milk: 1.2, listed };
+  }
+
+  @Get("rates/:currency")
+  @NoCache()
+  async rate(@Param("currency") currency: string) {
+    const rate = await this.rates.rate(currency);
+    return { currency, rate, lookups: this.rates.lookups };
+  }
+}
+```
+
+The module, where `CacheModule.register()` was:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/move-from-cache-manager/app.module.ts"
+import { memoryDriver } from "@bunnery/cache";
+import { BunCacheModule } from "@bunnery/nest/cache";
+import { Module } from "@nestjs/common";
+import { PricesController } from "./prices.controller";
+import { RatesService } from "./rates.service";
+
+@Module({
+  imports: [BunCacheModule.forRoot({ driver: memoryDriver() })],
+  controllers: [PricesController],
+  providers: [RatesService],
+})
+export class AppModule {}
+```
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It calls each route twice and prints the interceptor's `X-Cache` header:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/move-from-cache-manager/try.ts"
+const base = "http://localhost:3000";
+
+for (const path of ["/prices", "/prices", "/rates/eur", "/rates/eur"]) {
+  const answer = await fetch(base + path);
+  const cache = answer.headers.get("x-cache") ?? "-";
+  console.log(path.padEnd(10), cache.padEnd(4), await answer.text());
+  await Bun.sleep(50); // the interceptor stores just after answering
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/prices    MISS {"bread":2.5,"milk":1.2,"listed":1}
+/prices    HIT  {"bread":2.5,"milk":1.2,"listed":1}
+/rates/eur -    {"currency":"eur","rate":0.92,"lookups":1}
+/rates/eur -    {"currency":"eur","rate":0.92,"lookups":1}
+```
+
+The second `/prices` came from the interceptor's cache: `listed` stayed at 1. `/rates/eur` is left to the service with `@NoCache()`, and its second call found the rate in the cache, so the lookup ran once.
+
+## The lines that matter
+
+- **`BunCacheModule.forRoot({ driver: memoryDriver() })`** makes the cache. `isGlobal: true` makes it injectable in every module.
+- **`@InjectCache()`** is where `@Inject(CACHE_MANAGER)` was. `get()` answers `undefined` for a missing key, as before.
+- **`{ ttl: 60_000 }`** is an options object, not a third number, so `tags` can sit beside it.
+- **`X-Cache: HIT` or `MISS`** is sent by `BunCacheInterceptor`; `@nestjs/cache-manager`'s interceptor sends none.
+
+## What you get besides
+
+- **Service methods cached by a decorator.** `@Cacheable({ key: (c: string) => "rate:" + c, ttl: 60_000 })` on `rate()` replaces its `get` and `set` lines, and calls made at once for one key share one lookup.
+- **Tags.** `@CacheTags("prices")` on a route, then `cache.invalidateTags(["prices"])`, drops every answer tagged so, as [Cache NestJS GET responses on Bun](/nest/how-to/cache-get-responses/) shows.
+- **ETags.** A cached answer carries one, and a browser that sends it back gets `304 Not Modified`.
+
+## Behaviours to check
+
+- **Only `GET` and `HEAD` are cached by the interceptor,** even under `@CacheKey()`. `@nestjs/cache-manager` caches any method under a key.
+- **A request with a cookie or `Authorization` is not cached by default,** so one person's answer is never served to another. A `@CacheKey()` route is cached anyway, so give such a route a key that names the person, or none.
+
+## Before you go live
+
+1. **Share the cache between servers** with a Redis or SQL driver, as [Keep the NestJS cache in Redis on Bun](/nest/how-to/cache-with-redis/) shows.
+2. **Remove `@nestjs/cache-manager`, `cache-manager` and Keyv** from `package.json` once nothing imports them.
+
+## Not working?
+
+- **`X-Cache` is always `MISS`.** The interceptor stores the answer just after sending it, so a second call made at once can miss. A call a moment later is a `HIT`.
+- **The app does not start, and names `@bunnery/cache`.** Add it: `bun add @bunnery/cache`.
+
+## Next
+
+[Cache NestJS service results on Bun](/nest/cache/) covers the cache module and the interceptor in full.

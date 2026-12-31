@@ -1,0 +1,198 @@
+---
+title: Set a request timeout in NestJS on Bun
+navTitle: Request timeout
+description: Give a NestJS app on Bun a time limit for each request, answer a stuck handler with your own exception filter, and keep long streams open past the idle timeout.
+related:
+  - /nest/adapter/
+  - /nest/how-to/server-sent-events/
+  - /nest/how-to/handle-errors/
+---
+
+A handler that waits on a call that never returns, or a middleware that forgets to call `next()`, leaves its request open. The caller waits, and the connection stays held. A request timeout ends such a request after the time you choose. It goes through NestJS's exception layer as a `RequestTimeoutException`, so the client gets NestJS's `408` JSON, or whatever your exception filter answers. In this page the limit is 2 seconds: a quick route answers as usual, a stuck one is answered after 2 seconds with a `503` that says when to try again, and a route that gave up on a slow service keeps its own `408`.
+
+## When to use it
+
+- **A handler can wait on something slow**: another service, a database under load, a lock.
+- **You want a stuck request to end on its own**, rather than hold a connection until the client gives up.
+- **Not for long work.** Work that takes minutes belongs in a background job, as [Background jobs in NestJS on Bun](/nest/jobs/) shows, with the request answering at once.
+
+## Try it
+
+Make a project:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/common
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+A quick route, one whose promise never settles, and one that throws its own `RequestTimeoutException` when a call to another service gives up:
+
+```ts title="slow.controller.ts" from="examples/docs/nest/how-to/set-a-request-timeout/slow.controller.ts"
+import { Controller, Get, RequestTimeoutException } from "@nestjs/common";
+
+@Controller()
+export class SlowController {
+  @Get("fast")
+  fast() {
+    return { done: true };
+  }
+
+  @Get("stuck")
+  async stuck() {
+    await new Promise(() => {}); // never settles
+  }
+
+  @Get("upstream")
+  async upstream() {
+    await Bun.sleep(100); // as if a call to another service gave up
+    throw new RequestTimeoutException();
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/set-a-request-timeout/app.module.ts"
+import { Module } from "@nestjs/common";
+import { SlowController } from "./slow.controller";
+
+@Module({ controllers: [SlowController] })
+export class AppModule {}
+```
+
+A global exception filter for the timeout:
+
+```ts title="slow-request.filter.ts" from="examples/docs/nest/how-to/set-a-request-timeout/slow-request.filter.ts"
+import type { BunResponse } from "@bunnery/nest";
+import type { ArgumentsHost, ExceptionFilter } from "@nestjs/common";
+import { isRequestTimeoutError } from "@bunnery/common";
+import { Catch, RequestTimeoutException } from "@nestjs/common";
+
+/** Answers a request the timeout ended: busy, try again soon. */
+@Catch(RequestTimeoutException)
+export class SlowRequestFilter implements ExceptionFilter {
+  catch(exception: RequestTimeoutException, host: ArgumentsHost) {
+    const response = host.switchToHttp().getResponse<BunResponse>();
+    // The adapter's timeout is its cause; a controller's own has none.
+    if (!isRequestTimeoutError(exception.cause)) {
+      response.status(408).json({ error: "Request timeout" });
+      return;
+    }
+    response.setHeader("retry-after", "5");
+    response.status(503).json({ error: "Busy, try again soon" });
+  }
+}
+```
+
+`main.ts` gives the adapter its limit, and registers the filter:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/set-a-request-timeout/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+import { SlowRequestFilter } from "./slow-request.filter";
+
+const adapter = new BunHttpAdapter(2000); // ms for each request
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+app.useGlobalFilters(new SlowRequestFilter());
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It calls the three routes and times each answer:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/set-a-request-timeout/try.ts"
+for (const path of ["/fast", "/stuck", "/upstream"]) {
+  const started = performance.now();
+  const answer = await fetch(`http://localhost:3000${path}`);
+  const body = await answer.text();
+  const seconds = (performance.now() - started) / 1000;
+  console.log(path, answer.status, body);
+  const retry = answer.headers.get("retry-after");
+  if (retry) console.log(`  retry-after: ${retry}`);
+  console.log(`  after ${seconds.toFixed(0)} s`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/fast 200 {"done":true}
+  after 0 s
+/stuck 503 {"error":"Busy, try again soon"}
+  retry-after: 5
+  after 2 s
+/upstream 408 {"error":"Request timeout"}
+  after 0 s
+```
+
+`/stuck` was ended after 2 seconds, and `SlowRequestFilter` answered it: a `503` with `Retry-After`, which tells a client to try again in 5 seconds. `/upstream` threw its own `RequestTimeoutException`, which the same filter saw without the adapter's timeout as its `cause`, so it kept the `408`.
+
+## The lines that matter
+
+- **`new BunHttpAdapter(2000)`**: the first argument is the limit, in milliseconds, for each request from the moment it is routed until its answer is sent. `0`, the default, means no limit. `adapter.setTimeout(ms)` sets it later.
+- **It counts until the answer starts.** A handler that sends a stream, or a server-sent events route, has answered once the stream starts, so the limit does not cut it.
+- **The timeout is a `RequestTimeoutException`.** Without a filter of yours, NestJS answers it as any `HttpException`: a `408` with `{"message":"Request Timeout","statusCode":408}`.
+- **Only a global filter sees it**, registered with `app.useGlobalFilters()` before `listen()`, or as an `APP_FILTER` provider. A filter on the controller or the method does not: that handler is still running when the timeout answers.
+- **`isRequestTimeoutError(exception.cause)`**, from @bunnery/common, is `true` only for the adapter's timeout, so a filter can tell it from a `RequestTimeoutException` your own code throws.
+- **The first answer stands.** A handler that finishes after the timeout has its answer dropped, and the adapter logs a warning naming the request.
+
+The [HTTP adapter reference](/nest/reference/adapter-http/) has the rest, such as a hook that holds a request past the limit.
+
+## Long streams and the idle timeout
+
+Bun closes a connection that sends nothing for 10 seconds, its `idleTimeout`. That is a different limit, on a quiet connection rather than on a request:
+
+- **An `@Sse()` route is exempt.** NestJS asks for no idle limit on its streams, and the adapter passes that on to Bun, so a quiet event stream stays open.
+- **Other long answers** that pause for more than 10 seconds, such as a download fed slowly, need a longer idle limit for the whole server: `new BunHttpAdapter(2000, { server: { idleTimeout: 60 } })`, in seconds, up to 255.
+
+## Before you go live
+
+1. **Set the limit above your slowest healthy route**, such as twice its slowest time under load, so the timeout ends only stuck requests.
+2. **Put a shorter limit on the slow call itself.** `AbortSignal.timeout(ms)` on a `fetch()` to another service ends that call, and lets your handler answer with a fitting error of its own, before the request timeout does.
+
+## Not working?
+
+- **A controller's `@UseFilters()` does not see the timeout.** Register the filter globally, as `main.ts` does.
+- **A slow request is not ended.** The limit counts only until the answer starts: a handler that has opened a stream, or written part of its answer, is not ended by it.
+- **A stream is cut at about 10 seconds.** That is Bun's `idleTimeout`, not the request timeout: raise it in `server` as above.
+
+## Next
+
+[Handle errors in a NestJS app on Bun](/nest/how-to/handle-errors/) shows which layer answers each kind of error.

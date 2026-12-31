@@ -1,0 +1,165 @@
+---
+title: "NestJS on Bun vs Express: what changes"
+navTitle: Differences from Express
+description: The answers a NestJS app gives on Bun that differ from Express, such as text types, Buffers, body limits, query parsing, cookies, ETags and static file headers.
+related:
+  - /nest/how-to/move-from-express/
+  - /nest/adapter/
+  - /common/requests/
+---
+
+@bunnery/nest's adapter is built to answer as `@nestjs/platform-express` does: the same app, the same request, the same status, headers and body. A short list of answers still differ, some on purpose and some because Bun's server works another way. This page lists them, and shows five from a script.
+
+Think of a hotel chain's second building. The rooms are numbered the same and the keys work the same, but the lift is on the other side of the hall. Once you know where it is, you stop noticing.
+
+## When it matters
+
+When you move an app from Express, or run the same tests against both. Most apps notice two: there is no body size limit unless you set one, and there are no ETags unless you turn them on. The rest matter only to a client that reads the exact header or format.
+
+## The list
+
+| What                                  | On Express                           | On Bun                                                              |
+| ------------------------------------- | ------------------------------------ | ------------------------------------------------------------------- |
+| A returned string, number or boolean  | `text/html`                          | `text/plain`, written `text/plain;charset=utf-8`                    |
+| A returned `Buffer`                   | JSON: `{"type":"Buffer","data":[…]}` | its bytes, as `application/octet-stream`                            |
+| Request body size                     | refused over 100 KB                  | no limit until you set one                                          |
+| Body parsing                          | JSON and forms only                  | every type, text and XML included                                   |
+| `?a[b]=1`                             | `{ "a[b]": "1" }`                    | `{ a: { b: "1" } }`                                                 |
+| `?d[]=x` in an extended form          | `["x"]`                              | `"x"`                                                               |
+| `req.subdomains` of `a.b.example.com` | `["b", "a"]`                         | `["a", "b"]`                                                        |
+| `res.cookie(name, value)`             | no `SameSite`                        | adds `SameSite=Lax`                                                 |
+| ETags                                 | on, weak                             | off until the adapter's `etag` option                               |
+| Static files                          |                                      | add `Vary: Accept-Encoding`; a range past the end is an empty `416` |
+| CORS                                  |                                      | `Vary: Origin` even for `*`                                         |
+| A status from 600 to 999              | sent                                 | answered `500`, since Bun's server takes 200 to 599                 |
+| A returned function                   | its source code                      | an empty answer, on purpose                                         |
+| Nest middleware's `req.params`        | the route's params                   | `{}`                                                                |
+| `getType()`                           | `"express"`                          | `"express"` too                                                     |
+
+## See five of them
+
+Make a project:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+A controller with one route for each difference:
+
+```ts title="answers.controller.ts" from="examples/docs/nest/differences-from-express/answers.controller.ts"
+import type { BunRequest, BunResponse } from "@bunnery/nest";
+import { Buffer } from "node:buffer";
+import { Controller, Get, Req, Res } from "@nestjs/common";
+
+@Controller()
+export class AnswersController {
+  @Get("text")
+  text() {
+    return "Hello";
+  }
+
+  @Get("bytes")
+  bytes() {
+    return Buffer.from("Hello");
+  }
+
+  @Get("query")
+  query(@Req() request: BunRequest) {
+    return request.query;
+  }
+
+  @Get("cookie")
+  cookie(@Res({ passthrough: true }) res: BunResponse) {
+    res.cookie("theme", "dark");
+    return "set";
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/differences-from-express/app.module.ts"
+import { Module } from "@nestjs/common";
+import { AnswersController } from "./answers.controller";
+
+@Module({ controllers: [AnswersController] })
+export class AppModule {}
+```
+
+`try.ts` starts the app with no port, and sends each request through `adapter.fetch()`, the same path a served request takes:
+
+```ts title="try.ts" from="examples/docs/nest/differences-from-express/try.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: false,
+});
+await app.init(); // no port: adapter.fetch() runs each request
+
+const text = await adapter.fetch("/text");
+console.log("text:", text.headers.get("content-type"));
+
+const bytes = await adapter.fetch("/bytes");
+console.log("bytes:", await bytes.text());
+
+const query = await adapter.fetch("/query?a[b]=1");
+console.log("query:", await query.text());
+
+const cookie = await adapter.fetch("/cookie");
+console.log("cookie:", cookie.headers.get("set-cookie"));
+console.log("etag:", cookie.headers.get("etag"));
+
+await app.close();
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+text: text/plain;charset=utf-8
+bytes: Hello
+query: {"a":{"b":"1"}}
+cookie: theme=dark; Path=/; SameSite=Lax
+etag: null
+```
+
+On Express the same app would print `text/html; charset=utf-8`, the Buffer as JSON, `{"a[b]":"1"}`, the cookie without `SameSite`, and an ETag.
+
+## Keep Express's answers
+
+Three of the differences have a setting that brings Express's answer back:
+
+- **The body limit:** `app.useBodyParser("json", { limit: "100kb" })`, or the adapter's `request: { parseBody: { maxContentLength: "100kb" } }`. [Limit request body size in NestJS on Bun](/nest/how-to/limit-request-body-size/) shows both.
+- **ETags:** `new BunHttpAdapter(0, { etag: true })`.
+- **`SameSite`:** pass it yourself, `res.cookie("theme", "dark", { sameSite: "none", secure: true })`.
+
+## Next
+
+[Move a NestJS app from Express to Bun](/nest/how-to/move-from-express/) walks through a whole move, with Express's defaults kept.

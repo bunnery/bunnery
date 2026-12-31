@@ -1,0 +1,170 @@
+---
+title: Load translation JSON files in Bun
+navTitle: Load JSON files
+description: Keep each language's translations in a JSON file beside your Bun app and load them with @bunnery/i18n, checked against the English as the server starts.
+related:
+  - /i18n/quick-start/
+  - /i18n/how-to/load-translations-from-a-database/
+  - /i18n/how-to/reload-translations-from-a-service/
+---
+
+Translators work in files, one per language, and your app's English lives in its code. @bunnery/i18n reads each file as JSON text and checks every message in it against the English before the app uses it. In this page every file in a `locales` folder becomes a language, with no list to keep up to date, and a mistake in a file stops the app before it starts. Then each language is read only when a reader first needs it.
+
+## Try it
+
+Make a project:
+
+```sh title="Terminal"
+mkdir shop-languages
+cd shop-languages
+bun init -y
+bun add @bunnery/i18n
+```
+
+The app's English, as in the quick start:
+
+```ts title="messages.ts" from="examples/docs/i18n/how-to/load-translation-files/messages.ts"
+import { defineMessages } from "@bunnery/i18n";
+
+// The shop's English, written once. Each comment is a note for translators.
+export const SHOP = defineMessages("shop", {
+  /** Greets the visitor by first name. */
+  hello: "Hello, {name}!",
+  /** How many items are in the basket. */
+  basket: "{count, plural, one {# item} other {# items}} in your basket",
+});
+```
+
+Create a folder `locales`, with a file per language. Each holds messages by their full key:
+
+```json title="locales/fr.json" from="examples/docs/i18n/how-to/load-translation-files/locales/fr.json"
+{
+  "shop.hello": "Bonjour, {name} !",
+  "shop.basket": "{count, plural, one {# article} other {# articles}} dans votre panier"
+}
+```
+
+The German is not finished: it has only the greeting.
+
+```json title="locales/de.json" from="examples/docs/i18n/how-to/load-translation-files/locales/de.json"
+{
+  "shop.hello": "Hallo, {name}!"
+}
+```
+
+Create `i18n.ts`, which reads every file in the folder:
+
+```ts title="i18n.ts" from="examples/docs/i18n/how-to/load-translation-files/i18n.ts"
+import { createI18n } from "@bunnery/i18n";
+import { SHOP } from "./messages";
+
+// Each file in locales/ is a language: fr.json holds the French.
+const messages: Record<string, string> = {};
+for (const file of new Bun.Glob("*.json").scanSync("locales")) {
+  const locale = file.replace(/\.json$/, "");
+  messages[locale] = await Bun.file(`locales/${file}`).text();
+}
+
+export const i18n = createI18n({ catalogues: [SHOP], messages });
+```
+
+- **`Bun.Glob("*.json")`** lists the files, so a new language needs only a new file. The name of the file is the language's tag: `fr.json`, `pt-BR.json`.
+- **`messages[locale]`** is the file's text. @bunnery/i18n parses the JSON itself.
+- **`createI18n`** checks every message as it starts.
+
+Create `show.ts`, which greets Ada in each language:
+
+```ts title="show.ts" from="examples/docs/i18n/how-to/load-translation-files/show.ts"
+import { i18n } from "./i18n";
+import { SHOP } from "./messages";
+
+for (const locale of ["en", "fr", "de"]) {
+  const { t } = i18n.forLocale(locale);
+  const hello = t(SHOP.hello, { name: "Ada" });
+  console.log(`${locale}: ${hello} ${t(SHOP.basket, { count: 3 })}`);
+}
+```
+
+```sh title="Terminal"
+bun show.ts
+```
+
+```text title="You should see"
+en: Hello, Ada! 3 items in your basket
+fr: Bonjour, Ada ! 3 articles dans votre panier
+de: Hallo, Ada! 3 items in your basket
+```
+
+The German basket has no translation yet, so it shows the English. A half-finished language still gives a whole page.
+
+## A mistake stops the app
+
+Say a translator writes `{nom}` for `{name}` in the German. Change `locales/de.json` to this:
+
+```json
+{
+  "shop.hello": "Hallo, {nom}!"
+}
+```
+
+and run `bun show.ts` again. The app stops before it shows anything, with an error that names the file's language and the key:
+
+```text
+TypeError: createI18n: messages["de"]["shop.hello"]: {nom} is not an argument of this message (it takes {name})
+```
+
+The other mistakes it refuses: a key the English does not have, a message that does not parse, a tag the English does not have, and a plural without a form the language needs. Put the file back the way it was before you go on.
+
+## Read a language only when it is needed
+
+With many languages, you may not want to read them all at start-up. Give each language a function instead of its text, and it is read the first time a reader needs it:
+
+```ts title="lazy.ts" from="examples/docs/i18n/how-to/load-translation-files/lazy.ts"
+import { createI18n } from "@bunnery/i18n";
+import { SHOP } from "./messages";
+
+// Each language is read the first time a reader needs it.
+const messages: Record<string, () => Promise<string>> = {};
+for (const file of new Bun.Glob("*.json").scanSync("locales")) {
+  const locale = file.replace(/\.json$/, "");
+  messages[locale] = () => Bun.file(`locales/${file}`).text();
+}
+
+export const i18n = createI18n({ catalogues: [SHOP], messages });
+```
+
+Nothing waits for the file. Until it has been read, a message shows the English, so text that is sent only once, such as an email, waits for the language with `ready()`:
+
+```ts title="show-lazy.ts" from="examples/docs/i18n/how-to/load-translation-files/show-lazy.ts"
+import { i18n } from "./lazy";
+import { SHOP } from "./messages";
+
+const before = i18n.forLocale("fr").t(SHOP.hello, { name: "Ada" });
+console.log("at once:", before);
+
+await i18n.ready("fr");
+const after = i18n.forLocale("fr").t(SHOP.hello, { name: "Ada" });
+console.log("once read:", after);
+i18n.close();
+```
+
+```sh title="Terminal"
+bun show-lazy.ts
+```
+
+```text title="You should see"
+at once: Hello, Ada!
+once read: Bonjour, Ada !
+```
+
+- **A file read this way is checked too**, but a message with a mistake does not stop the app: it is left out, with one warning naming the language and the key, and that message shows the English.
+- **The file is read again** once its copy is more than ten minutes old, the next time it is needed, so an edited file reaches a running server. `i18n.refresh("fr")` reads it at once.
+- **`i18n.close()`** stops that timer, so the script can end.
+
+## Check the files before you ship
+
+[Translate a Bun server into several languages](/i18n/quick-start/) runs `bunnery-i18n check`, which finds the same mistakes in the files without starting the app, as a step of your build.
+
+## Next
+
+[Load translations from a database in Bun](/i18n/how-to/load-translations-from-a-database/) uses the same function to read a language from a table.

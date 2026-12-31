@@ -1,0 +1,191 @@
+---
+title: Add security headers to a NestJS app on Bun
+navTitle: Security headers
+description: Turn on NestJS 12's useSecurityHeaders() on Bun, see the headers every answer then carries, and add a header of your own to every response, errors included.
+related:
+  - /nest/how-to/protect-forms-from-csrf/
+  - /nest/security/
+  - /security/
+---
+
+A browser follows instructions that a server sends in its response headers: whether another site may show your page in a frame, which sites a script may load from, how much of the address to pass on when a visitor follows a link. Without them, the browser picks lenient defaults. NestJS 12.1 added `app.useSecurityHeaders()`, which sends the same headers as the helmet package, and @bunnery/nest's adapter supports it on Bun. In this page an app sends them on every answer, changes one of them, and adds a header of its own that even a `404` carries.
+
+## Try it
+
+Make a project:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+A controller with one route:
+
+```ts title="hello.controller.ts" from="examples/docs/nest/how-to/add-security-headers/hello.controller.ts"
+import { Controller, Get } from "@nestjs/common";
+
+@Controller()
+export class HelloController {
+  @Get()
+  hello() {
+    return { hello: "world" };
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/add-security-headers/app.module.ts"
+import { Module } from "@nestjs/common";
+import { HelloController } from "./hello.controller";
+
+@Module({ controllers: [HelloController] })
+export class AppModule {}
+```
+
+`main.ts` turns the headers on before the app listens:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/add-security-headers/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+
+// Images may also come from one other site.
+const images = ["'self'", "https://images.example.com"];
+app.useSecurityHeaders({
+  contentSecurityPolicy: { directives: { imgSrc: images } },
+});
+
+// A header of your own, on every answer.
+const permissions = "camera=(), microphone=(), geolocation=()";
+adapter.addBeforeWriteHook((context) => {
+  context.headers.set("permissions-policy", permissions);
+});
+
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+- **`app.useSecurityHeaders()`** sends helmet's headers with helmet's defaults. Its options have helmet's names, so a helmet setup you already have carries over.
+- **`imgSrc`** replaces one directive of the content security policy (the list of places a page may load things from). The other directives keep their defaults.
+- **`adapter.addBeforeWriteHook()`** runs for every answer just before it is written, error answers included. Headers set on `context.headers` are sent.
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It prints the headers of the page, then counts them on a path no route serves:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/add-security-headers/try.ts"
+const base = "http://localhost:3000";
+
+const shown = [
+  "x-frame-options",
+  "x-content-type-options",
+  "referrer-policy",
+  "permissions-policy",
+];
+
+const page = await fetch(`${base}/`);
+console.log("GET /", page.status);
+for (const name of shown) {
+  console.log(`  ${name}: ${page.headers.get(name)}`);
+}
+console.log("  content-security-policy:");
+const policy = page.headers.get("content-security-policy");
+for (const directive of (policy ?? "").split(";")) {
+  console.log(`    ${directive}`);
+}
+
+// An error answer carries the same headers.
+const missing = await fetch(`${base}/nowhere`);
+const all = [...shown, "content-security-policy"];
+const set = all.filter((name) => missing.headers.has(name));
+console.log("GET /nowhere", missing.status);
+console.log(`  ${set.length} of the ${all.length} headers set`);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+GET / 200
+  x-frame-options: SAMEORIGIN
+  x-content-type-options: nosniff
+  referrer-policy: no-referrer
+  permissions-policy: camera=(), microphone=(), geolocation=()
+  content-security-policy:
+    default-src 'self'
+    base-uri 'self'
+    font-src 'self' https: data:
+    form-action 'self'
+    frame-ancestors 'self'
+    img-src 'self' https://images.example.com
+    object-src 'none'
+    script-src 'self'
+    script-src-attr 'none'
+    style-src 'self' https: 'unsafe-inline'
+    upgrade-insecure-requests
+GET /nowhere 404
+  5 of the 5 headers set
+```
+
+## What the headers do
+
+| Header                            | What the browser does                                                                              |
+| --------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `X-Frame-Options: SAMEORIGIN`     | Shows the page in a frame only on your own site, so another site cannot lay its buttons over yours |
+| `X-Content-Type-Options: nosniff` | Treats a file as the type the server named, never as a script it guessed                           |
+| `Referrer-Policy: no-referrer`    | Sends no address of your page when a visitor follows a link away from it                           |
+| `Content-Security-Policy`         | Loads scripts, styles, images and fonts only from the places listed                                |
+| `Permissions-Policy`              | Refuses the camera, the microphone and the location to every page of the site                      |
+
+`Strict-Transport-Security`, which tells a browser to use HTTPS from then on, is sent too, and browsers ignore it until the app is served over HTTPS.
+
+## Change or remove one
+
+Each option takes `false` to leave its header out, `true` for its default, or an object to change it:
+
+- `contentSecurityPolicy: false` sends no policy, for an API that serves no pages;
+- `xFrameOptions: { action: "deny" }` refuses every frame, your own site's too;
+- a route's own `@Header("x-frame-options", "DENY")` wins over the default for that route.
+
+Call `useSecurityHeaders()` once, before `app.listen()`. On NestJS 11, which does not have it, set each header with `addBeforeWriteHook` as `permissions-policy` is set here.
+
+## Next
+
+[Protect NestJS forms from CSRF on Bun](/nest/how-to/protect-forms-from-csrf/) adds NestJS's other 12.1 defence, which shares this one's hook.

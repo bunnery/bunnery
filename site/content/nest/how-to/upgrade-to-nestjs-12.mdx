@@ -1,0 +1,161 @@
+---
+title: Upgrade a NestJS app on Bun from 11 to 12
+navTitle: Upgrade to NestJS 12
+description: "What changes when a NestJS app on Bun moves from 11 to 12: the 404 page outside the prefix, error answers, upload limits, versioning and a new shutdown option."
+related:
+  - /nest/how-to/move-from-express/
+  - /nest/mistakes/
+  - /nest/how-to/shut-down-gracefully/
+---
+
+@bunnery/nest runs NestJS 11, from 11.1.20, and NestJS 12 from one release, so the upgrade changes NestJS's packages and nothing of @bunnery/nest's. The adapter follows `@nestjs/platform-express` on each version. So where Express answers differently on 12, so does a NestJS app on Bun. This page lists what changes, and shows the one most apps notice: the 404 answer for a path outside a global prefix.
+
+## Upgrade the packages
+
+Move every `@nestjs/*` package to 12 at once, so they share one version:
+
+```sh
+bun add @nestjs/common@12 @nestjs/core@12 @nestjs/websockets@12
+```
+
+Add any other `@nestjs/*` package you use, such as `@nestjs/swagger` or `@nestjs/terminus`, at the version that supports NestJS 12. @bunnery/nest stays as it is.
+
+## What changes
+
+| On NestJS 12                                                                                                                                                               | What to do                                                                                              |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| With `app.setGlobalPrefix("api")`, a path outside `/api` gets Express's HTML page `Cannot GET /nope`, not NestJS's JSON 404                                                | Nothing, unless a client reads that JSON. Excluded routes still get the JSON                            |
+| An error raised outside a route is mapped by the adapter. Bad JSON in a body stays a `400`. From 12.5.0, an error from your own code there with no `400` status is a `500` | Give an error meant for the caller an `HttpException`                                                   |
+| `MulterModule`'s `limits` merge with a route's, one key at a time. On 11, a route's `limits` replace the module's whole                                                    | Check a route that sets one limit and expects the others gone                                           |
+| From 12.2.0, a route's `dest` replaces the module's storage                                                                                                                | Check routes with their own `dest`                                                                      |
+| `MEDIA_TYPE` versioning finds the version in any parameter of the `Accept` header                                                                                          | Nothing, unless you relied on the first one                                                             |
+| A status of `0` or `NaN` answers `500`                                                                                                                                     | Set a real status                                                                                       |
+| `handleDisconnect(client, reason)` receives the close code as its second argument                                                                                          | Use it, or ignore it                                                                                    |
+| New: `return503OnClosing`, and from 12.1 `app.useSecurityHeaders()` and `app.enableCsrfProtection()`                                                                       | Optional. [Shut down a NestJS app on Bun gracefully](/nest/how-to/shut-down-gracefully/) uses the first |
+
+What does not change: routing still follows Express 5 on both, WebSocket exceptions still reach the client as the `exception` event, and `@QueryMethod()` and `@SseSignal()` work on 11.2 and later as well as on 12.
+
+## See the 404 change
+
+Make a project on NestJS 12:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest
+bun add @nestjs/common@12 @nestjs/core@12
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+One route, under the prefix:
+
+```ts title="hello.controller.ts" from="examples/docs/nest/how-to/upgrade-to-nestjs-12/hello.controller.ts"
+import { Controller, Get } from "@nestjs/common";
+
+@Controller("hello")
+export class HelloController {
+  @Get()
+  hello() {
+    return { hello: "world" };
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/upgrade-to-nestjs-12/app.module.ts"
+import { Module } from "@nestjs/common";
+import { HelloController } from "./hello.controller";
+
+@Module({ controllers: [HelloController] })
+export class AppModule {}
+```
+
+`main.ts` sets the prefix, and the shutdown option NestJS 12 adds:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/upgrade-to-nestjs-12/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+  return503OnClosing: true, // new in NestJS 12
+});
+app.setGlobalPrefix("api");
+app.enableShutdownHooks();
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It asks for the route, for a missing path under the prefix, and for one outside it:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/upgrade-to-nestjs-12/try.ts"
+const base = "http://localhost:3000";
+const page = /<pre>(.*)<\/pre>/;
+
+for (const path of ["/api/hello", "/api/nope", "/nope"]) {
+  const answer = await fetch(base + path);
+  const type = answer.headers.get("content-type");
+  const text = await answer.text();
+  const html = page.exec(text)?.[1];
+  const shown = html ? `<pre>${html}</pre>` : text;
+  console.log(path, answer.status, type);
+  console.log(" ", shown);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/api/hello 200 application/json;charset=utf-8
+  {"hello":"world"}
+/api/nope 404 application/json;charset=utf-8
+  {"message":"Cannot GET /api/nope","error":"Not Found","statusCode":404}
+/nope 404 text/html; charset=utf-8
+  <pre>Cannot GET /nope</pre>
+```
+
+Under `/api`, a missing path gets NestJS's JSON, as on 11. Outside it, NestJS 12 leaves the answer to the adapter, which sends Express's own HTML page. On NestJS 11, `/nope` got the JSON too.
+
+## Check the upgrade
+
+1. Run your tests on 12. A test that asserts a 404's JSON body for a path outside the prefix fails, and that is the change above.
+2. Search your code for `limits` beside `FileInterceptor` or `MulterModule`, and check each route's limits.
+3. Search for `HttpException` subclasses thrown from middleware, and for errors your own code throws before a route runs: each should carry the status its caller needs.
+
+## Next
+
+[@bunnery/nest error messages and how to fix them](/nest/mistakes/) lists the messages an app on Bun shows most often, with their fixes.

@@ -1,0 +1,196 @@
+---
+title: Add a CAPTCHA to a NestJS form on Bun
+navTitle: Add a CAPTCHA
+description: Ask for a CAPTCHA on a NestJS login or sign-up route on Bun with SecurityModule and @RequireCaptcha, using Turnstile, hCaptcha, reCAPTCHA or proof of work.
+related:
+  - /nest/security/
+  - /security/captcha-providers/
+  - /security/challenges/
+---
+
+A CAPTCHA is a small task a person's browser does before a form is accepted, so a script cannot post a sign-up form a thousand times. @bunnery/nest's `SecurityModule` checks the answer on the server: put `@RequireCaptcha()` on a route, and a request without a good answer is refused with `403` before your method runs. In this page you use the proof of work, a puzzle the browser solves on its own, which needs no account and sends nothing to anyone else. A script then solves it, as the page's widget would, and the form goes through.
+
+## Try it
+
+Make a project:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/security zod
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The route that takes the form:
+
+```ts title="signup.controller.ts" from="examples/docs/nest/how-to/add-a-captcha/signup.controller.ts"
+import { RequireCaptcha } from "@bunnery/nest/security";
+import { Body, Controller, HttpCode, Post } from "@nestjs/common";
+
+@Controller()
+export class SignupController {
+  @Post("signup")
+  @HttpCode(200)
+  @RequireCaptcha()
+  signup(@Body() body: { email: string }) {
+    return `Welcome, ${body.email}!`;
+  }
+}
+```
+
+The module registers the proof of work as the CAPTCHA provider:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/add-a-captcha/app.module.ts"
+import { SecurityModule } from "@bunnery/nest/security";
+import { captchaProviders, powChallenge } from "@bunnery/security/challenge";
+import { Module } from "@nestjs/common";
+import { SignupController } from "./signup.controller";
+
+const secret = Bun.env.POW_SECRET ?? "replace-me-with-32-random-characters";
+
+@Module({
+  imports: [
+    SecurityModule.forRoot({
+      policy: {},
+      captcha: captchaProviders({ pow: powChallenge({ secret }) }),
+    }),
+  ],
+  controllers: [SignupController],
+})
+export class AppModule {}
+```
+
+- **`powChallenge({ secret })`** signs each puzzle it hands out, so nobody can make up their own. In production, set `POW_SECRET` to 32 random characters or more: `openssl rand -base64 32` makes one.
+- **`policy: {}`** is @bunnery/security's policy, empty here: rate limits, allow lists and CAPTCHA rules go in it later.
+- **`@RequireCaptcha()`** asks for the first provider registered.
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It posts the form, reads the puzzle from the refusal, solves it and posts again:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/add-a-captcha/try.ts"
+import { solvePowChallenge } from "@bunnery/security/challenge";
+import { z } from "zod";
+
+// What a refusal holds: the widgets that would do.
+const Widget = z.object({
+  provider: z.string(),
+  field: z.string(),
+  data: z.object({
+    algorithm: z.literal("SHA-256"),
+    challenge: z.string(),
+    maxnumber: z.number(),
+    salt: z.string(),
+    signature: z.string(),
+  }),
+});
+const Refusal = z.object({
+  code: z.string(),
+  captcha: z.object({ providers: z.array(Widget) }),
+});
+
+const url = "http://localhost:3000/signup";
+const email = "ada@example.com";
+
+// 1. Send the form without a token.
+const first = await fetch(url, {
+  method: "POST",
+  body: new URLSearchParams({ email }),
+});
+const refusal = Refusal.parse(await first.json());
+const [widget] = refusal.captcha.providers;
+if (!widget) throw new Error("no widget offered");
+console.log(`No token: ${first.status} ${refusal.code}`);
+
+// 2. Solve it, as the widget does in the page, and send the form again.
+const token = solvePowChallenge(widget.data);
+if (!token) throw new Error("no solution found");
+const second = await fetch(url, {
+  method: "POST",
+  body: new URLSearchParams({ email, [widget.field]: token }),
+});
+console.log(`With a token: ${second.status} ${await second.text()}`);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+No token: 403 captcha_required
+With a token: 200 Welcome, ada@example.com!
+```
+
+## What the important lines do
+
+- **The refusal says what to show.** Its `captcha.providers` lists each widget that would do, with its form field and the puzzle's data. A page draws that widget, and the widget puts its answer in the form.
+- **The answer is read** from the `x-captcha-response` header, then from the body: the provider's own form field, such as `cf-turnstile-response`, or a JSON body's `captchaToken`.
+- **Each answer works once.** Sending the same token again is `403` with `captcha_failed`.
+- **The guard sends the refusal itself**, so an exception filter of yours cannot change the `code` the widget reads. Your filter still sees a `SecurityCaptchaException`, whose `sent` is `true`: leave its answer alone.
+
+## Another provider
+
+Register the one you use, by a name of your choosing, in `captchaProviders()`:
+
+| Provider             | In `captchaProviders()`                                 |
+| -------------------- | ------------------------------------------------------- |
+| Cloudflare Turnstile | `turnstile: turnstile({ siteKey, secret })`             |
+| hCaptcha             | `hcaptcha: hcaptcha({ siteKey, secret })`               |
+| reCAPTCHA v3         | `recaptcha: recaptcha({ version: 3, siteKey, secret })` |
+| Proof of work        | `pow: powChallenge({ secret })`                         |
+
+Each comes from `@bunnery/security/challenge`. For reCAPTCHA's score, ask for it on the route: `@RequireCaptcha({ provider: "recaptcha", action: "login", minScore: 0.5 })`. [Choose a CAPTCHA provider for a Bun app](/security/captcha-providers/) compares them all.
+
+## Before you go live
+
+1. **Keep the secret out of the code**: `POW_SECRET`, or each provider's secret key, in the environment.
+2. **Ask only after failed sign-ins.** A CAPTCHA rule in the policy can ask after a number of failures, instead of every time: [Add a CAPTCHA or proof of work to Bun](/security/challenges/) shows how.
+
+## Next
+
+[Rate limit a NestJS app on Bun](/nest/security/) sets limits on the same routes with the same module.

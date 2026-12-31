@@ -1,0 +1,192 @@
+---
+title: Replace @nestjs/throttler in a NestJS app on Bun
+navTitle: From @nestjs/throttler
+description: Move a NestJS app's rate limits from @nestjs/throttler to BunThrottlerModule on Bun, keeping @Throttle(), @SkipThrottle() and the guard you already use.
+related:
+  - /nest/security/
+  - /nest/how-to/count-only-failed-requests/
+  - /nest/how-to/move-from-express/
+---
+
+`@nestjs/throttler` limits how often a client may call your routes. @bunnery/nest has the same module under another name, `BunThrottlerModule`, with the same `@Throttle()` and `@SkipThrottle()` decorators and the same guard methods, counted by @bunnery/common's rate limiter on Bun. Moving is mostly a change of imports. In this page a login route allows 2 calls a minute, the rest of the app 3, a health check none, and `try.ts` shows the `429` once a limit is reached.
+
+## What changes
+
+| With `@nestjs/throttler`                                     | With @bunnery/nest                                                                  |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `import { Throttle, SkipThrottle } from "@nestjs/throttler"` | the same names from `"@bunnery/nest"`                                               |
+| `ThrottlerModule.forRoot({ throttlers })`                    | `BunThrottlerModule.forRoot({ throttlers })`, the same shapes, `forRootAsync()` too |
+| `ThrottlerGuard` as `APP_GUARD`                              | `BunThrottlerGuard`, with the same methods to override                              |
+| `ttl: 60000`, in milliseconds                                | `ttl: "1m"` or `ttl: seconds(60)`. A bare number is refused at start                |
+| `X-RateLimit-*` headers, sent by default                     | off by default. `headers: "legacy"` sends the same headers                          |
+| `storage`, a `ThrottlerStorage`                              | `store`, such as `cacheThrottleStore(cache)` for Redis                              |
+| fixed windows                                                | a sliding window by default. `algorithm: "fixed-window"` counts as before           |
+| `blockDuration`                                              | not supported yet: refused at start                                                 |
+
+`seconds()`, `minutes()` and the others keep their names, so `ttl: seconds(60)` moves unchanged.
+
+## Try it
+
+Make a project:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The controller, with its decorators imported from @bunnery/nest:
+
+```ts title="login.controller.ts" from="examples/docs/nest/how-to/move-from-nestjs-throttler/login.controller.ts"
+import { SkipThrottle, Throttle } from "@bunnery/nest";
+import { Controller, Get, HttpCode, Post } from "@nestjs/common";
+
+@Controller()
+export class LoginController {
+  @Throttle({ default: { limit: 2, ttl: "1m" } })
+  @Post("login")
+  @HttpCode(200)
+  login() {
+    return { signedIn: true };
+  }
+
+  @Get("prices")
+  prices() {
+    return { bread: 2.5 };
+  }
+
+  @SkipThrottle()
+  @Get("health")
+  health() {
+    return { ok: true };
+  }
+}
+```
+
+The module, where `ThrottlerModule` and `ThrottlerGuard` were:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/move-from-nestjs-throttler/app.module.ts"
+import { BunThrottlerGuard, BunThrottlerModule, seconds } from "@bunnery/nest";
+import { Module } from "@nestjs/common";
+import { APP_GUARD } from "@nestjs/core";
+import { LoginController } from "./login.controller";
+
+@Module({
+  imports: [
+    BunThrottlerModule.forRoot({
+      throttlers: [{ limit: 3, ttl: seconds(60) }],
+      headers: "legacy",
+    }),
+  ],
+  controllers: [LoginController],
+  providers: [{ provide: APP_GUARD, useClass: BunThrottlerGuard }],
+})
+export class AppModule {}
+```
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It calls each route several times and prints the statuses, and the calls left from `X-RateLimit-Remaining`:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/move-from-nestjs-throttler/try.ts"
+async function call(method: string, path: string, times: number) {
+  const statuses: string[] = [];
+  let left = "";
+  for (let i = 0; i < times; i++) {
+    const url = `http://localhost:3000${path}`;
+    const answer = await fetch(url, { method });
+    statuses.push(String(answer.status));
+    left = answer.headers.get("x-ratelimit-remaining") ?? "-";
+  }
+  console.log(method, path, statuses.join(" "), "left:", left);
+}
+
+await call("POST", "/login", 3);
+await call("GET", "/prices", 4);
+await call("GET", "/health", 5);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+POST /login 200 200 429 left: 0
+GET /prices 200 200 200 429 left: 0
+GET /health 200 200 200 200 200 left: -
+```
+
+The login route took 2 calls, its own limit, and `/prices` took the module's 3. `/health` is never counted.
+
+## The lines that matter
+
+- **`@Throttle({ default: { limit: 2, ttl: "1m" } })`** overrides the throttler named `default` for one route, as on `@nestjs/throttler`. A name the module does not define declares a new throttler for that route.
+- **Each route is counted apart.** As on `@nestjs/throttler`, a client's calls to `/login` and to `/prices` are two counts.
+- **`headers: "legacy"`** sends `X-RateLimit-Limit`, `-Remaining` and `-Reset`. A `429` always carries `Retry-After`.
+- **A forgotten guard is reported.** Without `BunThrottlerGuard` as `APP_GUARD` (or `globalGuard: true` on the module), nothing is limited, and @bunnery/nest logs an error at start instead of staying silent.
+
+## Behaviours to check
+
+- **Every throttler counts each request.** `@nestjs/throttler` stops at the first throttler that refuses; here a refused request counts against all of them.
+- **IPv6 clients are grouped by `/56`**, not `/64`, so one home network counts as one client. `ipv6SubnetPrefix` changes it.
+- **`@SkipThrottle()` skips the `default` throttler only.** `@SkipThrottle({ burst: true })` skips one named `burst`.
+
+## Before you go live
+
+1. **Share the counts between servers.** With more than one instance, give the module a shared store, such as Redis through @bunnery/cache, or each instance counts on its own.
+2. **Name the client behind a proxy.** The count is kept per client address; behind a load balancer, set the adapter's `trustProxy`, as [Get the client IP in NestJS behind a proxy](/nest/how-to/client-ip-behind-a-proxy/) shows.
+
+## Not working?
+
+- **The app does not start, and names `ttl`.** A bare number is refused: write `"1m"` or `seconds(60)`.
+- **No `X-RateLimit-*` headers.** Add `headers: "legacy"` to the module.
+
+## Next
+
+[Count only failed requests toward a limit](/nest/how-to/count-only-failed-requests/) limits failed logins without counting the successful ones.

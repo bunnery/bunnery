@@ -1,0 +1,164 @@
+---
+title: Enable CORS in a NestJS app on Bun
+navTitle: Enable CORS
+description: Let one website call your NestJS API on Bun from the browser with app.enableCors(), and set allowed origins, cookies, methods and how long a preflight is kept.
+related:
+  - /common/how-to/enable-cors/
+  - /nest/adapter/
+  - /nest/how-to/protect-forms-from-csrf/
+---
+
+A browser refuses to let a page at `https://shop.example.com` read answers from your API at another address, unless the API says that site may. That permission is CORS (cross-origin resource sharing): headers the API adds to its answers. In a NestJS app on Bun, `app.enableCors()` adds them, exactly as on `@nestjs/platform-express`, through @bunnery/nest's adapter. In this page your API lets one website call it with cookies, and refuses every other site.
+
+## Try it
+
+Make a project:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The API:
+
+```ts title="orders.controller.ts" from="examples/docs/nest/how-to/enable-cors/orders.controller.ts"
+import { Body, Controller, Get, Post } from "@nestjs/common";
+
+@Controller("orders")
+export class OrdersController {
+  @Get()
+  list() {
+    return [{ id: 1, item: "bread" }];
+  }
+
+  @Post()
+  add(@Body() body: { item: string }) {
+    return { id: 2, item: body.item };
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/enable-cors/app.module.ts"
+import { Module } from "@nestjs/common";
+import { OrdersController } from "./orders.controller";
+
+@Module({ controllers: [OrdersController] })
+export class AppModule {}
+```
+
+`main.ts` turns CORS on, for one website:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/enable-cors/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+app.enableCors({
+  origin: ["https://shop.example.com"],
+  credentials: true, // let the browser send cookies
+  methods: ["GET", "POST"],
+  maxAge: 600, // remember a preflight for ten minutes
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+- **`origin`** lists the websites allowed, by their origin: scheme, host and port, with no path. It also takes a regular expression, such as `/\.example\.com$/`, or a function that decides.
+- **`credentials: true`** lets the browser send that site's cookies with each request. A browser then needs one origin named, never `*`, and `enableCors` sends back the caller's own origin.
+- **`methods`** are the methods a cross-site request may use.
+- **`maxAge`** is how many seconds the browser keeps a preflight's answer, so it asks once rather than before every request.
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Before a cross-site `POST` with JSON, a browser first sends an `OPTIONS` request, called a preflight, to ask whether it may. `try.ts` sends two, as two browsers would, then a plain `GET`:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/enable-cors/try.ts"
+const url = "http://localhost:3000/orders";
+
+/** Asks first, as a browser does before a cross-site POST. */
+async function preflight(origin: string) {
+  const answer = await fetch(url, {
+    method: "OPTIONS",
+    headers: {
+      Origin: origin,
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "content-type",
+    },
+  });
+  const allowed = answer.headers.get("access-control-allow-origin");
+  console.log(origin, answer.status, "allowed:", allowed);
+}
+
+await preflight("https://shop.example.com");
+await preflight("https://evil.example.net");
+
+const answer = await fetch(url, {
+  headers: { Origin: "https://shop.example.com" },
+});
+const cookies = "access-control-allow-credentials";
+console.log("GET", answer.status, await answer.text());
+console.log("  cookies:", answer.headers.get(cookies));
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+https://shop.example.com 204 allowed: https://shop.example.com
+https://evil.example.net 204 allowed: null
+GET 200 [{"id":1,"item":"bread"}]
+  cookies: true
+```
+
+Both preflights got `204`, but only the shop's carried `Access-Control-Allow-Origin`. A browser at the other site sees no permission, and stops before it sends the `POST`.
+
+## What CORS does not do
+
+CORS is a rule browsers follow. A script, `curl` or another server ignores it and calls your API anyway, as `try.ts` does. So CORS decides which websites' pages may read your answers, and never who may call your API. Check that with sign-in: [Allow only admins on a NestJS route on Bun](/nest/how-to/require-a-role/) shows one way.
+
+## Decide per request
+
+`origin` can be a function, for a list kept in a database: `origin: (origin, callback) => callback(null, allowed.has(origin))`, where `allowed` is a `Set` of origins.
+
+NestJS's `CorsOptionsDelegate`, `(request, callback)`, works too. If it passes an error to `callback`, the request is answered `400` with the error's message.
+
+## Next
+
+[Protect NestJS forms from CSRF on Bun](/nest/how-to/protect-forms-from-csrf/) stops another site's form posting to yours with your visitor's cookies.

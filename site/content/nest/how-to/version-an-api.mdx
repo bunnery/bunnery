@@ -1,0 +1,159 @@
+---
+title: Version a NestJS API on Bun
+navTitle: Version an API
+description: Serve two versions of a NestJS route on Bun side by side, chosen by the URL, a header or the Accept header, and keep a route that answers every version.
+related:
+  - /nest/adapter/
+  - /nest/differences-from-express/
+  - /nest/how-to/typed-client-from-controllers/
+---
+
+When an answer's shape changes, the apps already calling your API still expect the old one. Versioning lets both live side by side: old callers ask for version 1 and keep getting it, new ones ask for version 2. NestJS's `enableVersioning()` and `@Version()` do this, and @bunnery/nest's adapter supports every way NestJS reads the version. In this page a list of users answers in two shapes, picked by the address, and a count answers the same in every version.
+
+## Try it
+
+Make a project:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+Two versions of one route, and one route for every version:
+
+```ts title="users.controller.ts" from="examples/docs/nest/how-to/version-an-api/users.controller.ts"
+import { Controller, Get, Version, VERSION_NEUTRAL } from "@nestjs/common";
+
+@Controller("users")
+export class UsersController {
+  /** The first version: one name. */
+  @Version("1")
+  @Get()
+  listV1() {
+    return [{ name: "Ada Lovelace" }];
+  }
+
+  /** The second version: the name in two parts. */
+  @Version("2")
+  @Get()
+  listV2() {
+    return [{ first: "Ada", last: "Lovelace" }];
+  }
+
+  /** The same in every version, and with none. */
+  @Version(VERSION_NEUTRAL)
+  @Get("count")
+  count() {
+    return { count: 1 };
+  }
+}
+```
+
+- **`@Version("1")` and `@Version("2")`** put two methods on the same path, one per version.
+- **`VERSION_NEUTRAL`** answers whichever version is asked for, and a request that names none.
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/version-an-api/app.module.ts"
+import { Module } from "@nestjs/common";
+import { UsersController } from "./users.controller";
+
+@Module({ controllers: [UsersController] })
+export class AppModule {}
+```
+
+`main.ts` turns versioning on, with the version in the address:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/version-an-api/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { VersioningType } from "@nestjs/common";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+app.enableVersioning({ type: VersioningType.URI });
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`, which asks for each version, one no route serves, and the count:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/version-an-api/try.ts"
+const base = "http://localhost:3000";
+const paths = ["/v1/users", "/v2/users", "/v3/users", "/users/count"];
+
+for (const path of paths) {
+  const answer = await fetch(base + path);
+  console.log(path, answer.status, await answer.text());
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/v1/users 200 [{"name":"Ada Lovelace"}]
+/v2/users 200 [{"first":"Ada","last":"Lovelace"}]
+/v3/users 404 {"message":"Cannot GET /v3/users","error":"Not Found","statusCode":404}
+/users/count 200 {"count":1}
+```
+
+## Other places for the version
+
+`enableVersioning` takes a `type` that says where the caller puts the version. The controller stays the same:
+
+| `type`                      | The caller sends               | Set up with                                                  |
+| --------------------------- | ------------------------------ | ------------------------------------------------------------ |
+| `VersioningType.URI`        | `/v2/users`                    | `{ type: VersioningType.URI }`                               |
+| `VersioningType.HEADER`     | `X-API-Version: 2`             | `{ type: VersioningType.HEADER, header: "X-API-Version" }`   |
+| `VersioningType.MEDIA_TYPE` | `Accept: application/json;v=2` | `{ type: VersioningType.MEDIA_TYPE, key: "v=" }`             |
+| `VersioningType.CUSTOM`     | anything you read              | `{ type: VersioningType.CUSTOM, extractor: (request) => … }` |
+
+With a header or the `Accept` header, a request that sends no version reaches a route only when its versions include `VERSION_NEUTRAL`. `defaultVersion: "1"` in the same options gives every route without `@Version()` that version.
+
+A version no route serves is NestJS's `404`, as `/v3/users` was above.
+
+## Before you go live
+
+1. **Keep version 1 until nobody calls it.** Count its requests in your logs before you remove it.
+2. **Put the version on the controller** with `@Controller({ path: "users", version: "2" })` when a whole controller moves at once.
+
+## Next
+
+[Generate a typed client from NestJS controllers](/nest/how-to/typed-client-from-controllers/) gives the apps that call your API the answer's shape as a type.

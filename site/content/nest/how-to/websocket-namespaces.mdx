@@ -1,0 +1,193 @@
+---
+title: Use namespaces in NestJS WebSockets on Bun
+navTitle: Namespaces
+description: Give each NestJS gateway on Bun its own path or namespace, see which connections each one hears, and what a client gets when it connects to the wrong one.
+related:
+  - /nest/websockets/
+  - /nest/how-to/move-from-socket-io/
+  - /nest/how-to/test-websocket-gateways/
+---
+
+One app often has several gateways: news, scores, chat. Each should hear only its own clients, so a `latest` message to the news gateway is never answered by the scores one. With @bunnery/nest, a gateway's `path` and `namespace` together are the URL path its clients connect to, and each gateway hears only the connections made to its path. In this page two gateways answer the same message name each with their own answer, and a client connecting to a path no gateway serves is refused before its connection opens.
+
+## Try it
+
+Make a project with @nestjs/websockets:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest zod
+bun add @nestjs/common @nestjs/core @nestjs/websockets
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+Two gateways under `/ws`, both answering `latest`:
+
+```ts title="news.gateway.ts" from="examples/docs/nest/how-to/websocket-namespaces/news.gateway.ts"
+import type { WsResponse } from "@nestjs/websockets";
+import { SubscribeMessage, WebSocketGateway } from "@nestjs/websockets";
+
+@WebSocketGateway({ path: "/ws", namespace: "news" })
+export class NewsGateway {
+  @SubscribeMessage("latest")
+  latest(): WsResponse<string> {
+    return { event: "headline", data: "The library opens on Sunday" };
+  }
+}
+```
+
+```ts title="scores.gateway.ts" from="examples/docs/nest/how-to/websocket-namespaces/scores.gateway.ts"
+import type { WsResponse } from "@nestjs/websockets";
+import { SubscribeMessage, WebSocketGateway } from "@nestjs/websockets";
+
+@WebSocketGateway({ path: "/ws", namespace: "scores" })
+export class ScoresGateway {
+  @SubscribeMessage("latest")
+  latest(): WsResponse<string> {
+    return { event: "score", data: "Lions 2, Tigers 1" };
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/websocket-namespaces/app.module.ts"
+import { Module } from "@nestjs/common";
+import { NewsGateway } from "./news.gateway";
+import { ScoresGateway } from "./scores.gateway";
+
+@Module({ providers: [NewsGateway, ScoresGateway] })
+export class AppModule {}
+```
+
+`main.ts` is the one from [NestJS WebSocket gateways on Bun](/nest/websockets/), which runs gateways on Bun's WebSockets:
+
+```ts title="main.ts" from="examples/docs/nest/websockets/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+app.useWebSocketAdapter(adapter.webSocketAdapter);
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It connects to each gateway, then to a path nobody serves, then to the news gateway with a packet that names the scores one:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/websocket-namespaces/try.ts"
+import { z } from "zod";
+
+/** The gateway's answer: an event name and its text. */
+const Answer = z.object({ data: z.array(z.string()) });
+
+const base = "ws://localhost:3000/ws";
+
+/** Connects to path, asks for the latest, prints the answer. */
+async function latest(path: string, named = path) {
+  const socket = new WebSocket(`${base}${path}`);
+  const opened = await new Promise<boolean>((resolve) => {
+    socket.onopen = () => resolve(true);
+    socket.onerror = () => resolve(false);
+  });
+  if (!opened) {
+    console.log(`${path}: refused`);
+    return;
+  }
+  const reply = new Promise<string>((resolve) => {
+    socket.onmessage = (message) => resolve(String(message.data));
+  });
+  const packet = { type: 2, namespace: named, data: ["latest"] };
+  socket.send(JSON.stringify(packet));
+  const { data } = Answer.parse(JSON.parse(await reply));
+  const label = named === path ? path : `${path} naming ${named}`;
+  console.log(`${label}:`, JSON.stringify(data));
+  socket.close();
+}
+
+await latest("/news");
+await latest("/scores");
+await latest("/weather");
+// The connection's path decides, not the packet's namespace.
+await latest("/news", "/scores");
+
+// The upgrade to a path no gateway serves is answered 404.
+const answer = await fetch("http://localhost:3000/ws/weather", {
+  headers: {
+    connection: "Upgrade",
+    upgrade: "websocket",
+    "sec-websocket-version": "13",
+    "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+  },
+});
+console.log("upgrade to /ws/weather:", answer.status);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/news: ["headline","The library opens on Sunday"]
+/scores: ["score","Lions 2, Tigers 1"]
+/weather: refused
+/news naming /scores: ["headline","The library opens on Sunday"]
+upgrade to /ws/weather: 404
+```
+
+- Each gateway answered only the connection made to its own path.
+- The connection to `/ws/weather` never opened. Its upgrade was answered with `404`, as a page that does not exist would be, so no gateway ran anything for it.
+- The `namespace` written inside a packet does not choose the gateway. The connection's path does: `/news` answered, though the packet said `/scores`.
+
+## Which path a gateway serves
+
+| `@WebSocketGateway(…)`                         | Serves              |
+| ---------------------------------------------- | ------------------- |
+| `{}`                                           | `/`                 |
+| `{ path: "/ws" }`                              | `/ws`               |
+| `{ namespace: "/chat" }`                       | `/chat`             |
+| `{ path: "/ws", namespace: "chat" }`           | `/ws/chat`          |
+| `{ namespace: "*" }`, or a path ending in `/*` | every path below it |
+
+Two gateways with the same `path` and no `namespace` share their connections: each of them hears every client of that path. A gateway given a port of its own, `@WebSocketGateway(8081, { … })`, hears only the clients of that port, never those of the app's port.
+
+## Coming from socket.io
+
+On socket.io one connection can join several namespaces, and the packet's namespace picks one. Here each namespace is its own connection: open one WebSocket per gateway. [Move from socket.io to Bun WebSockets in NestJS](/nest/how-to/move-from-socket-io/) lists the other differences.
+
+## Next
+
+[Test NestJS WebSocket gateways on Bun](/nest/how-to/test-websocket-gateways/) connects to a gateway from `bun test`, on a free port.

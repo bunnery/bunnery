@@ -1,0 +1,183 @@
+---
+title: Test NestJS background jobs with bun test
+navTitle: Test background jobs
+description: Run a NestJS background job in a test on Bun and read how it ended, with no worker process and no database, using BunJobsTestingModule and runJob().
+related:
+  - /nest/jobs/
+  - /nest/how-to/test-without-a-server/
+  - /jobs/
+---
+
+A background job runs later, in a worker, and its mistakes land in a log nobody reads until a customer writes in. A test needs the job to run now, in the test, and to say how it ended. @bunnery/nest's `BunJobsTestingModule` gives a test a job queue in memory, and `runJob()` adds one job, runs it through the same handler, guards and pipes the worker would, and answers once it has finished. In this page `bun test` checks that a welcome email is sent, with a fake in place of the mail service, and that a bad address ends the job after its retries.
+
+## Try it
+
+Make a project, with `@nestjs/testing` for the tests:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/jobs
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+bun add -d @nestjs/testing
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The service that sends email, which a test must never call:
+
+```ts title="mail.service.ts" from="examples/docs/nest/how-to/test-background-jobs/mail.service.ts"
+import { Injectable } from "@nestjs/common";
+
+@Injectable()
+export class MailService {
+  /** Sends one email. In a real app, this calls your mail provider. */
+  send(to: string, text: string): Promise<void> {
+    console.log(`To ${to}: ${text}`);
+    return Promise.resolve();
+  }
+}
+```
+
+The job under test. It refuses an address with no `@`, and otherwise sends the email:
+
+```ts title="emails.service.ts" from="examples/docs/nest/how-to/test-background-jobs/emails.service.ts"
+import { JobData, Process, Processor } from "@bunnery/nest/jobs";
+import { MailService } from "./mail.service";
+
+@Processor("emails")
+export class EmailsService {
+  constructor(private readonly mail: MailService) {}
+
+  @Process("welcome")
+  async welcome(@JobData("to") to: string) {
+    if (!to.includes("@")) {
+      throw new Error(`Not an email address: ${to}`);
+    }
+    await this.mail.send(to, "Welcome!");
+    return `welcomed ${to}`;
+  }
+}
+```
+
+The module registers the queue, but has no `BunJobsModule.forRoot()`. Your app module adds that, with the driver it runs on, so a test can put its own in place:
+
+```ts title="emails.module.ts" from="examples/docs/nest/how-to/test-background-jobs/emails.module.ts"
+import { BunJobsModule } from "@bunnery/nest/jobs";
+import { Module } from "@nestjs/common";
+import { EmailsService } from "./emails.service";
+import { MailService } from "./mail.service";
+
+@Module({
+  imports: [BunJobsModule.registerQueue({ name: "emails" })],
+  providers: [EmailsService, MailService],
+})
+export class EmailsModule {}
+```
+
+The tests:
+
+```ts title="emails.test.ts" from="examples/docs/nest/how-to/test-background-jobs/emails.test.ts"
+import type { TestingModule } from "@nestjs/testing";
+import { BunJobsTestingModule, runJob } from "@bunnery/nest/jobs/testing";
+import { Test } from "@nestjs/testing";
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { EmailsModule } from "./emails.module";
+import { MailService } from "./mail.service";
+import "reflect-metadata";
+
+/** Every email the app tried to send, instead of sending it. */
+const outbox: string[] = [];
+const fakeMail = {
+  send: async (to: string) => {
+    outbox.push(to);
+  },
+};
+
+/** A logger that prints nothing. */
+const quiet = { log() {}, warn() {}, error() {} };
+
+let app: TestingModule;
+
+beforeAll(async () => {
+  const testing = await Test.createTestingModule({
+    imports: [BunJobsTestingModule.forRoot(), EmailsModule],
+  })
+    .overrideProvider(MailService)
+    .useValue(fakeMail)
+    // NestJS logs each failed attempt; the second test fails on purpose.
+    .setLogger(quiet)
+    .compile();
+  app = await testing.init();
+});
+
+afterAll(() => app.close());
+
+test("sends a welcome email", async () => {
+  const job = await runJob(app, "emails", "welcome", {
+    to: "ada@example.com",
+  });
+  expect(job.state).toBe("completed");
+  expect(job.result).toBe("welcomed ada@example.com");
+  expect(outbox).toEqual(["ada@example.com"]);
+});
+
+test("gives up on an address that is not one", async () => {
+  const data = { to: "ada" };
+  const job = await runJob(app, "emails", "welcome", data, {
+    attempts: 3,
+  });
+  expect(job.state).toBe("dead");
+  expect(job.attempts).toBe(3);
+  expect(job.error?.message).toBe("Not an email address: ada");
+});
+```
+
+- **`BunJobsTestingModule.forRoot()`** stands in for `BunJobsModule.forRoot()`: a queue in memory, kept apart from any other test's, and no worker running until a test asks.
+- **`overrideProvider(MailService).useValue(fakeMail)`** is NestJS's own testing tool. The job gets the fake, which writes down who it would have mailed.
+- **`runJob(app, queue, name, data)`** adds the job, runs it, and answers with how it ended: its `state`, the handler's `result`, its `attempts` and its `error`.
+- **A failed job is an answer, not a thrown error.** The second test reads `state: "dead"` after its three attempts. A test retries without waiting, so three attempts take no longer than one.
+
+Run them:
+
+```sh title="Terminal"
+bun test
+```
+
+Among what it prints, you should see these lines:
+
+```text
+ 2 pass
+ 0 fail
+```
+
+`bun test` also prints its version and how long the run took, which change from run to run.
+
+To see a test catch a mistake, delete the `if` block in `emails.service.ts`, and run `bun test` again. "gives up on an address that is not one" fails: it expected `dead` and got `completed`, because the job now mails `ada`. Put the block back.
+
+## Jobs that add other jobs
+
+A job that adds a second job, or a request that adds one, needs more than one run. `drainJobs(app)`, from the same `@bunnery/nest/jobs/testing`, runs the workers until no job is left, and answers with every job that ran, in the order they finished. Send the request with `adapter.fetch()`, as in [Test a NestJS app on Bun without a server](/nest/how-to/test-without-a-server/), then drain.
+
+## Next
+
+[Retry failed background jobs in NestJS](/nest/how-to/retry-failed-jobs/) sets the attempts and the wait between them that this test reads.

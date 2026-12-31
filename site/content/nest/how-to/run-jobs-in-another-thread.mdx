@@ -1,0 +1,286 @@
+---
+title: Run NestJS jobs in another thread or process
+navTitle: Jobs off the main thread
+description: Move slow NestJS background jobs on Bun off the main thread into a worker thread or a child process, and still get your services by dependency injection.
+related:
+  - /nest/jobs/
+  - /jobs/workers/
+  - /nest/how-to/retry-failed-jobs/
+---
+
+A `@Process` method runs on the same thread as your routes. While it resizes a photo or builds a large report, every request waits behind it. @bunnery/jobs can run each job on a **worker thread**, a second JavaScript thread in the same process, or in a **child process** of its own, and your routes keep answering. In this page a resize job runs on a worker thread and still gets its services from NestJS.
+
+## When to use it
+
+- **The job keeps the CPU busy**, for more than a few milliseconds: images, PDFs, compression, large JSON. A job that mostly waits for a database or an API does not need it.
+- **The job may hang or crash**, and must not take the app with it. A child process is the only place a job that ignores its stop signal is certain to be killed.
+
+Each attempt starts a fresh thread or process, which costs a little time. For short jobs, the main thread is faster.
+
+## Try it
+
+Make a project with @bunnery/jobs:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/jobs zod
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+What a resize job carries and returns:
+
+```ts title="photos.interface.ts" from="examples/docs/nest/how-to/run-jobs-in-another-thread/photos.interface.ts"
+/** What a resize job carries. */
+export interface ResizeJob {
+  /** The photo to resize. */
+  photo: string;
+}
+
+/** What a resize job returns. */
+export interface Resized {
+  photo: string;
+  files: string[];
+  /** Where the job ran, as @bunnery/jobs reports it. */
+  ranIn: string;
+}
+```
+
+The work itself is ordinary NestJS: a service that needs another service, and a module that holds both:
+
+```ts title="sizes.service.ts" from="examples/docs/nest/how-to/run-jobs-in-another-thread/sizes.service.ts"
+import { Injectable } from "@nestjs/common";
+
+/** The widths every photo is resized to. */
+@Injectable()
+export class SizesService {
+  readonly widths = [320, 640, 1280];
+}
+```
+
+```ts title="resize.service.ts" from="examples/docs/nest/how-to/run-jobs-in-another-thread/resize.service.ts"
+import { Injectable } from "@nestjs/common";
+import { SizesService } from "./sizes.service";
+
+@Injectable()
+export class ResizeService {
+  constructor(private readonly sizes: SizesService) {}
+
+  /** Slow work in a real app: here, only the file names. */
+  resize(photo: string) {
+    const name = photo.replace(/\.jpg$/, "");
+    return this.sizes.widths.map((w) => `${name}-${w}.jpg`);
+  }
+}
+```
+
+```ts title="resize.module.ts" from="examples/docs/nest/how-to/run-jobs-in-another-thread/resize.module.ts"
+import { Module } from "@nestjs/common";
+import { ResizeService } from "./resize.service";
+import { SizesService } from "./sizes.service";
+
+/** What a resize job needs, and nothing more. */
+@Module({ providers: [SizesService, ResizeService] })
+export class ResizeModule {}
+```
+
+A thread cannot be handed a method of a class, only a file to load. The job's file builds what it needs with NestJS, then does the work:
+
+```ts title="resize.processor.ts" from="examples/docs/nest/how-to/run-jobs-in-another-thread/resize.processor.ts"
+import "reflect-metadata";
+import type { Resized, ResizeJob } from "./photos.interface";
+import { defineProcessor } from "@bunnery/jobs";
+import { createProcessorContext } from "@bunnery/nest/jobs";
+import { ResizeModule } from "./resize.module";
+import { ResizeService } from "./resize.service";
+
+export default defineProcessor<ResizeJob, Resized>(async (job) => {
+  const app = await createProcessorContext(ResizeModule);
+  const files = app.get(ResizeService).resize(job.data.photo);
+  const ranIn = Bun.env.BUN_JOBS_MODE ?? "in-process";
+  return { photo: job.data.photo, files, ranIn };
+});
+```
+
+- **`defineProcessor`** marks the file's default export as the code that runs each job, and types its data and result.
+- **`createProcessorContext(ResizeModule)`** starts NestJS inside the thread, with no HTTP server, so `app.get(ResizeService)` hands back the service with its `SizesService` injected. A second call in the same thread returns the same context.
+- **`BUN_JOBS_MODE`** says where the attempt runs. It is printed here only to show it.
+
+The controller queues a photo and answers with the result:
+
+```ts title="photos.controller.ts" from="examples/docs/nest/how-to/run-jobs-in-another-thread/photos.controller.ts"
+import type { Resized, ResizeJob } from "./photos.interface";
+import { BunQueue } from "@bunnery/jobs";
+import { InjectQueue } from "@bunnery/nest/jobs";
+import { Body, Controller, Get, Param, Post } from "@nestjs/common";
+
+type Images = BunQueue<ResizeJob, Resized>;
+
+@Controller("photos")
+export class PhotosController {
+  constructor(@InjectQueue("images") private images: Images) {}
+
+  @Post()
+  async upload(@Body() body: ResizeJob) {
+    const job = await this.images.add("resize", body);
+    return { id: job.id };
+  }
+
+  @Get(":id")
+  async result(@Param("id") id: string) {
+    const job = await this.images.getJob(id);
+    return { state: job?.state, result: job?.returnValue };
+  }
+}
+```
+
+The module registers the file as the queue's worker:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/run-jobs-in-another-thread/app.module.ts"
+import { BunJobsModule } from "@bunnery/nest/jobs";
+import { Module } from "@nestjs/common";
+import { PhotosController } from "./photos.controller";
+
+const processor = new URL("./resize.processor.ts", import.meta.url);
+
+@Module({
+  imports: [
+    BunJobsModule.forRoot({
+      namespace: "my-app",
+      driver: { type: "memory" },
+    }),
+    BunJobsModule.registerQueue({ name: "images" }),
+    BunJobsModule.registerWorker({
+      queue: "images",
+      processor,
+      options: { target: "worker-thread" },
+    }),
+  ],
+  controllers: [PhotosController],
+})
+export class AppModule {}
+```
+
+- **`registerWorker`** makes `resize.processor.ts` the worker for the `images` queue. It starts with the app and stops with it, as a `@Processor` does.
+- **`target: "worker-thread"`** runs each attempt on a fresh worker thread. `"child-process"` runs it in a fresh child process instead, and nothing else changes.
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It uploads a photo, then asks for the job until it has finished:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/run-jobs-in-another-thread/try.ts"
+import { z } from "zod";
+
+const base = "http://localhost:3000/photos";
+
+const Added = z.object({ id: z.string() });
+/** What the app answers about a job: its state, and its result once done. */
+const Photo = z.object({
+  state: z.string(),
+  result: z
+    .object({
+      photo: z.string(),
+      files: z.array(z.string()),
+      ranIn: z.string(),
+    })
+    .nullish(),
+});
+
+const upload = await fetch(base, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ photo: "beach.jpg" }),
+});
+const { id } = Added.parse(await upload.json());
+
+/** Asks for the job until it has finished. */
+async function finished() {
+  for (;;) {
+    const answer = await fetch(`${base}/${id}`);
+    const job = Photo.parse(await answer.json());
+    if (job.state === "completed") return job;
+    await Bun.sleep(100);
+  }
+}
+
+console.log(await finished());
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+{
+  state: "completed",
+  result: {
+    photo: "beach.jpg",
+    files: [ "beach-320.jpg", "beach-640.jpg", "beach-1280.jpg" ],
+    ranIn: "worker-thread",
+  },
+}
+```
+
+## What stays behind on the main thread
+
+- **The NestJS pipeline.** Guards, interceptors, pipes and filters run around a `@Process` method, not around a file. Inside the file, call your services directly.
+- **The environment, in a child process.** A child gets only the variables @bunnery/jobs passes it. A module that reads `process.env.DATABASE_URL` needs `target: { kind: "child-process", spawn: { passEnv: ["DATABASE_URL"] } }`.
+- **Workers, schedules and runners.** Nothing in the module starts inside the thread, so a module that also holds a `@Processor` does not begin taking jobs there.
+
+## Not working
+
+- **`ConfigError` naming `target` on a `@Processor`.** A class's methods always run on the main thread. Move the work into a processor file and use `registerWorker`.
+- **`ConfigError` about a file and a `@Processor` on one queue.** A queue has one kind of worker, or they would take each other's jobs. Give the file a queue of its own.
+- **Decorators fail inside the thread or child.** Bun reads `experimentalDecorators` from the `tsconfig.json` of the folder it starts in. Start the app from your project's folder, or give a child process its folder with `spawn: { cwd }`.
+- **The first attempt takes longer than the rest of the app suggests.** Each attempt starts NestJS again in its thread or process, about a tenth of a second for a small module, more for one that opens database connections. Keep the job's module small.
+
+## Next
+
+[Retry failed background jobs in NestJS](/nest/how-to/retry-failed-jobs/) gives a job on any thread more tries.
+
+For every option, read [BunJobsModule: queues, workers and schedules](/nest/reference/jobs/).

@@ -12,10 +12,13 @@ import { PERFORMANCE, PERFORMANCE_AFTER } from "../src/performance";
 import { AREAS, sections } from "../src/sections";
 
 let home: string;
+// Building the site takes about 20 s with four test files building it at
+// once on a quiet 16-core machine (measured), and more than 60 s at a load
+// of 58, where the old 60 s cap failed. 180 s leaves room for a busy one.
 beforeAll(async () => {
   const built: Files = await buildSite();
   home = built.get("index.html") as string;
-}, 60_000);
+}, 180_000);
 afterAll(() => closeSearch());
 
 /** What a tip says, as a reader sees it, from the built page. */

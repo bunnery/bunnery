@@ -77,7 +77,7 @@ Requests from outside the container never arrive: the browser waits, then says i
 413 {"statusCode":413,"error":"Payload Too Large","message":"Request body exceeds the maximum allowed size of 16384 bytes"}
 ```
 
-A request's body was over the `maxContentLength` you set on the adapter. The adapter answered `413` before any of your code ran. Raise the limit, in [Configure the NestJS HTTP adapter for Bun](/nest/adapter/), if the body was meant to be accepted. For a file upload, set the size on the interceptor instead: `FileInterceptor("photo", { limits: { fileSize: … } })`.
+A request's body was over the `maxContentLength` you set on the adapter. The adapter answered `413` before any of your code ran. Raise the limit, as [Limit request body size in NestJS on Bun](/nest/how-to/limit-request-body-size/) shows, if the body was meant to be accepted, or raise it for that route alone, as [Allow a larger body on one NestJS route](/nest/how-to/raise-the-body-limit-for-one-route/) does. For a file upload, set the size on the interceptor instead: `FileInterceptor("photo", { limits: { fileSize: … } })`.
 
 ## Gateways answer 404 now and then, on NestJS 11
 

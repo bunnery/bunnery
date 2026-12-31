@@ -1,0 +1,204 @@
+---
+title: Translate NestJS responses on Bun
+navTitle: Translate responses
+description: Answer each visitor of a NestJS app on Bun in their language, chosen from a cookie or Accept-Language, with @Locale(), @Text() and translated error answers.
+related:
+  - /i18n/
+  - /i18n/quick-start/
+  - /nest/validation/
+---
+
+A browser says which languages its reader prefers, in the `Accept-Language` header it sends with every request. [@bunnery/i18n](/i18n/) picks the best one you have a translation for, and `I18nModule` puts that choice on every NestJS request: a controller takes the language with `@Locale()` and the text with `@Text()`, and error answers are translated by their code. In this page a basket answers in French to a French browser, in English to anyone who chose English, and its "not found" error is translated too.
+
+## Try it
+
+Make a project with @bunnery/i18n:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/i18n
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The app's text, in English, and its French:
+
+```ts title="messages.ts" from="examples/docs/nest/how-to/translate-responses/messages.ts"
+import { createI18n, defineMessages } from "@bunnery/i18n";
+
+// The English, written once. Each comment is a note for translators.
+export const BASKET = defineMessages("basket", {
+  /** How many items are in the basket. */
+  items: "{count, plural, one {# item} other {# items}}",
+});
+
+// Error texts, by the code of an error answer.
+export const PROBLEMS = defineMessages("problems", {
+  /** The title of the answer when a basket does not exist. */
+  BASKET_NOT_FOUND: "Basket not found",
+  /** Its detail; basket is the basket's id. */
+  BASKET_NOT_FOUND_detail: "There is no basket {basket}",
+});
+
+export const i18n = createI18n({
+  catalogues: [BASKET, PROBLEMS],
+  locales: ["en", "fr"],
+  messages: {
+    fr: {
+      "basket.items": "{count, plural, one {# article} other {# articles}}",
+      "problems.BASKET_NOT_FOUND": "Panier introuvable",
+      "problems.BASKET_NOT_FOUND_detail": "Aucun panier {basket}",
+    },
+  },
+});
+```
+
+- **`defineMessages(name, { … })`** holds a group of English messages, each with a comment for the translator. `{count, plural, …}` picks `item` or `items` by the number, and French has its own rules.
+- **`PROBLEMS`** holds the text of error answers, by their `code`: `BASKET_NOT_FOUND` for the title, and `BASKET_NOT_FOUND_detail` for the detail. `{basket}` is read from the answer itself.
+- **`createI18n`** knows every language the app speaks. A reader who asks for one it lacks, such as German, gets English.
+
+The controller answers in the reader's language, and throws an error with a code:
+
+```ts title="basket.controller.ts" from="examples/docs/nest/how-to/translate-responses/basket.controller.ts"
+import type { LocaleText } from "@bunnery/i18n";
+import { Locale, Text } from "@bunnery/nest/i18n";
+import { Controller, Get, NotFoundException, Param } from "@nestjs/common";
+import { BASKET } from "./messages";
+
+@Controller("basket")
+export class BasketController {
+  @Get()
+  show(@Locale() locale: string, @Text() text: LocaleText) {
+    return { locale, items: text.t(BASKET.items, { count: 2 }) };
+  }
+
+  @Get(":id")
+  find(@Param("id") basket: string): never {
+    throw new NotFoundException({
+      code: "BASKET_NOT_FOUND",
+      title: "Basket not found",
+      detail: `There is no basket ${basket}`,
+      basket,
+    });
+  }
+}
+```
+
+- **`@Locale()`** is the language chosen for this request, such as `fr`.
+- **`@Text()`** is the app's text in that language: `text.t(BASKET.items, { count: 2 })` is `2 articles` for a French reader.
+- **The exception's `code`** is what gets it translated. Its English `title` and `detail` are what a reader of any other language sees.
+
+The module chooses the language for every request:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/translate-responses/app.module.ts"
+import { I18nModule } from "@bunnery/nest/i18n";
+import { Module } from "@nestjs/common";
+import { BasketController } from "./basket.controller";
+import { i18n, PROBLEMS } from "./messages";
+
+@Module({
+  imports: [I18nModule.forRoot({ i18n, cookie: "lang", problems: PROBLEMS })],
+  controllers: [BasketController],
+})
+export class AppModule {}
+```
+
+- **`cookie: "lang"`** is where a reader's own choice is kept. It wins over the browser's `Accept-Language`, so a French reader who picked English on your site gets English.
+- **`problems: PROBLEMS`** translates every JSON error answer whose `code` is in `PROBLEMS`, however it was made: by an exception, as here, or by an exception filter of yours.
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It asks for the basket as a French browser, as the same browser with English chosen in the cookie, as a German browser, and for a basket that does not exist:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/translate-responses/try.ts"
+const base = "http://localhost:3000/basket";
+
+/** Asks as a reader with these headers, and prints the answer. */
+async function ask(who: string, path: string, headers: Record<string, string>) {
+  const answer = await fetch(`${base}${path}`, { headers });
+  const language = answer.headers.get("content-language");
+  console.log(`${who} (${language}):`, await answer.text());
+}
+
+const french = { "accept-language": "fr-FR,fr;q=0.9,en;q=0.5" };
+await ask("a French browser", "", french);
+await ask("chose English", "", { ...french, cookie: "lang=en" });
+await ask("a German browser", "", { "accept-language": "de" });
+await ask("a French browser", "/b-7", french);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+a French browser (fr): {"locale":"fr","items":"2 articles"}
+chose English (en): {"locale":"en","items":"2 items"}
+a German browser (en): {"locale":"en","items":"2 items"}
+a French browser (fr): {"code":"BASKET_NOT_FOUND","title":"Panier introuvable","detail":"Aucun panier b-7","basket":"b-7"}
+```
+
+Every answer says its language in `Content-Language`, so a cache or a browser keeps the French and the English apart. The error kept its `code`, so a client can still act on it in any language.
+
+## Text outside a request
+
+An email or a background job has no request to read a language from. Inject the instance with `@InjectI18n()`, wait for the language with `await i18n.ready(locale)`, then take its text with `i18n.forLocale(locale)`.
+
+## Not working
+
+- **`TypeError` on `@Locale()` or `@Text()`, answered as a `500`.** `I18nModule` is not imported in the app, so no language was chosen for the request.
+- **An error answer stays in English.** Its body has no `code`, or a `code` that is not in `PROBLEMS`. Only the members already there are replaced: an answer with no `detail` gets none.
+- **`ConfigError` at start-up.** The app is not served by `BunHttpAdapter`, `cookie` is empty, or `problems` is not one of the catalogues given to `createI18n`.
+
+## Next
+
+[Translate a Bun server into several languages](/i18n/quick-start/) keeps each language in a file of its own, and checks that a translation is whole before you ship it.
+
+- [Plurals and select in ICU messages](/i18n/messages/) explains what `{count, plural, …}` and the other forms in a message can do.
+- [Load translation JSON files](/i18n/how-to/load-translation-files/) keeps the French out of `messages.ts`, one file per language.
+- [Fill missing translations automatically](/i18n/machine-translation/) with a machine translator, for a language nobody has translated yet.

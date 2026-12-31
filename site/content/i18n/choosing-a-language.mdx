@@ -1,0 +1,93 @@
+---
+title: Detect the user's language from Accept-Language
+navTitle: Choosing a language
+description: How @bunnery/i18n picks each reader's language from a saved choice, the browser's Accept-Language and your fallback, and finds fr when fr-CA is asked for.
+related:
+  - /i18n/quick-start/
+  - /i18n/messages/
+  - /nest/how-to/translate-responses/
+---
+
+Every browser sends an `Accept-Language` header with each request: the languages its reader set, best first, such as `fr-CA,fr;q=0.9,en;q=0.8` for a reader in Quebec. Your app offers only some languages, so something has to find the best one it has. @bunnery/i18n's `negotiate` does that: a choice the reader saved wins, then the first language the browser asks for that you offer, then your fallback. This page shows the rules on real headers.
+
+## Ways to choose a language
+
+| Way               | How it works                                               | Good for                                           |
+| ----------------- | ---------------------------------------------------------- | -------------------------------------------------- |
+| `Accept-Language` | The browser's own list, sent with every request            | A first visit: it needs nothing from the reader    |
+| A saved choice    | A cookie or the reader's profile, set by a language picker | Readers whose browser is set to the wrong language |
+| The address       | `/fr/basket` or `fr.example.com`                           | Pages search engines list in each language         |
+
+`negotiate` combines the first two: pass it the header and, when there is one, the saved choice. For the address, read the language from the path yourself and give it to `forLocale`.
+
+## Try it
+
+```sh title="Terminal"
+mkdir languages
+cd languages
+bun init -y
+bun add @bunnery/i18n
+```
+
+Create `negotiate.ts`. The app offers English, French and Brazilian Portuguese, and each line asks as a different browser:
+
+```ts title="negotiate.ts" from="examples/docs/i18n/choosing-a-language/negotiate.ts"
+import { createI18n, parseAcceptLanguage } from "@bunnery/i18n";
+
+// The languages this app offers. Each needs no messages for this.
+const i18n = createI18n({
+  catalogues: [],
+  locales: ["en", "fr", "pt-BR"],
+});
+
+/** What a browser's header asks for, and what the app answers in. */
+function choose(header: string, stored?: string) {
+  const asked = parseAcceptLanguage(header).join(", ");
+  const chosen = i18n.negotiate(header, { stored });
+  const saved = stored ? `, saved ${stored}` : "";
+  console.log(`${header}${saved}: asks ${asked} → ${chosen}`);
+}
+
+choose("fr-CA");
+choose("fr-CA,fr;q=0.9,en;q=0.8");
+choose("de-DE,de;q=0.9,fr;q=0.5");
+choose("pt-br");
+choose("pt-PT,pt;q=0.9");
+choose("ja");
+choose("fr-CA,fr;q=0.9", "en");
+choose("fr-CA,fr;q=0.9", "it");
+```
+
+```sh title="Terminal"
+bun negotiate.ts
+```
+
+```text title="You should see"
+fr-CA: asks fr-CA → fr
+fr-CA,fr;q=0.9,en;q=0.8: asks fr-CA, fr, en → fr
+de-DE,de;q=0.9,fr;q=0.5: asks de-DE, de, fr → fr
+pt-br: asks pt-BR → pt-BR
+pt-PT,pt;q=0.9: asks pt-PT, pt → en
+ja: asks ja → en
+fr-CA,fr;q=0.9, saved en: asks fr-CA, fr → en
+fr-CA,fr;q=0.9, saved it: asks fr-CA, fr → fr
+```
+
+## The rules
+
+- **A region finds its language.** `fr-CA` is answered in `fr` when you offer French but not Canadian French.
+- **Order wins over closeness.** The German reader also reads French, at a lower weight, so they get French rather than your fallback.
+- **Tags are made canonical.** `pt-br` is `pt-BR`, so a lowercase header still finds it.
+- **A language does not jump to a sister region.** A reader in Portugal (`pt-PT`, `pt`) is not given Brazilian Portuguese, and gets your fallback. To answer them in `pt-BR`, offer `pt` as well, or map `pt` to `pt-BR` yourself before you call `negotiate`.
+- **A saved choice wins**, when you offer it. A saved `it` you do not offer is ignored, and the header decides.
+- **Nothing matches:** the fallback, `en` unless you set `fallbackLocale`.
+
+`parseAcceptLanguage` reads the header on its own: at most 8 languages from its first 512 characters, leaving out `*` and any language weighted under `0.1`, so a hostile header costs little.
+
+## On a server
+
+You rarely call `negotiate` yourself. On a @bunnery/common server, `i18nMiddleware(i18n, { cookie: "lang" })` calls it for every request with the header and the `lang` cookie, and sets `req.locale`. The answer then carries `Content-Language`, and a `Vary` header naming `Accept-Language` and `Cookie`, so a cache keeps one copy per language. [Translate a Bun server into several languages](/i18n/quick-start/) shows it, and [Translate NestJS responses on Bun](/nest/how-to/translate-responses/) does the same in NestJS.
+
+## Next
+
+[Plurals and select in ICU messages for Bun](/i18n/messages/) writes the messages each of those languages shows.

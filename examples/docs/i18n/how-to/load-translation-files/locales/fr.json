@@ -1,0 +1,4 @@
+{
+  "shop.hello": "Bonjour, {name} !",
+  "shop.basket": "{count, plural, one {# article} other {# articles}} dans votre panier"
+}

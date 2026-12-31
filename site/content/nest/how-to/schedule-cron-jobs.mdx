@@ -1,0 +1,180 @@
+---
+title: Run cron jobs in NestJS on Bun
+navTitle: Cron jobs
+description: Run a NestJS method on a cron schedule or every few minutes on Bun with @Cron and @Every, once across every copy of your app, with retries like any job.
+related:
+  - /nest/jobs/
+  - /jobs/schedules/
+  - /jobs/how-to/run-one-schedule-on-several-servers/
+---
+
+A report that builds itself at two every night, or exchange rates refreshed every five minutes, needs a method that runs on a timetable. In a NestJS app on Bun, @bunnery/nest's `@Cron` and `@Every` put that timetable on the method itself. Each run is a background job, so it runs once even when three copies of your app are up, and it is retried if it fails. In this page a method runs once a second, three times, and you count the runs from a route.
+
+## When to use it
+
+Use `@Cron` or `@Every` for work that must happen once per run across all your servers: a nightly report, a clean-up, a sync. Each run is stored by the same driver as your other jobs, so it needs one, and memory is enough to try it.
+
+For a timer that each copy of your app should run on its own, such as refreshing a cache in its own memory, use `@nestjs/schedule` instead. The two have different jobs, and the names clash only on import.
+
+## Try it
+
+Make a project with @bunnery/jobs:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/jobs
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The schedules live on an ordinary service:
+
+```ts title="reports.service.ts" from="examples/docs/nest/how-to/schedule-cron-jobs/reports.service.ts"
+import { Cron, Every } from "@bunnery/nest/jobs";
+import { Injectable } from "@nestjs/common";
+
+@Injectable()
+export class ReportsService {
+  /** How many times the rates were refreshed. */
+  refreshes = 0;
+
+  /** Three runs, one a second, then the series ends. */
+  @Every("1 second", { limit: 3 })
+  refreshRates() {
+    this.refreshes++;
+  }
+
+  /** Every night at two, London time. */
+  @Cron("0 2 * * *", { tz: "Europe/London" })
+  async nightlyReport() {
+    await Bun.write("report.txt", new Date().toISOString());
+  }
+}
+```
+
+- **`@Every("1 second", { limit: 3 })`** runs the method once a second, three times, then the series ends. Without `limit` it runs for good. `@Every` also reads `"5 minutes"`, `"1h 30m"` and words such as `"every monday"`.
+- **`@Cron("0 2 * * *", { tz })`** runs at two every night in London's time zone. The five fields are minute, hour, day of the month, month and day of the week.
+
+A route shows how many times the rates were refreshed:
+
+```ts title="reports.controller.ts" from="examples/docs/nest/how-to/schedule-cron-jobs/reports.controller.ts"
+import { Controller, Get } from "@nestjs/common";
+import { ReportsService } from "./reports.service";
+
+@Controller("reports")
+export class ReportsController {
+  constructor(private readonly reports: ReportsService) {}
+
+  @Get("refreshes")
+  refreshes() {
+    return { refreshes: this.reports.refreshes };
+  }
+}
+```
+
+The module sets up @bunnery/jobs once. The schedules need no queue of their own:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/schedule-cron-jobs/app.module.ts"
+import { BunJobsModule } from "@bunnery/nest/jobs";
+import { Module } from "@nestjs/common";
+import { ReportsController } from "./reports.controller";
+import { ReportsService } from "./reports.service";
+
+@Module({
+  imports: [
+    BunJobsModule.forRoot({
+      namespace: "my-app",
+      driver: { type: "memory" },
+    }),
+  ],
+  controllers: [ReportsController],
+  providers: [ReportsService],
+})
+export class AppModule {}
+```
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It waits four and a half seconds, then asks for the count:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/schedule-cron-jobs/try.ts"
+const url = "http://localhost:3000/reports/refreshes";
+
+await Bun.sleep(4500); // three runs, one a second
+const answer = await fetch(url);
+console.log(await answer.text());
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+{"refreshes":3}
+```
+
+The method ran three times, once a second, and then stopped.
+
+## What the important lines do
+
+- **Each schedule is a series of jobs.** At start-up, @bunnery/nest adds it to a queue named `nest-schedule`, and a worker there runs each due time as a job. So `attempts` and `backoff` work on a schedule as on any job: `@Cron("0 2 * * *", { attempts: 3 })`.
+- **Once per run, on every copy.** A run's id comes from its series and its due time. Two copies of your app that share Redis or Postgres both try to add it, and only one succeeds.
+- **The series' name is `ReportsService.nightlyReport`** unless you give `name`. Renaming the class or the method leaves the old series stored. The app then logs a warning naming it, and `pruneSchedules: true` in `forRoot` removes it.
+- **A schedule nobody can read stops the app.** `@Cron("not a cron")` fails at start-up with a `ConfigError` naming the class and method, before anything is stored.
+- **`@Every`'s runs fall on a grid** that every copy agrees on: multiples of the interval since 1970. So the first run comes within one interval of the start, not exactly one after it.
+
+## Before you go live
+
+1. **Store the jobs in a database.** With `driver: { type: "memory" }` each copy of your app has its own queue, so each runs every schedule. Point every copy at the same Redis or Postgres, as [Store job queues in Redis, Postgres or SQLite](/jobs/storage/) shows.
+2. **Let a run finish when the app stops.** Call `app.enableShutdownHooks()` in `main.ts`, so a run in progress ends before the process does.
+
+## Next
+
+[Background jobs in NestJS on Bun](/nest/jobs/) adds jobs from a controller and runs them in a worker class.
+
+For the timetable's every option, read [Schedule cron jobs in Bun](/jobs/schedules/).

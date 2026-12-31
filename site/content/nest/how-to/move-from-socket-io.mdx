@@ -1,0 +1,267 @@
+---
+title: Move NestJS gateways from socket.io to Bun
+navTitle: From socket.io
+description: Swap @nestjs/platform-socket.io's IoAdapter for @bunnery/nest's WebSocket adapter on Bun, keep your gateways as they are, and connect with a plain WebSocket.
+related:
+  - /nest/websockets/
+  - /nest/how-to/move-from-express/
+  - /common/websockets/
+---
+
+A NestJS app with socket.io gateways runs a socket.io server beside its HTTP server, and its browsers load `socket.io-client`. On Bun, @bunnery/nest's WebSocket adapter runs the same gateways on Bun's own WebSockets. `@SubscribeMessage`, `@MessageBody`, `@Ack` and `WsException` work as they did. What changes is the adapter in `main.ts`, how a gateway reaches every client, and the client: a plain `WebSocket` sending JSON packets in socket.io's shape. In this page you move a chat gateway across and talk to it from a small client that replaces `socket.io-client`.
+
+## What changes
+
+| On socket.io                                  | On @bunnery/nest                                                                       |
+| --------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `app.useWebSocketAdapter(new IoAdapter(app))` | `app.useWebSocketAdapter(adapter.webSocketAdapter)`                                    |
+| `@nestjs/platform-socket.io` and `socket.io`  | removed: Bun's WebSockets are built in                                                 |
+| `this.server.emit("said", text)` to everyone  | `client.emit` on each client you keep, or Bun's topics                                 |
+| `@WebSocketServer() server`                   | `undefined` on the shared port. `handleConnection(client, server)` receives the server |
+| `client.join(room)`                           | `client.subscribe(room)`, Bun's own topics                                             |
+| a namespace such as `/chat`                   | a URL path: `ws://host/chat`                                                           |
+| `socket.io-client` in the browser             | the browser's own `WebSocket`, sending JSON packets                                    |
+
+`socket.io-client` cannot connect to this adapter. It expects socket.io's own transport under the messages, which the adapter does not speak.
+
+## Try it
+
+Make a project. `@nestjs/websockets` holds NestJS's gateway decorators, as before:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest zod
+bun add @nestjs/common @nestjs/core @nestjs/websockets
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The gateway, moved across:
+
+```ts title="chat.gateway.ts" from="examples/docs/nest/how-to/move-from-socket-io/chat.gateway.ts"
+import type { BunNestWebSocketClient, WsAckFunction } from "@bunnery/nest";
+import type {
+  OnGatewayConnection,
+  OnGatewayDisconnect,
+} from "@nestjs/websockets";
+import {
+  Ack,
+  MessageBody,
+  SubscribeMessage,
+  WebSocketGateway,
+} from "@nestjs/websockets";
+
+@WebSocketGateway({ path: "/chat" })
+export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
+  private readonly room = new Set<BunNestWebSocketClient>();
+
+  handleConnection(client: BunNestWebSocketClient) {
+    this.room.add(client);
+  }
+
+  handleDisconnect(client: BunNestWebSocketClient) {
+    this.room.delete(client);
+  }
+
+  /** On socket.io: this.server.emit("said", text). */
+  @SubscribeMessage("say")
+  say(@MessageBody() text: string) {
+    for (const one of this.room) one.emit("said", text);
+  }
+
+  /** An acknowledgement, unchanged from socket.io. */
+  @SubscribeMessage("save")
+  save(
+    @MessageBody() note: string,
+    @Ack() ack: WsAckFunction<[length: number]>,
+  ) {
+    ack(note.length);
+  }
+}
+```
+
+- **`@SubscribeMessage`, `@MessageBody` and `@Ack`** are unchanged.
+- **The room is a `Set` of clients**, filled as they connect. Each client has an `emit(event, ...args)`, as a socket.io socket does.
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/move-from-socket-io/app.module.ts"
+import { Module } from "@nestjs/common";
+import { ChatGateway } from "./chat.gateway";
+
+@Module({ providers: [ChatGateway] })
+export class AppModule {}
+```
+
+`main.ts` swaps `IoAdapter` for the HTTP adapter's own WebSocket adapter. Install it before `app.listen()`, which is when NestJS connects gateways:
+
+```ts title="main.ts" from="examples/docs/nest/websockets/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+app.useWebSocketAdapter(adapter.webSocketAdapter);
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## The client
+
+Each message on the connection is a JSON packet: `{"type":2,"data":["say","Lunch is ready"]}` is the event `say` with one argument. `client.ts` wraps that in the calls `socket.io-client` has, `on`, `emit` and `emitWithAck`, in seventy lines and no package. It runs in the browser as well:
+
+```ts title="client.ts" from="examples/docs/nest/how-to/move-from-socket-io/client.ts"
+import { z } from "zod";
+
+/** Any JSON value. */
+const Json = z.json();
+type JsonValue = z.output<typeof Json>;
+
+/** A stand-in for socket.io-client's socket. */
+type Listener = (...args: JsonValue[]) => void;
+
+/** One packet on the connection. */
+const Packet = z.object({
+  type: z.number(),
+  id: z.number().optional(),
+  data: z.array(Json),
+});
+
+const EVENT = 2;
+const ACK = 3;
+
+export class ChatSocket {
+  /** Resolves once the connection is open. */
+  readonly ready: Promise<void>;
+  private readonly socket: WebSocket;
+  private readonly listeners = new Map<string, Listener>();
+  private readonly waiting = new Map<number, (reply: JsonValue) => void>();
+  private nextId = 1;
+
+  constructor(url: string) {
+    this.socket = new WebSocket(url);
+    this.ready = new Promise((resolve) => {
+      this.socket.addEventListener("open", () => resolve());
+    });
+    this.socket.addEventListener("message", (message) => {
+      this.receive(Packet.parse(JSON.parse(String(message.data))));
+    });
+  }
+
+  /** Listens for an event, as socket.on does. */
+  on(event: string, listener: Listener) {
+    this.listeners.set(event, listener);
+  }
+
+  /** Sends an event, as socket.emit does. */
+  emit(event: string, ...args: JsonValue[]) {
+    this.send({ type: EVENT, data: [event, ...args] });
+  }
+
+  /** Sends an event and waits for its acknowledgement. */
+  emitWithAck(event: string, ...args: JsonValue[]) {
+    const id = this.nextId++;
+    const data = [event, ...args];
+    return new Promise<JsonValue>((resolve) => {
+      this.waiting.set(id, resolve);
+      this.send({ type: EVENT, id, data });
+    });
+  }
+
+  close() {
+    this.socket.close();
+  }
+
+  private send(packet: z.input<typeof Packet>) {
+    this.socket.send(JSON.stringify(packet));
+  }
+
+  private receive(packet: z.output<typeof Packet>) {
+    if (packet.type === ACK && packet.id !== undefined) {
+      this.waiting.get(packet.id)?.(packet.data[0] ?? null);
+      this.waiting.delete(packet.id);
+    } else if (packet.type === EVENT) {
+      const [event, ...args] = packet.data;
+      this.listeners.get(String(event))?.(...args);
+    }
+  }
+}
+```
+
+- **`type: 2`** is an event, and its `data` is the event's name, then its arguments.
+- **`id`** asks for an acknowledgement. The gateway's `ack(...)` comes back as `type: 3` with the same `id`.
+
+Create `try.ts`. Ada and Grace connect, Ada says something, and Grace hears it. Then Ada saves a note and waits for its acknowledgement:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/move-from-socket-io/try.ts"
+import { ChatSocket } from "./client";
+
+const url = "ws://localhost:3000/chat";
+const ada = new ChatSocket(url);
+const grace = new ChatSocket(url);
+await Promise.all([ada.ready, grace.ready]);
+
+const heard = new Promise((said) => grace.on("said", said));
+ada.emit("say", "Lunch is ready");
+console.log("grace heard:", await heard);
+
+const length = await ada.emitWithAck("save", "Buy bread");
+console.log("ada's note saved, length", length);
+
+ada.close();
+grace.close();
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+grace heard: Lunch is ready
+ada's note saved, length 9
+```
+
+## What else to check
+
+- **Reconnecting.** `socket.io-client` reconnects on its own. A `WebSocket` does not, so listen for its `close` event and open a new one.
+- **Long polling.** socket.io falls back to HTTP requests where WebSockets are blocked. Bun's WebSockets have no fallback.
+- **Exceptions** reach the client as they did: a thrown `WsException("nope")` arrives as the event `exception`, with `{ status: "error", message: "nope" }`.
+- **The client's address** is `client.data.ip`, and the upgrade request's headers are `client.data.headers`.
+
+## Next
+
+[NestJS WebSocket gateways on Bun](/nest/websockets/) explains the packets and the gateway's options.
+
+For the rest of an app on `@nestjs/platform-express`, read [Move a NestJS app from Express to Bun](/nest/how-to/move-from-express/).

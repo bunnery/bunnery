@@ -1,0 +1,237 @@
+---
+title: Make a NestJS POST safe to retry
+navTitle: Safe retries
+description: "Stop a retried NestJS POST on Bun from charging or creating twice: @Idempotent() runs the handler once per Idempotency-Key and replays its first answer."
+related:
+  - /cache/idempotency/
+  - /nest/cache/
+  - /nest/how-to/retry-failed-jobs/
+---
+
+A phone pays for an order, and the connection drops before the answer arrives. Did the payment go through? The app cannot tell, so it sends the request again, and the customer pays twice. An **idempotency key** prevents that: the client sends a unique value in an `Idempotency-Key` header, and the same value when it retries. In a NestJS app on Bun, `@Idempotent()` runs the handler for the first request with a key, keeps its answer, and gives that answer to every retry without running the handler again. In this page a retried payment is charged once.
+
+## Try it
+
+Make a project with @bunnery/cache, which keeps the answers:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/cache zod
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+What a payment carries, and a service that charges it. This one only counts the charges, so you can see how many happened:
+
+```ts title="payments.dto.ts" from="examples/docs/nest/how-to/safe-retries-with-idempotency-keys/payments.dto.ts"
+import { SchemaDto } from "@bunnery/nest";
+import { z } from "zod";
+
+const payment = z.object({
+  amount: z.number().int().positive(),
+});
+
+/** A payment, as a caller sends it: an amount in cents. */
+export class PaymentDto extends SchemaDto(payment) {}
+```
+
+```ts title="payments.service.ts" from="examples/docs/nest/how-to/safe-retries-with-idempotency-keys/payments.service.ts"
+import { Injectable } from "@nestjs/common";
+
+/** Charges a card: here, counts the charges. */
+@Injectable()
+export class PaymentsService {
+  private charges = 0;
+
+  charge(amount: number) {
+    this.charges += 1;
+    return { charge: this.charges, amount };
+  }
+}
+```
+
+Whose keys a request's are. Two callers may well both send `order-1001`, and those are two different orders:
+
+```ts title="accounts.service.ts" from="examples/docs/nest/how-to/safe-retries-with-idempotency-keys/accounts.service.ts"
+import type { BunRequest } from "@bunnery/nest";
+
+/** API tokens and their accounts: in your app, your sign-in. */
+const accounts = new Map([
+  ["token-ada", "acct-ada"],
+  ["token-grace", "acct-grace"],
+]);
+
+/** Whose keys a request's are: the account its token names. */
+export function accountOf(req: BunRequest) {
+  const token = req.get("authorization")?.replace(/^Bearer /, "");
+  return token ? accounts.get(token) : undefined;
+}
+```
+
+The controller marks its route:
+
+```ts title="payments.controller.ts" from="examples/docs/nest/how-to/safe-retries-with-idempotency-keys/payments.controller.ts"
+import { BunIdempotencyInterceptor, Idempotent } from "@bunnery/nest/cache";
+import { Body, Controller, Post, UseInterceptors } from "@nestjs/common";
+import { accountOf } from "./accounts.service";
+import { PaymentDto } from "./payments.dto";
+import { PaymentsService } from "./payments.service";
+
+@Controller("payments")
+@UseInterceptors(BunIdempotencyInterceptor)
+export class PaymentsController {
+  constructor(private readonly payments: PaymentsService) {}
+
+  @Post()
+  @Idempotent({ scope: accountOf, required: true })
+  pay(@Body() body: PaymentDto) {
+    return this.payments.charge(body.amount);
+  }
+}
+```
+
+- **`@UseInterceptors(BunIdempotencyInterceptor)`** does the work, on the routes marked `@Idempotent()` and no others. To use it on every controller, register it once as an `APP_INTERCEPTOR`.
+- **`scope: accountOf`** keeps each caller's keys apart. A request it answers `undefined` for gets `401`. The interceptor runs after your guards, so `scope` can read a user a guard put on the request.
+- **`required: true`** refuses a request with no key, rather than running it with no protection.
+
+The module gives the interceptor a cache to keep the answers in:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/safe-retries-with-idempotency-keys/app.module.ts"
+import { memoryDriver } from "@bunnery/cache";
+import { StandardValidationModule } from "@bunnery/nest";
+import { BunCacheModule } from "@bunnery/nest/cache";
+import { Module } from "@nestjs/common";
+import { PaymentsController } from "./payments.controller";
+import { PaymentsService } from "./payments.service";
+
+@Module({
+  imports: [
+    BunCacheModule.forRoot({ driver: memoryDriver() }),
+    StandardValidationModule,
+  ],
+  controllers: [PaymentsController],
+  providers: [PaymentsService],
+})
+export class AppModule {}
+```
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. Ada pays, and retries with the same key. Grace pays with a key of the same name. Ada then reuses her key for a different payment, pays with no key, and a stranger tries too:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/safe-retries-with-idempotency-keys/try.ts"
+import { z } from "zod";
+
+const url = "http://localhost:3000/payments";
+
+/** A payment, or a refusal with its code or its title. */
+const Answer = z.object({
+  code: z.string().optional(),
+  title: z.string().optional(),
+});
+
+/** Pays as someone, with a key or without, and prints the answer. */
+async function pay(who: string, amount: number, key = "") {
+  const headers = new Headers({
+    authorization: `Bearer token-${who}`,
+    "content-type": "application/json",
+  });
+  if (key) headers.set("idempotency-key", key);
+  const answer = await fetch(url, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ amount }),
+  });
+  const replayed = answer.headers.get("idempotent-replayed");
+  const text = await answer.text();
+  const body = Answer.parse(JSON.parse(text));
+  const said = body.code ?? body.title ?? text;
+  console.log(who, answer.status, replayed ?? "-", said);
+}
+
+await pay("ada", 2500, "order-1001"); // the first try
+await pay("ada", 2500, "order-1001"); // a retry
+await pay("grace", 900, "order-1001"); // her own order-1001
+await pay("ada", 4000, "order-1001"); // another payment
+await pay("ada", 2500); // no key at all
+await pay("nobody", 2500, "order-1001"); // not signed in
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+ada 201 - {"charge":1,"amount":2500}
+ada 201 true {"charge":1,"amount":2500}
+grace 201 - {"charge":2,"amount":900}
+ada 422 - idempotency-key-reused
+ada 400 - idempotency-key-missing
+nobody 401 - Unauthorized
+```
+
+Ada's retry got her first answer back, marked `Idempotent-Replayed: true`, and charge 2 is Grace's. The card was charged twice in all, once for each of them.
+
+## What each answer means
+
+| Answer                                                   | Why                                              | What the client does                 |
+| -------------------------------------------------------- | ------------------------------------------------ | ------------------------------------ |
+| The first answer again, with `Idempotent-Replayed: true` | A retry of a request that already ran            | Nothing: it worked                   |
+| `409 idempotency-key-in-flight`                          | The first request with this key is still running | Waits for `Retry-After`, and retries |
+| `422 idempotency-key-reused`                             | The key was used for a different request         | Makes a new key for a new request    |
+| `400 idempotency-key-missing`                            | `required: true` and no key                      | Sends one                            |
+
+An error the handler answers with a `4xx`, such as a card that is refused, is kept and replayed like a success, because a retry would get the same answer. A `5xx` is not kept, so a retry runs again.
+
+## Go live
+
+The memory cache here lives in one process. Behind a load balancer, a retry can reach another copy of your app, which has never seen the key and runs the payment again; the app warns about it on the first marked request. Give `BunCacheModule` a driver every copy shares, such as Redis or Postgres. [Keep the NestJS cache in Redis on Bun](/nest/how-to/cache-with-redis/) shows how.
+
+## Next
+
+[Idempotency keys for a Bun API](/cache/idempotency/) explains the rules behind each answer, without NestJS.

@@ -1,0 +1,216 @@
+---
+title: Keep the NestJS cache in Redis on Bun
+navTitle: Cache in Redis
+description: Share one NestJS cache between every copy of your app on Bun by keeping it in Redis instead of memory, with the same @Cacheable and interceptor code.
+related:
+  - /nest/how-to/cache-get-responses/
+  - /cache/storage/
+  - /cache/how-to/cache-database-queries-with-redis/
+---
+
+A cache in memory belongs to one process. When two copies of your NestJS app run behind a load balancer, each fills its own, and clearing one leaves the other stale. Keep the cache in Redis, a fast store every copy can reach, and they share it. In this page two copies of an app run side by side, and the second answers from what the first stored. Only the module changes: your controllers, `@Cacheable` and `BunCacheInterceptor` stay as they are.
+
+**You will need** a Redis server. If you have Docker, `docker run -d -p 6379:6379 redis` starts one on your computer. Its address is then `redis://localhost:6379`.
+
+## Steps
+
+Make a project with @bunnery/cache:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/cache
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+Put the Redis address in a file called `.env`, which Bun reads when your app starts:
+
+```text title=".env"
+REDIS_URL=redis://localhost:6379
+```
+
+The service and the controller are the ones from [Cache NestJS GET responses on Bun](/nest/how-to/cache-get-responses/):
+
+```ts title="prices.service.ts" from="examples/docs/nest/how-to/cache-with-redis/prices.service.ts"
+import { Injectable } from "@nestjs/common";
+
+@Injectable()
+export class PricesService {
+  /** Prices in cents, by item. */
+  private readonly cents = new Map([
+    ["apple", 300],
+    ["pear", 450],
+  ]);
+
+  /** A slow lookup, as a real database would be. */
+  async find(item: string) {
+    await Bun.sleep(100);
+    return { item, cents: this.cents.get(item) ?? 0 };
+  }
+
+  /** Takes ten percent off every price. */
+  sale() {
+    for (const [item, cents] of this.cents) {
+      this.cents.set(item, Math.round(cents * 0.9));
+    }
+  }
+}
+```
+
+```ts title="prices.controller.ts" from="examples/docs/nest/how-to/cache-with-redis/prices.controller.ts"
+import type { Cache } from "@bunnery/nest/cache";
+import {
+  BunCacheInterceptor,
+  CacheTags,
+  CacheTTL,
+  InjectCache,
+} from "@bunnery/nest/cache";
+import {
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  UseInterceptors,
+} from "@nestjs/common";
+import { PricesService } from "./prices.service";
+
+@Controller("prices")
+@UseInterceptors(BunCacheInterceptor)
+export class PricesController {
+  constructor(
+    private readonly prices: PricesService,
+    @InjectCache() private readonly cache: Cache,
+  ) {}
+
+  @Get(":item")
+  @CacheTTL(60_000)
+  @CacheTags("prices")
+  find(@Param("item") item: string) {
+    return this.prices.find(item);
+  }
+
+  @Post("sale")
+  @HttpCode(200)
+  async sale() {
+    this.prices.sale();
+    await this.cache.invalidateTags(["prices"]);
+    return { sale: true };
+  }
+}
+```
+
+The module is where Redis comes in:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/cache-with-redis/app.module.ts"
+import { redisDriver } from "@bunnery/cache";
+import { BunCacheModule } from "@bunnery/nest/cache";
+import { Module } from "@nestjs/common";
+import { PricesController } from "./prices.controller";
+import { PricesService } from "./prices.service";
+
+const local = "redis://localhost:6379";
+
+@Module({
+  imports: [
+    BunCacheModule.forRootAsync({
+      useFactory: () => ({
+        driver: redisDriver({ url: Bun.env.REDIS_URL ?? local }),
+        namespace: "my-app",
+        timeout: 500,
+      }),
+    }),
+  ],
+  controllers: [PricesController],
+  providers: [PricesService],
+})
+export class AppModule {}
+```
+
+`main.ts` reads its port from `PORT`, so you can start two copies:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/cache-with-redis/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const port = Number(Bun.env.PORT ?? 3000);
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+app.enableShutdownHooks();
+await app.listen(port);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+`try.ts` asks the first copy for a price, then the second:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/cache-with-redis/try.ts"
+const first = "http://localhost:3000/prices/apple";
+const second = "http://localhost:3001/prices/apple";
+
+for (const url of [first, second]) {
+  const answer = await fetch(url);
+  const cache = answer.headers.get("x-cache");
+  console.log(url, cache, await answer.text());
+  await Bun.sleep(50); // the cache stores just after this
+}
+```
+
+Start the two copies, each in its own terminal, then run `try.ts` in a third:
+
+```sh title="Terminal" needs="a Redis server"
+bun main.ts
+PORT=3001 bun main.ts
+bun try.ts
+```
+
+`try.ts` prints:
+
+```text
+http://localhost:3000/prices/apple MISS {"item":"apple","cents":300}
+http://localhost:3001/prices/apple HIT {"item":"apple","cents":300}
+```
+
+The second copy never ran its controller. It found the first copy's answer in Redis. A sale started on either copy clears the tag in Redis, so both see the new prices.
+
+## What the important lines do
+
+- **`forRootAsync({ useFactory })`** builds the cache's options when the app starts, not when the file loads. With `@nestjs/config`, add `imports: [ConfigModule]` and `inject: [ConfigService]`, and read the address from it.
+- **`redisDriver({ url })`** keeps every entry in Redis. Redis removes an entry itself when its time is up.
+- **`namespace: "my-app"`** keeps these entries apart from anything else in the same Redis.
+- **`timeout: 500`** gives up on Redis after half a second. A Redis that stops answering then slows a request by that much, not the default two seconds, and the route runs as if nothing were cached.
+- **`app.enableShutdownHooks()`** lets the module close its Redis connection when the app stops.
+
+## Go live
+
+- **Set `REDIS_URL` where your host keeps settings.** A managed Redis address usually starts with `rediss://` (with two s), which means the connection is encrypted.
+- **Cap Redis's memory** with its `maxmemory` setting and `maxmemory-policy volatile-lru`. Redis then evicts entries that have an expiry first. [Pick a Bun cache store: memory, Redis or SQL](/cache/storage/) lists the other drivers, Postgres and SQLite among them.
+
+## Next
+
+[Rate limit a NestJS app on Bun](/nest/security/) refuses callers who ask too often, and can count them in the same Redis.

@@ -1,0 +1,211 @@
+---
+title: Apply NestJS middleware to some routes on Bun
+navTitle: Apply middleware
+description: Run NestJS middleware on Bun for one path, one method or one controller, leave some routes out with exclude(), and know what forRoutes() matches.
+related:
+  - /nest/adapter/
+  - /nest/differences-from-express/
+  - /nest/how-to/raise-the-body-limit-for-one-route/
+---
+
+NestJS middleware runs before a route's guards and handler, for the routes you name in `forRoutes()`. On Bun, @bunnery/nest's adapter matches those routes as `@nestjs/platform-express` does on Node, so a module written for Express keeps its meaning. In this page one middleware runs for `POST /cats` and every route of a controller but one, and `try.ts` shows which requests it ran for.
+
+## When to use it
+
+- **Work for a group of routes**: an audit log for writes, a header for one area, a request id.
+- **Work that needs Nest's injection**: a class middleware can take services in its constructor.
+- **For a decision on each request, use a guard**: [Require a role in NestJS on Bun](/nest/how-to/require-a-role/) shows one. A guard knows which handler will run; a middleware does not.
+
+## Try it
+
+Make a project:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The middleware adds a header naming the request, so you can see where it ran:
+
+```ts title="audit.middleware.ts" from="examples/docs/nest/how-to/apply-middleware/audit.middleware.ts"
+import type { BunRequest, BunResponse } from "@bunnery/nest";
+import type { NestMiddleware } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
+
+@Injectable()
+export class AuditMiddleware implements NestMiddleware {
+  use(req: BunRequest, res: BunResponse, next: () => void) {
+    res.setHeader("x-audited", `${req.method} ${req.path}`);
+    next();
+  }
+}
+```
+
+Two controllers:
+
+```ts title="cats.controller.ts" from="examples/docs/nest/how-to/apply-middleware/cats.controller.ts"
+import { Controller, Get, Param, Post } from "@nestjs/common";
+
+@Controller("cats")
+export class CatsController {
+  @Get()
+  list() {
+    return ["Tom", "Felix"];
+  }
+
+  @Get(":id")
+  one(@Param("id") id: string) {
+    return { id };
+  }
+
+  @Post()
+  add() {
+    return { added: true };
+  }
+}
+```
+
+```ts title="users.controller.ts" from="examples/docs/nest/how-to/apply-middleware/users.controller.ts"
+import { Controller, Get } from "@nestjs/common";
+
+@Controller("users")
+export class UsersController {
+  @Get("me")
+  me() {
+    return { name: "Ada" };
+  }
+
+  @Get("login")
+  login() {
+    return { form: "sign in" };
+  }
+}
+```
+
+The module applies it:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/apply-middleware/app.module.ts"
+import type { MiddlewareConsumer, NestModule } from "@nestjs/common";
+import { Module, RequestMethod } from "@nestjs/common";
+import { AuditMiddleware } from "./audit.middleware";
+import { CatsController } from "./cats.controller";
+import { UsersController } from "./users.controller";
+
+@Module({ controllers: [CatsController, UsersController] })
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer
+      .apply(AuditMiddleware)
+      .exclude("users/login")
+      .forRoutes({ path: "cats", method: RequestMethod.POST }, UsersController);
+  }
+}
+```
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It calls five routes and prints the header, or `-` where the middleware did not run:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/apply-middleware/try.ts"
+const calls = [
+  ["GET", "/cats"],
+  ["POST", "/cats"],
+  ["GET", "/cats/1"],
+  ["GET", "/users/me"],
+  ["GET", "/users/login"],
+];
+
+for (const [method, path] of calls) {
+  const answer = await fetch(`http://localhost:3000${path}`, {
+    method,
+  });
+  const audited = answer.headers.get("x-audited") ?? "-";
+  console.log(method.padEnd(4), path.padEnd(12), audited);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+GET  /cats        -
+POST /cats        POST /cats
+GET  /cats/1      -
+GET  /users/me    GET /users/me
+GET  /users/login -
+```
+
+## What `forRoutes()` matches
+
+- **`{ path: "cats", method: RequestMethod.POST }`** runs for that method on that route alone: `POST /cats`, not `GET /cats`, and not `/cats/1`.
+- **A controller**, `UsersController`, runs for each of its routes, with their own methods.
+- **A string**, `forRoutes("cats")`, runs for every method on `/cats` and on everything under it, `/cats/1` included, as Express's `app.use("/cats", …)` does. It is the only form that matches a prefix. To match a prefix for one method, say so in the path: `{ path: "cats{/*rest}", method }`.
+- **`"*"`** runs for every request. With `app.setGlobalPrefix("api")`, it runs for `/api`, `/api/` and everything under `/api`, once for each request.
+
+## What `exclude()` leaves out
+
+- **`exclude("users/login")`** skips the middleware for the paths that route serves: `/users/login`, and `/users/LOGIN` and `/users/login/` too, since routes match without case and with or without the last slash by default.
+- **With `router: { caseSensitive: true }`** on the adapter, routes match case, and so does `exclude()`: `/users/LOGIN` is then not a route, and not skipped.
+- **An exclusion takes a method too**: `exclude({ path: "cats", method: RequestMethod.GET })`.
+
+## Before you go live
+
+1. **Keep middleware short.** It runs before the route's guards, so a check that refuses requests belongs in a guard, where a refused request costs nothing more.
+2. **Call `next()` once,** or end the answer. A middleware that does neither leaves the request waiting; [Set a request timeout in NestJS on Bun](/nest/how-to/set-a-request-timeout/) ends such a request.
+
+## Not working?
+
+- **The middleware does not run for `/cats/1`.** An object or a controller in `forRoutes()` matches routes, not prefixes. Use the string `"cats"`, or a path ending in `{/*rest}`.
+- **The middleware runs where you excluded it.** Write the excluded path as the route is written, without the global prefix and without a leading `/`.
+
+## Next
+
+[NestJS on Bun vs Express: what changes](/nest/differences-from-express/) lists where @bunnery/nest's adapter and Express differ.

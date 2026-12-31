@@ -1,0 +1,135 @@
+---
+title: Plurals and select in ICU messages for Bun
+navTitle: Messages
+description: Write messages once in English with ICU plurals, select, numbers and tags using @bunnery/i18n's defineMessages, and see how each language picks the right form.
+related:
+  - /i18n/quick-start/
+  - /i18n/formatting/
+  - /i18n/choosing-a-language/
+---
+
+"1 items" is the classic bug of an app that glues words to numbers. And English has only two forms, where Polish has four and Arabic six, so code that picks the word with `count === 1` cannot be translated at all. @bunnery/i18n writes each message as one string in ICU MessageFormat, the format translation tools and FormatJS use. The message holds every form, and each language picks its own by its rules.
+
+## Messages or strings in code
+
+|                          | Strings put together in code                   | ICU messages                                                      |
+| ------------------------ | ---------------------------------------------- | ----------------------------------------------------------------- |
+| Plurals                  | `count === 1 ? "item" : "items"`: English only | `{count, plural, one {…} other {…}}`: each language has its forms |
+| Word order               | Fixed by the code                              | The translator moves `{name}` where the language needs it         |
+| A link inside a sentence | Three strings, translated apart                | One sentence with `<link>…</link>` around the words               |
+| Checked                  | Never                                          | Every translation against the English, as the app starts          |
+
+## Try it
+
+```sh title="Terminal"
+mkdir messages
+cd messages
+bun init -y
+bun add @bunnery/i18n
+```
+
+Create `messages.ts`, with the English and a Polish translation of two messages:
+
+```ts title="messages.ts" from="examples/docs/i18n/messages/messages.ts"
+import { createI18n, defineMessages } from "@bunnery/i18n";
+
+// The English, written once. Each comment is a note for translators.
+export const ORDER = defineMessages("order", {
+  /** How many items the order holds. */
+  items: "{count, plural, =0 {No items} one {# item} other {# items}}",
+  /** Who shipped it; role is "driver" or "shop". */
+  shipped:
+    "{role, select, driver {Your driver} shop {The shop} other {Someone}} shipped it",
+  /** The price, already written with its currency: "€19.99". */
+  total: "Total: {amount}",
+  /** How many people bought it this week, a large number. */
+  bought: "{people, number, compact} people bought this",
+  /** When it arrives; day is a date. */
+  arrives: "It arrives on {day, date, long}",
+  /** A link to the terms, around the words that are the link. */
+  terms: "Read the <link>terms of sale</link>",
+});
+
+export const i18n = createI18n({
+  catalogues: [ORDER],
+  messages: {
+    pl: {
+      "order.items":
+        "{count, plural, =0 {Brak produktów} one {# produkt} few {# produkty} many {# produktów} other {# produktu}}",
+      "order.total": "Razem: {amount}",
+    },
+  },
+});
+```
+
+Create `show.ts`, which shows every message in English and in Polish:
+
+```ts title="show.ts" from="examples/docs/i18n/messages/show.ts"
+import { i18n, ORDER } from "./messages";
+
+const day = new Date("2026-03-14T12:00:00Z");
+
+for (const locale of ["en", "pl"]) {
+  const { t, rich, format } = i18n.forLocale(locale);
+  console.log(`--- ${locale}`);
+  for (const count of [0, 1, 3, 5, 22]) {
+    console.log(t(ORDER.items, { count }));
+  }
+  console.log(t(ORDER.shipped, { role: "driver" }));
+  const amount = format.number(19.99, { style: "currency", currency: "EUR" });
+  console.log(t(ORDER.total, { amount }));
+  console.log(t(ORDER.bought, { people: 12_400 }));
+  console.log(t(ORDER.arrives, { day }));
+  const link = (words: readonly string[]) => `[${words.join("")}](/terms)`;
+  console.log(rich(ORDER.terms, { link }).join(""));
+}
+```
+
+```sh title="Terminal"
+bun show.ts
+```
+
+```text title="You should see"
+--- en
+No items
+1 item
+3 items
+5 items
+22 items
+Your driver shipped it
+Total: €19.99
+12K people bought this
+It arrives on March 14, 2026
+Read the [terms of sale](/terms)
+--- pl
+Brak produktów
+1 produkt
+3 produkty
+5 produktów
+22 produkty
+Your driver shipped it
+Razem: 19,99 €
+12 tys. people bought this
+It arrives on 14 marca 2026
+Read the [terms of sale](/terms)
+```
+
+Polish says `3 produkty` and `22 produkty`, but `5 produktów`: its `few` form covers numbers ending in 2 to 4, except 12 to 14. The other Polish lines have no translation yet, so they show the English, with Polish numbers and dates.
+
+## The forms
+
+- **`{name}`** puts a value in.
+- **`{count, plural, =0 {…} one {…} other {…}}`** picks a form by the number. `=0` matches exactly zero, `#` is the number, and the categories are the language's own: English uses `one` and `other`, Polish adds `few` and `many`. A translation that misses a category its language needs is refused, so no Polish reader sees a wrong form.
+- **`{role, select, driver {…} shop {…} other {…}}`** picks a form by a word, for a gender, a kind or a state. `other` is required.
+- **`{people, number, compact}`** writes a number: `compact` (`12K`), `integer` or `percent`. A price has no style of its own: write it with [the formatters](/i18n/formatting/) and pass the text, as `total` does.
+- **`{day, date, long}`** writes a date: `short`, `medium`, `long` or `full`. `{at, time, short}` writes a time.
+- **`<link>…</link>`** marks words for `rich()`, which hands them to your function: here it makes a Markdown link. In React the function returns an element.
+- **`'`** quotes: `'{name}'` shows `{name}` as it is, and `''` is one apostrophe. An apostrophe anywhere else, as in `It's`, is itself.
+
+## Typed from the English
+
+`t(ORDER.items, { count })` is checked by TypeScript against the English: `count` must be a number, `role` must be given, and a misspelled argument does not compile. A translator cannot add an argument either: `createI18n` refuses a Polish message that names one the English does not have.
+
+## Next
+
+[Format dates, numbers and currency per locale](/i18n/formatting/) writes values on their own, outside a sentence.

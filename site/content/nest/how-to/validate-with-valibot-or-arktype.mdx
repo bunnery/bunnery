@@ -1,0 +1,216 @@
+---
+title: Validate NestJS requests with valibot or arktype
+navTitle: valibot, arktype or yup
+description: Check NestJS request bodies on Bun with valibot, arktype or yup instead of zod, through the same pipe and the same 400 answer listing every problem.
+related:
+  - /nest/validation/
+  - /common/validation-libraries/
+  - /nest/how-to/validate-params-query-and-headers/
+---
+
+[Validate NestJS request bodies with zod](/nest/validation/) checks a request body with a zod schema. Your team may use another schema library. @bunnery/nest's `SchemaDto()` and its pipe take a schema from valibot, arktype or yup as it is, because all four follow [Standard Schema](https://standardschema.dev), a shared format for "check this value and say what is wrong". In this page the same sign-up rule is written in each of the three, and each answers a bad request with the same `400`.
+
+## Try it
+
+Make a project:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The controller and the module are the zod page's, and do not change with the library:
+
+```ts title="signups.controller.ts" from="examples/docs/nest/how-to/validate-with-valibot-or-arktype/signups.controller.ts"
+import { Body, Controller, Post } from "@nestjs/common";
+import { SignupDto } from "./signups.dto";
+
+@Controller("signups")
+export class SignupsController {
+  @Post()
+  create(@Body() body: SignupDto) {
+    return { welcome: body.email, nextYear: body.age + 1 };
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/validate-with-valibot-or-arktype/app.module.ts"
+import { StandardValidationModule } from "@bunnery/nest";
+import { Module } from "@nestjs/common";
+import { SignupsController } from "./signups.controller";
+
+@Module({
+  imports: [StandardValidationModule],
+  controllers: [SignupsController],
+})
+export class AppModule {}
+```
+
+`check.ts` starts the app without a port and sends it two sign-ups, a good one and one with two mistakes, through the adapter's `fetch()`:
+
+```ts title="check.ts" from="examples/docs/nest/how-to/validate-with-valibot-or-arktype/check.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.init();
+
+const tries = [
+  { email: "ada@example.com", age: 36 },
+  { email: "ada", age: 9 },
+];
+for (const body of tries) {
+  const answer = await adapter.fetch("/signups", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  console.log(answer.status, await answer.text());
+}
+await app.close();
+```
+
+Now write the rule in your library. Each tab installs one major version, so the messages you see match the page. The rule is the same in every tab: an `email` that is an email address, and an `age`, a whole number of at least 13.
+
+<Tabs>
+<Tab title="valibot">
+
+valibot puts each rule in a `v.pipe()`. Each rule is a function of its own, so a browser bundle carries only the rules you import.
+
+```sh title="Terminal"
+bun add valibot@1
+```
+
+```ts title="signups.dto.ts" from="examples/docs/nest/how-to/validate-with-valibot-or-arktype/signups.dto.ts"
+import { SchemaDto } from "@bunnery/nest";
+import * as v from "valibot";
+
+const signup = v.object({
+  email: v.pipe(v.string(), v.email()),
+  age: v.pipe(v.number(), v.integer(), v.minValue(13)),
+});
+
+/** What a caller sends to sign up. */
+export class SignupDto extends SchemaDto(signup) {}
+```
+
+```sh title="Terminal"
+bun check.ts
+```
+
+```text title="You should see"
+201 {"welcome":"ada@example.com","nextYear":37}
+400 {"error":"Validation failed","issues":[{"target":"body","message":"Invalid value (email)","path":"email"},{"target":"body","message":"Invalid value (min_value)","path":"age"}]}
+```
+
+</Tab>
+<Tab title="arktype">
+
+arktype writes a rule the way TypeScript writes a type: `"number.integer >= 13"` is a whole number of at least 13.
+
+```sh title="Terminal"
+bun add arktype@2
+```
+
+```ts title="signups.dto.ts" from="examples/docs/nest/how-to/validate-with-valibot-or-arktype/arktype/signups.dto.ts"
+import { SchemaDto } from "@bunnery/nest";
+import { type } from "arktype";
+
+const signup = type({
+  email: "string.email",
+  age: "number.integer >= 13",
+});
+
+/** What a caller sends to sign up. */
+export class SignupDto extends SchemaDto(signup) {}
+```
+
+```sh title="Terminal"
+bun check.ts
+```
+
+```text title="You should see"
+201 {"welcome":"ada@example.com","nextYear":37}
+400 {"error":"Validation failed","issues":[{"target":"body","message":"Invalid value (min)","path":"age"},{"target":"body","message":"Invalid value (pattern)","path":"email"}]}
+```
+
+</Tab>
+<Tab title="yup">
+
+yup chains its rules, and a field is optional until you add `.required()`.
+
+```sh title="Terminal"
+bun add yup@1
+```
+
+```ts title="signups.dto.ts" from="examples/docs/nest/how-to/validate-with-valibot-or-arktype/yup/signups.dto.ts"
+import { SchemaDto } from "@bunnery/nest";
+import { number, object, string } from "yup";
+
+const signup = object({
+  email: string().email().required(),
+  age: number().integer().min(13).required(),
+});
+
+/** What a caller sends to sign up. */
+export class SignupDto extends SchemaDto(signup) {}
+```
+
+```sh title="Terminal"
+bun check.ts
+```
+
+```text title="You should see"
+201 {"welcome":"ada@example.com","nextYear":37}
+400 {"error":"Validation failed","issues":[{"target":"body","message":"email must be a valid email","path":"email"},{"target":"body","message":"age must be greater than or equal to 13","path":"age"}]}
+```
+
+</Tab>
+</Tabs>
+
+Each library found both mistakes, and the answer has the same shape every time: one issue for each, with the field it belongs to. The method never ran for the second sign-up. In every library, `body.age` in the controller is typed as a `number`, read from the schema.
+
+## Why some messages say "Invalid value"
+
+valibot's and arktype's own messages repeat the value they refused: `Invalid email: Received "ada"`. @bunnery/nest replaces any message that quotes what the caller sent with `Invalid value (<code>)`, where the code names the rule that failed. That way a password typed into the wrong field never ends up in an answer or a log. yup's messages name the field and not its value, so they stay.
+
+To show your own text, give it to the rule. It quotes nothing, so it is kept:
+
+```ts
+import * as v from "valibot";
+
+const message = "Enter an email address";
+export const email = v.pipe(v.string(), v.email(message));
+```
+
+## Next
+
+[Validate params, query and headers in NestJS](/nest/how-to/validate-params-query-and-headers/) checks the rest of a request with the same schemas, in one decorator.

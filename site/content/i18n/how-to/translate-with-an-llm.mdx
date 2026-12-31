@@ -1,0 +1,139 @@
+---
+title: Translate app text with an LLM in Bun
+navTitle: With a language model
+description: Translate missing messages with any language model through one completion function with @bunnery/i18n's llmTranslator, checked against the English before use.
+related:
+  - /i18n/machine-translation/
+  - /i18n/how-to/translate-with-deepl/
+  - /i18n/messages/
+---
+
+A language model translates well when it knows what it must not touch: `{name}`, the forms of a plural, the tags around a link. @bunnery/i18n's `llmTranslator` writes that prompt for you, sends all of a language's missing messages in one request, and reads the model's answer back. It calls a function you give it to reach the model, so it works with any provider or SDK, and the package depends on none of them. Every answer is then checked against the English, so a placeholder the model dropped never reaches a reader.
+
+## Try it
+
+```sh title="Terminal"
+mkdir shop-languages
+cd shop-languages
+bun init -y
+bun add @bunnery/i18n zod
+```
+
+The app's English, as in the quick start:
+
+```ts title="messages.ts" from="examples/docs/i18n/how-to/translate-with-an-llm/messages.ts"
+import { defineMessages } from "@bunnery/i18n";
+
+// The shop's English, written once. Each comment is a note for translators.
+export const SHOP = defineMessages("shop", {
+  /** Greets the visitor by first name. */
+  hello: "Hello, {name}!",
+  /** How many items are in the basket. */
+  basket: "{count, plural, one {# item} other {# items}} in your basket",
+});
+```
+
+Create `model.ts`, a stand-in for a model so this runs without a key. It answers the way a model does, with a JSON array in a code fence:
+
+````ts title="model.ts" from="examples/docs/i18n/how-to/translate-with-an-llm/model.ts"
+// A stand-in for a language model, so this runs without a key: it
+// knows the German of two sentences, and answers as a model would,
+// with a JSON array of strings in a code fence.
+const german: Record<string, string> = {
+  "Hello, {name}!": "Hallo, {name}!",
+  "{count, plural, one {# item} other {# items}} in your basket":
+    "{count, plural, one {# Artikel} other {# Artikel}} im Warenkorb",
+};
+
+/** Answers a prompt: the German of each sentence it names, in order. */
+export async function complete(prompt: string) {
+  const asked = Object.keys(german)
+    .filter((english) => prompt.includes(JSON.stringify(english)))
+    .toSorted((a, b) => prompt.indexOf(a) - prompt.indexOf(b));
+  console.log(`  the model was asked for ${asked.length} messages`);
+  const answer = JSON.stringify(asked.map((english) => german[english]));
+  const fence = "```";
+  return `${fence}json\n${answer}\n${fence}`;
+}
+````
+
+Create `translate.ts`, which offers German and has no German of its own:
+
+```ts title="translate.ts" from="examples/docs/i18n/how-to/translate-with-an-llm/translate.ts"
+import { createI18n } from "@bunnery/i18n";
+import { llmTranslator } from "@bunnery/i18n/llm";
+import { SHOP } from "./messages";
+import { complete } from "./model";
+
+const i18n = createI18n({
+  catalogues: [SHOP],
+  locales: ["en", "de"],
+  translate: llmTranslator({ name: "stand-in", complete }),
+});
+
+const de = i18n.forLocale("de");
+await i18n.ready("de");
+
+console.log(de.t(SHOP.hello, { name: "Ada" }));
+console.log(de.t(SHOP.basket, { count: 3 }));
+console.log("by:", i18n.provenance("de", "shop.hello")?.translator);
+i18n.close();
+```
+
+```sh title="Terminal"
+bun translate.ts
+```
+
+```text title="You should see"
+  the model was asked for 2 messages
+Hallo, Ada!
+3 Artikel im Warenkorb
+by: stand-in
+```
+
+- **One request** carried both messages. The prompt asks the model to keep every placeholder, tag and plural selector, to give a plural each form German uses, and to answer with a JSON array of strings, in order.
+- **The answer is read** out of a code fence or any text around it. An answer with no array, or with the wrong number of strings, fails the whole request, and the English shows until it is asked again.
+- **`name`** is what `provenance()` records, so you can tell which model wrote a text.
+
+## Use a real model
+
+Replace the stand-in with a function that sends the prompt to your model and returns the text of its answer. For a chat API that takes JSON, it looks like this, and `translate` goes in `createI18n`'s options as before:
+
+```ts title="real-model.ts" from="examples/docs/i18n/how-to/translate-with-an-llm/real-model.ts"
+import { llmTranslator } from "@bunnery/i18n/llm";
+import { z } from "zod";
+
+/** The answer of a chat API that takes and gives JSON. */
+const ModelAnswer = z.object({ text: z.string() });
+
+export const translate = llmTranslator({
+  name: "my-model",
+  complete: async (prompt, { signal }) => {
+    const response = await fetch(Bun.env.MODEL_URL!, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${Bun.env.MODEL_KEY}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ prompt }),
+      signal,
+    });
+    if (response.status === 401 || response.status === 403) {
+      const refused = new Error(`model API answered ${response.status}`);
+      throw Object.assign(refused, { retryable: false });
+    }
+    const answer = ModelAnswer.parse(await response.json());
+    return answer.text;
+  },
+});
+```
+
+- **Pass `signal` on**, so a request that runs past ten seconds is stopped.
+- **`retryable: false`** on an error says another try would meet the same refusal, such as a wrong key. The translator stops for a minute at once, instead of trying three more times.
+- **Shape the body and the answer** for your provider: its own SDK works the same way, as long as the function returns the answer's text.
+
+Keep the key in the environment, never in the code.
+
+## Next
+
+[Fill missing translations automatically](/i18n/machine-translation/) explains when a translation is asked for, how it is checked and how long it is kept.

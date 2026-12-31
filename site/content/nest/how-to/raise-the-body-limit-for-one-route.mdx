@@ -1,0 +1,174 @@
+---
+title: Allow a larger body on one NestJS route
+navTitle: Larger body, one route
+description: Keep a small body limit for the whole NestJS app on Bun and raise it for one route, such as an import, with requestParsing() and a body read on demand.
+related:
+  - /nest/how-to/limit-request-body-size/
+  - /nest/adapter/
+  - /nest/uploads/
+---
+
+A small body limit protects every route of your app, but one route may need more: an import of a few thousand rows, a large form. You do not want to raise the limit for the whole app to serve that one route. In this page the app refuses bodies over 16 KB, and `POST /import` alone takes up to 5 MB.
+
+## When to use it
+
+- **One route takes large bodies**, and the rest take small ones.
+- **You already set a limit**, as [Limit request body size in NestJS on Bun](/nest/how-to/limit-request-body-size/) shows. Lowering the limit for one route needs only the middleware below; raising it needs the two settings in `main.ts` too.
+- **For files, use uploads instead**: [Upload files in NestJS on Bun](/nest/uploads/) has its own size limits for each file.
+
+## Try it
+
+Make a project:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+Two routes that take a list of rows:
+
+```ts title="import.controller.ts" from="examples/docs/nest/how-to/raise-the-body-limit-for-one-route/import.controller.ts"
+import { Body, Controller, HttpCode, Post } from "@nestjs/common";
+
+interface Rows {
+  rows: string[];
+}
+
+@Controller()
+export class ImportController {
+  @Post("import")
+  @HttpCode(200)
+  load(@Body() body: Rows) {
+    return { imported: body.rows.length };
+  }
+
+  @Post("notes")
+  @HttpCode(200)
+  save(@Body() body: Rows) {
+    return { saved: body.rows.length };
+  }
+}
+```
+
+The module gives `/import` a limit of its own:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/raise-the-body-limit-for-one-route/app.module.ts"
+import type { MiddlewareConsumer, NestModule } from "@nestjs/common";
+import { requestParsing } from "@bunnery/nest";
+import { Module } from "@nestjs/common";
+import { ImportController } from "./import.controller";
+
+const bigBody = requestParsing({
+  parseBody: { maxContentLength: "5mb" },
+});
+
+@Module({ controllers: [ImportController] })
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(bigBody).forRoutes("import");
+  }
+}
+```
+
+`main.ts` sets the app's limit and lets a route change it:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/raise-the-body-limit-for-one-route/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter(0, {
+  request: {
+    parseBody: { maxContentLength: "16kb" },
+    deferBody: true,
+  },
+});
+const app = await NestFactory.create(AppModule, adapter, {
+  bodyParser: false,
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It sends the same body of about 20 KB to both routes:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/raise-the-body-limit-for-one-route/try.ts"
+const rows = Array.from({ length: 2000 }, (_, i) => `row ${i}`);
+const body = JSON.stringify({ rows }); // about 20 KB
+
+for (const path of ["/import", "/notes"]) {
+  const answer = await fetch(`http://localhost:3000${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body,
+  });
+  console.log(path, answer.status, await answer.text());
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/import 200 {"imported":2000}
+/notes 413 {"statusCode":413,"message":"Request body exceeds the maximum allowed size of 16384 bytes (received 20900 bytes)"}
+```
+
+`/import` read the whole body, and `/notes` refused it with the app's limit.
+
+## The lines that matter
+
+- **`requestParsing({ parseBody })`** is middleware from @bunnery/nest. It sets how the requests of the routes it is applied to are read, and leaves the adapter's options and every other route alone.
+- **`consumer.apply(bigBody).forRoutes("import")`** applies it to `/import`, as any NestJS middleware is applied. [Apply NestJS middleware to some routes on Bun](/nest/how-to/apply-middleware/) shows the other shapes `forRoutes()` takes.
+- **`deferBody: true`** makes the adapter read a body when something first needs it, rather than while it builds the request. Without it, the 20 KB body is refused before any route is chosen, so no middleware can raise the limit.
+- **`bodyParser: false`** turns off NestJS's own body parser, which would otherwise read every body, with the app's limit, before your middleware runs. The adapter still reads JSON and form bodies for every route, so `@Body()` works as before.
+
+## Before you go live
+
+1. **Keep the raised limit to the size you need.** A route that takes 5 MB can be made to read 5 MB on every call, so pair it with a rate limit or a signed-in check.
+2. **Answer the 413 in your client.** A caller sending too much gets `413 Payload Too Large`, with the limit in the message.
+
+## Not working?
+
+- **The large body is still refused with 413.** Check both settings in `main.ts`: without `deferBody: true` the adapter refuses it while building the request, and without `bodyParser: false` NestJS's parser does.
+- **The route's limit is ignored.** Check the path given to `forRoutes()`: it is the controller's path without a leading `/` here, and a path the middleware does not match leaves the app's limit in place.
+
+## Next
+
+[Limit request body size in NestJS on Bun](/nest/how-to/limit-request-body-size/) sets the app's limit for each kind of body.

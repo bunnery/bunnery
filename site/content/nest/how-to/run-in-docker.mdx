@@ -1,0 +1,142 @@
+---
+title: Run a NestJS app on Bun in Docker
+navTitle: Run in Docker
+description: Put a NestJS app on Bun in a Docker container that accepts connections from outside, stops cleanly when Docker stops it, and starts from a small image.
+related:
+  - /nest/how-to/shut-down-gracefully/
+  - /nest/quick-start/
+  - /jobs/scaling/
+---
+
+A Docker image holds your app, Bun and every package it needs, so it runs the same on your computer and on any host. A NestJS app on Bun needs two changes to work well in a container: it must listen on every network interface, and it must stop cleanly when Docker asks. In this page you write a `Dockerfile` for a NestJS app with @bunnery/nest, build the image, run it, and call it from outside the container.
+
+**You will need** Docker. [Docker's install page](https://docs.docker.com/get-started/get-docker/) has it for every system.
+
+## Steps
+
+Make a project:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+A route for Docker, or your host, to check the app is up:
+
+```ts title="health.controller.ts" from="examples/docs/nest/how-to/run-in-docker/health.controller.ts"
+import { Controller, Get } from "@nestjs/common";
+
+@Controller()
+export class HealthController {
+  @Get("health")
+  health() {
+    return { ok: true };
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/run-in-docker/app.module.ts"
+import { Module } from "@nestjs/common";
+import { HealthController } from "./health.controller";
+
+@Module({ controllers: [HealthController] })
+export class AppModule {}
+```
+
+`main.ts` is written for a container:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/run-in-docker/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const port = Number(Bun.env.PORT ?? 3000);
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+app.enableShutdownHooks(); // docker stop sends SIGTERM
+await app.listen(port, "0.0.0.0"); // reachable from outside
+console.log(`Listening on port ${port}`);
+```
+
+- **`app.listen(port, "0.0.0.0")`** listens on every network interface. Given no hostname, @bunnery/nest's adapter listens on `127.0.0.1` only, which nothing outside the container can reach. NestJS on Express listens on every interface, so this is the change a move from Express needs.
+- **`app.enableShutdownHooks()`** makes the app close itself when `docker stop` sends `SIGTERM`, so requests in flight finish first.
+- **`PORT`** is read from the environment, as most hosts set it.
+
+The `Dockerfile` builds the image:
+
+```text title="Dockerfile" from="examples/docs/nest/how-to/run-in-docker/Dockerfile"
+FROM oven/bun:1-slim
+WORKDIR /app
+
+# Dependencies first, so Docker reuses this layer
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile --production
+
+# Then your code, tsconfig.json included
+COPY . .
+
+ENV NODE_ENV=production
+USER bun
+EXPOSE 3000
+CMD ["bun", "main.ts"]
+```
+
+- **`oven/bun:1-slim`** is Bun's own image, without the extra tools of the full one.
+- **`COPY package.json bun.lock`, then `bun install`**, before the rest of the code. Docker keeps that step's result until the two files change, so a code change builds in seconds.
+- **`--frozen-lockfile --production`** installs exactly what `bun.lock` lists, and leaves out development packages such as `@types/bun`.
+- **`COPY . .`** must bring `tsconfig.json` along. Bun reads its decorator settings when the app starts, and NestJS's decorators fail without them.
+- **`USER bun`** runs the app as a user without special rights, rather than as root.
+
+A `.dockerignore` file keeps your computer's own `node_modules` out of the image:
+
+```text title=".dockerignore"
+node_modules
+.env
+```
+
+Build the image, run it, and call it:
+
+```sh title="Terminal" needs="Docker"
+docker build -t my-app .
+docker run --rm -p 3000:3000 --name my-app my-app
+curl http://localhost:3000/health
+```
+
+The container prints `Listening on port 3000`, and `curl` prints `{"ok":true}`. Stop it from another terminal with `docker stop my-app`: the app closes within a second, rather than after Docker's ten-second wait.
+
+## Not working
+
+- **`curl` gets "connection reset" or "empty reply".** The app listens on `127.0.0.1` inside the container. Pass `"0.0.0.0"` to `app.listen`. The adapter logs a line when it sees a container and no hostname: `Listening on 127.0.0.1:3000, which only this container can reach`.
+- **`docker stop` takes ten seconds.** The app did not catch `SIGTERM`, so Docker killed it. Call `app.enableShutdownHooks()` before `app.listen`.
+- **`TypeError: undefined is not an object (evaluating 'descriptor.value')`** at start-up. `tsconfig.json` is missing from the image, so Bun runs the decorators without NestJS's settings. Check `.dockerignore` does not list it.
+
+## Next
+
+[Shut down a NestJS app on Bun gracefully](/nest/how-to/shut-down-gracefully/) shows what happens to requests in flight when Docker stops the app.

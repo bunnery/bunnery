@@ -1,0 +1,202 @@
+---
+title: Call a NestJS gateway from a typed client
+navTitle: Typed gateway client
+description: Talk to a NestJS WebSocket gateway on Bun from a browser or script with @bunnery/client's channel(), with every event and reply typed from the gateway.
+related:
+  - /nest/how-to/validate-websocket-messages/
+  - /nest/how-to/typed-client-from-controllers/
+  - /client/
+---
+
+A client of a WebSocket gateway builds JSON packets by hand and reads whatever comes back. Rename an event on the server, and the client still sends the old name, with nothing to say so. @bunnery/client's `channel()` speaks @bunnery/nest's packets for you, and takes its types from the same schemas the gateway checks with. In this page a script joins a chat gateway, waits for the reply to its message, reads the gateway's events with their types, and is stopped from sending a message the gateway would refuse.
+
+## Try it
+
+Make a project with @bunnery/client for the client, and zod for the schemas:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/common @bunnery/client zod
+bun add @nestjs/common @nestjs/core @nestjs/websockets
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The schemas, and the channel they make, in a file both the gateway and the client import:
+
+```ts title="chat.shared.ts" from="examples/docs/nest/how-to/typed-websocket-client/chat.shared.ts"
+import { channelContract } from "@bunnery/common/contract";
+import { z } from "zod";
+
+/** What a visitor sends: a line of at most 200 characters. */
+export const Say = z.object({
+  text: z.string().min(1).max(200),
+});
+
+/** The answer to "say". */
+export const SayAck = z.object({ saved: z.literal(true) });
+
+/** What the gateway sends, by event name. */
+export const chatEmits = {
+  said: z.object({ from: z.string(), text: z.string() }),
+} as const;
+
+/** The gateway as a client sees it, both ways. */
+export const chat = channelContract({
+  path: "/chat",
+  receives: { say: Say },
+  sends: { ...chatEmits, "say ack": SayAck },
+  replies: { say: "say ack" },
+});
+```
+
+- **`Say`, `SayAck` and `chatEmits`** are the schemas of [Validate NestJS WebSocket messages with zod](/nest/how-to/validate-websocket-messages/).
+- **`channelContract()`** describes the gateway as a client sees it: what it `receives`, what it `sends`, and which reply answers which message.
+- **`"say ack"`** is the name of the reply to `say`, the same name the gateway's AsyncAPI document gives it.
+
+The gateway is that page's, reading the same schemas:
+
+```ts title="chat.gateway.ts" from="examples/docs/nest/how-to/typed-websocket-client/chat.gateway.ts"
+import type { TypedSocket } from "@bunnery/nest";
+import type { z } from "zod";
+import {
+  Emits,
+  ValidateMessage,
+  ValidationExceptionFilter,
+} from "@bunnery/nest";
+import { UseFilters } from "@nestjs/common";
+import {
+  ConnectedSocket,
+  MessageBody,
+  SubscribeMessage,
+  WebSocketGateway,
+} from "@nestjs/websockets";
+import { chatEmits, Say, SayAck } from "./chat.shared";
+
+/** A connection, typed by what the gateway may send on it. */
+type ChatSocket = TypedSocket<typeof chatEmits>;
+
+@WebSocketGateway({ path: "/chat" })
+@UseFilters(ValidationExceptionFilter)
+@Emits(chatEmits)
+export class ChatGateway {
+  @SubscribeMessage("say")
+  @ValidateMessage(Say, { ack: SayAck })
+  say(
+    @MessageBody() message: z.output<typeof Say>,
+    @ConnectedSocket() socket: ChatSocket,
+  ) {
+    socket.emit("said", { from: "ada", text: message.text });
+    return { saved: true as const };
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/typed-websocket-client/app.module.ts"
+import { Module } from "@nestjs/common";
+import { ChatGateway } from "./chat.gateway";
+
+@Module({ providers: [ChatGateway] })
+export class AppModule {}
+```
+
+`main.ts` is the one from [NestJS WebSocket gateways on Bun](/nest/websockets/), which runs gateways on Bun's WebSockets:
+
+```ts title="main.ts" from="examples/docs/nest/websockets/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+app.useWebSocketAdapter(adapter.webSocketAdapter);
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+The client:
+
+```ts title="client.ts" from="examples/docs/nest/how-to/typed-websocket-client/client.ts"
+import { createClient } from "@bunnery/client";
+import { channel } from "@bunnery/client/channel";
+import { chat } from "./chat.shared";
+
+const api = createClient({ baseUrl: "http://localhost:3000" });
+const room = channel(api, chat, { codec: "bun-nest" });
+
+// Every "said" event, typed { from: string; text: string }.
+room.on("said", (said) => {
+  console.log(`${said.from} said: ${said.text}`);
+});
+
+// request() waits for the gateway's ack, typed by SayAck.
+const ack = await room.request("say", { text: "Lunch is ready" });
+console.log("ack:", JSON.stringify(ack));
+
+// The client checks a message before it is sent.
+try {
+  room.send("say", { text: "" });
+} catch (error) {
+  console.log("refused:", error instanceof Error ? error.name : error);
+}
+
+room.close();
+```
+
+- **`channel(api, chat, { codec: "bun-nest" })`** opens the gateway at `chat`'s path, and reads and writes @bunnery/nest's packets.
+- **`room.on("said", …)`** gets each `said` event. `said.from` and `said.text` are typed as strings.
+- **`room.request("say", …)`** sends a message and waits for its reply. `ack` is typed by `SayAck`.
+- **`room.send("say", { text: "" })`** throws before anything is sent: the client checks a message with `Say` first, so the gateway never sees it.
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun client.ts
+```
+
+```text title="You should see"
+ada said: Lunch is ready
+ack: {"saved":true}
+refused: ValidationError
+```
+
+TypeScript checks the calls too. `room.send("shout", …)`, an event the gateway does not handle, and `room.request("say", { text: 7 })` both fail `bun check` before the client runs.
+
+## A client in another repository
+
+`chat.shared.ts` works when the client and the server are in one repository. A client elsewhere takes its types from the gateway's AsyncAPI document instead: serve it as in [Generate AsyncAPI docs for NestJS gateways](/nest/how-to/asyncapi-for-gateways/), and run `bunx bun-client generate --asyncapi ./asyncapi.json --include asyncapi --out src/api.gen.ts` in the client. The generated file holds a description of each channel, and `channel(api, channels["/chat"])` needs no `codec`.
+
+## Next
+
+[Generate a typed client from NestJS controllers](/nest/how-to/typed-client-from-controllers/) does the same for the app's HTTP routes.
