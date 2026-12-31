@@ -16,6 +16,9 @@
  *   `authorize` reads) on every call.
  * - **`csrfHeader`** names the header every write carries, for an API whose
  *   `csrf: { header }` is set: here the queue screen's Pause.
+ * - **The API reference's try-it** goes through the same client, so it is
+ *   sealed too, although `createJobsApi()`'s document marks no operation
+ *   `x-bunnery-encryption`.
  */
 import { join } from "node:path";
 import { BunHttpAdapter, noopLogger } from "@bunnery/common";
@@ -194,6 +197,45 @@ try {
         !line.endsWith("csrf=null"),
     ),
     writes,
+  );
+
+  /* ---------------------------------------------------------------- */
+  step("The API reference's try-it: sealed through the host's fetch");
+
+  seen.length = 0;
+  await view.navigate(`${origin}/admin/jobs/docs/http/listQueues`);
+  const status = await view.evaluate<string | null>(`new Promise((resolve) => {
+    const deadline = Date.now() + 20000;
+    let clicked = false;
+    const poll = () => {
+      const panel = document.querySelector('[data-testid="tryit"]');
+      const button = panel && [...panel.querySelectorAll("button")].find((b) => b.textContent.trim() === "Send GET");
+      if (!clicked && button) { button.click(); clicked = true; }
+      const shown = document.querySelector('[data-testid="tryit-status"]');
+      if (clicked && shown) return resolve(shown.textContent.trim());
+      if (Date.now() > deadline) return resolve(null);
+      setTimeout(poll, 50);
+    };
+    poll();
+  })`);
+  show("the try-it's status", status);
+  check("answered 200", status?.includes("200") === true, status);
+  check(
+    "the try-it of listQueues reached the API sealed",
+    seen.includes(`GET ${api.basePath}/queues sealed`),
+    seen,
+  );
+  check(
+    "nothing reached it plain",
+    seen.every((line) => line.includes(" sealed")),
+    seen,
+  );
+  check(
+    "it went through the host's fetch",
+    // The page was loaded afresh, so window.traced holds this page's calls.
+    (await view.evaluate<string[]>("window.traced")).some((url) =>
+      url.startsWith(`${origin}${api.basePath}/queues`),
+    ),
   );
 } finally {
   view.close();

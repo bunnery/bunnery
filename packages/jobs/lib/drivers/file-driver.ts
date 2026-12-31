@@ -3769,7 +3769,13 @@ export class FileDriver implements JobsDriver {
         expiresAt: null,
         // The outcome it ends with this time has not reached its parent.
         flow: record.flow ? { ...record.flow, recorded: false } : null,
-        ...(resetAttempts ? { attemptsMade: 0, stalledCount: 0 } : {}),
+        ...(resetAttempts
+          ? {
+              attemptsMade: 0,
+              stalledCount: 0,
+              attemptResets: (record.attemptResets ?? 0) + 1,
+            }
+          : {}),
       };
     });
 

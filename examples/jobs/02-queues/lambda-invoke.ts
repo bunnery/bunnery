@@ -28,7 +28,11 @@
  *   `summonedFromArgs(argv)` reads to the worker and to `runSummoned` both.
  * - **The function's `BunJobs` has no `summon` policies** of its own.
  * - **The policy's `env` is refused**: a function's environment is its own.
- * - **An inactive function is `unavailable` for 30 s** while Lambda wakes it.
+ * - **An inactive function is `unavailable` for 30 s** while Lambda wakes it,
+ *   and one being updated for 5 s.
+ * - **`qualifier` names a version or an alias** on every call.
+ * - **It declares `"microvm"`, not per job**: a policy requiring a boundary
+ *   per job is refused.
  */
 import type { SummonedExit } from "@bunnery/jobs";
 import { noopLogger } from "@bunnery/common";
@@ -82,7 +86,14 @@ async function handler(
 }
 
 /** How the stand-in behaves. */
-let functionState: "Active" | "Inactive" = "Active";
+let functionState: "Active" | "Inactive" | "Updating" = "Active";
+/**
+ * Whether the stand-in runs the handler for an invoke. Off for step 7, whose
+ * producer has a namespace of its own that the handler's workers do not.
+ */
+let runHandlers = true;
+/** The query string of every invoke the stand-in received. */
+const invokeQueries: string[] = [];
 /** What each invocation the stand-in ran resolved with. */
 const invocations: Promise<SummonedExit>[] = [];
 /** The invoke requests it received. */
@@ -97,6 +108,19 @@ const lambda = Bun.serve({
       request.method === "POST" &&
       pathname === "/2015-03-31/functions/jobs-worker/invocations"
     ) {
+      invokeQueries.push(new URL(request.url).search);
+      if (functionState === "Updating") {
+        return Response.json(
+          {
+            Type: "User",
+            message: "The operation cannot be performed at this time.",
+          },
+          {
+            status: 409,
+            headers: { "x-amzn-errortype": "ResourceConflictException" },
+          },
+        );
+      }
       if (functionState === "Inactive") {
         return Response.json(
           { Type: "User", message: "The function is inactive" },
@@ -113,11 +137,12 @@ const lambda = Bun.serve({
       });
       // Lambda answers at once, and runs the function afterwards.
       const started = Date.now();
-      invocations.push(
-        handler(payload, {
-          getRemainingTimeInMillis: () => 60_000 - (Date.now() - started),
-        }),
-      );
+      if (runHandlers)
+        invocations.push(
+          handler(payload, {
+            getRemainingTimeInMillis: () => 60_000 - (Date.now() - started),
+          }),
+        );
       return new Response(null, {
         status: 202,
         headers: { "x-amzn-requestid": "6f1a2b3c-request-id" },
@@ -250,6 +275,89 @@ try {
     "credentials pass, the function and its retries warn",
     checks.map((one) => `${one.id}:${one.status}`),
     ["credentials:pass", "function:warn", "async-retries:warn"],
+  );
+
+  step("6. A function being updated is unavailable too, retried in 5 s");
+  functionState = "Updating";
+  // A namespace of its own: step 4's wait of 30 s still holds on the first.
+  const updating = new BunJobs({
+    namespace: `${namespace}-updating`,
+    driver,
+    logger: noopLogger,
+    summon: {
+      emails: {
+        summoner: lambdaInvoke(OPTIONS),
+        triggers: { onAdd: false, events: false, poll: false },
+      },
+    },
+  });
+  opened.push(updating);
+  await updating.queue("emails").add("welcome", { to: "lin@example.com" });
+  const updated = await updating
+    .summonController("emails")
+    .check({ force: true });
+  checkEqual(
+    "unavailable",
+    updated.action === "summoned" ? updated.outcome : updated.action,
+    "unavailable",
+  );
+  checkEqual(
+    "the reason is on the status",
+    (await updating.summonController("emails").status()).last?.detail,
+    "the function is being updated",
+  );
+  functionState = "Active";
+
+  step("7. qualifier: the invoke names a version or an alias");
+  const aliased = new BunJobs({
+    namespace: `${namespace}-qualifier`,
+    driver,
+    logger: noopLogger,
+    summon: {
+      emails: {
+        summoner: lambdaInvoke({ ...OPTIONS, qualifier: "live" }),
+        triggers: { onAdd: false, events: false, poll: false },
+      },
+    },
+  });
+  opened.push(aliased);
+  invokeQueries.length = 0;
+  runHandlers = false;
+  await aliased.queue("emails").add("welcome", { to: "kim@example.com" });
+  await aliased.summonController("emails").check({ force: true });
+  checkEqual("Qualifier=live on the invoke", invokeQueries, [
+    "?Qualifier=live",
+  ]);
+  await checkRejects(
+    "a qualifier Lambda would not take",
+    () => lambdaInvoke({ ...OPTIONS, qualifier: "live alias" }),
+    { message: /qualifier must be a version or an alias/ },
+  );
+
+  step("8. What it declares: a microVM per execution environment");
+  const declared = (await jobs.summonController("emails").status()).summoner
+    ?.capabilities?.isolation;
+  show("isolation", declared);
+  checkEqual("Lambda: a Firecracker microVM, not one per job", declared, {
+    boundary: "microvm",
+    perJob: false,
+    egress: "open",
+  });
+  await checkRejects(
+    "a policy that needs a microVM per job is refused",
+    () =>
+      new BunJobs({
+        namespace,
+        driver,
+        logger: noopLogger,
+        summon: {
+          emails: {
+            summoner: lambdaInvoke(OPTIONS),
+            requireIsolation: { boundary: "microvm", perJob: true },
+          },
+        },
+      }).summonController("emails"),
+    { name: "ConfigError", message: /a boundary per job/ },
   );
 } finally {
   for (const jobs of opened) await jobs.close().catch(() => {});

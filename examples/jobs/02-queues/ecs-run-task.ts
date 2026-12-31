@@ -31,6 +31,14 @@
  *   together: a policy over it is refused when the controller is built.
  * - **The isolation it declares follows `capacity`**: Fargate gives each
  *   task its own kernel (`"microvm"`); EC2 capacity is `"container"`.
+ * - **`"FARGATE_SPOT"` is a capacity provider**, not a launch type, and
+ *   `stopTimeout` is the grace it declares.
+ * - **A token ECS has seen is `deduped`**: its `ConflictException` names the
+ *   tasks the first call started.
+ * - **A 200 that started no task is `unavailable`**, with ECS's reason.
+ * - **ECS's code decides the kind**: `ThrottlingException` is throttled (not
+ *   counted, held back 2 s), `ClusterNotFoundException` misconfigured and
+ *   `AccessDeniedException` auth, both opening the circuit at once.
  */
 import { noopLogger } from "@bunnery/common";
 import { BunJobs } from "@bunnery/jobs";
@@ -47,6 +55,22 @@ const received: {
   authorization: string;
   body: Record<string, unknown>;
 }[] = [];
+
+/** How the stand-in answers the next RunTask calls, in order; empty answers normally. */
+const runTaskAnswers: (
+  "conflict" | "no-capacity" | "throttled" | "no-cluster" | "denied"
+)[] = [];
+
+/** An ECS error answer: JSON 1.1's `__type`, with a 400 as ECS sends them. */
+function ecsError(type: string, extra: Record<string, unknown> = {}): Response {
+  return Response.json(
+    { __type: type, message: "placeholder message", ...extra },
+    {
+      status: 400,
+      headers: { "content-type": "application/x-amz-json-1.1" },
+    },
+  );
+}
 
 // A stand-in for the ECS JSON API: it answers as ECS does, and starts nothing.
 const ecs = Bun.serve({
@@ -66,6 +90,28 @@ const ecs = Bun.serve({
       });
     switch (action) {
       case "RunTask":
+        switch (runTaskAnswers.shift()) {
+          case "conflict":
+            // The token was used before: ECS names the tasks it started.
+            return ecsError("ConflictException", {
+              resourceIds: [
+                "arn:aws:ecs:eu-west-1:000000000000:task/jobs/0f1e2d3c",
+              ],
+            });
+          case "no-capacity":
+            return answer({
+              tasks: [],
+              failures: [{ arn: "", reason: "RESOURCE:MEMORY" }],
+            });
+          case "throttled":
+            return ecsError("ThrottlingException");
+          case "no-cluster":
+            return ecsError("ClusterNotFoundException");
+          case "denied":
+            return ecsError("AccessDeniedException");
+          default:
+            break;
+        }
         return answer({
           tasks: [
             {
@@ -121,6 +167,7 @@ function context(
   label: string,
   env: Record<string, string> = {},
   capacity?: string,
+  more: Partial<Parameters<typeof ecsRunTask>[0]> = {},
 ): BunJobs {
   const jobs = new BunJobs({
     namespace: exampleNamespace(`examples-ecs-${label}`),
@@ -131,6 +178,7 @@ function context(
         summoner: ecsRunTask({
           ...OPTIONS,
           ...(capacity === undefined ? {} : { capacity }),
+          ...more,
         }),
         env,
         triggers: { onAdd: false, events: false, poll: false },
@@ -227,6 +275,93 @@ try {
     received.filter((one) => one.action === "RunTask").length,
     before,
   );
+
+  /** Adds a job to `jobs`' queue and forces one check, answering its outcome. */
+  const summonOnce = async (jobs: BunJobs): Promise<string> => {
+    await jobs.queue("emails").add("welcome", { to: "lin@example.com" });
+    const checked = await jobs
+      .summonController("emails")
+      .check({ force: true });
+    return checked.action === "summoned" ? checked.outcome : checked.action;
+  };
+
+  step("5. Fargate Spot, a public IP and a longer stop timeout");
+  const spot = context("spot", {}, "FARGATE_SPOT", {
+    assignPublicIp: true,
+    stopTimeout: 90_000,
+  });
+  checkEqual("the attempt started", await summonOnce(spot), "started");
+  const spotRun = received.findLast((one) => one.action === "RunTask");
+  checkEqual(
+    "Spot is a capacity provider, not a launch type",
+    [spotRun?.body.launchType, spotRun?.body.capacityProviderStrategy],
+    [undefined, [{ capacityProvider: "FARGATE_SPOT", weight: 1 }]],
+  );
+  checkEqual(
+    "assignPublicIp: ENABLED",
+    (
+      spotRun?.body.networkConfiguration as {
+        awsvpcConfiguration: { assignPublicIp: string };
+      }
+    ).awsvpcConfiguration.assignPublicIp,
+    "ENABLED",
+  );
+  const spotStatus = await spot.summonController("emails").status();
+  checkEqual(
+    "stopTimeout is the declared grace, and Spot is still a microVM",
+    [
+      spotStatus.summoner?.capabilities?.shutdown?.graceMs,
+      spotStatus.summoner?.capabilities?.isolation?.boundary,
+    ],
+    [90_000, "microvm"],
+  );
+
+  step("6. A token ECS has seen: ConflictException names its tasks, deduped");
+  runTaskAnswers.push("conflict");
+  checkEqual(
+    "deduped, nothing started twice",
+    await summonOnce(context("conflict")),
+    "deduped",
+  );
+
+  step("7. A 200 that started no task: unavailable, with ECS's reason");
+  runTaskAnswers.push("no-capacity");
+  const full = context("full");
+  checkEqual("unavailable", await summonOnce(full), "unavailable");
+  checkEqual(
+    "the reason is ECS's",
+    (await full.summonController("emails").status()).last?.detail,
+    "RESOURCE:MEMORY",
+  );
+
+  step("8. ECS's errors, by their code");
+  runTaskAnswers.push("throttled");
+  const busy = context("throttled");
+  checkEqual(
+    "ThrottlingException: unavailable",
+    await summonOnce(busy),
+    "unavailable",
+  );
+  const busyStatus = await busy.summonController("emails").status();
+  checkEqual(
+    "not counted, and held back about 2 s",
+    [busyStatus.failures, (busyStatus.backoffUntil ?? 0) - Date.now() > 1_000],
+    [0, true],
+  );
+  for (const [answerAs, code] of [
+    ["no-cluster", "ClusterNotFoundException"],
+    ["denied", "AccessDeniedException"],
+  ] as const) {
+    runTaskAnswers.push(answerAs);
+    const broken = context(answerAs);
+    checkEqual(`${code}: failed`, await summonOnce(broken), "failed");
+    const brokenStatus = await broken.summonController("emails").status();
+    checkEqual(
+      `${code}: the circuit opens at once, the code as the detail`,
+      [brokenStatus.circuitOpenUntil !== undefined, brokenStatus.last?.detail],
+      [true, code],
+    );
+  }
 } finally {
   for (const jobs of opened) await jobs.close().catch(() => {});
   await ecs.stop(true);

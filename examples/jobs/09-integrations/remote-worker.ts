@@ -15,6 +15,13 @@
  * its progress, which the worker writes. The executor needs no access to the
  * queue's store.
  *
+ * Each attempt goes with an idempotency key, the same on every delivery of
+ * that attempt, so an executor with a store answers a redelivery from it
+ * without running the job twice. The key holds the job's `createdAt`, so a
+ * job added again under a finished job's id is a job of its own, and how
+ * many times `retry()` numbered its attempts from 0 again, so a retried job
+ * runs rather than getting its earlier failure back.
+ *
  * Here both ends run in this process, the executor on `Bun.serve` behind a
  * small switch that can make it answer 404, the way a misrouted deployment
  * would.
@@ -34,6 +41,9 @@ const secret = "example-secret-not-a-real-one-0123456789";
 
 // --- the executor: anywhere that serves HTTP -------------------------------
 
+/** How many times `upload` has run: its first run fails. */
+let uploads = 0;
+
 const executor = createRemoteExecutor({
   secret,
   name: "media-executor",
@@ -50,6 +60,13 @@ const executor = createRemoteExecutor({
         throw new Error("the image store timed out");
       }
       return "stored";
+    },
+    upload: async () => {
+      uploads += 1;
+      if (uploads === 1) {
+        throw new Error("the bucket was full");
+      }
+      return "uploaded";
     },
   },
 });
@@ -151,6 +168,36 @@ try {
       worker.target.remote.protocol === 1,
     worker.target,
   );
+
+  step("6. A job added again under a finished job's id runs again");
+  // The worker's idempotency key carries the job's createdAt, so the
+  // executor tells the new job from the one it remembers.
+  const first = await queue.add("resize", { width: 200 }, { jobId: "thumb-1" });
+  await settled(first.id, "completed");
+  await queue.remove("thumb-1");
+  await Bun.sleep(2); // a later millisecond: the new job's createdAt is its own
+  await queue.add("resize", { width: 800 }, { jobId: "thumb-1" });
+  const again = await settled("thumb-1", "completed");
+  checkEqual(
+    "the new job's own result, not the earlier one's",
+    again.returnValue,
+    { width: 800, bytes: 9600 },
+  );
+
+  step("7. A retried job runs again, rather than replaying its failure");
+  // `retry()` (the jobs UI's Retry) numbers the attempts from 0 again; the key
+  // counts those restarts, so the executor runs the handler again.
+  const upload = await queue.add("upload", {}, { attempts: 1 });
+  const buried = await settled(upload.id, "dead");
+  show("failed with", buried.failedReason?.message);
+  check("retry() moved it back to waiting", await queue.retry(upload.id));
+  const retried = await settled(upload.id, "completed");
+  checkEqual(
+    "the retry ran the handler again",
+    retried.returnValue,
+    "uploaded",
+  );
+  checkEqual("the handler ran twice", uploads, 2);
 } finally {
   await worker.close();
   await jobs.purge();

@@ -43,7 +43,8 @@
  *   keeps it; retyping the child's queue drops it, from the child and from
  *   its child that follows it, before anything is sent. Add flow then adds
  *   the flow.
- * - **Checked before sending.** A job with no name is not sent; Add child
+ * - **Checked before sending.** A job with no name is not sent, and focus
+ *   moves to its Name field, which its error describes; Add child
  *   is disabled at `limits.maxFlowDepth` (10) with the reason beside it, and
  *   Remove takes a node with everything below it.
  * - **Wait on conditions, never on time.** Every page-side helper polls the
@@ -660,6 +661,19 @@ try {
     "1 of 100 jobs, nested at most 10 levels.",
   );
   const postsBefore = flowPosts().length;
+  // A script's click() moves no focus, and the dialog opens with focus on its
+  // first field, so put focus on the button first, as a person's click would.
+  checkEqual(
+    "before it, focus is on the Add flow button, not on a field",
+    await view.evaluate<[string | null, string | null]>(`(() => {
+      const submit = [...document.querySelectorAll("dialog[open] button")]
+        .find((candidate) => candidate.textContent.trim() === "Add flow");
+      submit?.focus();
+      const active = document.activeElement;
+      return [active?.textContent?.trim() ?? null, active?.getAttribute("aria-invalid") ?? null];
+    })()`),
+    ["Add flow", null],
+  );
   check(
     "Add flow with no name picked",
     await view.evaluate<boolean>(button("dialog[open]", "Add flow", true)),
@@ -671,6 +685,27 @@ try {
     "shows the error on the top job's Name, and nothing is sent",
     [unnamed?.[0]?.errors, flowPosts().length],
     [["Pick or enter a job name."], postsBefore],
+  );
+  const focused = await view.evaluate<{
+    invalid: string | null;
+    described: string;
+  } | null>(
+    poll(`(() => {
+      const field = document.activeElement;
+      if (!field || field.getAttribute("aria-invalid") !== "true") return null;
+      const ids = (field.getAttribute("aria-describedby") ?? "").split(/\\s+/).filter(Boolean);
+      return {
+        invalid: field.getAttribute("aria-invalid"),
+        described: ids.map((id) => document.getElementById(id)?.textContent ?? "").join(" "),
+      };
+    })()`),
+  );
+  show("the focused field", focused);
+  check(
+    "focus moves to the first invalid field, described by its error",
+    focused?.invalid === "true" &&
+      focused.described.includes("Pick or enter a job name."),
+    focused,
   );
 
   // Ten levels: the top job, then a child of each newest child.

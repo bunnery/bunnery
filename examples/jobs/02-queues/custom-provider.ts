@@ -36,6 +36,10 @@
  * - **The detail is the platform's code only when it looks like one.** A
  *   `platformCode` of prose — a gateway's error text — shows as
  *   `PROVIDER_<KIND>` instead, and the conformance kit warns about it.
+ * - **A `preflight` refuses a policy the platform could never run**, once,
+ *   when a controller binds it, rather than failing every attempt. With an
+ *   asynchronous config that is the first check after the provider is
+ *   ready: it throws a `ConfigError`, and the readiness reads `failed`.
  * - **Every platform call goes through `ctx.fetch`.** The kit routes it to the
  *   fake and fails a provider that calls the global `fetch`.
  * - **The kit needs a backend two processes share**: it refuses the memory
@@ -269,6 +273,20 @@ function defineNimbus(options: { globalFetch?: boolean } = {}) {
 
       return {
         capabilities,
+        // Checked once, when a controller binds the policy, with a sample
+        // request: a policy Nimbus could never run is refused then, rather
+        // than failing every attempt.
+        preflight: (request) => {
+          const bad = Object.keys(request.env).filter(
+            (name) => !/^[A-Z][A-Z0-9_]*$/.test(name),
+          );
+          if (bad.length > 0) {
+            throw new ProviderError(
+              `Nimbus takes upper-case environment names: ${bad.join(", ")}`,
+              "misconfigured",
+            );
+          }
+        },
         summon: async (request, ctx): Promise<SummonResult> => {
           const body: RunBody = {
             token: request.dedupeKey,
@@ -937,6 +955,59 @@ checkEqual(
   thrown instanceof JobsError ? thrown.context : undefined,
   { failed: ["summon.routing.through-ctx-fetch"] },
 );
+
+/* ------------------------------------------------------------------ */
+step("A preflight refuses a policy the platform could never run");
+
+/**
+ * A context whose queue `reports` summons with Nimbus and `env`, and its
+ * provider. Nimbus's config is asynchronous, so a controller binds the
+ * policy, and runs the preflight, once the provider is ready.
+ */
+const withEnv = (env: Record<string, string>) => {
+  const summoner = nimbus({
+    url: platform.url,
+    region: "eu-west-1",
+    apiToken: TOKEN,
+  });
+  const context = new BunJobs({
+    namespace: `${namespace}-preflight`,
+    driver: config,
+    logger,
+    summon: { reports: { summoner, env, triggers: ONE_SHOT } },
+  });
+  return { summoner, context, controller: context.summonController("reports") };
+};
+const badEnv = withEnv({ "app-env": "staging" });
+await badEnv.summoner.ready;
+await checkRejects(
+  "an env name Nimbus would refuse: the check that binds the policy",
+  () => badEnv.controller.check(),
+  {
+    name: "ConfigError",
+    message:
+      /^The summoner refused this policy: Nimbus takes upper-case environment names: app-env$/,
+  },
+);
+checkEqual(
+  "the summon status reads readiness failed",
+  (await badEnv.controller.status()).summoner?.readiness,
+  "failed",
+);
+const fine = withEnv({ APP_ENV: "staging" });
+await fine.summoner.ready;
+checkEqual(
+  "an upper-case one binds: nothing waits, so the check decides none",
+  (await fine.controller.check()).action,
+  "none",
+);
+checkEqual(
+  "and its readiness is ready",
+  (await fine.controller.status()).summoner?.readiness,
+  "ready",
+);
+await badEnv.context.close();
+await fine.context.close();
 
 /* ------------------------------------------------------------------ */
 step("Clean up");

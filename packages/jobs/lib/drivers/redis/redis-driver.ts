@@ -4746,13 +4746,14 @@ export class RedisDriver implements JobsDriver {
     // A job in no flow stops here, and the script writes none of the flow
     // fields; the reader takes their absence as `flow: null`.
     if (!job.flow) {
-      if (job.processedBy) {
-        // A restored record's stamp rides the name/value pairs after the named
-        // fields, so it has to send the three flow fields first — empty, which
-        // the reader and every script take as "in no flow". Only a record
-        // added already stamped pays those few bytes; a claim writes the
-        // stamp itself.
-        values.push("", "", "", STAMP_FIELD, packStamp(job.processedBy));
+      const pairs = this.#trailingPairs(job);
+      if (pairs.length > 0) {
+        // A restored record's stamp and attempt resets ride the name/value
+        // pairs after the named fields, so it has to send the three flow
+        // fields first — empty, which the reader and every script take as "in
+        // no flow". Only a record added already stamped or retried pays those
+        // few bytes; a claim writes the stamp itself.
+        values.push("", "", "", ...pairs);
       }
       return values;
     }
@@ -4784,9 +4785,7 @@ export class RedisDriver implements JobsDriver {
       );
     }
 
-    if (job.processedBy) {
-      values.push(STAMP_FIELD, packStamp(job.processedBy));
-    }
+    values.push(...this.#trailingPairs(job));
 
     return values;
   }
@@ -4797,6 +4796,18 @@ export class RedisDriver implements JobsDriver {
    * `maxAttempts` is deliberately not omittable: an absent numeric field reads
    * back as zero, and zero is not this one's default.
    */
+  /** A restored record's stamp and attempt resets, as name/value pairs. */
+  #trailingPairs(job: JobRecord): string[] {
+    const pairs: string[] = [];
+    if (job.processedBy) {
+      pairs.push(STAMP_FIELD, packStamp(job.processedBy));
+    }
+    if ((job.attemptResets ?? 0) > 0) {
+      pairs.push(scripts.ATTEMPT_RESETS_FIELD, String(job.attemptResets));
+    }
+    return pairs;
+  }
+
   #isFreshJob(job: JobRecord): boolean {
     return (
       // A job in a flow carries it from the start, so it is never "fresh".
@@ -4807,8 +4818,10 @@ export class RedisDriver implements JobsDriver {
       job.lockToken === null &&
       job.lockExpiresAt === null &&
       job.workerId === null &&
-      // A restored stamp must be written, and only the full shape carries it.
+      // A restored stamp or reset count must be written, and only the full
+      // shape carries them.
       job.processedBy == null &&
+      (job.attemptResets ?? 0) === 0 &&
       job.repeatKey === null &&
       job.attemptsMade === 0 &&
       job.stalledCount === 0 &&
@@ -4907,6 +4920,7 @@ export class RedisDriver implements JobsDriver {
     );
     const optsPriority = nullable("optsPriority");
     const rewrittenMax = nullable(scripts.MAX_ATTEMPTS_FIELD);
+    const attemptResets = nullable(scripts.ATTEMPT_RESETS_FIELD);
     // Who claimed the current or last attempt. Absent — not `null` — on a job
     // never claimed since attribution existed, so such a record reads back
     // exactly as it was added.
@@ -4932,6 +4946,9 @@ export class RedisDriver implements JobsDriver {
       attemptsMade: number("attemptsMade"),
       maxAttempts: rewrittenMax ?? blob.maxAttempts ?? number("maxAttempts"),
       stalledCount: number("stalledCount"),
+      // Absent on a job never retried with its attempts reset, so such a
+      // record reads back exactly as it was added.
+      ...(attemptResets === null ? {} : { attemptResets }),
       progress: json<unknown>("progress", null),
       returnValue: json<unknown>("returnValue", null),
       failedReason: json<SerializedError | null>("failedReason", null),

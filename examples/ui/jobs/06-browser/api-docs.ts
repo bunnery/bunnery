@@ -46,7 +46,9 @@
  *   error or not, gets none. The undocumented status is a real one: this
  *   host's `authorize` rate-limits the queue `throttled` by throwing an error
  *   with `status: 429`, and `createJobsApi` answers `429 RATE_LIMITED`,
- *   which `getQueue` does not document.
+ *   which `getQueue` does not document. An answer with no code (a proxy's
+ *   bare `503` in plain text) reads "The server answered with status
+ *   503." in the banner, never a made-up `HTTP_503`.
  * - **Every mutation asks first.** Pause and Add ask with a plain
  *   confirmation; Drain (a `drain` verb) and Remove (a `DELETE`) also need
  *   their operationId typed before the confirm button enables. Sent, they
@@ -137,6 +139,8 @@ for (const id of ["one", "two", "three"]) {
  * status its operation does not document.
  */
 const THROTTLED = "throttled";
+/** The queue a proxy in front of the API answers for, with a bare 503. */
+const OFFLINE = "offline";
 
 /**
  * Every read, and every mutation but `queues.clean`: so `cleanQueue`'s
@@ -202,6 +206,11 @@ async function serveHost(
     ...(options.sections ? { sections: options.sections } : {}),
   });
   const app = new BunHttpAdapter(0, { logger: noopLogger });
+  // A proxy's answer for the queue `offline`: a 503 in plain text, with no
+  // problem body and so no code.
+  app.get(`${api.basePath}/queues/${OFFLINE}`, (_req, res) =>
+    res.status(503).type("text").send("upstream unavailable"),
+  );
   app.use(api.basePath, api.router);
   api.websocket?.attach(app);
   app.use(ui.basePath, ui.router);
@@ -691,6 +700,30 @@ try {
     "and tryit-documented names the documented success",
     await view.evaluate<string | null>(textOf(DOCUMENTED)),
     `Not a documented status. Documented success: ${documentedSuccess("getQueue")}.`,
+  );
+
+  // An answer with no code at all: a proxy's bare 503 in plain text.
+  await open(full, "/docs/http/getQueue");
+  await typeInto('[data-testid="tryit"] input', OFFLINE);
+  await view.evaluate<boolean>(
+    button('[data-testid="tryit"]', "Send GET", true),
+  );
+  check(
+    `"${OFFLINE}": the proxy's 503`,
+    await view.evaluate<boolean>(textIs(STATUS, "503")),
+    pageConsole,
+  );
+  const bare = await view.evaluate<string | null>(textOf(BANNER));
+  show("the banner", bare);
+  check(
+    "the banner says the status in words",
+    bare?.includes("The server answered with status 503.") === true,
+    bare,
+  );
+  check(
+    "and no made-up code",
+    bare?.includes("HTTP_503") === false && !bare.includes("Error code"),
+    bare,
   );
 
   /* ---------------------------------------------------------------- */

@@ -830,6 +830,8 @@ interface JobDocument {
   maxAttempts: number;
   /** How many times it stalled. Absent means never. */
   stalledCount?: number;
+  /** How many times a retry reset its attempts. Absent means never. */
+  attemptResets?: number;
   /** The worker holding it. Absent while unclaimed; cleared by the settle. */
   workerId?: string | null;
   /**
@@ -5269,7 +5271,13 @@ export class MongoDriver implements JobsDriver {
             finishedOn: null,
             expiresAt: null,
             ...(resetAttempts
-              ? { attemptsMade: { $literal: 0 }, stalledCount: { $literal: 0 } }
+              ? {
+                  attemptsMade: { $literal: 0 },
+                  stalledCount: { $literal: 0 },
+                  attemptResets: {
+                    $add: [{ $ifNull: ["$attemptResets", 0] }, 1],
+                  },
+                }
               : {}),
             flow: {
               $cond: {
@@ -7134,6 +7142,9 @@ export class MongoDriver implements JobsDriver {
     document.expiresAt = job.expiresAt;
     document.attemptsMade = job.attemptsMade;
     document.stalledCount = job.stalledCount;
+    if ((job.attemptResets ?? 0) > 0) {
+      document.attemptResets = job.attemptResets;
+    }
     document.workerId = job.workerId;
     if (job.processedBy) {
       document.processedBy = { ...job.processedBy };
@@ -7168,6 +7179,7 @@ export class MongoDriver implements JobsDriver {
       job.repeatKey === null &&
       job.attemptsMade === 0 &&
       job.stalledCount === 0 &&
+      (job.attemptResets ?? 0) === 0 &&
       job.progress === null &&
       job.returnValue === null &&
       job.failedReason === null &&
@@ -7195,6 +7207,11 @@ export class MongoDriver implements JobsDriver {
       attemptsMade: document.attemptsMade ?? 0,
       maxAttempts: document.maxAttempts,
       stalledCount: document.stalledCount ?? 0,
+      // Absent on a job never retried with its attempts reset, so such a
+      // record reads back exactly as it was added.
+      ...(document.attemptResets === undefined
+        ? {}
+        : { attemptResets: document.attemptResets }),
       progress: parseOrDefault<unknown>(document.progress, null),
       returnValue: parseOrDefault<unknown>(document.returnValue, null),
       failedReason: parseOrDefault<SerializedError | null>(

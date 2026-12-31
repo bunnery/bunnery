@@ -769,6 +769,13 @@ function isMissingColumn(error: unknown, column: string): boolean {
 const FLOW_COLUMN_RECHECK_MS = 60_000;
 
 /**
+ * How long a table seen without the `attempt_resets` column is trusted to
+ * still lack it. The same reasoning, and the same minute, as
+ * {@link FLOW_COLUMN_RECHECK_MS}.
+ */
+const ATTEMPT_RESETS_COLUMN_RECHECK_MS = 60_000;
+
+/**
  * The most jobs one count-retention sweep removes. Past it, the next sweep
  * takes the rest; {@link RETENTION_MAX_STRIDE} keeps that from falling behind.
  */
@@ -1774,6 +1781,8 @@ export class SqlDriver implements JobsDriver {
    * {@link FLOW_COLUMN_RECHECK_MS}, since another process may sync.
    */
   #flowMissingAt: number | undefined;
+  /** When a retry last found no `attempt_resets` column; `undefined` once one has. */
+  #attemptResetsMissingAt: number | undefined;
   /**
    * Settles since the last count-retention sweep, per queue and state, in this
    * process: what spaces those sweeps out (`#retentionDue`).
@@ -1991,9 +2000,11 @@ export class SqlDriver implements JobsDriver {
    * wait on the promise it is running inside.
    */
   async #syncSchema(options: SchemaSyncOptions): Promise<SchemaChange[]> {
-    // A sync may be what adds `log_key` or `flow`, so both are asked again.
+    // A sync may be what adds `log_key`, `flow` or `attempt_resets`, so each
+    // is asked again.
     this.#logKeyMissing = false;
     this.#flowMissingAt = undefined;
+    this.#attemptResetsMissingAt = undefined;
     this.#stampMissingAt = undefined;
     // Unknown until asked again: connect's probe or the public method's.
     this.#stampConfirmed = false;
@@ -2631,11 +2642,39 @@ export class SqlDriver implements JobsDriver {
     );
 
     if (added > 0) {
+      await this.#keepAttemptResets(q, [job]);
       return { job: jsonClone(job), added: true };
     }
 
     const existing = await this.getJob(q, job.id);
     return { job: existing ?? jsonClone(job), added: false };
+  }
+
+  /**
+   * Writes the `attemptResets` of records just inserted that carry one: a
+   * record restored from elsewhere, since no queue path adds a job already
+   * retried. Its own statement, so no insert names the column and the
+   * insert's column lists stay as they are; skipped where the table does not
+   * have the column yet, as a retry's count is.
+   */
+  async #keepAttemptResets(q: QueueRef, jobs: JobRecord[]): Promise<void> {
+    const counted = jobs.filter((job) => (job.attemptResets ?? 0) > 0);
+    if (counted.length === 0) {
+      return;
+    }
+    await this.#withAttemptResetsColumn(
+      async () => {
+        for (const job of counted) {
+          const { bind, values } = this.#binder();
+          await this.#runPoint(
+            `UPDATE ${this.#tables.jobs} SET attempt_resets = ${bind(job.attemptResets)}
+              WHERE ns = ${bind(q.ns)} AND queue = ${bind(q.queue)} AND id = ${bind(job.id)}`,
+            values,
+          );
+        }
+      },
+      async () => {},
+    );
   }
 
   /**
@@ -2670,7 +2709,15 @@ export class SqlDriver implements JobsDriver {
 
     for (let start = 0; start < jobs.length; start += INSERT_CHUNK) {
       const chunk = jobs.slice(start, start + INSERT_CHUNK);
-      results.push(...(await this.#insertChunk(q, chunk)));
+      const inserted = await this.#insertChunk(q, chunk);
+      // A restored record's count; a chunk of new jobs carries none.
+      if (chunk.some((job) => (job.attemptResets ?? 0) > 0)) {
+        await this.#keepAttemptResets(
+          q,
+          inserted.flatMap((result) => (result.added ? [result.job] : [])),
+        );
+      }
+      results.push(...inserted);
     }
 
     await this.#refreshStatistics(jobs.length);
@@ -6875,13 +6922,19 @@ export class SqlDriver implements JobsDriver {
   ): Promise<boolean> {
     await this.connect();
 
-    /** The retry itself, with `flow` rewritten only when given one. */
-    const retry = async (flow: JobFlow | null, tx?: SQL) => {
+    /**
+     * The retry itself, with `flow` rewritten only when given one, and
+     * `attempt_resets` raised with the reset when `counted`.
+     */
+    const retry = async (flow: JobFlow | null, counted: boolean, tx?: SQL) => {
       const { bind, values } = this.#binder();
+      const reset = resetAttempts
+        ? `, attempts_made = 0, stalled_count = 0${counted ? ", attempt_resets = attempt_resets + 1" : ""}`
+        : "";
       return await this.#runPoint(
         `UPDATE ${this.#tables.jobs}
             SET state = 'waiting', run_at = ${bind(now)}, finished_on = NULL,
-                expires_at = NULL${resetAttempts ? ", attempts_made = 0, stalled_count = 0" : ""}${
+                expires_at = NULL${reset}${
                   flow ? `, flow = ${bind(this.dialect.jsonIn(flow))}` : ""
                 }
           WHERE ns = ${bind(q.ns)} AND queue = ${bind(q.queue)} AND id = ${bind(id)}
@@ -6891,22 +6944,32 @@ export class SqlDriver implements JobsDriver {
       );
     };
 
-    const retried = await this.#withFlowColumn(
-      // A flow child's next outcome has not reached its parent, so the flag
-      // is cleared with the move — read and written under the row lock.
-      async () =>
-        await this.dialect.transaction(this.#sql, async (tx) => {
-          const job = await this.#lockFlow(tx, q, id);
-          if (!job) {
-            return 0;
-          }
-          return await retry(
-            job.flow?.recorded ? { ...job.flow, recorded: false } : null,
-            tx,
-          );
-        }),
-      async () => await retry(null),
-    );
+    /** The retry, under the row lock where the table has `flow`. */
+    const move = async (counted: boolean) =>
+      await this.#withFlowColumn(
+        // A flow child's next outcome has not reached its parent, so the flag
+        // is cleared with the move — read and written under the row lock.
+        async () =>
+          await this.dialect.transaction(this.#sql, async (tx) => {
+            const job = await this.#lockFlow(tx, q, id);
+            if (!job) {
+              return 0;
+            }
+            return await retry(
+              job.flow?.recorded ? { ...job.flow, recorded: false } : null,
+              counted,
+              tx,
+            );
+          }),
+        async () => await retry(null, counted),
+      );
+
+    const retried = resetAttempts
+      ? await this.#withAttemptResetsColumn(
+          async () => await move(true),
+          async () => await move(false),
+        )
+      : await move(false);
 
     return retried > 0;
   }
@@ -8338,6 +8401,11 @@ export class SqlDriver implements JobsDriver {
       attemptsMade: number(row.attempts_made),
       maxAttempts: number(row.max_attempts),
       stalledCount: number(row.stalled_count),
+      // Left off at 0, and on a table not yet synced, so a job never retried
+      // with its attempts reset reads back as it was added.
+      ...(row.attempt_resets == null || number(row.attempt_resets) === 0
+        ? {}
+        : { attemptResets: number(row.attempt_resets) }),
       progress: this.dialect.jsonOut<unknown>(row.progress, null),
       returnValue: this.dialect.jsonOut<unknown>(row.return_value, null),
       failedReason: this.dialect.jsonOut<SerializedError | null>(
@@ -9397,6 +9465,39 @@ export class SqlDriver implements JobsDriver {
         throw error;
       }
       this.#flowMissingAt = Date.now();
+      return await without();
+    }
+  }
+
+  /**
+   * Runs `withResets`, which names `attempt_resets`, or `without` where the
+   * table does not have it yet — remembered for
+   * {@link ATTEMPT_RESETS_COLUMN_RECHECK_MS}, as
+   * {@link SqlDriver.#withFlowColumn} remembers `flow`. Until a sync adds the
+   * column, a retry resets the attempts without counting it, as an older
+   * version did.
+   */
+  async #withAttemptResetsColumn<T>(
+    withResets: () => Promise<T>,
+    without: () => Promise<T>,
+  ): Promise<T> {
+    if (
+      this.#attemptResetsMissingAt !== undefined &&
+      Date.now() - this.#attemptResetsMissingAt <
+        ATTEMPT_RESETS_COLUMN_RECHECK_MS
+    ) {
+      return await without();
+    }
+
+    try {
+      const result = await withResets();
+      this.#attemptResetsMissingAt = undefined;
+      return result;
+    } catch (error) {
+      if (!isMissingColumn(error, "attempt_resets")) {
+        throw error;
+      }
+      this.#attemptResetsMissingAt = Date.now();
       return await without();
     }
   }

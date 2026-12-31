@@ -457,6 +457,115 @@ describe("RemoteWorker over http", () => {
   });
 });
 
+describe("the idempotency key", () => {
+  /** The proxy records each invoke's keys, then lets it through. */
+  function keysOf(remoteExecutor: ReturnType<typeof executor>): string[] {
+    const keys: string[] = [];
+    remoteExecutor.setAnswer(async (request) => {
+      if (request.method !== "POST") {
+        return undefined;
+      }
+      keys.push(...invokeKeys(await request.clone().json()));
+      return undefined;
+    });
+    return keys;
+  }
+
+  /** The keys of an invoke envelope's jobs; none for anything else. */
+  function invokeKeys(body: unknown): string[] {
+    if (typeof body !== "object" || body === null || !("op" in body)) {
+      return [];
+    }
+    if (
+      body.op !== "invoke" ||
+      !("jobs" in body) ||
+      !Array.isArray(body.jobs)
+    ) {
+      return [];
+    }
+    return body.jobs.flatMap((job: unknown) =>
+      typeof job === "object" &&
+      job !== null &&
+      "idempotencyKey" in job &&
+      typeof job.idempotencyKey === "string"
+        ? [job.idempotencyKey]
+        : [],
+    );
+  }
+
+  it("runs a job added again under a finished job's id, rather than answering the old result", async () => {
+    let runs = 0;
+    const remoteExecutor = executor({
+      echo: async (job) => {
+        runs += 1;
+        return job.data;
+      },
+    });
+    const keys = keysOf(remoteExecutor);
+    const jobs = context();
+    remote(jobs, remoteExecutor.url);
+    const queue = jobs.queue("media");
+    await queue.add("echo", { n: 1 }, { jobId: "same" });
+    expect((await settles(jobs, "same", "completed")).returnValue).toEqual({
+      n: 1,
+    });
+    expect(await queue.remove("same")).toBe(true);
+    // A later millisecond, so the second job's createdAt is its own.
+    await Bun.sleep(2);
+    await queue.add("echo", { n: 2 }, { jobId: "same" });
+    expect((await settles(jobs, "same", "completed")).returnValue).toEqual({
+      n: 2,
+    });
+    expect(runs).toBe(2);
+    expect(new Set(keys).size).toBe(2);
+  });
+
+  it("is the job's own across its attempts: its createdAt stays, its attempt moves", async () => {
+    let runs = 0;
+    const remoteExecutor = executor({
+      flaky: async () => {
+        runs += 1;
+        if (runs === 1) {
+          throw new Error("the first attempt fails");
+        }
+        return "ok";
+      },
+    });
+    const keys = keysOf(remoteExecutor);
+    const jobs = context();
+    remote(jobs, remoteExecutor.url);
+    const job = await jobs.queue("media").add("flaky", {}, { attempts: 2 });
+    const record = await settles(jobs, job.id, "completed");
+    const stem = `${jobs.namespace}:media:${job.id}:${record.createdAt}:0`;
+    expect(keys).toEqual([`${stem}:1`, `${stem}:2`]);
+  });
+
+  it("runs a retried job again, rather than answering the failure it replaces", async () => {
+    let runs = 0;
+    const remoteExecutor = executor({
+      flaky: async () => {
+        runs += 1;
+        if (runs === 1) {
+          throw new Error("the first run fails");
+        }
+        return "ok";
+      },
+    });
+    const keys = keysOf(remoteExecutor);
+    const jobs = context();
+    remote(jobs, remoteExecutor.url);
+    const queue = jobs.queue("media");
+    const job = await queue.add("flaky", {});
+    const failed = await settles(jobs, job.id, "dead");
+    // `retry()` numbers the attempts from 0 again, as the jobs UI's Retry does.
+    expect(await queue.retry(job.id)).toBe(true);
+    expect((await settles(jobs, job.id, "completed")).returnValue).toBe("ok");
+    expect(runs).toBe(2);
+    const stem = `${jobs.namespace}:media:${job.id}:${failed.createdAt}`;
+    expect(keys).toEqual([`${stem}:0:1`, `${stem}:1:1`]);
+  });
+});
+
 describe("an endpoint target's configuration", () => {
   const jobs = new BunJobs({
     namespace: testNamespace("rwc"),

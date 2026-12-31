@@ -13,6 +13,7 @@ import {
   ConfigError,
   createDriver,
   dialectFor,
+  SQL_TABLES,
   SqlDriver,
 } from "../lib/index";
 import { takeBooleanParam } from "../lib/shared/connection";
@@ -112,6 +113,28 @@ function rawClient(url: string): SQL {
   return client;
 }
 
+/**
+ * The contract's driver over `prefix`, its tables synced first.
+ *
+ * The contract's tables are shared and long-lived: one created by an earlier
+ * version lacks the columns added since (`attempt_resets`, the attribution
+ * stamp's), and the contract holds the behaviour on a synced table. So the
+ * setup runs the driver's safe sync (adding a column is non-blocking on every
+ * engine), and the suite passes on any host without a sync run by hand.
+ */
+async function contractDriver(
+  server: { adapter: SqlAdapter; url?: string },
+  prefix: string,
+): Promise<SqlDriver> {
+  const driver = new SqlDriver({
+    url: server.url,
+    adapter: server.adapter,
+    tablePrefix: prefix,
+  });
+  await driver.syncSchema();
+  return driver;
+}
+
 for (const server of SERVERS) {
   if (!server.url) {
     describe.skip(`SQL driver: ${server.adapter} (set ${server.variable})`, () => {
@@ -120,18 +143,47 @@ for (const server of SERVERS) {
     continue;
   }
 
+  describe(`SQL driver: ${server.adapter} contract setup`, () => {
+    it("adds the columns a table from an earlier version lacks", async () => {
+      const raw = rawClient(server.url!);
+      const prefix = `cs_${Math.random().toString(36).slice(2, 8)}_`;
+      const made = new SqlDriver({
+        url: server.url,
+        adapter: server.adapter,
+        tablePrefix: prefix,
+      });
+      try {
+        await made.connect();
+        await made.close();
+        // A jobs table as an earlier version made it.
+        await raw.unsafe(
+          `ALTER TABLE ${prefix}jobs DROP COLUMN attempt_resets`,
+        );
+        await raw.unsafe(
+          `ALTER TABLE ${prefix}jobs DROP COLUMN processed_by_pid`,
+        );
+        const driver = await contractDriver(server, prefix);
+        await driver.close();
+        // Both are back: a statement naming them runs.
+        await raw.unsafe(
+          `SELECT attempt_resets, processed_by_pid FROM ${prefix}jobs WHERE 1 = 0`,
+        );
+      } finally {
+        for (const table of SQL_TABLES) {
+          await raw.unsafe(`DROP TABLE IF EXISTS ${prefix}${table}`);
+        }
+      }
+    });
+  });
+
   driverContract(server.adapter, async () => {
     const raw = rawClient(server.url!);
     const bind = (n: number) => (server.adapter === "postgres" ? `$${n}` : "?");
 
     return {
-      driver: new SqlDriver({
-        url: server.url,
-        adapter: server.adapter,
-        // A prefix per run, so concurrent suites on one server never share a
-        // table — the namespace keeps rows apart, this keeps migrations apart.
-        tablePrefix: `bun_jobs_test_`,
-      }),
+      // A prefix per run, so concurrent suites on one server never share a
+      // table — the namespace keeps rows apart, this keeps migrations apart.
+      driver: await contractDriver(server, "bun_jobs_test_"),
       unlockActive: async (q, id) => {
         await raw.unsafe(
           `UPDATE bun_jobs_test_jobs SET lock_expires_at = NULL

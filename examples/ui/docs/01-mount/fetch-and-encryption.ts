@@ -17,8 +17,13 @@
  *   screen, never the document.
  * - `encryptedRoute()` answers a viewer mounted without `encryptor` with a
  *   `415`.
+ * - **A try-it** from a viewer mounted with `encryptor` is encrypted only
+ *   when the document marks its operation `x-bunnery-encryption` (as
+ *   `generateOpenApi()` does for a route behind `encryptedRoute()`); an
+ *   unmarked operation is tried plain, as its route expects, and answered.
  */
-import { BunHttpAdapter } from "@bunnery/common";
+import { BunHttpAdapter, BunRouter } from "@bunnery/common";
+import { generateOpenApi } from "@bunnery/common/lib/docs";
 import { encryptedRoute, memoryReplayStore } from "@bunnery/encryption/http";
 import {
   createDecryptor,
@@ -78,6 +83,28 @@ app.use(
   encryptedRoute(decryptor, { replay: { store: memoryReplayStore() } }),
 );
 app.get("/documents/sealed.json", (_req, res) => res.json(shop));
+
+// A ledger whose /sealed routes sit behind encryptedRoute(), so its document
+// marks them; its /plain routes do not.
+const MARKER = "entry-opened-in-the-page";
+const ledgerSeen: string[] = [];
+const ledger = new BunRouter();
+ledger.use((req, _res, next) => {
+  ledgerSeen.push(
+    `${req.method} ${req.originalUrl.split("?")[0]} ${req.get(SEALED) === null ? "plain" : "sealed"}`,
+  );
+  next();
+});
+ledger.use("/sealed", encryptedRoute(decryptor));
+ledger.get("/sealed/entries", (_req, res) => res.json([{ name: MARKER }]));
+ledger.get("/plain/entries", (_req, res) => res.json([{ name: MARKER }]));
+const ledgerDocument = generateOpenApi(ledger, {
+  title: "Ledger",
+  version: "1.0.0",
+  servers: [{ url: "/ledger" }],
+}).document;
+ledger.get("/sealed/openapi.json", (_req, res) => res.json(ledgerDocument));
+app.use("/ledger", ledger);
 
 /**
  * A page mounting the viewer at `basePath` (the page's own path: the viewer
@@ -141,6 +168,12 @@ app.get("/no-encryptor", (_req, res) =>
     .type("html")
     .send(page("/no-encryptor", `documentUrl: "/documents/sealed.json"`)),
 );
+const ledgerPage = page(
+  "/ledger-docs",
+  `documentUrl: "/ledger/sealed/openapi.json", encryptor: createEncryptor({ publicKeys: ${publicKey} })`,
+);
+app.get("/ledger-docs", (_req, res) => res.type("html").send(ledgerPage));
+app.get("/ledger-docs/*rest", (_req, res) => res.type("html").send(ledgerPage));
 await app.listen(0);
 const origin = `http://127.0.0.1:${app.server!.port}`;
 
@@ -230,6 +263,55 @@ try {
     "the route answers a plain read with 415",
     (await app.fetch("/documents/sealed.json")).status,
     415,
+  );
+
+  /* ---------------------------------------------------------------- */
+  step(
+    "encryptor and try-it: a marked operation sealed, an unmarked one plain",
+  );
+
+  /** Opens operation `id` in the mounted viewer, sends its try-it, and answers the status shown. */
+  const tryOperation = async (id: string) => {
+    await view.navigate(`${origin}/ledger-docs/http/${id}`);
+    if (!(await until(view, `document.querySelector('[data-testid="tryit"]')`)))
+      return "no try-it panel";
+    await view.evaluate(
+      `document.querySelector('[data-testid="tryit"] button[type=submit]').click()`,
+    );
+    await until(view, `document.querySelector('[data-testid="tryit-status"]')`);
+    return view.evaluate<string>(
+      `document.querySelector('[data-testid="tryit-status"]').textContent`,
+    );
+  };
+
+  ledgerSeen.length = 0;
+  const sealedStatus = await tryOperation("getSealedEntries");
+  show("what the ledger was sent", ledgerSeen);
+  check(
+    "the marked try-it answered 200",
+    sealedStatus.includes("200"),
+    sealedStatus,
+  );
+  checkEqual(
+    "the document read and the marked try-it, both sealed",
+    ledgerSeen,
+    [
+      "GET /ledger/sealed/openapi.json sealed",
+      "GET /ledger/sealed/entries sealed",
+    ],
+  );
+
+  ledgerSeen.length = 0;
+  const plainStatus = await tryOperation("getPlainEntries");
+  check(
+    "the unmarked try-it answered 200",
+    plainStatus.includes("200"),
+    plainStatus,
+  );
+  checkEqual(
+    "the unmarked try-it went plain",
+    ledgerSeen.filter((line) => line.includes("/plain/")),
+    ["GET /ledger/plain/entries plain"],
   );
 } finally {
   view.close();

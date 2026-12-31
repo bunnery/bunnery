@@ -3411,6 +3411,75 @@ export function driverContract(
         await driver.removeJob(q, "hurry");
       });
 
+      it("counts each retry that resets the attempts, and the claim reads it", async () => {
+        const q = scope("resets");
+        const now = Date.now();
+        const id = "resets";
+        /** Claims the job, checks what the claim read, and fails it for good. */
+        const attempt = async (attemptsMade: number, resets: number) => {
+          const token = newToken();
+          const claimed = await driver.claimJob(q, {
+            workerId: "w1",
+            token,
+            lockMs: 5000,
+            now,
+          });
+          expect(claimed?.id).toBe(id);
+          expect(claimed?.attemptsMade).toBe(attemptsMade);
+          expect(claimed?.attemptResets ?? 0).toBe(resets);
+          await driver.failJob(
+            q,
+            id,
+            token,
+            serializeError(new Error("x")),
+            { retry: false, retention: false },
+            now,
+            1,
+          );
+        };
+
+        await driver.addJob(q, makeJob({ id, runAt: now, maxAttempts: 5 }));
+        expect((await driver.getJob(q, id))?.attemptResets ?? 0).toBe(0);
+        await attempt(1, 0);
+
+        // A reset numbers the attempts from 0 again, and is counted.
+        expect(await driver.retryJob(q, id, true, now)).toBe(true);
+        expect((await driver.getJob(q, id))?.attemptResets).toBe(1);
+        await attempt(1, 1);
+
+        // A retry that keeps the attempts is not a reset.
+        expect(await driver.retryJob(q, id, false, now)).toBe(true);
+        expect((await driver.getJob(q, id))?.attemptResets).toBe(1);
+        await attempt(2, 1);
+
+        expect(await driver.retryJob(q, id, true, now)).toBe(true);
+        expect(await driver.getJob(q, id)).toMatchObject({
+          state: "waiting",
+          attemptsMade: 0,
+          attemptResets: 2,
+        });
+        await driver.removeJob(q, id);
+      });
+
+      it("keeps a restored record's attempt resets, alone and in a batch", async () => {
+        const q = scope("restored-resets");
+        const now = Date.now();
+        await driver.addJob(
+          q,
+          makeJob({ id: "alone", runAt: now, attemptResets: 3 }),
+        );
+        expect((await driver.getJob(q, "alone"))?.attemptResets).toBe(3);
+        await driver.addJobs(q, [
+          makeJob({ id: "fresh", runAt: now }),
+          makeJob({ id: "batched", runAt: now, attemptResets: 2 }),
+        ]);
+        expect((await driver.getJob(q, "batched"))?.attemptResets).toBe(2);
+        expect((await driver.getJob(q, "fresh"))?.attemptResets ?? 0).toBe(0);
+        for (const id of ["alone", "fresh", "batched"]) {
+          await driver.removeJob(q, id);
+        }
+      });
+
       it("counts and lists by state", async () => {
         const q = scope("counts");
         const now = Date.now();

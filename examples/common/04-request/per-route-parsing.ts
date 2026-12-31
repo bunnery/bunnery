@@ -25,6 +25,10 @@
  *   middleware, `await req.ready()`, `req.parseBody()`, or the router just
  *   before the first route handler), so a route can also **raise** it. A
  *   request without a body is never deferred.
+ * - `requestParsing()` also works among a route's own callbacks
+ *   (`app.post(path, requestParsing({ parseBody }), handler)`, as Express's
+ *   `express.json({ limit })` is written): the router leaves a deferred body
+ *   to it, so the body is read under the last one ahead of the handler.
  * - The building blocks, for one request: `req.applyParseBodyOptions()`,
  *   `req.readDeferredBody()`, `req.hasDeferredBody`, `req.setCookieOptions()`
  *   and `req.configuredCookieSecrets`.
@@ -254,6 +258,87 @@ check(
     parseBody: true,
     deferBody: true,
   }) instanceof BunRequest,
+);
+
+/* ------------------------------------------------------------------ */
+step("deferBody: requestParsing() among a route's own callbacks");
+
+// The Express way to write it: `app.post(path, express.json({ limit }), h)`.
+const routed = new BunHttpAdapter(0, {
+  request: { parseBody: { maxContentLength: 64 }, deferBody: true },
+});
+routed.post(
+  "/import",
+  requestParsing({ parseBody: { maxContentLength: "1mb" } }),
+  (req, res) => res.json({ bytes: JSON.stringify(req.body).length }),
+);
+routed.post(
+  "/import-tight",
+  requestParsing({ parseBody: { maxContentLength: 100 } }),
+  (_req, res) => res.send("handled"),
+);
+routed.post(
+  "/import-twice",
+  requestParsing({ parseQuery: { nesting: false } }),
+  requestParsing({ parseBody: { maxContentLength: "1mb" } }),
+  (req, res) => res.json({ query: req.query, read: typeof req.body }),
+);
+routed.post(
+  "/import-query-only",
+  requestParsing({ parseQuery: { nesting: false } }),
+  (req, res) => res.json({ body: req.body ?? null }),
+);
+routed.use(errorsAsJson);
+
+checkEqual(
+  "/import: 200 bytes, over the adapter's 64, read under the route's 1mb",
+  await (await routed.fetch("/import", postJson(large))).json(),
+  { bytes: JSON.stringify(large).length },
+);
+checkEqual(
+  "/import-tight: still refused over the route's own 100 bytes",
+  await (
+    await routed.fetch("/import-tight", postJson({ pad: "x".repeat(150) }))
+  ).json(),
+  { status: 413, error: "PayloadTooLargeError" },
+);
+checkEqual(
+  "/import-twice: read under the last requestParsing() ahead of the handler",
+  await (await routed.fetch("/import-twice?a[b]=1", postJson(large))).json(),
+  { query: { "a[b]": "1" }, read: "object" },
+);
+// Negative control: a requestParsing() that sets no body options leaves the
+// adapter's 64 bytes in place.
+checkEqual(
+  "control: /import-query-only keeps the adapter's cap, a 413",
+  await (await routed.fetch("/import-query-only", postJson(large))).json(),
+  { status: 413, error: "PayloadTooLargeError" },
+);
+
+// Without deferBody the same route form can only lower the cap.
+const routedEager = new BunHttpAdapter(0, {
+  request: { parseBody: { maxContentLength: 64 } },
+});
+routedEager.post(
+  "/import",
+  requestParsing({ parseBody: { maxContentLength: "1mb" } }),
+  (_req, res) => res.send("handled"),
+);
+routedEager.post(
+  "/small",
+  requestParsing({ parseBody: { maxContentLength: 16 } }),
+  (_req, res) => res.send("handled"),
+);
+routedEager.use(errorsAsJson);
+checkEqual(
+  "eager: the route's 1mb is no help, refused before routing",
+  (await routedEager.fetch("/import", postJson(large))).status,
+  413,
+);
+checkEqual(
+  "eager: the route's 16 bytes lower it",
+  await (await routedEager.fetch("/small", postJson(medium))).json(),
+  { status: 413, error: "PayloadTooLargeError" },
 );
 
 // A body-parser middleware is a first need too, and its `limit` applies.

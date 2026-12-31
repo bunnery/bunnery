@@ -111,8 +111,10 @@ export interface RemoteInvokeJob {
   /** The job's own timeout in ms; absent means only the invoke's `deadlineAt` applies. */
   timeoutMs?: number;
   /**
-   * `<namespace>:<queue>:<jobId>:<attempt>`: the same on every transport
-   * retry of one attempt, different on a new attempt.
+   * `<namespace>:<queue>:<jobId>:<createdAt>:<resets>:<attempt>`: the same
+   * on every transport retry of one attempt, different on a new attempt, on
+   * a retried job (`<resets>` counts the retries that numbered its attempts
+   * from 0 again) and for a job added again under an earlier job's id.
    */
   idempotencyKey: string;
   /** `<lockToken>:<processedOn>`: grows with every claim, so a stale attempt is recognisable. */

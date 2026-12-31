@@ -18,6 +18,12 @@
  * - better-auth's `captcha()` plugin with Turnstile adds Turnstile's hosts
  *   to the CSP; without a site key, or with a provider the pages cannot
  *   draw, `authUi()` warns at start-up.
+ * - `stepUp: { endpoint }` puts the step-up handler's path in config.json
+ *   (`null` without it), for "Confirm it's you"; an endpoint that is a URL,
+ *   or sits under the pages' or better-auth's base path, is refused, and so
+ *   is `stepUp` with `authBase` on another origin.
+ * - `encryption: { publicKeys, audience }` reaches config.json; a key in the
+ *   wrong format, or an empty audience, is a `ConfigError`.
  */
 import { mountAuth } from "@bunnery/auth";
 import {
@@ -26,6 +32,7 @@ import {
   createTestLogger,
   noopLogger,
 } from "@bunnery/common";
+import { generateEncryptionKeys } from "@bunnery/encryption/server";
 import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
 import { authUi, authUiLinks } from "@bunnery/ui/auth";
 import type { AuthUiConfig } from "@bunnery/ui/auth/browser";
@@ -221,6 +228,111 @@ await checkRejects(
   "authBase that is neither a path nor an http(s) URL",
   () => authUi({ auth, authBase: "ftp://id.example.com", logger: noopLogger }),
   CONFIG,
+);
+
+/* ------------------------------------------------------------------ */
+step('stepUp: the step-up handler for "Confirm it\'s you"');
+
+const confirming = await served(
+  authUi({
+    auth,
+    basePath: "/auth",
+    stepUp: { endpoint: "/api/auth-step-up" },
+    logger: noopLogger,
+  }),
+);
+checkEqual("config.json: stepUp names the endpoint", confirming.config.stepUp, {
+  endpoint: "/api/auth-step-up",
+});
+// Negative control: without the option the pages offer "Sign in again".
+const unconfirmed = await served(
+  authUi({ auth, basePath: "/auth", logger: noopLogger }),
+);
+checkEqual("without it: null", unconfirmed.config.stepUp ?? null, null);
+await checkRejects(
+  "an endpoint that is a URL",
+  () =>
+    authUi({
+      auth,
+      stepUp: { endpoint: "https://id.example.com/api/auth-step-up" },
+      logger: noopLogger,
+    }),
+  { ...CONFIG, message: /own origin/ },
+);
+await checkRejects(
+  "an endpoint under the pages' basePath",
+  () =>
+    authUi({
+      auth,
+      basePath: "/auth",
+      stepUp: { endpoint: "/auth/step-up" },
+      logger: noopLogger,
+    }),
+  { ...CONFIG, message: /basePath/ },
+);
+await checkRejects(
+  "an endpoint under better-auth's base path",
+  () =>
+    authUi({
+      auth,
+      stepUp: { endpoint: "/api/auth/step-up" },
+      logger: noopLogger,
+    }),
+  { ...CONFIG, message: /better-auth's base path/ },
+);
+await checkRejects(
+  "stepUp with authBase on another origin",
+  () =>
+    authUi({
+      auth,
+      authBase: "https://id.example.com/api/auth",
+      stepUp: { endpoint: "/api/auth-step-up" },
+      logger: noopLogger,
+    }),
+  { ...CONFIG, message: /own origin/ },
+);
+
+/* ------------------------------------------------------------------ */
+step("encryption: the public keys and the audience");
+
+const keys = generateEncryptionKeys();
+const sealed = await served(
+  authUi({
+    auth,
+    basePath: "/auth",
+    encryption: { publicKeys: keys.publicKey, audience: "shop-sign-in" },
+    logger: noopLogger,
+  }),
+);
+checkEqual(
+  "config.json: the audience",
+  sealed.config.encryption?.audience,
+  "shop-sign-in",
+);
+checkEqual(
+  "without it: no encryption",
+  unconfirmed.config.encryption ?? null,
+  null,
+);
+await checkRejects(
+  "a key in the wrong format",
+  () =>
+    authUi({
+      auth,
+      encryption: { publicKeys: "bxp1.not-a-key" },
+      logger: noopLogger,
+    }),
+  { ...CONFIG, message: /keygen/ },
+);
+await checkRejects(
+  "an empty audience",
+  () =>
+    authUi({
+      auth,
+      encryption: { publicKeys: keys.publicKey, audience: "" },
+      logger: noopLogger,
+    }),
+  { ...CONFIG, message: /audience/ },
 );
 
 /* ------------------------------------------------------------------ */

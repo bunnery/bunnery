@@ -810,6 +810,25 @@ The silent ones come first, then the loud ones.
     `-E` arguments, which `ps` shows: no secrets in it. A failed unit stays
     `failed` until `systemctl --user reset-failed`, and a retry of that same
     attempt answers `already-running`. (`lib/providers/ssh/systemd-run.ts`)
+52. **A remote attempt answered with an earlier job's result.** An executor
+    with a store answers an `idempotencyKey` it has seen from its record,
+    without running the handler, for `idempotencyTtl` (10 minutes). The
+    worker's key is `<namespace>:<queue>:<job id>:<createdAt>:<attempt>`, so
+    a job added again under a finished job's id runs. Before 4.4.0 it was
+    `<namespace>:<queue>:<job id>:<attempt>`, and such a job got the earlier
+    one's result. Across the upgrade, an attempt already in flight gets a new
+    key and may run once more. (`lib/queue/endpoint/target.ts`)
+53. **A remote attempt answered with an earlier result.** An executor with a
+    store answers an `idempotencyKey` it has seen from its record, without
+    running the handler, for `idempotencyTtl` (10 minutes). The worker's key
+    is `<namespace>:<queue>:<job id>:<createdAt>:<resets>:<attempt>`, so a
+    job added again under a finished job's id runs, and so does a job
+    `retry()` restarted (`<resets>`, `JobRecord.attemptResets`). Before 4.4.0
+    it was `<namespace>:<queue>:<job id>:<attempt>`: such a job got the
+    earlier one's result, and a retried one replayed its failure. On SQL a
+    retry counts only once `syncSchema()` has added `attempt_resets`. Across
+    the upgrade, an attempt already in flight gets a new key and may run once
+    more. (`lib/queue/endpoint/target.ts`)
 
 ## Testing
 

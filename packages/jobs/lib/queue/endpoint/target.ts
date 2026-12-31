@@ -3362,7 +3362,11 @@ export class RemoteTarget implements WorkerTargetExecutor {
       createdAt: record.createdAt,
       priority: record.priority,
       ...(timeoutMs === undefined ? {} : { timeoutMs }),
-      idempotencyKey: `${this.#worker.namespace}:${this.#worker.queue}:${record.id}:${record.attemptsMade}`,
+      // `createdAt` tells two jobs that share an id apart: a job re-added
+      // under a finished one's id is another attempt, not a redelivery.
+      // `attemptResets` tells a retried job's attempts from the ones a retry
+      // with `resetAttempts` numbered from 0 again.
+      idempotencyKey: `${this.#worker.namespace}:${this.#worker.queue}:${record.id}:${record.createdAt}:${record.attemptResets ?? 0}:${record.attemptsMade}`,
       fence: fenceOf(record),
       delivery,
       repeatKey: record.repeatKey,
