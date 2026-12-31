@@ -1,0 +1,135 @@
+---
+title: Cache Dates, Maps and bytes in Bun
+navTitle: What a value can be
+description: Choose how @bunnery/cache stores a value. Structured clone keeps Dates and Maps, JSON is readable from other languages, and raw keeps bytes as they are.
+related:
+  - /cache/get-and-set/
+  - /cache/compression/
+  - /cache/typed-caches/
+  - /cache/versions/
+---
+
+A cache stores bytes, so every value is turned into bytes on the way in and back on the way out: its **codec**. The choice decides what comes back. An order with a `Date` and a `Map` comes back whole with one codec, needs converting with another, and an image comes back untouched only with a third.
+
+It is like packing for a move: some boxes keep things exactly as they were, some flatten them so any removal firm can carry them, and a framed picture goes in its own crate.
+
+## When to use which
+
+- **`"structured"`**, the default, for a cache only Bun reads: `Date`, `Map`, `Set`, `Uint8Array`, `BigInt`, `undefined` fields, `RegExp`, `Error` and cycles come back as they were.
+- **`"json"`** when something other than Bun reads the same store: a Python worker, a Go service, a person with `redis-cli`.
+- **`"raw"`** for bytes and strings stored exactly as they are: a thumbnail, a rendered PDF, a page of HTML.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir cache-values
+cd cache-values
+bun init -y
+bun add @bunnery/cache
+```
+
+## 2. Write the program
+
+Create `codecs.ts`. It stores one order with each codec, an image's first bytes with `"raw"`, then tries the size limits:
+
+```ts title="codecs.ts" from="examples/docs/cache/values/codecs.ts"
+import { createCache, memoryDriver } from "@bunnery/cache";
+
+interface Order {
+  id: number;
+  placedAt: Date;
+  items: Map<string, number>;
+}
+const order: Order = {
+  id: 7,
+  placedAt: new Date("2026-12-24T09:30:00Z"),
+  items: new Map([["tea", 2]]),
+};
+
+// 1. "structured", the default: Dates, Maps and the rest come back as they were.
+const structured = createCache<{ order: Order }>({ driver: memoryDriver() });
+await structured.set("order", order);
+const a = await structured.get("order");
+console.log(
+  `structured: placedAt is a Date: ${a?.placedAt instanceof Date}, tea: ${a?.items.get("tea")}`,
+);
+
+// 2. "json": readable by any language, for JSON values. Store what JSON
+//    keeps: with an Order schema, set() would refuse the Date and the Map.
+interface OrderJson {
+  id: number;
+  placedAt: string;
+  items: Record<string, number>;
+}
+const json = createCache<{ order: OrderJson }>({
+  driver: memoryDriver(),
+  codec: "json",
+});
+await json.set("order", {
+  id: order.id,
+  placedAt: order.placedAt.toISOString(),
+  items: Object.fromEntries(order.items),
+});
+const b = await json.get("order");
+console.log(`json: placedAt "${b?.placedAt}", tea: ${b?.items.tea}`);
+
+// 3. "raw": bytes stored as they are, an image or a file.
+const raw = createCache<{ [key: `thumb:${number}`]: Uint8Array }>({
+  driver: memoryDriver(),
+  codec: "raw",
+});
+await raw.set("thumb:7", new Uint8Array([0x89, 0x50, 0x4e, 0x47]));
+const c = await raw.get("thumb:7");
+const head = Array.from(c ?? [], (byte) => byte.toString(16)).join(" ");
+console.log(`raw: ${c?.length} bytes: ${head}`);
+
+// 4. Limits: a value over maxEntryBytes is not stored, and set says so.
+const small = createCache<{ [key: string]: string }>({
+  driver: memoryDriver(),
+  maxEntryBytes: 1024,
+  compress: false,
+});
+small.on("oversize", (event) => console.log(`oversize: ${event.key}`));
+console.log(
+  `stored a 2 KiB value: ${await small.set("report", "x".repeat(2048))}`,
+);
+// A key over maxKeyLength is stored as a hash, and still works.
+const longKey = `search:${"q".repeat(300)}`;
+await small.set(longKey, "results");
+console.log(`long key read back: ${await small.get(longKey)}`);
+console.log(`stored as: ${small.describeKey(longKey).key.slice(0, 1)}…`);
+```
+
+Run it:
+
+```sh title="Terminal"
+bun codecs.ts
+```
+
+```text title="You should see"
+structured: placedAt is a Date: true, tea: 2
+json: placedAt "2026-12-24T09:30:00.000Z", tea: 2
+raw: 4 bytes: 89 50 4e 47
+oversize: report
+stored a 2 KiB value: false
+long key read back: results
+stored as: #…
+```
+
+## What happened
+
+- **`"structured"` is Bun's own format.** Fast and complete, but only Bun reads it. Class instances come back as plain objects: their fields, not their methods.
+- **`"json"` types what JSON keeps.** With `codec: "json"`, the cache types each value as its JSON form: a `Date` field is a `string`, so `set()` refuses a `Date` at compile time, and a read never claims to return one. Convert first, as the program does, and convert back after reading.
+- **`"raw"` answers a fresh `Uint8Array`** on every read, so changing one does not change what the next caller gets.
+- **`maxEntryBytes`** (default 4 MiB, or the store's own limit when smaller) caps each entry. A larger `set()` resolves `false` and fires `oversize` rather than throw; inside `getOrSet()` the value is returned to the caller and not stored.
+- **`maxKeyLength`** (default 200 bytes) is the longest key stored as it is. A longer one is stored as `#` and its SHA-256, with the full key kept in the entry, so two keys that hash alike read as a miss, never as each other's value.
+
+## Good to know
+
+- **Changing `codec` needs no flush.** Each entry records the codec that wrote it, and old entries are read with it. To change what a value _means_, bump a version: [Change a cached value's shape without a flush](/cache/versions/).
+- **Your own codec** is `{ id, encode(value), decode(bytes) }`, with an id from 128 to 255, for MessagePack or Protocol Buffers.
+- **Large values are compressed** after encoding, by default above 16 KiB: [Compress cached values with zstd in Bun](/cache/compression/).
+
+## Next
+
+[Type and validate cached values in Bun](/cache/typed-caches/) checks what comes back, on top of what the codec keeps.

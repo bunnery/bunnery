@@ -1,0 +1,169 @@
+---
+title: Serve stale pages while a Bun route refreshes
+navTitle: Serve stale pages
+description: Answer a cached page at once when it goes stale and refresh it in the background, or answer the old page when a handler fails or is slow, with cacheResponse.
+related:
+  - /cache/http-caching/
+  - /cache/stale-while-revalidate/
+  - /cache/how-to/keep-serving-when-a-service-is-down/
+  - /common/quick-start/
+---
+
+[Cache HTTP responses in Bun](/cache/http-caching/) keeps a whole page and sends it again until it expires. Then the next visitor waits while the page is built again, and if the work behind it fails, they get an error. This recipe keeps both from reaching visitors: a page that has just gone stale is sent at once while a fresh one is built in the background, and when building it fails or takes too long, the last good page is sent instead.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir stale-pages
+cd stale-pages
+bun init -y
+bun add @bunnery/cache @bunnery/common
+```
+
+## 2. Write the server
+
+Create `server.ts`. It has two routes, one for each case, and a switch that makes the price service fail or turn slow, for trying it:
+
+```ts title="server.ts" from="examples/docs/cache/how-to/serve-stale-pages/server.ts"
+import type {
+  BunRequest,
+  BunResponse,
+  RouterErrorMiddlewareHandler,
+} from "@bunnery/common";
+import { createCache, memoryDriver } from "@bunnery/cache";
+import { cacheResponse } from "@bunnery/cache/http";
+import { BunHttpAdapter } from "@bunnery/common";
+
+const cache = createCache({ driver: memoryDriver() });
+const app = new BunHttpAdapter();
+
+// 1. A news page, fresh for a second, then refreshed in the background.
+let edition = 0;
+app.get(
+  "/news",
+  cacheResponse(cache, { revalidate: app }),
+  async (_req: BunRequest, res: BunResponse) => {
+    edition += 1;
+    await Bun.sleep(500); // half a second to build
+    res.setHeader("Cache-Control", "max-age=1, stale-while-revalidate=60");
+    res.send(`News, edition ${edition}`);
+  },
+);
+
+// 2. Prices, from a service that can fail or turn slow.
+const STATES = ["up", "down", "slow"] as const;
+let service: (typeof STATES)[number] = "up";
+let quote = 0;
+app.get(
+  "/prices",
+  cacheResponse(cache, { staleIfError: 60_000, hardTimeout: 300 }),
+  async (_req: BunRequest, res: BunResponse) => {
+    if (service === "down") throw new Error("the price service is down");
+    if (service === "slow") await Bun.sleep(2_000);
+    quote += 1;
+    res.setHeader("Cache-Control", "max-age=1");
+    res.send(`Prices, quote ${quote}`);
+  },
+);
+app.use(((_err, _req, res, _next) => {
+  res.status(503).send("Prices are unavailable");
+}) satisfies RouterErrorMiddlewareHandler);
+
+// A switch for trying it: POST /service?state=down
+app.post("/service", (req: BunRequest, res: BunResponse) => {
+  service = STATES.find((s) => s === req.query.state) ?? "up";
+  res.send(`The price service is ${service}`);
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+- **`stale-while-revalidate=60`** in the news page's `Cache-Control` says it may be sent stale for a minute after its `max-age` of one second. The cache reads those headers, as a browser or a CDN does.
+- **`revalidate: app`** is what the background refresh runs the request through: the outermost router or adapter, here the server itself. Without it, a stale page is sent once and the next visitor waits for a fresh one.
+- **`staleIfError: 60_000`** keeps the last good page for a minute past its `max-age`, to send when the handler answers a `5xx`. The error handler's `503` counts.
+- **`hardTimeout: 300`** treats a handler that has not answered in 300 ms like one that failed: the stale page goes out, and the late answer is dropped.
+- **`BunHttpAdapter`** is @bunnery/common's Express-style server on `Bun.serve`. [Build a REST API in Bun the Express way](/common/quick-start/) starts from it.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Try it
+
+Create `try.ts`. It prints each answer's status, its `X-Cache` header, whether it came at once, and its body:
+
+```ts title="try.ts" from="examples/docs/cache/how-to/serve-stale-pages/try.ts"
+const base = "http://localhost:3000";
+
+async function get(path: string) {
+  const started = performance.now();
+  const response = await fetch(`${base}${path}`);
+  const body = await response.text();
+  const ms = performance.now() - started;
+  const wait = ms < 200 ? "at once" : "after a wait";
+  const cache = response.headers.get("x-cache");
+  return `${response.status} ${cache} ${wait}: ${body}`;
+}
+const service = (state: string) =>
+  fetch(`${base}/service?state=${state}`, { method: "POST" });
+
+console.log("Stale-while-revalidate");
+console.log(`  ${await get("/news")}`);
+console.log(`  ${await get("/news")}`);
+await Bun.sleep(1_100); // the page goes stale
+console.log(`  ${await get("/news")}`);
+await Bun.sleep(700); // the background refresh ends
+console.log(`  ${await get("/news")}`);
+
+console.log("Stale-if-error");
+console.log(`  ${await get("/prices")}`);
+await Bun.sleep(1_100);
+await service("down");
+console.log(`  ${await get("/prices")}`);
+await service("slow");
+console.log(`  ${await get("/prices")}`);
+await service("up");
+console.log(`  ${await get("/prices")}`);
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Stale-while-revalidate
+  200 MISS after a wait: News, edition 1
+  200 HIT at once: News, edition 1
+  200 STALE at once: News, edition 1
+  200 HIT at once: News, edition 2
+Stale-if-error
+  200 MISS at once: Prices, quote 1
+  200 STALE at once: Prices, quote 1
+  200 STALE after a wait: Prices, quote 1
+  200 MISS at once: Prices, quote 2
+```
+
+- **`MISS` after a wait**: the first visitor waits half a second while the news page is built.
+- **`STALE` at once**: a second later the page is stale, and is sent anyway, at once. One background refresh builds edition 2 meanwhile, and the next visitor gets it as a `HIT`.
+- **`STALE` when the service is down**: the handler threw, and instead of the `503` the visitor got the last good prices, with a `200`.
+- **`STALE` after a wait** when it is slow: after 300 ms, the last good prices went out.
+- **`MISS`** once the service is back: a fresh quote, stored again.
+
+## Choose the windows
+
+- **`stale-while-revalidate`** is how old a page may be when it is sent. A visitor sees the old page at most once per refresh, so a minute or more is common for pages that change now and then.
+- **`staleIfError`** is how long an outage the old page may cover. Longer keeps your site up through a longer outage, with older data.
+- **`hardTimeout`** applies only when there is a stale page to send. Without one, a slow handler is waited for, and a failing one answers its error.
+
+## Next
+
+[Keep serving when a service is down in Bun](/cache/how-to/keep-serving-when-a-service-is-down/) does the same for a value inside your code, with `getOrSet`.

@@ -114,7 +114,7 @@ Name the packages when you make the app, with `--with` and a list (`bun create b
 | `--base nest`        | a NestJS app on [@bunnery/nest](/nest/) instead of @bunnery/common                                    |
 | `--without security` | leaves @bunnery/security out                                                                          |
 
-On the nest base, `--auth`, `--encryption` and `--ui` are not available yet: `bun create bunnery` says so and writes nothing. `--with all` adds every package. `--dry-run` lists the files it would write and writes nothing, and `--json` prints the result for a script to read. `bun create bunnery --help` lists every option. Options are long only: Bun refuses a short one such as `-y` before the command runs.
+`--with all` adds every package. `--dry-run` lists the files it would write and writes nothing, and `--json` prints the result for a script to read. `bun create bunnery --help` lists every option. Options are long only: Bun refuses a short one such as `-y` before the command runs.
 
 ## 7. Add background jobs, a cache and a database
 
@@ -460,7 +460,7 @@ The typed client in `src/client/api.gen.ts` is the one a common app with the sam
 
 ### The packages on Nest
 
-`--with jobs`, `cache` and `sql` work the same on the nest base, with the same settings and routes; `--auth`, `--encryption` and `--ui` are not available on it yet. Each package arrives as a module folder, which `AppModule` imports:
+`--with` works the same on the nest base, with the same settings and routes. Each package arrives as a module folder, which `AppModule` imports:
 
 ```sh title="Terminal"
 cd ..
@@ -522,10 +522,348 @@ the same answer, from the cache
 
 When the app stops, the jobs' worker drains, then the cache and the database close, each in its module's `onApplicationShutdown`.
 
+### Sign-in on Nest
+
+`--with auth` on the nest base is step 8's app as Nest modules: the same settings, the same routes, and the same answers.
+
+```sh title="Terminal"
+cd ..
+bun create bunnery nest-club --base nest --with auth --yes --no-git
+```
+
+```text title="You should see"
+Added sql, which auth needs.
+Made nest-club in nest-club: nest with sql, auth, security included.
+Installing the dependencies…
+  Installed the dependencies.
+Generating the typed client…
+  Generated the typed client's map.
+
+Next:
+  cd nest-club
+  Put a secret in .env as BETTER_AUTH_SECRET (make one with `openssl rand -base64 48`); copy .env.example to .env first if there is no .env.
+  bun run dev
+  bun test
+```
+
+| File                               | What it holds                                                                                                                   |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `src/auth/auth.module.ts`          | `AppAuthModule`: better-auth under `/api/auth`, on @bunnery/nest's `AuthModule`                                                 |
+| `src/auth/auth.service.ts`         | `createAuth()`, better-auth's options, and `AppAuthService`, the instance every module injects                                  |
+| `src/auth/auth.controller.ts`      | `GET /me`, behind `@UseGuards(AuthGuard)`, reading the user with `@CurrentUser()`                                               |
+| `src/passwords.ts`                 | the passwords hashed with `Bun.password` (argon2id), the common app's file word for word                                        |
+| `src/db/`                          | `DatabaseModule`, from the sql module auth brings in: better-auth's users, sessions and accounts are kept there                 |
+| `src/security/security.service.ts` | `SignInProfilesService`: puts better-auth's sign-in routes under the policy's `login` limit, in place of the `POST /login` stub |
+
+Give it a secret and start it on 3006:
+
+```sh title="Terminal"
+cd nest-club
+echo "BETTER_AUTH_SECRET=$(openssl rand -base64 48)" > .env
+PORT=3006 LOG_LEVEL=warn bun run dev
+```
+
+```text title="You should see"
+$ bun --hot src/main.ts
+Listening on http://127.0.0.1:3006
+```
+
+Sign up, keep the session cookie, and ask `GET /me` who it belongs to:
+
+```sh title="Terminal"
+curl -s -c cookies.txt -X POST -H "content-type: application/json" -d '{"email":"ada@example.com","password":"correct horse battery staple","name":"Ada"}' http://127.0.0.1:3006/api/auth/sign-up/email | grep -o '"email":"[^"]*"'
+curl -s -b cookies.txt http://127.0.0.1:3006/me | grep -o '"email":"[^"]*"'
+```
+
+```text title="You should see"
+"email":"ada@example.com"
+"email":"ada@example.com"
+```
+
+Without a session, `GET /me` is refused as on the common base: `AuthModule` is given `refusals: "problem"` in `src/auth/auth.module.ts`, so `AuthGuard` answers the same Problem Details body as `requireSession()`, not Nest's own exception body:
+
+```sh title="Terminal"
+curl -s -w "\n%{http_code} %{content_type}\n" http://127.0.0.1:3006/me
+```
+
+```text title="You should see"
+{"type":"urn:bun-auth:error:UNAUTHORIZED","title":"Unauthorized","status":401,"code":"UNAUTHORIZED","detail":"A session is required."}
+401 application/problem+json; charset=utf-8
+```
+
+And the sixth sign-in within a minute from one address is refused:
+
+```sh title="Terminal"
+for attempt in 1 2 3 4 5 6; do curl -s -o /dev/null -w "%{http_code} " -X POST -H "content-type: application/json" -d '{"email":"ada@example.com","password":"wrong"}' http://127.0.0.1:3006/api/auth/sign-in/email; done; echo
+```
+
+```text title="You should see"
+401 401 401 401 401 429
+```
+
+A route of your own that needs a signed-in user takes `@UseGuards(AuthGuard)` and reads the user with `@CurrentUser()`, both from `@bunnery/nest/auth`, as `GET /me` does. `bun test` runs the app's 12 tests with no `.env`, and all of them pass.
+
+### Encryption on Nest
+
+`--with encryption` on the nest base is step 9's app, with the route behind @bunnery/nest's `@Encrypted()`:
+
+```sh title="Terminal"
+cd ..
+bun create bunnery nest-vault --base nest --with encryption --yes --no-git
+```
+
+```text title="You should see"
+Made nest-vault in nest-vault: nest with encryption, security included.
+Installing the dependencies…
+  Installed the dependencies.
+Generating the typed client…
+  Generated the typed client's map.
+
+Next:
+  cd nest-vault
+  Make a key pair with `bunx @bunnery/encryption keygen` and put its ENCRYPTION_PRIVATE_KEYS line in .env; copy .env.example to .env first if there is no .env.
+  bun run dev
+  bun test
+```
+
+Put the private key in `.env` and start it on 3007:
+
+```sh title="Terminal"
+cd nest-vault
+bunx @bunnery/encryption keygen | grep ENCRYPTION_PRIVATE_KEYS > .env
+PORT=3007 LOG_LEVEL=warn bun run dev
+```
+
+```text title="You should see"
+$ bun --hot src/main.ts
+Listening on http://127.0.0.1:3007
+```
+
+| File                                      | What it holds                                                                                                       |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `src/encryption/encryption.module.ts`     | `AppEncryptionModule`: @bunnery/nest's `EncryptionModule` with the keys `ENCRYPTION_PRIVATE_KEYS` holds             |
+| `src/encryption/encryption.controller.ts` | `GET /encryption-keys` (the public key) and `POST /secure/echo`, which takes `@Encrypted()` above its `@Validate()` |
+| `src/client/encrypted.ts`                 | `createEncryptedApi()`, the common app's encrypting client                                                          |
+
+A plain request gets the common app's `415`:
+
+```sh title="Terminal"
+curl -s -X POST -H "content-type: application/json" -d '{"text":"4242 4242 4242 4242"}' http://127.0.0.1:3007/secure/echo
+```
+
+```text title="You should see"
+{"type":"urn:bunnery-encryption:error:ENCRYPTION_REQUIRED","title":"Unsupported Media Type","status":415,"code":"ENCRYPTION_REQUIRED","detail":"This route takes encrypted requests only"}
+```
+
+`bun test test/encryption.test.ts` sends it encrypted, with `createEncryptedApi()` and with `encryptedFetch()`, and shows a copy of a request refused with `409`: its 4 tests pass.
+
+### The admin consoles on Nest
+
+`--with ui` (step 11) works on the nest base too, and brings auth and sql as it does there. The consoles are the common app's, opened the same way:
+
+```sh title="Terminal"
+cd ..
+bun create bunnery nest-console --base nest --with jobs,ui --yes --no-git
+```
+
+```text title="You should see"
+Added auth, which ui needs.
+Added sql, which auth needs.
+Made nest-console in nest-console: nest with jobs, sql, auth, ui, security included.
+Installing the dependencies…
+  Installed the dependencies.
+Generating the typed client…
+  Generated the typed client's map.
+
+Next:
+  cd nest-console
+  Put a secret in .env as BETTER_AUTH_SECRET (make one with `openssl rand -base64 48`); copy .env.example to .env first if there is no .env.
+  bun run dev
+  bun test
+  Jobs are kept in memory until JOBS_URL in .env names a Redis or SQL server.
+  Open http://127.0.0.1:3000/auth/sign-up, sign up, read your id from /me, and put it in .env as SECURITY_OWNERS to open /admin/security.
+```
+
+| Folder                  | What it holds                                                                                                                                                                                                   |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/admin/`            | `AdminModule`: the consoles' paths (`ADMIN_PATHS`), the sign-in pages at `/auth` (`AdminService` puts them on the app as it starts), and `operatorOf()`, the check of who may use the consoles                  |
+| `src/security-console/` | `SecurityConsoleModule`: the security console at `/admin/security`, over @bunnery/security's control plane at `/admin/security-api`, put on the app by `SecurityConsoleService`                                 |
+| `src/jobs-console/`     | `JobsConsoleModule`: @bunnery/jobs' management API at `/admin/jobs-api` (@bunnery/nest's `BunJobsApiModule`, over the app's jobs) and the jobs console at `/admin/jobs`, put on the app by `JobsConsoleService` |
+| `src/documents.ts`      | the routes `bun run gen:client` reads: every route but the consoles' and the sign-in pages'                                                                                                                     |
+
+The consoles are mounted on the app's router, below Nest's pipeline: Nest's guards, pipes and filters do not run for their requests, so their check is `operatorOf()` and each API's own `authorize`. Give the app a secret and start it on 3008:
+
+```sh title="Terminal"
+cd nest-console
+echo "BETTER_AUTH_SECRET=$(openssl rand -base64 48)" > .env
+PORT=3008 LOG_LEVEL=warn bun run dev
+```
+
+```text title="You should see"
+$ bun --hot src/main.ts
+Listening on http://127.0.0.1:3008
+```
+
+A browser that is not signed in is sent to the sign-in page, and a signed-in user who is not an owner is refused by both consoles' APIs:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" -H "accept: text/html" http://127.0.0.1:3008/admin/security
+curl -s -c cookies.txt -X POST -H "content-type: application/json" -d '{"email":"ada@example.com","password":"correct horse battery staple","name":"Ada"}' http://127.0.0.1:3008/api/auth/sign-up/email | grep -o '"email":"[^"]*"'
+curl -s -b cookies.txt -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3008/admin/security-api/services
+curl -s -b cookies.txt -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3008/admin/jobs-api/queues
+```
+
+```text title="You should see"
+303 http://127.0.0.1:3008/auth/sign-in?returnTo=%2Fadmin%2Fsecurity
+"email":"ada@example.com"
+403
+403
+```
+
+Put your id in `SECURITY_OWNERS`, as in step 11:
+
+```sh title="Terminal"
+echo "SECURITY_OWNERS=$(curl -s -b cookies.txt http://127.0.0.1:3008/me | grep -o '"id":"[^"]*"' | cut -d'"' -f4)" >> .env
+```
+
+The app reads `.env` only at start, so stop it (Ctrl-C) and start it again, on 3009:
+
+```sh title="Terminal"
+PORT=3009 LOG_LEVEL=warn bun run dev
+```
+
+```text title="You should see"
+$ bun --hot src/main.ts
+Listening on http://127.0.0.1:3009
+```
+
+The same cookie still signs you in, and both consoles' APIs and pages now answer you:
+
+```sh title="Terminal"
+curl -s -b cookies.txt -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3009/admin/security-api/services
+curl -s -b cookies.txt -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3009/admin/jobs-api/queues
+curl -s -b cookies.txt -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3009/admin/jobs
+```
+
+```text title="You should see"
+200
+200
+200
+```
+
+`bun test` runs the app's 20 tests with no `.env`, and all of them pass: they include the consoles' checks (a browser sent to the sign-in page, `401` without a session, `403` for a user who is not an owner, `200` once their id is in `SECURITY_OWNERS`).
+
+## 11. Add the admin consoles
+
+`--with ui` adds the admin consoles of [@bunnery/ui](/ui/): the security console, and with `jobs` the jobs console. The person using them is a signed-in user, so `ui` brings `auth`, and `auth` brings `sql`. Make this app beside the others:
+
+```sh title="Terminal"
+cd ..
+bun create bunnery console --with jobs,ui --yes --no-git
+```
+
+```text title="You should see"
+Added auth, which ui needs.
+Added sql, which auth needs.
+Made console in console: common with jobs, sql, auth, ui, security included.
+Installing the dependencies…
+  Installed the dependencies.
+Generating the typed client…
+  Generated the typed client's map.
+
+Next:
+  cd console
+  Put a secret in .env as BETTER_AUTH_SECRET (make one with `openssl rand -base64 48`); copy .env.example to .env first if there is no .env.
+  bun run dev
+  bun test
+  Jobs are kept in memory until JOBS_URL in .env names a Redis or SQL server.
+  Open http://127.0.0.1:3000/auth/sign-up, sign up, read your id from /me, and put it in .env as SECURITY_OWNERS to open /admin/security.
+```
+
+| File                     | What it holds                                                                                                                |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `src/admin.ts`           | the consoles' paths, the sign-in pages at `/auth`, and the check of who may use the consoles (`SECURITY_OWNERS`)             |
+| `src/securityConsole.ts` | the security console at `/admin/security`, over @bunnery/security's control plane at `/admin/security-api`                   |
+| `src/jobsConsole.ts`     | the jobs console at `/admin/jobs`, over @bunnery/jobs' management API at `/admin/jobs-api`                                   |
+| `src/documents.ts`       | the routes `bun run gen:client` reads: every route but the consoles' and the sign-in pages', which are not the app's own API |
+
+Give it a secret, as in step 8, and start it on 3005:
+
+```sh title="Terminal"
+cd console
+echo "BETTER_AUTH_SECRET=$(openssl rand -base64 48)" > .env
+PORT=3005 bun run dev
+```
+
+```text title="You should see"
+$ bun --hot src/server.ts
+Listening on http://127.0.0.1:3005
+```
+
+The sign-in pages are at `/auth/sign-in` and `/auth/sign-up`. A browser that is not signed in and opens a console is sent there, and comes back after signing in:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" -H "accept: text/html" http://127.0.0.1:3005/admin/security
+```
+
+```text title="You should see"
+303 http://127.0.0.1:3005/auth/sign-in?returnTo=%2Fadmin%2Fsecurity
+```
+
+Sign up, in the browser at `/auth/sign-up` or here with curl. Being signed in is not enough: until `SECURITY_OWNERS` names you, every call to either console's API answers `403`.
+
+```sh title="Terminal"
+curl -s -c cookies.txt -X POST -H "content-type: application/json" -d '{"email":"ada@example.com","password":"correct horse battery staple","name":"Ada"}' http://127.0.0.1:3005/api/auth/sign-up/email | grep -o '"email":"[^"]*"'
+curl -s -b cookies.txt -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3005/admin/security-api/services
+curl -s -b cookies.txt -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3005/admin/jobs-api/queues
+```
+
+```text title="You should see"
+"email":"ada@example.com"
+403
+403
+```
+
+`SECURITY_OWNERS` takes better-auth user ids, comma-separated. `GET /me` answers yours. Add it to `.env`:
+
+```sh title="Terminal"
+echo "SECURITY_OWNERS=$(curl -s -b cookies.txt http://127.0.0.1:3005/me | grep -o '"id":"[^"]*"' | cut -d'"' -f4)" >> .env
+```
+
+The app reads `.env` only at start, so stop it (Ctrl-C) and start it again, on 3010:
+
+```sh title="Terminal"
+PORT=3010 bun run dev
+```
+
+```text title="You should see"
+$ bun --hot src/server.ts
+Listening on http://127.0.0.1:3010
+```
+
+Your session is kept in the database, so the same cookie still signs you in, and both consoles now answer you:
+
+```sh title="Terminal"
+curl -s -b cookies.txt -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3010/admin/security-api/services
+curl -s -b cookies.txt -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3010/admin/jobs-api/queues
+```
+
+```text title="You should see"
+200
+200
+```
+
+Sign in at `http://127.0.0.1:3010/auth/sign-in` in a browser, as ada@example.com, and it takes you to the security console at `/admin/security`; the jobs console is at `/admin/jobs`. As an owner you can give other users a role in the security console. A change it guards, such as publishing a policy, asks you to sign in again when you signed in more than 10 minutes ago.
+
+The security console's control plane is kept in memory, with its signing keys made at each start, so what you set up in it is gone after a restart. To keep it, give it `sqliteStore()` from `@bunnery/security/store` and two Ed25519 keys from `.env` (`openssl genpkey -algorithm ed25519`), in `src/securityConsole.ts`.
+
+`bun test` runs 19 tests, all passing, with no `.env`. `test/securityConsole.test.ts` and `test/jobsConsole.test.ts` check both consoles: a browser sent to the sign-in page, `401` without a session, `403` for a user who is not an owner, and `200` once their id is in `SECURITY_OWNERS`.
+
+Without security (`--with jobs,ui --without security`) the app has the jobs console alone. `--with ui --without security` without jobs is refused: it would have nothing to show.
+
 ## Not working?
 
 - **`error: Invalid Argument '-y'`**: Bun reads short options itself. Write `--yes`.
 - **"already has files in it"**: choose a new directory, or pass `--force` to write the app's files over it. Your other files stay.
 - **The install failed**: the files are written. Fix what the message reports, then run `bun install` and `bun run gen:client` in the app.
 - **"The app's settings are not valid"**: the message names the key. `.env.example` says what each one takes.
-- **"not available on the nest base yet"**: make the app on the common base (leave out `--base nest`), or leave that package out.

@@ -1,0 +1,153 @@
+---
+title: Give read-only access to the jobs dashboard
+navTitle: Read-only access
+description: Let some people look at queues and jobs in @bunnery/ui's dashboard while only admins may pause, retry or delete, decided by the jobs API's own permission check.
+related:
+  - /jobs/management/
+  - /ui/quick-start/
+  - /ui/how-to/send-visitors-to-sign-in/
+  - /auth/how-to/use-organizations/
+---
+
+Support staff need to see why a job failed; only the people on call should pause a queue or delete jobs. The jobs dashboard does not decide this itself. Every call it makes goes to @bunnery/jobs' management API, and the API asks your `authorize` function about each one. The dashboard asks the API what the person may do, and leaves out every button they may not use.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir read-only-jobs
+cd read-only-jobs
+bun init -y
+bun add @bunnery/common @bunnery/jobs @bunnery/ui zod
+```
+
+## 2. Write the rule
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/give-read-only-access/server.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import type { JobsApiAuthorize } from "@bunnery/jobs";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
+
+const jobs = new BunJobs({ namespace: "my-app", publishEvents: true });
+await jobs.queue("emails").add("welcome", { to: "ada@example.com" });
+
+// Who is signed in, and their role. Your app's own sign-in
+// replaces this cookie.
+const roles: Record<string, "viewer" | "admin"> = {
+  "grace-token": "viewer",
+  "ada-token": "admin",
+};
+const roleOf = (req: BunRequest) => {
+  const cookies = new Bun.CookieMap(req.get("cookie") ?? "");
+  return roles[cookies.get("session") ?? ""];
+};
+
+// Everyone signed in may look; only admins may change.
+const authorize: JobsApiAuthorize = (req, { mutation }) => {
+  const role = roleOf(req);
+  if (role === undefined) return { allow: false, status: 401 };
+  return role === "admin" || !mutation;
+};
+
+const api = createJobsApi({ jobs, basePath: "/admin/jobs-api", authorize });
+const ui = jobsUi({ api, basePath: "/admin/jobs" });
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+api.websocket?.attach(app);
+app.use(ui.basePath, ui.router);
+// Opening /sign-in/grace-token signs your browser in as Grace.
+app.get("/sign-in/:token", (req, res) => {
+  const value = `session=${req.params.token}`;
+  res.setHeader("Set-Cookie", `${value}; Path=/; HttpOnly`);
+  res.redirect("/admin/jobs/queues/emails");
+});
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/sign-in/grace-token");
+```
+
+- **`authorize(req, context)`** is asked before every call the API answers, and again for each live channel. `context.mutation` is `true` for anything that changes something: pausing, retrying, promoting, deleting, adding a job.
+- **It answers** `true` to allow, `false` to refuse with `403`, or `{ allow: false, status: 401 }` for a caller who is not signed in. Anything else, a forgotten `return` included, is a refusal.
+- **`context.action`** names the exact action (`queues.pause`, `jobs.retry`, `jobs.remove`, …) and `context.queue` the queue, when you need finer rules: "may retry jobs on `emails` only", say.
+- **Grace is a viewer and Ada an admin**, by a cookie that `/sign-in/<token>` sets. Your app's own sign-in replaces it: with @bunnery/auth, `authorizeJobsApi` from `@bunnery/auth/authorize/jobs` decides from the session's roles.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/sign-in/grace-token
+```
+
+## 3. Check what each may do
+
+Create `try.ts`. It asks what the dashboard asks first, then tries to pause the queue, as Grace and as Ada:
+
+```ts title="try.ts" from="examples/docs/ui/how-to/give-read-only-access/try.ts"
+import { z } from "zod";
+
+const api = "http://localhost:3000/admin/jobs-api";
+const Permissions = z.object({
+  actions: z.record(z.string(), z.boolean()),
+});
+
+async function asUser(name: string, token: string) {
+  const headers = { cookie: `session=${token}` };
+  // What the dashboard asks first, to know what to show.
+  const map = await fetch(`${api}/meta/permissions`, { headers });
+  const { actions } = Permissions.parse(await map.json());
+  const may = (action: string) => (actions[action] ? "yes" : "no");
+  console.log(
+    `${name}: list queues ${may("queues.list")}, ` +
+      `pause ${may("queues.pause")}, retry ${may("jobs.retry")}`,
+  );
+
+  // What the API answers, whatever the dashboard shows.
+  const pause = await fetch(`${api}/queues/emails/pause`, {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/json" },
+    body: "{}",
+  });
+  console.log(`${name} pauses the queue: ${pause.status}`);
+}
+
+await asUser("Grace", "grace-token");
+await asUser("Ada", "ada-token");
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Grace: list queues yes, pause no, retry no
+Grace pauses the queue: 403
+Ada: list queues yes, pause yes, retry yes
+Ada pauses the queue: 200
+```
+
+- **`GET /meta/permissions`** answers the whole table of actions for the caller, each one asked of your `authorize` as the real call would be. The dashboard reads it when it opens, and again for each queue's screens.
+- **The `403` is the API's.** A person who calls the API by hand, without the dashboard, gets the same answer.
+
+## 4. Open it
+
+Open `http://localhost:3000/sign-in/grace-token`. It signs you in as Grace and opens the `emails` queue: its jobs are listed, but there is no **Pause**, **Retry** or **Clean** button. Open `http://localhost:3000/sign-in/ada-token` in a private window: Ada sees them all.
+
+A button the person may not use is absent, not greyed out. A queue they may not read at all shows "Jobs hidden".
+
+## Good to know
+
+- **A whole read-only dashboard** needs no `authorize` logic: `createJobsApi({ …, readOnly: true })` removes every changing route, for everyone, and no `authorize` can turn one back on. `actions: [...]` keeps only the actions you list.
+- **Hiding sections is not access.** `jobsUi({ sections: { … } })` takes screens out of the menu, but the API still answers whoever `authorize` allows.
+
+## Next
+
+[Add an admin API for background jobs in Bun](/jobs/management/) covers the management API that answers the dashboard.

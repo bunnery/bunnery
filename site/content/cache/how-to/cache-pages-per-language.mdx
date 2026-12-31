@@ -1,0 +1,155 @@
+---
+title: Cache pages that vary by language or cookie
+navTitle: Cache per language or cookie
+description: Keep one cached copy per language, per Accept header or per cookie session with cacheResponse, and ignore analytics cookies that do not change the page.
+related:
+  - /cache/http-caching/
+  - /cache/how-to/serve-stale-pages/
+  - /i18n/
+  - /common/quick-start/
+---
+
+A page in French and the same page in German share one address. So do the account pages of two people. A cache that keeps one copy per address would send French to a German reader, or one person's account to another. This recipe keeps one copy per language, and one per signed-in session, and stops cookies that never change a page, such as an analytics id, from making every visitor's copy their own.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir per-language
+cd per-language
+bun init -y
+bun add @bunnery/cache @bunnery/common
+```
+
+## 2. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/cache/how-to/cache-pages-per-language/server.ts"
+import type { BunRequest, BunResponse } from "@bunnery/common";
+import { createCache, memoryDriver } from "@bunnery/cache";
+import { cacheResponse } from "@bunnery/cache/http";
+import { BunHttpAdapter } from "@bunnery/common";
+
+const cache = createCache({ driver: memoryDriver() });
+const app = new BunHttpAdapter();
+const builds = { welcome: 0, account: 0 };
+
+// Cookies that never change a page: an analytics id, a consent flag.
+const ignoreCookies = ["_ga", /^_ga_/, "consent"];
+
+// 1. A page in the visitor's language. Vary says what it depends on.
+const words: Record<string, string> = { fr: "Bienvenue", de: "Willkommen" };
+app.get(
+  "/welcome",
+  cacheResponse(cache, { ignoreCookies }),
+  (req: BunRequest, res: BunResponse) => {
+    builds.welcome += 1;
+    const language = req.acceptsLanguages("fr", "de") || "en";
+    res.setHeader("Cache-Control", "public, max-age=60");
+    res.setHeader("Vary", "Accept-Language");
+    res.send(`${words[language] ?? "Welcome"} (build ${builds.welcome})`);
+  },
+);
+
+// 2. A page per signed-in person: one copy per session cookie.
+app.get(
+  "/account",
+  cacheResponse(cache, { varyBy: ["cookie"], ignoreCookies }),
+  (req: BunRequest, res: BunResponse) => {
+    builds.account += 1;
+    const session = String(req.cookies?.session ?? "nobody");
+    res.setHeader("Cache-Control", "public, max-age=60");
+    // Any cache on the way keeps one copy per cookie too.
+    res.setHeader("Vary", "Cookie");
+    res.send(`Account of ${session} (build ${builds.account})`);
+  },
+);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+- **`Vary: Accept-Language`** on the answer tells the cache, and any browser or CDN on the way, that the page depends on that request header. The cache then keeps one copy per value of it, with no option to set. `Vary` works the same for any header, such as `Accept` for a route that answers JSON or HTML.
+- **`varyBy: ["cookie"]`** puts the request's cookies in the key, so each session gets its own copy. Without it, a request carrying a cookie is never stored or shared, since its answer may be meant for one person alone.
+- **`Vary: Cookie`** on the account page says the same to the caches after yours.
+- **`ignoreCookies`** names cookies that do not count: names, or regular expressions. A request carrying only those is cached like one without cookies, and they are left out of a key that varies on the cookie.
+- **`BunHttpAdapter`** is @bunnery/common's Express-style server on `Bun.serve`. [Build a REST API in Bun the Express way](/common/quick-start/) starts from it.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Try it
+
+Create `try.ts`:
+
+```ts title="try.ts" from="examples/docs/cache/how-to/cache-pages-per-language/try.ts"
+const base = "http://localhost:3000";
+
+async function get(path: string, headers: Record<string, string>) {
+  const response = await fetch(`${base}${path}`, { headers });
+  const cache = response.headers.get("x-cache");
+  return `${cache}: ${await response.text()}`;
+}
+
+console.log("By language");
+for (const language of ["fr", "de", "fr", "en-GB"]) {
+  const answer = await get("/welcome", {
+    "accept-language": language,
+  });
+  console.log(`  ${language}: ${answer}`);
+}
+const tracked = await get("/welcome", {
+  "accept-language": "fr",
+  cookie: "_ga=GA1.2.123; consent=yes",
+});
+console.log(`  fr, with analytics cookies: ${tracked}`);
+
+console.log("By session");
+for (const cookie of [
+  "session=ada",
+  "session=grace",
+  "session=ada; _ga=GA1.2.456",
+]) {
+  console.log(`  ${cookie}: ${await get("/account", { cookie })}`);
+}
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+By language
+  fr: MISS: Bienvenue (build 1)
+  de: MISS: Willkommen (build 2)
+  fr: HIT: Bienvenue (build 1)
+  en-GB: MISS: Welcome (build 3)
+  fr, with analytics cookies: HIT: Bienvenue (build 1)
+By session
+  session=ada: MISS: Account of ada (build 1)
+  session=grace: MISS: Account of grace (build 2)
+  session=ada; _ga=GA1.2.456: HIT: Account of ada (build 1)
+```
+
+- **Each language** is built once, then sent from the cache.
+- **With analytics cookies**, the French reader still gets the cached French page: `_ga` and `consent` are ignored.
+- **Each session** is built once. Ada's second visit, with an analytics cookie added, is her own copy again.
+
+## Go live
+
+1. **Expect a copy per exact value.** `Vary` keeps a copy per exact value of the header, and browsers send long ones (`fr-FR,fr;q=0.9,en;q=0.8`), so readers whose browsers differ get copies of their own, even with a `key` option. If that costs too much, put the language in the address, `/fr/welcome`, which search engines prefer too: each address then has one copy.
+2. **Per-session copies grow with your users.** Give them a short `max-age`, and keep them in a store with a size limit.
+3. **Check your CDN.** Most do not cache an answer to a request with cookies, and some ignore `Vary: Cookie`. Make sure yours never sends one person's page to another before letting it cache `/account`.
+
+## Next
+
+[Serve stale pages while a Bun route refreshes](/cache/how-to/serve-stale-pages/) keeps these pages answering at once when they go stale.

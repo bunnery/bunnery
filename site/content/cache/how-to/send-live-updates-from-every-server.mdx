@@ -1,0 +1,158 @@
+---
+title: Send live updates from every Bun server
+navTitle: Live updates on every server
+description: Behind a load balancer, tell every open browser when data changes, whichever server made the change, by sending live invalidations over a Redis or Postgres bus.
+related:
+  - /common/live-updates/
+  - /cache/tags/
+  - /cache/tiers/
+  - /cache/how-to/use-postgres/
+---
+
+@bunnery/common's live invalidation tells a browser when the data behind a cache tag changes, so it can fetch it again. On one server that just works. Behind a load balancer it does not: a browser is connected to one server, and a change made through another never reaches it. @bunnery/cache's `cacheLiveBus` carries each invalidation over a Redis or Postgres bus, so every server tells its own browsers.
+
+> **You will need** a Redis server. To try it, start one with `docker run -d -p 6379:6379 redis:7`. A Postgres server works too, with `pgBus` in place of `redisBus`.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir live-everywhere
+cd live-everywhere
+bun init -y
+bun add @bunnery/cache @bunnery/common zod
+```
+
+## 2. Write the server
+
+Create `server.ts`. You will run it twice, as two servers behind a balancer would be:
+
+```ts title="server.ts" from="examples/docs/cache/how-to/send-live-updates-from-every-server/server.ts"
+import { Database } from "bun:sqlite";
+import { redisBus } from "@bunnery/cache";
+import { cacheLiveBus } from "@bunnery/cache/live";
+import { BunHttpAdapter } from "@bunnery/common";
+import { liveInvalidation } from "@bunnery/common/live";
+import { z } from "zod";
+
+const port = Number(Bun.env.PORT ?? 3000);
+const url = Bun.env.REDIS_URL ?? "redis://localhost:6379";
+
+// The data every server shares. Here, one SQLite file.
+const db = new Database("users.sqlite");
+db.run("PRAGMA busy_timeout = 5000");
+db.run("CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT)");
+db.run("INSERT OR IGNORE INTO users VALUES ('42', 'Ada')");
+
+// Every server on this channel hears every invalidation.
+const bus = redisBus({ url, channel: "app:live" });
+
+const app = new BunHttpAdapter();
+app.use(
+  liveInvalidation(app, {
+    authorize: (_req, _res, next) => next(), // a real app checks the user
+    bus: cacheLiveBus(bus),
+  }),
+);
+
+const rename = db.query("UPDATE users SET name = ? WHERE id = ?");
+const Rename = z.object({ name: z.string().min(1) });
+app
+  .patch("/users/:id", (req, res) => {
+    const { name } = Rename.parse(req.body);
+    rename.run(name, req.params.id);
+    res.json({ id: req.params.id, name, by: port });
+  })
+  // Published on a 2xx, to the browsers of every server.
+  .describe({ cache: { invalidates: ["user:{id}"] } });
+
+await app.listen(port);
+console.log(`Listening on http://localhost:${port}/`);
+```
+
+- **`liveInvalidation(app, { authorize, bus })`** serves the live channel at `/__live`, a WebSocket, with a server-sent events fallback at `/__live/sse`. Mount it first, before the routes. `authorize` decides who may listen; here everyone may.
+- **`.describe({ cache: { invalidates: ["user:{id}"] } })`** publishes the tag `user:42` when a `PATCH /users/42` answers with a 2xx. You can also call `publishTags(["user:42"])` from anywhere.
+- **`cacheLiveBus(redisBus({ url, channel }))`** sends each invalidation to every server on the channel, and delivers theirs to this server's browsers. Every server must use the same channel.
+- **The bus stays yours.** Close it at shutdown with `await bus.close()`.
+
+Start two servers, each in its own terminal:
+
+```sh title="Terminal" needs="a Redis server"
+bun server.ts
+```
+
+```sh title="Terminal" needs="a Redis server"
+PORT=4000 bun server.ts
+```
+
+Each prints the address it listens on.
+
+## 3. Change data on one, hear it on the other
+
+Create `try.ts`. It follows user 42 on the server at 4000, as a browser would, then renames the user through the server at 3000:
+
+```ts title="try.ts" from="examples/docs/cache/how-to/send-live-updates-from-every-server/try.ts"
+import { z } from "zod";
+
+const Invalidate = z.object({ tags: z.array(z.string()) });
+
+// A browser on the server at 4000 follows user 42.
+const stream = await fetch("http://localhost:4000/__live/sse?tag=user:42");
+if (!stream.body) throw new Error("no stream");
+const reader = stream.body.pipeThrough(new TextDecoderStream()).getReader();
+
+async function nextInvalidation() {
+  let text = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) throw new Error("the stream ended");
+    text += value;
+    const event = /event: invalidate\nid: .*\ndata: (.*)\n/.exec(text);
+    const data = event?.[1];
+    if (data) return Invalidate.parse(JSON.parse(data)).tags;
+  }
+}
+const heard = nextInvalidation();
+await Bun.sleep(200); // until the stream is open
+
+// Someone renames the user through the server at 3000.
+const rename = await fetch("http://localhost:3000/users/42", {
+  method: "PATCH",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ name: "Ada Lovelace" }),
+});
+console.log(`Renamed on 3000: ${rename.status}`);
+console.log(`The browser on 4000 heard: ${(await heard).join(", ")}`);
+await reader.cancel();
+```
+
+In a third terminal:
+
+```sh title="Terminal" needs="a Redis server"
+bun try.ts
+```
+
+```text title="You should see" needs="a Redis server"
+Renamed on 3000: 200
+The browser on 4000 heard: user:42
+```
+
+The change went through one server, and the browser on the other heard of it. Take the `bus` line out of `server.ts`, restart both, and `try.ts` waits for ever: the server at 4000 never hears.
+
+In a real app the browser does not read the stream by hand: @bunnery/client's `live()` subscribes to the tags its queries are filed under and fetches them again when one is invalidated.
+
+## What happens when something is lost
+
+- **A server that misses messages** sends its browsers a `gap`, and they fetch everything again. It does this when it reconnects to the bus, when another server's messages arrive with a hole in their numbers, and when a message was too large for the bus.
+- **A bus that is down never stops a server telling its own browsers.** A failed publish is logged once per outage, and the subscription is tried again, from half a second up to 30 seconds apart.
+- **A browser that reconnects to another server** gets a `gap` too, since each server numbers its own messages.
+- **Postgres's `NOTIFY` carries at most 8,000 bytes.** A larger message reaches the others as a `gap`.
+
+## Go live
+
+- **Check who may listen.** `authorize` runs before the stream opens; `authorizeTag(tag, req)` decides tag by tag, so one tenant never hears another's tags.
+- **A worker that publishes without serving** connects with `connectLiveBus(cacheLiveBus(bus))` and calls `publishTags`.
+- **Share a channel or not.** A cache on the same bus channel acts only on its own namespaces, so one channel can carry both; a channel of its own keeps them apart all the same.
+
+## Next
+
+[Live updates with server-sent events in Bun](/common/live-updates/) shows live updates on one server, with a page that follows them.

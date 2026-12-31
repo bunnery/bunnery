@@ -1,0 +1,179 @@
+---
+title: Show an AsyncAPI document in your Bun app
+navTitle: Show an AsyncAPI document
+description: Turn an AsyncAPI 3.0 document into a readable reference of channels, messages, limits and close codes, served by your Bun app with @bunnery/ui's docs viewer.
+related:
+  - /ui/docs-viewer/
+  - /ui/how-to/serve-api-docs-without-a-cdn/
+  - /common/websockets/
+  - /common/live-updates/
+---
+
+OpenAPI describes requests and answers. A WebSocket or a stream of server-sent events is a conversation instead: messages each side may send, on a channel, at any time. AsyncAPI is the format for that, and @bunnery/ui's docs viewer reads it as readily as OpenAPI: each channel and its address, the messages each side sends, their fields and limits, and the codes a socket may close with.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir event-docs
+cd event-docs
+bun init -y
+bun add @bunnery/common @bunnery/ui zod
+```
+
+## 2. Write the document
+
+Create `events.asyncapi.ts`. It describes one channel, an order's live updates, where the server sends `shipped` and the client may send `cancel`:
+
+```ts title="events.asyncapi.ts" from="examples/docs/ui/how-to/show-an-asyncapi-document/events.asyncapi.ts"
+import type { AsyncApiDocument } from "@bunnery/common/lib/docs";
+
+// What your app's live channel sends and receives, written as
+// AsyncAPI 3.0. Another service, or your app, may produce it.
+export const orderEvents: AsyncApiDocument = {
+  asyncapi: "3.0.0",
+  info: {
+    title: "Order events",
+    version: "1.0.0",
+    description: "Follow an order from payment to delivery.",
+  },
+  servers: {
+    live: { host: "localhost:3000", protocol: "ws", pathname: "/live" },
+  },
+  channels: {
+    order: {
+      address: "/orders/{orderId}",
+      parameters: { orderId: { description: "The order's id." } },
+      messages: {
+        shipped: {
+          name: "shipped",
+          summary: "The order left the warehouse.",
+          payload: {
+            type: "object",
+            required: ["orderId", "carrier"],
+            properties: {
+              orderId: { type: "string" },
+              carrier: { type: "string", examples: ["DHL"] },
+            },
+          },
+        },
+        cancel: {
+          name: "cancel",
+          summary: "Ask to cancel the order.",
+          payload: {
+            type: "object",
+            properties: { reason: { type: "string", maxLength: 200 } },
+          },
+        },
+      },
+    },
+  },
+  operations: {
+    onShipped: {
+      action: "send",
+      channel: { $ref: "#/channels/order" },
+      messages: [{ $ref: "#/channels/order/messages/shipped" }],
+    },
+    cancelOrder: {
+      action: "receive",
+      channel: { $ref: "#/channels/order" },
+      messages: [{ $ref: "#/channels/order/messages/cancel" }],
+    },
+  },
+};
+```
+
+- **`asyncapi: "3.0.0"`** is what tells the viewer this is an AsyncAPI document; an `openapi` field instead shows an OpenAPI reference.
+- **`channels`** are the addresses messages travel on, with their parameters. **`operations`** say who sends what: `send` is the server sending, `receive` the server receiving.
+- **The `AsyncApiDocument` type** from `@bunnery/common/lib/docs` pins the version and leaves the rest to you. A document that your app's channels generate is the same type: see "Generate it instead" below.
+
+## 3. Serve its reference
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/show-an-asyncapi-document/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { docsUi } from "@bunnery/ui/docs";
+import { orderEvents } from "./events.asyncapi";
+
+const app = new BunHttpAdapter();
+
+// A thunk: the viewer fetches it from /events-docs/document.json.
+const docs = docsUi({
+  document: () => orderEvents,
+  basePath: "/events-docs",
+  title: "Order events",
+});
+app.use(docs.basePath, docs.router);
+
+await app.listen(3000);
+console.log(`Event docs at ${app.url}/events-docs`);
+```
+
+- **`document: () => orderEvents`** is a function, so the router serves its result at `/events-docs/document.json` and the viewer fetches it from there. It is called on each request, so a document that changes is always current. It may be async.
+- **`document`** may also be a path or an `https://` address the viewer fetches, such as another service's document. An address on another site is added to the page's security policy.
+- **The page loads nothing from another site**, under a policy that allows only this one.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Event docs at http://127.0.0.1:3000/events-docs
+```
+
+## 4. Check it
+
+Create `try.ts`. It reads the page and the document the viewer will show:
+
+```ts title="try.ts" from="examples/docs/ui/how-to/show-an-asyncapi-document/try.ts"
+import { z } from "zod";
+
+const Document = z.object({
+  asyncapi: z.string(),
+  channels: z.record(
+    z.string(),
+    z.object({
+      address: z.string(),
+      messages: z.record(z.string(), z.object({ summary: z.string() })),
+    }),
+  ),
+});
+
+const base = "http://localhost:3000/events-docs";
+const page = await fetch(`${base}/`);
+console.log(`Page: ${page.status} ${page.headers.get("content-type")}`);
+
+const response = await fetch(`${base}/document.json`);
+const document = Document.parse(await response.json());
+console.log(`AsyncAPI ${document.asyncapi}`);
+for (const channel of Object.values(document.channels)) {
+  for (const [name, message] of Object.entries(channel.messages)) {
+    console.log(`${channel.address} ${name}: ${message.summary}`);
+  }
+}
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Page: 200 text/html; charset=utf-8
+AsyncAPI 3.0.0
+/orders/{orderId} shipped: The order left the warehouse.
+/orders/{orderId} cancel: Ask to cancel the order.
+```
+
+Open `http://localhost:3000/events-docs/` in a browser: the reference lists the `order` channel, its two operations and each message's fields.
+
+## Generate it instead
+
+When your app's channels are @bunnery/common's `defineChannel` or `ws()` routes, they describe themselves, and `generateAsyncApi(app, { title, version })` from `@bunnery/common/lib/docs` writes the document, limits and close codes included. Pass it as the thunk: `document: () => generateAsyncApi(app, info).document`. [Generate OpenAPI docs for a Bun API](/common/api-docs/) shows the same for routes.
+
+## Next
+
+[Serve API docs without a CDN in Bun](/ui/how-to/serve-api-docs-without-a-cdn/) serves an OpenAPI and an AsyncAPI page together through `docsRouter`.

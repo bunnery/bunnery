@@ -1,0 +1,236 @@
+---
+title: Show only the sign-in options you serve
+navTitle: Sign-in options
+description: Read what your better-auth instance serves, as JSON with no secret, and draw only those sign-in buttons and fields in your own page. Nothing hard-coded.
+related:
+  - /ui/how-to/add-sign-in-pages/
+  - /auth/reference/sign-in-pages/
+  - /auth/how-to/add-github-sign-in/
+---
+
+A sign-in page that offers a button the server does not serve fails the person who presses it. A page that hard-codes its buttons goes wrong the day someone adds a provider or turns a plugin off. In this recipe @bunnery/auth reads your better-auth instance and says, as plain JSON, which sign-in methods it serves and what their rules are. The page draws only those, and changes when the instance does.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir options-app
+cd options-app
+bun init -y
+bun add better-auth @bunnery/auth
+bun add @bunnery/common @bunnery/sql zod
+```
+
+## 2. Set up better-auth
+
+Create `auth.ts`. It serves three ways in: a password, a magic link and GitHub:
+
+```ts title="auth.ts" from="examples/docs/auth/how-to/show-only-the-sign-in-methods-you-serve/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { betterAuth } from "better-auth";
+import { magicLink } from "better-auth/plugins";
+
+const env = Bun.env;
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  emailAndPassword: { enabled: true, minPasswordLength: 12 },
+  socialProviders: {
+    github: {
+      clientId: env.GITHUB_CLIENT_ID ?? "replace-me",
+      clientSecret: env.GITHUB_CLIENT_SECRET ?? "replace-me",
+    },
+  },
+  plugins: [
+    magicLink({
+      sendMagicLink: async ({ email, url }) => {
+        console.log(`To ${email}: ${url}`);
+      },
+    }),
+  ],
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+The GitHub keys are placeholders. Nothing on this page talks to GitHub, so they need no real values. [Add GitHub sign-in to a Bun app with better-auth](/auth/how-to/add-github-sign-in/) says where the real ones come from.
+
+## 3. Draw the page
+
+Create `page.ts`. It takes the description and draws one form or button per method:
+
+```ts title="page.ts" from="examples/docs/auth/how-to/show-only-the-sign-in-methods-you-serve/page.ts"
+import type { AuthUiDescription } from "@bunnery/auth/ui";
+
+const emailField =
+  `<label>E-mail <input type="email" name="email"` +
+  ` placeholder="ada@example.com"></label>`;
+
+// Draws the sign-in page from what the instance serves.
+export function signInPage(auth: AuthUiDescription) {
+  const parts = ["<h1>Sign in</h1>"];
+  const { signIn, password } = auth;
+  if (signIn.email) {
+    const min = password.minLength;
+    parts.push(
+      `<form id="password">${emailField}` +
+        `<label>Password <input type="password"` +
+        ` name="password" minlength="${min}"></label>` +
+        `</form>`,
+    );
+  }
+  if (signIn.magicLink) {
+    parts.push(`<form id="magic-link">${emailField}</form>`);
+  }
+  for (const provider of signIn.social) {
+    parts.push(`<button>Sign in with ${provider.name}</button>`);
+  }
+  return parts.join("\n");
+}
+```
+
+- **`signIn`** says which methods are on: `email` (a password), `username`, `phone`, `magicLink`, `emailCode` and `passkey`, each `true` or `false`, and `social`, the providers, each with its `id` and `name`.
+- **`password.minLength`** is the instance's own rule, so the form refuses a short password before it is sent.
+- The description also says whether sign-up is open, which fields it asks for, and whether two-factor, organizations or a CAPTCHA plugin are on. [Describe a better-auth instance for sign-in pages](/auth/reference/sign-in-pages/) lists every part.
+
+## 4. Write the server
+
+Create `server.ts`. It serves the description two ways:
+
+```ts title="server.ts" from="examples/docs/auth/how-to/show-only-the-sign-in-methods-you-serve/server.ts"
+import type { BunRequest, BunResponse, LogEvent } from "@bunnery/common";
+import { mountAuth } from "@bunnery/auth";
+import { describeAuth, describeAuthHandler } from "@bunnery/auth/ui";
+import { BunHttpAdapter } from "@bunnery/common";
+import { auth } from "./auth";
+import { signInPage } from "./page";
+
+// Describe the instance once, at start-up, and print a short
+// line for each setting @bunnery/auth warns about.
+const options = {
+  logger: (event: LogEvent) => {
+    console.log(`Warning: ${String(event.fields.warning)}`);
+  },
+};
+await describeAuth(auth, options);
+
+const app = new BunHttpAdapter();
+mountAuth(app, auth);
+
+// For a page that draws itself in the browser.
+app.get("/auth/config.json", describeAuthHandler(auth, options));
+
+// For a page the server draws.
+app.get("/sign-in", async (_req: BunRequest, res: BunResponse) => {
+  const description = await describeAuth(auth);
+  res.type("html").send(signInPage(description));
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+- **`await describeAuth(auth, options)`** at the top works the description out before the server starts, and logs a warning for each setting a sign-in page cannot make safe on its own. Its `logger` here prints one short line each; leave it out, and the full warnings go to your log. Step 6 reads them.
+- **`describeAuthHandler(auth, options)`** answers `GET` with the description as JSON, for a page that draws itself in the browser. It sends `Cache-Control: no-store`, so a browser always reads the current one.
+- **`describeAuth(auth)`** gives the same description to your own code, here to draw the page on the server. It is worked out once per instance and kept, so calling it on every request costs a lookup.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Warning: account-enumeration
+Warning: error-page
+Warning: reset-without-sender
+Listening on http://localhost:3000/
+```
+
+## 5. Read it
+
+Create `try.ts`. It reads the JSON as a browser page would, then asks for the page the server draws:
+
+```ts title="try.ts" from="examples/docs/auth/how-to/show-only-the-sign-in-methods-you-serve/try.ts"
+import { z } from "zod";
+
+const base = "http://localhost:3000";
+
+// What a browser page would read.
+const config = await fetch(`${base}/auth/config.json`);
+const Config = z.object({
+  signIn: z.object({
+    email: z.boolean(),
+    magicLink: z.boolean(),
+    passkey: z.boolean(),
+    social: z.array(
+      z.object({ id: z.string(), name: z.string(), kind: z.string() }),
+    ),
+  }),
+  password: z.object({ minLength: z.number() }),
+});
+const { signIn, password } = Config.parse(await config.json());
+console.log(`config.json: ${config.status}`);
+console.log(`  e-mail and password: ${signIn.email}`);
+console.log(`  magic link: ${signIn.magicLink}`);
+console.log(`  passkey: ${signIn.passkey}`);
+console.log(`  social: ${JSON.stringify(signIn.social)}`);
+console.log(`  shortest password: ${password.minLength}`);
+
+// The page the server draws.
+const page = await fetch(`${base}/sign-in`);
+console.log(`/sign-in: ${page.status}`);
+console.log(await page.text());
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+config.json: 200
+  e-mail and password: true
+  magic link: true
+  passkey: false
+  social: [{"id":"github","name":"GitHub","kind":"social"}]
+  shortest password: 12
+/sign-in: 200
+<h1>Sign in</h1>
+<form id="password"><label>E-mail <input type="email" name="email" placeholder="ada@example.com"></label><label>Password <input type="password" name="password" minlength="12"></label></form>
+<form id="magic-link"><label>E-mail <input type="email" name="email" placeholder="ada@example.com"></label></form>
+<button>Sign in with GitHub</button>
+```
+
+Take `magicLink` out of `auth.ts`'s `plugins` and restart the server: the second form goes from the page, and `magic link` reads `false`.
+
+**No secret is in it.** The description holds no client secret, no API key and no function: each value is picked from a known setting, one at a time. It is safe to send to any browser.
+
+## 6. Read the warnings
+
+The three `Warning:` lines the server printed as it started each name something a sign-in page cannot make safe on its own. Without the short `logger`, each is logged in full, for example:
+
+```text
+WARN  [bun-auth] @bunnery/auth: sign-up is on and e-mail verification is not required, so signing up with an address already in use answers that it is taken: anyone can learn who has an account. … { warning: "account-enumeration" }
+```
+
+@bunnery/auth never changes your settings; it only says what to set:
+
+- **`account-enumeration`**: set `requireEmailVerification: true`, as [Require e-mail verification before sign-in](/auth/how-to/require-email-verification/) shows.
+- **`error-page`**: set `onAPIError.errorURL` to a page of your own that explains what went wrong.
+- **`reset-without-sender`**: give `sendResetPassword`, as [Let users reset a forgotten password in Bun](/auth/how-to/reset-a-forgotten-password/) shows.
+
+Each warning is logged once per instance, however often the description is asked for.
+
+## Next
+
+[Add sign-in pages to your Bun app](/ui/how-to/add-sign-in-pages/) gives you finished sign-in pages that read this description for you.

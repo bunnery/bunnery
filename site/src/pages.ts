@@ -27,7 +27,7 @@
  *   position: the first tab of every group, then the second, and so on (a
  *   group with fewer tabs uses its first).
  *
- * Ports 3000 to 3004 (more apps, which a page starts beside the first) and
+ * Ports 3000 to 3010 (more apps, which a page starts beside the first) and
  * 4000 (a second server, such as a control plane beside the app), wherever
  * they appear in a file, a command or a result, each become a free port of
  * its own, so that runs side by side do not fight over them. A server a page
@@ -58,7 +58,9 @@ export const TERMINAL = "Terminal";
 export const NEEDS = /(?:^|\s)needs="([^"]*)"/;
 
 /** Ports a page may name, each swapped for a free one in every run. */
-export const PORTS = [3000, 3001, 3002, 3003, 3004, 4000];
+export const PORTS = [
+  3000, 3001, 3002, 3003, 3004, 3005, 3006, 3007, 3008, 3009, 3010, 4000,
+];
 
 /** One thing a reader does: create a file, run commands, or look at the result. */
 export interface Step {
@@ -317,14 +319,19 @@ const indent = (text: string) =>
 
 /**
  * Reads a running command's output until it equals `want`, until it cannot
- * (a line differs, or the command ends), or until the time is up.
+ * (a line differs, or the command ends), or until the time is up. The output
+ * is compared with its ports swapped as the page's are (`swap`), so a program
+ * that prints a port the page names as text, not the one it listens on,
+ * matches the page too.
  */
 async function watch(
   child: Bun.Subprocess<"ignore", "pipe", "ignore">,
   want: string,
   before: string,
   time: Timeouts,
+  swap: (text: string) => string,
 ): Promise<{ ok: boolean; text: string; why: string }> {
+  const seen = (output: string) => swap(plain(output));
   const reader = child.stdout.getReader();
   const decoder = new TextDecoder();
   let text = before;
@@ -348,7 +355,7 @@ async function watch(
       };
     if (got === "ended") {
       await child.exited;
-      return plain(text) === want
+      return seen(text) === want
         ? { ok: true, text, why: "" }
         : {
             ok: false,
@@ -356,7 +363,7 @@ async function watch(
             why: `it ended with status ${child.exitCode}, printing something else`,
           };
     }
-    const now = plain(text);
+    const now = seen(text);
     if (now === want) {
       // Printed it: anything more, before the command ends or settles, spoils it.
       for (;;) {
@@ -370,16 +377,16 @@ async function watch(
         }
         if (more === "ended") {
           await child.exited;
-          return plain(text) === want
+          return seen(text) === want
             ? { ok: true, text, why: "" }
             : { ok: false, text, why: "it printed more than the page says" };
         }
-        if (plain(text) !== want)
+        if (seen(text) !== want)
           return { ok: false, text, why: "it printed more than the page says" };
       }
     }
     // Every finished line must start what the page says.
-    const finished = plain(text.slice(0, text.lastIndexOf("\n") + 1));
+    const finished = seen(text.slice(0, text.lastIndexOf("\n") + 1));
     if (finished !== "" && !`${want}\n`.startsWith(`${finished}\n`))
       return { ok: false, text, why: "a line differs" };
   }
@@ -475,7 +482,7 @@ export async function runPath(
           continue;
         }
         result.checked++;
-        const got = await watch(child, want, printed, time);
+        const got = await watch(child, want, printed, time, swap);
         if (got.ok) result.lines.push(`ok    ${label}`);
         else {
           fail(

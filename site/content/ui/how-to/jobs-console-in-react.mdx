@@ -1,0 +1,268 @@
+---
+title: Render the jobs dashboard as a React component
+navTitle: JobsConsole in React
+description: Put @bunnery/ui's jobs dashboard in your React 19 app as JobsConsole, bundled with your React, inside your routes, providers and your own query client.
+related:
+  - /ui/how-to/mount-a-dashboard-in-your-page/
+  - /ui/how-to/sign-in-inside-your-react-app/
+  - /jobs/management/
+---
+
+Your admin app is a React 19 app, with its own router, providers and query cache. `<JobsConsole>` is @bunnery/ui's jobs dashboard as a component of that app: your bundler builds it with your React, so nothing is loaded twice, and it renders where you place it, inside your routes and error boundaries. In this guide you put it on the `/admin/jobs` route of a small React app, with your own menu around it.
+
+For a page that is not React 19, [Show the jobs dashboard inside your admin page](/ui/how-to/mount-a-dashboard-in-your-page/) mounts the same dashboard with its own React. You need [Bun](https://bun.com/docs/installation) 1.4.2 or later and a web browser.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir jobs-console-react
+cd jobs-console-react
+bun init -y
+bun add @bunnery/common @bunnery/jobs @bunnery/ui
+bun add react@^19.2.0 react-dom@^19.2.0
+bun add @tanstack/react-query@^5.90.0 @bunnery/client
+```
+
+The component is source your bundler builds, so it uses what your app installs: `react` and `react-dom` 19, `@tanstack/react-query` 5 and `@bunnery/client` for its calls to the API, and `@bunnery/jobs` for the API's types.
+
+## 2. Serve the API and your page
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/jobs-console-in-react/server.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+
+const namespace = "my-app";
+const jobs = new BunJobs({ namespace, publishEvents: true });
+jobs.define<{ to: string }>("send-email", async (job) => {
+  await Bun.sleep(1000);
+  return `sent to ${job.data.to}`;
+});
+await jobs.start({ concurrency: 1 });
+await jobs.now("send-email", { to: "ada@example.com" });
+
+// Only you, on this computer, for now.
+const fromThisComputer = (req: BunRequest) =>
+  ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.ip);
+
+// The API the dashboard reads. No jobsUi(): your React
+// app draws the dashboard itself.
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs-api",
+  authorize: fromThisComputer,
+});
+
+// The dashboard's stylesheet, scoped to it, from the package.
+const sheet = "@bunnery/ui/jobs/mount.css";
+const css = Bun.resolveSync(sheet, import.meta.dir);
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+api.websocket?.attach(app);
+app.get("/jobs.css", async (_req, res) => {
+  await res.sendFile(css);
+});
+app.useStaticAssets(`${import.meta.dir}/public`, { prefix: "/public" });
+// Your React app's page, for every address it routes.
+const page = `${import.meta.dir}/index.html`;
+app.get("/admin", async (_req, res) => {
+  await res.sendFile(page);
+});
+app.get("/admin/jobs{/*rest}", async (_req, res) => {
+  await res.sendFile(page);
+});
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/admin");
+```
+
+- **`createJobsApi`** is the API the dashboard reads, at `/admin/jobs-api`.
+- **`/jobs.css`** serves the dashboard's stylesheet from the package, scoped to the dashboard's own element. The component imports no stylesheet itself, so none of its rules reaches the rest of your app. A bundler that handles CSS can `import "@bunnery/ui/jobs/mount.css"` instead.
+- **`/admin` and `/admin/jobs/…`** all answer your page, so a reload opens the same screen.
+
+## 3. Write your app
+
+Create `app.tsx`:
+
+```tsx title="app.tsx" from="examples/docs/ui/how-to/jobs-console-in-react/app.tsx"
+import { JobsConsole } from "@bunnery/ui/jobs/embed";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import type { MouseEvent } from "react";
+import { createRoot } from "react-dom/client";
+
+const queryClient = new QueryClient();
+
+// The current path, and a way to move: a stand-in for
+// your router's useLocation() and navigate().
+function usePath() {
+  const [path, setPath] = useState(location.pathname);
+  useEffect(() => {
+    const back = () => setPath(location.pathname);
+    addEventListener("popstate", back);
+    return () => removeEventListener("popstate", back);
+  }, []);
+  const go = (to: string, replace = false) => {
+    if (replace) history.replaceState(null, "", to);
+    else history.pushState(null, "", to);
+    setPath(new URL(to, location.href).pathname);
+  };
+  return { path, go };
+}
+
+function App() {
+  const { path, go } = usePath();
+  const link = (to: string) => (event: MouseEvent) => {
+    event.preventDefault();
+    go(to);
+  };
+  return (
+    <>
+      <header>Acme back office</header>
+      <nav>
+        <a
+          href="/admin"
+          onClick={link("/admin")}
+        >
+          Home
+        </a>
+        <a
+          href="/admin/jobs"
+          onClick={link("/admin/jobs")}
+        >
+          Jobs
+        </a>
+      </nav>
+      <div>
+        {path.startsWith("/admin/jobs") ? (
+          <JobsConsole
+            apiBase="/admin/jobs-api"
+            basePath="/admin/jobs"
+            location={path}
+            onNavigate={(to, { replace }) => go(to, replace)}
+            queryClient={queryClient}
+          />
+        ) : (
+          <p>Welcome to the back office.</p>
+        )}
+      </div>
+    </>
+  );
+}
+
+const root = document.getElementById("root");
+if (root === null) throw new Error("No #root element");
+createRoot(root).render(
+  <QueryClientProvider client={queryClient}>
+    <App />
+  </QueryClientProvider>,
+);
+```
+
+- **`usePath`** stands in for your router: the current path, and a way to move. With React Router, it is `useLocation()` and `useNavigate()`.
+- **`apiBase`** is the API's address, and **`basePath`** is the route the dashboard lives under.
+- **`location`** is your router's current path. The component reads it on every render, so your menu's links reach it.
+- **`onNavigate`** hands you each move the dashboard makes, such as opening a queue, so your router owns the history.
+- **`queryClient`** is your app's own TanStack Query client. The dashboard keeps its queries there, under keys of its own, so your devtools see them; it never clears your entries.
+
+Create `index.html`:
+
+```html title="index.html" from="examples/docs/ui/how-to/jobs-console-in-react/index.html"
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+    <title>Back office</title>
+    <!-- The dashboard's styles, scoped to it -->
+    <link
+      rel="stylesheet"
+      href="/jobs.css"
+    />
+    <style>
+      body {
+        display: grid;
+        grid-template-columns: 12rem 1fr;
+        margin: 0;
+        font-family: system-ui, sans-serif;
+      }
+      #root {
+        display: contents;
+      }
+      header {
+        grid-column: 1 / -1;
+        padding: 1rem;
+        background: #1e293b;
+        color: white;
+      }
+      nav {
+        display: grid;
+        align-content: start;
+        gap: 0.5rem;
+        padding: 1rem;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script
+      type="module"
+      src="/public/app.js"
+    ></script>
+  </body>
+</html>
+```
+
+Bundle the app with `--splitting`, so each screen of the dashboard is a file of its own, loaded when it is first opened. Then start the server:
+
+```sh title="Terminal"
+bun build ./app.tsx --outdir=public --minify --splitting
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/admin
+```
+
+## 4. Check what it serves
+
+In a second terminal:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code} %{content_type}\n" http://localhost:3000/admin/jobs
+```
+
+```text title="You should see"
+200 text/html;charset=utf-8
+```
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code} %{content_type}\n" http://localhost:3000/public/app.js
+```
+
+```text title="You should see"
+200 text/javascript;charset=utf-8
+```
+
+## 5. Open it
+
+Open `http://localhost:3000/admin`, and press **Jobs** in your menu. The dashboard's Overview renders under your header, in your React tree. Open a queue: the address bar follows, and the back button goes back through the dashboard's screens and your own routes alike. Press **Home**, and the component unmounts, closing every timer, socket and request it opened.
+
+## Good to know
+
+- **Its options are read once**, when it mounts: `apiBase`, `basePath`, `queryClient`, `shell` and the way it calls the API. Give it a new `key` to change them. `theme`, `location` and the callbacks are read on every render.
+- **Place it in a plain element**, not inside a `<main>` of yours: it renders its own `<main>` and the screen's heading.
+- **The security dashboard** works the same way, as `<SecurityConsole>` from `@bunnery/ui/security/embed`, with `@bunnery/security` installed.
+
+## Next
+
+[Show the jobs dashboard inside your admin page](/ui/how-to/mount-a-dashboard-in-your-page/), for the same dashboard in a page without React 19.

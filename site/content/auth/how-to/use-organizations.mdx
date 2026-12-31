@@ -1,0 +1,209 @@
+---
+title: Teams and organizations with better-auth in Bun
+navTitle: Teams and organizations
+description: Put users in organizations with their own roles, keep a route to members of one team, and grant team owners access to admin APIs, with @bunnery/auth's rules.
+related:
+  - /auth/roles/
+  - /auth/how-to/admin-only-jobs/
+  - /jobs/management/
+---
+
+Many apps sell to teams, not to one person: a company signs up, invites its staff, and each person has a role in that company. better-auth's organization plugin keeps the teams, their members and each member's role. In this recipe @bunnery/auth keeps a page to members of a team, and lets only one team's owners into the jobs admin API.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir teams-app
+cd teams-app
+bun init -y
+bun add better-auth @bunnery/auth
+bun add @bunnery/common @bunnery/sql zod
+bun add @bunnery/jobs
+```
+
+## 2. Set up better-auth
+
+Create `auth.ts`:
+
+```ts title="auth.ts" from="examples/docs/auth/how-to/use-organizations/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { betterAuth } from "better-auth";
+import { organization } from "better-auth/plugins";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  emailAndPassword: { enabled: true },
+  plugins: [organization()],
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+`organization()` adds the routes under `/organization/`, and three tables: the organizations, their members, and the invitations not yet answered. Whoever makes an organization is its `owner`. Other people join as a `member` or an `admin`.
+
+## 3. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/auth/how-to/use-organizations/server.ts"
+import type { AuthRequest } from "@bunnery/auth";
+import type { BunResponse } from "@bunnery/common";
+import { mountAuth, requireSession } from "@bunnery/auth";
+import { roleRules } from "@bunnery/auth/authorize";
+import { authorizeJobsApi } from "@bunnery/auth/authorize/jobs";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+import { auth } from "./auth";
+
+const app = new BunHttpAdapter();
+mountAuth(app, auth);
+
+// Members of whichever team is active in the session.
+app.get(
+  "/team",
+  requireSession(auth, { organization: true }),
+  (req: AuthRequest<typeof auth>, res: BunResponse) => {
+    res.json({ team: req.session?.activeOrganizationId });
+  },
+);
+
+// The jobs admin API: Acme's owners may look and pause.
+const jobs = new BunJobs({
+  namespace: "my-app",
+  publishEvents: true,
+});
+const acmeOwners = roleRules(
+  { owner: ["queues.list", "queues.read", "queues.pause"] },
+  { organization: { slug: "acme" } },
+);
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs",
+  authorize: authorizeJobsApi(auth, acmeOwners),
+});
+app.use(api.basePath, api.router);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+- **`requireSession(auth, { organization: true })`** lets in a signed-in person whose session has a team active, and answers `403` to anyone else. Give an organization's id instead of `true` to keep a page to that one team.
+- **`roleRules(grants, { organization })`** makes a rule for each role: here, an `owner` of the organization whose slug is `acme` may list, read and pause the queues.
+- **`authorizeJobsApi(auth, rules)`** asks those rules on every call to @bunnery/jobs' management API. It answers `401` with no session, and `403` when no rule grants the call.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Try it
+
+Create `try.ts`. Ada, Bob and Cy sign up. Ada makes the Acme organization and invites Bob, who accepts. Cy joins nothing:
+
+```ts title="try.ts" from="examples/docs/auth/how-to/use-organizations/try.ts"
+import { z } from "zod";
+
+const base = "http://localhost:3000";
+
+// Each person's cookies, kept as their browser would.
+function person(name: string) {
+  let cookie = "";
+  const send = async (path: string, body?: object) => {
+    const response = await fetch(`${base}${path}`, {
+      method: body ? "POST" : "GET",
+      headers: {
+        "content-type": "application/json",
+        origin: base,
+        cookie,
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const set = response.headers.getSetCookie();
+    if (set.length > 0) {
+      cookie = set.map((line) => line.split(";")[0]).join("; ");
+    }
+    return response;
+  };
+  return { name, send };
+}
+
+const people = ["ada", "bob", "cy"].map(person);
+for (const { name, send } of people) {
+  await send("/api/auth/sign-up/email", {
+    name,
+    email: `${name}@example.com`,
+    password: "correct horse battery staple",
+  });
+}
+const [ada, bob, cy] = people;
+
+// Ada makes a team, and owns it.
+const made = await ada.send("/api/auth/organization/create", {
+  name: "Acme",
+  slug: "acme",
+});
+const Made = z.object({ id: z.string() });
+const acme = Made.parse(await made.json());
+console.log(`Ada makes Acme: ${made.status}`);
+
+// She invites Bob as a member, and he accepts.
+const invited = await ada.send("/api/auth/organization/invite-member", {
+  email: "bob@example.com",
+  role: "member",
+});
+const invitation = Made.parse(await invited.json());
+const accepted = await bob.send("/api/auth/organization/accept-invitation", {
+  invitationId: invitation.id,
+});
+console.log(`Bob joins: ${accepted.status}`);
+
+for (const { name, send } of [ada, bob, cy]) {
+  const team = await send("/team");
+  const where = (await team.text()).includes(acme.id) ? " (Acme)" : "";
+  const queues = await send("/admin/jobs/queues");
+  const api = `jobs API ${queues.status}`;
+  console.log(`${name}: /team ${team.status}${where}, ${api}`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Ada makes Acme: 200
+Bob joins: 200
+ada: /team 200 (Acme), jobs API 200
+bob: /team 200 (Acme), jobs API 403
+cy: /team 403, jobs API 403
+```
+
+- **Making an organization**, and accepting an invitation, make it the session's active team. That is why Ada and Bob both reach `/team`.
+- **Cy** is signed in but in no team, so `/team` refuses her with `403`.
+- **The jobs API** lets in Ada, Acme's owner. Bob is a member, not an owner, so the rule does not apply to him.
+
+A rule names a membership in any of a person's organizations, not only the active one. A person who owns two teams and is working in the other still reaches the jobs API.
+
+## Send the invitations
+
+In this recipe Bob accepts with the invitation's id, which Ada's answer holds. A real app sends him an e-mail with a link to a page that accepts it. Give `organization()` a `sendInvitationEmail` function, which better-auth calls with the invitation, its id and the person who sent it. [Send better-auth sign-in e-mails and texts](/ui/how-to/send-sign-in-emails/) shows the invitation's message beside the others.
+
+## Next
+
+[Let only admins manage background jobs](/auth/how-to/admin-only-jobs/) grants the same API by the admin plugin's roles, which belong to a person rather than to their team.

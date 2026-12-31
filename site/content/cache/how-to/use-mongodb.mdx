@@ -1,0 +1,110 @@
+---
+title: Use MongoDB as a cache in Bun
+navTitle: MongoDB
+description: Keep a @bunnery/cache cache in a MongoDB database, with TTL indexes, atomic counters, tag invalidation and a change stream that keeps memory copies in step.
+related:
+  - /cache/storage/
+  - /cache/tags/
+  - /cache/tiers/
+---
+
+If your app already keeps its data in MongoDB, it can be your cache too: every server reads and writes the same values, and you run nothing new. @bunnery/cache keeps its entries in a few collections of its own, lets MongoDB's TTL index delete what expired, and gives each server a copy in memory that the database keeps in step.
+
+> **You will need** a MongoDB 4.2 or later server, a database the cache may create collections in, and its URL. To try it, start one with `docker run -d -p 27017:27017 mongo:7`.
+
+## 1. Make a project
+
+The driver uses the official `mongodb` package, which you add beside the cache:
+
+```sh title="Terminal"
+mkdir mongo-cache
+cd mongo-cache
+bun init -y
+bun add @bunnery/cache mongodb
+```
+
+## 2. Write the program
+
+Create `mongo.ts`. It opens the cache twice, as two of your servers would:
+
+```ts title="mongo.ts" from="examples/docs/cache/how-to/use-mongodb/mongo.ts"
+import { createCache, mongoDriver } from "@bunnery/cache";
+
+const url = Bun.env.MONGODB_URL;
+if (!url) throw new Error("Set MONGODB_URL to your MongoDB server");
+
+interface Schema {
+  [key: `price:${string}`]: string;
+  [key: `views:${string}`]: number;
+}
+
+// What each of your servers does: the same database, and a
+// copy of what it read in its own memory.
+function openCache() {
+  return createCache<Schema>({
+    driver: mongoDriver({ url }),
+    l1: true, // a memory copy, kept in step by the bus
+    ttl: 60_000,
+  });
+}
+
+const serverA = openCache();
+const serverB = openCache();
+
+await serverA.set("price:tea", "2.50", { tags: ["menu"] });
+console.log(`Server B reads: ${await serverB.get("price:tea")}`);
+
+// Server A clears the menu. B drops its copy too.
+await serverA.invalidateTags(["menu"]);
+await Bun.sleep(500);
+const after = await serverB.get("price:tea");
+console.log(`After clearing the menu, B reads: ${after ?? "nothing"}`);
+
+// Both servers count into one document, added on the server.
+await serverA.delete("views:home");
+const views = [serverA, serverB].flatMap((server) =>
+  Array.from({ length: 50 }, () => server.increment("views:home")),
+);
+await Promise.all(views);
+console.log(`Views: ${await serverA.get("views:home")}`);
+
+await serverA.delete("views:home");
+await Promise.all([serverA.close(), serverB.close()]);
+```
+
+- **`mongoDriver({ url })`** loads `mongodb` when it first connects. The database is the URL's path: `app` in `mongodb://localhost:27017/app`. It creates the collections `bun_cache_entries`, `bun_cache_stamps`, `bun_cache_locks` and `bun_cache_bus`, and their indexes. `prefix` changes the `bun_cache_` part. To share a client your app already has, pass `client` and `database` instead of `url`; the driver never closes it.
+- **Expiry** is a TTL index on each entry's expiry time. MongoDB's TTL monitor runs once a minute, so every read also checks the time itself, and an expired entry is never answered.
+- **`invalidateTags`** finds the entries by a tag index and deletes them, and the bus tells every server to drop its memory copies.
+- **`increment`** is one update on the server, so a hundred counts from two servers make a hundred.
+
+## 3. Run it
+
+```sh title="Terminal" needs="a MongoDB server"
+MONGODB_URL=mongodb://localhost:27017/app bun mongo.ts
+```
+
+```text title="You should see" needs="a MongoDB server"
+Server B reads: 2.50
+After clearing the menu, B reads: nothing
+Views: 100
+```
+
+## Which bus you get
+
+The memory copies are kept in step through a capped collection, and how each server reads it depends on the server:
+
+- **A replica set,** even a single-node one, gives a change stream: each server hears of a change at once, and picks up where it left off after a dropped connection. Name the set in the URL: `mongodb://db:27017/app?replicaSet=rs0`. To turn a test server into one, start it with `mongod --replSet rs0` and run `rs.initiate()` once.
+- **A standalone server** refuses change streams, so each server follows the collection with a waiting cursor instead. It works the same, without the resume.
+
+## Go live
+
+- **Reads go to the primary**, whatever your client's read preference, because the reads that decide a write must not see a lagging secondary.
+- **The entry size limit** is MongoDB's 16 MiB per document, less 64 KiB.
+- **A cap:** `maxEntries` evicts the entries nearest to expiry when the cache sweeps. It scans the collection to do so, so on a large cache keep the sweep's pace in mind.
+- **Your indexes are safe.** `driver.syncSchema()` creates an index the driver needs and has lost, and never drops one it did not make.
+
+The runnable example in `examples/cache/04-drivers/mongodb.ts` runs on the server `EXAMPLE_MONGODB_URL` names.
+
+## Next
+
+[Add an in-memory cache in front of Redis](/cache/tiers/) explains the memory copies, which work the same over MongoDB.

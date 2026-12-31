@@ -1,0 +1,157 @@
+---
+title: Add Google and GitHub sign-in buttons
+navTitle: Google and GitHub buttons
+description: Show "Continue with Google" and "Continue with GitHub" on @bunnery/ui's sign-in pages by turning the providers on in better-auth, with no change to the pages.
+related:
+  - /auth/how-to/add-google-sign-in/
+  - /auth/how-to/add-github-sign-in/
+  - /ui/how-to/add-sign-in-pages/
+---
+
+People would rather sign in with an account they already have than make up another password. better-auth signs people in with Google, GitHub and many other **providers** (services that vouch for who someone is), and @bunnery/ui's sign-in pages draw a button for each provider your better-auth has. There is nothing to add to the pages: you turn the providers on in better-auth, and the buttons appear. In this guide you add Google and GitHub, and check the pages offer them.
+
+> **You will need**, to sign in for real, an OAuth client from Google (Google Cloud's "Credentials" page) and an OAuth app from GitHub (GitHub's "Developer settings"), each with its client id and secret. Everything below runs without them, with placeholder keys.
+
+This builds on [Add sign-in pages to your Bun app](/ui/how-to/add-sign-in-pages/). You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir social-sign-in
+cd social-sign-in
+bun init -y
+bun add @bunnery/common @bunnery/auth @bunnery/ui better-auth
+```
+
+## 2. Turn on the providers
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/add-google-and-github-sign-in/server.ts"
+import { mountAuth } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
+import { authUi, authUiLinks } from "@bunnery/ui/auth";
+import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
+
+const env = Bun.env;
+// The pages' addresses, for better-auth's own options.
+const links = authUiLinks({ basePath: "/auth" });
+
+const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  // Make your own: openssl rand -base64 32
+  secret: env.BETTER_AUTH_SECRET ?? "change-me-to-a-long-random-secret",
+  database: memoryAdapter({
+    user: [],
+    session: [],
+    account: [],
+    verification: [],
+  }),
+  emailAndPassword: { enabled: true },
+  // Each provider is one more button on the sign-in page.
+  socialProviders: {
+    google: {
+      clientId: env.GOOGLE_CLIENT_ID ?? "replace-me",
+      clientSecret: env.GOOGLE_CLIENT_SECRET ?? "replace-me",
+    },
+    github: {
+      clientId: env.GITHUB_CLIENT_ID ?? "replace-me",
+      clientSecret: env.GITHUB_CLIENT_SECRET ?? "replace-me",
+    },
+  },
+  // A refused or cancelled provider lands on this page.
+  onAPIError: { throw: true, errorURL: links.error },
+  advanced: { ipAddress: { ipAddressHeaders: ["x-bun-auth-client-ip"] } },
+});
+
+const app = new BunHttpAdapter();
+const ui = authUi({ auth, basePath: "/auth", afterSignIn: "/" });
+app.use(ui.basePath, ui.router);
+mountAuth(app, auth);
+
+app.get("/", async (req, res) => {
+  const session = await auth.api.getSession({
+    headers: req.request.headers,
+  });
+  if (session === null) {
+    res.redirect(ui.links.signIn("/"));
+    return;
+  }
+  res.send(`Hello, ${session.user.name}`);
+});
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/");
+```
+
+- **`socialProviders`** is better-auth's own option. Each provider in it is a "Continue with …" button on `/auth/sign-in`, under the e-mail and password form.
+- **The keys** come from `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. The secrets stay in better-auth's options on the server: the pages never see them.
+- **`errorURL: links.error`** sends a person whose sign-in failed, or who pressed "Cancel" at the provider, to the pages' own error page, which says what went wrong and offers the way back. `authUiLinks` gives the pages' addresses before `authUi()` is made.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/
+```
+
+## 3. Check the pages offer them
+
+The pages read what your better-auth serves when they start, and serve it in their configuration. Ask for the providers in it:
+
+```sh title="Terminal"
+curl -s http://localhost:3000/auth/config.json | grep -o '"social":\[[^]]*\]'
+```
+
+```text title="You should see"
+"social":[{"id":"google","name":"Google","kind":"social"},{"id":"github","name":"GitHub","kind":"social"}]
+```
+
+A button press asks better-auth where to send the browser. Ask as the GitHub button does, with the address's `%3A` and `%2F` turned back into `:` and `/` so it is easy to read:
+
+```sh title="Terminal"
+curl -s -H "content-type: application/json" -H "origin: http://localhost:3000" -d '{"provider":"github","callbackURL":"/"}' http://localhost:3000/api/auth/sign-in/social | grep -o 'https://github.com/[^?]*\|redirect_uri=[^&]*' | sed 's/%3A/:/g; s/%2F/\//g'
+```
+
+```text title="You should see"
+https://github.com/login/oauth/authorize
+redirect_uri=http://localhost:3000/api/auth/callback/github
+```
+
+The browser goes to GitHub, and GitHub sends it back to the `redirect_uri`. That address must be the one you gave GitHub as the app's callback URL; Google's is `/api/auth/callback/google`.
+
+When a sign-in comes back refused, the person lands on the pages' error page:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" "http://localhost:3000/api/auth/callback/github?error=access_denied"
+```
+
+```text title="You should see"
+302 http://localhost:3000/auth/error?error=state_not_found
+```
+
+## 4. Sign in
+
+Set the four keys and start the server again:
+
+```sh title="Terminal" needs="a Google OAuth client and a GitHub OAuth app"
+GOOGLE_CLIENT_ID=… GOOGLE_CLIENT_SECRET=… GITHUB_CLIENT_ID=… GITHUB_CLIENT_SECRET=… bun server.ts
+```
+
+```text title="You should see" needs="a Google OAuth client and a GitHub OAuth app"
+Open http://localhost:3000/
+```
+
+Open `http://localhost:3000/`. You land on the sign-in page, with "Continue with Google" and "Continue with GitHub" under the form. Press one, agree at the provider, and you come back to "Hello, " and your name. Once signed in, a person links or unlinks the other provider on `/auth/account/security`.
+
+## Go live
+
+- **Use your real address** in `baseURL`, and give each provider the callback URL on it: `https://app.example.com/api/auth/callback/github`.
+- **Keep the secrets in your host's settings**, never in the code.
+- **More providers** work the same way: any provider in better-auth's `socialProviders`, and the generic OAuth plugin's, is one more button. [Add Google sign-in to a Bun server](/auth/how-to/add-google-sign-in/) and [Add GitHub sign-in to a Bun app with better-auth](/auth/how-to/add-github-sign-in/) cover each provider's settings.
+
+## Next
+
+[Add two-factor sign-in with an authenticator](/ui/how-to/add-two-factor-sign-in/) asks for a second step after the password.

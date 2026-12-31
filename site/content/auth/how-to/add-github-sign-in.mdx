@@ -1,0 +1,195 @@
+---
+title: Add GitHub sign-in to a Bun app with better-auth
+navTitle: GitHub sign-in
+description: "Let people sign in with their GitHub account on your Bun server: register an OAuth app, add it to better-auth, and mount it with @bunnery/auth. One file."
+related:
+  - /auth/quick-start/
+  - /ui/how-to/add-sign-in-pages/
+  - /auth/how-to/add-google-sign-in/
+---
+
+People who write code already have a GitHub account. With "Sign in with GitHub", they sign in to your app with it, and you keep no password for them. In this recipe better-auth sends the browser to GitHub, GitHub asks the person to agree, and better-auth makes the account and the session when GitHub sends the browser back.
+
+> **You will need** a GitHub account, to register an OAuth app under GitHub's Settings, Developer settings, OAuth Apps, and that app's client ID and a client secret.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir github-app
+cd github-app
+bun init -y
+bun add better-auth @bunnery/auth
+bun add @bunnery/common @bunnery/sql zod
+```
+
+## 2. Register an OAuth app on GitHub
+
+On GitHub, open Settings, then Developer settings, then OAuth Apps, and choose New OAuth App. Fill in:
+
+- **Homepage URL**: `http://localhost:3000`
+- **Authorization callback URL**: `http://localhost:3000/api/auth/callback/github`
+
+The callback URL is where GitHub sends the browser back, and better-auth answers it. GitHub refuses to send anyone to an address that is not this one.
+
+Then copy the **Client ID**, and generate a **client secret**. Keep the secret out of your code: the next step reads both from the environment, as `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
+
+## 3. Set up better-auth
+
+Create `auth.ts`:
+
+```ts title="auth.ts" from="examples/docs/auth/how-to/add-github-sign-in/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { betterAuth } from "better-auth";
+
+const { GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET } = Bun.env;
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  socialProviders: {
+    github: {
+      clientId: GITHUB_CLIENT_ID ?? "replace-me",
+      clientSecret: GITHUB_CLIENT_SECRET ?? "replace-me",
+    },
+  },
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+**`socialProviders.github`** turns on GitHub sign-in. `replace-me` stands in while the variables are not set, so the server still starts and you can see where it would send people.
+
+## 4. Write the server
+
+Create `server.ts`. Its home page has the button, and `/me` shows who signed in:
+
+```ts title="server.ts" from="examples/docs/auth/how-to/add-github-sign-in/server.ts"
+import type { AuthRequest } from "@bunnery/auth";
+import type { BunResponse } from "@bunnery/common";
+import { mountAuth, requireSession } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
+import { auth } from "./auth";
+
+// A page with the button. It asks better-auth where to go.
+const home = `<!doctype html>
+<title>My app</title>
+<button id="github">Sign in with GitHub</button>
+<script type="module">
+  github.onclick = async () => {
+    const answer = await fetch("/api/auth/sign-in/social", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        provider: "github",
+        callbackURL: "/me",
+      }),
+    });
+    location.href = (await answer.json()).url;
+  };
+</script>`;
+
+const app = new BunHttpAdapter();
+mountAuth(app, auth);
+app.get("/", (_req, res: BunResponse) => {
+  res.type("html").send(home);
+});
+app.get(
+  "/me",
+  requireSession(auth),
+  (req: AuthRequest<typeof auth>, res: BunResponse) => {
+    res.json({ name: req.user?.name, email: req.user?.email });
+  },
+);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+The button asks better-auth's `/sign-in/social` route for GitHub's address, then sends the browser there. `callbackURL` is the page to land on once signed in.
+
+Start it, without the keys for now:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 5. See where the button goes
+
+Create `try.ts`. It asks what the button asks, and prints the address better-auth answers:
+
+```ts title="try.ts" from="examples/docs/auth/how-to/add-github-sign-in/try.ts"
+import { z } from "zod";
+
+// What the "Sign in with GitHub" button asks for.
+const start = await fetch("http://localhost:3000/api/auth/sign-in/social", {
+  method: "POST",
+  headers: {
+    "content-type": "application/json",
+    origin: "http://localhost:3000",
+  },
+  body: JSON.stringify({ provider: "github", callbackURL: "/me" }),
+});
+const Answer = z.object({ url: z.string() });
+const { url } = Answer.parse(await start.json());
+const github = new URL(url);
+const ask = github.searchParams;
+console.log(`Send the browser to: ${github.origin}${github.pathname}`);
+console.log(`  client_id: ${ask.get("client_id")}`);
+console.log(`  redirect_uri: ${ask.get("redirect_uri")}`);
+console.log(`  scope: ${ask.get("scope")}`);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Send the browser to: https://github.com/login/oauth/authorize
+  client_id: replace-me
+  redirect_uri: http://localhost:3000/api/auth/callback/github
+  scope: read:user user:email
+```
+
+- **`client_id`** tells GitHub which app is asking. With your own, GitHub shows your app's name.
+- **`redirect_uri`** is the callback URL from step 2. The two must match exactly.
+- **`scope`** asks to read the person's profile and e-mail addresses, which better-auth needs to make the account.
+
+## 6. Sign in with GitHub
+
+Stop the server, then start it again with your app's keys:
+
+```sh title="Terminal" needs="a GitHub OAuth app"
+GITHUB_CLIENT_ID=your-client-id GITHUB_CLIENT_SECRET=your-client-secret bun server.ts
+```
+
+```text title="You should see" needs="a GitHub OAuth app"
+Listening on http://localhost:3000/
+```
+
+Open `http://localhost:3000/` in a browser and press **Sign in with GitHub**. GitHub asks you to authorize the app. Once you agree, the browser lands on `/me`, which shows your GitHub name and e-mail address.
+
+better-auth made an account with that address the first time. The next time, it signs the same account in.
+
+## Go live
+
+1. **Register a second OAuth app** for your real address, with the callback URL `https://example.com/api/auth/callback/github`. GitHub allows one callback URL for each app.
+2. **Give the server its keys** as environment variables, with `BETTER_AUTH_SECRET` and your real `baseURL`, as [the quick start's last steps](/auth/quick-start/) say.
+3. **Land errors on your own page.** When someone presses "Cancel" on GitHub, better-auth sends the browser to its own error page. Set `onAPIError.errorURL` to a page of yours: @bunnery/auth's `describeAuth` warns about it as `error-page`.
+
+## Next
+
+[Add Google sign-in to a Bun server](/auth/how-to/add-google-sign-in/) adds a second button the same way.

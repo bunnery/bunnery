@@ -1,0 +1,130 @@
+---
+title: Hide sections of a @bunnery/ui dashboard
+navTitle: Hide sections
+description: Leave screens out of a @bunnery/ui jobs or security dashboard, such as summoning or partners, and choose how much of its own header and menu it draws.
+related:
+  - /ui/themes-and-layout/
+  - /ui/jobs-dashboard/
+  - /ui/how-to/give-read-only-access/
+  - /ui/how-to/mount-a-dashboard-in-your-page/
+---
+
+A dashboard shows every screen its API can answer. An app that never summons workers has no use for **Summoning**; a security dashboard without partners does not need **Partners**. Two options decide what the dashboard draws: `sections` leaves screens out, and `shell` chooses how much of its own frame it keeps around them.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir dashboard-sections
+cd dashboard-sections
+bun init -y
+bun add @bunnery/common @bunnery/jobs @bunnery/ui zod
+```
+
+## 2. Leave out the sections
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/hide-dashboard-sections/server.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
+
+const jobs = new BunJobs({ namespace: "my-app", publishEvents: true });
+await jobs.queue("emails").add("welcome", { to: "ada@example.com" });
+
+const fromThisComputer = (req: BunRequest) =>
+  ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.ip);
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs-api",
+  authorize: fromThisComputer,
+});
+
+const ui = jobsUi({
+  api,
+  basePath: "/admin/jobs",
+  // This app summons no workers and has no compute providers.
+  sections: { summoning: false, providers: false },
+  // A bar of tabs instead of the full header and side menu.
+  shell: "tabs",
+});
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+api.websocket?.attach(app);
+app.use(ui.basePath, ui.router);
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/admin/jobs");
+```
+
+- **`sections`** takes one key per section, on unless `false`. The jobs dashboard's are `overview`, `queues`, `workers`, `summoning`, `providers`, `runners`, `events` and `docs`, and two groups: `manage`, every screen but the API docs, and `docs`.
+- **The security dashboard's** are `analytics`, `services`, `policies`, `rules`, `lists`, `bans`, `events`, `audit`, `approvals`, `agents`, `partners`, `alerts`, `sessions` and `api`: `securityUi({ api, sections: { partners: false } })`.
+- **`shell`** is how much frame the dashboard draws: `"full"`, the default, is its header and side menu; `"tabs"` is one compact bar of the sections as tabs; `"none"` is the screen alone, for a page whose own menu is the navigation.
+- **A mistake fails at start-up**: a value that is not `true` or `false`, an unknown security section, every security section off, or both of the jobs dashboard's groups off is refused when the dashboard is created.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/admin/jobs
+```
+
+## 3. Check it
+
+Create `try.ts`. It reads the settings the page carries, then calls the API's route behind the hidden Summoning screen:
+
+```ts title="try.ts" from="examples/docs/ui/how-to/hide-dashboard-sections/try.ts"
+import { z } from "zod";
+
+const Config = z.object({
+  shell: z.string(),
+  sections: z.record(z.string(), z.boolean()),
+});
+
+const page = await fetch("http://localhost:3000/admin/jobs/");
+const html = await page.text();
+// The settings the page carries, in its config element.
+const json = /<script type="application\/json"[^>]*>([^<]*)</.exec(html);
+const config = Config.parse(JSON.parse(json?.[1] ?? "{}"));
+
+const off = Object.entries(config.sections)
+  .filter(([, on]) => !on)
+  .map(([id]) => id);
+console.log(`Frame: ${config.shell}`);
+console.log(`Sections left out: ${off.join(", ")}`);
+
+// A section left out is presentation only: the API still answers.
+const api = await fetch("http://localhost:3000/admin/jobs-api/summon");
+console.log(`The API's summon route: ${api.status}`);
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Frame: tabs
+Sections left out: summoning, providers
+The API's summon route: 200
+```
+
+Open `http://localhost:3000/admin/jobs`: one bar of tabs, Overview, Queues, Workers, Runners, Events and API docs, with no Summoning or Providers. Open `http://localhost:3000/admin/jobs/summon`, as an old bookmark would: it says "Summoning is turned off on this page", with a way to the start page, rather than a page that was not found.
+
+## Hiding is not access
+
+The API's route still answered `200`. `sections` changes what the dashboard draws, never what the API allows: anyone who may call the API gets the same answers with or without the screen. To decide who may read or change what, use the API's `authorize`, as [Give read-only access to the jobs dashboard](/ui/how-to/give-read-only-access/) does. A screen the person may not read leaves the menu on its own.
+
+## In your own page
+
+A dashboard mounted in your own page takes the same option, `mountJobsUi(element, { apiBase, sections: { summoning: false } })`, and draws no frame by default (`shell: "none"`), since your page's menu lists the sections. [Show the jobs dashboard inside your admin page](/ui/how-to/mount-a-dashboard-in-your-page/) builds that menu.
+
+## Next
+
+[Match @bunnery/ui's dashboards to your brand](/ui/themes-and-layout/) sets the colours, the width and the layout around the screens.

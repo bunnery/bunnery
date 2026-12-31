@@ -1,0 +1,285 @@
+---
+title: Move from better-auth's captcha plugin
+navTitle: From the captcha plugin
+description: "Replace better-auth's captcha plugin with @bunnery/security's CAPTCHA rules on Bun: the same header, no client change, and a puzzle only after failed sign-ins."
+related:
+  - /auth/how-to/add-a-captcha-to-sign-in/
+  - /security/captcha-providers/
+  - /auth/reference/warnings/
+---
+
+better-auth's `captcha` plugin asks for a CAPTCHA token on every request to the routes you list, so every person solves a puzzle on every sign-in. In this recipe you take the plugin out and let @bunnery/security ask instead: only after two wrong passwords for one account, from the same provider, read from the same header. Your sign-in page and your mobile app need no change.
+
+## What you have today
+
+An instance with the plugin looks like this, `auth-before.ts`:
+
+```ts title="auth-before.ts" from="examples/docs/auth/how-to/replace-the-captcha-plugin/auth-before.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { betterAuth } from "better-auth";
+import { captcha } from "better-auth/plugins";
+
+// Before: better-auth's captcha plugin asks for a
+// Turnstile token on every sign-in.
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  emailAndPassword: { enabled: true },
+  plugins: [
+    captcha({
+      provider: "cloudflare-turnstile",
+      secretKey: Bun.env.TURNSTILE_SECRET ?? "replace-me",
+      endpoints: ["/sign-in/email"],
+    }),
+  ],
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+The page's widget makes a Turnstile token, and the client sends it in the `x-captcha-response` header with each sign-in.
+
+| The plugin                                                 | @bunnery/security                                                                               |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `captcha({ provider: "cloudflare-turnstile", secretKey })` | `turnstile({ siteKey, secret })` in `captchaProviders`                                          |
+| `endpoints: ["/sign-in/email"]`                            | `profile: "login"`, on the routes `authSignInProfiles(auth)` marks                              |
+| asks on every request                                      | asks per `require`: after failures, per account, for a while                                    |
+| reads `x-captcha-response`                                 | reads `x-captcha-response`                                                                      |
+| refuses with `400` or `403` and better-auth's error        | refuses with `403` and `code: "captcha_required"` or `"captcha_failed"`, and the widget to show |
+
+The plugin's other providers move the same way: `"google-recaptcha"` becomes `recaptcha()`, and `"hcaptcha"` becomes `hcaptcha()`, as [Choose a CAPTCHA provider for a Bun app](/security/captcha-providers/) shows. @bunnery/security has no provider for CaptchaFox or Vercel BotID; [Write your own CAPTCHA provider for @bunnery/security](/security/how-to/write-a-captcha-provider/) covers one it lacks.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir captcha-move
+cd captcha-move
+bun init -y
+bun add better-auth @bunnery/auth @bunnery/security
+bun add @bunnery/common @bunnery/sql zod
+```
+
+## 2. Take the plugin out
+
+Create `auth.ts`. It is `auth-before.ts` without the `captcha` plugin, and with better-auth's own limiter off, because @bunnery/security does the counting:
+
+```ts title="auth.ts" from="examples/docs/auth/how-to/replace-the-captcha-plugin/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { betterAuth } from "better-auth";
+
+// After: no captcha plugin. @bunnery/security asks.
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  emailAndPassword: { enabled: true },
+  // @bunnery/security counts sign-ins, so better-auth does not.
+  rateLimit: { enabled: false },
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+## 3. Ask with @bunnery/security
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/auth/how-to/replace-the-captcha-plugin/server.ts"
+import type { BunRequest } from "@bunnery/common";
+import { mountAuth } from "@bunnery/auth";
+import { authSignInProfiles } from "@bunnery/auth/security";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
+import { captchaProviders, turnstile } from "@bunnery/security/challenge";
+import { installSecurity } from "@bunnery/security/http";
+import { auth } from "./auth";
+
+const env = Bun.env;
+const signIn = authSignInProfiles(auth);
+
+const security = createSecurity<BunRequest>({
+  policy: {
+    internal: false,
+    captcha: {
+      rules: [
+        {
+          id: "sign-in-captcha",
+          profile: "login",
+          provider: "turnstile",
+          require: {
+            afterFailures: 2,
+            window: "15m",
+            by: "username",
+            for: "15m",
+          },
+        },
+      ],
+    },
+  },
+  identify: async (req) => await signIn.identify(req),
+  captcha: captchaProviders({
+    turnstile: turnstile({
+      siteKey: env.TURNSTILE_SITE_KEY ?? "replace-me",
+      secret: env.TURNSTILE_SECRET ?? "replace-me",
+      // Unset, Cloudflare's own address.
+      verifyUrl: env.TURNSTILE_VERIFY_URL,
+    }),
+  }),
+});
+
+const app = new BunHttpAdapter();
+await installSecurity(app, security);
+app.use(signIn.router);
+mountAuth(app, auth);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+- **`turnstile`** checks each token with Cloudflare, with the same keys the plugin had: the site key the widget shows, and the secret.
+- **`require`** asks once an account has had two wrong passwords in fifteen minutes, and keeps asking for fifteen minutes. Leave `require` out to ask on every sign-in, as the plugin did.
+- **`verifyUrl`** is where the token is checked. Unset, it is Cloudflare's. Here it comes from the environment, so you can try the app with a stand-in.
+- **`internal: false`** makes @bunnery/security check requests from your own computer too. It trusts them by default.
+
+## 4. Try it with a stand-in
+
+Create `stand-in.ts`. It answers in place of Cloudflare, and passes any token that starts `test-`:
+
+```ts title="stand-in.ts" from="examples/docs/auth/how-to/replace-the-captcha-plugin/stand-in.ts"
+// Stands in for Cloudflare's token check while you try
+// the app: it passes any token that starts "test-".
+interface Check {
+  response?: string;
+}
+
+const server = Bun.serve({
+  port: 4000,
+  async fetch(request) {
+    const form = await request.formData();
+    const check: Check = Object.fromEntries(form);
+    const success = check.response?.startsWith("test-");
+    return Response.json({ success, hostname: "localhost" });
+  },
+});
+
+console.log(`Stand-in for Turnstile on ${server.url}`);
+```
+
+Start it:
+
+```sh title="Terminal"
+bun stand-in.ts
+```
+
+```text title="You should see"
+Stand-in for Turnstile on http://localhost:4000/
+```
+
+In a second terminal, start the server, pointed at the stand-in:
+
+```sh title="Terminal"
+TURNSTILE_VERIFY_URL=http://localhost:4000/siteverify bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+Create `try.ts`. It is the client, unchanged: it sends a fresh token with each sign-in, as it did for the plugin, except where it sends none:
+
+```ts title="try.ts" from="examples/docs/auth/how-to/replace-the-captcha-plugin/try.ts"
+import { z } from "zod";
+
+const url = "http://localhost:3000/api/auth/sign-in/email";
+const password = "correct horse battery staple";
+
+// The client, unchanged: it sends a fresh Turnstile
+// token in x-captcha-response, as it did for the plugin.
+async function signIn(pass: string, token: string) {
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+  };
+  if (token) headers["x-captcha-response"] = token;
+  const body = { email: "ada@example.com", password: pass };
+  const response = await fetch(url, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+  });
+  const Answer = z.object({ code: z.string().optional() });
+  const { code } = Answer.parse(await response.json());
+  return `${response.status}${code ? ` ${code}` : ""}`;
+}
+
+const token = () => `test-${crypto.randomUUID()}`;
+
+await fetch(url.replace("sign-in", "sign-up"), {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({
+    name: "Ada",
+    email: "ada@example.com",
+    password,
+  }),
+});
+
+console.log(`No token: ${await signIn(password, "")}`);
+console.log(`Wrong: ${await signIn("123456", token())}`);
+console.log(`Wrong: ${await signIn("letmein", token())}`);
+console.log(`No token now: ${await signIn(password, "")}`);
+console.log(`A made-up token: ${await signIn(password, "abc")}`);
+console.log(`With a token: ${await signIn(password, token())}`);
+```
+
+Run it in a third terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+No token: 200
+Wrong: 401 INVALID_EMAIL_OR_PASSWORD
+Wrong: 401 INVALID_EMAIL_OR_PASSWORD
+No token now: 403 captcha_required
+A made-up token: 403 captcha_failed
+With a token: 200
+```
+
+- **`No token: 200`**: the plugin would have refused this sign-in. @bunnery/security does not ask yet, because Ada's account has had no wrong password.
+- **After two wrong passwords**, a sign-in without a token is refused with `captcha_required`, and one whose token Cloudflare refuses with `captcha_failed`.
+- **The client that always sends a token** keeps working throughout: a sign-in that carries a token before one is asked for goes through as before.
+
+## 5. Keep one of them
+
+If the plugin is still on the same route, both check each token. A token is good once, so the second check always fails, and the person cannot sign in. @bunnery/auth then logs a warning, once per route:
+
+```text
+{ warning: "double-captcha", path: "/api/auth/sign-in/email", rule: "sign-in-captcha" }
+```
+
+Take the plugin out of `plugins`, as step 2 does.
+
+## Go live
+
+1. **Set the keys** in the environment: `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET`, the same ones the plugin had. Leave `TURNSTILE_VERIFY_URL` unset.
+2. **Show the widget only when asked.** The `403` holds the widget to show, in `captcha.providers`, so your page can stop drawing it on every visit. [Add a CAPTCHA to better-auth sign-in in Bun](/auth/how-to/add-a-captcha-to-sign-in/) reads it.
+
+## Next
+
+[Add a CAPTCHA to better-auth sign-in in Bun](/auth/how-to/add-a-captcha-to-sign-in/) shows the same rule with a proof-of-work puzzle that needs no outside service.

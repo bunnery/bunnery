@@ -1,0 +1,117 @@
+---
+title: Change a cached value's shape without a flush
+navTitle: Versions and namespaces
+description: Bump a @bunnery/cache version when a deploy changes what you store, so old entries are never read and age out, and keep caches apart with namespaces.
+related:
+  - /cache/typed-caches/
+  - /cache/expiry/
+  - /cache/get-and-set/
+---
+
+A deploy changes what a user looks like: `name` becomes `first` and `last`. The cache still holds thousands of users in the old shape, and the new code would read them and break. Flushing the whole cache works, but every server then loads everything again from the database at once, and a server still on the old code during the rollout reads the new shape. A version avoids both: the new code reads and writes under its own name, and the old entries are left to expire.
+
+It is like a new edition of a book on a library shelf: readers who ask for the second edition get it, the first edition stays for those still using it, and nobody pulps the old copies the day the new one arrives.
+
+## When to use it
+
+- **Bump `version`** in the deploy that changes the shape of what you store, or what a key means.
+- **Use `namespace()`** to keep two kinds of data apart on one store, so each can be cleared without touching the other.
+- **Not for one stale entry**: delete or tag it ([Clear related cache entries at once in Bun](/cache/tags/)).
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir cache-versions
+cd cache-versions
+bun init -y
+bun add @bunnery/cache
+```
+
+## 2. Write the program
+
+Create `versions.ts`. Two caches over one store play two deploys, the second with the new shape:
+
+```ts title="versions.ts" from="examples/docs/cache/versions/versions.ts"
+import { createCache, memoryDriver } from "@bunnery/cache";
+
+// One store, as Redis or a SQL table would be, shared by every deploy.
+const driver = memoryDriver();
+
+// Deploy 1 stores a user as one name.
+interface UserV1 {
+  name: string;
+}
+const before = createCache<{ [key: `user:${number}`]: UserV1 }>({
+  driver,
+  namespace: "app",
+  version: "v1",
+  ttl: 60 * 60_000,
+});
+await before.set("user:1", { name: "Ada Lovelace" });
+
+// Deploy 2 splits the name. It bumps the version instead of flushing.
+interface UserV2 {
+  first: string;
+  last: string;
+}
+const after = createCache<{ [key: `user:${number}`]: UserV2 }>({
+  driver,
+  namespace: "app",
+  version: "v2",
+  ttl: 60 * 60_000,
+});
+console.log(
+  `v2 reads the old entry: ${(await after.get("user:1")) !== undefined}`,
+);
+const user = await after.getOrSet(
+  "user:1",
+  () => ({ first: "Ada", last: "Lovelace" }),
+  { required: true },
+);
+console.log(`v2 loads it again: ${user.first} ${user.last}`);
+
+// A server still on deploy 1, during the rollout, reads its own shape.
+console.log(`v1 still reads: ${(await before.get("user:1"))?.name}`);
+
+// Namespaces keep caches apart on one store.
+const users = after.namespace("users");
+const orders = after.namespace("orders");
+await users.set("user:2", { first: "Grace", last: "Hopper" });
+await orders.set("user:2", { first: "Order", last: "Desk" });
+await users.clear();
+console.log(
+  `After users.clear(): users ${await users.has("user:2")}, orders ${await orders.has("user:2")}`,
+);
+console.log(`And v1's entry is untouched: ${await before.has("user:1")}`);
+```
+
+Run it:
+
+```sh title="Terminal"
+bun versions.ts
+```
+
+```text title="You should see"
+v2 reads the old entry: false
+v2 loads it again: Ada Lovelace
+v1 still reads: Ada Lovelace
+After users.clear(): users false, orders true
+And v1's entry is untouched: true
+```
+
+## What happened
+
+- **The version joins the namespace.** Keys of the `v2` cache are stored under `app@v2`, so it never sees what `v1` wrote under `app@v1`, and loads each value afresh as it is asked for: no flush, no stampede of loads at the deploy.
+- **The old code keeps working** while the rollout runs, reading and writing its own entries.
+- **Old entries are not deleted.** They expire with their own TTL, so give every entry one. With a store that never expires entries, call `clear()` on a cache of the old version once no server runs it.
+- **`namespace("users")`** is a view with a longer prefix: the same store, events and statistics. Its `clear()` removes only its own entries, never the rest of the store.
+
+## Good to know
+
+- **The default namespace is `cache`.** Two apps sharing one Redis should each set their own, so a `clear()` in one never reaches the other.
+- **A version is any string**: `v2`, a date, or a hash of your value's schema, so it changes whenever the shape does.
+- **A typed cache** catches the shape change at compile time in the code that reads it: [Type and validate cached values in Bun](/cache/typed-caches/).
+
+## Next
+
+[Make cached values expire in Bun](/cache/expiry/) covers the TTLs that make old versions go away.

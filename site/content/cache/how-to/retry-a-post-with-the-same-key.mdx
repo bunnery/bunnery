@@ -1,0 +1,163 @@
+---
+title: Retry a POST safely with a typed client
+navTitle: Retry a POST safely
+description: Retry a payment whose answer was lost with the same Idempotency-Key from @bunnery/client, and get the first answer back instead of a second charge.
+related:
+  - /cache/idempotency/
+  - /cache/how-to/share-idempotency-keys/
+  - /client/
+  - /common/quick-start/
+---
+
+A payment request goes out, the server charges the card, and the connection drops before the answer comes back. The client cannot tell whether the payment ran. Giving up may lose the order; sending it again may charge twice. With an idempotency key, it can send it again safely: @bunnery/client sends the same key on every attempt, and @bunnery/cache's `idempotency()` on the server runs the payment once and answers the retry with the first answer.
+
+This page puts the two halves together. [Idempotency keys](/cache/idempotency/) explains the server side in full.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir safe-retry
+cd safe-retry
+bun init -y
+bun add @bunnery/cache @bunnery/client @bunnery/common
+```
+
+## 2. Write the server
+
+Create `server.ts`. Its payment route runs at most once per key:
+
+```ts title="server.ts" from="examples/docs/cache/how-to/retry-a-post-with-the-same-key/server.ts"
+import type { BunRequest, BunResponse } from "@bunnery/common";
+import { createCache, sqliteDriver } from "@bunnery/cache";
+import { idempotency } from "@bunnery/cache/http";
+import { BunHttpAdapter } from "@bunnery/common";
+
+// The kept answers. Several servers share one store.
+const cache = createCache({
+  driver: sqliteDriver({ path: "idempotency.sqlite" }),
+  namespace: "idempotency",
+});
+const once = idempotency(cache, {
+  // Whose keys these are. A real app uses the signed-in user.
+  scope: (req) => req.get("x-account") ?? undefined,
+});
+
+let charges = 0;
+const app = new BunHttpAdapter();
+app.post("/payments", once, (_req: BunRequest, res: BunResponse) => {
+  charges += 1;
+  console.log(`Charged the card (charge ${charges})`);
+  res.status(201).json({ payment: charges });
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+- **`idempotency(cache, { scope })`** is middleware. A `POST` with an `Idempotency-Key` header runs once; the same request with the same key gets the first answer again, marked `Idempotent-Replayed: true`, without the handler running.
+- **`scope`** says whose keys these are, so two users' keys never meet. Here it is a header; in a real app it is the signed-in user's id.
+- **The store** is a SQLite file. Servers that share it, or a shared Redis or Postgres, share the keys, as [Share idempotency keys between Bun servers](/cache/how-to/share-idempotency-keys/) shows.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Write the client
+
+Create `client.ts` in the same folder. Its `fetch` loses the first answer, after the server has charged the card:
+
+```ts title="client.ts" from="examples/docs/cache/how-to/retry-a-post-with-the-same-key/client.ts"
+import type { ClientFetchInit, RouteManifest } from "@bunnery/client";
+import { createClient } from "@bunnery/client";
+
+interface Routes {
+  "POST /payments": {
+    body: { amount: number };
+    responses: { 201: { payment: number } };
+  };
+}
+
+// The route honours an Idempotency-Key header.
+const manifest = {
+  "POST /payments": {
+    statuses: [201],
+    idempotency: { header: "Idempotency-Key", required: false },
+  },
+} as const satisfies RouteManifest<Routes>;
+
+// A network that loses the first answer, after the server
+// has charged the card.
+let lose = true;
+async function flakyFetch(request: Request, init?: ClientFetchInit) {
+  const key = request.headers.get("idempotency-key");
+  console.log(`Sent with key: ${key === null ? "none" : "yes"}`);
+  const response = await fetch(request, init);
+  if (lose) {
+    lose = false;
+    throw new TypeError("the connection dropped");
+  }
+  return response;
+}
+
+const api = createClient<Routes>({
+  baseUrl: "http://localhost:3000",
+  manifest,
+  fetch: flakyFetch,
+  headers: { "x-account": "ada" },
+  retry: { attempts: 2, baseMs: 100, jitter: 0 },
+});
+
+const answer = await api.post("/payments", {
+  body: { amount: 2_500 },
+  idempotencyKey: "order-1042", // the order's own id
+});
+if (answer.ok) {
+  const replayed = answer.headers["idempotent-replayed"];
+  console.log(`Payment ${answer.data.payment}, replayed: ${replayed}`);
+}
+```
+
+- **The manifest marks the route** as one that honours an `Idempotency-Key`. `bun-client generate` writes this mark for you from the server's OpenAPI document; here it is written by hand.
+- **`idempotencyKey: "order-1042"`** is the call's own key. Use the id of the operation, such as the order's, so a repeat after a page reload is recognised too. Leave it out and the client makes a random key for the call, the same on every attempt.
+- **A keyed call is retried whatever its method.** By default, the client retries a `POST` only when it carries a key. `retry: { attempts: 2 }` allows one retry here; `jitter: 0` keeps the wait the same on every run.
+- **A `409` that says the first try is still running** (`idempotency-key-in-flight`) is retried too, after its `Retry-After`.
+
+In a second terminal:
+
+```sh title="Terminal"
+bun client.ts
+```
+
+```text title="You should see"
+Sent with key: yes
+POST /payments: network failure, retry 1 of 2 in 100 ms
+Sent with key: yes
+Payment 1, replayed: true
+```
+
+The server's terminal shows one charge:
+
+```text
+Charged the card (charge 1)
+```
+
+- **The first attempt** reached the server and charged the card, but its answer was lost.
+- **The retry** carried the same key, so the server answered with the kept first answer, and the card was not charged again.
+
+Run `bun client.ts` a second time and the payment is replayed from the start: the key `order-1042` is kept for 24 hours. A new order gets a new id.
+
+## Not working
+
+- **A `422` with `idempotency-key-reused`:** the same key came with a different request (another body, path or method). Each operation needs its own key.
+- **A `ClientError` before anything is sent:** the key has a character a header cannot carry. Keys are 1 to 255 visible ASCII characters, without `"` or `\`.
+- **Every retry charges again:** the server has no `idempotency()` on the route, or the servers do not share its store.
+
+## Next
+
+[Share idempotency keys between Bun servers](/cache/how-to/share-idempotency-keys/) makes a retry that reaches another server run once too.

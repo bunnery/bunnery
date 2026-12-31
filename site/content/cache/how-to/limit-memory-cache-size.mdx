@@ -1,0 +1,89 @@
+---
+title: Limit an in-memory cache's size in Bun
+navTitle: Limit memory size
+description: Cap a @bunnery/cache memory cache by entries and by bytes, so the least recently used values go first and a busy Bun process never grows without bound.
+related:
+  - /cache/quick-start/
+  - /cache/storage/
+  - /cache/tiers/
+---
+
+A cache in memory keeps everything you put in it until it expires. On a busy server, with a new key for every page or every visitor, that can be more than the machine has. In this recipe the memory driver gets two caps, one on entries and one on bytes. When either is reached, the value nobody has used for longest goes first.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir capped-cache
+cd capped-cache
+bun init -y
+bun add @bunnery/cache
+```
+
+## 2. Write the program
+
+Create `capped.ts`. It allows three entries, stores three pages, reads one of them, then stores a fourth:
+
+```ts title="capped.ts" from="examples/docs/cache/how-to/limit-memory-cache-size/capped.ts"
+import { createCache, memoryDriver } from "@bunnery/cache";
+
+// At most three entries and 1 MiB, whichever comes first.
+const cache = createCache<Record<string, string>>({
+  driver: memoryDriver({ maxEntries: 3, maxBytes: 1 << 20 }),
+});
+
+cache.on("evict", ({ key }) => console.log(`Evicted ${key}`));
+
+await cache.set("page:home", "<h1>Home</h1>");
+await cache.set("page:about", "<h1>About</h1>");
+await cache.set("page:blog", "<h1>Blog</h1>");
+
+// Someone reads the home page, so it is now the most
+// recently used.
+await cache.get("page:home");
+
+// A fourth entry: the least recently used one goes.
+await cache.set("page:shop", "<h1>Shop</h1>");
+
+for (const page of ["home", "about", "blog", "shop"]) {
+  const kept = (await cache.has(`page:${page}`)) ? "kept" : "gone";
+  console.log(`page:${page}: ${kept}`);
+}
+console.log(`Evictions: ${cache.stats().evictions}`);
+
+await cache.close();
+```
+
+- **`maxEntries`** is the most entries the cache holds.
+- **`maxBytes`** is the most bytes their stored values take, counted after encoding. `1 << 20` is 1 MiB.
+- **The `evict` event** fires for each entry pushed out by a cap. Count them with `cache.stats().evictions`.
+
+Both caps are off unless you set them.
+
+## 3. Run it
+
+```sh title="Terminal"
+bun capped.ts
+```
+
+```text title="You should see"
+Evicted page:about
+page:home: kept
+page:about: gone
+page:blog: kept
+page:shop: kept
+Evictions: 1
+```
+
+The about page was stored before the blog page, and nobody read it after. The home page was stored first, but reading it made it the most recently used, so it stayed. This order is called LRU, least recently used.
+
+## Choosing the caps
+
+- **Cap by bytes** when the values differ in size, such as pages or API answers. A count alone lets a few large values fill the memory.
+- **Cap by entries** when the values are all small and alike, such as counters or user ids.
+- **Set both** when you are not sure. The first one reached evicts.
+
+A cap holds for one process. Several processes on one machine each keep their own. To share one cache between them, and keep it across restarts, [use SQLite as a cache in Bun](/cache/how-to/use-sqlite/).
+
+## Next
+
+[Add an in-memory cache in front of Redis](/cache/tiers/) keeps a small memory cache in each process, capped by `l1: { maxEntries, maxBytes }`, in front of one shared store.

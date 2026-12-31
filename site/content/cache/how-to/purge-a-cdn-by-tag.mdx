@@ -1,0 +1,212 @@
+---
+title: Purge Fastly or Cloudflare by cache tag from Bun
+navTitle: Purge a CDN by tag
+description: Send each cached answer's tags as Surrogate-Key or Cache-Tag, then purge your CDN by the same tags whenever @bunnery/cache invalidates them, once per change.
+related:
+  - /cache/tags/
+  - /cache/http-caching/
+  - /cache/how-to/cache-with-cache-control/
+---
+
+A CDN keeps copies of your pages close to your visitors. When a post changes, its copies must go, or visitors keep seeing the old one until they expire. In this recipe every answer tells the CDN its tags, such as `post:7`, and the edit that clears `post:7` from your cache also purges it from the CDN.
+
+> **You will need** a Fastly service or a Cloudflare zone in front of your app to purge for real, with an API token allowed to purge it. Everything up to step 5 runs without one.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir cdn-tags
+cd cdn-tags
+bun init -y
+bun add @bunnery/cache @bunnery/common
+```
+
+## 2. Write the purge
+
+Create `purge.ts`. It sends the CDN a purge for some tags, through Cloudflare's API, or Fastly's when `CDN=fastly`. Without the settings, it prints what it would purge:
+
+```ts title="purge.ts" from="examples/docs/cache/how-to/purge-a-cdn-by-tag/purge.ts"
+// Purge a CDN's copies by tag. Without the CDN's settings, it only prints
+// what it would purge, so you can try it before you have an account.
+const { CDN, CLOUDFLARE_ZONE_ID, CLOUDFLARE_API_TOKEN } = Bun.env;
+const { FASTLY_SERVICE_ID, FASTLY_API_TOKEN } = Bun.env;
+
+// The header the CDN reads tags from.
+export const tagHeader = CDN === "fastly" ? "Surrogate-Key" : "Cache-Tag";
+
+export async function purgeByTags(tags: readonly string[]): Promise<void> {
+  if (CDN === "fastly" && FASTLY_SERVICE_ID && FASTLY_API_TOKEN) {
+    const url = `https://api.fastly.com/service/${FASTLY_SERVICE_ID}/purge`;
+    const answer = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Fastly-Key": FASTLY_API_TOKEN,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ surrogate_keys: tags }),
+    });
+    console.log(`Fastly purge of ${tags.join(" ")}: ${answer.status}`);
+  } else if (CLOUDFLARE_ZONE_ID && CLOUDFLARE_API_TOKEN) {
+    const zone = CLOUDFLARE_ZONE_ID;
+    const url = `https://api.cloudflare.com/client/v4/zones/${zone}/purge_cache`;
+    const answer = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${CLOUDFLARE_API_TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ tags }),
+    });
+    console.log(`Cloudflare purge of ${tags.join(",")}: ${answer.status}`);
+  } else {
+    console.log(`Would purge the CDN's copies tagged ${tags.join(", ")}`);
+  }
+}
+```
+
+- **`Cache-Tag`** is the header Cloudflare reads tags from: commas between them, and case does not count.
+- **`Surrogate-Key`** is Fastly's: spaces between them, and case counts.
+
+## 3. Write the app
+
+Create `app.ts`, with a post page and a route that edits the post:
+
+```ts title="app.ts" from="examples/docs/cache/how-to/purge-a-cdn-by-tag/app.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { createCache, memoryDriver } from "@bunnery/cache";
+import { addCacheTags, cacheResponse } from "@bunnery/cache/http";
+import { purgeByTags, tagHeader } from "./purge";
+
+export const cache = createCache({ driver: memoryDriver(), namespace: "http" });
+const pages = cacheResponse(cache, {
+  ttl: 60_000,
+  surrogateKeys: tagHeader, // send each answer's tags to the CDN
+});
+
+// Each invalidation purges the CDN by the same tags, once.
+cache.on("invalidate", ({ tags }) => {
+  void (async () => {
+    try {
+      await purgeByTags(tags);
+    } catch (error) {
+      console.error("The CDN purge failed", error);
+    }
+  })();
+});
+
+const posts = new Map([["7", "Hello from Lagos"]]);
+export const app = new BunHttpAdapter();
+
+app.get("/posts/:id", pages, (req, res) => {
+  const id = String(req.params.id);
+  addCacheTags(res, `post:${id}`);
+  res.setHeader("Cache-Control", "s-maxage=300"); // what the CDN keeps
+  res.send(posts.get(id) ?? "No such post");
+});
+
+app.post("/posts/:id", async (req, res) => {
+  const id = String(req.params.id);
+  posts.set(id, "Hello from Abuja"); // the edit
+  await cache.invalidateTags([`post:${id}`]);
+  res.sendStatus(204);
+});
+```
+
+- **`surrogateKeys`** adds the tags of each answer in that header. They are the path's own tag, `http:path:/posts/7`, and the ones `addCacheTags()` adds.
+- **`s-maxage=300`** lets the CDN keep the page for five minutes.
+- **The `invalidate` event** fires once for each `invalidateTags()` call, in the process that made it, with the tags. Purging there purges each change once, however many servers you run.
+
+## 4. Try it without a CDN
+
+Create `try.ts`. It asks for the post through the app itself, without opening a port, edits it, then asks again:
+
+```ts title="try.ts" from="examples/docs/cache/how-to/purge-a-cdn-by-tag/try.ts"
+import { app, cache } from "./app";
+import { tagHeader } from "./purge";
+
+async function read() {
+  const answer = await app.fetch("/posts/7");
+  const state = answer.headers.get("x-cache");
+  const tags = answer.headers.get(tagHeader);
+  console.log(`${state}: ${await answer.text()}`);
+  console.log(`  ${tagHeader}: ${tags}`);
+}
+
+await read();
+await read();
+await app.fetch("/posts/7", { method: "POST" });
+await read();
+await cache.close();
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+MISS: Hello from Lagos
+  Cache-Tag: http:path:/posts/7,post:7
+HIT: Hello from Lagos
+  Cache-Tag: http:path:/posts/7,post:7
+Would purge the CDN's copies tagged post:7
+MISS: Hello from Abuja
+  Cache-Tag: http:path:/posts/7,post:7
+```
+
+The edit cleared `post:7` from the cache, so the third answer was built again, and the purge was called with the same tag. With `CDN=fastly bun try.ts`, the header is `Surrogate-Key: http:path:/posts/7 post:7`.
+
+## 5. Serve it
+
+Create `server.ts`, which serves the app:
+
+```ts title="server.ts" from="examples/docs/cache/how-to/purge-a-cdn-by-tag/server.ts"
+import { app } from "./app";
+
+await app.listen(Number(Bun.env.PORT ?? 3000));
+console.log(`Listening on ${app.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Put your CDN in front of it, pointed at this address.
+
+## 6. Purge for real
+
+Give the app your CDN's settings. For Cloudflare, the zone's id and a token with the Cache Purge permission:
+
+```sh title="Terminal" needs="a Cloudflare zone and an API token"
+CLOUDFLARE_ZONE_ID=your-zone-id CLOUDFLARE_API_TOKEN=your-api-token bun try.ts
+```
+
+```text title="You should see" needs="a Cloudflare zone and an API token"
+MISS: Hello from Lagos
+  Cache-Tag: http:path:/posts/7,post:7
+HIT: Hello from Lagos
+  Cache-Tag: http:path:/posts/7,post:7
+MISS: Hello from Abuja
+  Cache-Tag: http:path:/posts/7,post:7
+Cloudflare purge of post:7: 200
+```
+
+The purge's line comes last, because the app doesn't wait for the CDN to answer.
+
+For Fastly, set `CDN=fastly`, `FASTLY_SERVICE_ID` and `FASTLY_API_TOKEN`. In a real app, keep the token in your host's secret settings, never in the code.
+
+## Explained
+
+- **Every answer carries the tags**: a hit, a miss, a stale answer and a `304`. The CDN reads them from the answer it keeps.
+- **The CDNs remove the header** before visitors see it: Fastly removes `Surrogate-Key`, and Cloudflare removes `Cache-Tag`. Without such a CDN in front, every visitor sees every tag. So never put an email, a user id or a secret in a tag.
+- **A tag the header can't carry is left out of it**, with a warning in the log: one with a space or a comma, one outside plain ASCII, or one over 1,000 bytes. The cache still clears by it. Keep tags short and plain.
+- **A purge can fail.** Then the CDN serves the old page until its own `s-maxage` runs out. Retry a failed purge, and keep `s-maxage` no longer than you can bear a stale page.
+- **The CDNs' limits**: Fastly takes up to 256 keys in a call. Cloudflare limits how many purges you may send a minute, depending on your plan. A Cloudflare `200` means the purge was accepted, not that it is done.
+- **`cache.delete()` and `cache.clear()`** are not tag invalidations, so they purge nothing.
+
+## Next
+
+[Clear related cache entries at once in Bun](/cache/tags/) shows tags on any cached value, not only on pages.

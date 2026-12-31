@@ -1,0 +1,140 @@
+---
+title: Stale-while-revalidate caching in Bun
+navTitle: Stale-while-revalidate
+description: Serve a cached value the moment it goes stale and refresh it in the background with @bunnery/cache, plus refresh-ahead, early expiry and loader timeouts.
+related:
+  - /cache/stampedes/
+  - /cache/expiry/
+  - /cache/how-to/keep-serving-when-a-service-is-down/
+---
+
+When a cached value expires, the next visitor normally waits while it loads again. With stale-while-revalidate, that visitor gets the old value at once, and the cache loads a new one in the background. Nobody waits, and the value is never more than one load out of date.
+
+## Everyday use
+
+Give `getOrSet`, or the whole cache, two numbers. `ttl` is how long a value is fresh. `staleWhileRevalidate` is how long after that it may still be served while a new one loads:
+
+```ts
+import { createCache, memoryDriver } from "@bunnery/cache";
+
+const cache = createCache({
+  driver: memoryDriver(),
+  ttl: 60_000, // fresh for a minute
+  staleWhileRevalidate: 300_000, // then served stale for five more
+});
+```
+
+Past both, the entry is gone, and the next caller waits for a load as usual.
+
+## When to use it
+
+- **A value that can be a little old**: prices, a weather report, a list of products, a count.
+- **A slow source**: another company's API, a heavy query, a report.
+
+Leave it off for a value that must be current when it is read, such as a balance or stock that a purchase depends on.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir swr-cache
+cd swr-cache
+bun init -y
+bun add @bunnery/cache
+```
+
+## 2. Write the program
+
+Create `prices.ts`. Its price service takes half a second to answer, and goes down near the end:
+
+```ts title="prices.ts" from="examples/docs/cache/stale-while-revalidate/prices.ts"
+import { createCache, memoryDriver } from "@bunnery/cache";
+
+const cache = createCache<Record<string, number>>({
+  driver: memoryDriver(),
+  ttl: 1_000, // fresh for one second
+  staleWhileRevalidate: 10_000, // then served stale for ten more
+});
+
+cache.on("refresh", ({ key }) => console.log(`  (refreshed ${key})`));
+cache.on("error", ({ phase }) => console.log(`  (refresh failed: ${phase})`));
+
+let price = 100;
+let serviceUp = true;
+
+// A slow price service: half a second for each answer.
+async function loadPrice() {
+  await Bun.sleep(500);
+  if (!serviceUp) throw new Error("The price service is down");
+  return price;
+}
+
+async function show(label: string) {
+  const started = performance.now();
+  const value = await cache.getOrSet("price:bun", loadPrice);
+  const waited = performance.now() - started > 250 ? "waited" : "at once";
+  console.log(`${label}: ${value} (${waited})`);
+}
+
+await show("First visit");
+await show("Second visit");
+
+price = 120;
+await Bun.sleep(1_100); // the value is now stale
+await show("Stale visit");
+await Bun.sleep(700); // the background refresh lands
+await show("Next visit");
+
+serviceUp = false;
+await Bun.sleep(1_100);
+await show("Service down");
+await Bun.sleep(700);
+await show("Still down");
+
+await cache.close();
+```
+
+- **`refresh`** is the event for a background load that stored a new value.
+- **`error`** with `phase: "refresh"` is a background load that failed.
+
+## 3. Run it
+
+```sh title="Terminal"
+bun prices.ts
+```
+
+```text title="You should see"
+First visit: 100 (waited)
+Second visit: 100 (at once)
+Stale visit: 100 (at once)
+  (refreshed price:bun)
+Next visit: 120 (at once)
+Service down: 120 (at once)
+  (refresh failed: refresh)
+Still down: 120 (at once)
+```
+
+Only the first visit waited. The stale visit got the old price at once and started the refresh, and the next visit got the new price. When the service went down, the refresh failed and the cache kept serving the last price it had.
+
+## Explained
+
+- **One refresh at a time.** However many visitors read a stale value at once, the cache starts one background load for it.
+- **A failed refresh keeps the old value**, and waits before it tries again: `failSafeBackoff`, 10 seconds unless you set it. So a service that is down gets one try every 10 seconds, not one per visitor. That is why "Still down" started no second refresh.
+- **The stale window is not a promise.** Past `ttl` plus `staleWhileRevalidate`, the entry is gone. To keep serving through a longer outage, add `staleIfError`, as [keep serving when a service is down](/cache/how-to/keep-serving-when-a-service-is-down/) shows.
+
+## Refresh before it goes stale
+
+Two options start the refresh while the value is still fresh, so visitors never see a stale one at all:
+
+- **`refreshAhead: 0.2`** refreshes in the background when a value is read in the last fifth of its `ttl`. A value nobody reads is left to expire.
+- **`earlyExpiry: { beta: 1 }`** makes each reader near the end a little more likely to refresh, the longer the load takes. Use it for a value read on many servers at once, so they don't all refresh at the same moment.
+
+## Limit how long a visitor waits
+
+Two timeouts set how long a load may keep a visitor waiting:
+
+- **`softTimeout: 200`**: when there is a stale value, a load slower than 200 ms answers with it, and the load finishes in the background.
+- **`hardTimeout: 2_000`**: stop waiting after 2 seconds and throw a `LoaderTimeoutError`. With `staleIfError` set, a stale value is served instead.
+
+## Next
+
+[Stop a cache stampede in Bun](/cache/stampedes/) makes a burst of callers share one load, on one server or across many.

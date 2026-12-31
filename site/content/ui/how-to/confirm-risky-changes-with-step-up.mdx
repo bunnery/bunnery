@@ -1,0 +1,251 @@
+---
+title: Confirm risky security changes with a step-up
+navTitle: Step-up for risky changes
+description: Ask an operator of @bunnery/ui's security dashboard to type their password or code again before a dangerous change, with the dashboard's own step-up page.
+related:
+  - /ui/security-dashboard/
+  - /ui/how-to/add-two-factor-sign-in/
+  - /security/control-plane/
+---
+
+Some changes in the security dashboard can weaken every service at once: publishing a policy, rolling one back, giving someone a role, adding a service's identity. A browser left signed in for a week should not be enough for those. With a step-up, the API asks for proof that the operator is at the keyboard now, and the dashboard opens its own small page where they type their password again, and their authenticator's code when two-factor sign-in is on, without losing the change they were making.
+
+> **You will need** an app that signs operators in with better-auth. This guide makes one with an e-mail and password.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir step-up
+cd step-up
+bun init -y
+bun add @bunnery/common @bunnery/auth @bunnery/security @bunnery/ui better-auth zod
+```
+
+## 2. Set up sign-in
+
+Create `auth.ts`:
+
+```ts title="auth.ts" from="examples/docs/ui/how-to/confirm-risky-changes-with-step-up/auth.ts"
+import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  // Make your own: openssl rand -base64 32
+  secret: Bun.env.BETTER_AUTH_SECRET ?? "change-me-to-a-long-random-secret",
+  database: memoryAdapter({
+    user: [],
+    session: [],
+    account: [],
+    verification: [],
+  }),
+  emailAndPassword: { enabled: true },
+  onAPIError: { throw: true },
+  advanced: { ipAddress: { ipAddressHeaders: ["x-bun-auth-client-ip"] } },
+});
+```
+
+## 3. Ask for a step-up
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/confirm-risky-changes-with-step-up/server.ts"
+import { generateKeyPairSync } from "node:crypto";
+import { DEFAULT_CLIENT_IP_HEADER, mountAuth } from "@bunnery/auth";
+import {
+  authOperator,
+  sessionStepUp,
+  stepUpHandler,
+} from "@bunnery/auth/security";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSecurityApi } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
+import { authUi } from "@bunnery/ui/auth";
+import { securityStepUpUrl, securityUi } from "@bunnery/ui/security";
+import { auth } from "./auth";
+
+// Ada, the owner, to sign in as.
+const { user } = await auth.api.signUpEmail({
+  body: {
+    name: "Ada",
+    email: "ada@example.com",
+    password: "correct-horse-battery",
+  },
+});
+
+// The routes the step-up page calls: the password, then a code
+// when two-factor sign-in is on. They make a fresh session.
+const stepUp = stepUpHandler(auth, {
+  clientIpHeader: DEFAULT_CLIENT_IP_HEADER,
+});
+
+// A new signing key. Keep real ones in your secret store.
+const newKey = () => generateKeyPairSync("ed25519").privateKey;
+
+const api = createSecurityApi({
+  store: memoryStore(),
+  basePath: "/admin/security-api",
+  authenticate: authOperator(auth),
+  owners: [user.id],
+  // A risky change needs a session made in the last ten minutes;
+  // an older one is sent to the dashboard's step-up page.
+  stepUp: sessionStepUp(auth, {
+    maxAge: Bun.env.STEP_UP_MAX_AGE ?? "10m",
+    challenge: securityStepUpUrl("/admin/security"),
+  }),
+  signing: { keyId: "bundles-1", privateKey: newKey() },
+  audit: {
+    signing: { keyId: "audit-1", privateKey: newKey() },
+    allowNoExternalCheckpoints: true,
+  },
+  bans: { secret: "replace-me-with-32-random-characters" },
+});
+
+const signIn = authUi({
+  auth,
+  basePath: "/auth",
+  afterSignIn: "/admin/security",
+});
+const ui = securityUi({
+  api,
+  basePath: "/admin/security",
+  // Serve the dashboard's own step-up page, over those routes.
+  stepUp: { endpoint: stepUp.basePath },
+  unauthorized: signIn.unauthorized,
+});
+
+const app = new BunHttpAdapter();
+app.use(stepUp.basePath, stepUp.router);
+app.use(api.basePath, api.router);
+app.use(ui.basePath, ui.router);
+app.use(signIn.basePath, signIn.router);
+mountAuth(app, auth);
+
+await app.listen(3000);
+console.log(`Step-up page: ${ui.stepUpUrl}`);
+console.log("Open http://localhost:3000/admin/security");
+```
+
+- **`sessionStepUp(auth, { maxAge, challenge })`** is the API's step-up rule: a risky change passes when the operator's session was made within `maxAge`. An older one is answered `401` with `challenge`, the step-up page's address.
+- **`securityStepUpUrl("/admin/security")`** is that address, known before the dashboard exists: `/admin/security/step-up`. It always equals the dashboard's `ui.stepUpUrl`.
+- **`stepUpHandler(auth)`** mounts the routes the page calls, at `/api/auth-step-up`. The password goes through better-auth's own sign-in, with its rate limit, and makes a new session in place of the old one, so the tab that asked stays signed in.
+- **`stepUp: { endpoint }`** on the dashboard serves its step-up page over those routes. The page loads only its own code, under the dashboard's security policy.
+
+Start it, with a step-up window of five seconds so you can watch it lapse:
+
+```sh title="Terminal"
+STEP_UP_MAX_AGE=5s bun server.ts
+```
+
+```text title="You should see"
+Step-up page: /admin/security/step-up
+Open http://localhost:3000/admin/security
+```
+
+## 4. Make a risky change
+
+Create `try.ts`. It signs Ada in, gives Grace a role, waits past the window, then does what the step-up page does:
+
+```ts title="try.ts" from="examples/docs/ui/how-to/confirm-risky-changes-with-step-up/try.ts"
+import { z } from "zod";
+
+const site = "http://localhost:3000";
+const json = { "content-type": "application/json", origin: site };
+const sessionCookie = (answer: Response) =>
+  answer.headers
+    .getSetCookie()
+    .map((line) => line.split(";")[0] ?? "")
+    .find((pair) => pair.startsWith("better-auth.session_token=")) ?? "";
+
+// Ada signs in.
+const signedIn = await fetch(`${site}/api/auth/sign-in/email`, {
+  method: "POST",
+  headers: json,
+  body: JSON.stringify({
+    email: "ada@example.com",
+    password: "correct-horse-battery",
+  }),
+});
+let cookie = sessionCookie(signedIn);
+
+// A risky change: give Grace a role. The dashboard sends the same.
+const giveRole = (operator: string) =>
+  fetch(`${site}/admin/security-api/role-bindings`, {
+    method: "POST",
+    headers: { ...json, cookie, "x-bun-security-csrf": "1" },
+    body: JSON.stringify({ operator, role: "viewer", scope: "global" }),
+  });
+console.log(`Just signed in: ${(await giveRole("grace")).status}`);
+
+// Later, the session is older than the step-up allows.
+await Bun.sleep(6_000);
+const refused = await giveRole("linus");
+const problem = z.object({ code: z.string(), stepUpUrl: z.string() });
+const { code, stepUpUrl } = problem.parse(await refused.json());
+console.log(`Later: ${refused.status} ${code}, confirm at ${stepUpUrl}`);
+
+// What the step-up page does: the password again, a fresh session.
+const confirmed = await fetch(`${site}/api/auth-step-up/password`, {
+  method: "POST",
+  headers: { ...json, cookie },
+  body: JSON.stringify({ password: "correct-horse-battery" }),
+});
+console.log(`Password again: ${await confirmed.text()}`);
+cookie = sessionCookie(confirmed);
+console.log(`After the step-up: ${(await giveRole("linus")).status}`);
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Just signed in: 201
+Later: 401 step_up_required, confirm at /admin/security/step-up
+Password again: {"ok":true}
+After the step-up: 201
+```
+
+The same change was refused once the session was older than the window, and passed again after the password, with no new sign-in.
+
+## 5. Try it in the dashboard
+
+Open `http://localhost:3000/admin/security` and sign in as `ada@example.com` with `correct-horse-battery`. Wait five seconds, then open **Policies**: set the global policy's **Mode** to `dryRun`, choose **Save draft**, then **Publish…** and **Publish**. A small window opens, **Confirm it's you**, with Ada's address and a password field, and the dashboard says "Confirm it's you in the window that opened." Type the password and choose **Continue**: the window closes, and the dashboard runs the change once more, which now passes. **Cancel** closes it and changes nothing.
+
+A blocked pop-up is not lost: the notice offers to open the window again, from your own click, which a pop-up blocker lets through.
+
+## Ask for a code too
+
+A password typed again proves less than a second factor. Add better-auth's `twoFactor()` and @bunnery/auth's `sessionFactors()` plugins, which record on each session how it was made, then require both:
+
+```ts
+import { sessionFactors, sessionStepUp } from "@bunnery/auth/security";
+import { betterAuth } from "better-auth";
+import { twoFactor } from "better-auth/plugins";
+
+export const auth = betterAuth({
+  emailAndPassword: { enabled: true },
+  plugins: [twoFactor(), sessionFactors()],
+});
+
+export const stepUp = sessionStepUp(auth, {
+  maxAge: "10m",
+  // A password and an authenticator's code, both.
+  factors: [["password", "totp"]],
+  challenge: "/admin/security/step-up",
+});
+```
+
+The step-up page then asks for the code after the password. [Add two-factor sign-in with an authenticator](/ui/how-to/add-two-factor-sign-in/) sets the authenticator up. Don't offer "trust this device" to operators: a trusted device skips the code, and its session records the password alone.
+
+## Good to know
+
+- **In production, keep `maxAge` short**: ten minutes is usual. A step-up lasts for every risky change in that window.
+- **Without a step-up rule**, `createSecurityApi` needs `approvals: "two-person"`, where a second operator approves each risky change, or `allowWithoutStepUp: true`, which skips the check, for a single person trying it locally.
+- **Password and authenticator codes only** for now: the step-up page has no route for passkeys or backup codes yet.
+
+## Next
+
+[What the security dashboard shows](/ui/security-dashboard/) walks through its screens, approvals among them.

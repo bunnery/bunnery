@@ -8,6 +8,8 @@ Background jobs run out of sight. When one fails at 3 am, or a queue piles up, y
 
 It takes about ten minutes. You need [Bun](https://bun.com/docs/installation) 1.4.2 or later and a web browser. There is nothing to build: the dashboard comes ready to serve.
 
+Starting from nothing? [Start a new app](/start/new-app/) with @bunnery/ui already wired in.
+
 ## 1. Make a project
 
 ```sh title="Terminal"
@@ -99,7 +101,7 @@ On a phone, the menu folds behind a button, and the dashboard follows the phone'
 
 ## Before you put it online
 
-The check in `server.ts` lets in only this computer, which is right for trying it out. Before the dashboard goes on a server, replace `fromThisComputer` with your app's own check of who is signed in. [Send signed-out visitors to sign in](/ui/how-to/send-visitors-to-sign-in/) shows how, for the page and the API both.
+The check in `server.ts` lets in only this computer, which is right for trying it out. Before the dashboard goes on a server, replace `fromThisComputer` with your app's own check of who is signed in. [Send signed-out visitors to sign in](/ui/how-to/send-visitors-to-sign-in/) shows how, for the page and the API both. To let more people look than may change anything, read [Give read-only access to the jobs dashboard](/ui/how-to/give-read-only-access/).
 
 ## Not working?
 
@@ -111,4 +113,8 @@ The check in `server.ts` lets in only this computer, which is right for trying i
 
 ## Next
 
+[What the background jobs dashboard shows](/ui/jobs-dashboard/) is a tour of every screen.
+
 [Match the dashboards to your brand](/ui/themes-and-layout/) changes the colours, the width and the menu.
+
+To show the dashboard inside your own admin page instead of on a page of its own, read [Show the jobs dashboard inside your admin page](/ui/how-to/mount-a-dashboard-in-your-page/).

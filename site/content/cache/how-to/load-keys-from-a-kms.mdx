@@ -1,0 +1,136 @@
+---
+title: Load cache encryption keys from AWS KMS
+navTitle: Keys from a KMS
+description: Give @bunnery/cache its encryption keys from AWS KMS, Vault or another secret store with a key function, refresh them, and see what happens when it fails.
+related:
+  - /cache/encryption/
+  - /cache/how-to/encrypt-a-database-column/
+  - /security/
+---
+
+An encrypted cache needs its keys at start-up, and an environment variable holding a raw key is one more secret to copy around. Most teams keep keys in AWS KMS, Google Cloud KMS, HashiCorp Vault or a secret manager instead. @bunnery/cache never talks to any of them: you give `encrypt.keys` a function, and the cache calls it when it needs keys, again on a schedule, and again when it meets a key it does not know.
+
+## How it fits together
+
+The usual pattern is an envelope key. KMS keeps a master key that never leaves it. You store a data key encrypted by it, beside your configuration. At start-up your function asks KMS to decrypt the data key once, and answers it to the cache:
+
+- **With AWS KMS,** that is the SDK's `DecryptCommand` with your encrypted data key as its `CiphertextBlob`, and its `Plaintext`, 32 bytes, as the key. [The encryption reference](/cache/reference/encryption/) shows that function in full.
+- **With Vault,** it is a read of the key from its key-value store, or its transit engine's data key.
+
+This recipe runs the whole flow with a stand-in for the store, so you can see when the cache calls it. Your real function replaces `loadKeys`.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir cache-keys
+cd cache-keys
+bun init -y
+bun add @bunnery/cache
+```
+
+## 2. Write the program
+
+Create `kms.ts`:
+
+```ts title="kms.ts" from="examples/docs/cache/how-to/load-keys-from-a-kms/kms.ts"
+import { createCache, memoryDriver } from "@bunnery/cache";
+
+// A stand-in for your KMS or secret store: it holds the ring,
+// and counts the calls it answers.
+const newKey = () => crypto.getRandomValues(new Uint8Array(32));
+const store = {
+  ring: [{ id: "2026-11", key: newKey() }],
+  reachable: true,
+  calls: 0,
+};
+
+// The key function: the cache calls it, and never a KMS itself.
+async function loadKeys() {
+  store.calls += 1;
+  await Bun.sleep(20); // a network call
+  if (!store.reachable) throw new Error("KMS unreachable");
+  return store.ring;
+}
+
+const cache = createCache({
+  driver: memoryDriver(),
+  timeout: 2_000, // the longest any operation waits for keys
+  encrypt: { keys: loadKeys, keyRefresh: 500 },
+});
+
+cache.on("hit", ({ key, keyId }) => {
+  console.log(`${key} opened with key ${keyId}`);
+});
+cache.on("error", ({ phase, error }) => {
+  const reason = error instanceof Error ? error.message : "";
+  console.log(`${phase} error: ${reason}`);
+});
+
+// 1. The first operation waits for the keys.
+await cache.set("report:1", "October's report");
+await cache.get("report:1");
+console.log(`Key calls so far: ${store.calls}`);
+
+// 2. Rotate: the new key seals, the old one still opens.
+store.ring = [{ id: "2026-12", key: newKey() }, ...store.ring];
+await Bun.sleep(600); // past keyRefresh
+await cache.get("report:1"); // starts the refresh behind it
+await Bun.sleep(100);
+await cache.set("report:2", "November's report");
+await cache.get("report:2");
+console.log(`Key calls so far: ${store.calls}`);
+
+// 3. The KMS goes down: the ring the cache has stays.
+store.reachable = false;
+await Bun.sleep(600);
+await cache.set("report:3", "December's report");
+await Bun.sleep(100);
+await cache.get("report:3");
+
+await cache.close();
+```
+
+- **`keys: loadKeys`** may be sync or async. It answers the ring: a list of `{ id, key }`, each key exactly 32 bytes (a `Uint8Array`, or 32 bytes as hex or base64). The first key seals new entries; every key opens.
+- **The first operation waits** for the function, reads and writes alike, for at most the cache's `timeout`. Past it, a read is a miss and a write resolves `false`. Memory, file and SQLite drivers have no default `timeout`, so set one, as here.
+- **`keyRefresh: 500`** calls it again in the background that long after its last answer, as operations run. There is no timer, so an idle process asks nothing. In production, minutes, such as `300_000`, are usual.
+- **A key id it does not know** makes a read call the function once more, at most once every 10 seconds, so a process learns a key that another server already seals with, without a restart.
+- **A failure keeps the ring it has.** A rejection, or an answer that is not a valid ring, is an `error` event, and the cache carries on with the keys it had. With no ring yet, writes resolve `false` and reads miss, and a later operation tries again.
+
+## 3. Run it
+
+```sh title="Terminal"
+bun kms.ts
+```
+
+```text title="You should see"
+report:1 opened with key 2026-11
+Key calls so far: 1
+report:1 opened with key 2026-11
+report:2 opened with key 2026-12
+Key calls so far: 2
+encrypt error: the encrypt.keys function failed; the previous ring stays
+report:3 opened with key 2026-12
+```
+
+- **One call** answered the first two operations.
+- **After the rotation,** the refresh picked up key `2026-12`: report 2 is sealed with it, and report 1 still opens with `2026-11`.
+- **With the store unreachable,** the refresh failed, and report 3 was sealed with the key the cache already had.
+
+## Rotate a key without a cold cache
+
+Rotation is three changes to what your function answers, each reaching every server within `keyRefresh`:
+
+1. `[old, new]`: every server can open the new key's entries, and still seals with the old.
+2. `[new, old]`: new entries are sealed with the new key.
+3. After your longest TTL and its stale window, `[new]`.
+
+The `hit` event's `keyId` shows when nothing is read with the old key any more. Entries with no expiry (`ttl: null`) are only re-sealed when written again, so rewrite or `touch` them before step 3.
+
+## Not working
+
+- **Every read misses.** An entry sealed with a key id the ring lacks is a miss with an `error` event whose `phase` is `"decrypt"`, and is never deleted, so it opens again once the key is back.
+- **A `TypeError` at start-up** for a key: it is not 32 bytes. A passphrase is refused; make a key with `openssl rand -base64 32`.
+
+## Next
+
+[Encrypt a database column with a secret key](/cache/how-to/encrypt-a-database-column/) seals one field with the same keys, outside the cache.

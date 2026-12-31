@@ -1,0 +1,215 @@
+---
+title: Let people manage their account and devices
+navTitle: Account and devices
+description: Give signed-in people @bunnery/ui's account pages, their profile, password, e-mail address and every device they are signed in on, each one signed out there.
+related:
+  - /ui/how-to/add-sign-in-pages/
+  - /ui/how-to/turn-off-public-sign-up/
+  - /ui/how-to/add-two-factor-sign-in/
+  - /ui/how-to/let-people-change-their-email/
+---
+
+Once people can sign in, they need somewhere to change their name, their password and their e-mail address, and to see where they are signed in: the laptop at work, the phone, the browser at a friend's they forgot. `authUi()` serves those pages beside its sign-in pages, at `/account`, with nothing to build. They call better-auth's own routes, so what better-auth allows is what they offer.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir account-pages
+cd account-pages
+bun init -y
+bun add @bunnery/auth @bunnery/common @bunnery/ui better-auth zod
+```
+
+## 2. Set up better-auth
+
+Create `auth.ts`:
+
+```ts title="auth.ts" from="examples/docs/ui/how-to/let-people-manage-their-account/auth.ts"
+import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  // Make your own: openssl rand -base64 32
+  secret: Bun.env.BETTER_AUTH_SECRET ?? "change-me-to-a-long-random-secret",
+  database: memoryAdapter({
+    user: [],
+    session: [],
+    account: [],
+    verification: [],
+  }),
+  emailAndPassword: { enabled: true },
+  // A new address is confirmed by a link sent to it.
+  emailVerification: {
+    sendVerificationEmail: ({ user, url }) => {
+      // Send it with your mailer.
+      console.log(`Verify ${user.email}: ${url}`);
+      return Promise.resolve();
+    },
+  },
+  user: {
+    // A field of your app's own, which people may change on /account.
+    additionalFields: {
+      company: { type: "string", required: false, input: true },
+    },
+    // /account/security offers a new e-mail address. Someone whose
+    // address is verified approves the change from the old one first.
+    changeEmail: {
+      enabled: true,
+      sendChangeEmailConfirmation: ({ user, newEmail, url }) => {
+        // Send it with your mailer, to the address they have now.
+        console.log(`${user.email}: approve ${newEmail}: ${url}`);
+        return Promise.resolve();
+      },
+    },
+  },
+  onAPIError: { throw: true },
+  advanced: { ipAddress: { ipAddressHeaders: ["x-bun-auth-client-ip"] } },
+});
+```
+
+- **`additionalFields`** with `input: true` are fields of your app's own that people may change: the profile page shows `company` beside the name. Without `input: true`, a field is shown and not editable.
+- **`changeEmail`** makes the security page offer a new address. For someone whose address is not verified yet, better-auth sends a link to the new address through `emailVerification`, so that callback is needed too. For someone verified, it first sends `sendChangeEmailConfirmation` to the address they have now. Both links, step by step: [Let people change their e-mail address](/ui/how-to/let-people-change-their-email/).
+
+## 3. Serve the pages
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/let-people-manage-their-account/server.ts"
+import { mountAuth } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
+import { authUi } from "@bunnery/ui/auth";
+import { auth } from "./auth";
+
+// Someone to sign in as. Signing up signs Ada in here, on the
+// server, so end that session: only real devices should show.
+const { token } = await auth.api.signUpEmail({
+  body: {
+    name: "Ada",
+    email: "ada@example.com",
+    password: "correct-horse-battery",
+  },
+});
+if (token !== null)
+  await (await auth.$context).internalAdapter.deleteSession(token);
+
+const app = new BunHttpAdapter();
+const ui = authUi({ auth, basePath: "/auth", afterSignIn: "/auth/account" });
+app.use(ui.basePath, ui.router);
+mountAuth(app, auth);
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/auth/sign-in");
+```
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/auth/sign-in
+```
+
+## 4. Try it from a script
+
+The pages call better-auth's own routes, so a script can do what they do. Create `try.ts`. Ada signs in on a laptop and a phone, sets her company as the profile page would, then signs out the phone from the laptop as the sessions page would:
+
+```ts title="try.ts" from="examples/docs/ui/how-to/let-people-manage-their-account/try.ts"
+import { z } from "zod";
+
+const site = "http://localhost:3000";
+const Sessions = z.array(z.object({ userAgent: z.string().nullable() }));
+const Session = z
+  .object({ user: z.object({ company: z.string().nullish() }) })
+  .nullable();
+
+// Ada signs in on two devices.
+async function signIn(device: string) {
+  const answer = await fetch(`${site}/api/auth/sign-in/email`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      origin: site,
+      "user-agent": device,
+    },
+    body: JSON.stringify({
+      email: "ada@example.com",
+      password: "correct-horse-battery",
+    }),
+  });
+  const cookie = answer.headers.getSetCookie()[0]?.split(";")[0] ?? "";
+  return {
+    cookie,
+    origin: site,
+    "user-agent": device,
+    "content-type": "application/json",
+  };
+}
+const laptop = await signIn(
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0",
+);
+const phone = await signIn(
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1",
+);
+
+// What /account/sessions lists.
+const list = async () => {
+  const answer = await fetch(`${site}/api/auth/list-sessions`, {
+    headers: laptop,
+  });
+  return Sessions.parse(await answer.json());
+};
+console.log(`Devices signed in: ${(await list()).length}`);
+
+// What /account saves.
+await fetch(`${site}/api/auth/update-user`, {
+  method: "POST",
+  headers: laptop,
+  body: JSON.stringify({ company: "Acme" }),
+});
+const session = async (headers: Record<string, string>) => {
+  const answer = await fetch(`${site}/api/auth/get-session`, { headers });
+  return Session.parse(await answer.json());
+};
+console.log(`Ada's company: ${(await session(laptop))?.user.company}`);
+
+// "Sign out all other devices", from the laptop.
+await fetch(`${site}/api/auth/revoke-other-sessions`, {
+  method: "POST",
+  headers: laptop,
+  body: "{}",
+});
+console.log(`After signing out the others: ${(await list()).length}`);
+console.log(`The phone is signed in: ${(await session(phone)) !== null}`);
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Devices signed in: 2
+Ada's company: Acme
+After signing out the others: 1
+The phone is signed in: false
+```
+
+The script's laptop stays signed in, as Firefox on Windows.
+
+## 5. Open the account pages
+
+Open `http://localhost:3000/auth/sign-in` and sign in as `ada@example.com` with `correct-horse-battery`. You land on the account pages, with a menu of three:
+
+- **Profile** (`/auth/account`): the name, and the company the script set, with **Save changes**. The e-mail address is shown, and changed on the next page.
+- **Security** (`/auth/account/security`): **Change password**, with the current one first and a choice to sign out of every other device as it changes; and **Change e-mail**. A new address is confirmed by a link sent to it, printed here in the server's terminal; the address changes once it is opened.
+- **Sessions** (`/auth/account/sessions`): every device signed in, with its address and when it was last active: this browser, marked **This device**, and the script's **Firefox on Windows**. **Sign out** beside it ends it there, and **Sign out all other devices** ends every one but this.
+
+With better-auth's `organization()` or `twoFactor()` plugin on, the menu gains **Organizations** or **Two-factor** too.
+
+## Next
+
+[Turn off public sign-up on your sign-in pages](/ui/how-to/turn-off-public-sign-up/) keeps the account pages for the people you invite.

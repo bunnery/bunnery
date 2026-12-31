@@ -1,0 +1,205 @@
+---
+title: Add your logo to a @bunnery/ui dashboard
+navTitle: Add your logo
+description: Show your company's name and logo, in light and dark versions, in the header of @bunnery/ui's dashboards, with the image served by your app or a host you allow.
+related:
+  - /ui/themes-and-layout/
+  - /ui/quick-start/
+  - /ui/how-to/brand-the-sign-in-pages/
+---
+
+A dashboard your team opens every day should look like yours. Every @bunnery/ui dashboard takes the same `brand` option: your name and logo first in its header, a dark version of the logo for the dark scheme, and a link back to your app. This page brands the jobs dashboard; the security dashboard, the docs viewer, the sign-in pages and the idle timeout take the same option.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir branded-dashboard
+cd branded-dashboard
+bun init -y
+bun add @bunnery/common @bunnery/jobs @bunnery/ui zod
+```
+
+## 2. Add the images
+
+Your app serves the logo, so it sits beside your code. Create `logo.svg`:
+
+```html title="logo.svg" from="examples/docs/ui/how-to/add-your-logo/logo.svg"
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="28"
+  height="28"
+  viewBox="0 0 28 28"
+>
+  <rect
+    width="28"
+    height="28"
+    rx="6"
+    fill="#0f766e"
+  />
+  <path
+    d="M8 20 14 7l6 13h-3l-3-7-3 7z"
+    fill="#ffffff"
+  />
+</svg>
+```
+
+And `logo-dark.svg`, the same mark in colours that read on a dark background:
+
+```html title="logo-dark.svg" from="examples/docs/ui/how-to/add-your-logo/logo-dark.svg"
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="28"
+  height="28"
+  viewBox="0 0 28 28"
+>
+  <rect
+    width="28"
+    height="28"
+    rx="6"
+    fill="#2dd4bf"
+  />
+  <path
+    d="M8 20 14 7l6 13h-3l-3-7-3 7z"
+    fill="#04201c"
+  />
+</svg>
+```
+
+## 3. Name your brand
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/add-your-logo/server.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
+
+const jobs = new BunJobs({ namespace: "my-app", publishEvents: true });
+
+const fromThisComputer = (req: BunRequest) =>
+  ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.ip);
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs-api",
+  authorize: fromThisComputer,
+});
+
+const ui = jobsUi({
+  api,
+  basePath: "/admin/jobs",
+  // Your name and logo, first in the dashboard's header.
+  brand: {
+    name: "Acme",
+    logo: "/brand/logo.svg", // a path on this site
+    logoDark: "/brand/logo-dark.svg", // under a dark scheme
+    homeUrl: "/", // where the logo links
+  },
+});
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+app.use(ui.basePath, ui.router);
+// Your app serves the images itself.
+app.get("/brand/:file", async (req, res) => {
+  const file = req.params.file;
+  if (file !== "logo.svg" && file !== "logo-dark.svg") {
+    res.sendStatus(404);
+    return;
+  }
+  await res.sendFile(`${import.meta.dir}/${file}`);
+});
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/admin/jobs");
+```
+
+- **`name`** is required. It follows the page title in the browser tab, `Jobs · Acme`, and is the logo's text for screen readers. The logo itself is decorative.
+- **`logo`** is a path on your site, or an SVG `data:` address. The page's security policy allows images from nowhere else, unless you add a host (below).
+- **`logoDark`** replaces `logo` under the dark scheme, whether it comes from the system or the dashboard's theme toggle.
+- **`homeUrl`** makes the logo and name a link: a path, or an `http(s)` address.
+- **A mistake fails at start-up**: an empty name, an unknown key, or a logo the policy would block is refused when the dashboard is created, never on a request.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/admin/jobs
+```
+
+## 4. Check what the page carries
+
+Create `try.ts`. It reads the page's title, the settings it carries, and the policy for images:
+
+```ts title="try.ts" from="examples/docs/ui/how-to/add-your-logo/try.ts"
+import { z } from "zod";
+
+const Config = z.object({
+  brand: z.object({
+    name: z.string(),
+    logo: z.string(),
+    logoDark: z.string(),
+  }),
+});
+
+const page = await fetch("http://localhost:3000/admin/jobs/");
+const html = await page.text();
+const title = /<title>([^<]*)<\/title>/.exec(html)?.[1];
+console.log(`Title: ${title}`);
+
+// The settings the page carries, in its config element.
+const json = /<script type="application\/json"[^>]*>([^<]*)</.exec(html);
+const { brand } = Config.parse(JSON.parse(json?.[1] ?? "{}"));
+console.log(`Brand: ${brand.name}, ${brand.logo}, ${brand.logoDark}`);
+
+const policy = page.headers.get("content-security-policy") ?? "";
+const images = policy.split("; ").find((part) => part.startsWith("img-src"));
+console.log(`Images from: ${images}`);
+
+const logo = await fetch("http://localhost:3000/brand/logo.svg");
+console.log(`Logo: ${logo.status} ${logo.headers.get("content-type")}`);
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Title: Jobs · Acme
+Brand: Acme, /brand/logo.svg, /brand/logo-dark.svg
+Images from: img-src 'self' data:
+Logo: 200 image/svg+xml
+```
+
+Open `http://localhost:3000/admin/jobs`: your logo and "Acme" lead the header, before the dashboard's own title. Switch the theme to dark with the toggle, and the dark logo takes its place. On a phone, the logo shows alone.
+
+## A logo on another host
+
+To load the logo from your CDN instead, allow its origin with `imageSources`, and give the full address:
+
+```ts
+import type { JobsUiBaseOptions } from "@bunnery/ui/jobs";
+
+// Spread into jobsUi({ api, ...fromCdn }).
+const fromCdn = {
+  imageSources: ["https://cdn.example.com"], // added to img-src
+  brand: { name: "Acme", logo: "https://cdn.example.com/acme.svg" },
+} satisfies Partial<JobsUiBaseOptions>;
+```
+
+An origin is a scheme and host, with no path. A mounted or embedded dashboard takes no `imageSources`: it lives in your page, under your page's own policy.
+
+## How much frame shows it
+
+- **`shell: "full"`**, the default for a served dashboard, and **`"tabs"`** draw the logo and name first in the header or bar.
+- **`shell: "none"`**, the default for a mounted one, draws no header, so your page's own frame carries your brand.
+- **The idle timeout's lock screen** shows the logo above its heading, and names your app after the brand: "Acme is locked".
+
+## Next
+
+[Match @bunnery/ui's dashboards to your brand](/ui/themes-and-layout/) sets the colours, the font and the corners to match.

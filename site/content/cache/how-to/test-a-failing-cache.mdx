@@ -1,0 +1,144 @@
+---
+title: Test your Bun app when the cache server fails
+navTitle: Test a failing cache
+description: Wrap a @bunnery/cache driver in faulty() to fail, hang or slow chosen operations in a test, and prove your app keeps answering when the cache server goes down.
+related:
+  - /cache/when-the-cache-is-down/
+  - /cache/how-to/test-expiry-with-a-fake-clock/
+  - /cache/redundant-drivers/
+---
+
+@bunnery/cache is built to carry on when its server is down: a failed read is a miss, a failed write is skipped, and a slow server is cut off at a timeout. Your app should carry on too. The way to know is a test that takes the cache down. `faulty()`, from the package's testing helpers, wraps any driver and fails, holds or slows the operations you choose, with no server to stop.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir test-cache-outage
+cd test-cache-outage
+bun init -y
+bun add @bunnery/cache
+```
+
+## 2. Let the app take a driver
+
+Create `products.ts`. The app builds its cache over a driver it is given, so a test can give it a faulty one:
+
+```ts title="products.ts" from="examples/docs/cache/how-to/test-a-failing-cache/products.ts"
+import type { CacheDriver } from "@bunnery/cache";
+import { createCache } from "@bunnery/cache";
+
+interface Schema {
+  [key: `product:${number}`]: string;
+}
+
+/** The app: product pages, cached for a minute. */
+export function createProducts(
+  driver: CacheDriver,
+  findProduct: (id: number) => Promise<string>,
+) {
+  const cache = createCache<Schema>({
+    driver,
+    ttl: 60_000,
+    timeout: 100, // give up on the cache after 100 ms
+    sweepInterval: 0,
+  });
+  const page = (id: number) =>
+    cache.getOrSet(`product:${id}`, () => findProduct(id));
+  return { cache, page };
+}
+```
+
+`timeout: 100` gives up on any one cache operation after 100 ms. Without it, the memory, file and SQLite drivers wait as long as the operation takes; the server drivers wait 2 seconds.
+
+## 3. Write the tests
+
+Create `outage.test.ts`:
+
+```ts title="outage.test.ts" from="examples/docs/cache/how-to/test-a-failing-cache/outage.test.ts"
+import { expect, test } from "bun:test";
+import { CacheDriverError, createCache, memoryDriver } from "@bunnery/cache";
+import { faulty } from "@bunnery/cache/testing";
+import { createProducts } from "./products";
+
+// The database: it counts the queries it answers.
+const db = { queries: 0 };
+async function findProduct(id: number) {
+  db.queries += 1;
+  return `Product ${id}`;
+}
+
+test("pages still load when the cache is down", async () => {
+  db.queries = 0;
+  const driver = faulty(memoryDriver(), { down: true });
+  const { cache, page } = createProducts(driver, findProduct);
+  const failures: string[] = [];
+  cache.on("error", ({ phase }) => failures.push(phase));
+
+  expect(await page(1)).toBe("Product 1");
+  expect(await page(1)).toBe("Product 1");
+  expect(db.queries).toBe(2); // nothing could be cached
+  expect(failures).toContain("driver"); // and it was reported
+  await cache.close();
+});
+
+test("a hanging cache costs at most the timeout", async () => {
+  const driver = faulty(memoryDriver(), { hangMs: 5_000 });
+  const { cache, page } = createProducts(driver, findProduct);
+
+  const started = performance.now();
+  expect(await page(2)).toBe("Product 2");
+  // A read and a write, 100 ms each: not 5 seconds.
+  expect(performance.now() - started).toBeLessThan(1_000);
+  await cache.close();
+});
+
+test("a cache that comes back is used again", async () => {
+  db.queries = 0;
+  const driver = faulty(memoryDriver(), { failOn: ["get"] });
+  const { cache, page } = createProducts(driver, findProduct);
+
+  await page(3); // the read fails; the load is still stored
+  driver.setFaults({}); // the outage ends
+  await page(3);
+  await page(3);
+  expect(db.queries).toBe(1);
+  await cache.close();
+});
+
+test("strict mode throws instead", async () => {
+  const driver = faulty(memoryDriver(), { down: true });
+  const strict = createCache({ driver, strict: true });
+  await expect(strict.has("product:4")).rejects.toThrow(CacheDriverError);
+  await strict.close();
+});
+```
+
+- **`faulty(driver, { down: true })`** fails every operation with an `InjectedFaultError`. The pages still load, from the database each time, and each failure is an `error` event with `phase: "driver"`.
+- **`hangMs: 5_000`** holds every operation for five seconds. The cache's `timeout` cuts each one off at 100 ms, so the page answers well under a second.
+- **`failOn: ["get"]`** fails only the operations you name, by their driver method's name: `"get"`, `"set"`, `"increment"` and the others.
+- **`driver.setFaults({})`** changes the faults in the middle of a test: here the outage ends, and the next reads hit.
+- **`strict: true`** throws a `CacheDriverError` instead of carrying on, for the code that must know.
+- **Other options:** `failRate: 0.1` fails one operation in ten at random, and `lagMs: 50` delays every operation and then runs it.
+
+## 4. Run them
+
+```sh title="Terminal"
+bun test
+```
+
+Among what it prints, you should see these lines:
+
+```text
+ 4 pass
+ 0 fail
+```
+
+`bun test` also prints its version and how long each test took, which change from run to run. To see a test catch a mistake, remove `timeout: 100` from `products.ts` and run it again: "a hanging cache costs at most the timeout" fails: the cache waits out the five-second hang, and the test runs out of time.
+
+## Test the circuit breaker
+
+After five failures in a row, the cache stops asking its server for 30 seconds, and every operation is a miss at once. To test that, give `createCache` a `circuit` you can wait out, such as `{ failures: 2, cooldown: 100 }`, listen for `circuit-open` and `circuit-close`, and flip `down` with `setFaults`. [Fail over between two cache servers in Bun](/cache/redundant-drivers/) does the same for each of two stores.
+
+## Next
+
+[Keep a Bun app running when Redis is down](/cache/when-the-cache-is-down/) explains the failure policy these tests check.

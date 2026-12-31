@@ -1,0 +1,131 @@
+---
+title: Use SQLite as a cache in Bun
+navTitle: SQLite
+description: Keep a @bunnery/cache cache in one SQLite file that survives restarts and is shared by every process on the machine, with no server and nothing to install.
+related:
+  - /cache/storage/
+  - /cache/how-to/limit-memory-cache-size/
+  - /cache/when-the-cache-is-down/
+---
+
+A memory cache is lost when the program stops, and each process has its own. SQLite keeps the cache in one file instead: it survives a restart, and every process on the machine that opens the file shares it. It is built into Bun, so there is no server to run and nothing more to install.
+
+## When to use it
+
+- **One machine, several processes**: a web server and its job workers, or a cluster of Bun processes.
+- **A cache worth keeping across deploys**: a slow report, a list fetched from another service.
+- **Not several machines.** SQLite's file locking does not work over a network drive. Once your app runs on more than one machine, use Redis or your database, as [Pick a Bun cache store](/cache/storage/) says.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir sqlite-cache
+cd sqlite-cache
+bun init -y
+bun add @bunnery/cache
+```
+
+## 2. Make the cache
+
+Create `cache.ts`. Every program below imports the cache from it:
+
+```ts title="cache.ts" from="examples/docs/cache/how-to/use-sqlite/cache.ts"
+import { createCache, sqliteDriver } from "@bunnery/cache";
+
+// One file, shared by every process on this machine that opens it.
+export const cache = createCache({
+  driver: sqliteDriver({ path: "cache.sqlite", maxEntries: 10_000 }),
+  ttl: 3_600_000, // an hour
+});
+```
+
+- **`path`** is the file. It is created on first use, with the tables the cache needs.
+- **`maxEntries`** caps the entries. When there are more, the ones nearest to expiry go first. It is checked when the cache sweeps out expired entries, once a minute by default, so the file can briefly hold more. Leave it out for no cap.
+
+## 3. Store a value, then read it in another process
+
+Create `store.ts`, which stores a report and stops:
+
+```ts title="store.ts" from="examples/docs/cache/how-to/use-sqlite/store.ts"
+import { cache } from "./cache";
+
+await cache.set("report:today", { orders: 42, total: 1_250 });
+console.log("Stored today's report");
+await cache.close();
+```
+
+And `read.ts`, which reads it:
+
+```ts title="read.ts" from="examples/docs/cache/how-to/use-sqlite/read.ts"
+import { cache } from "./cache";
+
+const report = await cache.get("report:today");
+console.log(`Read in another process: ${JSON.stringify(report)}`);
+await cache.close();
+```
+
+Run one, then the other:
+
+```sh title="Terminal"
+bun store.ts
+bun read.ts
+```
+
+```text title="You should see"
+Stored today's report
+Read in another process: {"orders":42,"total":1250}
+```
+
+The first program had already stopped when the second started, so the report came from the file.
+
+## 4. Count from two processes at once
+
+Create `count.ts`, which adds 500 page views:
+
+```ts title="count.ts" from="examples/docs/cache/how-to/use-sqlite/count.ts"
+import { cache } from "./cache";
+
+// Add 500 page views, one at a time.
+for (let i = 0; i < 500; i++) await cache.increment("views:home");
+await cache.close();
+```
+
+And `together.ts`, which starts two of them side by side and reads the total:
+
+```ts title="together.ts" from="examples/docs/cache/how-to/use-sqlite/together.ts"
+import { cache } from "./cache";
+
+await cache.delete("views:home");
+
+// Two processes counting into the same file at the same time.
+const runs = [1, 2].map(
+  () => Bun.spawn(["bun", "count.ts"], { stdout: "inherit" }).exited,
+);
+await Promise.all(runs);
+
+const views = await cache.increment("views:home", 0);
+console.log(`Page views from both: ${views}`);
+await cache.close();
+```
+
+```sh title="Terminal"
+bun together.ts
+```
+
+```text title="You should see"
+Page views from both: 1000
+```
+
+Each `increment` is one transaction, so no view is lost when two processes add at the same moment.
+
+## Explained
+
+- **One connection per file in each process.** Every `sqliteDriver` on the same file in one process shares it.
+- **Writers take turns.** SQLite lets one process write at a time. The driver waits for its turn in JavaScript, retrying for up to 10 seconds, so the rest of your program keeps running.
+- **Small values.** Each call blocks the program while it runs: a few microseconds for a small value, about a tenth of a millisecond for 10 KB. Keep values over about 100 KB in another store.
+- **Expired entries** are skipped on read, and deleted by the cache's sweep.
+- **An existing database**: pass `database`, a `Database` from `bun:sqlite` you opened, instead of `path`. The driver then never closes it.
+
+## Next
+
+[Pick a Bun cache store: memory, Redis or SQL](/cache/storage/) shows the move to Redis or Postgres when the app needs more than one machine.

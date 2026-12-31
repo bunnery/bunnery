@@ -1,0 +1,6 @@
+name = "app-cache"
+main = "worker.ts"
+compatibility_date = "2026-07-01"
+kv_namespaces = [
+  { binding = "CACHE_KV", id = "replace-me-with-the-namespace-id" },
+]

@@ -86,7 +86,7 @@ Open http://localhost:3000/admin/jobs
 ```
 
 - **`locales`** lists the languages offered. The reader's `Accept-Language` picks one, `fr-CA` finding `fr`; anything else gets English.
-- **`ar-XB`** is a test language built into every dashboard: English, shown right to left, so you can see the layout mirror before a real translation arrives. Its twin `en-XA` shows every message accented and a third longer. Offer them only while you build.
+- **`ar-XB`** is a test language built into every dashboard: English, shown right to left, so you can see the layout mirror before a real translation arrives. Its twin `en-XA` shows every message accented and a third longer. Offer them only while you build. For a real Arabic or Hebrew page, see [Show a dashboard right to left in Arabic](/ui/how-to/show-a-dashboard-right-to-left/).
 - **The header shows a language picker** once more than one language is offered. The reader's choice is remembered in their browser.
 
 ## 4. Try it
@@ -160,5 +160,13 @@ A message that does not parse, or that names a value its English does not have, 
 - **A fixed language**: `locale: "fr"` answers every reader in French, with no picker and no `Vary`.
 - **Words loaded later**: a language's messages may be an async function, `fr: () => fetch(frUrl)`, called before the first page in that language.
 - **A dashboard mounted in your own page** takes the same `locale`, `locales` and `messages`, sets `lang` and `dir` on its own element and never on your page, and switches with `ui.setLocale("fr")`.
-- **Your own side menu** names the dashboard's sections in the same language: `jobsSectionLabels(messages.fr)` from `@bunnery/ui/jobs/browser` (and `securitySectionLabels`, `docsSectionLabels`) reads the same messages, and a mounted dashboard calls `onSectionLabels(names)` with the names it shows, again whenever the language changes or a translation arrives.
+- **Your own side menu** names the dashboard's sections in the same language: `jobsSectionLabels(messages.fr)` from `@bunnery/ui/jobs/browser` (and `securitySectionLabels`, `docsSectionLabels`) reads the same messages, and a mounted dashboard calls `onSectionLabels(names)` with the names it shows, again whenever the language changes or a translation arrives. [Build your menu from a dashboard's sections](/ui/how-to/build-your-menu-from-dashboard-sections/) puts both together.
 - **Your app's own text** can share the same messages and checks: pass your `createI18n()` instance as `i18n`, as [@bunnery/i18n](/i18n/) describes.
+
+More on the messages themselves, in @bunnery/i18n's guides:
+
+- [Plurals and select in ICU messages for Bun](/i18n/messages/), for a message's arguments and plurals;
+- [Load translation JSON files in Bun](/i18n/how-to/load-translation-files/), for translations kept in files;
+- [Fill missing translations automatically](/i18n/machine-translation/), for what a language lacks.
+
+For a language the dashboards do not ship, [Machine-translate a dashboard into any language](/ui/how-to/machine-translate-a-dashboard/) asks your translator for the missing text.

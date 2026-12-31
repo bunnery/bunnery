@@ -197,4 +197,4 @@ In a browser, open `http://localhost:3000/`: your "Acme" header and "Welcome bac
 - **The whole set of pages in your app**: `<AuthUi location={location.pathname + location.search} onNavigate={navigate} />` renders every page, routed under `basePath`, for a single-page app that routes them itself.
 - **Links the form draws** ("No account? Create one", "Forgot password?") lead to `authUi()`'s own pages. Point them at yours with the provider's `hrefs`: `hrefs={{ signUp: "/register" }}`.
 - **A CAPTCHA** on better-auth's routes needs one more prop, `captcha={() => import("@bunnery/security/challenge/browser")}`, which loads the widget only when a form needs it.
-- **Without your own React**, `mountAuthUi()` from `@bunnery/ui/auth/mount` renders the same pages into an element, with React bundled in.
+- **Without your own React**, `mountAuthUi()` from `@bunnery/ui/auth/mount` renders the same pages into an element, with React bundled in: [Mount the sign-in pages in any web page](/ui/how-to/mount-the-sign-in-pages/).

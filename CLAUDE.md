@@ -941,7 +941,11 @@ the platform package's binary in on its first run; `bun run smoke` serves
 `tools/vscode-bun-lint/` (the editor extension, for `@types/vscode`), in
 `examples/docs/client/how-to/bundle-arktype-schemas/` (a guide's files, a
 project of their own: arktype 3 and the `@ark/aot` that pins it, beside the
-repo's arktype 2; `examples/docs/tsconfig.json` leaves it out) and in
+repo's arktype 2; `examples/docs/tsconfig.json` leaves it out), in
+`examples/docs/contract/how-to/use-arktype/` (a guide's files on arktype 3,
+left out the same way), in
+`examples/docs/client/how-to/keep-data-across-reloads/` (a guide's files:
+`fake-indexeddb`, an IndexedDB in memory, since Bun has none) and in
 `examples/docs/move-from/` (the "Move from another library" guides' files, a
 project of its own for the libraries a reader moves from, such as
 cache-manager and Keyv; left out the same way), before `scripts/typecheck.ts`, or their

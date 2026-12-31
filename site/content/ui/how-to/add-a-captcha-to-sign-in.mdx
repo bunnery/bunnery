@@ -1,0 +1,157 @@
+---
+title: Add Turnstile or reCAPTCHA to sign-in pages
+navTitle: CAPTCHA widget
+description: Draw Cloudflare Turnstile, hCaptcha or reCAPTCHA on @bunnery/ui's sign-in and sign-up forms from better-auth's captcha plugin, the secret kept on the server.
+related:
+  - /auth/how-to/add-a-captcha-to-sign-in/
+  - /security/captcha-providers/
+  - /ui/how-to/add-sign-in-pages/
+---
+
+A sign-up form open to the internet fills with accounts made by scripts, and a sign-in form gets passwords tried by the thousand. A **CAPTCHA** (a check that a person, not a script, is filling in the form) slows both down. better-auth's `captcha` plugin checks one on the routes you name, and @bunnery/ui's sign-in pages draw the widget above the form's button and send its answer along. In this guide you put Cloudflare Turnstile on the sign-in and sign-up forms, with Cloudflare's test keys.
+
+> **You will need**, to go live, a Turnstile widget from the Cloudflare dashboard (Turnstile, "Add widget"), and its site key and secret key. To try it, Cloudflare's published test keys, which always pass, are in the code, and only the last step reaches Cloudflare.
+
+This builds on [Add sign-in pages to your Bun app](/ui/how-to/add-sign-in-pages/). It covers the widget better-auth asks for on every request; to ask only after failed sign-ins, read [Add a CAPTCHA to better-auth sign-in in Bun](/auth/how-to/add-a-captcha-to-sign-in/). You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir captcha-sign-in
+cd captcha-sign-in
+bun init -y
+bun add @bunnery/common @bunnery/auth @bunnery/ui better-auth
+```
+
+## 2. Ask for a CAPTCHA
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/add-a-captcha-to-sign-in/server.ts"
+import { mountAuth } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
+import { authUi } from "@bunnery/ui/auth";
+import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
+import { captcha } from "better-auth/plugins";
+
+// Cloudflare's test keys, which always pass. Put your
+// widget's own keys in these two variables to go live.
+const env = Bun.env;
+const siteKey = env.TURNSTILE_SITE_KEY ?? "1x00000000000000000000AA";
+const secretKey =
+  env.TURNSTILE_SECRET_KEY ?? "1x0000000000000000000000000000000AA";
+
+const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  // Make your own: openssl rand -base64 32
+  secret: env.BETTER_AUTH_SECRET ?? "change-me-to-a-long-random-secret",
+  database: memoryAdapter({
+    user: [],
+    session: [],
+    account: [],
+    verification: [],
+  }),
+  emailAndPassword: { enabled: true },
+  plugins: [
+    // better-auth checks each token with Cloudflare, with
+    // the secret key, on these two routes.
+    captcha({
+      provider: "cloudflare-turnstile",
+      secretKey,
+      endpoints: ["/sign-in/email", "/sign-up/email"],
+    }),
+  ],
+  onAPIError: { throw: true },
+  advanced: { ipAddress: { ipAddressHeaders: ["x-bun-auth-client-ip"] } },
+});
+
+const app = new BunHttpAdapter();
+// The pages draw the widget with the site key, the
+// public half.
+const ui = authUi({ auth, basePath: "/auth", captcha: { siteKey } });
+app.use(ui.basePath, ui.router);
+mountAuth(app, auth);
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/auth/sign-in");
+```
+
+- **`captcha`** is better-auth's plugin. On the `endpoints` you list, it refuses a request without a CAPTCHA answer, and checks each answer with the provider, using `secretKey`.
+- **`captcha: { siteKey }`** in `authUi` is the widget's public key. Turnstile's plugin options have no place for it, so the pages take it. The secret key stays in better-auth's options: the pages never see it.
+- **The keys** come from `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`, and fall back to Cloudflare's test keys, `1x00000000000000000000AA` and `1x0000000000000000000000000000000AA`, which pass every check.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/auth/sign-in
+```
+
+## 3. Check what the pages draw
+
+The pages read the plugin from better-auth when they start: which widget to draw, and on which forms:
+
+```sh title="Terminal"
+curl -s http://localhost:3000/auth/config.json | grep -o '"captcha":{"widget[^]]*]'
+```
+
+```text title="You should see"
+"captcha":{"widget":{"provider":"turnstile","field":"cf-turnstile-response","data":{"siteKey":"1x00000000000000000000AA"}},"endpoints":["/sign-in/email","/sign-up/email"]
+```
+
+The widget's script comes from Cloudflare, so the pages' security policy lets in Cloudflare's host, and only while a CAPTCHA is in use. It is in `script-src` too, beside the page's own scripts:
+
+```sh title="Terminal"
+curl -sI http://localhost:3000/auth/sign-in | grep -io "frame-src [^;]*"
+```
+
+```text title="You should see"
+frame-src 'self' https://challenges.cloudflare.com
+```
+
+## 4. Check what better-auth refuses
+
+A script that skips the widget is refused:
+
+```sh title="Terminal"
+curl -s -H "content-type: application/json" -H "origin: http://localhost:3000" -d '{"name":"Ada Lovelace","email":"ada@example.com","password":"a long enough passphrase"}' http://localhost:3000/api/auth/sign-up/email
+```
+
+```text title="You should see"
+{"message":"Missing CAPTCHA response","code":"MISSING_RESPONSE"}
+```
+
+The pages send the widget's answer in the `x-captcha-response` header. With the test keys, Cloudflare's widget answers `XXXX.DUMMY.TOKEN.XXXX`, and better-auth checks it with Cloudflare, which says it passes:
+
+```sh title="Terminal" needs="internet access, to reach Cloudflare"
+curl -s -o /dev/null -w "%{http_code}\n" -H "x-captcha-response: XXXX.DUMMY.TOKEN.XXXX" -H "content-type: application/json" -H "origin: http://localhost:3000" -d '{"name":"Ada Lovelace","email":"ada@example.com","password":"a long enough passphrase"}' http://localhost:3000/api/auth/sign-up/email
+```
+
+```text title="You should see" needs="internet access, to reach Cloudflare"
+200
+```
+
+## 5. In the browser
+
+Open `http://localhost:3000/auth/sign-up`. The Turnstile widget sits above the button and, with the test site key, passes at once. Fill in the form and press the button: the account is made. On the sign-in page, the widget is there too.
+
+## Other providers
+
+The same plugin takes two more providers, and the pages draw each:
+
+- **hCaptcha:** `provider: "hcaptcha"`, with `siteKey` in the plugin's own options, so `authUi` needs no `captcha` option. hCaptcha's test site key is `10000000-ffff-ffff-ffff-000000000001`.
+- **reCAPTCHA:** `provider: "google-recaptcha"`, and `authUi({ captcha: { siteKey, version: 2 } })` for the "I'm not a robot" checkbox. The default, `3`, asks the person nothing and sends a score.
+
+Each adds its own hosts to the security policy, only while it is in use.
+
+## Go live
+
+- **Set `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`** to your widget's keys, in your host's settings. With the test keys, every check passes.
+- **Add your domain** to the widget in the Cloudflare dashboard: Turnstile refuses to draw on a domain the widget does not list.
+- **Cover the reset too**, if a script could flood your mail: add `"/request-password-reset"` to `endpoints`.
+
+## Next
+
+[Choose a CAPTCHA provider for a Bun app](/security/captcha-providers/), to compare Turnstile, hCaptcha, reCAPTCHA and the proof-of-work check, which needs no account.

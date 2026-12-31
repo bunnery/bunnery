@@ -1,0 +1,146 @@
+---
+title: Cache in Cloudflare KV from a Bun server
+navTitle: Cloudflare KV
+description: Reach a Workers KV namespace from your Bun server with @bunnery/cache, through the Worker it ships or the REST API, and what KV's eventual consistency means.
+related:
+  - /cache/storage/
+  - /cache/how-to/use-s3/
+  - /cache/tags/
+---
+
+Workers KV is Cloudflare's key-value store, kept close to every visitor. @bunnery/cache runs in your Bun server, not in a Worker, so it reaches KV over HTTP. It can call Cloudflare's REST API directly, or a small Worker the package ships, which reads and writes through its KV binding. This recipe deploys the Worker and points a cache at it.
+
+> **You will need** a Cloudflare account, a KV namespace and its id (Workers & Pages, then KV, in the dashboard), and Wrangler, Cloudflare's command-line tool (`bunx wrangler`).
+
+## When to use it
+
+- **Values read often, changed rarely, and fine a minute stale:** feature flags, settings, a published price list.
+- **Not for counters or locks.** KV has neither an atomic add nor a conditional write: `increment` throws `UnsupportedOperationError`, and `getOrSet`'s `lock` logs one warning and shares a load per process only.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir kv-cache
+cd kv-cache
+bun init -y
+bun add @bunnery/cache
+```
+
+## 2. Deploy the Worker
+
+Create `worker.ts`. The Worker is part of the package, so it is one line:
+
+```ts title="worker.ts" from="examples/docs/cache/how-to/use-cloudflare-kv/worker.ts"
+// The Worker that reads and writes KV for your Bun servers.
+export { default } from "@bunnery/cache/cloudflare-worker";
+```
+
+And `wrangler.toml`, with your namespace's id:
+
+```toml title="wrangler.toml" from="examples/docs/cache/how-to/use-cloudflare-kv/wrangler.toml"
+name = "app-cache"
+main = "worker.ts"
+compatibility_date = "2026-07-01"
+kv_namespaces = [
+  { binding = "CACHE_KV", id = "replace-me-with-the-namespace-id" },
+]
+```
+
+Give the Worker a secret, then deploy it. Make the secret with `openssl rand -base64 32`:
+
+```sh title="Terminal" needs="a Cloudflare account"
+bunx wrangler secret put BUN_CACHE_PROXY_TOKEN
+bunx wrangler deploy
+```
+
+The Worker answers only requests that carry the secret as a bearer token; with no secret set, it refuses everything. It serves only its own bindings.
+
+## 3. Write the program
+
+Create `kv.ts`:
+
+```ts title="kv.ts" from="examples/docs/cache/how-to/use-cloudflare-kv/kv.ts"
+import { cloudflareKvDriver, createCache } from "@bunnery/cache";
+
+const endpoint = Bun.env.CACHE_WORKER_URL;
+const apiToken = Bun.env.CACHE_PROXY_TOKEN;
+if (!endpoint || !apiToken) {
+  throw new Error("Set CACHE_WORKER_URL and CACHE_PROXY_TOKEN");
+}
+
+interface Schema {
+  [key: `flags:${string}`]: Record<string, boolean>;
+}
+
+// Through the Worker: no request limit, and changes show
+// sooner than through Cloudflare's REST API.
+const cache = createCache<Schema>({
+  driver: cloudflareKvDriver({
+    endpoint, // https://app-cache.<you>.workers.dev
+    apiToken, // the Worker's secret
+    namespaceId: "CACHE_KV", // the binding's name
+  }),
+  ttl: 300_000, // five minutes
+});
+
+const flags = { newCheckout: true, darkMode: false };
+await cache.set("flags:shop", flags, { tags: ["flags"] });
+const read = await cache.get("flags:shop");
+console.log(`Flags: ${JSON.stringify(read)}`);
+
+// A stamp per tag: other servers see it within a minute.
+await cache.invalidateTags(["flags"]);
+const after = await cache.get("flags:shop");
+console.log(`After clearing flags: ${after ? "kept" : "nothing"}`);
+
+await cache.close();
+```
+
+- **`endpoint`** is the Worker's address, which `wrangler deploy` prints. It must be `https:`.
+- **`apiToken`** is the Worker's secret. Your Cloudflare API token is never sent to a Worker.
+- **`namespaceId`** is the binding's name in `wrangler.toml`, `CACHE_KV`.
+- **Expiry is KV's own**, which refuses lifetimes under 60 seconds. A shorter `ttl` still works: each entry records its expiry, every read checks it, and KV removes the key up to a minute later.
+- **`invalidateTags`** writes one stamp per tag, and each read checks it.
+
+## 4. Run it
+
+```sh title="Terminal" needs="a Cloudflare account"
+CACHE_WORKER_URL=https://app-cache.example.workers.dev CACHE_PROXY_TOKEN=replace-me bun kv.ts
+```
+
+```text title="You should see" needs="a Cloudflare account"
+Flags: {"newCheckout":true,"darkMode":false}
+After clearing flags: nothing
+```
+
+## Without a Worker: the REST API
+
+For development, tests or light use, the driver can call Cloudflare's REST API, with nothing deployed:
+
+```ts
+import { cloudflareKvDriver, createCache } from "@bunnery/cache";
+
+const cache = createCache({
+  driver: cloudflareKvDriver({
+    accountId: Bun.env.CLOUDFLARE_ACCOUNT_ID,
+    apiToken: Bun.env.CLOUDFLARE_API_TOKEN, // Workers KV Storage: Edit
+    namespaceId: "replace-me-with-the-namespace-id",
+  }),
+});
+```
+
+Cloudflare allows the REST API 1,200 requests per five minutes per token, shared with Wrangler and the dashboard, and blocks the token for five minutes past it. That is four cache operations a second. The driver paces itself under the limit, queuing rather than going past it, and fails at once while a block lasts. Use the Worker in production.
+
+## What eventual consistency means here
+
+- **A change is usually seen at once where it was made,** and can take a minute or more to reach other places. A server that read the old value recently waits longest.
+- **Through the REST API,** a deleted key has been seen served for most of a minute. Through the Worker, a delete or an overwrite usually shows within a second.
+- **One write per second per key.** KV answers a second write to a key within a second with `429`. The driver waits and tries again, up to six times, so a hot key costs time, not errors.
+- **Memory copies need a bus of their own.** KV has none, so with `l1`, pass `bus: redisBus(url)` or `pgBus(url)`.
+- **To try it without an account,** run the Worker with `bunx wrangler dev` and point `endpoint` at it. Local KV is never eventually consistent and does not limit writes per key, so check what your app relies on against the real KV.
+
+The runnable example in `examples/cache/04-drivers/cloudflare-kv.ts` runs the Worker locally in workerd.
+
+## Next
+
+[Cache in an S3 bucket from Bun](/cache/how-to/use-s3/) is a store with counters and locks, for large values.

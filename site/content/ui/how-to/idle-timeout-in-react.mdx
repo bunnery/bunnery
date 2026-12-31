@@ -1,0 +1,260 @@
+---
+title: Add an idle timeout to a React app
+navTitle: Idle timeout in React
+description: Wrap a React 19 app in @bunnery/ui's IdleTimeout component, so an inactive person is warned, then locked out or signed out, with your app's state kept.
+related:
+  - /auth/idle-timeout/
+  - /security/control-plane/
+  - /ui/how-to/sign-in-inside-your-react-app/
+---
+
+An admin page left open on an unattended computer is an open door. An **idle timeout** closes it: after some minutes with no activity, the page warns the person, then locks the screen until they type their password again, or signs them out. @bunnery/security's control plane decides when, from its session policy, and @bunnery/ui draws the warning, the lock screen and the signed-out screen. In this guide you wrap your own React app in `<IdleTimeout>`, and see what was typed survive a lock.
+
+This page is about your own React app. For the security dashboard's own timeout, with better-auth's sessions, read [Sign out idle admins of the security dashboard](/auth/idle-timeout/). You need [Bun](https://bun.com/docs/installation) 1.4.2 or later and a web browser.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir idle-timeout-react
+cd idle-timeout-react
+bun init -y
+bun add @bunnery/common @bunnery/security @bunnery/ui
+bun add react react-dom @tanstack/react-query
+```
+
+`<IdleTimeout>` renders with your app's React 19, so nothing is loaded twice. `@tanstack/react-query` is your app's own query cache, which the timeout clears when a person signs out.
+
+## 2. Set the policy on the server
+
+Create `server.ts`. It holds the control plane, which owns the session policy, and serves your page:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/idle-timeout-in-react/server.ts"
+import { generateKeyPairSync } from "node:crypto";
+import { BunHttpAdapter } from "@bunnery/common";
+import type { Operator } from "@bunnery/security/control";
+import { createSecurityApi } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
+
+// Who is signed in, by a token in a cookie, and the
+// password that unlocks a locked screen. Your app's own
+// sign-in replaces both.
+const operators: Record<string, Operator> = {
+  "ada-token": { id: "ada", name: "Ada", sessionId: "ada-1" },
+};
+const PASSWORD = "correct horse battery staple";
+const cookie = (header: string | null) =>
+  new Bun.CookieMap(header ?? "").get("operator") ?? "";
+// The sessions the idle timeout has signed out.
+const ended = new Set<string>();
+const sessionOf = (operator: Operator) => operator.sessionId ?? operator.id;
+const signedIn = (token: string) => {
+  const operator = operators[token];
+  if (operator === undefined) return null;
+  return ended.has(sessionOf(operator)) ? null : operator;
+};
+
+const newKey = () => generateKeyPairSync("ed25519").privateKey;
+
+const api = createSecurityApi({
+  store: memoryStore(),
+  basePath: "/admin/security-api",
+  authenticate: (req) => signedIn(cookie(req.get("cookie"))),
+  owners: ["ada"],
+  allowWithoutStepUp: true,
+  // The idle timeout: after 2 minutes with no activity,
+  // lock the screen, after a warning 30 seconds before.
+  sessions: {
+    end: (operator) => {
+      ended.add(sessionOf(operator));
+    },
+    factors: () => ["password"],
+    verify: (_req, _who, given) => given.password === PASSWORD,
+    policy: {
+      enabled: true,
+      timeout: "2m",
+      warnBefore: "30s",
+      activity: ["pointer", "keyboard", "navigation"],
+      onExpire: "lock",
+      unlockWith: "password",
+    },
+  },
+  signing: { keyId: "bundles-1", privateKey: newKey() },
+  audit: {
+    signing: { keyId: "audit-1", privateKey: newKey() },
+    allowNoExternalCheckpoints: true,
+  },
+  bans: { secret: "replace-me-with-32-random-characters" },
+});
+
+// The idle screens' stylesheet, from the package.
+const sheet = "@bunnery/ui/idle/mount.css";
+const css = Bun.resolveSync(sheet, import.meta.dir);
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+app.get("/idle.css", async (_req, res) => {
+  await res.sendFile(css);
+});
+app.useStaticAssets(`${import.meta.dir}/public`, { prefix: "/public" });
+app.get("/", async (_req, res) => {
+  await res.sendFile(`${import.meta.dir}/index.html`);
+});
+// Opening /sign-in signs your browser in as Ada.
+app.get("/sign-in", (_req, res) => {
+  ended.delete("ada-1");
+  res.setHeader("Set-Cookie", "operator=ada-token; Path=/; HttpOnly");
+  res.redirect("/");
+});
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/sign-in");
+```
+
+- **`sessions.policy`** is the idle timeout: after 2 minutes with no `pointer`, `keyboard` or `navigation` activity, `lock` the screen, with a warning 30 seconds before. `onExpire: "signOut"` signs the person out instead.
+- **`sessions.verify`** checks what the person types on the lock screen. `factors` says what they can unlock with: here a password.
+- **`sessions.end`** signs a session out, when the person presses "Sign out instead" or runs out of tries. Here it marks the session as ended, so `authenticate` refuses it until the next sign-in.
+- **`/idle.css`** serves the screens' stylesheet from the package. It styles only the timeout's own screens, never your page.
+
+## 3. Wrap your app
+
+Create `app.tsx`:
+
+```tsx title="app.tsx" from="examples/docs/ui/how-to/idle-timeout-in-react/app.tsx"
+import { IdleTimeout, useIdleTimeout } from "@bunnery/ui/idle/embed";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useState } from "react";
+import { createRoot } from "react-dom/client";
+
+const queryClient = new QueryClient();
+
+// Your app. It keeps its state while the screen is locked.
+function Orders() {
+  const idle = useIdleTimeout();
+  const [note, setNote] = useState("");
+  return (
+    <main>
+      <h1>Orders</h1>
+      <label>
+        A note that survives the lock
+        <input
+          value={note}
+          placeholder="Call the courier at 3"
+          onChange={(event) => setNote(event.target.value)}
+        />
+      </label>
+      <button
+        type="button"
+        onClick={() => void idle?.signOut()}
+      >
+        Sign out
+      </button>
+    </main>
+  );
+}
+
+const root = document.getElementById("root");
+if (root === null) throw new Error("No #root element");
+createRoot(root).render(
+  <QueryClientProvider client={queryClient}>
+    <IdleTimeout
+      apiBase="/admin/security-api"
+      appName="Back office"
+      who="Ada"
+      queryClient={queryClient}
+      onSignIn={() => location.assign("/sign-in")}
+    >
+      <Orders />
+    </IdleTimeout>
+  </QueryClientProvider>,
+);
+```
+
+- **`apiBase`** is where the control plane answers. The component asks its `/session` route at once, and again as the person works.
+- **`appName`** and **`who`** fill in the screens: "Back office is locked", "Signed in as Ada".
+- **`queryClient`** is reset after a sign-out, so nothing cached for one person shows to the next.
+- **`onSignIn`** is what "Sign in again" does on the signed-out screen.
+- **`useIdleTimeout()`** gives any component inside it the timeout: `signOut()`, whether the app is `covered`, and `refused("locked")` for when your own API reports a locked session.
+
+Create `index.html`, which loads the stylesheet and your bundle:
+
+```html title="index.html" from="examples/docs/ui/how-to/idle-timeout-in-react/index.html"
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+    <title>Back office</title>
+    <!-- The idle screens' styles, scoped to them -->
+    <link
+      rel="stylesheet"
+      href="/idle.css"
+    />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script
+      type="module"
+      src="/public/app.js"
+    ></script>
+  </body>
+</html>
+```
+
+Bundle the app, then start the server:
+
+```sh title="Terminal"
+bun build ./app.tsx --outdir=public --minify
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/sign-in
+```
+
+## 4. Check the session
+
+In a second terminal, sign in the way the browser does, and keep the cookie:
+
+```sh title="Terminal"
+curl -s -o /dev/null -c cookies.txt -w "%{http_code} %{redirect_url}\n" http://localhost:3000/sign-in
+```
+
+```text title="You should see"
+302 http://localhost:3000/
+```
+
+Ask the control plane about the session, as the component does:
+
+```sh title="Terminal"
+curl -s -b cookies.txt -H "x-bun-security-csrf: 1" http://localhost:3000/admin/security-api/session | grep -o '"state":"[a-z]*","timeoutMs":[0-9]*'
+```
+
+```text title="You should see"
+"state":"active","timeoutMs":120000
+```
+
+## 5. Watch it lock
+
+Open `http://localhost:3000/sign-in` in your browser. It signs you in and shows "Orders". Type something in the note, then leave the page alone:
+
+1. **After 90 seconds**, a popup says "Back office is checking that you are still there", with a countdown. "Stay signed in" closes it.
+2. **After 2 minutes**, the screen says "Back office is locked". Your app has left the page, so nothing of it shows behind the lock, but React keeps it.
+3. **Type `correct horse battery staple`** and press "Unlock". Your app comes back with the note as you typed it.
+
+Pressing "Sign out" in your app, or "Sign out instead" on the lock screen, shows the signed-out screen. Working in a second tab of the same app keeps both open, and a lock in one reaches both.
+
+## Go live
+
+- **Use your real sign-in** in `authenticate`, `verify` and `end`. With better-auth, `authOperator` and `authSessions` from `@bunnery/auth/security` give all three: [Sign out idle admins of the security dashboard](/auth/idle-timeout/) shows it.
+- **Keep the store and keys**: a SQLite or Postgres store in place of `memoryStore()`, and the signing keys in your secret store.
+- **Pick the timeout** with the people who use the app: a few minutes for an admin app, longer for one used beside other work.
+
+## Next
+
+[Manage security for many Bun services](/security/control-plane/), for the control plane that holds this policy.

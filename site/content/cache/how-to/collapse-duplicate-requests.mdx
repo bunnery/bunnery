@@ -1,0 +1,125 @@
+---
+title: Collapse duplicate GET requests in Bun
+navTitle: Collapse duplicate requests
+description: Run a Bun handler once for a burst of identical GET requests and give every caller the same answer with coalesceRequests, without storing anything afterwards.
+related:
+  - /cache/http-caching/
+  - /cache/stampedes/
+  - /common/quick-start/
+---
+
+When a link to a slow page is shared, or a dashboard refreshes on fifty screens at the same second, your server gets the same request many times at once, and runs the same slow work for each. This recipe runs it once: the first request runs the handler, and the identical requests that arrive while it runs wait for its answer and get a copy. Nothing is kept afterwards, so every new burst sees fresh data. To keep answers for a while too, use [Cache HTTP responses in Bun](/cache/http-caching/) instead, which collapses bursts the same way.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir one-run
+cd one-run
+bun init -y
+bun add @bunnery/cache @bunnery/common zod
+```
+
+## 2. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/cache/how-to/collapse-duplicate-requests/server.ts"
+import { coalesceRequests } from "@bunnery/cache/http";
+import { BunHttpAdapter } from "@bunnery/common";
+
+const app = new BunHttpAdapter();
+let runs = 0;
+
+// A slow report: 300 ms of work each time the handler runs.
+app.get("/report", coalesceRequests(), async (_req, res) => {
+  runs += 1;
+  const run = runs;
+  await Bun.sleep(300);
+  res.json({ run, total: 1_234 });
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+- **`coalesceRequests()`** is a middleware placed before the handler. Requests for the same path and query that arrive while the handler runs wait for it, and each gets a copy of its answer.
+- **`BunHttpAdapter`** is @bunnery/common's Express-style server on `Bun.serve`. [Build a REST API in Bun the Express way](/common/quick-start/) starts from it.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Send a burst
+
+Create `try.ts`. It sends five requests at the same moment, three times, and prints which run of the handler answered each:
+
+```ts title="try.ts" from="examples/docs/cache/how-to/collapse-duplicate-requests/try.ts"
+import { z } from "zod";
+
+const url = "http://localhost:3000/report";
+const Report = z.object({ run: z.number() });
+
+// Five people ask at the same moment, each a different request.
+async function burst(headers: Record<string, string> = {}) {
+  const answers = await Promise.all(
+    Array.from({ length: 5 }, () => fetch(url, { headers })),
+  );
+  const runs = await Promise.all(
+    answers.map(async (answer) => {
+      const { run } = Report.parse(await answer.json());
+      return run;
+    }),
+  );
+  return runs.join(", ");
+}
+
+console.log(`Five at once: runs ${await burst()}`);
+console.log(`Five more, later: runs ${await burst()}`);
+console.log(`Five signed in: runs ${await burst({ cookie: "session=ada" })}`);
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Five at once: runs 1, 1, 1, 1, 1
+Five more, later: runs 2, 2, 2, 2, 2
+Five signed in: runs 3, 4, 5, 6, 7
+```
+
+- **Five at once** were answered by one run of the handler.
+- **Five more, later** ran it once more: nothing was stored from the first burst.
+- **Five signed in** ran it five times. A request with a `Cookie` or `Authorization` header may be answered for that person alone, so it is never given someone else's answer.
+
+## Share answers between signed-in people
+
+`key` names what makes two requests the same. When the page is the same for everyone, the path is enough; when it differs per person, put the person in it, so only their own duplicate requests share a run:
+
+```ts
+import { coalesceRequests } from "@bunnery/cache/http";
+
+// The page is the same for everyone, signed in or not.
+export const sameForEveryone = coalesceRequests({
+  key: (req) => req.path,
+});
+
+// The page differs per person: share runs per session only.
+export const perPerson = coalesceRequests({
+  key: (req) => `${req.path} ${req.get("cookie") ?? ""}`,
+});
+```
+
+An answer that sets a cookie, or says `Cache-Control: private` or `no-store`, is never shared, whatever the key.
+
+## Next
+
+[Stop a cache stampede in Bun](/cache/stampedes/) does the same for a function's value inside your code, with `getOrSet`.

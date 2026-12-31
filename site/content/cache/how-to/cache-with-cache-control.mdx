@@ -1,0 +1,142 @@
+---
+title: Cache a route for as long as Cache-Control says
+navTitle: Cache-Control lifetimes
+description: Let each Bun route say how long its answer may be kept with Cache-Control or s-maxage, and fall back to the cache's own lifetime when a route says nothing.
+related:
+  - /cache/http-caching/
+  - /cache/how-to/purge-a-cdn-by-tag/
+  - /cache/expiry/
+---
+
+A news page can be kept for a minute, a live score for a second, and an account page not at all. Instead of one lifetime for every route, let each route say its own in its `Cache-Control` header. `cacheResponse` stores each answer for as long as that header allows, and the same header tells browsers and CDNs what to do.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir header-cache
+cd header-cache
+bun init -y
+bun add @bunnery/cache @bunnery/common
+```
+
+## 2. Write the server
+
+Create `server.ts`. Four routes, each saying something different about how long it may be kept:
+
+```ts title="server.ts" from="examples/docs/cache/how-to/cache-with-cache-control/server.ts"
+import { BunHttpAdapter, cacheControl } from "@bunnery/common";
+import { createCache, memoryDriver } from "@bunnery/cache";
+import { cacheResponse } from "@bunnery/cache/http";
+
+const cache = createCache({
+  driver: memoryDriver(),
+  namespace: "http",
+  ttl: 30_000, // for a route that says nothing
+});
+// Each route's own Cache-Control decides, else the cache's ttl.
+const pages = cacheResponse(cache, { ttl: "headers-or-cache" });
+
+const app = new BunHttpAdapter();
+let builds = 0;
+function page(name: string) {
+  builds++;
+  return `${name} (build ${builds})`;
+}
+
+// cacheControl() goes after the cache, so its header is stored too.
+app.get("/news", pages, cacheControl({ sMaxAge: 60 }), (req, res) => {
+  res.send(page("news"));
+});
+app.get("/scores", pages, cacheControl({ maxAge: 1 }), (req, res) => {
+  res.send(page("scores"));
+});
+app.get("/about", pages, (req, res) => {
+  res.send(page("about"));
+});
+app.get("/account", pages, cacheControl({ private: true }), (req, res) => {
+  res.send(page("account"));
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+- **`ttl: "headers-or-cache"`** reads the lifetime from each answer's headers. An answer with none is kept for the cache's own `ttl`, 30 seconds here.
+- **`cacheControl()`**, from @bunnery/common, sets the `Cache-Control` header. It must come **after** `cacheResponse`, so its header is part of the answer the cache stores and reads the lifetime from. Headers set by a middleware ahead of the cache are never stored.
+- **`private`** means the answer belongs to one visitor. It is never stored.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## 3. Ask for each page
+
+Create `try.ts`. It asks for each page twice, then waits a second and asks again:
+
+```ts title="try.ts" from="examples/docs/cache/how-to/cache-with-cache-control/try.ts"
+async function read(path: string) {
+  const response = await fetch(`http://localhost:3000${path}`);
+  const state = response.headers.get("x-cache");
+  const header = response.headers.get("cache-control") ?? "none";
+  console.log(`${path}: ${state}, ${await response.text()}, ${header}`);
+}
+
+for (const path of ["/news", "/scores", "/about", "/account"]) {
+  await read(path);
+  await read(path);
+}
+
+await Bun.sleep(1_100); // /scores said one second
+await read("/scores");
+await read("/news");
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/news: MISS, news (build 1), s-maxage=60
+/news: HIT, news (build 1), s-maxage=60
+/scores: MISS, scores (build 2), max-age=1
+/scores: HIT, scores (build 2), max-age=1
+/about: MISS, about (build 3), none
+/about: HIT, about (build 3), none
+/account: UNCACHEABLE, account (build 4), private
+/account: UNCACHEABLE, account (build 5), private
+/scores: MISS, scores (build 6), max-age=1
+/news: HIT, news (build 1), s-maxage=60
+```
+
+The `X-Cache` header says what the cache did: `MISS` built the page and stored it, `HIT` answered from the cache, and `UNCACHEABLE` built it and stored nothing. After one second the scores were built again, while the news was still a hit.
+
+## Which header wins
+
+The cache reads the first of these that the answer has:
+
+1. `Surrogate-Control: max-age`, a header only CDNs and server caches read;
+2. `s-maxage`, for shared caches, which this cache is;
+3. `max-age`, which browsers read too;
+4. `Expires`, less the answer's `Date`.
+
+The answer's own `Age` is taken off. So `s-maxage=60, max-age=5` keeps a page here for a minute while each browser asks again after five seconds.
+
+## Header lifetimes or one lifetime
+
+`cacheResponse`'s `ttl` takes three forms:
+
+- **`"headers"`**, the default: only the headers decide, and an answer with none is not stored.
+- **`"headers-or-cache"`**: the headers decide, and an answer with none is kept for the cache's own `ttl`.
+- **A number**, in milliseconds: every answer is kept that long, whatever its headers say. `private` and `no-store` are still never stored.
+
+## Next
+
+[Cache HTTP responses in Bun](/cache/http-caching/) covers the rest of `cacheResponse`: what it stores, where it goes, and clearing a page after a change.

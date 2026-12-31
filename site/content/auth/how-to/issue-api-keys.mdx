@@ -1,0 +1,221 @@
+---
+title: Issue API keys to your users with better-auth
+navTitle: API keys
+description: Let signed-in people create API keys with better-auth's API key plugin on Bun, accept them on your routes, and give each key its own rate limit.
+related:
+  - /security/api-keys/
+  - /security/rate-limits/
+  - /auth/quick-start/
+---
+
+Some of your users call your API from a script, not a browser, and a script cannot sign in with a password. Give them an API key instead: a long secret that they make once and send with each call. In this recipe better-auth's API key plugin makes and checks the keys, and @bunnery/security counts each key's calls, so one busy script cannot use up the API for everyone.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir keys-app
+cd keys-app
+bun init -y
+bun add better-auth @better-auth/api-key
+bun add @bunnery/auth @bunnery/common @bunnery/sql zod
+bun add @bunnery/security
+```
+
+The API key plugin is a package of its own, `@better-auth/api-key`. Install the same version as `better-auth`.
+
+## 2. Set up better-auth
+
+Create `auth.ts`:
+
+```ts title="auth.ts" from="examples/docs/auth/how-to/issue-api-keys/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { apiKey } from "@better-auth/api-key";
+import { betterAuth } from "better-auth";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  emailAndPassword: { enabled: true },
+  plugins: [
+    apiKey({
+      defaultPrefix: "myapp_",
+      // @bunnery/security counts each key's requests instead.
+      rateLimit: { enabled: false },
+    }),
+  ],
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+- **`apiKey()`** adds the routes under `/api-key/`: a signed-in person creates, lists, updates and deletes their own keys there. better-auth keeps only a hash of each key, so a copy of the database holds none of them.
+- **`defaultPrefix`** starts every key with `myapp_`, so a key pasted somewhere it should not be is easy to recognise.
+- **`rateLimit: { enabled: false }`** turns off the plugin's own count. It allows 10 calls a day for each key by default, and @bunnery/security counts here instead.
+
+## 3. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/auth/how-to/issue-api-keys/server.ts"
+import type { BunRequest, BunResponse } from "@bunnery/common";
+import { mountAuth } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
+import { installSecurity } from "@bunnery/security/http";
+import { auth } from "./auth";
+
+type Checked = ReturnType<typeof auth.api.verifyApiKey>;
+
+// Each request's key is checked once, and the answer kept
+// for the route.
+const checked = new WeakMap<Request, Checked>();
+function checkKey(req: BunRequest): Checked {
+  let found = checked.get(req.request);
+  if (found === undefined) {
+    const key = req.get("x-api-key") ?? "";
+    found = auth.api.verifyApiKey({ body: { key } });
+    checked.set(req.request, found);
+  }
+  return found;
+}
+
+const security = createSecurity<BunRequest>({
+  policy: {
+    internal: false,
+    limits: [{ id: "per-key", limit: 3, window: "1m", key: "apiKey" }],
+  },
+  // The key's id, never the key itself.
+  identify: async (req) => ({
+    apiKey: (await checkKey(req)).key?.id,
+  }),
+});
+
+const app = new BunHttpAdapter();
+await installSecurity(app, security);
+mountAuth(app, auth);
+
+app.get("/reports", async (req: BunRequest, res: BunResponse) => {
+  const { key } = await checkKey(req);
+  if (!key) {
+    res.status(401).json({ error: "Send a valid x-api-key" });
+    return;
+  }
+  res.json({ key: key.name });
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+- **`auth.api.verifyApiKey`** checks the key in the `x-api-key` header, in the same process. It answers the key's record, or no key when it is wrong, expired or turned off.
+- **`checkKey`** keeps each request's answer, so the key is checked once although two parts of the server ask.
+- **`identify`** tells @bunnery/security which key is calling: its id, never the key.
+- **`key: "apiKey"`** keeps one count for each key, wherever its calls come from. Here each key gets three calls a minute.
+- **`internal: false`** counts calls from your own computer too, so you can see the limit while you try it. Take it out before you go live.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Make keys, and call with them
+
+Create `try.ts`. Ada and Bob each sign up and make a key, as a settings page would. Then their scripts call `/reports`:
+
+```ts title="try.ts" from="examples/docs/auth/how-to/issue-api-keys/try.ts"
+import { z } from "zod";
+
+const base = "http://localhost:3000";
+
+// Signs a person up, then makes them a key, as your
+// "API keys" settings page would.
+async function keyFor(name: string) {
+  const up = await fetch(`${base}/api/auth/sign-up/email`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      name,
+      email: `${name}@example.com`,
+      password: "correct horse battery staple",
+    }),
+  });
+  const cookie = up.headers
+    .getSetCookie()
+    .map((line) => line.split(";")[0])
+    .join("; ");
+  const made = await fetch(`${base}/api/auth/api-key/create`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      origin: base,
+      cookie,
+    },
+    body: JSON.stringify({ name: `${name}'s laptop` }),
+  });
+  const Made = z.object({ key: z.string() });
+  const { key } = Made.parse(await made.json());
+  return key;
+}
+
+async function report(key: string) {
+  const answer = await fetch(`${base}/reports`, {
+    headers: { "x-api-key": key },
+  });
+  const text = answer.ok ? await answer.text() : answer.statusText;
+  return `${answer.status} ${text}`;
+}
+
+const ada = await keyFor("ada");
+console.log(`Ada's key: ${ada.slice(0, 6)}…`);
+for (let call = 1; call <= 4; call++) {
+  console.log(`Ada, call ${call}: ${await report(ada)}`);
+}
+
+const bob = await keyFor("bob");
+console.log(`Bob: ${await report(bob)}`);
+console.log(`A made-up key: ${await report("myapp_nope")}`);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Ada's key: myapp_…
+Ada, call 1: 200 {"key":"ada's laptop"}
+Ada, call 2: 200 {"key":"ada's laptop"}
+Ada, call 3: 200 {"key":"ada's laptop"}
+Ada, call 4: 429 Too Many Requests
+Bob: 200 {"key":"bob's laptop"}
+A made-up key: 401 Unauthorized
+```
+
+- **`/api-key/create`** answers the whole key once. Show it to the person then, and tell them to keep it: better-auth cannot show it again.
+- **Ada's fourth call in a minute** is refused with `429` by @bunnery/security, before your route runs.
+- **Bob's key** has its own count, so his call goes through.
+- **A key better-auth did not make** is refused with `401` by your route. The first terminal shows better-auth's own log line for it.
+
+## Go live
+
+1. **Give paying customers more.** [Tiered API rate limits and leaked keys in Bun](/security/api-keys/) gives each plan its own limit, and bans a key that is used from too many places at once.
+2. **Remove `internal: false`**, and set `trustProxy` behind a proxy, as [Find the visitor's real IP address in Bun](/common/behind-a-proxy/) shows.
+3. **Set the secret and the address**, as [the quick start's last steps](/auth/quick-start/) say.
+
+## Next
+
+[Tiered API rate limits and leaked keys in Bun](/security/api-keys/) shows the other things @bunnery/security does with a key once `identify` names it.

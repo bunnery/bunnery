@@ -1,0 +1,236 @@
+---
+title: Let people change their e-mail address
+navTitle: Change the e-mail address
+description: Let signed-in people change their e-mail address on @bunnery/ui's account page, confirmed by a link to the new address and approved from the old one first.
+related:
+  - /ui/how-to/let-people-manage-their-account/
+  - /ui/how-to/send-sign-in-emails/
+  - /ui/how-to/change-an-unconfirmed-email/
+---
+
+People change jobs, providers and names, and their e-mail address with them. better-auth changes an address safely by e-mail: the new address is confirmed by a link sent to it, and someone whose current address is confirmed first approves the change from there, so a stolen session alone cannot move an account to an attacker's address. @bunnery/ui's account page offers the change once your app can send those e-mails.
+
+> **You will need** a way to send e-mail from your app. This guide uses a stand-in that keeps the messages in memory, so you can follow their links.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir change-email
+cd change-email
+bun init -y
+bun add @bunnery/common @bunnery/auth @bunnery/ui better-auth zod
+```
+
+## 2. Send the e-mails
+
+Create `mail.ts`, the stand-in mailer. Your app calls its own mail service here:
+
+```ts title="mail.ts" from="examples/docs/ui/how-to/let-people-change-their-email/mail.ts"
+// A stand-in mailer for this guide: it keeps each message in memory.
+// Your app sends them with its own mailer instead.
+export interface Mail {
+  /** Who it goes to. */
+  readonly to: string;
+  /** What it asks. */
+  readonly subject: string;
+  /** The link in it. */
+  readonly url: string;
+}
+
+export const outbox: Mail[] = [];
+
+export function send(mail: Mail): Promise<void> {
+  outbox.push(mail);
+  console.log(`Mail to ${mail.to}: ${mail.subject}`);
+  return Promise.resolve();
+}
+```
+
+Create `auth.ts`:
+
+```ts title="auth.ts" from="examples/docs/ui/how-to/let-people-change-their-email/auth.ts"
+import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
+import { send } from "./mail";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  // Make your own: openssl rand -base64 32
+  secret: Bun.env.BETTER_AUTH_SECRET ?? "change-me-to-a-long-random-secret",
+  database: memoryAdapter({
+    user: [],
+    session: [],
+    account: [],
+    verification: [],
+  }),
+  emailAndPassword: { enabled: true },
+  // The sender a change of address needs: the link that confirms the
+  // new address goes there. Without it, every change is refused.
+  emailVerification: {
+    sendVerificationEmail: ({ user, url }) =>
+      send({ to: user.email, subject: "Confirm this address", url }),
+  },
+  user: {
+    changeEmail: {
+      enabled: true,
+      // Someone whose address is confirmed approves the change from it.
+      sendChangeEmailConfirmation: ({ user, newEmail, url }) =>
+        send({
+          to: user.email,
+          subject: `Approve the change to ${newEmail}`,
+          url,
+        }),
+    },
+  },
+  onAPIError: { throw: true },
+  advanced: { ipAddress: { ipAddressHeaders: ["x-bun-auth-client-ip"] } },
+});
+```
+
+- **`emailVerification.sendVerificationEmail`** is the one a change needs: it sends the link that confirms the new address. Without it, better-auth refuses every change, and the account page leaves the change out.
+- **`changeEmail.sendChangeEmailConfirmation`** sends the approval link to the address someone has now, when that address is confirmed. Leave it out and only the new address is asked, so whoever holds a session can move the account to an address they own.
+- **The address changes only when the new one is confirmed**, so a typing mistake never locks anyone out.
+
+## 3. Serve the pages
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/let-people-change-their-email/server.ts"
+import { mountAuth } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
+import { authUi } from "@bunnery/ui/auth";
+import { auth } from "./auth";
+import { outbox } from "./mail";
+
+// Ada, with her address already confirmed.
+const { user } = await auth.api.signUpEmail({
+  body: {
+    name: "Ada",
+    email: "ada@example.com",
+    password: "correct-horse-battery",
+  },
+});
+const context = await auth.$context;
+await context.internalAdapter.updateUser(user.id, { emailVerified: true });
+
+const app = new BunHttpAdapter();
+const ui = authUi({
+  auth,
+  basePath: "/auth",
+  afterSignIn: "/auth/account/security",
+});
+app.use(ui.basePath, ui.router);
+mountAuth(app, auth);
+
+// For this guide only: the stand-in mailer's messages, to follow their links.
+app.get("/outbox", (_req, res) => {
+  res.json(outbox);
+});
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/auth/sign-in");
+```
+
+The `/outbox` route is for this guide only: it lets the next script read the stand-in mailer's messages. Leave it out of your app.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/auth/sign-in
+```
+
+## 4. Change an address
+
+Create `try.ts`. It asks for a new address as the account page does, then clicks each e-mail's link as Ada would:
+
+```ts title="try.ts" from="examples/docs/ui/how-to/let-people-change-their-email/try.ts"
+import { z } from "zod";
+
+const site = "http://localhost:3000";
+const Config = z.object({
+  description: z.object({ account: z.object({ changeEmail: z.boolean() }) }),
+});
+const Outbox = z.array(
+  z.object({ to: z.string(), subject: z.string(), url: z.string() }),
+);
+const Session = z.object({ user: z.object({ email: z.string() }) }).nullable();
+
+const config = Config.parse(
+  await (await fetch(`${site}/auth/config.json`)).json(),
+);
+console.log(
+  `The account page offers the change: ${config.description.account.changeEmail}`,
+);
+
+// Ada signs in and asks for a new address, as the account page does.
+const signedIn = await fetch(`${site}/api/auth/sign-in/email`, {
+  method: "POST",
+  headers: { "content-type": "application/json", origin: site },
+  body: JSON.stringify({
+    email: "ada@example.com",
+    password: "correct-horse-battery",
+  }),
+});
+const cookie = signedIn.headers.getSetCookie()[0]?.split(";")[0] ?? "";
+const headers = { cookie, origin: site, "content-type": "application/json" };
+const asked = await fetch(`${site}/api/auth/change-email`, {
+  method: "POST",
+  headers,
+  body: JSON.stringify({
+    newEmail: "ada@lovelace.example",
+    callbackURL: "/auth/account",
+  }),
+});
+console.log(`Asked for ada@lovelace.example: ${asked.status}`);
+
+// Each message's link, followed as Ada would click it.
+const email = async () => {
+  const answer = await fetch(`${site}/api/auth/get-session`, { headers });
+  return Session.parse(await answer.json())?.user.email;
+};
+let read = 0;
+for (let step = 0; step < 2; step += 1) {
+  const mail = Outbox.parse(await (await fetch(`${site}/outbox`)).json()).slice(
+    read,
+  );
+  read += mail.length;
+  for (const { to, subject, url } of mail) {
+    await fetch(url, { headers, redirect: "manual" });
+    console.log(`${to}: "${subject}", clicked. Address now: ${await email()}`);
+  }
+}
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+The account page offers the change: true
+Asked for ada@lovelace.example: 200
+ada@example.com: "Approve the change to ada@lovelace.example", clicked. Address now: ada@example.com
+ada@lovelace.example: "Confirm this address", clicked. Address now: ada@lovelace.example
+```
+
+Two e-mails, in order: the approval to the old address, which changes nothing yet, then the confirmation to the new one, which makes the change.
+
+## 5. In the browser
+
+Open `http://localhost:3000/auth/sign-in` and sign in as `ada@lovelace.example` with `correct-horse-battery`. The **Security** page has **Change e-mail**: give it a new address, and the server's terminal shows the approval e-mail to the current one.
+
+## Good to know
+
+- **Someone who never confirmed their address** gets only the confirmation e-mail, to the new address.
+- **An address someone else already has** answers 200 as well and changes nothing, so the form cannot be used to learn who has an account.
+- **The links expire**, after better-auth's `emailVerification.expiresIn` (an hour by default). An expired one changes nothing; ask again.
+- **Without any e-mail sender**, the change can still work for unconfirmed addresses: [Change an unconfirmed address without e-mail](/ui/how-to/change-an-unconfirmed-email/).
+
+## Next
+
+[Let people manage their account and devices](/ui/how-to/let-people-manage-their-account/) covers the rest of the account pages: the profile, the password and the devices.

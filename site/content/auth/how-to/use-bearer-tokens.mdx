@@ -1,0 +1,162 @@
+---
+title: Sign in a mobile app with bearer tokens in Bun
+navTitle: Bearer tokens
+description: Let an app with no cookies sign in to better-auth on Bun and send its session as a bearer token, then read the same signed-in user on your routes.
+related:
+  - /auth/sessions/
+  - /auth/protecting-routes/
+  - /auth/how-to/issue-api-keys/
+---
+
+A browser keeps better-auth's session cookie and sends it back by itself. A mobile app, a command-line tool or a game often keeps no cookies. In this recipe better-auth's bearer plugin hands such an app its session as a token, the app sends the token in each request's `Authorization` header, and your routes see the same signed-in user as they would with a cookie.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir token-app
+cd token-app
+bun init -y
+bun add better-auth @bunnery/auth
+bun add @bunnery/common @bunnery/sql
+```
+
+## 2. Set up better-auth
+
+Create `auth.ts`. It is the quick start's instance, with one plugin more:
+
+```ts title="auth.ts" from="examples/docs/auth/how-to/use-bearer-tokens/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { betterAuth } from "better-auth";
+import { bearer } from "better-auth/plugins";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  emailAndPassword: { enabled: true },
+  plugins: [bearer()],
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+**`bearer()`** does two things. It adds a `set-auth-token` header to every answer that signs someone in, holding the session's token. And it reads an `Authorization: Bearer …` header on a request as if the session cookie had come with it.
+
+## 3. Write the server
+
+Create `server.ts`. It is the quick start's server: nothing in it changes for tokens.
+
+```ts title="server.ts" from="examples/docs/auth/how-to/use-bearer-tokens/server.ts"
+import type { AuthRequest } from "@bunnery/auth";
+import type { BunResponse } from "@bunnery/common";
+import { mountAuth, requireSession } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
+import { auth } from "./auth";
+
+const app = new BunHttpAdapter();
+mountAuth(app, auth);
+
+app.get(
+  "/me",
+  requireSession(auth),
+  (req: AuthRequest<typeof auth>, res: BunResponse) => {
+    res.json({ email: req.user?.email });
+  },
+);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+`requireSession(auth)` asks better-auth for the session with the request's headers, so it accepts a bearer token and a cookie alike.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Sign in without cookies
+
+Create `try.ts`. It plays the app: it signs up, signs in, keeps the token, calls `/me` with it, and signs out:
+
+```ts title="try.ts" from="examples/docs/auth/how-to/use-bearer-tokens/try.ts"
+const base = "http://localhost:3000";
+const json = { "content-type": "application/json" };
+const ada = {
+  name: "Ada",
+  email: "ada@example.com",
+  password: "correct horse battery staple",
+};
+
+// The app signs up once, then signs in. It keeps no
+// cookie: it keeps the token from the answer's header.
+await fetch(`${base}/api/auth/sign-up/email`, {
+  method: "POST",
+  headers: json,
+  body: JSON.stringify(ada),
+});
+const signedIn = await fetch(`${base}/api/auth/sign-in/email`, {
+  method: "POST",
+  headers: json,
+  body: JSON.stringify(ada),
+});
+const token = signedIn.headers.get("set-auth-token") ?? "";
+console.log(`Sign in: ${signedIn.status}`);
+console.log(`Got a token: ${token.length > 0}`);
+
+// Each call sends it in the Authorization header.
+const bearer = { authorization: `Bearer ${token}` };
+const me = await fetch(`${base}/me`, { headers: bearer });
+console.log(`/me with it: ${me.status} ${await me.text()}`);
+
+const none = await fetch(`${base}/me`);
+console.log(`/me without it: ${none.status}`);
+
+// Signing out ends the session the token stands for.
+await fetch(`${base}/api/auth/sign-out`, {
+  method: "POST",
+  headers: bearer,
+});
+const after = await fetch(`${base}/me`, { headers: bearer });
+console.log(`/me after signing out: ${after.status}`);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Sign in: 200
+Got a token: true
+/me with it: 200 {"email":"ada@example.com"}
+/me without it: 401
+/me after signing out: 401
+```
+
+- **The token is the session.** It works as long as the session does: seven days by default, renewed as it is used. Signing out ends the session, so the token stops working at once.
+- **Keep it where the platform keeps secrets**: the iOS Keychain, Android's Keystore, or the operating system's credential store. Anyone who holds the token is signed in as that person.
+- **A token is not an API key.** It belongs to one sign-in and ends with it. For a long-lived key a person makes for a script, see [Issue API keys to your users with better-auth](/auth/how-to/issue-api-keys/).
+
+## Go live
+
+1. **Serve it over `https://` only.** A token sent in plain HTTP can be read on the way.
+2. **For a web page on another origin**, prefer cookies, as [Use better-auth from a frontend on another domain](/auth/how-to/call-better-auth-from-another-origin/) shows. A page's script can only read the `set-auth-token` header when your CORS answer lists it in `Access-Control-Expose-Headers`, and a token kept in the page's storage can be stolen by any script that runs there.
+3. **Set the secret and the address**, as [the quick start's last steps](/auth/quick-start/) say.
+
+## Next
+
+[Read the signed-in user in a Bun server](/auth/sessions/) shows what else a route can read from the session.

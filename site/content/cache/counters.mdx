@@ -1,0 +1,110 @@
+---
+title: Count page views and hits with a Bun cache
+navTitle: Counters
+description: Keep counters in @bunnery/cache with increment and decrement, shared by every server on Redis or SQL, in a window that starts once and does not slide.
+related:
+  - /cache/get-and-set/
+  - /cache/how-to/share-a-rate-limit/
+  - /cache/how-to/use-sqlite/
+  - /cache/distinct-counts/
+---
+
+A page view counter looks like a get, an add and a set. With two servers it loses counts: both read 41, both write 42. A cache counter adds in one step on the server that keeps it, so every server's views count, and it can carry a window of its own, such as "five sign-in tries an hour".
+
+A counter is like a tally clicker on a door: everyone who comes in presses the same one, and nobody has to read the number first.
+
+## When to use it
+
+- **Counts many processes share:** views, downloads, API calls per key, failed sign-ins per account.
+- **A count in a fixed window:** the window starts with the first count and ends on time, however busy it gets.
+- **Not a rate limit for requests on its own.** @bunnery/common's `throttle()` already does that over these counters: see [Share one rate limit across Bun servers](/cache/how-to/share-a-rate-limit/).
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir page-views
+cd page-views
+bun init -y
+bun add @bunnery/cache
+```
+
+## 2. Write the program
+
+Create `views.ts`. The counters live in a SQLite file, so every process on the machine shares them:
+
+```ts title="views.ts" from="examples/docs/cache/counters/views.ts"
+import { createCache, sqliteDriver } from "@bunnery/cache";
+
+// Counter keys hold numbers, and only numbers.
+interface Schema {
+  [key: `views:${string}`]: number;
+  [key: `tries:${string}`]: number;
+}
+
+// One SQLite file, shared by every process on this machine.
+const cache = createCache<Schema>({
+  driver: sqliteDriver({ path: "counters.sqlite" }),
+});
+
+// 1. Count three views of the home page.
+for (let view = 0; view < 3; view += 1) {
+  await cache.increment("views:/home");
+}
+const views = await cache.get("views:/home");
+console.log(`Home page views so far: ${views}`);
+
+// 2. A window of one second, set when the counter is created.
+await cache.delete("tries:ada");
+const window = { ttl: 1_000 };
+const first = await cache.increment("tries:ada", 1, window);
+await Bun.sleep(600);
+const second = await cache.increment("tries:ada", 1, window);
+console.log(`Tries at 0 and 0.6 s: ${first}, ${second}`);
+
+// The second try did not move the end: at 1.1 s it is gone.
+await Bun.sleep(500);
+const later = await cache.increment("tries:ada", 1, window);
+console.log(`Tries at 1.1 s: ${later} (a new window)`);
+
+// 3. Take one back, as when a sign-in try is refunded.
+const refunded = await cache.decrement("tries:ada");
+console.log(`After a refund: ${refunded}`);
+
+await cache.close();
+```
+
+- **`increment(key, by, { ttl })`** adds `by` (1 when left out) and answers the new value. A key that does not exist starts at 0.
+- **`decrement(key, by)`** is `increment(key, -by)`.
+- **The `ttl` applies only when the counter is created.** Later increments leave the end where it was, so a window of one hour ends one hour after its first count. A count kept up all hour does not keep it open.
+- **`get` on a counter key** answers its number. The schema's `views:` and `tries:` keys are typed `number`, so `increment` refuses a key whose value is anything else.
+- **A counter carries no tags**, so `invalidateTags` leaves it alone. `delete(key)` removes it.
+
+## 3. Run it twice
+
+```sh title="Terminal"
+bun views.ts
+bun views.ts
+```
+
+```text title="You should see"
+Home page views so far: 3
+Tries at 0 and 0.6 s: 1, 2
+Tries at 1.1 s: 1 (a new window)
+After a refund: 0
+Home page views so far: 6
+Tries at 0 and 0.6 s: 1, 2
+Tries at 1.1 s: 1 (a new window)
+After a refund: 0
+```
+
+The second run starts at 3 views: the count is in the file, not in the process. The try counter starts again each run, because the program deletes it first.
+
+## Go live
+
+- **Share it between servers** by giving the cache a driver every server reaches: Redis, Postgres, MySQL, MariaDB or MongoDB. The add is one step on each: a Lua script on Redis, an upsert that returns the new value on SQL. See [Use Postgres as a cache in Bun](/cache/how-to/use-postgres/).
+- **Check the driver.** Counters need a driver that adds in one step. The custom-driver wrapper `fromSimpleDriver` and the Cloudflare KV driver have none, and `increment` throws `UnsupportedOperationError` there. S3 and Azure Blob Storage count with conditional writes, one request or more per count.
+- **A failure throws.** Unlike `get`, which answers a miss when the cache server is down, `increment` rejects, so a lost count is never silent. Catch it where a count may be lost.
+
+## Next
+
+[Count unique visitors with HyperLogLog in Bun](/cache/distinct-counts/) counts how many different people came, not how many visits.

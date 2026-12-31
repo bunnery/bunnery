@@ -1,0 +1,199 @@
+---
+title: Migrate from BentoCache to @bunnery/cache
+navTitle: From BentoCache
+description: "Move a BentoCache setup to @bunnery/cache: memory and shared tiers, the bus, grace periods as stale-if-error, and factories as getOrSet loaders on any driver."
+related:
+  - /cache/tiers/
+  - /cache/stale-while-revalidate/
+  - /cache/how-to/move-from-cache-manager/
+  - /cache/soft-purge/
+---
+
+BentoCache and @bunnery/cache are built on the same ideas: a memory layer in front of a shared store, a bus that keeps the memory layers in step, one load for many callers, and old values served while new ones load. Moving is mostly renaming. This guide runs the same program on both, then maps each BentoCache option.
+
+## 1. Run the program on BentoCache
+
+```sh title="Terminal"
+mkdir leave-bentocache
+cd leave-bentocache
+bun init -y
+bun add bentocache@1.6.1
+```
+
+Create `before.ts`. A prices service, which goes down halfway, sits behind a cache with a grace period:
+
+```ts title="before.ts" from="examples/docs/move-from/cache/how-to/move-from-bentocache/before.ts"
+import { BentoCache, bentostore } from "bentocache";
+import { memoryDriver } from "bentocache/drivers/memory";
+
+// The prices service: it counts its builds, and can go down.
+let builds = 0;
+let serviceUp = true;
+async function loadPrices() {
+  builds += 1;
+  await Bun.sleep(50);
+  if (!serviceUp) throw new Error("the prices service is down");
+  return `prices v${builds}`;
+}
+
+const bento = new BentoCache({
+  default: "app",
+  stores: {
+    app: bentostore().useL1Layer(memoryDriver({ maxItems: 1_000 })),
+  },
+});
+
+const prices = () =>
+  bento.getOrSet({
+    key: "prices",
+    factory: loadPrices,
+    ttl: "100ms",
+    grace: "1h", // keep serving the old value for an hour
+    tags: ["catalog"],
+  });
+
+console.log(`First read: ${await prices()}`);
+
+// 1. Past its ttl: the old value at once, a build behind it.
+await Bun.sleep(150);
+console.log(`Stale read: ${await prices()}`);
+await Bun.sleep(100);
+console.log(`A moment later: ${await prices()}`);
+
+// 2. The service goes down: the last value is kept.
+serviceUp = false;
+await Bun.sleep(150);
+console.log(`Service down: ${await prices()}`);
+await Bun.sleep(100);
+console.log(`Still down: ${await prices()}`);
+
+await bento.disconnect();
+```
+
+```sh title="Terminal"
+bun before.ts
+```
+
+```text title="You should see"
+First read: prices v1
+Stale read: prices v1
+A moment later: prices v2
+Service down: prices v2
+Still down: prices v2
+```
+
+## 2. Run it on @bunnery/cache
+
+```sh title="Terminal"
+bun add @bunnery/cache
+```
+
+Create `after.ts`:
+
+```ts title="after.ts" from="examples/docs/move-from/cache/how-to/move-from-bentocache/after.ts"
+import { createCache, memoryDriver } from "@bunnery/cache";
+
+// The prices service: it counts its builds, and can go down.
+let builds = 0;
+let serviceUp = true;
+async function loadPrices() {
+  builds += 1;
+  await Bun.sleep(50);
+  if (!serviceUp) throw new Error("the prices service is down");
+  return `prices v${builds}`;
+}
+
+interface Schema {
+  prices: string;
+}
+
+const cache = createCache<Schema>({
+  driver: memoryDriver({ maxEntries: 1_000 }),
+});
+
+const hour = 3_600_000;
+const prices = () =>
+  cache.getOrSet("prices", loadPrices, {
+    ttl: 100,
+    staleWhileRevalidate: hour, // old value at once, build behind
+    staleIfError: hour, // old value when the build fails
+    tags: ["catalog"],
+  });
+
+console.log(`First read: ${await prices()}`);
+
+// 1. Past its ttl: the old value at once, a build behind it.
+await Bun.sleep(150);
+console.log(`Stale read: ${await prices()}`);
+await Bun.sleep(100);
+console.log(`A moment later: ${await prices()}`);
+
+// 2. The service goes down: the last value is kept.
+serviceUp = false;
+await Bun.sleep(150);
+console.log(`Service down: ${await prices()}`);
+await Bun.sleep(100);
+console.log(`Still down: ${await prices()}`);
+
+await cache.close();
+```
+
+```sh title="Terminal"
+bun after.ts
+```
+
+```text title="You should see"
+First read: prices v1
+Stale read: prices v1
+A moment later: prices v2
+Service down: prices v2
+Still down: prices v2
+```
+
+The same answers, in the same order:
+
+- **A grace period does two jobs in BentoCache.** With its default soft timeout of 0, a value past its `ttl` is answered at once while the factory runs behind it: that is `staleWhileRevalidate`. When the factory fails, the old value is answered instead: that is `staleIfError`. Give both the length of your grace period.
+- **After a failed build,** BentoCache waits `graceBackoff` before it tries again, and @bunnery/cache waits `failSafeBackoff`, 10 seconds by default.
+
+## What each option becomes
+
+| BentoCache                                                | @bunnery/cache                                                                      |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `bentostore().useL1Layer(memoryDriver(…))` alone          | `createCache({ driver: memoryDriver(…) })`                                          |
+| `useL1Layer(…)` with `useL2Layer(redisDriver(…))`         | `createCache({ driver: redisDriver(…), l1: { maxEntries } })`                       |
+| `useBus(…)`                                               | the bus is on by default with an `l1`, over the driver's own; or `bus: redisBus(…)` |
+| `maxItems`, `maxSize`                                     | `memoryDriver({ maxEntries, maxBytes })`, or `l1: { maxEntries, maxBytes }`         |
+| `ttl: "100ms"`, `"1h"`                                    | milliseconds: `ttl: 100`, `3_600_000`                                               |
+| `getOrSet({ key, factory, … })`                           | `getOrSet(key, loader, { … })`, or `wrap(fn, { key })`                              |
+| `getOrSetForever`                                         | `getOrSet` with `ttl: null`                                                         |
+| `grace`                                                   | `staleIfError`, with `staleWhileRevalidate` for the soft timeout of 0               |
+| `graceBackoff`                                            | `failSafeBackoff`                                                                   |
+| `timeout` (the soft timeout)                              | `softTimeout`                                                                       |
+| `hardTimeout`                                             | `hardTimeout`                                                                       |
+| `tags` with `deleteByTag({ tags })`                       | `tags` with `invalidateTags(tags)`                                                  |
+| `expire({ key })`, keeping the entry for its grace period | a soft purge: `invalidateTags(tags, { mode: "stale" })` with `softPurge: true`      |
+| `namespace("users")`                                      | `cache.namespace("users")`                                                          |
+| `disconnect()`                                            | `close()`                                                                           |
+
+- **Stores become drivers.** BentoCache names its stores and picks a default; @bunnery/cache makes one cache per store. For two stores, make two caches.
+- **The memory layer copies values.** `l1` stores a copy, so changing an object after `set` doesn't change what is cached.
+- **Factories become loaders.** A loader gets a context too: its `signal` is aborted when every caller has given up, and `noStore()` answers the value without caching it. In place of `fail()`, throw: with `staleIfError`, the old value is answered.
+
+## Later: more than one server
+
+Swap the memory driver for a shared one, and keep a memory copy in each process:
+
+```ts
+import { createCache, redisDriver } from "@bunnery/cache";
+
+const cache = createCache({
+  driver: redisDriver({ url: Bun.env.REDIS_URL }),
+  l1: { maxEntries: 1_000 }, // a memory copy in each process
+});
+```
+
+The bus rides on Redis, so every process drops its copy when one of them changes a key. [Add an in-memory cache in front of Redis](/cache/tiers/) explains how the copies stay in step.
+
+## Next
+
+[Stale-while-revalidate caching in Bun](/cache/stale-while-revalidate/) covers the stale windows, refresh-ahead and the fail-safe backoff in full.

@@ -1,0 +1,157 @@
+---
+title: Add a security dashboard to your Bun app
+navTitle: Security dashboard
+description: Serve @bunnery/ui's security dashboard beside @bunnery/security's control plane in one Bun app, on a memory store, and open its traffic and bans screens.
+related:
+  - /security/control-plane/
+  - /auth/how-to/sign-in-to-the-security-dashboard/
+  - /ui/quick-start/
+---
+
+@bunnery/security decides every request in your app, but its decisions happen out of sight. Its control plane keeps the rules, the bans and the events, and @bunnery/ui has a ready-made dashboard to show them. In this guide you serve both from one file, sign in as an admin, ban an address and see the ban on the dashboard.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later and a web browser. Nothing is built: the dashboard comes ready to serve.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir security-dashboard
+cd security-dashboard
+bun init -y
+bun add @bunnery/common @bunnery/security @bunnery/ui
+```
+
+- **@bunnery/security** has the control plane, `createSecurityApi`: the API that holds what the dashboard shows.
+- **@bunnery/ui** has the dashboard, `securityUi`.
+- **@bunnery/common** serves them both.
+
+## 2. Serve the API and the dashboard
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/add-a-security-dashboard/server.ts"
+import { generateKeyPairSync } from "node:crypto";
+import { createSecurityApi, secureAdmin } from "@bunnery/security/control";
+import type { Operator } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
+import { securityUi } from "@bunnery/ui/security";
+
+// Who may use the dashboard, by a token in a cookie.
+// Your app's own sign-in replaces this.
+const operators: Record<string, Operator> = {
+  "ada-token": { id: "ada", name: "Ada" },
+};
+const cookie = (header: string | null) =>
+  new Bun.CookieMap(header ?? "").get("operator") ?? "";
+const operatorOf = (header: string | null) => operators[cookie(header)] ?? null;
+
+// A new signing key. Keep real ones in your secret store.
+const newKey = () => generateKeyPairSync("ed25519").privateKey;
+
+// The API: it holds the rules, bans and events.
+const api = createSecurityApi({
+  store: memoryStore(),
+  basePath: "/security-api",
+  authenticate: (req) => operatorOf(req.get("cookie")),
+  owners: ["ada"],
+  allowWithoutStepUp: true,
+  signing: { keyId: "bundles-1", privateKey: newKey() },
+  audit: {
+    signing: { keyId: "audit-1", privateKey: newKey() },
+    allowNoExternalCheckpoints: true,
+  },
+  bans: { secret: "replace-me-with-32-random-characters" },
+});
+
+// The dashboard: the page that shows what the API holds.
+const ui = securityUi({ api, basePath: "/security" });
+
+// Both, on this computer only.
+const admin = await secureAdmin({ port: 3000, api, ui });
+
+// Opening /sign-in/ada-token signs your browser in as Ada.
+admin.adapter.get("/sign-in/:token", (req, res) => {
+  const value = `operator=${req.params.token}`;
+  res.setHeader("Set-Cookie", `${value}; Path=/; HttpOnly`);
+  res.redirect("/security/");
+});
+
+console.log(`Open ${admin.url}/sign-in/ada-token`);
+```
+
+- **`createSecurityApi`** is the control plane's API, at `/security-api`. `memoryStore()` keeps everything in memory, so it forgets it all when it stops.
+- **`authenticate`** says who is calling: the **operator** (a person allowed to use the control plane) whose token is in the `operator` cookie. `owners` gives Ada every permission.
+- **`securityUi`** is the dashboard, at `/security`. It holds no data and no secrets: every screen asks the API, and the API checks each permission itself. The dashboard only hides what the operator may not use.
+- **`secureAdmin`** serves both on `127.0.0.1`, your own computer only. A control plane never faces the internet.
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://127.0.0.1:3000/sign-in/ada-token
+```
+
+## 3. Check what it serves
+
+In a second terminal, ask for a screen of the dashboard. Every address under `/security` answers the same page, which then draws the screen:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code} %{content_type}\n" http://127.0.0.1:3000/security/bans
+```
+
+```text title="You should see"
+200 text/html; charset=utf-8
+```
+
+The page is served to anyone, but it holds nothing. The data comes from the API, which refuses a caller who is not signed in:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3000/security-api/bans
+```
+
+```text title="You should see"
+401
+```
+
+## 4. Ban an address
+
+Ban `203.0.113.7` as Ada, the way the dashboard's Bans screen does. Every change carries the header `x-bun-security-csrf`, which a page on another site cannot add:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code}\n" -H "cookie: operator=ada-token" -H "x-bun-security-csrf: 1" -H "content-type: application/json" -d '{"ip":"203.0.113.7","reason":"Too many failed sign-ins"}' http://127.0.0.1:3000/security-api/bans
+```
+
+```text title="You should see"
+201
+```
+
+```sh title="Terminal"
+curl -s -H "cookie: operator=ada-token" http://127.0.0.1:3000/security-api/bans | grep -o '"subject":{[^}]*}'
+```
+
+```text title="You should see"
+"subject":{"type":"ip","value":"203.0.113.7"}
+```
+
+## 5. Open the dashboard
+
+Open `http://127.0.0.1:3000/sign-in/ada-token` in your browser. It sets Ada's cookie and sends you to the dashboard:
+
+- **Analytics**, the first screen, shows the traffic your services report, what they refused and who was refused most. It is empty until a service connects; [Manage security for many Bun services](/security/control-plane/) connects one.
+- **Bans**, in the menu, lists `203.0.113.7` with its reason, who made it and when it ends. Its **Lift** button ends the ban, and **New ban** makes another.
+
+The menu also reaches the policies, rules, lists, events, the audit log, approvals, agents, partners and alerts. Each screen appears only for an operator with its permission.
+
+## Before you put it online
+
+- **Replace the cookie tokens with your own sign-in.** [Sign in to the security dashboard with better-auth](/auth/how-to/sign-in-to-the-security-dashboard/) makes each signed-in admin an operator.
+- **Keep the data:** a SQLite or Postgres store from `@bunnery/security/store` in place of `memoryStore()`.
+- **Keep the keys and the `bans.secret`** in your secret store, the same on every restart. A new signing key each start makes your services refuse the rules.
+- **Turn off `allowWithoutStepUp`**, so a dangerous change asks for a second factor: [Confirm risky security changes with a step-up](/ui/how-to/confirm-risky-changes-with-step-up/).
+
+## Next
+
+[Manage security for many Bun services](/security/control-plane/) connects your apps to this control plane, so their traffic and refusals reach the dashboard.

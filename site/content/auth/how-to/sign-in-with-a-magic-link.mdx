@@ -1,0 +1,178 @@
+---
+title: Send magic sign-in links from a Bun server
+navTitle: Magic links
+description: Let people sign in from a link in an e-mail, with no password, using better-auth's magic link plugin on Bun. The link prints in your terminal while you try it.
+related:
+  - /auth/quick-start/
+  - /ui/how-to/send-sign-in-emails/
+  - /auth/how-to/limit-sign-in-attempts/
+---
+
+A password is one more thing for people to forget. With a magic link, someone types their e-mail address, gets a link, and opening the link signs them in. In this recipe better-auth's magic link plugin makes the links, and a stand-in for an e-mail service prints each one in your terminal.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir magic-app
+cd magic-app
+bun init -y
+bun add better-auth @bunnery/auth
+bun add @bunnery/common @bunnery/sql
+```
+
+## 2. A stand-in for e-mail
+
+Create `mail.ts`. A real app sends the message with an e-mail service; this one prints it, and keeps the last message in `mail.txt` so a script can open the link:
+
+```ts title="mail.ts" from="examples/docs/auth/how-to/sign-in-with-a-magic-link/mail.ts"
+// Stands in for an e-mail service while you try the app.
+// It prints each message and keeps the last in mail.txt.
+export async function sendMail(to: string, text: string) {
+  console.log(`To ${to}: ${text}`);
+  await Bun.write("mail.txt", text);
+}
+```
+
+## 3. Set up better-auth
+
+Create `auth.ts`:
+
+```ts title="auth.ts" from="examples/docs/auth/how-to/sign-in-with-a-magic-link/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { betterAuth } from "better-auth";
+import { magicLink } from "better-auth/plugins";
+import { sendMail } from "./mail";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  plugins: [
+    magicLink({
+      expiresIn: 600, // seconds: the link works for 10 minutes
+      sendMagicLink: async ({ email, url }) => {
+        await sendMail(email, url);
+      },
+    }),
+  ],
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+- **`magicLink`** adds two routes: `/sign-in/magic-link`, which sends a link, and `/magic-link/verify`, which the link opens.
+- **`sendMagicLink`** is your code. better-auth calls it with the person's address and the link.
+- **`expiresIn`** is how long a link works, in seconds. The default is 300, five minutes.
+
+There is no `emailAndPassword` here: the link is the only way in. Someone who opens a link for an address with no account gets a new account. Set `disableSignUp: true` in `magicLink` to sign in existing accounts only.
+
+## 4. Write the server
+
+Create `server.ts`. It is the quick start's server, with one page for signed-in people:
+
+```ts title="server.ts" from="examples/docs/auth/how-to/sign-in-with-a-magic-link/server.ts"
+import type { AuthRequest } from "@bunnery/auth";
+import type { BunResponse } from "@bunnery/common";
+import { mountAuth, requireSession } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
+import { auth } from "./auth";
+
+const app = new BunHttpAdapter();
+mountAuth(app, auth);
+
+app.get(
+  "/me",
+  requireSession(auth),
+  (req: AuthRequest<typeof auth>, res: BunResponse) => {
+    res.json({ email: req.user?.email });
+  },
+);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 5. Sign in from the link
+
+Create `try.ts`. It asks for a link, opens it as Ada would from her inbox, then opens it a second time:
+
+```ts title="try.ts" from="examples/docs/auth/how-to/sign-in-with-a-magic-link/try.ts"
+const base = "http://localhost:3000";
+
+// 1. Ask for a link, as the sign-in form would.
+const asked = await fetch(`${base}/api/auth/sign-in/magic-link`, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({
+    email: "ada@example.com",
+    callbackURL: "/me",
+  }),
+});
+console.log(`Ask for a link: ${asked.status} ${await asked.text()}`);
+
+// 2. Open the link, as Ada would from her inbox.
+const link = await Bun.file("mail.txt").text();
+const opened = await fetch(link, { redirect: "manual" });
+const to = opened.headers.get("location");
+console.log(`Open it: ${opened.status}, on to ${to}`);
+
+const cookie = opened.headers
+  .getSetCookie()
+  .map((line) => line.split(";")[0])
+  .join("; ");
+const me = await fetch(`${base}/me`, { headers: { cookie } });
+console.log(`/me: ${me.status} ${await me.text()}`);
+
+// 3. A link works once.
+const again = await fetch(link, { redirect: "manual" });
+console.log(`Again: ${again.headers.get("location")}`);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Ask for a link: 200 {"status":true}
+Open it: 302, on to http://localhost:3000/me
+/me: 200 {"email":"ada@example.com"}
+Again: http://localhost:3000/me?error=INVALID_TOKEN
+```
+
+The first terminal shows the message the stand-in "sent", with a different token each time:
+
+```text
+To ada@example.com: http://localhost:3000/api/auth/magic-link/verify?token=…&callbackURL=%2Fme
+```
+
+- **Opening the link** sets the session cookie and sends the browser on to `callbackURL`, here `/me`.
+- **A link works once.** The second time, better-auth sends the browser to the same page with `?error=INVALID_TOKEN`, so your page can say the link has been used.
+
+## Go live
+
+1. **Send real e-mail.** Replace `sendMail` with your e-mail service's call. Keep the message short: the link, and how long it works.
+2. **Set the secret and the address**, as [the quick start's last steps](/auth/quick-start/) say: `BETTER_AUTH_SECRET`, and a `baseURL` that starts with `https://`.
+3. **Limit how many links one address gets.** Anyone can type someone else's address. [Limit better-auth sign-in attempts](/auth/how-to/limit-sign-in-attempts/) counts sign-ins with @bunnery/security. Its `authSignInProfiles` does not mark the magic link route on its own: add it with `routes: { "/sign-in/magic-link": "otp" }`, and the `otp` profile's limits count the links sent to each address.
+
+## Next
+
+[Send better-auth sign-in e-mails and texts](/ui/how-to/send-sign-in-emails/) lands each link on a ready-made page of @bunnery/ui's, instead of a page of your own.

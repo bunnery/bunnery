@@ -1,0 +1,156 @@
+---
+title: Restyle a dashboard with your own stylesheet
+navTitle: Your own stylesheet
+description: Change a @bunnery/ui dashboard's colours, font and corners from your own CSS file through its stable custom properties, on its own page or mounted in yours.
+related:
+  - /ui/themes-and-layout/
+  - /ui/how-to/add-your-logo/
+  - /ui/how-to/mount-a-dashboard-in-your-page/
+---
+
+The `theme` option sets a dashboard's colours from code, with a contrast check. When your brand lives in a CSS file your designers already keep, link that file instead: the dashboard draws everything from a set of CSS custom properties, and a stylesheet of yours may set them. Change the file, reload the page, and the dashboard follows, with no restart.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir restyle-dashboard
+cd restyle-dashboard
+bun init -y
+bun add @bunnery/common @bunnery/jobs @bunnery/ui
+```
+
+## 2. Write your stylesheet
+
+Create `public/brand.css`:
+
+```css title="public/brand.css" from="examples/docs/ui/how-to/restyle-a-dashboard/public/brand.css"
+/* Your colours, font and corners, over the dashboard's own. */
+:root,
+[data-bun-ui] {
+  --accent: #0f766e;
+  --accent-contrast: #ffffff;
+  --focus: #0f766e;
+  --font-sans: Georgia, "Times New Roman", serif;
+  --radius: 2px;
+  --radius-sm: 1px;
+}
+
+/* The dark scheme sets the colours again, so yours go there too. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]),
+  [data-bun-ui]:not([data-theme="light"]) {
+    --accent: #2dd4bf;
+    --accent-contrast: #042f2e;
+    --focus: #2dd4bf;
+  }
+}
+:root[data-theme="dark"],
+[data-bun-ui][data-theme="dark"] {
+  --accent: #2dd4bf;
+  --accent-contrast: #042f2e;
+  --focus: #2dd4bf;
+}
+```
+
+- **`:root`** is the dashboard's own page; **`[data-bun-ui]`** is the element a dashboard mounted in your page draws in. One file serves both.
+- **The dark scheme sets the colours again**, under its own selectors: with the reader's system preference, and when the header's toggle forces it. A colour you want in the dark scheme goes in both places, as above.
+- **These properties are stable**: the colours (`--bg`, `--surface`, `--surface-2`, `--border`, `--border-strong`, `--text`, `--text-muted`, `--accent`, `--accent-contrast`, `--focus`, `--danger`, `--danger-contrast`, the badge pairs such as `--info-bg` and `--info-text`, and the job states such as `--state-failed`), `--font-sans` and `--font-mono`, and `--radius` and `--radius-sm`. Other properties and the class names are not, and may change in any release.
+- **A web font** must come from your own origin, the only one the page loads fonts from: put its `@font-face` in the same file.
+
+## 3. Link it
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/restyle-a-dashboard/server.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
+
+const jobs = new BunJobs({ namespace: "my-app", publishEvents: true });
+await jobs.queue("emails").add("welcome", { to: "ada@example.com" });
+
+const fromThisComputer = (req: BunRequest) =>
+  ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.ip);
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs-api",
+  authorize: fromThisComputer,
+});
+const ui = jobsUi({
+  api,
+  basePath: "/admin/jobs",
+  // Linked after the dashboard's own stylesheets, so its rules win.
+  stylesheet: "/public/brand.css",
+});
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+api.websocket?.attach(app);
+app.use(ui.basePath, ui.router);
+app.useStaticAssets(`${import.meta.dir}/public`, { prefix: "/public" });
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/admin/jobs");
+```
+
+- **`stylesheet`** is a path on the page's own origin. The page links it after its own stylesheets, so your rules win.
+- **It carries no integrity hash**, unlike the dashboard's files, so you may edit it while the app runs.
+- **The page's security policy is unchanged**: it already loads styles from its own origin. A full URL, or a path on another origin, is refused when the dashboard is created.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/admin/jobs
+```
+
+## 4. Check it
+
+Create `try.ts`. It lists the stylesheets the page links, in order:
+
+```ts title="try.ts" from="examples/docs/ui/how-to/restyle-a-dashboard/try.ts"
+const page = await fetch("http://localhost:3000/admin/jobs/");
+const html = await page.text();
+
+// The stylesheets the page links, in order.
+const links = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(
+  ([, href]) => (href?.startsWith("/public/") ? href : "the dashboard's own"),
+);
+console.log(`Stylesheets: ${links.join(", then ")}`);
+
+const policy = page.headers.get("content-security-policy") ?? "";
+console.log(`Styles allowed from: ${/style-src ([^;]+)/.exec(policy)?.[1]}`);
+
+const css = await fetch("http://localhost:3000/public/brand.css");
+console.log(`brand.css: ${css.status}`);
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Stylesheets: the dashboard's own, then /public/brand.css
+Styles allowed from: 'self'
+brand.css: 200
+```
+
+Open `http://localhost:3000/admin/jobs`: teal buttons and links, a serif font, and square corners. Switch the header's toggle to dark, and the accent turns a lighter teal.
+
+## Check the contrast yourself
+
+The `theme` option checks every text and background pair your colours touch, and warns at start-up when one is below the WCAG AA ratio. A stylesheet is not checked: nothing reads it before the browser does. Check your pairs, `--accent-contrast` on `--accent` above all, with your browser's developer tools, in both schemes. To set only colours, [Match @bunnery/ui's dashboards to your brand](/ui/themes-and-layout/) shows `theme`, which is checked.
+
+## In your own page
+
+A dashboard mounted in your page takes no `stylesheet` option: it lives under your page's stylesheets already. Link `brand.css` from your page after the dashboard's `mount.css`, and its `[data-bun-ui]` rules reach the dashboard's element and nothing else. To change one dashboard only, name it: `[data-bun-ui="jobs"]`. [Show the jobs dashboard inside your admin page](/ui/how-to/mount-a-dashboard-in-your-page/) sets up the mount.
+
+## Next
+
+[Add your logo to a @bunnery/ui dashboard](/ui/how-to/add-your-logo/) puts your name and mark in the header.

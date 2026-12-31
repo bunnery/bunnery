@@ -1,0 +1,192 @@
+---
+title: Require e-mail verification before sign-in
+navTitle: Verify e-mail addresses
+description: Send a verification link when someone signs up to your Bun app with better-auth, refuse sign-in until they open it, and keep sign-up from revealing accounts.
+related:
+  - /auth/quick-start/
+  - /ui/how-to/send-sign-in-emails/
+  - /auth/how-to/limit-sign-in-attempts/
+---
+
+Anyone can sign up with an address that is not theirs. In this recipe better-auth sends a link to the address at sign-up, and refuses to sign the account in until someone opens it. A second sign-up with the same address answers the same as the first, so nobody can use sign-up to find out who has an account.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir verify-app
+cd verify-app
+bun init -y
+bun add better-auth @bunnery/auth
+bun add @bunnery/common @bunnery/sql zod
+```
+
+## 2. A stand-in for e-mail
+
+Create `mail.ts`. It prints each message, and keeps the last one in `mail.txt` so a script can open the link:
+
+```ts title="mail.ts" from="examples/docs/auth/how-to/require-email-verification/mail.ts"
+// Stands in for an e-mail service while you try the app.
+// It prints each message and keeps the last in mail.txt.
+export async function sendMail(to: string, text: string) {
+  console.log(`To ${to}: ${text}`);
+  await Bun.write("mail.txt", text);
+}
+```
+
+## 3. Set up better-auth
+
+Create `auth.ts`:
+
+```ts title="auth.ts" from="examples/docs/auth/how-to/require-email-verification/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { betterAuth } from "better-auth";
+import { sendMail } from "./mail";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  emailAndPassword: {
+    enabled: true,
+    requireEmailVerification: true,
+  },
+  emailVerification: {
+    sendOnSignUp: true,
+    autoSignInAfterVerification: true,
+    sendVerificationEmail: async ({ user, url }) => {
+      await sendMail(user.email, url);
+    },
+  },
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+- **`requireEmailVerification: true`** refuses to sign in an account whose address nobody has confirmed yet.
+- **`sendOnSignUp: true`** sends the link as soon as someone signs up.
+- **`sendVerificationEmail`** is your code. better-auth gives it the new account and the link.
+- **`autoSignInAfterVerification: true`** signs the person in when they open the link, so they need not type their password again.
+
+## 4. Write the server
+
+Create `server.ts`, with one page for signed-in people:
+
+```ts title="server.ts" from="examples/docs/auth/how-to/require-email-verification/server.ts"
+import type { AuthRequest } from "@bunnery/auth";
+import type { BunResponse } from "@bunnery/common";
+import { mountAuth, requireSession } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
+import { auth } from "./auth";
+
+const app = new BunHttpAdapter();
+mountAuth(app, auth);
+
+app.get(
+  "/me",
+  requireSession(auth),
+  (req: AuthRequest<typeof auth>, res: BunResponse) => {
+    res.json({ email: req.user?.email });
+  },
+);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 5. Try it
+
+Create `try.ts`. Ada signs up, tries to sign in, opens the link, and signs in again. Then someone signs up with her address a second time:
+
+```ts title="try.ts" from="examples/docs/auth/how-to/require-email-verification/try.ts"
+import { z } from "zod";
+
+const base = "http://localhost:3000";
+const ada = {
+  name: "Ada",
+  email: "ada@example.com",
+  password: "correct horse battery staple",
+};
+
+async function post(path: string, body: object) {
+  return await fetch(`${base}/api/auth${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+function cookieOf(response: Response) {
+  return response.headers
+    .getSetCookie()
+    .map((line) => line.split(";")[0])
+    .join("; ");
+}
+
+const up = await post("/sign-up/email", ada);
+const signedIn = cookieOf(up) === "" ? "no" : "yes";
+console.log(`Sign up: ${up.status}, signed in: ${signedIn}`);
+
+const early = await post("/sign-in/email", ada);
+const Refused = z.object({ code: z.string() });
+const { code } = Refused.parse(await early.json());
+console.log(`Sign in first: ${early.status} ${code}`);
+
+// Ada opens the link from her inbox.
+const link = await Bun.file("mail.txt").text();
+const opened = await fetch(link, { redirect: "manual" });
+const cookie = cookieOf(opened);
+const me = await fetch(`${base}/me`, { headers: { cookie } });
+console.log(`Open the link, then /me: ${await me.text()}`);
+
+const later = await post("/sign-in/email", ada);
+console.log(`Sign in now: ${later.status}`);
+
+const twice = await post("/sign-up/email", ada);
+console.log(`Sign up again: ${twice.status}`);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Sign up: 200, signed in: no
+Sign in first: 403 EMAIL_NOT_VERIFIED
+Open the link, then /me: {"email":"ada@example.com"}
+Sign in now: 200
+Sign up again: 200
+```
+
+- **Sign-up** makes the account but no session, and the first terminal prints the link that was "sent".
+- **Signing in before the link is opened** is refused with `403` and the code `EMAIL_NOT_VERIFIED`. Show that code to the person as "check your inbox".
+- **Opening the link** confirms the address and signs Ada in.
+- **The second sign-up** answers `200`, as the first did, and sends nothing. Without `requireEmailVerification`, better-auth answers that the address is taken, and @bunnery/auth's `describeAuth` warns about it as `account-enumeration`.
+
+## Go live
+
+1. **Send real e-mail.** Replace `sendMail` with your e-mail service's call.
+2. **Land the link on your own page.** Pass `callbackURL` when you sign up, such as `"/welcome"`. The link sends the person there once it has confirmed the address, or with `?error=INVALID_TOKEN` when it has expired.
+3. **Set the secret and the address**, as [the quick start's last steps](/auth/quick-start/) say.
+
+## Next
+
+[Send better-auth sign-in e-mails and texts](/ui/how-to/send-sign-in-emails/) sends the same links to @bunnery/ui's ready-made pages, with confirmation, reset and invitation messages side by side.

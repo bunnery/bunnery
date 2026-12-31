@@ -1,0 +1,144 @@
+---
+title: Keep a Bun app running when Redis is down
+navTitle: When the cache is down
+description: "How @bunnery/cache bypasses a cache server that fails or is slow: the timeout, the circuit breaker, strict mode, and the events that tell you an outage began."
+related:
+  - /cache/storage/
+  - /cache/stale-while-revalidate/
+  - /cache/mistakes/
+---
+
+A cache makes an app faster. It should never be the reason the app is down. When the server behind @bunnery/cache fails, or answers too slowly, the cache steps aside: a read is a miss, so your code loads the value itself, and a write is dropped. Your visitors get slower answers, not errors.
+
+## Everyday use
+
+Set how long one cache operation may take, and listen for the events that say an outage began:
+
+```ts
+import { createCache, redisDriver } from "@bunnery/cache";
+
+const cache = createCache({
+  driver: redisDriver({ url: Bun.env.REDIS_URL }),
+  timeout: 200, // ms; past it, a read is a miss
+});
+cache.on("error", ({ driver, phase }) => {
+  console.warn(`cache: ${driver} ${phase} failed`);
+});
+cache.on("circuit-open", ({ driver }) => {
+  console.warn(`cache: skipping ${driver} for now`);
+});
+```
+
+Nothing is logged unless you listen or pass a `logger`, so these events are where an outage shows.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir cache-outage
+cd cache-outage
+bun init -y
+bun add @bunnery/cache
+```
+
+## 2. Write the program
+
+You don't need a real Redis to watch an outage. `faulty()`, from `@bunnery/cache/testing`, wraps any driver and fails or slows it when you say. Create `outage.ts`:
+
+```ts title="outage.ts" from="examples/docs/cache/when-the-cache-is-down/outage.ts"
+import { createCache, memoryDriver } from "@bunnery/cache";
+// faulty() wraps a driver so you can make it fail on purpose.
+import { faulty } from "@bunnery/cache/testing";
+
+const driver = faulty(memoryDriver());
+const cache = createCache<Record<string, string>>({
+  driver,
+  timeout: 200, // ms per cache operation
+  circuit: { failures: 3, cooldown: 1_000 },
+});
+
+cache.on("error", ({ phase }) => console.log(`  cache error (${phase})`));
+cache.on("circuit-open", () => console.log("  circuit open: cache skipped"));
+cache.on("circuit-close", () => console.log("  circuit closed"));
+
+let queries = 0;
+async function loadUser() {
+  queries++;
+  return "Ada";
+}
+
+async function visit(label: string) {
+  const started = performance.now();
+  const user = await cache.getOrSet("user:1", loadUser);
+  const ms = Math.round(performance.now() - started);
+  const took = ms < 1_000 ? "under a second" : `${ms} ms`;
+  console.log(`${label}: ${user}, ${took}, queries: ${queries}`);
+}
+
+await visit("Cache up");
+await visit("Cache up");
+
+driver.setFaults({ down: true }); // the cache server goes away
+for (let i = 1; i <= 4; i++) await visit(`Down, visit ${i}`);
+
+driver.setFaults({ hangMs: 5_000 }); // back, but answering slowly
+await Bun.sleep(1_100); // past the cooldown
+await visit("Slow");
+
+driver.setFaults({}); // healthy again
+await Bun.sleep(1_100);
+await visit("Back");
+await visit("Back");
+
+await cache.close();
+```
+
+- **`timeout: 200`** bounds each cache operation at 200 ms.
+- **`circuit`** stops using the cache after 3 failures in a row, and tries it again after 1 second.
+- **`setFaults`** changes what `faulty()` does: `down` fails every operation, and `hangMs` holds each one for that long first.
+
+## 3. Run it
+
+```sh title="Terminal"
+bun outage.ts
+```
+
+```text title="You should see"
+Cache up: Ada, under a second, queries: 1
+Cache up: Ada, under a second, queries: 1
+  cache error (driver)
+  cache error (driver)
+Down, visit 1: Ada, under a second, queries: 2
+  circuit open: cache skipped
+  cache error (driver)
+Down, visit 2: Ada, under a second, queries: 3
+Down, visit 3: Ada, under a second, queries: 4
+Down, visit 4: Ada, under a second, queries: 5
+  circuit open: cache skipped
+  cache error (driver)
+Slow: Ada, under a second, queries: 6
+  circuit closed
+Back: Ada, under a second, queries: 6
+Back: Ada, under a second, queries: 6
+```
+
+Every visit got its answer. While the cache was down, each one ran the query itself. After three failures (the first visit's read and write, then the second's read), the circuit opened and visits 3 and 4 didn't try the cache at all. When the cache came back slow, the 200 ms timeout turned a 5-second wait into a miss, and the circuit stayed open. Once the cache was healthy, the next try closed the circuit, and the value it still held was served again.
+
+## Explained
+
+- **Reads become misses.** `getOrSet` runs your loader, so a slow cache costs a visitor at most `timeout`.
+- **Writes are dropped.** `set` resolves `false` and an `error` event fires. Nothing throws.
+- **The circuit saves time.** Without it, every visit would wait out the timeout first. While it is open, the cache isn't asked at all for `cooldown` ms. Then one operation tries it, and a success closes the circuit. The default is `{ failures: 5, cooldown: 30_000 }`.
+- **Callers still share a load** while the cache is skipped: a burst of visitors for one key runs your loader once, so your database doesn't take the whole burst.
+- **Counters throw.** `increment` has no honest answer without its store, so it throws even when the cache is down. Catch it where a count matters.
+
+## The default timeout
+
+A networked driver bounds each operation at 2 seconds unless you set `timeout`: Redis, Postgres, MySQL, MariaDB, MongoDB, S3 and Azure. Memory, file and SQLite have no default, since they don't wait on a network. Two seconds is a long time for a page to wait for a cache, so set your own, about as long as a slow cache answer is worth to you. `timeout: 0` turns it off.
+
+## When a failure must stop the request
+
+`strict: true` turns the bypass off. A failed read throws `CacheDriverError`, and an open circuit throws `CircuitOpenError`. Use it where serving without the cache would be wrong, such as a cache that keeps one-time tokens, and catch the errors yourself.
+
+## Next
+
+[Pick a Bun cache store: memory, Redis or SQL](/cache/storage/) compares the stores, and which of them can fail this way.

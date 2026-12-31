@@ -1,0 +1,6 @@
+name = "app-cache"
+main = "worker.ts"
+compatibility_date = "2026-07-01"
+d1_databases = [
+  { binding = "CACHE_DB", database_name = "app-cache", database_id = "replace-me-with-the-database-id" },
+]

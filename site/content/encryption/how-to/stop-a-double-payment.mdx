@@ -31,7 +31,6 @@ Create `server.ts`:
 import { createCache, sqliteDriver } from "@bunnery/cache";
 import { idempotency } from "@bunnery/cache/http";
 import { BunHttpAdapter, validate } from "@bunnery/common";
-import type { RouterHandler } from "@bunnery/common";
 import { encryptedRoute } from "@bunnery/encryption/http";
 import { createDecryptor } from "@bunnery/encryption/server";
 import { z } from "zod";
@@ -48,22 +47,20 @@ const cache = createCache({ driver, namespace });
 const app = new BunHttpAdapter();
 app.use("/api", encryptedRoute(decryptor));
 
-// Headers are not sealed, so take the key from the body,
-// and never from a header someone on the way could change.
-const keyFromBody: RouterHandler = (req, _res, next) => {
-  const key = Key.safeParse(req.body);
-  req.headersObj.delete("idempotency-key");
-  if (key.success) {
-    req.headersObj.set("idempotency-key", key.data.paymentId);
-  }
-  next();
-};
 // Whose payments these are. In your app: the user's id.
 const scope = () => "ada";
-const once = idempotency(cache, { scope, required: true });
+const once = idempotency(cache, {
+  scope,
+  required: true,
+  // Headers are not sealed, so take the key from the body,
+  // and never from a header someone on the way could change.
+  key: (req) => {
+    const found = Key.safeParse(req.body);
+    return found.success ? found.data.paymentId : undefined;
+  },
+});
 
 let charges = 0;
-app.use("/api/payments", keyFromBody);
 const body = validate({ body: Payment });
 app.post("/api/payments", once, body, (req, res) => {
   charges += 1;
@@ -76,7 +73,7 @@ await app.listen(3000);
 console.log("Listening on http://localhost:3000");
 ```
 
-- **`keyFromBody`** runs after `encryptedRoute`, so the body is open. It puts the body's `paymentId` where `idempotency` reads its key, and throws away any key that came in a header.
+- **`key`** reads the body's `paymentId`, which is open because `idempotency` runs after `encryptedRoute`. With `key` given, `idempotency` reads no header at all, so a key someone on the way puts in one is ignored.
 - **`idempotency`** runs the handler once for each key, keeps its answer for a day, and answers a retry with the same answer. `required: true` refuses a payment without a key.
 - **`sqliteDriver`** keeps the keys in a file, so a restart does not forget them. With several servers, use a store they share, such as Redis.
 

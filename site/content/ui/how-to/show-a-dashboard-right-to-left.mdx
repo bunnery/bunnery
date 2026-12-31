@@ -1,0 +1,176 @@
+---
+title: Show a dashboard right to left in Arabic
+navTitle: Right to left
+description: Serve @bunnery/ui's dashboards in Arabic, Hebrew or Persian with the whole page mirrored right to left, and let each reader pick their language in the header.
+related:
+  - /ui/how-to/translate-a-dashboard/
+  - /ui/how-to/machine-translate-a-dashboard/
+  - /ui/themes-and-layout/
+---
+
+Arabic, Hebrew, Persian and Urdu read from right to left, and a page in one of them reads best when its whole layout follows: the side menu on the right, the chevrons pointing the other way, numbers and names still the right way round inside a sentence. @bunnery/ui's dashboards do all of that themselves once you offer the language. You bring the words.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir rtl-dashboard
+cd rtl-dashboard
+bun init -y
+bun add @bunnery/common @bunnery/jobs @bunnery/ui
+```
+
+## 2. Write the translations
+
+The dashboards ship in English. Create `messages.ts` with your Arabic and Hebrew:
+
+```ts title="messages.ts" from="examples/docs/ui/how-to/show-a-dashboard-right-to-left/messages.ts"
+import type { JobsUiMessageKey } from "@bunnery/ui/jobs/browser";
+import type { UiMessages } from "@bunnery/ui";
+
+// Your translations, by language and key. A key you leave out shows the
+// English text, isolated so it still reads the right way round.
+export const messages: UiMessages<JobsUiMessageKey> = {
+  ar: {
+    "jobs.sections.overview": "نظرة عامة",
+    "jobs.sections.queues": "قوائم الانتظار",
+    "jobs.sections.workers": "العمّال",
+    "jobs.sections.summoning": "الاستدعاء",
+    "jobs.sections.providers": "المزوّدون",
+    "jobs.sections.runners": "المشغّلات",
+    "jobs.sections.events": "الأحداث",
+    "jobs.sections.docs": "توثيق الواجهة البرمجية",
+    "jobs.sections.docsHttp": "واجهة HTTP",
+    "jobs.sections.docsWs": "واجهة WebSocket",
+    "jobs.overview.title": "نظرة عامة",
+    "jobs.layout.sections": "الأقسام",
+    "jobs.layout.skip": "انتقل إلى المحتوى",
+    "kit.locale.label": "اللغة",
+  },
+  he: {
+    "jobs.sections.overview": "סקירה כללית",
+    "jobs.sections.queues": "תורים",
+    "jobs.sections.workers": "עובדים",
+    "jobs.sections.summoning": "זימון",
+    "jobs.sections.providers": "ספקים",
+    "jobs.sections.runners": "מריצים",
+    "jobs.sections.events": "אירועים",
+    "jobs.sections.docs": "תיעוד ה-API",
+    "jobs.sections.docsHttp": "ממשק HTTP",
+    "jobs.sections.docsWs": "ממשק WebSocket",
+    "jobs.overview.title": "סקירה כללית",
+    "jobs.layout.sections": "מקטעים",
+    "jobs.layout.skip": "דלג לתוכן",
+    "kit.locale.label": "שפה",
+  },
+};
+```
+
+- **A key you leave out shows its English text**, so a partial translation still shows a whole page. An English name inside an Arabic sentence is isolated, so it does not scramble the words around it.
+- **The keys are typed**: `UiMessages<JobsUiMessageKey>` refuses a key the dashboard does not have. Every key and its English is in the package's `app/jobs/locales/en.json` and `app/kit/locales/en.json`, with a note on each in `en.notes.json` for your translators.
+- **To fill the rest by machine**, give the dashboard your app's translator: [Machine-translate a dashboard into any language](/ui/how-to/machine-translate-a-dashboard/).
+
+## 3. Offer the languages
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/show-a-dashboard-right-to-left/server.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
+import { messages } from "./messages";
+
+const jobs = new BunJobs({ namespace: "my-app", publishEvents: true });
+await jobs.queue("emails").add("welcome", { to: "ada@example.com" });
+
+const fromThisComputer = (req: BunRequest) =>
+  ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.ip);
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs-api",
+  authorize: fromThisComputer,
+});
+
+// English, Arabic and Hebrew. With more than one language and the
+// default locale, "auto", the header shows a language picker.
+const ui = jobsUi({
+  api,
+  basePath: "/admin/jobs",
+  locales: ["en", "ar", "he"],
+  messages,
+});
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+api.websocket?.attach(app);
+app.use(ui.basePath, ui.router);
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/admin/jobs");
+```
+
+- **`locales`** lists the languages the dashboard offers. With more than one, and `locale` left at `"auto"`, the page answers in the reader's language from their browser's `Accept-Language`, and the header shows a language picker beside the theme toggle.
+- **`lang` and `dir`** are set on the page's `<html>` for the language shown. Every right-to-left language gets `dir="rtl"`, and the layout mirrors from it.
+- **The picker** lists each language under its own name. The reader's choice is remembered in their browser and wins over `Accept-Language` on their next visit.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/admin/jobs
+```
+
+## 4. Check it
+
+Create `try.ts`. It asks for the page as three readers' browsers would:
+
+```ts title="try.ts" from="examples/docs/ui/how-to/show-a-dashboard-right-to-left/try.ts"
+// The page answers in the reader's language, from Accept-Language.
+for (const language of ["ar", "he-IL", "fr, en;q=0.5"]) {
+  const page = await fetch("http://localhost:3000/admin/jobs/", {
+    headers: { "accept-language": language },
+  });
+  const html = /<html[^>]*>/.exec(await page.text())?.[0];
+  console.log(
+    `${language.padEnd(12)} ${html} (Vary: ${page.headers.get("vary")})`,
+  );
+}
+
+// When a reader picks another language, the page loads its messages.
+const arabic = await fetch("http://localhost:3000/admin/jobs/i18n/ar.json");
+console.log(`Arabic messages: ${arabic.status}`);
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+ar           <html lang="ar" dir="rtl"> (Vary: Accept-Language)
+he-IL        <html lang="he" dir="rtl"> (Vary: Accept-Language)
+fr, en;q=0.5 <html lang="en" dir="ltr"> (Vary: Accept-Language)
+Arabic messages: 200
+```
+
+- **`he-IL` found `he`**: a regional tag falls back to its language.
+- **French is not offered**, so the reader's next choice, English, is used.
+- **`Vary: Accept-Language`** tells a cache in front of the app to keep each language's page apart.
+
+Open `http://localhost:3000/admin/jobs` and choose **العربية** in the header's language picker: the side menu moves to the right, the section names turn Arabic, and the page stays Arabic when you reload it.
+
+## Check the layout before the translation arrives
+
+Your translators may take weeks. To see the mirrored layout today, add `"ar-XB"` to `locales` while you build: a test language built into every dashboard, English shown right to left. Its twin `en-XA` shows every message accented and a third longer, to find text that does not fit. Take both out before you deploy.
+
+## In your own page
+
+A dashboard mounted in your page has no picker: your page owns the language. Pass it the same `locales` and `messages`, and switch with `ui.setLocale("ar")`. `lang` and `dir` go on the dashboard's own element, never on your page's `<html>`, so a left-to-right page can hold a right-to-left dashboard.
+
+## Next
+
+[Show a dashboard in your readers' language](/ui/how-to/translate-a-dashboard/) covers every language option, and checking a translation before you deploy it.

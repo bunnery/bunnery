@@ -1,0 +1,147 @@
+---
+title: Serve a dashboard behind a proxy or prefix
+navTitle: Behind a proxy
+description: Serve a @bunnery/ui dashboard under a path such as /admin behind nginx or a load balancer, with the right HTTPS socket address and a security policy that holds.
+related:
+  - /security/behind-a-proxy/
+  - /ui/quick-start/
+  - /ui/how-to/send-visitors-to-sign-in/
+---
+
+On a server, a dashboard rarely faces the internet itself. A proxy (a server that passes requests on, such as nginx or a cloud load balancer) answers on `https://admin.example.com`, and passes every address under `/admin/` to your Bun app. The dashboard then needs to know two things the proxy knows: that the visitor came over HTTPS, so its live updates use a secure socket, and who the visitor really is. This guide serves the jobs dashboard that way and checks both.
+
+This builds on [Add a jobs dashboard to your Bun app](/ui/quick-start/). Every @bunnery/ui dashboard works the same way. You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir dashboard-behind-a-proxy
+cd dashboard-behind-a-proxy
+bun init -y
+bun add @bunnery/common @bunnery/jobs @bunnery/ui
+```
+
+## 2. Serve the dashboard under a prefix
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/serve-a-dashboard-behind-a-proxy/server.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
+
+const namespace = "my-app";
+const jobs = new BunJobs({ namespace, publishEvents: true });
+jobs.define("send-email", async () => "sent");
+await jobs.start();
+
+// Only you, for now. Behind a trusted proxy, req.ip is
+// the visitor's address, not the proxy's.
+const fromThisComputer = (req: BunRequest) =>
+  ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.ip);
+
+// Both under /admin, the prefix the proxy forwards.
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs-api",
+  authorize: fromThisComputer,
+});
+const ui = jobsUi({ api, basePath: "/admin/jobs" });
+
+// Believe X-Forwarded-* only from a proxy on this machine.
+const app = new BunHttpAdapter(3000, { trustProxy: "loopback" });
+app.use(api.basePath, api.router);
+app.use(ui.basePath, ui.router);
+api.websocket?.attach(app);
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/admin/jobs");
+```
+
+- **`basePath`** puts the API at `/admin/jobs-api` and the dashboard at `/admin/jobs`, under the prefix the proxy forwards. The dashboard's links, files and API calls all start from its `basePath`, so nothing points outside `/admin/`.
+- **`trustProxy: "loopback"`** tells the app to believe the `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host` headers, but only from a proxy on this machine. Anybody can send those headers, so the app believes them only from the proxy you name. A proxy on another machine is named by its address range instead, such as `"10.0.0.0/8"`.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/admin/jobs
+```
+
+## 3. The proxy
+
+This is the nginx configuration for it. The last three lines pass on the WebSocket that carries the dashboard's live updates; without them, the dashboard falls back to asking the API every 5 seconds:
+
+```text title="nginx.conf" from="examples/docs/ui/how-to/serve-a-dashboard-behind-a-proxy/nginx.conf"
+server {
+  listen 443 ssl;
+  server_name admin.example.com;
+  # ssl_certificate and ssl_certificate_key go here.
+
+  # Everything under /admin/ goes to the Bun app.
+  location /admin/ {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    # The dashboard's live updates are a WebSocket.
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+  }
+}
+```
+
+A cloud load balancer sets the same `X-Forwarded-*` headers itself. Pass `Host` on unchanged, as `proxy_set_header Host $host` does: the dashboard builds its socket address from it.
+
+## 4. Check the security policy
+
+Each page of the dashboard carries a **Content-Security-Policy**: the list of places the browser may load files from and connect to. Ask for the page as your browser does, straight to the app:
+
+```sh title="Terminal"
+curl -sI http://localhost:3000/admin/jobs | grep -io "connect-src [^;]*"
+```
+
+```text title="You should see"
+connect-src 'self' ws://localhost:3000
+```
+
+`connect-src` lets the page connect to its own address, and to its own socket, `ws://` for a plain `http://` page. Now ask the way nginx does, for a visitor on HTTPS:
+
+```sh title="Terminal"
+curl -sI -H "Host: admin.example.com" -H "X-Forwarded-Proto: https" http://localhost:3000/admin/jobs | grep -io "connect-src [^;]*"
+```
+
+```text title="You should see"
+connect-src 'self' wss://admin.example.com
+```
+
+The socket is now `wss://`, the secure one, on the address the visitor typed. A browser refuses a plain `ws://` socket from an HTTPS page, so without `trustProxy` the live updates would never connect. The rest of the policy stays strict: scripts and styles from this address only, nothing from another site, and the page never shown inside another site's frame.
+
+## 5. Check who the visitor is
+
+The proxy says who it passed on in `X-Forwarded-For`. The API's `authorize` lets in only this computer, and the app believes the proxy, so a visitor from `198.51.100.7` is refused:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code}\n" -H "X-Forwarded-For: 198.51.100.7" http://localhost:3000/admin/jobs-api/meta
+```
+
+```text title="You should see"
+403
+```
+
+Without `trustProxy`, every request would seem to come from the proxy itself, on this computer, and that check would let in the whole internet.
+
+## Not working?
+
+**The badge says "Polling 5s" or "Reconnecting…", never "Live".** The socket did not connect. Check that the proxy passes `Upgrade` and `Connection`, and that the app trusts the proxy, so the policy names `wss://`. Open the browser's console: a refused socket is reported there, with the policy that refused it.
+
+**The page loads, but without styles or data.** The proxy changed the path. Pass it on whole, as `proxy_pass http://127.0.0.1:3000;` does with no path after the port, so `/admin/jobs` reaches the app as `/admin/jobs`.
+
+**`403` from the API for everyone.** The app trusts the proxy, and the proxy sends each visitor's real address. Replace `fromThisComputer` with your sign-in check: [Send signed-out visitors to sign in](/ui/how-to/send-visitors-to-sign-in/) shows how.
+
+## Next
+
+[Rate limit real visitors behind a proxy in Bun](/security/behind-a-proxy/) explains `trustProxy`'s other values, for a load balancer, Cloudflare or a chain of proxies.

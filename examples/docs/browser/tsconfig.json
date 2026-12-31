@@ -4,11 +4,13 @@
   // them out; `scripts/typecheck.ts` lists this project.
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "types": []
   },
   "include": [
     "../client/react/main.tsx",
+    "./css.d.ts",
+    "../auth/how-to/add-passkeys/page.ts",
     "../encryption/how-to/encrypt-the-consoles/admin.ts",
     "../encryption/how-to/encrypt-file-downloads/save.ts",
     "../security/challenges/page.ts",
@@ -16,6 +18,15 @@
     "../ui/how-to/sign-in-inside-your-react-app/app.tsx",
     "../i18n/how-to/translate-a-react-app/client.tsx",
     "../i18n/how-to/translate-a-react-app/render.tsx",
-    "../security/how-to/show-a-captcha-widget/page.ts"
+    "../security/how-to/show-a-captcha-widget/page.ts",
+    "../ui/how-to/idle-timeout-in-react/app.tsx",
+    "../ui/how-to/jobs-console-in-react/app.tsx",
+    "../ui/how-to/security-console-in-react/app.tsx",
+    "../ui/how-to/mount-a-dashboard-in-your-page/page.ts",
+    "../ui/how-to/send-dashboard-calls-through-your-fetch/page.ts",
+    "../ui/how-to/idle-timeout-over-your-app/page.ts",
+    "../ui/how-to/build-your-menu-from-dashboard-sections/page.ts",
+    "../ui/how-to/api-reference-in-your-react-app/app.tsx",
+    "../ui/how-to/mount-the-sign-in-pages/page.ts"
   ]
 }

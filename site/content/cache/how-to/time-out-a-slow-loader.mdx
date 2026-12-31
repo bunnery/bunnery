@@ -1,0 +1,142 @@
+---
+title: Time out a slow cache loader in Bun
+navTitle: Time out a slow loader
+description: Answer with the cached value when the work behind it is slow, with softTimeout and hardTimeout, and cancel shared work only once every caller gives up.
+related:
+  - /cache/stale-while-revalidate/
+  - /cache/how-to/keep-serving-when-a-service-is-down/
+  - /cache/stampedes/
+---
+
+When a cached value expires, `getOrSet` calls your loader again, and the caller waits for it. If the service behind the loader has turned slow, every caller now waits as long as it does. This recipe puts a limit on that wait: answer with the old value after a short time and let the load finish in the background, or give up entirely after a longer one. It also shows how a caller who stops waiting cancels the work, but only when nobody else wants it.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir slow-loads
+cd slow-loads
+bun init -y
+bun add @bunnery/cache
+```
+
+## 2. Write the program
+
+Create `slow.ts`. `fetchPrice` stands in for a service that answers in 10 ms today and in two seconds later on:
+
+```ts title="slow.ts" from="examples/docs/cache/how-to/time-out-a-slow-loader/slow.ts"
+import { createCache, memoryDriver } from "@bunnery/cache";
+
+// A price service that is quick today, and slow later on.
+let delay = 10;
+let price = "2.50";
+async function fetchPrice(item: string, signal?: AbortSignal) {
+  await Bun.sleep(delay);
+  if (signal?.aborted) console.log(`  The ${item} lookup was cancelled`);
+  return `${item} ${price}`;
+}
+
+const cache = createCache<Record<string, string>>({
+  driver: memoryDriver(),
+  ttl: 1_000, // fresh for a second
+  staleIfError: 60_000, // and kept a minute longer, to stand in
+});
+
+// Whether a call answered at once, or kept its caller waiting.
+async function timed(work: Promise<string | undefined>) {
+  const start = performance.now();
+  const value = await work;
+  const seconds = (performance.now() - start) / 1_000;
+  const wait = seconds < 0.5 ? "at once" : `after ${seconds} s`;
+  return `${value}, ${wait}`;
+}
+
+// 1. A quick first load.
+await cache.getOrSet("tea", () => fetchPrice("tea"));
+
+// 2. The value goes stale, and the service turns slow (2 s).
+await Bun.sleep(1_100);
+delay = 2_000;
+price = "2.75";
+const soft = cache.getOrSet("tea", () => fetchPrice("tea"), {
+  softTimeout: 100,
+});
+console.log(`softTimeout: ${await timed(soft)}`);
+
+// 3. Nothing stale to stand in: stop waiting after 300 ms.
+try {
+  await cache.getOrSet("coffee", () => fetchPrice("coffee"), {
+    hardTimeout: 300,
+  });
+} catch (error) {
+  const name = error instanceof Error ? error.name : String(error);
+  console.log(`hardTimeout: ${name}`);
+}
+
+// 4. The slow load of step 2 finishes in the background.
+await Bun.sleep(2_000);
+console.log(`Two seconds on: ${await cache.get("tea")}`);
+
+// 5. Two callers share one load. One gives up: the load goes on.
+delay = 300;
+const load = ({ signal }: { signal: AbortSignal }) =>
+  fetchPrice("juice", signal);
+const impatient = new AbortController();
+const one = cache.getOrSet("juice", load, {
+  signal: impatient.signal,
+});
+const two = cache.getOrSet("juice", load);
+await Bun.sleep(50);
+impatient.abort();
+const [a, b] = await Promise.allSettled([one, two]);
+console.log(`One gives up: ${a.status}; the other: ${b.status}`);
+
+// 6. Both give up: the loader's own signal aborts.
+const both = [new AbortController(), new AbortController()];
+const calls = both.map((controller) =>
+  cache.getOrSet("milk", ({ signal }) => fetchPrice("milk", signal), {
+    signal: controller.signal,
+  }),
+);
+await Bun.sleep(50);
+for (const controller of both) controller.abort();
+await Promise.allSettled(calls);
+await Bun.sleep(300);
+
+await cache.close();
+```
+
+- **`staleIfError: 60_000`** keeps an expired value for a minute after its `ttl`, so there is something to answer with when a load is slow or fails. Without a stale value, `softTimeout` has nothing to fall back on.
+- **`softTimeout: 100`**: when the value is stale and the loader takes longer than 100 ms, the call answers with the stale value at once. The load goes on in the background, and its value replaces the old one when it arrives.
+- **`hardTimeout: 300`**: stop waiting after 300 ms and reject with a `LoaderTimeoutError`. With a stale value inside `staleIfError`, that value is answered instead.
+- **`signal`**: a caller who passes an `AbortSignal` can stop waiting. The loader gets a signal of its own, which aborts only once **every** caller sharing the load has given up, so one impatient caller cannot cancel work the others still want.
+
+## 3. Run it
+
+```sh title="Terminal"
+bun slow.ts
+```
+
+```text title="You should see"
+softTimeout: tea 2.50, at once
+hardTimeout: LoaderTimeoutError
+Two seconds on: tea 2.75
+One gives up: rejected; the other: fulfilled
+  The milk lookup was cancelled
+```
+
+- **`tea 2.50, at once`**: the old price, answered after 100 ms instead of two seconds.
+- **`LoaderTimeoutError`** for coffee, which had no old value to answer with.
+- **`tea 2.75`**: the slow load finished in the background and stored the new price.
+- **One gives up**: its call rejects, and the other caller still gets the juice price. The loader was not cancelled.
+- **Both give up**: the loader's signal aborts. Pass it on, for example to `fetch(url, { signal })`, and the request it made is cancelled too.
+
+## Choose the times
+
+- **`softTimeout`** is how long a caller may wait for a fresh value before getting the old one. Somewhat above the service's normal answer time is a good start: a fast service is never cut short, and a slow one never holds a caller up for long.
+- **`hardTimeout`** is the longest any caller waits. Set it below the time your own callers give you, such as a load balancer's timeout, so they get an error from you rather than a dropped connection.
+
+Both can be set for the whole cache in `createCache`, or per call as here.
+
+## Next
+
+[Stale-while-revalidate caching in Bun](/cache/stale-while-revalidate/) refreshes a value in the background before callers notice it is old.

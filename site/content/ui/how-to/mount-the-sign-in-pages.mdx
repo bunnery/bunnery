@@ -1,0 +1,258 @@
+---
+title: Mount the sign-in pages in any web page
+navTitle: Mount the sign-in pages
+description: Draw @bunnery/ui's sign-in pages inside your own page's layout with mountAuthUi(), React or not, and tell your router where to go after sign-in and sign-out.
+related:
+  - /ui/how-to/add-sign-in-pages/
+  - /ui/how-to/sign-in-inside-your-react-app/
+  - /ui/how-to/brand-the-sign-in-pages/
+---
+
+`authUi()` serves the sign-in pages as pages of their own. When your site already has a header, a menu and a router, you may want the forms inside it instead, so signing in never leaves your layout. `mountAuthUi()` draws the same pages into an element of your page. It brings its own React, so your page may use any framework, or none: this guide uses none.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir mounted-sign-in
+cd mounted-sign-in
+bun init -y
+bun add @bunnery/common @bunnery/auth @bunnery/ui better-auth zod
+```
+
+## 2. Set up sign-in
+
+Create `auth.ts`:
+
+```ts title="auth.ts" from="examples/docs/ui/how-to/mount-the-sign-in-pages/auth.ts"
+import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  // Make your own: openssl rand -base64 32
+  secret: Bun.env.BETTER_AUTH_SECRET ?? "change-me-to-a-long-random-secret",
+  database: memoryAdapter({
+    user: [],
+    session: [],
+    account: [],
+    verification: [],
+  }),
+  emailAndPassword: { enabled: true },
+  onAPIError: { throw: true },
+  advanced: { ipAddress: { ipAddressHeaders: ["x-bun-auth-client-ip"] } },
+});
+```
+
+Create `server.ts`. It serves the pages' configuration with `authUi()`, better-auth's routes with `mountAuth()`, and your page at every address it routes:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/mount-the-sign-in-pages/server.ts"
+import { mountAuth } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
+import { authUi } from "@bunnery/ui/auth";
+import { auth } from "./auth";
+
+// Someone to sign in as.
+await auth.api.signUpEmail({
+  body: {
+    name: "Ada",
+    email: "ada@example.com",
+    password: "correct-horse-battery",
+  },
+});
+
+// The sign-in pages' configuration, served at /auth/config.json.
+const signIn = authUi({
+  auth,
+  basePath: "/auth",
+  afterSignIn: "/",
+  afterSignOut: "/",
+});
+
+const app = new BunHttpAdapter();
+app.use(signIn.basePath, signIn.router);
+mountAuth(app, auth);
+app.useStaticAssets(`${import.meta.dir}/public`, { prefix: "/public" });
+
+// Your page, at every address it routes: the sign-in pages
+// are drawn inside it under /account.
+const page = Bun.file(`${import.meta.dir}/index.html`);
+for (const path of ["/", "/account", "/account/*rest"]) {
+  app.get(path, (_req, res) => {
+    res.type("html").send(page);
+  });
+}
+
+await app.listen(3000);
+console.log("Open http://localhost:3000");
+```
+
+`afterSignIn` and `afterSignOut` are where the pages send a person next. On a mounted page they are handed to your router, as below, instead of loading a page.
+
+## 3. Write your page
+
+Create `index.html`, your layout, with an empty element for the pages:
+
+```html title="index.html" from="examples/docs/ui/how-to/mount-the-sign-in-pages/index.html"
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+    <title>Acme</title>
+    <link
+      rel="stylesheet"
+      href="/public/page.css"
+    />
+  </head>
+  <body>
+    <header>
+      <strong>Acme</strong>
+      <span id="status">…</span>
+      <button
+        id="action"
+        type="button"
+      ></button>
+    </header>
+    <div id="content"></div>
+    <script
+      type="module"
+      src="/public/page.js"
+    ></script>
+  </body>
+</html>
+```
+
+Create `page.ts`, the script that routes it:
+
+```ts title="page.ts" from="examples/docs/ui/how-to/mount-the-sign-in-pages/page.ts"
+import { mountAuthUi } from "@bunnery/ui/auth/mount";
+import type { MountedUi } from "@bunnery/ui/auth/mount";
+import "@bunnery/ui/auth/mount.css";
+import { z } from "zod";
+
+// Your page's own elements, from index.html.
+function find<T extends Element>(selector: string, type: new () => T): T {
+  const found = document.querySelector(selector);
+  if (!(found instanceof type)) throw new Error(`index.html lacks ${selector}`);
+  return found;
+}
+const content = find("#content", HTMLElement);
+const status = find("#status", HTMLElement);
+const action = find("#action", HTMLButtonElement);
+
+// Your page's router: here, the address bar and history alone.
+function go(path: string) {
+  history.pushState(null, "", path);
+  void show();
+}
+window.addEventListener("popstate", () => void show());
+
+let pages: MountedUi | undefined;
+const Session = z.object({ user: z.object({ name: z.string() }) }).nullable();
+
+async function show() {
+  if (location.pathname.startsWith("/account")) {
+    if (pages === undefined) {
+      content.replaceChildren();
+      // The sign-in pages, drawn in your layout, under /account.
+      pages = mountAuthUi(content, {
+        configUrl: "/auth/config.json",
+        basePath: "/account",
+        onNavigate: go,
+        // Your router moves on, with no page load.
+        onSignedIn: ({ target }) => go(target),
+        onSignedOut: ({ target }) => go(target),
+      });
+    } else {
+      // Already shown: move it to the page, a path under /account.
+      const path = location.pathname.slice("/account".length) || "/";
+      pages.navigate(path + location.search);
+    }
+  } else {
+    pages?.unmount();
+    pages = undefined;
+    content.textContent = "Welcome to Acme.";
+  }
+
+  // Your header, from better-auth's session.
+  const answer = await fetch("/api/auth/get-session");
+  const session = Session.parse(await answer.json());
+  status.textContent = session
+    ? `Signed in as ${session.user.name}`
+    : "Signed out";
+  action.textContent = session ? "Sign out" : "Sign in";
+  action.onclick = () => go(session ? "/account/sign-out" : "/account/sign-in");
+}
+
+void show();
+```
+
+- **`configUrl`** is where the pages read their configuration, which `authUi()` serves at `/auth/config.json`: the sign-in methods, the fields, the links. Pass `config` instead when you already have it.
+- **`basePath: "/account"`** is where your page shows them: `/account/sign-in`, `/account/sign-up`, `/account/sign-out` and the rest.
+- **`onNavigate`** hands every move between the pages to your router. Once they are shown, `navigate()` moves them when your router does; its path is under `basePath`, so `/sign-up`, not `/account/sign-up`.
+- **`onSignedIn` and `onSignedOut`** are called with `target`, the checked page to return to or your `afterSignIn` and `afterSignOut`, in place of a page load.
+- **`unmount()`** removes the pages and everything they started.
+- **`mount.css`** styles the pages' own element and nothing outside it, so your layout keeps its look.
+
+Bundle it, with code splitting, so each page loads only when it is shown:
+
+```sh title="Terminal"
+bun build ./page.ts --outdir=public --minify --splitting
+```
+
+## 4. Run it
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000
+```
+
+Create `try.ts`. It reads the configuration the pages read first, and your page at a few of its addresses:
+
+```ts title="try.ts" from="examples/docs/ui/how-to/mount-the-sign-in-pages/try.ts"
+// What the mounted pages read first: their configuration.
+const config = await fetch("http://localhost:3000/auth/config.json");
+console.log(
+  `Configuration: ${config.status} ${config.headers.get("content-type")}`,
+);
+
+// Your page answers at every address under /account.
+for (const path of ["/", "/account/sign-in", "/account/sign-up"]) {
+  const page = await fetch(`http://localhost:3000${path}`);
+  const title = /<title>([^<]*)<\/title>/.exec(await page.text())?.[1];
+  console.log(`${path}: ${page.status}, ${title}`);
+}
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Configuration: 200 application/json; charset=utf-8
+/: 200, Acme
+/account/sign-in: 200, Acme
+/account/sign-up: 200, Acme
+```
+
+## 5. In the browser
+
+Open `http://localhost:3000`: your header says **Signed out**. Choose **Sign in**: the sign-in form appears under your header, at `/account/sign-in`, with no page load. Sign in as `ada@example.com` with `correct-horse-battery`, and your router takes you home, with **Signed in as Ada** in the header. **Sign out** shows the pages' sign-out confirmation, then brings you home again, signed out.
+
+## Good to know
+
+- **A React 19 app** renders the same pages with its own React: [Put the sign-in form inside your own React app](/ui/how-to/sign-in-inside-your-react-app/).
+- **The bundle includes React**, and each page is a chunk of its own, loaded the first time it is shown.
+- **Theme and language** follow your page, with the options every mounted dashboard takes: `theme`, `locale`, `localeSource` and `messages`.
+
+## Next
+
+[Brand better-auth sign-in pages in Bun](/ui/how-to/brand-the-sign-in-pages/) puts your name, logo and colours on the pages.

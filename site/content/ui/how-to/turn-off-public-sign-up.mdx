@@ -1,0 +1,187 @@
+---
+title: Turn off public sign-up on your sign-in pages
+navTitle: Turn off public sign-up
+description: Make your Bun app invite-only by hiding @bunnery/ui's sign-up and password-reset pages, even though better-auth serves them, and keep sign-in for the invited.
+related:
+  - /ui/how-to/add-sign-in-pages/
+  - /auth/roles/
+  - /auth/go-live/
+  - /ui/how-to/brand-the-sign-in-pages/
+---
+
+An internal tool, a client portal or a beta has people you invite, not strangers who sign up. @bunnery/ui's sign-in pages show a sign-up page whenever your better-auth allows e-mail and password sign-up. This page hides it, closes better-auth's sign-up route to the public, and keeps a way for your app to create the accounts of the people you invite.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir invite-only
+cd invite-only
+bun init -y
+bun add @bunnery/auth @bunnery/common @bunnery/ui better-auth zod
+```
+
+## 2. Hide the pages and close the route
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/turn-off-public-sign-up/server.ts"
+import { mountAuth } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
+import { authUi } from "@bunnery/ui/auth";
+import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
+import { z } from "zod";
+
+const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  // Make your own: openssl rand -base64 32
+  secret: Bun.env.BETTER_AUTH_SECRET ?? "change-me-to-a-long-random-secret",
+  database: memoryAdapter({
+    user: [],
+    session: [],
+    account: [],
+    verification: [],
+  }),
+  emailAndPassword: {
+    enabled: true,
+    // Your support desk can still send a reset link.
+    sendResetPassword: ({ url }) => {
+      console.log(`Reset link: ${url}`);
+      return Promise.resolve();
+    },
+  },
+  onAPIError: { throw: true },
+  advanced: { ipAddress: { ipAddressHeaders: ["x-bun-auth-client-ip"] } },
+});
+
+const app = new BunHttpAdapter();
+
+// 1. The pages leave out sign-up and "Forgot password?".
+const ui = authUi({
+  auth,
+  basePath: "/auth",
+  afterSignIn: "/",
+  pages: { signUp: false, forgotPassword: false },
+});
+app.use(ui.basePath, ui.router);
+
+// 2. better-auth's own sign-up route is closed to the public,
+//    before better-auth sees the request.
+app.post("/api/auth/sign-up/email", (_req, res) => {
+  res.status(403).json({ code: "SIGN_UP_CLOSED" });
+});
+mountAuth(app, auth);
+
+// 3. Your app makes the accounts, for the people you invite.
+//    Guard this route with your own admin check.
+const Invite = z.object({
+  name: z.string().min(1),
+  email: z.email(),
+  password: z.string().min(8),
+});
+app.post("/admin/invite", async (req, res) => {
+  const body = Invite.parse(await req.webRequest().json());
+  const { user } = await auth.api.signUpEmail({ body });
+  res.status(201).json({ invited: user.email });
+});
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/auth/sign-in");
+```
+
+- **`pages: { signUp: false, forgotPassword: false }`** leaves both pages out: the sign-in page has no "Create one" link and no "Forgot password?", and their addresses say the page is closed, with a way back to sign in.
+- **Hiding a page does not close better-auth's route.** better-auth still answers `POST /api/auth/sign-up/email` for anyone who calls it. The route registered before `mountAuth` refuses it with `403` before better-auth sees the request.
+- **`disableSignUp: true`** in better-auth's `emailAndPassword` would close it too, but also refuses your own server's `auth.api.signUpEmail`, so you could not create accounts at all. Closing the public route keeps the server's call working.
+- **`/admin/invite`** creates an account through `auth.api.signUpEmail`, which runs inside your server and goes through no route. Put your own admin check in front of it: [Give users roles and admin-only pages in Bun](/auth/roles/) shows one.
+- **Password reset** stays available to your support desk: with `sendResetPassword` set, your server can still send a reset link, while the public page is hidden.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/auth/sign-in
+```
+
+## 3. Check it
+
+Create `try.ts`. It reads what the pages are told to show, tries to sign up, then invites Ada and signs her in:
+
+```ts title="try.ts" from="examples/docs/ui/how-to/turn-off-public-sign-up/try.ts"
+import { z } from "zod";
+
+const base = "http://localhost:3000";
+const json = { "content-type": "application/json", origin: base };
+
+// What the pages are told to show.
+const Config = z.object({
+  pages: z.object({
+    signUp: z.boolean().optional(),
+    forgotPassword: z.boolean().optional(),
+  }),
+});
+const config = await fetch(`${base}/auth/config.json`);
+const { pages } = Config.parse(await config.json());
+console.log(`Sign-up page: ${pages.signUp ?? true}`);
+console.log(`Reset page: ${pages.forgotPassword ?? true}`);
+
+// Anyone trying to sign up, with the page or without it.
+const eve = {
+  name: "Eve",
+  email: "eve@example.com",
+  password: "a-long-password",
+};
+const signUp = await fetch(`${base}/api/auth/sign-up/email`, {
+  method: "POST",
+  headers: json,
+  body: JSON.stringify(eve),
+});
+console.log(`Eve signs up: ${signUp.status}`);
+
+// You invite Ada, and she signs in.
+const ada = {
+  name: "Ada",
+  email: "ada@example.com",
+  password: "a-long-password",
+};
+const invite = await fetch(`${base}/admin/invite`, {
+  method: "POST",
+  headers: json,
+  body: JSON.stringify(ada),
+});
+console.log(`Ada invited: ${invite.status}`);
+const signIn = await fetch(`${base}/api/auth/sign-in/email`, {
+  method: "POST",
+  headers: json,
+  body: JSON.stringify({ email: ada.email, password: ada.password }),
+});
+console.log(`Ada signs in: ${signIn.status}`);
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Sign-up page: false
+Reset page: false
+Eve signs up: 403
+Ada invited: 201
+Ada signs in: 200
+```
+
+Open `http://localhost:3000/auth/sign-in`: an e-mail, a password and **Sign in**, with no link to sign up or reset. Open `http://localhost:3000/auth/sign-up`, and the page says "Sign-up is closed", with a link back to sign in.
+
+## Good to know
+
+- **Social sign-in still creates accounts.** With Google or GitHub configured, a first "Continue with …" makes a new user. Turn that off in better-auth too, with the provider's `disableSignUp: true`, or leave the provider out.
+- **The start-up warning** that signing up with an address already in use tells anyone who has an account still appears, since better-auth's sign-up is on. With the public route closed, nobody outside your server can ask.
+- **Your own links** to the hidden pages are not checked: remove any "Sign up" link from your app's own pages too.
+
+## Next
+
+[Add sign-in pages to your Bun app](/ui/how-to/add-sign-in-pages/) covers every page the sign-in pages serve, and when each is shown.

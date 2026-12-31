@@ -1,0 +1,182 @@
+---
+title: Change an unconfirmed address without e-mail
+navTitle: Change without e-mail
+description: Let people fix an unconfirmed e-mail address at once with better-auth's updateEmailWithoutVerification, and see what @bunnery/ui says to a confirmed one.
+related:
+  - /ui/how-to/let-people-change-their-email/
+  - /ui/how-to/let-people-manage-their-account/
+  - /ui/how-to/send-sign-in-emails/
+---
+
+An app that sends no e-mail yet, an internal tool or a prototype, can still let people correct an address they typed wrong at sign-up. better-auth's `updateEmailWithoutVerification` changes an address nobody confirmed at once, with no e-mail. An address that was confirmed is another matter: changing it without a link would let anyone holding a session move the account, so it is refused, and @bunnery/ui's account page says so in plain words.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir change-unconfirmed
+cd change-unconfirmed
+bun init -y
+bun add @bunnery/common @bunnery/auth @bunnery/ui better-auth zod
+```
+
+## 2. Turn it on
+
+Create `auth.ts`:
+
+```ts title="auth.ts" from="examples/docs/ui/how-to/change-an-unconfirmed-email/auth.ts"
+import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  // Make your own: openssl rand -base64 32
+  secret: Bun.env.BETTER_AUTH_SECRET ?? "change-me-to-a-long-random-secret",
+  database: memoryAdapter({
+    user: [],
+    session: [],
+    account: [],
+    verification: [],
+  }),
+  emailAndPassword: { enabled: true },
+  // No e-mail sender at all.
+  user: {
+    changeEmail: {
+      enabled: true,
+      // An address nobody confirmed changes at once, with no e-mail.
+      updateEmailWithoutVerification: true,
+    },
+  },
+  onAPIError: { throw: true },
+  advanced: { ipAddress: { ipAddressHeaders: ["x-bun-auth-client-ip"] } },
+});
+```
+
+Create `server.ts`, with two people to sign in as: Ada, who never confirmed her address, and Grace, who did:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/change-an-unconfirmed-email/server.ts"
+import { mountAuth } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
+import { authUi } from "@bunnery/ui/auth";
+import { auth } from "./auth";
+
+// Ada never confirmed her address; Grace did.
+await auth.api.signUpEmail({
+  body: {
+    name: "Ada",
+    email: "ada@example.com",
+    password: "correct-horse-battery",
+  },
+});
+const { user: grace } = await auth.api.signUpEmail({
+  body: {
+    name: "Grace",
+    email: "grace@example.com",
+    password: "correct-horse-battery",
+  },
+});
+const context = await auth.$context;
+await context.internalAdapter.updateUser(grace.id, { emailVerified: true });
+
+const app = new BunHttpAdapter();
+const ui = authUi({
+  auth,
+  basePath: "/auth",
+  afterSignIn: "/auth/account/security",
+});
+app.use(ui.basePath, ui.router);
+mountAuth(app, auth);
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/auth/sign-in");
+```
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/auth/sign-in
+```
+
+Among the server's log lines, @bunnery/auth warns what this setting means:
+
+```text
+@bunnery/auth: user.changeEmail is on but emailVerification.sendVerificationEmail is not set, so better-auth changes an unconfirmed address at once and refuses to change a confirmed one, which the account page then says it cannot do. Give sendVerificationEmail a function that e-mails the url it is handed.
+```
+
+## 3. Try both
+
+Create `try.ts`. Each of them signs in and asks for a new address, as the account page does:
+
+```ts title="try.ts" from="examples/docs/ui/how-to/change-an-unconfirmed-email/try.ts"
+import { z } from "zod";
+
+const site = "http://localhost:3000";
+const Config = z.object({
+  description: z.object({ account: z.object({ changeEmail: z.boolean() }) }),
+});
+const Session = z.object({ user: z.object({ email: z.string() }) }).nullable();
+const Problem = z.object({ message: z.string() });
+
+const config = Config.parse(
+  await (await fetch(`${site}/auth/config.json`)).json(),
+);
+console.log(
+  `The account page offers the change: ${config.description.account.changeEmail}`,
+);
+
+// Each person signs in and asks for a new address, as the account page does.
+async function change(email: string, newEmail: string) {
+  const signedIn = await fetch(`${site}/api/auth/sign-in/email`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: site },
+    body: JSON.stringify({ email, password: "correct-horse-battery" }),
+  });
+  const cookie = signedIn.headers.getSetCookie()[0]?.split(";")[0] ?? "";
+  const headers = { cookie, origin: site, "content-type": "application/json" };
+  const answer = await fetch(`${site}/api/auth/change-email`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ newEmail }),
+  });
+  const session = await fetch(`${site}/api/auth/get-session`, { headers });
+  const now = Session.parse(await session.json())?.user.email;
+  const why = answer.ok
+    ? ""
+    : ` (${Problem.parse(await answer.json()).message})`;
+  console.log(`${email} -> ${newEmail}: ${answer.status}${why}, now ${now}`);
+}
+
+await change("ada@example.com", "ada@lovelace.example");
+await change("grace@example.com", "grace@hopper.example");
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+The account page offers the change: true
+ada@example.com -> ada@lovelace.example: 200, now ada@lovelace.example
+grace@example.com -> grace@hopper.example: 400 (Verification email isn't enabled), now grace@example.com
+```
+
+Ada's address changed at once. Grace's did not: hers is confirmed, and confirming the new one needs an e-mail this app cannot send.
+
+## 4. In the browser
+
+Open `http://localhost:3000/auth/sign-in`, sign in as `grace@example.com` with `correct-horse-battery`, and open **Security**. Give **Change e-mail** a new address: the page answers "This app doesn't send confirmation e-mails." Sign in as `ada@lovelace.example` instead, and the change goes through at once.
+
+## Good to know
+
+- **The page offers the change** because some people can make it. Without `updateEmailWithoutVerification` and without a sender, nobody can, and the page leaves the change out.
+- **For confirmed addresses too**, give better-auth an e-mail sender: [Let people change their e-mail address](/ui/how-to/let-people-change-their-email/).
+- **An unconfirmed address stays unconfirmed** after the change: the new one is no more proven than the old.
+
+## Next
+
+[Send better-auth sign-in e-mails and texts](/ui/how-to/send-sign-in-emails/) connects a mail service, for confirmed changes and password resets.

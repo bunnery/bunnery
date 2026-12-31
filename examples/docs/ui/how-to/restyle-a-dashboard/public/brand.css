@@ -1,0 +1,26 @@
+/* Your colours, font and corners, over the dashboard's own. */
+:root,
+[data-bun-ui] {
+  --accent: #0f766e;
+  --accent-contrast: #ffffff;
+  --focus: #0f766e;
+  --font-sans: Georgia, "Times New Roman", serif;
+  --radius: 2px;
+  --radius-sm: 1px;
+}
+
+/* The dark scheme sets the colours again, so yours go there too. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]),
+  [data-bun-ui]:not([data-theme="light"]) {
+    --accent: #2dd4bf;
+    --accent-contrast: #042f2e;
+    --focus: #2dd4bf;
+  }
+}
+:root[data-theme="dark"],
+[data-bun-ui][data-theme="dark"] {
+  --accent: #2dd4bf;
+  --accent-contrast: #042f2e;
+  --focus: #2dd4bf;
+}

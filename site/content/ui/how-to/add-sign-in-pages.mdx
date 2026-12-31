@@ -123,3 +123,14 @@ In a browser, open `http://localhost:3000/`: you land on the sign-in page, where
 - **Encrypted sign-ins**: with better-auth behind `encryptedRoute` from `@bunnery/encryption/http`, `encryption: { publicKeys }` makes the pages encrypt every call to it. See [Encrypt better-auth sign-ins](/encryption/how-to/encrypt-sign-in/#with-the-sign-in-pages).
 - **A change that needs a recent sign-in** (listing the devices signed in, unlinking an account) offers "Sign in again". With @bunnery/auth's `stepUpHandler()` mounted and `stepUp: { endpoint }` given, it offers "Confirm it's you" instead: the password, and a code when two-factor is on, at `/auth/confirm`, without signing out. The [README](https://github.com/bunnery/bunnery/blob/develop/packages/ui/README.md#confirm-its-you) shows the setup.
 - **Every option** is in the [sign-in pages reference](/ui/reference/auth/).
+
+## Next
+
+More ways in, each with no change to the pages:
+
+- [Add Google and GitHub sign-in buttons](/ui/how-to/add-google-and-github-sign-in/);
+- [Sign in with a magic link in Bun](/ui/how-to/sign-in-with-a-magic-link/);
+- [Add two-factor sign-in with an authenticator](/ui/how-to/add-two-factor-sign-in/);
+- [Add Turnstile or reCAPTCHA to sign-in pages](/ui/how-to/add-a-captcha-to-sign-in/).
+
+Once people are in, [Let people manage their account and devices](/ui/how-to/let-people-manage-their-account/) covers the account pages, and [Turn off public sign-up on your sign-in pages](/ui/how-to/turn-off-public-sign-up/) keeps them to the people you invite.

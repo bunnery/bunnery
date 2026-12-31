@@ -1,0 +1,146 @@
+---
+title: Share idempotency keys between Bun servers
+navTitle: Share idempotency keys
+description: "Make a retried POST run once even when it reaches another server: keep the keys in SQLite, Redis or Postgres, and place the middleware beside encryption."
+related:
+  - /cache/idempotency/
+  - /cache/how-to/share-a-rate-limit/
+  - /encryption/quick-start/
+  - /common/quick-start/
+---
+
+[Idempotency keys for a Bun API](/cache/idempotency/) makes a retried payment run once: the client sends an `Idempotency-Key` header, the same on every retry, and the server answers a retry with the first answer instead of charging again. But with two servers behind a load balancer, the retry often reaches the other one, which has never seen the key. This recipe keeps the keys in a store both servers share, so a retry is caught whichever server it reaches.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir one-payment
+cd one-payment
+bun init -y
+bun add @bunnery/cache @bunnery/common zod
+```
+
+## 2. Write the server
+
+Create `server.ts`. Its payment takes a second, like a call to a bank:
+
+```ts title="server.ts" from="examples/docs/cache/how-to/share-idempotency-keys/server.ts"
+import type { BunRequest, BunResponse } from "@bunnery/common";
+import { createCache, sqliteDriver } from "@bunnery/cache";
+import { idempotency } from "@bunnery/cache/http";
+import { BunHttpAdapter } from "@bunnery/common";
+
+// Every server opens the same store. Here, one SQLite file.
+const cache = createCache({
+  driver: sqliteDriver({ path: "idempotency.sqlite" }),
+  namespace: "idempotency",
+});
+
+const once = idempotency(cache, {
+  // Whose keys these are. A real app uses the signed-in user's id.
+  scope: (req) => req.get("x-account") ?? undefined,
+  required: true, // a payment without a key is refused
+});
+
+const app = new BunHttpAdapter();
+const port = Number(Bun.env.PORT ?? 3000);
+
+app.post("/payments", once, async (_req: BunRequest, res: BunResponse) => {
+  await Bun.sleep(1_000); // the bank takes a second
+  console.log("Charged the card");
+  res.status(201).json({ paid: true, by: `the server on ${port}` });
+});
+
+await app.listen(port);
+console.log(`Listening on http://localhost:${port}/`);
+```
+
+- **`idempotency(cache, options)`** is the middleware. It keeps each key, and the answer to it, in the cache's driver: here a SQLite file both servers open. On several machines, use `redisDriver` or `postgresDriver` the same way.
+- **`scope`** says whose key a request carries, so one customer cannot replay another's answer. Here it is a header, to keep the example short; a real app uses the signed-in user's id.
+- **`required: true`** refuses a payment sent without a key, with `400`.
+- **`BunHttpAdapter`** is @bunnery/common's Express-style server on `Bun.serve`. [Build a REST API in Bun the Express way](/common/quick-start/) starts from it.
+
+Start the first server:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+And a second one, on port 4000, in another terminal:
+
+```sh title="Terminal"
+PORT=4000 bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:4000/
+```
+
+## 3. Retry a payment on the other server
+
+Create `try.ts`. It sends a payment to the first server, then the same payment, with the same key, to the second, twice:
+
+```ts title="try.ts" from="examples/docs/cache/how-to/share-idempotency-keys/try.ts"
+import { z } from "zod";
+
+const servers = ["http://localhost:3000", "http://localhost:4000"];
+const key = crypto.randomUUID(); // one key for this one payment
+const Answer = z.object({
+  by: z.string().optional(),
+  code: z.string().optional(),
+});
+
+async function pay(server: string | undefined) {
+  const response = await fetch(`${server}/payments`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "idempotency-key": key,
+      "x-account": "ada",
+    },
+    body: JSON.stringify({ amount: 2_500 }),
+  });
+  const replayed = response.headers.get("idempotent-replayed");
+  const body = Answer.parse(await response.json());
+  const what = body.code ?? `paid by ${body.by}`;
+  return `${response.status}${replayed ? " replayed" : ""}, ${what}`;
+}
+
+// The first try reaches one server, and the client gives up waiting.
+const first = pay(servers[0]);
+await Bun.sleep(200);
+// It sends the payment again, and the balancer picks the other server.
+console.log(`Retry while it runs: ${await pay(servers[1])}`);
+console.log(`The first try: ${await first}`);
+console.log(`Retry afterwards: ${await pay(servers[1])}`);
+```
+
+In a third terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Retry while it runs: 409, idempotency-key-in-flight
+The first try: 201, paid by the server on 3000
+Retry afterwards: 201 replayed, paid by the server on 3000
+```
+
+- **While the first try runs**, the retry on the other server is refused with `409` and `Retry-After: 1`: the key is claimed in the shared store. The card is not charged twice.
+- **Afterwards**, the retry on the other server gets the first server's answer again, marked `Idempotent-Replayed: true`. Only the first server's terminal says `Charged the card`.
+
+## Go live
+
+1. **Let a duplicate wait instead.** `inFlight: { wait: 5_000 }` holds a duplicate until the first finishes, then answers with its response, rather than a `409`.
+2. **When a server dies mid-payment**, its claim on the key lapses after `lockTtl` (30 seconds by default), and the next retry runs the payment.
+3. **Encrypt what is kept.** Kept answers can hold personal data: give the cache `encrypt: { keys }`.
+4. **With @bunnery/encryption, mount `idempotency` after `encryptedRoute()`.** It then compares and keeps the plain request, and a replay is sealed again for the retry. Mounted before it, it sees encrypted bodies that differ on every retry, so every retry is refused with `422`. [Encrypt form data for your Bun server](/encryption/quick-start/) sets `encryptedRoute()` up.
+
+## Next
+
+[Share one rate limit across Bun servers](/cache/how-to/share-a-rate-limit/) shares a request limit between the same servers.

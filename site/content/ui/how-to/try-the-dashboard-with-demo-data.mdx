@@ -1,0 +1,216 @@
+---
+title: Try the jobs dashboard with demo data
+navTitle: Try it with demo data
+description: Start @bunnery/ui's jobs dashboard over a seeded demo, with queues in every state, workers in two services and runners, and watch every screen change live.
+related:
+  - /ui/jobs-dashboard/
+  - /ui/quick-start/
+  - /ui/how-to/manage-workers-from-the-dashboard/
+  - /ui/how-to/retry-failed-jobs-from-the-dashboard/
+---
+
+An empty dashboard shows little. Before you wire it into your app, or to show it to your team, start it over a demo: one file that seeds a queue with a job in every state, workers in two services, a runner on a schedule, and a delivery every three seconds so the live screens keep moving. Everything is in memory and goes when you stop it.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir jobs-dashboard-demo
+cd jobs-dashboard-demo
+bun init -y
+bun add @bunnery/common @bunnery/jobs @bunnery/ui zod
+```
+
+## 2. Write the demo
+
+Create `demo.ts`:
+
+```ts title="demo.ts" from="examples/docs/ui/how-to/try-the-dashboard-with-demo-data/demo.ts"
+import type { BunRequest } from "@bunnery/common";
+import type { Job } from "@bunnery/jobs";
+import process from "node:process";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
+
+const namespace = "demo";
+const driver = new MemoryDriver();
+// Two services over one store, as two deployments would be.
+const jobs = new BunJobs({
+  namespace,
+  driver,
+  service: "api",
+  publishEvents: true,
+});
+const mailer = new BunJobs({
+  namespace,
+  driver,
+  service: "mailer",
+  publishEvents: true,
+});
+
+async function until(done: () => Promise<boolean>) {
+  while (!(await done())) await Bun.sleep(20);
+}
+
+// --- emails: one job in each state ---------------------------
+const emails = jobs.queue("emails");
+let finishDigest = () => {};
+const digestHeld = new Promise<void>((resolve) => {
+  finishDigest = resolve;
+});
+type Email = Job<{ to: string }>;
+const send = jobs.worker(
+  "emails",
+  async (job: Email) => {
+    await job.log(`sending to ${job.data.to}`);
+    if (job.name === "bounce")
+      throw new Error(`Mailbox unavailable: ${job.data.to}`);
+    if (job.name === "digest") await digestHeld; // runs until the demo stops
+    return `sent to ${job.data.to}`;
+  },
+  { concurrency: 1, name: "send" },
+);
+void send.run();
+
+await emails.add("welcome", { to: "ada@example.com" });
+await emails.add("welcome", { to: "grace@example.com" });
+await emails.add("bounce", { to: "old@example.com" }, { attempts: 1 }); // dead
+await emails.add(
+  "bounce",
+  { to: "moved@example.com" },
+  { attempts: 3, backoff: 3_600_000 },
+); // retrying in an hour
+await until(async () => {
+  const counts = await emails.count();
+  return counts.completed === 2 && counts.dead === 1 && counts.failed === 1;
+});
+await emails.add("digest", { to: "team@example.com" }); // active
+await until(async () => (await emails.count()).active === 1);
+await emails.add("welcome", { to: "alan@example.com" }); // waiting behind it
+await emails.add("welcome", { to: "barbara@example.com" });
+await emails.add("reminder", { to: "ada@example.com" }, { delay: 3_600_000 }); // delayed
+
+// --- webhooks: a delivery every 3 s, and a paused worker -----
+const webhooks = jobs.queue("webhooks");
+void jobs
+  .worker("webhooks", () => ({ status: 204 }), { name: "deliver" })
+  .run();
+const paused = mailer.worker("webhooks", () => ({ status: 204 }), {
+  name: "deliver",
+});
+void paused.run();
+await paused.pause();
+const ticker = setInterval(() => {
+  void webhooks.add("deliver", { url: "https://hooks.example.com/orders" });
+}, 3_000);
+
+// --- a runner, every night -----------------------------------
+jobs.runner({
+  id: "nightly-report",
+  file: new URL("./report.ts", import.meta.url),
+  schedule: "0 2 * * *",
+});
+
+// --- the API and the dashboard -------------------------------
+const fromThisComputer = (req: BunRequest) =>
+  ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.ip);
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs-api",
+  authorize: fromThisComputer,
+});
+const ui = jobsUi({ api, basePath: "/admin/jobs" });
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+api.websocket?.attach(app);
+app.use(ui.basePath, ui.router);
+await app.listen(3000);
+console.log("Open http://localhost:3000/admin/jobs");
+
+process.on("SIGINT", () => {
+  clearInterval(ticker);
+  finishDigest();
+  void Promise.all([jobs.close(), mailer.close()]).then(() => process.exit(0));
+});
+```
+
+And `report.ts`, the script the runner runs every night at 02:00:
+
+```ts title="report.ts" from="examples/docs/ui/how-to/try-the-dashboard-with-demo-data/report.ts"
+import { defineHandler } from "@bunnery/jobs";
+
+export default defineHandler(() => "report sent");
+```
+
+- **Each state is made on purpose.** The worker handles one job at a time, so once the digest is running and never finishes, the jobs added after it stay **Waiting**. A bounce with one attempt is **Dead** at once; one with three attempts an hour apart is **Retrying**.
+- **Two services share one store**, as two deployments of your app would: `api` and `mailer`. A worker's key is its service, its queue and its name, `api.emails.send`, and the Workers screen groups workers by service.
+- **`publishEvents: true`** and `api.websocket?.attach(app)` make the screens live: the deliveries appear as they happen.
+- **Ctrl+C** stops the ticker, lets the digest finish and closes both services.
+
+Start it:
+
+```sh title="Terminal"
+bun demo.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/admin/jobs
+```
+
+## 3. Check the seed
+
+Create `try.ts`. It reads what the screens read, from the API:
+
+```ts title="try.ts" from="examples/docs/ui/how-to/try-the-dashboard-with-demo-data/try.ts"
+import { z } from "zod";
+
+const api = "http://localhost:3000/admin/jobs-api";
+const Queue = z.object({ counts: z.record(z.string(), z.number()) });
+const Workers = z.object({
+  items: z.array(z.object({ key: z.string().nullable(), state: z.string() })),
+});
+
+const emails = Queue.parse(await (await fetch(`${api}/queues/emails`)).json());
+for (const [state, count] of Object.entries(emails.counts)) {
+  console.log(`emails ${state}: ${count}`);
+}
+
+const workers = Workers.parse(await (await fetch(`${api}/workers`)).json());
+const keys = workers.items.map((worker) => `${worker.key} (${worker.state})`);
+console.log(`Workers: ${keys.sort().join(", ")}`);
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+emails waiting: 2
+emails delayed: 1
+emails active: 1
+emails completed: 2
+emails failed: 1
+emails dead: 1
+emails waiting-children: 0
+Workers: api.emails.send (running), api.webhooks.deliver (running), mailer.webhooks.deliver (paused)
+```
+
+`failed` is the API's name for the jobs the dashboard labels **Retrying**.
+
+## 4. Walk through it
+
+Open `http://localhost:3000/admin/jobs`:
+
+1. **Overview**: the counts per state, the two queues and their throughput, rising as deliveries arrive.
+2. **Queues → emails**: a tab per state. Open **Dead** for the bounce and its error, **Active** for the digest and its log.
+3. **Workers**: three workers on two services; `mailer.webhooks.deliver` is paused, with **Resume** beside it.
+4. **Runners → nightly-report**: its schedule and next run, and **Trigger…** to run it now.
+5. **Events**: choose **One queue**, then `webhooks`, and watch each delivery be added and completed.
+
+The buttons work: retry the dead job, pause a queue, resume the paused worker. It is all in memory.
+
+## Next
+
+[Pause and stop workers from the jobs dashboard](/ui/how-to/manage-workers-from-the-dashboard/) covers what the Workers screen lets you do.

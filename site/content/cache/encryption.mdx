@@ -13,7 +13,7 @@ Think of a shared storeroom where every box is locked. The people who carry boxe
 - **The cache holds personal or secret data**, and the store is shared or backed up.
 - **Rules you follow require data to be encrypted at rest** (stored encrypted, not only sent encrypted).
 
-It costs a little time on each read and write, and it does not hide everything: the keys you choose, such as `user:42`, stay readable unless you also turn on `hashNames`. Leave it out for values that are public anyway.
+It costs a little time on each read and write, and it does not hide everything: the keys you choose, such as `user:42`, stay readable unless you also turn on `hashNames`: see [Hide cache keys and tags from a database dump](/cache/hide-keys/). Leave it out for values that are public anyway.
 
 ## Make a key
 
@@ -90,6 +90,6 @@ Skipping step 1 is safe, but values locked with the new key read as missing on t
 
 ## Next
 
-[@bunnery/cache errors and common mistakes](/cache/mistakes/) lists what goes wrong most often, and the fix for each.
+[@bunnery/cache errors and common mistakes](/cache/mistakes/) lists what goes wrong most often, and the fix for each. For a cache that already holds plain entries, [Turn on encryption for a cache already in use](/cache/how-to/encrypt-an-existing-cache/) does it without emptying it.
 
 For every option, read [Cache encryption at rest options](/cache/reference/encryption/).

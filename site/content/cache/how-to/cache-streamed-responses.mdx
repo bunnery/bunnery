@@ -1,0 +1,160 @@
+---
+title: Cache a streamed response in Bun
+navTitle: Cache streamed responses
+description: Store a streamed answer with cacheResponse while it still reaches the visitor chunk by chunk, up to a size you choose, and see why SSE is never stored.
+related:
+  - /cache/http-caching/
+  - /cache/how-to/cache-an-api-response/
+  - /cache/how-to/serve-stale-pages/
+---
+
+A report built row by row from a slow query is written with `res.write()`, so the visitor sees the first rows at once instead of waiting for the last. By default `cacheResponse()` sends such a stream and does not store it, since it cannot know in advance how big it will be. `streams: { buffer }` keeps a copy as the stream goes out, and stores it when the stream ends within the size you choose: the first visitor still gets every row as it comes, and the next gets the whole report at once.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir cache-streams
+cd cache-streams
+bun init -y
+bun add @bunnery/cache @bunnery/common
+```
+
+## 2. Write the server
+
+Create `server.ts`. It has three streamed routes: a small report, an export bigger than the buffer, and a live feed of server-sent events:
+
+```ts title="server.ts" from="examples/docs/cache/how-to/cache-streamed-responses/server.ts"
+import type { BunRequest, BunResponse } from "@bunnery/common";
+import { createCache, memoryDriver } from "@bunnery/cache";
+import { cacheResponse } from "@bunnery/cache/http";
+import { BunHttpAdapter } from "@bunnery/common";
+
+const cache = createCache({ driver: memoryDriver() });
+const app = new BunHttpAdapter();
+// Keep a copy of a streamed answer up to 64 KiB.
+const buffered = cacheResponse(cache, { streams: { buffer: 64 * 1024 } });
+
+// 1. A report written row by row: each row reaches the visitor at once.
+let reports = 0;
+app.get("/report", buffered, async (_req: BunRequest, res: BunResponse) => {
+  reports += 1;
+  res.setHeader("Content-Type", "text/csv");
+  res.setHeader("Cache-Control", "max-age=60");
+  res.write(`report,${reports}\n`);
+  for (let row = 1; row <= 3; row++) {
+    await Bun.sleep(100); // a slow query, one row at a time
+    res.write(`row,${row}\n`);
+  }
+  await res.end();
+});
+
+// 2. An export bigger than the buffer: sent whole, never stored.
+let exports = 0;
+app.get("/export", buffered, async (_req: BunRequest, res: BunResponse) => {
+  exports += 1;
+  res.setHeader("Content-Type", "text/csv");
+  res.setHeader("Cache-Control", "max-age=60");
+  for (let part = 0; part < 3; part++) {
+    res.write(`export,${exports},${"x".repeat(40 * 1024)}\n`);
+    await Bun.sleep(100);
+  }
+  await res.end();
+});
+
+// 3. Server-sent events: live, so never stored.
+let feeds = 0;
+app.get("/live", buffered, async (_req: BunRequest, res: BunResponse) => {
+  feeds += 1;
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "max-age=60");
+  for (let tick = 1; tick <= 2; tick++) {
+    res.write(`data: feed ${feeds}, tick ${tick}\n\n`);
+    await Bun.sleep(100);
+  }
+  await res.end();
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000");
+```
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+## 3. Ask each route twice
+
+Create `try.ts`. It reads each answer as it arrives and notes whether the first bytes came before the rest:
+
+```ts title="try.ts" from="examples/docs/cache/how-to/cache-streamed-responses/try.ts"
+const site = "http://localhost:3000";
+
+// Reads an answer as it arrives: when its first bytes came, and the whole.
+async function get(path: string) {
+  const started = performance.now();
+  const answer = await fetch(`${site}${path}`);
+  const pieces = answer.body?.pipeThrough(new TextDecoderStream()).getReader();
+  let first = 0;
+  let text = "";
+  for (
+    let piece = await pieces?.read();
+    piece?.done === false;
+    piece = await pieces?.read()
+  ) {
+    if (first === 0) first = performance.now() - started;
+    text += piece.value;
+  }
+  const total = performance.now() - started;
+  const arrived = first < total / 2 ? "first bytes early" : "all at once";
+  const head = text.slice(0, 20).split("\n")[0];
+  const cache = answer.headers.get("x-cache");
+  console.log(
+    `${path}: ${cache}, ${text.length} bytes, ${arrived}, starts "${head}"`,
+  );
+}
+
+await get("/report");
+await get("/report");
+await get("/export");
+await get("/export");
+await get("/live");
+await get("/live");
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/report: MISS, 27 bytes, first bytes early, starts "report,1"
+/report: HIT, 27 bytes, all at once, starts "report,1"
+/export: MISS, 122910 bytes, first bytes early, starts "export,1,xxxxxxxxxxx"
+/export: MISS, 122910 bytes, first bytes early, starts "export,2,xxxxxxxxxxx"
+/live: UNCACHEABLE, 44 bytes, first bytes early, starts "data: feed 1, tick 1"
+/live: UNCACHEABLE, 44 bytes, first bytes early, starts "data: feed 2, tick 1"
+```
+
+## What happened
+
+- **The report streamed, then was stored.** The first visitor's rows arrived one by one, and its `X-Cache` is `MISS`: it goes out with the first byte, before anyone knows the size. The copy was stored when the stream ended, so the second visitor got report 1 from the cache in one piece, and the handler did not run.
+- **The export outgrew the buffer.** It was sent whole to both visitors, chunk by chunk, and not stored: each request ran the handler, as `export,2` shows.
+- **The live feed is never stored.** `text/event-stream` is a live connection, not a document, whatever its `Cache-Control` says.
+
+## Good to know
+
+- **Nothing waits on the cache.** Each chunk goes to the visitor as the handler writes it. The visitor's reading paces the handler, and a visitor who leaves stops it.
+- **A stream that fails, or whose visitor leaves, is not stored.**
+- **The end reaches the visitor once the copy is stored**, so a request that comes after the first visitor saw the end is a `HIT`.
+- **The limit is the smaller** of `buffer` and the cache's `maxEntryBytes` (4 MiB by default).
+
+## Next
+
+[Serve stale pages while a Bun route refreshes](/cache/how-to/serve-stale-pages/) keeps the stored report answering while a new one is built.
