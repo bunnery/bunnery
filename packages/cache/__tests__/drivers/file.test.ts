@@ -19,6 +19,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import process from "node:process";
 import {
   afterAll,
@@ -63,7 +64,9 @@ await runCacheDriverConformance(
   }),
   {
     crossProcess: {
-      module: new URL("../../lib/drivers/file.ts", import.meta.url).pathname,
+      module: fileURLToPath(
+        new URL("../../lib/drivers/file.ts", import.meta.url),
+      ),
       export: "fileDriver",
       options: { root: dir, busPollInterval: 25 },
     },

@@ -34,6 +34,7 @@ import type {
   StoredDoc,
 } from "../store/types";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "bun:test";
 import { AUDIT_GENESIS_HASH, banId } from "../store/shared";
 import { analyticsConformance } from "./analyticsConformance";
@@ -60,7 +61,11 @@ export type StoreConformanceFactory = () =>
 
 /** How the two-process pass builds the same store in a child process. */
 export interface StoreConformanceCrossProcess {
-  /** The absolute path of the module the factory lives in. */
+  /**
+   * The absolute path of the module the factory lives in: a file path, such
+   * as `fileURLToPath(new URL("./store.ts", import.meta.url))`, not a URL's
+   * `pathname`, which keeps a space as `%20`.
+   */
   readonly module: string;
   /** The factory's export; default `"default"`. */
   readonly export?: string;
@@ -182,7 +187,11 @@ async function startWorker<T>(
   go: () => void;
   result: Promise<T>;
 }> {
-  const worker = new URL("./crossprocess-worker.ts", import.meta.url).pathname;
+  // A file path, not the URL's pathname, which keeps a space as "%20" (and
+  // is "/C:/…" on Windows), so the worker would not be found.
+  const worker = fileURLToPath(
+    new URL("./crossprocess-worker.ts", import.meta.url),
+  );
   const child = Bun.spawn({
     cmd: [process.execPath, worker, JSON.stringify(job)],
     stdin: "pipe",

@@ -4,6 +4,7 @@
  * opens the same tables and races the test for one document and one
  * policy's head.
  */
+import { fileURLToPath } from "node:url";
 import { setDefaultTimeout } from "bun:test";
 import { postgresStore } from "../../lib/store/index";
 import { runSecurityStoreConformance } from "../../lib/testing/index";
@@ -34,8 +35,9 @@ if (await postgresAvailable()) {
     },
     {
       crossProcess: {
-        module: new URL("../../lib/store/postgres.ts", import.meta.url)
-          .pathname,
+        module: fileURLToPath(
+          new URL("../../lib/store/postgres.ts", import.meta.url),
+        ),
         export: "postgresStore",
         options: () => ({ url: POSTGRES_URL!, prefix: current, max: 2 }),
       },

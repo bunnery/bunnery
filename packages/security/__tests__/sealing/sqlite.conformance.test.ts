@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 import { runSecurityStoreConformance } from "../../lib/testing/index";
 import { sealedSqliteStore } from "./fixtures/sealedStores";
 
@@ -33,7 +34,9 @@ await runSecurityStoreConformance(
   },
   {
     crossProcess: {
-      module: new URL("./fixtures/sealedStores.ts", import.meta.url).pathname,
+      module: fileURLToPath(
+        new URL("./fixtures/sealedStores.ts", import.meta.url),
+      ),
       export: "sealedSqliteStore",
       options: () => ({ path: current }),
     },
