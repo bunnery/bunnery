@@ -1,0 +1,141 @@
+---
+title: Call the jobs admin API with a typed client
+navTitle: Call the jobs API, typed
+description: Generate a typed @bunnery/client for the @bunnery/jobs management API from its own OpenAPI document, so every path, body, answer and error code is checked.
+related:
+  - /jobs/management/
+  - /client/generate/
+  - /jobs/how-to/serve-the-jobs-api-docs/
+---
+
+A script that adds jobs over the management API, or an admin page of your own, calls routes such as `POST /queues/:queue/jobs`. Written by hand, a typo in a path or a field shows up only when it runs. The API's own OpenAPI document lists every route it serves, so `bun-client generate` can turn it into a route map, and @bunnery/client checks each call against it as you type.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs @bunnery/common @bunnery/client
+```
+
+Create `api.ts`. It builds the API, and exports its document for the generator:
+
+```ts title="api.ts" from="examples/docs/jobs/how-to/call-the-jobs-api-with-a-typed-client/api.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+
+export const jobs = new BunJobs({ namespace: "my-app" });
+jobs.define("send-welcome", () => "sent");
+
+export const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs",
+  authorize: (req: BunRequest) =>
+    req.getHeader("authorization") === "Bearer let-me-in",
+  actions: ["meta.read", "docs.read", "queues.list", "queues.read", "jobs.add"],
+});
+
+// What bun-client generate reads: the API's own OpenAPI document.
+export const document = () => api.openapi();
+```
+
+Create `server.ts`, which serves it:
+
+```ts title="server.ts" from="examples/docs/jobs/how-to/call-the-jobs-api-with-a-typed-client/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { api } from "./api";
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/admin/jobs");
+```
+
+Generate the route map. The generator imports `api.ts` and reads `document`, with no server running:
+
+```sh title="Terminal"
+bunx bun-client generate --module ./api.ts --export document --out api.gen.ts --include openapi
+```
+
+It writes `api.gen.ts`, with `Routes`, every route the API serves, and `manifest`, what the client needs at run time. Now create `client.ts`:
+
+```ts title="client.ts" from="examples/docs/jobs/how-to/call-the-jobs-api-with-a-typed-client/client.ts"
+import { createClient } from "@bunnery/client";
+import { manifest } from "./api.gen";
+import type { Routes } from "./api.gen";
+
+const admin = createClient<Routes>({
+  baseUrl: "http://localhost:3000/admin/jobs",
+  manifest,
+  headers: { authorization: "Bearer let-me-in" },
+});
+
+// Typed from the API's document: the path, the body and the answer.
+const added = await admin.post("/queues/:queue/jobs", {
+  params: { queue: "jobs" },
+  body: {
+    name: "send-welcome",
+    data: { to: "ada@example.com" },
+    opts: { jobId: "welcome-ada" },
+  },
+});
+if (added.ok) console.log(`added ${added.data.job.id}: ${added.data.added}`);
+
+const queue = await admin.get("/queues/:queue", { params: { queue: "jobs" } });
+if (queue.ok) console.log(`waiting: ${queue.data.counts.waiting}`);
+
+// A refusal is typed too: its code is one the route can answer.
+const refused = await admin.post("/queues/:queue/jobs", {
+  params: { queue: "jobs" },
+  body: { name: "no-such-job", data: {} },
+});
+if (!refused.ok)
+  console.log(`refused: ${refused.status} ${refused.error.code}`);
+```
+
+Start the server:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/admin/jobs
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun client.ts
+```
+
+```text title="You should see"
+added welcome-ada: true
+waiting: 1
+refused: 403 NAME_NOT_ADDABLE
+```
+
+Change `"/queues/:queue/jobs"` to `"/queue/:queue/jobs"` in `client.ts`, and your editor marks it, since the API serves no such route.
+
+## What the code does
+
+- **`api.openapi()`** is the API's OpenAPI document. It lists only what this API serves: a route your `actions` leave out is not in it, so the client cannot call it. Here `jobs.add` is on, so the add route is in the map.
+- **`--include openapi`** writes the HTTP routes alone. Leave it out to type the live events' channels too, from the API's AsyncAPI document.
+- **`createClient<Routes>`** checks each call: the path, its `params`, the `body`, and the answer. `added.data` is typed after `if (added.ok)`, and `refused.error` after `if (!refused.ok)`.
+- **`headers`** go with every request. Add the CSRF header here if your API asks for one.
+
+## Keep it current
+
+The map is a copy of the API's routes, so regenerate it when you upgrade @bunnery/jobs or change `actions`. `--check` writes nothing and fails while the file is stale; run it in CI:
+
+```sh title="Terminal"
+bunx bun-client generate --module ./api.ts --export document --out api.gen.ts --include openapi --check
+```
+
+## In a browser
+
+`api.gen.ts` imports only a type from @bunnery/client, and the client has no dependency and runs in a browser, so an admin page of your own can use the same client. Its requests then carry the browser's cookies, so the API's CSRF rules apply: see [Let operators add jobs over HTTP](/jobs/how-to/add-jobs-over-http/).
+
+## Next
+
+[Generate a typed client from your API](/client/generate/) covers the generator's other sources and options.

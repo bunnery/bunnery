@@ -143,6 +143,8 @@ The job had five tries, and used one.
 
 Pass `ctx.signal` to `fetch` so the request stops too: `fetch(url, { signal: ctx.signal })`.
 
+To change `attempts`, `backoff` or `timeout` while the app runs, for the jobs still waiting too: [Change job retry settings without a redeploy](/jobs/how-to/change-retry-settings-without-a-deploy/).
+
 ## Keep and rerun dead jobs
 
 A dead job stays in the queue, readable by its id. To keep a copy of each one somewhere you look, with the reason it died, and to send the ones you fixed back to the queue in one call, read [Set up a dead-letter queue in Bun](/jobs/how-to/dead-letter-queue/).

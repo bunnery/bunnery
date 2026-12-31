@@ -1,0 +1,150 @@
+---
+title: Listen to progress on a streaming remote worker
+navTitle: Listen to remote progress
+description: Hear each progress value of a @bunnery/jobs job run on another server once, on the remote worker's event and on a live feed, whether its answer streams or not.
+related:
+  - /jobs/how-to/stream-progress-from-a-remote-job/
+  - /jobs/how-to/report-job-progress/
+  - /jobs/how-to/watch-live-events/
+  - /jobs/events/
+---
+
+A job runs on another server, and your app shows its progress: a bar on a dashboard, a message to the person waiting, a line in a log. Each value should arrive once, as the handler reports it. Two places hear it: the remote worker that sent the job, in its own process, and the live feed a dashboard follows from anywhere.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `executor.ts`, the server that runs the job:
+
+```ts title="executor.ts" from="examples/docs/jobs/how-to/listen-to-remote-job-progress/executor.ts"
+import process from "node:process";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { serveHttp } from "@bunnery/jobs/remote/serve";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+
+const executor = createRemoteExecutor({
+  secret,
+  handlers: {
+    // Reports 30 and 80 percent, a fifth of a second apart.
+    transcode: async (job) => {
+      for (const percent of [30, 80]) {
+        await Bun.sleep(200); // pretend to transcode
+        await job.updateProgress(percent);
+      }
+      return "cat.mp4";
+    },
+  },
+});
+
+const server = serveHttp(executor, { port: 4000 });
+console.log(`Executor on ${server.url}`);
+```
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun executor.ts
+```
+
+```text title="You should see"
+Executor on http://localhost:4000/
+```
+
+In a second terminal, in the same folder, create `worker.ts`. It sends one job to the executor and listens in both places:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/listen-to-remote-job-progress/worker.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+// A stream of frames, or "http": one answer at the end.
+const binding = process.env.BINDING === "http" ? "http" : "http-stream";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+  publishEvents: true, // so a feed hears the job's events
+});
+const media = jobs.queue("media");
+const worker = jobs.remoteWorker("media", {
+  url: "http://127.0.0.1:4000/",
+  secret,
+  binding,
+});
+
+// 1. The worker's own event, in the process that runs it.
+const byWorker: string[] = [];
+worker.on("progress", (_job, progress) => {
+  byWorker.push(String(progress));
+});
+
+// 2. The feed a dashboard follows, from any process
+// that reaches the same store.
+const feed = await jobs.notifier({ queues: ["media"] });
+const byFeed: string[] = [];
+const finished = Promise.withResolvers<void>();
+const reading = (async () => {
+  for await (const event of feed) {
+    if (event.kind !== "queue") continue;
+    if (event.type === "progress") {
+      byFeed.push(String(event.payload.progress));
+    }
+    if (event.type === "completed") finished.resolve();
+  }
+})();
+
+await media.add("transcode", {});
+void worker.run();
+await finished.promise;
+await worker.close();
+await feed.close();
+await reading;
+
+console.log(`worker heard: ${byWorker.join(", ")}`);
+console.log(`feed heard: ${byFeed.join(", ")}`);
+console.log(`binding: ${worker.target.remote?.binding}`);
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+worker heard: 30, 80
+feed heard: 30, 80
+binding: http-stream
+```
+
+Each value arrived once, while the job ran. Now ask for one answer at the end:
+
+```sh title="Terminal"
+BINDING=http bun worker.ts
+```
+
+```text title="You should see"
+worker heard: 80
+feed heard: 80
+binding: http
+```
+
+Only the last value arrived, at the end, and once.
+
+## What the code does
+
+- **`worker.on("progress", …)`** is called for each value the worker writes to the job, in the process that runs the worker.
+- **`jobs.notifier()`** is a feed of the queue's events. Every process that reaches the same store can follow it, so a dashboard on another server hears what the worker wrote. It hears only contexts that set **`publishEvents: true`**.
+- **Over `binding: "http-stream"`** each value arrives as the handler reports it, and is written to the job then. The outcome at the end carries the last value too, and the worker does not write it again, so no listener hears it twice.
+- **Over `binding: "http"`** the progress comes inside the outcome, and only the last value is written.
+
+## Next
+
+[Watch a Bun job queue's live events from a script](/jobs/how-to/watch-live-events/) follows the same events over the management API's WebSocket.

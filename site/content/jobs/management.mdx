@@ -94,7 +94,7 @@ Status `403` means "you may not". The second request had the header, and got the
 
 ## What the code does
 
-- **`jobs`** is the `BunJobs` the API looks into. It sees every queue and runner in its namespace, including those other programs use.
+- **`jobs`** is the `BunJobs` the API looks into. It sees every queue and runner in its namespace, including those other programs use. A context typed by a job map goes in as it is: [Use the jobs admin API with typed jobs](/jobs/how-to/manage-typed-jobs-over-http/).
 - **`basePath`** is where the API lives. `api.router` is mounted there with `app.use`.
 - **`authorize`** is asked about every request, and the request goes ahead only if it returns `true`. Anything else, including a forgotten `return`, refuses it. You cannot leave it out.
 - **`publishEvents: true`** lets the API's live events hear what jobs do. Without it the API warns when it starts.
@@ -134,6 +134,8 @@ A **mutation** is a request that changes something: retry, pause, delete. `readO
 | `GET /openapi.json`                  | A description of every route, for tools |
 
 The [full list of routes](https://github.com/bunnery/bunnery/blob/develop/packages/jobs/README.md#routes) is in the package's README. Among them are the counts of jobs per second and per minute: [Job queue metrics and throughput in Bun](/jobs/analytics/).
+
+To turn on adding jobs, publish the API's own description, or call it with checked types: [Let operators add jobs over HTTP](/jobs/how-to/add-jobs-over-http/), [Serve OpenAPI docs for the jobs admin API](/jobs/how-to/serve-the-jobs-api-docs/) and [Call the jobs admin API with a typed client](/jobs/how-to/call-the-jobs-api-with-a-typed-client/).
 
 ## A page to go with it
 

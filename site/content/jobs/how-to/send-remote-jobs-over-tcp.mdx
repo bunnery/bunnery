@@ -1,0 +1,243 @@
+---
+title: Send remote jobs over TCP or a Unix socket
+navTitle: Over TCP
+description: Connect a @bunnery/jobs worker to its executors over TCP with TLS or a Unix socket, in either direction, through the same listener as WebSocket.
+related:
+  - /jobs/remote-workers/
+  - /jobs/how-to/let-executors-dial-in-to-a-worker/
+  - /jobs/how-to/send-remote-jobs-over-a-websocket/
+---
+
+A remote worker can carry its attempts over plain TCP: one connection, held open, with each attempt a small binary frame on it. No HTTP is involved, so an attempt costs a frame, not a request, and nothing on the way can buffer or reshape it. The worker can dial the executor, or listen for executors that dial in. Between machines the connection is encrypted, by TLS or by @bunnery/jobs itself.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `executor.ts`. `serveTcp()` serves the executor's sessions on a TCP port:
+
+```ts title="executor.ts" from="examples/docs/jobs/how-to/send-remote-jobs-over-tcp/executor.ts"
+import process from "node:process";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import type { RemoteJob } from "@bunnery/jobs/remote";
+import { serveTcp } from "@bunnery/jobs/remote/serve";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+
+// The data each resize job carries.
+type Photo = RemoteJob<{ file: string }>;
+
+const executor = createRemoteExecutor({
+  secret,
+  handlers: {
+    resize: (job: Photo) => `${job.data.file} resized`,
+  },
+});
+
+// One TCP connection per session; no HTTP on the way.
+const server = serveTcp(executor, {
+  hostname: "127.0.0.1",
+  port: 4000,
+});
+console.log(`Executor on ${server.url}`);
+
+process.on("SIGTERM", () => void server.stop());
+```
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun executor.ts
+```
+
+```text title="You should see"
+Executor on tcp://127.0.0.1:4000
+```
+
+In a second terminal, in the same folder, create `worker.ts`. A `tcp:` url is all it needs: no `binding`, no provider:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/send-remote-jobs-over-tcp/worker.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+const media = jobs.queue("media");
+
+// A tcp: url is a session: every attempt is a frame on it.
+const worker = jobs.remoteWorker("media", {
+  url: "tcp://127.0.0.1:4000",
+  secret,
+});
+
+const results: string[] = [];
+const done = Promise.withResolvers<void>();
+worker.on("completed", (_job, result) => {
+  results.push(String(result));
+  if (results.length === 3) done.resolve();
+});
+
+for (const file of ["a.jpg", "b.jpg", "c.jpg"]) {
+  await media.add("resize", { file });
+}
+void worker.run();
+await done.promise;
+console.log(results.sort().join("\n"));
+
+console.log(`binding: ${worker.target.remote?.binding}`);
+await worker.close();
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+a.jpg resized
+b.jpg resized
+c.jpg resized
+binding: tcp
+```
+
+The three jobs went to the executor as frames on one connection.
+
+## The addresses
+
+| Address                         | Where                            | On the way                                     |
+| ------------------------------- | -------------------------------- | ---------------------------------------------- |
+| `tcp://127.0.0.1:4000`          | the same machine                 | each frame signed                              |
+| `unix:///run/media.sock`        | the same machine, through a file | each frame signed                              |
+| `tcp+tls://media.internal:7443` | another machine                  | TLS, and each frame signed                     |
+| `tcp://media.internal:7443`     | another machine                  | each frame sealed with AES-256-GCM, and signed |
+
+- **A Unix socket** needs no open port: the file's permissions decide who may connect. Serve it with `serveTcp(executor, { unix: "/run/media.sock" })`.
+- **TLS** takes the executor's certificate in `serveTcp(executor, { tls: { cert, key } })`. Give the worker `tls: { ca }` when the certificate comes from your own authority.
+- **Plain `tcp:` to another machine is sealed.** Every frame after the handshake (the two signed first messages) is encrypted, with keys both sides derive from the secret. The two sides agree on it in the handshake, so nothing on the way can turn it off.
+- **The port** is 7443 when the address leaves it out.
+
+## Let the executors dial in
+
+An executor behind NAT, with no way in, can open the connection itself. The worker listens with `listen`, and the executor dials with `dialTcp()`. Create `dialling-executor.ts`:
+
+```ts title="dialling-executor.ts" from="examples/docs/jobs/how-to/send-remote-jobs-over-tcp/dialling-executor.ts"
+import process from "node:process";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import type { RemoteJob } from "@bunnery/jobs/remote";
+import { dialTcp } from "@bunnery/jobs/remote/serve";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+const local = "tcp://127.0.0.1:3000";
+const url = process.env.WORKER_URL ?? local;
+
+// The data each resize job carries.
+type Photo = RemoteJob<{ file: string }>;
+
+const executor = createRemoteExecutor({
+  secret,
+  name: "media-executor",
+  handlers: {
+    resize: (job: Photo) => `${job.data.file} resized`,
+  },
+});
+
+// Dials the worker, and again whenever the line drops.
+const dialer = dialTcp(executor, { url });
+console.log(`Dialling ${url}`);
+
+process.on("SIGTERM", () => void dialer.stop());
+```
+
+Stop the first executor with Ctrl+C, then start this one, and leave it running:
+
+```sh title="Terminal"
+bun dialling-executor.ts
+```
+
+```text title="You should see"
+Dialling tcp://127.0.0.1:3000
+```
+
+In the second terminal, create `listening-worker.ts`:
+
+```ts title="listening-worker.ts" from="examples/docs/jobs/how-to/send-remote-jobs-over-tcp/listening-worker.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+const media = jobs.queue("media");
+
+// The worker listens on TCP; the named executors dial in.
+const worker = jobs.remoteWorker("media", {
+  listen: {
+    url: "tcp://127.0.0.1:3000",
+    executors: ["media-executor"],
+  },
+  secret,
+});
+
+const results: string[] = [];
+const done = Promise.withResolvers<void>();
+worker.on("completed", (_job, result) => {
+  results.push(String(result));
+  if (results.length === 3) done.resolve();
+});
+
+for (const file of ["a.jpg", "b.jpg", "c.jpg"]) {
+  await media.add("resize", { file });
+}
+void worker.run();
+await done.promise;
+console.log(results.sort().join("\n"));
+
+console.log(`binding: ${worker.target.remote?.binding}`);
+await worker.close();
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun listening-worker.ts
+```
+
+```text title="You should see"
+a.jpg resized
+b.jpg resized
+c.jpg resized
+binding: tcp-reverse
+```
+
+The executor dials again from half a second, doubling to 30 seconds, until the worker answers, so the jobs may take a few seconds to start. A worker that listens on an address that is not loopback, such as `tcp://0.0.0.0:7443`, seals every session. `listen` also takes `tcp+tls://` with `tls: { cert, key }`, and `unix:///path`. [Let remote executors connect to your worker](/jobs/how-to/let-executors-dial-in-to-a-worker/) explains the names it accepts and what happens when a connection drops.
+
+## When a connection drops
+
+- **The session resumes** on a new connection, and a sealed session stays sealed. When the executor no longer holds it, the worker asks about each attempt it had sent.
+- **A wrong secret gets no answer.** The worker logs a session closed before its `welcome`, and the executor's log says why.
+- **Any other refusal is a signed message** naming its code, such as a clock too far off, and the worker stops sending until it is fixed.
+
+## Go live
+
+- **Use `tcp+tls://` between machines** where you can. Plain `tcp://` is sealed too, but TLS also proves to the worker that it reached the right machine.
+- **Keep the secret in the environment** on both sides, as `EXECUTOR_SECRET` here: `openssl rand -base64 32` makes one.
+- **Give a load balancer a health check**: `serveTcp(executor, { healthPort: 8080 })` and `dialTcp(executor, { url, healthPort: 8080 })` serve `/healthz` and `/readyz` over HTTP.
+
+## Next
+
+- [Run a @bunnery/jobs executor over TCP, TLS or a Unix socket](/jobs/how-to/run-an-executor-over-tcp/) does the same with an executor in Python, Node.js or Go.
+- [Drain a remote executor before a deploy](/jobs/how-to/drain-a-remote-executor/) stops one without cutting a job.

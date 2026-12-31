@@ -95,6 +95,8 @@ export const runner = new BunRunner({
 });
 ```
 
+**If your app crashes during a run**, the child process stops too. It notices that its link to your app has closed and aborts the script's `ctx.signal`. It then exits when the script returns, or 4.5 seconds later if the script does not (the runner's `closeTimeout`, 5 seconds by default, less half a second). A run still waiting to start exits at once. Nothing records how that run ended, since the program that would record it is gone. A script stuck in a synchronous loop, with no `await`, cannot notice, and runs until it yields or something kills it. So pass `ctx.signal` to whatever the script waits on.
+
 ## Several servers
 
 When your app runs on three servers, each one starts the runner, and each one's timetable fires. By default a runner makes that **one run per scheduled time**: the first server whose timetable fires claims that time in the runner's store and runs the script, and the others skip it. A runner also holds a **lock** while a run is in progress, so two copies of the script never run at the same time, even when you trigger it by hand.
@@ -106,6 +108,8 @@ The claim and the lock live in the runner's store, so the servers must share one
 `runMode: "parallel"` turns the lock off for scripts that may overlap, and then every server runs every scheduled time, as each server's own copy of the work. To keep one run per scheduled time in parallel mode, add `scheduleScope: "cluster"`; to have every server run it in single mode, `scheduleScope: "process"`.
 
 To run a script when somebody asks, stop one that hangs, or hand its work to a queue: [Run a script on demand from your Bun app](/jobs/how-to/run-a-script-on-demand/), [Time out and kill a stuck script in Bun](/jobs/how-to/stop-a-stuck-script/) and [Split a nightly script into many queue jobs](/jobs/how-to/split-a-nightly-script-into-jobs/).
+
+To read what a run printed, control a runner from another program, or run each run on another server: [Capture and read a scheduled script's logs](/jobs/how-to/read-a-scripts-logs/), [Pause or trigger a scheduled script remotely](/jobs/how-to/control-a-runner-from-another-process/) and [Run a scheduled script on another server](/jobs/how-to/run-a-script-on-another-server/).
 
 Moving from another scheduler: [Migrate from Bree to the @bunnery/jobs runner](/jobs/how-to/move-from-bree/) and [Replace node-cron or croner with a Bun runner](/jobs/how-to/move-from-node-cron/).
 

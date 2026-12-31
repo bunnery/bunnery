@@ -1,0 +1,171 @@
+---
+title: Run Bun queue jobs in a Node.js server
+navTitle: On Node.js
+description: "Run @bunnery/jobs handlers in a Node.js server with createHttpHandler, bundled by Bun, while the queue, its retries and its schedules stay in your Bun app."
+related:
+  - /jobs/remote-workers/
+  - /jobs/how-to/run-jobs-in-another-language/
+  - /jobs/how-to/test-a-remote-executor/
+  - /jobs/how-to/write-a-runtime-adapter/
+---
+
+Your queue lives in a Bun app, but the code a job needs runs on Node.js: a service you already have, or a library that needs Node. Run the job's handler there, in a **remote executor**, and have a remote worker in Bun send it each job. `createHttpHandler()` from `@bunnery/jobs/adapters/http` is the executor as one function that takes a `Request` and returns a `Response`. Node's own server hands you something else, so this page adds a few lines between the two, and bundles the result with Bun, since Node does not run the package's TypeScript.
+
+This page runs the executor on Node.js 24. Bun builds it and runs the worker.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `executor.ts`, the Node server:
+
+```ts title="executor.ts" from="examples/docs/jobs/how-to/run-remote-jobs-on-node/executor.ts"
+import { createServer } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import process from "node:process";
+import { buffer } from "node:stream/consumers";
+import { createHttpHandler } from "@bunnery/jobs/adapters/http";
+import type { RemoteJob } from "@bunnery/jobs/remote";
+
+const placeholder = "replace-me-with-32-random-characters";
+const secret = process.env.BUN_JOBS_SECRET ?? placeholder;
+const port = 4000;
+
+type Greeting = RemoteJob<{ name: string }>;
+
+// The executor: a standard Request in, a Response out.
+const handle = createHttpHandler({
+  secret,
+  handlers: {
+    greet: (job: Greeting) => `Hello, ${job.data.name}`,
+  },
+});
+
+/** Node's request as a `Request`, its body's exact bytes. */
+async function toRequest(req: IncomingMessage): Promise<Request> {
+  const url = `http://127.0.0.1:${port}${req.url ?? "/"}`;
+  const method = req.method ?? "GET";
+  const headers = new Headers();
+  for (const [name, values] of Object.entries(req.headersDistinct)) {
+    for (const value of values ?? []) headers.append(name, value);
+  }
+  if (method === "GET" || method === "HEAD") {
+    return new Request(url, { method, headers });
+  }
+  const body = await buffer(req);
+  return new Request(url, { method, headers, body });
+}
+
+/** Writes the `Response`, each part of a stream as it comes. */
+async function send(response: Response, res: ServerResponse) {
+  res.statusCode = response.status;
+  for (const [name, value] of response.headers) {
+    res.appendHeader(name, value);
+  }
+  if (response.body !== null) {
+    for await (const chunk of response.body) res.write(chunk);
+  }
+  res.end();
+}
+
+const server = createServer((req, res) => {
+  void toRequest(req)
+    .then(handle)
+    .then(async (response) => await send(response, res));
+});
+server.listen(port, "127.0.0.1", () => {
+  console.log(`Executor on http://127.0.0.1:${port}/`);
+});
+```
+
+Bundle it for Node, and start it. Leave it running:
+
+```sh title="Terminal"
+bun build executor.ts --target node --outfile dist/executor.mjs
+```
+
+```sh title="Terminal"
+node dist/executor.mjs
+```
+
+```text title="You should see"
+Executor on http://127.0.0.1:4000/
+```
+
+In a second terminal, in the same folder, create `worker.ts`, the remote worker in your Bun app:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/run-remote-jobs-on-node/worker.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+const secret =
+  process.env.BUN_JOBS_SECRET ?? "replace-me-with-32-random-characters";
+const local = "http://127.0.0.1:4000/";
+const url = process.env.EXECUTOR_URL ?? local;
+const queue = "greetings";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+const greetings = jobs.queue(queue);
+const worker = jobs.remoteWorker(queue, { url, secret });
+
+const results: string[] = [];
+const done = Promise.withResolvers<void>();
+worker.on("completed", (_job, result) => {
+  results.push(String(result));
+  if (results.length === 2) done.resolve();
+});
+
+for (const name of ["Ada", "Grace"]) {
+  await greetings.add("greet", { name });
+}
+void worker.run();
+await done.promise;
+console.log(results.sort().join("\n"));
+
+const { binding, runtime } = worker.target.remote ?? {};
+console.log(`binding: ${binding}, runtime: ${runtime}`);
+await worker.close();
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+Hello, Ada
+Hello, Grace
+binding: http-stream, runtime: @bunnery/jobs/adapters/http
+```
+
+Both jobs ran on Node. The answers came back as a stream, so a job's progress and log lines reach the worker as they happen.
+
+## What the code does
+
+- **`createHttpHandler(options)`** takes `createRemoteExecutor()`'s options and returns the executor's handler. Its handshake names `@bunnery/jobs/adapters/http` as the runtime.
+- **`toRequest` reads the body whole and hands over its exact bytes.** Every request is signed over them, so nothing may parse the body first: mount no JSON body parser in front of the executor.
+- **The URL's origin is fixed.** The executor reads only its path and query, so the `Host` header a proxy sends changes nothing.
+- **`send` writes each part of the answer as it comes**, which is what lets the worker stream (`binding: http-stream`). A server or proxy that collects the whole answer first still works: the worker notices, logs a warning, and asks for each answer whole at the end.
+- **`bun build --target node`** bundles the package with your code into one file that Node runs. Node does not run TypeScript from `node_modules`.
+
+## Go live
+
+- **Put TLS in front of it.** A worker accepts `http:` only to a loopback address. To another machine it needs `https:`, from a proxy that ends TLS and passes the body through unchanged.
+- **Make a long secret** with `openssl rand -base64 32`, and give the executor and the worker the same `BUN_JOBS_SECRET`.
+- **Give jobs a `timeout`**, so a stopped Node process is noticed: over `http-stream` the worker notices sooner.
+
+## Not working
+
+- **Every attempt is refused for its signature**: something before `toRequest` read or changed the body. The request must reach the handler unread.
+- **`node executor.ts` fails**: Node cannot run the package's TypeScript. Run the bundle, `node dist/executor.mjs`, instead.
+
+## Next
+
+[Test a remote job executor with the kit](/jobs/how-to/test-a-remote-executor/) checks the Node server against the protocol, from the command line.

@@ -1,0 +1,129 @@
+---
+title: Use the jobs admin API with typed jobs
+navTitle: Typed jobs over HTTP
+description: Mount the @bunnery/jobs management API on a context typed by a job map, with no cast, and read each definition back over HTTP with its schema as JSON Schema.
+related:
+  - /jobs/management/
+  - /jobs/typed-jobs/
+  - /jobs/how-to/add-jobs-over-http/
+  - /jobs/how-to/list-every-job-a-service-defines/
+---
+
+You typed your jobs with a map, `new BunJobs<AppJobs>(...)`, and now you want the admin API over them. `createJobsApi` takes the typed context as it is: it reaches jobs by name, so the map's types never get in its way, and you need no cast.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs @bunnery/common zod
+```
+
+Create `server.ts`. It types two jobs with a map, defines a third by name with a schema, and serves the API:
+
+```ts title="server.ts" from="examples/docs/jobs/how-to/manage-typed-jobs-over-http/server.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+import { z } from "zod";
+
+// The service's jobs, typed by name.
+interface AppJobs {
+  "send-email": {
+    data: { to: string };
+    result: { sent: true };
+  };
+  "build-report": { data: { month: string }; result: string };
+}
+
+const jobs = new BunJobs<AppJobs>({
+  namespace: "my-app",
+  publishEvents: true,
+});
+jobs.define("send-email", () => ({ sent: true }), {
+  attempts: 3,
+});
+jobs.define("build-report", (job) => `for ${job.data.month}`);
+// A name learned at run time, with a schema for its data.
+const Audit = z.object({ action: z.string().min(1) });
+jobs.defineByName("audit", (job) => job.data.action, {
+  attempts: 5,
+  schema: { data: Audit },
+});
+
+// The typed context goes to the API as it is: no cast.
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs",
+  authorize: (req: BunRequest) =>
+    req.getHeader("authorization") === "Bearer let-me-in",
+});
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/admin/jobs");
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/admin/jobs
+```
+
+Leave it running, and create `try.ts`. It asks the API for the definitions:
+
+```ts title="try.ts" from="examples/docs/jobs/how-to/manage-typed-jobs-over-http/try.ts"
+import { z } from "zod";
+
+const url = "http://localhost:3000/admin/jobs/definitions";
+const headers = { authorization: "Bearer let-me-in" };
+
+// Each definition's name and options, and its data
+// schema as JSON Schema when it has one.
+const DataSchema = z.object({ required: z.array(z.string()) });
+const Definitions = z.object({
+  items: z.array(
+    z.object({
+      name: z.string(),
+      options: z.object({ attempts: z.number().optional() }),
+      schema: z.object({ data: DataSchema }).optional(),
+    }),
+  ),
+});
+
+const answer = await (await fetch(url, { headers })).json();
+for (const item of Definitions.parse(answer).items) {
+  const attempts = item.options.attempts ?? 1;
+  const fields = item.schema?.data.required.join(", ");
+  console.log(`${item.name}: attempts: ${attempts}, ${fields ?? "-"}`);
+}
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+send-email: attempts: 3, -
+build-report: attempts: 1, -
+audit: attempts: 5, action
+```
+
+## What the code does
+
+- **`createJobsApi({ jobs })`** takes a context of any job map. It reads only what does not depend on the map, such as the queues, the workers, the runners and the definitions, and its type for that is `JobsApiContext`.
+- **`GET /definitions`** lists every definition, the map's and those made by name, with its options. A definition with a schema has it as JSON Schema. Handlers are code and never leave the process.
+- **Every other route** works as on an untyped context: see [Add an admin API for background jobs in Bun](/jobs/management/).
+
+## Not working
+
+`Type 'BunJobs<AppJobs, "jobs">' is not assignable to type 'BunJobs<JobMap, "jobs">'` (TS2322) on the `jobs` line means your @bunnery/jobs is older than 4.4.0, which took only an untyped context there. Update it, and take out any cast you added for it.
+
+## Next
+
+[Let operators add jobs over HTTP](/jobs/how-to/add-jobs-over-http/) turns on adding jobs through the same API.

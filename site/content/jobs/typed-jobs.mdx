@@ -115,6 +115,8 @@ Take one of the comments out, and your editor, `bun check` or `tsc` shows that l
 
 The map checks your own code when it compiles. It cannot check data that arrives from outside, such as a request body or another service. For that, give the job a schema too, which checks the data when it is added and before it runs: [Validate job data with Zod in a Bun job queue](/jobs/how-to/validate-job-data/). `JobMapFromSchemas<typeof schemas>` builds the map from a record of schemas, so the types and the checks never disagree.
 
+A name the map does not list, such as one a plugin brings, is defined with `defineByName()`, its data typed by its schema: [Define jobs whose names you learn at run time](/jobs/how-to/define-jobs-by-name-at-run-time/). To read back both kinds, see [List every background job a service defines](/jobs/how-to/list-every-job-a-service-defines/).
+
 ## Next
 
 [Add jobs to a queue in Bun](/jobs/queues/) covers the options each job can carry.

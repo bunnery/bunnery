@@ -1,0 +1,3 @@
+name = "greetings-executor"
+main = "executor.ts"
+compatibility_date = "2026-12-01"

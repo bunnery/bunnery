@@ -148,6 +148,8 @@ Among what it prints, you should see these lines:
 - **A short `backoff`**, here 10 ms, keeps a test of retries quick. With the default, the second try waits a second.
 - **`afterEach`** closes every worker and queue the test opened, so `bun test` ends instead of waiting on an open worker.
 
+To test the queue and its worker as separate programs on a shared store, see [Test a worker against a real store in bun:test](/jobs/how-to/test-jobs-across-processes/).
+
 To see a test catch a mistake, change `throw new UnrecoverableJobError(…)` in `signup.ts` to `throw new Error(…)`. The second test fails: the job is now tried three times.
 
 ## Next

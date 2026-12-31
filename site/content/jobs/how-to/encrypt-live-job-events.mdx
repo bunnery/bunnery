@@ -1,0 +1,157 @@
+---
+title: Encrypt live job events end to end
+navTitle: Encrypt live job events
+description: Encrypt every message of the @bunnery/jobs live events socket with your server's public keys, so a proxy that ends TLS cannot read your jobs' data.
+related:
+  - /jobs/how-to/watch-live-events/
+  - /encryption/how-to/encrypt-the-consoles/
+  - /encryption/how-to/replace-a-key/
+---
+
+The live events carry what your jobs carry: email addresses, error messages, results. TLS protects them only as far as the proxy or load balancer where it ends, and from there to your server they travel readable. The management API can encrypt every message of its socket, both ways, with your server's keys, so only your client and your server can read them, whatever sits between.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs @bunnery/common @bunnery/encryption
+```
+
+Create `server.ts`. It makes a pair of keys for this try, writes the public one to `public-key.txt`, and serves the API with `websocket.encryption`. Its worker fails each job, so there is an event every second:
+
+```ts title="server.ts" from="examples/docs/jobs/how-to/encrypt-live-job-events/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import {
+  createDecryptor,
+  generateEncryptionKeys,
+} from "@bunnery/encryption/server";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+
+// Keys made for this try; an app keeps its private keys in a secret.
+const keys = generateEncryptionKeys({ id: "try" });
+await Bun.write("public-key.txt", keys.publicKey);
+
+const jobs = new BunJobs({ namespace: "my-app", publishEvents: true });
+const worker = jobs.worker("emails", async () => {
+  throw new Error("The mail server refused the message");
+});
+void worker.run();
+setInterval(() => void jobs.queue("emails").add("welcome", {}), 1000);
+
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs",
+  authorize: (req) => req.getHeader("authorization") === "Bearer let-me-in",
+  websocket: {
+    encryption: { decryptor: createDecryptor({ keys: keys.privateKey }) },
+  },
+});
+
+const app = new BunHttpAdapter();
+api.websocket!.attach(app);
+app.use(api.basePath, api.router);
+await app.listen(4000);
+console.log("Listening on http://localhost:4000/admin/jobs");
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:4000/admin/jobs
+```
+
+Leave it running. Create `watch.ts`. It is an ordinary live client, with an `encryptor` made from the server's public key:
+
+```ts title="watch.ts" from="examples/docs/jobs/how-to/encrypt-live-job-events/watch.ts"
+import { createEncryptor } from "@bunnery/encryption";
+import { connectJobsLive, jobsLiveChannels } from "@bunnery/jobs/api/contract";
+
+const live = connectJobsLive({
+  url: "ws://localhost:4000/admin/jobs/ws",
+  encryptor: createEncryptor({
+    publicKeys: await Bun.file("public-key.txt").text(),
+  }),
+  reconnect: false,
+  createSocket: (url, protocols) =>
+    new WebSocket(url, {
+      protocols,
+      headers: { authorization: "Bearer let-me-in" },
+    }),
+});
+
+live.subscribe([jobsLiveChannels.queue("emails")], {
+  events: ["failed"],
+  onEvent: (event) => {
+    console.log(`A job failed: ${event.payload.error.message}`);
+    live.close();
+  },
+});
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun watch.ts
+```
+
+```text title="You should see"
+A job failed: The mail server refused the message
+```
+
+The event arrives as it would without encryption, but on the wire every message is binary and unreadable. Now try a client that does not encrypt, by asking for the socket with curl:
+
+```sh title="Terminal"
+curl -s -H "authorization: Bearer let-me-in" -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" localhost:4000/admin/jobs/ws
+```
+
+```text title="You should see"
+{"type":"urn:bun-jobs:error:UNSUPPORTED_SUBPROTOCOL","title":"Unsupported WebSocket subprotocol","status":400,"code":"UNSUPPORTED_SUBPROTOCOL","detail":"Offer the bun-jobs.v1.encrypted subprotocol: this socket takes encrypted connections only","instance":"/admin/jobs/ws","context":{"subprotocol":"bun-jobs.v1.encrypted"}}
+```
+
+It is refused with a `400`, before any socket exists.
+
+## What the code does
+
+- **`websocket.encryption.decryptor`** holds your server's private keys. With it, the socket takes encrypted connections only, under the subprotocol `bun-jobs.v1.encrypted`.
+- **The client's first message** agrees the keys for that connection. Every message after it is the same JSON as before, encrypted, both ways.
+- **`encryptor`** on `connectJobsLive()` encrypts for the server's public keys. The @bunnery/ui jobs console does the same when it is mounted with an `encryptor`: [Encrypt the jobs and security consoles in Bun](/encryption/how-to/encrypt-the-consoles/).
+- **`/meta`** answers `websocket.encrypted: true`, so a client can tell before it connects.
+
+## Keys for a real app
+
+Make them once with the command, and keep the private one in your secret store:
+
+```sh title="Terminal"
+bunx @bunnery/encryption keygen
+```
+
+It prints `ENCRYPTION_PRIVATE_KEYS` (`bxk1.…`), for the server, and `ENCRYPTION_PUBLIC_KEY` (`bxp1.…`), for clients, which is not a secret. Then pass `createDecryptor({ keys: Bun.env.ENCRYPTION_PRIVATE_KEYS! })`. To change keys later without dropping anyone: [Replace an encryption key without downtime](/encryption/how-to/replace-a-key/).
+
+## Moving clients over
+
+`allowPlain: true`, beside the `decryptor`, takes plain connections too, while your clients move to encryption. Remove it once they all encrypt.
+
+## Behind a proxy that changes the path
+
+The client seals the address it called, and the server compares it with what arrived. If a proxy changes the path, set the API's `websocket.path` to the one clients call. A client inside your network that connects past the proxy gives `connectJobsLive()` the address clients use as `sealedPath`, or the server refuses its first message.
+
+## With encrypted requests on the same path
+
+If `encryptedRoute()` of @bunnery/encryption guards the API's base path, it refuses the socket's upgrade, which carries no encrypted request. Attach the socket first, so its upgrade is answered before that middleware runs:
+
+```text
+api.websocket!.attach(app);
+app.use(api.basePath, encryptedRoute(decryptor, { replay }));
+app.use(api.basePath, api.router);
+```
+
+## What stays readable
+
+The upgrade's path, headers and cookies, WebSocket's own ping and pong, and the close code with its reason. None of the server's close reasons is secret.
+
+## Next
+
+[Watch a job queue's live events in Bun](/jobs/how-to/watch-live-events/) covers the client's channels, filters and reconnecting.

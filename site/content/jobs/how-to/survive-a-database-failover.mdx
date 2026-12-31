@@ -1,0 +1,65 @@
+---
+title: Keep a Bun job queue running through a failover
+navTitle: Survive a database failover
+description: Point @bunnery/jobs at Postgres with Patroni, MySQL group replication, a MongoDB replica set or a managed Redis, so a failover loses no acknowledged job.
+related:
+  - /jobs/storage/
+  - /jobs/reference/drivers/
+  - /jobs/retries/
+---
+
+Your job database will fail over one day: a primary crashes, or your provider moves it during maintenance. @bunnery/jobs has no failover of its own, and wants none. Each thing it promises, such as claiming a job once, is one write to one database, so two databases written to at once would each claim the same job. Availability is the database's: run its own failover, connect through the address that always names the current primary, and @bunnery/jobs carries on across a failover as it does across any lost connection.
+
+This page has no program to run: a failover needs a database cluster. Each section is the settings to use for one database.
+
+## What any failover costs
+
+- **Work in flight fails, or waits.** A worker reports a failed claim as an `error` event and tries again at its next poll; it does not stop. A `queue.add` that fails throws, and is yours to retry.
+- **Give each job a `jobId`**, and a retried add is safe: adding an id that exists returns the stored job (`wasAdded: false`), so an add that was saved just before its connection dropped is not added twice.
+- **A job whose completion was lost runs again**, once its lock lapses after `lockDuration`. Write handlers so a second run does no harm, as you would for a crashed worker. A shorter `lockDuration` and `stalledInterval` shorten the wait.
+- **What the database loses, the queue loses.** With asynchronous replication, a write the old primary acknowledged and the new one never got is gone. Only synchronous or majority commit keeps every acknowledged write.
+
+## What a producer and a worker see
+
+Measured while one server crashed and restarted (for Redis, while its connections were killed), with a worker at `lockDuration: 5000` and `stalledInterval: 2000`, and a producer that gives every job a `jobId` and retries a failed add. No acknowledged job was lost on any of them.
+
+| Database                  | Producer                                | Worker                                 | Back after                                       |
+| ------------------------- | --------------------------------------- | -------------------------------------- | ------------------------------------------------ |
+| Postgres                  | `add` throws while the server starts up | `error` events over the same time      | a few seconds after the server takes connections |
+| MySQL                     | no error: each `add` waits              | an `error` event or two at the restart | once the server is back                          |
+| MariaDB                   | no error: each `add` waits              | none: claims wait                      | once the server is back                          |
+| Redis                     | no error                                | an `error` event or two, at once       | milliseconds                                     |
+| MongoDB, with `timeoutMS` | the stuck `add` fails after `timeoutMS` | the same                               | about `timeoutMS` after the restart              |
+
+## Postgres with Patroni
+
+- **Connect through the leader**: HAProxy, or a load balancer that checks Patroni's `/primary`, gives one address that follows it. A list of hosts does not, since a replica refuses writes.
+- **For no lost jobs, synchronous commit**: `synchronous_mode: true` in Patroni, with `synchronous_commit` `on` or `remote_apply`.
+- **Behind a connection pooler**, set `notify: false` in the driver's settings: a transaction pooler cannot carry `LISTEN`, and the workers then poll.
+
+## MySQL with group replication
+
+- **Single-primary group replication** (InnoDB Cluster), through MySQL Router's read-write port, which follows the primary. Not multi-primary: two primaries can both accept a claim of the same job, and one fails when it commits.
+- **Set `group_replication_consistency` to `BEFORE_ON_PRIMARY_FAILOVER`** or stronger, so a new primary serves nothing until it has caught up.
+- **For MariaDB**, Galera with one node written to, through MaxScale or a router, is the same shape.
+- **Set `max_connections` in the server's configuration**: one set with `SET GLOBAL` is lost on a restart.
+
+## MongoDB with a replica set
+
+- **A replica set with `w: "majority"`**: `?replicaSet=rs0&w=majority` in the URL. @bunnery/jobs reads from the primary whatever `readPreference` says.
+- **Set `timeoutMS`** on the URL, such as `&timeoutMS=10000`. Under Bun, an operation in flight while the primary goes can otherwise wait for good, and a worker that waits on one stops ([oven-sh/bun#47834](https://github.com/oven-sh/bun/issues/47834)). `socketTimeoutMS` does not help.
+- **Prefer three members that hold data** to arbiters, which weaken a majority write.
+
+## Redis from a managed service
+
+- **Use one endpoint that follows the primary**: ElastiCache, Memorystore, Azure Cache for Redis, Upstash and the like. Sentinel is not supported: Bun's Redis client does not speak it.
+- **Redis replicates asynchronously**, so a failover can lose the last writes the old primary acknowledged: a job runs again, or an added job is gone. Where a lost job matters, use SQL or MongoDB with synchronous or majority commit.
+- **Bun reconnects on its own**: with every connection killed, the worker is claiming again within milliseconds. A longer outage is retried for about 31 seconds at the defaults (`maxRetries`, `connectionTimeout`), and then the next operation starts connecting again.
+
+## SQLite and the file store
+
+They keep the queue on one machine's disk, and have no failover: a replicated file system under them, such as NFS, is not safe for SQLite's locking or for the file store's renames. Back the disk up, or use a database server.
+
+## Next
+
+[Store job queues in Redis, Postgres or SQLite](/jobs/storage/) sets up each of these stores.

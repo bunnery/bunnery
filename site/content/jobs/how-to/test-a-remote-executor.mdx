@@ -1,0 +1,250 @@
+---
+title: Test a remote job executor with the kit
+navTitle: Test an executor
+description: "Check any @bunnery/jobs remote executor, in TypeScript or another language, with the executor test kit: retries, time-outs, cancel, drain, key rotation."
+related:
+  - /jobs/remote-workers/
+  - /jobs/how-to/run-jobs-in-another-language/
+  - /jobs/how-to/drain-a-remote-executor/
+  - /jobs/how-to/test-background-jobs/
+---
+
+A remote executor has to keep a protocol: sign every answer, refuse a replayed request, answer a repeated attempt from its record instead of running it twice, stop a cancelled job, drain on a stop. A mistake in any of these shows up only on a bad day in production. The **executor test kit**, `@bunnery/jobs/remote/testing`, checks them from outside, against a running executor in any language, with no cloud account. This page tests a TypeScript executor in `bun test`, then any executor from the command line.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `executor.ts`. Besides the `echo` handler every executor needs for the kit, it has one handler for each role the kit checks, reads the settings the kit varies from the environment, and drains on `SIGTERM`:
+
+```ts title="executor.ts" from="examples/docs/jobs/how-to/test-a-remote-executor/executor.ts"
+import process from "node:process";
+import { UnrecoverableJobError } from "@bunnery/jobs";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import type { RemoteJob } from "@bunnery/jobs/remote";
+import { serveHttp } from "@bunnery/jobs/remote/serve";
+
+// The settings the kit varies, read as the kit names them.
+const env = process.env;
+const secrets = (env.EXECUTOR_SECRET ?? "").split(",");
+const setting = (name: string, fallback: number) =>
+  Number(env[name] ?? fallback);
+
+/** Waits `ms`, or less when `signal` aborts. */
+function pause(ms: number, signal: AbortSignal) {
+  return new Promise<void>((done) => {
+    const timer = setTimeout(done, ms);
+    signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      done();
+    });
+  });
+}
+
+/** What the kit's line names: the job and its attempt. */
+interface Started {
+  id: string;
+  attemptsMade: number;
+}
+
+/** The line the kit reads to see that a handler started. */
+function ran(name: string, job: Started) {
+  const { id, attemptsMade: attempt } = job;
+  const at = Date.now();
+  const line = { ran: name, job: id, attempt, at };
+  console.log(JSON.stringify(line));
+}
+
+type Failing = RemoteJob<{ message?: string } | null>;
+type SlowData = { ms?: number; everyMs?: number } | null;
+type Slow = RemoteJob<SlowData>;
+
+const executor = createRemoteExecutor({
+  secret: secrets,
+  maxConcurrency: setting("EXECUTOR_MAX_CONCURRENCY", 64),
+  heartbeatMs: setting("EXECUTOR_HEARTBEAT_MS", 5_000),
+  // One handler for each role the kit checks.
+  handlers: {
+    echo: (job) => {
+      ran("echo", job);
+      return job.data;
+    },
+    progress: async (job) => {
+      ran("progress", job);
+      await job.updateProgress(50);
+      await job.log("half way");
+      return { done: true };
+    },
+    fail: (job: Failing) => {
+      ran("fail", job);
+      throw new Error(job.data?.message ?? "failed");
+    },
+    fatal: (job) => {
+      ran("fatal", job);
+      throw new UnrecoverableJobError("fatal");
+    },
+    slow: async (job: Slow, ctx) => {
+      ran("slow", job);
+      const { signal } = ctx;
+      const ms = job.data?.ms ?? 1_000;
+      const every = job.data?.everyMs;
+      const start = Date.now();
+      let next = every ?? ms;
+      while (Date.now() - start < ms && !signal.aborted) {
+        await pause(Math.min(every ?? ms, 50), signal);
+        const elapsed = Date.now() - start;
+        if (every !== undefined && elapsed >= next) {
+          next += every;
+          const done = Math.min(99, (elapsed / ms) * 100);
+          await job.updateProgress(done);
+        }
+      }
+      if (signal.aborted) throw new Error("cancelled");
+      return { slept: ms };
+    },
+  },
+});
+
+const server = serveHttp(executor, {
+  hostname: "127.0.0.1",
+  port: setting("PORT", 0),
+  path: "/jobs",
+});
+// The line spawnExecutor() waits for.
+console.log(JSON.stringify({ listening: `${server.url}` }));
+
+/** Drains: finishes what runs, takes nothing new, exits. */
+async function stop() {
+  const grace = "EXECUTOR_DRAIN_GRACE_MS";
+  await executor.drain({ graceMs: setting(grace, 30_000) });
+  await server.stop();
+  process.exit(0);
+}
+process.on("SIGTERM", () => void stop());
+```
+
+Create `executor.test.ts`. `spawnExecutor()` starts the executor as a process of its own, and `conformRemoteExecutor()` drives it through the protocol:
+
+```ts title="executor.test.ts" from="examples/docs/jobs/how-to/test-a-remote-executor/executor.test.ts"
+import { afterAll, expect, test } from "bun:test";
+import {
+  assertConformance,
+  conformRemoteExecutor,
+  spawnExecutor,
+} from "@bunnery/jobs/remote/testing";
+
+const secret = "replace-me-with-32-random-characters";
+const command = ["bun", "executor.ts"];
+
+// Starts the executor as its own process, as in production.
+function start(env: Record<string, string> = {}) {
+  return spawnExecutor({
+    command,
+    env: { EXECUTOR_SECRET: secret, ...env },
+  });
+}
+
+const executor = await start();
+afterAll(() => executor.kill());
+
+test("the executor keeps the protocol", async () => {
+  const report = await conformRemoteExecutor({
+    url: executor.url,
+    secret,
+    echoName: "echo",
+    handlers: {
+      progress: "progress",
+      fail: "fail",
+      fatal: "fatal",
+      slow: "slow",
+    },
+    process: { executor, spawn: start },
+    e2e: true,
+  });
+  console.log(report.toMarkdown());
+  assertConformance(report);
+  expect(report.checks.length).toBeGreaterThan(0);
+}, 120_000);
+```
+
+Run it. It takes about 15 seconds, most of it waiting on purpose for time-outs and drains:
+
+```sh title="Terminal"
+bun test
+```
+
+Among what it prints, you should see these lines:
+
+```text
+ 1 pass
+ 0 fail
+```
+
+Above them is the report, one line a check, such as ``- [x] `executor.signing.replayed` (must)``.
+
+## What it checks
+
+The checks come in four tiers. The first always runs; each of the others runs when its option is given, and is reported as skipped, naming the option, when it is not.
+
+| Tier     | Turned on by | What it checks                                                                                                                                                                                              |
+| -------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| wire     | always       | The handshake, signing and refusals, invoke and batches, a repeated attempt, fencing, status, cancel, health, the size limit, `/healthz` and `/readyz`, and the streamed answer when the executor offers it |
+| handlers | `handlers`   | Progress and log lines reach the outcome; a failure carries its message; an unrecoverable one is not retried; a time-out; a cancel stops the job within 3 seconds                                           |
+| process  | `process`    | Key rotation (`EXECUTOR_SECRET` as a comma list, the first key signing); capacity (`EXECUTOR_MAX_CONCURRENCY`); drain on `SIGTERM`; a frozen executor's job found lost                                      |
+| e2e      | `e2e: true`  | A real remote worker runs each handler through the executor, over `http` and `http-stream`, retries included                                                                                                |
+
+- **`echoName`** names a handler that answers its job's `data` unchanged. The wire tier needs nothing else.
+- **`handlers`** maps each role to your handler's name: `progress` reports 50, logs `half way` and answers `{ "done": true }`; `fail` throws its data's `message`; `fatal` fails with `UnrecoverableJobError`; `slow` waits its data's `ms` and stops when cancelled.
+- **`process`** gives the kit the executor and a way to start another with settings added. Each extra one is killed when its check ends.
+- **The `{"ran": …}` line** each handler prints is how the kit sees, from outside, that a job started. `spawnExecutor()` collects those lines, and resolves once the executor prints `{"listening":"<url>"}`.
+- **`assertConformance(report)`** throws on a failed `must` check, never on a `should` warning. `report.toMarkdown()` is the checklist.
+
+## Test any executor from the command line
+
+An executor in Python, Go or any other language is tested the same way. `bunnery-jobs conform` runs the wire tier against its address. Start the executor here on port 4000:
+
+```sh title="Terminal"
+EXECUTOR_SECRET=replace-me-with-32-random-characters PORT=4000 bun executor.ts
+```
+
+```text title="You should see"
+{"listening":"http://127.0.0.1:4000/jobs"}
+```
+
+In a second terminal, run the check. The secret comes from `BUN_JOBS_SECRET` or `--secret-file`, never from the command line, where `ps` and the shell's history would show it:
+
+```sh title="Terminal"
+BUN_JOBS_SECRET=replace-me-with-32-random-characters bunx bunnery-jobs conform http://127.0.0.1:4000/jobs --echo echo | grep "^Result"
+```
+
+```text title="You should see"
+Result: conforms (48 passed, 0 failed, 0 warned, 15 skipped).
+```
+
+Without `grep`, it prints the whole checklist. It exits `0` when the executor conforms, `1` when a `must` check failed, and `2` for a mistake in the command. `--json` prints the report as JSON, and `--skip <id>` leaves out a check the executor does not claim to keep.
+
+For the other tiers, call `conformRemoteExecutor()` from a test, and start the executor with `spawnExecutor({ command: ["python3", "http_executor.py"] })`, or whatever runs it. The reference executors in [Run @bunnery/jobs jobs in another language](/jobs/how-to/run-jobs-in-another-language/) pass the wire, handlers and process tiers.
+
+## Break the network on purpose
+
+The kit also has proxies that stand where a load balancer or a broken network would, on a loopback port:
+
+- **`interceptingHttpProxy(upstream, intercept)`** forwards each request byte for byte, and lets you drop an answer, send it twice or delay it.
+- **`bufferingHttpProxy(upstream, { mode })`** holds every streamed answer back, whole or in blocks, as a buffering proxy does.
+- **`idleCuttingProxy(host, port, { idleMs })`** cuts a connection that has been quiet for `idleMs`, as a load balancer's idle time-out does.
+
+Point the worker, or the kit, at the proxy's address instead of the executor's.
+
+## Not working
+
+- **`needs the handlers.slow option`** beside a skipped check: give `handlers` the name of your `slow` handler.
+- **`the executor never reported starting job …`**: the executor does not print a `{"ran": …}` line when a handler starts.
+- **`spawnExecutor()` never resolves**: the executor does not print `{"listening":"<url>"}` on its own line on stdout.
+
+## Next
+
+[Drain a remote executor before a deploy](/jobs/how-to/drain-a-remote-executor/) is what the process tier's `SIGTERM` check expects.

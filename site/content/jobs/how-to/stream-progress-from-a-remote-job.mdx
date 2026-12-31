@@ -1,0 +1,155 @@
+---
+title: Stream progress from a remote job in Bun
+navTitle: Stream remote progress
+description: See a remote @bunnery/jobs job's progress and log lines while it runs, over server-sent events, and what happens behind a proxy that buffers responses.
+related:
+  - /jobs/remote-workers/
+  - /jobs/how-to/report-job-progress/
+  - /jobs/how-to/watch-live-events/
+---
+
+A job that runs on another server for ten minutes is a long silence if its progress only arrives at the end. Your dashboard shows 0% until it jumps to done, and you cannot tell a slow job from a stuck one. A remote worker can ask the executor to **stream** its answer instead: each progress value and log line comes back as the handler reports it, over server-sent events (a response that sends messages one by one and stays open).
+
+This page shows the same job with and without the stream, and what to do when something between the two servers holds the stream back.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `executor.ts`. Its `transcode` handler writes a log line, then reports 25, 50 and 75 percent, a fifth of a second apart:
+
+```ts title="executor.ts" from="examples/docs/jobs/how-to/stream-progress-from-a-remote-job/executor.ts"
+import process from "node:process";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { serveHttp } from "@bunnery/jobs/remote/serve";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+
+const executor = createRemoteExecutor({
+  secret,
+  handlers: {
+    transcode: async (job) => {
+      await job.log("first pass");
+      for (const percent of [25, 50, 75]) {
+        await Bun.sleep(200); // pretend to transcode
+        await job.updateProgress(percent);
+      }
+      return "cat.mp4";
+    },
+  },
+});
+
+// Keeps a long job's quiet connection open, unlike a
+// plain Bun.serve, whose idle timer would cut it.
+const server = serveHttp(executor, { port: 4000 });
+console.log(`Executor on ${server.url}`);
+```
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun executor.ts
+```
+
+```text title="You should see"
+Executor on http://localhost:4000/
+```
+
+In a second terminal, in the same folder, create `worker.ts`. It prints each progress value it hears, then what the job ended with:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/stream-progress-from-a-remote-job/worker.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+// A stream of frames, or "http": one answer at the end.
+const binding = process.env.BINDING === "http" ? "http" : "http-stream";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+const media = jobs.queue("media");
+const worker = jobs.remoteWorker("media", {
+  url: "http://127.0.0.1:4000/",
+  secret,
+  binding,
+});
+
+worker.on("progress", (_job, progress) => {
+  console.log(`heard ${String(progress)}%`);
+});
+const done = Promise.withResolvers<void>();
+worker.on("completed", () => done.resolve());
+
+const job = await media.add("transcode", {});
+void worker.run();
+await done.promise;
+await worker.close();
+
+const ended = await job.refresh();
+const { logs } = await media.getJobLogs(job.id);
+console.log(`result: ${String(ended?.returnValue)}`);
+console.log(`progress: ${String(ended?.progress)}`);
+console.log(`log: ${logs.join(", ")}`);
+console.log(`binding: ${worker.target.remote?.binding}`);
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+heard 25%
+heard 50%
+heard 75%
+result: cat.mp4
+progress: 75
+log: first pass
+binding: http-stream
+```
+
+Each value arrived while the job ran, written to the job at once, so anything that reads the job, such as a dashboard, saw it too. Now ask for one answer at the end:
+
+```sh title="Terminal"
+BINDING=http bun worker.ts
+```
+
+```text title="You should see"
+heard 75%
+result: cat.mp4
+progress: 75
+log: first pass
+binding: http
+```
+
+The job ended the same way, with the same log line. But nothing arrived until the end, and only the last value was heard.
+
+## What the code does
+
+- **`binding: "http-stream"`** asks for a stream of signed frames as the job runs: `accepted` as it starts, each `job.updateProgress()` and `job.log()`, then the outcome. Every frame is signed, like every other message between the two.
+- **`binding: "http"`** asks for one answer at the end, with the progress and log lines inside it.
+- **Leave `binding` out** and the worker streams when it can. Before its first job, it sends the executor a test job whose frames are a tenth of a second apart. If they arrive together, it logs a warning and asks for one answer at the end instead. `worker.target.remote.binding` says which it chose.
+- **`serveHttp`** from `@bunnery/jobs/remote/serve` serves the executor with Bun's idle timer off, so a job that is quiet for a while does not lose its connection. A stream also sends a heartbeat frame every 5 seconds.
+- **Each value is heard once.** The outcome carries the last value too, and the worker does not write it again. To hear the values from another process as well, see [Listen to progress on a streaming remote worker](/jobs/how-to/listen-to-remote-job-progress/).
+
+## Behind a proxy that buffers
+
+Some proxies, load balancers and platform gateways hold a response until it ends. Through one of those, a stream's frames all arrive at the end, together. With `binding` left out, the worker notices, logs a warning naming the cause, and asks for one answer at the end, which is all that path can carry. It checks again each time it speaks to the executor afresh, and streams again once the frames arrive live.
+
+To stream through it, turn its buffering off for the executor's address. On nginx, that is `proxy_buffering off;` in the executor's `location`. With `binding: "http-stream"` set, the worker keeps asking for a stream there and logs the same warning.
+
+## When the stream is cut
+
+A stream that drops mid-job is asked for again from the last frame the worker had, with a signed request, so the job does not run twice. The executor keeps a finished stream's frames for a minute, in memory. When it no longer has them, the worker asks it what became of the job instead.
+
+## Next
+
+[Send remote jobs over one WebSocket](/jobs/how-to/send-remote-jobs-over-a-websocket/) carries many jobs over one connection instead of a request each.

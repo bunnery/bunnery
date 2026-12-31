@@ -1,0 +1,226 @@
+---
+title: Limit a job's memory, CPU and environment
+navTitle: Harden a child process
+description: Run a @bunnery/jobs handler in a child process that sees only the environment variables you name, with memory, process and CPU limits from cgroups.
+related:
+  - /jobs/where-jobs-run/
+  - /jobs/how-to/run-each-job-in-a-container/
+  - /jobs/how-to/run-workers-with-systemd/
+  - /jobs/runner/
+---
+
+A job that runs in a child process is apart from your app, but it still starts with what the app hands it. It could read your payment key from its environment, fill the disk with a log, or take all the memory on the machine. This page gives each attempt only the variables you name, a cap on what it may print, and, on Linux, its own limits on memory, processes and CPU, so a job with a bug fails alone and the worker carries on.
+
+**You will need** Linux with systemd and cgroup v2 for the last part, the memory and CPU limits. The first part runs on any machine.
+
+## Try it: the environment and the output
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `task.ts`. It is the job's handler, in a file of its own so a child process can load it. It says which of three variables it can see, and the `noisy` job prints a thousand lines:
+
+```ts title="task.ts" from="examples/docs/jobs/how-to/harden-a-child-process/task.ts"
+import process from "node:process";
+import { defineProcessor } from "@bunnery/jobs";
+
+const names = ["REGION", "NODE_ENV", "PAYMENTS_KEY"];
+
+// Runs in a child process of its own, one per attempt.
+export default defineProcessor<{ report: string }, string>(async (job) => {
+  if (job.name === "noisy") {
+    // A bug that prints far more than anyone reads.
+    for (let n = 1; n <= 1000; n++) console.log(`line ${n}`);
+  }
+  const seen = names.map((name) => `${name}=${process.env[name] ?? "(unset)"}`);
+  return `${job.data.report}: ${seen.join(" ")}`;
+});
+```
+
+Create `worker.ts`. It runs each attempt in a child process, passes on one variable from its own environment, sets another, and caps the child's output at 64 bytes:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/harden-a-child-process/worker.ts"
+import { BunQueue, BunQueueWorker, MemoryDriver } from "@bunnery/jobs";
+import type { LoggerLike } from "@bunnery/jobs";
+
+const driver = new MemoryDriver();
+const options = { namespace: "my-app", driver };
+const task = new URL("./task.ts", import.meta.url);
+// Prints the worker's warnings without times or ids.
+const logger: LoggerLike = (event) => {
+  if (event.level === "warn") console.log(event.message);
+};
+
+const reports = new BunQueue<{ report: string }>("reports", options);
+const worker = new BunQueueWorker<{ report: string }, string>("reports", task, {
+  ...options,
+  logger,
+  target: {
+    kind: "child-process",
+    spawn: {
+      passEnv: ["REGION"], // copied from this process
+      env: { NODE_ENV: "production" }, // set here
+      stdout: "pipe",
+      maxBuffer: 64, // bytes of output, at most
+    },
+  },
+});
+let ended = 0;
+const allEnded = Promise.withResolvers<void>();
+const end = () => ++ended === 2 && allEnded.resolve();
+worker.on("completed", (_job, result) => {
+  console.log(result);
+  end();
+});
+worker.on("dead", (job, error) => {
+  console.log(`${job.name}: ${error.name}`);
+  end();
+});
+
+await reports.add("daily", { report: "daily" });
+await reports.add("noisy", { report: "noisy" });
+void worker.run();
+
+await allEnded.promise;
+await worker.close();
+await reports.close();
+await driver.close();
+```
+
+Run it with a secret in its environment, as your app would have one:
+
+```sh title="Terminal"
+PAYMENTS_KEY=replace-me REGION=eu-west-1 bun worker.ts
+```
+
+```text title="You should see"
+daily: REGION=eu-west-1 NODE_ENV=production PAYMENTS_KEY=(unset)
+line 1
+line 2
+line 3
+line 4
+line 5
+line 6
+line 7
+line 8
+line 9
+[bun-jobs] output cut at maxBuffer (64 bytes): the rest of this run's stdout and stderr was dropped
+noisy: OutputLimitError
+```
+
+The child saw `REGION`, because `passEnv` named it, and `NODE_ENV`, because `env` set it. It never saw `PAYMENTS_KEY`. The noisy job printed nine whole lines before it reached 64 bytes; then the worker killed it and failed the attempt with an `OutputLimitError`.
+
+## What the code does
+
+- **The environment is a list of names.** A child gets a short base list, such as `PATH`, `HOME`, `TMPDIR`, `LANG` and `TZ`, none of which holds a secret. Then the names in `passEnv`, copied from the worker's own environment at each attempt, and the values in `env`. Everything else stays behind.
+- **No `.env` file either.** The child starts with `--no-env-file`, so Bun does not load a `.env` from its folder and hand the secrets back.
+- **`maxBuffer`** caps the bytes a child may write to its piped `stdout` and `stderr`, together. Past it, the child is killed, the output is cut after the last whole line, and the attempt fails. It needs `stdout: "pipe"` or `stderr: "pipe"`; without a cap, the output is unbounded.
+- **`env: "inherit"`** gives the child your whole environment again, as it was before. Use `passEnv` with the names it needs instead.
+
+## Add limits on memory, processes and CPU
+
+On Linux, each attempt can run in a cgroup of its own (a group of processes the kernel holds to limits). The child is killed when it goes over its memory limit, the worker is not.
+
+Your program needs a cgroup it may write to, which `systemd-run` gives it without root. Create `hungry.ts`, a handler that keeps all the memory it is asked for:
+
+```ts title="hungry.ts" from="examples/docs/jobs/how-to/harden-a-child-process/hungry.ts"
+import { defineProcessor } from "@bunnery/jobs";
+
+// A bug that keeps memory it never gives back.
+export default defineProcessor<{ mb: number }, string>(async (job) => {
+  const kept: Uint8Array[] = [];
+  for (let n = 0; n < job.data.mb; n++) {
+    kept.push(new Uint8Array(1024 * 1024).fill(1));
+  }
+  return `kept ${kept.length} MB`;
+});
+```
+
+Create `limits.ts`. It moves itself into a group of its own, hands the memory, process and CPU controls down to a `jobs` group, and runs each attempt in a group below that, with 128 MB, 64 processes and one CPU:
+
+```ts title="limits.ts" from="examples/docs/jobs/how-to/harden-a-child-process/limits.ts"
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import process from "node:process";
+import { BunQueue, BunQueueWorker, MemoryDriver } from "@bunnery/jobs";
+
+// The cgroup systemd-run made for this program, and its
+// controllers, handed down to a `jobs` group below it.
+const self = await readFile("/proc/self/cgroup", "utf8");
+const scope = `/sys/fs/cgroup${self.trim().split("::")[1]}`;
+const controllers = "+memory +pids +cpu";
+await mkdir(`${scope}/self`);
+await writeFile(`${scope}/self/cgroup.procs`, `${process.pid}`);
+await writeFile(`${scope}/cgroup.subtree_control`, controllers);
+await mkdir(`${scope}/jobs`);
+await writeFile(`${scope}/jobs/cgroup.subtree_control`, controllers);
+
+const driver = new MemoryDriver();
+const options = { namespace: "my-app", driver };
+const hungry = new URL("./hungry.ts", import.meta.url);
+
+const imports = new BunQueue<{ mb: number }>("imports", options);
+const worker = new BunQueueWorker<{ mb: number }, string>("imports", hungry, {
+  ...options,
+  target: {
+    kind: "child-process",
+    spawn: {
+      // Each attempt in a cgroup of its own, with limits.
+      cgroup: {
+        parent: `${scope}/jobs`,
+        limits: { memory: "128mb", pids: 64, cpus: 1 },
+      },
+    },
+  },
+});
+let ended = 0;
+const allEnded = Promise.withResolvers<void>();
+const end = () => ++ended === 2 && allEnded.resolve();
+worker.on("completed", (job, result) => {
+  console.log(`${job.name}: ${result}`);
+  end();
+});
+worker.on("dead", (job, error) => {
+  console.log(`${job.name}: ${error.message}`);
+  end();
+});
+
+await imports.add("small", { mb: 16 });
+await imports.add("huge", { mb: 512 });
+void worker.run();
+
+await allEnded.promise;
+await worker.close();
+await imports.close();
+await driver.close();
+```
+
+```sh title="Terminal" needs="Linux with systemd and cgroup v2"
+systemd-run --user --scope -q -p Delegate=yes bun limits.ts
+```
+
+```text title="You should see" needs="Linux with systemd and cgroup v2"
+small: kept 16 MB
+huge: Child exited (code null, signal SIGKILL) before reporting a result
+```
+
+The small import ran in its limits. The huge one asked for 512 MB, and the kernel killed it at 128 MB. The worker kept running and recorded the attempt as failed.
+
+- **`limits`** takes `memory` (with no swap), `pids`, the most processes at once, and `cpus`, how many CPUs' worth of time.
+- **Each attempt's cgroup is removed after it**, with every process still in it killed first, so a job cannot leave a process running behind it.
+- **A setting the machine cannot honour is refused at start**, with a `ConfigError` saying which: off Linux, a `parent` that is not cgroup v2 or not writable, or a control `parent` does not hand down. A limit is never dropped in silence.
+
+## Go live
+
+- **Name every variable a job needs** in `passEnv`, such as `DATABASE_URL`. A job that reads a variable you did not name gets `undefined`, with no error.
+- **Run the child as another user** for a real boundary: `spawn: { uid: 65534, gid: 65534 }`. As your app's user, the child can still read whatever your app can: its files, and on Linux the environment your app started with. A cgroup holds against a job with a bug, but a job running as your user could move itself out of it.
+- **Under systemd**, give the service `Delegate=yes` instead of `systemd-run`: [Run Bun job workers as a systemd service](/jobs/how-to/run-workers-with-systemd/).
+- **For a boundary around files and the network too**, run each job in a container: [Run each job in its own container from Bun](/jobs/how-to/run-each-job-in-a-container/).
+
+A runner's script takes the same `spawn` settings: [Run a script on a schedule in Bun](/jobs/runner/).
+
+## Next
+
+[Run jobs in a worker thread or child process](/jobs/where-jobs-run/) compares the places an attempt can run.

@@ -1,0 +1,158 @@
+---
+title: Let operators add jobs over HTTP
+navTitle: Add jobs over HTTP
+description: Turn on adding jobs and whole flows through the @bunnery/jobs management API, limit which job names a caller may add, and send the same request twice safely.
+related:
+  - /jobs/management/
+  - /jobs/flows/
+  - /jobs/how-to/stop-duplicate-jobs/
+---
+
+Support would like a button that sends a customer's welcome email again, and a report that can be built on demand. The management API can add jobs over HTTP, but it is off by default, since a job carries data your code trusts. You turn it on for the names you choose, and a caller can add one job, or a job with the jobs it waits on, in one request.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs @bunnery/common zod
+```
+
+Create `server.ts`. It defines three jobs and lets callers add two of them:
+
+```ts title="server.ts" from="examples/docs/jobs/how-to/add-jobs-over-http/server.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+
+const jobs = new BunJobs({ namespace: "my-app" });
+jobs.define("send-welcome", () => "sent");
+jobs.define("build-report", () => "built");
+jobs.define("delete-account", () => "deleted");
+
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs",
+  authorize: (req: BunRequest) =>
+    req.getHeader("authorization") === "Bearer let-me-in",
+  // An allow-list: reading queues, and adding jobs.
+  actions: ["meta.read", "queues.read", "jobs.add"],
+  // The only names a caller may add. delete-account is not one.
+  addableNames: ["send-welcome", "build-report"],
+});
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/admin/jobs");
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/admin/jobs
+```
+
+Leave it running, and create `try.ts`:
+
+```ts title="try.ts" from="examples/docs/jobs/how-to/add-jobs-over-http/try.ts"
+import { z } from "zod";
+
+const base = "http://localhost:3000/admin/jobs/queues/jobs";
+const headers = {
+  authorization: "Bearer let-me-in",
+  "content-type": "application/json",
+};
+const Added = z.object({
+  added: z.boolean(),
+  job: z.object({ id: z.string() }),
+});
+const Refusal = z.object({ code: z.string() });
+
+async function add(body: object) {
+  const response = await fetch(`${base}/jobs`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+  });
+  const answer = await response.json();
+  return response.ok
+    ? `${response.status}, added: ${Added.parse(answer).added}`
+    : `${response.status} ${Refusal.parse(answer).code}`;
+}
+
+// Twice with the same jobId: the second adds nothing.
+const welcome = {
+  name: "send-welcome",
+  data: { to: "ada@example.com" },
+  opts: { jobId: "welcome-ada" },
+};
+console.log(`first: ${await add(welcome)}`);
+console.log(`again: ${await add(welcome)}`);
+
+// A defined name that is not on the list.
+console.log(
+  `delete-account: ${await add({ name: "delete-account", data: {} })}`,
+);
+
+// A job with the jobs it waits on, in one request.
+const flow = await fetch(`${base}/flows`, {
+  method: "POST",
+  headers,
+  body: JSON.stringify({
+    name: "build-report",
+    data: { month: "2026-12" },
+    children: [
+      { name: "send-welcome", data: { to: "bo@example.com" } },
+      { name: "send-welcome", data: { to: "cy@example.com" } },
+    ],
+  }),
+});
+const tree = z
+  .object({ children: z.array(z.object({})) })
+  .parse(await flow.json());
+console.log(`flow: ${flow.status}, ${tree.children.length} children`);
+
+// Without a JSON content type, as a form on another site would send it.
+const form = await fetch(`${base}/jobs`, {
+  method: "POST",
+  headers: { authorization: headers.authorization },
+  body: JSON.stringify(welcome),
+});
+console.log(
+  `not JSON: ${form.status} ${Refusal.parse(await form.json()).code}`,
+);
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+first: 201, added: true
+again: 200, added: false
+delete-account: 403 NAME_NOT_ADDABLE
+flow: 201, 2 children
+not JSON: 415 UNSUPPORTED_MEDIA_TYPE
+```
+
+## What the code does
+
+- **`actions`** is an allow-list: once you pass it, only the actions it names are on, reads included. To add `jobs.add` to the defaults, pass `[...JOBS_API_ACTIONS]` or list the defaults you want, as here.
+- **`addableNames`** are the names a caller may add. Without it, every name the context defines may be added. A name outside it is `403 NAME_NOT_ADDABLE`.
+- **`POST /queues/:queue/jobs`** takes `name`, `data` and `opts`, and answers `201` with the job. The queue need not exist yet.
+- **A `jobId`** makes the request safe to send again, after a timeout for example: a second request with the same id answers `200` with `added: false`, and adds nothing.
+- **`POST /queues/:queue/flows`** adds a job and the jobs it waits on (`children`, to any depth), checking every one of them before writing any. A child may go to another queue with `queue`. Sent again with the top job's `jobId`, it adds nothing.
+- **`authorize`** is asked for each request, and for a flow once for each queue it writes to.
+
+## Requests from a browser
+
+Every request that changes something must have `Content-Type: application/json`, and a request from another site is refused. A form on another site cannot send JSON, so it cannot add jobs with the cookies of someone signed in. That is the `415` above. For a stricter check, `csrf: { header: "x-requested-with" }` asks for a header of your own as well, which only your pages send.
+
+## Next
+
+[Serve OpenAPI docs for the jobs admin API](/jobs/how-to/serve-the-jobs-api-docs/) documents every route, these included.

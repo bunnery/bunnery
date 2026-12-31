@@ -1,0 +1,162 @@
+---
+title: Run Bun queue jobs on Azure Functions
+navTitle: On Azure Functions
+description: "Run @bunnery/jobs handlers in an Azure Functions HTTP trigger with createAzureHandler, its progress streamed, while the queue and its retries stay in Bun."
+related:
+  - /jobs/remote-workers/
+  - /jobs/how-to/run-remote-jobs-on-aws-lambda/
+  - /jobs/how-to/test-a-remote-executor/
+---
+
+Azure Functions can run a job's handler and scale it to zero between jobs, but it cannot keep a queue's database connection or a worker loop open. Make an HTTP trigger a **remote executor**, and keep a remote worker in your Bun app that takes each job from the queue and sends it there, signed. The queue, its retries and its schedules stay in Bun.
+
+An HTTP trigger in Azure's Node.js v4 model is called with its `HttpRequest` and returns an `HttpResponseInit`. `createAzureHandler()` from `@bunnery/jobs/adapters/azure` turns the executor into that shape, without importing `@azure/functions`.
+
+**You will need** an Azure subscription to deploy the function app. Everything up to the deploy runs on your own machine.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `executor.ts`, the trigger's handler:
+
+```ts title="executor.ts" from="examples/docs/jobs/how-to/run-remote-jobs-on-azure-functions/executor.ts"
+import process from "node:process";
+import { createAzureHandler } from "@bunnery/jobs/adapters/azure";
+import type { RemoteJob } from "@bunnery/jobs/remote";
+
+const secret =
+  process.env.BUN_JOBS_SECRET ?? "replace-me-with-32-random-characters";
+
+type Greeting = RemoteJob<{ name: string }>;
+
+// The HTTP trigger's handler, for app.http() to register.
+export const handler = createAzureHandler({
+  secret,
+  // Streams progress: the app enables HTTP streams.
+  streaming: true,
+  handlers: {
+    greet: async (job: Greeting) => {
+      await job.updateProgress(50);
+      return `Hello, ${job.data.name}`;
+    },
+  },
+});
+```
+
+Before you deploy it, try it on your machine. Create `local.ts`, which calls the handler the way Azure Functions does:
+
+```ts title="local.ts" from="examples/docs/jobs/how-to/run-remote-jobs-on-azure-functions/local.ts"
+import { handler } from "./executor";
+
+// Calls the trigger as Azure does, on this machine.
+const server = Bun.serve({
+  port: 4000,
+  fetch: async (request) => {
+    const answer = await handler({
+      method: request.method,
+      url: request.url,
+      headers: request.headers.entries(),
+      arrayBuffer: () => request.arrayBuffer(),
+    });
+    return new Response(answer.body, {
+      status: answer.status,
+      headers: answer.headers,
+    });
+  },
+});
+console.log(`Function on ${server.url}`);
+```
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun local.ts
+```
+
+```text title="You should see"
+Function on http://localhost:4000/
+```
+
+In a second terminal, in the same folder, create `worker.ts`, the remote worker in your app. It reads the function's address from `EXECUTOR_URL`:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/run-remote-jobs-on-azure-functions/worker.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+const secret =
+  process.env.BUN_JOBS_SECRET ?? "replace-me-with-32-random-characters";
+// Deployed: https://<app>.azurewebsites.net/api/jobs
+const local = "http://127.0.0.1:4000/";
+const url = process.env.EXECUTOR_URL ?? local;
+const queue = "greetings";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+const greetings = jobs.queue(queue);
+const worker = jobs.remoteWorker(queue, { url, secret });
+
+const results: string[] = [];
+const done = Promise.withResolvers<void>();
+worker.on("completed", (_job, result) => {
+  results.push(String(result));
+  if (results.length === 2) done.resolve();
+});
+
+for (const name of ["Ada", "Grace"]) {
+  await greetings.add("greet", { name });
+}
+void worker.run();
+await done.promise;
+console.log(results.sort().join("\n"));
+
+console.log(`binding: ${worker.target.remote?.binding}`);
+await worker.close();
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+Hello, Ada
+Hello, Grace
+binding: http-stream
+```
+
+With `streaming: true`, each attempt's progress reaches the worker while the handler runs.
+
+## Deploy it
+
+In your function app, register the handler as an HTTP trigger: `app.http("jobs", { methods: ["GET", "POST"], authLevel: "anonymous", handler })`, with `app` from `@azure/functions`. Every request is signed with the secret, so the trigger needs no function key. Because the handler streams, also call `app.setup({ enableHttpStream: true })` once at start-up. Without it, Azure holds the stream back, and the worker sees no progress until the job ends.
+
+Set `BUN_JOBS_SECRET` in the app's settings, deploy it, and start the worker against its address, with the same secret:
+
+```sh title="Terminal" needs="an Azure subscription"
+EXECUTOR_URL=https://greetings-executor.azurewebsites.net/api/jobs BUN_JOBS_SECRET=replace-me-with-32-random-characters bun worker.ts
+```
+
+Replace the address with your function app's.
+
+## What the code does
+
+- **`createAzureHandler(options)`** takes `createRemoteExecutor()`'s options, plus `streaming`, and returns the trigger's handler.
+- **`streaming`** is `false` by default: each attempt is answered whole, over the `http` binding. Set it only together with `enableHttpStream`.
+- **Each attempt lasts at most 225 seconds.** Azure's front end ends an HTTP trigger's request after 230 seconds, whatever the function's own time-out, so the executor never advertises more. A longer job belongs on another platform.
+
+## Go live
+
+- **Make a long secret**: `openssl rand -base64 32`, and keep it in the app's settings or a Key Vault reference, never in code.
+- **Give the queue's jobs a `timeout`** under 225 seconds.
+- **Give the executor a store** when it matters that a repeated attempt is answered from its record: each instance otherwise remembers only its own.
+
+## Next
+
+[Test a remote job executor with the kit](/jobs/how-to/test-a-remote-executor/) checks the deployed function from the command line.

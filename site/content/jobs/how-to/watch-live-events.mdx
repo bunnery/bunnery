@@ -1,7 +1,7 @@
 ---
 title: Watch a Bun job queue's live events from a script
 navTitle: Watch live events
-description: Follow @bunnery/jobs events as they happen from a CLI, a service or a test with connectJobsLive, plain or encrypted, and know why a connection ended.
+description: Follow @bunnery/jobs events as they happen from a CLI, a service or a test with connectJobsLive, carry on after a restart, and know why a connection ended.
 ---
 
 A job fails at three in the morning, and you would like to know at once, not when someone opens the dashboard. The jobs API already streams every event over a WebSocket. `connectJobsLive()` is a client for that stream: give it the address, say which queues you care about, and it calls you for each event.
@@ -232,91 +232,4 @@ The server refused the live-events socket. Check that you are signed in and hold
 
 ## Encrypt the events
 
-The events carry what your jobs carry: email addresses, error messages, results. With [@bunnery/encryption](https://www.npmjs.com/package/@bunnery/encryption), every message of the socket is encrypted for your server's keys, so nothing between the two can read it:
-
-```sh title="Terminal"
-bun add @bunnery/encryption
-```
-
-Create `encrypted-server.ts`. It makes a pair of keys for this try, writes the public one to `public-key.txt`, and serves the same API on port 4000 with `websocket.encryption`:
-
-```ts title="encrypted-server.ts" from="examples/docs/jobs/how-to/watch-live-events/encrypted-server.ts"
-import { BunHttpAdapter } from "@bunnery/common";
-import {
-  createDecryptor,
-  generateEncryptionKeys,
-} from "@bunnery/encryption/server";
-import { BunJobs, createJobsApi } from "@bunnery/jobs";
-
-// Keys made for this try; an app keeps its private keys in a secret.
-const keys = generateEncryptionKeys({ id: "try" });
-await Bun.write("public-key.txt", keys.publicKey);
-
-const jobs = new BunJobs({ namespace: "my-app", publishEvents: true });
-const worker = jobs.worker("emails", async () => {
-  throw new Error("The mail server refused the message");
-});
-void worker.run();
-setInterval(() => void jobs.queue("emails").add("welcome", {}), 1000);
-
-const api = createJobsApi({
-  jobs,
-  basePath: "/admin/jobs",
-  authorize: (req) => req.getHeader("authorization") === "Bearer let-me-in",
-  websocket: {
-    encryption: { decryptor: createDecryptor({ keys: keys.privateKey }) },
-  },
-});
-
-const app = new BunHttpAdapter();
-api.websocket!.attach(app);
-app.use(api.basePath, api.router);
-await app.listen(4000);
-console.log("Listening on http://localhost:4000/admin/jobs");
-```
-
-```sh title="Terminal"
-bun encrypted-server.ts
-```
-
-```text title="You should see"
-Listening on http://localhost:4000/admin/jobs
-```
-
-Create `encrypted-watch.ts`. The one change is the `encryptor`, made from the server's public key:
-
-```ts title="encrypted-watch.ts" from="examples/docs/jobs/how-to/watch-live-events/encrypted-watch.ts"
-import { createEncryptor } from "@bunnery/encryption";
-import { connectJobsLive, jobsLiveChannels } from "@bunnery/jobs/api/contract";
-
-const live = connectJobsLive({
-  url: "ws://localhost:4000/admin/jobs/ws",
-  encryptor: createEncryptor({
-    publicKeys: await Bun.file("public-key.txt").text(),
-  }),
-  reconnect: false,
-  createSocket: (url, protocols) =>
-    new WebSocket(url, {
-      protocols,
-      headers: { authorization: "Bearer let-me-in" },
-    }),
-});
-
-live.subscribe([jobsLiveChannels.queue("emails")], {
-  events: ["failed"],
-  onEvent: (event) => {
-    console.log(`Encrypted, a job failed: ${event.payload.error.message}`);
-    live.close();
-  },
-});
-```
-
-```sh title="Terminal"
-bun encrypted-watch.ts
-```
-
-```text title="You should see"
-Encrypted, a job failed: The mail server refused the message
-```
-
-The events arrive as before; on the wire, every message is binary and unreadable. A client without the `encryptor` is refused by this server. A client inside your network that connects past a proxy which changes the path gives the path the browser uses as `sealedPath`, since the server checks the address that was sealed.
+The events carry what your jobs carry: email addresses, error messages, results. The API can encrypt every message of the socket for your server's keys, and the only change to this client is an `encryptor`: [Encrypt live job events end to end](/jobs/how-to/encrypt-live-job-events/).

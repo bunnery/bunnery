@@ -1,0 +1,194 @@
+---
+title: Drain a remote executor before a deploy
+navTitle: Drain an executor
+description: Let a @bunnery/jobs remote executor finish its running job and refuse new ones before it is replaced, with readiness and health checks your platform reads.
+related:
+  - /jobs/remote-workers/
+  - /jobs/how-to/shut-down-workers-gracefully/
+  - /jobs/how-to/health-check-job-workers/
+---
+
+When you deploy a new version of a remote executor, the platform stops the old one. Stopped mid-job, that job's answer never reaches the worker: the worker asks what became of it, and in the end runs it again on the new executor. A job that sends an email or charges a card should not run twice because of a deploy.
+
+So the executor **drains** first: it finishes what it runs, takes nothing new, and tells the platform it is no longer ready. Then it stops.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `executor.ts`. Its `report` job takes four seconds, and on `SIGTERM` it drains before it stops. It writes its process id to `executor.pid`, so you can send it that signal yourself:
+
+```ts title="executor.ts" from="examples/docs/jobs/how-to/drain-a-remote-executor/executor.ts"
+import process from "node:process";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { serveHttp } from "@bunnery/jobs/remote/serve";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+
+const executor = createRemoteExecutor({
+  secret,
+  handlers: {
+    report: async (job) => {
+      await job.updateProgress(0); // started
+      await Bun.sleep(4_000); // a long job
+      return `${job.id} built`;
+    },
+  },
+});
+
+// Answers /healthz and /readyz too, for the platform's probes.
+const server = serveHttp(executor, { port: 4000 });
+await Bun.write("executor.pid", String(process.pid));
+console.log(`Executor on ${server.url}`);
+
+async function shutDown() {
+  console.log("Draining");
+  await executor.drain({ graceMs: 20_000 });
+  await server.stop();
+  console.log("Stopped");
+}
+
+// What the platform sends before it replaces this server.
+process.on("SIGTERM", () => void shutDown());
+```
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun executor.ts
+```
+
+```text title="You should see"
+Executor on http://localhost:4000/
+```
+
+In a second terminal, in the same folder, create `worker.ts`. It keeps its jobs in a SQLite file, `jobs.db`, sends one `report` job to the executor, and says when the executor reports that it has started:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/drain-a-remote-executor/worker.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+const reports = jobs.queue("reports");
+const worker = jobs.remoteWorker("reports", {
+  url: "http://127.0.0.1:4000/",
+  secret,
+});
+
+// The executor's first progress: it runs the job now.
+let started = false;
+worker.on("progress", (job) => {
+  if (!started) console.log(`${job.id} running on the executor`);
+  started = true;
+});
+const done = Promise.withResolvers<void>();
+worker.on("completed", (job, result) => {
+  console.log(`${job.id}: ${String(result)}`);
+  done.resolve();
+});
+
+await reports.add("report", {}, { jobId: "report-1" });
+void worker.run();
+await done.promise;
+await worker.close();
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+report-1 running on the executor
+```
+
+While the job runs, in a third terminal, ask the executor whether it is ready, as a platform's readiness probe does, then stop it the way a platform does before a deploy:
+
+```sh title="Terminal"
+curl -s localhost:4000/readyz
+```
+
+```text title="You should see"
+{"ready":true}
+```
+
+```sh title="Terminal"
+kill -TERM $(cat executor.pid)
+curl -s localhost:4000/readyz
+```
+
+```text title="You should see"
+{"ready":false,"reason":"draining"}
+```
+
+The executor still runs the job, and now answers 503 with `draining`, so the platform sends nothing new its way. A few seconds later the job ends, the executor prints `Stopped` and exits, and the worker prints `report-1: report-1 built`.
+
+Create `status.ts`, which waits for the job to settle and says how it ended:
+
+```ts title="status.ts" from="examples/docs/jobs/how-to/drain-a-remote-executor/status.ts"
+import { BunJobs } from "@bunnery/jobs";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+const reports = jobs.queue("reports");
+
+// Waits for the job to settle, then says how it ended.
+for (;;) {
+  const job = await reports.getJob("report-1");
+  if (job?.state === "completed" || job?.state === "failed") {
+    console.log(`${job.id}: ${job.state}, ${String(job.returnValue)}`);
+    console.log(`attempts: ${job.attemptsMade}`);
+    break;
+  }
+  await Bun.sleep(200);
+}
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun status.ts
+```
+
+```text title="You should see"
+report-1: completed, report-1 built
+attempts: 1
+```
+
+The deploy cost the job nothing: it ran once, to the end.
+
+## What the code does
+
+- **`executor.drain({ graceMs })`** starts the drain. From the call on, a new attempt is answered `DRAINING`, and the worker keeps that job waiting, with no failure counted, until an executor takes it. The promise resolves once what runs has finished, or after `graceMs` (30 seconds by default), and every session is closed.
+- **`await server.stop()`** after it lets the last answers reach their workers before the port closes.
+- **`/readyz`** answers `200` with `{"ready":true}` while the executor takes new work, and `503` with the reason when it does not: `draining`, `busy` (every slot of `maxConcurrency` taken) or `checks-failed` (a `health.check` of yours failing). `executor.readiness()` gives the same in code.
+- **`/healthz`** answers `200` while the process runs, for a platform's liveness probe. `serveHttp` answers both at the server's root, wherever the executor is mounted.
+
+## What the worker sees
+
+The worker judges each executor for itself, and `worker.target.remote.health` says what it found: `state` (`healthy`, `degraded`, `unhealthy` or `unknown`) and, when it is not healthy, the `reason`.
+
+- **The canary.** After it first connects, before any real job, the worker sends the executor a built-in test job, about 300 ms long, that runs the executor's `health.check`. Then it sends one every 5 minutes. On a platform that bills per call, `health: { canaryIntervalMs: 0 }` on the remote worker keeps only the first.
+- **Readiness.** Every minute the worker asks the executor whether it takes new work (`health.readinessIntervalMs`). A draining executor reads `degraded`, reason `no-capacity`: the worker logs one warning, sends it nothing new, and asks again every 5 seconds.
+
+## Go live
+
+- **Set the platform's stop timeout above `graceMs`.** A platform that kills the process before the drain ends cuts the job anyway. Here `graceMs` is 20 seconds, so give the platform at least 25.
+- **Point the platform's readiness probe at `/readyz`** and its liveness probe at `/healthz`. A liveness probe on `/readyz` would restart a busy executor.
+- **Keep `graceMs` above your longest job.** Past it, `drain()` resolves while the job still runs, the platform's kill cuts it, and the worker asks the executor that replaces it what became of the job.
+
+## Next
+
+[Secure a remote job executor with mutual TLS](/jobs/how-to/secure-a-remote-executor/) lets only your workers reach the executor at all.

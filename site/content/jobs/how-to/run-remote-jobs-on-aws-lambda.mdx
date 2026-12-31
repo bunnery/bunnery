@@ -1,0 +1,189 @@
+---
+title: Run each Bun queue job as an AWS Lambda call
+navTitle: As AWS Lambda calls
+description: "Run @bunnery/jobs handlers in AWS Lambda: lambdaExecute invokes the function for each attempt, with no public address, while the queue stays in your Bun app."
+related:
+  - /jobs/remote-workers/
+  - /jobs/how-to/run-workers-on-aws-lambda/
+  - /jobs/how-to/test-a-remote-executor/
+---
+
+AWS Lambda can run a job's handler and costs nothing between jobs, but it cannot keep a queue's database connection or a worker loop open. So the queue stays in your Bun app, and a remote worker there takes each job and **invokes the function** for each attempt. `lambdaExecute()` from `@bunnery/jobs/providers/aws` makes the call through Lambda's own API, so the function needs no function URL and no public address. The function's handler is `createLambdaHandler()` from `@bunnery/jobs/adapters/lambda`.
+
+This differs from [Run Bun job workers in AWS Lambda](/jobs/how-to/run-workers-on-aws-lambda/), where Lambda starts whole workers that take jobs from the queue themselves.
+
+**You will need** an AWS account to deploy the function. Everything up to the deploy runs on your own machine.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `executor.ts`, the function's code:
+
+```ts title="executor.ts" from="examples/docs/jobs/how-to/run-remote-jobs-on-aws-lambda/executor.ts"
+import process from "node:process";
+import { createLambdaHandler } from "@bunnery/jobs/adapters/lambda";
+import type { RemoteJob } from "@bunnery/jobs/remote";
+
+const secret =
+  process.env.BUN_JOBS_SECRET ?? "replace-me-with-32-random-characters";
+
+type Greeting = RemoteJob<{ name: string }>;
+
+// The function's handler: Lambda calls it with each event.
+export const handler = createLambdaHandler({
+  secret,
+  handlers: {
+    greet: (job: Greeting) => `Hello, ${job.data.name}`,
+  },
+});
+```
+
+Before you deploy it, try it on your machine. Create `local.ts`, which answers Lambda's invoke call the way AWS does, and passes each event to the handler:
+
+```ts title="local.ts" from="examples/docs/jobs/how-to/run-remote-jobs-on-aws-lambda/local.ts"
+import type { LambdaHttpEvent } from "@bunnery/jobs/adapters/lambda";
+import { handler } from "./executor";
+
+const path = "/2015-03-31/functions/greetings/invocations";
+
+/** Whether `value` has the shape of Lambda's HTTP event. */
+function isEvent(value: unknown): value is LambdaHttpEvent {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  return "requestContext" in value;
+}
+
+// Answers as Lambda's API does, on this machine. It checks
+// no AWS signature: only the jobs' own signatures count.
+const server = Bun.serve({
+  port: 4000,
+  fetch: async (request) => {
+    const { pathname } = new URL(request.url);
+    if (pathname !== path) {
+      return new Response("Not Found", { status: 404 });
+    }
+    const event: unknown = await request.json();
+    if (!isEvent(event)) {
+      return new Response("Bad Request", { status: 400 });
+    }
+    return Response.json(await handler(event));
+  },
+});
+console.log(`Lambda API on ${server.url}`);
+```
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun local.ts
+```
+
+```text title="You should see"
+Lambda API on http://localhost:4000/
+```
+
+In a second terminal, in the same folder, create `worker.ts`, the remote worker in your app. With `LAMBDA_ENDPOINT` set, it calls the stand-in instead of AWS:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/run-remote-jobs-on-aws-lambda/worker.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+import { lambdaExecute } from "@bunnery/jobs/providers/aws";
+
+const secret =
+  process.env.BUN_JOBS_SECRET ?? "replace-me-with-32-random-characters";
+// The function to invoke: its region and its name.
+const fn = {
+  region: "eu-west-1",
+  functionName: "greetings",
+};
+
+// Unset, the worker calls AWS with the usual credentials.
+const endpoint = process.env.LAMBDA_ENDPOINT;
+const standIn = {
+  endpoint,
+  credentials: {
+    accessKeyId: "local-stand-in",
+    secretAccessKey: "local-stand-in",
+  },
+};
+const provider = lambdaExecute(
+  endpoint === undefined ? fn : { ...fn, ...standIn },
+);
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+const greetings = jobs.queue("greetings");
+const worker = jobs.remoteWorker("greetings", {
+  provider,
+  secret,
+});
+
+const results: string[] = [];
+const done = Promise.withResolvers<void>();
+worker.on("completed", (_job, result) => {
+  results.push(String(result));
+  if (results.length === 2) done.resolve();
+});
+
+for (const name of ["Ada", "Grace"]) {
+  await greetings.add("greet", { name });
+}
+void worker.run();
+await done.promise;
+console.log(results.sort().join("\n"));
+console.log(`binding: ${worker.target.remote?.binding}`);
+await worker.close();
+await jobs.close();
+```
+
+```sh title="Terminal"
+LAMBDA_ENDPOINT=http://127.0.0.1:4000 bun worker.ts
+```
+
+```text title="You should see"
+Hello, Ada
+Hello, Grace
+binding: http
+```
+
+## Deploy it
+
+Bundle the function into one file, zip it, and create the function with the `nodejs24.x` runtime. `executor.handler` is the export Lambda calls:
+
+```sh title="Terminal" needs="an AWS account"
+bun build executor.ts --target node --outfile dist/executor.mjs
+cd dist && zip executor.zip executor.mjs && cd ..
+aws lambda create-function --function-name greetings --runtime nodejs24.x --handler executor.handler --zip-file fileb://dist/executor.zip --role arn:aws:iam::123456789012:role/greetings-executor --environment "Variables={BUN_JOBS_SECRET=replace-me-with-32-random-characters}"
+```
+
+Replace the role with one of yours that Lambda can assume. Then start the worker without `LAMBDA_ENDPOINT`. It finds AWS credentials as the AWS tools do: the environment's `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, then a web identity, then the container's or the instance's role:
+
+```sh title="Terminal" needs="an AWS account"
+BUN_JOBS_SECRET=replace-me-with-32-random-characters bun worker.ts
+```
+
+## What the code does
+
+- **`createLambdaHandler(options)`** takes `createRemoteExecutor()`'s options and returns the function's handler, for Lambda's HTTP event (payload format 2.0).
+- **`lambdaExecute({ region, functionName })`** signs each call with AWS's signature. `qualifier` picks a version or an alias, `credentials` gives fixed credentials, a function or `{ assumeRole: { roleArn } }`, and `endpoint` another address, which may be `http:` only on loopback, since the calls carry the jobs' data.
+- **Every attempt is also signed with the jobs' secret**, inside the call, so the function refuses anything the worker did not send.
+- **The binding is `http`**: Lambda answers once the function returns, so no progress arrives during an attempt.
+
+## Go live
+
+- **The worker's role needs** `lambda:InvokeFunction` on the function.
+- **Give jobs a `timeout` under the function's own**, at most 15 minutes. A request body is at most about 4.5 MB, Lambda's 6 MB limit once the body is in base64.
+- **A function that throws past the handler, times out or runs out of memory** counts as a passing fault, since whether the job ran is not known. An answer that is not an HTTP result opens the worker's circuit breaker at once: attempts wait in their claims and none fails. Check that the handler is `createLambdaHandler()`.
+- **Make a long secret**: `openssl rand -base64 32`, and keep it in a secret store rather than in the function's plain settings.
+
+## Next
+
+[Test a remote job executor with the kit](/jobs/how-to/test-a-remote-executor/) checks the handler's protocol before you deploy it.

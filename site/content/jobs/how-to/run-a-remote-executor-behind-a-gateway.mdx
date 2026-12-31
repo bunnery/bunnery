@@ -1,0 +1,143 @@
+---
+title: Run a remote executor behind an auth gateway
+navTitle: When a gateway refuses
+description: What a @bunnery/jobs worker logs when the gateway before its remote executor stops taking its token, how that differs from a wrong secret, and why no job fails.
+related:
+  - /jobs/how-to/send-remote-jobs-through-a-gateway/
+  - /jobs/how-to/rotate-a-remote-executor-secret/
+  - /jobs/remote-workers/
+  - /jobs/how-to/alert-when-a-job-fails/
+---
+
+Your executor sits behind an API gateway that wants a token, and the remote worker sends it with `httpsExecute`'s `headers`. One day the gateway's token is rotated, and the worker still sends the old one. Every request is refused before it reaches the executor. Your jobs should not fail for it, and the alert should say where to look: the gateway's token, not the secret the worker and the executor share.
+
+This page shows that outage from start to end, and the alert a wrong secret gives instead, so you can tell the two apart. To set up a worker behind a gateway first, see [Send remote jobs through an API gateway](/jobs/how-to/send-remote-jobs-through-a-gateway/).
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs @bunnery/common
+```
+
+Create `outage.ts`. A stand-in for the gateway runs in the same file, so the script can change the token it takes halfway through:
+
+```ts title="outage.ts" from="examples/docs/jobs/how-to/run-a-remote-executor-behind-a-gateway/outage.ts"
+import type { LogEvent } from "@bunnery/common";
+import { BunJobs } from "@bunnery/jobs";
+import { httpsExecute } from "@bunnery/jobs/providers/https";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+
+const secret = "replace-me-with-32-random-characters";
+const token = "gateway-token-not-a-real-one";
+
+const executor = createRemoteExecutor({
+  secret,
+  handlers: { resize: async (job) => `${job.id} resized` },
+});
+
+// Stands in for the gateway. It takes one token at a time,
+// and today it is not the worker's.
+let accepted = "a-newer-token-not-a-real-one";
+const gateway = Bun.serve({
+  port: 4000,
+  async fetch(request) {
+    const sent = request.headers.get("authorization");
+    if (sent !== `Bearer ${accepted}`) {
+      return new Response("Unauthorized", { status: 401 });
+    }
+    return await executor(request);
+  },
+});
+
+// Prints what the workers log as errors: the alerts.
+let alerted = Promise.withResolvers<void>();
+function logger(event: LogEvent) {
+  if (event.level !== "error") return;
+  console.log(`alert: ${event.message}`);
+  alerted.resolve();
+}
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+  logger,
+});
+const media = jobs.queue("media");
+
+// 1. Through the gateway, with a token it no longer takes.
+const worker = jobs.remoteWorker("media", {
+  provider: httpsExecute({
+    url: "http://127.0.0.1:4000/jobs",
+    headers: { authorization: `Bearer ${token}` },
+  }),
+  secret,
+});
+const done = Promise.withResolvers<void>();
+worker.on("completed", () => done.resolve());
+
+await media.add("resize", {}, { jobId: "photo-a" });
+void worker.run();
+await alerted.promise;
+const held = await media.getJob("photo-a");
+console.log(`held: ${held?.state}, attempt ${held?.attemptsMade}`);
+
+// 2. The gateway takes the worker's token again.
+accepted = token;
+await done.promise;
+const ended = await media.getJob("photo-a");
+console.log(`then: ${ended?.state}, attempt ${ended?.attemptsMade}`);
+await worker.close();
+
+// 3. For comparison: the token is right, the secret is not.
+alerted = Promise.withResolvers<void>();
+const mismatched = jobs.remoteWorker("media", {
+  provider: httpsExecute({
+    url: "http://127.0.0.1:4000/jobs",
+    headers: { authorization: `Bearer ${token}` },
+  }),
+  secret: "not-the-executors-secret-at-all-xx",
+});
+await media.add("resize", {}, { jobId: "photo-b" });
+void mismatched.run();
+await alerted.promise;
+// Its job is held in its claim: stop without waiting.
+await mismatched.close({ force: true });
+
+await jobs.close();
+await gateway.stop(true);
+```
+
+```sh title="Terminal"
+bun outage.ts
+```
+
+```text title="You should see"
+alert: The remote executor at http://127.0.0.1:4000 cannot be used: something in front of it refused the request (401), not its signature check, whose 401 names a reason: check the credentials a gateway or proxy before it needs, such as the provider's headers. Attempts wait in their claims, and are not failed, until it answers again
+held: active, attempt 1
+then: completed, attempt 1
+alert: The remote executor at http://127.0.0.1:4000 cannot be used: it did not accept the worker's signature on the handshake: the two sides do not share the key, or their clocks disagree. Attempts wait in their claims, and are not failed, until it answers again
+```
+
+## What happened
+
+- **The gateway refused the token.** The worker stopped sending jobs and logged one error for the whole outage, naming something in front of the executor. The job waited in its claim, still `active`, on its first attempt.
+- **The gateway took the token again.** The worker tried the executor again after a second, then twice as long each time, up to 30 seconds. The job completed, still on its first attempt, and nothing was retried or lost.
+- **The secret was wrong.** The executor itself refused the worker's signature, and the alert says so: the two sides do not share the key, or their clocks disagree.
+
+## Tell the two refusals apart
+
+An executor that refuses a signature answers `401` with a problem that names its reason: `SIGNATURE_MISSING`, `SIGNATURE_INVALID`, `SIGNATURE_TIMESTAMP` or `REPLAYED`. Only those read as a signature problem. Any other `401` or `403` came from something in front of the executor, a gateway or a proxy, and the alert says to check the credentials it needs, such as the provider's `headers`.
+
+Both are logged at `error`, once per outage, and the end of an outage at `info`. Send the `error` lines to the place your alerts go.
+
+## Go live
+
+- **Rotate the gateway's token with an overlap.** `httpsExecute` sends the `headers` it was given. Have the gateway take the new token beside the old one, start the workers with the new one, then retire the old.
+- **Rotate the shared secret the same way,** with lists of secrets on both sides: [Rotate a remote executor's secret safely](/jobs/how-to/rotate-a-remote-executor-secret/).
+- **Use `https:`** to the gateway. `httpsExecute` refuses `http:` to anything but a loopback address.
+
+## Next
+
+[Drain a remote executor before a deploy](/jobs/how-to/drain-a-remote-executor/) takes an executor out of service without failing a job.

@@ -26,6 +26,7 @@ Create `executor.ts`. It is what would run on the other machine, with one handle
 ```ts title="executor.ts" from="examples/docs/jobs/remote-workers/executor.ts"
 import process from "node:process";
 import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import type { RemoteJob } from "@bunnery/jobs/remote";
 
 // Both sides sign with this. At least 32 characters.
 const secret =
@@ -35,8 +36,9 @@ const secret =
 const executor = createRemoteExecutor({
   secret,
   handlers: {
-    resize: async (job) => {
-      const { file } = job.data as { file: string };
+    // The data this handler expects, named by a generic.
+    resize: async (job: RemoteJob<{ file: string }>) => {
+      const { file } = job.data;
       await Bun.sleep(50); // pretend to resize the image
       return `${file} resized`;
     },
@@ -121,6 +123,22 @@ The resize ran on the executor, and its result came back to the queue. The trans
 - **The answer is lost**: a dropped connection, a time-out or a 5xx from a proxy on the way. The worker sends the same attempt again, up to three times by default, each time with the same idempotency key.
 - **The executor is down.** The attempt fails and is retried later, like any failure. The job stays safe in the queue meanwhile.
 - **The attempt takes long.** The worker renews the job's lock for as long as the call lasts, up to the executor's limit, five minutes by default (`maxDurationMs`).
+
+## Other ways to carry the attempts
+
+- **Progress as the job runs**, over server-sent events: [Stream progress from a remote job in Bun](/jobs/how-to/stream-progress-from-a-remote-job/).
+- **Many attempts over one connection**: [Send remote jobs over one WebSocket](/jobs/how-to/send-remote-jobs-over-a-websocket/).
+- **Where only plain HTTP gets through**, sessions over an event stream: [Send remote jobs over server-sent events](/jobs/how-to/send-remote-jobs-over-sse/).
+- **Frames on a raw connection**, with no HTTP: [Send remote jobs over TCP or a Unix socket](/jobs/how-to/send-remote-jobs-over-tcp/).
+- **An executor with no way in**, behind NAT, dials the worker instead: [Let remote executors connect to your worker](/jobs/how-to/let-executors-dial-in-to-a-worker/).
+- **Behind an API gateway or a platform's invoke API**, with a token of its own: [Send remote jobs through an API gateway](/jobs/how-to/send-remote-jobs-through-a-gateway/).
+
+## Run the executor safely
+
+- **Only your workers get in**, by their certificates: [Secure a remote job executor with mutual TLS](/jobs/how-to/secure-a-remote-executor/).
+- **Change the secret** both sides sign with: [Rotate a remote executor's secret safely](/jobs/how-to/rotate-a-remote-executor-secret/).
+- **Deploy without cutting a job**: [Drain a remote executor before a deploy](/jobs/how-to/drain-a-remote-executor/).
+- **Check that it keeps the protocol**, in any language: [Test a remote job executor with the kit](/jobs/how-to/test-a-remote-executor/).
 
 ## Where to run the executor
 

@@ -1,0 +1,225 @@
+---
+title: Share one budget for workers across queues
+navTitle: Share a summon budget
+description: Cap how many @bunnery/jobs workers are started per hour and per day across several queues, and start one worker for all of them instead of one per queue.
+related:
+  - /jobs/summoning/
+  - /jobs/how-to/summon-workers-on-this-machine/
+  - /jobs/reference/summon-policy/
+---
+
+When your app starts workers on demand, each queue has a budget: by default at most 30 workers started an hour, and 300 a day. That stops a bug from starting machines in a loop. But a platform bills for all your queues together, and three queues of media work at 30 an hour each is 90 an hour, more than you meant to pay for.
+
+A **summon group** gives several queues one budget between them. And when the queues' jobs are small, the group can start one worker process for all of them, instead of one per queue.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `worker.ts`. It is started with the queues it should serve, and runs a worker for each, in one process:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/share-a-summon-budget/worker.ts"
+import { BunJobs, runSummoned, summonedFromArgs } from "@bunnery/jobs";
+
+// Started with one queue, or several for a shared unit.
+const summon = summonedFromArgs();
+const queues = summon?.queues ?? ["renders"];
+
+const jobs = new BunJobs({
+  namespace: summon?.namespace ?? "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+// One worker per queue, all in this one process.
+const workers = queues.map((queue) =>
+  jobs.worker(
+    queue,
+    async () => {
+      await Bun.sleep(100); // pretend to render
+      return queue;
+    },
+    { summon },
+  ),
+);
+
+// Exits once every queue has been empty for a second.
+await runSummoned(workers, { idleFor: 1000, idleCheckInterval: 250 });
+```
+
+Create `budget.ts`. It gives three queues one budget of two workers an hour, then adds a job to each, one after another:
+
+```ts title="budget.ts" from="examples/docs/jobs/how-to/share-a-summon-budget/budget.ts"
+import { BunJobs } from "@bunnery/jobs";
+import { localCompute } from "@bunnery/jobs/provider";
+
+const media = ["renders", "thumbs", "previews"];
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+  logger: () => {}, // this page prints what it needs
+  summon: [
+    {
+      queues: media,
+      summoner: localCompute({
+        entry: new URL("./worker.ts", import.meta.url),
+        output: "ignore",
+      }),
+      maxWorkers: 1,
+      // Two workers an hour, and ten a day, for the three together.
+      group: { name: "media", budget: { perHour: 2, perDay: 10 } },
+    },
+  ],
+});
+
+const outcomes = new Map<string, string>();
+for (const queue of media) {
+  jobs.summonController(queue).on("summon", (event) => {
+    if (event.outcome === "started" || event.outcome === "budget-exhausted") {
+      outcomes.set(queue, event.outcome);
+    }
+  });
+}
+
+for (const queue of media) {
+  await jobs.queue(queue).add("work", {});
+  await Bun.sleep(300); // one queue after another
+}
+
+// Wait until each queue has had its answer, and the two
+// workers have finished and left.
+const busy = async () => {
+  let total = 0;
+  for (const queue of ["renders", "thumbs"]) {
+    const queued = jobs.queue(queue);
+    total += 1 - (await queued.count("completed"));
+    total += (await queued.listWorkers()).length;
+  }
+  return total;
+};
+while (outcomes.size < 3 || (await busy()) > 0) {
+  await Bun.sleep(200);
+}
+for (const queue of media) {
+  const waiting = await jobs.queue(queue).count("waiting");
+  console.log(`${queue}: ${outcomes.get(queue)}, ${waiting} waiting`);
+}
+const { group } = await jobs.summonController("previews").status();
+const used = group?.budget;
+console.log(`media: ${used?.hour} of ${used?.perHour} this hour`);
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun budget.ts
+```
+
+```text title="You should see"
+renders: started, 0 waiting
+thumbs: started, 0 waiting
+previews: budget-exhausted, 1 waiting
+media: 2 of 2 this hour
+```
+
+The first two queues each got a worker, and used up the group's two for the hour. `previews` got none: its job waits in `jobs.db` until the next hour, or until something else runs it.
+
+## One worker for all three
+
+Create `shared.ts`. The same three queues, in a group whose `unit` is `"shared"`: one worker process serves them all:
+
+```ts title="shared.ts" from="examples/docs/jobs/how-to/share-a-summon-budget/shared.ts"
+import { BunJobs } from "@bunnery/jobs";
+import { localCompute } from "@bunnery/jobs/provider";
+
+const media = ["renders", "thumbs", "previews"];
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+  logger: () => {}, // this page prints what it needs
+  summon: [
+    {
+      queues: media,
+      summoner: localCompute({
+        entry: new URL("./worker.ts", import.meta.url),
+        output: "ignore",
+      }),
+      // One worker process for all three queues.
+      group: {
+        name: "media-batch",
+        unit: "shared",
+        budget: { perHour: 2, perDay: 10 },
+      },
+    },
+  ],
+});
+
+// One controller serves the whole group.
+let started = 0;
+const first = Promise.withResolvers<void>();
+jobs.summonController("renders").on("summon", (event) => {
+  if (event.outcome !== "started") return;
+  started++;
+  first.resolve();
+});
+
+for (const queue of media) {
+  await jobs.queue(queue).add("work", {});
+}
+
+// Wait until no job is left, and the worker has left too.
+const left = async () => {
+  let total = 0;
+  for (const queue of media) {
+    const queued = jobs.queue(queue);
+    total += await queued.count("waiting");
+    total += await queued.count("active");
+    total += (await queued.listWorkers()).length;
+  }
+  return total;
+};
+await first.promise;
+while ((await left()) > 0) {
+  await Bun.sleep(200);
+}
+for (const queue of media) {
+  const done = await jobs.queue(queue).count("completed");
+  console.log(`${queue}: ${done} completed`);
+}
+console.log(`worker processes started: ${started}`);
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun shared.ts
+```
+
+```text title="You should see"
+renders: 2 completed
+thumbs: 2 completed
+previews: 2 completed
+worker processes started: 1
+```
+
+One process ran the three new jobs and the one `previews` job that `budget.ts` left waiting.
+
+## What the code does
+
+- **`summon: [{ queues, … }]`**, the array form of the `summon` option, writes one policy for several queues. By itself it shares nothing: each queue still has its own summoner and budget.
+- **`group: { name, budget }`** shares a budget. Every summon of every queue in the group counts against `perHour` and `perDay` (UTC hours and days), and once they are spent, a queue's summon ends `budget-exhausted`: one warning and one event per hour, and its jobs wait. A queue in a group with a budget has no budget of its own unless you set one.
+- **The name is the key.** The counts live in the store under the group's name, so every process with a controller for those queues shares them. A new name starts a fresh budget, which is why `shared.ts` uses `media-batch`.
+- **`unit: "shared"`** makes one controller for the group, `jobs.summonController(queue)` the same object for each of its queues. It starts processes that run a worker for every queue, and asks for as many as the most starved queue needs, never the sum.
+- **`summonedFromArgs().queues`** in the worker lists the queues it was started for. **`runSummoned(workers)`** takes the list, and exits once all of them have been idle.
+- **`status().group`** says what the group has spent: `budget.hour` and `budget.day` against their limits, when each resets, and each queue's share.
+
+## Which to use
+
+- **A budget alone** suits queues whose work differs: renders that need a large machine, thumbnails that need a small one. Each queue still gets workers of its own kind, and the group caps the total.
+- **A shared unit** suits small jobs from several queues on one kind of machine: one start-up pays for all of them. Give a queue its own `jobsPerWorker` or `maxWorkers` with `overrides: { renders: { jobsPerWorker: 10 } }` in the entry.
+
+## Next
+
+[Summon policies, budgets and compute providers](/jobs/reference/summon-policy/) lists every option of a policy and its group.

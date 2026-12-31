@@ -1,0 +1,102 @@
+---
+title: Find which worker and server ran a job
+navTitle: Which worker ran a job
+description: Read which @bunnery/jobs worker, host and process ran each job, list the jobs one worker finished in a time range, and count what came in this hour by state.
+related:
+  - /jobs/workers/
+  - /jobs/how-to/search-jobs/
+  - /jobs/analytics/
+---
+
+A job sent the same email twice, and you need the logs of the server that ran it. One of your four servers has an old build, and you want the jobs it finished since the deploy. Each job records which worker ran its last attempt: the worker's key, its id, the host and the process. You can read it from a job, and filter a list by it.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `who.ts`. Two workers take turns: `mail.server-a` runs two jobs, then `mail.server-b` runs three:
+
+```ts title="who.ts" from="examples/docs/jobs/how-to/see-which-worker-ran-a-job/who.ts"
+import { BunJobs } from "@bunnery/jobs";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+const mail = jobs.queue("mail");
+
+// Runs the jobs added so far on a worker with this key, then
+// closes it, so each worker here takes its own share.
+async function runOn(key: string, ids: string[]) {
+  await mail.addBulk(
+    ids.map((jobId) => ({ name: "send", data: {}, opts: { jobId } })),
+  );
+  const worker = jobs.worker("mail", async () => "sent", { key });
+  const done = Promise.withResolvers<void>();
+  let left = ids.length;
+  worker.on("completed", () => {
+    if (--left === 0) done.resolve();
+  });
+  void worker.run();
+  await done.promise;
+  await worker.close();
+}
+
+const started = Date.now();
+await runOn("mail.server-a", ["ok-1", "ok-2"]);
+const between = Date.now();
+await runOn("mail.server-b", ["ok-3", "ok-4", "ok-5"]);
+
+// Who ran one job: its worker's key, id, host and process.
+const job = await mail.getJob("ok-1");
+console.log(`ok-1 ran on ${job?.processedBy?.key}`);
+
+// Every job one worker finished.
+const byB = await mail.list("completed", { workerKey: "mail.server-b" });
+console.log(`server-b ran: ${byB.map((done) => done.id).join(", ")}`);
+
+// What one worker finished in a time range.
+const early = await mail.list("completed", {
+  workerKey: ["mail.server-a", "mail.server-b"],
+  finishedTo: between,
+});
+console.log(`finished before b started: ${early.length}`);
+
+// Of the jobs added this hour, how many are in each state now.
+const added = await mail.countAdded({ from: started, to: Date.now() + 1 });
+console.log(`added: ${added.completed} completed, ${added.waiting} waiting`);
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun who.ts
+```
+
+```text title="You should see"
+ok-1 ran on mail.server-a
+server-b ran: ok-3, ok-4, ok-5
+finished before b started: 2
+added: 5 completed, 0 waiting
+```
+
+## What the code does
+
+- **`key`** names a worker, the same on every start: a server's name, or a role. Without one, the worker's key is its queue's name. **`id`** is new on each start.
+- **`job.processedBy`** is `{ id, key, host, pid }` of the worker that ran the job's last attempt, and stays once the job has finished. A job no worker has claimed has `null`. `job.workerId` is different: the worker holding the job right now, `null` once an attempt has ended.
+- **`workerKey` and `workerId`** in `list`, `page` and `walk` keep the jobs whose last attempt that worker, or one of those workers, ran. A job that failed on one worker and was retried on another matches the second.
+- **`finishedFrom` and `finishedTo`** keep the jobs that finished in a range, `from` included, `to` not. Only completed and dead jobs have finished.
+- **`countAdded({ from, to })`** counts the jobs added in a range by the state each is in now: how much of this hour's work is done.
+
+## Which stores have it
+
+- **Attribution** is kept on every built-in store. On SQL, a jobs table made by an older version gets its columns from `syncSchema()` ([Update job tables after upgrading @bunnery/jobs](/jobs/how-to/update-job-tables/)), and until then a `workerKey` filter is refused with a `ConfigError` that says so.
+- **`countAdded`** works on the memory, SQL and MongoDB stores, and is refused on Redis and the file store.
+- **No index serves these filters.** On a large queue, pair `workerKey` with a `finishedFrom` range.
+
+## Next
+
+[Search and page through jobs in a Bun queue](/jobs/how-to/search-jobs/) finds jobs by name and id text.

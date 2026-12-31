@@ -1,0 +1,133 @@
+---
+title: Teach job schedules words like payday in Bun
+navTitle: Teach schedules new words
+description: Write your own @bunnery/jobs date parser so schedules understand your business's words, such as "payday" or "month end", with no extra package installed.
+related:
+  - /jobs/how-to/schedule-in-plain-english/
+  - /jobs/schedules/
+  - /jobs/how-to/schedule-per-time-zone/
+---
+
+Your payroll runs on payday, the 25th. Your books close at month end. You would like to write that in a schedule, `on("payday")`, rather than work out the date each time. @bunnery/jobs reads dates in words with `chrono-node`, which knows "tomorrow at 9am" but not your company's words. Give the context a `dateParser` of your own, and every schedule reads your words. You then need no `chrono-node` either.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `parser.ts`. It knows two words, and says the date each one means:
+
+```ts title="parser.ts" from="examples/docs/jobs/how-to/teach-schedules-new-words/parser.ts"
+import type { DateParser, DateParseResult } from "@bunnery/jobs";
+
+// The next 25th of a month at 09:00.
+function nextPayday(reference: Date): Date {
+  const date = new Date(reference);
+  date.setDate(25);
+  date.setHours(9, 0, 0, 0);
+  if (date <= reference) date.setMonth(date.getMonth() + 1);
+  return date;
+}
+
+// The last day of the month at 18:00, or next month's once it has passed.
+function monthEnd(reference: Date): Date {
+  const year = reference.getFullYear();
+  const month = reference.getMonth();
+  const end = new Date(year, month + 1, 0, 18);
+  return end > reference ? end : new Date(year, month + 2, 0, 18);
+}
+
+// The words this parser knows, and the date each one means.
+const words: [string, (reference: Date) => Date][] = [
+  ["payday", nextPayday],
+  ["month end", monthEnd],
+];
+
+export const companyCalendar: DateParser = {
+  parse(text, reference) {
+    const found: DateParseResult[] = [];
+    const lower = text.toLowerCase();
+    for (const [word, resolve] of words) {
+      const index = lower.indexOf(word);
+      if (index >= 0) {
+        found.push({
+          index,
+          text: text.slice(index, index + word.length),
+          start: { date: () => resolve(reference) },
+        });
+      }
+    }
+    return found;
+  },
+};
+```
+
+Create `schedule.ts`. It adds one job on each word, and a series that starts on payday:
+
+```ts title="schedule.ts" from="examples/docs/jobs/how-to/teach-schedules-new-words/schedule.ts"
+import { BunJobs } from "@bunnery/jobs";
+import { companyCalendar } from "./parser";
+
+const jobs = new BunJobs({
+  namespace: "payroll",
+  driver: { type: "memory" },
+  dateParser: companyCalendar,
+});
+jobs.define("runPayroll", () => "paid");
+jobs.define("closeBooks", () => "closed");
+
+const time = (ms: number) => {
+  const date = new Date(ms);
+  const hour = String(date.getHours()).padStart(2, "0");
+  return `day ${date.getDate()} at ${hour}:00`;
+};
+const lastDay = (ms: number) => new Date(ms + 86_400_000).getDate() === 1;
+
+// One job, on a word of your own.
+const payroll = await jobs.run("runPayroll").on("payday").start();
+console.log(`payday: ${time(payroll.runAt ?? 0)}`);
+
+const books = await jobs.run("closeBooks").on("month end").start();
+console.log(`month end: last day of the month, ${lastDay(books.runAt ?? 0)}`);
+
+// A series that starts on one: the interval, then the word.
+await jobs
+  .schedule("runPayroll")
+  .every("every 2 weeks from payday")
+  .withOptions({ repeatKey: "fortnightly-payroll" })
+  .start();
+const [series] = await jobs.queue("jobs").listRepeatables();
+console.log(`every ${(series?.every ?? 0) / 86_400_000} days`);
+console.log(`first run: ${time(series?.nextRunAt ?? 0)}`);
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun schedule.ts
+```
+
+```text title="You should see"
+payday: day 25 at 09:00
+month end: last day of the month, true
+every 14 days
+first run: day 25 at 09:00
+```
+
+## What the code does
+
+- **`parse(text, reference)`** gets the words of a schedule and the moment it is read, and answers every date it found: where it starts (`index`), the exact text it matched, and `start.date()`, the date it means. It answers an empty list when it finds none.
+- **`reference`** is the moment the job is added, so "payday" means the next 25th from then.
+- **What the dates do not cover** is read as the interval. In `"every 2 weeks from payday"`, the parser finds `payday`, and `every 2 weeks` is the interval, read by @bunnery/jobs itself.
+- **`dateParser` on `BunJobs`** is used by every queue the context makes. A `BunQueue` made on its own takes one too.
+- **A parser must be synchronous.** One of the wrong shape is refused with a `ConfigError` when the context is built, saying what a parser looks like, rather than the first time somebody writes a word.
+
+## Words it does not know
+
+Your parser replaces `chrono-node`: a context with one reads only the words it knows. A phrase it finds no date in, such as `on("tomorrow at 9am")`, is refused when the job is added, with a `ConfigError` that names the option (`runAt could not be understood as a date`). Durations (`"90s"`, `"2 weeks"`) and cron expressions never need a parser.
+
+## Next
+
+[Schedule jobs in plain English in Bun](/jobs/how-to/schedule-in-plain-english/) lists the phrases @bunnery/jobs reads with `chrono-node`.

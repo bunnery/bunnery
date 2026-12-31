@@ -1,0 +1,140 @@
+---
+title: Run a scheduled script on another server
+navTitle: Run a script on another server
+description: Keep a @bunnery/jobs runner's schedule and history in your app while each run happens on a remote executor, such as a container service or serverless function.
+related:
+  - /jobs/runner/
+  - /jobs/remote-workers/
+  - /jobs/how-to/secure-a-remote-executor/
+---
+
+Your nightly report needs the database server's network, a big machine, or a platform your app does not run on. You still want its schedule, its history and its "run it now" button in your app. A remote runner splits the two: the runner in your app keeps the schedule, the history and the overlap rules, and sends each run to an executor on the other server, as one signed request. The executor runs it, and answers with the result, the log lines and the progress, which the runner records.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `report.ts`, the types both ends share:
+
+```ts title="report.ts" from="examples/docs/jobs/how-to/run-a-script-on-another-server/report.ts"
+// What a run is given, and what it answers: shared by both ends.
+export interface ReportArgs {
+  day: string;
+}
+
+export interface Report {
+  day: string;
+  rows: number;
+}
+```
+
+Create `executor.ts`, the other server. It runs the `nightly-report` runs it is sent:
+
+```ts title="executor.ts" from="examples/docs/jobs/how-to/run-a-script-on-another-server/executor.ts"
+import type { RemoteRunContext } from "@bunnery/jobs/remote";
+import type { Report, ReportArgs } from "./report";
+import process from "node:process";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { serveHttp } from "@bunnery/jobs/remote/serve";
+
+// The other server: it runs each run it is sent.
+async function nightlyReport(
+  run: RemoteRunContext<ReportArgs>,
+): Promise<Report> {
+  await run.log(`building the report for ${run.args.day}`);
+  await run.progress(50);
+  await Bun.sleep(100); // pretend to query the database
+  return { day: run.args.day, rows: 3 };
+}
+
+const executor = createRemoteExecutor({
+  secret:
+    process.env.EXECUTOR_SECRET ?? "replace-me-with-at-least-32-characters",
+  runs: { "nightly-report": nightlyReport },
+});
+const server = serveHttp(executor, { port: 4000 });
+console.log(`Executor on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun executor.ts
+```
+
+```text title="You should see"
+Executor on http://localhost:4000/
+```
+
+Leave it running. Create `runner.ts`, your app. Its runner runs at 2:00 every night, and once now:
+
+```ts title="runner.ts" from="examples/docs/jobs/how-to/run-a-script-on-another-server/runner.ts"
+import type { Report, ReportArgs } from "./report";
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+// Your app: it keeps the schedule and the history.
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+const nightly = jobs.remoteRunner<ReportArgs, Report>(
+  "nightly-report",
+  {
+    url: "http://127.0.0.1:4000/",
+    secret:
+      process.env.EXECUTOR_SECRET ?? "replace-me-with-at-least-32-characters",
+  },
+  { schedule: "0 2 * * *", args: { day: "today" }, timeout: 60_000 },
+);
+nightly.on("finished", (run, result) => {
+  console.log(`${run.mode} run: ${result.rows} rows for ${result.day}`);
+});
+await nightly.start();
+
+// Run it now, as well as at 2:00.
+const answer = await nightly.trigger({ args: { day: "2026-12-25" } });
+console.log(`trigger: ${answer.outcome}`);
+
+// Wait for the run to finish, then read it back.
+const done = Promise.withResolvers<void>();
+nightly.once("finished", () => done.resolve());
+await done.promise;
+const [last] = await nightly.history(1);
+console.log(`history: ${last?.status}, ${last?.logLines ?? 0} log line`);
+await nightly.stop();
+await jobs.close();
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun runner.ts
+```
+
+```text title="You should see"
+trigger: started
+remote run: 3 rows for 2026-12-25
+history: success, 1 log line
+```
+
+## What the code does
+
+- **`createRemoteExecutor({ secret, runs })`** answers run requests. `runs` maps a runner's id to the function that runs it. A request for an id it has no function for fails the run at once with `HandlerNotFoundError`.
+- **The function gets the run**: its `args`, `runId`, `source` (`schedule` for a scheduled run, `manual` for a trigger), `deadline`, and a `signal` that aborts when the runner stops the run. `run.log(line)` and `run.progress(value)` go back to the runner, which records them.
+- **`jobs.remoteRunner(id, { url, secret }, options)`** is a runner like any other: `schedule`, `args`, `timeout`, `trigger()`, `pause()`, `history()`. Its runs are recorded with `mode: "remote"`.
+- **The secret** signs each request and each answer, and must be the same at both ends, at least 32 characters. Read it from the environment.
+
+## Stopping a run
+
+A `timeout`, or `kill()` on the runner, asks the executor to stop the run: the function's `signal` aborts, and the run is recorded `timeout` or `killed`. A function that ignores its signal keeps running on the executor, so pass the signal to what it waits on.
+
+## When the executor is down
+
+An executor nothing answers at, or one whose readiness check fails, fails the run at once with `RemoteEndpointError`, and the runner records it as failed. The next scheduled run tries again. Over the internet, use `https:`: [Secure a remote job executor with mutual TLS](/jobs/how-to/secure-a-remote-executor/).
+
+## Next
+
+[Pause or trigger a scheduled script remotely](/jobs/how-to/control-a-runner-from-another-process/) controls the runner itself from another program.

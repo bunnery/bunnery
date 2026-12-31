@@ -1,0 +1,141 @@
+---
+title: Change running workers' settings without a restart
+navTitle: Reconfigure running workers
+description: Raise a @bunnery/jobs worker's concurrency, pause it or stop one replica from another program, with no deploy, and have the change outlive a restart.
+related:
+  - /jobs/workers/
+  - /jobs/how-to/change-retry-settings-without-a-deploy/
+  - /jobs/management/
+---
+
+A backlog is building up, and the mail worker runs two jobs at a time. You would like eight, now, on every server, without a deploy. Each worker keeps its state in the store, and listens there for changes. So another program, an admin script or the management API, can pause the worker, resume it, stop one copy, or change its settings, and every copy applies the change.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `worker.ts`. It is one copy of the billing service's mail worker, set to two jobs at a time:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/reconfigure-running-workers/worker.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+// One replica of the billing service's mail worker.
+const jobs = new BunJobs({
+  namespace: "my-app",
+  service: "billing",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+const worker = jobs.worker("mail", async () => "sent", { concurrency: 2 });
+process.once("SIGTERM", () => void jobs.close().then(() => process.exit(0)));
+void worker.run();
+await Bun.write("worker.pid", String(process.pid));
+console.log(`Worker ${worker.key} running`);
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+Worker billing.mail running
+```
+
+Leave it running. Create `admin.ts`, which runs no worker. It changes the workers through the store, then waits until they show the change:
+
+```ts title="admin.ts" from="examples/docs/jobs/how-to/reconfigure-running-workers/admin.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+// An admin program: it runs no worker, and controls them through the store.
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+const mail = jobs.workers.controller("mail");
+const key = "billing.mail";
+
+const [command, value] = process.argv.slice(2);
+if (command === "pause") await mail.pause({ key });
+if (command === "resume") await mail.resume({ key });
+if (command === "concurrency")
+  await mail.setConfig(key, { concurrency: Number(value) });
+
+// Wait until every replica shows the change, then list them.
+const wanted = (state: string | undefined, concurrency: number) =>
+  (command !== "pause" || state === "paused") &&
+  (command !== "resume" || state === "running") &&
+  (command !== "concurrency" || concurrency === Number(value));
+let workers = await mail.list();
+while (!workers.every((one) => wanted(one.state, one.concurrency))) {
+  await Bun.sleep(100);
+  workers = await mail.list();
+}
+for (const one of workers) {
+  console.log(`${one.key}: ${one.state}, concurrency ${one.concurrency}`);
+}
+await jobs.close();
+```
+
+In a second terminal, pause the worker, resume it, and raise it to eight jobs at a time:
+
+```sh title="Terminal"
+bun admin.ts pause
+bun admin.ts resume
+bun admin.ts concurrency 8
+```
+
+```text title="You should see"
+billing.mail: paused, concurrency 2
+billing.mail: running, concurrency 2
+billing.mail: running, concurrency 8
+```
+
+Now restart the worker. Its code still says two:
+
+```sh title="Terminal"
+kill -TERM $(cat worker.pid)
+bun worker.ts
+```
+
+```text title="You should see"
+Worker billing.mail running
+```
+
+```sh title="Terminal"
+bun admin.ts
+```
+
+```text title="You should see"
+billing.mail: running, concurrency 8
+```
+
+The change outlived the restart: it is kept in the store under the worker's key, and a copy that starts reads it.
+
+## What the code does
+
+- **The key**, `billing.mail`, is the service's name and the queue's. Every copy of the worker shares it, on every server. Each copy also has an `id` of its own, new each time it starts.
+- **`jobs.workers.controller("mail")`** controls the workers of the `mail` queue, from a program that runs none.
+- **`pause`, `resume`, `stop` and `start`** take `{ key }`, for every copy, or `{ id }`, for one. A paused worker takes no new jobs.
+- **`setConfig(key, values)`** changes settings for every copy with that key, the ones running now and the ones that start later. `resetConfig(key)` goes back to what the code says. A setting a worker cannot use, such as `concurrency: 0`, is refused with a `ConfigError`, and nothing is written.
+- **`list()`** answers the live copies, each with its key, state and settings.
+
+## Which settings it can change
+
+`concurrency`, `pollInterval`, `maxBlock`, `lockDuration`, `heartbeatInterval`, `stalledInterval`, `maxStalledCount`, `reportInterval`, `drainDelay`, and the remote worker settings `endpointMaxInFlight`, `endpointBatch` and `endpointTimeout`. `WORKER_CONFIG_KEYS` lists them, and `WORKER_CONFIG_BOUNDS` gives each one's limits, for a form.
+
+## How long a stop lasts
+
+By default a stop ends with that copy of the program: once it is restarted, the copy runs again. A worker made with `stopPersistence: "key"` stays stopped across restarts, until somebody calls `start({ key })`. With `stopPersistenceOverridable: true` the caller chooses, with `stop(target, { persist })`.
+
+## How soon a worker hears it
+
+On the memory and Redis stores, a worker hears a change at once. On SQL, MongoDB and the file store it reads the change at its next check, about a second or two here.
+
+## Next
+
+[Change job retry settings without a redeploy](/jobs/how-to/change-retry-settings-without-a-deploy/) changes the queue's settings for the jobs, the same way.

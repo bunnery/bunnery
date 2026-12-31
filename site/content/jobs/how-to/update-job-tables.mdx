@@ -1,0 +1,128 @@
+---
+title: Update job tables after upgrading @bunnery/jobs
+navTitle: Update job tables
+description: "Bring existing @bunnery/jobs tables up to date after an upgrade: plan the changes with a dry run, apply the safe ones, and choose when to rewrite a column."
+related:
+  - /jobs/storage/
+  - /sql/how-to/sync-on-start/
+  - /sql/migrations-or-sync/
+---
+
+@bunnery/jobs makes its tables the first time it connects, and never changes a table that already exists. So when a new version adds an index that makes claims faster, or a column a new feature needs, a database made by an older version does not get it. `syncSchema()` compares the tables with what this version defines, and makes the difference: as a plan first, if you like, then for real.
+
+This page uses SQLite. The same calls work on Postgres, MySQL, MariaDB and MongoDB.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `older.ts`. It stands in for a database an older version made: it makes the tables, then drops one of their indexes:
+
+```ts title="older.ts" from="examples/docs/jobs/how-to/update-job-tables/older.ts"
+import { Database } from "bun:sqlite";
+import { SqlDriver } from "@bunnery/jobs";
+
+// Makes the tables, as any version does on its first connect.
+const driver = new SqlDriver({ url: "sqlite://jobs.db" });
+await driver.connect();
+await driver.close();
+
+// Then makes them look older: an index this version adds is gone.
+const db = new Database("jobs.db");
+db.run("DROP INDEX ix_bun_jobs_jobs_fin");
+db.close();
+console.log("jobs.db now looks like an older version's");
+```
+
+```sh title="Terminal"
+bun older.ts
+```
+
+```text title="You should see"
+jobs.db now looks like an older version's
+```
+
+Create `sync.ts`. Without `--apply` it is a dry run, which reports every change and makes none:
+
+```ts title="sync.ts" from="examples/docs/jobs/how-to/update-job-tables/sync.ts"
+import process from "node:process";
+import { SqlDriver } from "@bunnery/jobs";
+
+const driver = new SqlDriver({ url: "sqlite://jobs.db" });
+await driver.connect();
+
+// --apply makes the safe changes; without it, nothing changes.
+const apply = process.argv.includes("--apply");
+const changes = await driver.syncSchema({ dryRun: !apply });
+for (const change of changes) {
+  const state = change.applied ? "applied" : "planned";
+  const blocking = change.blocking ? ", blocking" : "";
+  console.log(`${state}: ${change.kind} ${change.target}${blocking}`);
+}
+if (changes.length === 0) console.log("up to date");
+await driver.close();
+```
+
+```sh title="Terminal"
+bun sync.ts
+```
+
+```text title="You should see"
+planned: create-index ix_bun_jobs_jobs_fin, blocking
+```
+
+That is the plan. Now apply it, and ask again:
+
+```sh title="Terminal"
+bun sync.ts --apply
+bun sync.ts
+```
+
+```text title="You should see"
+applied: create-index ix_bun_jobs_jobs_fin, blocking
+up to date
+```
+
+## What the code does
+
+- **`syncSchema({ dryRun: true })`** answers the changes it would make, and makes none: a migration plan to read or to keep with a deploy.
+- **`syncSchema()`** makes the safe ones: it adds columns and indexes, and drops and rebuilds the indexes it named itself. It never drops an index someone else made.
+- **Each change** says its `kind` (`add-column`, `create-index`, `drop-index`, `alter-column`), its `table` and `target`, whether it was `applied`, whether it is `blocking`, and a `reason`.
+- **`blocking: true`** means the change holds up other work while it runs. On SQLite, building an index holds up new jobs until it ends. On Postgres the index is built `CONCURRENTLY`, and MySQL and MariaDB build online, so a running queue does not stop there.
+
+## A column whose type changed
+
+Changing a column's type rewrites the table, under a lock that stops every reader and writer of it until the rewrite ends. So the default sync reports such a change with `blocking: true` and `applied: false`, and leaves it. Make it in a quiet moment, with every worker stopped:
+
+```ts
+import { SqlDriver } from "@bunnery/jobs";
+
+const driver = new SqlDriver({ url: "sqlite://jobs.db" });
+await driver.connect();
+await driver.syncSchema({ alterColumns: true });
+await driver.close();
+```
+
+## Sync on every start
+
+`syncSchema: true` in the driver's settings runs the safe sync each time the driver connects, so a deploy of a new version brings its tables up to date by itself:
+
+```ts
+import type { DriverConfig } from "@bunnery/jobs";
+
+export const driver: DriverConfig = {
+  type: "sql",
+  url: "sqlite://jobs.db",
+  syncSchema: true,
+};
+```
+
+On SQLite, a big queue's index build then holds up new jobs during the start. With a large table, run the sync on its own first, as above.
+
+## Next
+
+[Keep a Bun job queue running through a failover](/jobs/how-to/survive-a-database-failover/) is the other half of running a database for your jobs.

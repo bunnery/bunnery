@@ -1,5 +1,6 @@
 import process from "node:process";
 import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import type { RemoteJob } from "@bunnery/jobs/remote";
 
 // Both sides sign with this. At least 32 characters.
 const secret =
@@ -9,8 +10,9 @@ const secret =
 const executor = createRemoteExecutor({
   secret,
   handlers: {
-    resize: async (job) => {
-      const { file } = job.data as { file: string };
+    // The data this handler expects, named by a generic.
+    resize: async (job: RemoteJob<{ file: string }>) => {
+      const { file } = job.data;
       await Bun.sleep(50); // pretend to resize the image
       return `${file} resized`;
     },
