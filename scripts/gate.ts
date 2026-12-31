@@ -80,6 +80,7 @@ import {
   summariseConsumer,
 } from "./nest-matrix";
 import { discoverTestFiles, readTimings } from "./seeded-shards";
+import { suiteTestRoots, underRoots } from "./test-timings";
 
 /** The repository root. */
 export const ROOT = resolve(import.meta.dir, "..");
@@ -204,10 +205,13 @@ export function timingsStates(root: string = ROOT): TimingsState[] {
   for (const dir of suites) {
     const full = join(root, dir);
     if (!existsSync(join(full, "bun-timings.json"))) continue;
-    // A bench project inside a package is a package of its own.
-    const files = discoverTestFiles(full).filter(
-      (file) => !file.startsWith("bench/"),
-    );
+    // Only the files the suite's `test` script runs (its paths, as
+    // `test:timings` measures them); a bench project inside a package is a
+    // package of its own.
+    const files = underRoots(
+      discoverTestFiles(full),
+      suiteTestRoots(full),
+    ).filter((file) => !file.startsWith("bench/"));
     add(
       dir,
       "bun-timings.json",

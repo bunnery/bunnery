@@ -20,7 +20,13 @@ import { dirname, join } from "node:path";
 import { afterAll, describe, expect, test } from "bun:test";
 import type { LoadSource } from "../load-guard";
 import { LOAD_REFUSED, loadVerdict, waitForQuiet } from "../load-guard";
-import { refreshTimings } from "../test-timings";
+import {
+  readTestScript,
+  refreshTimings,
+  suiteTestRoots,
+  testRootsOf,
+  underRoots,
+} from "../test-timings";
 
 const ROOT = join(import.meta.dir, "..", "..");
 const roots: string[] = [];
@@ -202,6 +208,40 @@ describe("test:timings (scripts/test-timings.ts)", () => {
     );
   }, 60_000);
 
+  test("it runs only the paths the suite's test script names", async () => {
+    // As @bunnery/create: a template below the package carries a test file
+    // that `bun run test` (`… ./__tests__`) never runs, and that fails here.
+    const cwd = suite();
+    writeFileSync(
+      join(cwd, "package.json"),
+      `${JSON.stringify({ scripts: { test: "bun test --check --parallel --timings=bun-timings.json ./__tests__" } })}\n`,
+    );
+    mkdirSync(join(cwd, "templates", "app", "test"), { recursive: true });
+    writeFileSync(
+      join(cwd, "templates", "app", "test", "app.test.ts"),
+      PASSING.replace("toBe(1)", "toBe(2)"),
+    );
+    lines.length = 0;
+    expect(
+      await refreshTimings({ cwd, loadSource: fakeLoad(2, 3), print }),
+    ).toBe(0);
+    const written = JSON.parse(readFileSync(timingsOf(cwd), "utf8")) as {
+      files: Record<string, number>;
+    };
+    expect(Object.keys(written.files).sort()).toEqual([
+      "__tests__/one.test.ts",
+      "__tests__/two.test.ts",
+    ]);
+    // Negative control: with no path in the script the whole directory
+    // runs, the template's failing test with it, and nothing is written.
+    writeFileSync(join(cwd, "package.json"), "{}\n");
+    const before = readFileSync(timingsOf(cwd), "utf8");
+    expect(
+      await refreshTimings({ cwd, loadSource: fakeLoad(2, 2), print }),
+    ).toBe(1);
+    expect(readFileSync(timingsOf(cwd), "utf8")).toBe(before);
+  }, 60_000);
+
   test("failing tests keep their exit status and write nothing", async () => {
     const cwd = suite();
     writeFileSync(
@@ -325,4 +365,49 @@ process.exit(await runExamples({ root: import.meta.dir, defaultJobs: 2, runAlone
     );
     expect(out, "no example ran").not.toContain("examples:");
   }, 60_000);
+});
+
+describe("a suite's test roots", () => {
+  test("are the path arguments of its `bun test` command", () => {
+    expect(
+      testRootsOf(
+        "bun test --check --parallel --timings=bun-timings.json ./__tests__",
+      ),
+    ).toEqual(["__tests__"]);
+    expect(testRootsOf("bun test --check ./__tests__/ ./e2e")).toEqual([
+      "__tests__",
+      "e2e",
+    ]);
+    // A name filter is not a path, and the command ends at `&&`.
+    expect(
+      testRootsOf("bun test summon && bun test ./other --timeout=5000"),
+    ).toEqual([]);
+    expect(testRootsOf("cd scripts && bun test ./__tests__ | cat")).toEqual([
+      "__tests__",
+    ]);
+    // Negative control: none named, the whole directory.
+    expect(
+      testRootsOf("bun test --check --parallel --timings=bun-timings.json"),
+    ).toEqual([]);
+    expect(testRootsOf("bun scripts/test-seeded.ts ./__tests__")).toEqual([]);
+  });
+
+  test("are read from the package's own test script", () => {
+    expect(readTestScript('{"scripts":{"test":"bun test ./t"}}')).toBe(
+      "bun test ./t",
+    );
+    expect(readTestScript('{"scripts":{"lint":"bun lint"}}')).toBeUndefined();
+    expect(readTestScript("{}")).toBeUndefined();
+    expect(suiteTestRoots(join(ROOT, "packages", "create"))).toEqual([
+      "__tests__",
+    ]);
+    expect(suiteTestRoots(join(ROOT, "packages", "jobs"))).toEqual([]);
+    expect(suiteTestRoots(join(ROOT, "scripts"))).toEqual([]);
+  });
+
+  test("select the files under them, or every file with none", () => {
+    const files = ["__tests__/a.test.ts", "__tests__x/b.test.ts", "t.test.ts"];
+    expect(underRoots(files, ["__tests__"])).toEqual(["__tests__/a.test.ts"]);
+    expect(underRoots(files, [])).toEqual(files);
+  });
 });

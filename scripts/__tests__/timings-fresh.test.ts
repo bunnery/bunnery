@@ -142,6 +142,39 @@ describe("timingsStates on a fixture tree", () => {
     ]);
   });
 
+  test("a package counts only the files its test script's paths reach", () => {
+    // As @bunnery/create: `bun test … ./__tests__`, beside templates that
+    // carry test files of their own, which `bun run test` never runs.
+    const own = tests(6);
+    const template = [
+      "templates/a/test/app.test.ts",
+      "templates/b/test/app.test.ts",
+      "templates/b/test/more.test.ts",
+    ];
+    const manifest = (test: string) => JSON.stringify({ scripts: { test } });
+    root = tree({
+      "packages/pkg/package.json": manifest(
+        "bun test --check --parallel --timings=bun-timings.json ./__tests__",
+      ),
+      "packages/pkg/bun-timings.json": timings(own),
+      ...Object.fromEntries(
+        [...own, ...template].map((file) => [`packages/pkg/${file}`, ""]),
+      ),
+    });
+    expect(timingsStates(root)).toMatchObject([
+      { files: 6, untimed: 0, stale: false },
+    ]);
+    // Negative control: a script naming no path runs the whole directory,
+    // so the templates' files count, and are untimed.
+    writeFileSync(
+      join(root, "packages/pkg/package.json"),
+      manifest("bun test --check --parallel --timings=bun-timings.json"),
+    );
+    expect(timingsStates(root)).toMatchObject([
+      { files: 9, untimed: 3, stale: false },
+    ]);
+  });
+
   test("negative control: an examples directory without its timings file is stale; its helpers do not count", () => {
     root = tree({
       "examples/demo/run-all.ts": "",
