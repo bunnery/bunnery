@@ -1059,7 +1059,11 @@ func selfTest() {
                 sid: v["sid"]!.string!, seq: Protocol.whole(v["seq"]), json: v["json"]!.string!, secret: v["secret"]!.string!,
                 direction: v["dir"]!.string!, ack: Protocol.whole(v["ack"])))
     }
-    report(.object(JObject(["sign": .array(sign), "verify": .array(verify), "secretHash": .array(hashes), "frames": .array(frames)])))
+    var answer = JObject(["sign": .array(sign), "verify": .array(verify), "secretHash": .array(hashes), "frames": .array(frames)])
+    if input["binary"] != nil {
+        for (key, value) in Tcp.selfTest(input).members { answer[key] = value }
+    }
+    report(.object(answer))
 }
 
 // ── The server ─────────────────────────────────────────────────────────
@@ -1072,6 +1076,7 @@ func serve() -> Never {
     if Config.secrets.isEmpty { fatal("EXECUTOR_SECRET is required: the secret shared with the workers") }
     if Config.secrets.contains(where: { $0.utf8.count < 32 }) { fatal("EXECUTOR_SECRET: each key must be at least 32 bytes") }
     signal(SIGPIPE, SIG_IGN)
+    if ProcessInfo.processInfo.environment["EXECUTOR_BINDING"] == "tcp" { Tcp.serve() }
     let port = Http.listen(host: Config.host, port: Config.port, maxBodyBytes: Config.maxBodyBytes) { request, response in
         locked { openRequests += 1 }
         defer { locked { openRequests -= 1 } }

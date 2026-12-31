@@ -1,6 +1,8 @@
 // A reference remote executor for @bunnery/jobs in C#: protocol version 1
-// over HTTP (`http` and `http-stream`), on .NET's shared framework alone
-// (Kestrel, System.Text.Json, System.Security.Cryptography).
+// over HTTP (`http` and `http-stream`) and, with EXECUTOR_BINDING=tcp, the
+// `tcp` binding (Tcp.cs), on .NET's shared framework alone (Kestrel,
+// System.Net.Sockets and SslStream, System.Text.Json,
+// System.Security.Cryptography).
 //
 //   dotnet build -c Release -o bin
 //   EXECUTOR_SECRET=change-me-to-a-long-random-secret dotnet bin/bunjobs-executor.dll
@@ -605,7 +607,15 @@ namespace BunJobs
                 frames.Add(Protocol.Frame(Protocol.Text(v["sid"])!, Protocol.Whole(v["seq"]), Protocol.Text(v["json"])!, Protocol.Text(v["secret"])!,
                     Protocol.Text(v["dir"])!, Protocol.Whole(v["ack"])));
             }
-            Report(new JsonObject { ["sign"] = sign, ["verify"] = verify, ["secretHash"] = hashes, ["frames"] = frames });
+            var answers = new JsonObject { ["sign"] = sign, ["verify"] = verify, ["secretHash"] = hashes, ["frames"] = frames };
+            if (input.ContainsKey("binary"))
+            {
+                foreach (var (key, value) in Tcp.SelfTest(input))
+                {
+                    answers[key] = value?.DeepClone();
+                }
+            }
+            Report(answers);
         }
 
         // ── The server ─────────────────────────────────────────────────
@@ -626,6 +636,10 @@ namespace BunJobs
             {
                 Console.Error.WriteLine("EXECUTOR_SECRET: each key must be at least 32 bytes");
                 return 2;
+            }
+            if (Environment.GetEnvironmentVariable("EXECUTOR_BINDING") == "tcp")
+            {
+                return await Tcp.Serve();
             }
             var builder = WebApplication.CreateSlimBuilder([]);
             builder.Logging.ClearProviders();

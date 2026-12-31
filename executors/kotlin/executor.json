@@ -6,7 +6,8 @@
   ],
   "build": [["sh", "build.sh"]],
   "run": ["java", "-jar", "build/executor.jar"],
-  "bindings": ["http", "http-stream"],
+  "bindings": ["http", "http-stream", "tcp"],
+  "tcp": { "channels": ["unix", "tcp+tls"], "seal": true },
   "docker": {
     "image": "gradle:jdk17",
     "env": { "HOME": "/cache/home" },

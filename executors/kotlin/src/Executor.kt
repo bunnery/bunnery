@@ -1,7 +1,8 @@
 // A reference remote executor for @bunnery/jobs in Kotlin, protocol version 1
-// over HTTP (`http` and `http-stream`), on the JDK and Kotlin's standard
-// library alone (Java 17 or later): com.sun.net.httpserver, javax.crypto.Mac,
-// and the small Json beside it.
+// over HTTP (`http` and `http-stream`) and, with EXECUTOR_BINDING=tcp, the
+// `tcp` binding (Tcp.kt), on the JDK and Kotlin's standard library alone
+// (Java 17 or later): com.sun.net.httpserver, javax.crypto, and the small
+// Json beside it.
 //
 //   sh build.sh
 //   EXECUTOR_SECRET=change-me-to-a-long-random-secret java -jar build/executor.jar
@@ -911,6 +912,19 @@ val TITLES =
         "INTERNAL" to "Internal executor error",
     )
 
+/** True when `error`, or one of its causes, says the peer closed the connection: a worker that gave up on an answer. */
+fun peerGone(error: Throwable): Boolean {
+    var cause: Throwable? = error
+    while (cause != null) {
+        if (cause is IOException && cause.message?.let { it in PEER_GONE } == true) return true
+        cause = cause.cause
+    }
+    return false
+}
+
+/** What the JDK says when a write meets a connection its peer closed. */
+val PEER_GONE = setOf("Broken pipe", "Connection reset by peer", "Connection reset")
+
 fun echoable(id: String?): String = if (id != null && ID.matches(id)) id else ""
 
 /** Sends JSON; signed once `signed` is the authenticated request's id (or ""), never before. */
@@ -1199,7 +1213,9 @@ fun selfTest() {
         }
     val hashes = (input["secretHash"] as List<*>).map { sha256Hex(it as String) }
     val frames = items("frames").map { v -> frame(str(v, "sid"), num(v, "seq"), str(v, "json"), str(v, "secret"), str(v, "dir"), num(v, "ack")) }
-    println(Json.write(obj("sign" to signs, "verify" to verifies, "secretHash" to hashes, "frames" to frames)))
+    val result = obj("sign" to signs, "verify" to verifies, "secretHash" to hashes, "frames" to frames)
+    if (input.containsKey("binary")) result.putAll(binarySelfTest(input))
+    println(Json.write(result))
 }
 
 fun main(args: Array<String>) {
@@ -1216,6 +1232,10 @@ fun main(args: Array<String>) {
         System.err.println("EXECUTOR_SECRET: each key must be at least 32 bytes")
         exitProcess(2)
     }
+    if (env("EXECUTOR_BINDING", "http") == "tcp") {
+        serveTcp()
+        return
+    }
     val server = HttpServer.create(InetSocketAddress(HOST, PORT), 0)
     server.executor = Executors.newCachedThreadPool { daemon(it) }
     server.createContext("/") { exchange ->
@@ -1223,11 +1243,16 @@ fun main(args: Array<String>) {
         try {
             route(exchange)
         } catch (error: Throwable) {
-            error.printStackTrace()
-            try {
-                problem(exchange, 500, "INTERNAL", null, "The executor failed to answer")
-            } catch (closed: Throwable) {
+            if (peerGone(error)) {
+                // The worker left before its answer: nothing to report, nowhere to send a 500.
                 exchange.close()
+            } else {
+                error.printStackTrace()
+                try {
+                    problem(exchange, 500, "INTERNAL", null, "The executor failed to answer")
+                } catch (closed: Throwable) {
+                    exchange.close()
+                }
             }
         } finally {
             synchronized(LOCK) { open-- }

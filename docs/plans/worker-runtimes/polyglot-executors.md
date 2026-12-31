@@ -264,6 +264,37 @@ as the HTTP part of `conformRemoteExecutor`, and `spawnExternalExecutor`
 beside `spawnExecutor` when the fakes move there. Until then it is internal
 to the tests; nothing is exported.
 
+### 4.1 On the kit's spawn (batch 5, part 1)
+
+Since Track E's E2b (`signal`, `onStderr`, promise-returning `freeze`,
+`thaw`, `stop` on `lib/remote/testing/spawn.ts`), `spawnExternalExecutor` is
+a thin wrapper over the kit's `spawnExecutor` on both paths. On the host it
+passes the spec through, with a 300 s lifetime (coreutils `timeout -s
+KILL`). In a container the command is `containerCommand(...)`, the
+`docker run` with `LIFETIME_WATCHDOG` inside bounding the executor to 300 s,
+and the kit's `signal` hook sends each signal by container name:
+`SIGSTOP` `docker pause`, `SIGCONT` `docker unpause`, `SIGTERM` `docker kill
+--signal TERM`, `SIGKILL` `docker kill`. The `docker` client's own bound is
+the kit's lifetime, 30 s past the watchdog's, so the watchdog ends the
+container first. A container that never listened is killed by name; the
+exit reaper is kept. The helper's own `docker run` reader, stdout parser and
+signalling (about 150 lines) are gone.
+
+Every executor also runs E6's registry as one test,
+`tiers: the kit's wire, handlers and process checks pass`, in each target's
+`remote executor conformance: <lang>` block: `conformRemoteExecutor` with
+`handlers` (the contract's names) and `process` (an instance started with
+`EXECUTOR_MAX_BATCH=4`, so the batching check runs, and `ctx.spawn` for the
+instances the process tier signals). It must report no failed check and no
+skipped one outside `e2e.*`, which is not asked for there (D's own
+end-to-end checks cover it).
+
+Negative controls, 2026-12-29: with the hook's map wrong (`SIGSTOP` to
+`unpause`, `SIGTERM` to a plain `kill`) Go in its container fails
+`drain.sigterm` and `frozen.http-stream`; with Python's `progress` logging
+`halfway` the tier test fails, naming
+`executor.handlers.progress-and-logs`.
+
 ## 5. The conformance run
 
 ### 5.1 What it checks
@@ -475,17 +506,121 @@ the lifetime (137).
   repository, written once the first five pass; the skill's jobs reference
   gains one line in its hand-written part.
 
-## 10. TCP, later
+## 10. TCP (D16, batch 5)
 
-When 2c lands (D-3, D-5): Track C's fixture moves into `executors/python/`
-as `tcp_executor.py` over the shared protocol module, and each other
-reference gains `tcp+tls` where its standard library has TLS (Go, C#, Java,
-Kotlin, Node, Python, Ruby, PHP; not Rust, C++ or Swift without a TLS
-library, which would break §3.2: they get `unix` and loopback `tcp://`
-only. Sealed `tcp://` needs AES-GCM, which Go, C#, Java, Kotlin, Node,
-Ruby (`openssl`) and PHP (the `openssl` extension) have, and Python, Rust,
-C++ and Swift do not without a library). The conformance run gains 2c's checks through the
-same hook. Planned in detail when 2c's patch is available.
+Track C's fixture moved into `executors/python/` as `tcp_executor.py`, over
+the shared protocol module (`bunjobs_protocol.py` gained the binary frame:
+`encode_binary`, `open_binary`, `session_keys`), and serves the same
+handlers, store and attempts as `http_executor.py`. Each other reference
+gains `tcp+tls` where its standard library has TLS (Go, C#, Java, Kotlin,
+Node, Python, Ruby, PHP); Rust, C++ and Swift have no TLS without a library,
+which would break §3.2, so they get `unix` and loopback `tcp://` only.
+Sealed `tcp://` needs AES-GCM, which Go, C#, Java, Kotlin, Node, Ruby
+(`openssl`) and PHP (the `openssl` extension) have, and Python, Rust, C++
+and Swift do not without a library: those close a `hello` asking for
+`seal`, and a plain session from anywhere but loopback.
+
+### 10.1 What a reference's tcp server does
+
+- Starts from `executor.json`'s `tcp.run` (or its `run` with
+  `EXECUTOR_BINDING=tcp`), on `EXECUTOR_UNIX` when set, with TLS when
+  `EXECUTOR_TLS_CERT` and `EXECUTOR_TLS_KEY` are set, and prints
+  `{"listening":"tcp://…"}` (`tcp+tls://`, `unix://`).
+- The preface, then the `hello` checked in order (MAC under any key, `t`
+  within 300 s, unseen nonce, version 1, `seal` only for a sealer); any
+  refusal is a close with no answer. The `welcome` is MAC'd with the key
+  that verified the `hello`, under its nonce.
+- `pn` strictly up (else `VALIDATION`), `seq` duplicates dropped, a gap
+  `SEQUENCE_GAP`, a reflected frame `SIGNATURE_INVALID`, an ack above what
+  was sent `VALIDATION`; a bare `ack` after `ackDelayMs`.
+- invoke (the HTTP envelope with `worker` from the `hello`), status,
+  cancel, health, ping; `accepted`, `progress`, `log`, then the outcome
+  without its logs; heartbeats with `running` and `capacity`; a gateway-only
+  op answered `problem UNSUPPORTED_OP`.
+- SIGTERM: `close DRAINING drain:true` on each session, new jobs rejected
+  `DRAINING`, running outcomes delivered, exit 0.
+- No resume (`resumed: null`): the worker's `status` on the next session is
+  answered from the store. No mTLS.
+
+### 10.2 The checks
+
+`packages/jobs/__tests__/helpers/executorTcpConformance.ts`, wired into
+`remote-polyglot.test.ts` as `remote executor conformance: <lang> tcp` for a
+manifest with a `tcp` member, and for the TypeScript reference
+(`conformance-executor.ts` with `EXECUTOR_BINDING=tcp`, on `serveTcp`):
+
+- `vectors.binary` (the self-test's `binary`, `binaryOpen`, `sealKeys`
+  against `binary-frame-vectors.json`; sealed vectors only for a sealer),
+  with a negative control;
+- 27 session checks over a raw client (`tcp.*`) and 6 with a real
+  `RemoteWorker` (`tcp-e2e.tcp`, `.unix`, `.tls` with an openssl
+  certificate, `.wrong-secret`, `.lan`, `.concurrent`);
+- `tcp.lan-seals` and `tcp-e2e.lan` (another instance on `0.0.0.0`,
+  reached by the machine's first non-loopback IPv4, skipped visibly without
+  one): a sealer seals a plain session it was not asked to seal and a worker
+  completes jobs over it; a non-sealer closes it and runs nothing.
+  `tcp-e2e.concurrent`: four 400 ms jobs on one session in under 1.5 s.
+  `tcp.drain-any-thread` (a Linux host only): SIGTERM sent with `tgkill` to
+  a thread other than the first that does not block it, as the kernel may
+  deliver a process's signal, still drains. It found that Python's
+  executor, whose handler runs only on the main thread, waited in
+  `accept()` until the next connection; it now waits in `select` on the
+  listener and a `signal.set_wakeup_fd` socket.
+  With these, Node (a sealer) covers what Track C's
+  `fixtures/polyglot/python_tcp_executor.py` and `remote-tcp-python.test.ts`
+  did (sealed and MAC'd sessions over `tcp:`, refusal by closing, a Unix
+  socket, TLS, rotation, a wrong secret, concurrency), and both were
+  removed in Node's commit.
+- negative controls: a proxy flipping every tag the executor sends fails
+  `tcp.welcome`, `tcp.ping` and `tcp.invoke`; a proxy rewriting every fence
+  to a newer claim fails `tcp.fencing`.
+
+Measured 2026-12-29: TypeScript and Python 33/33 tcp (89/89 with HTTP) on
+Bun 1.5.0 and 1.4.2; planted faults in `tcp_executor.py` (gap ignored,
+window ×10, replay cache off) each fail their check. With the LAN and
+concurrency checks, TypeScript, Python and Node 36/36 each; planted faults
+in Node (no seal unless asked, the wrong direction key, one nonce constant
+for both directions) fail `tcp.lan-seals`, `tcp.seal` and `vectors.binary`. Go in
+`golang:1.27`: 37/37 tcp (`tcp.drain-any-thread` skipped visibly, as a
+container's pid is the docker client's); a wrong direction key and an
+ignored gap fail `tcp.seal` and `tcp.seq-gap`. Java on the host (OpenJDK
+17.0.21.1): 37/37 tcp, `tcp.drain-any-thread` included; the wrong direction
+key, an ignored gap and one nonce constant for both directions fail
+`tcp.seal`, `tcp.seq-gap` and `vectors.binary`. Kotlin in `gradle:jdk17`
+(Kotlin 2.4.21): 37/37 tcp; the same three plants fail the same three
+checks. C# in `mcr.microsoft.com/dotnet/sdk:10.0`: 37/37 tcp, and the same
+three plants fail the same three checks. Ruby in `ruby:3.3` (`lib/tcp.rb`,
+OpenSSL's AES-GCM and HKDF, a thread per session and per attempt): 37/37 tcp,
+and the same three plants fail the same three checks. PHP in `php:8.5-cli`
+(`src/tcp.php` on the executor's own `stream_select` loop, a fiber per
+attempt, `openssl_encrypt` and `hash_hkdf`, SIGTERM through `run.sh`'s
+`drain` line): 37/37 tcp, and the same three plants fail the same three
+checks. Rust on the host (`src/tcp.rs`, std only, a thread per session and
+per attempt, HKDF over its own HMAC for the self-test's keys; no TLS, no
+seal): 37/37 tcp; its plants: accepting a hello that asks to seal fails
+tcp.seal, an ignored gap fails tcp.seq-gap, and the same HKDF info for both
+directions fails vectors.binary.
+C++ on the host (`src/tcp.hpp`, the standard library and POSIX sockets, a
+thread per session and per attempt; no TLS, no seal): 37/37 tcp, also
+under `make SANITIZE=1`, and the same three plants fail the same three
+checks. Swift in `swift:6.1` (`Sources/Tcp.swift`, Foundation, Dispatch and
+Glibc, a thread per session and per attempt; no TLS, no seal): 37/37 tcp,
+`swift format lint` clean, and the same three plants fail the same three
+checks.
+
+| Language | Channels | Seals | State |
+|---|---|---|---|
+| Python | tcp (loopback), unix, tcp+tls | no | built |
+| Node | tcp, unix, tcp+tls | yes | built (`EXECUTOR_BINDING=tcp` in `executor.mjs`) |
+| Go | tcp, unix, tcp+tls | yes | built (`tcp.go`, `EXECUTOR_BINDING=tcp`) |
+| Java | tcp, unix, tcp+tls | yes | built (`Tcp.java`, `EXECUTOR_BINDING=tcp`) |
+| Kotlin | tcp, unix, tcp+tls | yes | built (`Tcp.kt`, `EXECUTOR_BINDING=tcp`) |
+| C# | tcp, unix, tcp+tls | yes | built (`Tcp.cs`, `EXECUTOR_BINDING=tcp`) |
+| Ruby | tcp, unix, tcp+tls | yes | built (`lib/tcp.rb`, `EXECUTOR_BINDING=tcp`) |
+| PHP | tcp, unix, tcp+tls | yes | built (`src/tcp.php`, `EXECUTOR_BINDING=tcp`) |
+| Rust | tcp (loopback), unix | no | built (`src/tcp.rs`, `EXECUTOR_BINDING=tcp`) |
+| C++ | tcp (loopback), unix | no | built (`src/tcp.hpp`, `EXECUTOR_BINDING=tcp`) |
+| Swift | tcp (loopback), unix | no | built (`Sources/Tcp.swift`, `EXECUTOR_BINDING=tcp`) |
 
 ## 11. Parts
 

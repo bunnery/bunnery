@@ -509,7 +509,11 @@ func selfTest() {
 	for _, vector := range list("frames") {
 		frames = append(frames, frame(field(vector, "sid"), number(vector, "seq"), field(vector, "json"), field(vector, "secret"), field(vector, "dir"), number(vector, "ack")))
 	}
-	emit(Object{{"sign", signs}, {"verify", verifies}, {"secretHash", hashes}, {"frames", frames}})
+	result := Object{{"sign", signs}, {"verify", verifies}, {"secretHash", hashes}, {"frames", frames}}
+	if _, has := input["binary"]; has {
+		result = append(result, binarySelfTest(list)...)
+	}
+	emit(result)
 }
 
 // ── The server ───────────────────────────────────────────────────────────
@@ -627,6 +631,10 @@ func main() {
 			selfTest()
 			return
 		}
+	}
+	if os.Getenv("EXECUTOR_BINDING") == "tcp" {
+		serveTCP()
+		return
 	}
 	serve()
 }

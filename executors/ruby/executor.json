@@ -4,15 +4,18 @@
   "build": [
     ["ruby", "-wc", "lib/protocol.rb"],
     ["ruby", "-wc", "lib/http.rb"],
+    ["ruby", "-wc", "lib/tcp.rb"],
     ["ruby", "-wc", "executor.rb"]
   ],
   "run": ["ruby", "executor.rb"],
-  "bindings": ["http", "http-stream"],
+  "bindings": ["http", "http-stream", "tcp"],
+  "tcp": { "channels": ["unix", "tcp+tls"], "seal": true },
   "docker": {
     "image": "ruby:3.3",
     "build": [
       ["ruby", "-wc", "lib/protocol.rb"],
       ["ruby", "-wc", "lib/http.rb"],
+      ["ruby", "-wc", "lib/tcp.rb"],
       ["ruby", "-wc", "executor.rb"]
     ],
     "run": ["ruby", "executor.rb"]

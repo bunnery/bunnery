@@ -4,15 +4,18 @@
   "build": [
     ["php", "-l", "src/protocol.php"],
     ["php", "-l", "src/loop.php"],
+    ["php", "-l", "src/tcp.php"],
     ["php", "-l", "src/executor.php"]
   ],
   "run": ["sh", "run.sh"],
-  "bindings": ["http", "http-stream"],
+  "bindings": ["http", "http-stream", "tcp"],
+  "tcp": { "channels": ["unix", "tcp+tls"], "seal": true },
   "docker": {
     "image": "php:8.5-cli",
     "build": [
       ["php", "-l", "src/protocol.php"],
       ["php", "-l", "src/loop.php"],
+      ["php", "-l", "src/tcp.php"],
       ["php", "-l", "src/executor.php"]
     ],
     "run": ["sh", "run.sh"]

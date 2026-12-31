@@ -11,6 +11,11 @@
  * is a claim of coverage. `bun scripts/executors.ts` at the repository's
  * root runs them one language at a time.
  *
+ * A reference whose `executor.json` has a `tcp` member also runs the tcp
+ * checks of `helpers/executorTcpConformance.ts`: the session spoken frame
+ * by frame, then a real worker over each channel it serves. The TypeScript
+ * reference runs them too, on `serveTcp`.
+ *
  * Each run also has its negative controls: a proxy that breaks every MAC
  * the executor sends must fail the signed-answer and stream checks, one that
  * makes every claim newer must fail the stale-fence check, and a changed
@@ -22,6 +27,7 @@ import type {
   ExecutorManifest,
 } from "../helpers/executorConformance";
 import type { ExternalExecutorSpec } from "../helpers/spawnExecutor";
+import type { TcpCheckContext } from "../helpers/executorTcpConformance";
 import { readdirSync } from "node:fs";
 import process from "node:process";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
@@ -39,6 +45,15 @@ import {
   selfTestCase,
   startForChecks,
 } from "../helpers/executorConformance";
+import {
+  binarySelfTestCase,
+  fenceRewritingTcpProxy,
+  macFlippingTcpProxy,
+  startForTcp,
+  TCP_CHECKS,
+} from "../helpers/executorTcpConformance";
+import { conformRemoteExecutor } from "../../lib/remote/testing/conform";
+import { CONTRACT_NAMES } from "../helpers/contractHandlers";
 import { SECRET } from "../helpers/remoteExecutor";
 
 /** The languages `executors/` holds: each folder with an `executor.json`. */
@@ -81,16 +96,40 @@ interface Target {
   label: string;
   spec: (env?: Record<string, string>) => ExternalExecutorSpec;
   manifest?: ExecutorManifest;
+  /** Its tcp server's spec and abilities, when it serves the `tcp` binding. */
+  tcp?: {
+    spec: () => ExternalExecutorSpec;
+    seal: boolean;
+    channels: readonly string[];
+  };
 }
 
 const targets: Target[] = [
-  { label: "bun", spec: (env) => bunReferenceSpec(env) },
+  {
+    label: "bun",
+    spec: (env) => bunReferenceSpec(env),
+    tcp: {
+      spec: () => bunReferenceSpec(),
+      seal: true,
+      channels: ["unix", "tcp+tls"],
+    },
+  },
   ...selected().map((lang): Target => {
     const manifest = readManifest(lang);
+    const tcp = manifest.tcp;
     return {
       label: lang,
       spec: (env) => manifestSpec(manifest, env),
       manifest,
+      ...(tcp === undefined
+        ? {}
+        : {
+            tcp: {
+              spec: () => manifestSpec(manifest, {}, "tcp"),
+              seal: tcp.seal,
+              channels: tcp.channels,
+            },
+          }),
     };
   }),
 ];
@@ -163,6 +202,34 @@ for (const target of targets) {
       );
     }
 
+    it("tiers: the kit's wire, handlers and process checks pass", async () => {
+      // Batches of four, so the keyed-outcomes check has more than one job to key.
+      const batched = { EXECUTOR_MAX_BATCH: "4" };
+      const executor = await ctx.spawn(batched);
+      const report = await conformRemoteExecutor({
+        url: executor.url,
+        secret: ctx.secret,
+        echoName: "echo",
+        handlers: CONTRACT_NAMES,
+        process: {
+          executor,
+          spawn: (env = {}) => ctx.spawn({ ...batched, ...env }),
+        },
+      });
+      const failed = report.checks
+        .filter((check) => check.status === "fail")
+        .map((check) => `${check.id}: ${check.detail ?? ""}`);
+      expect(failed, report.toMarkdown()).toEqual([]);
+      const skipped = report.checks
+        .filter((check) => check.status === "skip")
+        .map((check) => `${check.id}: ${check.detail ?? ""}`);
+      // Only the e2e tier is left out, since it is not asked for here.
+      expect(
+        skipped.filter((line) => !line.startsWith("e2e.")),
+        "no wire, handlers or process check is skipped",
+      ).toEqual([]);
+    }, 300_000);
+
     describe("negative controls", () => {
       const planted: (() => unknown)[] = [];
       afterAll(async () => {
@@ -217,6 +284,114 @@ for (const target of targets) {
         );
       }, 30_000);
     });
+  });
+}
+
+for (const target of targets) {
+  const tcp = target.tcp;
+  if (tcp === undefined) {
+    continue;
+  }
+  describe(`remote executor conformance: ${target.label} tcp`, () => {
+    const cleanups: (() => unknown)[] = [];
+    let ctx: TcpCheckContext;
+
+    beforeAll(async () => {
+      if (target.manifest !== undefined) {
+        await buildExecutor(target.manifest);
+      }
+      ctx = await startForTcp(tcp.spec(), tcp, cleanups);
+    }, 600_000);
+
+    afterAll(async () => {
+      for (const cleanup of cleanups.splice(0).reverse()) {
+        await cleanup();
+      }
+    });
+
+    it("vectors.binary: the binary frame codec gives Appendix V's answers", async () => {
+      const { input, expected } = binarySelfTestCase(tcp.seal);
+      const answer = await runSelfTest(tcp.spec(), input);
+      const got: Record<string, unknown> = {
+        binary: answer.binary,
+        binaryOpen: answer.binaryOpen,
+        sealKeys: answer.sealKeys,
+      };
+      expect(got).toEqual(expected);
+    }, 30_000);
+
+    it("vectors.binary-negative-control: a changed input no longer gives the published frame", async () => {
+      const { input, expected } = binarySelfTestCase(tcp.seal);
+      const [first, ...rest] = input.binary;
+      if (first === undefined) {
+        throw new Error("the binary vectors have no frame to build");
+      }
+      const changed = {
+        ...input,
+        binary: [{ ...first, json: first.json.replace("}", " }") }, ...rest],
+      };
+      const answer = await runSelfTest(tcp.spec(), changed);
+      const built = Array.isArray(answer.binary) ? answer.binary[0] : undefined;
+      expect(built).not.toBe(expected.binary[0]);
+    }, 30_000);
+
+    for (const check of TCP_CHECKS) {
+      it(
+        check.id,
+        async () => {
+          if (check.channel !== undefined && !ctx.channels.has(check.channel)) {
+            console.log(
+              `SKIP ${target.label} ${check.id}: it does not serve ${check.channel}`,
+            );
+            return;
+          }
+          await check.run(ctx);
+        },
+        check.timeoutMs ?? 15_000,
+      );
+    }
+
+    /** Runs `ids` through a proxy in front of the executor; each must fail. */
+    async function failsThrough(
+      proxyUrl: string,
+      ids: readonly string[],
+    ): Promise<void> {
+      for (const id of ids) {
+        const check = TCP_CHECKS.find((each) => each.id === id);
+        if (check === undefined) {
+          throw new Error(`no tcp check ${id}`);
+        }
+        let failed = false;
+        try {
+          await check.run({ ...ctx, url: proxyUrl });
+        } catch {
+          failed = true;
+        }
+        expect(failed, `${id} fails through the proxy`).toBe(true);
+      }
+    }
+
+    it("negative-control.tcp-mac: with every MAC the executor sends broken, the session checks fail", async () => {
+      const proxy = await macFlippingTcpProxy(ctx.url);
+      try {
+        await failsThrough(proxy.url, [
+          "tcp.welcome",
+          "tcp.ping",
+          "tcp.invoke",
+        ]);
+      } finally {
+        proxy.stop();
+      }
+    }, 60_000);
+
+    it("negative-control.tcp-fence: with every claim rewritten to a newer one, the stale fence goes through", async () => {
+      const proxy = await fenceRewritingTcpProxy(ctx.url, ctx.secret);
+      try {
+        await failsThrough(proxy.url, ["tcp.fencing"]);
+      } finally {
+        proxy.stop();
+      }
+    }, 30_000);
   });
 }
 

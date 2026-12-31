@@ -3,7 +3,8 @@
   "tools": [{ "name": "dotnet", "version": ["dotnet", "--version"] }],
   "build": [["dotnet", "build", "-c", "Release", "-o", "bin", "--nologo"]],
   "run": ["dotnet", "bin/bunjobs-executor.dll"],
-  "bindings": ["http", "http-stream"],
+  "bindings": ["http", "http-stream", "tcp"],
+  "tcp": { "channels": ["unix", "tcp+tls"], "seal": true },
   "docker": {
     "image": "mcr.microsoft.com/dotnet/sdk:10.0",
     "env": {

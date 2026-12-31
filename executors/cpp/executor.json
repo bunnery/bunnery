@@ -6,5 +6,6 @@
   ],
   "build": [["make", "--always-make", "--quiet"]],
   "run": ["build/bunjobs-executor"],
-  "bindings": ["http", "http-stream"]
+  "bindings": ["http", "http-stream", "tcp"],
+  "tcp": { "channels": ["unix"], "seal": false }
 }

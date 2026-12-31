@@ -650,6 +650,10 @@ class Handler(BaseHTTPRequestHandler):
                 STATE["open"] += 1
             try:
                 self.route()
+            except ConnectionError:
+                # The worker left before its answer (a broken pipe, a reset):
+                # nothing to report, and nowhere to send a 500.
+                raise
             except Exception:  # noqa: BLE001 - one request's failure is answered, not fatal
                 traceback.print_exc()
                 if not getattr(self, "_answered", False):
@@ -946,6 +950,15 @@ def serve() -> None:
     server.server_close()
 
 
+def opened_as(vector: dict[str, Any]) -> str:
+    """``OK`` and the JSON for a frame this side accepts, else the reason it refuses it."""
+    try:
+        opened = protocol.open_binary(bytes.fromhex(vector["frameHex"]), sid=vector["sid"], direction=vector["dir"], keys=[vector["secret"].encode()], sealed=vector["sealed"])
+    except protocol.FrameRefused as refused:
+        return refused.reason
+    return "OK " + opened["json"]
+
+
 def self_test() -> None:
     """Answers the conformance kit's signing and frame inputs from standard input."""
     request = protocol.loads(sys.stdin.buffer.read())
@@ -964,6 +977,16 @@ def self_test() -> None:
         "secretHash": [protocol.secret_hash(secret) for secret in request["secretHash"]],
         "frames": [protocol.frame(v["sid"], v["seq"], v["json"], v["secret"], v["dir"], v["ack"]) for v in request["frames"]],
     }
+    if "binary" in request:
+        # The tcp binding's frames: built, and checked as a receiver would.
+        answer["binary"] = [
+            protocol.encode_binary(v["json"], sid=v["sid"], direction=v["dir"], pn=v["pn"], seq=v["seq"], ack=v["ack"], key=v["secret"].encode()).hex()
+            for v in request["binary"]
+        ]
+        answer["binaryOpen"] = [opened_as(v) for v in request.get("binaryOpen", [])]
+        answer["sealKeys"] = [
+            {direction: key.hex() for direction, key in protocol.session_keys(v["secret"].encode(), v["sid"]).items()} for v in request.get("sealKeys", [])
+        ]
     sys.stdout.write(json.dumps(answer, separators=(",", ":")) + "\n")
 
 

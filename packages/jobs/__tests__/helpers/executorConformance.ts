@@ -168,6 +168,14 @@ function runsOf(ctx: CheckContext, jobId: string): number {
   return ctx.executor.ran.filter((entry) => entry.job === jobId).length;
 }
 
+/**
+ * A line of a stack trace in any reference's language: the JVM's and .NET's
+ * `at …` frames, Python's and Ruby's tracebacks, PHP's `Stack trace:`, Go's
+ * `goroutine N [`, Rust's backtrace and panic, and JavaScript's frames.
+ */
+const STACK_TRACE =
+  /Traceback \(most recent call last\)|Stack trace:|stack backtrace:|panicked at|goroutine \d+ \[|^\s+at \S.*[):]\d*\)?$|^\s+from \S+:\d+:in /m;
+
 /** Waits until the executor has reported starting `jobId`. */
 async function started(executor: SpawnedExecutor, jobId: string) {
   await until(() => executor.ran.some((entry) => entry.job === jobId), 10_000);
@@ -1071,6 +1079,43 @@ const CHECKS: ConformanceCheck[] = [
     },
   },
   {
+    id: "invoke.client-gone",
+    group: "invoke",
+    timeoutMs: 20_000,
+    run: async (ctx) => {
+      // A worker that gives up on an answer closes its connection; the
+      // executor's reply then meets a closed socket. That is normal, and
+      // must not reach its stderr as a stack trace.
+      const spawned = await ctx.spawn();
+      const ms = 400;
+      for (let round = 0; round < 3; round += 1) {
+        const job = fresh({ name: "slow", data: { ms } });
+        const leaving = new AbortController();
+        const answer = fetch(
+          await signedPost(spawned.url, invoke([job]), { secret: ctx.secret }),
+          { signal: leaving.signal },
+        ).catch(() => null);
+        await started(spawned, job.id);
+        leaving.abort();
+        await answer;
+        // The job ends, and its answer is written to the closed connection.
+        await Bun.sleep(ms + 400);
+      }
+      const still = await read(
+        await fetch(
+          await signedPost(spawned.url, ping(), { secret: ctx.secret }),
+        ),
+        ctx.secret,
+      );
+      expect(still.status, "it still answers after its peers left").toBe(200);
+      const trace = STACK_TRACE.exec(spawned.output);
+      expect(
+        trace?.[0] ?? null,
+        `a peer leaving before its answer printed a stack trace:\n${spawned.output.slice(-2_000)}`,
+      ).toBeNull();
+    },
+  },
+  {
     id: "invoke.capacity",
     group: "invoke",
     run: async (ctx) => {
@@ -1877,6 +1922,20 @@ export interface ExecutorManifest {
   bindings: string[];
   /** Where its tools are not on `PATH`: the same build and run, in an image. */
   docker?: ManifestDocker;
+  /** How it serves the `tcp` binding, when it does. */
+  tcp?: ManifestTcp;
+}
+
+/** A manifest's `tcp` member: the `tcp` binding's server and what it can do. */
+export interface ManifestTcp {
+  /** The command that starts it, when not the HTTP one with `EXECUTOR_BINDING=tcp`. */
+  run?: string[];
+  /** The same, in the container. */
+  dockerRun?: string[];
+  /** The channels it serves besides loopback `tcp`: `unix`, `tcp+tls`. */
+  channels: string[];
+  /** Whether it seals a plain TCP session (AES-256-GCM). */
+  seal: boolean;
 }
 
 /** A manifest's `docker` form: its toolchain's official image, and the commands inside it. */
@@ -1985,22 +2044,24 @@ export async function buildExecutor(manifest: ExecutorManifest): Promise<void> {
   }
 }
 
-/** The spec that starts a reference from its manifest. */
+/** The spec that starts a reference from its manifest: its HTTP server, or with `binding` `"tcp"` its tcp one. */
 export function manifestSpec(
   manifest: ExecutorManifest,
   env: Record<string, string> = {},
+  binding: "http" | "tcp" = "http",
 ): ExternalExecutorSpec {
   const place = placeOf(manifest);
+  const tcp = binding === "tcp" ? manifest.tcp : undefined;
   const base: ExternalExecutorSpec = {
     label: manifest.lang,
-    command: manifest.run,
+    command: tcp?.run ?? manifest.run,
     cwd: `${EXECUTORS_DIR}${manifest.lang}`,
     env: { EXECUTOR_SECRET: SECRET, EXECUTOR_NAME: manifest.lang, ...env },
   };
   return place.where === "docker"
     ? {
         ...base,
-        command: place.docker.run,
+        command: tcp?.dockerRun ?? place.docker.run,
         container: containerOf(manifest, place.docker),
         // A container takes seconds to start.
         readyTimeoutMs: 60_000,

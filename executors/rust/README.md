@@ -1,8 +1,9 @@
 # The Rust reference executor
 
-A remote executor for @bunnery/jobs in Rust, protocol version 1 over HTTP.
-It serves both bindings, `http` (one signed JSON answer per request) and
-`http-stream` (signed frames as the job runs), on the standard library
+A remote executor for @bunnery/jobs in Rust, protocol version 1. It serves
+three bindings: `http` (one signed JSON answer per request), `http-stream`
+(signed frames as the job runs) and `tcp` (one long-lived session of binary
+frames, over loopback TCP or a Unix socket). It uses the standard library
 alone: no crate, so `cargo build --offline` works on a fresh machine.
 
 - [`src/main.rs`](src/main.rs) is the executor: configuration and handlers,
@@ -13,6 +14,8 @@ alone: no crate, so `cargo build --offline` works on a fresh machine.
 - [`src/json.rs`](src/json.rs) reads and writes JSON. Objects keep their
   members' order and numbers keep their text, so a job's data goes back
   exactly as it came.
+- [`src/tcp.rs`](src/tcp.rs) is the `tcp` binding: the binary frame, one
+  session per connection, and its server.
 
 It is checked on Rust 1.95 on Linux only.
 
@@ -43,6 +46,30 @@ The `EXECUTOR_*` variables in
 [the folder's README](../README.md#the-contract-every-reference-keeps)
 change where it listens and its limits. A comma list in `EXECUTOR_SECRET`
 is a rotation list: the first key signs, and any of them verifies.
+
+## Run it over TCP
+
+```bash
+EXECUTOR_SECRET=change-me-to-a-long-random-secret EXECUTOR_BINDING=tcp target/release/bunjobs-executor
+```
+
+It prints where it listens, `{"listening":"tcp://127.0.0.1:41235","pid":1234}`,
+and a worker on the same machine connects with that URL alone (no
+`binding`):
+
+```ts
+jobs.remoteWorker("media", {
+  url: "tcp://127.0.0.1:41235",
+  secret: process.env.EXECUTOR_SECRET!,
+});
+```
+
+`EXECUTOR_UNIX=/run/media.sock` serves `unix:///run/media.sock` instead of a
+port. The standard library has neither TLS nor AES-GCM, so this executor
+neither serves `tcp+tls://` (it refuses `EXECUTOR_TLS_CERT` at start-up)
+nor seals: it closes a session that asks to be sealed, and a plain session
+from another host, which nothing would hide. Between machines, use
+`http-stream` behind a TLS proxy, or an executor that seals.
 
 ## Put your own handlers in
 
@@ -104,6 +131,18 @@ const HANDLERS: &[(&str, Handler)] = &[("resize", resize)];
 - **Drain**: SIGTERM, caught with the C library's `signal(2)` (the one
   `unsafe` block), stops new work, waits for the attempts and answers in
   progress (at most `EXECUTOR_DRAIN_GRACE_MS`), then exits with status 0.
+  Over `tcp`, each session first gets `close` with code `DRAINING` and
+  `drain: true`, and is ended once its jobs are answered.
+- **The tcp binding** (`src/tcp.rs`): `encode` and `open` are the binary
+  frame, a 48-byte header, the payload and an HMAC-SHA256 tag
+  (`session_keys`, HKDF over HMAC, derives a sealed session's keys for the
+  self-test only). A session is one connection on a thread of its own: the
+  preface, a `hello` that must verify under a key, sit within 300 s, carry
+  an unseen nonce and offer version 1 (or the connection closes with no
+  answer), a `welcome` MAC'd with the key that verified it, then packet
+  numbers that only go up, a repeated frame dropped, a gap closed with
+  `SEQUENCE_GAP`, a bare `ack` after the `hello`'s `ackDelayMs`, and
+  heartbeats.
 
 ## What it leaves out
 
@@ -111,10 +150,12 @@ const HANDLERS: &[(&str, Handler)] = &[("resize", resize)];
   remembered outcomes live in memory, so a restart forgets them and two
   copies do not share them. For more than one instance, keep them in a
   shared store with expiry and keep `run_job`'s order of checks.
-- **No sessions and no runs.** It serves `http` and `http-stream`, not
-  WebSocket sessions, and answers an invoke of kind `run` with
+- **No WebSocket sessions, no resume and no runs.** Its sessions are the
+  `tcp` binding's; a dropped one is not resumed (the worker asks `status` on
+  its next session, answered from the store); an invoke of kind `run` gets
   `handler-not-found`.
-- **No TLS.** Serve it behind a TLS-terminating proxy.
+- **No TLS and no sealing.** Serve HTTP behind a TLS-terminating proxy;
+  `tcp` stays on one machine (loopback or a Unix socket).
 - **A thread per connection and per attempt.** That is simple to read and
   fine for a reference; an application under heavy load would put the same
   logic on an async runtime.
@@ -130,5 +171,6 @@ bun scripts/executors.ts --only rust
 ```
 
 That runs its unit tests, builds it with warnings as errors, and runs every
-conformance check against it, including the published signature and frame
-vectors through `target/release/bunjobs-executor --self-test`.
+conformance check against it, the `tcp` binding's included, with the
+published signature, stream-frame and binary-frame vectors through
+`target/release/bunjobs-executor --self-test`.

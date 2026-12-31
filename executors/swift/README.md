@@ -1,8 +1,9 @@
 # The Swift reference executor
 
-A remote executor for @bunnery/jobs in Swift, protocol version 1 over HTTP.
-It serves both bindings, `http` (one signed JSON answer per request) and
-`http-stream` (signed frames as the job runs). It uses Foundation, Dispatch
+A remote executor for @bunnery/jobs in Swift, protocol version 1. It serves
+three bindings: `http` (one signed JSON answer per request), `http-stream`
+(signed frames as the job runs) and `tcp` (one long-lived session of binary
+frames, over loopback TCP or a Unix socket). It uses Foundation, Dispatch
 and Glibc alone, and the package has no dependencies, so building it needs
 no network.
 
@@ -14,6 +15,8 @@ no network.
   negotiation, and the messages' validation.
 - [`Sources/Http.swift`](Sources/Http.swift): a small HTTP/1.1 server on
   sockets, one thread per connection, since Foundation on Linux has none.
+- [`Sources/Tcp.swift`](Sources/Tcp.swift): the `tcp` binding: the binary
+  frame, one session per connection, and its server.
 - [`Sources/JSON.swift`](Sources/JSON.swift): a JSON value that keeps its
   members in order, with a strict parser and a writer that writes what
   JavaScript's `JSON.stringify` would. Foundation's `JSONSerialization`
@@ -63,6 +66,32 @@ change where it listens and its limits. A comma list in `EXECUTOR_SECRET`
 is a rotation list: the first key signs, and any of them verifies. Each key
 must be at least 32 bytes. SIGTERM drains it: it stops taking work, finishes
 what runs (at most `EXECUTOR_DRAIN_GRACE_MS`) and exits 0.
+
+## Run it over TCP
+
+```bash
+EXECUTOR_SECRET=change-me-to-a-long-random-secret EXECUTOR_BINDING=tcp .build/release/bunjobs-executor
+```
+
+It prints where it listens, `{"listening":"tcp://127.0.0.1:41235","pid":1234}`,
+and a worker on the same machine connects with that URL alone (no
+`binding`):
+
+```ts
+jobs.remoteWorker("media", {
+  url: "tcp://127.0.0.1:41235",
+  secret: process.env.EXECUTOR_SECRET!,
+});
+```
+
+`EXECUTOR_UNIX=/run/media.sock` serves `unix:///run/media.sock` instead of a
+port. Foundation on Linux has neither a TLS server nor AES-GCM, so this
+executor neither serves `tcp+tls://` (it refuses `EXECUTOR_TLS_CERT` at
+start-up) nor seals: it closes a session that asks to be sealed, and a plain
+session from another host, which nothing would hide. Between machines, use
+`http-stream` behind a TLS proxy, or an executor that seals. On SIGTERM each
+session first gets `close` with code `DRAINING` and `drain: true`, and is
+ended once its jobs are answered.
 
 ## Put your own handlers in
 
@@ -119,6 +148,15 @@ the job and its cancellation that runs on a thread of its own:
   signature is checked is never signed. A body over the limit is read and
   dropped before the `413`, so the client receives the answer rather than a
   reset. Lengths are counted in UTF-16 units, as JavaScript counts them.
+- **The tcp binding** (`Tcp`): `encode` and `open` are the binary frame, a
+  48-byte header, the payload and an HMAC-SHA256 tag (`sessionKeys`, HKDF
+  over HMAC, derives a sealed session's keys for the self-test only). A
+  session is one connection on a thread of its own: the preface, a `hello`
+  that must verify under a key, sit within 300 s, carry an unseen nonce and
+  offer version 1 (or the connection closes with no answer), a `welcome`
+  MAC'd with the key that verified it, then packet numbers that only go up,
+  a repeated frame dropped, a gap closed with `SEQUENCE_GAP`, a bare `ack`
+  after the `hello`'s `ackDelayMs`, and heartbeats.
 
 ## What it leaves out
 
@@ -126,10 +164,12 @@ the job and its cancellation that runs on a thread of its own:
   remembered outcomes live in memory, so a restart forgets them and two
   copies do not share them. For more than one instance, keep them in a
   shared store with expiry and keep `runJob`'s order of checks.
-- **No sessions and no runs.** It serves `http` and `http-stream`, not
-  WebSocket sessions, and answers an invoke of kind `run` with
+- **No WebSocket sessions, no resume and no runs.** Its sessions are the
+  `tcp` binding's; a dropped one is not resumed (the worker asks `status` on
+  its next session, answered from the store); an invoke of kind `run` gets
   `handler-not-found`.
-- **No TLS here.** Serve it behind a TLS-terminating proxy.
+- **No TLS and no sealing here.** Serve HTTP behind a TLS-terminating
+  proxy; `tcp` stays on one machine (loopback or a Unix socket).
 - **Linux only.** The server's sockets are Glibc's; on macOS they would need
   Darwin's.
 - **A lone surrogate escape** in a string (`"\ud800"`) is refused as not
@@ -144,7 +184,7 @@ From the repository's root:
 bun scripts/executors.ts --only swift
 ```
 
-That runs every conformance check against it, including the published
-signature and frame vectors through `.build/release/bunjobs-executor
---self-test`. Without Swift on `PATH` it builds and runs in `swift:6.1`.
+That runs every conformance check against it, the `tcp` binding's
+included, with the published signature, stream-frame and binary-frame
+vectors through `.build/release/bunjobs-executor --self-test`. Without Swift on `PATH` it builds and runs in `swift:6.1`.
 `swift format lint -r Sources` reads the folder's `.swift-format`.

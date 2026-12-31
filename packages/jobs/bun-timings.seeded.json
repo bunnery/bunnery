@@ -96,7 +96,6 @@
     "__tests__/remote/remote-adversarial.test.ts": 2547,
     "__tests__/fix-sql-events.test.ts": 2493,
     "__tests__/remote/remote-executor-resume.test.ts": 2431,
-    "__tests__/remote/remote-tcp-python.test.ts": 2408,
     "__tests__/worker-keepalive.test.ts": 2380,
     "__tests__/queue-worker.test.ts": 2375,
     "__tests__/worker-close-escalation-orphans.test.ts": 2311,

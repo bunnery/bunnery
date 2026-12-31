@@ -8,7 +8,7 @@ ifeq ($(SANITIZE),1)
 CXXFLAGS += -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=undefined
 endif
 
-build/bunjobs-executor: src/main.cpp src/crypto.hpp src/json.hpp
+build/bunjobs-executor: src/main.cpp src/crypto.hpp src/json.hpp src/tcp.hpp
 	@mkdir -p build
 	$(CXX) $(CXXFLAGS) -o $@ src/main.cpp
 

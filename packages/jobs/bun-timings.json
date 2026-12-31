@@ -98,7 +98,6 @@
     "__tests__/worker-failure-landed.test.ts": 6510,
     "__tests__/summon-jobs.test.ts": 6485,
     "__tests__/remote/remote-worker-session.test.ts": 6250,
-    "__tests__/remote/remote-tcp-python.test.ts": 6160,
     "__tests__/debounce-throttle.test.ts": 6089,
     "__tests__/messages.test.ts": 5995,
     "__tests__/job-fail-once.test.ts": 5939,

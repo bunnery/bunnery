@@ -20,5 +20,6 @@
     ]
   ],
   "run": ["target/release/bunjobs-executor"],
-  "bindings": ["http", "http-stream"]
+  "bindings": ["http", "http-stream", "tcp"],
+  "tcp": { "channels": ["unix"], "seal": false }
 }

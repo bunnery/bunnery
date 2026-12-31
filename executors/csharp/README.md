@@ -1,9 +1,12 @@
 # The C# reference executor
 
-A remote executor for @bunnery/jobs in C#, protocol version 1 over HTTP. It
-serves both bindings, `http` (one signed JSON answer per request) and
-`http-stream` (signed frames as the job runs). It uses .NET's shared
-framework alone (Kestrel, `System.Text.Json`, `System.Security.Cryptography`):
+A remote executor for @bunnery/jobs in C#, protocol version 1. It serves
+three bindings: `http` (one signed JSON answer per request), `http-stream`
+(signed frames as the job runs) and `tcp` (one long-lived session of binary
+frames over TCP, TLS or a Unix socket, encrypted with AES-256-GCM when
+nothing else protects it). It uses .NET's shared framework alone (Kestrel,
+`System.Net.Sockets` and `SslStream`, `System.Text.Json`,
+`System.Security.Cryptography`):
 the project references no NuGet package, so building it needs no network.
 
 - [`Program.cs`](Program.cs): configuration, the answers, the routes, the
@@ -13,6 +16,8 @@ the project references no NuGet package, so building it needs no network.
   and the messages' validation.
 - [`Attempts.cs`](Attempts.cs): the handlers, the store of fences and
   remembered attempts, one attempt's run, and the streams.
+- [`Tcp.cs`](Tcp.cs): the `tcp` binding: the binary frame, sealing, one
+  session per connection, and its server.
 - [`Executor.csproj`](Executor.csproj): a `Microsoft.NET.Sdk.Web` project
   for `net10.0`, warnings as errors.
 
@@ -56,6 +61,33 @@ change where it listens and its limits. A comma list in `EXECUTOR_SECRET`
 is a rotation list: the first key signs, and any of them verifies. Each key
 must be at least 32 bytes. SIGTERM drains it: it stops taking work, finishes
 what runs (at most `EXECUTOR_DRAIN_GRACE_MS`) and exits 0.
+
+## Run it over TCP
+
+```bash
+EXECUTOR_SECRET=change-me-to-a-long-random-secret EXECUTOR_BINDING=tcp dotnet bin/bunjobs-executor.dll
+```
+
+It prints where it listens, `{"listening":"tcp://127.0.0.1:41235","pid":1234}`,
+and a worker connects with that URL alone (no `binding`):
+
+```ts
+jobs.remoteWorker("media", {
+  url: "tcp://127.0.0.1:41235",
+  secret: process.env.EXECUTOR_SECRET!,
+});
+```
+
+- **TLS:** set `EXECUTOR_TLS_CERT` to a PEM certificate chain and
+  `EXECUTOR_TLS_KEY` to its PEM private key and it serves `tcp+tls://` (ALPN
+  `bun-jobs/1`); the worker passes the certificate's issuer as `tls.ca`
+  when it is not a public one.
+- **A Unix socket:** `EXECUTOR_UNIX=/run/media.sock` serves
+  `unix:///run/media.sock` instead of a port.
+- **Plain TCP between hosts** is sealed: a session from anywhere but
+  loopback has every frame after the handshake encrypted with AES-256-GCM,
+  under keys derived from the secret and the two sides' nonces, whether or
+  not the worker asked. On loopback it seals only when asked.
 
 ## Put your own handlers in
 
@@ -116,6 +148,17 @@ Each attempt runs as a task on the thread pool.
   signature is checked is never signed. Kestrel's own body limit is off, so
   the executor answers an oversized body with the protocol's `413`. Lengths
   are counted in UTF-16 units, as .NET's strings are.
+- **The tcp binding** (`Tcp.cs`): `Encode` and `Open` are the binary frame,
+  a 48-byte header, the payload and an HMAC-SHA256 tag, or on a sealed
+  session the payload encrypted with `AesGcm` and its 16-byte tag
+  (`SessionKeys`: `HKDF` over both nonces, one key per direction). A
+  `Session` is one connection: the preface, a `hello` that must verify
+  under a key, sit within 300 s, carry an unseen nonce and offer version 1
+  (or the connection closes with no answer), a `welcome` MAC'd with the key
+  that verified it, then packet numbers that only go up, a repeated frame
+  dropped, a gap closed with `SEQUENCE_GAP`, a bare `ack` after the
+  `hello`'s `ackDelayMs`, heartbeats, and on SIGTERM a `close DRAINING` with
+  `drain: true` while the running jobs finish.
 
 ## What it leaves out
 
@@ -123,11 +166,13 @@ Each attempt runs as a task on the thread pool.
   remembered outcomes live in memory, so a restart forgets them and two
   copies do not share them. For more than one instance, keep them in a
   shared store with expiry and keep `RunJob`'s order of checks.
-- **No sessions and no runs.** It serves `http` and `http-stream`, not
-  WebSocket sessions, and answers an invoke of kind `run` with
+- **No WebSocket sessions, no resume and no runs.** Its sessions are the
+  `tcp` binding's; a dropped one is not resumed (the worker asks `status` on
+  its next session, answered from the store); an invoke of kind `run` gets
   `handler-not-found`.
-- **No TLS here.** Serve it behind a TLS-terminating proxy, or give Kestrel
-  your certificate in `ConfigureKestrel` (`listen.UseHttps(...)`).
+- **No TLS over HTTP.** Serve the HTTP server behind a TLS-terminating
+  proxy, or give Kestrel your certificate in `ConfigureKestrel`
+  (`listen.UseHttps(...)`); over `tcp`, use its own TLS.
 - **A repeated member** in a body (`{"a":1,"a":2}`) is refused as not JSON,
   which `JsonNode` does and JavaScript's parser does not.
 
@@ -139,7 +184,8 @@ From the repository's root:
 bun scripts/executors.ts --only csharp
 ```
 
-That runs every conformance check against it, including the published
-signature and frame vectors through `dotnet bin/bunjobs-executor.dll
+That runs every conformance check against it, the `tcp` binding's
+included, with the published signature, stream-frame and binary-frame
+vectors (sealed ones too) through `dotnet bin/bunjobs-executor.dll
 --self-test`. Without .NET on `PATH` it builds and runs in
 `mcr.microsoft.com/dotnet/sdk:10.0`.
