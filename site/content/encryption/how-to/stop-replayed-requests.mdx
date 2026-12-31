@@ -1,0 +1,162 @@
+---
+title: Stop replayed requests to a Bun API
+navTitle: Stop replayed requests
+description: Refuse a copied encrypted request, such as a second payment, with encryptedRoute's replay check, in one process or across servers through @bunnery/cache.
+related:
+  - /encryption/how-to/encrypt-a-whole-request/
+  - /cache/storage/
+  - /cache/idempotency/
+  - /common/rate-limits/
+---
+
+Someone who copies an encrypted request on its way cannot read it. They can send it again, though, and a payment sent twice is paid twice. In this guide your Bun server refuses the copy with `encryptedRoute`'s `replay` option. You run two servers that share what they have seen through a @bunnery/cache cache in a SQLite file, so a copy sent to the other server is refused too.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. If you have not sent an encrypted request before, start with [Encrypt whole requests and replies in Bun](/encryption/how-to/encrypt-a-whole-request/).
+
+## 1. Make a project and a key pair
+
+```sh title="Terminal"
+mkdir no-copies
+cd no-copies
+bun init -y
+bun add @bunnery/encryption @bunnery/common @bunnery/cache zod
+bunx @bunnery/encryption keygen > .env
+```
+
+## 2. Write the server
+
+Create `server.ts`. It takes its port from the command line, so you can run it twice:
+
+```ts title="server.ts" from="examples/docs/encryption/how-to/stop-replayed-requests/server.ts"
+import { createCache, sqliteDriver } from "@bunnery/cache";
+import { BunHttpAdapter } from "@bunnery/common";
+import { encryptedRoute, replayStore } from "@bunnery/encryption/http";
+import { createDecryptor } from "@bunnery/encryption/server";
+
+const keys = Bun.env.ENCRYPTION_PRIVATE_KEYS!;
+const decryptor = createDecryptor({ keys });
+
+// Every server keeps the ids it has seen in one file.
+const driver = sqliteDriver({ path: "replay.sqlite" });
+const store = replayStore(createCache({ driver }));
+
+const app = new BunHttpAdapter();
+const replay = { store };
+app.use("/api", encryptedRoute(decryptor, { replay }));
+
+// How many payments this server has made.
+let payments = 0;
+app.post("/api/payments", (_req, res) => {
+  payments += 1;
+  res.json({ payments });
+});
+
+const port = Number(Bun.argv[2] ?? 3000);
+await app.listen(port);
+console.log(`Listening on http://localhost:${port}`);
+```
+
+- **Each encrypted request carries a random id and the time it was encrypted**, both sealed inside it, so nobody on the way can change them.
+- **`replay`** accepts a request for 5 minutes after it was encrypted, and remembers its id for that long. A request whose id it has seen is a copy.
+- **`replayStore(cache)`** keeps the ids in a @bunnery/cache cache. Here the cache is a SQLite file that both servers open. With Redis or Postgres, the servers can be on different machines.
+
+Start the first server:
+
+```sh title="Terminal"
+bun server.ts 3000
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+Start the second, in another terminal, in the same folder:
+
+```sh title="Terminal"
+bun server.ts 4000
+```
+
+```text title="You should see"
+Listening on http://localhost:4000
+```
+
+## 3. Send a payment, then its copy
+
+Create `try.ts`, and run it in a third terminal. It pays once through the first server, keeping a copy of the request as someone on the way could. Then it sends that copy to each server:
+
+```ts title="try.ts" from="examples/docs/encryption/how-to/stop-replayed-requests/try.ts"
+import { createEncryptor, encryptedFetch } from "@bunnery/encryption";
+import { z } from "zod";
+
+const publicKeys = Bun.env.ENCRYPTION_PUBLIC_KEY!;
+const encryptor = createEncryptor({ publicKeys });
+
+// Someone on the way keeps a copy of the request.
+let copy = new ArrayBuffer(0);
+const secureFetch = encryptedFetch(encryptor, {
+  fetch: async (request) => {
+    copy = await request.clone().arrayBuffer();
+    return fetch(request);
+  },
+});
+
+const one = "http://localhost:3000/api/payments";
+const two = "http://localhost:4000/api/payments";
+
+const Receipt = z.object({ payments: z.number() });
+const Refusal = z.object({ code: z.string() });
+
+const response = await secureFetch(one, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ amount: 50 }),
+});
+const receipt = Receipt.parse(await response.json());
+console.log("Payment:", response.status, receipt);
+
+// The copy, sent again as it was, to each server.
+const type = "application/vnd.bunnery.encrypted";
+for (const url of [one, two]) {
+  const again = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": type },
+    body: copy,
+  });
+  const { code } = Refusal.parse(await again.json());
+  console.log("Copy:", again.status, code);
+}
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Payment: 200 {
+  payments: 1,
+}
+Copy: 409 REPLAYED
+Copy: 409 REPLAYED
+```
+
+The payment ran once. Both servers refused the copy with a `409` and the code `REPLAYED`, the second one too, because it found the id in the shared file. The refusal is in plain text, and says nothing of what the request held.
+
+## One server, or several
+
+- **`memoryReplayStore()`** keeps the ids in the process's memory. Use it when one process answers every request. Another process, or the same one after a restart, does not know them: with it in place of `replayStore` here, the second server makes the payment again.
+- **`replayStore(cache)`** works with the cache drivers that count in one step across processes: Redis, Postgres, MySQL, MariaDB, SQLite and MongoDB. While the cache is down, requests fail. None is let through unchecked.
+- **A cache that drops keys forgets ids**, and lets their copies through. Use a server that does not evict keys when it is full (for Redis, `maxmemory-policy noeviction`), and do not empty it.
+
+## Before you go live
+
+- **Put a rate limit before `encryptedRoute`.** Anyone with the public key can make new requests, and each one adds an id to the store. [Add a throttle middleware to a Bun server](/common/rate-limits/) shows one.
+- **Check the visitors' clocks are close enough.** A request encrypted more than 5 minutes before it arrives is refused with the code `EXPIRED`, and so is one from a computer whose clock is wrong by that much. `replay: { store, windowMs: 900_000 }` allows 15 minutes; the ids are kept as long.
+- **Put `replay` on the first `encryptedRoute`** when a request passes two of them, so a copy is refused before anything else runs.
+
+## What it does not stop
+
+A copy is not the only way a payment runs twice. A double click makes two requests, each with its own id, and so does a second attempt after an error. `replay` accepts both, because neither is a copy. For those, put an id in the body that your page makes once for each payment and sends with every attempt, and handle each id once on the server: [Idempotency keys for a Bun API](/cache/idempotency/) builds that.
+
+## Next
+
+[Stop a double payment with encrypted requests](/encryption/how-to/stop-a-double-payment/) makes a payment that the page sends again run once, with @bunnery/cache's [idempotency keys](/cache/idempotency/).

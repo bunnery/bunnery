@@ -14,7 +14,7 @@ You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. If you are new
 mkdir debug-answers
 cd debug-answers
 bun init -y
-bun add @bunnery/encryption @bunnery/common
+bun add @bunnery/encryption @bunnery/common zod
 bunx @bunnery/encryption keygen > .env
 ```
 
@@ -115,7 +115,7 @@ In your page, give `onExchange` in development only, for example `onExchange: im
 
 ## 4. Keep production strict
 
-With `NODE_ENV=production`, `required` is `true`, and the same plain request gets a `415` at once. A production build that forgot its encryption then fails at its first call, instead of sending plain text quietly.
+With `NODE_ENV=production`, `required` is `true`, and the same plain request gets a `415` at once. A production build that forgot its encryption then fails at its first call, instead of sending plain text quietly. To turn encryption on for an API that already has visitors, follow [Roll out encryption while old pages are open](/encryption/how-to/roll-out-encryption/).
 
 If a production server is started with `required: false`, `encryptedRoute` warns when it is made, once for each decryptor:
 
@@ -169,4 +169,4 @@ Pass `debug` from your bundler's development flag, such as `import.meta.env.DEV`
 
 ## Next
 
-[Requests and replies](/encryption/reference/requests/#debugging-in-development) lists what `onExchange` is given on each side.
+[Requests and replies](/encryption/reference/requests/#debugging-in-development) lists what `onExchange` is given on each side. To check encrypted routes in your tests, read [Test encrypted routes in bun:test](/encryption/how-to/test-encrypted-routes/).

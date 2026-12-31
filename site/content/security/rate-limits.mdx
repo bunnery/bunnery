@@ -149,6 +149,8 @@ const limits: SecurityPolicy["limits"] = [
 | `routes` | Which requests count                                              | Every request counts |
 | `key`    | Who to count: a visitor (`"ip"`) or a signed-in person (`"user"`) | `"ip"`               |
 
+A policy also has limits you never wrote, such as 600 requests a minute per address. [Built-in rate limits and rules in Bun](/security/presets/) lists them, and shows how to replace or turn off each one.
+
 ## Next
 
 [Bans](/security/bans/) keep out a visitor who goes on trying after the limit.

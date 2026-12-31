@@ -87,6 +87,8 @@ Every message names the key it was encrypted for. The server looks that key up, 
 4. **Wait until the old key is no longer used.** `decryptor.stats()` says how many messages each key has opened since the server started, and when it last opened one. With several servers, look at each.
 5. **Remove the old private key**, restart your server, and delete the key everywhere it was kept. Without the restart the server still accepts it.
 
+Servers that read their keys from a secret manager need no restart in step 2: they learn the new key from the first message that uses it. See [Load private keys from a secret manager in Bun](/encryption/how-to/load-keys-from-a-secret-manager/). An app that loads the public key from your server picks up the new one by itself: see [Serve a public key that apps can reload](/encryption/how-to/serve-the-public-key/).
+
 ## If you store encrypted values
 
 A value in your database needs the key it was encrypted for, however old it is. Before step 5, read each one, decrypt it, encrypt it with the new public key, and save it again.

@@ -1,0 +1,183 @@
+---
+title: Ban a user account, not an IP address
+navTitle: Ban an account
+description: Lock one account out of your Bun app wherever it signs in from, for a day or until you lift it, and see who is banned. Bans by user id or API key, from code.
+related:
+  - /security/bans/
+  - /security/how-to/ban-an-address-from-code/
+  - /security/how-to/limit-per-user/
+---
+
+An address ban stops a visitor until they move to another network, which takes a phone and a minute. When the problem is an account, such as one paying with stolen cards, ban the account instead. In this guide @bunnery/security refuses one account on every request, from any address, for a day, while your support team can list and lift the ban.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir account-ban
+cd account-ban
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Write the server
+
+Create `server.ts`. It runs two servers:
+
+- **The app on port 3000.** `identify` tells @bunnery/security which account each request is from. Here a stand-in map of session tokens does it; your app reads its own sessions.
+- **An admin server on port 4000.** It listens on `127.0.0.1`, so only this machine reaches it, and it bans, lists and lifts bans from code.
+
+```ts title="server.ts" from="examples/docs/security/how-to/ban-a-user-account/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
+
+// Stand-in sessions: a real app reads its own.
+const sessions = new Map([
+  ["token-ada", "ada"],
+  ["token-bob", "bob"],
+]);
+
+function userOf(request: Request) {
+  const header = request.headers.get("authorization");
+  const token = header?.replace("Bearer ", "") ?? "";
+  return sessions.get(token);
+}
+
+const security = createSecurity({
+  // Keys user ids in bans and logs. Use your own.
+  secret: "replace-me-with-32-random-characters",
+  policy: {},
+  identify: (request: Request) => ({
+    user: userOf(request),
+  }),
+});
+
+function orders(request: Request) {
+  return new Response(`Orders for ${userOf(request)}\n`);
+}
+
+const proxy = { trustProxy: "loopback" } as const;
+
+const app = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, orders, proxy),
+});
+
+// The admin's server, reachable from this machine only.
+const admin = Bun.serve({
+  port: 4000,
+  hostname: "127.0.0.1",
+  routes: {
+    "/ban/:user": {
+      POST: (request) => {
+        security.ban({
+          user: request.params.user,
+          duration: "1d",
+          reason: "card fraud",
+          by: "support",
+        });
+        return new Response("Banned\n");
+      },
+      DELETE: (request) => {
+        const id = `user:${request.params.user}`;
+        security.unban(id, { by: "support" });
+        return new Response("Lifted\n");
+      },
+    },
+    "/bans": () => {
+      const lines = security
+        .bans()
+        .map((ban) => `${ban.reason} by ${ban.createdBy}`);
+      return new Response(`${lines.join("\n")}\n`);
+    },
+  },
+});
+
+console.log(`Listening on ${app.url}`);
+console.log(`Admin on ${admin.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+Admin on http://127.0.0.1:4000/
+```
+
+## 3. Ban an account
+
+Create `try.ts`. Ada visits, support bans her account, and she tries again from two addresses. Then support lists the bans and lifts hers:
+
+```ts title="try.ts" from="examples/docs/security/how-to/ban-a-user-account/try.ts"
+const app = "http://localhost:3000/orders";
+const admin = "http://127.0.0.1:4000";
+
+// One visit to the app, as a signed-in person.
+async function visit(token: string, address: string) {
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    "X-Forwarded-For": address,
+  };
+  const response = await fetch(app, { headers });
+  const text = await response.text();
+  console.log(`${token} from ${address}: ${text.trim()}`);
+}
+
+async function call(method: string, path: string) {
+  const response = await fetch(admin + path, { method });
+  const text = await response.text();
+  console.log(`${method} ${path}: ${text.trim()}`);
+}
+
+await visit("token-ada", "203.0.113.5");
+// Support bans Ada's account, then she tries again,
+// from home and from her phone.
+await call("POST", "/ban/ada");
+await visit("token-ada", "203.0.113.5");
+await visit("token-ada", "198.51.100.7");
+await visit("token-bob", "203.0.113.5");
+await call("GET", "/bans");
+await call("DELETE", "/ban/ada");
+await visit("token-ada", "198.51.100.7");
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+token-ada from 203.0.113.5: Orders for ada
+POST /ban/ada: Banned
+token-ada from 203.0.113.5: {"type":"about:blank","title":"Forbidden","status":403,"code":"banned"}
+token-ada from 198.51.100.7: {"type":"about:blank","title":"Forbidden","status":403,"code":"banned"}
+token-bob from 203.0.113.5: Orders for bob
+GET /bans: card fraud by support
+DELETE /ban/ada: Lifted
+token-ada from 198.51.100.7: Orders for ada
+```
+
+- **Ada is refused from both addresses**, because the ban names her account, not where she is.
+- **Bob, at Ada's first address, is served.** Nobody else on her network is refused.
+- **The answer says `banned`** and nothing more: no reason, and no `Retry-After` to tell her when to come back.
+
+## What the calls take
+
+- **`security.ban({ user, duration, reason, by })`** bans one account. `duration` is `"15m"`, `"1d"`, `"7d"` and so on, or `null` for a ban that lasts until it is lifted. `reason` and `by` are for your team, and never sent to the visitor.
+- **`security.ban({ apiKey })`** bans an API key the same way, and `security.ban({ ip })` an address or a range.
+- **`security.bans()`** lists the bans in force. An account ban's `id` is `user:` followed by a keyed hash of the user id, never the id itself, so a log or a copy of the bans holds no account names.
+- **`security.unban("user:ada")`** takes the id your app knows, and keys it the same way. It also takes an `id` from `bans()`.
+
+A user ban refuses the account on any address, even an internal one such as your own office's. An address ban never refuses an internal address.
+
+## Go live
+
+- **Set `secret`** to 32 random characters of your own, kept out of your code, such as `openssl rand -base64 32` read from the environment. Bans and logs are keyed with it, so keep the same one across restarts and servers.
+- **Share bans across servers.** A ban lives in the memory of the process that wrote it. With several servers, give them a shared store, as [Share rate limits and bans between servers](/security/shared-state/) shows.
+- **Protect the admin calls.** The admin server here relies on listening on `127.0.0.1`. A real one sits behind your own sign-in.
+
+## Next
+
+[Ban an IP address after failed logins in Bun](/security/bans/) covers the bans @bunnery/security writes on its own.

@@ -150,6 +150,8 @@ If somebody on the way changes a message, copies it, or leaves one out, the next
 - **With `retry: true`, put an id in the message**, one for each payment or order. `retry` sends the request again after a lost connection, and your server may then get it twice. Handle each id once.
 - **Number the messages that you only send**, so that the other side notices a missing one.
 
+[Keep channel messages exact across reconnects](/encryption/how-to/reconnect-an-encrypted-channel/) cuts a connection in the middle of a payment, and shows each of these at work.
+
 ## Before you go live
 
 - **Send with the channel.** `chat.send` and `chat.publish` encrypt. `ws.send`, `ws.publish` and `server.publish` do not: what they send can be read on the way, and the page closes the connection when it gets it.

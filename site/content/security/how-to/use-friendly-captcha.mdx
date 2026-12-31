@@ -1,0 +1,206 @@
+---
+title: Add Friendly Captcha to a Bun app
+navTitle: Friendly Captcha
+description: Verify Friendly Captcha v2 tokens on your Bun server, choose its EU endpoint, and decide what happens while its API is down. Tried against a stand-in verifier.
+related:
+  - /security/captcha-providers/
+  - /security/how-to/when-the-captcha-is-down/
+  - /security/how-to/use-turnstile/
+---
+
+Friendly Captcha is a CAPTCHA (a check that a visitor is a person) with no puzzle to click: the visitor's browser solves a small sum in the background, and the widget hands your form a token. Your server must then ask Friendly Captcha whether the token is good. In this guide @bunnery/security checks a contact form's token before your code runs, in Friendly Captcha's EU region, and keeps the form open while Friendly Captcha's API is down.
+
+You try it with a stand-in for Friendly Captcha on your own computer, so you need no account yet.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir contact-app
+cd contact-app
+bun init -y
+bun add @bunnery/security zod
+```
+
+## 2. Write the server
+
+Create `server.ts`. One CAPTCHA rule names the form, and `friendlyCaptcha` checks its tokens:
+
+```ts title="server.ts" from="examples/docs/security/how-to/use-friendly-captcha/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { captchaProviders, friendlyCaptcha } from "@bunnery/security/challenge";
+import { withSecurity } from "@bunnery/security/serve";
+
+const env = Bun.env;
+
+const security = createSecurity({
+  policy: {
+    captcha: {
+      rules: [
+        {
+          id: "contact",
+          when: { path: { equals: "/contact" } },
+          provider: "friendly",
+          // Its own advice: accept while it is down.
+          onUnavailable: "open",
+        },
+      ],
+    },
+  },
+  captcha: captchaProviders({
+    friendly: friendlyCaptcha({
+      siteKey: env.FRC_SITE_KEY ?? "replace-me",
+      apiKey: env.FRC_API_KEY ?? "replace-me",
+      // Puzzles served and tokens checked in the EU.
+      endpoint: "eu",
+      // Unset in production: the real address.
+      verifyUrl: env.FRC_VERIFY_URL,
+    }),
+  }),
+});
+
+const thanks = () => new Response("Thank you!\n");
+const options = { captcha: { body: true } };
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, thanks, options),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+## 3. Start a stand-in for Friendly Captcha
+
+Create `stand-in.ts`. It answers as Friendly Captcha's check does: it wants your API key in the `X-API-Key` header, passes the token `solved`, refuses others, and plays an outage for `down`:
+
+```ts title="stand-in.ts" from="examples/docs/security/how-to/use-friendly-captcha/stand-in.ts"
+// Answers the way Friendly Captcha's siteverify does,
+// so you can try the server with no account.
+// Never in production.
+import { z } from "zod";
+
+const Token = z.object({ response: z.string() });
+const apiKey = "replace-me";
+const challenge = { origin: "http://localhost" };
+const pass = { success: true, data: { challenge } };
+
+function refused(status: number, code: string) {
+  const error = { error_code: code };
+  const body = { success: false, error };
+  return Response.json(body, { status });
+}
+
+const server = Bun.serve({
+  port: 4000,
+  async fetch(request) {
+    if (request.headers.get("x-api-key") !== apiKey) {
+      return refused(401, "auth_invalid");
+    }
+    const { response } = Token.parse(await request.json());
+    if (response === "down") {
+      return new Response(null, { status: 503 });
+    }
+    if (response === "solved") return Response.json(pass);
+    return refused(200, "response_invalid");
+  },
+});
+
+console.log(`Stand-in on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun stand-in.ts
+```
+
+```text title="You should see"
+Stand-in on http://localhost:4000/
+```
+
+Leave it running. Point the server at it in a file called `.env`, which Bun reads when your program starts:
+
+```text title=".env"
+FRC_VERIFY_URL=http://localhost:4000/
+```
+
+Start the server in a second terminal, in the same folder:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Post the form
+
+Create `try.ts`. It posts the form with the token in Friendly Captcha's own form field, `frc-captcha-response`, as the widget would:
+
+```ts title="try.ts" from="examples/docs/security/how-to/use-friendly-captcha/try.ts"
+import { z } from "zod";
+
+const url = "http://localhost:3000/contact";
+
+/** A refusal's problem body, and why it was refused. */
+const Problem = z.object({ code: z.string() });
+
+function codeOf(text: string) {
+  return Problem.parse(JSON.parse(text)).code;
+}
+
+for (const token of ["solved", "forged", "down", ""]) {
+  const body = new URLSearchParams({
+    message: "Hello",
+    "frc-captcha-response": token,
+  });
+  const init = { method: "POST", body };
+  const response = await fetch(url, init);
+  const text = await response.text();
+  const ok = response.status === 200;
+  const answer = ok ? text.trim() : codeOf(text);
+  const label = token || "no token";
+  console.log(`${label}: ${response.status} ${answer}`);
+}
+```
+
+Run it in a third terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+solved: 200 Thank you!
+forged: 403 captcha_failed
+down: 200 Thank you!
+no token: 403 captcha_required
+```
+
+The good token went through, and the forged one was refused. While Friendly Captcha could not answer, the form went through unchecked, and a form sent with no token at all was still refused.
+
+## What the code does
+
+- **`siteKey`** is public: your page's widget shows it. It is also sent with each token, so a token solved for another site of yours fails.
+- **`apiKey`** is private. It goes in the `X-API-Key` header, never to the browser.
+- **`endpoint: "eu"`** checks the tokens at `eu.frcapi.com` instead of `global.frcapi.com`, so they are processed in the EU. Your plan must include it, and your widget must use the same region.
+- **`onUnavailable: "open"`** lets the form through while Friendly Captcha's API is down, as Friendly Captcha advises. Leave it out to refuse with `503 captcha_unavailable` instead. [Keep forms working when a CAPTCHA is down](/security/how-to/when-the-captcha-is-down/) compares the choices.
+- **Each token is taken once.** A copy sent again within 30 minutes is refused. Friendly Captcha's answers carry no score and no action, so a rule for it takes neither `minScore` nor `action`.
+
+## Before you go live
+
+1. **Create an application** in Friendly Captcha's dashboard, and copy its sitekey and an API key.
+2. **Set `FRC_SITE_KEY` and `FRC_API_KEY`** in your server's environment, and leave `FRC_VERIFY_URL` unset, so the tokens go to Friendly Captcha.
+3. **Show the widget in your form.** [Show the widget in the page](/security/challenges/#show-the-widget-in-the-page) draws it and sends its token.
+4. **Delete `stand-in.ts`.** It passes a made-up token.
+
+Friendly Captcha publishes no test keys. For tests, use the stand-in, or `fakeCaptchaVerifier()` from `@bunnery/security/testing`.
+
+## Not working?
+
+**Every form gets `503 captcha_unavailable`, and the server logs that the provider "refused our own request".** The API key is wrong, or belongs to another account. That is your mistake, not an outage, so it is never let through, even with `onUnavailable: "open"`.
+
+**Good tokens get `403 captcha_failed`.** The token was solved on another host than your server's, or for another sitekey.
+
+## Next
+
+[Choose a CAPTCHA provider for a Bun app](/security/captcha-providers/) compares Friendly Captcha with the others.

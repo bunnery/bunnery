@@ -1,0 +1,122 @@
+---
+title: Put the security admin on a public address
+navTitle: A public admin address
+description: Serve @bunnery/security's control plane beyond localhost only behind required client certificates or a trusted proxy, and see it refuse to start without one.
+related:
+  - /security/control-plane/
+  - /common/client-certificates/
+  - /security/go-live/
+---
+
+The control plane changes every service's policy, so whoever reaches it can lift every ban. `secureAdmin()` listens on `127.0.0.1` unless you tell it otherwise, and it refuses to listen on any other address unless something stronger than a password guards it: client certificates from your own certificate authority, or a proxy you trust that checks callers first. In this guide it refuses an open address, then starts behind client certificates.
+
+## When you need it
+
+When the people or services that use the control plane are on other machines and cannot reach it over a private network or a tunnel. If they can, keep it on `127.0.0.1` or an internal address: that needs nothing more.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir public-admin
+cd public-admin
+bun init -y
+bun add @bunnery/security @bunnery/common
+```
+
+## 2. Write the admin server
+
+Create `admin.ts`. It tries `0.0.0.0`, every address of the machine, first with nothing, then with client certificates. The certificates come from `testCa()`, which needs the `openssl` command:
+
+```ts title="admin.ts" from="examples/docs/security/how-to/expose-the-security-admin/admin.ts"
+import { generateKeyPairSync } from "node:crypto";
+import { testCa } from "@bunnery/common/mtls/testing";
+import { createSecurityApi, secureAdmin } from "@bunnery/security/control";
+import { sqliteStore } from "@bunnery/security/store";
+
+const newKey = () => generateKeyPairSync("ed25519").privateKey;
+const api = createSecurityApi({
+  store: sqliteStore({ path: "security.sqlite" }),
+  // Who is calling. Your app's own sign-in goes here.
+  authenticate: (req) =>
+    req.request.headers.get("authorization") === "Bearer ada-token"
+      ? { id: "ada", name: "Ada" }
+      : null,
+  owners: ["ada"],
+  // For this guide only: changes without a second factor.
+  allowWithoutStepUp: true,
+  signing: { keyId: "bundles-1", privateKey: newKey() },
+  audit: {
+    signing: { keyId: "audit-1", privateKey: newKey() },
+    allowNoExternalCheckpoints: true,
+  },
+  bans: { secret: "replace-me-with-32-random-characters" },
+});
+
+// 1. Every interface, and nothing else: refused.
+try {
+  await secureAdmin({ hostname: "0.0.0.0", port: 3000, api });
+} catch (error) {
+  console.log(String(error));
+}
+
+// 2. Every interface, behind your own certificate
+// authority. testCa() makes a throwaway one with openssl.
+const ca = testCa({ name: "Example operators' CA" });
+const server = ca.server();
+const ada = ca.client("ada");
+const admin = await secureAdmin({
+  hostname: "0.0.0.0",
+  port: 3000,
+  api,
+  allowPublicBind: true,
+  tls: {
+    cert: server.cert,
+    key: server.key,
+    // Only certificates this authority signed get in.
+    ca: ca.cert,
+    requestCert: true,
+  },
+});
+console.log(`Listening on ${admin.url}`);
+
+const url = "https://localhost:3000/security/api/services";
+const headers = { Authorization: "Bearer ada-token" };
+const withCert = { ca: ca.cert, cert: ada.cert, key: ada.key };
+const answer = await fetch(url, { headers, tls: withCert });
+console.log(`With Ada's certificate: ${answer.status}`);
+try {
+  await fetch(url, { headers, tls: { ca: ca.cert } });
+} catch {
+  console.log("Without one: refused before any answer");
+}
+
+await admin.close();
+ca.cleanup();
+```
+
+```sh title="Terminal"
+bun admin.ts
+```
+
+```text title="You should see"
+ConfigError: secureAdmin(): "0.0.0.0" is not a loopback or internal address; the control plane never listens publicly unless allowPublicBind is set with required client certificates (tls.requestCert with your own tls.ca, and tls.rejectUnauthorized not false) or a trusted proxy
+Listening on https://0.0.0.0:3000
+With Ada's certificate: 200
+Without one: refused before any answer
+```
+
+- **`allowPublicBind: true`** says you meant a public address. On its own it is not enough.
+- **`tls.requestCert: true` with your own `tls.ca`** asks every caller for a certificate that authority signed. A caller without one fails at the connection's setup, before any route or sign-in runs. `rejectUnauthorized: false` is refused, and when unset it is `true`.
+- **Your sign-in still runs.** Ada's certificate gets her to the control plane; `authenticate` still decides who she is.
+
+## Behind a proxy instead
+
+When a proxy in front checks callers, by certificate, single sign-on or a VPN, name its addresses: `secureAdmin({ hostname: "0.0.0.0", allowPublicBind: true, trustProxy: ["10.0.0.0/8"], api })`. The control plane then believes the caller's address the proxy forwards. Make sure nothing but the proxy can reach the port.
+
+## Which addresses need nothing
+
+`127.0.0.1`, `localhost`, `::1` and the private ranges, such as `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` and `fd00::/8`, count as internal. `isPrivateBind(address)` from `@bunnery/security/control` answers for any address. `0.0.0.0`, `::`, a public address and a host name do not.
+
+## Next
+
+[Set up an emergency admin account](/security/how-to/set-up-a-break-glass-account/) keeps a way in for the day your sign-in provider is down.

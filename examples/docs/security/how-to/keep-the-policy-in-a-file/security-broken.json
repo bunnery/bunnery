@@ -1,0 +1,6 @@
+{
+  "lists": [
+    { "ip": "203.0.113.0/24", "action": "block" },
+    { "ip": "not-an-address", "action": "block" }
+  ]
+}

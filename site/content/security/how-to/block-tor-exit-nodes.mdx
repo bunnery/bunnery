@@ -1,0 +1,182 @@
+---
+title: Block Tor exit nodes from your login in Bun
+navTitle: Block Tor exit nodes
+description: Load the Tor exit list as a feed, keep the last good copy on disk, and refuse sign-ins from Tor while the rest of your Bun site stays open to everyone.
+related:
+  - /security/request-rules/
+  - /security/how-to/block-a-country/
+  - /security/behind-a-proxy/
+---
+
+Tor hides where a visitor really is: their requests leave the Tor network from a few thousand public addresses, called exit nodes. Many people use Tor for good reasons, and some use it to guess passwords where they cannot be traced. In this guide your Bun server downloads the list of exit nodes, keeps it fresh, and refuses sign-ins from them while anyone can still read your pages.
+
+You try it with a stand-in list on your own computer, and switch to the real one before you go live.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir tor-app
+cd tor-app
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Serve a stand-in exit list
+
+The Tor Project publishes its exit list as plain text, one address a line. Create `feed.ts`, which serves 150 made-up addresses the same way:
+
+```ts title="feed.ts" from="examples/docs/security/how-to/block-tor-exit-nodes/feed.ts"
+// A stand-in for the Tor Project's exit list: one address
+// a line, 150 of them. Never in production.
+const address = (i: number) => `192.0.2.${i + 1}`;
+const count = { length: 150 };
+const exits = Array.from(count, (_, i) => address(i));
+const list = `${exits.join("\n")}\n`;
+
+const server = Bun.serve({
+  port: 4000,
+  fetch: () => new Response(list),
+});
+
+console.log(`Exit list on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun feed.ts
+```
+
+```text title="You should see"
+Exit list on http://localhost:4000/
+```
+
+Leave it running.
+
+## 3. Write the server
+
+Create `server.ts`. `ipIntel` downloads the list and sorts its addresses into the class `tor`. A request rule refuses a sign-in from that class:
+
+```ts title="server.ts" from="examples/docs/security/how-to/block-tor-exit-nodes/server.ts"
+import { createSecurity } from "@bunnery/security";
+import {
+  ipIntel,
+  TOR_BULK_EXIT_LIST_URL,
+  torExitFeed,
+} from "@bunnery/security/intel";
+import { withSecurity } from "@bunnery/security/serve";
+
+const url = Bun.env.TOR_LIST_URL ?? TOR_BULK_EXIT_LIST_URL;
+
+const intel = await ipIntel({
+  feeds: [torExitFeed({ url })],
+  // The last good copy, read back when the server starts.
+  dir: "./ranges",
+});
+const [tor] = await intel.refresh();
+console.log(`Tor exits loaded: ${tor?.entries}`);
+intel.start(); // refreshes on the feed's schedule
+
+const fromTor = { class: { equals: "tor" } };
+
+const security = createSecurity({
+  intel,
+  policy: {
+    requestRules: {
+      rules: [
+        {
+          id: "no-tor-logins",
+          when: {
+            all: [fromTor, { path: { prefix: "/login" } }],
+          },
+          action: "block",
+        },
+      ],
+    },
+  },
+});
+
+const app = () => new Response("Hello!\n");
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, app, { trustProxy: "loopback" }),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+Point it at the stand-in list in a file called `.env`, which Bun reads when your program starts:
+
+```text title=".env"
+TOR_LIST_URL=http://localhost:4000/
+```
+
+Then start the server in a second terminal:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Tor exits loaded: 150
+Listening on http://localhost:3000/
+```
+
+## 4. Sign in from Tor
+
+Create `try.ts`. It calls the server as two visitors: `192.0.2.7`, which is on the exit list, and `203.0.113.9`, which is not:
+
+```ts title="try.ts" from="examples/docs/security/how-to/block-tor-exit-nodes/try.ts"
+const visits = [
+  ["192.0.2.7", "POST", "/login"],
+  ["192.0.2.7", "GET", "/pricing"],
+  ["203.0.113.9", "POST", "/login"],
+];
+
+for (const [from, method, path] of visits) {
+  const response = await fetch(`http://localhost:3000${path}`, {
+    method,
+    // Stands in for the visitor's address, as a proxy sends it.
+    headers: { "X-Forwarded-For": from },
+  });
+  const answer = `${response.status} ${response.statusText}`;
+  console.log(`${from} ${method} ${path}: ${answer}`);
+}
+```
+
+Run it in a third terminal:
+
+```sh title="Terminal"
+bun try.ts
+ls ranges
+```
+
+```text title="You should see"
+192.0.2.7 POST /login: 403 Forbidden
+192.0.2.7 GET /pricing: 200 OK
+203.0.113.9 POST /login: 200 OK
+tor.ranges
+```
+
+The Tor address is refused only at `/login`. It still reads `/pricing`, and the other visitor signs in. `ranges/tor.ranges` is the copy of the list on disk.
+
+## What the code does
+
+- **`torExitFeed({ url })`** is the Tor list as a feed. Every address on it is in the class `tor`.
+- **`intel.refresh()`** downloads every feed now. **`intel.start()`** then downloads them again on each feed's schedule. Nothing is downloaded until you call one of them.
+- **`dir: "./ranges"`** keeps the last good copy of each list. When the server starts and the list cannot be downloaded, the copy on disk is used.
+- **A bad download is refused.** A list that does not answer `200`, cannot be read, or holds fewer than 100 addresses is not used. The last good copy stays, and a warning is logged.
+- **`{ class: { equals: "tor" } }`** matches a visitor whose address is in the class. Joined with a path in `all`, the rule refuses only the sign-in.
+- **`trustProxy: "loopback"`** lets `try.ts` name a visitor's address in `X-Forwarded-For`, as a proxy on your own computer would.
+
+To ask Tor visitors for a CAPTCHA instead of refusing them, set the rule's `action` to `"captcha"` and register a provider ([Add a CAPTCHA to a form](/security/how-to/add-a-captcha-to-a-form/)).
+
+## Before you go live
+
+1. **Leave `TOR_LIST_URL` unset.** The server then downloads the Tor Project's own list, `TOR_BULK_EXIT_LIST_URL`.
+2. **Keep `dir` on a disk that survives a restart**, such as a mounted volume.
+3. **Name your real proxy** in place of `"loopback"`. [Rate limit real visitors behind a proxy](/security/behind-a-proxy/) shows how.
+4. **Delete `feed.ts`.**
+
+## Next
+
+[Block requests by path or User-Agent](/security/request-rules/) lists every condition a request rule can test, and [Block a country](/security/how-to/block-a-country/) uses a country database the same way. [Refresh IP lists from a scheduled job in Bun](/security/how-to/refresh-ip-lists-on-a-schedule/) fetches the list on a @bunnery/jobs schedule.

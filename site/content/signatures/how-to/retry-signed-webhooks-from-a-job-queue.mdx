@@ -1,0 +1,178 @@
+---
+title: Retry signed webhooks from a Bun job queue
+navTitle: Retry signed webhooks
+description: Send each signed webhook from a @bunnery/jobs queue, so a failed delivery is retried with backoff, and sign every attempt afresh with a new nonce and time.
+related:
+  - /signatures/how-to/send-signed-webhooks/
+  - /jobs/retries/
+  - /signatures/how-to/stop-replayed-requests/
+---
+
+A webhook receiver is sometimes down or busy, so a delivery has to be tried again. A signed delivery cannot simply be sent twice: its nonce has been seen, and a minute later its signature has expired. Each attempt must be signed afresh. In this guide each webhook is a job on a @bunnery/jobs queue, which retries a failed delivery with backoff, and the worker signs every attempt as it sends it.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later, and the `openssl` command, which macOS and Linux have.
+
+## 1. Make a project and a secret
+
+```sh title="Terminal"
+mkdir webhook-queue
+cd webhook-queue
+bun init -y
+bun add @bunnery/jobs @bunnery/signatures
+echo "WEBHOOK_SECRET=$(openssl rand -base64 32)" > .env
+```
+
+The deliveries here are signed with a secret both sides hold. With an Ed25519 key, as in [Send signed webhooks from a Bun server](/signatures/how-to/send-signed-webhooks/), the worker changes in one line.
+
+## 2. Start a receiver
+
+Create `receiver.ts`. It checks each delivery's signature, accepts each nonce once, and fails the first delivery with a 503:
+
+```ts title="receiver.ts" from="examples/docs/signatures/how-to/retry-signed-webhooks-from-a-job-queue/receiver.ts"
+import {
+  memoryReplayStore,
+  verifyRequestSignature,
+} from "@bunnery/signatures/server";
+import { Buffer } from "node:buffer";
+
+const encoded = Bun.env.WEBHOOK_SECRET ?? "";
+const secret = Buffer.from(encoded, "base64");
+const keys = () => secret;
+const options = { alg: "hmac-sha256", keys } as const;
+const replay = memoryReplayStore();
+const origin = "http://localhost:4000";
+
+let deliveries = 0;
+const answer = (status: number, text?: string) =>
+  new Response(text ?? null, { status });
+
+const server = Bun.serve({
+  port: 4000,
+  async fetch(request) {
+    const { pathname } = new URL(request.url);
+    const parts = {
+      method: request.method,
+      url: origin + pathname,
+      headers: request.headers,
+      body: await request.bytes(),
+    };
+    const result = verifyRequestSignature(parts, options);
+    if (!result.ok) return answer(401, result.code);
+    const id = `sig:${result.keyId}:${result.nonce}`;
+    const ttl = result.nonceTtlMs;
+    const fresh = await replay.claim(id, ttl);
+    if (!fresh) return answer(401, "signature-replay");
+
+    // The first delivery fails, as a busy receiver's can.
+    deliveries += 1;
+    console.log(`Delivery ${deliveries}: signed`);
+    return answer(deliveries === 1 ? 503 : 204);
+  },
+});
+
+console.log(`Receiving on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun receiver.ts
+```
+
+```text title="You should see"
+Receiving on http://localhost:4000/
+```
+
+## 3. Queue a webhook and deliver it
+
+Create `queue.ts`, and run it in a second terminal, in the same folder:
+
+```ts title="queue.ts" from="examples/docs/signatures/how-to/retry-signed-webhooks-from-a-job-queue/queue.ts"
+import { BunQueue, BunQueueWorker, MemoryDriver } from "@bunnery/jobs";
+import { signRequest } from "@bunnery/signatures";
+import { Buffer } from "node:buffer";
+
+const encoded = Bun.env.WEBHOOK_SECRET ?? "";
+const secret = Buffer.from(encoded, "base64");
+
+interface Webhook {
+  url: string;
+  event: { id: string; type: string };
+}
+
+// One store for the queue and its worker, in this program.
+const driver = new MemoryDriver();
+const settings = { namespace: "my-app", driver };
+const name = "webhooks";
+const webhooks = new BunQueue<Webhook>(name, settings);
+
+// Each attempt builds and signs the request afresh.
+async function deliver(webhook: Webhook, attempt: number) {
+  const request = new Request(webhook.url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(webhook.event),
+  });
+  const signed = await signRequest(request, {
+    alg: "hmac-sha256",
+    key: secret,
+    keyId: "my-app",
+  });
+  const response = await fetch(signed);
+  console.log(`Attempt ${attempt}: ${response.status}`);
+  if (!response.ok) {
+    throw new Error(`answered ${response.status}`);
+  }
+}
+
+const worker = new BunQueueWorker<Webhook>(
+  name,
+  (job) => deliver(job.data, job.attemptsMade),
+  settings,
+);
+worker.on("completed", (job) => {
+  console.log(`Delivered: ${job.data.event.id}`);
+  void worker.close();
+});
+
+await webhooks.add(
+  "order.created",
+  {
+    url: "http://localhost:4000/hooks",
+    event: { id: "evt-1001", type: "order.created" },
+  },
+  { attempts: 5, backoff: { type: "fixed", delay: 200 } },
+);
+await worker.run();
+await webhooks.close();
+```
+
+```sh title="Terminal"
+bun queue.ts
+```
+
+```text title="You should see"
+Attempt 1: 503
+Attempt 2: 204
+Delivered: evt-1001
+```
+
+The receiver's terminal shows that both deliveries passed the signature check:
+
+```text
+Delivery 1: signed
+Delivery 2: signed
+```
+
+- **The job holds what to send**, the URL and the event, not a signed request. A signed request kept in a queue would expire before its retry.
+- **`deliver`** builds and signs the request on every attempt, so each carries a new nonce and time, and the receiver accepts the retry.
+- **A thrown error** fails the attempt, and the queue tries again after the `backoff`, up to `attempts` times. [Retry failed jobs with backoff in Bun](/jobs/retries/) lists the kinds of backoff.
+- **`MemoryDriver`** keeps the queue in this program, for the example. In production, use a store that outlives a restart, so no webhook is lost.
+
+## Before you go live
+
+- **Give each event an id**, as `evt-1001` here, and say in your documentation that a receiver should skip one it has handled. A delivery whose answer was lost on the way arrives twice, signed twice.
+- **Stop retrying in the end.** After the last attempt the job fails; record it, so you can show the customer which deliveries did not arrive.
+- **Do not retry an answer that will not change**, such as a `401` with `signature-unknown-key` after a key was revoked: record it and return from the job, rather than throw.
+
+## Next
+
+[Send signed webhooks from a Bun server](/signatures/how-to/send-signed-webhooks/) publishes the key your receivers check with.

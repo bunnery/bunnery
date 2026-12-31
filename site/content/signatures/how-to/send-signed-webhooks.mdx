@@ -1,0 +1,247 @@
+---
+title: Send signed webhooks from a Bun server
+navTitle: Send signed webhooks
+description: Sign each webhook your Bun app sends with Ed25519, so the receiver can check it came from you, unchanged and new. Publish the public key, keep the private one.
+related:
+  - /signatures/how-to/verify-signed-webhooks/
+  - /signatures/how-to/rotate-signing-keys/
+  - /security/how-to/protect-a-webhook/
+---
+
+When your app sends webhooks to its customers, each customer needs a way to tell your deliveries from anyone else's. In this guide your Bun app signs each delivery with an Ed25519 private key, by RFC 9421 HTTP message signatures, and publishes the public key at an address of its own. A customer's receiver loads that key and checks every delivery.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later, and `curl`, which macOS, Linux and Windows have.
+
+## Why a key pair
+
+- **Only you can sign.** Your app holds the private key; your customers hold only the public one, which can check a signature but not make one. A customer, or a leak at one, cannot send deliveries in your name to another.
+- **One key serves every customer.** You publish the public key once, and nobody has to keep a secret of yours.
+
+To sign with a secret you share with each receiver instead, see [Sign HTTP requests with an HMAC secret in Bun](/signatures/how-to/sign-with-a-shared-secret/).
+
+## 1. Make a project and a key
+
+```sh title="Terminal"
+mkdir webhook-sender
+cd webhook-sender
+bun init -y
+bun add @bunnery/common @bunnery/signatures zod
+```
+
+Create `keys.ts`:
+
+```ts title="keys.ts" from="examples/docs/signatures/how-to/send-signed-webhooks/keys.ts"
+// Makes the key pair your app signs webhooks with, and
+// saves the private half in .env. Run it once.
+const { subtle } = crypto;
+const algorithm = { name: "Ed25519" };
+const pair = await subtle.generateKey(algorithm, true, ["sign", "verify"]);
+// Ed25519 makes a pair: this check tells TypeScript so.
+if (!("privateKey" in pair)) throw new TypeError("no pair");
+
+const { privateKey } = pair;
+const jwk = await subtle.exportKey("jwk", privateKey);
+const value = JSON.stringify(jwk);
+await Bun.write(".env", `WEBHOOK_SIGNING_KEY=${value}\n`);
+console.log("Saved the private key in .env");
+```
+
+```sh title="Terminal"
+bun keys.ts
+```
+
+```text title="You should see"
+Saved the private key in .env
+```
+
+In production, keep the key in your host's secret settings instead of a file, and never in git or a log.
+
+## 2. Write the sender
+
+Create `sender.ts`. Each new order sends an `order.created` event to the customer's address, signed:
+
+```ts title="sender.ts" from="examples/docs/signatures/how-to/send-signed-webhooks/sender.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { signRequest } from "@bunnery/signatures";
+import { z } from "zod";
+
+const PublicJwk = z.object({
+  kty: z.literal("OKP"),
+  crv: z.literal("Ed25519"),
+  x: z.string(),
+});
+const PrivateJwk = PublicJwk.extend({ d: z.string() });
+
+// The private key, from .env. It never leaves this app.
+const saved = Bun.env.WEBHOOK_SIGNING_KEY ?? "{}";
+const jwk = PrivateJwk.parse(JSON.parse(saved));
+const keyId = "webhooks-2027";
+const uses = ["sign"] as const;
+const key = await crypto.subtle.importKey(
+  "jwk",
+  jwk,
+  { name: "Ed25519" },
+  false,
+  uses,
+);
+
+// The public half: only the members a public key has.
+const { kty, crv, x } = jwk;
+const published = { keys: [{ kty, crv, x, kid: keyId }] };
+
+// Where your customer asked to receive events.
+const endpoint = "http://localhost:4000/hooks";
+const options = { alg: "ed25519", key, keyId } as const;
+
+async function deliver(event: object) {
+  const request = new Request(endpoint, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(event),
+  });
+  // Sign last, then send exactly what was signed.
+  const signed = await signRequest(request, options);
+  const response = await fetch(signed);
+  return response.status;
+}
+
+const app = new BunHttpAdapter();
+
+app.get("/webhook-keys", (_req, res) => {
+  res.json(published);
+});
+
+let orders = 0;
+app.post("/orders", async (_req, res) => {
+  orders += 1;
+  const event = { type: "order.created", order: orders };
+  const delivered = await deliver(event);
+  res.json({ order: orders, delivered });
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000");
+```
+
+- **`importKey(…, false, ["sign"])`** makes a key that can sign and cannot be read back, so nothing later in your app can leak it.
+- **`/webhook-keys`** publishes the public half as a JSON Web Key Set, under the key id you sign with. Copy only `kty`, `crv` and `x`: the private JWK also carries `d`, the private key, and settings that belong to it.
+- **`signRequest`** answers a copy of the request with `Content-Digest`, `Signature-Input` and `Signature`. Each signature covers the method, the full URL, the body and its type, and carries a random nonce that lasts a minute.
+- **Sign last.** A header the signature covers, or the URL, changed after signing makes the signature fail. Send the signed request as it is.
+
+```sh title="Terminal"
+bun sender.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+## 3. Receive, as a customer would
+
+Create `receiver.ts`, and run it in a second terminal, in the same folder. It loads your public key from `/webhook-keys` and checks each delivery:
+
+```ts title="receiver.ts" from="examples/docs/signatures/how-to/send-signed-webhooks/receiver.ts"
+import {
+  memoryReplayStore,
+  verifyRequestSignature,
+} from "@bunnery/signatures/server";
+import { createPublicKey } from "node:crypto";
+import type { KeyObject } from "node:crypto";
+import { z } from "zod";
+
+// Your customer's side: load the sender's public keys.
+const source = "http://localhost:3000/webhook-keys";
+const PublicJwk = z.object({
+  kty: z.literal("OKP"),
+  crv: z.literal("Ed25519"),
+  x: z.string(),
+});
+const Published = z.object({
+  keys: z.array(PublicJwk.extend({ kid: z.string() })),
+});
+const response = await fetch(source);
+const list = Published.parse(await response.json());
+
+const format = "jwk";
+const known = new Map<string, KeyObject>();
+for (const { kid, ...jwk } of list.keys) {
+  known.set(kid, createPublicKey({ key: jwk, format }));
+}
+const keys = (keyId: string) => known.get(keyId);
+const options = { alg: "ed25519", keys } as const;
+const replay = memoryReplayStore();
+
+// The address the sender calls.
+const origin = "http://localhost:4000";
+
+function refuse(code: string) {
+  return Response.json({ code }, { status: 401 });
+}
+
+const server = Bun.serve({
+  port: 4000,
+  async fetch(request) {
+    const body = await request.bytes();
+    const { pathname } = new URL(request.url);
+    const parts = {
+      method: request.method,
+      url: origin + pathname,
+      headers: request.headers,
+      body,
+    };
+    const result = verifyRequestSignature(parts, options);
+    if (!result.ok) return refuse(result.code);
+
+    const id = `sig:${result.keyId}:${result.nonce}`;
+    const ttl = result.nonceTtlMs;
+    const fresh = await replay.claim(id, ttl);
+    if (!fresh) return refuse("signature-replay");
+
+    const text = new TextDecoder().decode(body);
+    console.log(`Accepted ${text}`);
+    return new Response(null, { status: 204 });
+  },
+});
+
+console.log(`Receiving on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun receiver.ts
+```
+
+```text title="You should see"
+Receiving on http://localhost:4000/
+```
+
+## 4. Make an order
+
+In a third terminal:
+
+```sh title="Terminal"
+curl -s -X POST http://localhost:3000/orders
+```
+
+```text title="You should see"
+{"order":1,"delivered":204}
+```
+
+The receiver's terminal shows:
+
+```text
+Accepted {"type":"order.created","order":1}
+```
+
+[Verify RFC 9421 signed webhooks in Bun](/signatures/how-to/verify-signed-webhooks/) shows what the receiver refuses: a copy, a changed body and an unsigned call.
+
+## Before you go live
+
+- **Sign each attempt afresh.** When a delivery fails and you send it again, call `signRequest` again: a new nonce and time, which the receiver accepts. A request signed once and sent twice is refused as a replay. Put an event id in the body, so the receiver can tell a repeated event from a new one.
+- **Tell your customers** the address of your keys, the algorithm (`ed25519`), the key id and what the signature covers. They check against the URL they gave you, so it must be the one you send to.
+- **Keep the old key published while you move to a new one.** [Rotate request signing keys without downtime](/signatures/how-to/rotate-signing-keys/) shows how.
+
+A delivery that fails has to be signed again before it is retried: [Retry signed webhooks from a Bun job queue](/signatures/how-to/retry-signed-webhooks-from-a-job-queue/) does that with @bunnery/jobs.
+
+## Next
+
+[Rotate request signing keys without downtime](/signatures/how-to/rotate-signing-keys/) replaces the key without refusing a delivery.

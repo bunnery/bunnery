@@ -1,0 +1,211 @@
+---
+title: Encrypt file uploads from the browser in Bun
+navTitle: Encrypt file uploads
+description: Send a form with files encrypted whole, names and types included, with encryptedFetch, store it with @bunnery/common's upload handlers, and set size limits.
+related:
+  - /encryption/how-to/encrypt-a-whole-request/
+  - /common/uploads/
+  - /encryption/how-to/encrypt-file-downloads/
+---
+
+A scan of a passport says a lot about a person, and so does its file name. When a page uploads it with `fetch`, anything that passes the request on can read both. In this guide the page encrypts the whole form, its files and fields together, and your Bun server stores the file with @bunnery/common's upload handlers, as it would a plain one. You also set how large an upload may be, on both sides.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. If you have not sent an encrypted request before, start with [Encrypt whole requests and replies in Bun](/encryption/how-to/encrypt-a-whole-request/).
+
+## 1. Make a project and a key pair
+
+```sh title="Terminal"
+mkdir private-scans
+cd private-scans
+bun init -y
+bun add @bunnery/encryption @bunnery/common
+bunx @bunnery/encryption keygen > .env
+```
+
+The last line makes a private key for your server and a public key for the page, and saves both in `.env`.
+
+## 2. Write the server
+
+Create `server.ts`. It stores each file in a folder named `uploads`, and answers what it stored:
+
+```ts title="server.ts" from="examples/docs/encryption/how-to/encrypt-file-uploads/server.ts"
+import type { RouterErrorMiddlewareHandler } from "@bunnery/common";
+import {
+  BunHttpAdapter,
+  handleMultipartSingleFile,
+  transformUploadOptions,
+  UploadError,
+} from "@bunnery/common";
+import { encryptedRoute } from "@bunnery/encryption/http";
+import { createDecryptor } from "@bunnery/encryption/server";
+
+const keys = Bun.env.ENCRYPTION_PRIVATE_KEYS!;
+const decryptor = createDecryptor({ keys });
+
+// The whole form, before it is encrypted: 1 MiB.
+const maxBytes = 1_048_576;
+
+// Each file is stored opened, in ./uploads, up to 100 kB.
+const field = "scan";
+const scans = transformUploadOptions({
+  storageType: "disk",
+  dest: "uploads",
+  limits: { fileSize: 100_000 },
+});
+
+// deferBody: a request that is too large is refused
+// by its Content-Length, before it is read.
+const request = { deferBody: true };
+const app = new BunHttpAdapter(0, { request });
+
+app.use("/api", encryptedRoute(decryptor, { maxBytes }));
+
+app.post("/api/documents", async (req, res) => {
+  const upload = handleMultipartSingleFile(req, field, scans);
+  const { file, body } = await upload;
+  res.status(201).json({
+    name: file?.originalFilename,
+    type: file?.mimetype,
+    size: file?.size,
+    note: body.note,
+  });
+});
+
+// A limit inside the form answers here, encrypted.
+app.use(((error, _req, res, _next) => {
+  if (!(error instanceof UploadError)) throw error;
+  res.status(error.status).json({ error: error.message });
+}) satisfies RouterErrorMiddlewareHandler);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000");
+```
+
+- **`encryptedRoute`** opens each request under `/api` before the route sees it, and encrypts the answer. The route is the one you would write for a plain upload.
+- **`maxBytes`** is the most the form may have before it is encrypted. A larger one is refused with a `413`.
+- **`deferBody: true`** makes the server refuse a request that is too large from its `Content-Length` header, before reading it. Without it, the server reads the body first.
+- **`limits.fileSize`** still holds for each file inside the form, and its error goes back encrypted, like the route's other answers.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+## 3. Upload a file
+
+Create `page.ts`, and run it in a second terminal, in the same folder. It does what your page would: it sends a small scan, one too large for its route, and one too large to send at all. It also keeps a copy of each request, to show what someone on the way could see.
+
+```ts title="page.ts" from="examples/docs/encryption/how-to/encrypt-file-uploads/page.ts"
+import { createEncryptor, encryptedFetch } from "@bunnery/encryption";
+
+const publicKeys = Bun.env.ENCRYPTION_PUBLIC_KEY!;
+const encryptor = createEncryptor({ publicKeys });
+
+// The same limit as the server's.
+const maxBytes = 1_048_576;
+
+// What someone between the page and the server can copy.
+let copy = "";
+const secureFetch = encryptedFetch(encryptor, {
+  maxBytes,
+  fetch: async (request) => {
+    copy = await request.clone().text();
+    return fetch(request);
+  },
+});
+
+const url = "http://localhost:3000/api/documents";
+
+const upload = async (scan: File) => {
+  // In a page, the file comes from fileInput.files[0].
+  const form = new FormData();
+  form.append("note", "Scan of my passport");
+  form.append("scan", scan);
+  try {
+    const response = await secureFetch(url, {
+      method: "POST",
+      body: form,
+    });
+    console.log("Status:", response.status);
+    console.log("Encrypted:", response.encrypted);
+    console.log(await response.json());
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
+    console.log("Not sent:", error.name);
+  }
+};
+
+const type = "image/png";
+const scan = ["passport-bytes"];
+await upload(new File(scan, "passport.png", { type }));
+const named = copy.includes("passport");
+console.log("Copy shows the name:", named);
+
+// Over the 100 kB a file may have: refused, encrypted.
+const big = new File([new Uint8Array(200_000)], "big.png");
+await upload(big);
+
+// Over maxBytes: the page refuses it, and sends nothing.
+const bytes = new Uint8Array(2_000_000);
+await upload(new File([bytes], "huge.png"));
+```
+
+```sh title="Terminal"
+bun page.ts
+```
+
+```text title="You should see"
+Status: 201
+Encrypted: true
+{
+  name: "passport.png",
+  type: "image/png",
+  size: 14,
+  note: "Scan of my passport",
+}
+Copy shows the name: false
+Status: 413
+Encrypted: true
+{
+  error: "File too large",
+}
+Not sent: RangeError
+```
+
+- **The first upload** reached the route with its name, its type and its note. The copy of the request holds none of them.
+- **The second** was too large for `fileSize`. The server refused it with a `413`, and that answer came back encrypted too.
+- **The third** was larger than `maxBytes`. `encryptedFetch` knows a file's size before it reads it, so it threw a `RangeError` and sent nothing.
+
+## 4. Look at what was stored
+
+```sh title="Terminal"
+cat uploads/*
+```
+
+```text title="You should see"
+passport-bytes
+```
+
+The file on disk is the one the visitor chose, not encrypted: your server opened it. The refused upload left no file behind. If the stored files must stay encrypted too, encrypt the disk, or encrypt each file again as you store it, as [Keep a value encrypted in your database with Bun](/encryption/how-to/keep-a-value-encrypted/) does for a value.
+
+## How large an upload may be
+
+Four limits can apply to one upload, and the smallest one wins:
+
+| Limit                                   | What it measures                  | Its answer                                       |
+| --------------------------------------- | --------------------------------- | ------------------------------------------------ |
+| `parseBody.maxContentLength` of the app | the encrypted request             | a `413`, in plain text                           |
+| `maxBytes` of `encryptedRoute`          | the form before it was encrypted  | a `413` with the code `TOO_LARGE`, in plain text |
+| `parseBody`'s limit for multipart forms | the opened form                   | a `413`, encrypted                               |
+| the upload handler's `limits`           | each file, and how many there are | the handler's error, encrypted                   |
+
+- **Give `maxBytes` the same number on both sides**, so a form the page sends is one the server takes. A form is a little larger than its files: about 200 bytes for each file or field.
+- **The encrypted request is larger than the form**, by about 1,300 bytes and 20 more for each 64 KiB. An app limit on the encrypted request needs that much room above `maxBytes`.
+- **The whole upload is held in memory** on both sides. For an upload of 10 MiB, a server used about 35 MiB more at its peak. Choose `maxBytes` with the number of uploads at once in mind, and send very large files another way.
+
+## Next
+
+[Download an encrypted file in the browser](/encryption/how-to/encrypt-file-downloads/) sends a file the other way, with its name hidden. [Handle file uploads in Bun](/common/uploads/) shows every option of the upload handlers.

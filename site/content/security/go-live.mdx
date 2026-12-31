@@ -1,0 +1,117 @@
+---
+title: Security checklist before you go live in Bun
+navTitle: Go live
+description: "What to change in @bunnery/security before real traffic: the proxy setting, the secret, a shared store, the last good policy, crawler feeds and dry run."
+related:
+  - /security/behind-a-proxy/
+  - /security/shared-state/
+  - /security/dry-run/
+  - /common/behind-a-proxy/
+---
+
+The guides on this site run on your own computer, where the defaults make each step easy to see: your machine is a visitor, one process holds every count, and a placeholder stands in for each secret. A real server needs other settings, and a few of them fail quietly when they are wrong: a limit that never counts anyone, or a ban that is forgotten on the next deploy. Go through this list before real traffic reaches your app.
+
+## A server set up for production
+
+This `server.ts` has the settings most of the list below asks for. It reads its policy from a file, its secret from the environment, and names the proxy in front of it:
+
+```ts title="server.ts" from="examples/docs/security/go-live/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { hardenServe, withSecurity } from "@bunnery/security/serve";
+import { policyFile } from "@bunnery/security/store";
+
+// Made with: openssl rand -base64 48
+const secret = Bun.env.SECURITY_SECRET;
+if (!secret) throw new Error("Set SECURITY_SECRET");
+
+const security = createSecurity({
+  policy: {
+    store: policyFile("./security.json"),
+    lastKnownGood: "/var/lib/my-app/security.last-good.json",
+  },
+  secret,
+});
+await security.ready();
+
+const app = () => new Response("Hello!\n");
+
+const server = Bun.serve(
+  hardenServe({
+    port: Number(Bun.env.PORT ?? 3000),
+    fetch: withSecurity(security, app, {
+      // The addresses of the proxies in front of this server.
+      trustProxy: ["10.0.0.0/8"],
+    }),
+  }),
+);
+
+console.log(`Listening on ${server.url}`);
+```
+
+```json title="security.json" from="examples/docs/security/go-live/security.json"
+{
+  "service": "my-app",
+  "public": true,
+  "presets": { "not_found_per_minute": "enforce" }
+}
+```
+
+## 1. Name the proxies in front of your server
+
+Most hosts put a proxy (a server that passes requests on) or a load balancer in front of your app. Until you name it in `trustProxy`, every visitor seems to come from the proxy's address. Your limits then count everyone as one visitor, or a ban falls on the proxy and refuses everybody.
+
+- Give `trustProxy` the proxy's addresses or ranges, or a preset for your host. [Rate limit real visitors behind a proxy](/security/behind-a-proxy/) lists them.
+- Add `public: true` to the policy of a server the internet reaches. The guard then warns you when most requests seem to come from your own network, or carry forwarding headers your setting never reads: the two signs of a wrong `trustProxy`.
+- Remove every `internal: false` and `trustProxy: "loopback"` you copied from a guide.
+
+## 2. Set the secret
+
+The guard keeps user ids, API keys and the usernames people try as a keyed hash, never in clear, and signs its device cookie. Without a `secret`, each process makes a random one, so a device cookie lasts only until the next restart.
+
+- Make one with `openssl rand -base64 48`, and put it in the server's environment, such as `SECURITY_SECRET`.
+- Use the same secret in every process. With a shared store it is required, and `createSecurity` refuses to start without it.
+- Replace placeholders such as `replace-me-with-32-random-characters` in every challenge, CAPTCHA and clearance secret too.
+
+## 3. Share the counts between servers
+
+By default each process counts on its own. Two copies of your app each allow the full limit, and a ban made by one is unknown to the other.
+
+- Give every process the same store, such as Redis through @bunnery/cache. [Share rate limits and bans between servers](/security/shared-state/) shows how.
+- Decide what happens when the store is down: count locally (the default), let requests through, or refuse them.
+- Each process keeps at most 100,000 keys in each table of its own memory (`maxKeys`). `security.status().state.evictions` counts the ones it had to drop. A steady count there means a botnet rotating its addresses, or a `maxKeys` set too small for your traffic.
+
+## 4. Keep the last good policy
+
+- Keep the policy in a file, a database or a control plane rather than in code, so a change is reviewed and needs no deploy. [Keep your security policy in a JSON file](/security/how-to/keep-the-policy-in-a-file/) shows the file.
+- Set `lastKnownGood` to a path on a disk that survives a restart. A server that restarts while the policy's store is broken or out of reach then enforces what it enforced before, not an empty policy.
+- Call `await security.ready()` before you serve, so the first request is decided by your policy.
+
+## 5. Turn on what ships in dry run
+
+A rule in dry run records what it would refuse, and refuses nothing. Two built-in rules ship that way:
+
+- `not_found_per_minute` bans an address that gets 120 "not found" answers in a minute, the mark of a scanner. Watch what it would ban for a few days, then set it to `"enforce"` in `presets`, as the file above does.
+- `login.failure-rate` notices sign-in failures rising across every account at once, a password spray. Set it to `"enforce"` once you have watched it.
+
+Put each new rule of your own in dry run first, too. [Test a security rule without blocking anyone](/security/dry-run/) shows what it records.
+
+## 6. Load the crawler and address lists
+
+- When the policy lets verified crawlers in, give `createSecurity` an `intel` built from `crawlerFeeds(policy.crawlers)`, and call `intel.start()`, so the lists stay fresh. Without the lists, a crawler is checked by its reverse DNS name alone, which takes a lookup per new address.
+- Give each feed `dir`, a folder on a disk that survives a restart, so a start during a download failure uses the last good copy.
+- No country or ASN database ships with the package. [Block a country from your Bun server](/security/how-to/block-a-country/) says where to get one, and to replace it on its release schedule.
+
+## 7. Harden the server itself
+
+- Wrap `Bun.serve`'s options in `hardenServe()`. It sets a 10-second idle timeout and a 1 MiB body limit unless you set your own, and refuses `development: true` under `NODE_ENV=production`.
+- Set `NODE_ENV=production`. A published CAPTCHA test secret then stops the server at start. On a @bunnery/common app, `installSecurity` also replaces a `5xx` answer that shows a stack trace with a plain one, and logs it.
+
+## 8. Know where to look
+
+- `security.status()` reports the policy in force, the store's health, evictions, the CAPTCHA providers and every warning.
+- Pass `onWarning` to send warnings to your monitoring, beside the log.
+- `security.explain(facts)` says which rule would decide a request, and why, without counting it.
+
+## Next
+
+[Rate limit real visitors behind a proxy](/security/behind-a-proxy/) is the first setting to get right, and [Share rate limits and bans between servers](/security/shared-state/) the next.

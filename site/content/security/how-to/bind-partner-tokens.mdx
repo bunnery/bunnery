@@ -1,0 +1,299 @@
+---
+title: Bind partner access tokens to a key or certificate
+navTitle: Bind partner tokens
+description: Make a copied access token useless. Bind each partner's token to its DPoP key or its client certificate, and see a stolen token refused on your Bun API.
+related:
+  - /security/partners/
+  - /signatures/dpop/
+  - /common/client-certificates/
+---
+
+A plain access token works for whoever holds it. If one leaks, from a log, a proxy or a crash report, anybody can call your API as the partner until it expires. A bound token works only with something the partner keeps and never sends: a DPoP key, or its client certificate. In this guide two partners' clients get bound tokens, and the same tokens, copied, are refused.
+
+## Two ways to bind
+
+- **DPoP** (RFC 9449): the partner holds a key pair. It proves the key when it asks for a token, and the token is bound to it. Every call then carries a new proof, signed with that key, for that method and address. [Bind access tokens to a key with DPoP](/signatures/dpop/) explains the proofs.
+- **A client certificate** (RFC 8705): the partner signs in with its certificate, and the token is bound to it. Every call must come with the same certificate. Your proxy usually checks the certificate and passes it on. [Verify client certificates with mTLS in Bun](/common/client-certificates/) sets that up.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir bound-tokens
+cd bound-tokens
+bun init -y
+bun add @bunnery/security @bunnery/common @bunnery/signatures zod
+```
+
+## 2. Make the credentials
+
+Create `setup.ts`. It makes a throwaway certificate authority with `testCa()`, which needs the `openssl` command, two certificates from it, and a client secret for the DPoP client:
+
+```ts title="setup.ts" from="examples/docs/security/how-to/bind-partner-tokens/setup.ts"
+import { testCa } from "@bunnery/common/mtls/testing";
+import { issueClientSecret } from "@bunnery/security/partners";
+
+// Two partners' clients. One holds a DPoP key, the other
+// a client certificate. testCa() needs openssl.
+const ca = testCa({ name: "Example partner CA" });
+const reports = ca.client("example-reports");
+const other = ca.client("someone-else");
+await Bun.write("reports.pem", reports.cert);
+await Bun.write("other.pem", other.cert);
+ca.cleanup();
+
+// The mobile client signs in with a secret you made.
+const { secret, credential } = issueClientSecret();
+await Bun.write(".env", `MOBILE_CLIENT_SECRET=${secret}\n`);
+
+// What your API keeps: a hash and a thumbprint.
+const saved = {
+  mobileSecret: credential,
+  reportsThumbprint: reports.thumbprint,
+};
+await Bun.write("clients.json", JSON.stringify(saved));
+console.log("Certificates in reports.pem and other.pem");
+```
+
+```sh title="Terminal"
+bun setup.ts
+```
+
+```text title="You should see"
+Certificates in reports.pem and other.pem
+```
+
+## 3. Write your API
+
+Create `gateway.ts`. `example-mobile` binds by DPoP, `example-reports` by its certificate:
+
+```ts title="gateway.ts" from="examples/docs/security/how-to/bind-partner-tokens/gateway.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { forwardedClientCertificate } from "@bunnery/common/mtls";
+import type { PartnerClient, PartnerToken } from "@bunnery/security/partners";
+import { partnerOf, partnerVerification } from "@bunnery/security/partners";
+import { memoryReplayStore } from "@bunnery/signatures/server";
+import { z } from "zod";
+
+const Saved = z.object({
+  mobileSecret: z.object({ keyId: z.string(), sha256: z.string() }),
+  reportsThumbprint: z.string(),
+});
+const file = Bun.file("clients.json");
+const saved = Saved.parse(await file.json());
+
+const signing = { alg: "off" } as const;
+// A token bound to the DPoP key the client proves.
+const mobile: PartnerClient = {
+  id: "example-mobile",
+  active: true,
+  revision: 1,
+  clientAuth: {
+    method: "client_secret",
+    secrets: [saved.mobileSecret],
+  },
+  requestSigning: signing,
+  tokenBinding: { mode: "dpop" },
+  ipAllowlist: [],
+};
+// A token bound to the certificate it signed in with.
+const thumbprint = saved.reportsThumbprint;
+const reports: PartnerClient = {
+  id: "example-reports",
+  active: true,
+  revision: 1,
+  clientAuth: {
+    method: "tls_client_auth",
+    thumbprints: [{ keyId: "cert-1", thumbprint }],
+  },
+  requestSigning: signing,
+  tokenBinding: { mode: "certificate" },
+  ipAllowlist: [],
+};
+const clients = new Map([
+  [mobile.id, mobile],
+  [reports.id, reports],
+]);
+
+// Keep each token's confirmation: what it is bound to.
+const tokens = new Map<string, PartnerToken>();
+function tokenOf(req: BunRequest) {
+  const header = req.getHeader("authorization") ?? "";
+  const token = header.replace(/^(Bearer|DPoP) /, "");
+  return tokens.get(token);
+}
+
+const origin = "http://localhost:3000";
+const partners = partnerVerification({
+  clients: (id) => clients.get(id),
+  token: tokenOf,
+  publicOrigin: origin,
+  tokenEndpoint: `${origin}/oauth/token`,
+  replay: memoryReplayStore(),
+});
+
+const app = new BunHttpAdapter();
+// Your proxy checks the certificate and passes it on in
+// Envoy's header. Only the proxy's header counts.
+const local = ["127.0.0.1", "::1"];
+const envoy = { from: "envoy", proxies: local } as const;
+app.use(forwardedClientCertificate(envoy));
+
+const endpoint = partners.tokenEndpoint((issued) => {
+  const token = crypto.randomUUID();
+  tokens.set(token, {
+    clientId: issued.client.id,
+    confirmation: issued.confirmation,
+    issuedAt: Date.now(),
+  });
+  return { access_token: token, token_type: issued.tokenType };
+});
+app.post("/oauth/token", endpoint);
+
+app.use("/partner/reports", partners.requests());
+app.get("/partner/reports", (req, res) => {
+  res.json({ binding: partnerOf(req)?.binding });
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+- **`tokenBinding: { mode }`** is `"dpop"`, `"certificate"` or `"none"`. A certificate binding needs `clientAuth: { method: "tls_client_auth" }`: the client signs in with the certificate its tokens are bound to.
+- **`issued.confirmation`** is what the token is bound to: the DPoP key's thumbprint, or the certificate's. Keep it with the token. In a signed JWT it is the `cnf` claim.
+- **`forwardedClientCertificate()`** reads the certificate your proxy checked, from Envoy's `X-Forwarded-Client-Cert` header here. It believes the header only from the addresses in `proxies`, so a caller cannot send its own.
+
+```sh title="Terminal"
+bun gateway.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Steal the tokens
+
+Create `try.ts`. It gets a token for each client, calls with it as the partner would, then calls with the token alone and with another key or certificate. For the certificate client, it plays your proxy and passes the certificate on in the header:
+
+```ts title="try.ts" from="examples/docs/security/how-to/bind-partner-tokens/try.ts"
+import { createDpopProof } from "@bunnery/signatures";
+import { z } from "zod";
+
+const origin = "http://localhost:3000";
+const tokenUrl = `${origin}/oauth/token`;
+const reportsUrl = `${origin}/partner/reports`;
+
+const Token = z.object({
+  access_token: z.string(),
+  token_type: z.string(),
+});
+const Problem = z.object({ code: z.string() });
+async function show(label: string, response: Response) {
+  const text = await response.text();
+  const problem = Problem.safeParse(JSON.parse(text));
+  const said = problem.success ? problem.data.code : text;
+  console.log(`${label}: ${response.status} ${said}`);
+}
+
+// --- DPoP: the mobile client's key ---
+const p256 = { name: "ECDSA", namedCurve: "P-256" };
+const both = ["sign", "verify"] as const;
+const key = await crypto.subtle.generateKey(p256, false, both);
+const thief = await crypto.subtle.generateKey(p256, false, both);
+const proof = (pair: CryptoKeyPair, accessToken: string) =>
+  createDpopProof({
+    key: pair,
+    method: "GET",
+    url: reportsUrl,
+    accessToken,
+  });
+
+const form = new URLSearchParams({
+  grant_type: "client_credentials",
+  client_id: "example-mobile",
+  client_secret: Bun.env.MOBILE_CLIENT_SECRET ?? "",
+});
+const signIn = await createDpopProof({
+  key,
+  method: "POST",
+  url: tokenUrl,
+});
+const issued = await fetch(tokenUrl, {
+  method: "POST",
+  headers: { DPoP: signIn },
+  body: form,
+});
+const mobile = Token.parse(await issued.json());
+console.log(`Mobile token: ${mobile.token_type}`);
+const dpopToken = mobile.access_token;
+
+const dpop = (pair: CryptoKeyPair, scheme = "DPoP") =>
+  proof(pair, dpopToken).then((DPoP) => ({
+    Authorization: `${scheme} ${dpopToken}`,
+    DPoP,
+  }));
+const get = (headers: Record<string, string>) => fetch(reportsUrl, { headers });
+await show("  with its key", await get(await dpop(key)));
+const copied = { Authorization: `Bearer ${dpopToken}` };
+await show("  copied, alone", await get(copied));
+const other = await dpop(thief);
+await show("  copied, another key", await get(other));
+
+// --- Certificate: the reports client ---
+// try.ts plays the proxy: it passes the certificate on.
+const pem = (file: string) => Bun.file(file).text();
+const forwarded = async (file: string) => {
+  const cert = encodeURIComponent(await pem(file));
+  return { "X-Forwarded-Client-Cert": `Cert="${cert}"` };
+};
+const reportsForm = new URLSearchParams({
+  grant_type: "client_credentials",
+  client_id: "example-reports",
+});
+const certAnswer = await fetch(tokenUrl, {
+  method: "POST",
+  headers: await forwarded("reports.pem"),
+  body: reportsForm,
+});
+const report = Token.parse(await certAnswer.json());
+console.log(`Reports token: ${report.token_type}`);
+const bearer = `Bearer ${report.access_token}`;
+const call = async (file?: string) => {
+  const cert = file === undefined ? {} : await forwarded(file);
+  const headers = { Authorization: bearer, ...cert };
+  return fetch(reportsUrl, { headers });
+};
+await show("  with its certificate", await call("reports.pem"));
+await show("  copied, alone", await call());
+const another = "  copied, another certificate";
+await show(another, await call("other.pem"));
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Mobile token: DPoP
+  with its key: 200 {"binding":"dpop"}
+  copied, alone: 401 dpop-required
+  copied, another key: 401 dpop-key-mismatch
+Reports token: Bearer
+  with its certificate: 200 {"binding":"certificate"}
+  copied, alone: 401 certificate-missing
+  copied, another certificate: 401 certificate-binding-mismatch
+```
+
+- **A DPoP-bound token** is sent as `Authorization: DPoP <token>`. Sent as `Bearer`, or with a proof from another key, it is refused.
+- **A certificate-bound token** is refused without its certificate, and with any other, even one from the same authority.
+- **Each DPoP proof works once.** A call copied whole, proof and all, is refused with `dpop-replay`.
+
+## Turning binding on for a client that has tokens
+
+Tokens issued before you switched a client to `"dpop"` are not bound. Set `tokenBinding.since` to the time you switched, in milliseconds, and a token issued before it is refused with `dpop-token-predates-requirement`, so the partner fetches a bound one.
+
+## Next
+
+[Rotate a partner's credentials without downtime](/security/how-to/rotate-partner-credentials/) replaces a secret, key or certificate with no gap.

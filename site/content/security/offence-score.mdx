@@ -1,0 +1,164 @@
+---
+title: Escalating bans for repeat offenders in Bun
+navTitle: Offence score
+description: How @bunnery/security scores each address's offences, challenges it first, then bans it for an hour, six hours, a day and a half, longer each time it returns.
+related:
+  - /security/bans/
+  - /security/how-to/ban-an-address-from-code/
+  - /security/how-to/add-a-honeypot-field/
+---
+
+A fixed ban, such as an hour for every offence, is too long for a person who made one mistake and too short for a program that comes back every hour. @bunnery/security gives each address a score instead. Offences raise it, time lowers it, and the score decides what happens: a challenge first, then a ban that grows each time the address returns. This page shows the score at work on a fake clock, so days pass in a second.
+
+Think of a referee's cards. A first foul gets a word, a worse one a yellow card, and a red card sends a player off. A player sent off again next season is suspended for longer than the first time.
+
+## When you need it
+
+You use the score whenever your own code spots abuse that a rate limit cannot see, such as a spam comment, and reports it with `security.signal()`. The traps of @bunnery/security report to it too: a honeypot route, a hidden form field, a planted API key. A visitor who only goes over a rate limit is never banned by it: a `429` adds nothing to the score.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir ladder
+cd ladder
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Write the script
+
+Create `ladder.ts`. It reports a spam comment from one address with `signal()`, and prints what stands against that address after each one. Between rounds it moves the clock past the ban:
+
+```ts title="ladder.ts" from="examples/docs/security/offence-score/ladder.ts"
+import { createSecurity, requestFacts } from "@bunnery/security";
+
+// A clock this script moves by hand.
+let time = Date.UTC(2027, 0, 4, 9, 0, 0);
+const minute = 60 * 1000;
+const hour = 60 * minute;
+
+const security = createSecurity({
+  policy: {
+    // Your own event, which your code reports. Others
+    // weigh 0 unless you give them a weight.
+    ladder: { weights: { "form.spam": 4 } },
+  },
+  now: () => time,
+});
+
+const spammer = "203.0.113.5";
+const request = new Request("http://localhost/comments");
+const facts = requestFacts(request, { peer: spammer });
+
+// What stands against the spammer now, and for how long.
+function standing() {
+  const ban = security.bans()[0];
+  if (ban?.expiresAt == null) return "nothing";
+  const left = (ban.expiresAt - time) / minute;
+  const hours = `${left / 60} h`;
+  const shown = left < 60 ? `${left} min` : hours;
+  return `${ban.action} for ${shown}`;
+}
+
+async function offend(times: number) {
+  for (let i = 1; i <= times; i++) {
+    await security.signal(facts, "form.spam");
+    console.log(`  offence ${i}: ${standing()}`);
+  }
+}
+
+// Moves the clock past the spammer's ban.
+function waitItOut() {
+  const ban = security.bans()[0];
+  time = (ban?.expiresAt ?? time) + 1000;
+}
+
+console.log("One spam comment, then two quiet hours:");
+await offend(1);
+time += 2 * hour;
+console.log(`  then: ${standing()}`);
+
+for (const round of [1, 2, 3, 4]) {
+  console.log(`Round ${round}, three spam comments:`);
+  await offend(3);
+  waitItOut();
+}
+```
+
+- **`weights`** says how much each event adds to the score. `form.spam` is this app's own event, worth 4.
+- **`now`** is the clock @bunnery/security reads. A real server leaves it out.
+- **`requestFacts`** describes a request the way the guard sees it. In a server, take the request's own from `requestSecurity(request)?.facts`, as [Ban an IP address from your own Bun code](/security/how-to/ban-an-address-from-code/) does.
+
+## 3. Run it
+
+```sh title="Terminal"
+bun ladder.ts
+```
+
+```text title="You should see"
+One spam comment, then two quiet hours:
+  offence 1: challenge for 15 min
+  then: nothing
+Round 1, three spam comments:
+  offence 1: challenge for 15 min
+  offence 2: challenge for 15 min
+  offence 3: ban for 1 h
+Round 2, three spam comments:
+  offence 1: challenge for 15 min
+  offence 2: challenge for 15 min
+  offence 3: ban for 6 h
+Round 3, three spam comments:
+  offence 1: challenge for 15 min
+  offence 2: challenge for 15 min
+  offence 3: ban for 36 h
+Round 4, three spam comments:
+  offence 1: challenge for 15 min
+  offence 2: challenge for 15 min
+  offence 3: ban for 216 h
+```
+
+## How the score works
+
+- **A score of 3 is a challenge** for 15 minutes: the visitor must prove they are a person before going on. With no challenge set up, as here, a challenge refuses with `403`.
+- **A score of 10 is a ban.** The third comment takes the score from 9 to 13.
+- **The score halves every hour.** One comment, worth 4, is down to 1 two hours later, under the challenge's 3, so nothing stands against the address.
+- **Each ban is six times the last**: 1 hour, 6 hours, 36 hours, 216 hours (9 days), up to 30 days. Bans count towards the next one for 7 days, so an address that keeps away for a week starts again at an hour.
+- **A ban resets the score**, so each round starts from nothing.
+
+## What adds to the score
+
+| Event                   | Weight            | What reports it                     |
+| ----------------------- | ----------------- | ----------------------------------- |
+| `canary.used`           | 100               | A planted API key was used          |
+| `honeypot.hit`          | 10                | A request to a trap route           |
+| `trap.filled`           | 10                | A form's hidden field was filled in |
+| `shape.refused`         | 1                 | A malformed request was refused     |
+| A counted rule tripping | 1                 | The rule's `weight`                 |
+| Your own event          | 0 unless weighted | `security.signal(facts, "<event>")` |
+
+`ladder.weights` changes any weight, merged over these. Any other event, a `429` included, weighs 0.
+
+## Changing the ladder
+
+```ts title="security.ts" from="examples/docs/security/offence-score/security.ts"
+import { createSecurity } from "@bunnery/security";
+
+// The ladder's defaults, written out.
+export const security = createSecurity({
+  policy: {
+    ladder: {
+      steps: [
+        { score: 3, action: "challenge" },
+        { score: 10, action: "ban" },
+      ],
+      halfLife: "1h",
+    },
+  },
+});
+```
+
+This file writes out the defaults. `ladder: false` turns the score off, and `mode: "dryRun"` scores and logs without refusing anyone. Addresses on an allow list, and your own internal addresses, are never scored.
+
+## Next
+
+[Ban an IP address after failed logins in Bun](/security/bans/) shows the other way bans start: a counted rule.

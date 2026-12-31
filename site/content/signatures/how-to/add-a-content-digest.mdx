@@ -1,0 +1,149 @@
+---
+title: Add a Content-Digest header to requests in Bun
+navTitle: Add a Content-Digest
+description: Compute a request body's SHA-256 or SHA-512 Content-Digest (RFC 9530), check it on your Bun server, and cover it in a signature so the body cannot change.
+related:
+  - /signatures/http-message-signatures/
+  - /signatures/how-to/verify-signed-webhooks/
+  - /signatures/quick-start/
+---
+
+A `Content-Digest` header (RFC 9530) carries a hash of a request's body. A server that checks it knows the body arrived as it was hashed. On its own, it guards against a body cut short or garbled on the way; covered by a signature, it guards against a body changed on purpose, since nobody can change both the body and a signed digest. In this guide a client adds the header and a Bun server checks it.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir content-digest
+cd content-digest
+bun init -y
+bun add @bunnery/signatures zod
+```
+
+## 2. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/signatures/how-to/add-a-content-digest/server.ts"
+import { verifyContentDigest } from "@bunnery/signatures/server";
+import { z } from "zod";
+
+const Order = z.object({ item: z.string(), quantity: z.number() });
+
+const server = Bun.serve({
+  port: 3000,
+  async fetch(request) {
+    const field = request.headers.get("content-digest");
+    const body = await request.bytes();
+    // True when every sha-256 or sha-512 digest matches.
+    if (!field || !verifyContentDigest(field, body)) {
+      const error = "the body does not match its digest";
+      return Response.json({ error }, { status: 400 });
+    }
+    const text = new TextDecoder().decode(body);
+    const received = Order.parse(JSON.parse(text));
+    return Response.json({ received });
+  },
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+- **`verifyContentDigest(field, body)`** is `true` when the field holds a `sha-256` or `sha-512` digest, and every one it holds matches the bytes. A field with only other algorithms, such as `md5`, is `false`.
+- **Check the bytes as they arrived**, before parsing them. A body parsed and written out again may differ by a space.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Send requests with a digest
+
+Create `send.ts`, and run it in a second terminal, in the same folder:
+
+```ts title="send.ts" from="examples/docs/signatures/how-to/add-a-content-digest/send.ts"
+import { contentDigest } from "@bunnery/signatures";
+import { z } from "zod";
+
+const url = "http://localhost:3000/orders";
+const order = { item: "bread", quantity: 2 };
+const body = JSON.stringify(order);
+
+// What the server answers: the order, or why not.
+const Order = z.object({ item: z.string(), quantity: z.number() });
+const Reply = z.object({
+  received: Order.optional(),
+  error: z.string().optional(),
+});
+
+// Sends a body, with a digest when one is given.
+async function post(sent: string, digest?: string) {
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+  };
+  if (digest) headers["content-digest"] = digest;
+  const init = { method: "POST", headers, body: sent };
+  const response = await fetch(url, init);
+  const reply = Reply.parse(await response.json());
+  return [response.status, reply];
+}
+
+// The digest of the bytes you send: SHA-256 by default.
+const digest = await contentDigest(body);
+console.log("Content-Digest:", digest);
+console.log("Matching:", ...(await post(body, digest)));
+
+// SHA-512 works too.
+const longer = await contentDigest(body, "sha-512");
+console.log("SHA-512:", ...(await post(body, longer)));
+
+// The body changed after the digest was made.
+const changed = body.replace("2", "200");
+console.log("Changed:", ...(await post(changed, digest)));
+console.log("No digest:", ...(await post(body)));
+```
+
+```sh title="Terminal"
+bun send.ts
+```
+
+```text title="You should see"
+Content-Digest: sha-256=:nKcFUjjjqcZAL6ieoihLV2MgGXMrUz6wpz2CnYyUdN4=:
+Matching: 200 {
+  received: {
+    item: "bread",
+    quantity: 2,
+  },
+}
+SHA-512: 200 {
+  received: {
+    item: "bread",
+    quantity: 2,
+  },
+}
+Changed: 400 {
+  error: "the body does not match its digest",
+}
+No digest: 400 {
+  error: "the body does not match its digest",
+}
+```
+
+- **`contentDigest(body)`** is the header's value: the algorithm, then the hash in base64 between colons. A string is hashed as its UTF-8 bytes.
+- **SHA-256 and SHA-512** are the two algorithms RFC 9530 lists as active, and the only ones `contentDigest` makes. Others are refused, since they must not be used where a digest is signed.
+- **The changed body** no longer matched its digest.
+
+## Cover it in a signature
+
+A digest alone stops accidents, not someone who changes the body on purpose: they can compute a new digest too. Sign the request, and cover the digest in the signature. `signRequest` does both: it adds a `Content-Digest` when the request has a body and none yet, and covers it. [Verify HTTP message signatures in Bun](/signatures/quick-start/) shows a changed body refused with `signature-digest`.
+
+- **Hash the bytes as sent.** With a content coding such as gzip, the digest is of the coded bytes, so compute it after compressing.
+- **`fetch` neither adds nor checks the header.** Set it yourself, or let `signRequest` or `withContentDigest()` from `@bunnery/signatures/client` add it.
+
+## Next
+
+[HTTP message signatures explained](/signatures/http-message-signatures/) shows the digest's line in the signature base.

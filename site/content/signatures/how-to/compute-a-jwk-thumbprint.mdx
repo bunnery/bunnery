@@ -1,0 +1,89 @@
+---
+title: Compute a JWK thumbprint in Bun
+navTitle: Compute a JWK thumbprint
+description: Get a key's RFC 7638 thumbprint, the value a DPoP-bound token's cnf.jkt holds, from a public or private JWK. Why hashing the JSON yourself gives another value.
+related:
+  - /signatures/dpop/
+  - /signatures/how-to/rotate-signing-keys/
+  - /signatures/http-message-signatures/
+---
+
+A JWK thumbprint (RFC 7638) is a short, fixed fingerprint of a key: 43 characters of base64url. It is what a DPoP-bound access token holds in `cnf.jkt` to say which key it is bound to, and it makes a good id for a key you register, since anyone with the key can compute it. In this guide you compute thumbprints with `jwkThumbprint`, and see why hashing the key's JSON yourself does not give one.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir thumbprints
+cd thumbprints
+bun init -y
+bun add @bunnery/signatures
+```
+
+## 2. Compute thumbprints
+
+Create `thumbprint.ts`. Its first key is the example from RFC 9449, the DPoP standard, so you can compare the result with the published one:
+
+```ts title="thumbprint.ts" from="examples/docs/signatures/how-to/compute-a-jwk-thumbprint/thumbprint.ts"
+import { jwkThumbprint } from "@bunnery/signatures";
+import { Buffer } from "node:buffer";
+
+// RFC 9449's example public key, an ECDSA P-256 key.
+const publicJwk = {
+  kty: "EC",
+  crv: "P-256",
+  x: "l8tFrhx-34tV3hRICRDY9zCkDlpBhF42UQUfWVAWBFs",
+  y: "9VE4jf_Ok_o64zbTTlcuNJajHmt6v9TDVrU0CdvGRDA",
+};
+console.log("Thumbprint:", await jwkThumbprint(publicJwk));
+
+// Members other than the key's own do not count.
+const named = { ...publicJwk, alg: "ES256", kid: "a1" };
+const same = await jwkThumbprint(named);
+console.log("With alg and kid:", same);
+
+// Hashing the JSON yourself gives another value.
+const text = JSON.stringify(named);
+const json = new TextEncoder().encode(text);
+const hash = await crypto.subtle.digest("SHA-256", json);
+const wrong = Buffer.from(hash).toString("base64url");
+console.log("JSON hashed:", wrong);
+
+// Your own key pair: both halves give one thumbprint.
+const { subtle } = crypto;
+const p256 = { name: "ECDSA", namedCurve: "P-256" };
+const usages: ("sign" | "verify")[] = ["sign", "verify"];
+const pair = await subtle.generateKey(p256, true, usages);
+const thumbprintOf = async (key: CryptoKey) =>
+  jwkThumbprint(await subtle.exportKey("jwk", key));
+const one = await thumbprintOf(pair.publicKey);
+const other = await thumbprintOf(pair.privateKey);
+console.log("Both halves:", one === other, one.length);
+```
+
+```sh title="Terminal"
+bun thumbprint.ts
+```
+
+```text title="You should see"
+Thumbprint: 0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I
+With alg and kid: 0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I
+JSON hashed: myWwH6nMeNiju0Ck35VA_MQywut4M7xkall2QXw0Uy0
+Both halves: true 43
+```
+
+- **The first line** is the thumbprint RFC 9449 publishes for its example key.
+- **`alg` and `kid` do not count.** Only the members that make up the key do: `crv`, `kty`, `x` and `y` for an EC key; `crv`, `kty` and `x` for Ed25519 (`OKP`); `e`, `kty` and `n` for RSA.
+- **Hashing the JSON yourself** gave another value. The thumbprint hashes only those members, in alphabetical order, without spaces; `JSON.stringify` keeps every member, in the order they were written.
+- **The public and the private half** of one key pair give the same thumbprint, because the private member is not one of them.
+
+## Where you use it
+
+- **DPoP.** A token endpoint binds a token to the proof's key by its thumbprint, and the API checks each proof against it. `verifyDpopProof` answers the proof key's thumbprint as `jkt`, so you rarely compute it yourself: see [Bind access tokens to a key with DPoP](/signatures/dpop/).
+- **Key ids.** A thumbprint names one key for good, so callers and your server agree on an id without choosing one.
+- **Comparing keys.** Two JWKs are the same key when their thumbprints are equal, whatever else they carry.
+
+## Next
+
+[Bind access tokens to a key with DPoP](/signatures/dpop/) puts the thumbprint in a token.

@@ -1,0 +1,294 @@
+---
+title: Build an OAuth token endpoint for partners
+navTitle: Token endpoint
+description: Authenticate partner clients by client secret or private_key_jwt at your own Bun token endpoint, then mint the token yourself, bound to the partner's DPoP key.
+related:
+  - /security/partners/
+  - /security/how-to/bind-partner-tokens/
+  - /security/how-to/rotate-partner-credentials/
+  - /signatures/how-to/use-private-key-jwt/
+---
+
+A partner's program gets an access token from your token endpoint with the OAuth client credentials grant, then calls your API with it. The token endpoint must check who is asking, by a secret, a signed client assertion or a certificate, and refuse everything else in the same few ways. `tokenEndpoint()` from `@bunnery/security/partners` makes those checks. The token itself stays yours: a random id in your database, or a JWT your own signer makes.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir token-endpoint
+cd token-endpoint
+bun init -y
+bun add @bunnery/security @bunnery/common @bunnery/signatures zod
+```
+
+## 2. Register two clients
+
+Create `clients.ts`. `example-reports` signs in with a client secret, which `issueClientSecret()` makes. `example-mobile` signs in with a client assertion, a short JWT signed with its own Ed25519 key:
+
+```ts title="clients.ts" from="examples/docs/security/how-to/build-a-token-endpoint/clients.ts"
+import { issueClientSecret } from "@bunnery/security/partners";
+
+// example-reports signs in with a client secret.
+const reports = issueClientSecret({ keyId: "reports-1" });
+
+// example-mobile signs in with its own key. In real life
+// the partner makes it, and sends you the public half.
+const { subtle } = crypto;
+const ed25519 = { name: "Ed25519" };
+const pair = await subtle.generateKey(ed25519, true, ["sign", "verify"]);
+// Ed25519 makes a pair: this check tells TypeScript.
+if (!("privateKey" in pair)) throw new TypeError("no pair");
+const privateJwk = await subtle.exportKey("jwk", pair.privateKey);
+const publicJwk = await subtle.exportKey("jwk", pair.publicKey);
+
+// What the partners keep: the secret, and the private key.
+const env = [
+  `REPORTS_SECRET=${reports.secret}`,
+  `MOBILE_KEY='${JSON.stringify(privateJwk)}'`,
+];
+await Bun.write(".env", `${env.join("\n")}\n`);
+console.log("Saved the partners' secrets in .env");
+
+// What you keep: the secret's hash, and the public key.
+const clients = { reports: reports.credential, mobile: publicJwk };
+await Bun.write("clients.json", JSON.stringify(clients));
+console.log("Saved what you keep in clients.json");
+```
+
+```sh title="Terminal"
+bun clients.ts
+```
+
+```text title="You should see"
+Saved the partners' secrets in .env
+Saved what you keep in clients.json
+```
+
+You keep only the secret's SHA-256 and the public key. The secret is shown to the partner once; the private key never leaves the partner.
+
+## 3. Write the token endpoint
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/security/how-to/build-a-token-endpoint/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import type { PartnerClient } from "@bunnery/security/partners";
+import { partnerVerification } from "@bunnery/security/partners";
+import { memoryReplayStore } from "@bunnery/signatures/server";
+import { z } from "zod";
+
+// The secret's hash, and the public key, from clients.json.
+const Saved = z.object({
+  reports: z.object({ keyId: z.string(), sha256: z.string() }),
+  mobile: z.object({
+    kty: z.literal("OKP"),
+    crv: z.literal("Ed25519"),
+    x: z.string(),
+  }),
+});
+const file = Bun.file("clients.json");
+const saved = Saved.parse(await file.json());
+
+const off = { alg: "off" } as const;
+const reports: PartnerClient = {
+  id: "example-reports",
+  active: true,
+  revision: 1,
+  clientAuth: { method: "client_secret", secrets: [saved.reports] },
+  requestSigning: off,
+  tokenBinding: { mode: "none" },
+  ipAllowlist: [],
+};
+const mobile: PartnerClient = {
+  id: "example-mobile",
+  active: true,
+  revision: 1,
+  clientAuth: {
+    method: "private_key_jwt",
+    keys: [{ keyId: "mobile-1", jwk: saved.mobile }],
+  },
+  requestSigning: off,
+  // Its tokens are bound to a DPoP key.
+  tokenBinding: { mode: "dpop" },
+  ipAllowlist: [],
+};
+const clients = new Map([
+  [reports.id, reports],
+  [mobile.id, mobile],
+]);
+
+const origin = "http://localhost:3000";
+const partners = partnerVerification({
+  clients: (id) => clients.get(id),
+  token: () => undefined,
+  publicOrigin: origin,
+  // The URL partners call, exactly as they call it.
+  tokenEndpoint: `${origin}/oauth/token`,
+  replay: memoryReplayStore(),
+});
+
+// The client is checked; the token is yours to make.
+const endpoint = partners.tokenEndpoint((issued) => {
+  console.log(`Issued a token to ${issued.client.id}`);
+  return {
+    access_token: crypto.randomUUID(),
+    token_type: issued.tokenType,
+    expires_in: 600,
+    // Store this beside the token: it is the cnf claim.
+    cnf: issued.confirmation,
+  };
+});
+
+const app = new BunHttpAdapter();
+app.post("/oauth/token", endpoint);
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+- **`clientAuth.method`** says how each client must sign in: `client_secret`, `private_key_jwt` or `tls_client_auth` (a client certificate). Any other method is refused, even a valid one.
+- **`tokenEndpoint`** is the endpoint's URL as partners call it. A client assertion must name it as its audience, and a DPoP proof must sign it. Behind a proxy it is the public URL, not the one your server listens on.
+- **The function you pass** runs only for a client that passed every check. It gets the client, the key id that matched, the token type (`"DPoP"` for a DPoP-bound token, otherwise `"Bearer"`) and `confirmation`, which is what the token is bound to. Keep it with the token, or put it in a JWT's `cnf` claim, so that [your API checks the binding](/security/how-to/bind-partner-tokens/).
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Ask for tokens
+
+Create `try.ts`. It plays both partners: `example-reports` with its secret in `Authorization: Basic`, then with a wrong one and with two methods at once; `example-mobile` with a client assertion and a DPoP proof, made with [@bunnery/signatures](/signatures/how-to/use-private-key-jwt/), then with the same assertion again, and with a secret:
+
+```ts title="try.ts" from="examples/docs/security/how-to/build-a-token-endpoint/try.ts"
+import { createClientAssertion, createDpopProof } from "@bunnery/signatures";
+import { Buffer } from "node:buffer";
+import { z } from "zod";
+
+const tokenUrl = "http://localhost:3000/oauth/token";
+const grant = { grant_type: "client_credentials" };
+
+const Answer = z.union([
+  z.object({
+    token_type: z.string(),
+    cnf: z.record(z.string(), z.string()).optional(),
+  }),
+  z.object({ error: z.string(), error_description: z.string() }),
+]);
+function describe(answer: z.infer<typeof Answer>) {
+  if ("error" in answer) return `${answer.error}: ${answer.error_description}`;
+  const bound = Object.keys(answer.cnf ?? {}).join();
+  return `${answer.token_type}, bound to ${bound || "nothing"}`;
+}
+async function ask(label: string, init: RequestInit) {
+  const res = await fetch(tokenUrl, { method: "POST", ...init });
+  const answer = Answer.parse(await res.json());
+  console.log(`${label}: ${res.status} ${describe(answer)}`);
+  return res;
+}
+
+// 1. example-reports, with its secret in Basic auth.
+const secret = Bun.env.REPORTS_SECRET ?? "";
+function basic(id: string, password: string) {
+  const pair = Buffer.from(`${id}:${password}`);
+  return `Basic ${pair.toString("base64")}`;
+}
+const good = basic("example-reports", secret);
+const res = await ask("Secret", {
+  headers: { Authorization: good },
+  body: new URLSearchParams(grant),
+});
+console.log(`  Cache-Control: ${res.headers.get("cache-control")}`);
+
+const wrong = basic("example-reports", "not-the-secret");
+await ask("Wrong secret", {
+  headers: { Authorization: wrong },
+  body: new URLSearchParams(grant),
+});
+
+// Two methods at once are refused, even if both are right.
+await ask("Two methods", {
+  headers: { Authorization: good },
+  body: new URLSearchParams({ ...grant, client_secret: secret }),
+});
+
+// 2. example-mobile, with a client assertion signed by its
+// key, and a DPoP proof for the token's key.
+const Jwk = z.object({
+  kty: z.literal("OKP"),
+  crv: z.literal("Ed25519"),
+  x: z.string(),
+  d: z.string(),
+});
+const { subtle } = crypto;
+const jwk = Jwk.parse(JSON.parse(Bun.env.MOBILE_KEY ?? "{}"));
+const ed25519 = { name: "Ed25519" };
+const key = await subtle.importKey("jwk", jwk, ed25519, false, ["sign"]);
+const assertion = await createClientAssertion({
+  key,
+  clientId: "example-mobile",
+  audience: tokenUrl,
+  keyId: "mobile-1",
+});
+const urn = "urn:ietf:params:oauth:client-assertion-type";
+const form = new URLSearchParams({
+  ...grant,
+  client_id: "example-mobile",
+  client_assertion_type: `${urn}:jwt-bearer`,
+  client_assertion: assertion,
+});
+
+const p256 = { name: "ECDSA", namedCurve: "P-256" };
+const dpopKey = await subtle.generateKey(p256, false, ["sign", "verify"]);
+async function dpop() {
+  const proof = { key: dpopKey, method: "POST", url: tokenUrl };
+  return createDpopProof(proof);
+}
+await ask("Key", { headers: { DPoP: await dpop() }, body: form });
+await ask("Same assertion", {
+  headers: { DPoP: await dpop() },
+  body: form,
+});
+
+// A secret is refused for a client that signs in by key.
+const mobile = basic("example-mobile", secret);
+await ask("Mobile, a secret", {
+  headers: { Authorization: mobile },
+  body: new URLSearchParams(grant),
+});
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Secret: 200 Bearer, bound to nothing
+  Cache-Control: no-store
+Wrong secret: 401 invalid_client: The client secret is missing or not valid.
+Two methods: 401 invalid_client: Exactly one client authentication method is allowed.
+Key: 200 DPoP, bound to jkt
+Same assertion: 401 invalid_client: The client assertion's jti was already used.
+Mobile, a secret: 401 invalid_client: This client must authenticate with a signed client assertion.
+```
+
+- **Every answer has `Cache-Control: no-store`**, so no cache keeps a token. A refusal after `Authorization: Basic` also has `WWW-Authenticate: Basic`.
+- **A refusal is OAuth's own shape**, `{ error, error_description }`, with `invalid_client` for every client check, so a partner's OAuth library reads it.
+- **Each assertion works once.** Its `jti` is claimed in the replay store, so an assertion copied off the wire is refused. With several servers, give them [one shared replay store](/signatures/how-to/stop-replayed-requests/).
+- **The server's terminal** shows `Issued a token to example-reports` and `Issued a token to example-mobile`: your function ran twice, once for each token.
+
+## Without the handler
+
+`partners.authenticateClient(req)` makes the same checks and gives you the result, `{ ok: true, client, confirmation, tokenType, … }` or `{ ok: false, status, error, description, reason }`, so you answer yourself. Its `reason` (`client-secret-invalid`, `assertion-replay`, …) says exactly why a client was refused. It is for your logs, and never sent to the partner.
+
+## Before you go live
+
+1. **Rotate secrets with an overlap**, so the partner never has a gap: [Rotate a partner's credentials without downtime](/security/how-to/rotate-partner-credentials/).
+2. **Keep the clients in a database** rather than in code: [Keep partner API clients in a database](/security/how-to/store-partner-clients/).
+3. **Name the addresses** each partner may call from, in its `ipAllowlist`. An empty list lets any address in.
+
+## Next
+
+[Bind partner access tokens to a key or certificate](/security/how-to/bind-partner-tokens/) checks the token's binding on every call to your API.

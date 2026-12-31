@@ -1,0 +1,224 @@
+---
+title: Keep forms working when a CAPTCHA is down
+navTitle: When the CAPTCHA is down
+description: Decide what your Bun app does while a CAPTCHA provider cannot answer, refuse the form or let it through, and watch the breaker stop calling a provider.
+related:
+  - /security/captcha-providers/
+  - /security/how-to/use-turnstile/
+  - /security/how-to/add-a-captcha-to-a-form/
+---
+
+A CAPTCHA (a check that a visitor is a person) is a service of someone else's, and some day it does not answer. Then your server cannot tell whether a token is good, and it has to choose: refuse the form, or take it unchecked. In this guide one form refuses and another lets people through, and you watch @bunnery/security stop calling a provider that keeps failing.
+
+You try it with a stand-in for Cloudflare Turnstile on your own computer, so you need no account. The same works for every provider @bunnery/security knows.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir outage-app
+cd outage-app
+bun init -y
+bun add @bunnery/security zod
+```
+
+## 2. Write the server
+
+Create `server.ts`. Two CAPTCHA rules, each with its own answer to an outage:
+
+```ts title="server.ts" from="examples/docs/security/how-to/when-the-captcha-is-down/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { captchaProviders, turnstile } from "@bunnery/security/challenge";
+import { withSecurity } from "@bunnery/security/serve";
+
+const env = Bun.env;
+
+const security = createSecurity({
+  policy: {
+    captcha: {
+      rules: [
+        {
+          // Better a message unchecked than none.
+          id: "contact",
+          when: { path: { equals: "/contact" } },
+          provider: "turnstile",
+          onUnavailable: "open",
+        },
+        {
+          // Refuse while nobody can check the token.
+          id: "signup",
+          when: { path: { equals: "/signup" } },
+          provider: "turnstile",
+        },
+      ],
+    },
+  },
+  captcha: captchaProviders(
+    {
+      turnstile: turnstile({
+        siteKey: env.TURNSTILE_SITE_KEY ?? "replace-me",
+        secret: env.TURNSTILE_SECRET ?? "replace-me",
+        // Unset in production: Cloudflare's own address.
+        verifyUrl: env.TURNSTILE_VERIFY_URL,
+      }),
+    },
+    // Down after 3 failed calls in a row, for a minute.
+    { breaker: { failures: 3, cooldown: "1m" } },
+  ),
+});
+
+function answer(request: Request) {
+  const { pathname } = new URL(request.url);
+  if (pathname !== "/status") {
+    return new Response("Thank you!\n");
+  }
+  const captcha = security.status().captcha;
+  const [provider] = captcha?.providers ?? [];
+  return Response.json({ turnstile: provider?.state });
+}
+
+const options = { captcha: { body: true } };
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, answer, options),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+- **`onUnavailable: "open"`** lets a contact form through while Turnstile cannot answer. A token Turnstile refuses is still refused: only the outage is let through.
+- **The sign-up rule** has no `onUnavailable`, so it takes the default, `"closed"`: a `503` with the code `captcha_unavailable` and a `retry-after` header.
+- **`breaker`** marks Turnstile down after 3 calls in a row that got no answer, and answers for it without calling for a minute. Then one call tries again. The default is 5 calls and 30 seconds.
+- **`/status`** shows what `security.status()` says about the provider: `up`, `down`, or `trial` while that one call tries.
+
+## 3. Start a stand-in for Turnstile
+
+Create `stand-in.ts`. It answers every token as Turnstile would, except `down`, which it answers with a `500`, as an outage would:
+
+```ts title="stand-in.ts" from="examples/docs/security/how-to/when-the-captcha-is-down/stand-in.ts"
+// Answers the way Turnstile's siteverify does, so you can
+// try the server with no account. Never in production.
+const hostname = "localhost";
+let calls = 0;
+
+const server = Bun.serve({
+  port: 4000,
+  async fetch(request) {
+    calls += 1;
+    const form = new URLSearchParams(await request.text());
+    const token = form.get("response") ?? "";
+    console.log(`Call ${calls}: ${token}`);
+    // "down" plays Cloudflare having an outage.
+    if (token === "down") {
+      return new Response(null, { status: 500 });
+    }
+    return Response.json({ success: true, hostname });
+  },
+});
+
+console.log(`Stand-in on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun stand-in.ts
+```
+
+```text title="You should see"
+Stand-in on http://localhost:4000/
+```
+
+Leave it running. Point the server at it in a file called `.env`, which Bun reads when your program starts:
+
+```text title=".env"
+TURNSTILE_VERIFY_URL=http://localhost:4000/
+```
+
+Start the server in a second terminal, in the same folder:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Post the forms during an outage
+
+Create `try.ts`. It sends the token in the `x-captcha-response` header, as an app's own code would:
+
+```ts title="try.ts" from="examples/docs/security/how-to/when-the-captcha-is-down/try.ts"
+import { z } from "zod";
+
+const site = "http://localhost:3000";
+const Problem = z.object({ code: z.string() });
+const Status = z.object({ turnstile: z.string() });
+
+async function post(path: string, token: string) {
+  const response = await fetch(site + path, {
+    method: "POST",
+    headers: { "x-captcha-response": token },
+  });
+  const type = response.headers.get("content-type") ?? "";
+  const body = type.includes("json")
+    ? Problem.parse(await response.json()).code
+    : (await response.text()).trim();
+  const { status } = response;
+  console.log(`${path} ${token}: ${status} ${body}`);
+}
+
+async function showStatus() {
+  const response = await fetch(`${site}/status`);
+  const { turnstile } = Status.parse(await response.json());
+  console.log(`Turnstile is ${turnstile}`);
+}
+
+await post("/signup", "ok");
+await post("/signup", "down");
+await post("/contact", "down");
+await post("/contact", "down");
+await showStatus();
+await post("/signup", "ok");
+```
+
+Run it in a third terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/signup ok: 200 Thank you!
+/signup down: 503 captcha_unavailable
+/contact down: 200 Thank you!
+/contact down: 200 Thank you!
+Turnstile is down
+/signup ok: 503 captcha_unavailable
+```
+
+- **The sign-up form** was refused while Turnstile could not answer.
+- **The contact form** went through both times.
+- **After the third failure** Turnstile is down. The last sign-up had a token Turnstile would pass, and it was refused all the same, at once: the stand-in's terminal shows that it was not called. Turnstile is asked twice about a token before it counts as unanswered, so the stand-in printed two calls for each `down`.
+
+The server's terminal says when the breaker opened:
+
+```text
+WARN  [bun-security] @bunnery/security: the CAPTCHA provider turnstile could not answer 3 times in a row; it is treated as down for 60s, and the rules' onUnavailable answers for it
+```
+
+## Choose for each form
+
+- **Refuse** (`"closed"`, the default) where a bot does real harm: sign-up, sign-in, a payment, anything that sends an email or an SMS. Your page reads `captcha_unavailable` and asks the person to try again later.
+- **Let through** (`"open"`) where a missed message costs more than some spam: a contact form, a comment you check before it goes live. @bunnery/security signals `captcha.unavailable` for each one, so you can look at them later.
+- **Ask for a proof of work** (`{ fallback: "pow" }`) where people must get through and bots must still pay, with a `powChallenge` provider listed as `pow` beside Turnstile. The refusal then names a puzzle the browser solves, and its answer is taken only while the provider is down, so a bot cannot skip the CAPTCHA on a good day. [Add a CAPTCHA to a form on a Bun server](/security/how-to/add-a-captcha-to-a-form/) solves one.
+
+A wrong secret is never let through, whatever you choose: the provider refusing your own request is your mistake, not an outage. It is answered with `503`, and logged as an error once a minute.
+
+## Before you go live
+
+- **Watch the warning.** `captcha.unavailable` reaches `onWarning` and `security.status().warnings`. [Send security alerts to Slack or a webhook](/security/how-to/send-security-alerts/) passes it on.
+- **The breaker is per process.** Each server counts its own failures, so with ten servers the provider is called a few more times before each one stops.
+
+## Next
+
+[Choose a CAPTCHA provider for a Bun app](/security/captcha-providers/) compares the providers, and the proof of work that needs none.

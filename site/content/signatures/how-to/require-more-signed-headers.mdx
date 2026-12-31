@@ -1,0 +1,134 @@
+---
+title: Require extra headers in a request signature
+navTitle: Require more signed headers
+description: Make callers sign an idempotency key or an Authorization header too, and pick one of several signatures on a request by its tag, on your Bun server.
+related:
+  - /signatures/http-message-signatures/
+  - /signatures/how-to/verify-signed-webhooks/
+  - /signatures/mistakes/
+---
+
+A signature from `signRequest` covers the method, the URL, and with a body its digest and type. A header it does not cover can be changed on the way without breaking it. When a route acts on a header, such as an `Idempotency-Key` that makes a payment run once, or an `Authorization` token, require callers to sign it. In this guide one script plays both sides: the server requires the idempotency key, and picks one of two signatures by its tag.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir signed-headers
+cd signed-headers
+bun init -y
+bun add @bunnery/signatures
+```
+
+## 2. Require a header, and pick a signature
+
+Create `sign.ts`:
+
+```ts title="sign.ts" from="examples/docs/signatures/how-to/require-more-signed-headers/sign.ts"
+import { signRequest } from "@bunnery/signatures";
+import type { SignRequestOptions } from "@bunnery/signatures";
+import { verifyRequestSignature } from "@bunnery/signatures/server";
+import type { VerifyRequestSignatureOptions } from "@bunnery/signatures/server";
+
+// Two callers' secrets, by key id.
+const secrets = new Map([
+  ["partner", crypto.getRandomValues(new Uint8Array(32))],
+  ["gateway", crypto.getRandomValues(new Uint8Array(32))],
+]);
+const keys = (keyId: string) => secrets.get(keyId);
+const base = { alg: "hmac-sha256", keys } as const;
+
+const payment = () =>
+  new Request("https://api.example.com/payments", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "idempotency-key": "order-1001",
+    },
+    body: JSON.stringify({ amount: 120 }),
+  });
+
+type Extra = Partial<SignRequestOptions>;
+function sign(req: Request, keyId: string, extra: Extra) {
+  const key = secrets.get(keyId) ?? new Uint8Array(32);
+  const alg = "hmac-sha256";
+  return signRequest(req, { alg, key, keyId, ...extra });
+}
+
+// What the server answers: the key id, or the refusal.
+type Rules = Partial<VerifyRequestSignatureOptions>;
+async function outcome(req: Request, rules: Rules) {
+  const parts = {
+    method: req.method,
+    url: req.url,
+    headers: req.headers,
+    body: await req.clone().bytes(),
+  };
+  const options = { ...base, ...rules };
+  const result = verifyRequestSignature(parts, options);
+  return result.ok ? result.keyId : result.code;
+}
+
+// The payments route needs the idempotency key signed.
+const components = ["idempotency-key"];
+const strict: Rules = { components };
+
+const plain = await sign(payment(), "partner", {});
+console.log("Not covered:", await outcome(plain, strict));
+
+const opts = { components };
+const covered = await sign(payment(), "partner", opts);
+console.log("Covered:", await outcome(covered, strict));
+
+// The key changed after signing.
+const headers = new Headers(covered.headers);
+headers.set("idempotency-key", "order-1002");
+const changed = new Request(covered, { headers });
+console.log("Changed:", await outcome(changed, strict));
+
+// Two signatures on one request, told apart by tag.
+const tagged = await sign(payment(), "partner", {
+  tag: "payment",
+  components,
+});
+const both = await sign(tagged, "gateway", {
+  tag: "gateway",
+  label: "sig2",
+});
+const forPayment = { ...strict, tag: "payment" };
+const forGateway = { tag: "gateway" };
+console.log("No tag:", await outcome(both, strict));
+console.log("payment:", await outcome(both, forPayment));
+console.log("gateway:", await outcome(both, forGateway));
+```
+
+```sh title="Terminal"
+bun sign.ts
+```
+
+```text title="You should see"
+Not covered: signature-components
+Covered: partner
+Changed: signature-invalid
+No tag: signature-malformed
+payment: partner
+gateway: gateway
+```
+
+- **`components` on the server** names what a signature must cover besides the defaults. A signature that leaves the idempotency key out is refused with `signature-components`, even though it is valid.
+- **`components` on the caller** adds the header to what is signed. Its name is in lower case. `signRequest` throws when the request does not have it.
+- **The key changed after signing** made the signature fail.
+- **Two signatures on one request**, such as the caller's and a gateway's that passed it on, need different labels and tags. Without a `tag`, the server refuses a request with several, since it cannot tell which to check. With one, it checks that signature alone.
+
+## Which headers to require
+
+- **`idempotency-key`** on routes that make a payment or an order, so nobody on the way can change the key and make one payment run twice.
+- **`authorization`** when the request also carries a token, so the token and the signature travel together.
+- **A header your route reads to decide something**, such as an account or tenant id.
+
+Leave out headers that proxies change, such as `via` or `x-forwarded-for`: the signature would fail through every proxy.
+
+## Next
+
+[Common mistakes](/signatures/mistakes/) lists each refusal code and how to fix it.

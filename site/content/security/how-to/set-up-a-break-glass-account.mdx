@@ -1,0 +1,207 @@
+---
+title: Set up an emergency admin account
+navTitle: Break-glass account
+description: "Keep one local admin account for the day your sign-in provider is down: a password and an authenticator code, a 15-minute session, a lockout and an alert."
+related:
+  - /security/control-plane/
+  - /security/how-to/send-security-alerts/
+  - /security/how-to/check-the-audit-log/
+---
+
+The control plane signs operators in through your own sign-in, often a single sign-on provider. On the day that provider is down, nobody can lift a ban or roll back a bad rule, which may be the day you need to most. A break-glass account is one local account for that day: a password and a code from an authenticator app. It is off unless you set it up, every use of it is audited and alerts you, and five wrong tries lock it.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir break-glass
+cd break-glass
+bun init -y
+bun add @bunnery/security zod
+```
+
+## 2. Make the account
+
+Create `setup.ts`. It hashes the account's password with `Bun.password.hash()` and makes the secret an authenticator app takes:
+
+```ts title="setup.ts" from="examples/docs/security/how-to/set-up-a-break-glass-account/setup.ts"
+// Run once: the account's password hash and its
+// authenticator secret, for the server's environment.
+const password = "replace-me-with-a-long-passphrase";
+const hash = await Bun.password.hash(password);
+
+// 20 random bytes in base32: what an authenticator app
+// takes, typed in or from a QR code.
+const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+const bytes = crypto.getRandomValues(new Uint8Array(20));
+let bits = "";
+for (const byte of bytes) bits += byte.toString(2).padStart(8, "0");
+let secret = "";
+for (let i = 0; i < bits.length; i += 5) {
+  secret += letters[Number.parseInt(bits.slice(i, i + 5), 2)];
+}
+
+// Bun expands `$` in .env, even inside quotes, so each
+// `$` of the hash is escaped (oven-sh/bun#51854).
+const escaped = hash.replaceAll("$", "\\$");
+const env = [
+  `BREAK_GLASS_PASSWORD_HASH=${escaped}`,
+  `BREAK_GLASS_TOTP_SECRET=${secret}`,
+];
+await Bun.write(".env", `${env.join("\n")}\n`);
+console.log("Written to .env");
+```
+
+```sh title="Terminal"
+bun setup.ts
+```
+
+```text title="You should see"
+Written to .env
+```
+
+Keep the password and the secret somewhere offline, such as a safe, and add the secret to an authenticator app. The server keeps only the hash.
+
+## 3. Write the control plane
+
+Create `control.ts`. Its `authenticate` lets nobody in, as on the day your provider is down:
+
+```ts title="control.ts" from="examples/docs/security/how-to/set-up-a-break-glass-account/control.ts"
+import { generateKeyPairSync } from "node:crypto";
+import { createSecurityApi, secureAdmin } from "@bunnery/security/control";
+import { sqliteStore } from "@bunnery/security/store";
+
+const newKey = () => generateKeyPairSync("ed25519").privateKey;
+const env = Bun.env;
+
+const api = createSecurityApi({
+  store: sqliteStore({ path: "security.sqlite" }),
+  // Your sign-in provider, down today: nobody gets in.
+  authenticate: () => null,
+  owners: ["ada"],
+  allowWithoutStepUp: true,
+  signing: { keyId: "bundles-1", privateKey: newKey() },
+  audit: {
+    signing: { keyId: "audit-1", privateKey: newKey() },
+    allowNoExternalCheckpoints: true,
+  },
+  bans: { secret: "replace-me-with-32-random-characters" },
+  // The emergency account.
+  breakGlass: {
+    passwordHash: env.BREAK_GLASS_PASSWORD_HASH ?? "",
+    totpSecret: env.BREAK_GLASS_TOTP_SECRET ?? "",
+  },
+  // Send these to your pager. Here, the terminal.
+  onAlert: (alert) => console.log(`ALERT ${alert.kind}`),
+});
+
+const admin = await secureAdmin({ port: 3000, api });
+console.log(`Control plane on ${admin.url}`);
+```
+
+```sh title="Terminal"
+bun control.ts
+```
+
+```text title="You should see"
+Control plane on http://127.0.0.1:3000
+```
+
+## 4. Break the glass
+
+Create `try.ts`. It works out the authenticator app's code itself, signs in, and then tries what must fail:
+
+```ts title="try.ts" from="examples/docs/security/how-to/set-up-a-break-glass-account/try.ts"
+import { createHmac } from "node:crypto";
+import { Buffer } from "node:buffer";
+import { z } from "zod";
+
+const api = "http://127.0.0.1:3000/security/api";
+const csrf = { "X-Bun-Security-Csrf": "1" };
+
+// The code an authenticator app shows: RFC 6238, the
+// secret in base32, 30-second steps, 6 digits.
+function totp(secret: string, at = Date.now()) {
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = "";
+  for (const letter of secret) {
+    bits += letters.indexOf(letter).toString(2).padStart(5, "0");
+  }
+  const bytes = [];
+  for (let i = 0; i + 8 <= bits.length; i += 8) {
+    bytes.push(Number.parseInt(bits.slice(i, i + 8), 2));
+  }
+  const step = Buffer.alloc(8);
+  step.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)));
+  const mac = createHmac("sha1", Buffer.from(bytes));
+  const hash = mac.update(step).digest();
+  const offset = (hash.at(-1) ?? 0) & 0x0f;
+  const number = hash.readUInt32BE(offset) & 0x7fffffff;
+  return String(number % 1_000_000).padStart(6, "0");
+}
+
+const secret = Bun.env.BREAK_GLASS_TOTP_SECRET ?? "";
+const password = "replace-me-with-a-long-passphrase";
+const Session = z.object({ token: z.string(), header: z.string() });
+
+async function signIn(label: string, pass: string, code: string) {
+  const response = await fetch(`${api}/break-glass/session`, {
+    method: "POST",
+    headers: { ...csrf, "Content-Type": "application/json" },
+    body: JSON.stringify({ password: pass, code }),
+  });
+  const body: unknown = await response.json();
+  console.log(`${label}: ${response.status}`);
+  return response.ok ? Session.parse(body) : undefined;
+}
+
+const services = await fetch(`${api}/services`);
+console.log(`Ordinary sign-in: ${services.status}`);
+
+const code = totp(secret);
+const session = await signIn("Password and code", password, code);
+if (session) {
+  const headers = { [session.header]: session.token };
+  const listed = await fetch(`${api}/services`, { headers });
+  console.log(`  with its token: ${listed.status}`);
+}
+// A code works once: this is the first failure.
+await signIn("The same code again", password, code);
+
+// Four more failures: five in all lock the account.
+for (let i = 2; i <= 5; i++) {
+  await signIn(`Failure ${i}`, "guess", totp(secret));
+}
+const next = totp(secret, Date.now() + 30_000);
+await signIn("Then the right ones", password, next);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Ordinary sign-in: 401
+Password and code: 200
+  with its token: 200
+The same code again: 401
+Failure 2: 401
+Failure 3: 401
+Failure 4: 401
+Failure 5: 429
+Then the right ones: 429
+```
+
+The server's terminal shows `ALERT breakGlass.login` for the sign-in and `ALERT breakGlass.locked` for the lock.
+
+- **`POST /break-glass/session`** takes `{ password, code }` and answers a token for 15 minutes, sent back in the header the answer names. Its holder acts as an owner of the whole control plane.
+- **Each code works once**, so a code read over somebody's shoulder is no use after it.
+- **Five failures in a row lock the account for 15 minutes**, on every control-plane server that shares the store. A locked account answers `429`, even to the right password and code.
+- **Every sign-in and every failure is written to the audit log.** A sign-in whose audit entry cannot be written is refused.
+
+The lock is kept in `security.sqlite`. To run `try.ts` again at once, stop the server, delete the file and start it again.
+
+## Next
+
+[Send security alerts to Slack or a webhook](/security/how-to/send-security-alerts/) sends the `breakGlass.login` alert to the people who must know.

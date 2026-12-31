@@ -1,0 +1,126 @@
+---
+title: Rate limit expensive endpoints by cost in Bun
+navTitle: Expensive requests
+description: Give a Bun app's search and export routes a limit where each request costs five, so heavy callers stop sooner while page views keep their own limit of one each.
+related:
+  - /security/rate-limits/
+  - /security/how-to/limit-one-route/
+  - /security/how-to/limit-requests-in-flight/
+---
+
+A search or an export can cost your server a hundred times what a page view does, yet a plain rate limit counts each as one. In this guide @bunnery/security gives the heavy routes a limit of their own in which each request costs five, written in the same units as the limit on every request. So a visitor gets twenty page views a minute, but only four searches or exports.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir costly
+cd costly
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/security/how-to/limit-expensive-requests/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
+
+const security = createSecurity({
+  policy: {
+    limits: [
+      // Every request: 20 a minute for each visitor.
+      { id: "requests", limit: 20, window: "1m" },
+      // The heavy routes: 20 a minute too, but each
+      // search or export costs 5 of them.
+      {
+        id: "heavy",
+        limit: 20,
+        window: "1m",
+        cost: 5,
+        routes: ["/search", "/export"],
+      },
+    ],
+  },
+});
+
+const app = (request: Request) => {
+  const { pathname } = new URL(request.url);
+  return new Response(`${pathname}: done\n`);
+};
+
+// The proxy in front of the server is on this machine.
+const proxy = { trustProxy: "loopback" } as const;
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, app, proxy),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+- **`requests`** has no `routes`, so it counts every request, searches included, one each.
+- **`heavy`** counts only `/search` and `/export`, five each. Twenty a minute, at five a request, is four.
+- **Each limit keeps its own count.** A search counts once in `requests` and five times in `heavy`, and is refused if either is full.
+- **`trustProxy: "loopback"`** reads the visitor's address from `X-Forwarded-For`, so `try.ts` can name one.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Search, export, then browse
+
+Create `try.ts`. It sends requests one after another as one visitor and prints their statuses:
+
+```ts title="try.ts" from="examples/docs/security/how-to/limit-expensive-requests/try.ts"
+// Sends `count` requests to `path` as one visitor, and
+// prints the answers' statuses on one line.
+async function send(path: string, count: number) {
+  const headers = { "X-Forwarded-For": "203.0.113.5" };
+  const statuses = [];
+  for (let i = 0; i < count; i++) {
+    const url = new URL(path, "http://localhost:3000");
+    const response = await fetch(url, { headers });
+    await response.body?.cancel();
+    statuses.push(response.status);
+  }
+  console.log(`${path}: ${statuses.join(" ")}`);
+}
+
+await send("/search", 5);
+await send("/export", 1);
+await send("/", 10);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/search: 200 200 200 200 429
+/export: 429
+/: 200 200 200 200 200 200 200 200 200 200
+```
+
+- **The fifth search** would have taken `heavy` to 25, past its 20.
+- **The export** shares that count, so it is refused too.
+- **Page views** still pass: `requests` has counted only the six heavy requests, and ten more is sixteen, under its 20.
+
+Without `cost`, all five searches and the export pass.
+
+## Choosing a cost
+
+- **Measure, then divide.** If an export takes about five times a search's time, give it a limit of its own with a cost five times the search's.
+- **Several routes in one limit share its cost.** Give routes of different weights limits of their own.
+
+## Next
+
+[Limit concurrent requests per IP in Bun](/security/how-to/limit-requests-in-flight/) stops a visitor holding many slow requests at once.

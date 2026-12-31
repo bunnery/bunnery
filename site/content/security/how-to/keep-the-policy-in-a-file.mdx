@@ -1,0 +1,173 @@
+---
+title: Keep your security policy in a JSON file
+navTitle: Policy in a file
+description: "Review security rules in pull requests: @bunnery/security reads a JSON file, reloads it when it changes, refuses a broken edit and keeps the last good copy."
+related:
+  - /security/dry-run/
+  - /security/control-plane/
+  - /security/allow-and-deny/
+---
+
+When your security rules live in code, every change is a deploy, and a mistake in one can take the whole server down. Kept in a JSON file in your repository instead, they are reviewed like any change, and the running server picks up each edit. In this guide @bunnery/security follows a policy file: it applies an edit within a moment, refuses an edit that is broken, and keeps a copy of the last good policy for the next start.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir policy-app
+cd policy-app
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Write the policy and the server
+
+Create `security.json`. It blocks one range of addresses:
+
+```json title="security.json" from="examples/docs/security/how-to/keep-the-policy-in-a-file/security.json"
+{
+  "lists": [{ "ip": "203.0.113.0/24", "action": "block" }]
+}
+```
+
+Create `server.ts`. Instead of holding a policy, the guard names the file it follows:
+
+```ts title="server.ts" from="examples/docs/security/how-to/keep-the-policy-in-a-file/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { policyFile } from "@bunnery/security/store";
+import { withSecurity } from "@bunnery/security/serve";
+
+const security = createSecurity({
+  policy: {
+    store: policyFile("./security.json"),
+    lastKnownGood: "./security.last-good.json",
+  },
+});
+await security.ready(); // the file's policy is in force
+
+const app = () => new Response("Hello!\n");
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, app, { trustProxy: "loopback" }),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+Leave it running.
+
+## 3. Check what it blocks
+
+Create `try.ts`. It calls the server as two visitors:
+
+```ts title="try.ts" from="examples/docs/security/how-to/keep-the-policy-in-a-file/try.ts"
+// The server reloads the file a moment after you save it.
+await Bun.sleep(500);
+
+for (const from of ["203.0.113.9", "198.51.100.66"]) {
+  const response = await fetch("http://localhost:3000/", {
+    headers: { "X-Forwarded-For": from },
+  });
+  const answer = `${response.status} ${response.statusText}`;
+  console.log(`${from}: ${answer}`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+203.0.113.9: 403 Forbidden
+198.51.100.66: 200 OK
+```
+
+## 4. Edit the file
+
+Add a second address to `security.json`, and save it, with the server still running:
+
+```json title="security.json" from="examples/docs/security/how-to/keep-the-policy-in-a-file/security-edited.json"
+{
+  "lists": [
+    { "ip": "203.0.113.0/24", "action": "block" },
+    { "ip": "198.51.100.66", "action": "block" }
+  ]
+}
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+203.0.113.9: 403 Forbidden
+198.51.100.66: 403 Forbidden
+```
+
+The server read the edit on its own. Nothing restarted.
+
+## 5. Make a mistake
+
+Change the second address to something that is not an address, and save:
+
+```json title="security.json" from="examples/docs/security/how-to/keep-the-policy-in-a-file/security-broken.json"
+{
+  "lists": [
+    { "ip": "203.0.113.0/24", "action": "block" },
+    { "ip": "not-an-address", "action": "block" }
+  ]
+}
+```
+
+The server's terminal says what is wrong, and keeps the policy it had:
+
+```text
+WARN  [bun-security] @bunnery/security: version sha256:… of policy "default" in the store "policy-file:security.json" was refused, and the policy in force (sha256:…) is kept: security policy refused (1 issue):
+  lists[1].ip: is not an IP address or CIDR range: "not-an-address"
+```
+
+```sh title="Terminal"
+bun try.ts
+ls security.*
+```
+
+```text title="You should see"
+203.0.113.9: 403 Forbidden
+198.51.100.66: 403 Forbidden
+security.json
+security.last-good.json
+```
+
+Both addresses are still blocked: the broken edit was never used. `security.last-good.json` is the policy in force.
+
+## What the code does
+
+- **`policyFile("./security.json")`** is a store that reads the file and watches it. Each save that changes the file is a new version.
+- **`ready()`** resolves once the file has been read, so the first request is decided by your policy.
+- **A version that does not compile is refused.** The policy in force stays, one warning is logged, and the next good save loads.
+- **`lastKnownGood`** writes every policy the guard accepts to that file, and reads it first when the server starts. A server that restarts while `security.json` is broken or missing still enforces what it enforced before.
+- **`security.status().policySource`** says which version is in force, what was refused, and whether it came from the last good copy.
+
+The file holds the same policy `createSecurity` takes in code, written as JSON: lists, limits, rules, bans and the rest. Durations are strings with their unit, such as `"5m"`.
+
+## Before you go live
+
+1. **Ship `security.json` with your app**, and change it through pull requests like your code.
+2. **Keep `security.last-good.json` out of your repository**, on a disk that survives a restart. It is written with mode `0600`.
+3. **Try a new rule in dry run first.** [Test a security rule without blocking anyone](/security/dry-run/) shows how.
+
+To publish one policy to many servers, keep it in a database or a control plane instead of a file. [Manage security for many Bun services](/security/control-plane/) shows the control plane.
+
+## Next
+
+[Block or allow an IP address](/security/allow-and-deny/) lists what a list entry can do. [Check a security policy file in your editor](/security/how-to/check-a-policy-in-your-editor/) catches a mistake as you type, and [Publish security policy versions to a database](/security/how-to/publish-policy-versions/) keeps every version in SQLite or Postgres instead.

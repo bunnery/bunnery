@@ -1,0 +1,157 @@
+---
+title: Protect a Bun app from CSRF attacks
+navTitle: CSRF
+description: Refuse a form another website posts with your visitor's cookies, using the browser's Fetch Metadata and Origin, or a signed token. Payment returns stay open.
+related:
+  - /security/how-to/add-security-headers/
+  - /common/quick-start/
+  - /security/go-live/
+---
+
+When someone signed in to your site visits another site, that site can post a form to yours, and the browser sends your cookie with it. Your server sees a signed-in request it never asked for: a cross-site request forgery, or CSRF. In this guide @bunnery/security refuses those posts on a @bunnery/common app, while your own pages, server programs and a payment page's return post work as before.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir csrf-app
+cd csrf-app
+bun init -y
+bun add @bunnery/security @bunnery/common zod
+```
+
+## 2. Write the server
+
+Create `server.ts`. `installSecurity` turns the CSRF check on for every route. The payment return route opts out with `crossSite: true`:
+
+```ts title="server.ts" from="examples/docs/security/how-to/stop-csrf-attacks/server.ts"
+import type { BunRequest, RouterHandler } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
+import { installSecurity, securityProfile } from "@bunnery/security/http";
+
+const security = createSecurity<BunRequest>({ policy: {} });
+
+const app = new BunHttpAdapter();
+// The CSRF check is on by default.
+await installSecurity(app, security);
+
+// A form your own pages post, signed in by a cookie.
+app.post("/transfer", (_req, res) => res.send("Sent\n"));
+
+// The payment page posts the visitor back here.
+const back = securityProfile("payment-return", {
+  crossSite: true,
+});
+const paid: RouterHandler = (_req, res) => {
+  res.send("Paid\n");
+};
+app.post("/payments/return", back, paid);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Post from each kind of caller
+
+Create `try.ts`. It sends the headers each caller's browser or program would send:
+
+```ts title="try.ts" from="examples/docs/security/how-to/stop-csrf-attacks/try.ts"
+import { z } from "zod";
+
+const Problem = z.object({ code: z.string() });
+const codeOf = (text: string) => Problem.parse(JSON.parse(text)).code;
+
+const site = "http://localhost:3000";
+const cookie = { Cookie: "session=ada-session" };
+
+const posts: [string, string, Record<string, string>][] = [
+  [
+    "your own page",
+    "/transfer",
+    { ...cookie, "Sec-Fetch-Site": "same-origin" },
+  ],
+  [
+    "another site",
+    "/transfer",
+    {
+      ...cookie,
+      "Sec-Fetch-Site": "cross-site",
+      Origin: "https://attacker.example",
+    },
+  ],
+  [
+    "an old browser",
+    "/transfer",
+    { ...cookie, Origin: "https://attacker.example" },
+  ],
+  ["a server program", "/transfer", {}],
+  [
+    "back from paying",
+    "/payments/return",
+    {
+      ...cookie,
+      "Sec-Fetch-Site": "cross-site",
+      Origin: "https://pay.example",
+    },
+  ],
+];
+
+for (const [who, path, headers] of posts) {
+  const response = await fetch(site + path, {
+    method: "POST",
+    headers,
+  });
+  const text = await response.text();
+  const ok = response.status === 200;
+  const answer = ok ? text.trim() : codeOf(text);
+  console.log(`${who}: ${response.status} ${answer}`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+your own page: 200 Sent
+another site: 403 csrf
+an old browser: 403 csrf
+a server program: 200 Sent
+back from paying: 200 Paid
+```
+
+- **Your own page** is marked `Sec-Fetch-Site: same-origin` by the browser, and passes.
+- **Another site's form** is marked `cross-site`, carries the cookie, and is refused with the code `csrf`.
+- **An old browser** sends no `Sec-Fetch-Site`. Its `Origin` names another site, so it is refused too.
+- **A server program** sends neither header, so it is not a browser carrying someone's cookie, and passes.
+- **The payment return** is cross-site with the cookie, but its route allows that.
+
+## What the code does
+
+- **The check covers** `POST`, `PUT`, `PATCH` and `DELETE` requests that carry cookies. A `GET` should change nothing, so it is never checked.
+- **`Sec-Fetch-Site`** is a header every current browser adds, and a page cannot change. Without it, the check compares `Origin` with your own origin.
+- **`securityProfile("payment-return", { crossSite: true })`** marks one route open to cross-site posts. Give it only to routes that must take them, and check what they receive some other way, such as the payment's own signature.
+- **`csrf: { origins: ["https://app.example.com"] }`** in `installSecurity`'s options trusts another of your own sites. A sibling subdomain (`same-site`) passes unless you set `allowSameSite: false`.
+
+## A signed token as well
+
+For pages that must work in browsers without these headers, add a token. Make the guard with `const guard = csrf({ token: { secret } })` from `@bunnery/security/http`, and pass it as `installSecurity`'s `csrf` option. Your form page then calls `guard.token(req, res)`, which sets a cookie and returns the token, and puts the token in a hidden `_csrf` field. The guard refuses a post whose field, or `x-csrf-token` header, does not match the cookie. Make the secret with `openssl rand -base64 48`, and use the same one on every server.
+
+## Before you go live
+
+1. **Set your session cookie with `SameSite=Lax`** or stricter, so the browser leaves it off most cross-site posts in the first place.
+2. **List every route that takes cross-site posts**, and give each its own check.
+
+## Next
+
+[Add security headers to a Bun server](/security/how-to/add-security-headers/) covers the headers `installSecurity` adds to every answer.

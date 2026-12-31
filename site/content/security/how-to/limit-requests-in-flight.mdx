@@ -1,0 +1,130 @@
+---
+title: Limit concurrent requests per IP in Bun
+navTitle: Requests in flight
+description: Refuse a visitor with too many requests still running at once, and shed load for everyone past a total, so one slow client cannot hold your Bun server.
+related:
+  - /security/rate-limits/
+  - /security/behind-a-proxy/
+  - /security/how-to/limit-request-body-size/
+---
+
+A rate limit counts requests over time. It does not see a visitor who opens fifty slow requests at once and keeps them open, each holding a database connection or a report being built. A concurrency limit counts the requests still running instead. In this guide @bunnery/security refuses a visitor past two at once, and every visitor past three in all.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir in-flight
+cd in-flight
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Write the server
+
+Create `server.ts`. Its page takes 300 milliseconds, as a slow report would:
+
+```ts title="server.ts" from="examples/docs/security/how-to/limit-requests-in-flight/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
+
+const security = createSecurity({
+  policy: {
+    // Small numbers, to see them work.
+    concurrency: { perIp: 2, total: 3 },
+  },
+});
+
+// A slow page: each request holds its slot for 300 ms.
+async function report() {
+  await Bun.sleep(300);
+  return new Response("Your report\n");
+}
+
+// The proxy in front of the server is on this machine.
+const proxy = { trustProxy: "loopback" } as const;
+
+const server = Bun.serve({
+  port: 3000,
+  // The visitor's address comes from the proxy in front.
+  fetch: withSecurity(security, report, proxy),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+- **`perIp: 2`** refuses a third request from one address while two are still running, with `429`.
+- **`total: 3`** refuses any request while three are running, from anyone, with `503` and `Retry-After: 1`. It protects the server, not one visitor.
+- **`withSecurity`** counts a request from when it arrives until its answer is sent.
+
+The defaults are `perIp: 64`, and no `total`. Set `total` to what your server can do at once, measured, not guessed.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Send requests at once
+
+Create `try.ts`. It starts requests 20 milliseconds apart, so they arrive in order, and names each visitor in `X-Forwarded-For`, as a proxy in front would:
+
+```ts title="try.ts" from="examples/docs/security/how-to/limit-requests-in-flight/try.ts"
+const url = "http://localhost:3000/";
+
+// Starts requests 20 ms apart, so they arrive in order,
+// and prints each answer once all have finished.
+async function together(ips: string[]) {
+  const answers = [];
+  for (const ip of ips) {
+    const headers = { "X-Forwarded-For": ip };
+    const answer = fetch(url, { headers });
+    answers.push(answer.then((r) => `${ip} ${r.status}`));
+    await Bun.sleep(20);
+  }
+  for (const line of await Promise.all(answers)) {
+    console.log(`  ${line}`);
+  }
+}
+
+console.log("Three at once from one visitor:");
+const one = "203.0.113.5";
+await together([one, one, one]);
+
+console.log("Four at once from two visitors:");
+const two = "198.51.100.7";
+await together([one, two, one, two]);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Three at once from one visitor:
+  203.0.113.5 200
+  203.0.113.5 200
+  203.0.113.5 429
+Four at once from two visitors:
+  203.0.113.5 200
+  198.51.100.7 200
+  203.0.113.5 200
+  198.51.100.7 503
+```
+
+- **The third request** from `203.0.113.5` arrived while its first two were running.
+- **The fourth request** found three running, two from one visitor and one from the other, so it was shed. Each visitor was under its own limit of two.
+
+Once a request is answered, its slot is free again. A slot whose answer is never sent is freed after five minutes (`releaseAfter`).
+
+## Not working?
+
+- **Nothing is refused when you try from your own computer.** A request from `127.0.0.1` with no proxy in front comes from an internal address, which is not limited. That is why `try.ts` names its visitors in `X-Forwarded-For`, and why `trustProxy` is `"loopback"`.
+- **Every visitor is refused together.** Behind a proxy, set `trustProxy` to the proxy's address, or every request seems to come from it. [Rate limit real visitors behind a proxy in Bun](/security/behind-a-proxy/) explains it.
+
+## Next
+
+[Rate limit an API in Bun with @bunnery/security](/security/rate-limits/) adds limits over time beside this one.

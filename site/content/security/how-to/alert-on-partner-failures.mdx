@@ -1,0 +1,277 @@
+---
+title: Log and alert on refused partner calls
+navTitle: Partner alerts
+description: Record every refused partner call with its reason, notice a partner calling from a new address, and raise an alert after five refusals in ten minutes.
+related:
+  - /security/partners/
+  - /security/how-to/send-security-alerts/
+  - /security/how-to/record-security-events/
+---
+
+A partner whose calls are refused rarely tells you: its job fails at night, and you hear about it in the morning. With @bunnery/security's `./partners`, the gateway's `record` hook sees every refusal with its reason, and the first call from an address a client never used. In this guide the gateway logs both, and the control plane opens an alert after five refusals in ten minutes, and another for the new address.
+
+## When you need it
+
+Use it on any partner API: a refusal count that climbs is a partner with an expired secret, a clock that drifted, or somebody guessing. [Secure a partner API with OAuth clients in Bun](/security/partners/) sets up the gateway this guide adds to.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir partner-alerts
+cd partner-alerts
+bun init -y
+bun add @bunnery/security @bunnery/common @bunnery/signatures zod
+```
+
+## 2. Start a control plane
+
+Create `control.ts`. It checks its alert rules every second, rather than every minute, so this guide does not wait:
+
+```ts title="control.ts" from="examples/docs/security/how-to/alert-on-partner-failures/control.ts"
+import { generateKeyPairSync } from "node:crypto";
+import { createSecurityApi, secureAdmin } from "@bunnery/security/control";
+import { sqliteStore } from "@bunnery/security/store";
+
+const newKey = () => generateKeyPairSync("ed25519").privateKey;
+
+const api = createSecurityApi({
+  store: sqliteStore({ path: "security.sqlite" }),
+  // For this guide only, every caller is the admin Ada.
+  // Your sign-in replaces it.
+  authenticate: () => ({ id: "ada", name: "Ada" }),
+  owners: ["ada"],
+  allowWithoutStepUp: true,
+  signing: { keyId: "bundles-1", privateKey: newKey() },
+  audit: {
+    signing: { keyId: "audit-1", privateKey: newKey() },
+    allowNoExternalCheckpoints: true,
+  },
+  bans: { secret: "replace-me-with-32-random-characters" },
+  basePath: "/security-api",
+  // Checked every second here; every minute by default.
+  alerts: { evaluateIntervalMs: 1000 },
+});
+
+const admin = await secureAdmin({ port: 4000, api });
+console.log(`Control plane on ${admin.url}`);
+```
+
+```sh title="Terminal"
+bun control.ts
+```
+
+```text title="You should see"
+Control plane on http://127.0.0.1:4000
+```
+
+## 3. Start the gateway
+
+Create `gateway.ts`. Its `record` writes a log line and feeds the counters the alerts read:
+
+```ts title="gateway.ts" from="examples/docs/security/how-to/alert-on-partner-failures/gateway.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import type { PartnerClient, PartnerEvent } from "@bunnery/security/partners";
+import {
+  issueClientSecret,
+  partnerVerification,
+} from "@bunnery/security/partners";
+import {
+  analyticsPartnerHook,
+  createAnalyticsRecorder,
+  createEventRing,
+  createRedactor,
+} from "@bunnery/security/analytics";
+import { sqliteStore } from "@bunnery/security/store";
+import { memoryReplayStore } from "@bunnery/signatures/server";
+
+const login = issueClientSecret({ keyId: "login-1" });
+await Bun.write("partner-secret.txt", login.secret);
+const client: PartnerClient = {
+  id: "example-orders",
+  partner: "example-partner",
+  active: true,
+  revision: 1,
+  clientAuth: { method: "client_secret", secrets: [login.credential] },
+  requestSigning: { alg: "off" },
+  tokenBinding: { mode: "none" },
+  ipAllowlist: [],
+};
+
+// 1. Your log: one line for each refusal and new address.
+function log(event: PartnerEvent) {
+  if (event.type === "partner.request") return;
+  const who = event.client ?? "(unknown client)";
+  const what = event.code ?? "new address";
+  console.log(`${event.type} ${who} ${what} ${event.address}`);
+}
+
+// 2. The counters the control plane's alerts read.
+const service = "orders-api";
+const recorder = createAnalyticsRecorder({ service });
+const ring = createEventRing({ service, recorder });
+const analytics = analyticsPartnerHook({
+  recorder,
+  ring,
+  redactor: createRedactor(),
+});
+
+const origin = "http://localhost:3000";
+const partners = partnerVerification({
+  clients: (id) => (id === client.id ? client : undefined),
+  token: () => undefined,
+  publicOrigin: origin,
+  tokenEndpoint: `${origin}/oauth/token`,
+  proxies: ["127.0.0.1", "::1"],
+  replay: memoryReplayStore(),
+  record: (event) => {
+    log(event);
+    analytics(event);
+  },
+});
+
+// Each second, the counts so far go to the control plane's
+// store. Across machines, its agent sends them instead.
+const store = sqliteStore({ path: "security.sqlite" });
+await store.connect();
+async function send() {
+  const counters = recorder.flush({ all: true });
+  const events = ring.take(500);
+  if (counters.length === 0 && events.length === 0) return;
+  const batch = crypto.randomUUID();
+  await store.appendEvents?.(batch, events, counters);
+}
+setInterval(() => void send(), 1000);
+
+const app = new BunHttpAdapter();
+const endpoint = partners.tokenEndpoint((issued) => ({
+  access_token: crypto.randomUUID(),
+  token_type: issued.tokenType,
+  expires_in: 600,
+}));
+app.post("/oauth/token", endpoint);
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+- **`record`** is called with each event: `partner.refused` (with its `code`, `status` and `reason`), `partner.request` for each verified call, and `partner.newAddress` for the first verified call from an address the client had not used in 90 days, when it is not its first address. It is synchronous and never delays a call.
+- **A refusal before the client is known** (a missing token, an unknown client id) names no client, so an id a caller made up is never recorded.
+- **`analyticsPartnerHook()`** turns the events into counters: `partners.refused` by client and code, `partners.requests` by client and key, and `partners.new-address`.
+- **The flush** sends the counters to the control plane's store each second. Across machines, the gateway's agent sends them instead.
+- **With `security`** (your engine) in `partnerVerification()`'s options, the addresses each client used are kept in the engine's shared store, so a fleet learns each one once. Without it, each process remembers its own.
+
+In another terminal:
+
+```sh title="Terminal"
+bun gateway.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Add the rules and get refused
+
+Create `try.ts`. It saves the two partner alert rules, then plays the partner: one good call, five wrong secrets, and a good call from a new address:
+
+```ts title="try.ts" from="examples/docs/security/how-to/alert-on-partner-failures/try.ts"
+import { alertRulePreset } from "@bunnery/security/control";
+import { z } from "zod";
+
+const api = "http://127.0.0.1:4000/security-api";
+const headers = {
+  "Content-Type": "application/json",
+  "X-Bun-Security-Csrf": "1",
+};
+
+// 1. The two partner alert rules, as the presets give them.
+const presets = ["partnerFailures", "partnerNewAddress"] as const;
+for (const name of presets) {
+  const options = { id: name, scope: "global", channels: [] };
+  const { id, ...rule } = alertRulePreset(name, options);
+  const body = JSON.stringify({ ...rule, revision: null });
+  const init = { method: "PUT", headers, body };
+  const saved = await fetch(`${api}/alerts/rules/${id}`, init);
+  console.log(`Rule ${name}: ${saved.status}`);
+}
+
+// 2. The partner's token requests, from three addresses.
+const secret = await Bun.file("partner-secret.txt").text();
+async function token(address: string, clientSecret: string) {
+  const form = new URLSearchParams({
+    grant_type: "client_credentials",
+    client_id: "example-orders",
+    client_secret: clientSecret,
+  });
+  const url = "http://localhost:3000/oauth/token";
+  const answer = await fetch(url, {
+    method: "POST",
+    body: form,
+    // As the proxy in front of the gateway reports it.
+    headers: { "X-Forwarded-For": address },
+  });
+  await answer.body?.cancel();
+  return answer.status;
+}
+const first = await token("203.0.113.9", secret);
+console.log(`From its usual address: ${first}`);
+const wrong = [];
+for (let i = 1; i <= 5; i++) {
+  wrong.push(await token("198.51.100.7", `guess-${i}`));
+}
+console.log(`Five wrong secrets: ${wrong.join(" ")}`);
+const moved = await token("198.51.100.8", secret);
+console.log(`From an address it never used: ${moved}`);
+
+// 3. The open alerts, once the counts reached the store
+// and the rules were checked.
+const Open = z.object({
+  items: z.array(z.object({ rule: z.string() })),
+});
+async function openAlerts() {
+  const res = await fetch(`${api}/alerts/open`, { headers });
+  return Open.parse(await res.json()).items;
+}
+// Each takes a second or two: ask again, for up to 20 s.
+let items = await openAlerts();
+for (let i = 0; i < 40 && items.length < 2; i++) {
+  await Bun.sleep(500);
+  items = await openAlerts();
+}
+for (const alert of items) console.log(`Open alert: ${alert.rule}`);
+```
+
+In a third terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Rule partnerFailures: 201
+Rule partnerNewAddress: 201
+From its usual address: 200
+Five wrong secrets: 401 401 401 401 401
+From an address it never used: 200
+Open alert: partnerFailures
+Open alert: partnerNewAddress
+```
+
+The gateway's terminal shows its log:
+
+```text
+partner.refused example-orders client-secret-invalid 198.51.100.7
+partner.refused example-orders client-secret-invalid 198.51.100.7
+partner.refused example-orders client-secret-invalid 198.51.100.7
+partner.refused example-orders client-secret-invalid 198.51.100.7
+partner.refused example-orders client-secret-invalid 198.51.100.7
+partner.newAddress example-orders new address 198.51.100.8
+```
+
+- **`alertRulePreset("partnerFailures")`** opens one alert per client with 5 refusals in 10 minutes. **`"partnerNewAddress"`** opens one per client with a new address in the last 10 minutes.
+- **`channels: []`** sends them nowhere, so this guide reads `GET /alerts/open`. Give a channel's id to send them: [Send security alerts to Slack or a webhook](/security/how-to/send-security-alerts/).
+- **The partner sees only `invalid_client`.** The reason, here `client-secret-invalid`, is in your log, never in the answer.
+
+## Next
+
+- [Send security alerts to Slack or a webhook](/security/how-to/send-security-alerts/): deliver the alerts.
+- [Keep partner API clients in a database](/security/how-to/store-partner-clients/): switch off a client that keeps failing.

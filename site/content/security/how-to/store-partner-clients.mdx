@@ -1,0 +1,280 @@
+---
+title: Keep partner API clients in a database
+navTitle: Clients in a database
+description: Store partner clients in SQLite or Postgres with compare-and-set writes and sealed secrets, and let every Bun server see a change on the next call.
+related:
+  - /security/partners/
+  - /security/how-to/rotate-partner-credentials/
+  - /security/how-to/encrypt-store-secrets/
+---
+
+[Secure a partner API with OAuth clients in Bun](/security/partners/) keeps its partner clients in a `Map` in the code. With @bunnery/security's `partnerRegistry`, they live in a security store instead: an admin script adds and changes them, every server reads them from the store, and a change reaches every server on its next call. In this guide one SQLite file holds the clients, and a client is switched off while the gateway runs.
+
+## When you need it
+
+Use it when clients change without a deploy: a partner is onboarded, a credential is rotated, a contract ends. Use SQLite for servers on one machine and `postgresStore` for several. The control plane manages a registry for you when you give it one, behind its own sign-in and audit log.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir partner-registry
+cd partner-registry
+bun init -y
+bun add @bunnery/security @bunnery/common @bunnery/signatures @bunnery/cache zod
+```
+
+@bunnery/security seals the secrets with [@bunnery/cache's encryption](/security/how-to/encrypt-store-secrets/), so it needs both.
+
+## 2. Make a sealing key
+
+Signing secrets are stored sealed. Create `keys.ts`, which writes a key to `.env`:
+
+```ts title="keys.ts" from="examples/docs/security/how-to/store-partner-clients/keys.ts"
+import { Buffer } from "node:buffer";
+
+// The key that seals the store's secrets: 32 random bytes,
+// as base64. In production, keep it in your secret manager.
+const bytes = crypto.getRandomValues(new Uint8Array(32));
+const key = Buffer.from(bytes).toString("base64");
+await Bun.write(".env", `STORE_KEY=${key}\n`);
+console.log("Saved the sealing key in .env");
+```
+
+```sh title="Terminal"
+bun keys.ts
+```
+
+```text title="You should see"
+Saved the sealing key in .env
+```
+
+Then create `store.ts`, which every script uses to open the store:
+
+```ts title="store.ts" from="examples/docs/security/how-to/store-partner-clients/store.ts"
+import { sealedFields } from "@bunnery/security/sealing";
+import { sqliteStore } from "@bunnery/security/store";
+
+// One SQLite file every server on this machine opens. With
+// servers on several machines, use postgresStore.
+export function openStore() {
+  const key = { id: "2027-01", key: Bun.env.STORE_KEY! };
+  // Seals the signing secrets before they are written.
+  const codec = sealedFields({ keys: [key] });
+  return sqliteStore({ path: "security.sqlite", codec });
+}
+```
+
+`sealedFields()` seals the fields that hold secrets before they are written, and opens them as they are read. [Encrypt the secrets in your security store](/security/how-to/encrypt-store-secrets/) covers the key ring and its rotation.
+
+## 3. Add a client
+
+Create `admin.ts`. `bun admin.ts add` onboards a client; `bun admin.ts off` switches it off:
+
+```ts title="admin.ts" from="examples/docs/security/how-to/store-partner-clients/admin.ts"
+import type { PartnerClient } from "@bunnery/security/partners";
+import { issueClientSecret, partnerRegistry } from "@bunnery/security/partners";
+import { openStore } from "./store";
+
+// `bun admin.ts add`, or `bun admin.ts off`.
+const store = openStore();
+await store.connect();
+const registry = partnerRegistry({ store });
+const by = "ada@example.com";
+
+if (Bun.argv[2] === "add") {
+  // The secret goes to the partner once. Only its
+  // SHA-256 is stored.
+  const login = issueClientSecret({ keyId: "login-1" });
+  // A secret for signing calls: stored sealed.
+  const secret = crypto.getRandomValues(new Uint8Array(32));
+  const client: Omit<PartnerClient, "revision"> = {
+    id: "example-orders",
+    partner: "example-partner",
+    active: true,
+    clientAuth: {
+      method: "client_secret",
+      secrets: [login.credential],
+    },
+    requestSigning: {
+      alg: "hmac-sha256",
+      secrets: [{ keyId: "signing-1", secret }],
+    },
+    tokenBinding: { mode: "none" },
+    // Empty: from any address.
+    ipAllowlist: [],
+  };
+  // `ifRevision: null`: only if no such client exists.
+  const reason = "onboarding";
+  const change = { ifRevision: null, by, reason };
+  const written = await registry.put(client, change);
+  console.log(`Added: ${written.ok ? "yes" : "no"}`);
+  await Bun.write("partner-secret.txt", login.secret);
+}
+
+if (Bun.argv[2] === "off") {
+  const current = await registry.clients("example-orders");
+  if (!current) throw new Error("no such client");
+  const read = Number(current.revision);
+  const client = { ...current, active: false };
+  const reason = "contract ended";
+  // Ada writes over the revision she read.
+  const ada = await registry.put(client, {
+    ifRevision: read,
+    by,
+    reason,
+  });
+  console.log(`Ada switches it off: ${ada.ok ? "yes" : "no"}`);
+  // Grace read the same revision before Ada wrote.
+  const grace = await registry.put(current, {
+    ifRevision: read,
+    by: "grace@example.com",
+    reason: "renewed",
+  });
+  const now = grace.revision;
+  const said = grace.ok ? "yes" : `no, it is at ${now} now`;
+  console.log(`Grace turns it back on: ${said}`);
+}
+
+registry.close();
+await store.close();
+```
+
+- **`registry.put(client, { ifRevision, by, reason })`** writes only over the revision it names: `null` for a new client. It answers `{ ok, revision }`, and keeps who changed the client and why.
+- **The client is checked first**, by the same rules as `partnerVerification()`: a bad client throws a `ConfigError` listing its issues.
+- **The client secret** is stored as its SHA-256 only, and shown to the partner once.
+
+```sh title="Terminal"
+bun admin.ts add
+```
+
+```text title="You should see"
+Added: yes
+```
+
+## 4. Start the gateway
+
+Create `gateway.ts`. Its `clients` is the registry's:
+
+```ts title="gateway.ts" from="examples/docs/security/how-to/store-partner-clients/gateway.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import {
+  partnerRegistry,
+  partnerVerification,
+} from "@bunnery/security/partners";
+import { memoryReplayStore } from "@bunnery/signatures/server";
+import { openStore } from "./store";
+
+const store = openStore();
+await store.connect();
+const registry = partnerRegistry({ store });
+
+const origin = "http://localhost:3000";
+const partners = partnerVerification({
+  // Each call reads its client from the registry, which
+  // keeps it until the store says it changed.
+  clients: registry.clients,
+  // This page only gets tokens, so none is ever checked.
+  token: () => undefined,
+  publicOrigin: origin,
+  tokenEndpoint: `${origin}/oauth/token`,
+  replay: memoryReplayStore(),
+});
+
+const app = new BunHttpAdapter();
+const endpoint = partners.tokenEndpoint((issued) => ({
+  access_token: crypto.randomUUID(),
+  token_type: issued.tokenType,
+  expires_in: 600,
+}));
+app.post("/oauth/token", endpoint);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+- **`registry.clients`** answers from memory, and reads a client again once the store's change feed names it: polled every 250 ms on SQLite, pushed on Postgres.
+- **Everything kept is dropped every 60 seconds** whatever the feed said, and while the feed fails every call reads the store.
+- **`registry.settings()`** reads the gateway's own settings (`publicOrigin`, `tokenEndpoint`, `proxies`, `floor`) from the store too, once you have saved them with `registry.putSettings()`.
+
+```sh title="Terminal"
+bun gateway.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 5. Change a client while it runs
+
+Create `try.ts`, the partner asking for a token:
+
+```ts title="try.ts" from="examples/docs/security/how-to/store-partner-clients/try.ts"
+import { z } from "zod";
+
+// The partner asks for a token with its client secret.
+const secret = await Bun.file("partner-secret.txt").text();
+const form = new URLSearchParams({
+  grant_type: "client_credentials",
+  client_id: "example-orders",
+  client_secret: secret,
+});
+const url = "http://localhost:3000/oauth/token";
+const answer = await fetch(url, { method: "POST", body: form });
+// A refusal is OAuth's own shape: `{ error }`.
+const Refusal = z.object({ error: z.string() });
+const said = answer.ok ? "a token" : Refusal.parse(await answer.json()).error;
+console.log(`Token: ${answer.status} ${said}`);
+```
+
+And `peek.ts`, which reads the database file as a copy of it would be read:
+
+```ts title="peek.ts" from="examples/docs/security/how-to/store-partner-clients/peek.ts"
+import { Database } from "bun:sqlite";
+import { storeTables } from "@bunnery/security/store";
+
+// What a copy of the database file holds.
+const db = new Database("security.sqlite", { readonly: true });
+const { docs } = storeTables("bun_security_");
+const rows = db
+  .query(`SELECT doc FROM ${docs} WHERE kind = 'partnerClient'`)
+  .values();
+const file = JSON.stringify(rows);
+db.close();
+const secret = await Bun.file("partner-secret.txt").text();
+console.log("Client secret in the file:", file.includes(secret));
+console.log("Signing secret sealed:", file.includes("$sealed"));
+```
+
+In another terminal:
+
+```sh title="Terminal"
+bun try.ts
+bun peek.ts
+```
+
+```text title="You should see"
+Token: 200 a token
+Client secret in the file: false
+Signing secret sealed: true
+```
+
+Now switch the client off, and ask again:
+
+```sh title="Terminal"
+bun admin.ts off
+bun try.ts
+```
+
+```text title="You should see"
+Ada switches it off: yes
+Grace turns it back on: no, it is at 2 now
+Token: 401 invalid_client
+```
+
+- **Grace's write was refused**, since she wrote over the revision Ada had already replaced. She reads the client again and decides.
+- **The gateway refused the next call** without a restart: the store's change feed told it the client changed.
+
+## Next
+
+- [Rotate a partner's credentials without downtime](/security/how-to/rotate-partner-credentials/): `rotateCredentials()` and `registry.put()` together.
+- [Log and alert on refused partner calls](/security/how-to/alert-on-partner-failures/): see who is being refused.

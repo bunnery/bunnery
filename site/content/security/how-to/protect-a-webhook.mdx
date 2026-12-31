@@ -140,7 +140,7 @@ Check the signature even with the address rule in place. Anyone with an account 
 
 ## Before you go live
 
-Put your provider's real secret in an environment variable, and read it with `process.env`, rather than writing it in the file. Your provider's documentation says how it signs: the header's name and what is signed often differ from this example.
+Put your provider's real secret in an environment variable, and read it with `process.env`, rather than writing it in the file. Your provider's documentation says how it signs: the header's name and what is signed often differ from this example. When it signs with RFC 9421 HTTP message signatures, check them with @bunnery/signatures, as [Verify RFC 9421 signed webhooks in Bun](/signatures/how-to/verify-signed-webhooks/) shows. To sign the webhooks your own app sends, see [Send signed webhooks from a Bun server](/signatures/how-to/send-signed-webhooks/).
 
 ## Next
 

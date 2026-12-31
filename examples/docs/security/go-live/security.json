@@ -1,0 +1,5 @@
+{
+  "service": "my-app",
+  "public": true,
+  "presets": { "not_found_per_minute": "enforce" }
+}

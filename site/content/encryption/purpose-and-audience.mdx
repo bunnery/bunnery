@@ -1,0 +1,101 @@
+---
+title: Keep staging and production encryption apart
+navTitle: Purpose and audience
+description: Bind each encrypted value to what it is for and to one environment or tenant with @bunnery/encryption's purpose and audience, so a copy opens nowhere else.
+related:
+  - /encryption/decrypt-and-validate/
+  - /encryption/how-to/encrypt-behind-a-proxy/
+  - /encryption/how-to/generate-keys/
+---
+
+An encrypted value opens wherever its private key is. Two more names, sealed inside every message, narrow that down:
+
+- **The purpose** says what the value is for, such as `"card"` or `"pin"`. A value sealed as a card does not open where a PIN is expected, so nobody can move a sealed value from one field to another.
+- **The audience** names the environment or tenant both sides belong to, such as `"shop-production"`. A value sealed for production does not open in staging, even when staging has the same key by mistake.
+
+In this guide one script seals a card number for production, and shows that it opens there, and nowhere else.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
+
+## 1. Make a project and keys
+
+```sh title="Terminal"
+mkdir bound-values
+cd bound-values
+bun init -y
+bun add @bunnery/encryption
+bunx @bunnery/encryption keygen > .env
+```
+
+## 2. Seal and open
+
+Create `bind.ts`:
+
+```ts title="bind.ts" from="examples/docs/encryption/purpose-and-audience/bind.ts"
+import { createEncryptor } from "@bunnery/encryption";
+import type { Decryptor } from "@bunnery/encryption/server";
+import { createDecryptor, DecryptionError } from "@bunnery/encryption/server";
+
+// One key pair here, to show the audience alone is enough.
+const publicKeys = Bun.env.ENCRYPTION_PUBLIC_KEY!;
+const keys = Bun.env.ENCRYPTION_PRIVATE_KEYS!;
+
+// Both sides of one environment name the same audience.
+function environment(audience: string) {
+  return {
+    encryptor: createEncryptor({ publicKeys, audience }),
+    decryptor: createDecryptor({ keys, audience }),
+  };
+}
+const production = environment("shop-production");
+const staging = environment("shop-staging");
+
+// Production's page seals a card number.
+const card = "4242 4242 4242 4242";
+const asCard = { purpose: "card" };
+const { encryptor } = production;
+const sealed = await encryptor.encrypt(card, asCard);
+
+// Opens a value, or says why it was refused.
+async function open(where: Decryptor, purpose: string) {
+  try {
+    return await where.decrypt(sealed, { purpose });
+  } catch (error) {
+    if (!(error instanceof DecryptionError)) throw error;
+    return `refused, ${error.code}`;
+  }
+}
+
+const prod = production.decryptor;
+const stage = staging.decryptor;
+const opened = await open(prod, "card");
+console.log("Production:", opened);
+console.log("Staging:", await open(stage, "card"));
+console.log("As a PIN:", await open(prod, "pin"));
+```
+
+```sh title="Terminal"
+bun bind.ts
+```
+
+```text title="You should see"
+Production: 4242 4242 4242 4242
+Staging: refused, DECRYPTION_FAILED
+As a PIN: refused, WRONG_PURPOSE
+```
+
+- **Production** opened the value: the audience and the purpose matched.
+- **Staging** has the same key here, and was still refused, because the value was sealed for another audience. It cannot even tell that the audience was the reason: to it, the message does not open.
+- **As a PIN** the value opened and was then refused, because it was sealed as a card.
+
+## Where to use each
+
+- **Give every value a purpose** that says what it is: `"card"`, `"street"`, `"tax-id"`. A field encrypted with `encrypted()` names it in its `fields`, as [Decrypt and validate form fields with zod](/encryption/decrypt-and-validate/) shows.
+- **Give each environment an audience**, the same on the page's encryptor and the server's decryptor. Better still, give each environment its own key pair too, as [Generate an encryption key pair for Bun](/encryption/how-to/generate-keys/) shows; the audience keeps them apart when somebody copies a key by mistake.
+- **Give each tenant an audience** when one server answers several hosts with one key. The host is not sealed, so without it a request made for one tenant opens at another's address too.
+
+A value already stored keeps the audience it was sealed with: to change the audience, open each value with the old decryptor and seal it again with the new encryptor.
+
+## Next
+
+[Encrypt requests behind a path-rewriting proxy](/encryption/how-to/encrypt-behind-a-proxy/) keeps several tenants apart behind one proxy.

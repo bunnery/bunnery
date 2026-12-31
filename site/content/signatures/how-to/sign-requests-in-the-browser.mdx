@@ -1,0 +1,196 @@
+---
+title: Sign API requests in the browser with WebCrypto
+navTitle: Sign in the browser
+description: Bundle the signing half of @bunnery/signatures for a web page, sign calls with a key the page cannot export, and keep server code out of the bundle.
+related:
+  - /signatures/how-to/sign-client-requests/
+  - /signatures/dpop/
+  - /signatures/http-message-signatures/
+---
+
+The signing half of @bunnery/signatures runs in a browser, on the platform's own WebCrypto. A page can make a key pair whose private half cannot be read out, not even by the page's own code, register the public half with your server, and sign each call with it. In this guide you bundle a page that does that with `Bun.build`, check that no server code reached the bundle, and serve it from a Bun server that checks each signature.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. A browser signs with Ed25519 on HTTPS pages and on `localhost`; every current browser has it.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir browser-signing
+cd browser-signing
+bun init -y
+bun add @bunnery/signatures zod
+```
+
+## 2. Write the page's code
+
+Create `page.ts`. It makes the key pair, registers the public half, and sends a signed order:
+
+```ts title="page.ts" from="examples/docs/signatures/how-to/sign-requests-in-the-browser/page.ts"
+import { signRequest } from "@bunnery/signatures";
+
+// Runs in the page: it uses only fetch and WebCrypto.
+const origin = "http://localhost:3000";
+
+// A key pair the page can sign with, and nobody can read.
+const { subtle } = crypto;
+const algorithm = { name: "Ed25519" };
+const pair = await subtle.generateKey(algorithm, false, ["sign", "verify"]);
+// Ed25519 makes a pair: this check tells TypeScript so.
+if (!("privateKey" in pair)) throw new TypeError("no pair");
+
+// Register the public half once, under a device id.
+const keyId = crypto.randomUUID();
+const jwk = await subtle.exportKey("jwk", pair.publicKey);
+const registered = await fetch(`${origin}/devices`, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ keyId, jwk }),
+});
+console.log("Registered:", registered.status);
+
+// Sign each call with the private half.
+const order = new Request(`${origin}/orders`, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ item: "bread" }),
+});
+const key = pair.privateKey;
+const options = { alg: "ed25519", key, keyId } as const;
+const signed = await signRequest(order, options);
+const response = await fetch(signed);
+const text = await response.text();
+console.log("Order:", response.status, text);
+```
+
+- **`generateKey(…, false, …)`** makes a key that cannot be exported. The page can ask it to sign, and nothing can copy it out, so a script that reads the page's storage gets no key. It lasts as long as the page keeps it; store it in IndexedDB to keep it across visits.
+- **`signRequest`** comes from the package's root entry, which runs in a browser and Bun alike.
+
+## 3. Bundle it
+
+Create `build.ts`:
+
+```ts title="build.ts" from="examples/docs/signatures/how-to/sign-requests-in-the-browser/build.ts"
+// Bundles page.ts for a browser, and checks its contents.
+const result = await Bun.build({
+  entrypoints: ["page.ts"],
+  outdir: "public",
+  target: "browser",
+  minify: true,
+});
+if (!result.success) {
+  const { logs } = result;
+  throw new AggregateError(logs, "the build failed");
+}
+
+const [output] = result.outputs;
+const code = (await output?.text()) ?? "";
+console.log("Built:", output?.path.split("/").pop());
+console.log("Under 16 kB:", code.length < 16_000);
+console.log("No node: modules:", !/["']node:/.test(code));
+const verifier = code.includes("verifyRequest");
+console.log("No verifier:", !verifier);
+```
+
+```sh title="Terminal"
+bun build.ts
+```
+
+```text title="You should see"
+Built: page.js
+Under 16 kB: true
+No node: modules: true
+No verifier: true
+```
+
+- **`target: "browser"`** bundles for a page, and the checks show that nothing in the bundle names a `node:` module or the server's verifier, which live in `@bunnery/signatures/server`.
+- **The package has no side effects**, so the bundle keeps only what `page.ts` uses.
+
+## 4. Serve it, and check its calls
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/signatures/how-to/sign-requests-in-the-browser/server.ts"
+import { verifyRequestSignature } from "@bunnery/signatures/server";
+import { createPublicKey } from "node:crypto";
+import type { KeyObject } from "node:crypto";
+import { z } from "zod";
+
+// Each device's public key, by its key id.
+const devices = new Map<string, KeyObject>();
+const keys = (keyId: string) => devices.get(keyId);
+const options = { alg: "ed25519", keys } as const;
+const origin = "http://localhost:3000";
+
+const html = `<!doctype html><title>Orders</title>
+<script type="module" src="/page.js"></script>`;
+const type = { "content-type": "text/html" };
+
+const PublicJwk = z.object({
+  kty: z.literal("OKP"),
+  crv: z.literal("Ed25519"),
+  x: z.string(),
+});
+const Device = z.object({ keyId: z.string(), jwk: PublicJwk });
+
+async function register(request: Request) {
+  const { keyId, jwk } = Device.parse(await request.json());
+  const key = createPublicKey({ key: jwk, format: "jwk" });
+  devices.set(keyId, key);
+  return new Response(null, { status: 201 });
+}
+
+async function order(request: Request) {
+  const parts = {
+    method: request.method,
+    url: `${origin}/orders`,
+    headers: request.headers,
+    body: await request.bytes(),
+  };
+  const result = verifyRequestSignature(parts, options);
+  if (!result.ok) {
+    return new Response(result.code, { status: 401 });
+  }
+  return new Response("signed by this device");
+}
+
+Bun.serve({
+  port: 3000,
+  routes: {
+    "/": new Response(html, { headers: type }),
+    "/page.js": new Response(Bun.file("public/page.js")),
+    "/devices": { POST: register },
+    "/orders": { POST: order },
+  },
+});
+
+console.log("Listening on http://localhost:3000");
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+Open `http://localhost:3000` in a browser, and its console shows the page's lines. The page's code uses only `fetch` and WebCrypto, so Bun can run it too. In a second terminal, in the same folder:
+
+```sh title="Terminal"
+bun page.ts
+```
+
+```text title="You should see"
+Registered: 201
+Order: 200 signed by this device
+```
+
+## Before you go live
+
+- **Register a key only for a signed-in user**, and tie it to their account, so a stranger cannot register keys of their own.
+- **Claim each nonce** in a replay store on the server, as [Stop replayed requests with a nonce store in Bun](/signatures/how-to/stop-replayed-requests/) shows.
+- **A signature in a page proves the device, not the person.** Code running in the page, such as a malicious script, can still ask the key to sign.
+
+## Next
+
+[Sign every request a typed API client sends](/signatures/how-to/sign-client-requests/) signs every call of a @bunnery/client client, in a page or on a server.

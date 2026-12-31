@@ -1,0 +1,237 @@
+---
+title: Authenticate with private_key_jwt, not a secret
+navTitle: Use private_key_jwt
+description: Let a client prove who it is at your token endpoint by signing a short JWT with its private key, so no secret is shared. Make and check one in Bun, RFC 7523.
+related:
+  - /signatures/dpop/
+  - /signatures/how-to/rotate-signing-keys/
+  - /signatures/how-to/stop-replayed-requests/
+---
+
+A client that asks your OAuth token endpoint for an access token usually proves who it is with a client secret. With `private_key_jwt` (RFC 7523), it signs a short JWT, a client assertion, with a private key that never leaves it. You keep only its public key, so a leak at your end gives nobody a way to sign in as the client. In this guide a client gets a token with a client assertion, and your Bun token endpoint refuses the same assertion sent twice and one made for another server.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. Nothing here needs an OAuth server: the token endpoint is a few lines of your own.
+
+## 1. Make a project and the client's key
+
+```sh title="Terminal"
+mkdir private-key-jwt
+cd private-key-jwt
+bun init -y
+bun add @bunnery/common @bunnery/signatures zod
+```
+
+Create `keys.ts`. It plays the client registering with you: it makes a key pair, keeps the private half in `.env`, and writes the public half to `orders-app.json`, the file it would send you:
+
+```ts title="keys.ts" from="examples/docs/signatures/how-to/use-private-key-jwt/keys.ts"
+// The client makes its key pair once. It keeps the private
+// half in .env, and sends the public half to the server.
+const { subtle } = crypto;
+const algorithm = { name: "Ed25519" };
+const pair = await subtle.generateKey(algorithm, true, ["sign", "verify"]);
+// Ed25519 makes a pair: this check tells TypeScript so.
+if (!("privateKey" in pair)) throw new TypeError("no pair");
+
+const { privateKey } = pair;
+const jwk = await subtle.exportKey("jwk", privateKey);
+const value = JSON.stringify(jwk);
+await Bun.write(".env", `CLIENT_PRIVATE_KEY=${value}\n`);
+
+const { kty, crv, x } = jwk;
+const publicJwk = JSON.stringify({ kty, crv, x });
+await Bun.write("orders-app.json", publicJwk);
+console.log("Private key in .env");
+console.log("Public key in orders-app.json");
+```
+
+```sh title="Terminal"
+bun keys.ts
+```
+
+```text title="You should see"
+Private key in .env
+Public key in orders-app.json
+```
+
+## 2. Write the token endpoint
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/signatures/how-to/use-private-key-jwt/server.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import {
+  memoryReplayStore,
+  verifyClientAssertion,
+} from "@bunnery/signatures/server";
+import { createPublicKey } from "node:crypto";
+import { z } from "zod";
+
+const PublicJwk = z.object({
+  kty: z.literal("OKP"),
+  crv: z.literal("Ed25519"),
+  x: z.string(),
+});
+// The token request: a form of strings.
+const Form = z.record(z.string(), z.string());
+
+// The clients you registered, each with its public keys.
+const file = Bun.file("orders-app.json");
+const jwk = PublicJwk.parse(await file.json());
+const key = createPublicKey({ key: jwk, format: "jwk" });
+const ordersKeys = [{ keyId: "orders-2027", key }];
+const clients = new Map([["orders-app", ordersKeys]]);
+
+const audience = "http://localhost:3000/oauth/token";
+// The assertion type RFC 7523 names.
+const urn = "urn:ietf:params:oauth:client-assertion-type";
+const jwtBearer = `${urn}:jwt-bearer`;
+const replay = memoryReplayStore();
+const skew = 30;
+
+const app = new BunHttpAdapter();
+
+const checked = validate({ body: Form });
+app.post("/oauth/token", checked, async (req, res) => {
+  const form = req.body;
+  const refuse = (description: string) =>
+    res.status(401).json({
+      error: "invalid_client",
+      error_description: description,
+    });
+
+  const clientId = form.client_id ?? "";
+  const keys = clients.get(clientId);
+  const type = form.client_assertion_type;
+  const known = keys !== undefined && type === jwtBearer;
+  if (!known) return refuse("unknown client");
+
+  const assertion = form.client_assertion ?? "";
+  const options = { clientId, audience, keys, skew };
+  const result = verifyClientAssertion(assertion, options);
+  if (!result.ok) return refuse(result.reason);
+
+  // Accept each assertion once, until it expires.
+  const ttl = (result.exp + skew) * 1000 - Date.now();
+  const id = `jti:${clientId}:${result.jti}`;
+  if (!(await replay.claim(id, ttl)))
+    return refuse("the client assertion was used before");
+
+  res.json({
+    access_token: crypto.randomUUID(),
+    token_type: "Bearer",
+    expires_in: 300,
+  });
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000");
+```
+
+- **`clients`** holds each client you registered, with its public keys under their key ids. During a change of key, list both; the assertion's `kid` names the one to use.
+- **`verifyClientAssertion`** checks the signature, that `iss` and `sub` are the client id, that `aud` is this endpoint, and the times `exp`, `iat` and `nbf`. It answers `ok`, or a `reason` that says what was wrong.
+- **`replay.claim`** accepts each assertion's `jti` once, until it expires plus the allowed skew. A copy taken from a log is refused.
+- **The answer to a refusal** is OAuth's `invalid_client`, with the reason as its description.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+## 3. Ask for a token, as the client
+
+Create `client.ts`, and run it in a second terminal, in the same folder:
+
+```ts title="client.ts" from="examples/docs/signatures/how-to/use-private-key-jwt/client.ts"
+import { createClientAssertion } from "@bunnery/signatures";
+import { z } from "zod";
+
+const PublicJwk = z.object({
+  kty: z.literal("OKP"),
+  crv: z.literal("Ed25519"),
+  x: z.string(),
+});
+const PrivateJwk = PublicJwk.extend({ d: z.string() });
+
+const saved = Bun.env.CLIENT_PRIVATE_KEY ?? "{}";
+const jwk = PrivateJwk.parse(JSON.parse(saved));
+const uses = ["sign"] as const;
+const key = await crypto.subtle.importKey(
+  "jwk",
+  jwk,
+  { name: "Ed25519" },
+  false,
+  uses,
+);
+
+const tokenUrl = "http://localhost:3000/oauth/token";
+// The assertion type RFC 7523 names.
+const urn = "urn:ietf:params:oauth:client-assertion-type";
+const jwtBearer = `${urn}:jwt-bearer`;
+
+// A short JWT, signed with the client's private key.
+const assertion = (audience: string) =>
+  createClientAssertion({
+    key,
+    clientId: "orders-app",
+    audience,
+    keyId: "orders-2027",
+  });
+
+/** What the token endpoint answers. */
+const Answer = z.object({
+  token_type: z.string().optional(),
+  error_description: z.string().optional(),
+});
+
+async function askForToken(label: string, signed: string) {
+  const response = await fetch(tokenUrl, {
+    method: "POST",
+    body: new URLSearchParams({
+      grant_type: "client_credentials",
+      client_id: "orders-app",
+      client_assertion_type: jwtBearer,
+      client_assertion: signed,
+    }),
+  });
+  const body = Answer.parse(await response.json());
+  const said = body.token_type ?? body.error_description;
+  console.log(label, response.status, said);
+}
+
+const first = await assertion(tokenUrl);
+await askForToken("Token:", first);
+await askForToken("Same assertion:", first);
+
+// Signed for another server's token endpoint.
+const other = "https://auth.example.com/oauth/token";
+const elsewhere = await assertion(other);
+await askForToken("Other server's:", elsewhere);
+```
+
+```sh title="Terminal"
+bun client.ts
+```
+
+```text title="You should see"
+Token: 200 Bearer
+Same assertion: 401 the client assertion was used before
+Other server's: 401 the client assertion is refused: its aud is not this server
+```
+
+- **`createClientAssertion`** made a JWT with the client id as `iss` and `sub`, your token endpoint as `aud`, a fresh `jti`, and an `exp` a minute on. It is signed with the client's Ed25519 key; an ECDSA P-256 key works too.
+- **The same assertion sent again** was refused, because its `jti` had been claimed.
+- **An assertion made for another server's token endpoint** was refused here, so one server cannot pass on what a client sent it to another.
+
+## Before you go live
+
+- **Make a new assertion for each token request.** It lives a minute by default, five at most.
+- **Share the claimed `jti`s between your servers.** With several instances, use `replayStore(cache)` on a shared @bunnery/cache, as [Stop replayed requests with a nonce store in Bun](/signatures/how-to/stop-replayed-requests/) shows.
+- **Set `audience` to your token endpoint's public URL**, the one clients are told to use, not the address behind your proxy.
+- **Bind the token to a key too,** if a stolen token must be useless on its own: [Bind access tokens to a key with DPoP](/signatures/dpop/).
+
+## Next
+
+[Rotate request signing keys without downtime](/signatures/how-to/rotate-signing-keys/) moves a client to a new key while the old one still works.

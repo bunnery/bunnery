@@ -1,0 +1,237 @@
+---
+title: Sign every request a typed API client sends
+navTitle: Sign client requests
+description: Add request signing, DPoP proofs and Content-Digest to @bunnery/client calls with three middleware, signed afresh on every retry. Put the signer last.
+related:
+  - /signatures/dpop/
+  - /signatures/how-to/sign-with-a-shared-secret/
+  - /client/quick-start/
+---
+
+@bunnery/signatures has three middleware for a @bunnery/client client: `signRequests` signs each request, `dpop` adds a DPoP proof, and `withContentDigest` adds a body digest for a client that does not sign. Each runs on every attempt, so a retry goes out with a new nonce and a new proof, which a server that remembers them accepts. In this guide a typed client signs and proves its calls to a Bun server that fails the first attempt, and you see what happens when the signer is not last.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later, and the `openssl` command, which macOS and Linux have.
+
+## 1. Make a project and a secret
+
+```sh title="Terminal"
+mkdir signed-client
+cd signed-client
+bun init -y
+bun add @bunnery/client @bunnery/common @bunnery/signatures zod
+echo "SIGNING_SECRET=$(openssl rand -base64 32)" > .env
+```
+
+## 2. Write the server
+
+Create `server.ts`. It checks the signature and the DPoP proof of each order, accepts each once, and answers the first attempt of each order with a 503:
+
+```ts title="server.ts" from="examples/docs/signatures/how-to/sign-client-requests/server.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import {
+  memoryReplayStore,
+  verifyDpopProof,
+  verifyRequestSignature,
+} from "@bunnery/signatures/server";
+import { Buffer } from "node:buffer";
+import { z } from "zod";
+
+const Order = z.object({ id: z.string() });
+
+const encoded = Bun.env.SIGNING_SECRET ?? "";
+const secret = Buffer.from(encoded, "base64");
+function keys(keyId: string) {
+  return keyId === "orders-app" ? secret : undefined;
+}
+// The token and its proof must be signed too.
+const components = ["authorization", "dpop"];
+const base = { alg: "hmac-sha256", keys } as const;
+const options = { ...base, components };
+
+const origin = "http://localhost:3000";
+const replay = memoryReplayStore();
+const attempts = new Map<string, number>();
+
+const app = new BunHttpAdapter();
+
+const order = validate({ body: Order });
+app.post("/orders", order, async (req, res) => {
+  const url = origin + req.originalUrl;
+  const signature = verifyRequestSignature(
+    {
+      method: req.method,
+      url,
+      headers: req.headersObj,
+      body: req.buffer ?? null,
+    },
+    options,
+  );
+  if (!signature.ok) {
+    return res.status(401).json({ code: signature.code });
+  }
+
+  const header = req.get("authorization") ?? "";
+  const accessToken = header.replace(/^DPoP /, "");
+  const proof = verifyDpopProof(req.get("dpop") ?? "", {
+    method: req.method,
+    url,
+    accessToken,
+  });
+  if (!proof.ok) {
+    return res.status(401).json({ code: proof.code });
+  }
+
+  // Each nonce and each proof is accepted once.
+  const ttl = signature.nonceTtlMs;
+  const { keyId } = signature;
+  const nonce = `sig:${keyId}:${signature.nonce}`;
+  const jti = `dpop:${proof.jkt}:${proof.jti}`;
+  const once = await replay.claim(nonce, ttl);
+  const fresh = once && (await replay.claim(jti, 330_000));
+  if (!fresh) {
+    return res.status(401).json({ code: "replayed" });
+  }
+
+  const { id } = req.body;
+  const attempt = (attempts.get(id) ?? 0) + 1;
+  attempts.set(id, attempt);
+  const scheme = header.split(" ")[0];
+  console.log(`${id}, attempt ${attempt}: ${scheme}`);
+
+  // The first attempt fails, as a busy server's can.
+  if (attempt === 1) {
+    return res.status(503).json({ code: "try-again" });
+  }
+  res.json({ accepted: id, attempt });
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000");
+```
+
+- **`components`** requires the signature to cover the `Authorization` header, which carries the token, and the `DPoP` header, which carries the proof, so neither can be swapped on the way.
+- **`verifyDpopProof`** checks the proof against the token in `Authorization: DPoP <token>`.
+- **The server** is a @bunnery/common app; [Build a REST API in Bun the Express way](/common/quick-start/) starts one from scratch.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+## 3. Write the client
+
+Create `client.ts`, and run it in a second terminal, in the same folder:
+
+```ts title="client.ts" from="examples/docs/signatures/how-to/sign-client-requests/client.ts"
+import { createClient } from "@bunnery/client";
+import type { ClientMiddleware } from "@bunnery/client";
+import { dpop, signRequests } from "@bunnery/signatures/client";
+import { Buffer } from "node:buffer";
+
+interface Routes {
+  "POST /orders": {
+    body: { id: string };
+    responses: {
+      200: { accepted: string; attempt: number };
+      401: { code: string };
+      503: { code: string };
+    };
+  };
+}
+
+const encoded = Bun.env.SIGNING_SECRET ?? "";
+const secret = Buffer.from(encoded, "base64");
+
+// The DPoP key pair: kept for as long as its tokens live.
+const { subtle } = crypto;
+const algorithm = { name: "Ed25519" };
+const pair = await subtle.generateKey(algorithm, false, ["sign", "verify"]);
+// Ed25519 makes a pair: this check tells TypeScript so.
+if (!("privateKey" in pair)) throw new TypeError("no pair");
+
+const proving = dpop({ key: pair });
+const signing = signRequests({
+  alg: "hmac-sha256",
+  key: secret,
+  keyId: "orders-app",
+  components: ["authorization", "dpop"],
+});
+
+const clientWith = (middleware: ClientMiddleware[]) =>
+  createClient<Routes>({
+    baseUrl: "http://localhost:3000",
+    auth: { token: () => "demo-token-not-a-real-secret" },
+    // Send a POST again once, 100 ms after a 503.
+    retry: {
+      attempts: 1,
+      methods: ["POST"],
+      on: [503],
+      baseMs: 100,
+      jitter: 0,
+    },
+    middleware,
+  });
+
+// The signer last: nothing after it changes the request.
+const api = clientWith([proving, signing]);
+const order = await api.post("/orders", {
+  body: { id: "order-1" },
+});
+console.log("Signer last:", order.status, order.data);
+
+// The signer first: dpop() then rewrites Authorization.
+const early = signRequests({
+  alg: "hmac-sha256",
+  key: secret,
+  keyId: "orders-app",
+  components: ["authorization"],
+});
+const wrong = clientWith([early, proving]);
+const refused = await wrong.post("/orders", {
+  body: { id: "order-2" },
+});
+const { status, error } = refused;
+console.log("Signer first:", status, error);
+```
+
+```sh title="Terminal"
+bun client.ts
+```
+
+```text title="You should see"
+POST /orders: 503, retry 1 of 1 in 100 ms
+Signer last: 200 {
+  accepted: "order-1",
+  attempt: 2,
+}
+Signer first: 401 {
+  code: "signature-components",
+}
+```
+
+The server's terminal shows both attempts of the first order passing every check:
+
+```text
+order-1, attempt 1: DPoP
+order-1, attempt 2: DPoP
+```
+
+- **`auth`** set `Authorization: Bearer <token>` before any middleware ran. `dpop()` turned it into `Authorization: DPoP <token>` and added a proof bound to the token.
+- **`signRequests()`**, last, signed the request as it went out, proof included.
+- **The retry** after the 503 was proved and signed again, with a new proof and a new nonce, so the server accepted it.
+- **With the signer first**, the proof did not exist yet when it signed, and `dpop()` rewrote the `Authorization` header it had covered. The server refused it.
+
+## The order of the middleware
+
+1. **Anything that changes the request**: headers, the URL, the body.
+2. **`dpop()`**, which rewrites `Authorization` and adds `DPoP`.
+3. **`signRequests()`**, last, so it signs exactly what is sent.
+
+A middleware placed after the signer that changes a covered header, or the URL, breaks the signature. `withContentDigest()` is for a client that does not sign: `signRequests()` adds the digest itself.
+
+## Next
+
+[Bind access tokens to a key with DPoP](/signatures/dpop/) explains what the proof gives the server.

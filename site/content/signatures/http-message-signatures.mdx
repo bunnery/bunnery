@@ -1,0 +1,149 @@
+---
+title: HTTP message signatures explained
+navTitle: HTTP message signatures
+description: "What RFC 9421 signs: the components of a request, the signature base, Signature-Input and its parameters, with a script that prints each one as Bun builds it."
+related:
+  - /signatures/quick-start/
+  - /signatures/how-to/sign-with-a-shared-secret/
+  - /signatures/how-to/verify-signed-webhooks/
+---
+
+An HTTP message signature (RFC 9421) proves who sent a request and that the parts it covers are unchanged. It does not sign the request's bytes as they travel, which proxies and libraries change all the time. It signs a short text that both sides build from the request the same way: the **signature base**. This page builds one with @bunnery/signatures and prints each piece, so you can see what a signature covers and why one fails.
+
+## The three fields
+
+A signed request carries up to three extra headers:
+
+- **`Content-Digest`**: a hash of the body (RFC 9530). The signature covers this field, not the body itself, so the body is checked by its hash.
+- **`Signature-Input`**: what the signature covers, and its parameters: when it was made, when it expires, a nonce, the key's id and a tag.
+- **`Signature`**: the signature over the signature base, in base64.
+
+Each field can hold several signatures, each under a **label** such as `sig1`. The label means nothing: a proxy may rename it. To tell several signatures apart, give each a **tag**.
+
+## The components
+
+A signature covers a list of **components**. Derived components start with `@` and come from the request line: `@method`, `@target-uri` (the full URL), `@authority` (the host), `@scheme`, `@path`, `@query` and `@request-target`. Field components are header names, in lower case, such as `content-type`.
+
+`signRequest` covers `@method` and `@target-uri` always, and `content-digest` and `content-type` when there is a body. Pass `components` to cover more, such as `authorization`.
+
+## 1. Make a project
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
+
+```sh title="Terminal"
+mkdir signature-base
+cd signature-base
+bun init -y
+bun add @bunnery/signatures
+```
+
+## 2. Print each piece
+
+Create `base.ts`. It signs an order with a fixed time and nonce, prints the fields, reads `Signature-Input` back, prints the signature base, and checks the request again with its query re-ordered:
+
+```ts title="base.ts" from="examples/docs/signatures/http-message-signatures/base.ts"
+import {
+  parseSignatureInput,
+  signatureBase,
+  signRequest,
+} from "@bunnery/signatures";
+import { verifyRequestSignature } from "@bunnery/signatures/server";
+
+// A secret both sides hold, so the server can check below.
+const secret = crypto.getRandomValues(new Uint8Array(32));
+
+const origin = "https://api.example.com";
+const url = `${origin}/orders?page=2&size=10`;
+const order = new Request(url, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: '{"item":"bread"}',
+});
+
+// A fixed time and nonce, so the output matches.
+const now = Date.UTC(2027, 0, 4, 9);
+const signed = await signRequest(order, {
+  alg: "hmac-sha256",
+  key: secret,
+  keyId: "orders-app",
+  tag: "orders",
+  nonce: "a1b2c3",
+  now,
+});
+
+// 1. The fields signRequest added.
+const { headers } = signed;
+const digest = headers.get("content-digest");
+console.log("Content-Digest:", digest);
+const field = headers.get("signature-input") ?? "";
+console.log("Signature-Input:", field);
+const signature = headers.get("signature") ?? "";
+console.log("Signature:", signature.length, "characters");
+
+// 2. The same field, read back.
+const input = parseSignatureInput(field)?.get("sig1");
+console.log(input?.components, input?.params);
+
+// 3. The text that was signed.
+if (input) console.log(signatureBase(signed, input));
+
+// 4. The query re-ordered on the way: the base differs.
+const reordered = `${origin}/orders?size=10&page=2`;
+const parts = {
+  method: "POST",
+  url: reordered,
+  headers,
+  body: await signed.bytes(),
+};
+const keys = () => secret;
+const options = { alg: "hmac-sha256", keys, now } as const;
+const result = verifyRequestSignature(parts, options);
+if (!result.ok) {
+  console.log(result.code);
+  console.log(result.base);
+}
+```
+
+```sh title="Terminal"
+bun base.ts
+```
+
+```text title="You should see"
+Content-Digest: sha-256=:57658mK+CBD8KG9vXLN2KfInYzsHpmQfY50c+b12wVs=:
+Signature-Input: sig1=("@method" "@target-uri" "content-digest" "content-type");created=1799053200;expires=1799053260;nonce="a1b2c3";keyid="orders-app";tag="orders"
+Signature: 51 characters
+[ "@method", "@target-uri", "content-digest", "content-type" ] {
+  created: 1799053200,
+  expires: 1799053260,
+  nonce: "a1b2c3",
+  keyid: "orders-app",
+  alg: undefined,
+  tag: "orders",
+}
+"@method": POST
+"@target-uri": https://api.example.com/orders?page=2&size=10
+"content-digest": sha-256=:57658mK+CBD8KG9vXLN2KfInYzsHpmQfY50c+b12wVs=:
+"content-type": application/json
+"@signature-params": ("@method" "@target-uri" "content-digest" "content-type");created=1799053200;expires=1799053260;nonce="a1b2c3";keyid="orders-app";tag="orders"
+signature-invalid
+"@method": POST
+"@target-uri": https://api.example.com/orders?size=10&page=2
+"content-digest": sha-256=:57658mK+CBD8KG9vXLN2KfInYzsHpmQfY50c+b12wVs=:
+"content-type": application/json
+"@signature-params": ("@method" "@target-uri" "content-digest" "content-type");created=1799053200;expires=1799053260;nonce="a1b2c3";keyid="orders-app";tag="orders"
+```
+
+## What happened
+
+- **`Signature-Input`** lists the four covered components, then the parameters: `created` and `expires` in seconds since 1970, a minute apart by default; the `nonce`; the `keyid`; and the `tag`.
+- **`parseSignatureInput`** read the field back into its components and parameters, by label.
+- **The signature base** has one line per component, its name in quotes and its value, then a last line, `@signature-params`, which is the `Signature-Input` member itself. So the parameters are signed too: changing the expiry breaks the signature.
+- **The re-ordered query** gave another `@target-uri` line, so the signature did not verify. `result.base` is the base the server built: compare it with the sender's, and the line that differs is the cause.
+
+## Why the base, and not the bytes
+
+A request passes through proxies, load balancers and libraries that change it in harmless ways: they add headers, re-order them and change the case of their names. Signing the bytes would break on all of that. The signature base names only what matters, in a fixed form, so both sides build the same text from requests that differ in ways that do not matter, and different text from requests that differ in ways that do.
+
+## Next
+
+[Sign HTTP requests with an HMAC secret in Bun](/signatures/how-to/sign-with-a-shared-secret/) signs and checks real requests on a Bun server.

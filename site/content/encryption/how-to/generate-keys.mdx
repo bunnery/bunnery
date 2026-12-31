@@ -1,0 +1,135 @@
+---
+title: Generate an encryption key pair for Bun
+navTitle: Generate keys
+description: Make a @bunnery/encryption key pair with the bunnery-encryption keygen command or in code, give it an id, and keep the private key out of browsers and git.
+related:
+  - /encryption/quick-start/
+  - /encryption/how-to/replace-a-key/
+  - /encryption/how-to/keep-a-value-encrypted/
+---
+
+Encryption with @bunnery/encryption needs two keys. The **public key** encrypts, and every browser may have it. The **private key** decrypts, and only your server may have it. In this guide you make a pair with the command, check that the two halves belong together, and make one pair for each environment in code.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir key-pairs
+cd key-pairs
+bun init -y
+bun add @bunnery/encryption
+```
+
+## 2. Make a pair with the command
+
+```sh title="Terminal"
+bunx @bunnery/encryption keygen --id 2027 > .env
+```
+
+The command prints two lines for the environment, and writes nothing to disk. The `>` saves them to a file named `.env`, which Bun reads each time it starts. The file looks like this, with longer keys:
+
+```text
+# The server's secret. Never commit it or send it to a browser.
+ENCRYPTION_PRIVATE_KEYS=bxk1.2027.…
+
+# The frontend's key. Not a secret.
+ENCRYPTION_PUBLIC_KEY=bxp1.2027.…
+```
+
+- **`bxk1.`** starts every private key, and **`bxp1.`** every public key.
+- **`2027`** is the key's **id**: a name for the pair, of 1 to 32 letters, digits, `_` or `-`. Without `--id`, the command names the pair after the day, with four random characters after it.
+- **The rest** is the key itself, with a checksum at its end. A key cut short by a copy is refused.
+
+The id travels in clear in every encrypted message, so your server knows which key opens it. Give it a name that says which pair it is, and nothing secret.
+
+## 3. Check the pair
+
+Create `keys.ts`. It loads both keys, encrypts a word with one and opens it with the other:
+
+```ts title="keys.ts" from="examples/docs/encryption/how-to/generate-keys/keys.ts"
+import { createEncryptor } from "@bunnery/encryption";
+import { createDecryptor } from "@bunnery/encryption/server";
+
+// Bun reads both lines from .env as it starts.
+const keys = Bun.env.ENCRYPTION_PRIVATE_KEYS ?? "";
+const publicKeys = Bun.env.ENCRYPTION_PUBLIC_KEY ?? "";
+
+// A missing, damaged or swapped key throws here.
+const decryptor = createDecryptor({ keys });
+const encryptor = createEncryptor({ publicKeys });
+
+const purpose = "test";
+const value = "hello";
+const sealed = await encryptor.encrypt(value, { purpose });
+const opened = await decryptor.decrypt(sealed, { purpose });
+
+const [key] = decryptor.stats();
+console.log("Key id:", key?.id);
+console.log("Pair works:", opened === value);
+```
+
+```sh title="Terminal"
+bun keys.ts
+```
+
+```text title="You should see"
+Key id: 2027
+Pair works: true
+```
+
+- **`createDecryptor`** takes the private key, and **`createEncryptor`** the public one. Each refuses a key of the other kind as it is made, so a mistake stops your app as it starts, never on a visitor's request.
+- **`decryptor.stats()`** lists the server's keys by id, with how many messages each has opened.
+
+## 4. Make pairs in code
+
+A deploy script can make the pairs itself, with `generateEncryptionKeys`. It does what the command does. Create `make-keys.ts`, which makes one pair for staging and one for production:
+
+```ts title="make-keys.ts" from="examples/docs/encryption/how-to/generate-keys/make-keys.ts"
+import { generateEncryptionKeys } from "@bunnery/encryption/server";
+
+const environments = ["staging", "production"];
+
+for (const name of environments) {
+  const id = `${name}-2027`;
+  const pair = generateEncryptionKeys({ id });
+
+  // The public key is no secret: the page's build reads it.
+  const file = `${name}.public-key`;
+  await Bun.write(file, pair.publicKey);
+
+  // Hand pair.privateKey to this environment's secret
+  // store here. Never print it, and never log it.
+  console.log(`${pair.id}: public key in ${file}`);
+}
+```
+
+```sh title="Terminal"
+bun make-keys.ts
+```
+
+```text title="You should see"
+staging-2027: public key in staging.public-key
+production-2027: public key in production.public-key
+```
+
+`generateEncryptionKeys` returns the pair's `id`, its `privateKey` and its `publicKey`. Each environment gets a pair of its own, so a message encrypted for staging does not open in production: the server answers it with the code `UNKNOWN_KEY`, which names the cause.
+
+## Keep the private key private
+
+- **Keep it out of git.** `bun init` has already told git to leave `.env` out. Check that any other file you keep a key in is in `.gitignore` too.
+- **Keep it out of the page.** Only the public key goes into your frontend. If a `bxk1.` key ever reaches a browser, `createEncryptor` refuses it, and you should make a new pair.
+- **Add `bxk1.` to your secret scanner.** A scanner that looks for that text in your commits finds a private key before it is pushed.
+- **Put it in your host's secret settings** for a real server, and make a separate pair there. The pair in `.env` is for your own computer.
+
+## Not working?
+
+**`TypeError: No key was given`.** The variable is missing. Check that `.env` is in the folder you run `bun` in.
+
+**`TypeError: A private key (bxk1.…) was given where a public key belongs`.** The two lines were swapped. Put the `bxk1.` key on the server, and the `bxp1.` key in the page.
+
+**`TypeError: A key here is "bxk1.<id>.<base64url>"`.** The key is damaged, often cut short by a copy, or a public key was given to the server. Copy the whole line again.
+
+## Next
+
+[Serve a public key that apps can reload](/encryption/how-to/serve-the-public-key/) gives the public key to an app that cannot have it built in. [Replace an encryption key without downtime](/encryption/how-to/replace-a-key/) changes a pair while people use your page.

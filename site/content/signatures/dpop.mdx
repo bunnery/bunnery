@@ -1,0 +1,218 @@
+---
+title: Bind access tokens to a key with DPoP
+navTitle: DPoP
+description: "What DPoP does for a bearer token: the client proves it holds a key with each call, so a stolen token alone is refused. Make and check proofs in Bun, RFC 9449."
+related:
+  - /signatures/how-to/use-private-key-jwt/
+  - /signatures/http-message-signatures/
+  - /signatures/how-to/stop-replayed-requests/
+---
+
+An ordinary access token is a bearer token: whoever holds it can use it. One copied from a log, a browser's storage or a proxy works for anyone, until it expires. DPoP (RFC 9449) binds the token to a key pair the client holds. With each call, the client sends a short proof signed with its private key, for that call's method and URL. Your API accepts the token only with a proof made by the key it is bound to, so a stolen token alone is refused.
+
+This page runs a token endpoint and an API that do this, and a client that calls them, then tries the token with another key.
+
+## How it works
+
+1. **The client makes a key pair** and keeps it. In a browser, the private half can be non-extractable: the page can sign with it, and nothing can read it out, not even the page's own code.
+2. **At the token endpoint**, the client sends a proof that names no token. The server issues a token bound to the proof's key, by the key's thumbprint (`jkt`), a hash of its public half.
+3. **At the API**, each call carries the token in `Authorization: DPoP <token>` and a fresh proof in the `DPoP` header. The proof names the method, the URL, a hash of the token (`ath`) and a unique id (`jti`).
+4. **The API checks** that the proof was signed by the key the token is bound to, for this call, recently, and that its `jti` is new.
+
+## 1. Make a project
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
+
+```sh title="Terminal"
+mkdir dpop-tokens
+cd dpop-tokens
+bun init -y
+bun add @bunnery/signatures zod
+```
+
+## 2. Write the token endpoint and the API
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/signatures/dpop/server.ts"
+import { memoryReplayStore, verifyDpopProof } from "@bunnery/signatures/server";
+
+// The address clients call, as the proofs name it.
+const origin = "http://localhost:3000";
+
+// Each token you issued, and the key it is bound to.
+const boundTo = new Map<string, string>();
+
+function refuse(code: string) {
+  return Response.json({ code }, { status: 401 });
+}
+
+// A proof is good once: keep its id while it could pass,
+// its age limit of 300 seconds plus 30 of clock skew.
+const replay = memoryReplayStore();
+function firstUse(jti: string) {
+  return replay.claim(`dpop:${jti}`, 330_000);
+}
+
+// The token endpoint: a proof with no token yet.
+async function issueToken(request: Request) {
+  const proof = request.headers.get("dpop") ?? "";
+  const url = `${origin}/token`;
+  const options = { method: "POST", url };
+  const result = verifyDpopProof(proof, options);
+  if (!result.ok) return refuse(result.code);
+  const fresh = await firstUse(result.jti);
+  if (!fresh) return refuse("dpop-replay");
+
+  const token = crypto.randomUUID();
+  boundTo.set(token, result.jkt);
+  return Response.json({ token, type: "DPoP" });
+}
+
+// The API: the token, and a proof made with its key.
+async function listOrders(request: Request) {
+  const header = request.headers.get("authorization");
+  const token = header?.replace(/^DPoP /, "") ?? "";
+  const jkt = boundTo.get(token);
+  if (!jkt) return refuse("unknown-token");
+
+  const proof = request.headers.get("dpop") ?? "";
+  const result = verifyDpopProof(proof, {
+    method: "GET",
+    url: `${origin}/orders`,
+    accessToken: token,
+    jkt,
+  });
+  if (!result.ok) return refuse(result.code);
+  const fresh = await firstUse(result.jti);
+  if (!fresh) return refuse("dpop-replay");
+
+  return Response.json({ orders: ["bread", "milk"] });
+}
+
+Bun.serve({
+  port: 3000,
+  routes: {
+    "/token": { POST: issueToken },
+    "/orders": { GET: listOrders },
+  },
+});
+
+console.log("Listening on http://localhost:3000");
+```
+
+- **`verifyDpopProof`** checks the proof: its form, its signature with the public key it carries, the method and URL (`htm` and `htu`, query aside), its age (five minutes at most), and with `accessToken` and `jkt`, the token's hash and the key's thumbprint. It answers `ok` with the key's `jkt` and the proof's `jti`, or a `code`.
+- **`boundTo`** stands in for wherever you keep tokens. A real token is usually a JWT that holds the thumbprint itself, in `cnf.jkt`.
+- **`firstUse`** claims each proof's `jti` once, so a proof copied on its way cannot be sent again.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+## 3. Call it, as the client
+
+Create `client.ts`, and run it in a second terminal, in the same folder:
+
+```ts title="client.ts" from="examples/docs/signatures/dpop/client.ts"
+import { createDpopProof } from "@bunnery/signatures";
+import { z } from "zod";
+
+const origin = "http://localhost:3000";
+const tokenUrl = `${origin}/token`;
+const ordersUrl = `${origin}/orders`;
+
+// A key pair the client cannot export, only use.
+const { subtle } = crypto;
+const algorithm = { name: "Ed25519" };
+async function newKey() {
+  const pair = await subtle.generateKey(algorithm, false, ["sign", "verify"]);
+  // Ed25519 makes a pair: this check tells TypeScript so.
+  if ("privateKey" in pair) return pair;
+  throw new TypeError("no pair");
+}
+const key = await newKey();
+
+// 1. Ask for a token, with a proof and no token yet.
+const proof = await createDpopProof({
+  key,
+  method: "POST",
+  url: tokenUrl,
+});
+const issued = await fetch(tokenUrl, {
+  method: "POST",
+  headers: { dpop: proof },
+});
+const Issued = z.object({ token: z.string(), type: z.string() });
+const { token, type } = Issued.parse(await issued.json());
+console.log("Token:", issued.status, type);
+
+// 2. Call the API: the token, and a proof for this call.
+async function listOrders(label: string, proof?: string) {
+  const headers: Record<string, string> = {
+    authorization: `DPoP ${token}`,
+  };
+  if (proof) headers.dpop = proof;
+  const response = await fetch(ordersUrl, { headers });
+  const { status } = response;
+  console.log(label, status, await response.json());
+}
+
+const call = (pair: CryptoKeyPair) =>
+  createDpopProof({
+    key: pair,
+    method: "GET",
+    url: ordersUrl,
+    accessToken: token,
+  });
+
+const fresh = await call(key);
+await listOrders("With its key:", fresh);
+await listOrders("Same proof again:", fresh);
+
+// 3. Someone who stole the token, with a key of their own.
+const thief = await newKey();
+await listOrders("Stolen token:", await call(thief));
+await listOrders("No proof:");
+```
+
+```sh title="Terminal"
+bun client.ts
+```
+
+```text title="You should see"
+Token: 200 DPoP
+With its key: 200 {
+  orders: [ "bread", "milk" ],
+}
+Same proof again: 401 {
+  code: "dpop-replay",
+}
+Stolen token: 401 {
+  code: "dpop-key-mismatch",
+}
+No proof: 401 {
+  code: "dpop-proof-invalid",
+}
+```
+
+## What happened
+
+- **The token** was issued to the key that signed the first proof.
+- **The call with a fresh proof** from that key was accepted.
+- **The same proof sent again** was refused, because its `jti` had been claimed.
+- **The token with a proof from another key** was refused with `dpop-key-mismatch`: the thief has the token, but not the key.
+- **The token with no proof** was refused too.
+
+## What DPoP is not
+
+- **It does not stop a client whose key is stolen**, or code running in the client's own page. A non-extractable key cannot be copied out, but a script on the page can still ask it to sign.
+- **It does not sign the body.** A proof covers the method, the URL and the token. To cover the body as well, sign the request: [HTTP message signatures explained](/signatures/http-message-signatures/).
+- **It needs a fresh proof for every call**, retries included. `dpop()` from `@bunnery/signatures/client` makes one for each request a @bunnery/client client sends.
+
+## Next
+
+[Authenticate with private_key_jwt, not a secret](/signatures/how-to/use-private-key-jwt/) lets a client prove who it is at the token endpoint with a key too.

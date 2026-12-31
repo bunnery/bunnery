@@ -170,14 +170,14 @@ Banned: cidr:203.0.113.0/24 (scanner)
 Bans left: 0
 ```
 
-- **`security.ban()`** bans an address, a range, or a signed-in `user`. `duration: null` bans until you lift it.
+- **`security.ban()`** bans an address, a range, or a signed-in `user`. `duration: null` bans until you lift it. [Ban a user account, not an IP address](/security/how-to/ban-a-user-account/) bans an account wherever it signs in from.
 - **`security.bans()`** lists every ban in force. Each has an `id`, which names what is banned.
 - **`security.unban()`** takes that `id` and lifts the ban.
 
 ## What else to know
 
 - **Bans live in memory.** When your server restarts, they are gone. To keep them, and to share them between several copies of your app, give @bunnery/security a [shared store](/security/shared-state/).
-- **Repeat offenders are banned for longer.** @bunnery/security also keeps a score for each address, which serious events raise. A high score earns a ban of one hour, then six, then 36, and so on.
+- **Repeat offenders are banned for longer.** @bunnery/security also keeps a score for each address, which serious events raise. A high score earns a ban of one hour, then six, then 36, and so on. [Escalating bans for repeat offenders in Bun](/security/offence-score/) shows the score at work.
 - **Your own computer and network are never banned by address.** That is the built-in `internal` list, from [Block or allow an IP address](/security/allow-and-deny/).
 
 ## Next

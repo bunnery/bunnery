@@ -1,0 +1,143 @@
+---
+title: Stop form spam with a hidden honeypot field
+navTitle: Honeypot field
+description: Add a field people never see to your Bun app's forms. Bots fill it in, so @bunnery/security can refuse the post and ban the sender, with no CAPTCHA to solve.
+related:
+  - /security/how-to/catch-scanners-with-a-honeypot/
+  - /security/how-to/add-a-captcha-to-a-form/
+  - /security/request-rules/
+---
+
+Spam bots fill in every field of every form they find. A honeypot field uses that: it is a field your page hides, so a person never sees it and leaves it empty, and a bot fills it in. In this guide your sign-up form gets one. A post with it filled is refused, and the sender is banned from your whole site, while people sign up with nothing extra to solve.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir signup-app
+cd signup-app
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Write the server
+
+Create `server.ts`. `trapField()` makes the hidden field's HTML, the page puts it in the form, and the handler checks it with `isTrapFilled()`:
+
+```ts title="server.ts" from="examples/docs/security/how-to/add-a-honeypot-field/server.ts"
+import { createSecurity, isTrapFilled, trapField } from "@bunnery/security";
+import { requestSecurity } from "@bunnery/security/http";
+import { withSecurity } from "@bunnery/security/serve";
+
+const security = createSecurity({ policy: {} });
+const trap = trapField({ name: "website" });
+
+// The page, with the hidden field in the form.
+const page = `<form method="post" action="/signup">
+  <label>E-mail <input name="email" type="email"></label>
+  ${trap.html}
+  <button>Sign up</button>
+</form>`;
+
+async function app(request: Request) {
+  if (request.method === "GET") {
+    const headers = { "Content-Type": "text/html" };
+    return new Response(page, { headers });
+  }
+  // A form posts its fields URL-encoded.
+  const form = new URLSearchParams(await request.text());
+  if (isTrapFilled(form, trap.name)) {
+    const facts = requestSecurity(request)?.facts;
+    if (facts) await security.signal(facts, "trap.filled");
+    return new Response("Could not sign you up\n", {
+      status: 400,
+    });
+  }
+  return new Response("Signed up!\n");
+}
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, app, { trustProxy: "loopback" }),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+Open `http://localhost:3000/signup` in your browser. You see the e-mail field and the button, and no other field.
+
+## 3. Post as a person and as a bot
+
+Create `try.ts`. A person posts with the hidden field empty. A bot posts with it filled, then comes back:
+
+```ts title="try.ts" from="examples/docs/security/how-to/add-a-honeypot-field/try.ts"
+const url = "http://localhost:3000/signup";
+
+type Fields = Record<string, string>;
+
+async function post(from: string, fields: Fields) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "X-Forwarded-For": from },
+    body: new URLSearchParams(fields),
+  });
+  return `${response.status} ${(await response.text()).trim()}`;
+}
+
+async function visit(from: string) {
+  const response = await fetch(url, {
+    headers: { "X-Forwarded-For": from },
+  });
+  await response.body?.cancel();
+  return `${response.status} ${response.statusText}`;
+}
+
+// A person leaves the hidden field empty.
+const person = { email: "ada@example.com", website: "" };
+console.log(`person: ${await post("198.51.100.4", person)}`);
+
+// A bot fills in every field it finds.
+const bot = { email: "x@example.com", website: "http://spam" };
+console.log(`bot: ${await post("203.0.113.9", bot)}`);
+console.log(`bot, next visit: ${await visit("203.0.113.9")}`);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+person: 200 Signed up!
+bot: 400 Could not sign you up
+bot, next visit: 403 Forbidden
+```
+
+The bot's post is refused by your code, and its next request of any kind is refused by @bunnery/security before your code runs.
+
+## What the code does
+
+- **`trapField({ name: "website" })`** makes the field. Its `html` is an input moved off the screen, hidden from screen readers (`aria-hidden`), skipped by the Tab key, and marked `autocomplete="off"` so the browser does not fill it in.
+- **`name: "website"`** is a name a bot expects to fill. Pick a name your form does not use.
+- **`isTrapFilled(form, trap.name)`** is `true` when the field holds anything but spaces. It reads `FormData`, `URLSearchParams` or an object of fields.
+- **`security.signal(facts, "trap.filled")`** tells the guard. A filled trap weighs 10 points, enough for a ban at once.
+- **The answer stays plain.** Refuse the post as you would any bad form, so the bot learns nothing about the trap.
+
+A honeypot stops the bots that fill in every field. A bot written for your form leaves it empty: add a CAPTCHA for those ([Add a CAPTCHA to a form](/security/how-to/add-a-captcha-to-a-form/)).
+
+## Before you go live
+
+1. **Name your real proxy** in place of `"loopback"`, so the ban falls on the bot and not on your proxy. [Rate limit real visitors behind a proxy](/security/behind-a-proxy/) shows how.
+2. **Use the field as `trapField()` makes it.** It hides the field from sight, from screen readers and from the Tab key at once, so no person fills it in by mistake.
+
+## Next
+
+[Catch scanners with a honeypot](/security/how-to/catch-scanners-with-a-honeypot/) sets the same kind of trap for programs that probe your paths.

@@ -1,0 +1,157 @@
+---
+title: Recognise an internal service by its certificate
+navTitle: Services by certificate
+description: Name a sibling service by its client certificate's thumbprint, replace that certificate without a gap, and test it in bun test with no TLS handshake.
+related:
+  - /security/how-to/trust-your-own-services/
+  - /common/client-certificates/
+  - /security/how-to/connect-agents-with-certificates/
+---
+
+Your own services call each other from a few addresses, and an address-based limit would soon refuse them. [Let your own services past rate limits](/security/how-to/trust-your-own-services/) names a service by a token it sends. When your services already present client certificates (mTLS), @bunnery/security can name a service by its certificate instead, with nothing secret in the policy and nothing to send on each call.
+
+## When you need it
+
+Use it when the calls between your services go over mTLS: a service mesh, a proxy that checks certificates, or [@bunnery/common's mTLS](/common/client-certificates/). A recognised service is exempt from address lists, bans, counted rules and limits, and its egress address is never counted against anybody.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir services-by-certificate
+cd services-by-certificate
+bun init -y
+bun add @bunnery/security @bunnery/common
+```
+
+The test makes throwaway certificates with `openssl`, which must be on your `PATH`.
+
+## 2. Write the API
+
+Create `app.ts`. It takes the thumbprints of the reports service's certificates, so the test can try several:
+
+```ts title="app.ts" from="examples/docs/security/how-to/recognise-a-service-by-certificate/app.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
+import { securityMiddleware } from "@bunnery/security/http";
+
+// Your API, given the reports service's certificates:
+// each one's thumbprint, `x5t#S256:` and 43 characters.
+export function makeApp(certificates: string[]) {
+  const security = createSecurity<BunRequest>({
+    policy: {
+      // Three requests a minute for each address.
+      limits: [{ id: "per-ip", limit: 3, window: "1m" }],
+      serviceIdentity: {
+        services: [{ id: "reports", certificate: certificates }],
+      },
+    },
+    logger: () => {},
+  });
+  const app = new BunHttpAdapter(0, { logger: () => {} });
+  app.use(securityMiddleware(security, { router: app }));
+  const numbers = "Here are the numbers";
+  app.get("/numbers", (_req, res) => res.send(numbers));
+  return app;
+}
+```
+
+- **`certificate`** lists the thumbprints that name the service: `x5t#S256:` and the SHA-256 of the certificate's DER, in 43 base64url characters. A hex fingerprint is refused when the policy compiles, with the value written the right way in the message.
+- **Two thumbprints** let the service present either certificate while one is replaced. One certificate names one service.
+- **Where the certificate comes from**: through `serveMtls()` from `@bunnery/common/mtls`, the front's verified certificate; behind a proxy that checks it, `forwardedClientCertificate({ from, proxies })` registered before the engine. A plain `Bun.serve` cannot say which certificate it verified, so no service matches one there.
+- **`securityMiddleware`** decides every stage at once, so the exemptions all apply. Under `installSecurity()`, the early stage runs before the certificate is read: the address lists, address bans and limits there still count the service.
+
+## 3. Write the test
+
+Create `service.test.ts`. A socket-free `fetch()` sets the certificate on the request, as the mTLS front would hand it on, so no handshake is needed:
+
+```ts title="service.test.ts" from="examples/docs/security/how-to/recognise-a-service-by-certificate/service.test.ts"
+import { X509Certificate } from "node:crypto";
+import { afterAll, expect, test } from "bun:test";
+import { testCa } from "@bunnery/common/mtls/testing";
+import { makeApp } from "./app";
+
+// A throwaway authority, made with openssl: the reports
+// service's old and new certificates, and a stranger's.
+const ca = testCa({ name: "Example internal CA" });
+const old = ca.client("reports-2026");
+const next = ca.client("reports-2027");
+const stranger = ca.client("someone-else");
+afterAll(() => ca.cleanup());
+
+const thumbprint = (pem: { thumbprint: string }) =>
+  `x5t#S256:${pem.thumbprint}`;
+
+// Four calls from one address, with a certificate or none.
+type App = ReturnType<typeof makeApp>;
+async function fourCalls(app: App, pem?: string) {
+  const statuses = [];
+  for (let i = 0; i < 4; i++) {
+    const response = await app.fetch("/numbers", {
+      remoteAddress: "192.0.2.10",
+      // As the mTLS front would hand it on.
+      clientCertificate: pem ? new X509Certificate(pem) : undefined,
+    });
+    statuses.push(response.status);
+  }
+  return statuses;
+}
+
+const passed = [200, 200, 200, 200];
+const limited = [200, 200, 200, 429];
+
+test("the service is not limited; others are", async () => {
+  const list = [thumbprint(old)];
+  expect(await fourCalls(makeApp(list), old.cert)).toEqual(passed);
+  const strangers = await fourCalls(makeApp(list), stranger.cert);
+  expect(strangers).toEqual(limited);
+  expect(await fourCalls(makeApp(list))).toEqual(limited);
+});
+
+test("while it is replaced, both certificates work", async () => {
+  const both = [thumbprint(old), thumbprint(next)];
+  const app = makeApp(both);
+  expect(await fourCalls(app, old.cert)).toEqual(passed);
+  expect(await fourCalls(app, next.cert)).toEqual(passed);
+});
+
+test("after it, only the new one", async () => {
+  const app = makeApp([thumbprint(next)]);
+  expect(await fourCalls(app, next.cert)).toEqual(passed);
+  // The old one is a stranger's now: limited.
+  expect(await fourCalls(app, old.cert)).toEqual(limited);
+});
+```
+
+- **`testCa()`** from `@bunnery/common/mtls/testing` makes an authority and client certificates in a temporary folder. Each one has its `thumbprint`, `cert` and `key`.
+- **`clientCertificate`** in `fetch()`'s options is an `X509Certificate` or its DER.
+- **`remoteAddress`** is the address the calls come from, one for all of them, so the limit of three would refuse the fourth.
+
+## 4. Run it
+
+```sh title="Terminal"
+bun test
+```
+
+Among what it prints, you should see these lines:
+
+```text
+(pass) the service is not limited; others are
+(pass) while it is replaced, both certificates work
+(pass) after it, only the new one
+ 3 pass
+ 0 fail
+```
+
+## Replacing the certificate
+
+1. Issue the new certificate, and add its thumbprint beside the old one in the policy.
+2. Deploy the policy, then the service with its new certificate.
+3. Once no call presents the old one, remove its thumbprint.
+
+The thumbprint of a PEM file is `thumbprintOf(pem)` from `@bunnery/common/mtls`, after `x5t#S256:`.
+
+## Next
+
+- [Connect security agents with client certificates](/security/how-to/connect-agents-with-certificates/): the same thumbprints for the control plane's agents.
+- [Verify client certificates with mTLS in Bun](/common/client-certificates/): the server side of the handshake.

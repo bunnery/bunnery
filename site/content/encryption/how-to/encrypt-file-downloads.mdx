@@ -1,0 +1,173 @@
+---
+title: Download an encrypted file in the browser
+navTitle: Encrypt file downloads
+description: Send a PDF or any other file from a Bun route encrypted, open it in the page with encryptedFetch, and save it under its real name, hidden on the way.
+related:
+  - /encryption/how-to/encrypt-file-uploads/
+  - /encryption/how-to/encrypt-a-whole-request/
+  - /common/responses/
+---
+
+A blood test result is private, and so is its file name. A route that sends it with `res.download()` gives both to anything that passes the reply on. In this guide your Bun server sends the file encrypted, from the same route you would write for a plain download, and the page opens it and saves it under its real name.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. If you have not sent an encrypted request before, start with [Encrypt whole requests and replies in Bun](/encryption/how-to/encrypt-a-whole-request/).
+
+## 1. Make a project, a key pair and a file
+
+```sh title="Terminal"
+mkdir private-results
+cd private-results
+bun init -y
+bun add @bunnery/encryption @bunnery/common
+bunx @bunnery/encryption keygen > .env
+echo "Blood test: normal" > report.txt
+```
+
+The last line makes the file to send. A PDF or any other file works the same way.
+
+## 2. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/encryption/how-to/encrypt-file-downloads/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { encryptedRoute } from "@bunnery/encryption/http";
+import { createDecryptor } from "@bunnery/encryption/server";
+import { join } from "node:path";
+
+const keys = Bun.env.ENCRYPTION_PRIVATE_KEYS!;
+const decryptor = createDecryptor({ keys });
+
+// The file to send, beside this one.
+const report = join(import.meta.dir, "report.txt");
+
+const app = new BunHttpAdapter();
+app.use("/api", encryptedRoute(decryptor));
+
+// An ordinary download, and the name to save it under.
+app.get("/api/reports/42", async (_req, res) => {
+  await res.download(report, "blood-test-2027.txt");
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000");
+```
+
+- **`encryptedRoute`** encrypts everything the routes under `/api` answer, so the route stays an ordinary download.
+- **`res.download`** sends the file, with a `Content-Disposition` header that names it `blood-test-2027.txt`. `res.sendFile()`, a `Blob`, a `Bun.file()`, a `Buffer` or a stream are encrypted the same way.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+## 3. Download the file
+
+Create `page.ts`, and run it in a second terminal, in the same folder. It downloads the file, keeps a copy of the reply as someone on the way could, and saves the file in a `downloads` folder:
+
+```ts title="page.ts" from="examples/docs/encryption/how-to/encrypt-file-downloads/page.ts"
+import { createEncryptor, encryptedFetch } from "@bunnery/encryption";
+
+const publicKeys = Bun.env.ENCRYPTION_PUBLIC_KEY!;
+const encryptor = createEncryptor({ publicKeys });
+
+// What someone between the server and the page can copy.
+let copy = "";
+const secureFetch = encryptedFetch(encryptor, {
+  fetch: async (request) => {
+    const response = await fetch(request);
+    const headers = [...response.headers].join("\n");
+    copy = headers + (await response.clone().text());
+    return response;
+  },
+});
+
+const url = "http://localhost:3000/api/reports/42";
+const response = await secureFetch(url);
+const file = await response.blob();
+
+// The name travels inside the encrypted reply.
+const { headers } = response;
+const disposition = headers.get("content-disposition") ?? "";
+const named = /filename="?([^";]+)/.exec(disposition);
+const name = named?.[1] ?? "report.txt";
+
+console.log("Status:", response.status);
+console.log("Type:", headers.get("content-type"));
+console.log("Name:", name);
+console.log("Copy shows the name:", copy.includes("blood"));
+console.log("Copy shows the file:", copy.includes("normal"));
+
+// A page links to URL.createObjectURL(file) instead.
+await Bun.write(`downloads/${name}`, file);
+```
+
+```sh title="Terminal"
+bun page.ts
+```
+
+```text title="You should see"
+Status: 200
+Type: text/plain;charset=utf-8
+Name: blood-test-2027.txt
+Copy shows the name: false
+Copy shows the file: false
+```
+
+```sh title="Terminal"
+cat downloads/blood-test-2027.txt
+```
+
+```text title="You should see"
+Blood test: normal
+```
+
+- **The file arrived whole, with its type.** `encryptedFetch` opened the reply, and `response.blob()` is the file.
+- **Its name was hidden too.** The `Content-Disposition` header travelled inside the encrypted reply, and was not sent on its own. `encryptedFetch` put it back, so `response.headers` has it. From another origin it needs no line in your CORS settings either.
+- **The copy holds neither the name nor the result.**
+
+## In a browser
+
+A link or an `<img>` cannot decrypt, so give the browser the file you opened, not the route's address. This page script downloads the report when a button is pressed, with the public key the server wrote on the button as `data-public-key`:
+
+```ts title="save.ts" from="examples/docs/encryption/how-to/encrypt-file-downloads/save.ts"
+import { createEncryptor, encryptedFetch } from "@bunnery/encryption";
+
+// The public key, as the server wrote it on the page.
+const button = document.querySelector("button")!;
+const publicKeys = button.dataset.publicKey!;
+const encryptor = createEncryptor({ publicKeys });
+const secureFetch = encryptedFetch(encryptor);
+
+async function download(url: string) {
+  const response = await secureFetch(url);
+  const file = await response.blob();
+  const { headers } = response;
+  const field = headers.get("content-disposition") ?? "";
+  const named = /filename="?([^";]+)/.exec(field);
+
+  // Save the opened file, as any other download.
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download = named?.[1] ?? "report.txt";
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+button.addEventListener("click", () => {
+  void download("/api/reports/42");
+});
+```
+
+- **`URL.createObjectURL(file)`** makes an address for the opened file, and an `<a>` element with `download` set to the name you read saves it, as the browser saves any other download.
+- **`URL.revokeObjectURL`** frees the file's memory once the download has started.
+
+- **A download cannot be resumed.** `encryptedRoute` removes a `Range` header, so a file is always sent whole.
+- **A large file is opened as it arrives.** `response.blob()` holds all of it in memory; read `response.body` to handle it piece by piece instead.
+
+## Next
+
+[Encrypt file uploads from the browser in Bun](/encryption/how-to/encrypt-file-uploads/) sends a file the other way. [Stream encrypted NDJSON and server-sent events](/encryption/how-to/stream-encrypted-replies/) sends a reply in pieces, each one opened as it arrives.

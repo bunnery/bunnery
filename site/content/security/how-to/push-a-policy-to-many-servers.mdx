@@ -1,0 +1,284 @@
+---
+title: Push one security policy to many servers
+navTitle: Push a policy to servers
+description: Run a control plane and an agent beside each Bun service, publish once, and watch every server take the signed policy within seconds, even after a restart.
+related:
+  - /security/control-plane/
+  - /security/course/control-plane/
+  - /security/shared-state/
+  - /security/how-to/encrypt-store-secrets/
+---
+
+When your app runs on several servers, each one keeps its own copy of the security policy, and changing it means a deploy for each. A control plane keeps one copy instead. You publish a change there, and an agent in each server fetches it, checks its signature and puts it in force. In this guide two servers of one service take two policies without a restart, and one of them keeps its policy through a restart while the control plane is out of reach.
+
+## How it fits together
+
+- **The control plane** (`control.ts`) holds the policy and signs each version with a private key.
+- **An agent** (`connectAgent`) runs inside each server. It holds a connection open to the control plane, which nudges it the moment you publish, so it does not wait for its next poll. It puts a policy in force only if it verifies under the public key it was given.
+- **The state file** keeps the last policy each agent took. A server that restarts while the control plane is down starts with it, rather than with no policy.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir fleet-app
+cd fleet-app
+bun init -y
+bun add @bunnery/security zod
+```
+
+## 2. Start the control plane
+
+Create `control.ts`:
+
+```ts title="control.ts" from="examples/docs/security/how-to/push-a-policy-to-many-servers/control.ts"
+import { generateKeyPairSync } from "node:crypto";
+import {
+  bundlePublicKey,
+  createSecurityApi,
+  secureAdmin,
+} from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
+
+// A new signing key. Keep real ones in your secret store.
+const newKey = () => generateKeyPairSync("ed25519").privateKey;
+const bundleKey = newKey();
+
+const api = createSecurityApi({
+  // For this guide only: everything is kept in memory.
+  store: memoryStore(),
+  agents: { allowEphemeralStore: true },
+  // Who is calling. Your app's own sign-in goes here.
+  authenticate: (req) =>
+    req.get("authorization") === "Bearer ada-token"
+      ? { id: "ada", name: "Ada" }
+      : null,
+  owners: ["ada"],
+  allowWithoutStepUp: true,
+  signing: { keyId: "bundles-1", privateKey: bundleKey },
+  audit: {
+    signing: { keyId: "audit-1", privateKey: newKey() },
+    allowNoExternalCheckpoints: true,
+  },
+  bans: { secret: "replace-me-with-32-random-characters" },
+  basePath: "/security-api",
+});
+
+const admin = await secureAdmin({ port: 4000, api });
+
+// The key each server checks a signed policy with.
+await Bun.write("bundle-key.pem", bundlePublicKey(bundleKey));
+
+console.log(`Control plane on ${admin.url}`);
+```
+
+- **`signing`** is the key each policy is signed with. `bundle-key.pem` is its public half, which every server checks with.
+- **`memoryStore()`** keeps everything in memory, for this guide only. Agents need a store that outlives a restart, so `allowEphemeralStore` says you know it does not. Use `sqliteStore` or `postgresStore` on a real server.
+
+```sh title="Terminal"
+bun control.ts
+```
+
+```text title="You should see"
+Control plane on http://127.0.0.1:4000
+```
+
+Leave it running.
+
+## 3. Write a server
+
+Create `service.ts`. `startServer` starts one server of the shop service, with its agent:
+
+```ts title="service.ts" from="examples/docs/security/how-to/push-a-policy-to-many-servers/service.ts"
+import { createSecurity } from "@bunnery/security";
+import { connectAgent } from "@bunnery/security/agent";
+import { withSecurity } from "@bunnery/security/serve";
+
+const publicKey = await Bun.file("bundle-key.pem").text();
+const hello = () => new Response("Hello from the shop");
+
+// One server of the shop service, with its own agent.
+export async function startServer(
+  agent: string,
+  secret: string,
+  url = "http://127.0.0.1:4000/security-api",
+) {
+  const security = createSecurity({
+    policy: {},
+    secret: "replace-me-with-32-random-characters",
+    logger: () => {},
+  });
+  const connection = connectAgent({
+    url,
+    service: "shop",
+    agent,
+    secret,
+    publicKeys: { "bundles-1": publicKey },
+    security,
+    // The last policy it took, for a restart.
+    stateFile: `${agent}.json`,
+    logger: () => {},
+  });
+  await connection.ready;
+  await connection.sync();
+  const trustProxy = "loopback";
+  const fetch = withSecurity(security, hello, { trustProxy });
+  const server = Bun.serve({ port: 0, fetch });
+
+  const version = () => connection.status().bundle?.version;
+  async function stop() {
+    await server.stop();
+    await connection.close();
+    security.close();
+  }
+  return { url: server.url, version, stop };
+}
+```
+
+- **`agent` and `secret`** name the server to the control plane. Each server has its own, so you can tell them apart and revoke one.
+- **`publicKeys`** maps the signing key's id to its public half. A policy signed with any other key is refused, and the server keeps the one it has.
+- **`connection.sync()`** fetches the policy once before the server takes requests.
+- **`trustProxy: "loopback"`** reads the visitor's address from `X-Forwarded-For`, so the next file can pretend to be different visitors.
+
+## 4. Publish, and watch both servers
+
+Create `try.ts`. It names the service, makes an agent for each server, and publishes two policies:
+
+```ts title="try.ts" from="examples/docs/security/how-to/push-a-policy-to-many-servers/try.ts"
+import { z } from "zod";
+import { startServer } from "./service";
+
+const api = "http://127.0.0.1:4000/security-api";
+const headers = {
+  Authorization: "Bearer ada-token",
+  "Content-Type": "application/json",
+  "X-Bun-Security-Csrf": "1",
+};
+const Agent = z.object({ secret: z.string() });
+const Version = z.object({ id: z.string(), number: z.number() });
+const Bundle = z.object({
+  service: z.string(),
+  version: z.number(),
+});
+const Published = z.object({
+  version: Version,
+  bundles: z.array(Bundle),
+});
+
+function call(method: string, path: string, body: object) {
+  const init = { method, headers, body: JSON.stringify(body) };
+  return fetch(api + path, init);
+}
+
+// Makes an agent for the shop service: its secret, once.
+async function register(id: string) {
+  const agent = { id, service: "shop" };
+  const response = await call("POST", "/agents", agent);
+  return Agent.parse(await response.json()).secret;
+}
+
+// Publishes a block list for every service, and answers
+// the version of the shop's signed policy it made.
+let head: string | null = null;
+async function publish(ips: string[]) {
+  const lists = ips.map((ip) => ({ ip, action: "block" }));
+  const draft = { policy: { lists }, revision: null };
+  await call("PUT", "/policies/global/draft", draft);
+  const confirm = "global";
+  const response = await call("POST", "/policies/global/publish", {
+    expectedHead: head,
+    confirm,
+  });
+  const answer = Published.parse(await response.json());
+  head = answer.version.id;
+  console.log(`Published version ${answer.version.number}`);
+  const shop = answer.bundles.find((b) => b.service === "shop");
+  return shop?.version ?? 0;
+}
+
+type Server = Awaited<ReturnType<typeof startServer>>;
+
+// A visit from `ip`, as the proxy in front reports it.
+async function visit(name: string, server: Server, ip: string) {
+  const forwarded = { "X-Forwarded-For": ip };
+  const response = await fetch(server.url, { headers: forwarded });
+  await response.body?.cancel();
+  console.log(`  ${name} to ${ip}: ${response.status}`);
+}
+
+// Waits up to five seconds for each server to take `version`.
+async function took(version: number, servers: Server[]) {
+  for (let i = 0; i < 50; i++) {
+    const all = servers.every((s) => (s.version() ?? 0) >= version);
+    if (all) return true;
+    await Bun.sleep(100);
+  }
+  return false;
+}
+
+// 1. The shop service, and an agent for each of its servers.
+await call("POST", "/services", { id: "shop", name: "Shop" });
+const secret1 = await register("shop-1");
+const secret2 = await register("shop-2");
+
+// 2. Publish, then start both servers.
+await publish(["203.0.113.7"]);
+const one = await startServer("shop-1", secret1);
+const two = await startServer("shop-2", secret2);
+await visit("shop-1", one, "203.0.113.7");
+await visit("shop-2", two, "198.51.100.9");
+
+// 3. Publish again: both take it without a restart.
+const range = ["203.0.113.7", "198.51.100.0/24"];
+const second = await publish(range);
+console.log("Both took it:", await took(second, [one, two]));
+await visit("shop-1", one, "198.51.100.9");
+await visit("shop-2", two, "198.51.100.9");
+
+// 4. Restart shop-1 with the control plane out of reach.
+await one.stop();
+const away = "http://127.0.0.1:9/security-api";
+const again = await startServer("shop-1", secret1, away);
+const kept = again.version() === second;
+console.log("Restarted on the last policy:", kept);
+await visit("shop-1", again, "198.51.100.9");
+
+await again.stop();
+await two.stop();
+```
+
+Run it in a second terminal, in the same folder:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Published version 1
+  shop-1 to 203.0.113.7: 403
+  shop-2 to 198.51.100.9: 200
+Published version 2
+Both took it: true
+  shop-1 to 198.51.100.9: 403
+  shop-2 to 198.51.100.9: 403
+Restarted on the last policy: true
+  shop-1 to 198.51.100.9: 403
+```
+
+- **Version 1** blocks one address on both servers.
+- **Version 2** adds a range. Both servers took it within five seconds, while running, and refuse the range from then on.
+- **The restart** points shop-1 at an address where nothing answers. It starts with version 2 from `shop-1.json` and still refuses the range. Delete that file before the restart and it starts with no policy, letting everyone in.
+
+A service's signed policy is numbered on its own, not by the policy's version: the control plane signs a new one for other changes too. So `publish` reads the number from the `bundles` the answer lists, and waits for that one.
+
+`try.ts` works once per start of the control plane, which keeps everything in memory. To run it again, stop `control.ts` and start it once more.
+
+## Before you go live
+
+1. **Keep the signing key.** This guide makes a new one on every start, which every server would then refuse. Make it once with `openssl genpkey -algorithm ed25519`, keep it in your secret store, and give each server its public half.
+2. **Keep each agent's secret** where the server can read it, such as an environment variable. The control plane shows it once, when the agent is made.
+3. **Keep the state file on a disk that survives a restart**, one per server. It is written with permissions only its owner can read.
+4. **Put the control plane on a private address.** [Manage security for many Bun services](/security/control-plane/) covers its sign-in, its store and keeping it private.
+
+## Next
+
+[Encrypt the secrets in your security store](/security/how-to/encrypt-store-secrets/) seals the agents' keys the control plane keeps.

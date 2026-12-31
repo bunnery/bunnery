@@ -1,0 +1,220 @@
+---
+title: Stop replayed requests with a nonce store in Bun
+navTitle: Stop replayed requests
+description: Refuse a signed request sent twice by claiming each nonce once, in memory for one Bun process or in a shared cache for every instance, and fail safe when full.
+related:
+  - /signatures/how-to/verify-signed-webhooks/
+  - /encryption/how-to/stop-replayed-requests/
+  - /cache/storage/
+---
+
+A signature proves who sent a request and that it is unchanged. It does not stop someone who copied the request, from a log or on the way, from sending it again while the signature is still valid, and a payment sent twice is paid twice. Each signature carries a random nonce. Your server claims each nonce once, and refuses a request whose nonce it has seen. In this guide two servers share the nonces they have seen through a @bunnery/cache cache in a SQLite file, so a copy is refused whichever one it reaches.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later, and the `openssl` command, which macOS and Linux have.
+
+## 1. Make a project and a secret
+
+```sh title="Terminal"
+mkdir signed-payments
+cd signed-payments
+bun init -y
+bun add @bunnery/signatures @bunnery/cache
+echo "SIGNING_SECRET=$(openssl rand -base64 32)" > .env
+```
+
+The requests here are signed with a secret both sides hold, as [Sign HTTP requests with an HMAC secret in Bun](/signatures/how-to/sign-with-a-shared-secret/) explains. A store works the same way with Ed25519.
+
+## 2. Write the server
+
+Create `server.ts`. It takes its port from the command line, so you can run it twice:
+
+```ts title="server.ts" from="examples/docs/signatures/how-to/stop-replayed-requests/server.ts"
+import { createCache, sqliteDriver } from "@bunnery/cache";
+import {
+  replayStore,
+  verifyRequestSignature,
+} from "@bunnery/signatures/server";
+import { Buffer } from "node:buffer";
+
+const encoded = Bun.env.SIGNING_SECRET ?? "";
+const secret = Buffer.from(encoded, "base64");
+
+function keys(keyId: string) {
+  return keyId === "billing" ? secret : undefined;
+}
+const options = { alg: "hmac-sha256", keys } as const;
+
+// Every server claims nonces in one shared file.
+const driver = sqliteDriver({ path: "replay.sqlite" });
+const replay = replayStore(createCache({ driver }));
+
+// The address callers use, whichever server answers.
+const origin = "http://localhost:3000";
+const port = Number(Bun.argv[2] ?? 3000);
+
+function answer(status: number, body: object) {
+  return Response.json(body, { status });
+}
+const refuse = (code: string) => answer(401, { code });
+
+let payments = 0;
+
+Bun.serve({
+  port,
+  async fetch(request) {
+    const { pathname } = new URL(request.url);
+    const parts = {
+      method: request.method,
+      url: origin + pathname,
+      headers: request.headers,
+      body: await request.bytes(),
+    };
+    const result = verifyRequestSignature(parts, options);
+    if (!result.ok) return refuse(result.code);
+
+    // One id per client and nonce, kept while it is valid.
+    const id = `sig:${result.keyId}:${result.nonce}`;
+    let fresh: boolean;
+    try {
+      fresh = await replay.claim(id, result.nonceTtlMs);
+    } catch {
+      // The store cannot answer: refuse the request.
+      return answer(503, { code: "try-again-later" });
+    }
+    if (!fresh) return refuse("signature-replay");
+
+    payments += 1;
+    return answer(200, { payments });
+  },
+});
+
+console.log(`Listening on http://localhost:${port}`);
+```
+
+- **`replayStore(cache)`** keeps each nonce as a counter in the cache, and the claim that counts to 1 is the first. Every server on the same cache shares it.
+- **The id** is the kind, the key id and the nonce, so two callers' nonces never collide.
+- **`result.nonceTtlMs`** is how long to keep the nonce: until the signature expires, plus the allowed clock skew, and at least ten minutes.
+- **A store that cannot answer** makes `claim` throw or reject. The server answers 503 then, and never lets the request through unchecked.
+
+Start two servers, each in its own terminal, in the same folder:
+
+```sh title="Terminal"
+bun server.ts 3000
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+```sh title="Terminal"
+bun server.ts 4000
+```
+
+```text title="You should see"
+Listening on http://localhost:4000
+```
+
+## 3. Send a payment and its copies
+
+Create `try.ts`, and run it in a third terminal, in the same folder. It signs one payment, sends it, then sends the same signed request to each server again:
+
+```ts title="try.ts" from="examples/docs/signatures/how-to/stop-replayed-requests/try.ts"
+import { signRequest } from "@bunnery/signatures";
+import { Buffer } from "node:buffer";
+
+const encoded = Bun.env.SIGNING_SECRET ?? "";
+const secret = Buffer.from(encoded, "base64");
+
+const url = "http://localhost:3000/payments";
+const payment = new Request(url, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ amount: 120 }),
+});
+const signed = await signRequest(payment, {
+  alg: "hmac-sha256",
+  key: secret,
+  keyId: "billing",
+});
+
+// Send the signed request to one server.
+async function send(label: string, port: number) {
+  const target = `http://localhost:${port}/payments`;
+  const response = await fetch(target, {
+    method: "POST",
+    headers: signed.headers,
+    body: await signed.clone().arrayBuffer(),
+  });
+  const { status } = response;
+  console.log(label, status, await response.json());
+}
+
+await send("Payment:", 3000);
+// A copy, sent again to each server.
+await send("Copy to the same server:", 3000);
+await send("Copy to the other server:", 4000);
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Payment: 200 {
+  payments: 1,
+}
+Copy to the same server: 401 {
+  code: "signature-replay",
+}
+Copy to the other server: 401 {
+  code: "signature-replay",
+}
+```
+
+The copy was refused by the other server too, because both claim nonces in one store. With `memoryReplayStore()` in each server instead, the other server would have paid it a second time.
+
+## When the store is full
+
+`memoryReplayStore()` keeps the nonces in the process: enough for one server, at most 100,000 by default. When it is full of nonces that are still valid, `claim` throws rather than forget one, since a forgotten nonce lets its copy through. Create `full.ts` to see it, with room for two:
+
+```ts title="full.ts" from="examples/docs/signatures/how-to/stop-replayed-requests/full.ts"
+import { memoryReplayStore } from "@bunnery/signatures/server";
+
+// A store for one process, with room for two nonces.
+const store = memoryReplayStore({ max: 2 });
+const minute = 60_000;
+const claim = (id: string) => store.claim(id, minute);
+
+console.log("First:", await claim("sig:a:1"));
+console.log("Second:", await claim("sig:a:2"));
+console.log("Again:", await claim("sig:a:1"));
+try {
+  await claim("sig:a:3");
+} catch (error) {
+  if (!(error instanceof Error)) throw error;
+  console.log("Third:", error.message);
+}
+```
+
+```sh title="Terminal"
+bun full.ts
+```
+
+```text title="You should see"
+First: true
+Second: true
+Again: false
+Third: the replay store is full: 2 ids are still live, and forgetting one would let its copy through
+```
+
+Answer 503 then, as the server above does, and put a rate limit in front, so one caller cannot fill the store.
+
+## Before you go live
+
+- **Use a backend that does not evict keys.** A cache that drops a nonce early lets its copy through. With Redis, set `maxmemory-policy noeviction`. The SQLite file here serves several servers on one machine; [Pick a Bun cache store: memory, Redis or SQL](/cache/storage/) lists the others.
+- **Claim after the signature is checked.** A request with a bad signature should not use up room in the store.
+- **Retry with a fresh signature.** A client that sends a request again after a timeout signs it again, with a new nonce, and the store accepts it. Use an idempotency key in the body when a repeated payment must still run once.
+
+## Next
+
+[Verify RFC 9421 signed webhooks in Bun](/signatures/how-to/verify-signed-webhooks/) puts the store on a router behind a proxy.

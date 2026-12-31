@@ -1,0 +1,139 @@
+---
+title: Block an IP address from one route in Bun
+navTitle: Block on one route
+description: Keep one address or range away from your admin pages only, until a date you choose, while it can still read the rest of your site. A scoped list entry.
+related:
+  - /security/allow-and-deny/
+  - /security/how-to/ban-an-address-from-code/
+  - /security/behind-a-proxy/
+---
+
+Sometimes an address is a problem on one part of your site only. A network keeps guessing passwords on your admin login, but the same network holds readers of your blog. Blocking it everywhere loses those readers. In this guide @bunnery/security refuses a range of addresses on `/admin` and every page under it, for 30 days, and lets the same range read everything else.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir admin-block
+cd admin-block
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Write the server
+
+Create `server.ts`. Its one list entry names a range, an action, the paths it covers and when it ends:
+
+```ts title="server.ts" from="examples/docs/security/how-to/block-an-address-on-one-route/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
+
+// The block ends 30 days from when the server starts.
+const month = 30 * 24 * 60 * 60 * 1000;
+const until = new Date(Date.now() + month).toISOString();
+
+const security = createSecurity({
+  policy: {
+    lists: [
+      {
+        ip: "198.51.100.0/24",
+        action: "block",
+        paths: ["/admin"],
+        expiresAt: until,
+        reason: "brute force on the admin login",
+      },
+    ],
+  },
+});
+
+function app(request: Request) {
+  const { pathname } = new URL(request.url);
+  return new Response(`You reached ${pathname}\n`);
+}
+
+// The proxy in front of the server is on this machine.
+const proxy = { trustProxy: "loopback" } as const;
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, app, proxy),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Visit as two addresses
+
+Create `try.ts`. It names each visitor in `X-Forwarded-For`, as a proxy in front would, and prints the status of each visit:
+
+```ts title="try.ts" from="examples/docs/security/how-to/block-an-address-on-one-route/try.ts"
+const visits = [
+  ["198.51.100.7", "/"],
+  ["198.51.100.7", "/blog/hello"],
+  ["198.51.100.7", "/admin"],
+  ["198.51.100.7", "/admin/users"],
+  ["198.51.100.7", "//Admin"],
+  ["203.0.113.5", "/admin"],
+];
+
+for (const [address, path] of visits) {
+  const url = `http://localhost:3000${path}`;
+  const headers = { "X-Forwarded-For": address };
+  const response = await fetch(url, { headers });
+  await response.body?.cancel();
+  console.log(`${address} ${path} ${response.status}`);
+}
+
+// What a refused visitor reads.
+const admin = "http://localhost:3000/admin";
+const refused = await fetch(admin, {
+  headers: { "X-Forwarded-For": "198.51.100.7" },
+});
+console.log(await refused.text());
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+198.51.100.7 / 200
+198.51.100.7 /blog/hello 200
+198.51.100.7 /admin 403
+198.51.100.7 /admin/users 403
+198.51.100.7 //Admin 403
+203.0.113.5 /admin 200
+{"type":"about:blank","title":"Forbidden","status":403,"code":"blocked"}
+```
+
+- **`198.51.100.7`** is inside `198.51.100.0/24`, so it is refused on `/admin` and below, and served everywhere else.
+- **`//Admin`** is refused too. @bunnery/security reads every path in one form, with repeated slashes collapsed and letters folded to lower case, so a visitor cannot step around the entry by spelling the path differently.
+- **`203.0.113.5`** is outside the range, so it reaches `/admin`.
+
+## What the entry's fields do
+
+- **`ip`** is one address (`198.51.100.7`) or a range (`198.51.100.0/24`, the 256 addresses that start `198.51.100.`).
+- **`paths`** are prefixes: `/admin` covers `/admin`, `/admin/users` and everything under them. Leave it out and the entry covers the whole site.
+- **`expiresAt`** is a date and time with its time zone, such as `2027-01-31T00:00:00Z`. After it, the entry stops matching, with no restart. The server above sets it 30 days from when it starts. In a policy file you write the date itself.
+- **`reason`** is for the people who read your logs and [Find out why a request was blocked in Bun](/security/how-to/find-out-why-a-request-was-blocked/).
+- **`action`** can also be `challenge`, which asks the visitor to prove they are a person, or `drop`, which closes the connection with no answer.
+
+An entry with `paths` wins over a site-wide one on those paths, even a site-wide `allow`. To let one address of the range into `/admin`, give it an `allow` entry with the same `paths` and `override: true`.
+
+## Not working?
+
+- **Nothing is refused when you try from your own computer.** No address entry refuses an internal address, such as `127.0.0.1` or `10.0.0.5`, so a block can never cut off your own proxy. Name a visitor in `X-Forwarded-For` behind `trustProxy`, as `try.ts` does.
+- **Everyone is refused behind a proxy.** Set `trustProxy` to your proxy's address, or every request seems to come from it. [Rate limit real visitors behind a proxy in Bun](/security/behind-a-proxy/) explains it.
+
+## Next
+
+[Block or allow an IP address in Bun](/security/allow-and-deny/) covers the rest of what a list entry can say.
